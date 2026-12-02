@@ -106,6 +106,21 @@ describe('getMonacoCommandString', () => {
     expect(result).toBeUndefined();
   });
 
+  it('should return undefined when the lookup index editor cannot be opened', () => {
+    const result = getMonacoCommandString(
+      'test-index',
+      true,
+      {
+        canCreateIndex: true,
+        canEditIndex: true,
+        canReadIndex: true,
+      },
+      false,
+      false
+    );
+    expect(result).toBeUndefined();
+  });
+
   it('should return a non-clickable warning message for a closed index', () => {
     const result = getMonacoCommandString(
       'test-index',
@@ -553,7 +568,6 @@ describe('useLookupIndexCommand', () => {
     await result.current.addLookupIndicesDecorator();
 
     expect(mockServices.uiActions.hasAction).toHaveBeenCalledWith('ACTION_EDIT_LOOKUP_INDEX');
-    expect(mockGetPermissions).not.toHaveBeenCalled();
     expect(mockModel.deltaDecorations).toHaveBeenCalledWith([], []);
   });
 
@@ -577,7 +591,6 @@ describe('useLookupIndexCommand', () => {
 
     await result.current.addLookupIndicesDecorator();
 
-    expect(mockGetPermissions).not.toHaveBeenCalled();
     expect(mockModel.deltaDecorations).toHaveBeenCalledWith(
       [],
       [

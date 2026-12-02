@@ -6,8 +6,8 @@
  */
 
 import { ACTION_EDIT_LOOKUP_INDEX } from '@kbn/esql-types';
+import { EDIT_LOOKUP_INDEX_CONTENT_TRIGGER_ID } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { EditLookupIndexFlyoutDeps } from '../types';
-import { EDIT_LOOKUP_INDEX_CONTENT_TRIGGER_ID } from './constants';
 
 export function registerIndexEditorActions(deps: EditLookupIndexFlyoutDeps) {
   const { uiActions } = deps;

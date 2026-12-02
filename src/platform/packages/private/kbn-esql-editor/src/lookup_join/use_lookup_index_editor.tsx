@@ -70,12 +70,18 @@ export function getMonacoCommandString(
   indexName: string,
   isExistingIndex: boolean,
   indexPrivileges: LookupIndexPrivileges,
-  isClosedIndex?: boolean
+  isClosedIndex?: boolean,
+  canOpenEditor = true
 ): string | undefined {
   if (isClosedIndex) {
     return i18n.translate('esqlEditor.lookupIndex.closed', {
       defaultMessage: '⚠ Index is closed — reopen it before using it in a lookup join.',
     });
+  }
+
+  // Create, edit and view all open the lookup index editor, which is registered by X-Pack
+  if (!canOpenEditor) {
+    return;
   }
 
   const { canEditIndex, canReadIndex, canCreateIndex } = indexPrivileges;
@@ -212,16 +218,12 @@ export const useLookupIndexCommand = (
     }
 
     const existingIndices = getLookupIndices ? await getLookupIndices() : { indices: [] };
-    const isIndexClosed = (name: string) =>
-      existingIndices.indices.find((i) => i.name === name)?.isClosed;
-    // The closed index warning is informational, every other badge opens the lookup index editor
-    const lookupIndices = uiActions.hasAction(ACTION_EDIT_LOOKUP_INDEX)
-      ? inQueryLookupIndices.current
-      : inQueryLookupIndices.current.filter(isIndexClosed);
-    const nonClosedIndices = lookupIndices.filter((name) => !isIndexClosed(name));
-    const permissions: Record<string, LookupIndexPrivileges> = nonClosedIndices.length
-      ? await getPermissions(nonClosedIndices)
-      : {};
+    const lookupIndices: string[] = inQueryLookupIndices.current;
+    const nonClosedIndices = lookupIndices.filter(
+      (name) => !existingIndices.indices.find((i) => i.name === name)?.isClosed
+    );
+    const permissions = await getPermissions(nonClosedIndices);
+    const canOpenEditor = uiActions.hasAction(ACTION_EDIT_LOOKUP_INDEX);
     const newDecorations: monaco.editor.IModelDeltaDecoration[] = [];
 
     for (let i = 0; i < lookupIndices.length; i++) {
@@ -237,7 +239,8 @@ export const useLookupIndexCommand = (
         lookupIndex,
         isExistingIndex,
         permissions[lookupIndex],
-        isClosedIndex
+        isClosedIndex,
+        canOpenEditor
       );
 
       if (!commandString) continue;
