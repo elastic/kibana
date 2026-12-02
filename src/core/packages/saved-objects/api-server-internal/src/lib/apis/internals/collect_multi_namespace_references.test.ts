@@ -38,6 +38,7 @@ import {
   type ISavedObjectsSecurityExtension,
   SavedObjectsErrorHelpers,
 } from '@kbn/core-saved-objects-server';
+import { OlsHelper, RepositoryAuditScope } from '../helpers';
 
 const SPACES = ['default', 'another-space'];
 const VERSION_PROPS = { _seq_no: 1, _primary_term: 1 };
@@ -92,6 +93,8 @@ describe('collectMultiNamespaceReferences', () => {
       getIndexForType: (type: string) => `index-for-${type}`,
       createPointInTimeFinder: jest.fn() as CreatePointInTimeFinderFn,
       securityExtension,
+      olsHelper: new OlsHelper({ registry }),
+      auditScope: new RepositoryAuditScope(),
       objects,
       options,
     };
