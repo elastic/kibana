@@ -6,6 +6,7 @@
  */
 
 import { ExecutionError } from '@kbn/workflows/server';
+import { setDreamingCursorInputSchema } from '../../common/step_types/dreaming_cursor';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
 import {
@@ -142,6 +143,35 @@ describe('getSetDreamingCursorStepDefinition', () => {
       after: 'memory-9',
     });
     expect(output).toEqual({ from: '2026-06-29T10:00:00.000Z', after: 'memory-9' });
+  });
+
+  it('saves a time in another format as an ISO 8601 time', async () => {
+    const setDreamingCursor = jest.fn().mockResolvedValue(undefined);
+
+    const { output } = await run(
+      { setDreamingCursor },
+      {},
+      { from: 'Mon Nov 09 2026 12:00:00 GMT+0000 (Coordinated Universal Time)' }
+    );
+
+    expect(setDreamingCursor).toHaveBeenCalledWith('support', 'default', 'memories', {
+      from: '2026-11-09T12:00:00.000Z',
+      after: 'memory-9',
+    });
+    expect(output).toEqual({ from: '2026-11-09T12:00:00.000Z', after: 'memory-9' });
+  });
+
+  it('takes any tie-breaker the transcript reader can return', () => {
+    const after = JSON.stringify(['s'.repeat(256), 'e'.repeat(256)]);
+
+    expect(
+      setDreamingCursorInputSchema.safeParse({
+        ai_index_id: 'support',
+        source: 'transcripts',
+        from: '2026-06-29T10:00:00.000Z',
+        after,
+      }).success
+    ).toBe(true);
   });
 
   it('omits an empty tie-breaker from the output', async () => {

@@ -75,25 +75,6 @@ steps:
           rounds: 0
           reason: '{{ steps.status.output.reason }}'
 
-  - name: last_run
-    type: workflow.getLastRun
-    with:
-      default_hours: 168
-      max_hours: 720
-
-  - name: resume
-    type: if
-    condition: '${{ inputs.since == blank and steps.last_run.output.last_success.execution_id != blank }}'
-    steps:
-      - name: last_output
-        type: kibana.request
-        with:
-          method: GET
-          path: '/s/{{ workflow.spaceId }}/api/workflows/executions/{{ steps.last_run.output.last_success.execution_id }}'
-          query:
-            includeOutput: true
-            omitStepExecutions: true
-
   # The cursor a page of an earlier run saved, which a run that did not finish leaves ahead of the
   # last successful run.
   - name: saved_cursor
@@ -102,6 +83,30 @@ steps:
       ai_index_id: '{{ consts.ai_index_id }}'
       source: transcripts
       max_hours: 720
+
+  # History is read only when neither a given time nor a saved cursor says where to start.
+  - name: history
+    type: if
+    condition: '${{ inputs.since == blank and steps.saved_cursor.output.found != true }}'
+    steps:
+      - name: last_run
+        type: workflow.getLastRun
+        with:
+          default_hours: 168
+          max_hours: 720
+
+      - name: resume
+        type: if
+        condition: '${{ inputs.since == blank and steps.last_run.output.last_success.execution_id != blank }}'
+        steps:
+          - name: last_output
+            type: kibana.request
+            with:
+              method: GET
+              path: '/s/{{ workflow.spaceId }}/api/workflows/executions/{{ steps.last_run.output.last_success.execution_id }}'
+              query:
+                includeOutput: true
+                omitStepExecutions: true
 
   - name: init
     type: data.set
@@ -198,7 +203,7 @@ steps:
             with:
               ai_index_id: '{{ consts.ai_index_id }}'
               source: transcripts
-              from: '{{ variables.resume_from | default: execution.startedAt }}'
+              from: '{% if variables.resume_from != blank %}{{ variables.resume_from }}{% else %}{{ execution.startedAt | date: "%Y-%m-%dT%H:%M:%S.%LZ", "UTC" }}{% endif %}'
               after: '{{ variables.resume_after }}'
 
       - name: clock
@@ -226,7 +231,8 @@ steps:
           method: POST
           path: '/s/{{ workflow.spaceId }}/api/workflows/workflow/{{ workflow.id }}/run'
           body:
-            inputs: {}
+            inputs:
+              since: '{% if inputs.since != blank %}{{ variables.resume_from }}{% endif %}'
 
   - name: dry_run_result
     type: if

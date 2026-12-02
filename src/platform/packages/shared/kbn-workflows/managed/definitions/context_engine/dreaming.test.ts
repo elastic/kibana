@@ -177,6 +177,29 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     ).toEqual({ from: '2026-10-01T00:00:00.000Z', after: '' });
   });
 
+  it('reads history only when it is given no time and has no saved cursor', () => {
+    const history = findStep(render().steps, 'history');
+    const condition = (scope: Record<string, unknown>) =>
+      createWorkflowLiquidEngine().evalValueSync(
+        String(history.condition).slice(3, -2).trim(),
+        scope
+      );
+
+    expect(condition({ inputs: {}, steps: { saved_cursor: { output: { found: false } } } })).toBe(
+      true
+    );
+    expect(condition({ inputs: {}, steps: { saved_cursor: { output: { found: true } } } })).toBe(
+      false
+    );
+    expect(
+      condition({
+        inputs: { since: '2026-10-01' },
+        steps: { saved_cursor: { output: { found: false } } },
+      })
+    ).toBe(false);
+    expect((history.steps ?? []).map(({ name }) => name)).toEqual(['last_run', 'resume']);
+  });
+
   it('reads the saved cursor of its AI index, never older than the longest window', () => {
     expect(findStep(render().steps, 'saved_cursor')).toEqual({
       name: 'saved_cursor',
@@ -194,7 +217,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     const evaluate = (expression: unknown, variables: Record<string, unknown>) =>
       engine.parseAndRenderSync(String(expression), {
         variables,
-        execution: { startedAt: '2026-11-09T12:00:00.000Z' },
+        execution: { startedAt: new Date('2026-11-09T12:00:00.000Z') },
       });
 
     expect(names.indexOf('checkpoint')).toBeGreaterThan(names.indexOf('dream'));
@@ -349,6 +372,11 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
           execution: { isTestRun: true },
         })
       ).toBe(false);
+      const body = (queue.with as { body: { inputs: { since: string } } }).body.inputs;
+      const since = (scope: Record<string, unknown>) =>
+        engine.parseAndRenderSync(body.since, scope);
+      expect(since({ inputs: {}, variables: { resume_from: 't9' } })).toBe('');
+      expect(since({ inputs: { since: 't1' }, variables: { resume_from: 't9' } })).toBe('t9');
       expect(queue).toEqual(
         expect.objectContaining({
           type: 'kibana.request',
@@ -363,7 +391,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
   });
 
   it('reads the last run output only when it is not given a time and there is a last run', () => {
-    const resume = findStep(render().steps, 'resume');
+    const resume = findStep(findStep(render().steps, 'history').steps ?? [], 'resume');
     const engine = createWorkflowLiquidEngine();
     const condition = (scope: Record<string, unknown>) =>
       engine.evalValueSync(String(resume.condition).slice(3, -2).trim(), scope);
@@ -677,9 +705,8 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     expect(steps.map(({ name }: { name: string }) => name)).toEqual([
       'status',
       'paused',
-      'last_run',
-      'resume',
       'saved_cursor',
+      'history',
       'init',
       'cursor',
       'drain',

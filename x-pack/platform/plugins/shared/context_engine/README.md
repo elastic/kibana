@@ -552,12 +552,18 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
   save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
   window. A cursor older than `max_hours` (720) moves forward to that age.
 - Each pass of the loop saves the cursor with `context-engine.setDreamingCursor` in its
-  `checkpoint` step, once the page is written. The cursor is where a capped page stopped, or the
-  start time of the run when the read was not capped. A timeout or failure before that step
-  leaves the cursor where it was, so the next run reads the same page again and skips nothing,
-  and loses at most the page in progress. Writes are idempotent: memories a fact already cites are
-  not dreamed twice.
+  `checkpoint` step, once the page is written. The cursor is where a capped page stopped. When the
+  read was not capped, memory dreaming saves the start time of the run, and transcript dreaming
+  saves the end of the read window, which stops short of the events too recent to read, so the
+  next run picks those up. A timeout or failure before that step leaves the cursor where it was,
+  so the next run reads the same page again and loses at most the page in progress.
+- A page read again goes to the model again. The check that skips memories a fact already cites
+  keeps an existing item from counting a source twice, but it does not stop a replay from
+  creating another fact, so a retried page can write duplicates.
 - Dry runs and runs with `since` set never save the cursor, and a run with `since` set ignores it.
+  When such a run stops at a cap, the run it queues gets the time it stopped at as its own `since`.
+- History (`workflow.getLastRun` and the last output) is read only when there is neither a `since`
+  nor a saved cursor.
 - Relationships and maintenance runs still start from the last successful run.
 
 A failed branch of a `parallel` step (transcript dreaming runs its batches with one) fails the

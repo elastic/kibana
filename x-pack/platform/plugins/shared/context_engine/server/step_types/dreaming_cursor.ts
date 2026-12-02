@@ -109,15 +109,19 @@ export const getSetDreamingCursorStepDefinition = ({
           message: `'${from}' is not a valid ISO 8601 time`,
         });
       }
+      const isoFrom = new Date(from).toISOString();
       try {
-        await getAiIndexService().setDreamingCursor(aiIndexId, spaceId, source, { from, after });
+        await getAiIndexService().setDreamingCursor(aiIndexId, spaceId, source, {
+          from: isoFrom,
+          after,
+        });
       } catch (error) {
         if (error instanceof AiIndexNotFoundError) {
           throw notFound(aiIndexId);
         }
         throw error;
       }
-      logger.debug(`Saved the ${source} dreaming cursor of AI index '${aiIndexId}' at ${from}`);
-      return { output: { from, ...(after !== undefined && after !== '' && { after }) } };
+      logger.debug(`Saved the ${source} dreaming cursor of AI index '${aiIndexId}' at ${isoFrom}`);
+      return { output: { from: isoFrom, ...(after !== undefined && after !== '' && { after }) } };
     },
   });

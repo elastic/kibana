@@ -19,7 +19,8 @@ export const DREAMING_CURSOR_SOURCES = ['memories', 'transcripts'] as const;
 export type DreamingCursorSource = (typeof DREAMING_CURSOR_SOURCES)[number];
 
 const MAX_CURSOR_FROM_LENGTH = 64;
-const MAX_CURSOR_AFTER_LENGTH = 512;
+// The transcript reader encodes its cursor as a JSON pair of session and event ids, and takes up to this many characters back.
+const MAX_CURSOR_AFTER_LENGTH = 2048;
 const MAX_CURSOR_WINDOW_HOURS = 24 * 365;
 
 const sourceSchema = lazySchema(() =>
