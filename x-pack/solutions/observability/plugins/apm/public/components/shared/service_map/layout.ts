@@ -464,41 +464,115 @@ function layoutFlat<T extends Node>(
   return foldWideLayout(laidOut, edges, opts, nodeSizes);
 }
 
+/** Long side over short side of the box around the nodes, with `extra` px added to its sides. */
+function getAspectRatio(
+  nodes: Node[],
+  opts: Required<LayoutOptions>,
+  extra = { width: 0, height: 0 }
+): number {
+  const width =
+    Math.max(...nodes.map(({ position }) => position.x + opts.nodeWidth)) -
+    Math.min(...nodes.map(({ position }) => position.x)) +
+    extra.width;
+  const height =
+    Math.max(...nodes.map(({ position }) => position.y + opts.nodeHeight)) -
+    Math.min(...nodes.map(({ position }) => position.y)) +
+    extra.height;
+  return Math.max(width, height) / Math.min(width, height);
+}
+
+/**
+ * Packs `gridMembers` in a grid and puts `caller` before it, centered on it. With a row in the
+ * middle the caller would be in line with that row, so it is half a row off, and its calls run
+ * between two rows instead of behind the members of one.
+ */
+function packWithCallerBeforeGrid<T extends Node>(
+  caller: T,
+  gridMembers: T[],
+  opts: Required<LayoutOptions>
+): T[] {
+  const isVertical = opts.rankdir === 'TB';
+  const [primary, cross] = isVertical ? (['y', 'x'] as const) : (['x', 'y'] as const);
+  const alongSize = isVertical ? opts.nodeHeight : opts.nodeWidth;
+  const crossSize = isVertical ? opts.nodeWidth : opts.nodeHeight;
+  const grid = applyGridFallbackLayout(gridMembers, opts);
+  const gridAlongStart = Math.min(...grid.map(({ position }) => position[primary]));
+  const gridCrossStarts = Array.from(new Set(grid.map(({ position }) => position[cross]))).sort(
+    (a, b) => a - b
+  );
+  const gridCrossEnd = gridCrossStarts[gridCrossStarts.length - 1] + crossSize;
+  const halfRow = gridCrossStarts.length > 1 ? (gridCrossStarts[1] - gridCrossStarts[0]) / 2 : 0;
+  const callerCross =
+    (gridCrossStarts[0] + gridCrossEnd - crossSize) / 2 +
+    (gridCrossStarts.length % 2 === 1 ? halfRow : 0);
+  const callerAlong = gridAlongStart - alongSize - opts.ranksep;
+
+  return [
+    ...grid,
+    {
+      ...caller,
+      position: isVertical
+        ? { x: Math.round(callerCross), y: Math.round(callerAlong) }
+        : { x: Math.round(callerAlong), y: Math.round(callerCross) },
+    },
+  ];
+}
+
 /**
  * Members of a group laid out on their own are one long row or column when they have few or no
  * calls between them, which makes a box thousands of pixels long. From
  * `GROUP_BOX_GRID_MIN_MEMBER_COUNT` members, a layout longer than `FOLD_ASPECT_RATIO_THRESHOLD`
  * times its short side is packed into a grid instead, filled in the order of the layout so
- * neighbours stay together.
+ * neighbours stay together. A service that calls every service of the second rank, on its own in
+ * the first, stays before the grid, unless that makes the box long again.
  */
 function packElongatedMembersInGrid<T extends Node>(
   laidOutMembers: T[],
+  edges: Edge[],
   opts: Required<LayoutOptions>
 ): T[] {
-  if (laidOutMembers.length < GROUP_BOX_GRID_MIN_MEMBER_COUNT) {
+  if (
+    laidOutMembers.length < GROUP_BOX_GRID_MIN_MEMBER_COUNT ||
+    getAspectRatio(laidOutMembers, opts) <= FOLD_ASPECT_RATIO_THRESHOLD
+  ) {
     return laidOutMembers;
   }
 
-  const width =
-    Math.max(...laidOutMembers.map(({ position }) => position.x + opts.nodeWidth)) -
-    Math.min(...laidOutMembers.map(({ position }) => position.x));
-  const height =
-    Math.max(...laidOutMembers.map(({ position }) => position.y + opts.nodeHeight)) -
-    Math.min(...laidOutMembers.map(({ position }) => position.y));
-  if (Math.max(width, height) / Math.min(width, height) <= FOLD_ASPECT_RATIO_THRESHOLD) {
-    return laidOutMembers;
-  }
-
-  const isVertical = opts.rankdir === 'TB';
-  const [primary, cross] = isVertical ? (['y', 'x'] as const) : (['x', 'y'] as const);
+  const [primary, cross] = opts.rankdir === 'TB' ? (['y', 'x'] as const) : (['x', 'y'] as const);
   const inLayoutOrder = [...laidOutMembers].sort(
     (a, b) => a.position[primary] - b.position[primary] || a.position[cross] - b.position[cross]
   );
-  const gridById = new Map(
-    applyGridFallbackLayout(inLayoutOrder, opts).map((member) => [member.id, member] as const)
+  const [firstMember, secondMember] = inLayoutOrder;
+
+  // A wide second rank is not enough, the first service has to call all of it.
+  const secondRank = inLayoutOrder.filter(
+    ({ position }) => position[primary] === secondMember.position[primary]
   );
+  const calledByFirst = new Set(
+    edges.filter(({ source }) => source === firstMember.id).map(({ target }) => target)
+  );
+  const callsTheOthers =
+    secondMember.position[primary] > firstMember.position[primary] &&
+    secondRank.length > 1 &&
+    secondRank.every(({ id }) => calledByFirst.has(id));
+
+  const withCallerBeforeGrid = callsTheOthers
+    ? packWithCallerBeforeGrid(firstMember, inLayoutOrder.slice(1), opts)
+    : undefined;
+  // The box that is drawn has the padding and the header around the members.
+  const boxExtra = {
+    width: 2 * GROUP_BOX_PADDING,
+    height: 2 * GROUP_BOX_PADDING + GROUP_BOX_HEADER_HEIGHT,
+  };
+  const packed =
+    withCallerBeforeGrid &&
+    getAspectRatio(withCallerBeforeGrid, opts, boxExtra) <= FOLD_ASPECT_RATIO_THRESHOLD
+      ? withCallerBeforeGrid
+      : applyGridFallbackLayout(inLayoutOrder, opts);
+
   // Same order as the input
-  return laidOutMembers.map((member) => gridById.get(member.id) ?? member);
+  const packedById = new Map(packed.map((member) => [member.id, member] as const));
+  return laidOutMembers.map((member) => packedById.get(member.id) ?? member);
 }
 
 /**
@@ -543,6 +617,7 @@ function layoutWithOpenGroups<T extends Node>(
     );
     const laidOutMembers = packElongatedMembersInGrid(
       layoutFlat(members, memberEdges, options, onDagreLayoutFailure),
+      memberEdges,
       opts
     );
 
