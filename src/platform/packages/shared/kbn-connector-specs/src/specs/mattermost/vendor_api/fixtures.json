@@ -1,12 +1,184 @@
 {
+  "getThread": {
+    "input": [
+      { "postId": "bnmmcd6ryjbo7mtzt5ewa3e4qy", "perPage": 2 },
+      {
+        "postId": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
+        "perPage": 2,
+        "fromPost": "8yhf9c3wjfdm7qpj4x5zmkbh5e",
+        "fromCreateAt": 1764673260000
+      }
+    ],
+    "responses": [
+      {
+        "source": "mattermost",
+        "method": "GET",
+        "path": "/api/v4/posts/{post_id}/thread",
+        "status": 200,
+        "body": {
+          "order": ["bnmmcd6ryjbo7mtzt5ewa3e4qy", "8yhf9c3wjfdm7qpj4x5zmkbh5e"],
+          "posts": {
+            "bnmmcd6ryjbo7mtzt5ewa3e4qy": {
+              "id": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
+              "create_at": 1764673200000,
+              "update_at": 1764673200000,
+              "delete_at": 0,
+              "edit_at": 0,
+              "user_id": "w7n6okwz3jrdtxbmt8yzgaw1qa",
+              "channel_id": "4xp9fdt77pncbef59f4k1qe83o",
+              "root_id": "",
+              "original_id": "",
+              "message": "Investigating elevated 5xx errors on checkout",
+              "type": "",
+              "file_ids": [],
+              "reply_count": 2
+            },
+            "8yhf9c3wjfdm7qpj4x5zmkbh5e": {
+              "id": "8yhf9c3wjfdm7qpj4x5zmkbh5e",
+              "create_at": 1764673260000,
+              "update_at": 1764673260000,
+              "delete_at": 0,
+              "edit_at": 0,
+              "user_id": "w7n6okwz3jrdtxbmt8yzgaw1qa",
+              "channel_id": "4xp9fdt77pncbef59f4k1qe83o",
+              "root_id": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
+              "original_id": "",
+              "message": "Rolled back the latest deploy",
+              "type": "",
+              "file_ids": [],
+              "reply_count": 2
+            }
+          },
+          "next_post_id": "",
+          "prev_post_id": "",
+          "has_next": true
+        }
+      },
+      {
+        "source": "mattermost",
+        "method": "GET",
+        "path": "/api/v4/posts/{post_id}/thread",
+        "when": { "query": { "fromPost": "8yhf9c3wjfdm7qpj4x5zmkbh5e" } },
+        "status": 200,
+        "body": {
+          "order": ["rwqbkdz6cfg13xp5zw8j6nkhoa"],
+          "posts": {
+            "rwqbkdz6cfg13xp5zw8j6nkhoa": {
+              "id": "rwqbkdz6cfg13xp5zw8j6nkhoa",
+              "create_at": 1764673320000,
+              "update_at": 1764673320000,
+              "delete_at": 0,
+              "edit_at": 0,
+              "user_id": "w7n6okwz3jrdtxbmt8yzgaw1qa",
+              "channel_id": "4xp9fdt77pncbef59f4k1qe83o",
+              "root_id": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
+              "original_id": "",
+              "message": "Error rate is back to normal",
+              "type": "",
+              "file_ids": [],
+              "reply_count": 2
+            }
+          },
+          "next_post_id": "",
+          "prev_post_id": "",
+          "has_next": false
+        }
+      }
+    ]
+  },
+  "listPosts": {
+    "responses": [
+      {
+        "source": "mattermost",
+        "method": "GET",
+        "path": "/api/v4/channels/{channel_id}/posts",
+        "status": 200,
+        "body": {
+          "order": ["8yhf9c3wjfdm7qpj4x5zmkbh5e", "bnmmcd6ryjbo7mtzt5ewa3e4qy"],
+          "posts": {
+            "bnmmcd6ryjbo7mtzt5ewa3e4qy": {
+              "id": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
+              "create_at": 1764673200000,
+              "update_at": 1764673200000,
+              "delete_at": 0,
+              "edit_at": 0,
+              "user_id": "w7n6okwz3jrdtxbmt8yzgaw1qa",
+              "channel_id": "4xp9fdt77pncbef59f4k1qe83o",
+              "root_id": "",
+              "original_id": "",
+              "message": "Investigating elevated 5xx errors on checkout",
+              "type": "",
+              "file_ids": [],
+              "reply_count": 2
+            },
+            "8yhf9c3wjfdm7qpj4x5zmkbh5e": {
+              "id": "8yhf9c3wjfdm7qpj4x5zmkbh5e",
+              "create_at": 1764673260000,
+              "update_at": 1764673260000,
+              "delete_at": 0,
+              "edit_at": 0,
+              "user_id": "w7n6okwz3jrdtxbmt8yzgaw1qa",
+              "channel_id": "4xp9fdt77pncbef59f4k1qe83o",
+              "root_id": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
+              "original_id": "",
+              "message": "Rolled back the latest deploy",
+              "type": "",
+              "file_ids": [],
+              "reply_count": 2
+            }
+          },
+          "next_post_id": "",
+          "prev_post_id": "",
+          "has_next": false
+        }
+      }
+    ]
+  },
   "searchChannels": {
     "queries": [
-      { "source": "mattermost", "method": "POST", "path": "/api/v4/teams/{team_id}/channels/search" }
+      {
+        "source": "mattermost",
+        "method": "POST",
+        "path": "/api/v4/teams/{team_id}/channels/search"
+      }
     ]
   },
   "searchPosts": {
     "queries": [
-      { "source": "mattermost", "method": "POST", "path": "/api/v4/teams/{team_id}/posts/search" }
+      {
+        "source": "mattermost",
+        "method": "POST",
+        "path": "/api/v4/teams/{team_id}/posts/search"
+      }
+    ],
+    "responses": [
+      {
+        "source": "mattermost",
+        "method": "POST",
+        "path": "/api/v4/teams/{team_id}/posts/search",
+        "status": 200,
+        "body": {
+          "order": ["8yhf9c3wjfdm7qpj4x5zmkbh5e"],
+          "posts": {
+            "8yhf9c3wjfdm7qpj4x5zmkbh5e": {
+              "id": "8yhf9c3wjfdm7qpj4x5zmkbh5e",
+              "create_at": 1764673260000,
+              "update_at": 1764673260000,
+              "delete_at": 0,
+              "edit_at": 0,
+              "user_id": "w7n6okwz3jrdtxbmt8yzgaw1qa",
+              "channel_id": "4xp9fdt77pncbef59f4k1qe83o",
+              "root_id": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
+              "original_id": "",
+              "message": "Rolled back the latest deploy",
+              "type": "",
+              "file_ids": [],
+              "reply_count": 2
+            }
+          },
+          "matches": { "8yhf9c3wjfdm7qpj4x5zmkbh5e": ["deploy"] }
+        }
+      }
     ]
   }
 }

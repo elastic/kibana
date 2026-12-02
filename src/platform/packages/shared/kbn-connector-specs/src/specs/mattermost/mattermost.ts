@@ -104,12 +104,15 @@ const formatMattermostError = (action: string, error: unknown): Error => {
   const responseHeaders = axiosError.response?.headers as UnknownRecord | undefined;
   const requestId =
     stringValue(data?.request_id, 200) ?? stringValue(responseHeaders?.['x-request-id'], 200);
-  const status = axiosError.response?.status ?? 'unknown';
+  const status = axiosError.response?.status;
   const errorIdSuffix = errorId ? ` [${errorId}]` : '';
   const requestIdSuffix = requestId ? ` (request id: ${requestId})` : '';
-  return new Error(
-    `Mattermost ${action} failed (status ${status}): ${detail}${errorIdSuffix}${requestIdSuffix}`
+  const formatted = new Error(
+    `Mattermost ${action} failed (status ${status ?? 'unknown'}): ${detail}${errorIdSuffix}${requestIdSuffix}`
   );
+  return status === undefined
+    ? formatted
+    : Object.assign(formatted, { response: { status, headers: responseHeaders ?? {} } });
 };
 
 const request = async <T>(action: string, fn: () => Promise<T>): Promise<T> => {
@@ -221,8 +224,12 @@ const optionalResponseInteger = (
   return value;
 };
 
-const optionalChannelMemberTimestamp = (value: unknown, action: string): number | undefined =>
-  value === -1 ? -1 : optionalResponseInteger(value, action, 'ChannelMember');
+const optionalChannelMemberTimestamp = (value: unknown, action: string): number | undefined => {
+  if (value === null) {
+    return undefined;
+  }
+  return value === -1 ? -1 : optionalResponseInteger(value, action, 'ChannelMember');
+};
 
 const optionalResponseBoolean = (
   value: unknown,

@@ -119,7 +119,7 @@ export const MattermostConfigSchema = lazySchema(() =>
             message: 'Mattermost server URL must not include credentials',
           });
         }
-        if (url.search || url.hash) {
+        if (/[?#]/.test(value)) {
           ctx.addIssue({
             code: 'custom',
             message: 'Mattermost server URL must not include a query string or fragment',

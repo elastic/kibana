@@ -102,20 +102,7 @@
     "getThread": [
       {
         "method": "get",
-        "pagination": {
-          "defaultSize": 60,
-          "end": "empty_string",
-          "request": {
-            "cursorParam": "fromPost",
-            "sizeParam": "perPage"
-          },
-          "response": {
-            "hasMorePath": "has_next",
-            "itemsPath": "order",
-            "nextPath": "next_post_id"
-          },
-          "style": "cursor"
-        },
+        "pagination": "none",
         "path": "/api/v4/posts/{post_id}/thread",
         "source": "mattermost"
       }

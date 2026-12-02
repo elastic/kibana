@@ -277,6 +277,14 @@ describe('Mattermost connector', () => {
       ).toBe(false);
     });
 
+    it.each([
+      'https://chat.example.com/?',
+      'https://chat.example.com/#',
+      'https://chat.example.com/?a=1',
+    ])('rejects server URL %p with a query or fragment delimiter', (serverUrl) => {
+      expect(MattermostConfigSchema.safeParse({ serverUrl }).success).toBe(false);
+    });
+
     it.each(['not a url', '', '://', 'http://'])(
       'rejects malformed server URL %p without throwing',
       (serverUrl) => {
@@ -688,6 +696,21 @@ describe('Mattermost connector', () => {
           userId: OTHER_USER_ID,
         })
       ).rejects.toThrow('malformed ChannelMember response');
+    });
+
+    it('accepts null channel member view timestamps', async () => {
+      mockGet.mockResolvedValue({
+        data: [{ ...rawChannelMember, last_viewed_at: null, last_update_at: null }],
+        status: 200,
+      });
+
+      const listed = await Mattermost.actions.listChannelMembers.handler(mockContext, {
+        channelId: CHANNEL_ID,
+      });
+
+      expect(listed.members).toHaveLength(1);
+      expect(listed.members[0].lastViewedAt).toBeUndefined();
+      expect(listed.members[0].lastUpdateAt).toBeUndefined();
     });
 
     it('creates only public or private channels with exact Mattermost field names', async () => {
@@ -1694,6 +1717,23 @@ describe('Mattermost connector', () => {
       ).rejects.toThrow(
         'Mattermost findUserByEmail failed (status 401): Invalid or expired session [api.context.session_expired.app_error] (request id: request-123)'
       );
+    });
+
+    it('keeps the HTTP status and response headers on the formatted error', async () => {
+      mockGet.mockRejectedValue({
+        response: {
+          status: 429,
+          headers: { 'retry-after': '30' },
+          data: { message: 'Too many requests' },
+        },
+      });
+
+      await expect(
+        Mattermost.actions.findUserByEmail.handler(mockContext, { email: 'a@b.co' })
+      ).rejects.toMatchObject({
+        message: 'Mattermost findUserByEmail failed (status 429): Too many requests',
+        response: { status: 429, headers: { 'retry-after': '30' } },
+      });
     });
 
     it('tests the connector with GET /api/v4/users/me', async () => {
