@@ -3772,6 +3772,96 @@ describe('Agent policy', () => {
       );
       expect(await agentPolicyService.getInactivityTimeouts()).toEqual([]);
     });
+    it('should read the policies of all spaces by default', async () => {
+      const mockSoClient = createMockSoClientThatReturns([]);
+      mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValueOnce(
+        mockSoClient
+      );
+      await agentPolicyService.getInactivityTimeouts();
+
+      expect(mockSoClient.find).toHaveBeenCalledWith(
+        expect.objectContaining({ namespaces: ['*'] })
+      );
+    });
+    it('should only read the policies of the given space', async () => {
+      const mockSoClient = createMockSoClientThatReturns([createPolicySO('policy1', 1000)]);
+      mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValueOnce(
+        mockSoClient
+      );
+      expect(await agentPolicyService.getInactivityTimeouts({ spaceId: 'space-a' })).toEqual([
+        { inactivityTimeout: 1000, policyIds: ['policy1'] },
+      ]);
+
+      expect(mockSoClient.find).toHaveBeenCalledWith(
+        expect.objectContaining({ namespaces: ['space-a'] })
+      );
+    });
+    describe('limit of policies read', () => {
+      const createMockSoClientWithTotal = (
+        policies: Array<ReturnType<typeof createPolicySO>>,
+        total: number
+      ) => {
+        const mockSoClient = createSavedObjectClientMock();
+        mockSoClient.find.mockResolvedValue({
+          saved_objects: policies,
+          page: 1,
+          per_page: policies.length,
+          total,
+        });
+        return mockSoClient;
+      };
+
+      beforeEach(async () => {
+        // the warning is only logged once, so start from a state where the limit was not reached
+        mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+          createMockSoClientWithTotal([], 0)
+        );
+        await agentPolicyService.getInactivityTimeouts();
+        mockedLogger.warn.mockClear();
+      });
+
+      it('should log a warning only once when there are more policies than the ones read', async () => {
+        mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+          createMockSoClientWithTotal([createPolicySO('policy1', 1000)], 10001)
+        );
+
+        await agentPolicyService.getInactivityTimeouts();
+        await agentPolicyService.getInactivityTimeouts();
+
+        expect(mockedLogger.warn).toHaveBeenCalledTimes(1);
+        expect(mockedLogger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('There are 10001 agent policies with an inactivity timeout')
+        );
+      });
+
+      it('should log the warning again if the limit is reached again after being below it', async () => {
+        const limitReachedClient = createMockSoClientWithTotal(
+          [createPolicySO('policy1', 1000)],
+          10001
+        );
+        const belowLimitClient = createMockSoClientWithTotal([createPolicySO('policy1', 1000)], 1);
+        const getClient = mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension;
+
+        getClient.mockReturnValue(limitReachedClient);
+        await agentPolicyService.getInactivityTimeouts();
+        getClient.mockReturnValue(belowLimitClient);
+        await agentPolicyService.getInactivityTimeouts();
+        getClient.mockReturnValue(limitReachedClient);
+        await agentPolicyService.getInactivityTimeouts();
+
+        expect(mockedLogger.warn).toHaveBeenCalledTimes(2);
+      });
+
+      it('should not log a warning when all the policies are read', async () => {
+        mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+          createMockSoClientWithTotal([createPolicySO('policy1', 1000)], 1)
+        );
+
+        await agentPolicyService.getInactivityTimeouts();
+
+        expect(mockedLogger.warn).not.toHaveBeenCalled();
+      });
+    });
     it('should return single inactivity timeout', async () => {
       const mockSoClient = createMockSoClientThatReturns([createPolicySO('policy1', 1000)]);
       mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValueOnce(

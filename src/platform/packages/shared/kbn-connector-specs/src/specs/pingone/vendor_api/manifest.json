@@ -1,0 +1,154 @@
+{
+  "operations": {
+    "addUserToGroup": [
+      {
+        "method": "post",
+        "path": "/environments/{environmentID}/users/{userID}/memberOfGroups",
+        "source": "management"
+      }
+    ],
+    "deleteMfaDevice": [
+      {
+        "method": "delete",
+        "path": "/environments/{environmentID}/users/{userID}/devices/{deviceID}",
+        "source": "mfa"
+      }
+    ],
+    "disableUser": [
+      {
+        "method": "put",
+        "path": "/environments/{environmentID}/users/{userID}/enabled",
+        "source": "management"
+      }
+    ],
+    "enableUser": [
+      {
+        "method": "put",
+        "path": "/environments/{environmentID}/users/{userID}/enabled",
+        "source": "management"
+      }
+    ],
+    "forcePasswordChange": [
+      {
+        "method": "post",
+        "path": "/environments/{environmentID}/users/{userID}/password",
+        "source": "management"
+      }
+    ],
+    "getUser": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/environments/{environmentID}/users",
+        "source": "management"
+      },
+      {
+        "method": "get",
+        "path": "/environments/{environmentID}/users/{userID}",
+        "source": "management"
+      },
+      {
+        "method": "get",
+        "path": "/environments/{environmentID}/users/{userID}/password",
+        "source": "management"
+      }
+    ],
+    "getUserGroups": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "_embedded.groupMemberships",
+            "nextPath": "_links.next.href"
+          },
+          "style": "next_url"
+        },
+        "path": "/environments/{environmentID}/users/{userID}/memberOfGroups",
+        "source": "management"
+      }
+    ],
+    "listMfaDevices": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "_embedded.devices",
+            "nextPath": "_links.next.href"
+          },
+          "style": "next_url"
+        },
+        "path": "/environments/{environmentID}/users/{userID}/devices",
+        "source": "mfa"
+      }
+    ],
+    "listUserSessions": [
+      {
+        "method": "get",
+        "path": "/environments/{environmentID}/users/{userID}/sessions",
+        "source": "management"
+      }
+    ],
+    "removeUserFromGroup": [
+      {
+        "method": "delete",
+        "path": "/environments/{environmentID}/users/{userID}/memberOfGroups/{groupID}",
+        "source": "management"
+      }
+    ],
+    "revokeUserSessions": [
+      {
+        "method": "get",
+        "path": "/environments/{environmentID}/users/{userID}/sessions",
+        "source": "management"
+      },
+      {
+        "method": "delete",
+        "path": "/environments/{environmentID}/users/{userID}/sessions/{sessionID}",
+        "source": "management"
+      }
+    ],
+    "searchAuditActivities": [
+      {
+        "method": "post",
+        "path": "/environments/{environmentID}/activities",
+        "source": "management"
+      }
+    ],
+    "unlockUser": [
+      {
+        "method": "post",
+        "path": "/environments/{environmentID}/users/{userID}",
+        "source": "management"
+      },
+      {
+        "method": "post",
+        "path": "/environments/{environmentID}/users/{userID}/password",
+        "source": "management"
+      }
+    ]
+  },
+  "sources": {
+    "management": {
+      "apiVersion": "2023-06-29",
+      "fetchedAt": "2026-12-01T06:01:41.210Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/pingidentity/pingone-go-sdk-legacy/main/management/api/openapi.yaml"
+    },
+    "mfa": {
+      "apiVersion": "2023-06-29",
+      "fetchedAt": "2026-12-01T05:47:10.222Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/pingidentity/pingone-go-sdk-legacy/main/mfa/api/openapi.yaml"
+    }
+  }
+}

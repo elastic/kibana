@@ -23,10 +23,12 @@ import { MobileOverview } from './mobile_overview';
 import { ReleaseHealth } from './release_health/release_health';
 import { useMobileAppStarts, type MobileAppStartsState } from './performance/use_mobile_app_starts';
 import { useMobileReleases, type MobileReleasesState } from './release_health/use_mobile_releases';
+import { useMobileFreezes, type MobileFreezesState } from './stability/use_mobile_freezes';
 import { useMobileKpis } from './use_mobile_kpis';
 
 jest.mock('./release_health/use_mobile_releases');
 jest.mock('./performance/use_mobile_app_starts');
+jest.mock('./stability/use_mobile_freezes');
 jest.mock('./release_health/release_health', () => ({
   ReleaseHealth: jest.fn(() => <div data-test-subj="digitalExperienceMobileReleaseHealth" />),
 }));
@@ -109,6 +111,13 @@ const APP_STARTS_STATE: MobileAppStartsState = {
   refresh: jest.fn(),
 };
 
+const FREEZES_STATE: MobileFreezesState = {
+  freezes: undefined,
+  isLoading: true,
+  error: undefined,
+  refresh: jest.fn(),
+};
+
 const Overview = () => (
   <MobileOverview serviceName="shop-mobile" kpisState={useMobileKpis('shop-mobile')} />
 );
@@ -119,6 +128,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useMobileReleases).mockReturnValue(RELEASES_STATE);
   jest.mocked(useMobileAppStarts).mockReturnValue(APP_STARTS_STATE);
+  jest.mocked(useMobileFreezes).mockReturnValue(FREEZES_STATE);
   fetch.mockResolvedValue(KPIS);
   jest
     .mocked(useApiClient)
@@ -523,32 +533,45 @@ describe('MobileOverview', () => {
     expect(screen.queryByTestId('digitalExperienceMobileReleaseHealth')).toBeNull();
   });
 
-  it("fetches the application's release health and app starts itself, so only the Overview runs them", async () => {
+  it("fetches the application's release health, freezes and app starts itself, so only the Overview runs them", async () => {
     renderPage();
 
     await waitFor(() => expect(useMobileReleases).toHaveBeenCalledWith('shop-mobile'));
+    expect(useMobileFreezes).toHaveBeenCalledWith('shop-mobile');
     expect(useMobileAppStarts).toHaveBeenCalledWith('shop-mobile');
   });
 
-  it('refreshes the release health and the app starts with the KPIs from the toolbar', async () => {
+  it('refreshes the release health, the freezes and the app starts with the KPIs from the toolbar', async () => {
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
     fireEvent.click(screen.getByTestId('timeRangeRefresh'));
 
     expect(RELEASES_STATE.refresh).toHaveBeenCalled();
+    expect(FREEZES_STATE.refresh).toHaveBeenCalled();
     expect(APP_STARTS_STATE.refresh).toHaveBeenCalled();
   });
 
-  it('shows the Performance section below the release health, and only with the KPIs', async () => {
+  it('shows the Stability section between the release health and the Performance section', async () => {
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
     const releaseHealth = screen.getByTestId('digitalExperienceMobileReleaseHealth');
+    const stability = screen.getByTestId('digitalExperienceMobileStability');
     const performance = screen.getByTestId('digitalExperienceMobilePerformance');
-    expect(releaseHealth.compareDocumentPosition(performance)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING
-    );
+    expect(releaseHealth.compareDocumentPosition(stability)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(stability.compareDocumentPosition(performance)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it.each([
+    ['fail', () => fetch.mockRejectedValue(new Error('Internal Server Error'))],
+    ['have no data', () => fetch.mockResolvedValue({ ...KPIS, hasData: false })],
+  ])('hides the Stability section when the KPIs %s', async (_, arrange) => {
+    arrange();
+    renderPage();
+
+    await waitFor(() => expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull());
+    expect(screen.queryByTestId('digitalExperienceMobileStability')).toBeNull();
   });
 
   it('links to the EDOT Android and iOS docs without mobile data', async () => {
