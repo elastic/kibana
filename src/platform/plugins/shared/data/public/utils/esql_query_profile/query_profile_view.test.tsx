@@ -14,9 +14,14 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import type { RequestStatistics } from '@kbn/inspector-plugin/common';
+import type { ApplicationStart, HttpStart } from '@kbn/core/public';
+import { NO_AI_CONNECTOR_ERROR_CODE } from '@kbn/esql-types';
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
+import { of } from 'rxjs';
 import type { ISearchStart } from '../../search';
 import { getEsqlQueryProfileViewDescription } from '.';
 import { QueryProfileView } from './query_profile_view';
+import { clearQueryProfileHeat, useQueryProfileHeat } from './by_command/query_profile_heat_store';
 
 const QUERY = 'FROM logs\n| WHERE a > 1\n| STATS c = COUNT(*) BY a\n| SORT c DESC';
 
@@ -124,9 +129,46 @@ const renderProfileOf = (query: string, search: Pick<ISearchStart, 'esql'>) => {
   return renderView(<QueryProfileView adapters={{ requests }} search={search} />);
 };
 
+describe('the query of the editor of the host', () => {
+  const view = getEsqlQueryProfileViewDescription(() => ({
+    search: {
+      esql: jest.fn(async () => ({ rawResponse: { profile } })),
+    } as unknown as ISearchStart,
+    http: {} as HttpStart,
+    application: {} as ApplicationStart,
+  }));
+  const Panel = view.component;
+  const open = (options: unknown) => {
+    const requests = new RequestAdapter();
+    logRequest(requests, 'Documents', { query: QUERY, include_execution_metadata: true });
+    return renderView(<Panel adapters={{ requests }} title="Inspector" options={options} />);
+  };
+
+  it('is read from the options the host opened the inspector with', async () => {
+    open({ editorQuery: QUERY, editorId: 'tab-a' });
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileByCommandTab'));
+
+    expect(await screen.findByTestId('esqlQueryProfileShowOnQuery')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['no options', undefined],
+    ['options of another kind', { editorQuery: 5, editorId: 'tab-a' }],
+    ['an editor that has no name', { editorQuery: QUERY }],
+  ])('is left out with %s', async (_, options) => {
+    open(options);
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileByCommandTab'));
+
+    await screen.findByTestId('esqlQueryProfileByCommand');
+    expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+  });
+});
+
 describe('getEsqlQueryProfileViewDescription', () => {
   const view = getEsqlQueryProfileViewDescription(() => ({
     search: {} as ISearchStart,
+    http: {} as HttpStart,
+    application: {} as ApplicationStart,
   }));
 
   it('shows for an ES|QL request and stays hidden for DSL and SQL', () => {
@@ -218,6 +260,16 @@ describe('QueryProfileView', () => {
 
     expect(await screen.findByText('Unable to profile this query')).toBeInTheDocument();
     expect(screen.getByText('boom')).toBeInTheDocument();
+  });
+
+  it('shows the message the server sent when the profile fails', async () => {
+    const failing = {
+      esql: jest.fn().mockRejectedValue({ body: { message: 'Unknown column [y]' } }),
+    } as unknown as Pick<ISearchStart, 'esql'>;
+    renderProfileOf(QUERY, failing);
+
+    expect(await screen.findByText('Unable to profile this query')).toBeInTheDocument();
+    expect(screen.getByText('Unknown column [y]')).toBeInTheDocument();
   });
 
   it('profiles the request chosen in the picker', async () => {
@@ -591,11 +643,353 @@ describe('QueryProfileView', () => {
       expect(screen.queryByTestId('esqlQueryProfileTimelineTab')).not.toBeInTheDocument();
     });
 
+    describe('show on query', () => {
+      /** What the editor of tab-a would read, written where the test can see it. */
+      const SharedHeat = () => {
+        const shared = useQueryProfileHeat('tab-a');
+        return <div data-test-subj="sharedHeat">{JSON.stringify(shared)}</div>;
+      };
+      const sharedFirstShare = () =>
+        JSON.parse(screen.getByTestId('sharedHeat').textContent || 'null')?.commands[0]?.share;
+
+      const renderWithEditor = (
+        editorQuery?: string,
+        { requests = new RequestAdapter(), searchWith = search } = {}
+      ) => {
+        if (requests.getRequests().length === 0) {
+          logRequest(requests, 'Documents', { query: QUERY, include_execution_metadata: true });
+        }
+        return {
+          requests,
+          ...renderView(
+            <>
+              <QueryProfileView
+                adapters={{ requests }}
+                search={searchWith}
+                editorQuery={editorQuery}
+                editorId="tab-a"
+              />
+              <SharedHeat />
+            </>
+          ),
+        };
+      };
+      const openByCommand = async () =>
+        userEvent.click(await screen.findByTestId('esqlQueryProfileByCommandTab'));
+      const show = async () => {
+        await openByCommand();
+        await userEvent.click(await screen.findByTestId('esqlQueryProfileShowOnQuery'));
+      };
+
+      afterEach(() => act(() => clearQueryProfileHeat('tab-a')));
+
+      it('is offered when the profiled query is the one in the editor, whatever the space around it', async () => {
+        renderWithEditor(`\n${QUERY}  `);
+
+        await show();
+
+        expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent(
+          'Hide on query'
+        );
+      });
+
+      it.each([
+        ['the editor has another query', 'FROM other | LIMIT 1'],
+        ['the host has no editor', undefined],
+      ])('is not offered when %s', async (_, editorQuery) => {
+        renderWithEditor(editorQuery);
+        await openByCommand();
+
+        await screen.findByTestId('esqlQueryProfileByCommand');
+        expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+      });
+
+      it('puts the numbers of a new profile on the editor even while another tab is open', async () => {
+        const slowerSource = {
+          ...profile,
+          drivers: [
+            {
+              ...profile.drivers[0],
+              operators: profile.drivers[0].operators.map((operator) =>
+                operator.operator === 'LuceneSourceOperator'
+                  ? { ...operator, status: { ...operator.status, process_nanos: 5_000_000 } }
+                  : operator
+              ),
+            },
+            profile.drivers[1],
+          ],
+        };
+        const esqlAgain = jest
+          .fn()
+          .mockResolvedValueOnce({ rawResponse: { profile } })
+          .mockResolvedValue({ rawResponse: { profile: slowerSource } });
+        renderWithEditor(QUERY, {
+          searchWith: { esql: esqlAgain } as unknown as Pick<ISearchStart, 'esql'>,
+        });
+        await show();
+        expect(sharedFirstShare()).toBeCloseTo(0.6, 2);
+
+        // The By command tab, which holds the button, goes away with this tab.
+        await userEvent.click(screen.getByTestId('esqlQueryProfileTimelineTab'));
+        await userEvent.click(await screen.findByTestId('esqlQueryProfileRunAgain'));
+
+        await waitFor(() => expect(esqlAgain).toHaveBeenCalledTimes(2));
+        // The source took 5 ms of the 45 ms of operator time of the new profile, and not 60 of 100.
+        await waitFor(() => expect(sharedFirstShare()).toBeCloseTo(5 / 45, 2));
+        expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+      });
+
+      it('takes the shares off the editor once the request they were taken for has changed', async () => {
+        const { requests } = renderWithEditor(QUERY);
+        await show();
+        expect(sharedFirstShare()).toBeCloseTo(0.6, 2);
+
+        // In one step, so that there is never a moment without a request that would clear them anyway.
+        act(() => {
+          requests.reset();
+          logRequest(requests, 'Documents', {
+            query: QUERY,
+            include_execution_metadata: true,
+            filter: { range: { '@timestamp': { gte: 'now-1h' } } },
+          });
+        });
+
+        await waitFor(() => expect(screen.getByTestId('sharedHeat')).toBeEmptyDOMElement());
+      });
+
+      it('does not offer shares from a profile of a request that has changed since', async () => {
+        const { requests } = renderWithEditor(QUERY);
+        await openByCommand();
+        await screen.findByTestId('esqlQueryProfileShowOnQuery');
+
+        // The same query is fetched again, for a new time range, so the profile is of an older request.
+        act(() => {
+          requests.reset();
+          logRequest(requests, 'Documents', {
+            query: QUERY,
+            include_execution_metadata: true,
+            filter: { range: { '@timestamp': { gte: 'now-1h' } } },
+          });
+        });
+
+        await screen.findByTestId('esqlQueryProfileRequestChanged');
+        expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+        expect(screen.getByTestId('sharedHeat')).toBeEmptyDOMElement();
+      });
+    });
+
     it('has no tab when the profile does not tie operators to commands, as with older Elasticsearch', async () => {
       renderProfileOf('FROM untimed', search);
 
       await screen.findByTestId('esqlQueryProfileDuration');
       expect(screen.queryByTestId('esqlQueryProfileByCommandTab')).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('QueryProfileView faster query suggestion', () => {
+  const slowProfile = {
+    query: { took_millis: 1_000 },
+    planning: { took_millis: 10 },
+    drivers: [
+      {
+        description: 'data',
+        operators: [
+          {
+            operator: 'ValuesSourceReaderOperator[fields = [body]]',
+            status: { process_nanos: 900_000_000, rows_received: 10, rows_emitted: 10 },
+          },
+        ],
+      },
+    ],
+  };
+  const fastProfile = {
+    query: { took_millis: 200 },
+    planning: { took_millis: 10 },
+    drivers: [
+      {
+        description: 'data',
+        operators: [
+          {
+            operator: 'ValuesSourceReaderOperator[fields = [x]]',
+            status: { process_nanos: 100_000_000, rows_received: 10, rows_emitted: 10 },
+          },
+        ],
+      },
+    ],
+  };
+  const columns = [{ name: 'x' }];
+  const values = [[1], [2]];
+  const ORIGINAL = 'FROM logs | WHERE x > 0';
+  const SUGGESTED = 'FROM logs | KEEP x | WHERE x > 0';
+
+  const licensingWith = (hasEnterprise: boolean) =>
+    ({
+      license$: of({ isActive: true, hasAtLeast: () => hasEnterprise }),
+    }) as unknown as LicensingPluginStart;
+
+  const setup = (
+    suggestedResponse: { columns: object[]; values: unknown[][] },
+    {
+      hasEnterprise = true,
+      hasHttp = true,
+      originalQuery = ORIGINAL,
+    }: { hasEnterprise?: boolean; hasHttp?: boolean; originalQuery?: string } = {}
+  ) => {
+    const application = {
+      capabilities: {
+        management: { insightsAndAlerting: { triggersActionsConnectors: true } },
+      },
+      getUrlForApp: () =>
+        '/app/management/insightsAndAlerting/triggersActionsConnectors/connectors',
+    } as unknown as ApplicationStart;
+    const esql = jest.fn(async ({ query }: { query: string }) => ({
+      rawResponse:
+        query === SUGGESTED
+          ? { profile: fastProfile, ...suggestedResponse }
+          : { profile: slowProfile, columns, values },
+    }));
+    const post = jest.fn();
+    const requests = new RequestAdapter();
+    logRequest(requests, 'Documents', {
+      query: originalQuery,
+      time_zone: 'UTC',
+      include_execution_metadata: true,
+    });
+    renderView(
+      <QueryProfileView
+        adapters={{ requests }}
+        search={{ esql } as unknown as Pick<ISearchStart, 'esql'>}
+        http={hasHttp ? ({ post } as never) : undefined}
+        licensing={licensingWith(hasEnterprise)}
+        application={application}
+      />
+    );
+    return { esql, post };
+  };
+
+  it('suggests a query without running it, then profiles it on request and compares', async () => {
+    const { esql, post } = setup({ columns, values: [[2], [1]] });
+    post.mockResolvedValue({ query: SUGGESTED, reason: 'Only x is needed.' });
+
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileSuggest'));
+
+    expect(await screen.findByText(SUGGESTED)).toBeInTheDocument();
+    expect(screen.getByTestId('esqlQueryProfileSuggestionReason')).toHaveTextContent(
+      'Only x is needed.'
+    );
+    expect(screen.getByText(/has not been run/)).toBeInTheDocument();
+    expect(esql).toHaveBeenCalledTimes(1);
+
+    const [route, { body }] = post.mock.calls[0];
+    expect(route).toBe('/internal/esql/optimize_query');
+    expect(JSON.parse(body)).toMatchObject({ queryString: ORIGINAL });
+    expect(JSON.parse(body).profileContext).toContain('ValuesSourceReader');
+
+    await userEvent.click(screen.getByTestId('esqlQueryProfileProfileSuggestion'));
+
+    expect(await screen.findByTestId('esqlQueryProfileTimeComparison')).toHaveTextContent(
+      'Original 1 s, suggestion 200 ms (−80%)'
+    );
+    expect(esql).toHaveBeenLastCalledWith(
+      expect.objectContaining({ query: SUGGESTED, timeZone: 'UTC', profile: true }),
+      expect.anything()
+    );
+    expect(screen.getByTestId('esqlQueryProfileResultsCheck')).toHaveTextContent(
+      'Same results: 2 rows, in a different order.'
+    );
+  });
+
+  it('says the order changed for a query that sorts its output, and not for one that does not', async () => {
+    const reordered = { columns, values: [[2], [1]] };
+    const { post } = setup(reordered, { originalQuery: `${ORIGINAL} | SORT x` });
+    post.mockResolvedValue({ query: SUGGESTED, reason: 'Only x is needed.' });
+
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileSuggest'));
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileProfileSuggestion'));
+
+    expect(await screen.findByTestId('esqlQueryProfileResultsCheck')).toHaveTextContent(
+      'The original query sorts its output, so this is not an equivalent query.'
+    );
+  });
+
+  it.each([
+    ['an enterprise license', { hasEnterprise: false }],
+    ['an http service', { hasHttp: false }],
+  ])('does not offer the suggestion without %s', async (_, options) => {
+    setup({ columns, values }, options);
+
+    await screen.findByTestId('esqlQueryProfileDuration');
+    expect(screen.queryByTestId('esqlQueryProfileSuggest')).not.toBeInTheDocument();
+  });
+
+  it('keeps the suggestion and says what failed when running it fails', async () => {
+    const { esql, post } = setup({ columns, values });
+    post.mockResolvedValue({ query: SUGGESTED, reason: 'Only x is needed.' });
+
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileSuggest'));
+    await screen.findByTestId('esqlQueryProfileProfileSuggestion');
+    esql.mockRejectedValueOnce(new Error('Unknown column [y]'));
+    await userEvent.click(screen.getByTestId('esqlQueryProfileProfileSuggestion'));
+
+    expect(await screen.findByText('Unable to run the suggested query')).toBeInTheDocument();
+    expect(screen.getByText('Unknown column [y]')).toBeInTheDocument();
+    expect(screen.getByText(SUGGESTED)).toBeInTheDocument();
+    expect(screen.getByTestId('esqlQueryProfileSuggestionReason')).toHaveTextContent(
+      'Only x is needed.'
+    );
+    expect(screen.getByTestId('esqlQueryProfileProfileSuggestion')).toBeInTheDocument();
+  });
+
+  it('warns when the suggested query does not return the same results', async () => {
+    const { post } = setup({ columns, values: [[1]] });
+    post.mockResolvedValue({ query: SUGGESTED, reason: 'Faster.' });
+
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileSuggest'));
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileProfileSuggestion'));
+
+    expect(await screen.findByTestId('esqlQueryProfileResultsCheck')).toHaveTextContent(
+      'It returns 1 row and the original returned 2. The data may have changed since the original ran, or this is not an equivalent query.'
+    );
+  });
+
+  it('says so when the AI finds no safe improvement', async () => {
+    const { post, esql } = setup({ columns, values });
+    post.mockResolvedValue({ query: null, reason: 'It is already efficient.' });
+
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileSuggest'));
+
+    expect(await screen.findByTestId('esqlQueryProfileNoSuggestion')).toHaveTextContent(
+      'No safe improvement found. It is already efficient.'
+    );
+    expect(esql).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the reason when the suggestion fails', async () => {
+    const { post } = setup({ columns, values });
+    post.mockRejectedValue({ body: { message: 'No AI connector available.' } });
+
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileSuggest'));
+
+    expect(await screen.findByText('No AI connector available.')).toBeInTheDocument();
+    expect(screen.getByText('Unable to suggest a faster query')).toBeInTheDocument();
+  });
+
+  it('says no connector is set up and links to where to set one up', async () => {
+    const { post } = setup({ columns, values });
+    post.mockRejectedValue({
+      body: {
+        message: 'No AI connector available.',
+        attributes: { code: NO_AI_CONNECTOR_ERROR_CODE },
+      },
+    });
+
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileSuggest'));
+
+    expect(await screen.findByText('No AI connector is set up.')).toBeInTheDocument();
+    expect(screen.getByTestId('esqlQueryProfileSetUpConnector')).toHaveAttribute(
+      'href',
+      '/app/management/insightsAndAlerting/triggersActionsConnectors/connectors'
+    );
   });
 });

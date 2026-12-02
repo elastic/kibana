@@ -24,7 +24,7 @@ describe('system events streams', () => {
     resetEnsuredSystemEventsNamespaces();
     esClient.indices.exists.mockResolvedValue(true);
     esClient.indices.getDataStream.mockImplementation(
-      async ({ name } = {}) => ({ data_streams: name ? [{ name }] : [] } as never)
+      async ({ name } = {}) => ({ data_streams: name ? [{ name }] : [] }) as never
     );
   });
 

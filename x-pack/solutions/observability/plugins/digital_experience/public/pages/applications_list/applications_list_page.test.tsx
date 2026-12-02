@@ -16,7 +16,7 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { useDigitalExperienceRouter } from '../../hooks/use_digital_experience_router';
-import { digitalExperienceRouter } from '../../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../../route_definitions';
 import type {
   ApplicationSummary,
   ApplicationType,
@@ -1441,6 +1441,22 @@ describe('ApplicationsListPage', () => {
       expect(await screen.findByTestId('digitalExperienceSessionsRetention')).toHaveTextContent(
         /^Sessions are built from the last 30 days of data, so this time range may be missing sessions before .+\.$/
       );
+    });
+
+    it('says nothing about retention for a range as long as it, resolved before the response', async () => {
+      respondWith(
+        [app({ source: 'otel' })],
+        [],
+        [],
+        null,
+        [],
+        'complete',
+        Date.now() - 30 * 24 * 60 * 60 * 1000 - 5
+      );
+      renderPage();
+      await screen.findByTestId('digitalExperienceApplicationLink');
+
+      expect(screen.queryByTestId('digitalExperienceSessionsRetention')).not.toBeInTheDocument();
     });
 
     it('says nothing about sessions when only Classic RUM is shown', async () => {

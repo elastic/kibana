@@ -118,6 +118,18 @@ describe('FilterSelect', () => {
       expect(onChange).toHaveBeenCalledWith([]);
     });
 
+    it('selects an option named like the all option when there is no all option', async () => {
+      const { onChange } = renderFilterSelect({
+        options: toOptions(['aws', '__all__']),
+        selected: ['aws'],
+      });
+
+      await openList();
+      await userEvent.click(screen.getByRole('option', { name: '__all__' }));
+
+      expect(onChange).toHaveBeenCalledWith(['aws', '__all__']);
+    });
+
     it('adds an option to the selection', async () => {
       const { onChange } = renderFilterSelect({ selected: ['aws'] });
 
