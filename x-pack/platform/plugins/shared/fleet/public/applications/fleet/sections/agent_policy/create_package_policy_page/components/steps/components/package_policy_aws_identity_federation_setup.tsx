@@ -96,9 +96,8 @@ export function PackagePolicyAwsIdentityFederationSetup({
     [packageName, inputs]
   );
 
-  // The setup lists single-account identities when no account type is given. Resolve it here and
-  // hand it down, so this list is the setup's own query: with other filters it is another cache
-  // entry, still loading when the setup reports a saved identity, which would detach it.
+  // The setup lists single-account identities when no account type is given. Resolve the same
+  // default here and hand it down, so this list is always the setup's own query.
   const accountType = setupProps.accountType ?? SINGLE_ACCOUNT;
   const { data: connectors = [], isLoading: isLoadingConnectors } = useGetCloudConnectors({
     cloudProvider: 'aws',

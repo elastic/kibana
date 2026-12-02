@@ -216,9 +216,9 @@ describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identit
     }
   );
 
-  it('keeps a saved identity when no account type is given and the list is the setup default (edit page)', async () => {
-    // The shared setup lists single-account identities when no account type is passed. A list
-    // queried with other filters is a different cache entry, still loading when the setup reports.
+  it('queries the default account type of the setup when the host passes none (edit page)', async () => {
+    // The classic define step always passes an account type; this pins the adapter to the setup's
+    // own query for a host that omits it.
     jest.mocked(useGetCloudConnectors).mockImplementation(
       (filters) =>
         (filters?.accountType === 'single-account'
