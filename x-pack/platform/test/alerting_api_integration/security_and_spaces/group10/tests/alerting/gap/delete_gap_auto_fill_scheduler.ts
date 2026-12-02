@@ -7,13 +7,16 @@
 
 import expect from '@kbn/expect';
 import moment from 'moment';
+import { INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH } from '@kbn/alerting-plugin/common';
 import {
   UserAtSpaceScenarios,
   ManageRuleSettingsOnlyUserAtSpace1,
   AllWithoutManageRuleSettingsUserAtSpace1,
   SuperuserAtSpace1,
+  Space1,
 } from '../../../../scenarios';
 import type { FtrProviderContext } from '../../../../../common/ftr_provider_context';
+import type { TaskManagerDoc } from '../../../../../common/lib';
 import { getUrlPrefix, ObjectRemover, getTestRuleData } from '../../../../../common/lib';
 import { getFindGaps } from '../../../../rule_gaps_utils';
 
@@ -22,6 +25,11 @@ export default function deleteGapAutoFillSchedulerTests({ getService }: FtrProvi
   const supertestWithoutAuth = getService('supertestWithoutAuth');
   const logger = getService('log');
   const retry = getService('retry');
+  const es = getService('es');
+  const getSchedulerTaskSpaceId = async (id: string) => {
+    const doc = await es.get<TaskManagerDoc>({ id: `task:${id}`, index: '.kibana_task_manager' });
+    return JSON.parse(doc._source!.task.params).spaceId;
+  };
 
   describe('gap auto fill scheduler - delete and cleanup backfills', () => {
     const objectRemover = new ObjectRemover(supertest);
@@ -258,6 +266,101 @@ export default function deleteGapAutoFillSchedulerTests({ getService }: FtrProvi
 
           expect(gap.in_progress_intervals.length).to.eql(0);
         });
+      });
+    });
+
+    // Task ids are global while scheduler saved objects are space-scoped, so a scheduler in another
+    // space can share an id with this space's scheduler. This path depends on task manager state the
+    // unit tests mock, so it runs once against the real task store.
+    describe('cross-space task ownership (runs once)', () => {
+      const otherSpaceId = 'default';
+      const ownerSpaceId = Space1.id;
+      let schedulerId: string;
+
+      const schedulerBody = (overrides: Record<string, unknown> = {}) => ({
+        name: 'cross-space-delete',
+        schedule: { interval: '1m' },
+        gap_fill_range: 'now-30d',
+        max_backfills: 10,
+        num_retries: 1,
+        scope: ['test-scope'],
+        rule_types: [{ type: 'test.patternFiringAutoRecoverFalse', consumer: 'alertsFixture' }],
+        ...overrides,
+      });
+
+      beforeEach(async () => {
+        schedulerId = `cross-space-delete-${Date.now()}`;
+
+        // A disabled scheduler in the other space has no task of its own
+        await supertest
+          .post(
+            `${getUrlPrefix(otherSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}`
+          )
+          .set('kbn-xsrf', 'foo')
+          .send(schedulerBody({ id: schedulerId, enabled: false }))
+          .expect(200);
+
+        // The enabled scheduler in the owner space creates the task with that id
+        await supertest
+          .post(
+            `${getUrlPrefix(ownerSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}`
+          )
+          .set('kbn-xsrf', 'foo')
+          .send(schedulerBody({ id: schedulerId, enabled: true }))
+          .expect(200);
+
+        expect(await getSchedulerTaskSpaceId(schedulerId)).to.eql(ownerSpaceId);
+      });
+
+      afterEach(async () => {
+        // Delete through the API first so each space removes the task it owns
+        for (const spaceId of [ownerSpaceId, otherSpaceId]) {
+          await supertest
+            .delete(
+              `${getUrlPrefix(spaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${schedulerId}`
+            )
+            .set('kbn-xsrf', 'foo');
+          await supertest
+            .post(`${getUrlPrefix(spaceId)}/_test/gap_auto_fill_scheduler/_delete_all`)
+            .set('kbn-xsrf', 'foo')
+            .send({});
+        }
+      });
+
+      it('does not remove the task of a scheduler in another space', async () => {
+        await supertest
+          .delete(
+            `${getUrlPrefix(otherSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${schedulerId}`
+          )
+          .set('kbn-xsrf', 'foo')
+          .expect(204);
+
+        // Only the other space's saved object is gone; the owner's scheduler and task remain
+        await supertest
+          .get(
+            `${getUrlPrefix(otherSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${schedulerId}`
+          )
+          .expect(404);
+        const getResp = await supertest
+          .get(
+            `${getUrlPrefix(ownerSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${schedulerId}`
+          )
+          .expect(200);
+        expect(getResp.body.enabled).to.eql(true);
+        expect(await getSchedulerTaskSpaceId(schedulerId)).to.eql(ownerSpaceId);
+
+        // Deleting in the owner space removes the task
+        await supertest
+          .delete(
+            `${getUrlPrefix(ownerSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${schedulerId}`
+          )
+          .set('kbn-xsrf', 'foo')
+          .expect(204);
+        const exists = await es.exists({
+          id: `task:${schedulerId}`,
+          index: '.kibana_task_manager',
+        });
+        expect(exists).to.be(false);
       });
     });
 
