@@ -1649,6 +1649,7 @@
     "papaparse": "5.7.1",
     "pbf": "3.2.1",
     "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
     "pdfmake": "0.3.14",
     "piscina": "5.3.2",
     "polished": "4.3.1",

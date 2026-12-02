@@ -10,12 +10,15 @@ import type { FileUploadPluginStartApi } from '@kbn/file-upload-plugin/public/ap
 import {
   FileUploadTelemetryService,
   isAbortError,
+  OCR_INFERENCE_ID,
   type FindFileStructureResponse,
   type FormattedOverrides,
   type ImportFailure,
   type ImportResults,
   type IngestPipeline,
   type InputOverrides,
+  type OcrModel,
+  type TextExtraction,
 } from '@kbn/file-upload-common';
 import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
 import { type DataTableRecord } from '@kbn/discover-utils';
@@ -23,7 +26,7 @@ import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import { isTikaType } from './tika_utils';
 
 import { STATUS } from './file_manager';
-import { analyzeTikaFile } from './tika_analyzer';
+import { analyzeTikaFile, createAttachmentProcessor } from './tika_analyzer';
 import { FileSizeChecker } from './file_size_check';
 import { processResults, readFile, isSupportedFormat } from '../src/utils';
 import { getSampleDocs } from './doc_count_service';
@@ -64,7 +67,14 @@ export type FileAnalysis = AnalysisResults & {
   supportedFormat: boolean;
   failures: ImportFailure[];
   fileSizeInfo: FileSizeInfo;
+  /** OCR models that can extract this file's text. Only populated for PDFs. */
+  ocrModels: OcrModel[];
+  textExtraction: TextExtraction;
 };
+
+const PDF_MIME_TYPE = 'application/pdf';
+
+const ATTACHMENT_EXTRACTION: TextExtraction = { method: 'attachment', ocrInferenceId: null };
 
 export class FileWrapper {
   private analyzedFile$ = new BehaviorSubject<FileAnalysis>({
@@ -93,6 +103,8 @@ export class FileWrapper {
       maxFileSizeFormatted: '',
       diffFormatted: '',
     },
+    ocrModels: [],
+    textExtraction: ATTACHMENT_EXTRACTION,
   });
 
   private fileId: string;
@@ -153,9 +165,14 @@ export class FileWrapper {
 
       let analysisResults: AnalysisResults;
       let parsedFileContents = fileContents;
+      let ocrModels: OcrModel[] = [];
 
       if (isTikaType(this.file.type)) {
-        analysisResults = await this.analyzeTika(data);
+        const isPdf = this.file.type === PDF_MIME_TYPE;
+        [analysisResults, ocrModels] = await Promise.all([
+          this.analyzeTika(data),
+          isPdf ? this.fileUpload.getOcrModels() : Promise.resolve([]),
+        ]);
         parsedFileContents = analysisResults.fileContents;
       } else {
         analysisResults = await this.analyzeStandardFile(fileContents, overrides);
@@ -172,6 +189,14 @@ export class FileWrapper {
       });
 
       this.setPipeline(analysisResults.results?.ingest_pipeline);
+
+      if (analysisResults.analysisStatus === STATUS.COMPLETED && ocrModels.length > 0) {
+        // default to OCR with the default Jina model when one is available
+        const defaultModel =
+          ocrModels.find(({ inferenceId }) => inferenceId === OCR_INFERENCE_ID) ?? ocrModels[0];
+        this.setStatus({ ocrModels });
+        this.setTextExtraction({ method: 'ocr', ocrInferenceId: defaultModel.inferenceId });
+      }
 
       this.analyzeFileTelemetry(analysisResults, overrides, new Date().getTime() - startTime);
     });
@@ -364,6 +389,44 @@ export class FileWrapper {
   }
 
   /**
+   * Sets how text is extracted from the file and updates its pipeline to match:
+   * OCR supplies the text itself, so the attachment processor is removed; otherwise it is restored.
+   * @param textExtraction - The extraction method and, for OCR, the model to use
+   */
+  public setTextExtraction(textExtraction: TextExtraction) {
+    this.setStatus({ textExtraction });
+
+    const pipeline = this.getPipeline();
+    if (pipeline?.processors === undefined) {
+      return;
+    }
+
+    const processors = pipeline.processors.filter(
+      (processor) => processor.attachment === undefined
+    );
+    if (textExtraction.method === 'attachment') {
+      processors.unshift(createAttachmentProcessor());
+    }
+    this.setPipeline({ ...pipeline, processors });
+  }
+
+  /**
+   * Gets how text is extracted from the file.
+   * @returns The text extraction settings
+   */
+  public getTextExtraction() {
+    return this.analyzedFile$.getValue().textExtraction;
+  }
+
+  /**
+   * Whether the file's text will be extracted with OCR when it is imported.
+   * @returns True if OCR is chosen
+   */
+  public usesOcr() {
+    return this.getTextExtraction().method === 'ocr';
+  }
+
+  /**
    * Gets the detected file format from analysis.
    * @returns The file format or undefined if analysis hasn't completed
    */
@@ -417,9 +480,11 @@ export class FileWrapper {
   ) {
     this.setStatus({ importStatus: STATUS.STARTED });
     const format = this.analyzedFile$.getValue().results!.format;
+    const { method, ocrInferenceId } = this.getTextExtraction();
     const importer = await this.fileUpload.importerFactory(format, {
       excludeLinesPattern: this.analyzedFile$.getValue().results!.exclude_lines_pattern,
       multilineStartPattern: this.analyzedFile$.getValue().results!.multiline_start_pattern,
+      ...(method === 'ocr' && ocrInferenceId !== null ? { ocrInferenceId } : {}),
     });
 
     const ingestPipeline = this.getPipeline();

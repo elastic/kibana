@@ -9,6 +9,16 @@ import { FILE_FORMATS } from '@kbn/file-upload-common';
 import type { AnalysisResult, PreviewTikaResponse } from '@kbn/file-upload-common';
 import type { FileUploadPluginStartApi } from '@kbn/file-upload-plugin/public/api';
 
+/** The ingest processor that extracts text from the base64 file in the `data` field. */
+export const createAttachmentProcessor = () => ({
+  attachment: {
+    field: 'data',
+    remove_binary: true,
+    // unlimited character count
+    indexed_chars: -1,
+  },
+});
+
 export async function analyzeTikaFile(
   data: ArrayBuffer,
   fileUpload: FileUploadPluginStartApi,
@@ -95,16 +105,7 @@ export async function analyzeTikaFile(
         },
         ingest_pipeline: {
           description: 'Ingest pipeline created by file data visualizer',
-          processors: [
-            {
-              attachment: {
-                field: 'data',
-                remove_binary: true,
-                // unlimited character count
-                indexed_chars: -1,
-              },
-            },
-          ],
+          processors: [createAttachmentProcessor()],
         },
       },
     },

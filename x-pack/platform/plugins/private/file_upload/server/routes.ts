@@ -10,6 +10,7 @@ import type { CoreSetup, KibanaRequest, Logger } from '@kbn/core/server';
 import {
   MAX_FILE_UPLOAD_SIZE_BYTES,
   MAX_TIKA_FILE_SIZE_BYTES,
+  OCR_MAX_IMAGE_BASE64_LENGTH,
 } from '@kbn/file-upload-common/src/constants';
 import { omit } from 'lodash';
 import type { IngestPipelineWrapper } from '@kbn/file-upload-common';
@@ -29,6 +30,7 @@ import type { StartDeps } from './types';
 import { checkFileUploadPrivileges } from './check_privileges';
 import { previewIndexTimeRange } from './preview_index_time_range';
 import { previewTikaContents } from './preview_tika_contents';
+import { getOcrModels, ocrPageImage } from './ocr_page';
 
 function getRequestAbortedSignal(request: KibanaRequest): AbortSignal {
   const controller = new AbortController();
@@ -531,6 +533,98 @@ export function fileUploadRoutes(coreSetup: CoreSetup<StartDeps, unknown>, logge
 
           return response.ok({
             body: resp,
+          });
+        } catch (e) {
+          return response.customError(wrapError(e));
+        }
+      }
+    );
+
+  /**
+   * @apiGroup FileDataVisualizer
+   *
+   * @api {post} /internal/file_upload/ocr_page OCR one page image
+   * @apiName OcrPage
+   * @apiDescription Transcribes one base64-encoded PNG page image to Markdown using the Jina OCR inference endpoint
+   */
+  router.versioned
+    .post({
+      path: '/internal/file_upload/ocr_page',
+      access: 'internal',
+      security: {
+        authz: {
+          requiredPrivileges: ['fileUpload:analyzeFile'],
+        },
+      },
+      options: {
+        body: {
+          accepts: ['application/json'],
+          // room for the JSON wrapper around the image
+          maxBytes: OCR_MAX_IMAGE_BASE64_LENGTH + 1024,
+        },
+      },
+    })
+    .addVersion(
+      {
+        version: '1',
+        validate: {
+          request: {
+            body: schema.object({
+              image: schema.string({ minLength: 1, maxLength: OCR_MAX_IMAGE_BASE64_LENGTH }),
+              inferenceId: schema.string({ minLength: 1, maxLength: 512 }),
+            }),
+          },
+        },
+      },
+      async (context, request, response) => {
+        try {
+          const { image, inferenceId } = request.body;
+          const esClient = (await context.core).elasticsearch.client.asCurrentUser;
+          const markdown = await ocrPageImage(
+            esClient,
+            image,
+            inferenceId,
+            getRequestAbortedSignal(request)
+          );
+
+          return response.ok({
+            body: { markdown },
+          });
+        } catch (e) {
+          return response.customError(wrapError(e));
+        }
+      }
+    );
+
+  /**
+   * @apiGroup FileDataVisualizer
+   *
+   * @api {get} /internal/file_upload/ocr_models List the available OCR models
+   * @apiName OcrModels
+   * @apiDescription Returns the inference endpoints the current user can use for OCR, the default model first
+   */
+  router.versioned
+    .get({
+      path: '/internal/file_upload/ocr_models',
+      access: 'internal',
+      security: {
+        authz: {
+          requiredPrivileges: ['fileUpload:analyzeFile'],
+        },
+      },
+    })
+    .addVersion(
+      {
+        version: '1',
+        validate: false,
+      },
+      async (context, _request, response) => {
+        try {
+          const esClient = (await context.core).elasticsearch.client.asCurrentUser;
+          const models = await getOcrModels(esClient);
+
+          return response.ok({
+            body: { models },
           });
         } catch (e) {
           return response.customError(wrapError(e));

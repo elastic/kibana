@@ -7,6 +7,10 @@
 
 import { FileWrapper } from './file_wrapper';
 import type { MappingTypeMapping, IngestPipeline } from '@elastic/elasticsearch/lib/api/types';
+import { OCR_INFERENCE_ID, type OcrModel } from '@kbn/file-upload-common';
+import { analyzeTikaFile, createAttachmentProcessor } from './tika_analyzer';
+import { isTikaType } from './tika_utils';
+import { readFile, isSupportedFormat, processResults } from '../src/utils';
 
 // Mock the dependencies
 jest.mock('@kbn/file-upload-plugin/public/api');
@@ -548,6 +552,135 @@ describe('FileWrapper', () => {
 
       const updatedPipeline = fileWrapper.getPipeline();
       expect(updatedPipeline).toBeUndefined();
+    });
+  });
+
+  describe('text extraction', () => {
+    const OTHER_OCR_ID = '.other-ocr-chat_completion';
+    const ocrModels: OcrModel[] = [
+      { inferenceId: OTHER_OCR_ID, name: 'Another OCR model' },
+      { inferenceId: OCR_INFERENCE_ID, name: 'Jina OCR v1' },
+    ];
+    const attachmentProcessor = jest
+      .requireActual('./tika_analyzer')
+      .createAttachmentProcessor();
+    const setProcessor = { set: { field: 'content', copy_from: 'attachment.content' } };
+
+    beforeEach(() => {
+      jest
+        .mocked(createAttachmentProcessor)
+        .mockImplementation(jest.requireActual('./tika_analyzer').createAttachmentProcessor);
+    });
+
+    /** Analyzes a Tika file and resolves once analysis, including the OCR defaults, is done. */
+    const analyzeTika = async (
+      file: File,
+      models: OcrModel[],
+      fileUploadApi: Record<string, jest.Mock> = {}
+    ) => {
+      jest.mocked(isTikaType).mockReturnValue(true);
+      jest.mocked(isSupportedFormat).mockReturnValue(true);
+      jest.mocked(processResults).mockReturnValue({} as ReturnType<typeof processResults>);
+      jest.mocked(readFile).mockResolvedValue({ data: new ArrayBuffer(4), fileContents: '' });
+      jest.mocked(analyzeTikaFile).mockResolvedValue({
+        tikaResults: { content: 'text' },
+        standardResults: {
+          results: {
+            format: 'tika',
+            explanation: [],
+            field_stats: {},
+            ingest_pipeline: { processors: [createAttachmentProcessor(), setProcessor] },
+          },
+        },
+      } as unknown as Awaited<ReturnType<typeof analyzeTikaFile>>);
+
+      const getOcrModels = jest.fn().mockResolvedValue(models);
+      const analysisDone = new Promise<void>((resolve) => {
+        mockTelemetryService = { trackAnalyzeFile: jest.fn(() => resolve()) };
+      });
+      const wrapper = new FileWrapper(
+        file,
+        { getOcrModels, ...fileUploadApi } as unknown as ConstructorParameters<
+          typeof FileWrapper
+        >[1],
+        mockData,
+        mockTelemetryService,
+        'test-session-id'
+      );
+      await wrapper.analyzeFile();
+      await analysisDone;
+      return { wrapper, getOcrModels };
+    };
+
+    it('defaults a PDF to OCR with the Jina model when OCR models are available', async () => {
+      const pdf = new File(['%PDF'], 'scan.pdf', { type: 'application/pdf' });
+      const { wrapper } = await analyzeTika(pdf, ocrModels);
+
+      expect(wrapper.getStatus().ocrModels).toEqual(ocrModels);
+      expect(wrapper.getTextExtraction()).toEqual({
+        method: 'ocr',
+        ocrInferenceId: OCR_INFERENCE_ID,
+      });
+      expect(wrapper.getPipeline()?.processors).toEqual([setProcessor]);
+      wrapper.destroy();
+    });
+
+    it('keeps the attachment processor for a PDF when no OCR model is available', async () => {
+      const pdf = new File(['%PDF'], 'scan.pdf', { type: 'application/pdf' });
+      const { wrapper } = await analyzeTika(pdf, []);
+
+      expect(wrapper.getTextExtraction().method).toBe('attachment');
+      expect(wrapper.getPipeline()?.processors).toEqual([attachmentProcessor, setProcessor]);
+      wrapper.destroy();
+    });
+
+    it('does not look up OCR models for other document types', async () => {
+      const docx = new File(['doc'], 'notes.docx', {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+      const { wrapper, getOcrModels } = await analyzeTika(docx, ocrModels);
+
+      expect(getOcrModels).not.toHaveBeenCalled();
+      expect(wrapper.getTextExtraction().method).toBe('attachment');
+      wrapper.destroy();
+    });
+
+    it('removes the attachment processor for OCR and restores it once for the attachment processor', () => {
+      fileWrapper.setPipeline({ processors: [attachmentProcessor, setProcessor] });
+
+      fileWrapper.setTextExtraction({ method: 'ocr', ocrInferenceId: OTHER_OCR_ID });
+      expect(fileWrapper.getPipeline()?.processors).toEqual([setProcessor]);
+      expect(fileWrapper.getTextExtraction()).toEqual({
+        method: 'ocr',
+        ocrInferenceId: OTHER_OCR_ID,
+      });
+
+      fileWrapper.setTextExtraction({ method: 'attachment', ocrInferenceId: OTHER_OCR_ID });
+      fileWrapper.setTextExtraction({ method: 'attachment', ocrInferenceId: OTHER_OCR_ID });
+      expect(fileWrapper.getPipeline()?.processors).toEqual([attachmentProcessor, setProcessor]);
+    });
+
+    it('passes the OCR model to the importer only when OCR is chosen', async () => {
+      const importer = {
+        initializeWithoutCreate: jest.fn(),
+        read: jest.fn(),
+        import: jest.fn().mockResolvedValue({ success: true, docCount: 1, failures: [] }),
+      };
+      const importerFactory = jest.fn().mockResolvedValue(importer);
+      const pdf = new File(['%PDF'], 'scan.pdf', { type: 'application/pdf' });
+      const { wrapper } = await analyzeTika(pdf, ocrModels, { importerFactory });
+      Object.assign(mockTelemetryService, { trackUploadFile: jest.fn() });
+
+      await wrapper.import('my-index', {}, 'my-pipeline', () => null);
+      expect(importerFactory).toHaveBeenLastCalledWith(
+        'tika',
+        expect.objectContaining({ ocrInferenceId: OCR_INFERENCE_ID })
+      );
+
+      wrapper.setTextExtraction({ method: 'attachment', ocrInferenceId: OCR_INFERENCE_ID });
+      await wrapper.import('my-index', {}, 'my-pipeline', () => null);
+      expect(importerFactory.mock.lastCall?.[1]).not.toHaveProperty('ocrInferenceId');
+      wrapper.destroy();
     });
   });
 });

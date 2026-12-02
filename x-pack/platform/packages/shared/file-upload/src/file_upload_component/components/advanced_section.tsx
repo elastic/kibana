@@ -14,12 +14,15 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import type { FC, PropsWithChildren } from 'react';
-import React, { useState } from 'react';
+import React, { Fragment, useState } from 'react';
 import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
 
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { IngestPipeline } from '@kbn/file-upload-common';
+import { FILE_FORMATS } from '@kbn/file-upload-common';
+import type { FileAnalysis } from '../../../file_upload_manager';
 import { Mappings } from './file_status/mappings';
+import { TextExtraction } from './file_status/text_extraction';
 import { Settings } from './file_status/settings';
 import { CreateDataViewToolTip } from './create_data_view_tooltip';
 import type { CombinedField } from './combined_fields';
@@ -64,6 +67,34 @@ export const AdvancedSection: FC = () => {
         fileCount={filesStatus.length}
         showBorder={true}
       />
+
+      {filesStatus.some(isOcrEligible) ? (
+        <>
+          <EuiSpacer />
+
+          <SectionTitle>
+            <FormattedMessage
+              id="xpack.fileUpload.textExtractionTitle"
+              defaultMessage="Text extraction"
+            />
+          </SectionTitle>
+
+          {filesStatus.map((fileStatus, index) =>
+            isOcrEligible(fileStatus) ? (
+              <Fragment key={`${fileStatus.fileName}-${index}`}>
+                <TextExtraction
+                  index={index}
+                  legend={fileStatus.fileName}
+                  ocrModels={fileStatus.ocrModels}
+                  textExtraction={fileStatus.textExtraction}
+                  setTextExtraction={fileUploadManager.setTextExtraction(index)}
+                />
+                <EuiSpacer size="m" />
+              </Fragment>
+            ) : null
+          )}
+        </>
+      ) : null}
 
       <EuiSpacer />
 
@@ -148,6 +179,10 @@ export const AdvancedSection: FC = () => {
     </EuiAccordion>
   );
 };
+
+/** A document file whose text can be extracted with OCR instead of the attachment processor. */
+const isOcrEligible = ({ results, ocrModels }: FileAnalysis): boolean =>
+  results?.format === FILE_FORMATS.TIKA && ocrModels.length > 0;
 
 const SectionTitle: FC<PropsWithChildren<{}>> = ({ children }) => (
   <>

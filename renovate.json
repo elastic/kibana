@@ -1493,6 +1493,15 @@
       "enabled": true
     },
     {
+      "groupName": "file upload pdf rendering",
+      "matchDepNames": ["pdfjs-dist"],
+      "reviewers": ["team:search-ml-ux"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ML", ":ml"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "puppeteer",
       "matchDepNames": ["puppeteer"],
       "reviewers": ["team:response-ops"],

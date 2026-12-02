@@ -25,4 +25,10 @@ export const NO_TIME_FORMAT = 'null';
 export const MB = Math.pow(2, 20);
 
 export const TIKA_PREVIEW_CHARS = 100000;
+
+export const OCR_INFERENCE_ID = '.jina-ocr-v1-chat_completion';
+/** Detail beyond about 2048px is not read by the OCR model. */
+export const OCR_MAX_IMAGE_LONG_EDGE = 2048;
+/** Maximum length of one base64-encoded page image sent for OCR. */
+export const OCR_MAX_IMAGE_BASE64_LENGTH = 5 * 1024 * 1024; // 5MB
 export const INDEX_META_DATA_CREATED_BY = 'file-data-visualizer';

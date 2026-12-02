@@ -11,6 +11,7 @@ import type {
   PreviewTikaResponse,
   AnalysisResult,
   ImportFactoryOptions,
+  OcrModel,
 } from '@kbn/file-upload-common';
 import { lazyLoadModules } from '../lazy_load_bundle';
 import type { IImporter } from '../importer';
@@ -37,6 +38,7 @@ export interface FileUploadPluginStartApi {
   analyzeFile: typeof analyzeFile;
   previewTikaFile: typeof previewTikaFile;
   isIndexSearchable: typeof isIndexSearchable;
+  getOcrModels: typeof getOcrModels;
 }
 
 export interface GetTimeFieldRangeResponse {
@@ -102,6 +104,21 @@ export async function previewTikaFile(
     body,
     signal,
   });
+}
+
+/** Returns the OCR models the current user can use, the default model first; none if they cannot be listed. */
+export async function getOcrModels(): Promise<OcrModel[]> {
+  const { getHttp } = await lazyLoadModules();
+  try {
+    const { models } = await getHttp().fetch<{ models: OcrModel[] }>({
+      path: `/internal/file_upload/ocr_models`,
+      method: 'GET',
+      version: '1',
+    });
+    return models;
+  } catch (error) {
+    return [];
+  }
 }
 
 export async function hasImportPermission(params: HasImportPermissionParams): Promise<boolean> {

@@ -22,6 +22,9 @@ export const OverallUploadStatus: FC = () => {
     '.euiStep__content': { paddingBlockEnd: '0px' },
   };
 
+  // OCR parses each page before the text is uploaded, so the step says so
+  const usesOcr = filesStatus.some(({ textExtraction }) => textExtraction.method === 'ocr');
+
   const steps: EuiContainedStepProps[] = [
     ...(uploadStatus.modelDeployed === STATUS.NA
       ? []
@@ -63,14 +66,7 @@ export const OverallUploadStatus: FC = () => {
         ]
       : []),
     {
-      title: existingIndexName
-        ? i18n.translate('xpack.fileUpload.overallUploadStatus.uploadingFilesExistingIndex', {
-            defaultMessage: 'Uploading files to { existingIndexName }',
-            values: { existingIndexName },
-          })
-        : i18n.translate('xpack.fileUpload.overallUploadStatus.uploadingFiles', {
-            defaultMessage: 'Uploading files',
-          }),
+      title: getUploadingFilesTitle(existingIndexName, usesOcr),
       children: (
         <>
           {filesStatus.map((status, i) => (
@@ -123,6 +119,31 @@ export const OverallUploadStatus: FC = () => {
 
   return <EuiSteps steps={steps} titleSize="xxs" css={css} />;
 };
+
+function getUploadingFilesTitle(existingIndexName: string | null, usesOcr: boolean): string {
+  if (usesOcr) {
+    return existingIndexName
+      ? i18n.translate(
+          'xpack.fileUpload.overallUploadStatus.parsingAndUploadingFilesExistingIndex',
+          {
+            defaultMessage: 'Parsing and uploading files to { existingIndexName }',
+            values: { existingIndexName },
+          }
+        )
+      : i18n.translate('xpack.fileUpload.overallUploadStatus.parsingAndUploadingFiles', {
+          defaultMessage: 'Parsing and uploading files',
+        });
+  }
+
+  return existingIndexName
+    ? i18n.translate('xpack.fileUpload.overallUploadStatus.uploadingFilesExistingIndex', {
+        defaultMessage: 'Uploading files to { existingIndexName }',
+        values: { existingIndexName },
+      })
+    : i18n.translate('xpack.fileUpload.overallUploadStatus.uploadingFiles', {
+        defaultMessage: 'Uploading files',
+      });
+}
 
 function generateStatus(statuses: STATUS[]): EuiStepStatus {
   if (statuses.includes(STATUS.STARTED)) {

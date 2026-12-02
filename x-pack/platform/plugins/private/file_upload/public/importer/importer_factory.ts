@@ -10,6 +10,7 @@ import type { ImportFactoryOptions } from '@kbn/file-upload-common';
 import { MessageImporter } from './message_importer';
 import { NdjsonImporter } from './ndjson_importer';
 import { TikaImporter } from './tika_importer';
+import { createPdfOcrImporterDeps, PdfOcrImporter } from './pdf_ocr/pdf_ocr_importer';
 
 export function importerFactory(format: string, options: ImportFactoryOptions) {
   switch (format) {
@@ -23,7 +24,9 @@ export function importerFactory(format: string, options: ImportFactoryOptions) {
     case FILE_FORMATS.NDJSON:
       return new NdjsonImporter();
     case FILE_FORMATS.TIKA:
-      return new TikaImporter();
+      return options.ocrInferenceId !== undefined
+        ? new PdfOcrImporter(createPdfOcrImporterDeps(options.ocrInferenceId))
+        : new TikaImporter();
     default:
       throw new Error('Importer not found for format');
   }

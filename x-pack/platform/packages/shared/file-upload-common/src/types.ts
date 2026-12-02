@@ -219,6 +219,21 @@ export interface CreateDocsResponse<T extends ImportDoc> {
 export interface ImportFactoryOptions {
   excludeLinesPattern?: string;
   multilineStartPattern?: string;
+  /** When set, PDF pages are OCR'd with this inference endpoint instead of parsed by Tika. */
+  ocrInferenceId?: string;
+}
+
+/** An inference endpoint that can OCR page images. */
+export interface OcrModel {
+  inferenceId: string;
+  name: string;
+}
+
+/** How text is extracted from a document file. */
+export interface TextExtraction {
+  method: 'ocr' | 'attachment';
+  /** The OCR endpoint to use when `method` is `ocr`. */
+  ocrInferenceId: string | null;
 }
 
 export interface TestGrokPatternResponse {

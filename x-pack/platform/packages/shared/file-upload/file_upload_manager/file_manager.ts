@@ -19,7 +19,11 @@ import type {
 } from '@kbn/core/public';
 import type { IImporter } from '@kbn/file-upload-plugin/public/importer/types';
 import type { DataViewsServicePublic } from '@kbn/data-views-plugin/public/types';
-import { AbortError, FileUploadTelemetryService } from '@kbn/file-upload-common';
+import {
+  AbortError,
+  FileUploadTelemetryService,
+  type TextExtraction,
+} from '@kbn/file-upload-common';
 import type {
   IndicesIndexSettings,
   MappingTypeMapping,
@@ -510,6 +514,17 @@ export class FileUploadManager {
   }
 
   /**
+   * Returns a function that sets how text is extracted from the file at the given index.
+   * @param index - The index of the file
+   */
+  public setTextExtraction(index: number) {
+    return (textExtraction: TextExtraction) => {
+      const files = this.getFiles();
+      files[index].setTextExtraction(textExtraction);
+    };
+  }
+
+  /**
    * Updates the pipelines for all files with the provided array.
    * @param pipelines - Array of pipelines corresponding to each file
    */
@@ -667,6 +682,10 @@ export class FileUploadManager {
 
     this.docCountService.resetInitialDocCount();
 
+    // An OCR import sends its document only after every page has been OCR'd,
+    // so polling for searchability before the imports finish would be wasted.
+    const deferIndexSearchableCheck = files.some((file) => file.usesOcr());
+
     if (isExistingIndex) {
       await this.docCountService.loadInitialIndexCount(indexName);
     }
@@ -683,7 +702,9 @@ export class FileUploadManager {
 
       checkImportAborted();
 
-      this.docCountService.startIndexSearchableCheck(indexName);
+      if (deferIndexSearchableCheck === false) {
+        this.docCountService.startIndexSearchableCheck(indexName);
+      }
 
       this.timeFieldName = this.importer.getTimeField();
       indexCreated = initializeImportResp.index !== undefined;
@@ -776,6 +797,10 @@ export class FileUploadManager {
         totalDocFailures: 0,
       }
     );
+
+    if (deferIndexSearchableCheck) {
+      this.docCountService.startIndexSearchableCheck(indexName);
+    }
 
     this.docCountService.startAllDocsSearchableCheck(
       indexName,
