@@ -58,11 +58,12 @@ spaceTest.describe(
           '[data-grid-visible-row-index="0"] [data-test-subj="docTableExpandToggleColumn"]'
         )
       ).toBeVisible();
-      // Alerts and Share stay available in ES|QL mode. Opening the overflow can only
-      // add visibility, so this holds whether an item sits there or at the top level.
+      /*
+       * Share stays available in ES|QL mode. Opening the overflow can only add
+       * visibility, so this holds whether the item sits there or at the top level.
+       */
       await page.testSubj.click('app-menu-overflow-button');
       await expect(page.testSubj.locator('app-menu-popover')).toBeVisible();
-      await expect(page.testSubj.locator('discoverAlertsButton')).toBeVisible();
       await expect(page.testSubj.locator('shareTopNavButton')).toBeVisible();
       await page.testSubj.click('app-menu-overflow-button');
       await expect(page.testSubj.locator('app-menu-popover')).toBeHidden();

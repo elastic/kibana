@@ -20,6 +20,7 @@ import { HealthStatus } from '../monitoring';
 import { redactHealth } from '../lib/redact_monitoring_stats';
 import {
   createRawMonitoringStatsWithTaskTypes,
+  MOCK_PAUSED_TASK_ID,
   MOCK_PAUSED_TASK_TYPE,
   MOCK_TASK_TYPE,
 } from '../lib/redact_monitoring_stats.mock';
@@ -1016,6 +1017,7 @@ describe('healthRoute', () => {
       const responseJson = JSON.stringify(jest.mocked(res.ok).mock.calls);
       expect(responseJson).not.toContain(MOCK_TASK_TYPE);
       expect(responseJson).not.toContain(MOCK_PAUSED_TASK_TYPE);
+      expect(responseJson).not.toContain(MOCK_PAUSED_TASK_ID);
     });
 
     it('returns full stats when user only has the cluster monitor privilege', async () => {
@@ -1095,6 +1097,7 @@ function mockHealthStats(overrides = {}) {
           execution_control: {
             paused: false,
             paused_task_types: [],
+            paused_task_ids: [],
           },
         },
       },

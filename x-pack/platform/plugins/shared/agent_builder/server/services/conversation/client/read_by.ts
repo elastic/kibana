@@ -8,7 +8,7 @@
 import type { CurrentUser } from '@kbn/agent-builder-common';
 import { isConversationOwner } from '../access_control/authorization';
 import type { ConversationProperties } from './storage';
-import type { ConversationReadByEntry } from './types';
+import type { ConversationReadByEntry, ReadByUpdate } from './types';
 
 /**
  * Projects the per-user `read_by` list into the boolean the public API returns.
@@ -52,32 +52,45 @@ export const migrateReadBy = (source: ConversationProperties): ConversationReadB
   return [];
 };
 
+export const isReadByUser = (
+  readBy: ConversationReadByEntry[] | undefined,
+  { id }: { id?: string }
+): boolean => id !== undefined && (readBy ?? []).some(({ userId }) => userId === id);
+
+/** The read entries after a write that marks the conversation unread. */
+export const applyReadByUpdate = (
+  readBy: ConversationReadByEntry[] | undefined,
+  update: ReadByUpdate = 'reset'
+): ConversationReadByEntry[] => {
+  if (update === 'reset' || readBy === undefined) {
+    return [];
+  }
+
+  return readBy.filter(({ userId }) => userId === update.keepForUserId);
+};
+
 /**
- * Adds or removes `userId` from `readBy`, leaving every other entry untouched, and
- * projects the resulting `read` boolean alongside it in the same step. A caller
- * with no stable id (e.g. an API key with no profile) is a silent no-op: both
- * `readBy` and the previously projected `currentRead` pass through unchanged.
+ * Adds or removes `userId` from `readBy`, leaving every other entry untouched. A caller with no
+ * stable id (e.g. an API key with no profile) is a silent no-op.
  */
 export const updateReadBy = ({
   userId,
   readBy = [],
-  currentRead,
-  nextRead,
+  read,
 }: {
   userId?: string;
   readBy?: ConversationReadByEntry[];
-  currentRead: boolean;
-  nextRead: boolean;
-}): { read: boolean; read_by: ConversationReadByEntry[] } => {
+  read: boolean;
+}): { read_by: ConversationReadByEntry[] } => {
   if (userId === undefined) {
-    return { read: currentRead, read_by: readBy };
+    return { read_by: readBy };
   }
 
-  if (nextRead) {
+  if (read) {
     const containsUserId = readBy.some((entry) => entry.userId === userId);
 
-    return { read: true, read_by: containsUserId ? readBy : [...readBy, { userId }] };
+    return { read_by: containsUserId ? readBy : [...readBy, { userId }] };
   }
 
-  return { read: false, read_by: readBy.filter((entry) => entry.userId !== userId) };
+  return { read_by: readBy.filter((entry) => entry.userId !== userId) };
 };

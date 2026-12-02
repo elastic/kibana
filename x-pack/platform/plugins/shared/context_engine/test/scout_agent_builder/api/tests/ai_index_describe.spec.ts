@@ -310,13 +310,30 @@ apiTest.describe('context engine AI index describe API', { tag: tags.stateful.cl
   apiTest(
     'describes memory capability and excludes stored memory from ordinary counts',
     async ({ apiClient }) => {
-      const response = await apiClient.get(describePath(SINGLE_AI_INDEX_ID), {
-        headers: { ...describeCredentials.apiKeyHeader, ...API_HEADERS },
-        responseType: 'json',
-      });
+      const describeBlock = async () => {
+        const describeResponse = await apiClient.get(describePath(SINGLE_AI_INDEX_ID), {
+          headers: { ...describeCredentials.apiKeyHeader, ...API_HEADERS },
+          responseType: 'json',
+        });
+        expect(describeResponse).toHaveStatusCode(200);
+        return blockOf(describeResponse.body);
+      };
+      const putDreaming = async () => {
+        const dreamingResponse = await apiClient.put(
+          testData.aiIndexDreamingPath(SINGLE_AI_INDEX_ID),
+          {
+            headers: { ...adminCredentials.apiKeyHeader, ...testData.INTERNAL_API_HEADERS },
+            responseType: 'json',
+            body: { enabled: true, facts: [{ type: 'preference' }] },
+          }
+        );
+        expect(dreamingResponse).toHaveStatusCode(200);
+      };
 
-      expect(response).toHaveStatusCode(200);
-      const block = blockOf(response.body);
+      expect(await describeBlock()).not.toContain('\nMemory\n');
+
+      await putDreaming();
+      const block = await describeBlock();
       expect(sectionLines(block, 'Memory')).toStrictEqual(
         expect.arrayContaining([
           'This AI index takes memories. Agents do not write memory to it directly; dreaming may promote session memories into it.',
