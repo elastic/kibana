@@ -29,6 +29,7 @@ import { initPlugin as initXmatters } from './xmatters_simulation';
 import { initPlugin as initTorq } from './torq_simulation';
 import { initPlugin as initUnsecuredAction } from './unsecured_actions_simulation';
 import { initPlugin as initTines } from './tines_simulation';
+import { initGeminiTokenRoute, SEED_GEMINI_TEST_TOKEN_PRIVILEGE } from './gemini_simulation';
 
 export const NAME = 'actions-FTS-external-service-simulators';
 
@@ -136,7 +137,7 @@ export class FixturePlugin implements Plugin<void, void, FixtureSetupDeps, Fixtu
             read: [],
           },
           ui: [],
-          api: [],
+          api: [SEED_GEMINI_TEST_TOKEN_PRIVILEGE],
         },
         read: {
           app: ['actions', 'kibana'],
@@ -165,6 +166,7 @@ export class FixturePlugin implements Plugin<void, void, FixtureSetupDeps, Fixtu
     initTines(router, getExternalServiceSimulatorPath(ExternalServiceSimulator.TINES));
     initTines(router, getExternalServiceSimulatorPath(ExternalServiceSimulator.THEHIVE));
     initUnsecuredAction(router, core);
+    initGeminiTokenRoute(router, core);
   }
 
   public start() {}
