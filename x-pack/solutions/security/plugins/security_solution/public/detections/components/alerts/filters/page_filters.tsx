@@ -81,7 +81,9 @@ export const PageFilters = memo(({ dataView, ...props }: PageFiltersProps) => {
   );
   const filterControlsUrlState = useMemo(() => {
     const pageFilters = urlStorage.get<FilterControlConfig[] | undefined>(URL_PARAM_KEY.pageFilter);
-    return pageFilters ? pageFilters.map(convertCamelCasedKeysToSnakeCase) : undefined;
+    return pageFilters
+      ? pageFilters.map((config) => convertCamelCasedKeysToSnakeCase(config))
+      : undefined;
   }, [urlStorage]);
 
   const setFilterControlsUrlState = useCallback(
