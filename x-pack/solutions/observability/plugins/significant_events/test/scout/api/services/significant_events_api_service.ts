@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'timers/promises';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import type { KbnClient, ScoutLogger } from '@kbn/scout-oblt';
 import { measurePerformanceAsync } from '@kbn/scout-oblt';
+import { timeoutSignal } from '@kbn/std';
 import type { SignificantEventsAvailabilityResponse } from '../../../../common';
 import { COMMON_API_HEADERS } from '../fixtures/constants';
 
@@ -67,26 +68,37 @@ export function getSignificantEventsTestApiService({
     const deadline = putCompletedAt + AVAILABILITY_TIMEOUT_MS;
     let lastResponse: SignificantEventsAvailabilityResponse | undefined;
     while (true) {
-      const { data, status } = await kbnClient.request<SignificantEventsAvailabilityResponse>({
-        path: AVAILABILITY_PATH,
-        method: 'GET',
-        headers: COMMON_API_HEADERS,
-        // A 404 means the plugin is unloaded for this deployment, so there is nothing to wait for.
-        ignoreErrors: [404],
-      });
-      if (status === 404) {
-        return;
-      }
-      lastResponse = data;
-      if (data.available) {
-        break;
-      }
-      if (Date.now() >= deadline) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
         throw new Error(
           `Significant events did not report available: true within ${AVAILABILITY_TIMEOUT_MS}ms of enabling the feature flag. Last availability response: ${JSON.stringify(
             lastResponse
           )}`
         );
+      }
+      const signal = timeoutSignal(remainingMs);
+      try {
+        const { data, status } = await kbnClient.request<SignificantEventsAvailabilityResponse>({
+          path: AVAILABILITY_PATH,
+          method: 'GET',
+          headers: COMMON_API_HEADERS,
+          // A 404 means the plugin is unloaded for this deployment, so there is nothing to wait for.
+          ignoreErrors: [404],
+          retries: 0,
+          signal,
+        });
+        if (status === 404) {
+          return;
+        }
+        lastResponse = data;
+        if (data.available) {
+          break;
+        }
+      } catch {
+        // Each request has its own deadline and retries are disabled. Continue polling through
+        // transient request failures until the shared availability deadline expires.
+      } finally {
+        signal.dispose();
       }
       await delay(AVAILABILITY_POLL_INTERVAL_MS);
     }

@@ -266,23 +266,51 @@ apiTest.describe(
     apiTest.afterAll(async ({ apiServices, apiClient, kbnClient, samlAuth }) => {
       // The enable gate (up to 30s read timeout) plus the resume retry (up to 30s) can pass the 60s default.
       apiTest.setTimeout(120_000);
-      await apiServices.significantEventsTest.enableSignificantEvents();
-      await apiServices.significantEventsTest.resumeSignificantEvents();
-      // Flag-off pauses every space, and resume only reaches the space it is called in. Leave the
-      // spaces that were already paused before the test as they were.
-      const spaceIds = toSpaceIds(await kbnClient.spaces.list());
-      await Promise.all(
-        spaceIds
-          .filter((id) => id !== 'default' && !spaceIdsPausedBeforeTest.has(id))
-          .map((id) => apiServices.significantEventsTest.resumeSignificantEvents({ spaceId: id }))
-      );
+      const cleanupFailures: unknown[] = [];
+      const runCleanup = async (cleanup: () => Promise<unknown>) => {
+        try {
+          await cleanup();
+        } catch (error) {
+          cleanupFailures.push(error);
+        }
+      };
+      let availabilityEnabled = false;
+
+      await runCleanup(async () => {
+        await apiServices.significantEventsTest.enableSignificantEvents();
+        availabilityEnabled = true;
+      });
+      if (availabilityEnabled) {
+        await runCleanup(() => apiServices.significantEventsTest.resumeSignificantEvents());
+        // Flag-off pauses every space, and resume only reaches the space it is called in. Leave the
+        // spaces that were already paused before the test as they were.
+        await runCleanup(async () => {
+          const spaceIds = toSpaceIds(await kbnClient.spaces.list());
+          await Promise.all(
+            spaceIds
+              .filter((id) => id !== 'default' && !spaceIdsPausedBeforeTest.has(id))
+              .map((id) =>
+                runCleanup(() =>
+                  apiServices.significantEventsTest.resumeSignificantEvents({ spaceId: id })
+                )
+              )
+          );
+        });
+      }
       if (queryId !== undefined) {
-        await createClient(apiClient, samlAuth).deleteQuery(queryId);
+        await runCleanup(() => createClient(apiClient, samlAuth).deleteQuery(queryId));
       }
       if (sourceId !== undefined) {
-        await createClient(apiClient, samlAuth).deleteSource(sourceId);
+        await runCleanup(() => createClient(apiClient, samlAuth).deleteSource(sourceId));
       }
-      await unsetAlertingV2(kbnClient);
+      await runCleanup(() => unsetAlertingV2(kbnClient));
+
+      if (cleanupFailures.length > 0) {
+        throw new AggregateError(
+          cleanupFailures,
+          'Failed to clean up the flag-off maintenance test'
+        );
+      }
     });
 
     apiTest(
