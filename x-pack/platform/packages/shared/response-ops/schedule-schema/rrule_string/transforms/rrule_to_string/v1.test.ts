@@ -94,6 +94,10 @@ describe('transformRruleToRruleString', () => {
         byweekday: ['+1MO', '-1FR'],
       },
     ],
+    [
+      'daily in a timezone without dtstart',
+      { freq: Frequency.DAILY, interval: 1, tzid: 'Europe/Rome', byhour: [9], byminute: [0] },
+    ],
     ['hourly in UTC', { freq: Frequency.HOURLY, interval: 6, tzid: 'UTC', byminute: [5] }],
   ])('round trips %s', (_, rrule) => {
     expect(transformRruleStringToRrule(transformRruleToRruleString(rrule))).toEqual(rrule);
