@@ -100,10 +100,10 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 :   Block a domain in the same way, with a domain (`fqdn`) address object named `kbn-block-<domain>`.
 
 `unblockIp`
-:   Remove the address from the blocklist group, read the group back, and delete the address object when its name starts with `kbn-block-` and nothing else references it. If the address is not a member, the action reports that there is nothing to remove. To clear a quarantine ban made with `banIp`, use `unbanIp`.
+:   Remove the address from the blocklist group, read the group back, and delete the address object when its name starts with `kbn-block-` and nothing else references it. If the address is not a member, the action reports that there is nothing to remove. If the member's address object no longer holds that address, the action fails and changes nothing: check the member and remove it by hand. To clear a quarantine ban made with `banIp`, use `unbanIp`.
 
 `unblockDomain`
-:   Reverse a domain block in the same way: remove the domain address object `kbn-block-<domain>` from the blocklist group, read the group back, and delete the address object when its name starts with `kbn-block-` and nothing else references it. If the domain is not a member, the action reports that there is nothing to remove.
+:   Reverse a domain block in the same way: remove the domain address object `kbn-block-<domain>` from the blocklist group, read the group back, and delete the address object when its name starts with `kbn-block-` and nothing else references it. If the domain is not a member, the action reports that there is nothing to remove. If the member's address object no longer holds that domain, the action fails and changes nothing: check the member and remove it by hand.
 
 `updateFirewallAddressGroup`
 :   Add or remove members of an address group one at a time. Returns which names were added, which were already present, which were removed, and which are listed under `notFound` because they were not members. If the call only removes names and none of them is a member, the action fails and names them.
