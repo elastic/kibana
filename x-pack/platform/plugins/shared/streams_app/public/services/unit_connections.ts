@@ -1017,14 +1017,16 @@ const parentsFirst = (pipelines: readonly UnitPipeline[], pipelineId: string): s
     for (const id of ready) {
       ordered.push(id);
       pendingParents.delete(id);
-      pendingParents.forEach((parents, pending) => {
+      pendingParents.forEach((parents) => {
         parents.delete(id);
-
-        if (parents.size === 0) {
-          next.push(pending);
-        }
       });
     }
+
+    pendingParents.forEach((parents, id) => {
+      if (parents.size === 0) {
+        next.push(id);
+      }
+    });
 
     ready = next;
   }
