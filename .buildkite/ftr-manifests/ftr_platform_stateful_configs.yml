@@ -182,7 +182,6 @@ enabled:
   - x-pack/platform/test/fleet_api_integration/config.iac_provisioner.ts
   - x-pack/platform/test/fleet_functional/config.ts
   - x-pack/platform/test/fleet_tasks/config.ts
-  - x-pack/platform/test/ftr_apis/security_and_spaces/config.ts
   - x-pack/platform/test/functional_basic/apps/ml/permissions/config.ts
   - x-pack/platform/test/functional_cors/config.ts
   - x-pack/platform/test/functional_embedded/config.ts
