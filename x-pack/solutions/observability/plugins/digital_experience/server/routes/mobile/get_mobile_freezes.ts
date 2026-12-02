@@ -54,43 +54,45 @@ export const getMobileFreezes = async ({
   timeZone,
 }: GetMobileFreezesParams): Promise<MobileFreezesResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
-  const rows = await runEsql<FreezeSeriesRow>(
-    esClient,
-    'get_mobile_freezes',
-    withFreezeSeries(
-      mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] })),
-      histogram.interval
-    ),
-    // Lucene skips the logs without a kind before ES|QL reads them; `exists` matches none where the
-    // kind is unmapped or mapped as another type, where a query on its values would fail.
-    {
-      bool: {
-        filter: [
-          timeFilter(start, end, environment),
-          { exists: { field: MOBILE_FIELDS.errorKind } },
-        ],
+  // At once: the buckets' search reads no documents, so it never outlasts the freezes' query
+  const [rows, bucketTimestamps] = await Promise.all([
+    runEsql<FreezeSeriesRow>(
+      esClient,
+      'get_mobile_freezes',
+      withFreezeSeries(
+        mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] })),
+        histogram.interval
+      ),
+      // Lucene skips the logs without a kind before ES|QL reads them; `exists` matches none where
+      // the kind is unmapped or mapped as another type, where a query on its values would fail.
+      {
+        bool: {
+          filter: [
+            timeFilter(start, end, environment),
+            { exists: { field: MOBILE_FIELDS.errorKind } },
+          ],
+        },
       },
-    },
-    timeZone
-  );
+      timeZone
+    ),
+    getBucketTimestamps({
+      esClient,
+      operationName: 'get_mobile_freeze_buckets',
+      start,
+      end,
+      interval: histogram.interval,
+      timeZone,
+      indices: [OTEL_LOGS_INDEX],
+    }),
+  ]);
   const points = toPoints(rows);
   const totals = points.reduce(
     (sum, { anr, hang }) => ({ anr: sum.anr + anr, hang: sum.hang + hang }),
     { anr: 0, hang: 0 }
   );
-  // Most apps on SDKs that report no freezes stop here, without searching for the empty buckets
   if (points.length === 0) {
     return { histogram, points, totals };
   }
-  const bucketTimestamps = await getBucketTimestamps({
-    esClient,
-    operationName: 'get_mobile_freeze_buckets',
-    start,
-    end,
-    interval: histogram.interval,
-    timeZone,
-    indices: [OTEL_LOGS_INDEX],
-  });
   const timestamps = allBucketTimestamps(
     bucketTimestamps,
     points.map(({ timestamp }) => timestamp)

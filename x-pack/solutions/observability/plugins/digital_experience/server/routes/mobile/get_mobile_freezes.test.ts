@@ -43,14 +43,23 @@ const setup = ({
 const bucket = (timestamp: number) => new Date(timestamp).toISOString();
 
 describe('getMobileFreezes', () => {
-  it('has no points and no freezes without any, and searches no empty buckets', async () => {
-    const { client, run } = setup({ buckets: [START, START + HOUR] });
+  it('has no points and no freezes without any, not even the empty buckets', async () => {
+    const { run } = setup({ buckets: [START, START + HOUR] });
 
     const { points, totals } = await run();
 
     expect(points).toEqual([]);
     expect(totals).toEqual({ anr: 0, hang: 0 });
-    expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it("searches the buckets at once with the freezes, without waiting for the freezes' query", async () => {
+    const { client, run } = setup({});
+    client.esql.query.mockReturnValue(new Promise(() => {}) as never);
+
+    void run();
+    await new Promise(setImmediate);
+
+    expect(client.search).toHaveBeenCalledTimes(1);
   });
 
   it('gives every bucket its ANRs and hangs, zero where there were none, and their totals', async () => {
