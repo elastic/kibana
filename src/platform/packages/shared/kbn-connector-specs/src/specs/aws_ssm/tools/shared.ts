@@ -109,6 +109,7 @@ export const timestampSchema = () => z.iso.datetime({ offset: true }).max(TIMEST
 export const inventoryTypeNameSchema = () =>
   z
     .string()
+    .min(1)
     .max(INVENTORY_TYPE_NAME_MAX_LENGTH)
     .regex(INVENTORY_TYPE_NAME_PATTERN, 'Must be an inventory type, e.g. AWS:Application.');
 

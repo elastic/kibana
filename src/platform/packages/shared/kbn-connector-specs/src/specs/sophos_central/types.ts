@@ -317,9 +317,9 @@ export const DeleteBlockedItemInputSchema = lazySchema(() =>
   z.object({
     blockedItemId: z
       .string()
-      .min(1)
-      .max(256)
-      .describe('The ID of the blocked item to remove. Use listBlockedItems to find it.'),
+      .uuid()
+      .max(36)
+      .describe('The ID (UUID) of the blocked item to remove. Use listBlockedItems to find it.'),
   })
 );
 export type DeleteBlockedItemInput = z.infer<typeof DeleteBlockedItemInputSchema>;

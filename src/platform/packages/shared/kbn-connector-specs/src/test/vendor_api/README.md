@@ -110,6 +110,12 @@ Recording checks each action's `scope`. A `read` action may only send `GET`, `HE
 
 Recording also checks OAuth scopes. Auth types that get a token through `getToken` (such as `oauth_authorization_code` and `oauth_client_credentials`) receive one carrying the `scope` they request, usually the auth type's `defaults`, and the mock runs with `checkScopes: 'report'`: a request whose operation needs a scope the token lacks is still answered, so the recording doesn't change, but it is reported with the granted scopes and those that would do. The scopes a spec lists for an operation are read as alternatives, as vendors mean them. Scopes the contract context samples aren't checked: an auth type without a default `scope` requests its own fallback, as it would in Kibana. Where the vendor's spec is wrong about scopes, correct it in `overlay.yaml`.
 
+Recording also checks that each input is at least as strict as the vendor field it feeds (`checkInputStrictness` in `record/check_input_strictness.ts`). A request only shows that one generated value passes, so it can't show that an input accepts values the vendor refuses. The input's JSON Schema is compared with the vendor's over `format`, `pattern`, `enum`, and the length, size and numeric bounds. The connector may be stricter than the vendor, never looser. The check works as follows:
+
+- A path parameter is paired with the input whose value the request carries, so Trello's `cardId` is compared with `/cards/{id}`. Any other field is paired with the input of the same name once the two spellings are normalized (`pageSize` with `page_size`). Of several body fields with that name, the one sharing most of the input's path is used, so `remoteHosts.type` is compared with `data.remoteHosts.type` and not `data.application.type`.
+- A vendor floor of zero, or a field of a different type from the input, which the handler converts, says nothing. A pattern only has to be present, as whether one regex accepts everything another does can't be decided.
+- Where the vendor's spec is wrong, correct it in `overlay.yaml`. Where an input is loose on purpose, list it under `looseInputs` in `fixtures.json` with the reason.
+
 The script fails when:
 
 - a request breaks the spec;
@@ -117,6 +123,7 @@ The script fails when:
 - an operation an action calls needs OAuth scopes its auth type doesn't request;
 - a `queries` entry is never needed;
 - a response override breaks the spec;
+- an input accepts values the vendor field it feeds rejects, and isn't listed in `looseInputs`;
 - a request matches no operation and isn't listed in `unmatched`;
 - an operation looks like it returns a collection, but has no `pagination` and none could be proposed;
 - an action throws before sending a request under every auth type, so nothing it calls would be recorded.
@@ -227,6 +234,7 @@ Per action:
 - `config`: merged into the connector config for the action's runs. Recording samples only the required config fields, so use this to set an optional field the action needs, such as a second server URL.
 - `queries`: for a `read` action, operations that use another method but only query, such as a search sent as `POST`. Each entry states that the operation changes no vendor state, so reviewers should check it. A `source` restricts an entry to one spec. Requests that match no operation (those in `"unmatched"`, such as calls to a vendor's MCP server) are matched by their path, where a `{name}` segment matches any segment.
 - `responses`: served by the mock for the action's runs instead of sampled responses, so handlers that branch on a response take the intended path. A `source` restricts an override to one spec, and a `when` (`path`, `query` and `headers` by value, and the `body` fields it lists) to the requests with those values. Overrides that break the spec, or name an operation it lacks, are reported.
+- `looseInputs`: `{ "reason": "…", "inputs": ["section"] }`, the inputs, by dotted path such as `scrapeOptions.waitFor`, that are looser than the vendor field they feed on purpose, so the strictness check leaves them alone. Reviewers should read the reason.
 - `responseChecks`: opts the action out of a [response handling check](#response-handling-checks) (`boundary`, `pagination` or `errors`), with the reason it behaves differently on purpose. For `pagination` and `errors`, it can name the operations to opt out, and for `errors` the statuses.
 
 `vendorApiFixturesSchema` is the schema.

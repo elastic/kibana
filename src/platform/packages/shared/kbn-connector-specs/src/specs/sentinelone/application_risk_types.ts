@@ -25,7 +25,13 @@ const upperValues = (maxItems: number, description: string) =>
     .optional()
     .describe(description);
 const isoDate = (description: string) =>
-  z.string().min(1).max(40).optional().describe(`${description}, ${ISO_DATE_HINT}`);
+  z
+    .string()
+    .min(1)
+    .max(40)
+    .datetime({ offset: true })
+    .optional()
+    .describe(`${description}, ${ISO_DATE_HINT}`);
 
 export const APPLICATION_CVE_SORT_FIELDS = [
   'cveId',

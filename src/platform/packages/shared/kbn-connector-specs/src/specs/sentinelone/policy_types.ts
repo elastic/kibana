@@ -147,7 +147,13 @@ export const CreateIOCInputSchema = lazySchema(() =>
       .describe('Indicator type'),
     value: z.string().min(1).max(2048).describe('Indicator value'),
     source: z.string().min(1).max(255).describe('Source label'),
-    validUntil: z.string().min(1).max(40).optional().describe(`Expiry, ${ISO_DATE_HINT}`),
+    validUntil: z
+      .string()
+      .min(1)
+      .max(40)
+      .datetime({ offset: true })
+      .optional()
+      .describe(`Expiry, ${ISO_DATE_HINT}`),
     name: z.string().max(255).optional().describe('Indicator name'),
     description: z.string().max(1000).optional().describe('Description'),
     externalId: z.string().max(255).optional().describe('External id'),

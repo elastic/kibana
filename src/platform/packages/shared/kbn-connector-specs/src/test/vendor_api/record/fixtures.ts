@@ -122,6 +122,18 @@ const actionFixtureSchema = z
       })
       .strict()
       .optional(),
+    /**
+     * Inputs that are deliberately looser than the vendor field they feed, so the strictness
+     * check leaves them alone. Reviewers read the reason.
+     */
+    looseInputs: z
+      .object({
+        reason: z.string().min(1),
+        /** Dotted paths in the action's input, e.g. `scrapeOptions.waitFor`. */
+        inputs: z.array(z.string().min(1)).min(1),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

@@ -1,0 +1,8 @@
+{
+  "getIndicator": {
+    "looseInputs": {
+      "reason": "OTX serves different sections for each indicator type, so section's enum is every section of every type. The input's refine rejects a section the indicator type lacks before any request (see INDICATOR_SECTIONS in alienvault_otx.ts), which JSON Schema can't express.",
+      "inputs": ["section"]
+    }
+  }
+}
