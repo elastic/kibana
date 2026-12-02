@@ -81,22 +81,24 @@ const ReleaseHealthContent = React.memo(function ReleaseHealthContent({
         onSort={onSort}
       />
       <EuiSpacer size="m" />
-      <EuiFlexGrid columns={3} gutterSize="m">
+      <EuiFlexGrid columns={2} gutterSize="m">
         <EuiFlexItem>
           <ReleaseCrashRateChart releases={releases} {...chartProps} />
         </EuiFlexItem>
         <EuiFlexItem>
           <ReleaseErrorRateChart releases={releases} {...chartProps} />
         </EuiFlexItem>
-        <EuiFlexItem>
-          <ReleaseAdoptionChart {...chartProps} />
-        </EuiFlexItem>
       </EuiFlexGrid>
+      <EuiSpacer size="m" />
+      <ReleaseAdoptionChart {...chartProps} />
     </>
   );
 });
 
-/** The release health of the application: its releases in a table, and over time in three charts. */
+/**
+ * The release health of the application: its releases in a table, then over time with the crash
+ * and error rate charts side by side and the adoption chart full width below.
+ */
 export function ReleaseHealth({
   releasesState: { releases: response, ...state },
   ...releaseFilter

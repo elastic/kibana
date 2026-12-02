@@ -142,8 +142,8 @@ on serverless and stateful.
   platforms and environments.
 - **Release health** (`mobile_overview/release_health/`), below the KPI tiles and only when it
   shows: a table of sessions, users, crash rate and error rate (exceptions per session, as the KPI
-  tile) per release, the crash rate over time by release, the error rate over time by release, and
-  the release adoption (sessions per release, stacked), the charts with a marker where each release
+  tile) per release, the crash and error rates by release over time side by side, the release
+  adoption (sessions per release, stacked) full width below, each chart marking where a release
   first appears. Releases are grouped as the **top 5 by sessions** in the range, and **Other** for
   the rest (last in the table, left out when nothing falls outside the top 5; with a release filter
   there is one group). A release needs **100 sessions** (`MIN_RELEASE_SESSIONS`) in the range for a
