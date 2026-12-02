@@ -81,7 +81,7 @@ export const SessionsTable = memo(
         {
           name: COLUMN_STARTED,
           sortable: ({ session }: SessionListRow) => session.start,
-          width: '112px',
+          width: '10%',
           render: ({ session }: SessionListRow) => (
             <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
               <EuiFlexItem grow={false}>
@@ -104,7 +104,7 @@ export const SessionsTable = memo(
         },
         {
           name: COLUMN_DETECTION,
-          width: '34%',
+          width: '32%',
           truncateText: true,
           render: ({ detection }: SessionListRow) =>
             detection ? (
@@ -164,7 +164,7 @@ export const SessionsTable = memo(
         },
         {
           name: COLUMN_AGENT,
-          width: '230px',
+          width: '24%',
           truncateText: true,
           render: ({ session }: SessionListRow) => (
             <EuiFlexGroup
@@ -208,12 +208,12 @@ export const SessionsTable = memo(
         },
         {
           name: COLUMN_PROMPTS,
-          width: '80px',
+          width: '7%',
           render: ({ session }: SessionListRow) => session.prompts,
         },
         {
           name: COLUMN_COMMANDS,
-          width: '96px',
+          width: '8%',
           render: ({ session }: SessionListRow) => (
             <EuiToolTip content={session.commandNames.join(', ')}>
               <span tabIndex={0}>{session.commands}</span>
@@ -222,7 +222,7 @@ export const SessionsTable = memo(
         },
         {
           name: COLUMN_MACHINE,
-          width: '16%',
+          width: '15%',
           truncateText: true,
           render: ({ session }: SessionListRow) =>
             session.hostName || session.hostId ? (

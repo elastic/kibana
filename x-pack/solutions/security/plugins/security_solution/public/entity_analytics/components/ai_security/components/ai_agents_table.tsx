@@ -216,6 +216,8 @@ export const AiAgentsTable = memo(
         {
           field: 'agentName',
           name: COLUMN_AGENT,
+          width: '25%',
+          truncateText: true,
           sortable: true,
           render: (agentName: string, row: AgentInventoryRow) => {
             const badges = [
@@ -277,13 +279,15 @@ export const AiAgentsTable = memo(
         },
         {
           name: COLUMN_SEEN_BY,
-          width: '170px',
+          width: '17%',
+          truncateText: true,
           render: (row: AgentInventoryRow) => <SeenByCell row={row} />,
         },
         {
           name: COLUMN_MACHINES,
+          width: '8%',
+          truncateText: true,
           sortable: (row: AgentInventoryRow) => getMachines(row).length,
-          width: '120px',
           render: (row: AgentInventoryRow) => {
             const machines = getMachines(row);
             if (machines.length === 0) {
@@ -317,8 +321,9 @@ export const AiAgentsTable = memo(
         {
           field: 'lastSeen',
           name: COLUMN_LAST_SEEN,
+          width: '9%',
+          truncateText: true,
           sortable: true,
-          width: '104px',
           render: (_value: string | undefined, row: AgentInventoryRow) => {
             const value = getLastSeen(row);
             return value ? (
@@ -336,9 +341,10 @@ export const AiAgentsTable = memo(
         {
           field: 'sessionStats',
           name: COLUMN_SESSIONS,
+          width: '8%',
+          truncateText: true,
           nameTooltip: { content: COLUMN_SESSIONS_TOOLTIP },
           sortable: getSessionsSortValue,
-          width: '96px',
           render: (_summary: AgentSessionStats | undefined, row: AgentInventoryRow) => (
             <SessionsCell row={row} sessionsState={sessionsState} />
           ),
@@ -346,8 +352,9 @@ export const AiAgentsTable = memo(
         {
           field: 'alertCount',
           name: COLUMN_ALERTS,
+          width: '7%',
+          truncateText: true,
           sortable: true,
-          width: '80px',
           render: (count: number) =>
             alertsUnavailable ? (
               <EmptyReason text={ALERTS_UNREADABLE_REASON} />
@@ -358,7 +365,8 @@ export const AiAgentsTable = memo(
         {
           field: 'watchlistIds',
           name: COLUMN_WATCHLISTS,
-          width: '10%',
+          width: '9%',
+          truncateText: true,
           render: (watchlistIds: readonly string[]) =>
             watchlistIds.length === 0 ? (
               <EmptyReason text={NO_WATCHLISTS_REASON} />
@@ -375,9 +383,9 @@ export const AiAgentsTable = memo(
         {
           field: 'riskScore',
           name: COLUMN_AGENT_RISK,
+          width: '10%',
           nameTooltip: { content: COLUMN_AGENT_RISK_TOOLTIP },
           sortable: getAgentRiskSortValue,
-          width: '124px',
           render: (score: number | undefined) =>
             score == null ? (
               <EmptyReason text={NO_RISK_REASON} />
