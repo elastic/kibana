@@ -13,7 +13,10 @@ const MANAGED_WORKFLOW_STEP_IDS = [
   'context-engine.recordImprovements',
   'context-engine.getDreamingStatus',
   'context-engine.readSessionMemories',
+  'context-engine.readSessionMemoryBatches',
+  'context-engine.loadSessionMemories',
   'context-engine.readSessionTranscripts',
+  'context-engine.loadSessionTranscripts',
   'context-engine.applyDreamChanges',
   'context-engine.applyDreamRelationships',
 ];
@@ -33,20 +36,11 @@ describe('registerUngatedStepDefinitions', () => {
       'context-engine.gatherMaintenance',
       'context-engine.applyMaintenanceChanges',
       'context-engine.recordMaintenanceRun',
-      'context-engine.getFeedbackContext',
-      'context-engine.recordImprovements',
-      'context-engine.getDreamingStatus',
-      'context-engine.readSessionMemories',
-      'context-engine.readSessionMemoryBatches',
-      'context-engine.loadSessionMemories',
-      'context-engine.readSessionTranscripts',
-      'context-engine.loadSessionTranscripts',
-      'context-engine.applyDreamChanges',
-      'context-engine.applyDreamRelationships',
+      ...MANAGED_WORKFLOW_STEP_IDS,
     ]);
   });
 
-  it('marks the steps only managed workflows use as internal', async () => {
+  it('marks the steps only managed workflows use as managed_only', async () => {
     const workflowsExtensions = workflowsExtensionsMock.createSetup();
     registerUngatedStepDefinitions(workflowsExtensions);
     const [[load]] = workflowsExtensions.registerStepDefinitions.mock.calls;
@@ -56,7 +50,7 @@ describe('registerUngatedStepDefinitions', () => {
       definitions
         .filter(({ id }) => MANAGED_WORKFLOW_STEP_IDS.includes(id))
         .map(({ exposure }) => exposure)
-    ).toEqual(MANAGED_WORKFLOW_STEP_IDS.map(() => 'internal'));
+    ).toEqual(MANAGED_WORKFLOW_STEP_IDS.map(() => 'managed_only'));
   });
 });
 
