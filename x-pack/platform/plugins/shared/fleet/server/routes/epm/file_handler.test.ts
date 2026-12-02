@@ -134,6 +134,7 @@ describe('getFileHandler', () => {
         statusCode: 200,
         headers: expect.objectContaining({
           'content-type': 'image/svg+xml',
+          'content-disposition': 'attachment',
         }),
       })
     );
@@ -225,7 +226,7 @@ describe('getFileHandler', () => {
         statusCode: 200,
         body: 'test',
         headers: expect.objectContaining({
-          'content-type': 'text/markdown',
+          'content-type': 'text/markdown; charset=utf-8',
         }),
       })
     );
@@ -259,7 +260,7 @@ describe('getFileHandler', () => {
         statusCode: 404,
         body: 'not found',
         headers: expect.objectContaining({
-          'content-type': 'text/plain',
+          'content-type': 'text/markdown; charset=utf-8',
         }),
       })
     );
@@ -337,6 +338,7 @@ describe('getFileHandler', () => {
         statusCode: 200,
         headers: expect.objectContaining({
           'content-type': 'image/svg+xml',
+          'content-disposition': 'attachment',
         }),
       })
     );
@@ -393,5 +395,80 @@ describe('getFileHandler', () => {
         body: 'installed package file not found: README.md',
       })
     );
+  });
+
+  describe('untrusted stored media_type', () => {
+    const installed = (assetPath: string, mediaType: string, data = 'test') => {
+      mockedGetInstallation.mockResolvedValue({ version: '1.0.0' } as any);
+      mockedGetAsset.mockResolvedValue({
+        asset_path: `/test/1.0.0/${assetPath}`,
+        data_utf8: data,
+        data_base64: '',
+        media_type: mediaType,
+        package_name: 'test',
+        package_version: '1.0.0',
+        install_source: 'registry',
+      });
+    };
+    const call = async (filePath: string) => {
+      const request = httpServerMock.createKibanaRequest({
+        params: { pkgName: 'test', pkgVersion: '1.0.0', filePath },
+      });
+      const response = httpServerMock.createResponseFactory();
+      await getFileHandler(mockContext(), request, response);
+      return response;
+    };
+
+    it('sanitizes SVG even when the stored media_type carries parameters', async () => {
+      installed(
+        'test.svg',
+        'image/svg+xml; charset=utf-8',
+        '<svg><script href="/x.js"></script><circle cx="1" cy="1" r="1"/></svg>'
+      );
+      const response = await call('test.svg');
+      const arg = response.custom.mock.calls[0][0];
+      expect(arg.headers).toEqual(
+        expect.objectContaining({
+          'content-type': 'image/svg+xml',
+          'content-disposition': 'attachment',
+        })
+      );
+      expect(arg.body?.toString()).not.toContain('script');
+    });
+
+    it('never echoes the stored media_type as content-type', async () => {
+      installed('test.png', 'image/png;x=,text/javascript');
+      const response = await call('test.png');
+      expect(response.custom.mock.calls[0][0].headers).toEqual(
+        expect.objectContaining({ 'content-type': 'image/png' })
+      );
+    });
+
+    it('derives the type from the file extension, not the stored media_type', async () => {
+      installed('test.js', 'image/png');
+      await expect(call('test.js')).rejects.toThrow(/is not allowed to be retrieved/);
+    });
+  });
+
+  it('should sanitize SVG proxied from the registry and ignore its content-type', async () => {
+    const response = httpServerMock.createResponseFactory();
+    mockedGetFile.mockResolvedValue({
+      status: 200,
+      arrayBuffer: async () =>
+        Buffer.from('<svg><script>alert(1)</script><circle cx="1" cy="1" r="1"/></svg>'),
+      headers: new Headers({ 'content-type': 'text/html' }),
+    } as any);
+
+    await getFileHandler(
+      mockContext(),
+      httpServerMock.createKibanaRequest({
+        params: { pkgName: 'test', pkgVersion: '1.0.0', filePath: 'img/a.svg' },
+      }),
+      response
+    );
+
+    const arg = response.custom.mock.calls[0][0];
+    expect(arg.headers).toEqual(expect.objectContaining({ 'content-type': 'image/svg+xml' }));
+    expect(arg.body?.toString()).not.toContain('script');
   });
 });

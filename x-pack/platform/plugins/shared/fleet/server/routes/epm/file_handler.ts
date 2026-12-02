@@ -9,7 +9,7 @@ import path from 'path';
 
 import type { TypeOf } from '@kbn/config-schema';
 import mime from 'mime-types';
-import type { ResponseHeaders, KnownHeaders, HttpResponseOptions } from '@kbn/core/server';
+import type { ResponseHeaders, HttpResponseOptions } from '@kbn/core/server';
 import { sanitizeSvg } from '@kbn/content-sanitization';
 
 import type { GetFileRequestSchema, FleetRequestHandler } from '../../types';
@@ -24,30 +24,57 @@ const CACHE_CONTROL_10_MINUTES_HEADER: HttpResponseOptions['headers'] = {
   'cache-control': 'max-age=600',
 };
 
-const ALLOWED_MIME_TYPES = [
-  'image/svg+xml',
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'application/json',
-  'application/yaml',
-  'text/plain',
-  'text/markdown',
-  'text/yaml',
-];
+// Allowed media types (by file extension) mapped to the canonical Content-Type header we serve.
+// The type is derived from the requested file path only: values stored in the asset saved object
+// or returned by the registry are never trusted nor echoed back.
+const ALLOWED_CONTENT_TYPES: Record<string, string> = {
+  'image/svg+xml': 'image/svg+xml',
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/gif': 'image/gif',
+  'application/json': 'application/json; charset=utf-8',
+  'application/yaml': 'application/yaml',
+  'text/plain': 'text/plain; charset=utf-8',
+  'text/markdown': 'text/markdown; charset=utf-8',
+  'text/yaml': 'text/yaml; charset=utf-8',
+};
 
-function validateContentTypeIsAllowed(contentType: string) {
-  if (!ALLOWED_MIME_TYPES.includes(contentType.split(';')[0])) {
-    throw new FleetError(`File content type "${contentType}" is not allowed to be retrieved`, 400);
-  }
+const SVG_MEDIA_TYPE = 'image/svg+xml';
+
+interface ResolvedContentType {
+  mediaType: string;
+  header: string;
 }
 
-function sanitize(contentType: string, buffer: Buffer) {
-  if (contentType === 'image/svg+xml') {
+function resolveContentType(assetPath: string): ResolvedContentType {
+  const mediaType = mime.lookup(path.extname(assetPath));
+  const header = mediaType ? ALLOWED_CONTENT_TYPES[mediaType] : undefined;
+  if (!mediaType || !header) {
+    throw new FleetError(
+      `File content type "${
+        mediaType ? mime.contentType(mediaType) : 'unknown'
+      }" is not allowed to be retrieved`,
+      400
+    );
+  }
+  return { mediaType, header };
+}
+
+function sanitize(mediaType: string, buffer: Buffer) {
+  if (mediaType === SVG_MEDIA_TYPE) {
     return sanitizeSvg(buffer);
   }
 
   return buffer;
+}
+
+function buildHeaders({ mediaType, header }: ResolvedContentType): ResponseHeaders {
+  return {
+    ...CACHE_CONTROL_10_MINUTES_HEADER,
+    'content-type': header,
+    // SVG is the only scriptable allowed type: never render it as a document
+    ...(mediaType === SVG_MEDIA_TYPE ? { 'content-disposition': 'attachment' } : {}),
+  };
 }
 
 export const getFileHandler: FleetRequestHandler<
@@ -70,29 +97,18 @@ export const getFileHandler: FleetRequestHandler<
       });
     }
 
-    const contentType = storedAsset.media_type;
-    validateContentTypeIsAllowed(contentType);
+    const resolved = resolveContentType(assetPath);
     let buffer = storedAsset.data_utf8
       ? Buffer.from(storedAsset.data_utf8, 'utf8')
       : Buffer.from(storedAsset.data_base64, 'base64');
 
-    if (!contentType) {
-      return response.custom({
-        body: `unknown content type for file: ${filePath}`,
-        statusCode: 400,
-      });
-    }
-
     // @ts-expect-error upgrade typescript v5.9.3
-    buffer = sanitize(contentType, buffer);
+    buffer = sanitize(resolved.mediaType, buffer);
 
     return response.custom({
       body: buffer,
       statusCode: 200,
-      headers: {
-        ...CACHE_CONTROL_10_MINUTES_HEADER,
-        'content-type': contentType,
-      },
+      headers: buildHeaders(resolved),
     });
   }
 
@@ -117,24 +133,13 @@ export const getFileHandler: FleetRequestHandler<
     // if storedAsset is not available, fileBuffer *must* be
     // b/c we error if we don't have at least one, and storedAsset is the least likely
     let buffer = fileBuffer;
-    const contentType = mime.contentType(path.extname(assetPath));
-
-    if (!contentType) {
-      return response.custom({
-        body: `unknown content type for file: ${filePath}`,
-        statusCode: 400,
-      });
-    }
-    validateContentTypeIsAllowed(contentType);
-    buffer = sanitize(contentType, buffer);
+    const resolved = resolveContentType(assetPath);
+    buffer = sanitize(resolved.mediaType, buffer);
 
     return response.custom({
       body: buffer,
       statusCode: 200,
-      headers: {
-        ...CACHE_CONTROL_10_MINUTES_HEADER,
-        'content-type': contentType,
-      },
+      headers: buildHeaders(resolved),
     });
   } else {
     const registryResponse = await getFile(pkgName, pkgVersion, filePath);
@@ -144,25 +149,18 @@ export const getFileHandler: FleetRequestHandler<
         statusCode: 400,
       });
 
-    const headersToProxy: KnownHeaders[] = ['content-type'];
-    const proxiedHeaders = headersToProxy.reduce((headers, knownHeader) => {
-      const value = registryResponse?.headers.get(knownHeader);
+    const resolved = resolveContentType(assetPath);
 
-      if (!!value) {
-        headers[knownHeader] = value;
-      }
-      return headers;
-    }, {} as ResponseHeaders);
-
-    if (!proxiedHeaders['content-type'] || typeof proxiedHeaders['content-type'] !== 'string') {
-      throw new FleetError(`unknown content type for file: ${filePath}`);
-    }
-    validateContentTypeIsAllowed(proxiedHeaders['content-type']);
+    // SVG must be sanitized, so it cannot be streamed through as is
+    const body =
+      resolved.mediaType === SVG_MEDIA_TYPE && registryResponse.status === 200
+        ? sanitize(resolved.mediaType, Buffer.from(await registryResponse.arrayBuffer()))
+        : registryResponse.body;
 
     return response.custom({
-      body: registryResponse.body,
+      body,
       statusCode: registryResponse.status,
-      headers: { ...CACHE_CONTROL_10_MINUTES_HEADER, ...proxiedHeaders },
+      headers: buildHeaders(resolved),
     });
   }
 };
