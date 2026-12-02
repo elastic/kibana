@@ -1514,6 +1514,24 @@ describe('EsServiceAccounts', () => {
           clusterClient.asInternalUser.transport.request.mockResolvedValueOnce('Unknown resource.'),
       ],
       [
+        'the answer is an array',
+        () => clusterClient.asInternalUser.transport.request.mockResolvedValueOnce([]),
+      ],
+      [
+        'the answer is an object that is not empty and leaves the account out',
+        () =>
+          clusterClient.asInternalUser.transport.request.mockResolvedValueOnce({
+            message: 'Unknown resource.',
+          }),
+      ],
+      [
+        'the answer names only a different account',
+        () =>
+          clusterClient.asInternalUser.transport.request.mockResolvedValueOnce({
+            'kibana/other': accountEntry()[ACCOUNT_ID],
+          }),
+      ],
+      [
         'the account is not reported as user-managed',
         () =>
           clusterClient.asInternalUser.transport.request.mockResolvedValueOnce(
@@ -1880,6 +1898,16 @@ describe('EsServiceAccounts', () => {
       });
     });
 
+    it('takes `assumable` from the stored credential alone when there is no binding to compare', async () => {
+      clusterClient.asInternalUser.transport.request.mockResolvedValueOnce(accountEntry());
+      credentialStore.getCreatedAt.mockResolvedValue('2026-08-22T00:00:00.000Z');
+
+      await expect(serviceAccounts.getSummary(ACCOUNT_ID)).resolves.toMatchObject({
+        enabled: true,
+        assumable: true,
+      });
+    });
+
     it('allows the same clock skew between the create and the bind as the exchange', async () => {
       clusterClient.asInternalUser.transport.request.mockResolvedValue(accountEntry());
 
@@ -1895,16 +1923,6 @@ describe('EsServiceAccounts', () => {
       );
       await expect(serviceAccounts.getSummary(ACCOUNT_ID, BINDING)).resolves.toMatchObject({
         assumable: false,
-      });
-    });
-
-    it('takes `assumable` from the stored credential alone when there is no binding to compare', async () => {
-      clusterClient.asInternalUser.transport.request.mockResolvedValueOnce(accountEntry());
-      credentialStore.getCreatedAt.mockResolvedValue('2026-08-22T00:00:00.000Z');
-
-      await expect(serviceAccounts.getSummary(ACCOUNT_ID)).resolves.toMatchObject({
-        enabled: true,
-        assumable: true,
       });
     });
 

@@ -1253,9 +1253,9 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
    * `withCreator` reads the account's creator too, and asks Elasticsearch for the creator's user
    * profile, which costs it a profile lookup. Only reads that show the creator ask for it.
    *
-   * `strict` resolves `undefined` only for an answer from Elasticsearch that leaves the account out.
-   * A 404, which a proxy in front of Elasticsearch can send too, and an entry that is not
-   * user-managed both throw instead. It is for callers that remove bindings when an account is
+   * `strict` resolves `undefined` only for the empty object Elasticsearch answers an unknown
+   * principal with. A 404, which a proxy in front of Elasticsearch can send too, any other answer
+   * that leaves the account out, and an entry that is not user-managed all throw instead. It is for callers that remove bindings when an account is
    * absent, where a wrong "absent" is the costly mistake.
    */
   private async readAccount(
@@ -1288,7 +1288,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
       ? await this.withCreatorProfileUids(`read service account [${principal}]`, send)
       : await send(false);
 
-    if (strict && (typeof response !== 'object' || response === null)) {
+    if (strict && (typeof response !== 'object' || response === null || Array.isArray(response))) {
       throw Boom.badGateway(
         `Cannot determine the state of service account [${name}]: Elasticsearch did not answer with an object.`
       );
@@ -1296,6 +1296,13 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
 
     const entry = response?.[principal];
     if (entry === undefined) {
+      // Elasticsearch answers an unknown principal with an empty object. A strict read takes only
+      // that as "absent", so an error body or a different principal is never read as one.
+      if (strict && Object.keys(response).length > 0) {
+        throw Boom.badGateway(
+          `Cannot determine the state of service account [${name}]: Elasticsearch answered without the account and without an empty result.`
+        );
+      }
       return undefined;
     }
 
