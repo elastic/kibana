@@ -2826,6 +2826,56 @@ describe('EditOutputFlyout', () => {
           expect(mockSendPutOutput).not.toHaveBeenCalled();
         });
 
+        it('should send a managed identity without the service principal settings', async () => {
+          const { utils } = renderFlyout(otlpOutputWithAzureAuth);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.otlpAzureAuthMethodInput'), {
+            target: { value: 'managed_identity' },
+          });
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => {
+            expect(mockSendPutOutput).toHaveBeenCalled();
+          });
+          const payload = mockSendPutOutput.mock.calls[0][1] as any;
+          // the server removes the settings and the client secret that the update leaves out
+          expect(payload.auth).toEqual({
+            type: 'azure',
+            azure_auth_method: 'managed_identity',
+            scopes: ['https://monitor.azure.com/.default'],
+          });
+          expect(payload.secrets).toBeUndefined();
+        });
+
+        it('should show an error for a signal endpoint that is not https', () => {
+          const { utils } = renderFlyout(otlpOutputWithAzureAuth);
+          fireEvent.click(utils.getByTestId('settingsOutputsFlyout.otlpTracesEndpointToggle'));
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.otlpTracesEndpointInput'), {
+            target: { value: 'http://collector.example.com:4318/v1/traces' },
+          });
+
+          expect(
+            utils.getByText('Azure authentication requires https:// endpoints.')
+          ).toBeInTheDocument();
+        });
+
+        it('should show an error on an Authorization header, that Azure sets', async () => {
+          const { utils } = renderFlyout(otlpOutputWithAzureAuth);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.otlpHeaderName0'), {
+            target: { value: 'authorization' },
+          });
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.otlpHeaderValue0'), {
+            target: { value: 'Bearer abc' },
+          });
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => {
+            expect(
+              utils.getByText('The authorization header is set by the authentication')
+            ).toBeInTheDocument();
+          });
+          expect(mockSendPutOutput).not.toHaveBeenCalled();
+        });
+
         it('should keep the stored client secret when it is not edited', async () => {
           const { utils } = renderFlyout(otlpOutputWithAzureAuth);
           expect(utils.getByTestId('settingsOutputsFlyout.otlpAzureTenantIdInput')).toHaveValue(
