@@ -555,7 +555,9 @@ describe('buildCase', () => {
     };
 
     it('lists the count and columns of the reader’s rows for a member too, and keeps a computed item’s rows', async () => {
-      const reader = fakeReader({ 'FROM signal': documents, 'FROM a': documents });
+      // The reader flags a sample: the query matched more rows than it holds.
+      const truncatedDocuments: ReadEvidenceResult = { ...documents, rows_truncated: true };
+      const reader = fakeReader({ 'FROM signal': documents, 'FROM a': truncatedDocuments });
 
       const { evidence } = await buildCase({
         ...base,
@@ -582,7 +584,7 @@ describe('buildCase', () => {
           result: 'found',
           kind: 'documents',
           row_count: 5,
-          rows_truncated: false,
+          rows_truncated: true,
           columns: ['error.type', 'message', 'service.name'],
         },
         { id: 'E3', title: 'member b', query: 'FROM b', ...FOUND_ITEM },
