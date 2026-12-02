@@ -41,9 +41,9 @@ const REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/;
 const KIBANA_REPO_URL = /[/:]elastic\/kibana(\.git)?$/;
 
 /**
- * Checks the job's failures for tests that fail every attempt build after build, by the Scout
- * test events, and files a suite issue in `repo` for each file that does. Skipped, with a
- * warning, outside Buildkite or without the test events cluster.
+ * Checks the job's failures for tests that broke, by the Scout test events, and files a suite
+ * issue in `repo` for each file that has one. Skipped, with a warning, outside Buildkite or
+ * without the test events cluster.
  */
 async function checkConsistentFailures({
   log,
@@ -278,13 +278,13 @@ export function runFailedTestsReporterCli() {
 
         Failing suite issues, filed in addition to the per-test issues above. Off unless
         process.env.REPORT_FAILING_SUITES is 'true'; writes follow --github-update.
-        --report-failing-suites  Also file one issue per test file whose tests failed every attempt of
-                                 the latest builds of this pipeline and branch after passing before,
-                                 by the Scout test events
+        --report-failing-suites  Also file one issue per test file whose tests broke on this
+                                 pipeline and branch: after passing, they failed every attempt of
+                                 one build and failed in another close by, by the Scout test events
         --failing-suites-repo    owner/name of the repository those issues go to, defaults to
                                  process.env.FAILING_SUITES_REPO, then elastic/kibana
         --failing-suites-job-retries  Times this pipeline's jobs retry a test failure, which a build
-                                 waits for before it counts, defaults to
+                                 waits for before it has failed every attempt, defaults to
                                  process.env.FAILING_SUITES_JOB_RETRIES, then 1
       `,
       },

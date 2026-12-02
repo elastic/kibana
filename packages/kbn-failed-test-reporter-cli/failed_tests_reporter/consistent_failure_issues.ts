@@ -12,6 +12,7 @@ import {
   fetchRecentRuns,
   findConsistentFailure,
   verdictOf,
+  type BuildRun,
   type ConsistentFailure,
   type TestFramework,
   type TestSetup,
@@ -59,7 +60,7 @@ import { testLabel } from './report_failure';
  */
 const HISTORY_DAYS = 4;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-/** Builds named in the log for a test that is not failing consistently. */
+/** Builds named in the log for a test: its latest ones, or the first failing ones of a break. */
 const LOGGED_BUILDS = 6;
 /** More files breaking at once in one job is a systemic failure, not that many suite breaks. */
 export const MAX_NEW_ISSUES_PER_JOB = 5;
@@ -92,7 +93,7 @@ export interface ConsistentFailureIssuesOptions {
    * closed as its duplicates. Issues labelled `skipped-test` are left open.
    */
   replacePerTestIssues: boolean;
-  /** Times the pipeline's jobs retry a test failure, which a build waits for before it counts. */
+  /** Times the pipeline's jobs retry a test failure, after which it has failed every attempt. */
   jobRetries?: number;
   /** Whether the builds are of `elastic/kibana`, so the issues can link the commits in between. */
   kibanaCommits?: boolean;
@@ -129,7 +130,7 @@ interface Candidate {
   filePath: string;
 }
 
-/** A test that failed every attempt of the latest builds in one setup. */
+/** A test that broke in one setup. */
 interface Break extends ConsistentFailure {
   candidate: Candidate;
   setup: TestSetup;
@@ -265,16 +266,24 @@ const listFailedTestIssues = async (github: GithubApi, now: Date): Promise<Githu
 const describeSuite = ({ filePath, framework }: FailingSuite): string =>
   `${filePath} (${framework})`;
 
+/** `#101 failed, #102 recovered`, the first `LOGGED_BUILDS` failing builds of a break. */
+const describeFailingBuilds = (builds: readonly BuildRun[]): string => {
+  const named = builds.slice(0, LOGGED_BUILDS).map((run) => `#${run.build} ${verdictOf(run)}`);
+  const more = builds.length - named.length;
+  return named.join(', ') + (more > 0 ? ` and ${more} more` : '');
+};
+
 /**
- * Files a `failed-test` issue for every test file of the job whose tests failed every attempt of
- * the latest builds of the pipeline and branch after passing before, by the test events of those
- * builds. A file an issue is already about gets none: a suite issue, open or recently closed,
+ * Files a `failed-test` issue for every test file of the job whose tests broke on the pipeline
+ * and branch: after passing build after build they failed every attempt of one build and failed
+ * in another close by, by the test events of those builds (`findConsistentFailure`). A file an
+ * issue is already about gets none: a suite issue, open or recently closed,
  * gets a comment instead, at most once a day per pipeline and branch, and is reopened; per-test
  * issues get their own failure comments, unless `replacePerTestIssues` closes them as duplicates
  * of the suite's issue, filed regardless. Nor do files beyond `MAX_NEW_ISSUES_PER_JOB` get one, so
  * a job that breaks everything files a few issues, not dozens. The same break is found again by
- * the next builds while it lasts, so a check that could not run does not lose it, and the issue
- * it filed then keeps it from being filed twice.
+ * the next failing builds while it lasts, so a check that could not run does not lose it, and the
+ * issue it filed then keeps it from being filed twice.
  */
 export const reportConsistentFailureIssues = async (
   options: ConsistentFailureIssuesOptions
@@ -330,14 +339,14 @@ export const reportConsistentFailureIssues = async (
     if (found) {
       const { failingBuilds, lastPassingBuild } = found;
       log.info(
-        `${name}: failed every attempt since #${failingBuilds[0].build}` +
-          (lastPassingBuild ? `, last passed in #${lastPassingBuild.build}` : '')
+        `${name}: a break, failing builds: ${describeFailingBuilds(failingBuilds)}` +
+          (lastPassingBuild ? `, last passed before in #${lastPassingBuild.build}` : '')
       );
       breaks.push({ candidate, setup, suiteTitle, ...found });
       continue;
     }
     const recent = builds.slice(-LOGGED_BUILDS).map((run) => `#${run.build} ${verdictOf(run)}`);
-    log.info(`${name}: not a consistent failure, latest builds: ${recent.join(', ')}`);
+    log.info(`${name}: not a break, latest builds: ${recent.join(', ')}`);
   }
   if (breaks.length === 0) {
     return summary;
