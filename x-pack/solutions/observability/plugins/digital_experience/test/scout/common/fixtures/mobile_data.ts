@@ -76,6 +76,8 @@ interface MobileDocument {
   freeze?: 'anr' | 'hang';
   /** Of an ANR, `elastic.error.user_perceived`; none unless set. */
   userPerceived?: boolean;
+  /** The resource `device.model.identifier`; none unless set. */
+  deviceModel?: string;
   /** A span in the traces index; a log event otherwise. */
   isSpan?: boolean;
   /** `TIMESTAMP` unless set. */
@@ -208,6 +210,9 @@ const FREEZES: Array<{
     userPerceived: true,
   },
 ];
+
+/** The device model of the ANRs of `MOBILE_APPS.freezesMobile`. */
+export const FREEZE_DEVICE_MODEL = 'SM-A145F';
 
 /** The freezes the routes answer for `FREEZES`, in all and in the bucket of each timestamp. */
 export const FREEZE_TOTALS = { anr: 3, hang: 1 };
@@ -380,6 +385,7 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     version: version ?? EDOT_MOBILE.version,
     installationId: `installation-${doc.sessionId}`,
     freeze,
+    ...(freeze === 'anr' ? { deviceModel: FREEZE_DEVICE_MODEL } : {}),
     ...doc,
   })),
   {
@@ -494,6 +500,7 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
         ...(doc.osName ? { 'os.name': doc.osName } : {}),
         ...(doc.installationId ? { 'app.installation.id': doc.installationId } : {}),
         ...(doc.environment ? { 'deployment.environment.name': doc.environment } : {}),
+        ...(doc.deviceModel ? { 'device.model.identifier': doc.deviceModel } : {}),
       },
     },
     attributes: {

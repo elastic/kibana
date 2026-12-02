@@ -11,10 +11,17 @@ import { mobilePanelQuery } from '../../../common/mobile/filters';
 import {
   ANR_RATE_INTERVAL,
   MIN_DAILY_ANR_RANGE_MS,
+  MIN_DEVICE_USERS,
   withAnrRates,
+  withDeviceAnrRates,
   type AnrRateRow,
+  type DeviceAnrRateRow,
 } from '../../../common/mobile/freezes';
-import type { MobileAnrRatePoint, MobileFreezeRatesResponse } from '../../../common/types/mobile';
+import type {
+  MobileAnrRatePoint,
+  MobileDeviceAnrRate,
+  MobileFreezeRatesResponse,
+} from '../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../lib/esql';
 import type { MobileSeriesSearch } from './mobile_params';
 
@@ -51,7 +58,21 @@ const toAnrRates = (
   };
 };
 
-/** The freeze rates of an application: the Android user-perceived ANR rate, daily or over the range. */
+const toDeviceAnrRate = (row: DeviceAnrRateRow): MobileDeviceAnrRate => {
+  const users = row[RESULT_COLUMNS.users];
+  const anrUsers = row[RESULT_COLUMNS.anrUsers];
+  return {
+    model: row[RESULT_COLUMNS.deviceModel],
+    users,
+    anrUsers,
+    rate: users >= MIN_DEVICE_USERS ? shareOf(users, anrUsers) : null,
+  };
+};
+
+/**
+ * The freeze rates of an application: the Android user-perceived ANR rate, daily or over the range,
+ * and that of its device models with the most users.
+ */
 export const getMobileFreezeRates = async ({
   esClient,
   filters,
@@ -61,17 +82,27 @@ export const getMobileFreezeRates = async ({
   timeZone,
 }: MobileSeriesSearch): Promise<MobileFreezeRatesResponse> => {
   const isDaily = end - start >= MIN_DAILY_ANR_RANGE_MS;
-  const anrRows = await runEsql<AnrRateRow>(
-    esClient,
-    'get_mobile_anr_rates',
-    withAnrRates(mobilePanelQuery(filters), isDaily),
-    timeFilter(start, end, environment),
-    timeZone
-  );
+  const filter = timeFilter(start, end, environment);
+  const [anrRows, deviceRows] = await Promise.all([
+    runEsql<AnrRateRow>(
+      esClient,
+      'get_mobile_anr_rates',
+      withAnrRates(mobilePanelQuery(filters), isDaily),
+      filter,
+      timeZone
+    ),
+    runEsql<DeviceAnrRateRow>(
+      esClient,
+      'get_mobile_device_anr_rates',
+      withDeviceAnrRates(mobilePanelQuery(filters)),
+      filter
+    ),
+  ]);
   return {
     anr: {
       ...toAnrRates(anrRows, isDaily),
       histogram: { interval: ANR_RATE_INTERVAL, start, end },
     },
+    devices: deviceRows.map(toDeviceAnrRate),
   };
 };

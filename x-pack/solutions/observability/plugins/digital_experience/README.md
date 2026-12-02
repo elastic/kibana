@@ -266,9 +266,12 @@ on serverless and stateful.
   and counts those without it. As Google Play's, it's per day in the user's time zone, averaged
   over the days with users, for ranges of two days or more; shorter ranges get one rate over the
   range, and the daily chart says so. The tile turns red above Google Play's 0.47% threshold, which
-  the chart draws as a dashed line. Without Android users, there's no ANR rate. The 8% line per
-  device model, the iOS hang shares and durations, and grouping by stack trace are still to come
-  in rum-dev#67's milestone 2.
+  the chart draws as a dashed line. Without Android users, there's no ANR rate. Next to the chart,
+  the **ANR rate by Android device**: the 10 device models (`device.model.name`, or
+  `device.model.identifier` where it's empty) with the most users, each with its users with a
+  user-perceived ANR over the range, red above Google Play's 8% for a single phone model, and "Not
+  enough data" below 20 users. The iOS hang shares and durations, and grouping by stack trace are
+  still to come in rum-dev#67's milestone 2.
 
 ## Pages
 

@@ -125,6 +125,15 @@ export interface MobileAnrRatePoint {
   rate: number | null;
 }
 
+/** The ANR rate of an Android device model over the range. */
+export interface MobileDeviceAnrRate {
+  model: string;
+  users: number;
+  anrUsers: number;
+  /** Null below `MIN_DEVICE_USERS`. */
+  rate: number | null;
+}
+
 /** The freeze rates of a mobile application over the time range, each platform on its own. */
 export interface MobileFreezeRatesResponse {
   /** The Android user-perceived ANR rate, as Google Play computes it. */
@@ -137,6 +146,8 @@ export interface MobileFreezeRatesResponse {
     /** The average of the daily rates, or the range's when not daily; null without users. */
     rate: number | null;
   };
+  /** The Android device models with the most users, the most first. */
+  devices: MobileDeviceAnrRate[];
 }
 
 /** The KPI row of a mobile application's page, each value against the previous period. */

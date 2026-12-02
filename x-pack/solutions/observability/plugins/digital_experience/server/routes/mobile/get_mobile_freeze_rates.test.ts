@@ -15,9 +15,17 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const START = 40 * DAY;
 
-const setup = (rows: Array<Record<string, unknown>> = [], days = 3) => {
+type QueryKind = 'anr' | 'device';
+
+type Row = Record<string, unknown>;
+
+const kindOf = (query: string): QueryKind => (query.includes('BY device_model') ? 'device' : 'anr');
+
+const setup = (rows: Partial<Record<QueryKind, Row[]>> = {}, days = 3) => {
   const { client, esClient } = createTracedEsClientMock();
-  client.esql.query.mockResolvedValue(esqlResponse(rows) as never);
+  client.esql.query.mockImplementation(
+    async (request) => esqlResponse(rows[kindOf(String(request.query))] ?? []) as never
+  );
   const run = () =>
     getMobileFreezeRates({
       esClient,
@@ -27,13 +35,17 @@ const setup = (rows: Array<Record<string, unknown>> = [], days = 3) => {
       environment: 'production',
       timeZone: 'Europe/Madrid',
     });
-  return { client, run };
+  const requests = (kind: QueryKind) =>
+    client.esql.query.mock.calls
+      .map(([request]) => request)
+      .filter((request) => kindOf(String(request.query)) === kind);
+  return { client, run, requests };
 };
 
 const day = (index: number) => new Date(START + index * DAY).toISOString();
 
 describe('getMobileFreezeRates', () => {
-  it('has no ANR rate without users', async () => {
+  it('has no ANR rate and no device models without users', async () => {
     const { run } = setup();
 
     expect(await run()).toEqual({
@@ -43,15 +55,18 @@ describe('getMobileFreezeRates', () => {
         points: [],
         rate: null,
       },
+      devices: [],
     });
   });
 
   it("averages the daily ANR rates, as Google Play's, skipping days without users", async () => {
-    const { client, run } = setup([
-      { bucket: day(0), users: 1000, anr_users: 2 },
-      { bucket: day(1), users: 500, anr_users: 4 },
-      { bucket: day(2), users: 0, anr_users: 0 },
-    ]);
+    const { run, requests } = setup({
+      anr: [
+        { bucket: day(0), users: 1000, anr_users: 2 },
+        { bucket: day(1), users: 500, anr_users: 4 },
+        { bucket: day(2), users: 0, anr_users: 0 },
+      ],
+    });
 
     const { anr } = await run();
 
@@ -60,50 +75,70 @@ describe('getMobileFreezeRates', () => {
       { timestamp: START + DAY, users: 500, anrUsers: 4, rate: 0.008 },
     ]);
     expect(anr.rate).toBeCloseTo(0.005);
-    const [[request]] = client.esql.query.mock.calls;
+    const [request] = requests('anr');
     expect(request.query).toContain('BY bucket = BUCKET(@timestamp, 1 day)');
     // The days start at midnight where the user is
     expect(request.time_zone).toBe('Europe/Madrid');
   });
 
   it('gives a range under 2 days one ANR rate, without points', async () => {
-    const { client, run } = setup([{ users: 400, anr_users: 2 }], 1);
+    const { run, requests } = setup({ anr: [{ users: 400, anr_users: 2 }] }, 1);
 
     const { anr } = await run();
 
     expect(anr).toEqual(expect.objectContaining({ isDaily: false, points: [], rate: 0.005 }));
-    expect(client.esql.query.mock.calls[0][0].query).not.toContain('BUCKET(');
+    expect(requests('anr')[0].query).not.toContain('BUCKET(');
   });
 
   it('clamps an ANR rate the COUNT_DISTINCT estimates put above 1', async () => {
-    const { run } = setup([{ bucket: day(0), users: 3000, anr_users: 3005 }]);
+    const { run } = setup({
+      anr: [{ bucket: day(0), users: 3000, anr_users: 3005 }],
+      device: [{ device_model: 'Galaxy A14', users: 3000, anr_users: 3005 }],
+    });
 
-    const { anr } = await run();
+    const { anr, devices } = await run();
 
     expect(anr.points[0].rate).toBe(1);
     expect(anr.rate).toBe(1);
+    expect(devices[0].rate).toBe(1);
   });
 
-  it('reads the logs and traces of the filters, within the range and environment', async () => {
+  it("holds a device model's ANR rate back below 20 users", async () => {
+    const { run } = setup({
+      device: [
+        { device_model: 'Galaxy A14', users: 100, anr_users: 13 },
+        { device_model: 'Pixel 4a', users: 19, anr_users: 1 },
+      ],
+    });
+
+    expect((await run()).devices).toEqual([
+      { model: 'Galaxy A14', users: 100, anrUsers: 13, rate: 0.13 },
+      { model: 'Pixel 4a', users: 19, anrUsers: 1, rate: null },
+    ]);
+  });
+
+  it('reads the logs and traces of the filters at once, within the range and environment', async () => {
     const { client, run } = setup();
 
     await run();
 
-    const [[request]] = client.esql.query.mock.calls;
-    // Every Android user counts, not only those with a log
-    expect(request.query).toContain('FROM traces-*.otel-*, logs-*.otel-* |');
-    expect(request.params).toEqual([{ service_name: 'shop-mobile' }, { os_name: 'Android' }]);
-    expect(request.filter).toEqual({
-      bool: {
-        filter: [
-          {
-            range: {
-              '@timestamp': { gte: START, lt: START + 3 * DAY, format: 'epoch_millis' },
+    expect(client.esql.query).toHaveBeenCalledTimes(2);
+    client.esql.query.mock.calls.forEach(([request]) => {
+      // Every Android user counts, not only those with a log
+      expect(request.query).toContain('FROM traces-*.otel-*, logs-*.otel-* |');
+      expect(request.params).toEqual([{ service_name: 'shop-mobile' }, { os_name: 'Android' }]);
+      expect(request.filter).toEqual({
+        bool: {
+          filter: [
+            {
+              range: {
+                '@timestamp': { gte: START, lt: START + 3 * DAY, format: 'epoch_millis' },
+              },
             },
-          },
-          expect.anything(),
-        ],
-      },
+            expect.anything(),
+          ],
+        },
+      });
     });
   });
 });

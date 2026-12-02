@@ -13,6 +13,7 @@ import { useTimeRange } from '../../../../hooks/use_time_range';
 import { MobileSectionBody, MobileSectionFrame } from '../mobile_section';
 import { AnrRateChart } from './anr_rate_chart';
 import { CrashRateChart } from './crash_rate_chart';
+import { DeviceAnrTable } from './device_anr_table';
 import { FreezeRates } from './freeze_rates';
 import { FreezesChart } from './freezes_chart';
 import type { MobileCrashRateState } from './use_mobile_crash_rate';
@@ -110,7 +111,7 @@ export function Stability({
         loadingLabel={FREEZE_RATES_LOADING_LABEL}
         testSubjPrefix="digitalExperienceMobileFreezeRates"
       >
-        {({ anr }) =>
+        {({ anr, devices }) =>
           anr.rate === null ? null : (
             <>
               <FreezeRates anr={anr} />
@@ -119,6 +120,11 @@ export function Stability({
                 <EuiFlexItem>
                   <AnrRateChart anr={anr} />
                 </EuiFlexItem>
+                {devices.length > 0 && (
+                  <EuiFlexItem>
+                    <DeviceAnrTable devices={devices} />
+                  </EuiFlexItem>
+                )}
               </EuiFlexGrid>
             </>
           )

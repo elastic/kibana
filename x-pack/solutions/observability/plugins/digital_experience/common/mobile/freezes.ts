@@ -14,7 +14,7 @@ import type {
 } from '@elastic/esql/types';
 import { MOBILE_PLATFORM } from '../application_source';
 import type { HistogramInterval } from '../types/applications';
-import { FREEZE_KINDS, mobileColumn, nonEmpty, resultColumn } from './fields';
+import { FREEZE_KINDS, deviceModelOf, mobileColumn, nonEmpty, resultColumn } from './fields';
 import type { FreezeKind, RESULT_COLUMNS } from './fields';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 
@@ -25,6 +25,15 @@ export const ANR_RATE_THRESHOLD = 0.0047;
 export const MIN_DAILY_ANR_RANGE_MS = 2 * 24 * 60 * 60 * 1000;
 
 export const ANR_RATE_INTERVAL: HistogramInterval = { value: 1, unit: 'd' };
+
+/** Google Play's bad behavior threshold for a single phone model. */
+export const DEVICE_ANR_RATE_THRESHOLD = 0.08;
+
+/** Users a device model needs in the range to show an ANR rate. */
+export const MIN_DEVICE_USERS = 20;
+
+/** How many device models the device table lists, the most users first. */
+export const TOP_DEVICE_MODELS = 10;
 
 /**
  * The kind of a document, read as a string, as any other stream can map `elastic.error.kind` as
@@ -100,6 +109,16 @@ export const withAnrRates = (query: ComposerQuery, daily: boolean): ComposerQuer
   )})`.pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
 };
 
+/** The Android device models with the most users, and their users with a user-perceived ANR. */
+export const withDeviceAnrRates = (query: ComposerQuery): ComposerQuery => {
+  const users = resultColumn('users');
+  const deviceModel = resultColumn('deviceModel');
+  return androidWithAnrUsers(query)
+    .pipe`STATS ${anrRateStats()} BY ${deviceModel} = ${deviceModelOf()}`
+    .pipe`WHERE ${deviceModel} IS NOT NULL`.pipe`SORT ${users} DESC, ${deviceModel} ASC`
+    .pipe`LIMIT ${TOP_DEVICE_MODELS}`;
+};
+
 export interface FreezeSeriesRow {
   [RESULT_COLUMNS.bucket]: string;
   [RESULT_COLUMNS.kind]: FreezeKind;
@@ -109,6 +128,12 @@ export interface FreezeSeriesRow {
 export interface AnrRateRow {
   /** Only on a daily row. */
   [RESULT_COLUMNS.bucket]?: string;
+  [RESULT_COLUMNS.users]: number;
+  [RESULT_COLUMNS.anrUsers]: number;
+}
+
+export interface DeviceAnrRateRow {
+  [RESULT_COLUMNS.deviceModel]: string;
   [RESULT_COLUMNS.users]: number;
   [RESULT_COLUMNS.anrUsers]: number;
 }

@@ -17,6 +17,7 @@ import type {
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { AnrRateChart } from './anr_rate_chart';
 import { CrashRateChart } from './crash_rate_chart';
+import { DeviceAnrTable } from './device_anr_table';
 import { FreezeRates } from './freeze_rates';
 import { FreezesChart } from './freezes_chart';
 import { Stability } from './stability';
@@ -35,6 +36,9 @@ jest.mock('./freeze_rates', () => ({
 }));
 jest.mock('./anr_rate_chart', () => ({
   AnrRateChart: jest.fn(() => <div data-test-subj="digitalExperienceMobileAnrRateChart" />),
+}));
+jest.mock('./device_anr_table', () => ({
+  DeviceAnrTable: jest.fn(() => <div data-test-subj="digitalExperienceMobileDeviceAnrTable" />),
 }));
 jest.mock('../../../../hooks/use_time_range');
 
@@ -58,6 +62,7 @@ const FREEZE_RATES: MobileFreezeRatesResponse = {
     points: [{ timestamp: 0, users: 1000, anrUsers: 2, rate: 0.002 }],
     rate: 0.002,
   },
+  devices: [{ model: 'Pixel 8', users: 1000, anrUsers: 2, rate: 0.002 }],
 };
 
 const renderSection = ({
@@ -187,16 +192,28 @@ describe('Stability', () => {
     expect(crashRateRefresh).not.toHaveBeenCalled();
   });
 
-  it("shows Android's ANR rate and its daily chart", () => {
+  it("shows Android's ANR rate, its daily chart and its device models", () => {
     renderSection({});
 
     expect(jest.mocked(FreezeRates).mock.calls[0][0]).toEqual({ anr: FREEZE_RATES.anr });
     expect(jest.mocked(AnrRateChart).mock.calls[0][0]).toEqual({ anr: FREEZE_RATES.anr });
+    expect(jest.mocked(DeviceAnrTable).mock.calls[0][0]).toEqual({
+      devices: FREEZE_RATES.devices,
+    });
+  });
+
+  it('leaves out the device table without device models', () => {
+    renderSection({ freezeRatesState: { freezeRates: { ...FREEZE_RATES, devices: [] } } });
+
+    expect(AnrRateChart).toHaveBeenCalled();
+    expect(DeviceAnrTable).not.toHaveBeenCalled();
   });
 
   it('leaves out the freeze rates without Android users', () => {
     renderSection({
-      freezeRatesState: { freezeRates: { anr: { ...FREEZE_RATES.anr, points: [], rate: null } } },
+      freezeRatesState: {
+        freezeRates: { anr: { ...FREEZE_RATES.anr, points: [], rate: null }, devices: [] },
+      },
     });
 
     expect(FreezeRates).not.toHaveBeenCalled();

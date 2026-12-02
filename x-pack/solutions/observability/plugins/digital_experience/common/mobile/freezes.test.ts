@@ -6,7 +6,7 @@
  */
 
 import { mobilePanelQuery } from './filters';
-import { withAnrRates, withFreezeSeries } from './freezes';
+import { withAnrRates, withDeviceAnrRates, withFreezeSeries } from './freezes';
 
 const normalized = (text: string) => text.replace(/\s+/g, ' ');
 
@@ -64,5 +64,25 @@ describe('withAnrRates', () => {
       'BY bucket = BUCKET(@timestamp, 1 day) | SORT bucket ASC | LIMIT 10000'
     );
     expect(printedAnrRates(false)).not.toContain('BUCKET(');
+  });
+});
+
+describe('withDeviceAnrRates', () => {
+  const printedDeviceRates = () =>
+    normalized(withDeviceAnrRates(mobilePanelQuery({ serviceName: 'shop-mobile' })).print('basic'));
+
+  it('counts the Android users and those with a user-perceived ANR per device model', () => {
+    const query = printedDeviceRates();
+
+    expect(query).toContain('| WHERE platform == "android" |');
+    expect(query).toContain(
+      'anr_users = COUNT_DISTINCT(anr_user) BY device_model = COALESCE(CASE(`resource.attributes.device.model.name` != "", `resource.attributes.device.model.name`, NULL), CASE(`resource.attributes.device.model.identifier` != "", `resource.attributes.device.model.identifier`, NULL))'
+    );
+  });
+
+  it('keeps the 10 models with the most users, without the documents of no model', () => {
+    expect(printedDeviceRates()).toContain(
+      '| WHERE device_model IS NOT NULL | SORT users DESC, device_model ASC | LIMIT 10'
+    );
   });
 });

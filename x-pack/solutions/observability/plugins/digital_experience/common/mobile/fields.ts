@@ -193,6 +193,12 @@ export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
 export const normalizedSessionId = (): ESQLAstExpression =>
   esql.exp`TO_LOWER(${nonEmpty(mobileColumn('sessionId'))})`;
 
+/** The device's model: its name, or its identifier where the name is missing or empty. */
+export const deviceModelOf = (): ESQLAstExpression =>
+  esql.exp`COALESCE(${nonEmpty(mobileColumn('deviceModelName'))}, ${nonEmpty(
+    mobileColumn('deviceModelIdentifier')
+  )})`;
+
 /** Distinct sessions (`session.id`, case-insensitive), as a `STATS` field. */
 export const sessionsStat = (): ESQLSingleAstItem =>
   esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${normalizedSessionId()})`;

@@ -28,7 +28,7 @@ import {
 import { isCrashEvent } from './crash_rate';
 import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
-import { inValues, mobileColumn, nonEmpty, resultColumn } from './fields';
+import { deviceModelOf, inValues, mobileColumn, nonEmpty, resultColumn } from './fields';
 import { mobilePanelQuery, type MobilePanelFilters } from './filters';
 
 export { CRASH_DELAY_MS };
@@ -327,11 +327,7 @@ export const CRASH_BREAKDOWNS: Readonly<
 > = {
   releases: () => resultColumn('crashRelease'),
   osVersions: () => resultColumn('crashOsVersion'),
-  // The identifier where the name is missing or empty.
-  deviceModels: () =>
-    esql.exp`COALESCE(${nonEmpty(mobileColumn('deviceModelName'))}, ${nonEmpty(
-      mobileColumn('deviceModelIdentifier')
-    )})`,
+  deviceModels: deviceModelOf,
 };
 
 export type CrashBreakdownName = keyof typeof CRASH_BREAKDOWNS;
