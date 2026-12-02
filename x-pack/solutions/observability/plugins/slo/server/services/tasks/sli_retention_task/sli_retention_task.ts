@@ -13,6 +13,7 @@ import type {
   ConcreteTaskInstance,
   TaskManagerSetupContract,
 } from '@kbn/task-manager-plugin/server';
+import { TaskCost, TaskPriority } from '@kbn/task-manager-plugin/server';
 import type { RunResult } from '@kbn/task-manager-plugin/server/task';
 import { getDeleteTaskRunResult } from '@kbn/task-manager-plugin/server/task';
 import { SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../../saved_objects';
@@ -53,6 +54,8 @@ export class SliRetentionTask {
         description: 'Deletes the dated SLI indices older than the SLI retention period',
         timeout: '5m',
         maxAttempts: 1,
+        cost: TaskCost.Normal,
+        priority: TaskPriority.Maintenance,
         createTaskRunner: ({
           taskInstance,
           signal,
