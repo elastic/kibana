@@ -16,6 +16,10 @@ import { FileWrapper } from './file_wrapper';
 
 jest.mock('./doc_count_service');
 jest.mock('./file_size_check');
+jest.mock('../src/utils', () => ({
+  ...jest.requireActual('../src/utils'),
+  readFile: jest.fn(() => new Promise(() => {})),
+}));
 
 jest.spyOn(FileUploadTelemetryService, 'generateId').mockReturnValue('test-session-id');
 
@@ -91,11 +95,12 @@ describe('FileUploadManager', () => {
     });
   });
 
-  describe('updatePipeline', () => {
+  describe('pipeline validity', () => {
     const pipeline: IngestPipeline = { description: 'test', processors: [] };
+    let file: FileWrapper;
 
     beforeEach(() => {
-      const file = createFile();
+      file = createFile();
       file.setPipeline(pipeline);
       jest.spyOn(manager, 'getFiles').mockReturnValue([file]);
     });
@@ -115,6 +120,23 @@ describe('FileUploadManager', () => {
       const { pipelinesJsonValid, invalidPipelineFileNames } = manager.getUploadStatus();
       expect(pipelinesJsonValid).toBe(true);
       expect(invalidPipelineFileNames).toEqual([]);
+    });
+
+    it('clears an invalid pipeline when the pipelines are replaced', () => {
+      manager.updatePipeline(0)('{ "processors": ');
+      manager.updatePipelines([{ ...pipeline, processors: [{ set: { field: 'a', value: 1 } }] }]);
+
+      const { pipelinesJsonValid, invalidPipelineFileNames } = manager.getUploadStatus();
+      expect(pipelinesJsonValid).toBe(true);
+      expect(invalidPipelineFileNames).toEqual([]);
+    });
+
+    it('clears an invalid pipeline when the file is analyzed again', () => {
+      manager.updatePipeline(0)('{ "processors": ');
+
+      file.analyzeFile();
+
+      expect(file.isPipelineValid()).toBe(true);
     });
   });
 });

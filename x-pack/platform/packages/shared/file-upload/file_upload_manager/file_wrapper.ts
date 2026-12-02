@@ -147,6 +147,7 @@ export class FileWrapper {
   public async analyzeFile(overrides: InputOverrides = {}) {
     const startTime = new Date().getTime();
     this.setStatus({ analysisStatus: STATUS.STARTED });
+    this.setPipelineValid(true);
     readFile(this.file).then(async ({ data, fileContents }) => {
       // return after file has been read
       // analysis will be done in the background

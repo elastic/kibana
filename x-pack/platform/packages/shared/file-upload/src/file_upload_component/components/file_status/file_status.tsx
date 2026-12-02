@@ -331,12 +331,14 @@ export const FileStatus: FC<Props> = ({
                     />
                   ) : null}
 
-                  {selectedTab === TAB.PIPELINE && pipelines[index] !== undefined ? (
-                    <IngestPipeline
-                      pipeline={pipelines[index] as IngestPipelineType}
-                      showTitle={false}
-                      setPipeline={fileUploadManager.updatePipeline(index)}
-                    />
+                  {lite === false && pipelines[index] !== undefined ? (
+                    <div hidden={selectedTab !== TAB.PIPELINE}>
+                      <IngestPipeline
+                        pipeline={pipelines[index] as IngestPipelineType}
+                        showTitle={false}
+                        setPipeline={fileUploadManager.updatePipeline(index)}
+                      />
+                    </div>
                   ) : null}
                 </>
               ) : null}

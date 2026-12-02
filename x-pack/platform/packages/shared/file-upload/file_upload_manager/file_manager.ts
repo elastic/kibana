@@ -528,7 +528,9 @@ export class FileUploadManager {
     const files = this.getFiles();
     files.forEach((file, i) => {
       file.setPipeline(pipelines[i]);
+      file.setPipelineValid(true);
     });
+    this.setStatus(this.getPipelinesValidity());
   }
 
   /**

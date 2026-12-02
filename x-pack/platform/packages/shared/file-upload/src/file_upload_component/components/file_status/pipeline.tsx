@@ -53,7 +53,7 @@ export const IngestPipeline: FC<Props> = ({
       hasShadow={false}
       hasBorder={showBorder}
       paddingSize="none"
-      data-test-subj="dvMappingsEditor"
+      data-test-subj="dvPipelineEditor"
       css={css}
     >
       <JsonEditor
