@@ -34,13 +34,55 @@ const OPEN_PROPOSALS_SORT: SortCombinations[] = [
   { rootProposalId: { order: 'asc' } },
 ];
 
+/** How many pages of open proposals a read takes at most, refilling rows the service settles away. */
+const MAX_OPEN_PROPOSAL_PAGES = 3;
+
+type ProposalsService = Pick<ReturnType<ProposalsPluginStart['getProposalsService']>, 'list'>;
+type ProposalsPage = Awaited<ReturnType<ProposalsService['list']>>;
+type Proposal = ProposalsPage['proposals'][number];
+
+/**
+ * Up to `MAX_PROPOSALS` open proposals, those awaiting a decision first, and how many are open. The service
+ * drops a row it settles on the read without refilling the page, so a short page is followed by the next.
+ * The id dedupes a proposal that moved between pages.
+ */
+const readOpenProposals = async (
+  proposalsService: ProposalsService,
+  query: Parameters<ProposalsService['list']>[0],
+  spaceId: string,
+  request: KibanaRequest
+): Promise<ProposalsPage> => {
+  const byId = new Map<string, Proposal>();
+  let total = 0;
+  for (let page = 0; page < MAX_OPEN_PROPOSAL_PAGES; page++) {
+    const result = await proposalsService.list(
+      { ...query, statuses: ['pending', 'executing'], from: page * MAX_PROPOSALS },
+      spaceId,
+      request,
+      OPEN_PROPOSALS_SORT
+    );
+    if (page === 0) {
+      ({ total } = result);
+    }
+    for (const proposal of result.proposals) {
+      if (!byId.has(proposal.id)) {
+        byId.set(proposal.id, proposal);
+      }
+    }
+    if (byId.size >= MAX_PROPOSALS || byId.size >= result.total) {
+      break;
+    }
+  }
+  return { proposals: [...byId.values()].slice(0, MAX_PROPOSALS), total };
+};
+
 /**
  * The Investigation's proposals the card shows, superseded revisions left out, how many it has in all, and
  * how many are open. The open ones are read on their own: by newest alone, an older one still awaiting a
  * decision could fall past the limit behind newer settled ones. One search returns them and their count, so
- * a proposal moving from pending to executing is neither listed twice nor counted twice; it sorts those
- * awaiting a decision first, so running ones can't push them past the limit. Checks the caller may read
- * proposals first, because the service reads as the internal user.
+ * a proposal moving from pending to executing isn't counted twice; it sorts those awaiting a decision
+ * first, so running ones can't push them past the limit. Checks the caller may read proposals first,
+ * because the service reads as the internal user.
  */
 export const listForensicsProposals = async ({
   proposalsService,
@@ -49,7 +91,7 @@ export const listForensicsProposals = async ({
   spaceId,
   request,
 }: {
-  proposalsService: Pick<ReturnType<ProposalsPluginStart['getProposalsService']>, 'list'>;
+  proposalsService: ProposalsService;
   proposalPrivileges: Pick<
     ReturnType<ProposalsPluginStart['getProposalPrivileges']>,
     'assertCanRead'
@@ -68,12 +110,7 @@ export const listForensicsProposals = async ({
     from: 0,
   } as const;
   const [open, newest] = await Promise.all([
-    proposalsService.list(
-      { ...query, statuses: ['pending', 'executing'] },
-      spaceId,
-      request,
-      OPEN_PROPOSALS_SORT
-    ),
+    readOpenProposals(proposalsService, query, spaceId, request),
     proposalsService.list(query, spaceId, request),
   ]);
   const openIds = new Set(open.proposals.map(({ id }) => id));

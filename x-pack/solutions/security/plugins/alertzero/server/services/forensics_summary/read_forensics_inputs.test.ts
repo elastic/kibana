@@ -20,21 +20,27 @@ const setup = ({
   newest,
   total,
   openTotal = open.length,
+  openPages = [open],
 }: {
   open: Array<ReturnType<typeof proposal>>;
   newest: Array<ReturnType<typeof proposal>>;
   total: number;
   /** The open total when the service lists fewer than it has. */
   openTotal?: number;
+  /** The open rows each page returns, after the service drops those it settles. */
+  openPages?: Array<Array<ReturnType<typeof proposal>>>;
 }) => {
   const proposalsService = {
     list: jest.fn(
       async (
-        { statuses }: { statuses?: string[] },
+        { statuses, from = 0 }: { statuses?: string[]; from?: number },
         _spaceId: string,
         _request: KibanaRequest,
         _sort?: SortCombinations[]
-      ) => (statuses ? { proposals: open, total: openTotal } : { proposals: newest, total })
+      ) =>
+        statuses
+          ? { proposals: openPages[from / MAX_PROPOSALS] ?? [], total: openTotal }
+          : { proposals: newest, total }
     ),
   };
   const proposalPrivileges = { assertCanRead: jest.fn(async () => {}) };
@@ -95,9 +101,9 @@ describe('listForensicsProposals', () => {
     expect(openCall?.[3]?.[0]).toEqual({ status: { order: 'desc' } });
   });
 
-  // One search returns the open rows and their count, so a proposal approved mid-read can't be
-  // listed or counted under both states.
-  it('reads the open proposals and their count in one search', async () => {
+  // One search returns a full page of open rows and their count, so a proposal approved mid-read
+  // can't be counted under both states.
+  it('reads a full page of open proposals and their count in one search', async () => {
     const pending = Array.from({ length: MAX_PROPOSALS }, (_, index) =>
       proposal(`pending-${index}`, 'pending')
     );
@@ -114,6 +120,44 @@ describe('listForensicsProposals', () => {
       openTotal: MAX_PROPOSALS + 1,
     });
     expect(proposalsService.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('refills the open rows the service settles away before using settled ones', async () => {
+    const firstPage = Array.from({ length: MAX_PROPOSALS - 1 }, (_, index) =>
+      proposal(`pending-${index}`, 'pending')
+    );
+    const running = proposal('running-1', 'executing');
+    const { list, proposalsService } = setup({
+      open: [...firstPage, running],
+      openPages: [firstPage, [firstPage[0], running]],
+      newest: [proposal('done-1', 'succeeded')],
+      total: MAX_PROPOSALS + 1,
+      openTotal: MAX_PROPOSALS,
+    });
+    const { proposals, openTotal } = await list();
+    expect(proposals).toHaveLength(MAX_PROPOSALS);
+    expect(proposals.at(-1)).toMatchObject({ title: 'running-1' });
+    expect(proposals.map(({ title }) => title)).not.toContain('done-1');
+    expect(openTotal).toBe(MAX_PROPOSALS);
+    expect(proposalsService.list).toHaveBeenCalledWith(
+      expect.objectContaining({ from: MAX_PROPOSALS }),
+      'default',
+      request,
+      expect.any(Array)
+    );
+  });
+
+  it('stops refilling after a few pages', async () => {
+    const { list, proposalsService } = setup({
+      open: [],
+      openPages: [],
+      newest: [],
+      total: MAX_PROPOSALS * 10,
+      openTotal: MAX_PROPOSALS * 10,
+    });
+    await list();
+    const openCalls = proposalsService.list.mock.calls.filter(([{ statuses }]) => statuses);
+    expect(openCalls).toHaveLength(3);
   });
 
   it('lists an open proposal once when it is also among the newest', async () => {
