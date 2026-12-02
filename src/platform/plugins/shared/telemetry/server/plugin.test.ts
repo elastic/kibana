@@ -16,9 +16,7 @@ import { buildShipperHeaders } from '../common/ebt_v3_endpoint';
 import { TelemetryPlugin } from './plugin';
 import type { NodeRoles } from '@kbn/core-node-server';
 import type { SavedObjectsClient } from '@kbn/core/server';
-import { Observable, of } from 'rxjs';
-import { createCollectorFetch } from './collectors/telemetry_plugin/telemetry_plugin_collector';
-import type { TelemetryConfigType } from './config';
+import { Observable } from 'rxjs';
 
 describe('TelemetryPlugin', () => {
   describe('setup', () => {
@@ -173,8 +171,20 @@ describe('TelemetryPlugin', () => {
       const initializerContext = coreMock.createPluginInitializerContext({
         optIn: true,
         allowChangingOptInStatus: true,
+        sendUsageFrom: 'server',
+        labels: {},
       });
       const plugin = new TelemetryPlugin(initializerContext);
+
+      const usageCollection = usageCollectionPluginMock.createSetupContract();
+      let telemetryFetch: (() => Promise<unknown>) | undefined;
+      usageCollection.makeUsageCollector.mockImplementation((options: any) => {
+        if (options.type === 'telemetry' && !telemetryFetch) {
+          telemetryFetch = options.fetch;
+        }
+        return undefined as any;
+      });
+      plugin['registerUsageCollectors'](usageCollection);
 
       const savedObject = {
         enabled: true,
@@ -189,24 +199,14 @@ describe('TelemetryPlugin', () => {
 
       await plugin['getOptInStatus']();
       expect(plugin['telemetrySavedObject$'].value).toEqual(savedObject);
+      expect(get).toHaveBeenCalledTimes(1);
 
       await plugin['getOptInStatus']();
       expect(plugin['telemetrySavedObject$'].value).toEqual(savedObject);
+      expect(get).toHaveBeenCalledTimes(2);
 
-      const fetchUsageStats = createCollectorFetch({
-        currentKibanaVersion: '9.0.0',
-        config$: of({
-          sendUsageFrom: 'server',
-          allowChangingOptInStatus: true,
-          optIn: true,
-          labels: {},
-        } as TelemetryConfigType),
-        getSavedObjectsClient: () => undefined,
-        getIsOptedInFromFeatureFlag: () => true,
-        telemetrySavedObject$: plugin['telemetrySavedObject$'],
-      });
-
-      await expect(fetchUsageStats()).resolves.toEqual({
+      if (!telemetryFetch) throw new Error('telemetry collector was not registered');
+      await expect(telemetryFetch()).resolves.toEqual({
         opt_in_status: true,
         last_reported: 12345,
         usage_fetcher: 'browser',
