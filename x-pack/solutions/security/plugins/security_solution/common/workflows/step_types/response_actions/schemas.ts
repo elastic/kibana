@@ -96,7 +96,7 @@ export const buildResponseActionStepCommonInputSchema = (kind: ResponseActionSte
     wait_timeout: buildWaitTimeoutSchema(kind)
       .optional()
       .describe(
-        'How long to wait for results, e.g. "90s" or "1m30s". The action keeps running on the host after this.'
+        'How long to wait for results, e.g. "90s". Set the workflow settings.timeout (default 6h) to cover it.'
       ),
   });
 
