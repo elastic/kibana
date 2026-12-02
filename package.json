@@ -841,6 +841,7 @@
     "@kbn/i18n-react": "workspace:*",
     "@kbn/iframe-embedded-plugin": "workspace:*",
     "@kbn/image-embeddable-plugin": "workspace:*",
+    "@kbn/inbound-rate-limiter": "workspace:*",
     "@kbn/inbox-common": "workspace:*",
     "@kbn/inbox-plugin": "workspace:*",
     "@kbn/index-adapter": "workspace:*",

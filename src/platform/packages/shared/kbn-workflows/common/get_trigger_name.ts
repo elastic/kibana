@@ -24,6 +24,10 @@ function getLocalizedBuiltInTriggerName(triggerType: string): string | undefined
       return i18n.translate('workflows.getTriggerName.scheduledLabel', {
         defaultMessage: 'Scheduled',
       });
+    case 'page':
+      return i18n.translate('workflows.getTriggerName.pageLabel', {
+        defaultMessage: 'Page',
+      });
     default:
       return undefined;
   }

@@ -13,12 +13,13 @@ import { ChartArea } from '../../../components/chart_area';
 export const CHART_HEIGHT = 240;
 
 /**
- * A chart of the mobile Overview in a bordered panel, with a one-line header (an `h3` and an info
- * tip), so charts side by side line up.
+ * A chart of the mobile Overview in a bordered panel, with a one-line header (an `h3`, an info tip
+ * and an optional `titleAppend`, e.g. a total), so charts side by side line up.
  */
 export function ChartPanel({
   title,
   tooltip,
+  titleAppend,
   hasData,
   emptyMessage,
   'data-test-subj': dataTestSubj,
@@ -26,6 +27,7 @@ export function ChartPanel({
 }: {
   title: string;
   tooltip: string;
+  titleAppend?: ReactNode;
   hasData: boolean;
   emptyMessage: string;
   'data-test-subj': string;
@@ -42,6 +44,7 @@ export function ChartPanel({
         <EuiFlexItem grow={false}>
           <EuiIconTip content={tooltip} type="info" />
         </EuiFlexItem>
+        {titleAppend ? <EuiFlexItem grow={false}>{titleAppend}</EuiFlexItem> : null}
       </EuiFlexGroup>
       <EuiSpacer size="s" />
       <ChartArea
