@@ -1215,7 +1215,8 @@ function isEmotionCssCallee(callee, bindings) {
     return false;
   }
 
-  const { object } = unwrapped;
+  // SWC 1.16 prints a lazy namespace read as `(_x()).css`.
+  const object = unwrapCallee(unwrapped.object);
   if (object.type === 'Identifier') {
     return bindings.namespaceBindings.has(getIdentifierKey(object));
   }
