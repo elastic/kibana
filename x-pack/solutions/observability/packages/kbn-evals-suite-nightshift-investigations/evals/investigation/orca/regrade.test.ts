@@ -37,7 +37,7 @@ const clientWith = (outputs: Array<Partial<InvestigationTaskOutput>>, datasetIds
         task: { output: outputs[Number(exampleId.split('-')[1])] },
       })
     ),
-  } as unknown as Client);
+  }) as unknown as Client;
 
 describe('ORCA re-grade', () => {
   it('reads every stored run with its full output and the model that ran it', async () => {
