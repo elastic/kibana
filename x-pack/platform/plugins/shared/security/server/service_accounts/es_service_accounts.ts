@@ -752,7 +752,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
    */
   async getSummary(
     id: string,
-    { boundAt }: ServiceAccountSummaryBinding
+    binding?: ServiceAccountSummaryBinding
   ): Promise<ServiceAccountSummary | null> {
     const account = await this.readAccountAsInternalUser(id);
     if (!account) {
@@ -766,7 +766,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
     const assumable =
       this.canEncrypt &&
       credentialCreatedAt !== null &&
-      !isBoundBeforeCredential(boundAt, credentialCreatedAt);
+      !(binding && isBoundBeforeCredential(binding.boundAt, credentialCreatedAt));
     return { id: account.id, name: account.name, enabled: account.enabled, assumable };
   }
 
@@ -1600,8 +1600,8 @@ const getExchangeRetryDelay = (error: Error): number | null => {
   const headers = Boom.isBoom(error)
     ? error.output.headers
     : error instanceof errors.ResponseError
-    ? error.headers
-    : undefined;
+      ? error.headers
+      : undefined;
   const retryAfter = headers?.['retry-after'];
   if (typeof retryAfter !== 'string' || retryAfter.trim() === '') {
     return 0;

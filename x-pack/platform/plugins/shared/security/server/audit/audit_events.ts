@@ -302,8 +302,8 @@ export function savedObjectEvent({
   const message = error
     ? `Failed attempt to ${present} ${doc}`
     : outcome === 'unknown'
-    ? `User is ${progressive} ${doc}`
-    : `User has ${past} ${doc}`;
+      ? `User is ${progressive} ${doc}`
+      : `User has ${past} ${doc}`;
   const type = savedObjectAuditTypes[action];
 
   if (
@@ -378,8 +378,8 @@ export function spaceAuditEvent({
   const message = error
     ? `Failed attempt to ${present} ${doc}`
     : outcome === 'unknown'
-    ? `User is ${progressive} ${doc}`
-    : `User has ${past} ${doc}`;
+      ? `User is ${progressive} ${doc}`
+      : `User has ${past} ${doc}`;
   const type = spaceAuditTypes[action];
 
   return {
@@ -545,14 +545,14 @@ export function serviceAccountAuditEvent({
           error
             ? `Kibana failed to ${present}`
             : outcome === 'unknown'
-            ? `Kibana is ${progressive}`
-            : `Kibana has ${past}`
+              ? `Kibana is ${progressive}`
+              : `Kibana has ${past}`
         } ${doc}${leftBehindDoc}, because ${serviceAccountAuditReasons[reason]}`
       : error
-      ? `Failed attempt to ${present} ${doc}${leftBehindDoc}`
-      : outcome === 'unknown'
-      ? `User is ${progressive} ${doc}`
-      : `User has ${past} ${doc}`;
+        ? `Failed attempt to ${present} ${doc}${leftBehindDoc}`
+        : outcome === 'unknown'
+          ? `User is ${progressive} ${doc}`
+          : `User has ${past} ${doc}`;
 
   const kibana = {
     ...(workload ? { workload } : {}),

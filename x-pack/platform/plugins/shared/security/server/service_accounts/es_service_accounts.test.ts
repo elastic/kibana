@@ -61,7 +61,7 @@ const clusterPrivilegesResponse = (authorized: boolean) =>
   ({
     hasAllRequested: authorized,
     privileges: { elasticsearch: { cluster: [{ privilege: 'manage_security', authorized }] } },
-  } as unknown as CheckPrivilegesResponse);
+  }) as unknown as CheckPrivilegesResponse;
 
 /** A credential document left behind by an account that is no longer there. */
 const staleCredential = () => ({
@@ -1895,6 +1895,16 @@ describe('EsServiceAccounts', () => {
       );
       await expect(serviceAccounts.getSummary(ACCOUNT_ID, BINDING)).resolves.toMatchObject({
         assumable: false,
+      });
+    });
+
+    it('takes `assumable` from the stored credential alone when there is no binding to compare', async () => {
+      clusterClient.asInternalUser.transport.request.mockResolvedValueOnce(accountEntry());
+      credentialStore.getCreatedAt.mockResolvedValue('2026-08-22T00:00:00.000Z');
+
+      await expect(serviceAccounts.getSummary(ACCOUNT_ID)).resolves.toMatchObject({
+        enabled: true,
+        assumable: true,
       });
     });
 

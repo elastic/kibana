@@ -90,12 +90,13 @@ export interface ServiceAccountsBackend {
    * when there is no such account. Performs no user authorization: it backs
    * `core.security.serviceAccounts.getWorkloadServiceAccountSummary`, which only names the account
    * of a workload's verified binding, and whose callers authorize their users against the workload. Unlike {@link get}, `assumable` is taken from the credential Kibana
-   * stored, without asking the identity provider, and is `false` when the token exchange would
-   * refuse the binding as one made to an earlier account with the same ID.
+   * stored, without asking the identity provider. Given a `binding`, `assumable` is also `false`
+   * when the token exchange would refuse it as one made to an earlier account with the same ID.
+   * Callers that only need to know whether the account exists leave `binding` out.
    */
   getSummary(
     id: string,
-    binding: ServiceAccountSummaryBinding
+    binding?: ServiceAccountSummaryBinding
   ): Promise<ServiceAccountSummary | null>;
 
   /**
