@@ -363,6 +363,21 @@ describe('IacKeyCheck', () => {
       expect(mockLaunchOnClick).toHaveBeenCalledTimes(1);
     });
 
+    it('reports the surface the host passes', async () => {
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} telemetrySurface="classic_editor" />);
+
+      await userEvent.click(
+        await screen.findByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
+      );
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        'iac_provisioner_key_check_action',
+        expect.objectContaining({ surface: 'classic_editor', action: 'update_stack_clicked' })
+      );
+    });
+
     it('offers no Update, and so never unblocks, while the identity has no stack ARN on record', async () => {
       // The only link Kibana could build would create a new stack and a new role the identity
       // does not use; the ARN is recorded from the identity's details first.

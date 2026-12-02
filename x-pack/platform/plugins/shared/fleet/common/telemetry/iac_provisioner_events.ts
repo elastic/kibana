@@ -137,7 +137,7 @@ export type IacKeyVerificationOutcome = (typeof IAC_KEY_VERIFICATION_OUTCOMES)[n
  * integrations are supplied (AWS onboarding, Existing Identity), 'flyout' when none are
  * (connector details re-check). The browser never names it.
  */
-export type IacKeySurface = 'onboarding' | 'flyout';
+export type IacKeySurface = 'onboarding' | 'flyout' | 'classic_editor';
 /**
  * update_stack_clicked: the callout's Update button; redeploy_clicked: the flyout's "Redeploy
  * CloudFormation stack" (a forced render for an identity with a stack ARN on record);
@@ -164,7 +164,7 @@ export const IAC_PROVISIONER_KEY_VERIFICATION_COMPLETED_EVENT: EventTypeOpts<Iac
         type: 'keyword',
         _meta: {
           description:
-            'UI surface that asked for the check: onboarding (AWS onboarding, Existing Identity) or flyout (connector details).',
+            'UI surface that asked for the check: onboarding (AWS onboarding, Existing Identity), flyout (connector details) or classic_editor (Fleet create and edit pages).',
         },
       },
       outcome: {
@@ -234,7 +234,7 @@ export const IAC_PROVISIONER_KEY_CHECK_ACTION_EVENT: EventTypeOpts<IacKeyCheckAc
       type: 'keyword',
       _meta: {
         description:
-          'UI surface that asked for the check: onboarding (AWS onboarding, Existing Identity) or flyout (connector details).',
+          'UI surface that asked for the check: onboarding (AWS onboarding, Existing Identity), flyout (connector details) or classic_editor (Fleet create and edit pages).',
       },
     },
     action: {

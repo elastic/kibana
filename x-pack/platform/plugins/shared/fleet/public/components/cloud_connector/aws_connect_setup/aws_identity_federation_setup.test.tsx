@@ -1504,6 +1504,19 @@ describe('AwsIdentityFederationSetup', () => {
     ).toBeInTheDocument();
   });
 
+  it('passes its telemetry surface to the coverage check', async () => {
+    mockUseIacProvisioner.mockReturnValue({ isIacProvisionerEnabled: true });
+    renderSetup({
+      cloud,
+      integrations,
+      isEditPage: true,
+      initialConnectorId: 'connector-1',
+      telemetrySurface: 'classic_editor',
+    });
+
+    await waitFor(() => expect(lastIacKeyCheckProps()?.telemetrySurface).toBe('classic_editor'));
+  });
+
   describe('savedSelection (edit page)', () => {
     const savedSelection = { connectorId: 'connector-1', integrations };
     const widerIntegrations: RenderIacTemplateIntegration[] = [

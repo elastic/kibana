@@ -62,6 +62,7 @@ import {
   isIntegrationSetWithin,
   isStackArnInvalid,
 } from '../utils';
+import type { IacKeySurface } from '../../../../common/telemetry/iac_provisioner_events';
 import { TABS } from '../constants';
 
 export interface AwsIdentityFederationSetupProps {
@@ -106,6 +107,8 @@ export interface AwsIdentityFederationSetupProps {
    * the user can save without updating the stack. Another identity, or a widened set, blocks.
    */
   savedSelection?: { connectorId: string; integrations: RenderIacTemplateIntegration[] };
+  /** The UI surface the coverage check reports in telemetry; 'onboarding' when omitted. */
+  telemetrySurface?: IacKeySurface;
 }
 
 export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProps> = ({
@@ -124,6 +127,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   manualEntryActions,
   onNewIdentityTabChange,
   savedSelection,
+  telemetrySurface,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const isAwsIdentityFederationEnabled =
@@ -707,6 +711,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
                 iacTemplateUrl={iacTemplateUrl}
                 onValidityChange={handleCheckValidityChange}
                 blocking={!isCheckAdvisory}
+                telemetrySurface={telemetrySurface}
                 {...(onIacTemplateRecorded
                   ? { writeOnRender: false, onTemplateRecorded: onIacTemplateRecorded }
                   : {})}

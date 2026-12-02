@@ -366,4 +366,19 @@ describe('PackagePolicyAwsIdentityFederationSetup props', () => {
       expect.objectContaining({ isEditPage: true, savedSelection })
     );
   });
+
+  it('reports the classic editor as the telemetry surface', () => {
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={policyWithRoleArnVar('role_arn')}
+        onUpdate={jest.fn()}
+        onPolicy={() => {}}
+      />
+    );
+
+    expect(mockSetupProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ telemetrySurface: 'classic_editor' })
+    );
+  });
 });
