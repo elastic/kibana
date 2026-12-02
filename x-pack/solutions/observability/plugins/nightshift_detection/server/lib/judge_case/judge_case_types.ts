@@ -40,9 +40,9 @@ type KeptDataField = 'title' | 'description' | 'importance' | 'entity' | 'strate
 /**
  * The signal as the case shows it: the claim, without the engine's `data` envelope. What is watched
  * (`title`, `description`, `importance`) and what it is about (`entity`) are at the root, with the
- * check's `status`, its value and unit as one `measure`, a `severity` only when it has one, the
- * `strategy` and its own `details`. It has no time of its own: the time bounds are in the query,
- * `evidence[0].query`, and the engine's ids and internals are left out. An entity named by an id is
+ * check's `status`, the `window` it is about, its value and unit as one `measure`, a `severity` only
+ * when it has one, the `strategy` and its own `details`. The query is `evidence[0].query`, and the
+ * engine's ids and internals are left out. An entity named by an id is
  * given the source's title (which `details.source_title` then no longer repeats). `details` is as
  * stored, whatever the strategy; `details.ki_id` and `details.linked_feature_ids` stay for the
  * judge's tools.
@@ -50,6 +50,8 @@ type KeptDataField = 'title' | 'description' | 'importance' | 'entity' | 'strate
 export type CaseSignalView = Omit<CaseSignal, DroppedSignalField | 'data'> &
   Pick<CaseSignal['data'], KeptDataField> & {
     severity?: NonNullable<CaseSignal['severity']>;
+    /** The span the signal is about, in ISO 8601: its bucket, `[from, to)`. */
+    window: { from: string; to: string };
     measure: CaseMeasure;
     details: CaseSignal['data']['details'];
   };
