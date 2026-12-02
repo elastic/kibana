@@ -22,6 +22,7 @@ import { getApplyDreamRelationshipsStepDefinition } from './apply_dream_relation
 import { getDreamingStatusStepDefinition } from './get_dreaming_status';
 import { getReadSessionMemoriesStepDefinition } from './read_session_memories';
 import { getReadSessionTranscriptsStepDefinition } from './read_session_transcripts';
+import { getLoadSessionTranscriptsStepDefinition } from './load_session_transcripts';
 import { getGatherMaintenanceStepDefinition } from './gather_maintenance';
 import { getApplyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
 import { getRecordMaintenanceRunStepDefinition } from './record_maintenance_run';
@@ -47,6 +48,7 @@ export const registerStepDefinitions = ({
   workflowsExtensions.registerStepDefinition(getDreamingStatusStepDefinition(dreaming));
   workflowsExtensions.registerStepDefinition(getReadSessionMemoriesStepDefinition(dreaming));
   workflowsExtensions.registerStepDefinition(getReadSessionTranscriptsStepDefinition(dreaming));
+  workflowsExtensions.registerStepDefinition(getLoadSessionTranscriptsStepDefinition(dreaming));
   workflowsExtensions.registerStepDefinition(getApplyDreamChangesStepDefinition(deps));
   workflowsExtensions.registerStepDefinition(getApplyDreamRelationshipsStepDefinition(deps));
   workflowsExtensions.registerStepDefinition(getGatherMaintenanceStepDefinition(deps));

@@ -30,7 +30,16 @@ export interface AiIndexRecallResult {
   attributes?: Record<string, KiJsonValue>;
 }
 
-export type RecallResult = AiIndexRecallResult;
+export interface SessionMemoryRecallResult {
+  id: string;
+  session_id: string;
+  source: 'session_memory';
+  date: string;
+  content: string;
+  attributes?: Record<string, string>;
+}
+
+export type RecallResult = AiIndexRecallResult | SessionMemoryRecallResult;
 
 export interface RecallJsonResponse {
   results: RecallResult[];

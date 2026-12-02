@@ -46,11 +46,6 @@ export const VALUES_ERROR_MESSAGE = i18n.translate(
   { defaultMessage: 'The values could not be loaded' }
 );
 
-export const TYPES_ERROR_MESSAGE = i18n.translate(
-  'xpack.entityInventoryApp.filters.typesErrorMessage',
-  { defaultMessage: 'The filters could not be loaded' }
-);
-
 export const SEARCH_PLACEHOLDER = i18n.translate(
   'xpack.entityInventoryApp.filters.searchPlaceholder',
   {

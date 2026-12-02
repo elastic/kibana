@@ -6,7 +6,6 @@
  */
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import type { AiIndexService } from '@kbn/context-engine-plugin/server/ai_indices/service';
 import type { CoreStart } from '@kbn/core/server';
 import type { AvailabilityContext } from '@kbn/agent-builder-server';
 import {
@@ -63,12 +62,7 @@ describe('aiIndexToolsAvailability', () => {
   });
 
   describe('memory tools', () => {
-    const dreamingIndex = {
-      id: 'support',
-      dest: { type: 'index', value: 'idx-a' },
-      dreaming: { enabled: true, facts: [{ type: 'preference' }] },
-    };
-    const createAvailability = (memoryEnabled: boolean, aiIndices: unknown[] = [dreamingIndex]) => {
+    const createAvailability = (memoryEnabled: boolean) => {
       const coreStart = {
         savedObjects: { getScopedClient: jest.fn().mockReturnValue({}) },
         uiSettings: {
@@ -79,11 +73,7 @@ describe('aiIndexToolsAvailability', () => {
           }),
         },
       } as unknown as CoreStart;
-      return createMemoryToolsAvailability({
-        getCoreStart: async () => coreStart,
-        getAiIndexService: async () =>
-          ({ list: jest.fn().mockResolvedValue(aiIndices) }) as unknown as AiIndexService,
-      });
+      return createMemoryToolsAvailability(async () => coreStart);
     };
 
     it('does not cache the global memory flag', () => {
@@ -96,26 +86,6 @@ describe('aiIndexToolsAvailability', () => {
       await expect(
         availability.handler(createContext({ [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true }))
       ).resolves.toEqual({ status: 'available' });
-    });
-
-    it('is unavailable when no AI index in the space takes memories', async () => {
-      const unavailable = {
-        status: 'unavailable',
-        reason: 'No AI index in this space has dreaming turned on to take memories.',
-      };
-      const context = createContext({ [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true });
-
-      for (const aiIndices of [
-        [],
-        [{ ...dreamingIndex, dreaming: { enabled: false, facts: [{ type: 'preference' }] } }],
-        [{ ...dreamingIndex, dreaming: { enabled: true } }],
-        [{ ...dreamingIndex, managed: true }],
-        [{ ...dreamingIndex, dest: { type: 'index', value: 'idx-*' } }],
-      ]) {
-        await expect(createAvailability(true, aiIndices).handler(context)).resolves.toEqual(
-          unavailable
-        );
-      }
     });
 
     it('is unavailable when the global memory flag is disabled', async () => {

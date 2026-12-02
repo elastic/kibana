@@ -827,6 +827,8 @@ export interface StepPropertyHandler<
 }
 
 type DependsOnValuePath = `config.${string}` | `input.${string}`;
+// `search`, `resolve` and `getDetails` use method syntax so a definition typed for its own
+// schemas stays assignable to `PublicStepDefinition`, e.g. in a `registerStepDefinitions` list.
 export interface PropertySelectionHandler<
   T = unknown,
   TConfig extends Record<string, unknown> = Record<string, unknown>,
@@ -841,31 +843,25 @@ export interface PropertySelectionHandler<
    * Search for options matching the input query.
    * Used by autocomplete dropdowns when the user types.
    */
-  search: (
-    input: string,
-    context: SelectionContext<TConfig, TInput>
-  ) => Promise<SelectionOption<T>[]>;
+  search(input: string, context: SelectionContext<TConfig, TInput>): Promise<SelectionOption<T>[]>;
 
   /**
    * Resolve an entity by its value.
    * Used when loading existing values or when a value is pasted.
    * Returns null if the entity is not found.
    */
-  resolve: (
-    value: T,
-    context: SelectionContext<TConfig, TInput>
-  ) => Promise<SelectionOption<T> | null>;
+  resolve(value: T, context: SelectionContext<TConfig, TInput>): Promise<SelectionOption<T> | null>;
 
   /**
    * Get detailed information for the current value.
    * Used for decoration and metadata display in the editor.
    * The option parameter is the resolved entity from `resolve`, if available.
    */
-  getDetails: (
+  getDetails(
     input: string,
     context: SelectionContext<TConfig, TInput>,
     option: SelectionOption<T> | null
-  ) => Promise<SelectionDetails>;
+  ): Promise<SelectionDetails>;
 }
 
 export interface SelectionOption<T = unknown> {
