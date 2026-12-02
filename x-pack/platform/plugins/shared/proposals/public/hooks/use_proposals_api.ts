@@ -243,7 +243,7 @@ const useRefreshWhenSuperseded = (proposal: ProposalWithMetadata | undefined): v
   const id = proposal?.id;
   const rootProposalId = proposal?.rootProposalId;
   const revision = proposal?.revision ?? 1;
-  const isOpen = proposal && !isReplacedProposal(proposal);
+  const isOpen = !!proposal && !isReplacedProposal(proposal);
 
   useEffect(() => {
     if (!id || !isOpen) {
@@ -254,7 +254,7 @@ const useRefreshWhenSuperseded = (proposal: ProposalWithMetadata | undefined): v
       .some(
         ([, cached]) =>
           cached?.supersedes === id ||
-          (rootProposalId &&
+          (!!rootProposalId &&
             cached?.rootProposalId === rootProposalId &&
             (cached?.revision ?? 1) > revision)
       );
@@ -369,7 +369,7 @@ const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined
   const queryClient = useQueryClient();
   const { http } = services;
   const conversationId = proposal?.conversationId;
-  const isOpen = proposal && isAwaitingDecision(proposal) && !proposal.decision;
+  const isOpen = !!proposal && isAwaitingDecision(proposal) && !proposal.decision;
 
   useEffect(() => {
     if (!http || !conversationId || !isOpen) {
