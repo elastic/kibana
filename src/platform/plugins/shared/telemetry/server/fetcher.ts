@@ -19,6 +19,7 @@ import {
   skip,
   Subscription,
   takeUntil,
+  tap,
   timer,
   catchError,
   defer,
@@ -82,6 +83,7 @@ export class FetcherTask {
   private readonly subscriptions = new Subscription();
   private readonly isOnline$ = new BehaviorSubject<boolean>(false); // Let's initially assume we are not online
   private readonly isElasticsearchAvailable$ = new BehaviorSubject<boolean>(true);
+  private hasDeferredCheck = false;
   private readonly lastReported$ = new BehaviorSubject<number>(0);
   private internalRepository?: ISavedObjectsRepository;
   private telemetryCollectionManager?: TelemetryCollectionManagerPluginStart;
@@ -129,11 +131,21 @@ export class FetcherTask {
    */
   private validateConnectivity(): Subscription {
     return merge(
-      timer(this.initialCheckDelayMs, this.connectivityCheckIntervalMs),
+      timer(this.initialCheckDelayMs, this.connectivityCheckIntervalMs).pipe(
+        tap(() => {
+          if (!this.isElasticsearchAvailable$.value) {
+            this.hasDeferredCheck = true;
+          }
+        })
+      ),
       this.isElasticsearchAvailable$.pipe(
         skip(1),
         distinctUntilChanged(),
-        filter((available) => available)
+        filter((available) => available),
+        filter(() => this.hasDeferredCheck),
+        tap(() => {
+          this.hasDeferredCheck = false;
+        })
       )
     )
       .pipe(
@@ -156,10 +168,19 @@ export class FetcherTask {
             // shallow errors if all retry failed, next time tick will continue the emission
             catchError((err) => {
               this.logger.error(`Cannot get the current config: ${err.message}`);
+              if (!this.isElasticsearchAvailable$.value) {
+                this.hasDeferredCheck = true;
+              }
               return EMPTY;
             })
           );
         }),
+        tap(() => {
+          if (!this.isElasticsearchAvailable$.value) {
+            this.hasDeferredCheck = true;
+          }
+        }),
+        filter(() => this.isElasticsearchAvailable$.value),
         // Skip if opted-out, or should only send from the browser
         filter(
           ({ telemetryOptIn, telemetrySendUsageFrom }) =>
@@ -173,7 +194,11 @@ export class FetcherTask {
         exhaustMap(async ({ telemetryUrl, failureCount }) => {
           try {
             await fetch(telemetryUrl, { method: 'options' });
-            this.isOnline$.next(true);
+            if (this.isElasticsearchAvailable$.value) {
+              this.isOnline$.next(true);
+            } else {
+              this.hasDeferredCheck = true;
+            }
           } catch (err) {
             this.logger.error(`Cannot reach the remote telemetry endpoint ${telemetryUrl}`);
             await this.updateReportFailure({ failureCount });
