@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+export { PrebuiltRulesBaseVersionsSyncTask } from './prebuilt_rules_base_versions_sync_task';
 export { PrebuiltRulesObjectStorageSyncTask } from './prebuilt_rules_object_storage_sync_task';
 export {
   syncPrebuiltRulesFromObjectStorage,
