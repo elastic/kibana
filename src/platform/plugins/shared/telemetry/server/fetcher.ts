@@ -168,9 +168,7 @@ export class FetcherTask {
             // shallow errors if all retry failed, next time tick will continue the emission
             catchError((err) => {
               this.logger.error(`Cannot get the current config: ${err.message}`);
-              if (!this.isElasticsearchAvailable$.value) {
-                this.hasDeferredCheck = true;
-              }
+              this.hasDeferredCheck = true;
               return EMPTY;
             })
           );
@@ -201,7 +199,11 @@ export class FetcherTask {
             }
           } catch (err) {
             this.logger.error(`Cannot reach the remote telemetry endpoint ${telemetryUrl}`);
-            await this.updateReportFailure({ failureCount });
+            if (this.isElasticsearchAvailable$.value) {
+              await this.updateReportFailure({ failureCount });
+            } else {
+              this.hasDeferredCheck = true;
+            }
           }
         })
       )

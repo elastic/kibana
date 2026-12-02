@@ -421,6 +421,12 @@ describe('FetcherTask', () => {
       'Does not mark online when Elasticsearch goes down during a check, and retries on the next recovery',
       fakeSchedulers(async (advance) => {
         getCurrentConfigs
+          .mockResolvedValue({
+            telemetryOptIn: true,
+            telemetrySendUsageFrom: 'server',
+            failureCount: 0,
+            telemetryUrl: 'test-url',
+          })
           .mockImplementationOnce(async () => {
             fetcherTask['isElasticsearchAvailable$'].next(false);
             return {
@@ -429,12 +435,6 @@ describe('FetcherTask', () => {
               failureCount: 0,
               telemetryUrl: 'test-url',
             };
-          })
-          .mockResolvedValue({
-            telemetryOptIn: true,
-            telemetrySendUsageFrom: 'server',
-            failureCount: 0,
-            telemetryUrl: 'test-url',
           });
         fetchMock.mockResolvedValue({});
         fetcherTask['isElasticsearchAvailable$'].next(false);
@@ -453,6 +453,101 @@ describe('FetcherTask', () => {
         await new Promise((resolve) => process.nextTick(resolve));
         expect(getCurrentConfigs).toHaveBeenCalledTimes(2);
         expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetcherTask['isOnline$'].value).toBe(true);
+
+        subscription.unsubscribe();
+      })
+    );
+
+    test(
+      'Retries a deferred check on the next recovery when the config read fails',
+      fakeSchedulers(async (advance) => {
+        getCurrentConfigs
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockResolvedValue({
+            telemetryOptIn: true,
+            telemetrySendUsageFrom: 'server',
+            failureCount: 0,
+            telemetryUrl: 'test-url',
+          });
+        fetchMock.mockResolvedValue({});
+        fetcherTask['isElasticsearchAvailable$'].next(false);
+        const subscription = fetcherTask['validateConnectivity']();
+        advance(5 * 60 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(0);
+
+        fetcherTask['isElasticsearchAvailable$'].next(true);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(1);
+
+        fetcherTask['isElasticsearchAvailable$'].next(false);
+        fetcherTask['isElasticsearchAvailable$'].next(true);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(1);
+
+        advance(8 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        advance(16 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        advance(32 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        advance(64 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        advance(64 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(6);
+        expect(fetchMock).toHaveBeenCalledTimes(0);
+        expect(fetcherTask['isOnline$'].value).toBe(false);
+
+        fetcherTask['isElasticsearchAvailable$'].next(false);
+        fetcherTask['isElasticsearchAvailable$'].next(true);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(7);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetcherTask['isOnline$'].value).toBe(true);
+
+        subscription.unsubscribe();
+      })
+    );
+
+    test(
+      'Defers the check instead of recording a failure when the endpoint is unreachable while Elasticsearch is down',
+      fakeSchedulers(async (advance) => {
+        getCurrentConfigs.mockResolvedValue({
+          telemetryOptIn: true,
+          telemetrySendUsageFrom: 'server',
+          failureCount: 0,
+          telemetryUrl: 'test-url',
+        });
+        fetchMock
+          .mockImplementationOnce(async () => {
+            fetcherTask['isElasticsearchAvailable$'].next(false);
+            throw new Error('telemetry endpoint is down');
+          })
+          .mockResolvedValue({});
+        fetcherTask['isElasticsearchAvailable$'].next(false);
+        const subscription = fetcherTask['validateConnectivity']();
+        advance(5 * 60 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(0);
+
+        fetcherTask['isElasticsearchAvailable$'].next(true);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(updateReportFailure).toHaveBeenCalledTimes(0);
+        expect(fetcherTask['isOnline$'].value).toBe(false);
+
+        fetcherTask['isElasticsearchAvailable$'].next(true);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(2);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(fetcherTask['isOnline$'].value).toBe(true);
 
         subscription.unsubscribe();
