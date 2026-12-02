@@ -57,14 +57,19 @@ export const isolateHostStepCommonDefinition: BaseStepDefinition<
   type: waitForApproval
   with:
     message: "Isolate {{ event.alerts[0].host.name }}?"
-- name: isolate
-  type: security.isolateHost
-  # Do not retry this step: each run creates a new isolate action.
-  with:
-    endpoint_ids: ["{{ event.alerts[0].agent.id }}"]
-    comment: "Isolated by workflow {{ workflow.name }}"
-    alert_ids: ["{{ event.alerts[0]._id }}"]
-    wait_timeout: 15m
+# waitForApproval resumes the run on Decline too: isolate only when approved.
+- name: if_approved
+  type: if
+  condition: "\${{ steps.approve.output.response.approved == true }}"
+  steps:
+    - name: isolate
+      type: security.isolateHost
+      # Do not retry this step: each run creates a new isolate action.
+      with:
+        endpoint_ids: ["{{ event.alerts[0].agent.id }}"]
+        comment: "Isolated by workflow {{ workflow.name }}"
+        alert_ids: ["{{ event.alerts[0]._id }}"]
+        wait_timeout: 15m
 \`\`\``,
     ],
   },

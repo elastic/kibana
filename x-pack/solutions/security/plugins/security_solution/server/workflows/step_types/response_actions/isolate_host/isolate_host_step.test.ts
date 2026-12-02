@@ -7,6 +7,7 @@
 
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import type { ExecutionError } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
@@ -218,11 +219,18 @@ describe('isolate host step', () => {
         callKibanaApi.mockResolvedValue(reply(data));
         expect(await start()).toMatchObject({ output: { error_code: 'DISPATCH_UNCONFIRMED' } });
         expect(callKibanaApi).toHaveBeenCalledTimes(1);
+        expect(context.logger.warn).toHaveBeenCalledWith(
+          'security.isolateHost: dispatch unconfirmed: the response had no usable action id'
+        );
       }
     );
-    it('should return a pre-dispatch error if authorization throws', async () => {
+    it('should return an uncoded, retryable pre-dispatch error if authorization throws', async () => {
       service.getEndpointAuthz.mockRejectedValue(new Error('unavailable'));
-      expect(await start()).toMatchObject({ error: { message: 'unavailable' } });
+      const result = await start();
+      expect(result).toMatchObject({ error: { message: 'unavailable' } });
+      const { error } = result as { error: ExecutionError };
+      expect(error.details).toBeUndefined();
+      expect(error.retryable).not.toBe(false);
       expect(callKibanaApi).not.toHaveBeenCalled();
     });
 

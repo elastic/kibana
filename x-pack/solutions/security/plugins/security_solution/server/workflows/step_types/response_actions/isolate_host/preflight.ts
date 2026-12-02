@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import type { ExecutionError } from '@kbn/workflows/server';
 import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
@@ -29,7 +29,8 @@ export const runResponseActionPreflight = async (
     'getEndpointAuthz' | 'getLicenseService' | 'getProductFeaturesService'
   >,
   request: KibanaRequest,
-  { privileges, productFeatures }: ResponseActionRequirements
+  { privileges, productFeatures }: ResponseActionRequirements,
+  logger?: Pick<Logger, 'warn'>
 ): Promise<ExecutionError | undefined> => {
   if (!endpointAppContextService.getLicenseService().isPlatinumPlus()) {
     return toResponseActionExecutionError(
@@ -47,8 +48,13 @@ export const runResponseActionPreflight = async (
           "Response actions are not included in this deployment's product tier. No action was created."
         );
       }
-    } catch {
+    } catch (error) {
       // Product features may not have been configured yet; route authorization still applies.
+      logger?.warn(
+        `Response action pre-flight skipped the product tier check: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
     }
   }
 

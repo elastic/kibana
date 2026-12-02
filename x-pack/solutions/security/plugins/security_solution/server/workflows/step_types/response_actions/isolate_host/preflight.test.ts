@@ -133,8 +133,14 @@ describe('response action preflight', () => {
       jest.mocked(service.getProductFeaturesService().isEnabled).mockImplementation(() => {
         throw new Error('Not configured');
       });
-      expect(await runResponseActionPreflight(service, request, requirements)).toBeUndefined();
+      const logger = { warn: jest.fn() };
+      expect(
+        await runResponseActionPreflight(service, request, requirements, logger)
+      ).toBeUndefined();
       expect(service.getEndpointAuthz).toHaveBeenCalledWith(request);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Response action pre-flight skipped the product tier check: Not configured'
+      );
     });
 
     it('should skip the tier check with no product feature requirements', async () => {

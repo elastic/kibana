@@ -11,7 +11,7 @@ import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import {
   RESPONSE_ACTION_ID_MAX_LENGTH,
   RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
-} from '../../../../../common/api/endpoint/actions/common/base';
+} from '../../../../../common/endpoint/service/response_actions/constants';
 import { RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH } from '../../../../../common/workflows/step_types/response_actions/constants';
 import type { ResponseActionStepOutput } from '../../../../../common/workflows/step_types/response_actions/schemas';
 import type { ActionDetails } from '../../../../../common/endpoint/types/actions';
@@ -84,6 +84,7 @@ export const dispatchResponseAction = async (
         },
       };
     }
+    logger.warn(`${stepId}: dispatch unconfirmed: the response had no usable action id`);
   } catch (error) {
     const failure = mapDispatchError(error, { stepId, privilege });
     if (failure.kind === 'rejected') return failure;

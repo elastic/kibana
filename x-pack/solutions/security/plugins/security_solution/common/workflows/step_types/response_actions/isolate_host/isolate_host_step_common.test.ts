@@ -66,6 +66,9 @@ describe('isolate_host_step_common', () => {
       expect(examples?.[0]).toContain('```yaml');
       expect(examples?.[0]).toContain('type: waitForApproval');
       expect(examples?.[0]).toContain('type: security.isolateHost');
+      expect(examples?.[0]).toContain(
+        'condition: "${{ steps.approve.output.response.approved == true }}"'
+      );
       expect(examples?.[0]).toContain('Do not retry this step');
       expect(examples?.[0]).toContain('endpoint_ids: ["{{ event.alerts[0].agent.id }}"]');
       expect(examples?.[0]).toContain('wait_timeout: 15m');

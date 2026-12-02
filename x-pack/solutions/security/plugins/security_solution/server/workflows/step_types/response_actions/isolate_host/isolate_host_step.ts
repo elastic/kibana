@@ -61,7 +61,8 @@ export const createIsolateHostStepDefinition = ({
         const error = await runResponseActionPreflight(
           endpointAppContextService,
           context.contextManager.getFakeRequest(),
-          ISOLATE_REQUIREMENTS
+          ISOLATE_REQUIREMENTS,
+          context.logger
         );
         if (error) return { error };
       } catch (error) {
