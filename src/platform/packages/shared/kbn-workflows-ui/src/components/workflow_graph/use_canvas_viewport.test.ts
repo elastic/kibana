@@ -55,7 +55,7 @@ const makeInstance = (zoom: number) =>
     }),
     fitBounds: jest.fn(),
     fitView: jest.fn(),
-  } as unknown as jest.Mocked<ReactFlowInstance>);
+  }) as unknown as jest.Mocked<ReactFlowInstance>;
 
 const baseParams = {
   nodes,

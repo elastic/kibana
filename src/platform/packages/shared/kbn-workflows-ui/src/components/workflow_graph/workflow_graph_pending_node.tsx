@@ -107,8 +107,8 @@ export function WorkflowGraphPendingNode({
             ? Position.Left
             : Position.Top
           : isHorizontal
-          ? Position.Left
-          : Position.Top,
+            ? Position.Left
+            : Position.Top,
         isFailure: connector.isFailure,
       }).path
     : undefined;
