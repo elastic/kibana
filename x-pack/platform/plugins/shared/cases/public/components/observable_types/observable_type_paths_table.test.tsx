@@ -6,10 +6,13 @@
  */
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { MAX_OBSERVABLE_TYPE_PATHS } from '../../../common/constants';
+import {
+  MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH,
+  MAX_OBSERVABLE_TYPE_PATHS,
+} from '../../../common/constants';
 import { renderWithTestingProviders } from '../../common/mock';
 import type { ObservableTypePathsTableProps } from './observable_type_paths_table';
 import { ObservableTypePathsTable } from './observable_type_paths_table';
@@ -183,6 +186,60 @@ describe('ObservableTypePathsTable', () => {
 
       expect(props.onChange).toHaveBeenCalledWith([
         { path: 'destination.ip', enabled: false, excludedValues: ['127.0.0.1'] },
+      ]);
+    });
+  });
+
+  describe('excluded values', () => {
+    const getCombo = (path: string) =>
+      within(
+        screen.getByTestId(`observable-type-path-excluded-values-observable-type-ipv4-${path}`)
+      ).getByRole('combobox');
+
+    it('shows the excluded values of a field', () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      expect(screen.getByText('127.0.0.1')).toBeInTheDocument();
+    });
+
+    it('adds a trimmed value to a field that had none', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getCombo('source.ip'), '  10.0.0.1  {Enter}');
+
+      expect(props.onChange).toHaveBeenCalledWith([
+        { path: 'source.ip', enabled: true, excludedValues: ['10.0.0.1'] },
+        props.paths[1],
+      ]);
+    });
+
+    it('does not add an empty or duplicate value', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getCombo('destination.ip'), '   {Enter}');
+      await userEvent.type(getCombo('destination.ip'), '127.0.0.1{Enter}');
+
+      expect(props.onChange).not.toHaveBeenCalled();
+    });
+
+    it('does not add a value that is too long', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.click(getCombo('source.ip'));
+      await userEvent.paste('a'.repeat(MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH + 1));
+      await userEvent.keyboard('{Enter}');
+
+      expect(props.onChange).not.toHaveBeenCalled();
+    });
+
+    it('removes the excluded values key when the last value is removed', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.click(screen.getByTitle('Remove 127.0.0.1 from selection in this group'));
+
+      expect(props.onChange).toHaveBeenCalledWith([
+        props.paths[0],
+        { path: 'destination.ip', enabled: false },
       ]);
     });
   });
