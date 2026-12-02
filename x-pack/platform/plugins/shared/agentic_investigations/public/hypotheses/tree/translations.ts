@@ -69,6 +69,17 @@ export const moreSubjectsLabel = (count: number): string =>
     values: { count },
   });
 
+export const HYPOTHESES_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.hypothesisTree.node.hypotheses',
+  { defaultMessage: 'Hypotheses' }
+);
+
+export const triggerAlertsLabel = (count: number): string =>
+  i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.triggerAlerts', {
+    defaultMessage: 'Trigger · {count} alerts',
+    values: { count },
+  });
+
 export const moreHypothesesLabel = (count: number): string =>
   i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.moreHypotheses', {
     defaultMessage: '+{count} more',
@@ -92,10 +103,17 @@ export const SHOW_LESS_LABEL = i18n.translate(
   { defaultMessage: 'Show less' }
 );
 
-export const SHOW_FEWER_HYPOTHESES_LABEL = i18n.translate(
-  'xpack.agenticInvestigations.hypothesisTree.node.showFewerHypotheses',
-  { defaultMessage: 'Show fewer hypotheses' }
+export const RECOMMENDED_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.hypothesisTree.node.recommended',
+  { defaultMessage: 'Recommended' }
 );
+
+/** A card's header: what it is, then the confidence, such as "Confirmed · Confidence 87%". */
+export const withConfidenceLabel = (label: string, confidence: number): string =>
+  i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.withConfidence', {
+    defaultMessage: '{label} · Confidence {confidence}%',
+    values: { label, confidence: Math.round(confidence * 100) },
+  });
 
 export const UNRESOLVED_HYPOTHESIS_LABEL = i18n.translate(
   'xpack.agenticInvestigations.hypothesisTree.status.unresolved',
@@ -108,15 +126,40 @@ export const getHypothesisStatusLabel = (status: HypothesisStatus, isRunning: bo
     ? UNRESOLVED_HYPOTHESIS_LABEL
     : HYPOTHESIS_STATUS_LABELS[status];
 
-export const hypothesisStatusCountLabel = (
+/** One part of the Hypotheses chip's summary, such as "4 dismissed". */
+export const hypothesisStatusSummaryLabel = (
   status: HypothesisStatus,
   count: number,
   isRunning: boolean
-): string =>
-  i18n.translate('xpack.agenticInvestigations.hypothesisTree.statusCount', {
-    defaultMessage: '{count} {status}',
-    values: { count, status: getHypothesisStatusLabel(status, isRunning) },
-  });
+): string => {
+  if (status === 'investigating' && !isRunning) {
+    return i18n.translate('xpack.agenticInvestigations.hypothesisTree.statusSummary.unresolved', {
+      defaultMessage: '{count} unresolved',
+      values: { count },
+    });
+  }
+  switch (status) {
+    case 'confirmed':
+      return i18n.translate('xpack.agenticInvestigations.hypothesisTree.statusSummary.confirmed', {
+        defaultMessage: '{count} confirmed',
+        values: { count },
+      });
+    case 'dismissed':
+      return i18n.translate('xpack.agenticInvestigations.hypothesisTree.statusSummary.dismissed', {
+        defaultMessage: '{count} dismissed',
+        values: { count },
+      });
+    case 'investigating':
+      return i18n.translate(
+        'xpack.agenticInvestigations.hypothesisTree.statusSummary.investigating',
+        { defaultMessage: '{count} in progress', values: { count } }
+      );
+    default: {
+      const exhaustive: never = status;
+      throw new Error(`Unhandled hypothesis status: ${exhaustive}`);
+    }
+  }
+};
 
 export const PROPOSAL_CONFIDENCE_LABELS: Record<ProposalConfidence, string> = {
   high: i18n.translate('xpack.agenticInvestigations.hypothesisTree.proposalConfidence.high', {

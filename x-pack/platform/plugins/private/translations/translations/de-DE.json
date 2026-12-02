@@ -17047,7 +17047,6 @@
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.high": "Hohe Sicherheit",
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.low": "Geringe Zuverlässigkeit",
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.medium": "Mittlere Zuverlässigkeit",
-    "xpack.agenticInvestigations.hypothesisTree.statusCount": "{count} {status}",
     "xpack.agenticInvestigations.hypothesisTree.title": "Hypothesenbaum",
     "xpack.agenticInvestigations.impact.attachments.empty": "Noch keine Auswirkungen aufgezeichnet.",
     "xpack.agenticInvestigations.impact.attachments.label": "Auswirkungen",

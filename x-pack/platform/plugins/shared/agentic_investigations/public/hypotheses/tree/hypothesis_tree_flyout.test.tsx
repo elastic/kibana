@@ -45,6 +45,8 @@ const input: HypothesisTreeInput = {
     { candidate: 'Slow readiness', confidence: 0.3, status: 'dismissed' },
     { candidate: 'Bad rotation', confidence: 0.2, status: 'dismissed' },
     { candidate: 'Scheduling', confidence: 0.1, status: 'dismissed' },
+    { candidate: 'Disk pressure', confidence: 0.05, status: 'dismissed' },
+    { candidate: 'Bot traffic', confidence: 0.02, status: 'dismissed' },
   ],
   conclusion: 'The controller stalled.',
   proposals: ['p-1', 'p-2', 'p-3', 'p-4', 'p-5'].map(proposal),
@@ -67,10 +69,11 @@ const hypothesisNode = (candidate: string): HTMLElement =>
 
 const moreHypothesesChip = () =>
   screen.getByTestId('investigationHypothesisTreeNode-moreHypotheses');
-const showFewerHypotheses = () =>
-  screen.getByTestId('investigationHypothesisTreeShowFewerHypotheses');
+const hypothesesChip = () => screen.getByTestId('investigationHypothesisTreeNode-hypotheses');
 const expandHypotheses = () => fireEvent.keyDown(moreHypothesesChip(), { key: 'Enter' });
-const foldHypotheses = () => fireEvent.click(showFewerHypotheses());
+const toggleHypotheses = () => fireEvent.keyDown(hypothesesChip(), { key: 'Enter' });
+const shownHypotheses = () =>
+  screen.queryAllByTestId('investigationHypothesisTreeNode-hypothesis').length;
 
 const detail = () => screen.queryByTestId('investigationHypothesisTreeDetail');
 
@@ -89,52 +92,53 @@ describe('HypothesisTreeFlyout', () => {
     jest.mocked(useIsDecliningProposal).mockReturnValue(false);
   });
 
-  it('expands the hypothesis row and folds it again', () => {
+  it('expands the hypothesis row, and hides it from the chip, which folds it again', () => {
     renderFlyout();
-    expect(screen.getAllByTestId('investigationHypothesisTreeNode-hypothesis')).toHaveLength(3);
+    expect(shownHypotheses()).toBe(5);
 
     expandHypotheses();
-    expect(screen.getAllByTestId('investigationHypothesisTreeNode-hypothesis')).toHaveLength(5);
+    expect(shownHypotheses()).toBe(7);
 
-    foldHypotheses();
-    expect(screen.getAllByTestId('investigationHypothesisTreeNode-hypothesis')).toHaveLength(3);
+    toggleHypotheses();
+    expect(shownHypotheses()).toBe(0);
+    expect(hypothesesChip()).toHaveAttribute('aria-expanded', 'false');
+
+    toggleHypotheses();
+    expect(shownHypotheses()).toBe(5);
+    expect(moreHypothesesChip()).toBeInTheDocument();
   });
 
-  it('moves focus to the first revealed hypothesis on expanding and back to the chip on folding', () => {
+  it('moves focus to the first revealed hypothesis on expanding', () => {
     renderFlyout();
     expect(moreHypothesesChip()).toHaveAttribute('aria-expanded', 'false');
 
     expandHypotheses();
     expect(screen.queryByTestId('investigationHypothesisTreeNode-moreHypotheses')).toBeNull();
-    expect(hypothesisNode('Bad rotation')).toHaveFocus();
-    expect(showFewerHypotheses()).toHaveAttribute('aria-label', 'Show fewer hypotheses');
-
-    foldHypotheses();
-    expect(moreHypothesesChip()).toHaveFocus();
+    expect(hypothesisNode('Disk pressure')).toHaveFocus();
   });
 
-  it('keeps the details of a hypothesis that stays shown when the row folds', () => {
+  it('closes the details of a hypothesis that hiding the row hides', () => {
     renderFlyout();
-    expandHypotheses();
     fireEvent.keyDown(hypothesisNode('Stalled controller'), { key: 'Enter' });
     expect(detail()).toBeInTheDocument();
 
-    foldHypotheses();
-    expect(detail()).toBeInTheDocument();
+    toggleHypotheses();
+    expect(detail()).not.toBeInTheDocument();
+    // Showing the row again does not reopen the details.
+    toggleHypotheses();
+    expect(hypothesisNode('Stalled controller')).toBeInTheDocument();
+    expect(detail()).not.toBeInTheDocument();
   });
 
-  it('closes the details of a hypothesis that folding hides', () => {
+  it('keeps the details of another node open while the row is hidden', () => {
     renderFlyout();
-    expandHypotheses();
-    fireEvent.keyDown(hypothesisNode('Scheduling'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByTestId('investigationHypothesisTreeNode-conclusion'), {
+      key: 'Enter',
+    });
     expect(detail()).toBeInTheDocument();
 
-    foldHypotheses();
-    expect(detail()).not.toBeInTheDocument();
-    // Expanding again shows the hypothesis without reopening its details.
-    expandHypotheses();
-    expect(hypothesisNode('Scheduling')).toBeInTheDocument();
-    expect(detail()).not.toBeInTheDocument();
+    toggleHypotheses();
+    expect(detail()).toBeInTheDocument();
   });
 
   it('unfolds the proposed actions and closes the details of one that folding hides', () => {

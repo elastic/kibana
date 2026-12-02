@@ -50,6 +50,7 @@ import { HypothesisDetail } from '../attachments/hypotheses_view';
 import { confidenceLabel } from '../attachments/translations';
 import { ProposalDecision } from './proposal_decision';
 import {
+  ACTIONS_REVEAL_BATCH,
   buildHypothesisGraph,
   COLLAPSED_ACTIONS_LIMIT,
   getPathToNode,
@@ -57,10 +58,7 @@ import {
   type HypothesisTreeInput,
   type HypothesisTreeNodeData,
 } from './build_hypothesis_graph';
-import {
-  HYPOTHESIS_TREE_ESTIMATED_NODE_HEIGHT,
-  layoutHypothesisGraph,
-} from './layout_hypothesis_graph';
+import { layoutHypothesisGraph, type NodeSize } from './layout_hypothesis_graph';
 import {
   HypothesisStatusBadge,
   HypothesisTreeActionsContext,
@@ -85,8 +83,20 @@ const DETAIL_PANEL_WIDTH = 380;
 /** Gap React Flow's `Panel` leaves between the detail panel and the canvas edge. */
 const DETAIL_PANEL_MARGIN = 15;
 const CENTRE_DURATION_MS = 300;
-const DIMMED_OPACITY = 0.45;
-/** How long the node that should take focus after a hypotheses toggle waits to be shown. */
+const DIMMED_EDGE_OPACITY = 0.25;
+const HAPPY_EDGE_WIDTH = 1.75;
+const SIDE_EDGE_WIDTH = 1.15;
+const EDGE_MARKER_SIZE = 18;
+/** Dots rather than dashes for the branches off the happy path. */
+const SIDE_EDGE_DASH = '2 6';
+/** Keeps the happy path on top where it shares a run with the branches beside it. */
+const HAPPY_EDGE_Z_INDEX = 1;
+/** Edges converging on these nodes share one run just above them. */
+const FAN_IN_TARGETS: ReadonlySet<string> = new Set([
+  HYPOTHESIS_TREE_NODE_IDS.conclusion,
+  HYPOTHESIS_TREE_NODE_IDS.actions,
+]);
+/** How long the node that should take focus after the "+N more" chip is used waits to be shown. */
 const HYPOTHESES_FOCUS_TIMEOUT_MS = 2000;
 
 const selectCanvasWidth = ({ width }: ReactFlowState): number => width;
@@ -179,19 +189,21 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   const canvasHeight = useStore(selectCanvasHeight);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedActionIndex, setSelectedActionIndex] = useState<number | null>(null);
-  const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({});
+  const [measuredSizes, setMeasuredSizes] = useState<Record<string, NodeSize>>({});
+  const [isHypothesesHidden, setIsHypothesesHidden] = useState(false);
   const [isHypothesesExpanded, setIsHypothesesExpanded] = useState(false);
-  const [isActionsExpanded, setIsActionsExpanded] = useState(false);
+  const [actionsShownCount, setActionsShownCount] = useState(COLLAPSED_ACTIONS_LIMIT);
   const [nodes, setNodes, onNodesChange] = useNodesState<HypothesisTreeFlowNode>([]);
   const { isRunning } = input;
 
   const graph = useMemo(
-    () => buildHypothesisGraph(input, { isHypothesesExpanded, isActionsExpanded }),
-    [input, isHypothesesExpanded, isActionsExpanded]
+    () =>
+      buildHypothesisGraph(input, { isHypothesesHidden, isHypothesesExpanded, actionsShownCount }),
+    [input, isHypothesesHidden, isHypothesesExpanded, actionsShownCount]
   );
   const positioned = useMemo(
-    () => layoutHypothesisGraph(graph, measuredHeights),
-    [graph, measuredHeights]
+    () => layoutHypothesisGraph(graph, measuredSizes),
+    [graph, measuredSizes]
   );
 
   const selectedNode = graph.nodes.find(({ id }) => id === selectedNodeId);
@@ -225,47 +237,60 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     });
   }, [isRunning, positioned, selectedActionIndex, selectedNode?.id, selectedPath, setNodes]);
 
+  const happyEdgeColor = euiTheme.colors.borderStrongText;
+  // Between the subdued border and the strong text border: readable, but lighter than the path.
+  const sideEdgeColor = `color-mix(in srgb, ${euiTheme.colors.borderBaseSubdued} 65%, ${euiTheme.colors.borderStrongText})`;
   const edges = useMemo<HypothesisTreeFlowEdge[]>(
     () =>
       graph.edges.map(({ id, source, target, isHappyPath }) => {
-        const isHighlighted = selectedPath?.edgeIds.has(id) ?? false;
-        const stroke = isHappyPath
-          ? euiTheme.colors.borderStrongSuccess
-          : isHighlighted
-            ? euiTheme.colors.borderStrongPrimary
-            : euiTheme.colors.borderBaseProminent;
+        const isOffPath = selectedPath !== undefined && !selectedPath.edgeIds.has(id);
+        const stroke = isHappyPath ? happyEdgeColor : sideEdgeColor;
         return {
           id,
           source,
           target,
           type: 'hypothesisTree',
+          // While the agent runs, every edge flows; once it is done, the branches are dotted.
           animated: isRunning,
-          zIndex: 0,
+          zIndex: isHappyPath ? HAPPY_EDGE_Z_INDEX : 0,
+          data: { busAnchor: FAN_IN_TARGETS.has(target) ? 'target' : 'source' },
           style: {
             stroke,
-            strokeWidth: isHappyPath || isHighlighted ? 2 : 1.5,
-            opacity: selectedPath && !isHighlighted ? DIMMED_OPACITY : 1,
+            strokeWidth: isHappyPath ? HAPPY_EDGE_WIDTH : SIDE_EDGE_WIDTH,
+            strokeLinecap: 'round',
+            ...(!isHappyPath && !isRunning && { strokeDasharray: SIDE_EDGE_DASH }),
+            opacity: isOffPath ? DIMMED_EDGE_OPACITY : 1,
           },
-          markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 16, height: 16 },
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            color: stroke,
+            width: EDGE_MARKER_SIZE,
+            height: EDGE_MARKER_SIZE,
+            markerUnits: 'userSpaceOnUse',
+          },
         };
       }),
-    [euiTheme.colors, graph.edges, isRunning, selectedPath]
+    [graph.edges, happyEdgeColor, isRunning, selectedPath, sideEdgeColor]
   );
 
   const handleNodesChange = useCallback(
     (changes: Array<NodeChange<HypothesisTreeFlowNode>>) => {
       onNodesChange(changes);
-      const measured: Record<string, number> = {};
+      const measured: Record<string, NodeSize> = {};
       changes.forEach((change) => {
         if (change.type === 'dimensions' && change.dimensions) {
-          measured[change.id] = change.dimensions.height;
+          measured[change.id] = change.dimensions;
         }
       });
       if (Object.keys(measured).length === 0) {
         return;
       }
-      setMeasuredHeights((previous) =>
-        Object.entries(measured).every(([id, height]) => Math.abs((previous[id] ?? 0) - height) < 1)
+      setMeasuredSizes((previous) =>
+        Object.entries(measured).every(
+          ([id, { width, height }]) =>
+            Math.abs((previous[id]?.width ?? 0) - width) < 1 &&
+            Math.abs((previous[id]?.height ?? 0) - height) < 1
+        )
           ? previous
           : { ...previous, ...measured }
       );
@@ -273,9 +298,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     [onNodesChange]
   );
 
-  const layoutKey = `${graph.nodes.map(({ id }) => id).join('|')}#${JSON.stringify(
-    measuredHeights
-  )}`;
+  const layoutKey = `${graph.nodes.map(({ id }) => id).join('|')}#${JSON.stringify(measuredSizes)}`;
   const fitAll = useCallback(() => void fitView(FIT_VIEW_OPTIONS), [fitView]);
 
   /** Returns false when the node is no longer in the tree. */
@@ -289,8 +312,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         return false;
       }
       const zoom = getZoom();
-      const height =
-        measuredHeights[nodeId] ?? HYPOTHESIS_TREE_ESTIMATED_NODE_HEIGHT[node.data.kind];
+      const { height } = node;
       // The detail panel overlays the left of the canvas, so centre in the strip to its right when
       // the canvas is wide enough to leave one; otherwise centre on the whole canvas.
       const panelSpace = DETAIL_PANEL_WIDTH + DETAIL_PANEL_MARGIN;
@@ -307,7 +329,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       );
       return true;
     },
-    [canvasHeight, canvasWidth, getZoom, measuredHeights, positioned, setCenter]
+    [canvasHeight, canvasWidth, getZoom, positioned, setCenter]
   );
   const centreOnNodeRef = useRef(centreOnNode);
   centreOnNodeRef.current = centreOnNode;
@@ -346,8 +368,8 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     void fitView(FIT_VIEW_OPTIONS);
   }, [fitView, selectedNodeId]);
 
-  // Expanding removes the "+N more" chip, so focus moves on to the first hypothesis it revealed;
-  // folding brings the chip back and focus returns to it.
+  // Expanding the row removes the "+N more" chip, so focus moves on to the first hypothesis it
+  // revealed.
   const hypothesesFocusTargetRef = useRef<string | null>(null);
   const hypothesesFocusTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const isHypothesesFocusTarget = useCallback(
@@ -373,46 +395,71 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   );
   useEffect(() => clearHypothesesFocusTarget, [clearHypothesesFocusTarget]);
 
+  // Hiding the row also folds it, so showing it again starts from its top hypotheses.
   const toggleHypotheses = useCallback(() => {
-    const focusTargetId = isHypothesesExpanded
-      ? HYPOTHESIS_TREE_NODE_IDS.moreHypotheses
-      : (buildHypothesisGraph(input, { isActionsExpanded, isHypothesesExpanded: true }).nodes.find(
-          ({ id, data }) =>
-            data.kind === 'hypothesis' && !graph.nodes.some((shown) => shown.id === id)
-        )?.id ?? null);
-    const isFoldingOpenHypothesis =
-      isHypothesesExpanded &&
-      selectedNodeId !== null &&
-      !buildHypothesisGraph(input, { isActionsExpanded }).nodes.some(
-        (candidate) => candidate.id === selectedNodeId
-      );
-    if (isFoldingOpenHypothesis) {
+    const isHidingOpenHypothesis =
+      !isHypothesesHidden &&
+      graph.nodes.some(({ id, data }) => id === selectedNodeId && data.kind === 'hypothesis');
+    if (isHidingOpenHypothesis) {
       clearSelection();
     } else if (selectedNodeId !== null) {
+      // Keep the chip in view beside the details panel.
+      toggledFoldIdRef.current = HYPOTHESIS_TREE_NODE_IDS.hypotheses;
+    }
+    clearHypothesesFocusTarget();
+    setIsHypothesesHidden(!isHypothesesHidden);
+    setIsHypothesesExpanded(false);
+  }, [clearHypothesesFocusTarget, clearSelection, graph.nodes, isHypothesesHidden, selectedNodeId]);
+
+  const expandHypotheses = useCallback(() => {
+    const focusTargetId =
+      buildHypothesisGraph(input, { isHypothesesExpanded: true }).nodes.find(
+        ({ id, data }) =>
+          data.kind === 'hypothesis' && !graph.nodes.some((shown) => shown.id === id)
+      )?.id ?? null;
+    if (selectedNodeId !== null) {
       // Keep the node that takes focus in view beside the details panel.
       toggledFoldIdRef.current = focusTargetId ?? HYPOTHESIS_TREE_NODE_IDS.hypotheses;
     }
     setHypothesesFocusTarget(focusTargetId);
-    setIsHypothesesExpanded(!isHypothesesExpanded);
-  }, [
-    clearSelection,
-    graph.nodes,
-    input,
-    isActionsExpanded,
-    isHypothesesExpanded,
-    selectedNodeId,
-    setHypothesesFocusTarget,
-  ]);
+    setIsHypothesesExpanded(true);
+  }, [graph.nodes, input, selectedNodeId, setHypothesesFocusTarget]);
+
+  const toggleActions = useCallback(() => {
+    const actions = graph.nodes.find(({ data }) => data.kind === 'actions')?.data;
+    if (actions?.kind !== 'actions') {
+      return;
+    }
+    const isFolding = actions.shownCount >= actions.proposals.length;
+    const isFoldingOpenAction =
+      isFolding &&
+      selectedNodeId === HYPOTHESIS_TREE_NODE_IDS.actions &&
+      (selectedActionIndex ?? 0) >= COLLAPSED_ACTIONS_LIMIT;
+    if (isFoldingOpenAction) {
+      clearSelection();
+    } else if (selectedNodeId !== null) {
+      toggledFoldIdRef.current = HYPOTHESIS_TREE_NODE_IDS.actions;
+    }
+    setActionsShownCount(
+      isFolding ? COLLAPSED_ACTIONS_LIMIT : actions.shownCount + ACTIONS_REVEAL_BATCH
+    );
+  }, [clearSelection, graph.nodes, selectedActionIndex, selectedNodeId]);
 
   const selectNode = useCallback(
     (id: string) => {
       const node = graph.nodes.find((candidate) => candidate.id === id);
-      // The hypotheses chip only summarizes the row below it.
-      if (!node || node.data.kind === 'hypotheses') {
+      if (!node) {
+        return;
+      }
+      // The chips only toggle the row below them.
+      if (node.data.kind === 'hypotheses') {
+        if (node.data.total > 0) {
+          toggleHypotheses();
+        }
         return;
       }
       if (node.data.kind === 'moreHypotheses') {
-        toggleHypotheses();
+        expandHypotheses();
         return;
       }
       if (selectedNodeId === id) {
@@ -424,7 +471,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       setSelectedActionIndex(node.data.kind === 'actions' ? 0 : null);
       centreOnNode(id);
     },
-    [centreOnNode, clearSelection, graph.nodes, selectedNodeId, toggleHypotheses]
+    [centreOnNode, clearSelection, expandHypotheses, graph.nodes, selectedNodeId, toggleHypotheses]
   );
 
   const handleNodeClick: NodeMouseHandler<HypothesisTreeFlowNode> = useCallback(
@@ -447,19 +494,9 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         setSelectedNodeId(HYPOTHESIS_TREE_NODE_IDS.actions);
         setSelectedActionIndex(index);
       },
-      onToggleActions: () => {
-        const isFoldingOpenAction =
-          isActionsExpanded &&
-          selectedNodeId === HYPOTHESIS_TREE_NODE_IDS.actions &&
-          (selectedActionIndex ?? 0) >= COLLAPSED_ACTIONS_LIMIT;
-        if (isFoldingOpenAction) {
-          clearSelection();
-        } else if (selectedNodeId !== null) {
-          toggledFoldIdRef.current = HYPOTHESIS_TREE_NODE_IDS.actions;
-        }
-        setIsActionsExpanded(!isActionsExpanded);
-      },
+      onToggleActions: toggleActions,
       onToggleHypotheses: toggleHypotheses,
+      onExpandHypotheses: expandHypotheses,
       isHypothesesFocusTarget,
       onHypothesesFocusTargetFocused: clearHypothesesFocusTarget,
     }),
@@ -467,11 +504,12 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       centreOnNode,
       clearHypothesesFocusTarget,
       clearSelection,
-      isActionsExpanded,
+      expandHypotheses,
       isHypothesesFocusTarget,
       selectNode,
       selectedActionIndex,
       selectedNodeId,
+      toggleActions,
       toggleHypotheses,
     ]
   );
