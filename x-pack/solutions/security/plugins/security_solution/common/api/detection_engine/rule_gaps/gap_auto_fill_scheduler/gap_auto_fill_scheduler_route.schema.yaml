@@ -76,7 +76,7 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 5000
-                  description: Maximum number of backfills the scheduler can schedule per run.
+                  description: Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.
                   default: 100
                 num_retries:
                   type: integer
@@ -104,6 +104,8 @@ paths:
           description: The request body is invalid, for example a schedule interval under one minute or a gap fill range further back than 90 days.
         403:
           description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
+        409:
+          description: The scheduler task of the current Kibana space is owned by a gap auto fill scheduler created in another space. Retrying does not help until that scheduler is deleted.
     delete:
       x-labels: [ess, serverless]
       x-codegen-enabled: true
@@ -128,6 +130,8 @@ paths:
           description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         404:
           description: The current Kibana space has no gap auto fill scheduler.
+        409:
+          description: The scheduler task of the current Kibana space is owned by a gap auto fill scheduler created in another space. Retrying does not help until that scheduler is deleted.
 
 components:
   schemas:

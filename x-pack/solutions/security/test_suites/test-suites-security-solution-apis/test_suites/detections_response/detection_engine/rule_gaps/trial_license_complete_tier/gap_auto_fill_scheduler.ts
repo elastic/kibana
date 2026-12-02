@@ -29,6 +29,7 @@ export default ({ getService }: FtrProviderContext) => {
   const supertest = getService('supertest');
   const detectionsApi = getService('detectionsApi');
   const es = getService('es');
+  const retry = getService('retry');
 
   const getScheduler = (agent: SuperTest.Agent = supertest) =>
     agent
@@ -49,7 +50,7 @@ export default ({ getService }: FtrProviderContext) => {
       .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
 
   const getSchedulerTask = async () => {
-    const result = await es.get<{ task: { runAt: string; scheduledAt: string } }>(
+    const result = await es.get<{ task: { runAt: string; scheduledAt: string; status: string } }>(
       { index: '.kibana_task_manager', id: `task:${EXPECTED_SCHEDULER_ID}` },
       { ignore: [404] }
     );
@@ -171,7 +172,19 @@ export default ({ getService }: FtrProviderContext) => {
 
     it('is idempotent and does not reset the task when the state is unchanged', async () => {
       const { body: created } = await upsertScheduler({ enabled: true }).expect(200);
-      const taskBefore = await getSchedulerTask();
+
+      // A new task is due immediately; wait for that first run to finish so task manager's own
+      // rescheduling cannot change the timestamps between the two reads below.
+      const taskBefore = await retry
+        .waitForWithTimeout('first gap auto fill scheduler run to complete', 60_000, async () => {
+          const task = await getSchedulerTask();
+          return (
+            task !== undefined &&
+            task.status === 'idle' &&
+            Date.parse(task.runAt) >= Date.parse(created.created_at) + 60_000
+          );
+        })
+        .then(getSchedulerTask);
       expect(taskBefore).toBeDefined();
 
       const { body: repeated } = await upsertScheduler({ enabled: true }).expect(200);

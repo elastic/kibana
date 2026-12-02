@@ -97,7 +97,7 @@ export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
         'Date math expression for how far back gaps are filled, relative to now. Cannot look back more than 90 days.'
       ),
     /**
-     * Maximum number of backfills the scheduler can schedule per run.
+     * Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.
      */
     max_backfills: z
       .number()
@@ -106,7 +106,9 @@ export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
       .max(5000)
       .optional()
       .default(100)
-      .describe('Maximum number of backfills the scheduler can schedule per run.'),
+      .describe(
+        'Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.'
+      ),
     /**
      * How many times a gap is retried before it is skipped.
      */

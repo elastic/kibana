@@ -30,6 +30,13 @@ export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX =
  */
 export const MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS = 60 * 1000;
 export const MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS = 90;
+/**
+ * A scheduler that runs less often than it looks back would miss gaps, so the interval is
+ * capped at the lookback window. This also keeps the interval within what task manager can
+ * turn into a next run date.
+ */
+export const MAX_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS =
+  MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
 
 export const getGapAutoFillSchedulerId = (spaceId: string) =>
   `${DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX}-${spaceId}`;

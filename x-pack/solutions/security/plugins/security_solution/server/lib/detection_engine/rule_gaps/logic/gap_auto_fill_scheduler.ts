@@ -32,6 +32,7 @@ import {
   DEFAULT_GAP_AUTO_FILL_SCHEDULER_NAME,
   DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
   DEFAULT_GAP_AUTO_FILL_SCHEDULER_SCOPE,
+  MAX_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS,
   MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS,
   MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS,
   getGapAutoFillSchedulerId,
@@ -101,10 +102,10 @@ export const buildGapAutoFillSchedulerAttributes = (
 });
 
 /**
- * Applies the same semantic checks as the internal alerting scheduler API: the schedule
- * interval must be a valid duration of at least one minute and the gap fill range must be a
- * valid date math expression that does not look back further than the backfill limit.
- * Throws a 400 otherwise.
+ * Applies the same semantic checks as the internal alerting scheduler API, plus upper bounds
+ * it lacks: the schedule interval must be a valid duration between one minute and the lookback
+ * window, and the gap fill range must be a valid date math expression in the past that does not
+ * look back further than the backfill limit. Throws a 400 otherwise.
  */
 export const validateGapAutoFillSchedulerAttributes = ({
   schedule,
@@ -119,11 +120,19 @@ export const validateGapAutoFillSchedulerAttributes = ({
   if (intervalMs < MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS) {
     throw Boom.badRequest('schedule.interval must be at least 1 minute');
   }
+  if (intervalMs > MAX_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS) {
+    throw Boom.badRequest(
+      `schedule.interval cannot exceed ${MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS} days`
+    );
+  }
 
   const now = new Date();
   const parsedRange = dateMath.parse(gapFillRange, { forceNow: now });
   if (!parsedRange || !parsedRange.isValid()) {
     throw Boom.badRequest('gap_fill_range is invalid');
+  }
+  if (parsedRange.isAfter(now)) {
+    throw Boom.badRequest('gap_fill_range cannot be in the future');
   }
   const lookbackLimit = dateMath.parse(`now-${MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS}d`, {
     forceNow: now,
@@ -163,14 +172,15 @@ export const isGapAutoFillSchedulerUpToDate = (
   );
 
 /**
- * The scheduler task exists exactly when the scheduler is enabled. Alerting saves the
- * scheduler before it reschedules the task, so a failed enable or reschedule leaves the
- * stored attributes up to date while the task is missing; such a scheduler is not up to date.
+ * An enabled scheduler's task must exist and run on the stored interval. Alerting saves the
+ * scheduler before it removes and reschedules the task, so a failed enable or reschedule leaves
+ * the stored attributes up to date while the task is missing or still on the old interval; such
+ * a scheduler is not up to date and the retry must go through alerting again.
  */
 export const isGapAutoFillSchedulerTaskUpToDate = (
   existing: GapAutoFillSchedulerResponse,
   task: ConcreteTaskInstance | undefined
-): boolean => existing.enabled === (task !== undefined);
+): boolean => task !== undefined && task.schedule?.interval === existing.schedule.interval;
 
 const isNotFoundError = (err: unknown): boolean =>
   Boom.isBoom(err) && err.output.statusCode === 404;
@@ -237,8 +247,11 @@ export const ensureGapAutoFillSchedulerTaskOwnership = ({
 };
 
 /**
- * Creates the space's scheduler if it does not exist, updates it if the requested attributes
- * differ from the stored ones or its task is out of sync, and otherwise returns it untouched.
+ * Creates the space's scheduler if it does not exist and otherwise updates it. An enabled
+ * scheduler whose stored attributes and task already match the request is returned untouched so
+ * its task schedule is not reset. A disabled scheduler has no task to preserve, so a matching
+ * request still goes through alerting, which re-runs the task removal and backfill cleanup a
+ * failed disable may have left behind.
  */
 export const upsertGapAutoFillScheduler = async ({
   rulesClient,
@@ -267,6 +280,7 @@ export const upsertGapAutoFillScheduler = async ({
     return rulesClient.createGapAutoFillScheduler({ id, ...attributes, request });
   }
   if (
+    existing.enabled &&
     isGapAutoFillSchedulerUpToDate(existing, attributes) &&
     isGapAutoFillSchedulerTaskUpToDate(existing, task)
   ) {

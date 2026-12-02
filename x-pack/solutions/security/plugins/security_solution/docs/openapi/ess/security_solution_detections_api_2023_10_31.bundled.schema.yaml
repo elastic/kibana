@@ -481,6 +481,10 @@ paths:
             requirement, or the user lacks the required privilege.
         '404':
           description: The current Kibana space has no gap auto fill scheduler.
+        '409':
+          description: The scheduler task of the current Kibana space is owned by a gap
+            auto fill scheduler created in another space. Retrying does not help
+            until that scheduler is deleted.
       summary: Delete the gap auto fill scheduler
       tags:
         - Security Detections API
@@ -569,7 +573,10 @@ paths:
                   type: string
                 max_backfills:
                   default: 100
-                  description: Maximum number of backfills the scheduler can schedule per run.
+                  description: Maximum number of backfills the scheduler can have outstanding at a
+                    time. Unfinished backfills from earlier runs count against
+                    this limit, so a run may schedule fewer backfills or skip
+                    scheduling entirely until they complete.
                   maximum: 5000
                   minimum: 1
                   type: integer
@@ -606,6 +613,10 @@ paths:
         '403':
           description: The deployment does not meet the license or product tier
             requirement, or the user lacks the required privilege.
+        '409':
+          description: The scheduler task of the current Kibana space is owned by a gap
+            auto fill scheduler created in another space. Retrying does not help
+            until that scheduler is deleted.
       summary: Create or update the gap auto fill scheduler
       tags:
         - Security Detections API

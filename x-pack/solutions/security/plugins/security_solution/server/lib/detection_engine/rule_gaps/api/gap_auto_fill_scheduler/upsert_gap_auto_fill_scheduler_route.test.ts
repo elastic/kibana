@@ -24,9 +24,10 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
   let context: SecuritySolutionRequestHandlerContextMock;
   let taskManager: ReturnType<typeof taskManagerMock.createStart>;
 
-  const schedulerTask = (spaceId = 'default') =>
+  const schedulerTask = (spaceId = 'default', interval = '2m') =>
     taskManagerMock.createTask({
       id: 'security-solution-gap-auto-fill-scheduler-default',
+      schedule: { interval },
       params: { configId: 'security-solution-gap-auto-fill-scheduler-default', spaceId },
     });
 
@@ -156,7 +157,7 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
   });
 
-  it('leaves a disabled scheduler untouched when the requested state matches and no task exists', async () => {
+  it('re-runs the disable through alerting even when the state matches, so a failed cleanup is retried', async () => {
     clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
       getGapAutoFillSchedulerMock({ enabled: false })
     );
@@ -167,7 +168,22 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     );
 
     expect(response.status).toEqual(200);
-    expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
+    expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: false })
+    );
+  });
+
+  it('reschedules an enabled scheduler whose task runs on a stale interval even when the state matches', async () => {
+    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(getGapAutoFillSchedulerMock());
+    taskManager.get.mockResolvedValue(schedulerTask('default', '5m'));
+
+    await server.inject(getRequest(), requestContextMock.convertContext(context));
+
+    expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith({
+      id: 'security-solution-gap-auto-fill-scheduler-default',
+      ...expectedDefaults,
+      request: expect.anything(),
+    });
   });
 
   it('reschedules an enabled scheduler whose task is missing even when the state matches', async () => {
@@ -215,6 +231,26 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     expect(response.status).toEqual(400);
     expect(response.body.message).toEqual('schedule.interval must be at least 1 minute');
     expect(clients.rulesClient.createGapAutoFillScheduler).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 for a schedule interval longer than the lookback window', async () => {
+    const response = await server.inject(
+      getRequest({ enabled: true, schedule: { interval: '91d' } }),
+      requestContextMock.convertContext(context)
+    );
+
+    expect(response.status).toEqual(400);
+    expect(response.body.message).toEqual('schedule.interval cannot exceed 90 days');
+  });
+
+  it('returns 400 for a gap fill range in the future', async () => {
+    const response = await server.inject(
+      getRequest({ enabled: true, gap_fill_range: 'now+1d' }),
+      requestContextMock.convertContext(context)
+    );
+
+    expect(response.status).toEqual(400);
+    expect(response.body.message).toEqual('gap_fill_range cannot be in the future');
   });
 
   it('returns 400 for an invalid schedule interval', async () => {
