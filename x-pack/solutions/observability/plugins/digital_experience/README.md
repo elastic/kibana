@@ -54,7 +54,8 @@ on serverless and stateful.
   review of the names; nothing reads it yet.
 - **Row metrics** (ES|QL, `server/routes/applications/mobile/`): sessions (distinct `session.id`),
   users (distinct `app.installation.id`), error rate (exceptions per session), last seen, and the
-  latest release. Rows are sorted by sessions and capped at 1,000. Crash-free sessions is `null`
+  latest release. The server returns rows by sessions, capped at 1,000; the table sorts them by
+  ingest (see [Ingest](#ingest)) once it loads. Crash-free sessions is `null`
   ("Not enough data") until a crash is defined and session start reaches the SDKs. The latest
   release query filters on the listed `service.name`s through the request's Query DSL `terms`
   filter, so its ES|QL text is the same on every request.
@@ -114,10 +115,11 @@ on serverless and stateful.
   never moves the page. The filters are in the URL, so a reload or a shared link keeps them; the
   router drops a value longer than the KPI route accepts (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
-  URL, so a reload or Share keeps it) and the KPI row (sessions, users, error rate). The crash-free card and the sections of the sibling issues
-  (health summary, release health, stability, users, performance, views) join the page as those
-  issues fill them, rather than showing placeholders. Every KPI uses `ComparedKpiPanel`: the current
-  value and a tooltip with the calculation and, with Compare on, its change against the previous
+  URL, so a reload or Share keeps it) and the KPI row (sessions, users, error rate, average cold
+  start, average warm start; see **App start** below), then the **Release health**, **Stability**
+  and **Performance** sections. The crash-free card and the sections of the sibling issues (users,
+  views) join the page as those issues fill them, rather than showing placeholders. Every KPI uses
+  `ComparedKpiPanel`: the current value and a tooltip with the calculation and, with Compare on, its change against the previous
   period of equal length and the previous value. The error rate shows with two decimals in the user's
   number locale (`formatErrorRate`), as in the release table and its chart. A relative change shows one decimal at most
   (`+3.9%`), whatever the percent pattern. A change's sign and color follow the rounded value
@@ -170,8 +172,55 @@ on serverless and stateful.
   the filter off. Each chart has a one-line header (an `h3` and an info tip with the
   calculation), so both plots line up, and a legend below it (hover a release to spotlight it,
   click to hide it); dragging over one narrows the time range. Session shares show one decimal at
-  most (`formatKpiPercent`). The crash rate (#64) and the cold start (#68) join the table's columns and
-  the charts later.
+  most (`formatKpiPercent`). The table also shows each release's average cold start (see **App
+  start**). The crash rate (#64) joins the table's columns and the charts later.
+- **App start** (`common/mobile/app_starts.ts`). Our definition: the duration the SDK reports in
+  the `elastic.app.start` log event (`attributes.elastic.app.start.duration`, in milliseconds), from
+  the launch to the first frame. A **cold** start (`start.type: cold`) starts the app's process; a
+  **warm** start (`warm`) brings back an app whose process was still running. The two differ by
+  about 10×, so they are never averaged together. `hot` is reserved by the SDKs and left out, and
+  so is a start without a type. Starts above **60 seconds** (`MAX_APP_START_MS`), or below 0, are
+  left out too: a process started in the background (by a push, a background fetch or iOS prewarm)
+  draws its first frame only when the user opens the app, and a few of those would pull an average
+  far up. EDOT iOS doesn't flag prewarmed starts yet, so one that finishes under 60 seconds still
+  counts; once it does, they are left out too. The duration is read with `TO_DOUBLE`, as dynamic
+  mapping makes it a `long` in a backing index whose first value was whole. `withAppStartDurations`
+  adds a `cold_start_ms` and a `warm_start_ms` column (null on any other document) and
+  `appStartStats()` their `AVG` and `COUNT`, in the same `STATS` as the KPIs and the release
+  stats, so the tiles and the release column need no query of their own; `kpiStats()` stays as it
+  is for the applications list. Every value comes with the starts it averages, shown in its
+  tooltip. The **Health summary** tiles show the averages against the previous period (a rise is
+  red, but a change under 2%, `NEGLIGIBLE_RELATIVE_CHANGE`, stays neutral, as on every compared
+  KPI) and read "No data" when no start of the type counts in the readable data (older SDKs, EDOT
+  React Native before its native SDKs send it, or logs the user can't read); while comparing, the
+  tooltip still names the previous period's starts. The release table's **Avg. cold start** holds back a release under 100
+  sessions, as its error rate, and shows a dash without cold starts. The **Performance** section
+  (`mobile_overview/performance/`), below the stability, draws each average over time from
+  `GET .../mobile_applications/{serviceName}/app_starts` (the releases route's params): every
+  bucket of the range (the empty ones from the same date histogram, `getBucketTimestamps`), with a
+  gap where a bucket had no starts and the count in its tooltip. It has its own error state with a
+  retry, and the toolbar's refresh reloads it. Start and end points differ between tools, so these
+  numbers won't match the Play Console's or Xcode Organizer's, and an SDK started late in the app's
+  launch shortens cold starts or turns them into warm ones.
+- **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
+  health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
+  ANR, which EDOT Android reports when the main thread doesn't respond within the system's
+  timeout) or `hang` (which EDOT iOS reports when the main thread is blocked for longer than the
+  SDK's threshold, so the threshold decides how many there are). The kind is read with
+  `TO_STRING`, as any stream can map it as another type. A freeze isn't a crash: crashes are the
+  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64). The
+  error rate counts `exception.type`, not the kind, so a freeze counts in it only when it carries
+  an exception type; its definition is #103's. The section draws two charts side by side, the
+  ANRs and the hangs per bucket, each with its total in the range in its header; a chart without
+  freezes of its kind stays, with its own empty message. Both come from
+  `GET .../mobile_applications/{serviceName}/freezes` (the releases route's params), which reads
+  the logs only, with an `exists` filter on the kind so Lucene skips the other logs, and answers
+  every bucket of the range and the totals. The empty-buckets search starts with the freezes'
+  query but is awaited only when there are freezes: without any, the route returns no points
+  without waiting for it, nor failing with it. No EDOT SDK reports freezes yet, so only synthtrace
+  (`digital_experience_mobile_native`) shows them today. Rates per user or session, the Android
+  0.47% and 8% reference lines, hang durations and grouping by stack trace are rum-dev#67's
+  milestone 2.
 
 ## Pages
 
@@ -181,8 +230,8 @@ The monitored applications in the selected time range, served by
 `GET /internal/digital_experience/applications`, which requires the Digital Experience and APM
 privileges like the app.
 
-- **Summary:** applications, sessions, page loads, JS errors per page load, failed HTTP requests and
-  the applications with a poor Core Web Vital. Like the chart, it covers the selected environment and
+- **Summary:** applications, ingest, sessions, page loads, JS errors per page load, failed HTTP
+  requests and the applications with a poor Core Web Vital. Like the chart, it covers the selected environment and
   source; the search narrows only the table. The sessions are the total of the sessions that started
   in the range, over the EDOT Browser applications, so it shows a dash for Classic RUM, which has no
   sessions, and when the EDOT Browser source failed. It adds up to the same total as the sessions in
@@ -225,11 +274,14 @@ privileges like the app.
   the toggle disables **Sessions**, and says why, when only Classic RUM is selected or the EDOT
   Browser source failed. The choice is kept until they are back, the chart showing page loads
   meanwhile.
+- **Ingest over time:** beside the chart, the estimated ingest in the same buckets, stacked by the 10
+  applications with the most and "Other" (see [Ingest](#ingest)).
 - **Filters:** environment and source (kept in the URL), and a search on the name.
-- **Table:** per application, its source, page loads, JS errors per page load, LCP / INP / CLS / FCP /
-  TTFB p75 colored by rating (with the good / needs improvement / poor shares in the tooltip), JS
-  errors, failed HTTP requests and when it was last seen. Page loads, which the table is sorted by, is
-  always shown; a column selector, kept in local storage, hides FCP, TTFB and JS errors by default.
+- **Table:** per application, its source, ingest, page loads, JS errors per page load, LCP / INP /
+  CLS / FCP / TTFB p75 colored by rating (with the good / needs improvement / poor shares in the
+  tooltip), JS errors, failed HTTP requests and when it was last seen. Ingest, which the table is
+  sorted by, and page loads are always shown; a column selector, kept in local storage, hides FCP,
+  TTFB and JS errors by default.
 - **Empty states:** with no applications at all, a link to the EDOT Browser docs; with none in the
   selected environment, a button to show all environments.
 - With all sources, a name with data in both shows its EDOT Browser row with a "+ Classic RUM" hint
@@ -237,7 +289,8 @@ privileges like the app.
 
 **Where the EDOT Browser rows come from:** the sessions index only (see [Sessions](#sessions)), as
 the current user, over session summaries instead of aggregating every raw event; the list never
-reads `logs-*.otel-*` or `traces-*.otel-*`. Classic RUM reads its own indices. Two searches run at
+reads `logs-*.otel-*` or `traces-*.otel-*` (only the separate ingest request does, see
+[Ingest](#ingest)). Classic RUM reads its own indices. Two searches run at
 once, one for the metrics and one for the p75 of the vitals (see
 [Applications list performance](#applications-list-performance)).
 Without sessions set up there is no index and so no EDOT Browser application, and a failing
@@ -295,6 +348,31 @@ its time zone. Anything else is a 400. The page sends the four `dateFormat:tz` n
 rejects (`EST`, `HST`, `MST`, `ROC`) as the zones they link to. They return the bucket interval and
 the queried range next to the buckets: `pageLoadsOverTime.histogram` on the Applications route and
 `overview.trendHistogram` on the Overview route.
+
+#### Ingest
+
+The RUM telemetry stored for each application in the range, not its own network traffic, served
+by `GET /internal/digital_experience/applications/ingest` apart from the list, so the rows, summary
+and page loads chart never wait for it. The page asks only for the shown tab's applications
+(`applicationType`), as each source counts every document of the range. Nothing records stored
+bytes per `service.name`, and data streams hold many applications, so it is an estimate:
+
+- each application's documents per backing index in the range (EDOT Browser `webjs` documents,
+  every Classic RUM agent document, the EDOT mobile documents), grouped by `_index` as
+  `data_stream.dataset` and `namespace` read as `null` on EDOT data in ES|QL;
+- times the average stored size of a document of the index's data stream, primaries only (the data
+  set size, so searchable snapshots count): from `indices.stats` on stateful, which needs the
+  **`monitor`** index privilege on the raw indices on top of `read`, and from `_metering/stats` as
+  the secondary auth user on serverless;
+- the chart names each source's 10 applications with the most and the 10 of both sources, so any
+  source filter finds its 10 among them; the rest of each source is "Other".
+
+Each index is asked for as a wildcard, which Elasticsearch resolves to the indices the user may
+monitor, so an index they can't leaves out only itself. Applications without a size get a dash,
+sort last, and the tooltips say why (no `monitor`, remote indices, which neither API reads, or a
+failed search). Checked against exact per-application sizes on synthtrace data, shares were within
+about one percentage point; applications with unusually large documents, or data streams shared with
+backend services, drift more.
 
 ### Application details (`/{serviceName}?source=otel|classic`)
 
@@ -515,7 +593,10 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   error click opens to its uncaught exception (type, message and stack trace when the event has
   them) and, like an error, a **View trace** link when the event has a trace id.
   Every page view opens a visit, so loading the same URL again is a visit of its own with the web
-  vitals it measured, and the visits add up to the summary's `page_view_count`.
+  vitals it measured, and the visits add up to the summary's `page_view_count`. A page load's
+  visit starts with its `documentLoad` span, when the navigation started, as EDOT Browser logs its
+  `browser.navigation` (with `same_document: false`) only at `DOMContentLoaded`: the errors the
+  loading page throws stay on it.
 - **States:** a 404 leads back to the list; a timeline cut at the event limit is flagged.
 
 ## Sessions
@@ -600,7 +681,10 @@ it never left the page it landed on, counted from the distinct pages it saw rath
 views, as a browser can report more than one of those for the same page. Sessions without a captured
 page (only clicks or errors) aren't bounces, and the bounce rate is over sessions with at least one
 page view. `page_view_count` counts
-page loads and in-app navigations (`documentLoad`, `browser.navigation`); `page_load_count`,
+page loads and in-app navigations, which EDOT Browser both logs as `browser.navigation`. Its
+`documentLoad` span is left out: since 1.0 it is sent for every page load, so counting it too
+would count each load twice. Summaries built before this change keep the double count until their
+session gets new events, as it didn't bump `SESSIONS_VERSION`. `page_load_count`,
 `js_error_count` and the HTTP request counts use the applications list's own definitions. The
 summary also keeps a lowercased `search` field (`wildcard`) of the session id, user, browser, OS,
 country, city and pages, which the list's search matches anywhere in.
@@ -637,11 +721,20 @@ and drill-down find nothing until the index is deleted for the task to rebuild i
 For local data, the `digital_experience_browser` synthtrace scenario emits these events by default
 (`--scenarioOpts frustration=false` turns them off).
 
-`has_replay` is mapped but never written yet. Session replay records one `elastic.replay.start`
-per recorded segment to `logs-rum.replay.otel-*`, which the task already reads as part of
-`logs-*.otel-*`, so it can set the field without a `SESSIONS_VERSION` bump and the rebuild one
-would cost. It is absent rather than `false` until something sets it, and readers expose it as
-`hasReplay`.
+`has_replay` is true when the session has at least one `elastic.replay.start` record, which session
+replay writes once per recorded segment to `logs-rum.replay.otel-*`, a match of `logs-*.otel-*`.
+Those records carry the session and the application of the telemetry, so the summary queries
+(`browserSessionEvents`) leave out the replay events (`elastic.replay.event`, one per rrweb event,
+far more than the session has telemetry), which would otherwise count as its events and make up most
+of what the task reads. The start records stay for `has_replay`, and are not counted in the
+session's `event_count`, `start_time` or `end_time`. A session whose only events in the rebuilt window
+are start records therefore has no times, and gets no summary until an event of its own arrives
+(`toSessionDocuments` skips rows without times). The exclusion spells out `event_name IS NULL OR
+event_name != ...`: spans have no event name, which a bare `!=` would drop, and a `COALESCE` would
+keep Elasticsearch from applying it to the index.
+
+The field was mapped without a `SESSIONS_VERSION` bump, so a summary has it once its session gets
+new events. Until then the API exposes it as `hasReplay: null`, which is not the same as `false`.
 
 `load_time` was added without a bump too, as nothing reads it yet. An index built before it keeps
 it in `_source` only (`dynamic: false`), and the summaries it already holds lack it until their
@@ -727,7 +820,9 @@ Mobile events arrive late more often than browser ones: both SDKs buffer them on
 device is offline, and send a crash on the next launch, with that launch's resource. A crash so
 ranks below every other event for the attributes. EDOT iOS gives it the send time as its
 `@timestamp` and the crash time as its `observed_timestamp`, so a crash counts at the earlier of
-the two. As events have no ingest time to query by, every
+the two; `common/mobile/crash_time.ts` is the only code that reads `observed_timestamp`, for the
+summaries and the Crashes tab alike, until EDOT iOS sets `@timestamp` to the crash time
+([rum-dev#107](https://github.com/elastic/rum-dev/issues/107)). As events have no ingest time to query by, every
 hour, once the regular run has caught up, the task also rebuilds every session with an event in the
 24 hours before its checkpoint, with what is left of the run's time; a pass that doesn't finish
 carries on from where it stopped on the next runs, and one that fails keeps the regular run's
@@ -736,7 +831,13 @@ its own window, so it never drops events the regular run has already summarized.
 session is rebuilt from 48 hours before its window rather than 24, the longest session and the
 latest crash, so a crash sent up to 24 hours late still sees all of its session; one sent later is
 left out, as its session's rebuild could miss its other events and replace the full summary with a
-partial one. The session ids decide what is read, so the range barely matters: 2 to 24 hours took
+partial one, and the Crashes tab leaves it out too, so both count the same crashes. It still
+shows that its group crashed on its release, so a group's history keeps it, dated when it happened,
+for "New in" and "First seen", reading reports sent up to 30 days after the range. An observed time more than 30 days before `@timestamp`, such as an exporter's zero, is
+unset rather than late: that crash counts at its `@timestamp`, as in the Crashes tab. Discover
+filters its time field on its range before the query runs, so the Crashes tab's Discover links use
+`@timestamp`, which every crash has: until rum-dev#107, they leave out the iOS crashes of a past
+range sent after it ended. The session ids decide what is read, so the range barely matters: 2 to 24 hours took
 the same time. Events
 that arrive more than 24 hours late are only summarized when another event of their session arrives.
 

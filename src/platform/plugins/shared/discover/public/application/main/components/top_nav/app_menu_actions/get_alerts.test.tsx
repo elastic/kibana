@@ -134,16 +134,13 @@ const renderCreateRuleOptionsFlyout = (
 
 describe('getAlertsAppMenuItem', () => {
   describe('Authorized Rule Types', () => {
-    it('should include the manage alerts button if there is any authorized rule type', async () => {
+    it('should return the alerts menu with no popover items if only other rule types are authorized', async () => {
       const alertsMenuItem = await getAlertsMenuItem({
         dataView: dataViewMock,
         isEsqlMode: false,
         authorizedRuleTypeIds: ['anyAuthorizedRule'],
       });
-      const manageAlertsItem = alertsMenuItem.items?.find(
-        (item) => item.testId === 'discoverManageAlertsButton'
-      );
-      expect(manageAlertsItem).toBeDefined();
+      expect(alertsMenuItem.items).toEqual([]);
     });
 
     it('should include the create search threshold rule button if it is authorized', async () => {
@@ -182,14 +179,6 @@ describe('getAlertsAppMenuItem', () => {
       );
       expect(createAlertItem?.disableButton).toBe(false);
     });
-
-    it('should include the manage rules and connectors link', async () => {
-      const alertsMenuItem = await getAlertsMenuItem();
-      const manageAlertsItem = alertsMenuItem.items?.find(
-        (item) => item.testId === 'discoverManageAlertsButton'
-      );
-      expect(manageAlertsItem).toBeDefined();
-    });
   });
 
   describe('ES|QL mode', () => {
@@ -221,27 +210,6 @@ describe('getAlertsAppMenuItem', () => {
         (item) => item.testId === 'discoverCreateAlertButton'
       );
       expect(createAlertItem?.disableButton).toBe(true);
-    });
-
-    it('should include the manage rules and connectors link', async () => {
-      const alertsMenuItem = await getAlertsMenuItem();
-      const manageAlertsItem = alertsMenuItem.items?.find(
-        (item) => item.testId === 'discoverManageAlertsButton'
-      );
-      expect(manageAlertsItem).toBeDefined();
-    });
-  });
-
-  describe('Manage rules and connectors link', () => {
-    it('should link to the unified rules page when rules app is registered', async () => {
-      const services = createDiscoverServicesMock();
-      jest.mocked(services.application.isAppRegistered).mockReturnValue(true);
-      jest.mocked(services.application.getUrlForApp).mockImplementation((appId) => `/app/${appId}`);
-      const alertsMenuItem = await getAlertsMenuItem({ services });
-      const manageAlertsItem = alertsMenuItem.items?.find(
-        (item) => item.testId === 'discoverManageAlertsButton'
-      );
-      expect(manageAlertsItem?.href).toBe('/app/rules');
     });
   });
 

@@ -5,13 +5,8 @@
  * 2.0.
  */
 
+import type { KiPrivilegeGroup } from '../../common/http_api/knowledge_indicators';
 import { shortHash } from './ids';
-
-export interface KiPrivilegeGroup {
-  space: string;
-  name?: string[];
-  count?: number;
-}
 
 export interface KiPermissions {
   kibana?: { privileges?: KiPrivilegeGroup[] };
@@ -34,8 +29,9 @@ export const isVisibleInSpace = (
   return groups.length === 0 || groupFor(groups, spaceId) !== undefined;
 };
 
-const restrictedOrUndefined = (permissions: KiPermissions | undefined): KiPermissions | undefined =>
-  privilegesOf(permissions).length > 0 ? permissions : undefined;
+const restrictedOrUndefined = (
+  permissions: KiPermissions | undefined
+): KiPermissions | undefined => (privilegesOf(permissions).length > 0 ? permissions : undefined);
 
 const canonicalPrivileges = (groups: KiPrivilegeGroup[]): string =>
   groups

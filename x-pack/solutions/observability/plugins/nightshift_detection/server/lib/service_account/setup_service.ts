@@ -18,6 +18,17 @@ import type {
 } from '../../../common/service_account';
 import { EngineHttpError } from '../errors/engine_http_error';
 import { getStatusCode } from '../errors/get_status_code';
+import {
+  getConcurrentEnableMessage,
+  getRoleNotFoundMessage,
+  getServiceAccountNoCredentialMessage,
+  getServiceAccountNotFoundMessage,
+  getServiceAccountNotUsableMessage,
+  getServiceAccountsDisabledMessage,
+  getSetupInProgressMessage,
+  getSetupRequiresManageSecurityMessage,
+  getSpaceNotFoundMessage,
+} from '../error_messages';
 import { WorkflowInstaller } from '../workflows/workflow_installer';
 import { DetectionAccountService } from './detection_account';
 import { SpaceSetupLock } from './space_setup_lock';
@@ -60,17 +71,11 @@ export class DetectionSetupService {
     serviceAccountId: string;
   }): Promise<DetectionEngineEnableResponse> {
     if (!this.account.isEnabled()) {
-      throw new EngineHttpError(
-        'Service accounts are disabled. Set xpack.security.serviceAccounts.enabled: true.',
-        400
-      );
+      throw new EngineHttpError(getServiceAccountsDisabledMessage(), 400);
     }
 
     if (!(await this.account.canManageSecurity({ request }))) {
-      throw new EngineHttpError(
-        'Setting up the detection engine service account requires the manage_security cluster privilege.',
-        403
-      );
+      throw new EngineHttpError(getSetupRequiresManageSecurityMessage(), 403);
     }
 
     // Sequential on purpose: a missing space answers 404 before a missing role answers 400.
@@ -86,10 +91,7 @@ export class DetectionSetupService {
     });
 
     if (!outcome.ran) {
-      throw new EngineHttpError(
-        `Another setup of space [${spaceId}] is in progress. Call _enable again once it has finished.`,
-        409
-      );
+      throw new EngineHttpError(getSetupInProgressMessage(spaceId), 409);
     }
 
     return outcome.result;
@@ -134,7 +136,7 @@ export class DetectionSetupService {
 
       if (currentAccountId !== serviceAccountId) {
         throw new EngineHttpError(
-          `The detection engine of space [${spaceId}] is now bound to [${currentAccountId}] instead of [${serviceAccountId}], so a concurrent _enable replaced this one. Call _enable again with the account you want.`,
+          getConcurrentEnableMessage({ spaceId, currentAccountId, serviceAccountId }),
           409
         );
       }
@@ -193,7 +195,7 @@ export class DetectionSetupService {
       await this.spaces.spacesService.createSpacesClient(request).get(spaceId);
     } catch (error) {
       if (isBoom(error) && error.output.statusCode === 404) {
-        throw new EngineHttpError(`Space [${spaceId}] does not exist.`, 404);
+        throw new EngineHttpError(getSpaceNotFoundMessage(spaceId), 404);
       }
 
       throw error;
@@ -209,10 +211,7 @@ export class DetectionSetupService {
       .asCurrentUser.security.queryRole({ query: { term: { name: this.role } }, size: 1 });
 
     if (total === 0) {
-      throw new EngineHttpError(
-        `The role [${this.role}] of the detection engine service account does not exist. Create it (see the plugin README, "Setting up a space"), then call _enable again.`,
-        400
-      );
+      throw new EngineHttpError(getRoleNotFoundMessage(this.role), 400);
     }
   }
 
@@ -308,7 +307,7 @@ export class DetectionSetupService {
 
     if (summary === null) {
       throw new EngineHttpError(
-        `Service account [${serviceAccountId}] does not exist. Use the id of the [${expectedName}] account.`,
+        getServiceAccountNotFoundMessage({ serviceAccountId, expectedName }),
         400
       );
     }
@@ -317,15 +316,18 @@ export class DetectionSetupService {
     // it would fail even though its name and state look right.
     if (summary.name === expectedName && summary.enabled) {
       throw new EngineHttpError(
-        `Service account [${serviceAccountId}] is [${expectedName}], but Kibana holds no credential to run as it. Create the account through the Kibana service accounts API and use its id.`,
+        getServiceAccountNoCredentialMessage({ serviceAccountId, expectedName }),
         400
       );
     }
 
     throw new EngineHttpError(
-      `Service account [${serviceAccountId}] is [${summary.name}]${
-        summary.enabled ? '' : ' and disabled'
-      }, not an enabled [${expectedName}] account. Use the id of the [${expectedName}] account.`,
+      getServiceAccountNotUsableMessage({
+        serviceAccountId,
+        expectedName,
+        name: summary.name,
+        enabled: summary.enabled,
+      }),
       400
     );
   }

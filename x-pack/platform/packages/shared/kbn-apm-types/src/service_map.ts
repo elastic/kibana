@@ -117,16 +117,32 @@ export interface NotConnectedServiceMapGroup {
   kind: 'notConnected';
 }
 
+/** Services with no value for the attribute their strategy groups by. */
+export interface NoValueServiceMapGroup {
+  id: 'noValue';
+  kind: 'noValue';
+  attribute: AttributeGroupingSource;
+}
+
+/** Services no saved service group matches. */
+export interface NoSavedGroupServiceMapGroup {
+  id: 'noSavedGroup';
+  kind: 'noSavedGroup';
+}
+
 /**
- * A group of services on the map. Ids are the source and a value, `<source>:<value>`, or `shared`
- * and `notConnected`, so groups of different kinds never share one, even within a strategy.
+ * A group of services on the map. Ids are the source and a value, `<source>:<value>`, or `shared`,
+ * `notConnected`, `noValue` and `noSavedGroup`, so groups of different kinds never share one, even
+ * within a strategy.
  */
 export type ServiceMapGroup =
   | SavedGroupServiceMapGroup
   | AttributeServiceMapGroup
   | CallsServiceMapGroup
   | SharedServiceMapGroup
-  | NotConnectedServiceMapGroup;
+  | NotConnectedServiceMapGroup
+  | NoValueServiceMapGroup
+  | NoSavedGroupServiceMapGroup;
 
 /** One way of grouping the map's services. */
 export interface ServiceGroupingStrategy {

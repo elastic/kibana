@@ -15,6 +15,7 @@ import {
   MAX_ACCESS_PATTERN_LABEL_LENGTH,
   MAX_ACCESS_PATTERN_RETURNS_LENGTH,
   MAX_DREAMING_ACCESS_PATTERNS,
+  MAX_DREAMING_CHANGE_SET_INPUT_ITEMS,
   MAX_DREAMING_CHANGE_SET_ITEMS,
   MAX_DREAMING_STEP_MEMORIES,
   MAX_DREAMING_TYPE_LENGTH,
@@ -83,7 +84,7 @@ export const dreamChangeSetSchema = lazySchema(() =>
           source_memory_ids: sourceMemoryIdsSchema.optional(),
         })
       )
-      .max(MAX_DREAMING_CHANGE_SET_ITEMS)
+      .max(MAX_DREAMING_CHANGE_SET_INPUT_ITEMS)
       .default([]),
     facts: z
       .array(
@@ -97,7 +98,7 @@ export const dreamChangeSetSchema = lazySchema(() =>
           source_memory_ids: sourceMemoryIdsSchema.optional(),
         })
       )
-      .max(MAX_DREAMING_CHANGE_SET_ITEMS)
+      .max(MAX_DREAMING_CHANGE_SET_INPUT_ITEMS)
       .default([]),
   })
 );
@@ -150,6 +151,14 @@ export const applyDreamChangesInputSchema = lazySchema(() =>
       'The memories the model was shown, as read from the AI index: the latest revision of each. They must all have the same permissions. Every item it writes must cite some of them, or memories the item already cites, and is visible only where they all are. Deleted ones are ignored.'
     ),
     changes: dreamChangeSetSchema.describe('The change set the dreaming model returned'),
+    run_id: z
+      .string()
+      .min(1)
+      .max(MAX_KI_ID_LENGTH)
+      .optional()
+      .describe(
+        'Names the run the batches belong to, so batches of one run that write the same new fact write one KI. Defaults to this execution.'
+      ),
     dry_run: z
       .boolean()
       .optional()
