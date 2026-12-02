@@ -23,7 +23,6 @@ import {
   dynamicMetricSchema,
   dynamicSourceSchema,
   isLiteralFieldPath,
-  literalFieldPathSchema,
   type DynamicAttribute,
   type DynamicDisplayLabel,
   type DynamicMetric,
@@ -540,6 +539,8 @@ describe('dynamicAttributeSchema', () => {
       'k8s.pod.phase',
       'Host.Arch',
       'label-with-dash',
+      'llamacpp:requests_processing',
+      'instance:node_cpu_utilisation:rate5m',
     ])('accepts %s', (name) => {
       expect(dynamicAttributeSchema.safeParse(attribute({ name })).success).toBe(true);
     });
@@ -564,12 +565,16 @@ describe('dynamicAttributeSchema', () => {
   });
 
   describe('field', () => {
-    it.each(['host.os.name', '@timestamp', 'k8s.pod.uid', 'labels.my-label', 'a_b'])(
-      'accepts %s',
-      (field) => {
-        expect(dynamicAttributeSchema.safeParse(attribute({ field })).success).toBe(true);
-      }
-    );
+    it.each([
+      'host.os.name',
+      '@timestamp',
+      'k8s.pod.uid',
+      'labels.my-label',
+      'a_b',
+      'metrics.llamacpp:requests_processing',
+    ])('accepts %s', (field) => {
+      expect(dynamicAttributeSchema.safeParse(attribute({ field })).success).toBe(true);
+    });
 
     it.each([
       ['a wildcard', 'host.*'],
@@ -640,10 +645,57 @@ describe('dynamicAttributeSchema', () => {
 });
 
 describe('literal field paths', () => {
-  it('isLiteralFieldPath agrees with literalFieldPathSchema', () => {
-    const cases = ['host.name', 'host.*', 'a b', '', 'a'.repeat(MAX_FIELD_PATH_LENGTH + 1)];
-    for (const value of cases) {
-      expect(isLiteralFieldPath(value)).toBe(literalFieldPathSchema.safeParse(value).success);
+  it.each(['llamacpp:requests_processing', 'metrics.instance:node_cpu_utilisation:rate5m'])(
+    'rejects the colon in %s',
+    (value) => {
+      expect(isLiteralFieldPath(value)).toBe(false);
     }
+  );
+});
+
+describe('quoted field paths', () => {
+  const nonFieldPaths = [
+    ['whitespace', 'metrics.a b'],
+    ['a tab', 'metrics.a\tb'],
+    ['a double quote', 'metrics."a:b"'],
+    ['a single quote', "metrics.'a:b'"],
+    ['a backtick', 'metrics.`a:b`'],
+    ['a pipe', 'metrics.a:b | DROP x'],
+    ['a wildcard', 'metrics.a:*'],
+    ['a comma', 'metrics.a:b,metrics.c'],
+    ['an empty segment', 'metrics..a:b'],
+    ['a leading dot', '.a:b'],
+    ['a trailing dot', 'a:b.'],
+    ['empty', ''],
+  ] as const;
+
+  // Every position that takes a quoted field path, so none falls back to a looser schema.
+  const positions: ReadonlyArray<[string, (value: string) => boolean]> = [
+    ['a metric field', (field) => dynamicMetricSchema.safeParse(metric({ field })).success],
+    ['a metric name', (name) => dynamicMetricSchema.safeParse(metric({ name })).success],
+    [
+      'an attribute field',
+      (field) => dynamicAttributeSchema.safeParse(attribute({ field })).success,
+    ],
+    ['an attribute name', (name) => dynamicAttributeSchema.safeParse(attribute({ name })).success],
+    [
+      'a display label name',
+      (name) => dynamicBlockSchema.safeParse(blockWithLabels([displayLabel({ name })])).success,
+    ],
+    [
+      'a suggested filter',
+      (name) =>
+        dynamicBlockSchema.safeParse({ sources: [source()], suggestedFilters: [name] }).success,
+    ],
+  ];
+
+  describe.each(positions)('as %s', (_, parses) => {
+    it('accepts a name with colons', () => {
+      expect(parses('metrics.instance:node_cpu_utilisation:rate5m')).toBe(true);
+    });
+
+    it.each(nonFieldPaths)('rejects %s', (__, value) => {
+      expect(parses(value)).toBe(false);
+    });
   });
 });

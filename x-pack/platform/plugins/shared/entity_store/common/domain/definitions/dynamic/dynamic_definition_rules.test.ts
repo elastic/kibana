@@ -10,6 +10,7 @@ import type { Condition } from '@kbn/streamlang';
 import { MAX_DYNAMIC_IDENTITY_FIELDS, type DynamicBlock } from './dynamic_block_schema';
 import { isNotEmptyCondition } from '../common_fields';
 import {
+  ATTRIBUTE_NAME_RULE,
   DISPLAY_LABEL_RULE,
   METRIC_CONSISTENCY_RULE,
   METRIC_NAME_RULE,
@@ -17,6 +18,7 @@ import {
   NO_IDENTITY_METRIC_RULE,
   RESERVED_ENTITY_ID_FIELD,
   RESERVED_LAST_SEEN_FIELD,
+  RESERVED_RAW_COLUMN_PREFIX,
   SERVABLE_IDENTITY_RULE,
   SUGGESTED_FILTER_RULE,
   getIdentityCompositions,
@@ -107,7 +109,7 @@ describe('dynamic definition rules', () => {
         expectAccepted(definition({ singleField: 'host.last_seen' }));
       });
 
-      it.each(['k8s.pod.*', 'TO_LOWER(k8s.pod.uid)', 'k8s pod'])(
+      it.each(['k8s.pod.*', 'TO_LOWER(k8s.pod.uid)', 'k8s pod', 'labels.job:name'])(
         'rejects the non-literal field %p',
         (singleField) => {
           expectRejected(
@@ -218,6 +220,14 @@ describe('dynamic definition rules', () => {
             },
             documentsFilter: getPresenceFilter([['host.id'], ['host.*']]),
           }),
+          ['identityField', 'euidRanking', 'branches', 0, 'ranking', 1, 0, 'field'],
+          SERVABLE_IDENTITY_RULE
+        );
+      });
+
+      it('rejects a composition field containing a colon', () => {
+        expectRejected(
+          definition(ranked(['host.id', 'labels.host:name'])),
           ['identityField', 'euidRanking', 'branches', 0, 'ranking', 1, 0, 'field'],
           SERVABLE_IDENTITY_RULE
         );
@@ -370,6 +380,44 @@ describe('dynamic definition rules', () => {
 
     it('accepts an attribute on a different field', () => {
       expectAccepted(withAttribute(hostIdentity, 'host.os.name'));
+    });
+  });
+
+  describe('reserved raw column prefix', () => {
+    const withNames = (attributeName: string, metricName: string) =>
+      definition(hostIdentity, {
+        dynamic: {
+          sources: [
+            {
+              indexPattern: 'metrics-a-*',
+              attributes: [{ name: attributeName, field: 'host.os.name' }],
+              metrics: [{ name: metricName, field: 'system.cpu.utilization', agg: 'avg' }],
+            },
+          ],
+        },
+      });
+
+    it('rejects an attribute name starting with the prefix', () => {
+      expectRejected(
+        withNames(`${RESERVED_RAW_COLUMN_PREFIX}entity.id`, 'cpu'),
+        ['dynamic', 'sources', 0, 'attributes', 0, 'name'],
+        ATTRIBUTE_NAME_RULE
+      );
+    });
+
+    it('rejects a metric name starting with the prefix', () => {
+      expectRejected(
+        withNames('os_name', 'raw:host.name'),
+        ['dynamic', 'sources', 0, 'metrics', 0, 'name'],
+        METRIC_NAME_RULE
+      );
+    });
+
+    it.each([
+      ['containing the prefix later', 'os.raw:name', 'cpu.raw:total'],
+      ['starting with raw but no colon', 'raw_name', 'raw.cpu'],
+    ])('accepts names %s', (_, attributeName, metricName) => {
+      expectAccepted(withNames(attributeName, metricName));
     });
   });
 

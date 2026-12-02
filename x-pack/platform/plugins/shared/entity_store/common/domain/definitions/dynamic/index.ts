@@ -39,6 +39,7 @@ export type {
   DynamicValueLabels,
 } from './dynamic_block_schema';
 export {
+  ATTRIBUTE_NAME_RULE,
   SUGGESTED_FILTER_RULE,
   assertDynamicDefinitionRules,
   getIdentityCompositions,
@@ -50,5 +51,6 @@ export {
   NO_IDENTITY_METRIC_RULE,
   RESERVED_ENTITY_ID_FIELD,
   RESERVED_LAST_SEEN_FIELD,
+  RESERVED_RAW_COLUMN_PREFIX,
   SERVABLE_IDENTITY_RULE,
 } from './dynamic_definition_rules';
