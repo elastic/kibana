@@ -901,7 +901,7 @@ describe('applyServiceMapLayout with open groups', () => {
             });
         });
 
-        it.each([10, 30, 31])(
+        it.each([10, 11, 30, 31])(
           'does not put a member in line with the service that calls the others, so its calls do not run through them (%i members)',
           (count) => {
             const { members } = openGroup(count, star(count), rankdir);

@@ -464,14 +464,20 @@ function layoutFlat<T extends Node>(
   return foldWideLayout(laidOut, edges, opts, nodeSizes);
 }
 
-/** Long side over short side of the box around the nodes. */
-function getAspectRatio(nodes: Node[], opts: Required<LayoutOptions>): number {
+/** Long side over short side of the box around the nodes, with `extra` px added to its sides. */
+function getAspectRatio(
+  nodes: Node[],
+  opts: Required<LayoutOptions>,
+  extra = { width: 0, height: 0 }
+): number {
   const width =
     Math.max(...nodes.map(({ position }) => position.x + opts.nodeWidth)) -
-    Math.min(...nodes.map(({ position }) => position.x));
+    Math.min(...nodes.map(({ position }) => position.x)) +
+    extra.width;
   const height =
     Math.max(...nodes.map(({ position }) => position.y + opts.nodeHeight)) -
-    Math.min(...nodes.map(({ position }) => position.y));
+    Math.min(...nodes.map(({ position }) => position.y)) +
+    extra.height;
   return Math.max(width, height) / Math.min(width, height);
 }
 
@@ -553,9 +559,14 @@ function packElongatedMembersInGrid<T extends Node>(
   const withCallerBeforeGrid = callsTheOthers
     ? packWithCallerBeforeGrid(firstMember, inLayoutOrder.slice(1), opts)
     : undefined;
+  // The box that is drawn has the padding and the header around the members.
+  const boxExtra = {
+    width: 2 * GROUP_BOX_PADDING,
+    height: 2 * GROUP_BOX_PADDING + GROUP_BOX_HEADER_HEIGHT,
+  };
   const packed =
     withCallerBeforeGrid &&
-    getAspectRatio(withCallerBeforeGrid, opts) <= FOLD_ASPECT_RATIO_THRESHOLD
+    getAspectRatio(withCallerBeforeGrid, opts, boxExtra) <= FOLD_ASPECT_RATIO_THRESHOLD
       ? withCallerBeforeGrid
       : applyGridFallbackLayout(inLayoutOrder, opts);
 
