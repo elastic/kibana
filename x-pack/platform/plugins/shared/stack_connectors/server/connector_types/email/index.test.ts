@@ -465,6 +465,23 @@ describe('config validation', () => {
     );
   });
 
+  test('config validation succeeds when Amazon SES uses a FIPS host', () => {
+    const config: Record<string, unknown> = {
+      service: 'ses',
+      from: 'bob@example.com',
+      host: 'email-smtp-fips.us-east-1.amazonaws.com',
+      port: 465,
+      secure: true,
+      hasAuth: true,
+    };
+    expect(validateConfig(connectorType, config, { configurationUtilities })).toEqual({
+      ...config,
+      clientId: null,
+      tenantId: null,
+      oauthTokenUrl: null,
+    });
+  });
+
   test('config validation for emails calls validateEmailAddresses', async () => {
     const configUtils = actionsConfigMock.create();
     configUtils.validateEmailAddresses.mockImplementation(validateEmailAddressesImpl);
@@ -2308,6 +2325,62 @@ describe('execute()', () => {
       host: 'email-smtp.eu-west-1.amazonaws.com',
       port: 465,
       secure: true,
+    });
+  });
+
+  test('parameters are as expected when using ses service with a FIPS host', async () => {
+    const mockedActionsConfig = actionsConfigMock.create();
+    const customExecutorOptions: EmailConnectorTypeExecutorOptions = {
+      ...executorOptions,
+      configurationUtilities: mockedActionsConfig,
+      config: {
+        ...config,
+        service: 'ses',
+        host: 'email-smtp-fips.us-east-1.amazonaws.com',
+        port: 465,
+        secure: true,
+        hasAuth: false,
+      },
+      secrets: {
+        ...secrets,
+        user: null,
+        password: null,
+      },
+    };
+
+    sendEmailMock.mockReset();
+    await connectorType.executor(customExecutorOptions);
+    expect(sendEmailMock.mock.calls[0][1].transport).toStrictEqual({
+      host: 'email-smtp-fips.us-east-1.amazonaws.com',
+      port: 465,
+      secure: true,
+    });
+  });
+
+  test('parameters are as expected when using ses service with a legacy non-SES host', async () => {
+    const mockedActionsConfig = actionsConfigMock.create();
+    const customExecutorOptions: EmailConnectorTypeExecutorOptions = {
+      ...executorOptions,
+      configurationUtilities: mockedActionsConfig,
+      config: {
+        ...config,
+        service: 'ses',
+        host: 'smtp.example.com',
+        port: 465,
+        secure: true,
+        hasAuth: false,
+      },
+      secrets: {
+        ...secrets,
+        user: null,
+        password: null,
+      },
+    };
+
+    sendEmailMock.mockReset();
+    await connectorType.executor(customExecutorOptions);
+    expect(sendEmailMock.mock.calls[0][1].transport).toStrictEqual({
+      service: 'ses',
     });
   });
 

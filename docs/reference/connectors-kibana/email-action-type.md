@@ -36,7 +36,7 @@ Sender
 :   The from address for all emails sent with this connector. This must be specified in `user@host-name` format. See the [Nodemailer address documentation](https://nodemailer.com/message/addresses/) for more information.
 
 Service
-:   The name of the email service. If `service` is one of Nodemailer’s well-known email service providers, the `host`, `port`, and `secure` properties are defined with the default values and disabled for modification. If `service` is `MS Exchange Server`, the `host`, `port`, and `secure` properties are ignored and `tenantId`, `clientId`, `clientSecret` are required instead. If `service` is `other`, the `host` and `port` properties must be defined.
+:   The name of the email service. If `service` is one of Nodemailer’s well-known email service providers, the `host`, `port`, and `secure` properties are defined with the default values and disabled for modification. Amazon SES is an exception: its `host`, `port`, and `secure` properties can be changed to use a different AWS region’s SES SMTP endpoint, unless the SES endpoint is set in the Kibana configuration, in which case those properties are fixed by the configuration and cannot be changed. If `service` is `MS Exchange Server`, the `host`, `port`, and `secure` properties are ignored and `tenantId`, `clientId`, `clientSecret` are required instead. If `service` is `other`, the `host` and `port` properties must be defined.
 
 Host
 :   Host name of the service provider. If you are using the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, make sure this hostname is added to the allowed hosts.
@@ -128,7 +128,7 @@ You must use a unique App Password if two-step verification is enabled. See [App
 
 To create a connector that sends email from the [Amazon Simple Email Service](http://aws.amazon.com/ses) (SES) SMTP service, set the **Service** to `Amazon SES`.
 
-The host defaults to the `us-east-1` SMTP endpoint (`email-smtp.us-east-1.amazonaws.com`). To send email through a different AWS region, change the **Host** to that region's SES SMTP endpoint, for example `email-smtp.eu-west-1.amazonaws.com`.
+The host defaults to the `us-east-1` SMTP endpoint (`email-smtp.us-east-1.amazonaws.com`). To send email through a different AWS region, change the **Host** to that region's SES SMTP endpoint, for example `email-smtp.eu-west-1.amazonaws.com`. AWS FIPS endpoints such as `email-smtp-fips.us-east-1.amazonaws.com` are also accepted. If the SES endpoint is set in the Kibana configuration (`xpack.actions.email.services.ses.host` and `xpack.actions.email.services.ses.port`), the host, port, and secure settings come from that configuration and cannot be changed in the connector form.
 
 ::::{note}
 You must use your Amazon SES SMTP credentials to send email through Amazon SES. For more information, see [Obtaining Your Amazon SES SMTP Credentials](http://docs.aws.amazon.com/ses/latest/DeveloperGuide/smtp-credentials.md). You might also need to verify [your email address](https://docs.aws.amazon.com/ses/latest/DeveloperGuide/verify-email-addresses.md) or [your whole domain](https://docs.aws.amazon.com/ses/latest/DeveloperGuide/verify-domains.md) at AWS.

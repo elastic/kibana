@@ -97,7 +97,7 @@ const HTML_NOT_ALLOWED_ERROR_MESSAGE = i18n.translate(
 
 const isNonBlankRecipient = (email: string) => email.trim().length > 0;
 
-const SES_SMTP_ENDPOINT_PATTERN = /^email-smtp\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$/i;
+const SES_SMTP_ENDPOINT_PATTERN = /^email-smtp(-fips)?\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$/i;
 
 function validateConfig(
   configObject: ConnectorTypeConfigType,
@@ -443,7 +443,11 @@ async function executor(
     transport.host = awsSesConfig.host;
     transport.port = awsSesConfig.port;
     transport.secure = awsSesConfig.secure;
-  } else if (config.service === AdditionalEmailServices.AWS_SES && config.host != null) {
+  } else if (
+    config.service === AdditionalEmailServices.AWS_SES &&
+    config.host != null &&
+    SES_SMTP_ENDPOINT_PATTERN.test(config.host)
+  ) {
     transport.host = config.host!;
     transport.port = config.port!;
     transport.secure = getSecureValue(config.secure, config.port);

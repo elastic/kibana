@@ -102,6 +102,7 @@ describe('getWellKnownEmailServiceRoute', () => {
         host: awsSesConfig.host,
         port: awsSesConfig.port,
         secure: true,
+        isAwsSesOverride: true,
       },
     });
   });

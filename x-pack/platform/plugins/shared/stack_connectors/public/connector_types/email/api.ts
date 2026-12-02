@@ -9,12 +9,17 @@ import type { HttpSetup } from '@kbn/core/public';
 import { INTERNAL_BASE_STACK_CONNECTORS_API_PATH } from '../../../common';
 import type { EmailConfig } from '../types';
 
+export interface EmailServiceConfig
+  extends Partial<Pick<EmailConfig, 'host' | 'port' | 'secure'>> {
+  isAwsSesOverride?: boolean;
+}
+
 export async function getServiceConfig({
   http,
   service,
 }: {
   http: HttpSetup;
   service: string;
-}): Promise<Partial<Pick<EmailConfig, 'host' | 'port' | 'secure'>>> {
+}): Promise<EmailServiceConfig> {
   return await http.get(`${INTERNAL_BASE_STACK_CONNECTORS_API_PATH}/_email_config/${service}`);
 }

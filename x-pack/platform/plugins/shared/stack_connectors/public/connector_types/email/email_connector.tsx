@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { lazy, useEffect, useMemo, useRef } from 'react';
+import React, { lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { isEmpty } from 'lodash';
 import { EuiFlexItem, EuiFlexGroup, EuiTitle, EuiSpacer } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -127,6 +127,7 @@ export const EmailActionConnectorFields: React.FunctionComponent<ActionConnector
   const initialService = useRef(service);
   const initialHost = useRef(config?.host);
   const previousService = useRef(service);
+  const [isSesOverridden, setIsSesOverridden] = useState(false);
 
   if (!initialService.current && service) {
     initialService.current = service;
@@ -156,14 +157,20 @@ export const EmailActionConnectorFields: React.FunctionComponent<ActionConnector
         service === AdditionalEmailServices.OTHER ||
         service === AdditionalEmailServices.EXCHANGE
       ) {
+        setIsSesOverridden(false);
         return;
       }
 
       const emailConfig = await getEmailServiceConfig(service);
+      const sesOverridden =
+        service === AdditionalEmailServices.AWS_SES &&
+        emailConfig?.isAwsSesOverride === true;
+      setIsSesOverridden(sesOverridden);
 
       if (
         !serviceChanged &&
         service === AdditionalEmailServices.AWS_SES &&
+        !sesOverridden &&
         initialHost.current &&
         initialHost.current !== emailConfig?.host
       ) {
@@ -270,6 +277,7 @@ export const EmailActionConnectorFields: React.FunctionComponent<ActionConnector
                 component={TextField}
                 config={{
                   label: i18n.HOST_LABEL,
+                  helpText: isSesOverridden ? i18n.SES_OVERRIDE_HELP : undefined,
                   validations: [
                     {
                       validator: emptyField(i18n.HOST_REQUIRED),
@@ -281,7 +289,7 @@ export const EmailActionConnectorFields: React.FunctionComponent<ActionConnector
                     'data-test-subj': 'emailHostInput',
                     readOnly,
                     isLoading,
-                    disabled: disableServiceConfig,
+                    disabled: disableServiceConfig || isSesOverridden || isLoading,
                   },
                 }}
               />
@@ -298,7 +306,7 @@ export const EmailActionConnectorFields: React.FunctionComponent<ActionConnector
                         'data-test-subj': 'emailPortInput',
                         readOnly,
                         isLoading,
-                        disabled: disableServiceConfig,
+                        disabled: disableServiceConfig || isSesOverridden || isLoading,
                       },
                     }}
                   />
@@ -312,7 +320,7 @@ export const EmailActionConnectorFields: React.FunctionComponent<ActionConnector
                       hasEmptyLabelSpace: true,
                       euiFieldProps: {
                         label: i18n.SECURE_LABEL,
-                        disabled: readOnly || disableServiceConfig,
+                        disabled: readOnly || disableServiceConfig || isSesOverridden || isLoading,
                         'data-test-subj': 'emailSecureSwitch',
                         readOnly,
                       },

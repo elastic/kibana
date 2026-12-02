@@ -404,13 +404,19 @@ describe('EmailActionConnectorFields', () => {
     );
 
     const emailHostInput = await screen.findByTestId('emailHostInput');
-    expect(emailHostInput).not.toBeDisabled();
+    await waitFor(() => {
+      expect(emailHostInput).not.toBeDisabled();
+    });
 
     const emailPortInput = await screen.findByTestId('emailPortInput');
-    expect(emailPortInput).not.toBeDisabled();
+    await waitFor(() => {
+      expect(emailPortInput).not.toBeDisabled();
+    });
 
     const emailSecureSwitch = await screen.findByTestId('emailSecureSwitch');
-    expect(emailSecureSwitch).not.toBeDisabled();
+    await waitFor(() => {
+      expect(emailSecureSwitch).not.toBeDisabled();
+    });
   });
 
   it('does not overwrite a custom host when editing an Amazon SES connector', async () => {
@@ -456,6 +462,59 @@ describe('EmailActionConnectorFields', () => {
 
     const emailHostInput = await screen.findByTestId('emailHostInput');
     expect(emailHostInput).toHaveValue('email-smtp.eu-west-1.amazonaws.com');
+  });
+
+  it('locks the endpoint fields and applies the configured endpoint when Amazon SES is set in the Kibana configuration', async () => {
+    (getServiceConfig as jest.Mock).mockResolvedValue({
+      host: 'email-smtp.eu-central-1.amazonaws.com',
+      port: 465,
+      secure: true,
+      isAwsSesOverride: true,
+    });
+
+    const actionConnector = {
+      secrets: {
+        user: 'user',
+        password: 'pass',
+      },
+      id: 'test',
+      actionTypeId: '.email',
+      name: 'email',
+      config: {
+        from: 'test@test.com',
+        hasAuth: true,
+        service: 'ses',
+        host: 'email-smtp.us-east-1.amazonaws.com',
+        port: 465,
+        secure: true,
+      },
+      isDeprecated: false,
+    };
+
+    appMockRenderer.render(
+      <ConnectorFormTestProvider connector={actionConnector}>
+        <EmailActionConnectorFields
+          readOnly={false}
+          isEdit={false}
+          registerPreSubmitValidator={() => {}}
+        />
+      </ConnectorFormTestProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('emailHostInput')).toHaveValue(
+        'email-smtp.eu-central-1.amazonaws.com'
+      );
+    });
+
+    expect(screen.getByTestId('emailHostInput')).toBeDisabled();
+    expect(screen.getByTestId('emailPortInput')).toBeDisabled();
+    expect(screen.getByTestId('emailSecureSwitch')).toBeDisabled();
+    expect(
+      screen.getByText(
+        'The Amazon SES endpoint is set in the Kibana configuration, so the host, port, and secure settings cannot be changed here.'
+      )
+    ).toBeInTheDocument();
   });
 
   it('fills the default host when Amazon SES is selected', async () => {

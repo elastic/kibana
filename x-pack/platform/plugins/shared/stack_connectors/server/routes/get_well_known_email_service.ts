@@ -51,7 +51,7 @@ export const getWellKnownEmailServiceRoute = (router: IRouter, awsSesConfig: Aws
   ): Promise<IKibanaResponse> {
     const { service } = req.params;
 
-    let response: SMTPConnection.Options = {};
+    let response: SMTPConnection.Options & { isAwsSesOverride?: boolean } = {};
     if (service === AdditionalEmailServices.ELASTIC_CLOUD) {
       response = ELASTIC_CLOUD_SERVICE;
     } else if (awsSesConfig && service === AdditionalEmailServices.AWS_SES) {
@@ -59,6 +59,7 @@ export const getWellKnownEmailServiceRoute = (router: IRouter, awsSesConfig: Aws
         host: awsSesConfig.host,
         port: awsSesConfig.port,
         secure: true,
+        isAwsSesOverride: true,
       };
     } else {
       const serviceEntry = nodemailerGetService(service);
