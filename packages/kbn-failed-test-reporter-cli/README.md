@@ -117,8 +117,12 @@ A suite gets an issue when at least one of its tests is not tracked yet (below),
 first and at most `--max-new-issues` per run (default 10). The issue is titled
 `Flaky <Framework> [UI|API] suite: <suite title>` (`Flaky Scout API suite: …`,
 `Flaky Jest integration suite: …`) and labelled `failed-test` plus the owning teams' labels (in
-`elastic/kibana` only). The body opens with how many days of the report window the suite's tests
-failed on, then a row per flaky test: a Kibana logo button that opens its
+`elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report
+runs and where the `failed-test-label` triage script reads them from. The owners the report
+recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
+The body opens with how many days of the report window the suite's tests
+failed on and how many pipelines, branches and PRs they failed on, then a row per flaky test: a
+Kibana logo button that opens its
 [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history), the
 branch it qualified on, and a square per day of the window, oldest first: 🟥 for a day it failed
 on, 🟩 for one it only passed on, ⬜ for one it didn't run on. The days are counted on the branches

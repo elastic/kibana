@@ -60,6 +60,11 @@ export interface UsePrevalenceParams {
    * User defined fields to highlight (defined on the rule)
    */
   investigationFields: string[];
+  /**
+   * When false, the prevalence data is not fetched yet (and the hook keeps reporting loading).
+   * Use it to wait for investigationFields to be resolved, so the query only runs once. Defaults to true.
+   */
+  enabled?: boolean;
 }
 
 export interface UsePrevalenceResult {
@@ -85,6 +90,7 @@ export const usePrevalence = ({
   interval,
   hit,
   investigationFields,
+  enabled = true,
 }: UsePrevalenceParams): UsePrevalenceResult => {
   const highlightedFields = useHighlightedFields({
     hit,
@@ -94,7 +100,11 @@ export const usePrevalence = ({
     () => convertHighlightedFieldsToPrevalenceFilters(highlightedFields),
     [highlightedFields]
   );
-  const { data, loading, error } = useFetchPrevalence({ highlightedFieldsFilters, interval });
+  const { data, loading, error } = useFetchPrevalence({
+    highlightedFieldsFilters,
+    interval,
+    enabled,
+  });
 
   const items: PrevalenceData[] = [];
 

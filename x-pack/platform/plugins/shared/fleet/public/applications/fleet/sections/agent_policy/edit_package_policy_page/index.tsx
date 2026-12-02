@@ -49,6 +49,7 @@ import {
   StepConfigurePackagePolicy,
   StepDefinePackagePolicy,
 } from '../create_package_policy_page/components';
+import { usePackagePolicyVarGroups } from '../create_package_policy_page/components/steps/components/hooks';
 import {
   applyIlmPolicyChange,
   applyNamespaceCustomizationChange,
@@ -122,6 +123,22 @@ export const EditPackagePolicyPage = memo(() => {
     />
   );
 });
+
+// The define step's var-group state is owned here, so its effects (which write selections to the
+// policy) run only while the step is on screen: not while loading, not for a policy managed by
+// onboarding, not on another tab, and not when an extension replaces the define step.
+const EditStepDefinePackagePolicy = (
+  props: Omit<React.ComponentProps<typeof StepDefinePackagePolicy>, 'packageVarGroups'>
+) => {
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups: props.packageInfo.var_groups,
+    isAgentlessEnabled: props.isAgentlessSelected ?? false,
+    onSelectionsChange: props.updatePackagePolicy,
+    packagePolicy: props.packagePolicy,
+    isEditPage: true,
+  });
+  return <StepDefinePackagePolicy {...props} packageVarGroups={packageVarGroups} />;
+};
 
 export const EditPackagePolicyForm = memo<{
   packagePolicyId: string;
@@ -280,7 +297,7 @@ export const EditPackagePolicyForm = memo<{
     !hasAgentlessAgentPolicy && (isUpgrade || addedAgentPolicyIds.length > 0);
   const agentPoliciesToCheck = useMemo(() => {
     const addedAgentPolicies = addedAgentPolicyIds.length
-      ? addedAgentPoliciesData?.items ?? []
+      ? (addedAgentPoliciesData?.items ?? [])
       : [];
     if (isUpgrade) {
       return [...selectedExistingPolicies, ...addedAgentPolicies];
@@ -387,8 +404,8 @@ export const EditPackagePolicyForm = memo<{
           pkgkey: pkgKeyFromPackageInfo(packageInfo!),
         })
       : policyId
-      ? getHref('policy_details', { policyId })
-      : getHref('agent_list');
+        ? getHref('policy_details', { policyId })
+        : getHref('agent_list');
   }, [from, getHref, packageInfo, policyId]);
   const successRedirectPath = useMemo(() => {
     if (from === 'installed-integrations' || from === 'upgrade-from-installed-integrations') {
@@ -400,8 +417,8 @@ export const EditPackagePolicyForm = memo<{
           pkgkey: pkgKeyFromPackageInfo(packageInfo!),
         })
       : policyId
-      ? getHref('policy_details', { policyId })
-      : getHref('agent_list');
+        ? getHref('policy_details', { policyId })
+        : getHref('agent_list');
   }, [from, getHref, packageInfo, policyId]);
 
   useHistoryBlock(isEdited);
@@ -556,8 +573,8 @@ export const EditPackagePolicyForm = memo<{
       from === 'installed-integrations' && isUpgrade
         ? 'upgrade-from-installed-integrations'
         : extensionView?.useLatestPackageVersion && isUpgrade
-        ? 'upgrade-from-extension'
-        : from,
+          ? 'upgrade-from-extension'
+          : from,
     cancelUrl,
     agentPolicies,
     packageInfo,
@@ -588,7 +605,7 @@ export const EditPackagePolicyForm = memo<{
       agentPolicies && packageInfo ? (
         <>
           {selectedTab === 0 && (
-            <StepDefinePackagePolicy
+            <EditStepDefinePackagePolicy
               namespacePlaceholder={getInheritedNamespace(agentPolicies)}
               packageInfo={packageInfo}
               packagePolicy={packagePolicy}
@@ -690,7 +707,7 @@ export const EditPackagePolicyForm = memo<{
 
   const agentPolicyBreadcrumb = useMemo(() => {
     return existingAgentPolicies.length > 0
-      ? existingAgentPolicies.find((policy) => policy.id === policyId) ?? existingAgentPolicies[0]
+      ? (existingAgentPolicies.find((policy) => policy.id === policyId) ?? existingAgentPolicies[0])
       : { name: '', id: '' };
   }, [existingAgentPolicies, policyId]);
 

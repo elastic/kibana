@@ -431,7 +431,7 @@ export function LayerPanel(props: LayerPanelProps) {
     Boolean(
       (Object.values(visualizationLayerSettings).some(Boolean) &&
         activeVisualization.LayerSettingsComponent) ||
-        layerDatasource?.LayerSettingsComponent
+      layerDatasource?.LayerSettingsComponent
     );
 
   const layerSettingsAction = useMemo(
@@ -1029,6 +1029,8 @@ export function LayerPanel(props: LayerPanelProps) {
                       removeLayer: props.onRemoveLayer,
                       panelRef,
                       isInlineEditing,
+                      esqlVariables,
+                      isApproximate,
                     }}
                   />
                   {activeVisualization.DimensionEditorAdditionalSectionComponent && (

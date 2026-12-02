@@ -6,7 +6,12 @@
  */
 
 import { Builder, esql } from '@elastic/esql';
-import type { ESQLBinaryExpression, ESQLColumn } from '@elastic/esql/types';
+import type {
+  ESQLAstExpression,
+  ESQLBinaryExpression,
+  ESQLColumn,
+  ESQLSingleAstItem,
+} from '@elastic/esql/types';
 import {
   EXCEPTION_MESSAGE,
   EXCEPTION_TYPE,
@@ -30,7 +35,6 @@ import {
   EXCEPTION_STACKTRACE,
   OS_NAME,
   OTEL_LOG_BODY,
-  OTEL_OBSERVED_TIMESTAMP,
   OTEL_SCOPE_NAME,
   OTEL_SEVERITY_NUMBER,
   OTEL_SEVERITY_TEXT,
@@ -59,11 +63,13 @@ export const MOBILE_FIELDS = {
   exceptionType: attributeField(EXCEPTION_TYPE),
   exceptionMessage: attributeField(EXCEPTION_MESSAGE),
   exceptionStacktrace: attributeField(EXCEPTION_STACKTRACE),
+  /** `javascript` on the crash records EDOT React Native sends for uncaught JavaScript errors. */
+  exceptionSource: attributeField('elastic.exception.source'),
   /** A crash's group, once ingest stores one; no SDK or pipeline writes it yet. */
-  exceptionFingerprint: attributeField('exception.fingerprint'),
+  exceptionFingerprint: attributeField('elastic.error.grouping_key'),
+  /** `anr` on an EDOT Android ANR, `hang` on an EDOT iOS hang; see `FREEZE_KINDS`. */
+  errorKind: attributeField('elastic.error.kind'),
   eventName: OTEL_EVENT_NAME,
-  /** When the SDK observed a log record: EDOT iOS sets only this one to a crash's time. */
-  observedTimestamp: OTEL_OBSERVED_TIMESTAMP,
   osVersion: resourceAttributeField('os.version'),
   /** EDOT iOS sends the marketing name, EDOT Android only the identifier, e.g. `Pixel 8`. */
   deviceModelName: resourceAttributeField('device.model.name'),
@@ -83,6 +89,10 @@ export const MOBILE_FIELDS = {
   logBody: OTEL_LOG_BODY,
   severity: OTEL_SEVERITY_TEXT,
   severityNumber: OTEL_SEVERITY_NUMBER,
+  /** `cold` or `warm` on an `elastic.app.start` event; `hot` is reserved. */
+  startType: attributeField('start.type'),
+  /** Of an `elastic.app.start` event, in milliseconds: until the first frame. */
+  appStartDuration: attributeField('elastic.app.start.duration'),
   environment: SERVICE_ENVIRONMENT,
   environmentName: RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME,
 } as const;
@@ -102,6 +112,8 @@ export const RESULT_COLUMNS = {
   sessions: 'sessions',
   users: 'users',
   exceptions: 'exceptions',
+  crashedSessions: 'crashed_sessions',
+  crashedUsers: 'crashed_users',
   lastSeen: 'last_seen',
   release: 'release',
   osVersion: 'os_version',
@@ -117,7 +129,11 @@ export const RESULT_COLUMNS = {
   environments: 'environments',
   environmentNames: 'environment_names',
   crashTime: 'crash_time',
+  releaseEnd: 'release_end',
+  releaseSeenAt: 'release_seen_at',
   crashRelease: 'crash_release',
+  releaseSighting: 'release_sighting',
+  isCrash: 'is_crash',
   crashOsVersion: 'crash_os_version',
   reportedAt: 'reported_at',
   fingerprint: 'fingerprint',
@@ -131,6 +147,8 @@ export const RESULT_COLUMNS = {
   iosReports: 'ios_reports',
   storedFingerprints: 'stored_fingerprints',
   storedFingerprint: 'stored_fingerprint',
+  computedFingerprint: 'computed_fingerprint',
+  computedFrames: 'computed_frames',
   value: 'value',
   count: 'count',
   total: 'total',
@@ -144,11 +162,36 @@ export const RESULT_COLUMNS = {
   page: 'page',
   documentKey: 'document_key',
   keptKey: 'kept_key',
+  coldStartMs: 'cold_start_ms',
+  warmStartMs: 'warm_start_ms',
+  coldStart: 'cold_start',
+  coldStarts: 'cold_starts',
+  warmStart: 'warm_start',
+  warmStarts: 'warm_starts',
+  freezes: 'freezes',
+  kind: 'kind',
 } as const;
+
+/** The `elastic.error.kind` values of a freeze: an ANR on Android, a hang on iOS. */
+export const FREEZE_KINDS = { anr: 'anr', hang: 'hang' } as const;
+
+export type FreezeKind = (typeof FREEZE_KINDS)[keyof typeof FREEZE_KINDS];
 
 /** A column the mobile queries compute, as an ES|QL column. */
 export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
   esql.col(RESULT_COLUMNS[column]);
+
+/** `column`, or `NULL` when empty. */
+export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
+  esql.exp`CASE(${column} != "", ${column}, NULL)`;
+
+/** Lowercased `session.id`, as EDOT iOS writes uppercase UUIDs in crash reports; `NULL` when empty. */
+export const normalizedSessionId = (): ESQLAstExpression =>
+  esql.exp`TO_LOWER(${nonEmpty(mobileColumn('sessionId'))})`;
+
+/** Distinct sessions (`session.id`, case-insensitive), as a `STATS` field. */
+export const sessionsStat = (): ESQLSingleAstItem =>
+  esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${normalizedSessionId()})`;
 
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (
