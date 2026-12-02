@@ -17,6 +17,9 @@ import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../sessions';
 /** An observed time older than this is unset, e.g. the zero an exporter can leave. */
 export const MAX_OBSERVED_CRASH_AGE_DAYS = 30;
 
+/** How long after `end` a range query still reads `@timestamp` for delayed EDOT iOS crash reports. */
+export const CRASH_DELAY_MS = MOBILE_MAX_CRASH_DELAY_HOURS * 60 * 60 * 1000;
+
 // Every date arithmetic here is on the observed time: `@timestamp` reads as `NULL` where no index
 // maps it, which a user who can't read the logs gets, and `NULL - 24 hours` isn't a date.
 const OBSERVED = `TO_DATETIME(${OTEL_OBSERVED_TIMESTAMP})`;

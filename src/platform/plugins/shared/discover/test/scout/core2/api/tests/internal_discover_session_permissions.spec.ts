@@ -172,5 +172,52 @@ apiTest.describe(
         expect(loaded.body.data).toStrictEqual(sessionData);
       }
     );
+
+    apiTest('forbids deleting a session as a read-only user', async ({ apiClient }) => {
+      const path = `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/${sessionId}`;
+
+      const response = await apiClient.delete(path, {
+        headers: viewerHeaders,
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(403);
+
+      const loaded = await apiClient.get(path, {
+        headers: viewerHeaders,
+        responseType: 'json',
+      });
+
+      expect(loaded).toHaveStatusCode(200);
+    });
+
+    apiTest('deletes a session as an editor', async ({ apiClient, apiServices }) => {
+      const id = await apiServices.discover.create({
+        title: 'Internal session to delete',
+        tabs: [
+          {
+            id: 'main',
+            label: 'Main',
+            data_source: { type: 'data_view_spec', index_pattern: 'logs-*' },
+          },
+        ],
+      });
+      sessionIds.push(id);
+      const path = `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/${id}`;
+
+      const response = await apiClient.delete(path, {
+        headers: editorHeaders,
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(204);
+
+      const loaded = await apiClient.get(path, {
+        headers: editorHeaders,
+        responseType: 'json',
+      });
+
+      expect(loaded).toHaveStatusCode(404);
+    });
   }
 );

@@ -11,7 +11,11 @@ import { i18n } from '@kbn/i18n';
 import type { MobileReleasesResponse } from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { MobileSection } from '../mobile_section';
-import { ReleaseAdoptionChart, ReleaseErrorRateChart } from './release_charts';
+import {
+  ReleaseAdoptionChart,
+  ReleaseCrashRateChart,
+  ReleaseErrorRateChart,
+} from './release_charts';
 import { getReleaseColors } from './release_colors';
 import { DEFAULT_RELEASE_SORT, ReleaseTable, type ReleaseSort } from './release_table';
 import type { MobileReleasesState } from './use_mobile_releases';
@@ -79,17 +83,22 @@ const ReleaseHealthContent = React.memo(function ReleaseHealthContent({
       <EuiSpacer size="m" />
       <EuiFlexGrid columns={2} gutterSize="m">
         <EuiFlexItem>
-          <ReleaseErrorRateChart releases={releases} {...chartProps} />
+          <ReleaseCrashRateChart releases={releases} {...chartProps} />
         </EuiFlexItem>
         <EuiFlexItem>
-          <ReleaseAdoptionChart {...chartProps} />
+          <ReleaseErrorRateChart releases={releases} {...chartProps} />
         </EuiFlexItem>
       </EuiFlexGrid>
+      <EuiSpacer size="m" />
+      <ReleaseAdoptionChart {...chartProps} />
     </>
   );
 });
 
-/** The release health of the application: its releases in a table, and over time in two charts. */
+/**
+ * The release health of the application: its releases in a table, then over time with the crash
+ * and error rate charts side by side and the adoption chart full width below.
+ */
 export function ReleaseHealth({
   releasesState: { releases: response, ...state },
   ...releaseFilter

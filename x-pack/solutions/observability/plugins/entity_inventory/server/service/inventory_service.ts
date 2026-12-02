@@ -21,6 +21,7 @@ import type {
   QueryExecutionStats,
   SourceError,
   UnavailableColumn,
+  UnsupportedMetric,
 } from '../../common';
 import { InventoryTypeDefinitionError } from '../inventory/errors/inventory_type_definition_error';
 import { InventoryTypeNotFoundError } from '../inventory/errors/inventory_type_not_found_error';
@@ -48,6 +49,7 @@ import {
   resolveIdentityPlan,
 } from '../inventory/generator';
 import type { GeneratedQuery, IdentityPlan, OutputColumn, QueryPlan } from '../inventory/generator';
+import { listSkippedMetricsOnPlan } from '../inventory/generator/metrics/utils';
 import type { ListAttributeValuesRequest, ListRequest } from '../inventory/types';
 import { listAttributeValues } from './list_attribute_values';
 import { toTypeColumns } from './type_columns';
@@ -64,18 +66,6 @@ interface ListPlan {
   /** Wall time of the concurrent probes, in fractional milliseconds. */
   probesMs: number;
 }
-
-const toUnavailableColumns = (
-  { index, indexPattern }: QueryPlan,
-  unavailableFields: string[],
-  columns: OutputColumn[]
-): UnavailableColumn[] =>
-  columns.flatMap(({ name, fieldByPlan }) => {
-    const field = fieldByPlan?.[index];
-    return field !== undefined && unavailableFields.includes(field)
-      ? [{ column: name, indexPattern, field }]
-      : [];
-  });
 
 type ExecutionStats = Omit<QueryExecutionStats, 'isPartial'>;
 
@@ -157,7 +147,15 @@ const toProbeDiagnostic = (indexPattern: string, probe: ProbeResult): ListProbeD
 };
 
 const toResponseColumns = (columns: OutputColumn[]): InventoryTypeColumn[] =>
-  columns.map(({ name, kind }) => ({ name, kind }));
+  columns.map(({ name, kind, agg, unit }) => ({
+    name,
+    kind,
+    ...(agg !== undefined ? { agg } : {}),
+    ...(unit !== undefined ? { unit } : {}),
+  }));
+
+const unsupportedMetricsForPlans = (plans: QueryPlan[]): UnsupportedMetric[] =>
+  plans.flatMap((plan) => listSkippedMetricsOnPlan(plan));
 
 const restrictProvenance = (provenance: Provenance, rows: InventoryRow[]): Provenance =>
   Object.fromEntries(
@@ -240,12 +238,16 @@ export class InventoryService {
       }
       const { columns: resultColumns, rows } = outcome.value;
       const result: PlanResult = { plan, columns: resultColumns, rows };
-      const { usable, reason, unavailableFields } = interpretPlanResult(result, identity, columns);
+      const {
+        usable,
+        reason,
+        unavailableColumns: planUnavailableColumns,
+      } = interpretPlanResult(result, identity, columns);
       if (!usable) {
         queryErrors[planIndex] = { kind: 'unusable', status: null, reason: reason ?? 'unusable' };
         return [];
       }
-      unavailableColumns.push(...toUnavailableColumns(plan, unavailableFields, columns));
+      unavailableColumns.push(...planUnavailableColumns);
       return [{ ...result, rows: applyValueLabels(rows, plan) }];
     });
 
@@ -273,6 +275,7 @@ export class InventoryService {
         totalMs: processedAtMs - startedAtMs,
       },
       unavailableColumns,
+      unsupportedMetrics: unsupportedMetricsForPlans(plans),
     };
   };
 
@@ -307,6 +310,7 @@ export class InventoryService {
         engine,
         request: toEsqlRequestBody(queries[position]),
       })),
+      unsupportedMetrics: unsupportedMetricsForPlans(plans),
     };
   };
 
@@ -389,11 +393,20 @@ export class InventoryService {
 
   private buildType = (definition: RegisteredEntityDefinition): InventoryType => {
     const { type, name, description } = definition;
-    const { sources, displayLabels, suggestedFilters = [] } = getDynamicBlock(definition);
+    const {
+      sources,
+      displayLabels,
+      suggestedFilters = [],
+      defaultColumns,
+    } = getDynamicBlock(definition);
     const identityPlan = resolveIdentityPlan(definition);
     const columns = buildColumns(
       definition,
-      sources.map(({ attributes }, index) => ({ index, attributes: attributes ?? [] })),
+      sources.map(({ attributes, metrics }, index) => ({
+        index,
+        attributes: attributes ?? [],
+        metrics: metrics ?? [],
+      })),
       identityPlan
     );
     return {
@@ -404,6 +417,8 @@ export class InventoryService {
       columns: toTypeColumns(columns, displayLabels),
       suggestedFilters,
       sources: sources.map(({ indexPattern, filter }) => ({ indexPattern, filter })),
+      // Returned as declared, so the app sees a type without metadata and applies its fallbacks.
+      defaultColumns,
     };
   };
 }

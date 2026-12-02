@@ -6,6 +6,9 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import type { DynamicMetricAgg, DynamicMetricUnit } from '@kbn/entity-store/common';
+
+export type { DynamicMetricAgg, DynamicMetricUnit };
 
 /** The most rows one list request may ask for, and the route's default `limit`. */
 export const MAX_LIST_LIMIT = 9_999;
@@ -19,7 +22,7 @@ export type ESQLValue = estypes.FieldValue | estypes.FieldValue[];
 /** One row keyed by column name; a column the row does not carry is absent. */
 export type InventoryRow = Record<string, ESQLValue>;
 
-/** Entity id to attribute column to the index pattern of the source that supplied the value. */
+/** Entity id to attribute or metric column to the index pattern of the source that supplied the value. */
 export type Provenance = Record<string, Record<string, string>>;
 
 /**
@@ -40,6 +43,13 @@ export interface SourceError {
  */
 export interface AttributeValuesSourceError {
   indexPattern: string;
+  /**
+   * - `failed`: the probe or the values query failed, so values may be missing.
+   * - `partial`: some shards or clusters did not answer, so values may be missing.
+   * - `noReadableIndex`: nothing the user may read matches the pattern. This is routine when a
+   *   definition declares several sources and the deployment has data for only some of them.
+   */
+  kind: 'failed' | 'partial' | 'noReadableIndex';
   /** The HTTP status Elasticsearch answered with, null when there was no response. */
   status: number | null;
   reason: string;
@@ -51,9 +61,10 @@ export interface AttributeValuesSourceError {
  * - `identity`: a field of the definition's identity fields, such as `host.id` or `host.name`.
  *   Several can be null on one row, as an entity may be reported under one naming convention.
  * - `attribute`: any other field of the definition.
+ * - `metric`: a window aggregate declared on a `dynamic` source (`agg` / optional `unit` on the column).
  * - `last_seen`: when the entity was last reported.
  */
-export type OutputColumnKind = 'id' | 'identity' | 'attribute' | 'last_seen';
+export type OutputColumnKind = 'id' | 'identity' | 'attribute' | 'metric' | 'last_seen';
 
 /** The ES|QL source command a plan runs under. */
 export type QueryEngine = 'TS' | 'FROM';
@@ -64,7 +75,12 @@ export type NamedParams = Array<Record<string, string | number | boolean>>;
 export interface InventoryTypeColumn {
   name: string;
   kind: OutputColumnKind;
+  /** The definition's display label for this column, when it declared one. */
   label?: string;
+  /** Present when `kind` is `metric`. */
+  agg?: DynamicMetricAgg;
+  /** Present when `kind` is `metric` and the definition declared a unit. */
+  unit?: DynamicMetricUnit;
 }
 
 export interface InventoryTypeSource {
@@ -83,17 +99,39 @@ export interface InventoryType {
   suggestedFilters: string[];
   /** The definition's `dynamic.sources`, in source order. */
   sources: InventoryTypeSource[];
+  /**
+   * Columns visible by default, in display order; absent shows every column. The first one leads
+   * the row and names the entity, and the app falls back to the first non-null identity field when
+   * it is empty. The app does not read it yet.
+   */
+  defaultColumns?: string[];
 }
 
 export interface GetTypesResponse {
   types: InventoryType[];
 }
 
-/** An attribute column one source cannot fill because no index behind its pattern maps the field. */
+/**
+ * An attribute or metric column one source cannot fill because no index behind its pattern maps the
+ * field. One entry per column; a metric the engine cannot compute is an `UnsupportedMetric` instead.
+ */
 export interface UnavailableColumn {
   column: string;
   indexPattern: string;
   field: string;
+}
+
+/**
+ * A metric the generator skipped for a plan because the engine cannot compute it (rates under
+ * `FROM`). Same shape as the generator's skipped-metrics helper.
+ */
+export interface UnsupportedMetric {
+  indexPattern: string;
+  engine: QueryEngine;
+  /** Output column name (= metric `name`). */
+  column: string;
+  field: string;
+  agg: DynamicMetricAgg;
 }
 
 /** Shard counts summed over every cluster of `_clusters.details`. */
@@ -177,7 +215,7 @@ export interface ListResponse {
   columns: InventoryTypeColumn[];
   /** Every row carries every column, null where no source produced a value. */
   rows: InventoryRow[];
-  /** For each returned row's `entity.id`, the index pattern that supplied each attribute value. */
+  /** For each returned row's `entity.id`, the index pattern that supplied each attribute and metric value. */
   provenance: Provenance;
   /** True only when the row limit left rows out; a failed or partial query does not set it. */
   truncated: boolean;
@@ -187,6 +225,8 @@ export interface ListResponse {
   probes: ListProbeDiagnostic[];
   timings: ListTimings;
   unavailableColumns: UnavailableColumn[];
+  /** Metrics omitted from a plan's STATS because the engine cannot compute them (e.g. rates on `FROM`). */
+  unsupportedMetrics: UnsupportedMetric[];
 }
 
 /** The body the inventory sends to Elasticsearch's `POST /_query` for one query. */
@@ -219,6 +259,8 @@ export interface PlanResponse {
   probes: PlanProbe[];
   /** One entry per plan query `_list` would send, in plan order; a source whose probe failed has none. */
   queries: PlanQuery[];
+  /** Metrics that would be omitted from those plan queries (e.g. rates on `FROM`). */
+  unsupportedMetrics: UnsupportedMetric[];
 }
 
 /** The values a dropdown can offer, merged across the sources of the types in scope. */

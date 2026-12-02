@@ -18,7 +18,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useState } from 'react';
-import { MAX_KI_CONTENT_LENGTH } from '../../../../../../common/constants';
+import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../../common/telemetry';
 import { validateTextInput } from '../../../../utils/validate_text_input';
 

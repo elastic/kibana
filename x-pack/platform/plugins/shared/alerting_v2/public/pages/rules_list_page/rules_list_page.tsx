@@ -76,14 +76,13 @@ export const RulesListPage = () => {
     closeCreateOptionsFlyout();
     navigateToAgentBuilder();
   };
-  const onBuildSequenceFromOptionsFlyout = () => {
+  const onBuildSequenceFromOptionsFlyout = useCallback(() => {
     closeCreateOptionsFlyout();
     navigateToSequenceBuilder();
-  };
-  const onCreateThresholdRuleFromOptionsFlyout = () => {
+  }, [closeCreateOptionsFlyout, navigateToSequenceBuilder]);
+  const onCreateThresholdRuleFromOptionsFlyout = useCallback(() => {
     openCreateBuilderFlyout('threshold');
-  };
-
+  }, [openCreateBuilderFlyout]);
   const emptyState = canWrite ? (
     <RuleCreateOptionsPanel
       onCreateEsqlRule={openCreateFlyout}
@@ -192,6 +191,7 @@ export const RulesListPage = () => {
           onCreateWithAgent={onCreateWithAgentFromOptionsFlyout}
           onCreateThresholdRule={onCreateThresholdRuleFromOptionsFlyout}
           onBuildSequence={showBuildSequence ? onBuildSequenceFromOptionsFlyout : undefined}
+          showSearch
         />
       ) : null}
       {flyout}
