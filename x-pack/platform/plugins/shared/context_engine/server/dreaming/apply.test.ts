@@ -1357,6 +1357,64 @@ describe('applyOperations', () => {
         expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
       });
 
+      it('does not tombstone a relationship that no longer links a deleted KI when it is read', async () => {
+        jest
+          .mocked(findKiRevision)
+          .mockImplementationOnce(async () => revisionOf(bob))
+          .mockImplementationOnce(async () =>
+            revisionOf({ ...linking('relationship-1'), references: [] })
+          );
+
+        await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not tombstone the relationships of a KI that only existed in the batch when another write fails', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
+        const fact = (id: string): DreamingOperation => ({
+          op: 'upsert_fact',
+          id,
+          type: 'note',
+          title: id,
+          content: `${id}.`,
+          sourceMemoryIds: ['m-1'],
+        });
+
+        await expect(
+          applyOperations(context(), [
+            fact('fact-new'),
+            { op: 'delete', id: 'fact-new' },
+            fact('fact-2'),
+          ])
+        ).rejects.toThrow("Could not write the KI 'fact-2'");
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
+      });
+
+      it('still tombstones the relationships of a KI that was already deleted when another write fails', async () => {
+        stored.set(bob.id, { ...bob, governance: { lifecycle: { status: 'deleted' } } });
+        esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
+
+        await expect(
+          applyOperations(context(), [
+            { op: 'delete', id: bob.id },
+            {
+              op: 'upsert_fact',
+              id: 'fact-2',
+              type: 'note',
+              title: 'A',
+              content: 'A.',
+              sourceMemoryIds: ['m-1'],
+            },
+          ])
+        ).rejects.toThrow("Could not write the KI 'fact-2'");
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(2);
+        expect(bulkRequests()[1].map(({ document }) => document.id)).toEqual(['relationship-1']);
+      });
+
       it('does not tombstone the relationships of a KI whose delete did not commit', async () => {
         esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
 

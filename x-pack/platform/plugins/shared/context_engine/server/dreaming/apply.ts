@@ -685,6 +685,10 @@ const planStep = (context: ApplyContext, plan: KiPlan, operation: Operation): Ou
 const hasWrite = ({ changed, state, revision }: KiPlan): boolean =>
   changed && state !== undefined && (revision !== undefined || !isKiDeleted(state));
 
+/** Whether the KI already had a stored tombstone when the batch read it. */
+const wasDeleted = ({ revision }: KiPlan): boolean =>
+  revision !== undefined && isKiDeleted(revision.source);
+
 const bulkWriteOf = (plan: KiPlan): KiBulkWrite => ({
   kiId: plan.kiId,
   document: plan.state as StoredKi,
@@ -774,7 +778,7 @@ const derivedTombstones = async (
       includeSource: true,
       abortSignal,
     });
-    if (revision && !isKiDeleted(revision.source)) {
+    if (revision && stillLinksAnOwner(revision, linked)) {
       derived.push({ kiId, owners: linked, revision });
     }
   }
@@ -899,7 +903,7 @@ export const applyOperations = async (
       throw failure;
     }
     const owners = deletedOwners().filter(
-      (owner) => failure === undefined || !hasWrite(plans.get(owner)!) || committed.has(owner)
+      (owner) => failure === undefined || committed.has(owner) || wasDeleted(plans.get(owner)!)
     );
     let cascadeFailure: unknown;
     try {
