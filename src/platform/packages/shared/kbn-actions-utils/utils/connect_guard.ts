@@ -52,6 +52,10 @@ const refuse = (socket: Socket, status: string): void => {
  * Starts a loopback-only HTTP `CONNECT` listener to use as a driver's HTTPS proxy, so that every address the driver
  * dials, including ones a server hands back such as Oracle listener redirects, is checked by `getDenialReason` before
  * a socket to it is opened.
+ *
+ * Trust boundary: the listener has no credential, so any process on the same host that finds its ephemeral port can
+ * use it to reach targets that pass `getDenialReason`. The Oracle driver sends a bare `CONNECT` request with no
+ * `Proxy-Authorization` header, so a shared secret cannot be added without changing the driver.
  */
 export const startConnectGuard = async ({
   getDenialReason,

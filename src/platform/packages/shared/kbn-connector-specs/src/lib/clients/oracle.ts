@@ -207,8 +207,11 @@ export const oracleClientType: ClientTypeSpec<OraclePool> = {
   },
 
   async terminate(pool: OraclePool): Promise<void> {
-    await pool.close(0);
-    await redirectGuards.get(pool)?.close();
+    try {
+      await pool.close(0);
+    } finally {
+      await redirectGuards.get(pool)?.close();
+    }
   },
 
   isUserError(err: unknown): boolean {
