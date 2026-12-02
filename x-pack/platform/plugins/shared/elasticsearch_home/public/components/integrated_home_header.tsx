@@ -24,7 +24,7 @@ import { i18n } from '@kbn/i18n';
 import { AnthropicIcon, CursorIcon, OpenAIIcon } from './prompt_agent_icons';
 import { useHomeConfig, useHomeServices, useTelemetryId } from '../context';
 import { AgentIllustration } from './agent_illustration';
-import { ConnectionDetails } from './connection_details';
+import { IntegratedConnectionDetails } from './integrated_connection_details';
 import { headerIllustration } from './integrated_home_header_styles';
 import { PromptModal } from './prompt_modal';
 
@@ -61,10 +61,22 @@ export const IntegratedHomeHeader = () => {
   const theme = useEuiTheme();
 
   return (
-    <EuiPanel paddingSize="none" data-test-subj="elasticsearchHomeHeader" hasShadow={true} hasBorder={false}>
+    <EuiPanel
+      paddingSize="none"
+      data-test-subj="elasticsearchHomeHeader"
+      hasShadow={true}
+      hasBorder={false}
+    >
       <EuiFlexGroup alignItems="center" gutterSize="xl" responsive={false}>
         <EuiFlexItem grow={2}>
-          <EuiPanel color="transparent" hasBorder={false} paddingSize="l" css={css`margin-inline-start: ${theme.euiTheme.size.l};`}>
+          <EuiPanel
+            color="transparent"
+            hasBorder={false}
+            paddingSize="l"
+            css={css`
+              margin-inline-start: ${theme.euiTheme.size.l};
+            `}
+          >
             <EuiTitle size="m">
               <h1>
                 {isServerless
@@ -77,7 +89,7 @@ export const IntegratedHomeHeader = () => {
               </h1>
             </EuiTitle>
             <EuiSpacer size="m" />
-            <ConnectionDetails />
+            <IntegratedConnectionDetails />
             <EuiSpacer size="m" />
             <EuiText size="m">
               <p>
