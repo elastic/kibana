@@ -302,6 +302,11 @@ const componentStyles = {
         paddingBottom: 0,
       },
 
+      // The field column has no vertical padding, so content framework field names are offset.
+      '.kbnDocViewer__contentFrameworkFieldName': {
+        paddingTop: euiTheme.size.s,
+      },
+
       '& [data-gridcell-column-id="pin_field"] .euiDataGridRowCell__content': {
         padding: `calc(${euiTheme.size.xs} / 2) 0 0 ${euiTheme.size.xs}`,
       },
