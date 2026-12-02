@@ -518,9 +518,10 @@ describe('StepIoService flush', () => {
 
   it('reads a payload that left pending for the in-flight create', async () => {
     let resolveCreate: ((value: { items: []; errors: false }) => void) | undefined;
+    const getByIds = jest.fn();
     const service = new StepIoService({
       ioClient: {
-        getByIds: jest.fn(),
+        getByIds,
         bulkCreate: jest.fn(
           () =>
             new Promise<{ items: []; errors: false }>((resolve) => {
@@ -531,15 +532,22 @@ describe('StepIoService flush', () => {
       logger: loggerMock.create(),
     });
 
-    write(service, 'first');
+    // Inputs stay out of the LRU, so this value can only come from inFlightIo.
+    service.write({
+      executionId: 'first',
+      contextId: 'first',
+      type: 'input',
+      value: { id: 'first' },
+    });
     const flushPromise = service.flush();
     await Promise.resolve();
 
     expect(
-      (await service.readBatch([ref('first', 'first', 'output')])).get(
-        executionIoId('output', 'first')
+      (await service.readBatch([ref('first', 'first', 'input')])).get(
+        executionIoId('input', 'first')
       )
     ).toEqual({ id: 'first' });
+    expect(getByIds).not.toHaveBeenCalled();
 
     resolveCreate!({ items: [], errors: false });
     await flushPromise;

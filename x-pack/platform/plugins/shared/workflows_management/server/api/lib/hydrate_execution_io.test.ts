@@ -16,6 +16,34 @@ describe('hydrateExecutionIo', () => {
     outputId: 'output:step-1',
   } as EsWorkflowStepExecution;
 
+  it('fetches matching full-document projections in one call', async () => {
+    const getByIds = jest.fn(async (ids: string[]) => ({
+      items: ids.map((id) => ({
+        document: {
+          id,
+          executionId: 'step-1',
+          type: id.startsWith('input:') ? 'input' : 'output',
+          value: id.startsWith('input:') ? { message: 'hi' } : { done: true },
+          size: 1,
+        },
+      })),
+      missing: [],
+    }));
+    const executionsIoDataClient = { getByIds } as unknown as ExecutionsIoClient;
+
+    await hydrateExecutionIo({
+      executionsIoDataClient,
+      stepExecutions: [step],
+      includeInput: true,
+      includeOutput: true,
+    });
+
+    expect(getByIds).toHaveBeenCalledTimes(1);
+    expect(getByIds).toHaveBeenCalledWith(['input:step-1', 'output:step-1']);
+    expect(step.input).toEqual({ message: 'hi' });
+    expect(step.output).toEqual({ done: true });
+  });
+
   it('fetches input and output with their own projections', async () => {
     const getByIds = jest.fn(async (ids: string[]) => ({
       items: ids.map((id) => ({

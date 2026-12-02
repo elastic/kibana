@@ -20,7 +20,8 @@ export interface HydrateExecutionIoParams {
 /**
  * Fills requested step input and output values from the executions IO data client.
  * Ids come from the step documents. Missing IO leaves the payload unset.
- * Each side is fetched with its own projection so one side's fields do not leak onto the other.
+ * Matching projections share one `getByIds`; differing projections are fetched separately
+ * so one side's fields do not leak onto the other.
  */
 export async function hydrateExecutionIo({
   executionsIoDataClient,
@@ -43,14 +44,18 @@ export async function hydrateExecutionIo({
     return;
   }
 
-  const [inputItems, outputItems] = await Promise.all([
-    fetchSide(executionsIoDataClient, inputIds, sideSourceIncludes(payloadPaths, 'input')),
-    fetchSide(executionsIoDataClient, outputIds, sideSourceIncludes(payloadPaths, 'output')),
-  ]);
+  const inputIncludes = sideSourceIncludes(payloadPaths, 'input');
+  const outputIncludes = sideSourceIncludes(payloadPaths, 'output');
+  const items = sameSourceIncludes(inputIncludes, outputIncludes)
+    ? await fetchSide(executionsIoDataClient, [...inputIds, ...outputIds], inputIncludes)
+    : (
+        await Promise.all([
+          fetchSide(executionsIoDataClient, inputIds, inputIncludes),
+          fetchSide(executionsIoDataClient, outputIds, outputIncludes),
+        ])
+      ).flat();
 
-  const values = new Map(
-    [...inputItems, ...outputItems].map((item) => [item.document.id, item.document.value])
-  );
+  const values = new Map(items.map((item) => [item.document.id, item.document.value]));
 
   for (const step of stepExecutions) {
     if (includeInput && step.inputId && values.has(step.inputId)) {
@@ -75,6 +80,16 @@ function sideSourceIncludes(
     .filter((path) => path.startsWith(prefix))
     .map((path) => `value.${path.slice(prefix.length)}`);
   return fields.length > 0 ? fields : undefined;
+}
+
+function sameSourceIncludes(left: string[] | undefined, right: string[] | undefined): boolean {
+  if (left === right) {
+    return true;
+  }
+  if (!left || !right || left.length !== right.length) {
+    return false;
+  }
+  return left.every((field, index) => field === right[index]);
 }
 
 async function fetchSide(
