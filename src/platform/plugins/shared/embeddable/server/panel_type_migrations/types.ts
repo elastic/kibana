@@ -14,7 +14,7 @@
  */
 export interface PanelTypeMigration<
   FromState extends object = object,
-  ToState extends object = object
+  ToState extends object = object,
 > {
   from: string;
   /**
