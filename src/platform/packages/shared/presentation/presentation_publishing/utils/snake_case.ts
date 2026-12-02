@@ -18,17 +18,20 @@ import type { SnakeCasedKeys } from './types';
  * without converting nested keys. Use for values such as Elasticsearch queries, where keys must not be renamed.
  * @returns The object with `snake_cased` keys
  */
-export const convertCamelCasedKeysToSnakeCase = <StateType extends object = object>(
+export const convertCamelCasedKeysToSnakeCase = <
+  StateType extends object = object,
+  SkipKey extends string = never
+>(
   input: StateType,
-  skipKeys: string[] = []
-): SnakeCasedKeys<StateType> => {
-  const snakeCased = {} as SnakeCasedKeys<StateType>;
+  skipKeys: readonly SkipKey[] = []
+): SnakeCasedKeys<StateType, SkipKey> => {
+  const snakeCased = {} as SnakeCasedKeys<StateType, SkipKey>;
 
   const convertSubObject = (subObject: object, path: string = '') => {
     for (const [key, value] of Object.entries(subObject)) {
       const currentPath = `${path}${path.length ? '.' : ''}${snakeCase(key)}`;
 
-      if (skipKeys.includes(key)) {
+      if ((skipKeys as readonly string[]).includes(key)) {
         set(snakeCased, currentPath, value);
       } else if (typeof value === 'object' && value !== null && Object.entries(value).length) {
         convertSubObject(value, currentPath);

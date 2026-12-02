@@ -23,13 +23,17 @@ export type CamelToSnakeCase<S extends string> = S extends `${infer C}${infer R}
 
 /**
  * A type that recursively converts all keys in an object from camel case to snake case.
+ * Values of keys listed in `SkipKeys` (matched against the original camel cased key) are left untouched,
+ * so their nested keys keep their original casing.
  */
-export type SnakeCasedKeys<StateType extends object = object> = {
+export type SnakeCasedKeys<StateType extends object = object, SkipKeys extends string = never> = {
   [
     KeyType in keyof StateType as `${CamelToSnakeCase<string & KeyType>}`
-  ]: StateType[KeyType] extends object
+  ]: KeyType extends SkipKeys
+    ? StateType[KeyType]
+    : StateType[KeyType] extends object
     ? StateType[KeyType] extends Array<any>
       ? StateType[KeyType]
-      : SnakeCasedKeys<StateType[KeyType]> // recurse on nested object and snake case the keys
+      : SnakeCasedKeys<StateType[KeyType], SkipKeys> // recurse on nested object and snake case the keys
     : StateType[KeyType];
 };

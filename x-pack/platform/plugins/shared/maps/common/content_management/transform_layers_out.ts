@@ -12,7 +12,7 @@ import { isMapsOwnedSource } from './is_maps_owned_source';
 import type { StoredLayer } from '../../server';
 
 // Query state contains Elasticsearch DSL. Keys must be returned as stored.
-const SKIP_SNAKE_CASE_KEYS = ['query', 'whereQuery'];
+const SKIP_SNAKE_CASE_KEYS = ['query', 'whereQuery'] as const;
 
 export function transformLayersOut(layers: StoredLayer[]) {
   return layers.map((layer) => {
