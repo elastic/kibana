@@ -17,6 +17,7 @@ export const useEmailConnectors = (
   enabled = true
 ): {
   available: boolean | undefined;
+  emailEnabled: boolean | undefined;
   emailConnectors: EmailConnectorOption[];
   isLoading: boolean;
   error: Error | undefined;
@@ -27,7 +28,11 @@ export const useEmailConnectors = (
   const { value, loading, error, refresh } = useAbortableAsync(
     async ({ signal }) => {
       if (!enabled) {
-        return { available: false, emailConnectors: [] as EmailConnectorOption[] };
+        return {
+          available: false,
+          emailEnabled: false,
+          emailConnectors: [] as EmailConnectorOption[],
+        };
       }
       return apiClient.fetch(REPORT_EMAIL_CONNECTORS_ENDPOINT, { signal });
     },
@@ -36,6 +41,7 @@ export const useEmailConnectors = (
 
   return {
     available: value?.available,
+    emailEnabled: value?.emailEnabled,
     emailConnectors: value?.emailConnectors ?? [],
     isLoading: enabled && loading,
     error,

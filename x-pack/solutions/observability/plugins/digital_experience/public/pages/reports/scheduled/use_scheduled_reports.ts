@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { useCallback, useEffect, useState } from 'react';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import {
   SCHEDULED_REPORTS_LIST_ENDPOINT,
@@ -21,6 +22,8 @@ export const useScheduledReports = (
   isLoading: boolean;
   error: Error | undefined;
   refresh: () => void;
+  patchReport: (id: string, patch: Partial<ScheduledReport>) => void;
+  removeReport: (id: string) => void;
 } => {
   const apiClient = useApiClient();
 
@@ -36,12 +39,31 @@ export const useScheduledReports = (
   );
 
   const scopedValue = value?.serviceName === serviceName ? value : undefined;
+  const [localReports, setLocalReports] = useState<ScheduledReport[] | undefined>(
+    scopedValue?.reports
+  );
+
+  useEffect(() => {
+    setLocalReports(scopedValue?.reports);
+  }, [scopedValue]);
+
+  const patchReport = useCallback((id: string, patch: Partial<ScheduledReport>) => {
+    setLocalReports((current) =>
+      current?.map((report) => (report.id === id ? { ...report, ...patch } : report))
+    );
+  }, []);
+
+  const removeReport = useCallback((id: string) => {
+    setLocalReports((current) => current?.filter((report) => report.id !== id));
+  }, []);
 
   return {
     available: scopedValue?.available,
-    reports: scopedValue?.reports,
+    reports: scopedValue ? (localReports ?? scopedValue.reports) : undefined,
     isLoading: loading || (!scopedValue && !error),
     error,
     refresh,
+    patchReport,
+    removeReport,
   };
 };

@@ -35,7 +35,9 @@ describe('useScheduledReportActions', () => {
   const fetchMock = jest.fn();
   const addSuccess = jest.fn();
   const addError = jest.fn();
-  const onChange = jest.fn();
+  const onRefresh = jest.fn();
+  const onToggle = jest.fn();
+  const onRemove = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -45,9 +47,11 @@ describe('useScheduledReportActions', () => {
     } as never);
   });
 
-  it('toggles enablement, toasts, and refreshes', async () => {
+  it('toggles enablement, toasts, and patches locally without refetching', async () => {
     fetchMock.mockResolvedValue({ id: REPORT.id, enabled: false });
-    const { result } = renderHook(() => useScheduledReportActions('shop', onChange));
+    const { result } = renderHook(() =>
+      useScheduledReportActions('shop', { onRefresh, onToggle, onRemove })
+    );
 
     await act(() => result.current.setEnabled(REPORT, false));
 
@@ -55,12 +59,15 @@ describe('useScheduledReportActions', () => {
       params: { path: { serviceName: 'shop', scheduleId: REPORT.id }, body: { enabled: false } },
     });
     expect(addSuccess).toHaveBeenCalledWith('Disabled Weekly scorecard: shop');
-    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onToggle).toHaveBeenCalledWith(REPORT.id, false);
+    expect(onRefresh).not.toHaveBeenCalled();
   });
 
-  it('runs a scheduled report immediately', async () => {
+  it('runs a scheduled report immediately and refreshes', async () => {
     fetchMock.mockResolvedValue({ executionId: 'exec-1' });
-    const { result } = renderHook(() => useScheduledReportActions('shop', onChange));
+    const { result } = renderHook(() =>
+      useScheduledReportActions('shop', { onRefresh, onToggle, onRemove })
+    );
 
     await act(() => result.current.run(REPORT));
 
@@ -68,12 +75,14 @@ describe('useScheduledReportActions', () => {
       params: { path: { serviceName: 'shop', scheduleId: REPORT.id } },
     });
     expect(addSuccess).toHaveBeenCalledWith('Started Weekly scorecard: shop');
-    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it('deletes a scheduled report', async () => {
+  it('deletes a scheduled report and removes it locally without refetching', async () => {
     fetchMock.mockResolvedValue({ deleted: true });
-    const { result } = renderHook(() => useScheduledReportActions('shop', onChange));
+    const { result } = renderHook(() =>
+      useScheduledReportActions('shop', { onRefresh, onToggle, onRemove })
+    );
 
     await act(() => result.current.remove(REPORT));
 
@@ -81,15 +90,18 @@ describe('useScheduledReportActions', () => {
       params: { path: { serviceName: 'shop', scheduleId: REPORT.id } },
     });
     expect(addSuccess).toHaveBeenCalledWith('Deleted Weekly scorecard: shop');
-    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onRemove).toHaveBeenCalledWith(REPORT.id);
+    expect(onRefresh).not.toHaveBeenCalled();
   });
 
-  it('reports failures in an error toast using the HTTP body message and still refreshes', async () => {
+  it('reports failures in an error toast using the HTTP body message and refreshes to resync', async () => {
     const boom = Object.assign(new Error('Bad Request'), {
       body: { message: 'Enable the scheduled report before running it.' },
     });
     fetchMock.mockRejectedValue(boom);
-    const { result } = renderHook(() => useScheduledReportActions('shop', onChange));
+    const { result } = renderHook(() =>
+      useScheduledReportActions('shop', { onRefresh, onToggle, onRemove })
+    );
 
     await act(() => result.current.run(REPORT));
 
@@ -97,6 +109,6 @@ describe('useScheduledReportActions', () => {
       title: 'Could not run Weekly scorecard: shop',
       toastMessage: 'Enable the scheduled report before running it.',
     });
-    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 });

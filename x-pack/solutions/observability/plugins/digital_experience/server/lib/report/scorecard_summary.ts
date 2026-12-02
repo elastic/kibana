@@ -217,20 +217,16 @@ const formatHighlights = (sections: ScorecardSection[]): string | undefined => {
 
   const lines: string[] = [];
   if (worse.length > 0) {
-    lines.push(
-      i18n.translate('xpack.digitalExperience.report.summary.needsAttention', {
-        defaultMessage: '**Needs attention:** {items}',
-        values: { items: worse.map(formatHighlightItem).join(' · ') },
-      })
-    );
+    const label = i18n.translate('xpack.digitalExperience.report.summary.needsAttentionLabel', {
+      defaultMessage: 'Needs attention:',
+    });
+    lines.push(`**${label}** ${worse.map(formatHighlightItem).join(' · ')}`);
   }
   if (better.length > 0) {
-    lines.push(
-      i18n.translate('xpack.digitalExperience.report.summary.improved', {
-        defaultMessage: '**Improved:** {items}',
-        values: { items: better.map(formatHighlightItem).join(' · ') },
-      })
-    );
+    const label = i18n.translate('xpack.digitalExperience.report.summary.improvedLabel', {
+      defaultMessage: 'Improved:',
+    });
+    lines.push(`**${label}** ${better.map(formatHighlightItem).join(' · ')}`);
   }
   return lines.length > 0 ? lines.join('\n\n') : undefined;
 };

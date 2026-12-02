@@ -87,8 +87,6 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SCHEDULE_REPORT: 'scheduleReport',
   /** The user opens the flyout to edit a scheduled report. */
   EDIT_SCHEDULED_REPORT: 'editScheduledReport',
-  /** The user changes a field in the schedule report form. */
-  CONFIGURE_SCHEDULED_REPORT: 'configureScheduledReport',
   /** The user submits the schedule report form. */
   SAVE_SCHEDULED_REPORT: 'saveScheduledReport',
   /** The user closes the schedule report form without saving. */
@@ -186,14 +184,6 @@ export const REPORTS_EBT_ELEMENTS = {
   SCHEDULED_REPORT_EDIT: 'reportsScheduledReportEdit',
   SCHEDULED_REPORTS_RETRY: 'reportsScheduledReportsRetry',
   SCHEDULED_REPORTS_REFRESH: 'reportsScheduledReportsRefresh',
-  SCHEDULED_REPORT_ENVIRONMENT: 'reportsScheduledReportEnvironment',
-  SCHEDULED_REPORT_LOOKBACK: 'reportsScheduledReportLookback',
-  SCHEDULED_REPORT_FREQUENCY: 'reportsScheduledReportFrequency',
-  SCHEDULED_REPORT_WEEKDAY: 'reportsScheduledReportWeekday',
-  SCHEDULED_REPORT_MONTHDAY: 'reportsScheduledReportMonthday',
-  SCHEDULED_REPORT_HOUR: 'reportsScheduledReportHour',
-  SCHEDULED_REPORT_MINUTE: 'reportsScheduledReportMinute',
-  SCHEDULED_REPORT_CONNECTOR: 'reportsScheduledReportConnector',
   SCHEDULED_REPORT_CONNECTORS_RETRY: 'reportsScheduledReportConnectorsRetry',
   SCHEDULED_REPORT_CONNECTORS_OPEN: 'reportsScheduledReportConnectorsOpen',
   SCHEDULED_REPORT_CONNECTORS_REFRESH: 'reportsScheduledReportConnectorsRefresh',

@@ -510,10 +510,10 @@ export const listEmailConnectors = async ({
 }): Promise<EmailConnectorsResponse> => {
   const active = await resolveActiveServices(services, request);
   if (!active) {
-    return { available: false, emailConnectors: [] };
+    return { available: false, emailEnabled: false, emailConnectors: [] };
   }
-  const { connectors } = await fetchEmailConnectors(active.actions, request);
-  return { available: true, emailConnectors: connectors };
+  const { enabled, connectors } = await fetchEmailConnectors(active.actions, request);
+  return { available: true, emailEnabled: enabled, emailConnectors: connectors };
 };
 
 /** Lists the scheduled scorecard reports of one application in the caller's space. */

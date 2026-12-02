@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import {
   SCHEDULED_REPORTS_LIST_ENDPOINT,
   type ScheduledReport,
@@ -91,5 +91,20 @@ describe('useScheduledReports', () => {
     resolveCheckout({ available: true, reports: [] });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.reports).toEqual([]);
+  });
+
+  it('patches and removes reports locally without re-fetching', async () => {
+    fetchMock.mockResolvedValue({ available: true, reports: [REPORT] });
+
+    const { result } = renderHook(() => useScheduledReports('shop'));
+
+    await waitFor(() => expect(result.current.reports).toEqual([REPORT]));
+
+    act(() => result.current.patchReport(REPORT.id, { enabled: false }));
+    expect(result.current.reports).toEqual([{ ...REPORT, enabled: false }]);
+
+    act(() => result.current.removeReport(REPORT.id));
+    expect(result.current.reports).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

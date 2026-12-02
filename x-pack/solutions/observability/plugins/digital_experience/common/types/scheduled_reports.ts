@@ -93,6 +93,8 @@ export interface ScheduledReportsListResponse {
 export interface EmailConnectorsResponse {
   /** False when Workflows is not installed or licensed on this cluster. */
   available: boolean;
+  /** False when the `.email` connector type is disabled by Kibana configuration. */
+  emailEnabled: boolean;
   emailConnectors: EmailConnectorOption[];
 }
 

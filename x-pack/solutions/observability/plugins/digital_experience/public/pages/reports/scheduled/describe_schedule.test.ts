@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { InvalidEmailReason } from '@kbn/actions-plugin/common';
+import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import {
   MAX_RECIPIENT_LENGTH,
   MAX_SCHEDULED_REPORT_NAME_LENGTH,
@@ -12,9 +14,9 @@ import {
 import {
   describeSchedule,
   getDefaultScheduleName,
-  getDefaultTimeZone,
   getTimeZoneOptions,
   isValidEmail,
+  validateRecipientEmails,
 } from './describe_schedule';
 
 describe('describeSchedule', () => {
@@ -49,33 +51,22 @@ describe('describeSchedule', () => {
     ).toBe('Monthly on day 15 at 09:00 Europe/Berlin');
   });
 
-  it('builds a default schedule name with or without an environment', () => {
+  it('builds a default schedule name reflecting frequency and environment labels', () => {
     expect(getDefaultScheduleName('shop')).toBe('Weekly scorecard: shop');
-    expect(getDefaultScheduleName('shop', 'production')).toBe(
-      'Weekly scorecard: shop (production)'
+    expect(getDefaultScheduleName('shop', 'production', 'DAILY')).toBe(
+      'Daily scorecard: shop (production)'
+    );
+    expect(getDefaultScheduleName('shop', ENVIRONMENT_NOT_DEFINED_VALUE, 'MONTHLY')).toBe(
+      'Monthly scorecard: shop (Not defined)'
     );
     expect(getDefaultScheduleName('a'.repeat(250)).length).toBe(MAX_SCHEDULED_REPORT_NAME_LENGTH);
   });
 
-  it('normalizes legacy Europe/Kiev to Europe/Kyiv for Workflows compatibility', () => {
-    const originalDateTimeFormat = Intl.DateTimeFormat;
-    const intl = Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] };
-    const originalSupportedValuesOf = intl.supportedValuesOf;
-
-    jest.spyOn(Intl, 'DateTimeFormat').mockReturnValue({
-      resolvedOptions: () => ({ timeZone: 'Europe/Kiev' }),
-    } as Intl.DateTimeFormat);
-    intl.supportedValuesOf = () => ['UTC', 'Europe/Kiev', 'America/New_York'];
-
-    try {
-      expect(getDefaultTimeZone()).toBe('Europe/Kyiv');
-      const options = getTimeZoneOptions();
-      expect(options).toContain('Europe/Kyiv');
-      expect(options).not.toContain('Europe/Kiev');
-    } finally {
-      Intl.DateTimeFormat = originalDateTimeFormat;
-      intl.supportedValuesOf = originalSupportedValuesOf;
-    }
+  it('exposes Kibana canonical time zones including Europe/Kyiv without Europe/Kiev', () => {
+    const options = getTimeZoneOptions();
+    expect(options).toContain('UTC');
+    expect(options).toContain('Europe/Kyiv');
+    expect(options).not.toContain('Europe/Kiev');
   });
 
   it('validates email format and max length', () => {
@@ -83,5 +74,28 @@ describe('describeSchedule', () => {
     expect(isValidEmail('not-an-email')).toBe(false);
     expect(isValidEmail('a@b')).toBe(false);
     expect(isValidEmail(`${'a'.repeat(MAX_RECIPIENT_LENGTH)}@example.com`)).toBe(false);
+  });
+
+  it('uses the Actions email validator when provided and separates notAllowed from invalid', () => {
+    const validator = jest.fn((emails: string[]) =>
+      emails.map((address) => {
+        if (address === 'ok@elastic.co') {
+          return { address, valid: true };
+        }
+        if (address === 'blocked@external.test') {
+          return { address, valid: false, reason: InvalidEmailReason.notAllowed };
+        }
+        return { address, valid: false, reason: InvalidEmailReason.invalid };
+      })
+    );
+
+    const tooLong = `${'a'.repeat(MAX_RECIPIENT_LENGTH)}@elastic.co`;
+    expect(
+      validateRecipientEmails(['ok@elastic.co', 'blocked@external.test', 'bad', tooLong], validator)
+    ).toEqual({
+      valid: ['ok@elastic.co'],
+      invalid: [tooLong, 'bad'],
+      notAllowed: ['blocked@external.test'],
+    });
   });
 });

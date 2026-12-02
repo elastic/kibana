@@ -28,6 +28,7 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import { getEnvironmentLabel } from '@kbn/apm-types';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
@@ -48,15 +49,16 @@ import {
 import { MAX_ENVIRONMENT_LENGTH } from '../../../../common/filter_lengths';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useApiClient } from '../../../hooks/use_api_client';
+import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { httpErrorMessage } from '../../../utils/http_error_message';
 import {
+  DEFAULT_LOOKBACK_BY_FREQUENCY,
   FREQUENCY_LABELS,
   WEEKDAY_LONG_LABELS,
   getDefaultScheduleName,
-  getDefaultTimeZone,
   getTimeZoneOptions,
-  isValidEmail,
+  validateRecipientEmails,
 } from './describe_schedule';
 import { useEmailConnectors } from './use_email_connectors';
 
@@ -123,8 +125,12 @@ export function ScheduleReportFlyout({
   const {
     application,
     notifications: { toasts },
+    validateEmailAddresses,
   } = useKibanaServices();
+  const { timeZone: defaultTimeZone } = useFormatters();
   const {
+    available: schedulesAvailable,
+    emailEnabled,
     emailConnectors,
     isLoading: isLoadingConnectors,
     error: connectorsError,
@@ -151,7 +157,7 @@ export function ScheduleReportFlyout({
   const [hour, setHour] = useState<number>(() => report?.schedule.hour ?? 9);
   const [minute, setMinute] = useState<number>(() => report?.schedule.minute ?? 0);
   const [timeZone, setTimeZone] = useState<string>(
-    () => report?.schedule.timeZone ?? getDefaultTimeZone()
+    () => report?.schedule.timeZone ?? defaultTimeZone
   );
   const [connectorId, setConnectorId] = useState<string>(() => report?.connectorId ?? '');
   const [recipients, setRecipients] = useState<string[]>(() => report?.recipients ?? []);
@@ -163,12 +169,57 @@ export function ScheduleReportFlyout({
   const [submitError, setSubmitError] = useState<string | undefined>();
   const [isSaving, setIsSaving] = useState(false);
 
-  // Auto-select the first available email connector when creating a new schedule.
+  const sortedConnectors = useMemo(
+    () =>
+      [...emailConnectors].sort(
+        (a, b) => Number(Boolean(a.isDeprecated)) - Number(Boolean(b.isDeprecated))
+      ),
+    [emailConnectors]
+  );
+
+  // Auto-select the first non-deprecated email connector when creating a new schedule.
   useEffect(() => {
-    if (!isEditing && !connectorId && emailConnectors.length > 0) {
-      setConnectorId(emailConnectors[0].id);
+    if (!isEditing && !connectorId && sortedConnectors.length > 0) {
+      setConnectorId(sortedConnectors[0].id);
     }
-  }, [isEditing, connectorId, emailConnectors]);
+  }, [isEditing, connectorId, sortedConnectors]);
+
+  const handleClose = () => {
+    if (!isSaving) {
+      onClose();
+    }
+  };
+
+  const handleFrequencyChange = (nextFrequency: ReportFrequency) => {
+    if (!isEditing) {
+      if (lookbackDays === DEFAULT_LOOKBACK_BY_FREQUENCY[frequency]) {
+        setLookbackDays(DEFAULT_LOOKBACK_BY_FREQUENCY[nextFrequency]);
+      }
+      const currentDefaultName = getDefaultScheduleName(
+        serviceName,
+        environment || undefined,
+        frequency
+      );
+      if (name === currentDefaultName) {
+        setName(getDefaultScheduleName(serviceName, environment || undefined, nextFrequency));
+      }
+    }
+    setFrequency(nextFrequency);
+  };
+
+  const handleEnvironmentChange = (nextEnvironment: string) => {
+    if (!isEditing) {
+      const currentDefaultName = getDefaultScheduleName(
+        serviceName,
+        environment || undefined,
+        frequency
+      );
+      if (name === currentDefaultName) {
+        setName(getDefaultScheduleName(serviceName, nextEnvironment || undefined, frequency));
+      }
+    }
+    setEnvironment(nextEnvironment);
+  };
 
   const timeZoneOptions = useMemo<EuiComboBoxOptionOption[]>(() => {
     const zones = getTimeZoneOptions();
@@ -197,7 +248,7 @@ export function ScheduleReportFlyout({
           defaultMessage: 'All environments',
         }),
       },
-      ...[...known].sort().map((value) => ({ value, text: value })),
+      ...[...known].sort().map((value) => ({ value, text: getEnvironmentLabel(value) })),
     ];
   }, [environments, report?.environment, defaultEnvironment, environment]);
 
@@ -217,14 +268,19 @@ export function ScheduleReportFlyout({
       .map((value) => ({ value: String(value), text: String(value).padStart(2, '0') }));
   }, [minute]);
 
-  const connectorExists = emailConnectors.some(({ id }) => id === connectorId);
+  const connectorExists = sortedConnectors.some(({ id }) => id === connectorId);
   const missingSavedConnector =
     !isLoadingConnectors && !connectorsError && Boolean(connectorId) && !connectorExists;
 
   const connectorOptions = useMemo(() => {
-    const options = emailConnectors.map(({ id, name: connectorName }) => ({
+    const options = sortedConnectors.map(({ id, name: connectorName, isDeprecated }) => ({
       value: id,
-      text: connectorName,
+      text: isDeprecated
+        ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.deprecatedConnector', {
+            defaultMessage: '{name} (deprecated)',
+            values: { name: connectorName },
+          })
+        : connectorName,
     }));
     if (!connectorId || missingSavedConnector) {
       return [
@@ -238,7 +294,7 @@ export function ScheduleReportFlyout({
       ];
     }
     return options;
-  }, [emailConnectors, connectorId, missingSavedConnector]);
+  }, [sortedConnectors, connectorId, missingSavedConnector]);
 
   const connectorsUrl = application.getUrlForApp('management', {
     path: '/insightsAndAlerting/triggersActionsConnectors',
@@ -278,12 +334,21 @@ export function ScheduleReportFlyout({
     if (candidates.length === 0) {
       return recipients;
     }
-    const invalid = candidates.find((candidate) => !isValidEmail(candidate));
-    if (invalid) {
+    const { invalid, notAllowed } = validateRecipientEmails(candidates, validateEmailAddresses);
+    if (notAllowed.length > 0) {
+      setRecipientError(
+        i18n.translate('xpack.digitalExperience.reports.scheduleForm.emailNotAllowed', {
+          defaultMessage: '"{email}" is not allowed by the email domain allowlist.',
+          values: { email: notAllowed[0] },
+        })
+      );
+      return undefined;
+    }
+    if (invalid.length > 0) {
       setRecipientError(
         i18n.translate('xpack.digitalExperience.reports.scheduleForm.invalidEmail', {
           defaultMessage: '"{email}" is not a valid email address.',
-          values: { email: invalid },
+          values: { email: invalid[0] },
         })
       );
       return undefined;
@@ -327,6 +392,8 @@ export function ScheduleReportFlyout({
 
     const trimmedName = name.trim();
     if (
+      schedulesAvailable === false ||
+      emailEnabled === false ||
       !trimmedName ||
       !connectorExists ||
       !effectiveRecipients ||
@@ -387,7 +454,7 @@ export function ScheduleReportFlyout({
     <EuiFlyout
       ownFocus
       size="m"
-      onClose={onClose}
+      onClose={handleClose}
       aria-labelledby={titleId}
       data-test-subj="digitalExperienceScheduleReportFlyout"
     >
@@ -455,12 +522,8 @@ export function ScheduleReportFlyout({
                     fullWidth
                     options={environmentSelectOptions}
                     value={environment}
-                    onChange={(event) => setEnvironment(event.target.value)}
+                    onChange={(event) => handleEnvironmentChange(event.target.value)}
                     data-test-subj="digitalExperienceScheduleReportEnvironment"
-                    {...getEbtProps({
-                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_SCHEDULED_REPORT,
-                      element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_ENVIRONMENT,
-                    })}
                   />
                 ) : (
                   <EuiFieldText
@@ -471,7 +534,7 @@ export function ScheduleReportFlyout({
                       'xpack.digitalExperience.reports.scheduleForm.allEnvironments',
                       { defaultMessage: 'All environments' }
                     )}
-                    onChange={(event) => setEnvironment(event.target.value)}
+                    onChange={(event) => handleEnvironmentChange(event.target.value)}
                     data-test-subj="digitalExperienceScheduleReportEnvironment"
                   />
                 )}
@@ -491,10 +554,6 @@ export function ScheduleReportFlyout({
                   value={String(lookbackDays)}
                   onChange={(event) => setLookbackDays(Number(event.target.value))}
                   data-test-subj="digitalExperienceScheduleReportLookback"
-                  {...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_SCHEDULED_REPORT,
-                    element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_LOOKBACK,
-                  })}
                 />
               </EuiFormRow>
             </EuiFlexItem>
@@ -527,12 +586,8 @@ export function ScheduleReportFlyout({
                     text: FREQUENCY_LABELS[value],
                   }))}
                   value={frequency}
-                  onChange={(event) => setFrequency(event.target.value as ReportFrequency)}
+                  onChange={(event) => handleFrequencyChange(event.target.value as ReportFrequency)}
                   data-test-subj="digitalExperienceScheduleReportFrequency"
-                  {...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_SCHEDULED_REPORT,
-                    element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_FREQUENCY,
-                  })}
                 />
               </EuiFormRow>
             </EuiFlexItem>
@@ -555,10 +610,6 @@ export function ScheduleReportFlyout({
                     value={weekday}
                     onChange={(event) => setWeekday(event.target.value as ReportWeekday)}
                     data-test-subj="digitalExperienceScheduleReportWeekday"
-                    {...getEbtProps({
-                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_SCHEDULED_REPORT,
-                      element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_WEEKDAY,
-                    })}
                   />
                 </EuiFormRow>
               </EuiFlexItem>
@@ -579,10 +630,6 @@ export function ScheduleReportFlyout({
                     value={String(monthday)}
                     onChange={(event) => setMonthday(Number(event.target.value))}
                     data-test-subj="digitalExperienceScheduleReportMonthday"
-                    {...getEbtProps({
-                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_SCHEDULED_REPORT,
-                      element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_MONTHDAY,
-                    })}
                   />
                 </EuiFormRow>
               </EuiFlexItem>
@@ -603,10 +650,6 @@ export function ScheduleReportFlyout({
                   value={String(hour)}
                   onChange={(event) => setHour(Number(event.target.value))}
                   data-test-subj="digitalExperienceScheduleReportHour"
-                  {...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_SCHEDULED_REPORT,
-                    element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_HOUR,
-                  })}
                 />
               </EuiFormRow>
             </EuiFlexItem>
@@ -621,10 +664,6 @@ export function ScheduleReportFlyout({
                   value={String(minute)}
                   onChange={(event) => setMinute(Number(event.target.value))}
                   data-test-subj="digitalExperienceScheduleReportMinute"
-                  {...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_SCHEDULED_REPORT,
-                    element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_MINUTE,
-                  })}
                 />
               </EuiFormRow>
             </EuiFlexItem>
@@ -686,6 +725,46 @@ export function ScheduleReportFlyout({
                   ),
                 },
               }}
+            />
+          ) : !isLoadingConnectors && schedulesAvailable === false ? (
+            <KbnWarningCallout
+              announceOnMount
+              title={i18n.translate(
+                'xpack.digitalExperience.reports.scheduleForm.schedulesUnavailableTitle',
+                { defaultMessage: 'Scheduled reports are unavailable' }
+              )}
+              data-test-subj="digitalExperienceScheduleReportUnavailable"
+              text={
+                <p>
+                  {i18n.translate(
+                    'xpack.digitalExperience.reports.scheduleForm.schedulesUnavailableBody',
+                    {
+                      defaultMessage:
+                        'Workflows must be enabled and licensed on this cluster to schedule reports.',
+                    }
+                  )}
+                </p>
+              }
+            />
+          ) : !isLoadingConnectors && emailEnabled === false ? (
+            <KbnWarningCallout
+              announceOnMount
+              title={i18n.translate(
+                'xpack.digitalExperience.reports.scheduleForm.emailDisabledTitle',
+                { defaultMessage: 'Email connectors are disabled' }
+              )}
+              data-test-subj="digitalExperienceScheduleReportEmailDisabled"
+              text={
+                <p>
+                  {i18n.translate(
+                    'xpack.digitalExperience.reports.scheduleForm.emailDisabledBody',
+                    {
+                      defaultMessage:
+                        'The Email connector type is disabled in Kibana configuration. Contact an administrator to enable it.',
+                    }
+                  )}
+                </p>
+              }
             />
           ) : !isLoadingConnectors && emailConnectors.length === 0 ? (
             <KbnWarningCallout
@@ -750,10 +829,6 @@ export function ScheduleReportFlyout({
                 isInvalid={Boolean(connectorValidationError)}
                 onChange={(event) => setConnectorId(event.target.value)}
                 data-test-subj="digitalExperienceScheduleReportConnector"
-                {...getEbtProps({
-                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_SCHEDULED_REPORT,
-                  element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CONNECTOR,
-                })}
               />
             </EuiFormRow>
           )}
@@ -821,7 +896,8 @@ export function ScheduleReportFlyout({
                 element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CANCEL,
               })}
               iconType="cross"
-              onClick={onClose}
+              disabled={isSaving}
+              onClick={handleClose}
               flush="left"
             >
               {i18n.translate('xpack.digitalExperience.reports.scheduleForm.cancel', {
@@ -835,7 +911,12 @@ export function ScheduleReportFlyout({
               form={formId}
               fill
               isLoading={isSaving}
-              disabled={isLoadingConnectors || emailConnectors.length === 0}
+              disabled={
+                isLoadingConnectors ||
+                schedulesAvailable === false ||
+                emailEnabled === false ||
+                emailConnectors.length === 0
+              }
               data-test-subj="digitalExperienceScheduleReportSave"
               {...getEbtProps({
                 action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SAVE_SCHEDULED_REPORT,

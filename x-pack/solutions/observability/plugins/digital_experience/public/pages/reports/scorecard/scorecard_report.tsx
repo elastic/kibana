@@ -37,7 +37,7 @@ import { useEnvironment } from '../../../hooks/use_environment';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useLastEnvironments } from '../../../hooks/use_last_environments';
-import { useEmailConnectors } from '../scheduled/use_email_connectors';
+import { useWorkflowsAvailable } from '../scheduled/use_workflows_available';
 import { formatMeasureChange, formatMeasureValue } from './format_measure';
 import { ScheduleReportButton } from './schedule_report_button';
 import { useScorecardReport } from './use_scorecard_report';
@@ -250,19 +250,8 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
   const environments = useLastEnvironments(serviceName, response);
   const { environment } = useEnvironment();
   const canManage = canManageReports(application.capabilities);
-  const {
-    available: schedulesAvailable,
-    error: connectorsError,
-    refresh: refreshConnectors,
-  } = useEmailConnectors(canManage);
+  const isWorkflowsAvailable = useWorkflowsAvailable(canManage);
   const formatters = useFormatters();
-
-  const handleRefresh = () => {
-    refresh();
-    if (connectorsError) {
-      refreshConnectors();
-    }
-  };
 
   return (
     <div data-test-subj="digitalExperienceScorecardReport">
@@ -270,9 +259,9 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
       <ApplicationTabToolbar
         environments={environments}
         isLoading={isLoading}
-        onRefresh={handleRefresh}
+        onRefresh={refresh}
         actions={
-          canManage && (schedulesAvailable || Boolean(connectorsError)) ? (
+          canManage && isWorkflowsAvailable ? (
             <ScheduleReportButton
               serviceName={serviceName}
               environment={environment}

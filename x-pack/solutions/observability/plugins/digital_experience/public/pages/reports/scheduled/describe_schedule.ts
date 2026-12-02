@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import { InvalidEmailReason } from '@kbn/actions-plugin/common';
+import type { ActionsPublicPluginSetup } from '@kbn/actions-plugin/public';
+import { getEnvironmentLabel } from '@kbn/apm-types';
+import { TIMEZONE_OPTIONS } from '@kbn/core-ui-settings-common';
 import { i18n } from '@kbn/i18n';
 import {
   MAX_RECIPIENT_LENGTH,
@@ -13,6 +17,12 @@ import {
   type ReportWeekday,
   type ScheduledReportSchedule,
 } from '../../../../common/types/scheduled_reports';
+
+export const DEFAULT_LOOKBACK_BY_FREQUENCY: Readonly<Record<ReportFrequency, number>> = {
+  DAILY: 1,
+  WEEKLY: 7,
+  MONTHLY: 30,
+};
 
 export const FREQUENCY_LABELS: Record<ReportFrequency, string> = {
   DAILY: i18n.translate('xpack.digitalExperience.reports.scheduled.daily', {
@@ -74,21 +84,6 @@ export const WEEKDAY_LONG_LABELS: Record<ReportWeekday, string> = {
   }),
 };
 
-const FALLBACK_TIME_ZONES = [
-  'UTC',
-  'America/Los_Angeles',
-  'America/Denver',
-  'America/Chicago',
-  'America/New_York',
-  'Europe/London',
-  'Europe/Berlin',
-  'Europe/Paris',
-  'Asia/Kolkata',
-  'Asia/Singapore',
-  'Asia/Tokyo',
-  'Australia/Sydney',
-];
-
 const pad = (value: number): string => String(value).padStart(2, '0');
 
 /** Human-readable summary of a scheduled report's cadence, time, and time zone. */
@@ -120,17 +115,29 @@ export const describeSchedule = ({
   });
 };
 
-// Browser Intl still exposes `Europe/Kiev`, which Workflows' ScheduledTriggerSchema rejects in favor of `Europe/Kyiv`.
-const WORKFLOW_TIME_ZONE_ALIASES: Readonly<Record<string, string>> = {
-  'Europe/Kiev': 'Europe/Kyiv',
-};
-
-const normalizeWorkflowTimeZone = (zone: string): string =>
-  WORKFLOW_TIME_ZONE_ALIASES[zone] ?? zone;
-
 /** Default name suggested when scheduling a scorecard report. */
-export const getDefaultScheduleName = (serviceName: string, environment?: string): string => {
-  const scope = environment ? `${serviceName} (${environment})` : serviceName;
+export const getDefaultScheduleName = (
+  serviceName: string,
+  environment?: string,
+  frequency: ReportFrequency = 'WEEKLY'
+): string => {
+  const scope = environment ? `${serviceName} (${getEnvironmentLabel(environment)})` : serviceName;
+  if (frequency === 'DAILY') {
+    return i18n
+      .translate('xpack.digitalExperience.reports.scheduleForm.defaultDailyName', {
+        defaultMessage: 'Daily scorecard: {scope}',
+        values: { scope },
+      })
+      .slice(0, MAX_SCHEDULED_REPORT_NAME_LENGTH);
+  }
+  if (frequency === 'MONTHLY') {
+    return i18n
+      .translate('xpack.digitalExperience.reports.scheduleForm.defaultMonthlyName', {
+        defaultMessage: 'Monthly scorecard: {scope}',
+        values: { scope },
+      })
+      .slice(0, MAX_SCHEDULED_REPORT_NAME_LENGTH);
+  }
   return i18n
     .translate('xpack.digitalExperience.reports.scheduleForm.defaultName', {
       defaultMessage: 'Weekly scorecard: {scope}',
@@ -139,36 +146,61 @@ export const getDefaultScheduleName = (serviceName: string, environment?: string
     .slice(0, MAX_SCHEDULED_REPORT_NAME_LENGTH);
 };
 
-/** Browser IANA time zone, falling back to UTC if unavailable. */
-export const getDefaultTimeZone = (): string => {
-  try {
-    return normalizeWorkflowTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-  } catch {
-    return 'UTC';
-  }
-};
-
-/** Available IANA time zone identifiers supported by the browser runtime. */
-export const getTimeZoneOptions = (): string[] => {
-  const intlWithSupportedValues = Intl as typeof Intl & {
-    supportedValuesOf?: (key: string) => string[];
-  };
-  try {
-    const supported = intlWithSupportedValues.supportedValuesOf?.('timeZone');
-    if (supported && supported.length > 0) {
-      const normalized = Array.from(new Set(supported.map(normalizeWorkflowTimeZone)));
-      return normalized.includes('UTC') ? normalized : ['UTC', ...normalized];
-    }
-  } catch {
-    // Fall back to common zones in older runtimes.
-  }
-  return FALLBACK_TIME_ZONES;
-};
+/** Available IANA time zone identifiers supported by Kibana and Elasticsearch. */
+export const getTimeZoneOptions = (): readonly string[] => TIMEZONE_OPTIONS;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Client-side sanity check for an email address before submitting to the server. */
+/** Fallback client-side sanity check when the Actions plugin validator is unavailable. */
 export const isValidEmail = (value: string): boolean => {
   const trimmed = value.trim();
   return trimmed.length <= MAX_RECIPIENT_LENGTH && EMAIL_PATTERN.test(trimmed);
+};
+
+export interface ValidatedRecipientBatch {
+  valid: string[];
+  invalid: string[];
+  notAllowed: string[];
+}
+
+/** Validates recipient emails with the Actions plugin validator (enforcing allowlists) when available. */
+export const validateRecipientEmails = (
+  candidates: readonly string[],
+  validateEmailAddresses?: ActionsPublicPluginSetup['validateEmailAddresses']
+): ValidatedRecipientBatch => {
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  const notAllowed: string[] = [];
+
+  if (!validateEmailAddresses) {
+    for (const candidate of candidates) {
+      if (isValidEmail(candidate)) {
+        valid.push(candidate);
+      } else {
+        invalid.push(candidate);
+      }
+    }
+    return { valid, invalid, notAllowed };
+  }
+
+  const withinLength: string[] = [];
+  for (const candidate of candidates) {
+    if (candidate.length > MAX_RECIPIENT_LENGTH) {
+      invalid.push(candidate);
+    } else {
+      withinLength.push(candidate);
+    }
+  }
+
+  for (const result of validateEmailAddresses(withinLength)) {
+    if (result.valid) {
+      valid.push(result.address);
+    } else if (result.reason === InvalidEmailReason.notAllowed) {
+      notAllowed.push(result.address);
+    } else {
+      invalid.push(result.address);
+    }
+  }
+
+  return { valid, invalid, notAllowed };
 };

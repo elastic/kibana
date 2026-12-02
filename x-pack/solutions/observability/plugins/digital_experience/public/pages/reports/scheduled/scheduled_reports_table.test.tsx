@@ -8,6 +8,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
+import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { I18nProvider } from '@kbn/i18n-react';
 import {
   DIGITAL_EXPERIENCE_FEATURE_ID,
@@ -59,6 +60,8 @@ const REPORT: ScheduledReport = {
 };
 
 const refresh = jest.fn();
+const patchReport = jest.fn();
+const removeReport = jest.fn();
 const actions = { setEnabled: jest.fn(), run: jest.fn(), remove: jest.fn() };
 
 const setCapabilities = (canManage: boolean) => {
@@ -69,9 +72,26 @@ const setCapabilities = (canManage: boolean) => {
           [DIGITAL_EXPERIENCE_UI_PRIVILEGES.show]: true,
           [DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]: canManage,
         },
+        actions: {
+          show: canManage,
+          execute: canManage,
+        },
       },
     },
   } as never);
+};
+
+const mockScheduledReports = (overrides: Partial<ReturnType<typeof useScheduledReports>> = {}) => {
+  jest.mocked(useScheduledReports).mockReturnValue({
+    available: true,
+    reports: [REPORT],
+    isLoading: false,
+    error: undefined,
+    refresh,
+    patchReport,
+    removeReport,
+    ...overrides,
+  });
 };
 
 const renderTable = () =>
@@ -91,27 +111,35 @@ describe('ScheduledReports', () => {
       formatDate: (value: string | number) => `date(${value})`,
     } as never);
     jest.mocked(useScheduledReportActions).mockReturnValue(actions);
-    jest.mocked(useScheduledReports).mockReturnValue({
-      available: true,
-      reports: [REPORT],
-      isLoading: false,
-      error: undefined,
-      refresh,
-    });
+    mockScheduledReports();
   });
 
-  it('hides the section when Workflows is unavailable', () => {
-    jest.mocked(useScheduledReports).mockReturnValue({
-      available: false,
-      reports: [],
-      isLoading: false,
-      error: undefined,
-      refresh,
+  it('hides the section while availability is unknown or when Workflows is unavailable', () => {
+    mockScheduledReports({ available: undefined, reports: undefined, isLoading: true });
+    const { rerender } = renderTable();
+    expect(screen.queryByTestId('digitalExperienceScheduledReports')).not.toBeInTheDocument();
+
+    mockScheduledReports({ available: false, reports: [] });
+    rerender(
+      <I18nProvider>
+        <EuiProvider>
+          <ScheduledReports serviceName="shop" />
+        </EuiProvider>
+      </I18nProvider>
+    );
+    expect(screen.queryByTestId('digitalExperienceScheduledReports')).not.toBeInTheDocument();
+  });
+
+  it('shows the error prompt when loading fails before availability is known', () => {
+    mockScheduledReports({
+      available: undefined,
+      reports: undefined,
+      error: new Error('boom'),
     });
 
     renderTable();
 
-    expect(screen.queryByTestId('digitalExperienceScheduledReports')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceScheduledReportsError')).toBeInTheDocument();
   });
 
   it('renders schedule details and opens the flyout to create or edit', () => {
@@ -159,13 +187,7 @@ describe('ScheduledReports', () => {
   });
 
   it('disables Run now for a disabled schedule', () => {
-    jest.mocked(useScheduledReports).mockReturnValue({
-      available: true,
-      reports: [{ ...REPORT, enabled: false }],
-      isLoading: false,
-      error: undefined,
-      refresh,
-    });
+    mockScheduledReports({ reports: [{ ...REPORT, enabled: false }] });
 
     renderTable();
 
@@ -214,12 +236,8 @@ describe('ScheduledReports', () => {
   });
 
   it('omits the timestamp when a pending execution has no startedAt', () => {
-    jest.mocked(useScheduledReports).mockReturnValue({
-      available: true,
+    mockScheduledReports({
       reports: [{ ...REPORT, lastRun: { status: 'pending', startedAt: '' } }],
-      isLoading: false,
-      error: undefined,
-      refresh,
     });
 
     renderTable();
@@ -228,15 +246,28 @@ describe('ScheduledReports', () => {
     expect(screen.queryByText(/date\(/)).not.toBeInTheDocument();
   });
 
+  it('formats APM environment sentinels, waiting statuses, and overflowing recipients', () => {
+    mockScheduledReports({
+      reports: [
+        {
+          ...REPORT,
+          environment: ENVIRONMENT_NOT_DEFINED_VALUE,
+          recipients: ['a@example.com', 'b@example.com', 'c@example.com'],
+          lastRun: { status: 'waiting_for_input', startedAt: '2026-11-23T09:00:00.000Z' },
+        },
+      ],
+    });
+
+    renderTable();
+
+    expect(screen.getByText('Not defined')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument();
+    expect(screen.getByText('a@example.com (+2)')).toBeInTheDocument();
+  });
+
   it('shows a read-only empty state without prompting to schedule a report', () => {
     setCapabilities(false);
-    jest.mocked(useScheduledReports).mockReturnValue({
-      available: true,
-      reports: [],
-      isLoading: false,
-      error: undefined,
-      refresh,
-    });
+    mockScheduledReports({ reports: [] });
 
     renderTable();
 

@@ -22,6 +22,8 @@
     "@kbn/core-logging-server-mocks",
     "@kbn/core-saved-objects-api-server-mocks",
     "@kbn/core-security-server",
+    "@kbn/core-spaces-common",
+    "@kbn/core-ui-settings-common",
     "@kbn/core-ui-settings-server-mocks",
     "@kbn/config-schema",
     "@kbn/css-utils",

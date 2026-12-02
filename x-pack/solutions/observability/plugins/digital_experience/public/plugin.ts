@@ -81,7 +81,12 @@ export class DigitalExperiencePlugin implements Plugin<
           core.getStartServices(),
         ]);
 
-        return renderApp({ core: coreStart, pluginsStart, appMountParameters });
+        return renderApp({
+          core: coreStart,
+          pluginsStart,
+          appMountParameters,
+          validateEmailAddresses: plugins.actions?.validateEmailAddresses,
+        });
       },
     });
   }

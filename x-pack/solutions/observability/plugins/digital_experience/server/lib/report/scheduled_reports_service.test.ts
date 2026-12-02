@@ -185,6 +185,7 @@ describe('scheduled_reports_service', () => {
       const { services } = makeServices({ available: false });
       await expect(listEmailConnectors({ services, request: makeRequest() })).resolves.toEqual({
         available: false,
+        emailEnabled: false,
         emailConnectors: [],
       });
     });
@@ -193,6 +194,7 @@ describe('scheduled_reports_service', () => {
       const { services } = makeServices({ licenseActive: false });
       await expect(listEmailConnectors({ services, request: makeRequest() })).resolves.toEqual({
         available: false,
+        emailEnabled: false,
         emailConnectors: [],
       });
     });
@@ -202,6 +204,7 @@ describe('scheduled_reports_service', () => {
       const request = makeRequest('marketing');
       await expect(listEmailConnectors({ services, request })).resolves.toEqual({
         available: true,
+        emailEnabled: true,
         emailConnectors: [{ id: 'email-1', name: 'SMTP Primary', isPreconfigured: false }],
       });
       expect(actions.getActionsClientWithRequest).toHaveBeenCalledWith(request);
@@ -212,10 +215,11 @@ describe('scheduled_reports_service', () => {
       expect(actionsClient.getAll).toHaveBeenCalledWith({ includeSystemActions: false });
     });
 
-    it('returns no connectors when the .email connector type is disabled', async () => {
+    it('returns emailEnabled false and no connectors when the .email connector type is disabled', async () => {
       const { services } = makeServices({ emailTypeEnabled: false });
       await expect(listEmailConnectors({ services, request: makeRequest() })).resolves.toEqual({
         available: true,
+        emailEnabled: false,
         emailConnectors: [],
       });
     });

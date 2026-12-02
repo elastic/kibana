@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBadge,
@@ -18,8 +18,10 @@ import {
   EuiLink,
   EuiSpacer,
   EuiTitle,
+  EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import { getEnvironmentLabel } from '@kbn/apm-types';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { ScheduledReport } from '../../../../common/types/scheduled_reports';
@@ -108,6 +110,24 @@ const STATUS_BADGES: Record<string, { color: string; label: string } | undefined
       defaultMessage: 'Queued',
     }),
   },
+  waiting: {
+    color: 'hollow',
+    label: i18n.translate('xpack.digitalExperience.reports.scheduled.waiting', {
+      defaultMessage: 'Waiting',
+    }),
+  },
+  waiting_for_input: {
+    color: 'hollow',
+    label: i18n.translate('xpack.digitalExperience.reports.scheduled.waitingForInput', {
+      defaultMessage: 'Waiting for input',
+    }),
+  },
+  waiting_for_child: {
+    color: 'hollow',
+    label: i18n.translate('xpack.digitalExperience.reports.scheduled.waitingForChild', {
+      defaultMessage: 'Waiting for child',
+    }),
+  },
   cancelled: {
     color: 'hollow',
     label: i18n.translate('xpack.digitalExperience.reports.scheduled.cancelled', {
@@ -122,14 +142,19 @@ const STATUS_BADGES: Record<string, { color: string; label: string } | undefined
   },
 };
 
-const formatRecipients = (recipients: string[]): string => {
+const renderRecipients = (recipients: string[]): React.ReactNode => {
   if (recipients.length <= 2) {
     return recipients.join(', ');
   }
-  return i18n.translate('xpack.digitalExperience.reports.scheduled.recipientsOverflow', {
+  const summary = i18n.translate('xpack.digitalExperience.reports.scheduled.recipientsOverflow', {
     defaultMessage: '{first} (+{more})',
     values: { first: recipients[0], more: recipients.length - 1 },
   });
+  return (
+    <EuiToolTip content={recipients.join(', ')}>
+      <span tabIndex={0}>{summary}</span>
+    </EuiToolTip>
+  );
 };
 
 type FlyoutState = { mode: 'create' } | { mode: 'edit'; report: ScheduledReport };
@@ -139,8 +164,17 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
   const { application } = useKibanaServices();
   const { formatDate } = useFormatters();
   const canManage = canManageReports(application.capabilities);
-  const { available, reports, isLoading, error, refresh } = useScheduledReports(serviceName);
-  const actions = useScheduledReportActions(serviceName, refresh);
+  const { available, reports, isLoading, error, refresh, patchReport, removeReport } =
+    useScheduledReports(serviceName);
+  const handleToggle = useCallback(
+    (id: string, enabled: boolean) => patchReport(id, { enabled }),
+    [patchReport]
+  );
+  const actions = useScheduledReportActions(serviceName, {
+    onRefresh: refresh,
+    onToggle: handleToggle,
+    onRemove: removeReport,
+  });
   const deleteModalTitleId = useGeneratedHtmlId();
   const [reportToDelete, setReportToDelete] = useState<ScheduledReport | undefined>();
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -159,8 +193,8 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
     }
   };
 
-  // Hide the section entirely when Workflows is unavailable on this cluster.
-  if (available === false) {
+  // Hide until availability is confirmed (or an error occurs) so the section doesn't flash on clusters without Workflows.
+  if (available === false || (available === undefined && !error)) {
     return null;
   }
 
@@ -247,7 +281,8 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
       name: i18n.translate('xpack.digitalExperience.reports.scheduled.environmentColumn', {
         defaultMessage: 'Environment',
       }),
-      render: (environment: string | undefined) => environment ?? ALL_ENVIRONMENTS,
+      render: (environment: string | undefined) =>
+        environment ? getEnvironmentLabel(environment) : ALL_ENVIRONMENTS,
     },
     {
       field: 'schedule',
@@ -261,7 +296,7 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
       name: i18n.translate('xpack.digitalExperience.reports.scheduled.recipientsColumn', {
         defaultMessage: 'Recipients',
       }),
-      render: (recipients: string[]) => formatRecipients(recipients),
+      render: (recipients: string[]) => renderRecipients(recipients),
     },
     {
       field: 'enabled',

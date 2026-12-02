@@ -26,10 +26,16 @@ export interface ScheduledReportActions {
   remove: (report: ScheduledReport) => Promise<void>;
 }
 
+export interface ScheduledReportActionCallbacks {
+  onRefresh: () => void;
+  onToggle?: (id: string, enabled: boolean) => void;
+  onRemove?: (id: string) => void;
+}
+
 /** Toggles, runs, and deletes a scheduled report via Digital Experience routes. */
 export const useScheduledReportActions = (
   serviceName: string,
-  onChange: () => void
+  { onRefresh, onToggle, onRemove }: ScheduledReportActionCallbacks
 ): ScheduledReportActions => {
   const apiClient = useApiClient();
   const {
@@ -53,6 +59,11 @@ export const useScheduledReportActions = (
                 values: { name },
               })
         );
+        if (onToggle) {
+          onToggle(id, enabled);
+        } else {
+          onRefresh();
+        }
       } catch (error) {
         toasts.addError(error, {
           title: i18n.translate('xpack.digitalExperience.reports.scheduled.toggleError', {
@@ -61,10 +72,10 @@ export const useScheduledReportActions = (
           }),
           toastMessage: getToastMessage(error),
         });
+        onRefresh();
       }
-      onChange();
     },
-    [apiClient, serviceName, toasts, onChange]
+    [apiClient, serviceName, toasts, onRefresh, onToggle]
   );
 
   const run = useCallback(
@@ -88,9 +99,9 @@ export const useScheduledReportActions = (
           toastMessage: getToastMessage(error),
         });
       }
-      onChange();
+      onRefresh();
     },
-    [apiClient, serviceName, toasts, onChange]
+    [apiClient, serviceName, toasts, onRefresh]
   );
 
   const remove = useCallback(
@@ -105,6 +116,11 @@ export const useScheduledReportActions = (
             values: { name },
           })
         );
+        if (onRemove) {
+          onRemove(id);
+        } else {
+          onRefresh();
+        }
       } catch (error) {
         toasts.addError(error, {
           title: i18n.translate('xpack.digitalExperience.reports.scheduled.deleteError', {
@@ -113,10 +129,10 @@ export const useScheduledReportActions = (
           }),
           toastMessage: getToastMessage(error),
         });
+        onRefresh();
       }
-      onChange();
     },
-    [apiClient, serviceName, toasts, onChange]
+    [apiClient, serviceName, toasts, onRefresh, onRemove]
   );
 
   return { setEnabled, run, remove };

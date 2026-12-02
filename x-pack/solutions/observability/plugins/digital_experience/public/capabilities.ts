@@ -25,6 +25,13 @@ export const canCreateShortUrl = (capabilities: Capabilities): boolean =>
 export const canSaveViews = (capabilities: Capabilities): boolean =>
   Boolean(capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]);
 
-/** Whether the user can create, edit, run, toggle and delete scheduled reports, granted with `all`. */
+/**
+ * Whether the user can create, edit, run, toggle and delete scheduled reports: requires Digital
+ * Experience `all` (save) plus Actions read/execute to list and execute email connectors.
+ */
 export const canManageReports = (capabilities: Capabilities): boolean =>
-  Boolean(capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]);
+  Boolean(
+    capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save] &&
+    capabilities.actions?.show &&
+    capabilities.actions?.execute
+  );

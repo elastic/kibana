@@ -8,6 +8,7 @@
 import moment from 'moment-timezone';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import type { Logger } from '@kbn/core/server';
+import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import { ExecutionError } from '@kbn/workflows/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
@@ -27,10 +28,10 @@ const scorecardLocator = new DigitalExperienceLocatorDefinition();
 
 const buildScorecardUrl = async (
   report: ScorecardReport,
-  publicBaseUrl: string | undefined,
+  kibanaUrl: string | undefined,
   spaceId: string | undefined
 ): Promise<string | undefined> => {
-  if (!publicBaseUrl) {
+  if (!kibanaUrl) {
     return undefined;
   }
   const { app, path } = await scorecardLocator.getLocation({
@@ -43,15 +44,12 @@ const buildScorecardUrl = async (
       ? { environment: report.environment }
       : {}),
   });
-  const base = publicBaseUrl.replace(/\/+$/, '');
-  const spacePrefix = spaceId && spaceId !== 'default' ? `/s/${encodeURIComponent(spaceId)}` : '';
-  return `${base}${spacePrefix}/app/${app}${path}`;
+  return addSpaceIdToPath(kibanaUrl, spaceId, `/app/${app}${path}`);
 };
 
 export const getScorecardReportStepDefinition = (
   coreLogger: Logger,
-  getAuthz: () => Promise<AuthorizationServiceSetup | undefined>,
-  publicBaseUrl?: string
+  getAuthz: () => Promise<AuthorizationServiceSetup | undefined>
 ) =>
   createServerStepDefinition({
     ...getScorecardReportStepCommonDefinition,
@@ -123,7 +121,12 @@ export const getScorecardReportStepDefinition = (
           environment: normalizedEnvironment,
         });
 
-        const scorecardUrl = await buildScorecardUrl(report, publicBaseUrl, request.spaceId);
+        const workflowContext = contextManager.getContext();
+        const scorecardUrl = await buildScorecardUrl(
+          report,
+          workflowContext?.kibanaUrl,
+          workflowContext?.workflow?.spaceId ?? request.spaceId
+        );
 
         return {
           output: { report, summary: buildScorecardSummary(report, timeZone, scorecardUrl) },

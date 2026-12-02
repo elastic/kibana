@@ -8,6 +8,8 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
+import { InvalidEmailReason } from '@kbn/actions-plugin/common';
+import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { I18nProvider } from '@kbn/i18n-react';
 import {
   SCHEDULED_REPORTS_CREATE_ENDPOINT,
@@ -15,11 +17,13 @@ import {
   type ScheduledReport,
 } from '../../../../common/types/scheduled_reports';
 import { useApiClient } from '../../../hooks/use_api_client';
+import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { ScheduleReportFlyout, type ScheduleReportFlyoutProps } from './schedule_report_flyout';
 import { useEmailConnectors } from './use_email_connectors';
 
 jest.mock('../../../hooks/use_api_client');
+jest.mock('../../../hooks/use_formatters');
 jest.mock('../../../hooks/use_kibana_services');
 jest.mock('./use_email_connectors');
 
@@ -65,6 +69,7 @@ describe('ScheduleReportFlyout', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(useApiClient).mockReturnValue({ fetch: fetchMock } as never);
+    jest.mocked(useFormatters).mockReturnValue({ timeZone: 'Europe/Berlin' } as never);
     jest.mocked(useKibanaServices).mockReturnValue({
       application: {
         getUrlForApp: jest.fn(
@@ -75,6 +80,7 @@ describe('ScheduleReportFlyout', () => {
     } as never);
     jest.mocked(useEmailConnectors).mockReturnValue({
       available: true,
+      emailEnabled: true,
       emailConnectors: [
         { id: 'email-1', name: 'SMTP Primary' },
         { id: 'email-2', name: 'SMTP Backup' },
@@ -119,6 +125,7 @@ describe('ScheduleReportFlyout', () => {
             weekday: 'MO',
             hour: 9,
             minute: 0,
+            timeZone: 'Europe/Berlin',
           }),
         }),
       },
@@ -170,6 +177,7 @@ describe('ScheduleReportFlyout', () => {
   it('shows a warning callout and disables Save when no email connectors exist', () => {
     jest.mocked(useEmailConnectors).mockReturnValue({
       available: true,
+      emailEnabled: true,
       emailConnectors: [],
       isLoading: false,
       error: undefined,
@@ -182,6 +190,41 @@ describe('ScheduleReportFlyout', () => {
     expect(
       screen.getByTestId('digitalExperienceScheduleReportFlyoutOpenConnectorsLink')
     ).toHaveAttribute('href', '/app/management/insightsAndAlerting/triggersActionsConnectors');
+    expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeDisabled();
+  });
+
+  it('shows a disabled-type warning without the Connectors link when .email is disabled', () => {
+    jest.mocked(useEmailConnectors).mockReturnValue({
+      available: true,
+      emailEnabled: false,
+      emailConnectors: [],
+      isLoading: false,
+      error: undefined,
+      refresh: refreshConnectors,
+    });
+
+    renderFlyout();
+
+    expect(screen.getByTestId('digitalExperienceScheduleReportEmailDisabled')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceScheduleReportFlyoutOpenConnectorsLink')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeDisabled();
+  });
+
+  it('shows an unavailable warning and disables Save when Workflows is unavailable', () => {
+    jest.mocked(useEmailConnectors).mockReturnValue({
+      available: false,
+      emailEnabled: false,
+      emailConnectors: [],
+      isLoading: false,
+      error: undefined,
+      refresh: refreshConnectors,
+    });
+
+    renderFlyout();
+
+    expect(screen.getByTestId('digitalExperienceScheduleReportUnavailable')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeDisabled();
   });
 
@@ -295,5 +338,108 @@ describe('ScheduleReportFlyout', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByText('Add at least one recipient email address.')).toBeInTheDocument();
+  });
+
+  it('sorts deprecated connectors last, marks them, and auto-selects a non-deprecated one', () => {
+    jest.mocked(useEmailConnectors).mockReturnValue({
+      available: true,
+      emailEnabled: true,
+      emailConnectors: [
+        { id: 'old-1', name: 'Legacy SMTP', isDeprecated: true },
+        { id: 'new-1', name: 'Active SMTP', isDeprecated: false },
+      ],
+      isLoading: false,
+      error: undefined,
+      refresh: refreshConnectors,
+    });
+
+    renderFlyout();
+
+    const select = screen.getByTestId(
+      'digitalExperienceScheduleReportConnector'
+    ) as HTMLSelectElement;
+    expect(select.value).toBe('new-1');
+    expect(Array.from(select.options).map((option) => option.text)).toEqual([
+      'Active SMTP',
+      'Legacy SMTP (deprecated)',
+    ]);
+  });
+
+  it('updates default name and lookback on frequency/environment changes until edited by the user', () => {
+    renderFlyout({
+      environments: ['production', ENVIRONMENT_NOT_DEFINED_VALUE],
+    });
+
+    const nameInput = screen.getByTestId('digitalExperienceScheduleReportName');
+    const envSelect = screen.getByTestId(
+      'digitalExperienceScheduleReportEnvironment'
+    ) as HTMLSelectElement;
+    const lookbackSelect = screen.getByTestId('digitalExperienceScheduleReportLookback');
+    const frequencySelect = screen.getByTestId('digitalExperienceScheduleReportFrequency');
+
+    expect(Array.from(envSelect.options).map((option) => option.text)).toContain('Not defined');
+
+    fireEvent.change(frequencySelect, { target: { value: 'DAILY' } });
+    expect(lookbackSelect).toHaveValue('1');
+    expect(nameInput).toHaveValue('Daily scorecard: shop');
+
+    fireEvent.change(envSelect, { target: { value: ENVIRONMENT_NOT_DEFINED_VALUE } });
+    expect(nameInput).toHaveValue('Daily scorecard: shop (Not defined)');
+
+    // Once customized, changing frequency leaves the custom name and lookback intact.
+    fireEvent.change(nameInput, { target: { value: 'Custom scorecard' } });
+    fireEvent.change(lookbackSelect, { target: { value: '14' } });
+    fireEvent.change(frequencySelect, { target: { value: 'MONTHLY' } });
+    expect(nameInput).toHaveValue('Custom scorecard');
+    expect(lookbackSelect).toHaveValue('14');
+  });
+
+  it('surfaces email domain allowlist rejections from Actions validateEmailAddresses', () => {
+    jest.mocked(useKibanaServices).mockReturnValue({
+      application: {
+        getUrlForApp: jest.fn(() => '/app/management'),
+      },
+      notifications: { toasts: { addSuccess, addError: jest.fn() } },
+      validateEmailAddresses: jest.fn((emails: string[]) =>
+        emails.map((address) => ({
+          address,
+          valid: false,
+          reason: InvalidEmailReason.notAllowed,
+        }))
+      ),
+    } as never);
+
+    renderFlyout();
+
+    const recipientsBox = screen.getByTestId('digitalExperienceScheduleReportRecipients');
+    const recipientInput = within(recipientsBox).getByRole('combobox');
+    fireEvent.change(recipientInput, { target: { value: 'outside@blocked.test' } });
+    fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+
+    expect(
+      screen.getByText('"outside@blocked.test" is not allowed by the email domain allowlist.')
+    ).toBeInTheDocument();
+  });
+
+  it('disables Cancel and prevents closing while a save is in flight', async () => {
+    const onClose = jest.fn();
+    let resolveSave!: (report: ScheduledReport) => void;
+    fetchMock.mockReturnValue(
+      new Promise<ScheduledReport>((resolve) => {
+        resolveSave = resolve;
+      })
+    );
+
+    renderFlyout({ report: EXISTING_REPORT, onClose });
+
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+    const cancelButton = screen.getByTestId('digitalExperienceScheduleReportFlyoutCancelButton');
+    expect(cancelButton).toBeDisabled();
+    fireEvent.click(cancelButton);
+    expect(onClose).not.toHaveBeenCalled();
+
+    resolveSave(EXISTING_REPORT);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 });

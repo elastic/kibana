@@ -16,14 +16,14 @@ import {
 import type { ScorecardReport as ScorecardReportData } from '../../../../common/types/scorecard';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
-import { useEmailConnectors } from '../scheduled/use_email_connectors';
+import { useWorkflowsAvailable } from '../scheduled/use_workflows_available';
 import { ScorecardReport } from './scorecard_report';
 import { useScorecardReport } from './use_scorecard_report';
 
 jest.mock('./use_scorecard_report');
 jest.mock('../../../hooks/use_formatters');
 jest.mock('../../../hooks/use_kibana_services');
-jest.mock('../scheduled/use_email_connectors');
+jest.mock('../scheduled/use_workflows_available');
 jest.mock('../../../hooks/use_environment', () => ({
   useEnvironment: () => ({ environment: 'production', setEnvironment: jest.fn() }),
 }));
@@ -150,6 +150,10 @@ const setCapabilities = (canManage: boolean) => {
           [DIGITAL_EXPERIENCE_UI_PRIVILEGES.show]: true,
           [DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]: canManage,
         },
+        actions: {
+          show: canManage,
+          execute: canManage,
+        },
       },
     },
   } as never);
@@ -179,13 +183,7 @@ describe('ScorecardReport', () => {
       formatDate: (date) => `date-${date}`,
       timeZone: 'UTC',
     });
-    jest.mocked(useEmailConnectors).mockReturnValue({
-      available: true,
-      emailConnectors: [],
-      isLoading: false,
-      error: undefined,
-      refresh: jest.fn(),
-    });
+    jest.mocked(useWorkflowsAvailable).mockReturnValue(true);
     useScorecardReportMock.mockReturnValue({
       response: REPORT,
       isLoading: false,
@@ -284,13 +282,7 @@ describe('ScorecardReport', () => {
     expect(screen.queryByTestId('schedule')).not.toBeInTheDocument();
 
     setCapabilities(true);
-    jest.mocked(useEmailConnectors).mockReturnValue({
-      available: false,
-      emailConnectors: [],
-      isLoading: false,
-      error: undefined,
-      refresh: jest.fn(),
-    });
+    jest.mocked(useWorkflowsAvailable).mockReturnValue(false);
     rerender(
       <I18nProvider>
         <EuiProvider>
@@ -301,22 +293,11 @@ describe('ScorecardReport', () => {
     expect(screen.queryByTestId('schedule')).not.toBeInTheDocument();
   });
 
-  it('keeps Schedule report available and retries connector lookup on refresh when lookup fails', () => {
-    const refreshConnectors = jest.fn();
-    jest.mocked(useEmailConnectors).mockReturnValue({
-      available: undefined,
-      emailConnectors: [],
-      isLoading: false,
-      error: new Error('transient error'),
-      refresh: refreshConnectors,
-    });
-
+  it('refreshes the scorecard from the toolbar', () => {
     renderReport();
 
-    expect(screen.getByTestId('schedule')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('toolbarRefresh'));
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(refreshConnectors).toHaveBeenCalledTimes(1);
   });
 
   it('shows a spinner while the report loads', () => {
