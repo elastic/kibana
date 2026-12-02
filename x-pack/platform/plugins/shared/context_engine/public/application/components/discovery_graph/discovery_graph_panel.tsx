@@ -98,6 +98,8 @@ export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): Reac
     kis,
     total: kiListTotal,
     error: kiListError,
+    isLoading: isKiListLoading,
+    isPreviousData: isKiListPreviousData,
   } = useListKi({
     aiIndexId: aiIndex.id,
     type: focus.level === 'type' ? focus.type : undefined,
@@ -105,12 +107,15 @@ export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): Reac
     enabled: focus.level === 'type',
   });
 
+  // `useListKi` keeps the previous type's data while the new type loads; don't draw it.
+  const isKiListPending = focus.level === 'type' && (isKiListLoading || isKiListPreviousData);
+
   const kiCircles = useMemo(() => {
-    if (focusedTypeCircle === undefined) {
+    if (focusedTypeCircle === undefined || isKiListPending) {
       return [];
     }
     return packKiLayout(focusedTypeCircle, kis);
-  }, [focusedTypeCircle, kis]);
+  }, [focusedTypeCircle, isKiListPending, kis]);
 
   const allCircles = useMemo(() => [...layoutCircles, ...kiCircles], [kiCircles, layoutCircles]);
 
@@ -208,6 +213,7 @@ export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): Reac
             focus={focus}
             onFocusChange={setFocus}
             onSelectKi={setSelectedKiCircleId}
+            loadingCircleId={isKiListPending ? focusedTypeId : undefined}
           />
         </div>
       </>

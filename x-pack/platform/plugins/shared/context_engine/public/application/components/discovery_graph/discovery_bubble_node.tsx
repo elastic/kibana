@@ -5,14 +5,7 @@
  * 2.0.
  */
 
-import {
-  EuiBadge,
-  EuiText,
-  keys,
-  transparentize,
-  useEuiTheme,
-  type EuiThemeComputed,
-} from '@elastic/eui';
+import { EuiText, keys, transparentize, useEuiTheme, type EuiThemeComputed } from '@elastic/eui';
 import { css, keyframes } from '@emotion/react';
 import { type Node, type NodeProps, useStore } from '@xyflow/react';
 import React, { memo, useMemo } from 'react';
@@ -22,36 +15,56 @@ import type { DiscoveryCircle, DiscoveryVisibility } from './discovery_types';
 const OPACITY_TRANSITION_MS = 450;
 const VISIBLE_FADE_DELAY_MS = Math.round(CAMERA_DURATION_MS * 0.6);
 const MIN_ON_SCREEN_LABEL_PX = 9;
-const KI_MOUNT_ANIMATION_MS = 420;
+const KI_MIN_ON_SCREEN_LABEL_PX = 7;
+const MIN_ON_SCREEN_PREVIEW_DOTS_PX = 24;
+const PREVIEW_DOTS_OPACITY_TRANSITION_MS = 300;
+// The count is sized relative to the title so it scales with zoom like the title.
+const COUNT_FONT_RATIO = 0.75;
 const BORDER_SCREEN_PX = 1.5;
 
-const TARGET_LABEL_SCREEN_PX: Record<DiscoveryCircle['kind'], number> = {
+const TARGET_LABEL_SCREEN_PX: Record<Exclude<DiscoveryCircle['kind'], 'ki'>, number> = {
   group: 22,
   type: 15,
-  ki: 12,
 };
 
-const MAX_LABEL_RADIUS_RATIO: Record<DiscoveryCircle['kind'], number> = {
+const MAX_LABEL_RADIUS_RATIO: Record<Exclude<DiscoveryCircle['kind'], 'ki'>, number> = {
   group: 0.22,
   type: 0.22,
-  ki: 0.3,
 };
 
-const kiMountIn = keyframes({
-  from: { opacity: 0, transform: 'scale(0.92)' },
-  to: { opacity: 1, transform: 'scale(1)' },
+// KI nodes are rounded rectangles inscribed in their packed circle (width² + height² = (2r)²).
+// Label fonts are fixed in world units, so line breaks never change with zoom.
+const KI_RECT_WIDTH_RATIO = 1.8;
+const KI_RECT_HEIGHT_RATIO = 0.87;
+const KI_CORNER_RADIUS_RATIO = 0.22;
+const KI_MAX_FONT_RADIUS_RATIO = 0.3;
+const KI_MIN_FONT_RADIUS_RATIO = 0.17;
+const KI_LABEL_MAX_LINES = 2;
+const KI_LABEL_PADDING_RATIO = 0.1;
+const KI_AVG_CHAR_WIDTH_EM = 0.55;
+const KI_WORD_WRAP_SLACK = 1.15;
+
+const LOADING_SPIN_MS = 4000;
+const LOADING_BORDER_SCREEN_PX = 3;
+
+const spin = keyframes({
+  from: { transform: 'rotate(0deg)' },
+  to: { transform: 'rotate(360deg)' },
 });
 
 // React Flow requires node data to be a `Record<string, unknown>`.
 export interface DiscoveryBubbleNodeData extends Record<string, unknown> {
   circle: DiscoveryCircle;
   visibility: DiscoveryVisibility;
+  /** The circle's content is loading: its border spins. */
+  isLoading: boolean;
   onCircleClick: (circle: DiscoveryCircle, visibility: DiscoveryVisibility) => void;
 }
 
 export type DiscoveryBubbleFlowNode = Node<DiscoveryBubbleNodeData, 'bubble'>;
 
 const shellBaseCss = css({
+  position: 'relative',
   width: '100%',
   height: '100%',
   boxSizing: 'border-box',
@@ -110,6 +123,18 @@ const getKindColors = (
   };
 };
 
+/** Preview dots hint at the *child* kind: types inside groups, KIs inside types. */
+const getPreviewDotColors = (
+  circleKind: 'group' | 'type',
+  euiTheme: EuiThemeComputed
+): { fill: string; stroke: string } => {
+  const color = circleKind === 'group' ? euiTheme.colors.darkShade : euiTheme.colors.success;
+  return {
+    fill: transparentize(color, 0.14),
+    stroke: transparentize(color, 0.5),
+  };
+};
+
 const visibilityOpacity = (visibility: DiscoveryVisibility): number => {
   switch (visibility) {
     case 'visible':
@@ -122,17 +147,32 @@ const visibilityOpacity = (visibility: DiscoveryVisibility): number => {
   }
 };
 
+/** Largest font (world px) that fits the label in the KI rectangle within the line limit. */
+const computeKiFontPx = (r: number, label: string): number => {
+  const textWidth = r * (KI_RECT_WIDTH_RATIO - 2 * KI_LABEL_PADDING_RATIO);
+  const charsPerLine = Math.max(
+    1,
+    Math.ceil(label.length / KI_LABEL_MAX_LINES) * KI_WORD_WRAP_SLACK
+  );
+  const fontByWidth = textWidth / (KI_AVG_CHAR_WIDTH_EM * charsPerLine);
+  // Long labels stop shrinking at the floor and are cut with an ellipsis instead of vanishing.
+  return Math.min(
+    r * KI_MAX_FONT_RADIUS_RATIO,
+    Math.max(r * KI_MIN_FONT_RADIUS_RATIO, fontByWidth)
+  );
+};
+
 const computeLabelFontPx = (
-  kind: DiscoveryCircle['kind'],
-  r: number,
+  circle: Pick<DiscoveryCircle, 'kind' | 'r' | 'label'>,
   zoom: number
 ): number | undefined => {
-  const targetScreenPx = TARGET_LABEL_SCREEN_PX[kind];
-  const maxFontPx = r * MAX_LABEL_RADIUS_RATIO[kind];
-  let fontPx = targetScreenPx / zoom;
-  if (fontPx > maxFontPx) {
-    fontPx = maxFontPx;
+  const { kind, r, label } = circle;
+  if (kind === 'ki') {
+    const kiFontPx = computeKiFontPx(r, label);
+    return kiFontPx * zoom < KI_MIN_ON_SCREEN_LABEL_PX ? undefined : kiFontPx;
   }
+  const maxFontPx = r * MAX_LABEL_RADIUS_RATIO[kind];
+  const fontPx = Math.min(TARGET_LABEL_SCREEN_PX[kind] / zoom, maxFontPx);
   if (fontPx * zoom < MIN_ON_SCREEN_LABEL_PX) {
     return undefined;
   }
@@ -147,17 +187,18 @@ const canInteract = (visibility: DiscoveryVisibility): boolean =>
 export const DiscoveryBubbleNode = memo(({ data }: NodeProps<DiscoveryBubbleFlowNode>) => {
   const { euiTheme } = useEuiTheme();
   const zoom = useStore((state) => quantizeZoom(state.transform[2]));
-  const { circle, visibility, onCircleClick } = data;
+  const { circle, visibility, isLoading, onCircleClick } = data;
   const { fill, hoverFill, border } = getKindColors(circle.kind, euiTheme, visibility);
   const borderWidth = Math.max(1, BORDER_SCREEN_PX / zoom);
 
   const fontPx = useMemo(
-    () => computeLabelFontPx(circle.kind, circle.r, zoom),
-    [circle.kind, circle.r, zoom]
+    () => computeLabelFontPx({ kind: circle.kind, r: circle.r, label: circle.label }, zoom),
+    [circle.kind, circle.r, circle.label, zoom]
   );
 
   const showLabel = visibility !== 'hidden' && fontPx !== undefined;
   const isContainer = visibility === 'container';
+  const isKi = circle.kind === 'ki';
   const fadeDelayMs = visibility === 'visible' ? VISIBLE_FADE_DELAY_MS : 0;
   const bubbleOpacity = visibilityOpacity(visibility);
   const interactive = canInteract(visibility);
@@ -168,15 +209,23 @@ export const DiscoveryBubbleNode = memo(({ data }: NodeProps<DiscoveryBubbleFlow
       alignItems: isContainer ? 'flex-start' : 'center',
       justifyContent: isContainer ? 'flex-start' : 'center',
       backgroundColor: fill,
-      border: `${borderWidth}px dotted ${border}`,
+      border: isKi ? 'none' : `${borderWidth}px dotted ${border}`,
       opacity: bubbleOpacity,
       transition: `opacity ${OPACITY_TRANSITION_MS}ms ease`,
       transitionDelay: `${fadeDelayMs}ms`,
       pointerEvents: interactive ? 'auto' : 'none',
       cursor: visibility === 'visible' ? 'pointer' : 'default',
       '&:hover': visibility === 'visible' ? { backgroundColor: hoverFill } : {},
-      ...(circle.kind === 'ki'
-        ? { animation: `${kiMountIn} ${KI_MOUNT_ANIMATION_MS}ms ease` }
+      ...(isKi
+        ? {
+            width: `${(KI_RECT_WIDTH_RATIO / 2) * 100}%`,
+            height: `${(KI_RECT_HEIGHT_RATIO / 2) * 100}%`,
+            // Percent margins resolve against the width, which centres the rectangle vertically.
+            margin: `${((2 - KI_RECT_HEIGHT_RATIO) / 4) * 100}% ${
+              ((2 - KI_RECT_WIDTH_RATIO) / 4) * 100
+            }%`,
+            borderRadius: `${circle.r * KI_CORNER_RADIUS_RATIO}px`,
+          }
         : {}),
     })
   );
@@ -194,8 +243,20 @@ export const DiscoveryBubbleNode = memo(({ data }: NodeProps<DiscoveryBubbleFlow
 
   const countFontPx =
     fontPx !== undefined && circle.count !== undefined && circle.kind !== 'ki'
-      ? Math.max(10, fontPx * 0.75)
+      ? fontPx * COUNT_FONT_RATIO
       : undefined;
+
+  const previewDots = circle.previewDots;
+  const showPreviewDotLayer =
+    previewDots !== undefined &&
+    previewDots.length > 0 &&
+    circle.kind !== 'ki' &&
+    circle.r * zoom >= MIN_ON_SCREEN_PREVIEW_DOTS_PX;
+  const previewDotColors =
+    circle.kind === 'group' || circle.kind === 'type'
+      ? getPreviewDotColors(circle.kind, euiTheme)
+      : undefined;
+  const previewDotsOpacity = visibility === 'visible' ? 1 : 0;
 
   const activate = (): void => {
     if (!interactive) {
@@ -210,6 +271,7 @@ export const DiscoveryBubbleNode = memo(({ data }: NodeProps<DiscoveryBubbleFlow
       role={interactive ? 'button' : undefined}
       tabIndex={visibility === 'visible' ? 0 : undefined}
       aria-label={circle.label}
+      title={isKi ? circle.label : undefined}
       onClick={(event) => {
         event.stopPropagation();
         activate();
@@ -226,26 +288,100 @@ export const DiscoveryBubbleNode = memo(({ data }: NodeProps<DiscoveryBubbleFlow
       }}
       data-test-subj="contextDiscoveryBubbleNode"
     >
+      {isLoading ? (
+        <div
+          css={css({
+            position: 'absolute',
+            inset: 0,
+            borderRadius: '50%',
+            border: `${Math.max(1, LOADING_BORDER_SCREEN_PX / zoom)}px dotted ${
+              euiTheme.colors.primary
+            }`,
+            animation: `${spin} ${LOADING_SPIN_MS}ms linear infinite`,
+            pointerEvents: 'none',
+          })}
+          data-test-subj="contextDiscoveryBubbleLoading"
+        />
+      ) : null}
+      {showPreviewDotLayer && previewDotColors !== undefined ? (
+        <svg
+          css={css({
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none',
+            opacity: previewDotsOpacity,
+            transition: `opacity ${PREVIEW_DOTS_OPACITY_TRANSITION_MS}ms ease`,
+          })}
+          viewBox={`${-circle.r} ${-circle.r} ${circle.r * 2} ${circle.r * 2}`}
+          aria-hidden
+        >
+          {previewDots.map((dot, index) =>
+            circle.kind === 'type' ? (
+              <rect
+                key={index}
+                x={dot.x - (dot.r * KI_RECT_WIDTH_RATIO) / 2}
+                y={dot.y - (dot.r * KI_RECT_HEIGHT_RATIO) / 2}
+                width={dot.r * KI_RECT_WIDTH_RATIO}
+                height={dot.r * KI_RECT_HEIGHT_RATIO}
+                rx={dot.r * KI_CORNER_RADIUS_RATIO}
+                fill={previewDotColors.fill}
+              />
+            ) : (
+              <circle
+                key={index}
+                cx={dot.x}
+                cy={dot.y}
+                r={dot.r}
+                fill={previewDotColors.fill}
+                stroke={previewDotColors.stroke}
+                strokeWidth={1 / zoom}
+              />
+            )
+          )}
+        </svg>
+      ) : null}
       {showLabel ? (
-        <div css={innerCss}>
+        <div
+          css={css(innerCss, { position: 'relative' })}
+          style={isKi ? { padding: `0 ${circle.r * KI_LABEL_PADDING_RATIO}px` } : undefined}
+        >
           <EuiText css={css({ maxWidth: '100%', lineHeight: 1.2 })}>
             <span
-              css={css({
-                display: 'block',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                color: euiTheme.colors.text,
-                fontWeight: euiTheme.font.weight.medium,
-              })}
+              css={css(
+                {
+                  display: 'block',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  color: euiTheme.colors.text,
+                  fontWeight: euiTheme.font.weight.medium,
+                },
+                isKi && {
+                  display: '-webkit-box',
+                  WebkitBoxOrient: 'vertical',
+                  WebkitLineClamp: KI_LABEL_MAX_LINES,
+                  overflowWrap: 'anywhere',
+                }
+              )}
               style={{ fontSize: fontPx }}
             >
               {circle.label}
             </span>
           </EuiText>
           {countFontPx !== undefined ? (
-            <EuiBadge color="hollow">
-              <span style={{ fontSize: countFontPx }}>{circle.count}</span>
-            </EuiBadge>
+            <span
+              css={css({
+                padding: '0 0.5em',
+                borderRadius: '1em',
+                border: `0.08em solid ${euiTheme.border.color}`,
+                color: euiTheme.colors.text,
+                lineHeight: 1.4,
+              })}
+              style={{ fontSize: countFontPx }}
+            >
+              {circle.count}
+            </span>
           ) : null}
         </div>
       ) : null}

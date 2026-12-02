@@ -13,26 +13,26 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useStoreApi,
+  type Viewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { CAMERA_DURATION_MS } from './discovery_constants';
+import {
+  discoveryFocusEqual,
+  getZoomTarget,
+  parseGroupFromCircleId,
+  parseTypeFromCircleId,
+} from './get_zoom_focus';
 import { getDiscoveryGroupId } from './pack_discovery_layout';
-import type {
-  DiscoveryCircle,
-  DiscoveryFocus,
-  DiscoveryGroupId,
-  DiscoveryVisibility,
-} from './discovery_types';
+import type { DiscoveryCircle, DiscoveryFocus, DiscoveryVisibility } from './discovery_types';
 import {
   DiscoveryBubbleNode,
   type DiscoveryBubbleFlowNode,
   type DiscoveryBubbleNodeData,
 } from './discovery_bubble_node';
 import { getCircleVisibility, getFocusCircleId } from './get_visible_circles';
-
-const TYPE_ID_PREFIX = 'type:';
-const GROUP_ID_PREFIX = 'group:';
 
 const canvasWrapperCss = css({
   position: 'relative',
@@ -42,25 +42,6 @@ const canvasWrapperCss = css({
 
 const NODE_TYPES: NodeTypes = {
   bubble: DiscoveryBubbleNode,
-};
-
-const parseGroupFromCircleId = (id: string): DiscoveryGroupId | undefined => {
-  if (!id.startsWith(GROUP_ID_PREFIX)) {
-    return undefined;
-  }
-  const group = id.slice(GROUP_ID_PREFIX.length);
-  if (group === 'fact' || group === 'entity') {
-    return group;
-  }
-  return undefined;
-};
-
-const parseTypeFromCircleId = (id: string): string | undefined => {
-  if (!id.startsWith(TYPE_ID_PREFIX)) {
-    return undefined;
-  }
-  const type = id.slice(TYPE_ID_PREFIX.length);
-  return type.length > 0 ? type : undefined;
 };
 
 const zIndexForKind = (kind: DiscoveryCircle['kind']): number => {
@@ -77,13 +58,15 @@ const zIndexForKind = (kind: DiscoveryCircle['kind']): number => {
 const toFlowNode = (
   circle: DiscoveryCircle,
   focus: DiscoveryFocus,
-  onCircleClick: DiscoveryBubbleNodeData['onCircleClick']
+  onCircleClick: DiscoveryBubbleNodeData['onCircleClick'],
+  isLoading: boolean
 ): DiscoveryBubbleFlowNode => {
   const diameter = circle.r * 2;
   const visibility = getCircleVisibility(circle, focus);
   const data: DiscoveryBubbleNodeData = {
     circle,
     visibility,
+    isLoading,
     onCircleClick,
   };
 
@@ -102,7 +85,9 @@ export interface DiscoveryGraphCanvasProps {
   circles: DiscoveryCircle[];
   focus: DiscoveryFocus;
   onFocusChange: (focus: DiscoveryFocus) => void;
-  onSelectKi: (kiCircleId: string) => void;
+  onSelectKi: (kiCircleId: string | undefined) => void;
+  /** The circle whose content is still loading; its border spins. */
+  loadingCircleId?: string;
 }
 
 const DiscoveryGraphCanvasFlow = ({
@@ -110,9 +95,14 @@ const DiscoveryGraphCanvasFlow = ({
   focus,
   onFocusChange,
   onSelectKi,
+  loadingCircleId,
 }: DiscoveryGraphCanvasProps) => {
   const { colorMode } = useEuiTheme();
   const { fitView } = useReactFlow();
+  const store = useStoreApi();
+  const cameraBusyUntilRef = useRef(0);
+  const skipNextFitRef = useRef(false);
+  const zoomSelectedKiRef = useRef<string | undefined>(undefined);
 
   const goUpOneLevel = useCallback(() => {
     if (focus.level === 'type') {
@@ -125,6 +115,11 @@ const DiscoveryGraphCanvasFlow = ({
   }, [focus, onFocusChange]);
 
   useEffect(() => {
+    if (skipNextFitRef.current) {
+      skipNextFitRef.current = false;
+      return;
+    }
+    cameraBusyUntilRef.current = Date.now() + CAMERA_DURATION_MS + 250;
     const focusId = getFocusCircleId(focus);
     const frame = requestAnimationFrame(() => {
       fitView({
@@ -136,6 +131,44 @@ const DiscoveryGraphCanvasFlow = ({
     });
     return () => cancelAnimationFrame(frame);
   }, [focus, fitView]);
+
+  const handleMoveEnd = useCallback(
+    (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+      if (Date.now() < cameraBusyUntilRef.current) {
+        return;
+      }
+      const { width, height } = store.getState();
+      if (width <= 0 || height <= 0) {
+        return;
+      }
+      const target = getZoomTarget({
+        circles,
+        focus,
+        viewport,
+        width,
+        height,
+      });
+
+      if (!discoveryFocusEqual(target.focus, focus)) {
+        skipNextFitRef.current = true;
+        onFocusChange(target.focus);
+      }
+
+      if (target.kiCircleId !== undefined) {
+        if (target.kiCircleId !== zoomSelectedKiRef.current) {
+          zoomSelectedKiRef.current = target.kiCircleId;
+          onSelectKi(target.kiCircleId);
+        }
+        return;
+      }
+
+      if (zoomSelectedKiRef.current !== undefined) {
+        zoomSelectedKiRef.current = undefined;
+        onSelectKi(undefined);
+      }
+    },
+    [circles, focus, onFocusChange, onSelectKi, store]
+  );
 
   const handleCircleClick = useCallback(
     (circle: DiscoveryCircle, visibility: DiscoveryVisibility) => {
@@ -169,6 +202,7 @@ const DiscoveryGraphCanvasFlow = ({
       }
 
       if (circle.kind === 'ki') {
+        zoomSelectedKiRef.current = undefined;
         onSelectKi(circle.id);
       }
     },
@@ -178,8 +212,8 @@ const DiscoveryGraphCanvasFlow = ({
   const nodes = useMemo((): DiscoveryBubbleFlowNode[] => {
     return circles
       .filter((circle) => getCircleVisibility(circle, focus) !== 'hidden')
-      .map((circle) => toFlowNode(circle, focus, handleCircleClick));
-  }, [circles, focus, handleCircleClick]);
+      .map((circle) => toFlowNode(circle, focus, handleCircleClick, circle.id === loadingCircleId));
+  }, [circles, focus, handleCircleClick, loadingCircleId]);
 
   const handlePaneClick = useCallback(() => {
     goUpOneLevel();
@@ -195,11 +229,12 @@ const DiscoveryGraphCanvasFlow = ({
         nodeTypes={NODE_TYPES}
         colorMode={reactFlowColorMode}
         onPaneClick={handlePaneClick}
+        onMoveEnd={handleMoveEnd}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
         minZoom={0.1}
-        maxZoom={8}
+        maxZoom={40}
         onlyRenderVisibleElements
         proOptions={{ hideAttribution: true }}
       >

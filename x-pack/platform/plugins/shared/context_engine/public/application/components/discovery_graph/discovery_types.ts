@@ -12,6 +12,13 @@ export type DiscoveryFocus =
   | { level: 'group'; group: DiscoveryGroupId }
   | { level: 'type'; group: DiscoveryGroupId; type: string };
 
+/** A dot offset from the circle centre, in world units. */
+export interface DiscoveryPreviewDot {
+  x: number;
+  y: number;
+  r: number;
+}
+
 export interface DiscoveryCircle {
   /** `group:fact`, `type:fact.query` or `ki:<index>:<id>`. */
   id: string;
@@ -24,6 +31,8 @@ export interface DiscoveryCircle {
   r: number;
   /** Used for visibility only, not React Flow parenting. */
   parentId?: string;
+  /** Decorative dots hinting at the circle's contents; not interactive. */
+  previewDots?: DiscoveryPreviewDot[];
 }
 
 /** How a circle is drawn for the current focus. */
