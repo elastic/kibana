@@ -132,7 +132,12 @@ export interface AppendEventsRequest {
   activeExecution?: ActiveExecutionUpdate;
   /** Drops this background execution from the pending list in the same write; refused once it is gone. */
   consumeBackgroundExecution?: string;
+  /** How the write changes `read_by`; by default the conversation becomes unread for everyone. */
+  readBy?: ReadByUpdate;
 }
+
+/** `reset` marks it unread for everyone; `keepForUserId` keeps that user's read entry. */
+export type ReadByUpdate = 'reset' | { keepForUserId: string };
 
 export interface AppendSteerRequest {
   id: string;

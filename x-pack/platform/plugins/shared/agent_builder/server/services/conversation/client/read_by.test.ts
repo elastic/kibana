@@ -7,7 +7,13 @@
 
 import type { CurrentUser } from '@kbn/agent-builder-common';
 import type { ConversationProperties } from './storage';
-import { isReadBy, isReadByUser, migrateReadBy, updateReadBy } from './read_by';
+import {
+  applyReadByUpdate,
+  isReadBy,
+  isReadByUser,
+  migrateReadBy,
+  updateReadBy,
+} from './read_by';
 
 const ownerId = 'owner-id';
 const otherId = 'other-id';
@@ -130,5 +136,23 @@ describe('isReadByUser', () => {
 
   it('is false for a user with no stable id', () => {
     expect(isReadByUser([{ userId: ownerId }], {})).toBe(false);
+  });
+});
+
+describe('applyReadByUpdate', () => {
+  it('resets every entry by default', () => {
+    expect(applyReadByUpdate([{ userId: ownerId }, { userId: otherId }])).toEqual([]);
+    expect(applyReadByUpdate([{ userId: ownerId }], 'reset')).toEqual([]);
+  });
+
+  it('keeps only the given user entry', () => {
+    expect(
+      applyReadByUpdate([{ userId: ownerId }, { userId: otherId }], { keepForUserId: otherId })
+    ).toEqual([{ userId: otherId }]);
+  });
+
+  it('keeps nothing when the given user had not read it', () => {
+    expect(applyReadByUpdate([{ userId: ownerId }], { keepForUserId: otherId })).toEqual([]);
+    expect(applyReadByUpdate(undefined, { keepForUserId: otherId })).toEqual([]);
   });
 });

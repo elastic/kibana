@@ -8,7 +8,7 @@
 import type { CurrentUser } from '@kbn/agent-builder-common';
 import { isConversationOwner } from '../access_control/authorization';
 import type { ConversationProperties } from './storage';
-import type { ConversationReadByEntry } from './types';
+import type { ConversationReadByEntry, ReadByUpdate } from './types';
 
 /**
  * Projects the per-user `read_by` list into the boolean the public API returns.
@@ -56,6 +56,18 @@ export const isReadByUser = (
   readBy: ConversationReadByEntry[] | undefined,
   { id }: { id?: string }
 ): boolean => id !== undefined && (readBy ?? []).some(({ userId }) => userId === id);
+
+/** The read entries after a write that marks the conversation unread. */
+export const applyReadByUpdate = (
+  readBy: ConversationReadByEntry[] | undefined,
+  update: ReadByUpdate = 'reset'
+): ConversationReadByEntry[] => {
+  if (update === 'reset' || readBy === undefined) {
+    return [];
+  }
+
+  return readBy.filter(({ userId }) => userId === update.keepForUserId);
+};
 
 /**
  * Adds or removes `userId` from `readBy`, leaving every other entry untouched. A caller with no

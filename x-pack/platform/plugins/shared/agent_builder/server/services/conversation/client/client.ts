@@ -143,7 +143,7 @@ import { getTemplate } from '../templates/registry';
 import { validateTemplateDefaults, validateMetadataUpdate } from '../templates/validation';
 import { serializeMetadataValue, buildMetadataFromTemplate } from '../templates/serialize';
 import { keepStoredAgentMessages, reconcileAttachments } from './round_writes';
-import { isReadByUser, updateReadBy } from './read_by';
+import { applyReadByUpdate, isReadByUser, updateReadBy } from './read_by';
 import { isPinnedByUser, updatePinnedBy } from './pinned_by';
 import { buildSearchSort, compileConversationFilter } from '../search';
 import {
@@ -948,7 +948,7 @@ class ConversationClientImpl implements ConversationClient {
             rounds: eventsToRounds(appended),
             schema_version: CONVERSATION_SCHEMA_VERSION,
             // The author has read their own message; everyone else sees the conversation as unread.
-            read_by: (current.read_by ?? []).filter(({ userId }) => userId === actor.id),
+            read_by: applyReadByUpdate(current.read_by, { keepForUserId: actor.id }),
           };
         },
       });
@@ -1244,9 +1244,15 @@ class ConversationClientImpl implements ConversationClient {
       { created_at: thread.created_at, actor: currentUserActor(this.getUser()) }
     );
 
+    const { id: userId } = this.getUser();
+
     try {
       await this.appendEvents(
-        { id: parentId, events: [threadCreated] },
+        {
+          id: parentId,
+          events: [threadCreated],
+          ...(userId ? { readBy: { keepForUserId: userId } } : {}),
+        },
         { source, access: 'converse', refresh: false }
       );
     } catch (error) {
@@ -1359,6 +1365,7 @@ class ConversationClientImpl implements ConversationClient {
       skipIfTerminalExistsFor,
       activeExecution,
       consumeBackgroundExecution: backgroundExecutionToConsume,
+      readBy,
     } = request;
     const createdAt = new Date().toISOString();
 
@@ -1418,7 +1425,7 @@ class ConversationClientImpl implements ConversationClient {
               }
             : {}),
           ...(workspaceId && !current.workspace_id ? { workspace_id: workspaceId } : {}),
-          read_by: [],
+          read_by: applyReadByUpdate(current.read_by, readBy),
         };
       },
     });

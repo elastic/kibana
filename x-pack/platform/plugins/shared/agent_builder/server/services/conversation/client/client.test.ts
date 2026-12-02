@@ -340,7 +340,12 @@ describe('ConversationClient', () => {
     const THREAD_ID = '6f1f9a52-3c1e-4a3e-9d8f-1a2b3c4d5e6f';
     const parentEvents = [...completedRoundTimeline('r1'), ...completedRoundTimeline('r2')];
 
-    const parentDocument = (overrides: { parentConversation?: ConversationParentLink } = {}) =>
+    const parentDocument = (
+      overrides: {
+        parentConversation?: ConversationParentLink;
+        readBy?: Array<{ userId: string }>;
+      } = {}
+    ) =>
       createConversationDocument({
         id: PARENT_ID,
         title: 'Parent',
@@ -492,6 +497,14 @@ describe('ConversationClient', () => {
         conversation_id: THREAD_ID,
         cut_event_id: completedRoundTimeline('r1').at(-1)?.id,
       });
+    });
+
+    it('keeps the parent read for its creator and unread for everyone else', async () => {
+      serveParentAndIndexed(parentDocument({ readBy: [{ userId: 'user-1' }, { userId: 'user-2' }] }));
+
+      await client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' });
+
+      expect(indexedDocument(PARENT_ID)?.read_by).toEqual([{ userId: 'user-1' }]);
     });
 
     it('refuses to start a thread from a thread', async () => {
