@@ -11,6 +11,7 @@ import {
   COUNT_UNITS,
   DURATION_MS,
   LIST_REQUEST,
+  VALUES_REQUEST,
   SHARDS_FAILED,
   SHARDS_SKIPPED,
   SHARE,
@@ -19,12 +20,21 @@ import {
 export const EMPTY_VALUE = '—';
 
 const LIST_ROUTE_SUFFIX = '/_list';
+const VALUES_ROUTE_SUFFIX = '/_values';
 
-/** A short name of the request behind a recorded route: `host/_list` reads as `host list`. */
-export const formatRequest = (route: string): string =>
-  route.endsWith(LIST_ROUTE_SUFFIX)
-    ? LIST_REQUEST(route.slice(0, -LIST_ROUTE_SUFFIX.length))
-    : route;
+/**
+ * A short name of the request behind a recorded route: `host/_list` reads as `host list`, and
+ * `host.name/_values` as `filter values: host.name`.
+ */
+export const formatRequest = (route: string): string => {
+  if (route.endsWith(LIST_ROUTE_SUFFIX)) {
+    return LIST_REQUEST(route.slice(0, -LIST_ROUTE_SUFFIX.length));
+  }
+  if (route.endsWith(VALUES_ROUTE_SUFFIX)) {
+    return VALUES_REQUEST(route.slice(0, -VALUES_ROUTE_SUFFIX.length));
+  }
+  return route;
+};
 
 // Counts at or above this are shown in compact notation, such as 2.1M.
 const COMPACT_FROM = 10_000;

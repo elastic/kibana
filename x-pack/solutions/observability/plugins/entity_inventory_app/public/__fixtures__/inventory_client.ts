@@ -6,6 +6,7 @@
  */
 
 import type { EntityInventoryApiClient } from '../inventory_api/client';
+import { TIMINGS_FIXTURE } from '../application/performance_overlay/__fixtures__/list_diagnostics';
 import { buildListResponseFixture, TYPES_RESPONSE_FIXTURE } from './inventory_data';
 
 const createAbortError = (): Error => {
@@ -36,6 +37,12 @@ export const createFixtureEntityInventoryApiClient = (): EntityInventoryApiClien
   },
   getFilterValues: async (_body, { signal }) => {
     throwIfAborted(signal);
-    return { values: [], invalidSelections: [], truncated: false, errors: [] };
+    return {
+      values: [],
+      invalidSelections: [],
+      truncated: false,
+      errors: [],
+      timings: TIMINGS_FIXTURE,
+    };
   },
 });

@@ -266,4 +266,6 @@ export interface AttributeValuesResponse {
   /** True only when the limit left values out; a failed source is reported in `errors`. */
   truncated: boolean;
   errors: AttributeValuesSourceError[];
+  /** Server phases of the call, as in `_list`; the probes are the longest of the types in scope. */
+  timings: ListTimings;
 }

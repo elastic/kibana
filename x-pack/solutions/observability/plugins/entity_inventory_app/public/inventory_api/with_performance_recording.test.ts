@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
+import type { AttributeValuesResponse, ListResponse } from '@kbn/entity-inventory-plugin/common';
 import {
   PROBES_FIXTURE,
   QUERIES_FIXTURE,
@@ -28,13 +28,31 @@ const LIST_RESPONSE: ListResponse = {
   unsupportedMetrics: [],
 };
 
+const VALUES_RESPONSE: AttributeValuesResponse = {
+  values: ['aws', 'gcp'],
+  invalidSelections: [],
+  truncated: false,
+  errors: [],
+  timings: TIMINGS_FIXTURE,
+};
+
+const VALUES_BODY = {
+  attribute: 'cloud.provider',
+  types: ['host'],
+  filters: {},
+  selected: [],
+  from: '2026-11-19T10:00:00.000Z',
+  to: '2026-11-19T10:15:00.000Z',
+  limit: 100,
+};
+
 const REQUEST = { from: '2026-11-19T10:00:00.000Z', to: '2026-11-19T10:15:00.000Z' };
 
 const setup = (recording: { enabled: boolean }) => {
   const client: jest.Mocked<EntityInventoryApiClient> = {
     getTypes: jest.fn().mockResolvedValue(TYPES_RESPONSE_FIXTURE),
     getEntities: jest.fn().mockResolvedValue(LIST_RESPONSE),
-    getFilterValues: jest.fn(),
+    getFilterValues: jest.fn().mockResolvedValue(VALUES_RESPONSE),
   };
   const recorder = createPerformanceRecorder();
   const instrumented = withPerformanceRecording(client, recorder, () => recording.enabled);
@@ -47,9 +65,11 @@ describe('withPerformanceRecording', () => {
 
     const types = instrumented.getTypes({});
     const list = instrumented.getEntities('host', REQUEST, {});
+    const values = instrumented.getFilterValues(VALUES_BODY, {});
 
     expect(types).toBe(client.getTypes.mock.results[0].value);
     expect(list).toBe(client.getEntities.mock.results[0].value);
+    expect(values).toBe(client.getFilterValues.mock.results[0].value);
     expect(recorder.getCalls()).toEqual([]);
   });
 
@@ -87,6 +107,61 @@ describe('withPerformanceRecording', () => {
 
     expect(recorder.getCalls()).toEqual([
       expect.objectContaining({ route: 'types', status: 'ok', serverMs: null, list: null }),
+    ]);
+  });
+
+  it('records a filter values call under its attribute, with the server total', async () => {
+    const { client, recorder, instrumented } = setup({ enabled: true });
+    const options = { signal: new AbortController().signal };
+
+    await expect(instrumented.getFilterValues(VALUES_BODY, options)).resolves.toBe(
+      VALUES_RESPONSE
+    );
+
+    expect(client.getFilterValues).toHaveBeenCalledWith(VALUES_BODY, options);
+    expect(recorder.getCalls()).toEqual([
+      expect.objectContaining({
+        route: 'cloud.provider/_values',
+        status: 'ok',
+        serverMs: TIMINGS_FIXTURE.totalMs,
+        errorMessage: null,
+        list: null,
+      }),
+    ]);
+  });
+
+  it('records a filter values call rejected after its signal aborted as aborted', async () => {
+    const { client, recorder, instrumented } = setup({ enabled: true });
+    const controller = new AbortController();
+    client.getFilterValues.mockImplementation(async () => {
+      controller.abort();
+      throw new Error('The request was aborted');
+    });
+
+    await expect(
+      instrumented.getFilterValues(VALUES_BODY, { signal: controller.signal })
+    ).rejects.toThrow('The request was aborted');
+
+    expect(recorder.getCalls()).toEqual([
+      expect.objectContaining({ route: 'cloud.provider/_values', status: 'aborted' }),
+    ]);
+  });
+
+  it('records a failed filter values call as an error and rethrows it', async () => {
+    const { client, recorder, instrumented } = setup({ enabled: true });
+    const error = new Error('Bad request');
+    client.getFilterValues.mockRejectedValue(error);
+
+    await expect(instrumented.getFilterValues(VALUES_BODY, {})).rejects.toBe(error);
+
+    expect(recorder.getCalls()).toEqual([
+      expect.objectContaining({
+        route: 'cloud.provider/_values',
+        status: 'error',
+        errorMessage: 'Bad request',
+        serverMs: null,
+        list: null,
+      }),
     ]);
   });
 

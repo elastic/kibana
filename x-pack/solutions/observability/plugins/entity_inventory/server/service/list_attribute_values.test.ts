@@ -136,6 +136,51 @@ const valuesQueries = (esClient: ReturnType<typeof createDependencies>['esClient
   esClient.esql.query.mock.calls.map(([body]) => body).filter(({ query }) => !isProbe(query));
 
 describe('listAttributeValues', () => {
+  describe('the timings', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('reports the wall time of the whole call as timings.totalMs', async () => {
+      jest.useFakeTimers({ now: new Date('2026-11-01T12:00:00.000Z') });
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      // Each probe and values query takes 100ms of wall time: two probes, then two queries.
+      esClient.esql.query.mockImplementation(async ({ query }) => {
+        jest.advanceTimersByTime(100);
+        return isProbe(query) ? probeResponse() : valuesResponse({ values: ['eu'] });
+      });
+
+      const { timings } = await listAttributeValues(dependencies, request());
+
+      expect(timings.totalMs).toBe(400);
+    });
+
+    it('splits the call into phases', async () => {
+      jest.useFakeTimers({ now: new Date('2026-11-01T12:00:00.000Z') });
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      // Each request advances the clock as it is sent; requests of one phase are sent together.
+      esClient.esql.query.mockImplementation(async ({ query }) => {
+        if (isProbe(query)) {
+          jest.advanceTimersByTime(query.includes(STATE) ? 10 : 20);
+          return probeResponse();
+        }
+        jest.advanceTimersByTime(query.includes(STATE) ? 100 : 200);
+        return valuesResponse({ values: ['eu'] });
+      });
+
+      const { timings } = await listAttributeValues(dependencies, request());
+
+      expect(timings).toEqual({
+        definitionMs: 0,
+        planningMs: 30,
+        probesMs: 30,
+        queriesMs: 300,
+        processingMs: 0,
+        totalMs: 330,
+      });
+    });
+  });
+
   describe('the values', () => {
     it('merges the values of every source into distinct sorted values', async () => {
       const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
@@ -151,6 +196,7 @@ describe('listAttributeValues', () => {
         invalidSelections: [],
         truncated: false,
         errors: [],
+        timings: expect.any(Object),
       });
     });
 

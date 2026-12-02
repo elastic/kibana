@@ -9,6 +9,7 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { AttributeValuesResponse } from '@kbn/entity-inventory-plugin/common';
+import { TIMINGS_FIXTURE } from '../../performance_overlay/__fixtures__/list_diagnostics';
 import { createFixtureEntityInventoryApiClient } from '../../../__fixtures__/inventory_client';
 import { createAppServicesMock } from '../../../mocks';
 import { useAttributeValues } from './use_attribute_values';
@@ -40,6 +41,7 @@ const response = (
   invalidSelections,
   truncated: false,
   errors: [],
+  timings: TIMINGS_FIXTURE,
   ...overrides,
 });
 
