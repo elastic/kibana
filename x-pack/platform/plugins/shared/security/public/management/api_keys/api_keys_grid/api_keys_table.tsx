@@ -331,7 +331,12 @@ export const ApiKeysTable: FunctionComponent<ApiKeysTableProps> = ({
               'xpack.security.management.apiKeys.table.creationSearchHint',
               {
                 defaultMessage:
-                  "Filter by creation date with creation, for example creation>'2024-01-01'. Quote the date; a timestamp such as creation>'2024-04-18T14:46:00' keeps the time of day.",
+                  'Filter by creation date with {field}, for example {dayExample}. Quote the date; a timestamp such as {timestampExample} is read as UTC and keeps the time of day.',
+                values: {
+                  field: 'creation',
+                  dayExample: "creation>'2024-01-01'",
+                  timestampExample: "creation>'2024-04-18T14:46:00'",
+                },
               }
             ),
           }}
