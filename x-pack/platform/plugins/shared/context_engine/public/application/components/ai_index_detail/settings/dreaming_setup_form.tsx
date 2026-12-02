@@ -84,20 +84,23 @@ export const DreamingSetupForm = ({ isSaving, onApply, onDiscard }: DreamingSetu
           onSelect={select}
         />
       </SettingsRow>
-      <EuiHorizontalRule margin="m" />
-      <SettingsRow title={summaryLabel} description={summaryHelpText}>
-        <EuiTextArea
-          fullWidth
-          rows={3}
-          value={summary}
-          isLoading={isLoading}
-          onChange={(event) => setSummary(event.target.value)}
-          aria-label={summaryLabel}
-          data-test-subj="contextAiIndexDreamingSetupSummary"
-        />
-      </SettingsRow>
-      <EuiHorizontalRule margin="m" />
-      <DreamingLearnsRows draft={draft} onChange={setDraft} />
+      {draft && (
+        <>
+          <EuiHorizontalRule margin="m" />
+          <SettingsRow title={summaryLabel} description={summaryHelpText}>
+            <EuiTextArea
+              fullWidth
+              rows={3}
+              value={summary}
+              onChange={(event) => setSummary(event.target.value)}
+              aria-label={summaryLabel}
+              data-test-subj="contextAiIndexDreamingSetupSummary"
+            />
+          </SettingsRow>
+          <EuiHorizontalRule margin="m" />
+          <DreamingLearnsRows draft={draft} onChange={setDraft} />
+        </>
+      )}
       <EuiSpacer size="l" />
       <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
         <EuiFlexItem grow={false}>
@@ -115,7 +118,7 @@ export const DreamingSetupForm = ({ isSaving, onApply, onDiscard }: DreamingSetu
             onClick={apply}
             isLoading={isSaving}
             isDisabled={!canApply}
-            title={canApply ? undefined : applyDisabledTitle}
+            title={!draft || canApply ? undefined : applyDisabledTitle}
             data-test-subj="contextAiIndexDreamingSetupSave"
           >
             {saveChangesLabel}

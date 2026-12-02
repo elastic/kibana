@@ -178,7 +178,7 @@ const DreamingTemplateForm = ({ aiIndex, layout }: SetupWizardStepContentProps) 
     setDraft,
     canApply,
     buildConfig,
-  } = useDreamingSetupDraft({ preselectFirst: false });
+  } = useDreamingSetupDraft();
 
   const save = async (): Promise<boolean> => {
     const config = buildConfig();

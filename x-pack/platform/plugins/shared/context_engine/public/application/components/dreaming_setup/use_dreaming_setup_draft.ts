@@ -40,18 +40,12 @@ export interface DreamingSetupDraft {
   buildConfig: () => DreamingTemplateConfig | undefined;
 }
 
-interface DreamingSetupDraftOptions {
-  preselectFirst?: boolean;
-}
-
-export const useDreamingSetupDraft = ({
-  preselectFirst = true,
-}: DreamingSetupDraftOptions = {}): DreamingSetupDraft => {
+export const useDreamingSetupDraft = (): DreamingSetupDraft => {
   const { templates, isLoading, error } = useDreamingTemplates();
   const [pickedId, setPickedId] = useState<string>();
   const [editedSummary, setSummary] = useState<string>();
   const [edited, setEdited] = useState<{ id: string; draft: DreamingConfigDraft }>();
-  const selectedId = pickedId ?? (preselectFirst ? templates[0]?.id : undefined);
+  const selectedId = pickedId;
   const isCustom = selectedId === CUSTOM_TEMPLATE_ID;
   const selected = isCustom ? undefined : templates.find(({ id }) => id === selectedId);
 
