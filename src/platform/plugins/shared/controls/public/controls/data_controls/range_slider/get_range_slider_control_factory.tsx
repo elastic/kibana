@@ -119,10 +119,6 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
         valuesSourceFetchPlan$: dataControlManager.api.valuesSourceFetchPlan$,
         useGlobalFilters$: dataControlManager.api.useGlobalFilters$,
         setIsLoading: (isLoading: boolean) => {
-          // clear previous loading error on next loading start
-          if (isLoading && dataControlManager.api.blockingError$.value) {
-            dataControlManager.api.setBlockingError(undefined);
-          }
           loadingMinMax$.next(isLoading);
         },
       });
@@ -191,6 +187,9 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
             // a cancelled request is not a failure - don't set a blocking error
             if (error.name === 'AbortError') return;
             dataControlManager.api.setBlockingError(error);
+          } else if (dataControlManager.api.blockingError$.value) {
+            // don't treat a failed control as recovered until it actually is
+            dataControlManager.api.setBlockingError(undefined);
           }
           max$.next(max !== undefined ? Math.ceil(max) : undefined);
           min$.next(min !== undefined ? Math.floor(min) : undefined);
