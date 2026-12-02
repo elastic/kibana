@@ -78,6 +78,23 @@ export interface MobileAppStartsResponse {
   points: MobileAppStartPoint[];
 }
 
+/** The freezes of one bucket, by kind: ANRs come from EDOT Android, hangs from EDOT iOS. */
+export interface MobileFreezesPoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  anr: number;
+  hang: number;
+}
+
+/** The ANRs and hangs of a mobile application over the time range. */
+export interface MobileFreezesResponse {
+  histogram: HistogramBuckets;
+  /** One per bucket, empty buckets included; none without freezes. */
+  points: MobileFreezesPoint[];
+  /** The freezes of the whole range, the sum of the points. */
+  totals: { anr: number; hang: number };
+}
+
 /** The KPI row of a mobile application's page, each value against the previous period. */
 export interface MobileKpisResponse {
   /** Whether the application has mobile data in the time range and filters. */

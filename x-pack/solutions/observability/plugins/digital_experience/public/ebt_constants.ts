@@ -129,6 +129,7 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   USAGE_RETRY: 'overviewUsageRetry',
   BROWSER_SESSIONS_LINK: 'overviewBrowserSessionsLink',
   OS_SESSIONS_LINK: 'overviewOsSessionsLink',
+  COUNTRY_SESSIONS_LINK: 'overviewCountrySessionsLink',
   FRUSTRATION_SESSIONS_LINK: 'overviewFrustrationSessionsLink',
   ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
   ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',

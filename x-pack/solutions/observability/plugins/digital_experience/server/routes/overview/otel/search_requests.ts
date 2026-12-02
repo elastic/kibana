@@ -34,6 +34,7 @@ import {
   filterRuntimeMappings,
   pageLoadFilters,
 } from '../../../lib/otel/overview_filters';
+import { sessionWeightRuntimeMappings, sessionWeightSum } from '../../../lib/otel/session_weight';
 
 export interface OverviewSearchParams {
   serviceName: string;
@@ -73,7 +74,7 @@ export const logsSearch = ({
   histogram,
 }: OverviewSearchParams): estypes.SearchRequest => ({
   ...otelSearchDefaults(OTEL_LOGS_INDEX),
-  runtime_mappings: filterRuntimeMappings(),
+  runtime_mappings: { ...filterRuntimeMappings(), ...sessionWeightRuntimeMappings() },
   query: {
     bool: {
       filter: [
@@ -103,10 +104,15 @@ export const logsSearch = ({
           aggs: {
             // Page loads without a load event are counted but left out of the percentile.
             loadTime: percentileOf(NAVIGATION_TIMING_LOAD_EVENT_END, percentile),
+            // Each page load counts as the sessions it comes from stand for, as the KPI row does.
+            weight: sessionWeightSum(),
             // The counts of the trend sum to the page loads, and both charts share its buckets.
             trend: {
               ...dateHistogram({ start, end, histogram }),
-              aggs: { loadTime: percentileOf(NAVIGATION_TIMING_LOAD_EVENT_END, percentile) },
+              aggs: {
+                loadTime: percentileOf(NAVIGATION_TIMING_LOAD_EVENT_END, percentile),
+                weight: sessionWeightSum(),
+              },
             },
           },
         },
