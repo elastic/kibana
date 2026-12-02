@@ -148,29 +148,20 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
     ]);
   });
 
-  it('reports memory for every AI index that is not managed, and for managed ones that opt in', async () => {
+  it('reports memory for every AI index that is not managed, whatever its dreaming', async () => {
+    const dreaming = { enabled: true, facts: [{ type: 'preference' }] };
     const { resolver } = setup({
       aiIndices: [
-        {
-          id: 'custom',
-          managed: false,
-          memory_enabled: false,
-          dest: { type: 'index', value: 'idx-custom' },
-        },
-        { id: 'managed', managed: true, dest: { type: 'index', value: 'idx-managed' } },
-        {
-          id: 'opted-in',
-          managed: true,
-          memory_enabled: true,
-          dest: { type: 'index', value: 'idx-opted-in' },
-        },
+        { id: 'dreaming', managed: false, dreaming, dest: { type: 'index', value: 'idx-a' } },
+        { id: 'plain', managed: false, dest: { type: 'index', value: 'idx-c' } },
+        { id: 'shared', managed: true, dreaming, dest: { type: 'index', value: 'idx-d' } },
       ],
     });
 
-    expect(await resolver({ ids: ['custom', 'managed', 'opted-in'], request })).toEqual([
-      { id: 'custom', esqlTarget: 'idx-custom', memoryEnabled: true },
-      { id: 'managed', esqlTarget: 'idx-managed', memoryEnabled: false },
-      { id: 'opted-in', esqlTarget: 'idx-opted-in', memoryEnabled: true },
+    expect(await resolver({ ids: ['dreaming', 'plain', 'shared'], request })).toEqual([
+      { id: 'dreaming', esqlTarget: 'idx-a', memoryEnabled: true },
+      { id: 'plain', esqlTarget: 'idx-c', memoryEnabled: true },
+      { id: 'shared', esqlTarget: 'idx-d', memoryEnabled: false },
     ]);
   });
 
