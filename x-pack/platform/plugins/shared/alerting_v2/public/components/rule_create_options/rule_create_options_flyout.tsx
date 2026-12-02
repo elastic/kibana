@@ -24,7 +24,6 @@ import {
   useEuiFlyoutReregister,
 } from '@kbn/alerting-v2-rule-form';
 import { i18n } from '@kbn/i18n';
-import type { UseRuleCreateSearchOptions } from '../../hooks/use_rule_create_search';
 import { RuleCreateOptionsPanel, type LegacyRuleTypeItem } from './rule_create_options_panel';
 import { RuleCreateSearchContainer } from './rule_create_search_container';
 
@@ -61,10 +60,10 @@ export interface RuleCreateOptionsFlyoutProps {
    */
   retainOnCascade?: boolean;
   /**
-   * Shows the create rule search above the options, wired to these handlers. Omit to render the
-   * options only. Nothing is shown while the unified rule creation flag is off.
+   * Shows the create rule search above the options. Omit to render the options only.
+   * Nothing is shown while the unified rule creation flag is off.
    */
-  searchHandlers?: UseRuleCreateSearchOptions;
+  showSearch?: boolean;
 }
 
 export const RuleCreateOptionsFlyout = ({
@@ -76,7 +75,7 @@ export const RuleCreateOptionsFlyout = ({
   legacyRuleTypes,
   historyKey,
   retainOnCascade = false,
-  searchHandlers,
+  showSearch = false,
 }: RuleCreateOptionsFlyoutProps) => {
   const isStacked = historyKey !== undefined;
   const { flyoutKey, reregister } = useEuiFlyoutReregister();
@@ -159,7 +158,14 @@ export const RuleCreateOptionsFlyout = ({
         </EuiFlexGroup>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {searchHandlers ? <RuleCreateSearchContainer {...searchHandlers} /> : null}
+        {showSearch ? (
+          <RuleCreateSearchContainer
+            onClose={onClose}
+            onCreateEsqlRule={onCreateEsqlRule}
+            onCreateThresholdRule={onCreateThresholdRule}
+            onBuildSequence={onBuildSequence}
+          />
+        ) : null}
         <RuleCreateOptionsPanel
           layout="vertical"
           onCreateEsqlRule={onCreateEsqlRule}

@@ -93,14 +93,14 @@ describe('RuleCreateOptionsFlyout', () => {
     expect(screen.queryByText(/welcome to the new alerting experience/i)).not.toBeInTheDocument();
   });
 
-  it('does not render the search without the search prop', () => {
+  it('does not render the search unless showSearch is set', () => {
     renderFlyout();
 
     expect(screen.queryByTestId('ruleCreateSearchInput')).not.toBeInTheDocument();
   });
 
-  describe('with search handlers', () => {
-    const searchHandlers = { onClose, onCreateEsqlRule, onCreateThresholdRule };
+  describe('with showSearch', () => {
+    const onBuildSequence = jest.fn();
 
     const renderFlyoutWithSearch = () =>
       render(
@@ -109,7 +109,9 @@ describe('RuleCreateOptionsFlyout', () => {
             onClose={onClose}
             onCreateEsqlRule={onCreateEsqlRule}
             onCreateWithAgent={onCreateWithAgent}
-            searchHandlers={searchHandlers}
+            onCreateThresholdRule={onCreateThresholdRule}
+            onBuildSequence={onBuildSequence}
+            showSearch
           />
         </I18nProvider>
       );
@@ -128,10 +130,15 @@ describe('RuleCreateOptionsFlyout', () => {
       );
     });
 
-    it('passes the handlers to the search', () => {
+    it('forwards the flyout handlers to the search', () => {
       renderFlyoutWithSearch();
 
-      expect(mockUseRuleCreateSearch).toHaveBeenCalledWith(searchHandlers);
+      expect(mockUseRuleCreateSearch).toHaveBeenCalledWith({
+        onClose,
+        onCreateEsqlRule,
+        onCreateThresholdRule,
+        onBuildSequence,
+      });
     });
 
     it('renders only the options while the search is not available', () => {

@@ -21,7 +21,7 @@ import { useAlertingV2ExperimentalFeatures } from './use_alerting_v2_experimenta
 
 export interface UniversalSearchSectionHandlers {
   readonly onCreateEsqlRule: () => void;
-  readonly onCreateThresholdRule: () => void;
+  readonly onCreateThresholdRule?: () => void;
   readonly onBuildSequence?: () => void;
 }
 

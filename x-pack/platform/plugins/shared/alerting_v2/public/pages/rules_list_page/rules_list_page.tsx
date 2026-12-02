@@ -191,12 +191,7 @@ export const RulesListPage = () => {
           onCreateWithAgent={onCreateWithAgentFromOptionsFlyout}
           onCreateThresholdRule={onCreateThresholdRuleFromOptionsFlyout}
           onBuildSequence={showBuildSequence ? onBuildSequenceFromOptionsFlyout : undefined}
-          searchHandlers={{
-            onClose: closeCreateOptionsFlyout,
-            onCreateEsqlRule: openCreateFlyout,
-            onCreateThresholdRule: onCreateThresholdRuleFromOptionsFlyout,
-            onBuildSequence: showBuildSequence ? onBuildSequenceFromOptionsFlyout : undefined,
-          }}
+          showSearch
         />
       ) : null}
       {flyout}
