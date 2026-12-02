@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import {
@@ -31,7 +31,19 @@ jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
       agenticInvestigations: {
-        InvestigationCard: () => <div data-test-subj="investigationCard" />,
+        InvestigationCard: ({
+          investigation: cardInvestigation,
+          onClick,
+        }: {
+          investigation: InvestigationSummary;
+          onClick?: (value: InvestigationSummary) => void;
+        }) => (
+          <button
+            type="button"
+            data-test-subj="investigationCard"
+            onClick={() => onClick?.(cardInvestigation)}
+          />
+        ),
       },
       application: { capabilities: { nightshift: { manage: true } } },
     },
@@ -155,7 +167,11 @@ describe('OnboardingAutomationStep', () => {
     expect(
       screen.queryByTestId('nightshiftOnboardingTrialCreateAutomation')
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('nightshiftOnboardingTrialInvestigationOpen'));
+    // Card is the only open control in the trial shell (no status-row button).
+    expect(
+      within(screen.getByTestId('nightshiftOnboardingTrialInvestigation')).getAllByRole('button')
+    ).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('investigationCard'));
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
 
     expect(screen.getByTestId('nightshiftOnboardingFirstAutomationIllustration')).toContainHTML(
@@ -173,10 +189,19 @@ describe('OnboardingAutomationStep', () => {
     expect(screen.getByTestId('createAutomationFlyout')).toBeInTheDocument();
   });
 
-  it('disables the view results button while the investigation is open', () => {
-    renderStep([], jest.fn(), true);
+  it('does not show a view results button while the investigation flyout is open', () => {
+    const onInvestigationClick = jest.fn();
+    renderStep([], onInvestigationClick, true);
 
-    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigationOpen')).toBeDisabled();
+    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigationStatus')).toHaveTextContent(
+      'Investigation results are ready'
+    );
+    expect(
+      within(screen.getByTestId('nightshiftOnboardingTrialInvestigation')).getAllByRole('button')
+    ).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('investigationCard'));
+    expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
   });
 
   it('lists a saved automation beside a card to add another, and opens its overview', () => {

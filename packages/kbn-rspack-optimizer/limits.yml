@@ -33,7 +33,7 @@ pageLoadAssetSize:
   console: 24516
   contentConnectors: 3166
   contentManagement: 6737
-  contextEngine: 4053
+  contextEngine: 4535
   contextEngineAgentBuilder: 2911
   controls: 4166
   core: 320
@@ -54,7 +54,7 @@ pageLoadAssetSize:
   dataViews: 1697
   dataVisualizer: 7461
   devTools: 4281
-  digitalExperience: 9252
+  digitalExperience: 10586
   discover: 21958
   discoverEnhanced: 1359
   discoveries: 31528
@@ -67,13 +67,13 @@ pageLoadAssetSize:
   embeddableAlertsTable: 1536
   enterpriseSearch: 28188
   entityInventoryApp: 2682
-  entityStore: 2508
+  entityStore: 2869
   esql: 382
   esqlDataGrid: 215
   esqlViews: 1652
   esUiShared: 2284
   evals: 4875
-  eventAnnotation: 17278
+  eventAnnotation: 11600
   eventAnnotationListing: 2952
   exploratoryView: 971
   expressionGauge: 5122
@@ -115,7 +115,7 @@ pageLoadAssetSize:
   kibanaOverview: 1863
   kibanaReact: 1618
   kibanaUsageCollection: 529
-  kibanaUtils: 2884
+  kibanaUtils: 4372
   kql: 337
   kubernetesSecurity: 515
   lens: 585

@@ -41,6 +41,14 @@ const LEGAL: LoadedDreamingTemplate = {
   },
 };
 
+const renderSupportPicked = () => {
+  const view = renderHook(() => useDreamingSetupDraft());
+  act(() => {
+    view.result.current.select('customer_support');
+  });
+  return view;
+};
+
 describe('useDreamingSetupDraft', () => {
   beforeEach(() => {
     jest.mocked(useDreamingTemplates).mockReturnValue({
@@ -50,8 +58,17 @@ describe('useDreamingSetupDraft', () => {
     });
   });
 
-  it('starts from the first template', () => {
+  it('picks nothing until the user picks', () => {
     const { result } = renderHook(() => useDreamingSetupDraft());
+
+    expect(result.current.selectedId).toBeUndefined();
+    expect(result.current.draft).toBeUndefined();
+    expect(result.current.summary).toBe('');
+    expect(result.current.canApply).toBe(false);
+
+    act(() => {
+      result.current.select('customer_support');
+    });
 
     expect(result.current.selectedId).toBe('customer_support');
     expect(result.current.isCustom).toBe(false);
@@ -91,7 +108,7 @@ describe('useDreamingSetupDraft', () => {
   });
 
   it('builds a save config from the draft and summary', () => {
-    const { result } = renderHook(() => useDreamingSetupDraft());
+    const { result } = renderSupportPicked();
 
     act(() => {
       result.current.setSummary('Acme customer support knowledge base.');
@@ -106,7 +123,7 @@ describe('useDreamingSetupDraft', () => {
   });
 
   it('setDraft updates draft and canApply', () => {
-    const { result } = renderHook(() => useDreamingSetupDraft());
+    const { result } = renderSupportPicked();
     const nextDraft = draftOf({ facts: [{ type: 'policy', description: 'A policy.' }] });
 
     act(() => {
@@ -121,7 +138,7 @@ describe('useDreamingSetupDraft', () => {
   });
 
   it('canApply reflects whether the draft builds anything', () => {
-    const { result } = renderHook(() => useDreamingSetupDraft());
+    const { result } = renderSupportPicked();
 
     act(() => {
       result.current.setDraft(draftOf({}));
@@ -155,7 +172,7 @@ describe('useDreamingSetupDraft', () => {
   });
 
   it('does not keep an edited draft when switching templates', () => {
-    const { result } = renderHook(() => useDreamingSetupDraft());
+    const { result } = renderSupportPicked();
     const edited = draftOf({ facts: [{ type: 'only_on_support' }] });
 
     act(() => {

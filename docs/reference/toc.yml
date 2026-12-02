@@ -96,11 +96,14 @@ toc:
           - file: connectors-kibana/azure-sql-action-type.md
           - file: connectors-kibana/bigquery-action-type.md
           - file: connectors-kibana/bitbucket-action-type.md
+          - file: connectors-kibana/bitdefender-gravityzone-action-type.md
           - file: connectors-kibana/box-action-type.md
           - file: connectors-kibana/brave-search-action-type.md
           - file: connectors-kibana/buildkite-action-type.md
           - file: connectors-kibana/censys-action-type.md
+          - file: connectors-kibana/cisco-duo-action-type.md
           - file: connectors-kibana/confluence-cloud-action-type.md
+          - file: connectors-kibana/crowdstrike2-action-type.md
           - file: connectors-kibana/databricks-action-type.md
           - file: connectors-kibana/datadog-action-type.md
           - file: connectors-kibana/dropbox-action-type.md
@@ -128,6 +131,8 @@ toc:
           - file: connectors-kibana/jina-action-type.md
           - file: connectors-kibana/jira-cloud-action-type.md
           - file: connectors-kibana/kubernetes-action-type.md
+          - file: connectors-kibana/mattermost-action-type.md
+          - file: connectors-kibana/microsoft-defender-xdr-action-type.md
           - file: connectors-kibana/microsoft-defender-for-endpoint-action-type.md
           - file: connectors-kibana/microsoft-sql-server-action-type.md
           - file: connectors-kibana/microsoft-teams-action-type.md
@@ -143,6 +148,7 @@ toc:
           - file: connectors-kibana/opensearch-aws-opensearch-service-action-type.md
           - file: connectors-kibana/outlook-action-type.md
           - file: connectors-kibana/pagerduty-mcp-action-type.md
+          - file: connectors-kibana/pingone-action-type.md
           - file: connectors-kibana/posthog-action-type.md
           - file: connectors-kibana/prometheus-action-type.md
           - file: connectors-kibana/redis-action-type.md

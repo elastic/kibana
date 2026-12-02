@@ -14,8 +14,11 @@ import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ActivityEntry } from '../../../../common/activity';
+import type { RunSummary } from '../../../../common/run_summary';
 import { EngineRunner } from '../../engine/run_engine';
 import type { ManagedRuleReader } from '../../rules/managed_rule_reader';
+import { runSummariesDataStream } from '../../runs/run_summaries_data_stream';
+import { RunSummaryStore } from '../../runs/run_summary_store';
 import { DetectionStateClient } from '../../state/detection_state_client';
 import { StrategyCatalog } from '../../strategies/strategy_catalog';
 import { InMemorySavedObjectsRepository } from '../../../test_utils/in_memory_saved_objects_repository';
@@ -48,12 +51,15 @@ describe('Activity log of a tick', () => {
     await root.preboot();
     const setup = await root.setup();
     setup.dataStreams.registerDataStream(activityDataStream);
+    setup.dataStreams.registerDataStream(runSummariesDataStream);
     const start = await root.start();
     dataStreams = start.dataStreams;
     esClient = start.elasticsearch.client.asInternalUser;
 
     firstRunLogger = await runTick({ runId: 'run-1' });
+    await runTick({ runId: 'other-run', spaceId: OTHER_SPACE_ID });
     await esClient.indices.refresh({ index: activityDataStream.name });
+    await esClient.indices.refresh({ index: runSummariesDataStream.name });
   });
 
   afterAll(async () => {
@@ -85,6 +91,7 @@ describe('Activity log of a tick', () => {
       { listQueries: async () => [], listFeatures: async () => [] },
       { listManaged: async () => [], readRows: async () => [] } as unknown as ManagedRuleReader,
       activity,
+      new RunSummaryStore(dataStreams, esClient, logger),
       logger,
       undefined
     );
@@ -95,7 +102,7 @@ describe('Activity log of a tick', () => {
     return logger;
   }
 
-  it('stores every entry of a tick and reads the run back in order', async () => {
+  it('stores every entry of a tick and its summary, and reads the run back in order', async () => {
     const entries = await readRun(SPACE_ID, 'run-1');
 
     expect(firstRunLogger.warn).not.toHaveBeenCalled();
@@ -110,6 +117,38 @@ describe('Activity log of a tick', () => {
       count: 2,
       window: { from: expect.any(Number), to: NOW },
     });
+    // The strict mapping accepts the summary.
+    const {
+      hits: { hits: summaries },
+    } = await esClient.search<RunSummary>({
+      index: runSummariesDataStream.name,
+      query: { term: { run_id: 'run-1' } },
+    });
+    expect(summaries.map(({ _source: source }) => source)).toEqual([
+      expect.objectContaining({
+        status: 'ok',
+        strategies: [
+          expect.objectContaining({ id: TEST_STRATEGY_ID, signals: 2, breached: 1, to: NOW }),
+        ],
+      }),
+    ]);
+    // Health reads as kibana_system, so the space filter alone keeps other-run out; and only the
+    // fields it computes from. Writes are best effort, so check other-run was stored first.
+    const { count: otherRuns } = await esClient.count({
+      index: runSummariesDataStream.name,
+      query: { term: { run_id: 'other-run' } },
+    });
+    expect(otherRuns).toBe(1);
+    const { lastHour } = await new RunSummaryStore(
+      dataStreams,
+      esClient,
+      firstRunLogger
+    ).readRecent({
+      spaceId: SPACE_ID,
+      now: Date.now(),
+    });
+    const strategies = [{ id: TEST_STRATEGY_ID, signals: 2, notes: [] }];
+    expect(lastHour).toEqual([expect.objectContaining({ status: 'ok', strategies })]);
   });
 
   // A tick fills none of these fields, and the strict mapping refuses any it does not know.

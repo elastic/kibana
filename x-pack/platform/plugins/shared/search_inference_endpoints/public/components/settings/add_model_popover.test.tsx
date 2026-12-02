@@ -306,6 +306,20 @@ describe('AddModelPopover', () => {
     expect(screen.getByTestId('add-model-search')).toBeInTheDocument();
   });
 
+  it('shows an error when the models cannot be loaded', () => {
+    mockUseConnectors.mockReturnValue({ data: undefined, isError: true });
+
+    render(
+      <Wrapper>
+        <AddModelPopover existingEndpointIds={[]} onAdd={onAdd} taskType="decision" />
+      </Wrapper>
+    );
+
+    fireEvent.click(screen.getByTestId('add-model-button'));
+
+    expect(screen.getAllByText('Unable to load models')[0]).toBeInTheDocument();
+  });
+
   describe('deprecated connectors', () => {
     const deprecatedConnector = createConnector({
       connectorId: 'ep-dep',

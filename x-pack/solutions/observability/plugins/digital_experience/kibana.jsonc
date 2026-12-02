@@ -18,7 +18,10 @@
       "security",
       "dashboard",
       "lens",
-      "workflowsExtensions"
+      "actions",
+      "licensing",
+      "workflowsExtensions",
+      "workflowsManagement"
     ],
     "requiredBundles": ["kibanaReact", "fieldFormats", "observability", "charts"]
   }
