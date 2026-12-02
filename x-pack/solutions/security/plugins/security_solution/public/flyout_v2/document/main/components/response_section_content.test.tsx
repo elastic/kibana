@@ -77,6 +77,14 @@ describe('<ResponseSectionContent />', () => {
     expect(getByTestId(RESPONSE_SECTION_CONTENT_TEST_ID)).toBeInTheDocument();
   });
 
+  it('is collapsed by default when nothing is stored', () => {
+    renderResponseSectionContent();
+
+    expect(mockUseExpandSection).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: false })
+    );
+  });
+
   it('should render the component collapsed if value is false in local storage', () => {
     mockUseExpandSection.mockReturnValue(false);
 
