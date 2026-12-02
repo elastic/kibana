@@ -119,6 +119,12 @@ export async function getConnectorAuth(
     config = rawAction.attributes.config ?? config;
   }
 
+  // The connector was read twice. Check the copy whose secrets are used too, in case outbound
+  // was turned off between the reads.
+  if (!isConnectorOutboundActionsEnabled({ actionTypeId: actionTypeId!, config })) {
+    throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
+  }
+
   const configurationUtilities = actionTypeRegistry.getUtils();
   const validatedSecrets = validateSecrets(actionType, secrets, { configurationUtilities });
 

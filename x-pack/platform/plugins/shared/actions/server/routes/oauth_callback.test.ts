@@ -802,6 +802,10 @@ describe('oauthCallbackRoute', () => {
       });
       expect(mockRequestOAuthAuthorizationCodeToken).not.toHaveBeenCalled();
       expect(mockConnectorTokenClientInstance.createWithRefreshToken).not.toHaveBeenCalled();
+      expect(connectorAuthCounter.add).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ 'connector.type': SLACK_CONNECTOR_TYPE_ID, success: false })
+      );
       expect(res.redirected).toHaveBeenCalledWith({
         headers: {
           location: expect.stringContaining('status_code=400'),

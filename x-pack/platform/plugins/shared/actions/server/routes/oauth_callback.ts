@@ -627,6 +627,8 @@ export const oauthCallbackRoute = (
 
           const config = rawAction.attributes.config;
           const secrets = rawAction.attributes.secrets;
+          // Set before the check, so a rejection is still recorded with its connector type.
+          connectorTypeId = rawAction.attributes.actionTypeId;
           // A connector with outbound off gets no token. The check uses the connector read above,
           // because this route has no space in its URL, so a request scoped client cannot read it.
           if (
@@ -638,7 +640,6 @@ export const oauthCallbackRoute = (
             throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
           }
           const authType = secrets.authType || config?.authType;
-          connectorTypeId = rawAction.attributes.actionTypeId;
           connectorAuthType = getConnectorAuthType({ config, secrets });
           const provider = secrets.provider;
 

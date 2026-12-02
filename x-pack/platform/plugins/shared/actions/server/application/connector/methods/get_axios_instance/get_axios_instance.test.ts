@@ -295,6 +295,19 @@ describe('getAxiosInstance()', () => {
       );
     });
 
+    it('refuses when outbound was turned off between the two reads', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockReset();
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+        ...connectorSavedObject,
+        attributes: { ...connectorSavedObject.attributes, config: { outboundEnabled: false } },
+      });
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedDualConnector({}));
+
+      await expect(actionsClient.getAxiosInstance(defaultConnectorId)).rejects.toThrow(message);
+
+      expect(getAxiosInstanceWithAuth).not.toHaveBeenCalled();
+    });
+
     it('gives an instance for a dual connector that has no config key', async () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockReset();
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(

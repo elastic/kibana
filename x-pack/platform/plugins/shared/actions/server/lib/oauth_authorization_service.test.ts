@@ -237,6 +237,28 @@ describe('OAuthAuthorizationService', () => {
       expect(mockEncryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
     });
 
+    it('rejects when outbound was turned off between reading the connector and its secrets', async () => {
+      const service = createService();
+      mockActionsClient.get.mockResolvedValue(
+        createMockConnector({
+          id: 'connector-1',
+          actionTypeId: SLACK_CONNECTOR_TYPE_ID,
+          config: { authType: 'oauth_authorization_code' },
+        })
+      );
+      mockEncryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue({
+        attributes: {
+          actionTypeId: SLACK_CONNECTOR_TYPE_ID,
+          config: { authType: 'oauth_authorization_code', outboundEnabled: false },
+          secrets: { clientId: 'client-id' },
+        },
+      });
+
+      await expect(service.getOAuthConfig('connector-1', undefined)).rejects.toThrow(
+        OUTBOUND_ACTIONS_DISABLED_MESSAGE
+      );
+    });
+
     it('throws when connector does not use OAuth Authorization Code flow', async () => {
       const service = createService();
       const getResult = createMockConnector({
