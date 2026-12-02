@@ -52,4 +52,74 @@ describe('transformLayersOut', () => {
       },
     ]);
   });
+
+  describe('sourceDescriptor', () => {
+    test('should convert maps owned sources to snake_case and skip query contents', () => {
+      expect(
+        transformLayersOut([
+          {
+            sourceDescriptor: {
+              type: SOURCE_TYPES.ES_SEARCH,
+              indexPatternId: 'abc',
+              scalingType: 'LIMIT',
+              query: { bool: { minimumShouldMatch: 1 } },
+            } as any,
+          } as any,
+        ])
+      ).toEqual([
+        {
+          sourceDescriptor: {
+            type: SOURCE_TYPES.ES_SEARCH,
+            index_pattern_id: 'abc',
+            scaling_type: 'LIMIT',
+            query: { bool: { minimumShouldMatch: 1 } },
+          },
+        },
+      ]);
+    });
+
+    test.each([SOURCE_TYPES.ES_ML_ANOMALIES, SOURCE_TYPES.TABLE_SOURCE, SOURCE_TYPES.GEOJSON_FILE])(
+      'should pass %s source through unchanged',
+      (type) => {
+        const sourceDescriptor = { type, someKey: 'value', nestedKey: { innerKey: 1 } };
+        expect(transformLayersOut([{ sourceDescriptor } as any])).toEqual([{ sourceDescriptor }]);
+      }
+    );
+  });
+
+  describe('joins', () => {
+    test('should convert maps owned join right descriptors to snake_case and skip whereQuery contents', () => {
+      const [layer] = transformLayersOut([
+        {
+          joins: [
+            {
+              leftField: 'iso2',
+              right: {
+                type: SOURCE_TYPES.ES_TERM_SOURCE,
+                indexPatternId: 'abc',
+                whereQuery: { query: 'myField: *', queryLanguage: 'kuery' },
+              },
+            },
+          ],
+        } as any,
+      ]);
+      expect((layer as any).joins).toEqual([
+        {
+          leftField: 'iso2',
+          right: {
+            type: SOURCE_TYPES.ES_TERM_SOURCE,
+            index_pattern_id: 'abc',
+            where_query: { query: 'myField: *', queryLanguage: 'kuery' },
+          },
+        },
+      ]);
+    });
+
+    test('should pass non maps owned join right descriptors through unchanged', () => {
+      const joins = [
+        { leftField: 'iso2', right: { type: SOURCE_TYPES.TABLE_SOURCE, someKey: 'value' } },
+      ];
+      expect((transformLayersOut([{ joins } as any])[0] as any).joins).toEqual(joins);
+    });
+  });
 });
