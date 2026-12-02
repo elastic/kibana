@@ -40,6 +40,7 @@ import {
   uninstallSystemEventsStreams,
   type SystemEventsDashboardClient,
 } from '../system_events';
+import { resolveLatestEntitiesIndexName } from './resolve_entity_store_indices';
 import { deleteLegacyRemoteStateSavedObjects } from '../saved_objects/remote_log_extraction_state/types';
 import type { LogExtractionConfig } from '../saved_objects';
 import {
@@ -245,14 +246,20 @@ export class AssetManagerClient {
   /**
    * Creates the system events streams and dashboard as the internal user. Best-effort: run
    * history is not needed for the store to work. The first write retries the streams, and the
-   * Settings tab retries the dashboard through the system events setup route.
+   * Settings tab retries the dashboard through the system events setup route. Returns true
+   * when both the streams and the dashboard are in place.
    */
-  public async installSystemEvents(): Promise<void> {
+  public async installSystemEvents(): Promise<boolean> {
     try {
-      await installSystemEventsStreams(this.internalEsClient, this.namespace, this.logger);
-      await this.systemEventsDashboard?.install();
+      await installSystemEventsStreams(this.internalEsClient, this.namespace);
+      const latestIndex = await resolveLatestEntitiesIndexName(
+        this.internalEsClient,
+        this.namespace
+      );
+      return (await this.systemEventsDashboard?.install(latestIndex)) ?? false;
     } catch (error) {
       this.logger.warn(`Failed to install system events assets: ${getErrorMessage(error)}`);
+      return false;
     }
   }
 
