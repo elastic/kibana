@@ -30,10 +30,12 @@ const createRoute = ({
   spaceId = 'default',
   account,
   getHealth = jest.fn(async () => ({ strategies: [HEALTH] })),
+  accountScope,
 }: {
   spaceId?: string;
   account: Partial<DetectionAccountService>;
   getHealth?: jest.Mock;
+  accountScope?: AccountScope;
 }) => {
   const response = httpServerMock.createResponseFactory();
   const logger = loggingSystemMock.createLogger();
@@ -47,10 +49,11 @@ const createRoute = ({
     new StrategyCatalog([createTestStrategy()]),
     { getHealth } as unknown as EngineHealthService,
     account as DetectionAccountService,
-    {
-      run: async ({ fn }: { fn: (scope: unknown) => unknown }) =>
-        fn({ get: () => ({ listManaged: async () => [] }) }),
-    } as unknown as AccountScope,
+    accountScope ??
+      ({
+        run: async ({ fn }: { fn: (scope: unknown) => unknown }) =>
+          fn({ get: () => ({ listManaged: async () => [] }) }),
+      } as unknown as AccountScope),
     logger
   );
   return { route, response, logger, getHealth };
@@ -98,17 +101,22 @@ describe('StrategiesRoute', () => {
     expect(getHealth).toHaveBeenCalledWith(expect.objectContaining({ isSetUp: false }));
   });
 
-  // A hard-coded default space would read another space's rules.
-  it('reads the rules as the account of the requested space', async () => {
+  // A hard-coded default space would read another space's rules or health.
+  it('reads the rules and the health of the requested space', async () => {
+    const accountRequest = {};
     const asDetectionEngineAccount = jest.fn(
-      async ({ fn }: { fn: (request: unknown) => unknown }) => fn({})
+      async ({ fn }: { fn: (request: unknown) => unknown }) => fn(accountRequest)
     );
-    const { route, response } = createRoute({
+    const run = jest.fn(async ({ fn }: { fn: (scope: unknown) => unknown }) =>
+      fn({ get: () => ({ listManaged: async () => [] }) })
+    );
+    const { route, response, getHealth } = createRoute({
       spaceId: 'other',
       account: {
         getDetectionEngineAccountId: async () => 'nightshift_detection',
         asDetectionEngineAccount: asDetectionEngineAccount as never,
       },
+      accountScope: { run } as never,
     });
 
     await route.handle();
@@ -116,6 +124,8 @@ describe('StrategiesRoute', () => {
     expect(asDetectionEngineAccount).toHaveBeenCalledWith(
       expect.objectContaining({ spaceId: 'other' })
     );
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ spaceId: 'other', accountRequest }));
+    expect(getHealth).toHaveBeenCalledWith(expect.objectContaining({ spaceId: 'other' }));
     expect(response.ok).toHaveBeenCalledWith({
       body: expect.not.objectContaining({ rules_unavailable_reason: expect.anything() }),
     });
