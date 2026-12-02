@@ -21,13 +21,6 @@ import {
 import { vegaByValuePanelSchema } from '@kbn/vega-schemas';
 import { VEGA_SUPPORTED_TRIGGERS } from '../../common/constants';
 
-const getPanelSchema = (getDrilldownsSchema: GetDrilldownsSchemaFnType) =>
-  z.object({
-    ...serializedTitlesSchema.shape,
-    ...serializedTimeRangeSchema.shape,
-    ...getDrilldownsSchema(VEGA_SUPPORTED_TRIGGERS).shape,
-  });
-
 const getVegaByValueEmbeddableSchema = (getDrilldownsSchema: GetDrilldownsSchemaFnType) =>
   vegaByValuePanelSchema
     .extend(getDrilldownsSchema(VEGA_SUPPORTED_TRIGGERS).shape)
@@ -36,8 +29,11 @@ const getVegaByValueEmbeddableSchema = (getDrilldownsSchema: GetDrilldownsSchema
 
 // The library item owns the query and filters, like the spec.
 const getVegaByReferenceEmbeddableSchema = (getDrilldownsSchema: GetDrilldownsSchemaFnType) =>
-  getPanelSchema(getDrilldownsSchema)
-    .extend({
+  z
+    .object({
+      ...serializedTitlesSchema.shape,
+      ...serializedTimeRangeSchema.shape,
+      ...getDrilldownsSchema(VEGA_SUPPORTED_TRIGGERS).shape,
       ref_id: z.string().meta({ description: 'The ID of the Vega library item.' }),
     })
     .strip()
