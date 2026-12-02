@@ -3785,7 +3785,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       );
       if (options?.validateOnly) {
         this.getLogger('removeOutputFromAll').debug(
-          `Validated removal of output(s) [${outputIds.join(', ')}] from ${
+          `Validated removal of output(s) ${JSON.stringify(outputIds)} from ${
             packagePolicies.length
           } package policies, skipping update (validate only)`
         );

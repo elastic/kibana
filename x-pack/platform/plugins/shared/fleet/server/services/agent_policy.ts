@@ -1459,7 +1459,7 @@ class AgentPolicyService {
       );
       if (options?.validateOnly) {
         this.getLogger('removeOutputFromAll').debug(
-          `Validated removal of output(s) [${outputIds.join(', ')}] from ${
+          `Validated removal of output(s) ${JSON.stringify(outputIds)} from ${
             agentPolicies.length
           } agent policies, skipping update (validate only)`
         );
