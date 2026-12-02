@@ -56,6 +56,8 @@ function createEncryptedSavedObjectsClientMock(opts?: EncryptedSavedObjectsClien
 
 describe('getApiKeyIdsToInvalidate', () => {
   beforeEach(() => {
+    // The repository mock is shared, so drop calls recorded by earlier tests.
+    jest.clearAllMocks();
     internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(() => ({
       find: async function* find() {},
       close: jest.fn().mockResolvedValue(undefined),
