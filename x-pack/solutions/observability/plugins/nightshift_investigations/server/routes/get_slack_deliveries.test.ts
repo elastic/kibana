@@ -6,6 +6,7 @@
  */
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { loggerMock } from '@kbn/logging-mocks';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import { NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { InvestigationNotFoundError } from '../client/errors';
@@ -19,6 +20,7 @@ const { handler, params } =
 const setup = () => {
   const { client } = createRoutingTestContext();
   const assertCanReadInvestigation = jest.fn();
+  const getAutomationInvestigationRun = jest.fn();
   const getNotificationRoutingClient = jest.fn().mockResolvedValue(client);
   const getChildWorkflowExecutions = jest
     .fn()
@@ -30,9 +32,13 @@ const setup = () => {
       request: httpServerMock.createKibanaRequest(),
       params: params.parse({ path: { id: 'inv-1' }, query: executionId ? { executionId } : {} }),
       getSpaceId: () => 'default',
-      getInvestigationsClient: () => ({ assertCanReadInvestigation }),
+      getInvestigationsClient: () => ({
+        assertCanReadInvestigation,
+        getAutomationInvestigationRun,
+      }),
       getNotificationRoutingClient,
       getWorkflowsManagement: () => ({ management: { getChildWorkflowExecutions } }),
+      logger: loggerMock.create(),
     } as never);
   return {
     client,
@@ -40,19 +46,26 @@ const setup = () => {
     assertCanReadInvestigation,
     getNotificationRoutingClient,
     getChildWorkflowExecutions,
+    getAutomationInvestigationRun,
   };
 };
 
 it.each(['sent', 'failed'] as const)(
   'keeps the Slack message on the selected run when the follow-up is %s',
   async (followUpStatus) => {
-    const { client, call } = setup();
+    const { client, call, getAutomationInvestigationRun } = setup();
+    const followUpRun = {
+      automationId: 'auto-2',
+      investigationExecutionId: 'follow-up-bound',
+      startedAt: '2026-11-25T10:00:00.000Z',
+    };
+    getAutomationInvestigationRun.mockResolvedValue(followUpRun);
     const routing = await client.initialize('shared-child', NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID, [
       { type: 'slack', connector_id: 'slack', params: { channel: '#checkout' } },
       { type: 'slack', connector_id: 'slack', params: { channel: '#ops' } },
     ]);
     const [checkout, ops] = routing.destinations;
-    const message = 'Channel C1 is not connected. Connect it in the Elastic Slack app settings.';
+    const message = 'This channel is not connected. Connect it in the Elastic Slack app settings.';
     await client.claim('shared-child', checkout.id, 'started', 'start', true);
     await client.record('start', { status: 'failed', error: message });
     await client.selectTerminalPhase('shared-child', 'completed');
@@ -90,7 +103,8 @@ it.each(['sent', 'failed'] as const)(
         },
       ],
     });
-    expect((await call()).deliveries).toEqual(
+    const overview = await call();
+    expect(overview.deliveries).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: checkout.id,
@@ -99,6 +113,22 @@ it.each(['sent', 'failed'] as const)(
         }),
       ])
     );
+    if (followUpStatus === 'failed') {
+      expect(overview.findingsFailure).toEqual({ attemptId: 'follow-up-result', run: followUpRun });
+      expect(getAutomationInvestigationRun).toHaveBeenCalledWith('inv-1', 'follow-up');
+
+      await client.initialize('new-run', NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID, []);
+      await client.claim('new-run', checkout.id, 'started', 'next-start', true);
+      await client.record('next-start', { status: 'sent', channel: 'C1', message_ts: '4.5' });
+
+      expect((await call()).findingsFailure).toEqual({
+        attemptId: 'follow-up-result',
+        run: followUpRun,
+      });
+    } else {
+      expect(overview.findingsFailure).toBeUndefined();
+      expect(getAutomationInvestigationRun).not.toHaveBeenCalled();
+    }
   }
 );
 

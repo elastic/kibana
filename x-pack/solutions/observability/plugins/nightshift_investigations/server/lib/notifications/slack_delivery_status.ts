@@ -68,10 +68,11 @@ const isPreferredAttempt = (
   return attempt.attempted_at >= previous.attempted_at;
 };
 
-const selectAttemptsByDestination = (
+const selectSlackDeliveryAttempts = (
+  destinations: NotificationRouting['destinations'],
   attempts: NotificationAttempt[],
   executionIds?: ReadonlySet<string>
-): Map<string, NotificationAttempt> => {
+) => {
   const latest = new Map<string, NotificationAttempt>();
   const isRunSelected = executionIds !== undefined;
   for (const attempt of attempts) {
@@ -81,7 +82,11 @@ const selectAttemptsByDestination = (
       latest.set(attempt.destination_id, attempt);
     }
   }
-  return latest;
+  return destinations.flatMap(({ id, type, params }) => {
+    const attempt = latest.get(id);
+    const channel = type === 'slack' && readSlackNotificationParams(params)?.channel;
+    return channel && attempt ? [{ id, channel, attempt }] : [];
+  });
 };
 
 /** Selects one receipt per Slack destination and projects its delivery status. */
@@ -89,22 +94,35 @@ export const getSlackDeliveryStatus = (
   routing: NotificationRouting,
   executionIds?: ReadonlySet<string>
 ): SlackDeliveryStatus[] => {
-  const latest = selectAttemptsByDestination(routing.attempts, executionIds);
   const now = Date.now();
-  return routing.destinations.flatMap(({ id, type, params }): SlackDeliveryStatus[] => {
-    const attempt = latest.get(id);
-    const channel = type === 'slack' && readSlackNotificationParams(params)?.channel;
-    if (!channel || !attempt) return [];
-    const phase = notificationPhaseSchema.safeParse(attempt.phase);
-    return [
-      {
+  return selectSlackDeliveryAttempts(routing.destinations, routing.attempts, executionIds).map(
+    ({ id, channel, attempt }) => {
+      const phase = notificationPhaseSchema.safeParse(attempt.phase);
+      return {
         id,
         channel,
         phase: phase.success ? phase.data : undefined,
         status: getAttemptStatus(attempt, now),
         attemptedAt: attempt.attempted_at,
         message: getAttemptMessage(attempt, routing.attempts),
-      },
-    ];
-  });
+      };
+    }
+  );
+};
+
+/** Returns the newest failure among the latest findings deliveries to each Slack destination. */
+export const getLatestSlackFindingsFailure = (
+  routing: NotificationRouting
+): NotificationAttempt | undefined => {
+  const findings = selectSlackDeliveryAttempts(
+    routing.destinations,
+    routing.attempts.filter(({ phase }) => phase === 'completed')
+  );
+  let failure: NotificationAttempt | undefined;
+  for (const { attempt } of findings) {
+    if (attempt.status === 'failed' && (!failure || attempt.attempted_at >= failure.attempted_at)) {
+      failure = attempt;
+    }
+  }
+  return failure;
 };

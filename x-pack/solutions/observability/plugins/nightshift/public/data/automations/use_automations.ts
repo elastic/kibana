@@ -176,7 +176,11 @@ export const useAutomationRunsInRange = (
       refetchInterval: (result) =>
         selectedRunId &&
         result?.pages.some(({ runs }) =>
-          runs.some(({ id: runId, status }) => runId === selectedRunId && status === 'running')
+          runs.some(
+            ({ id: runId, investigationExecutionId, status }) =>
+              status === 'running' &&
+              (runId === selectedRunId || investigationExecutionId === selectedRunId)
+          )
         )
           ? RUN_ACTIVITY_POLL_INTERVAL_MS
           : false,

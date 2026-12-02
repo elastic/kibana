@@ -139,3 +139,20 @@ export const buildNightshiftInvestigationFlyoutShareUrl = (investigationId: stri
   url.searchParams.set(NIGHTSHIFT_INVESTIGATION_ID_QUERY_PARAM, investigationId);
   return url.toString();
 };
+
+export const AUTOMATION_RUN_INVESTIGATION_EXECUTION_PARAM = 'investigationExecutionId';
+export const AUTOMATION_RUN_INVESTIGATION_STARTED_PARAM = 'investigationStartedAt';
+
+export const getNightshiftAutomationRunPath = ({
+  automationId,
+  investigationExecutionId,
+  startedAt,
+}: {
+  automationId: string;
+  investigationExecutionId: string;
+  startedAt: string;
+}): string =>
+  `/automations/${encodeURIComponent(automationId)}/runs?${new URLSearchParams({
+    [AUTOMATION_RUN_INVESTIGATION_EXECUTION_PARAM]: investigationExecutionId,
+    [AUTOMATION_RUN_INVESTIGATION_STARTED_PARAM]: startedAt,
+  })}`;

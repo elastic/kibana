@@ -11,7 +11,10 @@ import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import { NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { MAX_KEYWORD_LENGTH } from '../../common';
-import { getSlackDeliveryStatus } from '../lib/notifications/slack_delivery_status';
+import {
+  getLatestSlackFindingsFailure,
+  getSlackDeliveryStatus,
+} from '../lib/notifications/slack_delivery_status';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 import { rethrowInvestigationClientError } from './rethrow_investigation_client_error';
 
@@ -46,19 +49,34 @@ export const getSlackDeliveriesRoute = createNightshiftInvestigationsServerRoute
     getNotificationRoutingClient,
     getWorkflowsManagement,
     getSpaceId,
+    logger,
   }) => {
     const { id } = params.path;
     const executionId = params.query?.executionId;
     const spaceId = getSpaceId(request);
+    const investigations = getInvestigationsClient(request);
     try {
-      await getInvestigationsClient(request).assertCanReadInvestigation(id);
+      await investigations.assertCanReadInvestigation(id);
     } catch (error) {
       rethrowInvestigationClientError(error);
     }
     const client = await getNotificationRoutingClient(request, spaceId, id, id);
     const routing = await client.get();
     if (!routing) return { deliveries: [] };
-    if (!executionId) return { deliveries: getSlackDeliveryStatus(routing) };
+    if (!executionId) {
+      const deliveries = getSlackDeliveryStatus(routing);
+      const failure = getLatestSlackFindingsFailure(routing);
+      if (!failure) return { deliveries };
+      const run = await investigations
+        .getAutomationInvestigationRun(id, failure.execution_id)
+        .catch((error: Error) => {
+          logger.debug(
+            `Could not resolve the automation run for the Slack delivery: ${error.message}`
+          );
+          return undefined;
+        });
+      return { deliveries, findingsFailure: { attemptId: failure.attempt_id, run } };
+    }
 
     // Starts return the bound run. Its shared investigation child normally owns the receipts.
     const management = getWorkflowsManagement()?.management;

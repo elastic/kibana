@@ -22,7 +22,7 @@ import { ImpactContent } from '../../../../impact/attachments/impact_view';
 import { SubjectList } from '../../../../subjects/attachments/subject_view';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { getInvestigationDisplayTitle } from '../to_view_model';
-import type { InvestigationOverviewFooter } from '../../../../types';
+import type { InvestigationOverviewCallout } from '../../../../types';
 
 const readMetadataString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim().length > 0 ? value : undefined;
@@ -116,7 +116,7 @@ export const InvestigationOverview: React.FC<
   OverviewSlotRenderProps & {
     /** Present when a solution registered an entity flyout. Entity-store ids open it. */
     onOpenEntity?: (entity: ImpactEntityTarget) => void;
-    footer?: InvestigationOverviewFooter;
+    callout?: InvestigationOverviewCallout;
   }
 > = ({
   conversation,
@@ -124,7 +124,7 @@ export const InvestigationOverview: React.FC<
   proposedActionsContent,
   proposedActionsCount,
   onOpenEntity,
-  footer: OverviewFooter,
+  callout: OverviewCallout,
 }) => {
   const { data } = useInvestigation(conversation.id);
   useRefetchProposalsOnChange(conversation.id, data?.proposals);
@@ -149,6 +149,11 @@ export const InvestigationOverview: React.FC<
 
   return (
     <>
+      {OverviewCallout && (
+        <KibanaErrorBoundary>
+          <OverviewCallout key={conversation.id} investigationId={conversation.id} />
+        </KibanaErrorBoundary>
+      )}
       <OverviewTab
         investigation={investigation}
         attachments={conversation.attachments}
@@ -158,11 +163,6 @@ export const InvestigationOverview: React.FC<
         sections={sections}
         showLoadingSection={(data?.in_progress ?? false) && !hasFindings}
       />
-      {OverviewFooter && (
-        <KibanaErrorBoundary>
-          <OverviewFooter investigationId={conversation.id} />
-        </KibanaErrorBoundary>
-      )}
     </>
   );
 };

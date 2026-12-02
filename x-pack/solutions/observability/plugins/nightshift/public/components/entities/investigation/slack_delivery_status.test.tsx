@@ -6,11 +6,15 @@
  */
 
 import React from 'react';
+import { EuiDescriptionList } from '@elastic/eui';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { RELAY_APP_BINDINGS_QUERY_KEY } from '../../../data/relay_apps/use_relay_app_bindings';
 import { SlackDeliveryStatus } from './slack_delivery_status';
+
+const channelNotConnectedMessage =
+  'This channel is not connected. Connect it in the Elastic Slack app settings.';
 
 it('keeps channel names across delivery states and shows the recorded Slack message', async () => {
   jest.useFakeTimers();
@@ -22,8 +26,6 @@ it('keeps channel names across delivery states and shows the recorded Slack mess
       attemptedAt: '2026-11-24T10:00:00.000Z',
     };
     const review = { ...destination, id: 'slack-review', channel: 'C08REVIEW01' };
-    const message =
-      'Channel #review is not connected. Connect it in the Elastic Slack app settings.';
     const fetch = jest
       .fn()
       .mockResolvedValueOnce({ deliveries: [] })
@@ -46,31 +48,33 @@ it('keeps channel names across delivery states and shows the recorded Slack mess
             ...review,
             status: 'failed',
             phase: 'completed',
-            message,
+            message: channelNotConnectedMessage,
           },
         ],
       });
     render(
       <I18nProvider>
         <QueryClientProvider client={queryClient}>
-          <SlackDeliveryStatus
-            http={
-              {
-                get: jest.fn((path: string) =>
-                  Promise.resolve(
-                    path.endsWith('/bindings')
-                      ? { bindings: [{ channel: 'C0OPS', displayName: 'ops' }] }
-                      : { channels: [{ channel: review.channel, displayName: 'review' }] }
-                  )
-                ),
-              } as never
-            }
-            investigationsClient={{ fetch } as never}
-            investigationId="investigation"
-            executionId="bound-execution"
-            firstReceiptPollUntil={Date.now() + 30_000}
-            settingsHref="/app/nightshift/settings/general"
-          />
+          <EuiDescriptionList type="column">
+            <SlackDeliveryStatus
+              http={
+                {
+                  get: jest.fn((path: string) =>
+                    Promise.resolve(
+                      path.endsWith('/bindings')
+                        ? { bindings: [{ channel: 'C0OPS', displayName: 'ops' }] }
+                        : { channels: [{ channel: review.channel, displayName: 'review' }] }
+                    )
+                  ),
+                } as never
+              }
+              investigationsClient={{ fetch } as never}
+              investigationId="investigation"
+              executionId="bound-execution"
+              firstReceiptPollUntil={Date.now() + 30_000}
+              settingsHref="/app/nightshift/settings/general"
+            />
+          </EuiDescriptionList>
         </QueryClientProvider>
       </I18nProvider>
     );
@@ -80,7 +84,9 @@ it('keeps channel names across delivery states and shows the recorded Slack mess
     await act(async () => jest.advanceTimersByTime(5_000));
 
     expect(await screen.findAllByText('Sending')).toHaveLength(2);
+    expect(screen.getByText('Slack delivery status')).toBe(screen.getByRole('term'));
     expect(await screen.findByText('#ops')).toBeInTheDocument();
+    expect(screen.getByRole('definition')).toHaveTextContent('#ops');
     expect(await screen.findByText('#review')).toBeInTheDocument();
     expect(screen.queryByText(/Slack delivery could not be confirmed/)).not.toBeInTheDocument();
 
@@ -96,7 +102,7 @@ it('keeps channel names across delivery states and shows the recorded Slack mess
 
     expect(await screen.findByText('Failed')).toBeInTheDocument();
     expect(await screen.findByText('#review')).toBeVisible();
-    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.getByText(channelNotConnectedMessage)).toBeVisible();
     expect(await screen.findByRole('link', { name: 'Open Slack settings' })).toHaveAttribute(
       'href',
       '/app/nightshift/settings/general'
@@ -112,7 +118,7 @@ it('keeps channel names across delivery states and shows the recorded Slack mess
       });
     });
 
-    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.getByText(channelNotConnectedMessage)).toBeVisible();
   } finally {
     queryClient.clear();
     jest.useRealTimers();
@@ -142,7 +148,7 @@ it.each(['an HTTP error', 'an invalid response'])(
           attemptedAt: '2026-11-24T10:00:00.000Z',
           phase: 'completed',
           status: 'failed',
-          message: 'Channel C0OPS is not connected. Connect it in the Elastic Slack app settings.',
+          message: channelNotConnectedMessage,
         },
       ],
     });
@@ -151,11 +157,14 @@ it.each(['an HTTP error', 'an invalid response'])(
       render(
         <I18nProvider>
           <QueryClientProvider client={queryClient}>
-            <SlackDeliveryStatus
-              http={{ get } as never}
-              investigationsClient={{ fetch } as never}
-              investigationId="investigation"
-            />
+            <EuiDescriptionList type="column">
+              <SlackDeliveryStatus
+                http={{ get } as never}
+                investigationsClient={{ fetch } as never}
+                investigationId="investigation"
+                executionId="bound-execution"
+              />
+            </EuiDescriptionList>
           </QueryClientProvider>
         </I18nProvider>
       );
@@ -167,7 +176,7 @@ it.each(['an HTTP error', 'an invalid response'])(
       }
       fireEvent.click(refresh);
 
-      expect(await screen.findByText(/Channel C0OPS is not connected/)).toBeVisible();
+      expect(await screen.findByText(channelNotConnectedMessage)).toBeVisible();
       expect(screen.getByText('C0OPS')).toBeVisible();
       expect(screen.queryByRole('link', { name: 'Open Slack settings' })).not.toBeInTheDocument();
       expect(get).toHaveBeenCalledTimes(1);
@@ -196,11 +205,14 @@ it('shows a refresh action when a poll fails after an empty response', async () 
     render(
       <I18nProvider>
         <QueryClientProvider client={queryClient}>
-          <SlackDeliveryStatus
-            http={{ get: jest.fn() } as never}
-            investigationsClient={{ fetch } as never}
-            investigationId="investigation"
-          />
+          <EuiDescriptionList type="column">
+            <SlackDeliveryStatus
+              http={{ get: jest.fn() } as never}
+              investigationsClient={{ fetch } as never}
+              investigationId="investigation"
+              executionId="bound-execution"
+            />
+          </EuiDescriptionList>
         </QueryClientProvider>
       </I18nProvider>
     );

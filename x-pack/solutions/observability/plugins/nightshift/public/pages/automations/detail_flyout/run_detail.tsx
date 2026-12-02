@@ -9,6 +9,8 @@ import React from 'react';
 import {
   EuiButton,
   EuiDescriptionList,
+  EuiDescriptionListDescription,
+  EuiDescriptionListTitle,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyoutBody,
@@ -212,8 +214,8 @@ export const RunDetail = ({
               type="column"
               data-test-subj="automationRunDetails"
               columnWidths={DETAIL_COLUMN_WIDTHS}
-              descriptionProps={DETAIL_VALUE_PROPS}
-              listItems={[
+            >
+              {[
                 { title: labels.source, description: getRunSourceLabel(run) },
                 ...getRunAsItems(run),
                 { title: labels.message, description: run.message ?? '—' },
@@ -227,15 +229,22 @@ export const RunDetail = ({
                   description: run.finishedAt ? formatDate(run.finishedAt) : '—',
                 },
                 { title: labels.automation, description: automationName },
-              ]}
-            />
+              ].map(({ title, description }) => (
+                <React.Fragment key={title}>
+                  <EuiDescriptionListTitle>{title}</EuiDescriptionListTitle>
+                  <EuiDescriptionListDescription {...DETAIL_VALUE_PROPS}>
+                    {description}
+                  </EuiDescriptionListDescription>
+                </React.Fragment>
+              ))}
+              <RunSlackDeliveryStatus {...run} />
+            </EuiDescriptionList>
             {run.investigationId && (
               <>
                 <EuiHorizontalRule margin="m" />
                 <OpenInvestigationButton investigationId={run.investigationId} />
               </>
             )}
-            <RunSlackDeliveryStatus {...run} />
           </>
         )}
       </div>

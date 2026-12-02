@@ -206,16 +206,16 @@ describe('relaySendMessage', () => {
     });
   });
 
-  it('restates a 403 as an unconnected channel', async () => {
-    const trigger = jest.fn().mockRejectedValue(relayError(403));
+  it.each([CHANNEL_ID, '#alerts'])(
+    'restates a 403 without including the requested channel (%s)',
+    async (channel) => {
+      const trigger = jest.fn().mockRejectedValue(relayError(403));
 
-    await expect(send({ channel: CHANNEL_ID, text: 'hello' }, { trigger })).rejects.toThrow(
-      `Channel ${CHANNEL_ID} is not connected. Connect it in the Elastic Slack app settings.`
-    );
-    await expect(send({ channel: '#alerts', text: 'hello' }, { trigger })).rejects.toThrow(
-      'Channel #alerts is not connected. Connect it in the Elastic Slack app settings.'
-    );
-  });
+      await expect(send({ channel, text: 'hello' }, { trigger })).rejects.toThrow(
+        new Error('This channel is not connected. Connect it in the Elastic Slack app settings.')
+      );
+    }
+  );
 
   it('restates a 409 as an uninstalled app', async () => {
     const trigger = jest.fn().mockRejectedValue(relayError(409));
@@ -297,7 +297,9 @@ describe('relayUpdateMessage', () => {
 
     await expect(
       update({ channel: CHANNEL_ID, messageTs: '1700.0002', text: 'edited' }, trigger)
-    ).rejects.toThrow(`Channel ${CHANNEL_ID} is not connected.`);
+    ).rejects.toThrow(
+      new Error('This channel is not connected. Connect it in the Elastic Slack app settings.')
+    );
   });
 });
 
@@ -396,7 +398,7 @@ describe('relayListChannels', () => {
     const listBindings = jest.fn().mockRejectedValue(relayError(403));
 
     await expect(list({}, listBindings)).rejects.toThrow(
-      'Not allowed to read the connected channels. Reconnect the Elastic Slack app.'
+      'This channel is not connected. Connect it in the Elastic Slack app settings.'
     );
   });
 

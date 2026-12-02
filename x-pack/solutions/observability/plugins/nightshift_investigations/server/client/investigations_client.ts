@@ -1222,8 +1222,8 @@ export class NightshiftInvestigationsClient {
     }
     const investigationId = asString(inputs?.investigation_id) ?? executionId;
     if (investigationId.length > 500) throw new InvestigationNotFoundError(executionId);
-    const entryPointId = await this.getEntryPointExecutionId(execution);
-    if (entryPointId) return this.getUnsuccessfulRun(entryPointId);
+    const run = await this.resolveInvestigationEntryPoint(execution);
+    if (run.id !== execution.id) return this.getUnsuccessfulRun(run.id);
     const child = isEntryPointExecution(execution)
       ? await this.readInvestigationChild(investigationId, execution.id)
       : undefined;
@@ -1242,16 +1242,12 @@ export class NightshiftInvestigationsClient {
     };
   }
 
-  /**
-   * The space's entry point execution that waits on this run, if any. The entry point then fails
-   * with it and reports it. Other workflows that run the investigation, such as the Slack thread
-   * workflow, keep going when it fails, so their runs are reported on their own.
-   */
-  private async getEntryPointExecutionId(
+  /** Resolves a shared run to its bound entry point when the entry point waits for it. */
+  private async resolveInvestigationEntryPoint(
     execution: WorkflowExecutionDto
-  ): Promise<string | undefined> {
+  ): Promise<WorkflowExecutionDto> {
     if (isEntryPointExecution(execution) || !isSyncParentInvocation(execution.context)) {
-      return undefined;
+      return execution;
     }
     const { workflowsManagement } = this.requireWriteDeps();
     const parent = await workflowsManagement.management.getWorkflowExecution(
@@ -1260,8 +1256,26 @@ export class NightshiftInvestigationsClient {
       { includeOutput: false, omitStepExecutions: true, request: this.request }
     );
     return parent?.spaceId === this.getSpaceId() && isEntryPointExecution(parent)
-      ? parent.id
-      : undefined;
+      ? parent
+      : execution;
+  }
+
+  /** Resolves a delivery receipt's execution to the run ID recorded in automation history. */
+  async getAutomationInvestigationRun(
+    investigationId: string,
+    executionId: string
+  ): Promise<
+    { automationId: string; investigationExecutionId: string; startedAt: string } | undefined
+  > {
+    const { execution, inputs } = await this.readInvestigationExecution(
+      investigationId,
+      executionId
+    );
+    const context = isPlainObject(inputs?.context) ? inputs.context : undefined;
+    const automationId = asString(context?.nightshift_automation_id);
+    if (!automationId) return;
+    const run = await this.resolveInvestigationEntryPoint(execution);
+    return { automationId, investigationExecutionId: run.id, startedAt: run.startedAt };
   }
 
   /** The latest shared investigation run a space's entry point started, if it started one. */

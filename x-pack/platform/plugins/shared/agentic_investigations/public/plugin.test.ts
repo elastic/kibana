@@ -135,16 +135,19 @@ describe('AgenticInvestigationsPublicPlugin conversation template UI registratio
     expect(open).toHaveBeenCalledWith({ id: 'user:cfo@corp', name: 'cfo@corp', type: 'user' });
   });
 
-  it('renders the footer for each agent and disposes registrations independently', async () => {
+  it('renders the callout for each agent and disposes registrations independently', async () => {
     const core = coreMock.createStart();
     core.http.get.mockResolvedValue({
       metadata: { summary: 'Test investigation summary' },
       proposals: [],
     });
     const agentBuilder = agentBuilderMocks.createStart();
-    const { registerInvestigationOverviewFooter } = createPlugin().start(core, { agentBuilder });
-    const removeFirst = registerInvestigationOverviewFooter('first-agent', () => 'First footer');
-    const removeSecond = registerInvestigationOverviewFooter('second-agent', () => 'Second footer');
+    const { registerInvestigationOverviewCallout } = createPlugin().start(core, { agentBuilder });
+    const removeFirst = registerInvestigationOverviewCallout('first-agent', () => 'First callout');
+    const removeSecond = registerInvestigationOverviewCallout(
+      'second-agent',
+      () => 'Second callout'
+    );
     const [, createOverviewTab] = agentBuilder.conversationTemplates.registerTab.mock.calls[0];
     const { content: OverviewTabContent } = createOverviewTab({} as never);
     const viewFor = (agentId: string) =>
@@ -171,19 +174,19 @@ describe('AgenticInvestigationsPublicPlugin conversation template UI registratio
       );
 
     const { rerender } = render(viewFor('first-agent'));
-    expect(await screen.findByText('First footer')).toBeVisible();
-    expect(screen.queryByText('Second footer')).not.toBeInTheDocument();
+    expect(await screen.findByText('First callout')).toBeVisible();
+    expect(screen.queryByText('Second callout')).not.toBeInTheDocument();
 
     removeFirst();
     rerender(viewFor('first-agent'));
-    expect(screen.queryByText('First footer')).not.toBeInTheDocument();
+    expect(screen.queryByText('First callout')).not.toBeInTheDocument();
 
     rerender(viewFor('second-agent'));
-    expect(await screen.findByText('Second footer')).toBeVisible();
+    expect(await screen.findByText('Second callout')).toBeVisible();
 
     removeSecond();
     rerender(viewFor('second-agent'));
-    expect(screen.queryByText('Second footer')).not.toBeInTheDocument();
+    expect(screen.queryByText('Second callout')).not.toBeInTheDocument();
   });
 
   it('exposes a registration that the investigation overview reads from', () => {
