@@ -28,8 +28,8 @@ const omitUndefinedKeys = <Value>(value: Value): Value => {
   return value;
 };
 
-// a strict JSON Vega spec is HJSON text in attachments converted before legacy Vega panels used the
-// dashboard migration, and a JSON object since
+// before Agent Builder converted legacy Vega panels with migrateLegacyVegaPanel, it stored every
+// spec as HJSON text, so a strict JSON object spec is HJSON in those attachments and JSON now
 const normalizeVegaSpec = (panel: DashboardPanel): DashboardPanel => {
   const { spec } = panel.config as { spec?: { format?: string; value?: unknown } };
   if (
