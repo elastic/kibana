@@ -93,3 +93,10 @@ export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | u
 /** Nobody at the keyboard: a scheduled or scripted launch. An interactive one isn't. */
 export const isUnattended = ({ interactive, launchType }: SessionRecord): boolean =>
   interactive !== true && launchType !== undefined;
+
+/** A row with no vendor session ID is a launch: a process tree seen by Elastic Defend, not a conversation. */
+export const isLaunch = ({ vendorSessionId }: SessionRecord): boolean => !vendorSessionId;
+
+/** A session both Elastic Defend and the vendor's telemetry reported, joined by its session ID. */
+export const isJoinedBySessionId = ({ vendorSessionId, sources }: SessionRecord): boolean =>
+  !!vendorSessionId && sources.length > 1;

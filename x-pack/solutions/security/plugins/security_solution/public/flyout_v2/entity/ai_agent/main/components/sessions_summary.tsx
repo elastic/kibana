@@ -62,21 +62,54 @@ const countLabel = (label: string, count: number): string =>
     values: { label, count },
   });
 
-/** "{count} sessions in the last 30 days", or "At least" when the read hit its limit. */
-export const getSessionsTitle = (count: number, truncated: boolean): string =>
-  truncated
+/**
+ * "23 sessions, 16 launches in the last 30 days", or "At least" when the read hit its limit. A
+ * launch is a process tree seen by Elastic Defend with no vendor session ID. Without launches it
+ * reads "23 sessions in the last 30 days".
+ */
+export const getSessionsTitle = (
+  count: number,
+  truncated: boolean,
+  launches: number = 0
+): string => {
+  const sessions = count - launches;
+  if (launches === 0) {
+    return truncated
+      ? i18n.translate(
+          'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.summary.titleAtLeast',
+          {
+            defaultMessage:
+              'At least {count, plural, one {# session} other {# sessions}} in the last 30 days',
+            values: { count },
+          }
+        )
+      : i18n.translate(
+          'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.summary.title',
+          {
+            defaultMessage:
+              '{count, plural, one {# session} other {# sessions}} in the last 30 days',
+            values: { count },
+          }
+        );
+  }
+  return truncated
     ? i18n.translate(
-        'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.summary.titleAtLeast',
+        'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.summary.titleAtLeastWithLaunches',
         {
           defaultMessage:
-            'At least {count, plural, one {# session} other {# sessions}} in the last 30 days',
-          values: { count },
+            'At least {sessions, plural, one {# session} other {# sessions}}, {launches, plural, one {# launch} other {# launches}} in the last 30 days',
+          values: { sessions, launches },
         }
       )
-    : i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.activity.summary.title', {
-        defaultMessage: '{count, plural, one {# session} other {# sessions}} in the last 30 days',
-        values: { count },
-      });
+    : i18n.translate(
+        'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.summary.titleWithLaunches',
+        {
+          defaultMessage:
+            '{sessions, plural, one {# session} other {# sessions}}, {launches, plural, one {# launch} other {# launches}} in the last 30 days',
+          values: { sessions, launches },
+        }
+      );
+};
 
 export interface SessionsSummaryProps {
   readonly data: AgentSessions;
@@ -116,7 +149,13 @@ export const SessionsSummary = memo(({ data }: SessionsSummaryProps) => {
   return (
     <EuiPanel hasBorder paddingSize="s" data-test-subj={AI_AGENT_TEST_IDS.sessionsSummary}>
       <EuiTitle size="xxs">
-        <h4>{getSessionsTitle(sessions.length, truncated)}</h4>
+        <h4>
+          {getSessionsTitle(
+            sessions.length,
+            truncated,
+            sessions.filter(({ summary: facts }) => facts && !facts.vendorSessionId).length
+          )}
+        </h4>
       </EuiTitle>
       {launchParts.length > 0 && (
         <EuiText size="xs" color="subdued" data-test-subj={AI_AGENT_TEST_IDS.sessionsLaunchModes}>

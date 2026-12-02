@@ -85,7 +85,11 @@ import {
   useStepAlerts,
 } from './session_alerts';
 import { AI_AGENT_TEST_IDS } from '../test_ids';
-import { ACCOUNT_SESSIONS_STATE } from '../translations';
+import { ACCOUNT_SESSIONS_STATE, INFERRED_FROM_COMMAND } from '../translations';
+import {
+  LAUNCH_BADGE,
+  LAUNCH_LINE,
+} from '../../../../../entity_analytics/components/ai_security/translations';
 
 const RECORDED_BY_DEFEND = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.recordedByDefend',
@@ -391,6 +395,7 @@ const ToolCallContent = memo(
           <EuiFlexGroup
             direction="column"
             gutterSize="xs"
+            title={INFERRED_FROM_COMMAND}
             data-test-subj={AI_AGENT_TEST_IDS.toolCallProcesses}
             css={css`
               margin-top: ${euiTheme.size.xs};
@@ -1288,6 +1293,15 @@ const SessionRowHeader = ({
           <EuiFlexItem grow={false}>
             <SessionLength session={session} />
           </EuiFlexItem>
+          {session.summary && !session.summary.vendorSessionId && (
+            <EuiFlexItem grow={false}>
+              <EuiToolTip content={LAUNCH_LINE}>
+                <EuiBadge color="hollow" tabIndex={0} data-test-subj="aiAgentActivityLaunchBadge">
+                  {LAUNCH_BADGE}
+                </EuiBadge>
+              </EuiToolTip>
+            </EuiFlexItem>
+          )}
           {session.launchMode !== 'unknown' && (
             <EuiFlexItem grow={false}>
               <EuiText size="xs" color="subdued">

@@ -30,6 +30,10 @@ import {
   COLUMN_MACHINE,
   COLUMN_PROMPTS,
   COLUMN_STARTED,
+  LAUNCH_BADGE,
+  LAUNCH_LINE,
+  LINK_REPORTED_BY_DEFEND,
+  LINK_SAME_SESSION_ID,
   NO_ALERT_IN_SESSION,
   NO_HOST_FOR_SESSION,
   OPEN_SESSION,
@@ -41,7 +45,7 @@ import {
   WHY_MORE_ALERTS,
 } from '../translations';
 import type { SessionListRow } from './build_session_list';
-import { isUnattended } from './session_records';
+import { isJoinedBySessionId, isLaunch, isUnattended } from './session_records';
 
 export const SESSIONS_TABLE_TEST_ID = 'aiSecuritySessionsTable';
 
@@ -85,12 +89,17 @@ export const SessionsTable = memo(
           render: ({ session }: SessionListRow) => (
             <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
               <EuiFlexItem grow={false}>
-                <span className="eui-textNoWrap">
-                  <FormattedRelativePreferenceDate
-                    value={session.start}
-                    relativeThresholdInHrs={24 * 7}
-                  />
-                </span>
+                <EuiToolTip
+                  content={isJoinedBySessionId(session) ? LINK_SAME_SESSION_ID : undefined}
+                  display="block"
+                >
+                  <span className="eui-textNoWrap" tabIndex={isJoinedBySessionId(session) ? 0 : -1}>
+                    <FormattedRelativePreferenceDate
+                      value={session.start}
+                      relativeThresholdInHrs={24 * 7}
+                    />
+                  </span>
+                </EuiToolTip>
               </EuiFlexItem>
               {!session.end && (
                 <EuiFlexItem grow={false}>
@@ -186,9 +195,24 @@ export const SessionsTable = memo(
                   </EuiFlexItem>
                 </EuiFlexGroup>
               </EuiFlexItem>
-              {(session.permissionPromptsOff || session.headless || isUnattended(session)) && (
+              {isLaunch(session) && (
+                <EuiFlexItem grow={false}>
+                  <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLaunchLine">
+                    {LAUNCH_LINE}
+                  </EuiText>
+                </EuiFlexItem>
+              )}
+              {(isLaunch(session) ||
+                session.permissionPromptsOff ||
+                session.headless ||
+                isUnattended(session)) && (
                 <EuiFlexItem grow={false}>
                   <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+                    {isLaunch(session) && (
+                      <EuiBadge color="hollow" data-test-subj="aiSecurityLaunchBadge">
+                        {LAUNCH_BADGE}
+                      </EuiBadge>
+                    )}
                     {session.permissionPromptsOff && (
                       <EuiBadge color="hollow" data-test-subj="aiSecuritySessionPromptsOff">
                         {SESSION_PROMPTS_OFF_BADGE}
@@ -226,13 +250,11 @@ export const SessionsTable = memo(
           truncateText: true,
           render: ({ session }: SessionListRow) =>
             session.hostName || session.hostId ? (
-              <EuiText
-                size="s"
-                className="eui-textTruncate"
-                title={session.hostName ?? session.hostId}
-              >
-                {session.hostName ?? session.hostId}
-              </EuiText>
+              <EuiToolTip content={LINK_REPORTED_BY_DEFEND} display="block">
+                <EuiText size="s" className="eui-textTruncate" tabIndex={0}>
+                  {session.hostName ?? session.hostId}
+                </EuiText>
+              </EuiToolTip>
             ) : (
               <EmptyReason text={NO_HOST_FOR_SESSION} />
             ),

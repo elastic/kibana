@@ -77,7 +77,7 @@ export const TILE_PERSON_WATCHLISTS_TITLE = i18n.translate(
 );
 export const TILE_PERSON_WATCHLISTS_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.personWatchlists.description',
-  { defaultMessage: 'Signed in as someone on a watchlist' }
+  { defaultMessage: 'Requested by someone on a watchlist' }
 );
 
 export const AGENTS_SHOWN = (shown: number, total: number) =>
@@ -130,7 +130,7 @@ export const GROUP_NO_MATCHING_PERSON = i18n.translate(
 );
 export const GROUP_NO_ACCOUNT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.group.noAccount',
-  { defaultMessage: 'No signed-in account' }
+  { defaultMessage: 'No requester' }
 );
 export const GROUP_STAT_HOSTS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.group.stat.hosts',
@@ -290,12 +290,43 @@ export const SESSIONS_LOAD_ERROR = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.loadError',
   { defaultMessage: 'Sessions could not be loaded' }
 );
-export const SESSIONS_SHOWN = (total: number, withAlert: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessions.shown', {
-    defaultMessage:
-      '{total, plural, one {# session} other {# sessions}}, {withAlert} with an alert',
-    values: { total, withAlert },
-  });
+/**
+ * "23 sessions, 16 launches, 12 with an alert": a launch is a process tree with no vendor session ID.
+ * Without launches it reads "23 sessions, 12 with an alert".
+ */
+export const SESSIONS_SHOWN = (sessions: number, launches: number, withAlert: number) =>
+  launches === 0
+    ? i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessions.shown', {
+        defaultMessage:
+          '{sessions, plural, one {# session} other {# sessions}}, {withAlert} with an alert',
+        values: { sessions, withAlert },
+      })
+    : i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessions.shownLaunches', {
+        defaultMessage:
+          '{sessions, plural, one {# session} other {# sessions}}, {launches, plural, one {# launch} other {# launches}}, {withAlert} with an alert',
+        values: { sessions, launches, withAlert },
+      });
+export const LAUNCH_BADGE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.launchBadge',
+  { defaultMessage: 'Launch' }
+);
+export const LAUNCH_LINE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.launchLine',
+  { defaultMessage: 'A process tree seen by Elastic Defend, with no vendor session ID' }
+);
+/** How strong each link is, from the source it came from. Worked out where shown and never stored. */
+export const LINK_REPORTED_BY_DEFEND = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.link.reportedByDefend',
+  { defaultMessage: 'Reported by Elastic Defend' }
+);
+export const LINK_SAME_SESSION_ID = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.link.sameSessionId',
+  { defaultMessage: 'Elastic Defend and telemetry joined by the same session ID' }
+);
+export const LINK_INFERRED_FROM_COMMAND = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.link.inferredFromCommand',
+  { defaultMessage: 'Inferred from the command text' }
+);
 export const COLUMN_STARTED = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.columns.started',
   { defaultMessage: 'Started' }
@@ -340,7 +371,7 @@ export const NO_MACHINES_CURSOR = i18n.translate(
 );
 export const NO_ACCOUNT_REASON = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.noAccountReason',
-  { defaultMessage: 'No signed-in account reported' }
+  { defaultMessage: 'No requester reported' }
 );
 export const NO_SESSIONS_REASON = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.noSessionsReason',

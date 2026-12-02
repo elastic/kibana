@@ -48,6 +48,7 @@ import {
   type AiAgentTileId,
   type TileContext,
 } from '../components/ai_security/components/agent_filters';
+import { isLaunch } from '../components/ai_security/sessions/session_records';
 import { getSessionsState } from '../components/ai_security/sessions/sessions_state';
 import { SessionsTable } from '../components/ai_security/sessions/sessions_table';
 import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
@@ -281,7 +282,8 @@ export const EntityAnalyticsAiSecurityPage = () => {
             </EuiText>
             <EuiText size="xs" color="subdued" data-test-subj="aiSecuritySessionsShown">
               {SESSIONS_SHOWN(
-                sessionRows.length,
+                sessionRows.filter(({ session }) => !isLaunch(session)).length,
+                sessionRows.filter(({ session }) => isLaunch(session)).length,
                 sessionRows.filter(({ detection }) => !!detection).length
               )}
             </EuiText>

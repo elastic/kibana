@@ -91,12 +91,12 @@ const rows = [
     entityId: 'unsanctioned-install',
     hostId: 'laptop',
     watchlistIds: [UNSANCTIONED_ID],
-    accounts: [{ emails: ['kim@personal.example'] }],
+    accounts: [{ emails: ['kim@personal.example'], hasAccountRow: true }],
   }),
   row({
     entityId: 'avery-install',
     hostId: 'runner',
-    accounts: [{ person: avery, emails: ['avery@example.com'] }],
+    accounts: [{ person: avery, emails: ['avery@example.com'], hasAccountRow: true }],
   }),
 ];
 
