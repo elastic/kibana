@@ -33,7 +33,7 @@ pageLoadAssetSize:
   console: 24516
   contentConnectors: 3166
   contentManagement: 6737
-  contextEngine: 4525
+  contextEngine: 4535
   contextEngineAgentBuilder: 2911
   controls: 4166
   core: 320

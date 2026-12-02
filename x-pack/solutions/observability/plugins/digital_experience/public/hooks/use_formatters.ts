@@ -8,7 +8,7 @@
 import { useMemo } from 'react';
 import moment from 'moment-timezone';
 import type { IUiSettingsClient } from '@kbn/core/public';
-import { UI_SETTINGS } from '@kbn/data-plugin/public';
+import { UI_SETTINGS } from '@kbn/data-service';
 import type { FieldFormatsGetConfigFn } from '@kbn/field-formats-plugin/common';
 import { NumberFormat, PercentFormat } from '@kbn/field-formats-plugin/common';
 import { getTimeZone } from '@kbn/visualization-utils';

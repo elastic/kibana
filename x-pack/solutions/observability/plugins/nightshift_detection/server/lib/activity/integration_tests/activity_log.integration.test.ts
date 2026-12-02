@@ -147,9 +147,8 @@ describe('Activity log of a tick', () => {
       spaceId: SPACE_ID,
       now: Date.now(),
     });
-    expect(lastHour).toEqual([
-      expect.objectContaining({ status: 'ok', strategies: [{ id: TEST_STRATEGY_ID, signals: 2 }] }),
-    ]);
+    const strategies = [{ id: TEST_STRATEGY_ID, signals: 2, notes: [] }];
+    expect(lastHour).toEqual([expect.objectContaining({ status: 'ok', strategies })]);
   });
 
   // A tick fills none of these fields, and the strict mapping refuses any it does not know.

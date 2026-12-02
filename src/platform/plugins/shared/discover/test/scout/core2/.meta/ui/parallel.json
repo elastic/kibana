@@ -1,5 +1,5 @@
 {
-  "sha1": "50a197ea8942548b4defe73f231b985e8247019b",
+  "sha1": "060599b8ea16c059813ec9128e502eec14728ced",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1109,6 +1109,26 @@
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/large_string.spec.ts",
         "line": 40,
         "column": 31
+      }
+    },
+    {
+      "id": "44cfcdc9d0bd166-24f626d467e87d9",
+      "title": "Discover session with a missing data view should let the user pick a replacement data view without blocking the other tabs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/missing_data_view.spec.ts",
+        "line": 44,
+        "column": 84
       }
     },
     {

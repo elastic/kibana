@@ -25,6 +25,7 @@ import type { ContextEngineAppChromeAdapter } from './app_chrome_adapter';
 import {
   registerDreamingCursorStepDefinitions,
   registerMaintenanceStepDefinitions,
+  registerSessionMemoryStepDefinitions,
   registerSessionTranscriptStepDefinitions,
   registerStepDefinitions,
 } from './step_types';
@@ -69,6 +70,7 @@ export class ContextEnginePlugin implements Plugin<
       import('./step_types/verify_ki_step').then((m) => m.VerifyKiStepDefinition)
     );
     registerMaintenanceStepDefinitions(setupDeps.workflowsExtensions);
+    registerSessionMemoryStepDefinitions(setupDeps.workflowsExtensions);
     registerSessionTranscriptStepDefinitions(setupDeps.workflowsExtensions);
     registerDreamingCursorStepDefinitions(setupDeps.workflowsExtensions);
 

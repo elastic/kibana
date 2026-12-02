@@ -11,6 +11,8 @@ export { deleteKiStepDefinition } from './delete_ki';
 export { gatherMaintenanceStepDefinition } from './gather_maintenance';
 export { applyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
 export { recordMaintenanceRunStepDefinition } from './record_maintenance_run';
+export { readSessionMemoryBatchesStepDefinition } from './read_session_memory_batches';
+export { loadSessionMemoriesStepDefinition } from './load_session_memories';
 export { loadSessionTranscriptsStepDefinition } from './load_session_transcripts';
 export {
   getDreamingCursorStepDefinition,
