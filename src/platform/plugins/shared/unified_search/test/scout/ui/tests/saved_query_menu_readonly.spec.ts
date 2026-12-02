@@ -19,6 +19,8 @@ import { spaceTest, testData } from '../fixtures';
 spaceTest.describe('Saved query menu — read-only (Discover)', { tag: testData.SQM_UI_TAG }, () => {
   spaceTest.beforeAll(async ({ scoutSpace }) => {
     await scoutSpace.savedObjects.load(testData.KBN_ARCHIVES.SAVED_QUERY_BUNDLE);
+    // the bundle has several data views, so pin the one Discover opens
+    await scoutSpace.uiSettings.setDefaultIndex('logstash-*');
   });
 
   spaceTest.beforeEach(async ({ browserAuth, pageObjects }) => {
@@ -27,6 +29,7 @@ spaceTest.describe('Saved query menu — read-only (Discover)', { tag: testData.
   });
 
   spaceTest.afterAll(async ({ scoutSpace }) => {
+    await scoutSpace.uiSettings.unset('defaultIndex');
     await scoutSpace.savedObjects.cleanStandardList();
   });
 
