@@ -9,10 +9,7 @@ import { createMemoryHistory } from 'history';
 import type { TimeState } from '@kbn/es-query';
 import { EMPTY } from 'rxjs';
 import { coreMock } from '@kbn/core/public/mocks';
-import {
-  createKbnUrlStateStorage,
-  type IKbnUrlStateStorage,
-} from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage, type IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { createStreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
 import { createActor, createMachine, waitFor, type Actor, type SnapshotFrom } from 'xstate';
