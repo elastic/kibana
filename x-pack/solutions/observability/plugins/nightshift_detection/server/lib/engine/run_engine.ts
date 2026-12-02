@@ -392,10 +392,9 @@ export class EngineRunner {
       if (failures.length > 0) {
         // Reading the window again would write the signals that did go in a second time, but a
         // lost signal cannot be recovered later.
+        // The notes reach readers without Elasticsearch privileges, so the reasons stay in the activity log.
         notes.push(
-          ...failures.map(
-            ({ fingerprint, reason }) => `${strategyId}: could not store ${fingerprint}: ${reason}`
-          )
+          `${strategyId}: could not store ${failures.length} signal(s), the reasons are in the activity log`
         );
         result.error = `${failures.length} signal(s) could not be stored`;
         record({
