@@ -14,7 +14,7 @@ import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../common/ebt_constants';
 
 const nightshiftPageTitle = i18n.translate('xpack.nightshift.pageTitle', {
-  defaultMessage: 'Nightshift',
+  defaultMessage: 'Elastic nightshift',
 });
 
 const automationsLabel = i18n.translate('xpack.nightshift.automationsLabel', {
@@ -279,14 +279,14 @@ export function NightshiftAppHeader({
         page === 'automations'
           ? automationsLabel
           : isDetectionPage
-          ? DETECTION_PAGE_TITLE
-          : page === 'knowledge'
-          ? KNOWLEDGE_PAGE_TITLE
-          : page === 'settings'
-          ? SETTINGS_PAGE_TITLE
-          : page === 'sources'
-          ? SOURCES_PAGE_TITLE
-          : nightshiftPageTitle
+            ? DETECTION_PAGE_TITLE
+            : page === 'knowledge'
+              ? KNOWLEDGE_PAGE_TITLE
+              : page === 'settings'
+                ? SETTINGS_PAGE_TITLE
+                : page === 'sources'
+                  ? SOURCES_PAGE_TITLE
+                  : nightshiftPageTitle
       }
       back={back}
       tabs={tabs}

@@ -18,7 +18,7 @@ describe('resolveConfiguration', () => {
 
   it('passes assigned AI indices through and resolves the catalog', async () => {
     const resolved = await resolveConfiguration(configuration, {
-      aiIndicesEnabled: true,
+      memoryToolsEnabled: true,
       request,
     });
 
@@ -29,9 +29,9 @@ describe('resolveConfiguration', () => {
     ]);
   });
 
-  it('omits the catalog when AI indices are disabled', async () => {
+  it('omits the catalog when the run offers no memory tools', async () => {
     const resolved = await resolveConfiguration(configuration, {
-      aiIndicesEnabled: false,
+      memoryToolsEnabled: false,
       request,
     });
 
@@ -40,7 +40,7 @@ describe('resolveConfiguration', () => {
   });
 
   describe('capabilities.attachmentTools', () => {
-    describe.each([true, false])('with AI indices enabled: %s', (aiIndicesEnabled) => {
+    describe.each([true, false])('with memory tools enabled: %s', (memoryToolsEnabled) => {
       it.each([
         ['no capabilities', {}],
         ['empty capabilities', { capabilities: {} }],
@@ -49,19 +49,56 @@ describe('resolveConfiguration', () => {
       ])('is on for %s', async (_label, extra) => {
         const resolved = await resolveConfiguration(
           { ...configuration, ...extra },
-          { aiIndicesEnabled, request }
+          { memoryToolsEnabled, request }
         );
 
-        expect(resolved.capabilities).toEqual({ attachmentTools: true });
+        expect(resolved.capabilities).toEqual({
+          attachmentTools: true,
+          apiTools: true,
+          bashTool: true,
+        });
       });
 
       it('is off only for enabled: false', async () => {
         const resolved = await resolveConfiguration(
           { ...configuration, capabilities: { attachment_tools: { enabled: false } } },
-          { aiIndicesEnabled, request }
+          { memoryToolsEnabled, request }
         );
 
-        expect(resolved.capabilities).toEqual({ attachmentTools: false });
+        expect(resolved.capabilities).toEqual({
+          attachmentTools: false,
+          apiTools: true,
+          bashTool: true,
+        });
+      });
+    });
+  });
+
+  describe('capabilities.bashTool', () => {
+    it.each([
+      ['no capabilities', {}],
+      ['empty capabilities', { capabilities: {} }],
+      ['an empty bash_tool key', { capabilities: { bash_tool: {} } }],
+      ['enabled: true', { capabilities: { bash_tool: { enabled: true } } }],
+    ])('is on for %s', async (_label, extra) => {
+      const resolved = await resolveConfiguration(
+        { ...configuration, ...extra },
+        { memoryToolsEnabled: false, request }
+      );
+
+      expect(resolved.capabilities.bashTool).toBe(true);
+    });
+
+    it('is off only for enabled: false, leaving the other capabilities on', async () => {
+      const resolved = await resolveConfiguration(
+        { ...configuration, capabilities: { bash_tool: { enabled: false } } },
+        { memoryToolsEnabled: false, request }
+      );
+
+      expect(resolved.capabilities).toEqual({
+        attachmentTools: true,
+        apiTools: true,
+        bashTool: false,
       });
     });
   });

@@ -10,8 +10,8 @@ import { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spe
 import { DeclarativeConnectorSpecError } from './types';
 
 const minimalSpec = (requestYaml: string): string => `schemaVersion: 1
-id: .declarative-test
-version: 1.0.0
+id: .test
+version: 1.0
 metadata:
   displayName: Test
   description: Test connector
@@ -39,10 +39,10 @@ test:
 
 describe('parseDeclarativeConnectorSpec', () => {
   it('parses the AbuseIPDB catalog contract', () => {
-    const parsed = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'));
+    const parsed = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'));
 
-    expect(parsed.id).toBe('.declarative-abuseipdb');
-    expect(parsed.version).toBe('1.1.0');
+    expect(parsed.id).toBe('.abuseipdb');
+    expect(parsed.version).toBe('1.1');
     expect(Object.keys(parsed.actions).sort()).toEqual(['checkIp', 'reportIp']);
     expect(parsed.auth.types[0]).toEqual({
       type: 'api_key_header',
@@ -71,9 +71,46 @@ describe('parseDeclarativeConnectorSpec', () => {
   });
 
   it('throws DeclarativeConnectorSpecError for the wrong schemaVersion', () => {
-    const raw = loadFixture('abuseipdb-1.1.0.yaml').replace('schemaVersion: 1', 'schemaVersion: 2');
+    const raw = loadFixture('abuseipdb-1.1.yaml').replace('schemaVersion: 1', 'schemaVersion: 2');
 
     expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
+  });
+
+  describe('version', () => {
+    const pingRequest = `      method: GET
+      url: https://example.com/ping`;
+    const withVersion = (version: string): string =>
+      minimalSpec(pingRequest).replace('version: 1.0', `version: ${version}`);
+
+    it.each([
+      ['1.1', '1.1'],
+      ['1.0', '1.0'],
+      ['1.10', '1.10'],
+      ['2.3 # comment', '2.3'],
+      ['"1.1"', '1.1'],
+      ["'1.10'", '1.10'],
+    ])('reads version %s as "%s" exactly as written', (version, expected) => {
+      expect(parseDeclarativeConnectorSpec(withVersion(version)).version).toBe(expected);
+    });
+
+    it('reads an aliased unquoted version as written', () => {
+      const raw = `${minimalSpec(`${pingRequest}
+      query:
+        v: &v 1.10`).replace('version: 1.0\n', '')}version: *v\n`;
+
+      expect(parseDeclarativeConnectorSpec(raw).version).toBe('1.10');
+    });
+
+    it.each(['1.1.0', '"1.1.0"', '1', '0.1', '01.1', '1.01', '1.x', 'v1.1', '[1.1]', '""'])(
+      'rejects version %s and names the expected format',
+      (version) => {
+        expect(() => parseDeclarativeConnectorSpec(withVersion(version))).toThrow(
+          new DeclarativeConnectorSpecError(
+            'Declarative connector definition is invalid: version: Expected a "major.minor" version such as "1.1".'
+          )
+        );
+      }
+    );
   });
 
   it('rejects unsupported feature IDs', () => {
@@ -116,6 +153,38 @@ describe('parseDeclarativeConnectorSpec', () => {
       path: /ping`);
 
     expect(() => parseDeclarativeConnectorSpec(raw)).not.toThrow();
+  });
+
+  it('parses a raw Link response header mapping', () => {
+    const raw = minimalSpec(`      method: GET
+      url: https://example.com/users
+      response:
+        outputKey: users
+        linkHeader:
+          outputKey: link`);
+
+    expect(parseDeclarativeConnectorSpec(raw).actions.ping.request.response).toEqual({
+      outputKey: 'users',
+      linkHeader: { outputKey: 'link' },
+    });
+  });
+
+  it.each(['retry', 'pagination'])('rejects removed request option %s', (option) => {
+    const raw = minimalSpec(`      method: GET
+      url: https://example.com/users
+      ${option}: {}`);
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
+  });
+
+  it('rejects removed rateLimitHeaders response mapping', () => {
+    const raw = minimalSpec(`      method: GET
+      url: https://example.com/users
+      response:
+        rateLimitHeaders:
+          remaining: x-rate-limit-remaining`);
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
   });
 
   describe('JSON schema validation', () => {
@@ -332,7 +401,7 @@ describe('parseDeclarativeConnectorSpec', () => {
   });
 
   it('rejects okta because auth.prefix is not supported', () => {
-    expect(() => parseDeclarativeConnectorSpec(loadFixture('okta-1.0.0.yaml'))).toThrow(
+    expect(() => parseDeclarativeConnectorSpec(loadFixture('okta-1.0.yaml'))).toThrow(
       /auth\.prefix is not supported/
     );
   });

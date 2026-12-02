@@ -36,9 +36,12 @@ import { APP_CAPABILITIES } from '../common/constants';
 import { IngestPipelinesLocatorDefinition } from './locator';
 import { IngestPipelineFlyout } from './application/sections/pipelines_list/ingest_pipeline_flyout_embeddable';
 
-export class IngestPipelinesPlugin
-  implements Plugin<void, void, SetupDependencies, StartDependencies>
-{
+export class IngestPipelinesPlugin implements Plugin<
+  void,
+  void,
+  SetupDependencies,
+  StartDependencies
+> {
   private license: ILicense | null = null;
   private licensingSubscription?: Subscription;
   private readonly config: Config;
@@ -82,6 +85,8 @@ export class IngestPipelinesPlugin
               coreStart.application.capabilities[PLUGIN_ID]?.[APP_CAPABILITIES.manage] === true,
             canManage:
               coreStart.application.capabilities[PLUGIN_ID]?.[APP_CAPABILITIES.manage] === true,
+            canRead:
+              coreStart.application.capabilities[PLUGIN_ID]?.[APP_CAPABILITIES.read] === true,
           },
         });
 
@@ -134,6 +139,7 @@ export class IngestPipelinesPlugin
               this.config.enableManageProcessors !== false &&
               application.capabilities[PLUGIN_ID]?.[APP_CAPABILITIES.manage] === true,
             canManage: application.capabilities[PLUGIN_ID]?.[APP_CAPABILITIES.manage] === true,
+            canRead: application.capabilities[PLUGIN_ID]?.[APP_CAPABILITIES.read] === true,
           },
         };
 

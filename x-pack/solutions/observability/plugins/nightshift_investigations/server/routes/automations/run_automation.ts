@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { badRequest, serverUnavailable } from '@hapi/boom';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
@@ -12,6 +13,11 @@ import {
   toWorkflowExecutionEngineModel,
   WorkflowsManagementOperationPrivileges,
 } from '@kbn/workflows';
+import {
+  getBackingWorkflowMissingMessage,
+  getOnlyScheduleRunnableMessage,
+  getWorkflowsManagementUnavailableMessage,
+} from '../error_messages';
 import {
   isScheduleOnlyAutomation,
   MANUAL_AUTOMATION_TRIGGER_SOURCE,
@@ -48,7 +54,7 @@ export const runAutomationRoute = createNightshiftInvestigationsServerRoute({
     context,
   }) => {
     const workflowsManagement = getWorkflowsManagement();
-    if (!workflowsManagement) throw serverUnavailable('Workflows management is not available');
+    if (!workflowsManagement) throw serverUnavailable(getWorkflowsManagementUnavailableMessage());
     const { management } = workflowsManagement;
     const spaceId =
       (await context.core).savedObjects.client.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
@@ -57,12 +63,14 @@ export const runAutomationRoute = createNightshiftInvestigationsServerRoute({
       spaceId
     ).get<NightshiftAutomationAttributes>(NIGHTSHIFT_AUTOMATION_SO_TYPE, params.path.id);
     if (!automation.isEnabled) {
-      throw badRequest('Enable the automation before running it manually.');
+      throw badRequest(
+        i18n.translate('xpack.nightshiftInvestigations.automations.enableBeforeRun', {
+          defaultMessage: 'Enable the automation before running it manually.',
+        })
+      );
     }
     if (!isScheduleOnlyAutomation(automation)) {
-      throw badRequest(
-        'Only automations with a schedule trigger and no other triggers can be run manually.'
-      );
+      throw badRequest(getOnlyScheduleRunnableMessage());
     }
     validateScheduledAutomation(automation);
     const serviceAccountId = await getInvestigatorServiceAccountService().resolveAutomationRunAs(
@@ -70,22 +78,30 @@ export const runAutomationRoute = createNightshiftInvestigationsServerRoute({
       spaceId
     );
     const { workflowId } = automation;
-    if (!workflowId)
-      throw badRequest('The backing workflow is missing. Save the automation again to repair it.');
+    if (!workflowId) throw badRequest(getBackingWorkflowMissingMessage());
     const workflow = await management.getWorkflow(workflowId, spaceId, request);
     if (!workflow?.definition || !workflow.valid) {
       throw badRequest(
-        'The backing workflow is missing or invalid. Save the automation again to repair it.'
+        i18n.translate('xpack.nightshiftInvestigations.automations.backingWorkflowUnusable', {
+          defaultMessage:
+            'The backing workflow is missing, unreadable, or invalid. If it was deleted, open the automation and use Repair; otherwise check workflow permissions or save the automation.',
+        })
       );
     }
     if (!serviceAccountId || workflow.definition.settings?.run_as !== serviceAccountId) {
       throw badRequest(
-        'The backing workflow is not bound to the nightshift automations service account. Set up nightshift service accounts and save the automation again.'
+        i18n.translate('xpack.nightshiftInvestigations.automations.backingWorkflowNotBound', {
+          defaultMessage:
+            'The backing workflow is not bound to the nightshift automations service account. Set up nightshift service accounts and save the automation again.',
+        })
       );
     }
     if (!workflow.enabled) {
       throw badRequest(
-        'The backing workflow is disabled. Save the automation again before running it.'
+        i18n.translate('xpack.nightshiftInvestigations.automations.backingWorkflowDisabled', {
+          defaultMessage:
+            'The backing workflow is disabled. Save the automation again before running it.',
+        })
       );
     }
     const workflowExecutionId = await management.runWorkflow(

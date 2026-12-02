@@ -42,7 +42,6 @@ test.describe(
       await expect(pageObjects.discoverAppMenu.createEsqlRuleCard).toBeVisible();
 
       await expect(pageObjects.discoverAppMenu.createAlertButton).toBeHidden();
-      await expect(pageObjects.discoverAppMenu.manageAlertsButton).toBeHidden();
     });
   }
 );

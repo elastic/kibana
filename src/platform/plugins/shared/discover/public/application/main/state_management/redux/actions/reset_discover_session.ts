@@ -13,7 +13,7 @@ import { selectTabRuntimeState } from '../runtime_state';
 import { selectTab } from '../selectors';
 import {
   fromSavedObjectTabToAppState,
-  fromSavedObjectTabToSearchSource,
+  fromSavedObjectTabToDataView,
   fromSavedObjectTabToTabState,
 } from '../tab_mapping_utils';
 import {
@@ -22,7 +22,7 @@ import {
   parseControlGroupJson,
 } from '../utils';
 import { setDataSource, setDataView } from './tab_state_data_view';
-import { updateTabs } from './tabs';
+import { clearTabRuntimeState, updateTabs } from './tabs';
 import { getInitialAppState } from '../../utils/get_initial_app_state';
 import { isNonEmptyEsqlQuery } from '../../utils/is_non_empty_esql_query';
 import type { DiscoverAppState } from '../types';
@@ -40,7 +40,7 @@ export const resetDiscoverSession = createInternalStateAsyncThunk(
           nextSelectedTabId?: string;
         }
       | undefined = {},
-    { dispatch, getState, extra: { services, runtimeStateManager } }
+    { dispatch, getState, extra: { services, runtimeStateManager, searchSessionManager } }
   ) => {
     const state = getState();
     const discoverSession = updatedDiscoverSession ?? state.persistedDiscoverSession;
@@ -53,9 +53,15 @@ export const resetDiscoverSession = createInternalStateAsyncThunk(
     // Otherwise we're resetting the current session, and need to detect changes to mark tabs for refetch.
     const unsavedTabIds = updatedDiscoverSession ? [] : state.tabs.unsavedIds;
     const selectedTabId = nextSelectedTabId ?? state.tabs.unsafeCurrentId;
+    const reinitializedTabIds: string[] = [];
 
     const allTabs = await Promise.all(
       discoverSession.tabs.map(async (tab) => {
+        // On Revert, drop the cache of every unsaved tab, including tabs not selected since returning to Discover.
+        if (unsavedTabIds.includes(tab.id)) {
+          searchSessionManager.forgetTab(tab.id);
+        }
+
         dispatch(internalStateSlice.actions.resetOnSavedSearchChange({ tabId: tab.id }));
 
         const existingTab = selectTab(state, tab.id);
@@ -64,9 +70,11 @@ export const resetDiscoverSession = createInternalStateAsyncThunk(
         let initialAppState: DiscoverAppState | undefined;
 
         if (tabDataStateContainer) {
-          const searchSource = await fromSavedObjectTabToSearchSource({ tab, services });
-          const query = searchSource.getField('query');
-          let dataView = searchSource.getField('index');
+          const { query } = tab.serializedSearchSource;
+          const { dataView: savedDataView, missingDataViewId } = await fromSavedObjectTabToDataView(
+            { tab, services }
+          );
+          let dataView = savedDataView;
 
           if (isNonEmptyEsqlQuery(query)) {
             const previousSource = tabRuntimeState.currentDataSource$.getValue();
@@ -83,6 +91,16 @@ export const resetDiscoverSession = createInternalStateAsyncThunk(
             dispatch(setDataSource({ tabId: tab.id, dataSource: esqlSource }));
           } else if (dataView) {
             dispatch(setDataView({ tabId: tab.id, dataView }));
+          } else if (missingDataViewId) {
+            // The saved data view no longer exists, so instead of keeping the replacement with the
+            // saved state, the tab is initialized again and asks for a replacement like when opened
+            reinitializedTabIds.push(tab.id);
+
+            return fromSavedObjectTabToTabState({
+              tab,
+              existingTab,
+              profileStateRegistry: services.profileStateRegistry,
+            });
           }
 
           initialAppState = getInitialAppState({
@@ -115,8 +133,18 @@ export const resetDiscoverSession = createInternalStateAsyncThunk(
 
     const selectedTab = allTabs.find((tab) => tab.id === selectedTabId) ?? allTabs[0];
 
+    // Torn down only once every tab state is ready, so a failed reset leaves the tabs usable
+    await Promise.all(
+      reinitializedTabIds.map((tabId) => dispatch(clearTabRuntimeState({ tabId })))
+    );
+
     await dispatch(
       updateTabs({ items: allTabs, selectedItem: selectedTab, updatedDiscoverSession })
     );
+
+    // Marked only once the tabs hold the saved state, which the initialization starts from
+    for (const tabId of reinitializedTabIds) {
+      dispatch(internalStateSlice.actions.resetTabInitialization({ tabId }));
+    }
   }
 );
