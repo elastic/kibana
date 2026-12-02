@@ -8,7 +8,7 @@
  */
 
 /**
- * Jest runtime used with KBN_JEST_LAZY_REQUIRE. A lazily required module can first load while a
+ * Jest runtime used when lazy requires are on. A lazily required module can first load while a
  * test runs, so this runtime makes loading a module behave as it does at import time:
  *
  *  - React's current dispatcher is hidden while a module executes. React would otherwise count

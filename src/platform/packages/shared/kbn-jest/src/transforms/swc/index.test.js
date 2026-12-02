@@ -11,21 +11,7 @@ import Path from 'path';
 import { SourceMap } from 'node:module';
 import vm from 'vm';
 
-// The transformer reads KBN_JEST_LAZY_REQUIRE when it loads. These tests cover its default output,
-// so they load it with the variable unset even when the whole run uses lazy requires.
-delete process.env.KBN_JEST_LAZY_REQUIRE;
 const transformer = require('.');
-
-// Loads a separate transformer instance with lazy requires turned on.
-const loadLazyTransformer = () => {
-  let lazyTransformer;
-  jest.isolateModules(() => {
-    process.env.KBN_JEST_LAZY_REQUIRE = 'all';
-    lazyTransformer = require('.');
-    delete process.env.KBN_JEST_LAZY_REQUIRE;
-  });
-  return lazyTransformer;
-};
 
 const makeTransformOptions = (rootDir = process.cwd(), overrides = {}) => ({
   config: {
@@ -640,13 +626,13 @@ throw new Error('after');`,
     });
 
     it('delimits Emotion labels when lazy requires defer the Emotion import', () => {
-      const { code } = loadLazyTransformer().process(
+      const { code } = transformer.process(
         `
           import { css } from '@emotion/react';
           export const noSemi = (width: number) => css\`width: ${'${width}'}px\`;
         `,
         '/repo/emotion.ts',
-        makeTransformOptions()
+        makeTransformOptions(undefined, { transformerConfig: { lazyRequire: 'all' } })
       );
 
       // SWC 1.15 prints `_react().css`, SWC 1.16 `(_react()).css`.
@@ -655,14 +641,14 @@ throw new Error('after');`,
     });
 
     it('keeps a side-effect import eager when the file also imports the module by name', () => {
-      const { code } = loadLazyTransformer().process(
+      const { code } = transformer.process(
         `
           import './theming';
           export { THEME_ID } from './theming';
           export { other } from './other';
         `,
         '/repo/imports.ts',
-        makeTransformOptions()
+        makeTransformOptions(undefined, { transformerConfig: { lazyRequire: 'all' } })
       );
 
       expect(code).toMatch(/^const _theming = require\("\.\/theming"\);$/m);
@@ -791,6 +777,13 @@ export function update() {
           'export const value = 1;',
           __filename,
           makeTransformOptions(process.cwd(), { supportsStaticESM: true })
+        )
+      ).not.toBe(first);
+      expect(
+        transformer.getCacheKey(
+          'export const value = 1;',
+          __filename,
+          makeTransformOptions(process.cwd(), { transformerConfig: { lazyRequire: 'all' } })
         )
       ).not.toBe(first);
     });

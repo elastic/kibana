@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-// Loaded only with KBN_JEST_LAZY_REQUIRE. A lazily required module can first load inside a test,
+// Loaded only when lazy requires are on. A lazily required module can first load inside a test,
 // so modules that register Jest hooks (Jest rejects hooks registered inside a test) or capture
 // globals that tests replace (lodash keeps `Date.now`) when they load are loaded here, before the
 // tests run.

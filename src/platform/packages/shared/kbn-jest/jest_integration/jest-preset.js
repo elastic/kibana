@@ -7,7 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const preset = require('../jest-preset');
+const { createJestPreset } = require('../src/create_jest_preset');
+
+// Integration tests keep every import eager, whatever KBN_JEST_LAZY_REQUIRE says.
+const preset = createJestPreset({ lazyRequire: 'off' });
 
 /** @type {import("@jest/types").Config.InitialOptions} */
 module.exports = {

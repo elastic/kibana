@@ -34,6 +34,7 @@ const { parseSync } = require('@swc/core');
 const { createTransformer } = require('@swc/jest');
 const { getJestSwcConfig } = require('@kbn/swc-config/jest');
 const { getNodeRegisterParserConfig } = require('@kbn/swc-config/node_register');
+const { assertLazyRequireMode } = require('../../lazy_require_mode');
 
 const THIS_FILE = Fs.readFileSync(__filename);
 const DEPENDENCY_VERSIONS = [
@@ -69,17 +70,15 @@ const EMOTION_USAGE = /@emotion|\bcss\b|styled|keyframes/;
 
 const SWC_EXTENSIONS = ['.js', '.mjs', '.ts', '.tsx'];
 
-// Lazy-require spike, off by default. KBN_JEST_LAZY_REQUIRE=packages defers the require of each
-// non-relative import until a binding from it is first used; `all` defers relative imports too,
-// so the named re-exports of barrel files become lazy getters. Side-effect imports and
-// `export *` stay eager in both modes. SWC's `module.lazy: true` never defers relative imports,
-// so both modes pass the sources to defer as a list, file by file.
-const LAZY_REQUIRE = process.env.KBN_JEST_LAZY_REQUIRE || 'off';
-if (!['off', 'packages', 'all'].includes(LAZY_REQUIRE)) {
-  throw new Error(
-    `KBN_JEST_LAZY_REQUIRE must be "packages" or "all", got "${process.env.KBN_JEST_LAZY_REQUIRE}"`
-  );
-}
+// Presets pass the lazy-require mode (see src/lazy_require_mode.js) as the transformer option
+// `lazyRequire`; without it the transform keeps every import eager. SWC's `module.lazy: true` never
+// defers relative imports, so both lazy modes pass the sources to defer as a list, file by file.
+// Side-effect imports and `export *` stay eager in both.
+const getLazyRequireOption = (transformOptions) => {
+  const lazyRequire = transformOptions?.transformerConfig?.lazyRequire ?? 'off';
+  assertLazyRequireMode(lazyRequire, 'The lazyRequire transformer option');
+  return lazyRequire;
+};
 
 // Test files, their `*.test.mock(s)` companions, `__mocks__` directories and test helper
 // directories keep their imports eager, so what a test file uses loads while Jest collects the
@@ -118,7 +117,7 @@ const swcTransformersWithoutEmotion = createSwcTransformers(false);
 // that import it keep loading it with themselves, so the default changes when it did before.
 const EAGER_IMPORTS = new Set(['moment-timezone']);
 
-function getLazyImportSources(code, sourcePath) {
+function getLazyImportSources(code, sourcePath, lazyRequire) {
   const statements = parseSync(code, getNodeRegisterParserConfig(sourcePath)).body.filter(
     (statement) =>
       (statement.type === 'ImportDeclaration' || statement.type === 'ExportNamedDeclaration') &&
@@ -143,22 +142,22 @@ function getLazyImportSources(code, sourcePath) {
     .map(({ source }) => source.value)
     .filter(
       (source) =>
-        (LAZY_REQUIRE === 'all' || !source.startsWith('.')) &&
+        (lazyRequire === 'all' || !source.startsWith('.')) &&
         !eagerSources.has(source) &&
         !EAGER_IMPORTS.has(source)
     );
 }
 
-function getSwcTransformer(sourcePath, code) {
+function getSwcTransformer(sourcePath, code, lazyRequire) {
   const withEmotion = EMOTION_USAGE.test(code);
   const extension = Path.extname(sourcePath);
 
-  if (LAZY_REQUIRE !== 'off' && !EAGER_FILE.test(sourcePath)) {
+  if (lazyRequire !== 'off' && !EAGER_FILE.test(sourcePath)) {
     return createTransformer(
       getSwcConfig(
         SWC_EXTENSIONS.includes(extension) ? extension : '.js',
         withEmotion,
-        getLazyImportSources(code, sourcePath)
+        getLazyImportSources(code, sourcePath, lazyRequire)
       )
     );
   }
@@ -1638,18 +1637,22 @@ const transformer = {
 
   process(sourceText, sourcePath, transformOptions) {
     const prepared = prepareSource(sourceText, sourcePath);
-    const result = getSwcTransformer(sourcePath, prepared.code).process(
-      prepared.code,
+    const result = getSwcTransformer(
       sourcePath,
-      transformOptions
-    );
+      prepared.code,
+      getLazyRequireOption(transformOptions)
+    ).process(prepared.code, sourcePath, transformOptions);
 
     return finalizeResult(result, prepared, transformOptions);
   },
 
   async processAsync(sourceText, sourcePath, transformOptions) {
     const prepared = prepareSource(sourceText, sourcePath);
-    const swcTransformer = getSwcTransformer(sourcePath, prepared.code);
+    const swcTransformer = getSwcTransformer(
+      sourcePath,
+      prepared.code,
+      getLazyRequireOption(transformOptions)
+    );
     // @swc/jest's async transform always emits ESM, so only use it when Jest asked for ESM.
     const result = transformOptions?.supportsStaticESM
       ? await swcTransformer.processAsync(prepared.code, sourcePath, transformOptions)
@@ -1673,7 +1676,7 @@ const transformer = {
       transformOptions?.instrument ? 'instrument' : 'no-instrument',
       transformOptions?.supportsStaticESM ? 'esm' : 'commonjs',
       process.env.NODE_ENV ?? '',
-      LAZY_REQUIRE,
+      getLazyRequireOption(transformOptions),
       process.version,
       sourceText,
     ]) {

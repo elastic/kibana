@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const preset = require('../jest-preset');
+const { createJestPreset } = require('../src/create_jest_preset');
+const { getLazyRequireMode } = require('../src/lazy_require_mode');
+
+const lazyRequire = getLazyRequireMode();
+const preset = createJestPreset({ lazyRequire });
 
 const presetClone = { ...preset };
 
@@ -25,7 +29,7 @@ module.exports = {
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/disallow_code_generation.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/stack_trace_limit.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.moment_timezone.js',
-    ['packages', 'all'].includes(process.env.KBN_JEST_LAZY_REQUIRE)
+    lazyRequire !== 'off'
       ? '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/lazy_require.js'
       : [],
     process.env.CI

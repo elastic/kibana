@@ -10,3 +10,16 @@ Use `node scripts/jest <test-file>` for unit tests or `node scripts/jest_integra
 - `@kbn/jest/jest_integration_node` for Node integration tests
 
 To see which modules a config's test files load, and why, run `node scripts/jest_import_report --config <config-file> [--shard 1/4] [--why <package>]`. It prints the modules each test file loads per package and, with `--why`, the import chain that first loads a package.
+
+## Lazy requires in unit tests
+
+The unit test presets (`@kbn/jest` and `@kbn/jest/jest_node`) load the code a test file imports lazily: below the test file, each `import` is only required when the test first uses one of its bindings. Test files load far fewer modules this way, so unit tests run in about half the time. Integration test presets keep every import eager.
+
+A few things behave differently from eager loading:
+
+- Modules a test renders load inside the first test that uses them, so the default test timeout is 15 s instead of 5 s. Configs that set their own `testTimeout` keep it; if a test there times out, import the heavy module (for example `@elastic/eui`) in the test file.
+- A module's side effects run when one of its bindings is first used, not when it's imported. Tests and code that only work because some other module ran a side effect first (registered a mock, set moment's default timezone, patched a global) need to do that themselves.
+- Test files, `*.test.mock(s)` files, `__mocks__` directories and `test_utils`, `test_helpers` and `__jest__` directories keep their own imports eager.
+
+To run tests with every import eager, for example to check whether a failure comes from lazy loading, set `KBN_JEST_LAZY_REQUIRE=off`. `KBN_JEST_LAZY_REQUIRE=packages` defers only imports of other packages.
+
