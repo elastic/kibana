@@ -21,6 +21,7 @@ import {
   getApiKeyFromRequest,
   getUiamApiKeySecret,
   hasApiKey,
+  isUsableUiamApiKey,
   shouldCloneApiKeyFromRequest,
 } from '../lib/api_key_utils';
 import type {
@@ -34,6 +35,7 @@ import { markApiKeysForInvalidation, recordTaskRunCredentialUsage } from './api_
 import {
   UIAM_LOGS_CREDENTIALS_TAGS,
   UIAM_LOGS_GRANT_TAGS,
+  UIAM_LOGS_INVALIDATE_TAGS,
   UIAM_LOGS_USAGE_TAGS,
 } from '../constants';
 import { taskManagerUiamTelemetry } from '../otel/uiam_telemetry';
@@ -394,7 +396,16 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
     }
 
     if (userScope.uiamApiKeyId && uiamApiKey) {
-      targets.push({ apiKeyId: userScope.uiamApiKeyId, uiamApiKey });
+      // A task whose keys could not be decrypted still carries the encrypted value. Queued as the
+      // key, it could never be revoked, and it would fail the invalidation task on every run.
+      if (isUsableUiamApiKey(uiamApiKey)) {
+        targets.push({ apiKeyId: userScope.uiamApiKeyId, uiamApiKey });
+      } else {
+        this.logger.error(
+          `UIAM API key "${userScope.uiamApiKeyId}" will not be invalidated because its stored value is not a UIAM credential.`,
+          { tags: UIAM_LOGS_INVALIDATE_TAGS }
+        );
+      }
     }
 
     return targets;

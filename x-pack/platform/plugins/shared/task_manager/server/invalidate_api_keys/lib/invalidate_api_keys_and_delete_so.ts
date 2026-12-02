@@ -8,9 +8,11 @@
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { isMissingApiKey, isRevokedApiKey } from '@kbn/core-security-server';
 import type { ApiKeyIdAndSOId, UiamApiKeyAndSOId } from './get_api_key_ids_to_invalidate';
+import type { InvalidateAPIKeyResult } from './invalidate_api_keys';
 import { invalidateAPIKeys, invalidateUiamAPIKeys } from './invalidate_api_keys';
 import type { ApiKeyInvalidationFn, UiamApiKeyInvalidationFn } from '../invalidate_api_keys_task';
 import { UIAM_LOGS_INVALIDATE_TAGS } from '../../constants';
+import { isUsableUiamApiKey } from '../../lib/api_key_utils';
 
 const MAX_MISSING_KEY_RETRIES = 5;
 
@@ -28,6 +30,8 @@ interface InvalidateApiKeysAndDeleteSO {
 export interface InvalidateApiKeysResult {
   totalInvalidated: number;
   missingApiKeyRetries: Record<string, number>;
+  /** Pending UIAM invalidations that were left in place, to be retried on a later run. */
+  failedSOIds: string[];
 }
 
 export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
@@ -42,6 +46,7 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
 }: InvalidateApiKeysAndDeleteSO): Promise<InvalidateApiKeysResult> {
   let totalInvalidated = 0;
   const missingApiKeyRetries = { ...inputRetries };
+  const failedSOIds: string[] = [];
 
   // ES APIKey invalidation
   if (apiKeyIdsToInvalidate.length > 0) {
@@ -65,11 +70,43 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
 
   // UIAM APIKey invalidation
   if (uiamApiKeysToInvalidate && uiamApiKeysToInvalidate.length > 0) {
+    const deletePendingInvalidation = async (id: string): Promise<boolean> => {
+      try {
+        await savedObjectsClient.delete(savedObjectType, id);
+        delete missingApiKeyRetries[id];
+        return true;
+      } catch (err) {
+        logger.error(`Failed to delete invalidated UIAM API key. Error: ${err.message}`, {
+          tags: UIAM_LOGS_INVALIDATE_TAGS,
+        });
+        failedSOIds.push(id);
+        return false;
+      }
+    };
+
     for (const { uiamApiKey, apiKeyId, id } of uiamApiKeysToInvalidate) {
-      const response = await invalidateUiamAPIKeys(
-        { uiamApiKey, apiKeyId },
-        invalidateUiamApiKeyFn
-      );
+      // UIAM revokes a key only for a request authenticated with that key, so a stored value that
+      // is not a UIAM credential can never be revoked. Retrying it would fail on every run.
+      if (!isUsableUiamApiKey(uiamApiKey)) {
+        logger.error(
+          `UIAM APIKey "${apiKeyId}" cannot be invalidated because its stored value is not a UIAM credential, removing pending invalidation "${id}".`,
+          { tags: UIAM_LOGS_INVALIDATE_TAGS }
+        );
+        await deletePendingInvalidation(id);
+        continue;
+      }
+
+      let response: InvalidateAPIKeyResult;
+      try {
+        response = await invalidateUiamAPIKeys({ uiamApiKey, apiKeyId }, invalidateUiamApiKeyFn);
+      } catch (err) {
+        // One key that cannot be invalidated must not stop the keys after it.
+        logger.error(`Failed to invalidate UIAM APIKey "${apiKeyId}": ${err.message}`, {
+          tags: UIAM_LOGS_INVALIDATE_TAGS,
+        });
+        failedSOIds.push(id);
+        continue;
+      }
 
       if (response.apiKeysEnabled === true && response.result.error_count > 0) {
         if (isRevokedApiKey(response.result)) {
@@ -87,6 +124,7 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
                 `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
               { tags: UIAM_LOGS_INVALIDATE_TAGS }
             );
+            failedSOIds.push(id);
             continue;
           }
           logger.warn(
@@ -101,22 +139,17 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
               .join('; ')}`,
             { tags: UIAM_LOGS_INVALIDATE_TAGS }
           );
+          failedSOIds.push(id);
           continue;
         }
       }
 
-      try {
-        await savedObjectsClient.delete(savedObjectType, id);
-        delete missingApiKeyRetries[id];
+      if (await deletePendingInvalidation(id)) {
         totalInvalidated++;
-      } catch (err) {
-        logger.error(`Failed to delete invalidated UIAM API key. Error: ${err.message}`, {
-          tags: UIAM_LOGS_INVALIDATE_TAGS,
-        });
       }
     }
   }
 
   logger.debug(`Total invalidated API keys "${totalInvalidated}"`);
-  return { totalInvalidated, missingApiKeyRetries };
+  return { totalInvalidated, missingApiKeyRetries, failedSOIds };
 }

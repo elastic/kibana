@@ -91,6 +91,9 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
       });
       totalInvalidated += result.totalInvalidated;
       missingApiKeyRetries = result.missingApiKeyRetries;
+      // The first page is read again on every iteration, so an SO left in place would be retried
+      // until the run ends.
+      result.failedSOIds.forEach((id) => excludedSOIds.add(id));
     }
 
     hasMoreApiKeysPendingInvalidation = apiKeysToInvalidate.total > PAGE_SIZE;

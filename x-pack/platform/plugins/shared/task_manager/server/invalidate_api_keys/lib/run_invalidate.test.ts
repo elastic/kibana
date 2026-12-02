@@ -6,6 +6,8 @@
  */
 
 import sinon from 'sinon';
+import type { KibanaRequest } from '@kbn/core/server';
+import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
 import { loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import type {
   EncryptedSavedObjectsClient,
@@ -842,4 +844,136 @@ describe('runInvalidate', () => {
       });
     }
   );
+
+  describe('UIAM API keys', () => {
+    const type = 'api_key_to_invalidate';
+    const savedObjectTypesToQuery = [
+      { type: 'task', apiKeyAttributePath: 'task.attributes.userScope.uiamApiKeyId' },
+    ];
+    const invalidateUiamApiKeyFn = jest.fn();
+
+    const pendingUiamApiKey = (id: string, apiKeyId: string, uiamApiKey: string) => ({
+      id,
+      type,
+      attributes: { apiKeyId, uiamApiKey, createdAt: '2020-12-01T12:00:00.000Z' },
+      references: [],
+    });
+
+    const mockPendingPage = (
+      pendingApiKeys: Array<ReturnType<typeof pendingUiamApiKey>>,
+      total: number
+    ) => {
+      internalSavedObjectsRepository.find.mockResolvedValueOnce({
+        saved_objects: pendingApiKeys.map((pendingApiKey) => ({
+          ...pendingApiKey,
+          score: 0,
+          attributes: { ...pendingApiKey.attributes, uiamApiKey: 'encryptedencrypted' },
+        })),
+        total,
+        per_page: 100,
+        page: 1,
+      });
+      pendingApiKeys.forEach((pendingApiKey) =>
+        encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(pendingApiKey)
+      );
+      // No API key is in use.
+      internalSavedObjectsRepository.find.mockResolvedValueOnce({
+        saved_objects: [],
+        total: 0,
+        page: 1,
+        per_page: 10,
+        aggregations: {
+          apiKeyId: { doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: [] },
+        },
+      });
+    };
+
+    beforeEach(() => {
+      // Mirrors `uiam.invalidate`, which throws when the request does not carry a UIAM credential.
+      invalidateUiamApiKeyFn.mockImplementation(async (request: KibanaRequest, { id }) => {
+        const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
+        if (!authorization || !isUiamCredential(authorization)) {
+          throw new Error('Cannot invalidate API key: not a UIAM API key');
+        }
+        return { invalidated_api_keys: [id], previously_invalidated_api_keys: [], error_count: 0 };
+      });
+    });
+
+    test('should invalidate the other API keys when the oldest one was queued without being decrypted', async () => {
+      mockPendingPage(
+        [
+          pendingUiamApiKey('poison', 'uiam-key-1', 'bm90LWRlY3J5cHRlZC12YWx1ZQ=='),
+          pendingUiamApiKey('valid', 'uiam-key-2', 'essu_secret'),
+        ],
+        2
+      );
+
+      const result = await runInvalidate({
+        encryptedSavedObjectsClient,
+        removalDelay: '1h',
+        invalidateUiamApiKeyFn,
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: type,
+        savedObjectTypesToQuery,
+      });
+
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledTimes(1);
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledWith(expect.anything(), { id: 'uiam-key-2' });
+      // The SO that can never be invalidated is removed, so it cannot fail the next run either.
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(2);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, 'poison');
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, 'valid');
+      expect(result.totalInvalidated).toEqual(1);
+    });
+
+    test('should not retry an API key that failed to invalidate during the same run', async () => {
+      invalidateUiamApiKeyFn.mockResolvedValueOnce({
+        invalidated_api_keys: [],
+        previously_invalidated_api_keys: [],
+        error_count: 1,
+        error_details: [{ type: 'exception', reason: 'Internal Server Error' }],
+      });
+      // first iteration
+      mockPendingPage(
+        [
+          pendingUiamApiKey('failing', 'uiam-key-1', 'essu_secret_1'),
+          pendingUiamApiKey('valid', 'uiam-key-2', 'essu_secret_2'),
+        ],
+        105
+      );
+      // second iteration
+      internalSavedObjectsRepository.find.mockResolvedValueOnce({
+        saved_objects: [],
+        total: 0,
+        per_page: 100,
+        page: 1,
+      });
+
+      const result = await runInvalidate({
+        encryptedSavedObjectsClient,
+        removalDelay: '1h',
+        invalidateUiamApiKeyFn,
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: type,
+        savedObjectTypesToQuery,
+      });
+
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledTimes(2);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, 'valid');
+      expect(result.totalInvalidated).toEqual(1);
+
+      expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(3);
+      expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(3, {
+        type,
+        filter: `${type}.attributes.createdAt <= "2021-01-01T11:00:00.000Z" AND NOT ${type}.id: "${type}:failing"`,
+        page: 1,
+        sortField: 'createdAt',
+        sortOrder: 'asc',
+        perPage: 100,
+      });
+    });
+  });
 });

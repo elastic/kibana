@@ -11,7 +11,8 @@
     "test/scout/**/*",
     "test/scout_service_accounts/**/*",
     "test/scout_uiam_local/**/*",
-    "test/scout_task_manager_claim_nudge/**/*"
+    "test/scout_task_manager_claim_nudge/**/*",
+    "test/scout_task_manager_api_key_invalidation/**/*"
   ],
   "kbn_references": [
     "@kbn/core",
