@@ -19,6 +19,8 @@ if [[ "$1" == 'jest.config.js' ]]; then
   TEST_TYPE="unit"
   JEST_MAX_PARALLEL="${JEST_MAX_PARALLEL:-3}"
   JEST_MAX_OLD_SPACE_MB="${JEST_MAX_OLD_SPACE_MB:-4096}"
+  # Experiment, not for merge: run the unit test configs with lazy requires to measure them.
+  export KBN_JEST_LAZY_REQUIRE="${KBN_JEST_LAZY_REQUIRE:-all}"
 else
   TEST_TYPE="integration"
   JEST_MAX_PARALLEL="${JEST_MAX_PARALLEL:-1}"
