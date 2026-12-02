@@ -37,6 +37,9 @@ export function useAddConnectorFlyout({
       initialConnector: getInitialSandboxConnector(addingType),
       onClose: () => setAddingType(undefined),
       hideSuccessToast: true,
+      // Nightshift runs autonomously as a service account with no user profile, so per-user
+      // credentials (such as OAuth authorization code) cannot be used in the sandbox.
+      authMode: 'shared',
       onTestConnector: noop,
       onConnectorCreated: (connector) => {
         assign(connector);

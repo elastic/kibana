@@ -84,6 +84,16 @@ export interface CreateConnectorFlyoutProps {
    * toast from `onConnectorCreated`. Errors are still toasted.
    */
   hideSuccessToast?: boolean;
+  /**
+   * Restricts spec connector authentication options to a single credential scope (for example,
+   * `'shared'` hides per-user OAuth flows). Overrides `initialConnector.authMode`.
+   */
+  authMode?: 'shared' | 'per-user';
+  /**
+   * Spec connector auth type IDs to hide from the authentication picker (for example,
+   * `['oauth_authorization_code']`).
+   */
+  hiddenAuthTypes?: readonly string[];
 }
 
 const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
@@ -97,6 +107,8 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   icon,
   size,
   hideSuccessToast,
+  authMode,
+  hiddenAuthTypes,
 }) => {
   const services = useKibana().services;
   const connectorContext = useContext(ConnectorContext);
@@ -579,6 +591,8 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
                     onChange={setFormState}
                     setResetForm={setResetForm}
                     settingsContent={inboundSettingsContent}
+                    authMode={authMode}
+                    hiddenAuthTypes={hiddenAuthTypes}
                   />
                   {!!preSubmitValidationErrorMessage && <p>{preSubmitValidationErrorMessage}</p>}
                 </>

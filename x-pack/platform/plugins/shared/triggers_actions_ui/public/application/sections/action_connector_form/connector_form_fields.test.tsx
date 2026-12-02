@@ -99,6 +99,35 @@ describe('ConnectorFormFields', () => {
     expect(result.getByTestId('custom-settings-content')).toBeInTheDocument();
   });
 
+  it('passes authMode and hiddenAuthTypes to the connector fields', async () => {
+    const Fields = jest.fn(() => null);
+    const actionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
+      actionConnectorFields: lazy(async () => ({ default: Fields })),
+    });
+
+    appMockRenderer.render(
+      <FormTestProvider onSubmit={onSubmit} defaultValue={defaultValue}>
+        <ConnectorFormFields
+          actionTypeModel={actionTypeModel}
+          isEdit={false}
+          registerPreSubmitValidator={() => {}}
+          authMode="shared"
+          hiddenAuthTypes={['oauth_authorization_code']}
+        />
+      </FormTestProvider>
+    );
+
+    await waitFor(() =>
+      expect(Fields).toHaveBeenCalledWith(
+        expect.objectContaining({
+          authMode: 'shared',
+          hiddenAuthTypes: ['oauth_authorization_code'],
+        }),
+        expect.anything()
+      )
+    );
+  });
+
   it('shows the settings heading when hideSettingsTitle is set if settingsContent is present', () => {
     const actionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
       actionConnectorFields: lazy(() => import('./connector_mock')),

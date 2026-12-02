@@ -20,11 +20,23 @@ function toDiscriminatedUnionOptions(
   return [first, ...rest] as [ZodObject<ZodRawShape>, ...ZodObject<ZodRawShape>[]];
 }
 
-export function narrowSecretsSchemaForAuthMode(
+export interface NarrowSecretsSchemaOptions {
+  authMode?: AuthMode;
+  hiddenAuthTypes?: readonly string[];
+}
+
+/**
+ * Narrows a spec connector's discriminated-union `secrets` schema by credential scope (`authMode`)
+ * and/or an explicit list of auth type IDs to hide (`hiddenAuthTypes`). Falls back to the original
+ * schema if no filter is active or if filtering would remove every branch.
+ */
+export function narrowSecretsSchema(
   schema: ConnectorZodSchema,
-  authMode: AuthMode | undefined
+  { authMode, hiddenAuthTypes }: NarrowSecretsSchemaOptions
 ): ConnectorZodSchema {
-  if (authMode === undefined) {
+  const hiddenSet =
+    hiddenAuthTypes && hiddenAuthTypes.length > 0 ? new Set(hiddenAuthTypes) : undefined;
+  if (authMode === undefined && hiddenSet === undefined) {
     return schema;
   }
 
@@ -40,7 +52,13 @@ export function narrowSecretsSchemaForAuthMode(
     if (!(option instanceof ZodObject)) return false;
     const discField = (option as ZodObject<ZodRawShape>).shape[discriminator];
     if (!(discField instanceof z.ZodLiteral) || typeof discField.value !== 'string') return false;
-    return getAuthModeForAuthTypeId(discField.value) === authMode;
+    if (authMode !== undefined && getAuthModeForAuthTypeId(discField.value) !== authMode) {
+      return false;
+    }
+    if (hiddenSet?.has(discField.value)) {
+      return false;
+    }
+    return true;
   });
 
   if (filteredOptions.length === 0 || filteredOptions.length === secrets.options.length) {
@@ -57,4 +75,11 @@ export function narrowSecretsSchemaForAuthMode(
       secrets: newSecrets,
     })
     .strict() as ConnectorZodSchema;
+}
+
+export function narrowSecretsSchemaForAuthMode(
+  schema: ConnectorZodSchema,
+  authMode: AuthMode | undefined
+): ConnectorZodSchema {
+  return narrowSecretsSchema(schema, { authMode });
 }

@@ -8,11 +8,16 @@
  */
 
 import { z, ZodDiscriminatedUnion, ZodObject } from '@kbn/zod/v4';
+import { Elasticsearch } from '../specs/elasticsearch/elasticsearch';
+import { GithubConnector } from '../specs/github/github';
 import { SharepointOnline } from '../specs/sharepoint_online/sharepoint_online';
 import { AUTH_MODE_BY_AUTH_TYPE_ID } from '../auth_mode_by_auth_type_id';
 import { fromConnectorSpecSchema, type ConnectorZodSchema } from './deserialize_connector_spec';
 import { generateSecretsSchemaFromSpec } from './generate_secrets_schema_from_spec';
-import { narrowSecretsSchemaForAuthMode } from './narrow_secrets_schema_for_auth_mode';
+import {
+  narrowSecretsSchema,
+  narrowSecretsSchemaForAuthMode,
+} from './narrow_secrets_schema_for_auth_mode';
 import { serializeConnectorSpec } from './serialize_connector_spec';
 
 // Extracts allowed `authType` discriminator values from `secrets` so tests can assert that
@@ -81,5 +86,81 @@ describe('narrowSecretsSchemaForAuthMode', () => {
       .strict() as unknown as ConnectorZodSchema;
     const narrowed = narrowSecretsSchemaForAuthMode(schema, 'per-user');
     expect(narrowed).toBe(schema);
+  });
+});
+
+describe('narrowSecretsSchema', () => {
+  const githubSchema = fromConnectorSpecSchema(
+    serializeConnectorSpec(GithubConnector).schema as Record<string, unknown>
+  );
+  const elasticsearchSchema = fromConnectorSpecSchema(
+    serializeConnectorSpec(Elasticsearch).schema as Record<string, unknown>
+  );
+
+  it('returns the same schema reference when no filters are given', () => {
+    if (!githubSchema) {
+      throw new Error('expected GitHub schema');
+    }
+    expect(narrowSecretsSchema(githubSchema, {})).toBe(githubSchema);
+    expect(narrowSecretsSchema(githubSchema, { hiddenAuthTypes: [] })).toBe(githubSchema);
+  });
+
+  it('hides specific auth types listed in hiddenAuthTypes', () => {
+    if (!githubSchema || !elasticsearchSchema) {
+      throw new Error('expected GitHub and Elasticsearch schemas');
+    }
+    const narrowedGithub = narrowSecretsSchema(githubSchema, {
+      hiddenAuthTypes: ['oauth_authorization_code'],
+    });
+    expect(narrowedGithub).not.toBe(githubSchema);
+    expect(getAllowedSecretsAuthTypes(narrowedGithub)).toEqual(['bearer']);
+
+    const narrowedEs = narrowSecretsSchema(elasticsearchSchema, {
+      hiddenAuthTypes: ['basic'],
+    });
+    expect(narrowedEs).not.toBe(elasticsearchSchema);
+    expect(getAllowedSecretsAuthTypes(narrowedEs)).toEqual(['api_key_header']);
+  });
+
+  it('combines authMode and hiddenAuthTypes filters', () => {
+    const schema = z
+      .object({
+        config: z.object({}),
+        secrets: generateSecretsSchemaFromSpec({
+          types: ['oauth_authorization_code', 'bearer', 'basic'],
+        }),
+      })
+      .strict() as unknown as ConnectorZodSchema;
+
+    const narrowed = narrowSecretsSchema(schema, {
+      authMode: 'shared',
+      hiddenAuthTypes: ['basic'],
+    });
+    expect(narrowed).not.toBe(schema);
+    expect(getAllowedSecretsAuthTypes(narrowed)).toEqual(['bearer']);
+  });
+
+  it('returns the same schema reference when hiddenAuthTypes matches no branches', () => {
+    if (!githubSchema) {
+      throw new Error('expected GitHub schema');
+    }
+    expect(narrowSecretsSchema(githubSchema, { hiddenAuthTypes: ['basic'] })).toBe(githubSchema);
+  });
+
+  it('returns the same schema reference when filtering would remove every branch', () => {
+    if (!githubSchema) {
+      throw new Error('expected GitHub schema');
+    }
+    expect(
+      narrowSecretsSchema(githubSchema, {
+        hiddenAuthTypes: ['oauth_authorization_code', 'bearer'],
+      })
+    ).toBe(githubSchema);
+    expect(
+      narrowSecretsSchema(githubSchema, {
+        authMode: 'shared',
+        hiddenAuthTypes: ['bearer'],
+      })
+    ).toBe(githubSchema);
   });
 });

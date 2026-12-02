@@ -1308,6 +1308,85 @@ describe('CreateConnectorFlyout', () => {
     });
   });
 
+  describe('auth filtering', () => {
+    const renderWithMockFields = ({
+      preselect = true,
+      authMode,
+      hiddenAuthTypes,
+    }: {
+      preselect?: boolean;
+      authMode?: 'shared' | 'per-user';
+      hiddenAuthTypes?: readonly string[];
+    }) => {
+      const Fields = jest.fn(() => null);
+      const model = actionTypeRegistryMock.createMockActionTypeModel({
+        id: '.github',
+        actionConnectorFields: lazy(async () => ({ default: Fields })),
+      });
+      actionTypeRegistry.get.mockReturnValue(model);
+      actionTypeRegistry.has.mockReturnValue(true);
+      loadActionTypes.mockResolvedValue([
+        {
+          id: '.github',
+          name: 'GitHub',
+          enabledInConfig: true,
+          enabledInLicense: true,
+          minimumLicenseRequired: 'basic' as const,
+          supportedFeatureIds: ['alerting'],
+        },
+      ]);
+
+      appMockRenderer.render(
+        <CreateConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          initialConnector={preselect ? { actionTypeId: '.github' } : undefined}
+          authMode={authMode}
+          hiddenAuthTypes={hiddenAuthTypes}
+        />
+      );
+      return { Fields };
+    };
+
+    it('passes authMode and hiddenAuthTypes to connector fields with initialConnector', async () => {
+      const { Fields } = renderWithMockFields({
+        preselect: true,
+        authMode: 'shared',
+        hiddenAuthTypes: ['oauth_authorization_code'],
+      });
+
+      await waitFor(() =>
+        expect(Fields).toHaveBeenCalledWith(
+          expect.objectContaining({
+            authMode: 'shared',
+            hiddenAuthTypes: ['oauth_authorization_code'],
+          }),
+          expect.anything()
+        )
+      );
+    });
+
+    it('passes authMode and hiddenAuthTypes when the type is selected from the list', async () => {
+      const { Fields } = renderWithMockFields({
+        preselect: false,
+        authMode: 'shared',
+        hiddenAuthTypes: ['oauth_authorization_code'],
+      });
+
+      await userEvent.click(await screen.findByTestId('.github-card'));
+
+      await waitFor(() =>
+        expect(Fields).toHaveBeenCalledWith(
+          expect.objectContaining({
+            authMode: 'shared',
+            hiddenAuthTypes: ['oauth_authorization_code'],
+          }),
+          expect.anything()
+        )
+      );
+    });
+  });
+
   describe('Documentation button', () => {
     it('links to the generic connectors docs on the Select a connector step', async () => {
       appMockRenderer.render(

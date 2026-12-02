@@ -66,10 +66,12 @@ describe('ConnectTypeCard', () => {
       const props = (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
         initialConnector: { actionTypeId: string };
         hideSuccessToast: boolean;
+        authMode?: string;
         onConnectorCreated: (connector: { id: string; name: string }) => void;
       };
       expect(props.initialConnector).toEqual({ actionTypeId: '.http' });
       expect(props.hideSuccessToast).toBe(true);
+      expect(props.authMode).toBe('shared');
       props.onConnectorCreated({ id: 'new', name: 'new' });
       await waitFor(() =>
         expect(agents.addConnectorToAgent).toHaveBeenCalledWith({
@@ -96,11 +98,13 @@ describe('ConnectTypeCard', () => {
     expect(await screen.findByTestId('addConnectorFlyoutStub')).toBeInTheDocument();
     const props = (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
       initialConnector: unknown;
+      authMode?: string;
     };
     expect(props.initialConnector).toEqual({
       actionTypeId: '.github',
       config: { selectedActions: ['_test'] },
     });
+    expect(props.authMode).toBe('shared');
   });
 
   describe('with connectors of the type', () => {

@@ -165,6 +165,35 @@ describe('ConnectorForm', () => {
     expect(await screen.findByTestId('test-connector-text-field')).toBeInTheDocument();
   });
 
+  it('forwards authMode override and hiddenAuthTypes to the fields component', async () => {
+    const Fields = jest.fn(() => null);
+    const actionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
+      actionConnectorFields: lazy(async () => ({ default: Fields })),
+    });
+
+    appMockRenderer.render(
+      <ConnectorForm
+        actionTypeModel={actionTypeModel}
+        isEdit={false}
+        connector={{ ...connector, authMode: 'per-user' }}
+        authMode="shared"
+        hiddenAuthTypes={['oauth_authorization_code']}
+        onChange={onChange}
+        onFormModifiedChange={onFormModifiedChange}
+      />
+    );
+
+    await waitFor(() =>
+      expect(Fields).toHaveBeenCalledWith(
+        expect.objectContaining({
+          authMode: 'shared',
+          hiddenAuthTypes: ['oauth_authorization_code'],
+        }),
+        expect.anything()
+      )
+    );
+  });
+
   it('passes the serializers from the connector type model to the underlying form', async () => {
     const formSerializer = jest.fn((data) => data);
     const formDeserializer = jest.fn((data) => data);

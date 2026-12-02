@@ -39,6 +39,8 @@ export interface ActionConnectorFieldsProps {
   isEdit: boolean;
   registerPreSubmitValidator: (validator: ConnectorValidationFunc) => void;
   authMode?: 'shared' | 'per-user';
+  /** Auth type IDs to hide from the authentication picker. */
+  hiddenAuthTypes?: readonly string[];
 }
 
 export interface ActionConnectorProps<Config, Secrets> {

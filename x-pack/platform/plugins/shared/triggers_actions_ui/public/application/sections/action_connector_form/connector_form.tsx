@@ -52,6 +52,10 @@ interface Props {
   setResetForm?: (value: ResetForm) => void;
   /** Optional content rendered under Connector settings (e.g. inbound webhook URL). */
   settingsContent?: ReactNode;
+  /** Restricts auth options to a credential scope; overrides `connector.authMode`. */
+  authMode?: 'shared' | 'per-user';
+  /** Auth type IDs to hide from the authentication picker. */
+  hiddenAuthTypes?: readonly string[];
   /** The add modal creates and closes, so it cannot reveal a one-time ingest token. */
   showInboundEvents?: boolean;
 }
@@ -64,6 +68,8 @@ const ConnectorFormComponent: React.FC<Props> = ({
   onFormModifiedChange,
   setResetForm,
   settingsContent,
+  authMode,
+  hiddenAuthTypes,
   showInboundEvents = true,
 }) => {
   const { form } = useForm({
@@ -111,7 +117,8 @@ const ConnectorFormComponent: React.FC<Props> = ({
         actionTypeModel={actionTypeModel}
         isEdit={isEdit}
         registerPreSubmitValidator={registerPreSubmitValidator}
-        authMode={connector.authMode}
+        authMode={authMode ?? connector.authMode}
+        hiddenAuthTypes={hiddenAuthTypes}
         settingsContent={
           connectorTypePublishesKeys(connector.actionTypeId) ? (
             <>

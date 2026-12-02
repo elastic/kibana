@@ -26,6 +26,8 @@ interface ConnectorFormFieldsProps {
   isEdit: boolean;
   registerPreSubmitValidator: (validator: ConnectorValidationFunc) => void;
   authMode?: 'shared' | 'per-user';
+  /** Auth type IDs to hide from the authentication picker. */
+  hiddenAuthTypes?: readonly string[];
   /** Optional content rendered under Connector settings (e.g. inbound webhook URL). */
   settingsContent?: ReactNode;
   /** Saved inbound setting. Used to warn when turning a live dual connector off. */
@@ -39,6 +41,7 @@ const ConnectorFormFieldsComponent: React.FC<ConnectorFormFieldsProps> = ({
   isEdit,
   registerPreSubmitValidator,
   authMode,
+  hiddenAuthTypes,
   settingsContent,
   savedIsInboundEventsEnabled = false,
   showInboundEvents = true,
@@ -81,6 +84,7 @@ const ConnectorFormFieldsComponent: React.FC<ConnectorFormFieldsProps> = ({
             isEdit={isEdit}
             registerPreSubmitValidator={registerPreSubmitValidator}
             authMode={authMode}
+            hiddenAuthTypes={hiddenAuthTypes}
           />
         </Suspense>
       </EuiErrorBoundary>
