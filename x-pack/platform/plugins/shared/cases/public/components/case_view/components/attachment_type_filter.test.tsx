@@ -9,6 +9,7 @@ import React from 'react';
 import { z } from '@kbn/zod/v4';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 
 import { AttachmentTypeFilter } from './attachment_type_filter';
@@ -189,6 +190,8 @@ describe('AttachmentTypeFilter', () => {
     );
 
     await userEvent.click(screen.getByTestId('options-filter-popover-button-attachmentType'));
+    // The popover panel ignores pointer events until it has finished opening.
+    await waitForEuiPopoverOpen();
     await userEvent.click(await screen.findByTestId('options-filter-popover-item-security.alert'));
 
     await waitFor(() => {
