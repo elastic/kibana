@@ -16,6 +16,7 @@ import {
 import { BACKPRESSURE_REASONS, type BackpressureReason } from '../lib/backpressure_reason';
 import { getTaskTypeGroup } from '../metrics/lib';
 import type { TaskManagerMetrics } from '../metrics/task_metrics_collector';
+import { EVENT_LOOP_BLOCK_THRESHOLD_MS } from '../task_events';
 
 const ATTR_TASK_TYPE = 'kibana.task.type';
 const ATTR_TASK_TYPE_GROUP = 'kibana.task.type_group';
@@ -27,6 +28,7 @@ const ATTR_BACKPRESSURE_REASON = 'kibana.task_manager.backpressure.reason';
 // 1.8s is the threshold of the existing claim-delayed SLO
 const CLAIM_DURATION_BUCKETS_SECONDS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 1.8, 2.5, 5, 10, 30];
 const DELAY_BUCKETS_SECONDS = [1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 5400];
+const EVENT_LOOP_BLOCKED_BUCKETS_SECONDS = [0.1, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600];
 
 export type TaskStatus = 'success' | 'error';
 export type TaskErrorType = 'user' | 'framework';
@@ -40,6 +42,8 @@ export interface TaskRunRecord {
   errorType?: TaskErrorType;
   timedOut: boolean;
   rescheduledFailure: boolean;
+  /** Omitted when event-loop monitoring is disabled. */
+  eventLoopBlockedTotalMs?: number;
 }
 
 export interface TaskClaimRecord {
@@ -68,6 +72,7 @@ class TaskManagerMetricsTelemetry {
   private readonly taskExecutionTimeoutCounter: Counter<Attributes>;
   private readonly taskExecutionRescheduledFailureCounter: Counter<Attributes>;
   private readonly taskExecutionDelayHistogram: Histogram<Attributes>;
+  private readonly taskExecutionEventLoopBlockedHistogram: Histogram<Attributes>;
   private readonly taskClaimCounter: Counter<Attributes>;
   private readonly taskClaimDurationHistogram: Histogram<Attributes>;
   private readonly taskClaimAgeGauge: ObservableGauge<Attributes>;
@@ -109,6 +114,15 @@ class TaskManagerMetricsTelemetry {
       valueType: ValueType.DOUBLE,
       advice: { explicitBucketBoundaries: DELAY_BUCKETS_SECONDS },
     });
+    this.taskExecutionEventLoopBlockedHistogram = this.meter.createHistogram(
+      'kibana.task.execution.event_loop.blocked_duration',
+      {
+        description: `Total time the event loop was blocked by delays longer than ${EVENT_LOOP_BLOCK_THRESHOLD_MS} ms while a task execution was running. Measured process-wide, so concurrent executions share it.`,
+        unit: 's',
+        valueType: ValueType.DOUBLE,
+        advice: { explicitBucketBoundaries: EVENT_LOOP_BLOCKED_BUCKETS_SECONDS },
+      }
+    );
     this.taskClaimCounter = this.meter.createCounter('kibana.task_manager.claim.count', {
       description: 'Number of task claim cycles, by outcome.',
       unit: '{claim}',
@@ -200,6 +214,7 @@ class TaskManagerMetricsTelemetry {
     errorType,
     timedOut,
     rescheduledFailure,
+    eventLoopBlockedTotalMs,
   }: TaskRunRecord) {
     const typeAttributes = getTaskTypeAttributes(taskType, taskTypeGroup);
     const status: TaskStatus = success ? 'success' : 'error';
@@ -214,6 +229,12 @@ class TaskManagerMetricsTelemetry {
     }
     if (!success && rescheduledFailure) {
       this.taskExecutionRescheduledFailureCounter.add(1, typeAttributes);
+    }
+    if (eventLoopBlockedTotalMs != null) {
+      this.taskExecutionEventLoopBlockedHistogram.record(
+        eventLoopBlockedTotalMs / 1000,
+        typeAttributes
+      );
     }
   }
 

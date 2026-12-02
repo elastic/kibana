@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { monitorEventLoopDelay } from 'perf_hooks';
+import { monitorEventLoopDelay, type IntervalHistogram } from 'perf_hooks';
 
 import type { ConcreteTaskInstance, TaskTypeGroup } from './task';
 
@@ -36,9 +36,18 @@ export enum TaskEventType {
 export interface TaskTiming {
   start: number;
   stop: number;
+  /** Longest single event-loop delay during the run, in ms. */
   eventLoopBlockMs?: number;
+  /** Sum of the event-loop delays longer than EVENT_LOOP_BLOCK_THRESHOLD_MS during the run, in ms. */
+  eventLoopBlockedTotalMs?: number;
 }
 export type WithTaskTiming<T> = T & { timing: TaskTiming };
+export type EventLoopBlockTiming = Pick<TaskTiming, 'eventLoopBlockMs' | 'eventLoopBlockedTotalMs'>;
+
+/** Event-loop delays at or below this are normal loop activity and don't count as blocked time. */
+export const EVENT_LOOP_BLOCK_THRESHOLD_MS = 100;
+const EVENT_LOOP_SAMPLE_INTERVAL_MS = 10;
+const NS_PER_MS = 1_000_000;
 
 export function startTaskTimer(): () => TaskTiming {
   const start = Date.now();
@@ -46,17 +55,60 @@ export function startTaskTimer(): () => TaskTiming {
 }
 
 /**
+ * Sums how far each sample above the block threshold exceeded the sampling interval, in ns.
+ * The histogram has no sum, so samples with equal values are grouped by rank through `percentile()`.
+ */
+const sumBlockedNs = (histogram: IntervalHistogram): number => {
+  const { count, max } = histogram;
+  const thresholdNs = EVENT_LOOP_BLOCK_THRESHOLD_MS * NS_PER_MS;
+  if (count === 0 || max <= thresholdNs) {
+    return 0;
+  }
+
+  const valueAtRank = (rank: number) => histogram.percentile((rank / count) * 100);
+  let totalNs = 0;
+  let rank = count;
+  while (rank >= 1) {
+    const value = valueAtRank(rank);
+    if (value <= thresholdNs) {
+      break;
+    }
+    let lowestRank = 1;
+    let highestRank = rank;
+    while (lowestRank < highestRank) {
+      const middleRank = Math.floor((lowestRank + highestRank) / 2);
+      if (valueAtRank(middleRank) >= value) {
+        highestRank = middleRank;
+      } else {
+        lowestRank = middleRank + 1;
+      }
+    }
+    totalNs += (rank - lowestRank + 1) * (value - EVENT_LOOP_SAMPLE_INTERVAL_MS * NS_PER_MS);
+    rank = lowestRank - 1;
+  }
+  return totalNs;
+};
+
+/**
  * Starts event-loop delay (ELD) monitoring and returns a stop function.
- * The stop function disables the histogram and returns the max block time in ms.
+ * The stop function disables the histogram and returns the longest delay and the total blocked
+ * time in ms, or no values when monitoring is disabled.
  * It must be called exactly once — calling it disables the histogram as a side effect.
  */
-export function startEventLoopMonitoring(eventLoopDelayConfig: EventLoopDelayConfig): () => number {
-  const eldHistogram = eventLoopDelayConfig.monitor ? monitorEventLoopDelay() : null;
-  eldHistogram?.enable();
+export function startEventLoopMonitoring(
+  eventLoopDelayConfig: EventLoopDelayConfig
+): () => EventLoopBlockTiming {
+  if (!eventLoopDelayConfig.monitor) {
+    return () => ({});
+  }
+  const eldHistogram = monitorEventLoopDelay({ resolution: EVENT_LOOP_SAMPLE_INTERVAL_MS });
+  eldHistogram.enable();
   return () => {
-    eldHistogram?.disable();
-    const eldMaxNs = eldHistogram?.max ?? 0;
-    return Math.round(eldMaxNs / 1_000_000);
+    eldHistogram.disable();
+    return {
+      eventLoopBlockMs: Math.round(eldHistogram.max / NS_PER_MS),
+      eventLoopBlockedTotalMs: Math.round(sumBlockedNs(eldHistogram) / NS_PER_MS),
+    };
   };
 }
 

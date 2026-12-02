@@ -85,7 +85,7 @@ groups:
 
       - setting: xpack.task_manager.event_loop_delay.monitor
         description: |
-          Enables event loop delay monitoring, which will log a warning when a task causes an event loop delay which exceeds the `warn_threshold` setting.
+          Enables event loop delay monitoring, which will log a warning when a task causes an event loop delay which exceeds the `warn_threshold` setting. The warning also reports the total time the event loop was blocked during the task run, counting every delay longer than 100 ms.
         datatype: bool
         default: true
         applies_to:

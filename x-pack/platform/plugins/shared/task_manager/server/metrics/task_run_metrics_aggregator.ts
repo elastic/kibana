@@ -124,6 +124,7 @@ export class TaskRunMetricsAggregator implements ITaskMetricsAggregator<TaskRunM
       errorType: success ? undefined : userError ? 'user' : 'framework',
       timedOut: isExpired,
       rescheduledFailure,
+      eventLoopBlockedTotalMs: taskEvent.timing?.eventLoopBlockedTotalMs,
     });
 
     // increment the total counters

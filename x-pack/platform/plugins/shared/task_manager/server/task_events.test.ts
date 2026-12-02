@@ -5,7 +5,16 @@
  * 2.0.
  */
 
+import { createHistogram, monitorEventLoopDelay, type IntervalHistogram } from 'perf_hooks';
 import { startTaskTimer, startEventLoopMonitoring } from './task_events';
+
+jest.mock('perf_hooks', () => {
+  const actualPerfHooks = jest.requireActual('perf_hooks');
+  return {
+    ...actualPerfHooks,
+    monitorEventLoopDelay: jest.fn(actualPerfHooks.monitorEventLoopDelay),
+  };
+});
 
 const DelayIterations = 4;
 const DelayMillis = 250;
@@ -47,6 +56,23 @@ async function blockingTask() {
   }
 }
 
+const createRecordedHistogram = (samplesMs: number[]): IntervalHistogram => {
+  const histogram = createHistogram();
+  samplesMs.forEach((sampleMs) => histogram.record(sampleMs * 1_000_000));
+  return Object.assign(histogram, {
+    enable: () => true,
+    disable: () => true,
+    [Symbol.dispose]: () => {},
+  });
+};
+
+const monitorRecordedSamples = (samplesMs: number[]) => {
+  jest.mocked(monitorEventLoopDelay).mockReturnValueOnce(createRecordedHistogram(samplesMs));
+  return startEventLoopMonitoring({ monitor: true, warn_threshold: 5000 })();
+};
+
+const repeat = (sampleMs: number, times: number): number[] => new Array(times).fill(sampleMs);
+
 describe('task_events', () => {
   test('startTaskTimer', async () => {
     const stopTaskTimer = startTaskTimer();
@@ -63,8 +89,9 @@ describe('task_events', () => {
         warn_threshold: 5000,
       });
       await nonBlockingTask();
-      const eventLoopBlockMs = stopMonitoring();
+      const { eventLoopBlockMs, eventLoopBlockedTotalMs } = stopMonitoring();
       expect(eventLoopBlockMs).toBeLessThan(DelayMillis);
+      expect(eventLoopBlockedTotalMs).toBeLessThan(DelayMillis);
     });
 
     test('blocking', async () => {
@@ -73,8 +100,26 @@ describe('task_events', () => {
         warn_threshold: 5000,
       });
       await blockingTask();
-      const eventLoopBlockMs = stopMonitoring();
+      const { eventLoopBlockMs, eventLoopBlockedTotalMs } = stopMonitoring();
       expect(eventLoopBlockMs).not.toBeLessThan(DelayMillis);
+      expect(eventLoopBlockedTotalMs).not.toBeLessThan(DelayMillis - 10);
+    });
+
+    test('blocking repeatedly', async () => {
+      const stopMonitoring = startEventLoopMonitoring({
+        monitor: true,
+        warn_threshold: 5000,
+      });
+      // the histogram never records its first sampling interval
+      await basicNonBlockingDelay(50);
+      for (let i = 0; i < DelayIterations; i++) {
+        await blockingDelay(DelayMillis);
+        await basicNonBlockingDelay(50);
+      }
+      const { eventLoopBlockMs, eventLoopBlockedTotalMs } = stopMonitoring();
+      expect(eventLoopBlockMs).not.toBeLessThan(DelayMillis);
+      expect(eventLoopBlockMs).toBeLessThan(2 * DelayMillis);
+      expect(eventLoopBlockedTotalMs).not.toBeLessThan(DelayIterations * (DelayMillis - 10));
     });
 
     test('not monitoring', async () => {
@@ -83,8 +128,42 @@ describe('task_events', () => {
         warn_threshold: 5000,
       });
       await blockingTask();
-      const eventLoopBlockMs = stopMonitoring();
-      expect(eventLoopBlockMs).toBe(0);
+      expect(stopMonitoring()).toEqual({});
+    });
+
+    test('reports the total blocked time of repeated blocks next to the longest one', () => {
+      const { eventLoopBlockMs, eventLoopBlockedTotalMs } = monitorRecordedSamples([
+        ...repeat(10, 1000),
+        ...repeat(1000, 10),
+      ]);
+      expect(eventLoopBlockMs).toBeGreaterThanOrEqual(1000);
+      expect(eventLoopBlockMs).toBeLessThanOrEqual(1001);
+      expect(eventLoopBlockedTotalMs).toBeGreaterThanOrEqual(10 * (1000 - 10));
+      expect(eventLoopBlockedTotalMs).toBeLessThan(10 * (1000 - 10) + 20);
+    });
+
+    test('sums blocks of different lengths', () => {
+      const blocksMs = [150, 400, 2000, 2000, 9000];
+      const { eventLoopBlockedTotalMs } = monitorRecordedSamples([...repeat(10, 500), ...blocksMs]);
+      const expectedTotalMs = blocksMs.reduce((total, blockMs) => total + blockMs - 10, 0);
+      expect(eventLoopBlockedTotalMs).toBeGreaterThanOrEqual(expectedTotalMs);
+      expect(eventLoopBlockedTotalMs).toBeLessThan(expectedTotalMs + 20);
+    });
+
+    test('does not count delays at or below the block threshold', () => {
+      const { eventLoopBlockMs, eventLoopBlockedTotalMs } = monitorRecordedSamples([
+        ...repeat(10, 1000),
+        ...repeat(90, 20),
+      ]);
+      expect(eventLoopBlockMs).toBe(90);
+      expect(eventLoopBlockedTotalMs).toBe(0);
+    });
+
+    test('reports zero when no sample was recorded', () => {
+      expect(monitorRecordedSamples([])).toEqual({
+        eventLoopBlockMs: 0,
+        eventLoopBlockedTotalMs: 0,
+      });
     });
   });
 });

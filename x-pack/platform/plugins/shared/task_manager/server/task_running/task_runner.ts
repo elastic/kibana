@@ -414,7 +414,7 @@ export class TaskManagerRunner implements TaskRunner {
         const makeTaskTiming = (): TaskTiming => ({
           start: startedAt.getTime(),
           stop: Date.now(),
-          eventLoopBlockMs: stopEventLoopMonitoring(),
+          ...stopEventLoopMonitoring(),
         });
         this.logTaskRunStartEvent(this.instance.task, startedAt);
 
@@ -1178,11 +1178,11 @@ export class TaskManagerRunner implements TaskRunner {
       }
     );
 
-    const { eventLoopBlockMs = 0 } = taskTiming;
+    const { eventLoopBlockMs = 0, eventLoopBlockedTotalMs = 0 } = taskTiming;
     const taskLabel = `${this.taskType} ${this.instance.task.id}`;
     if (eventLoopBlockMs > this.config.event_loop_delay.warn_threshold) {
       this.logger.warn(
-        `event loop blocked for at least ${eventLoopBlockMs} ms while running task ${taskLabel}`,
+        `event loop blocked for at least ${eventLoopBlockMs} ms while running task ${taskLabel} (total blocked time ${eventLoopBlockedTotalMs} ms)`,
         {
           tags: [this.taskType, taskLabel, 'event-loop-blocked'],
         }
@@ -1318,6 +1318,14 @@ export class TaskManagerRunner implements TaskRunner {
   ): void {
     const runDurationNs = millisToNanos(taskTiming.stop - taskTiming.start);
     const scheduleDelayNs = millisToNanos(taskTiming.start - task.scheduledAt.getTime());
+    const { eventLoopBlockMs, eventLoopBlockedTotalMs } = taskTiming;
+    const eventLoop =
+      eventLoopBlockMs != null && eventLoopBlockedTotalMs != null
+        ? {
+            max_delay: millisToNanos(eventLoopBlockMs),
+            blocked_duration: millisToNanos(eventLoopBlockedTotalMs),
+          }
+        : undefined;
     const errorDetails = error
       ? {
           message: error.message,
@@ -1340,6 +1348,7 @@ export class TaskManagerRunner implements TaskRunner {
           scheduled: task.scheduledAt.toISOString(),
           schedule_delay: scheduleDelayNs,
           execution: { uuid: this.uuid },
+          ...(eventLoop ? { event_loop: eventLoop } : {}),
           ...(this.taskRunEventCustomFields ? { data: this.taskRunEventCustomFields } : {}),
         },
       },
