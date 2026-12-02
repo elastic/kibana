@@ -57,6 +57,18 @@ paths:
             example: elastic,admin
             maxLength: 65536
             type: string
+        - description: A JSON-encoded array of tags to filter live query history. A
+            comma-separated list is also accepted when the value is not valid
+            JSON. Scheduled query runs have no tags, so they are left out when
+            this filter is set.
+          in: query
+          name: tags
+          required: false
+          schema:
+            description: A JSON-encoded array of tags to filter live query history.
+            example: '["incident-42","prod"]'
+            maxLength: 65536
+            type: string
         - description: Comma-separated list of source types to include. Valid values are
             `live`, `rule`, `scheduled`, and `workflow`.
           in: query
@@ -1455,6 +1467,17 @@ paths:
             example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
             maxLength: 65536
             nullable: true
+            type: string
+        - description: A JSON-encoded array of Kibana filters, such as the search bar
+            filter pills, to apply to the results. A value that is not valid
+            JSON or not a filters array returns a 400 error.
+          in: query
+          name: esFilters
+          required: false
+          schema:
+            description: A JSON-encoded array of Kibana filters to apply to the results.
+            example: '[{"meta":{"key":"agent.name","type":"phrase","params":{"query":"prod-host-1"}},"query":{"match_phrase":{"agent.name":"prod-host-1"}}}]'
+            maxLength: 65536
             type: string
         - description: The page number to return. The default is 1.
           in: query

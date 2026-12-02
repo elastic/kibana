@@ -58,6 +58,16 @@ export const OsqueryGetUnifiedHistoryRequestQuery = lazySchema(() =>
       .optional()
       .describe('Comma-separated list of user IDs to filter live query history.'),
     /**
+     * A JSON-encoded array of tags to filter live query history. A comma-separated list is also accepted when the value is not valid JSON. Scheduled query runs have no tags, so they are left out when this filter is set.
+     */
+    tags: z
+      .string()
+      .max(65536)
+      .optional()
+      .describe(
+        'A JSON-encoded array of tags to filter live query history. A comma-separated list is also accepted when the value is not valid JSON. Scheduled query runs have no tags, so they are left out when this filter is set.'
+      ),
+    /**
      * Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.
      */
     sourceFilters: z

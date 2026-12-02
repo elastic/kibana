@@ -145,6 +145,15 @@ paths:
             type: string
             maxLength: 65536
             nullable: true
+        - name: esFilters
+          in: query
+          required: false
+          description: 'A JSON-encoded array of Kibana filters, such as the search bar filter pills, to apply to the results. A value that is not valid JSON or not a filters array returns a 400 error.'
+          schema:
+            description: 'A JSON-encoded array of Kibana filters to apply to the results.'
+            example: '[{"meta":{"key":"agent.name","type":"phrase","params":{"query":"prod-host-1"}},"query":{"match_phrase":{"agent.name":"prod-host-1"}}}]'
+            type: string
+            maxLength: 65536
         - name: page
           in: query
           required: false

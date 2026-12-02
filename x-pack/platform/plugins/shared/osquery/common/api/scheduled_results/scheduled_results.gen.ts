@@ -162,6 +162,16 @@ export const OsqueryGetScheduledQueryResultsRequestQuery = lazySchema(() =>
       .optional()
       .describe('The kuery to filter the results by.'),
     /**
+     * A JSON-encoded array of Kibana filters, such as the search bar filter pills, to apply to the results. A value that is not valid JSON or not a filters array returns a 400 error.
+     */
+    esFilters: z
+      .string()
+      .max(65536)
+      .optional()
+      .describe(
+        'A JSON-encoded array of Kibana filters, such as the search bar filter pills, to apply to the results. A value that is not valid JSON or not a filters array returns a 400 error.'
+      ),
+    /**
      * The page number to return. The default is 1.
      */
     page: PageOrUndefined.optional().describe('The page number to return. The default is 1.'),

@@ -49,6 +49,15 @@ paths:
             example: 'elastic,admin'
             type: string
             maxLength: 65536
+        - name: tags
+          in: query
+          required: false
+          description: 'A JSON-encoded array of tags to filter live query history. A comma-separated list is also accepted when the value is not valid JSON. Scheduled query runs have no tags, so they are left out when this filter is set.'
+          schema:
+            description: 'A JSON-encoded array of tags to filter live query history.'
+            example: '["incident-42","prod"]'
+            type: string
+            maxLength: 65536
         - name: sourceFilters
           in: query
           required: false
