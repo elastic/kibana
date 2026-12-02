@@ -448,7 +448,6 @@
     "rule_gaps:essentials:server:serverless": "npm run initialize-server:de:basic_essentials rule_gaps serverless",
     "rule_gaps:essentials:runner:serverless": "npm run run-tests:de:basic_essentials rule_gaps serverless serverlessEnv",
     "rule_gaps:essentials:qa:serverless": "npm run run-tests:de:basic_essentials rule_gaps serverless qaPeriodicEnv",
-    "rule_gaps:essentials:qa:serverless:release": "npm run run-tests:de:basic_essentials rule_gaps serverless qaEnv",
     "rule_gaps:basic:server:ess": "npm run initialize-server:de:basic_essentials rule_gaps ess",
     "rule_gaps:basic:runner:ess": "npm run run-tests:de:basic_essentials rule_gaps ess essEnv",
 

@@ -72,23 +72,30 @@ export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
     schedule: z
       .object({
         /**
-         * Interval between scheduler runs, for example `2m` or `1h`.
+         * Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute.
          */
         interval: z
           .string()
+          .max(100)
+          .optional()
           .default('2m')
-          .describe('Interval between scheduler runs, for example `2m` or `1h`.'),
+          .describe(
+            'Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute.'
+          ),
       })
       .optional()
       .describe('How often the scheduler looks for gaps to fill. Defaults to every 2 minutes.'),
     /**
-     * Date math expression for how far back gaps are filled, relative to now.
+     * Date math expression for how far back gaps are filled, relative to now. Cannot look back more than 90 days.
      */
     gap_fill_range: z
       .string()
+      .max(100)
       .optional()
       .default('now-90d')
-      .describe('Date math expression for how far back gaps are filled, relative to now.'),
+      .describe(
+        'Date math expression for how far back gaps are filled, relative to now. Cannot look back more than 90 days.'
+      ),
     /**
      * Maximum number of backfills the scheduler can schedule per run.
      */
@@ -116,6 +123,7 @@ export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
      */
     excluded_reasons: z
       .array(GapReason)
+      .max(2)
       .optional()
       .default(['rule_disabled'])
       .describe('Gaps detected for these reasons are not filled automatically.'),

@@ -5,13 +5,14 @@
  * 2.0.
  */
 
-import type { IKibanaResponse } from '@kbn/core/server';
+import type { IKibanaResponse, StartServicesAccessor } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE } from '@kbn/security-solution-features/constants';
 import type { UpsertGapAutoFillSchedulerResponse } from '../../../../../../common/api/detection_engine/rule_gaps';
 import { UpsertGapAutoFillSchedulerRequestBody } from '../../../../../../common/api/detection_engine/rule_gaps';
 import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '../../../../../../common/constants';
+import type { StartPlugins } from '../../../../../plugin_contract';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import {
@@ -19,8 +20,12 @@ import {
   transformGapAutoFillScheduler,
   upsertGapAutoFillScheduler,
 } from '../../logic/gap_auto_fill_scheduler';
+import { getTaskManager } from './get_task_manager';
 
-export const upsertGapAutoFillSchedulerRoute = (router: SecuritySolutionPluginRouter) => {
+export const upsertGapAutoFillSchedulerRoute = (
+  router: SecuritySolutionPluginRouter,
+  getStartServices: StartServicesAccessor<StartPlugins>
+) => {
   router.versioned
     .put({
       access: 'public',
@@ -54,9 +59,13 @@ export const upsertGapAutoFillSchedulerRoute = (router: SecuritySolutionPluginRo
             productFeaturesService: ctx.securitySolution.getProductFeatureService(),
           });
 
-          const rulesClient = await ctx.alerting.getRulesClient();
+          const [rulesClient, taskManager] = await Promise.all([
+            ctx.alerting.getRulesClient(),
+            getTaskManager(getStartServices),
+          ]);
           const scheduler = await upsertGapAutoFillScheduler({
             rulesClient,
+            taskManager,
             spaceId: ctx.securitySolution.getSpaceId(),
             request,
             body: request.body,

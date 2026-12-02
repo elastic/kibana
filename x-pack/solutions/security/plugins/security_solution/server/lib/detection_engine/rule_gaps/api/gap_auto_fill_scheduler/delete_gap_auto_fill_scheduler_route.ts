@@ -5,21 +5,26 @@
  * 2.0.
  */
 
-import type { IKibanaResponse } from '@kbn/core/server';
+import type { IKibanaResponse, StartServicesAccessor } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE } from '@kbn/security-solution-features/constants';
 import type { DeleteGapAutoFillSchedulerResponse } from '../../../../../../common/api/detection_engine/rule_gaps';
 import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '../../../../../../common/constants';
+import type { StartPlugins } from '../../../../../plugin_contract';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import {
   GAP_AUTO_FILL_SCHEDULER_NOT_FOUND_MESSAGE,
+  deleteGapAutoFillScheduler,
   ensureGapAutoFillSchedulerAccess,
-  findGapAutoFillScheduler,
   transformGapAutoFillScheduler,
 } from '../../logic/gap_auto_fill_scheduler';
+import { getTaskManager } from './get_task_manager';
 
-export const deleteGapAutoFillSchedulerRoute = (router: SecuritySolutionPluginRouter) => {
+export const deleteGapAutoFillSchedulerRoute = (
+  router: SecuritySolutionPluginRouter,
+  getStartServices: StartServicesAccessor<StartPlugins>
+) => {
   router.versioned
     .delete({
       access: 'public',
@@ -49,9 +54,13 @@ export const deleteGapAutoFillSchedulerRoute = (router: SecuritySolutionPluginRo
             productFeaturesService: ctx.securitySolution.getProductFeatureService(),
           });
 
-          const rulesClient = await ctx.alerting.getRulesClient();
-          const scheduler = await findGapAutoFillScheduler({
+          const [rulesClient, taskManager] = await Promise.all([
+            ctx.alerting.getRulesClient(),
+            getTaskManager(getStartServices),
+          ]);
+          const scheduler = await deleteGapAutoFillScheduler({
             rulesClient,
+            taskManager,
             spaceId: ctx.securitySolution.getSpaceId(),
           });
 
@@ -61,8 +70,6 @@ export const deleteGapAutoFillSchedulerRoute = (router: SecuritySolutionPluginRo
               body: GAP_AUTO_FILL_SCHEDULER_NOT_FOUND_MESSAGE,
             });
           }
-
-          await rulesClient.deleteGapAutoFillScheduler({ id: scheduler.id });
 
           return response.ok({ body: transformGapAutoFillScheduler(scheduler) });
         } catch (err) {

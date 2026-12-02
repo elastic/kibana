@@ -1237,7 +1237,9 @@ Delete an entity source configuration.
   /**
     * Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
 
-Requires an Enterprise license.
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
 
     */
   async deleteGapAutoFillScheduler() {
@@ -2063,7 +2065,9 @@ Get an entity source configuration by ID.
 There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
 backfills for execution gaps detected on Security Solution detection rules.
 
-Requires an Enterprise license.
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
 
     */
   async getGapAutoFillScheduler() {
@@ -3965,7 +3969,9 @@ The scheduler's id, name, scope and rule types are managed by the Security Solut
 be set. Every omitted optional parameter takes its default value, so sending the same request
 twice leaves the scheduler unchanged.
 
-Requires an Enterprise license.
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
 
     */
   async upsertGapAutoFillScheduler(props: UpsertGapAutoFillSchedulerProps) {

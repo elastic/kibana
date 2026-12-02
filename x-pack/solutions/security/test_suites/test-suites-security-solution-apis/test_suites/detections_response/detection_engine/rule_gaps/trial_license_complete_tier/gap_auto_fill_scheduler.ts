@@ -147,6 +147,24 @@ export default ({ getService }: FtrProviderContext) => {
       await upsertScheduler({}).expect(400);
       await upsertScheduler({ enabled: true, max_backfills: 0 }).expect(400);
       await upsertScheduler({ enabled: true, excluded_reasons: ['unknown'] }).expect(400);
+      await upsertScheduler({ enabled: true, schedule: { interval: 'm'.repeat(101) } }).expect(400);
+    });
+
+    it('rejects a schedule interval under one minute or an out-of-range gap fill range', async () => {
+      const { body: interval } = await upsertScheduler({
+        enabled: true,
+        schedule: { interval: '30s' },
+      }).expect(400);
+      expect(interval.message).toEqual('schedule.interval must be at least 1 minute');
+
+      const { body: range } = await upsertScheduler({
+        enabled: true,
+        gap_fill_range: 'now-91d',
+      }).expect(400);
+      expect(range.message).toEqual('gap_fill_range cannot look back more than 90 days');
+
+      await upsertScheduler({ enabled: true, gap_fill_range: 'yesterday' }).expect(400);
+      await getScheduler().expect(404);
     });
 
     it('is idempotent and does not reset the task when the state is unchanged', async () => {

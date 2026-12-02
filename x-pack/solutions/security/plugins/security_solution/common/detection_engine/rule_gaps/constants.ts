@@ -24,6 +24,13 @@ export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_EXCLUDED_REASONS = DEFAULT_EXCLUDED
 export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX =
   'security-solution-gap-auto-fill-scheduler';
 
+/**
+ * Limits mirrored from the internal alerting gap auto fill scheduler API: the scheduler
+ * cannot run more often than once a minute and cannot look back further than 90 days.
+ */
+export const MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS = 60 * 1000;
+export const MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS = 90;
+
 export const getGapAutoFillSchedulerId = (spaceId: string) =>
   `${DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX}-${spaceId}`;
 

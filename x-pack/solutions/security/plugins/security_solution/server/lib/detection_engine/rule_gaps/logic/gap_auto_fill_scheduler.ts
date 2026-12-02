@@ -7,9 +7,13 @@
 
 import Boom from '@hapi/boom';
 import { isEqual, sortBy } from 'lodash';
+import dateMath from '@kbn/datemath';
 import type { KibanaRequest } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
+import { parseDuration } from '@kbn/alerting-plugin/common';
 import type { GapAutoFillSchedulerResponse } from '@kbn/alerting-plugin/server/application/gaps/auto_fill_scheduler/result/types';
+import type { ConcreteTaskInstance, TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
 import type { ILicense } from '@kbn/licensing-types';
 import type { ProductFeaturesService } from '../../../product_features_service';
@@ -25,6 +29,8 @@ import {
   DEFAULT_GAP_AUTO_FILL_SCHEDULER_NAME,
   DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
   DEFAULT_GAP_AUTO_FILL_SCHEDULER_SCOPE,
+  MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS,
+  MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS,
   getGapAutoFillSchedulerId,
   getGapAutoFillSchedulerRuleTypes,
 } from '../../../../../common/detection_engine/rule_gaps/constants';
@@ -36,6 +42,9 @@ export const GAP_AUTO_FILL_SCHEDULER_LICENSE_ERROR_MESSAGE =
 
 export const GAP_AUTO_FILL_SCHEDULER_PRODUCT_FEATURE_ERROR_MESSAGE =
   'Gap auto fill scheduler is not available in this product tier';
+
+export const GAP_AUTO_FILL_SCHEDULER_TASK_CONFLICT_MESSAGE =
+  'The gap auto fill scheduler task of this space is owned by a scheduler in another Kibana space';
 
 /**
  * The gap auto fill scheduler is an Enterprise feature gated behind the
@@ -88,6 +97,41 @@ export const buildGapAutoFillSchedulerAttributes = (
   excludedReasons: body.excluded_reasons ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_EXCLUDED_REASONS,
 });
 
+/**
+ * Applies the same semantic checks as the internal alerting scheduler API: the schedule
+ * interval must be a valid duration of at least one minute and the gap fill range must be a
+ * valid date math expression that does not look back further than the backfill limit.
+ * Throws a 400 otherwise.
+ */
+export const validateGapAutoFillSchedulerAttributes = ({
+  schedule,
+  gapFillRange,
+}: Pick<SecurityGapAutoFillSchedulerAttributes, 'schedule' | 'gapFillRange'>): void => {
+  let intervalMs: number;
+  try {
+    intervalMs = parseDuration(schedule.interval);
+  } catch (err) {
+    throw Boom.badRequest(`schedule.interval is invalid: ${(err as Error).message}`);
+  }
+  if (intervalMs < MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS) {
+    throw Boom.badRequest('schedule.interval must be at least 1 minute');
+  }
+
+  const now = new Date();
+  const parsedRange = dateMath.parse(gapFillRange, { forceNow: now });
+  if (!parsedRange || !parsedRange.isValid()) {
+    throw Boom.badRequest('gap_fill_range is invalid');
+  }
+  const lookbackLimit = dateMath.parse(`now-${MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS}d`, {
+    forceNow: now,
+  });
+  if (lookbackLimit && parsedRange.isBefore(lookbackLimit)) {
+    throw Boom.badRequest(
+      `gap_fill_range cannot look back more than ${MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS} days`
+    );
+  }
+};
+
 const ruleTypeKey = ({ type, consumer }: { type: string; consumer: string }) =>
   `${type}:${consumer}`;
 
@@ -115,6 +159,16 @@ export const isGapAutoFillSchedulerUpToDate = (
     [...attributes.excludedReasons].sort()
   );
 
+/**
+ * The scheduler task exists exactly when the scheduler is enabled. Alerting saves the
+ * scheduler before it reschedules the task, so a failed enable or reschedule leaves the
+ * stored attributes up to date while the task is missing; such a scheduler is not up to date.
+ */
+export const isGapAutoFillSchedulerTaskUpToDate = (
+  existing: GapAutoFillSchedulerResponse,
+  task: ConcreteTaskInstance | undefined
+): boolean => existing.enabled === (task !== undefined);
+
 const isNotFoundError = (err: unknown): boolean =>
   Boom.isBoom(err) && err.output.statusCode === 404;
 
@@ -141,31 +195,107 @@ export const findGapAutoFillScheduler = async ({
 };
 
 /**
+ * Returns the task of the given space's scheduler, or `undefined` when none is scheduled.
+ */
+export const findGapAutoFillSchedulerTask = async ({
+  taskManager,
+  spaceId,
+}: {
+  taskManager: TaskManagerStartContract;
+  spaceId: string;
+}): Promise<ConcreteTaskInstance | undefined> => {
+  try {
+    return await taskManager.get(getGapAutoFillSchedulerId(spaceId));
+  } catch (err) {
+    if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
+      return undefined;
+    }
+    throw err;
+  }
+};
+
+/**
+ * Scheduler saved objects are space-specific but their tasks are not. A legacy scheduler
+ * created in another space with this space's derived id owns the task this space would use,
+ * and alerting removes and reschedules that task without checking which space it belongs to.
+ * Throws a 409 so this space never takes over or deletes another space's task.
+ */
+export const ensureGapAutoFillSchedulerTaskOwnership = ({
+  task,
+  spaceId,
+}: {
+  task: ConcreteTaskInstance | undefined;
+  spaceId: string;
+}): void => {
+  const taskSpaceId: unknown = task?.params?.spaceId;
+  if (task && taskSpaceId !== spaceId) {
+    throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_TASK_CONFLICT_MESSAGE);
+  }
+};
+
+/**
  * Creates the space's scheduler if it does not exist, updates it if the requested attributes
- * differ from the stored ones, and otherwise returns it untouched.
+ * differ from the stored ones or its task is out of sync, and otherwise returns it untouched.
  */
 export const upsertGapAutoFillScheduler = async ({
   rulesClient,
+  taskManager,
   spaceId,
   request,
   body,
 }: {
   rulesClient: RulesClient;
+  taskManager: TaskManagerStartContract;
   spaceId: string;
   request: KibanaRequest;
   body: UpsertGapAutoFillSchedulerRequestBody;
 }): Promise<GapAutoFillSchedulerResponse> => {
   const id = getGapAutoFillSchedulerId(spaceId);
   const attributes = buildGapAutoFillSchedulerAttributes(body);
-  const existing = await findGapAutoFillScheduler({ rulesClient, spaceId });
+  validateGapAutoFillSchedulerAttributes(attributes);
+
+  const [existing, task] = await Promise.all([
+    findGapAutoFillScheduler({ rulesClient, spaceId }),
+    findGapAutoFillSchedulerTask({ taskManager, spaceId }),
+  ]);
+  ensureGapAutoFillSchedulerTaskOwnership({ task, spaceId });
 
   if (!existing) {
     return rulesClient.createGapAutoFillScheduler({ id, ...attributes, request });
   }
-  if (isGapAutoFillSchedulerUpToDate(existing, attributes)) {
+  if (
+    isGapAutoFillSchedulerUpToDate(existing, attributes) &&
+    isGapAutoFillSchedulerTaskUpToDate(existing, task)
+  ) {
     return existing;
   }
   return rulesClient.updateGapAutoFillScheduler({ id, ...attributes, request });
+};
+
+/**
+ * Deletes the space's scheduler, its task and its backfills, returning the deleted scheduler
+ * or `undefined` when none exists.
+ */
+export const deleteGapAutoFillScheduler = async ({
+  rulesClient,
+  taskManager,
+  spaceId,
+}: {
+  rulesClient: RulesClient;
+  taskManager: TaskManagerStartContract;
+  spaceId: string;
+}): Promise<GapAutoFillSchedulerResponse | undefined> => {
+  const [existing, task] = await Promise.all([
+    findGapAutoFillScheduler({ rulesClient, spaceId }),
+    findGapAutoFillSchedulerTask({ taskManager, spaceId }),
+  ]);
+  if (!existing) {
+    return undefined;
+  }
+  ensureGapAutoFillSchedulerTaskOwnership({ task, spaceId });
+
+  await rulesClient.deleteGapAutoFillScheduler({ id: existing.id });
+  return existing;
 };
 
 export const transformGapAutoFillScheduler = (

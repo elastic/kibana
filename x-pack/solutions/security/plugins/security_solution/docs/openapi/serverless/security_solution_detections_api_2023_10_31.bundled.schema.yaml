@@ -461,7 +461,13 @@ paths:
         backfills it scheduled.
 
 
-        Requires an Enterprise license.
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed
+        deployments, or the
+
+        Security Complete tier on Elastic Cloud Serverless. On deployments that
+        do not meet this
+
+        requirement every operation returns `403`.
       operationId: DeleteGapAutoFillScheduler
       responses:
         '200':
@@ -470,6 +476,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
           description: Indicates a successful call.
+        '403':
+          description: The deployment does not meet the license or product tier
+            requirement, or the user lacks the required privilege.
         '404':
           description: The current Kibana space has no gap auto fill scheduler.
       summary: Delete the gap auto fill scheduler
@@ -488,7 +497,13 @@ paths:
         rules.
 
 
-        Requires an Enterprise license.
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed
+        deployments, or the
+
+        Security Complete tier on Elastic Cloud Serverless. On deployments that
+        do not meet this
+
+        requirement every operation returns `403`.
       operationId: GetGapAutoFillScheduler
       responses:
         '200':
@@ -497,6 +512,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
           description: Indicates a successful call.
+        '403':
+          description: The deployment does not meet the license or product tier
+            requirement, or the user lacks the required privilege.
         '404':
           description: The current Kibana space has no gap auto fill scheduler.
       summary: Retrieve the gap auto fill scheduler
@@ -518,7 +536,13 @@ paths:
         twice leaves the scheduler unchanged.
 
 
-        Requires an Enterprise license.
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed
+        deployments, or the
+
+        Security Complete tier on Elastic Cloud Serverless. On deployments that
+        do not meet this
+
+        requirement every operation returns `403`.
       operationId: UpsertGapAutoFillScheduler
       requestBody:
         content:
@@ -535,11 +559,13 @@ paths:
                   description: Gaps detected for these reasons are not filled automatically.
                   items:
                     $ref: '#/components/schemas/GapReason'
+                  maxItems: 2
                   type: array
                 gap_fill_range:
                   default: now-90d
                   description: Date math expression for how far back gaps are filled, relative to
-                    now.
+                    now. Cannot look back more than 90 days.
+                  maxLength: 100
                   type: string
                 max_backfills:
                   default: 100
@@ -560,10 +586,10 @@ paths:
                   properties:
                     interval:
                       default: 2m
-                      description: Interval between scheduler runs, for example `2m` or `1h`.
+                      description: Interval between scheduler runs, for example `2m` or `1h`. Must be
+                        at least one minute.
+                      maxLength: 100
                       type: string
-                  required:
-                    - interval
               required:
                 - enabled
         required: true
@@ -574,6 +600,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
           description: Indicates a successful call.
+        '400':
+          description: The request body is invalid, for example a schedule interval under
+            one minute or a gap fill range further back than 90 days.
+        '403':
+          description: The deployment does not meet the license or product tier
+            requirement, or the user lacks the required privilege.
       summary: Create or update the gap auto fill scheduler
       tags:
         - Security Detections API

@@ -15,7 +15,9 @@ paths:
         There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
         backfills for execution gaps detected on Security Solution detection rules.
 
-        Requires an Enterprise license.
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+        Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+        requirement every operation returns `403`.
       tags:
         - Gap Auto Fill Scheduler API
       responses:
@@ -25,6 +27,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
+        403:
+          description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         404:
           description: The current Kibana space has no gap auto fill scheduler.
     put:
@@ -39,7 +43,9 @@ paths:
         be set. Every omitted optional parameter takes its default value, so sending the same request
         twice leaves the scheduler unchanged.
 
-        Requires an Enterprise license.
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+        Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+        requirement every operation returns `403`.
       tags:
         - Gap Auto Fill Scheduler API
       requestBody:
@@ -58,13 +64,13 @@ paths:
                   properties:
                     interval:
                       type: string
-                      description: Interval between scheduler runs, for example `2m` or `1h`.
+                      maxLength: 100
+                      description: Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute.
                       default: '2m'
-                  required:
-                    - interval
                 gap_fill_range:
                   type: string
-                  description: Date math expression for how far back gaps are filled, relative to now.
+                  maxLength: 100
+                  description: Date math expression for how far back gaps are filled, relative to now. Cannot look back more than 90 days.
                   default: 'now-90d'
                 max_backfills:
                   type: integer
@@ -80,6 +86,7 @@ paths:
                   default: 3
                 excluded_reasons:
                   type: array
+                  maxItems: 2
                   items:
                     $ref: '#/components/schemas/GapReason'
                   description: Gaps detected for these reasons are not filled automatically.
@@ -93,6 +100,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
+        400:
+          description: The request body is invalid, for example a schedule interval under one minute or a gap fill range further back than 90 days.
+        403:
+          description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
     delete:
       x-labels: [ess, serverless]
       x-codegen-enabled: true
@@ -101,7 +112,9 @@ paths:
       description: |
         Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
 
-        Requires an Enterprise license.
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+        Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+        requirement every operation returns `403`.
       tags:
         - Gap Auto Fill Scheduler API
       responses:
@@ -111,6 +124,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
+        403:
+          description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         404:
           description: The current Kibana space has no gap auto fill scheduler.
 

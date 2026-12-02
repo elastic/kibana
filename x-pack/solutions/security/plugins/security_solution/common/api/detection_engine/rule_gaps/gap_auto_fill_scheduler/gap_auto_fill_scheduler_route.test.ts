@@ -35,6 +35,30 @@ describe('UpsertGapAutoFillSchedulerRequestBody', () => {
     expect(UpsertGapAutoFillSchedulerRequestBody.safeParse({}).success).toBe(false);
   });
 
+  it('bounds the schedule interval and gap fill range length', () => {
+    expect(
+      UpsertGapAutoFillSchedulerRequestBody.safeParse({
+        enabled: true,
+        schedule: { interval: 'm'.repeat(101) },
+      }).success
+    ).toBe(false);
+    expect(
+      UpsertGapAutoFillSchedulerRequestBody.safeParse({
+        enabled: true,
+        gap_fill_range: 'now-'.repeat(30),
+      }).success
+    ).toBe(false);
+  });
+
+  it('bounds the number of excluded reasons', () => {
+    expect(
+      UpsertGapAutoFillSchedulerRequestBody.safeParse({
+        enabled: true,
+        excluded_reasons: ['rule_disabled', 'rule_disabled', 'rule_disabled'],
+      }).success
+    ).toBe(false);
+  });
+
   it('rejects unknown gap reasons', () => {
     expect(
       UpsertGapAutoFillSchedulerRequestBody.safeParse({
