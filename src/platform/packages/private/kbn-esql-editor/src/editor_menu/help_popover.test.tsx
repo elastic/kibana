@@ -9,7 +9,7 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import { BehaviorSubject } from 'rxjs';
-import { screen, render, waitFor, act } from '@testing-library/react';
+import { screen, render, waitFor, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock, notificationServiceMock } from '@kbn/core/public/mocks';
@@ -30,17 +30,9 @@ jest.mock('@kbn/esql-utils', () => ({
     .mockResolvedValue({ recommendedQueries: [], recommendedFields: [] }),
 }));
 
-jest.mock('@kbn/language-documentation', () => ({
-  LanguageDocumentationFlyout: ({ isHelpMenuOpen }: { isHelpMenuOpen: boolean }) =>
-    isHelpMenuOpen ? <div data-test-subj="esqlInlineDocumentationFlyout" /> : null,
-}));
-
-const mockToggleLanguageComponent = jest.fn();
 const mockEditorActions = {
   currentQuery: 'FROM logstash-*',
   submitEsqlQuery: jest.fn(),
-  editorIsInline: false,
-  toggleLanguageComponent: mockToggleLanguageComponent,
 };
 
 jest.mock('../editor_actions_context', () => ({
@@ -74,9 +66,11 @@ const logstashSource = makeSource(
 );
 
 describe('HelpPopover', () => {
+  const onOpenDocs = jest.fn();
+
   const renderHelpPopover = async (
     source?: EsqlSource,
-    props: React.ComponentProps<typeof HelpPopover> = {}
+    props: Partial<React.ComponentProps<typeof HelpPopover>> = {}
   ) => {
     const create = EsqlSource.create as jest.Mock;
     if (source) {
@@ -87,7 +81,7 @@ describe('HelpPopover', () => {
     return await act(async () => {
       render(
         <KibanaContextProvider services={services as any}>
-          <HelpPopover {...props} />
+          <HelpPopover onOpenDocs={onOpenDocs} {...props} />
         </KibanaContextProvider>
       );
     });
@@ -98,8 +92,8 @@ describe('HelpPopover', () => {
     (EsqlSource.create as jest.Mock).mockClear();
     (getEditorExtensions as jest.Mock).mockClear();
     notificationsMock.feedback.isEnabled.mockReturnValue(true);
-    mockEditorActions.editorIsInline = false;
-    mockToggleLanguageComponent.mockClear();
+    mockEditorActions.submitEsqlQuery.mockClear();
+    onOpenDocs.mockClear();
   });
 
   it('should render a button', async () => {
@@ -180,30 +174,30 @@ describe('HelpPopover', () => {
     expect(screen.queryByTestId('esql-recommended-queries')).toBeInTheDocument();
   });
 
-  it('should open the documentation flyout when Help is clicked in standalone mode', async () => {
+  it('opens the docs and closes the menu when Help is clicked', async () => {
     await renderHelpPopover();
     await userEvent.click(screen.getByTestId('esql-help-popover-button'));
-    await waitFor(() => userEvent.click(screen.getByTestId('esql-quick-reference')));
+    await userEvent.click(screen.getByTestId('esql-quick-reference'));
+
+    expect(onOpenDocs).toHaveBeenCalledTimes(1);
     await waitFor(() => {
-      expect(screen.getByTestId('esqlInlineDocumentationFlyout')).toBeInTheDocument();
+      expect(screen.queryByTestId('esql-quick-reference')).not.toBeInTheDocument();
     });
-    expect(mockToggleLanguageComponent).not.toHaveBeenCalled();
   });
 
-  it('should call toggleLanguageComponent from actions when Help is clicked in inline mode', async () => {
-    mockEditorActions.editorIsInline = true;
-    await renderHelpPopover();
+  it('submits a recommended query and closes the menu', async () => {
+    await renderHelpPopover(logstashSource);
     await userEvent.click(screen.getByTestId('esql-help-popover-button'));
-    await waitFor(() => userEvent.click(screen.getByTestId('esql-quick-reference')));
-    expect(mockToggleLanguageComponent).toHaveBeenCalledTimes(1);
-  });
+    await userEvent.click(await screen.findByTestId('esql-recommended-queries'));
+    fireEvent.click(await screen.findByText('Identify patterns'));
 
-  it('should not render the documentation flyout in inline mode', async () => {
-    mockEditorActions.editorIsInline = true;
-    await renderHelpPopover();
-    await userEvent.click(screen.getByTestId('esql-help-popover-button'));
-    await waitFor(() => userEvent.click(screen.getByTestId('esql-quick-reference')));
-    expect(screen.queryByTestId('esqlInlineDocumentationFlyout')).not.toBeInTheDocument();
+    expect(mockEditorActions.submitEsqlQuery).toHaveBeenCalledTimes(1);
+    expect(mockEditorActions.submitEsqlQuery).toHaveBeenCalledWith(
+      expect.stringContaining('FROM logstash-*')
+    );
+    await waitFor(() => {
+      expect(screen.queryByText('Identify patterns')).not.toBeInTheDocument();
+    });
   });
 
   it('should show identify patterns recommended query', async () => {

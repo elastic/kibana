@@ -4899,7 +4899,6 @@
     "esqlEditor.lookupIndex.view": "Suchindex anzeigen",
     "esqlEditor.menu.exampleQueries": "Empfohlene Abfragen",
     "esqlEditor.menu.helpLabel": "ES|QL-Hilfe",
-    "esqlEditor.menu.quickReference": "Hilfe",
     "esqlEditor.menu.searchTooltipLabel": "Durchsuchen Sie Ihre Daten mit KQL",
     "esqlEditor.menu.searchWithNlTooltipLabel": "Durchsuchen Sie Ihre Daten mit KQL oder in natürlicher Sprache",
     "esqlEditor.placeholder": "Geben Sie ES|QL ein oder beschreiben Sie Ihre Suchanfrage in einem //-Kommentar und drücken Sie dann {commandKey}+J, um die Abfrage zu generieren.",

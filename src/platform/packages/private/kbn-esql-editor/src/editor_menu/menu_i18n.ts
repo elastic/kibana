@@ -41,3 +41,11 @@ export const removeStarredQueryLabel = i18n.translate(
     defaultMessage: 'Remove ES|QL query from Starred',
   }
 );
+
+export const moreActionsLabel = i18n.translate('esqlEditor.menu.moreActionsLabel', {
+  defaultMessage: 'More actions',
+});
+
+export const documentationLabel = i18n.translate('esqlEditor.menu.documentation', {
+  defaultMessage: 'Documentation',
+});

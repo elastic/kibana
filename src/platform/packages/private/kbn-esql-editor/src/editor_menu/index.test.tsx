@@ -9,24 +9,45 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import { BehaviorSubject } from 'rxjs';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock, notificationServiceMock } from '@kbn/core/public/mocks';
 import { ESQLMenu } from '.';
+import { searchTooltipLabel, searchWithNlTooltipLabel } from './menu_i18n';
 import { EsqlEditorActionsProvider } from '../editor_actions_context';
 import { EsqlEditorActionsRegister } from '../editor_actions_register';
+import type { EsqlEditorActionsRegisterProps } from '../editor_actions_register';
 
 jest.mock('./help_popover', () => {
   const ReactActual = jest.requireActual('react');
   return {
-    HelpPopover: (props: { hideRecommendedQueries?: boolean }) =>
+    HelpPopover: (props: { hideRecommendedQueries?: boolean; onOpenDocs: () => void }) =>
       ReactActual.createElement('button', {
         type: 'button',
         'data-test-subj': 'esql-help-popover-button',
         'data-hide-recommended': String(Boolean(props.hideRecommendedQueries)),
+        onClick: props.onOpenDocs,
       }),
+    useMenuPopoverStyles: () => '',
+    useHelpMenuPanels: ({ onOpenDocs }: { onOpenDocs: () => void }) => [
+      {
+        id: 'help',
+        items: [{ name: 'Quick reference', onClick: onOpenDocs, 'data-test-subj': 'open-docs' }],
+      },
+    ],
   };
 });
+
+jest.mock('@kbn/language-documentation', () => ({
+  LanguageDocumentationFlyout: ({ isHelpMenuOpen }: { isHelpMenuOpen: boolean }) =>
+    isHelpMenuOpen ? <div data-test-subj="docs-flyout" /> : null,
+}));
+
+jest.mock('../hooks/use_nl_to_esql_check', () => ({
+  useNlToEsqlCheck: () => mockIsNlToEsqlEnabled(),
+}));
+
+const mockIsNlToEsqlEnabled = jest.fn(() => false);
 
 const startMock = coreMock.createStart();
 startMock.chrome.getActiveSolutionNavId$.mockReturnValue(new BehaviorSubject('oblt'));
@@ -44,16 +65,13 @@ const services = { core: startMock, data: { dataViews: {} } };
 
 const renderMenu = async (
   props: React.ComponentProps<typeof ESQLMenu> = {},
-  {
-    editorIsInline = false,
-    currentQuery = '',
-  }: { editorIsInline?: boolean; currentQuery?: string } = {}
+  actions: EsqlEditorActionsRegisterProps = {}
 ) =>
   act(async () => {
     render(
       <KibanaContextProvider services={services as any}>
         <EsqlEditorActionsProvider>
-          <EsqlEditorActionsRegister editorIsInline={editorIsInline} currentQuery={currentQuery} />
+          <EsqlEditorActionsRegister {...actions} />
           <ESQLMenu {...props} />
         </EsqlEditorActionsProvider>
       </KibanaContextProvider>
@@ -167,5 +185,198 @@ describe('ESQLMenu', () => {
     );
     expect(screen.getByRole('button', { name: 'Create view' })).toBeEnabled();
     expect(screen.queryByTestId('ESQLEditor-toggle-query-history-icon')).not.toBeInTheDocument();
+  });
+
+  describe('collapsed actions', () => {
+    afterEach(() => mockIsNlToEsqlEnabled.mockReturnValue(false));
+
+    const openOverflow = async () => {
+      fireEvent.click(screen.getByTestId('ESQLEditor-more-actions'));
+      return screen.findByTestId('ESQLEditor-more-actions-panel');
+    };
+
+    it('does not collapse unless asked to', async () => {
+      await renderMenu();
+      expect(screen.queryByTestId('ESQLEditor-more-actions')).not.toBeInTheDocument();
+      expect(screen.getByTestId('ESQLEditor-toggle-starred-query-icon')).toBeInTheDocument();
+    });
+
+    it('keeps prettify, shortcuts and create view inline and moves the rest under the menu', async () => {
+      await renderMenu(
+        { collapseActions: true, onPrettifyQuery: jest.fn(), enableCreateView: true },
+        { editorIsInline: true, currentQuery: 'FROM logs-*' }
+      );
+
+      expect(screen.getByTestId('ESQLEditor-toggleWordWrap')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Create view' })).toBeInTheDocument();
+      expect(screen.queryByTestId('ESQLEditor-toggle-starred-query-icon')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ESQLEditor-toggle-query-history-icon')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('esql-menu-button')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('esql-help-popover-button')).not.toBeInTheDocument();
+
+      const panel = await openOverflow();
+
+      expect(
+        within(panel).getByTestId('ESQLEditor-toggle-starred-query-menu-item')
+      ).toBeInTheDocument();
+      expect(
+        within(panel).getByTestId('ESQLEditor-toggle-query-history-menu-item')
+      ).toBeInTheDocument();
+      expect(within(panel).getByTestId('esql-help-menu-item')).toBeInTheDocument();
+      expect(within(panel).getByTestId('esql-search-menu-item')).toBeInTheDocument();
+    });
+
+    it('does not offer the search action when the editor is not inline', async () => {
+      await renderMenu({ collapseActions: true });
+      const panel = await openOverflow();
+      expect(within(panel).queryByTestId('esql-search-menu-item')).not.toBeInTheDocument();
+    });
+
+    it('labels the search action with the natural-language tooltip when it is enabled', async () => {
+      mockIsNlToEsqlEnabled.mockReturnValue(true);
+      await renderMenu({ collapseActions: true }, { editorIsInline: true });
+      const panel = await openOverflow();
+      expect(within(panel).getByTestId('esql-search-menu-item')).toHaveTextContent(
+        searchWithNlTooltipLabel
+      );
+    });
+
+    it('labels the search action with the plain tooltip when natural language is off', async () => {
+      await renderMenu({ collapseActions: true }, { editorIsInline: true });
+      const panel = await openOverflow();
+      expect(within(panel).getByTestId('esql-search-menu-item')).toHaveTextContent(
+        searchTooltipLabel
+      );
+    });
+
+    it('runs the toggle handlers from the menu and closes it', async () => {
+      const toggleStarredQuery = jest.fn();
+      const toggleHistory = jest.fn();
+      const toggleVisor = jest.fn();
+      await renderMenu(
+        { collapseActions: true },
+        {
+          editorIsInline: true,
+          canToggleStarredQuery: true,
+          toggleStarredQuery,
+          toggleHistory,
+          toggleVisor,
+        }
+      );
+
+      for (const [testId, handler] of [
+        ['ESQLEditor-toggle-starred-query-menu-item', toggleStarredQuery],
+        ['ESQLEditor-toggle-query-history-menu-item', toggleHistory],
+        ['esql-search-menu-item', toggleVisor],
+      ] as const) {
+        const panel = await openOverflow();
+        fireEvent.click(within(panel).getByTestId(testId));
+        expect(handler).toHaveBeenCalledTimes(1);
+        await waitFor(() =>
+          expect(screen.queryByTestId('ESQLEditor-more-actions-panel')).not.toBeInTheDocument()
+        );
+      }
+    });
+
+    it('does not reopen the menu after the layout widens and narrows again', async () => {
+      const Toggle = () => {
+        const [collapse, setCollapse] = React.useState(true);
+        return (
+          <>
+            <button data-test-subj="toggle" onClick={() => setCollapse((isOn) => !isOn)} />
+            <ESQLMenu collapseActions={collapse} />
+          </>
+        );
+      };
+      await act(async () => {
+        render(
+          <KibanaContextProvider services={services as any}>
+            <EsqlEditorActionsProvider>
+              <EsqlEditorActionsRegister />
+              <Toggle />
+            </EsqlEditorActionsProvider>
+          </KibanaContextProvider>
+        );
+      });
+      await openOverflow();
+
+      fireEvent.click(screen.getByTestId('toggle'));
+      expect(await screen.findByTestId('esql-help-popover-button')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('toggle'));
+
+      expect(await screen.findByTestId('ESQLEditor-more-actions')).toBeInTheDocument();
+      expect(screen.queryByTestId('ESQLEditor-more-actions-panel')).not.toBeInTheDocument();
+    });
+
+    it('keeps help inline when it is the only action that could be collapsed', async () => {
+      await renderMenu({ collapseActions: true, hideHistory: true });
+      expect(screen.queryByTestId('ESQLEditor-more-actions')).not.toBeInTheDocument();
+      expect(screen.getByTestId('esql-help-popover-button')).toBeInTheDocument();
+    });
+  });
+
+  describe('docs flyout', () => {
+    const Harness = ({
+      onVisibilityChange,
+    }: {
+      onVisibilityChange?: (isOpen: boolean) => void;
+    }) => {
+      const [collapse, setCollapse] = React.useState(false);
+      return (
+        <>
+          <button data-test-subj="collapse" onClick={() => setCollapse(true)} />
+          <ESQLMenu
+            collapseActions={collapse}
+            onESQLDocsFlyoutVisibilityChanged={onVisibilityChange}
+          />
+        </>
+      );
+    };
+
+    const renderHarness = (onVisibilityChange?: (isOpen: boolean) => void) =>
+      act(async () => {
+        render(
+          <KibanaContextProvider services={services as any}>
+            <EsqlEditorActionsProvider>
+              <EsqlEditorActionsRegister editorIsInline={false} />
+              <Harness onVisibilityChange={onVisibilityChange} />
+            </EsqlEditorActionsProvider>
+          </KibanaContextProvider>
+        );
+      });
+
+    it('stays open when the footer switches to the collapsed layout', async () => {
+      await renderHarness();
+      fireEvent.click(screen.getByTestId('esql-help-popover-button'));
+      expect(screen.getByTestId('docs-flyout')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('collapse'));
+
+      expect(await screen.findByTestId('ESQLEditor-more-actions')).toBeInTheDocument();
+      expect(screen.queryByTestId('esql-help-popover-button')).not.toBeInTheDocument();
+      expect(screen.getByTestId('docs-flyout')).toBeInTheDocument();
+    });
+
+    it('opens from the collapsed menu and reports its visibility', async () => {
+      const onVisibilityChange = jest.fn();
+      await renderHarness(onVisibilityChange);
+      fireEvent.click(screen.getByTestId('collapse'));
+      fireEvent.click(await screen.findByTestId('ESQLEditor-more-actions'));
+      fireEvent.click(await screen.findByTestId('esql-help-menu-item'));
+
+      fireEvent.click(await screen.findByTestId('open-docs'));
+
+      expect(await screen.findByTestId('docs-flyout')).toBeInTheDocument();
+      expect(onVisibilityChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('delegates to the editor when the editor is inline', async () => {
+      const toggleLanguageComponent = jest.fn();
+      await renderMenu({}, { editorIsInline: true, toggleLanguageComponent });
+
+      fireEvent.click(screen.getByTestId('esql-help-popover-button'));
+
+      expect(toggleLanguageComponent).toHaveBeenCalledTimes(1);
+    });
   });
 });

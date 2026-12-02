@@ -269,7 +269,9 @@ const ESQLEditorInternal = function ESQLEditor({
   );
   const [measuredEditorWidth, setMeasuredEditorWidth] = useState(0);
 
-  const isSpaceReduced = Boolean(editorIsInline) && measuredEditorWidth < BREAKPOINT_WIDTH;
+  const isNarrow = measuredEditorWidth < BREAKPOINT_WIDTH;
+  const isSpaceReduced = Boolean(editorIsInline) && isNarrow;
+  const collapseMenuActions = measuredEditorWidth > 0 && isNarrow;
 
   const [isHistoryOpen, setIsHistoryOpen] = useRestorableState('isHistoryOpen', false);
   const [starredQueriesService, setStarredQueriesService] =
@@ -1120,6 +1122,7 @@ const ESQLEditorInternal = function ESQLEditor({
           onPrettifyQuery={onPrettifyQuery}
           editorIsInline={editorIsInline}
           isSpaceReduced={isSpaceReduced}
+          collapseMenuActions={collapseMenuActions}
           isHistoryOpen={isHistoryOpen}
           setIsHistoryOpen={onClickQueryHistory}
           isLanguageComponentOpen={isLanguageComponentOpen}
