@@ -29,6 +29,7 @@ import { createReadFileTool } from './read_file';
 import { createListFilesTool } from './list_files';
 import { createBashTool } from './bash';
 import { createExecuteDynamicTool } from './execute_dynamic_tool';
+import { createRecallTool } from './recall';
 import {
   createDiscoverApisTool,
   createDescribeApiTool,
@@ -37,9 +38,10 @@ import {
 } from './api';
 import { createSetConversationMetadataTool } from '../../../tools/builtin/set_conversation_metadata';
 import { builtinToolToExecutable } from '../utils/select_tools';
+import { getResolvedAiIndices } from '../utils/resolve_ai_index_catalog';
 import type { BackgroundExecutionService } from '../background_execution_service';
 import type { SubagentTracker } from '../subagent_tracker';
-import type { ResolvedCapabilities } from '../types';
+import type { AiIndexCatalogEntry, ResolvedCapabilities } from '../types';
 
 export interface RegisterInternalToolsParams {
   context: AgentHandlerContext;
@@ -73,13 +75,17 @@ export interface RegisterInternalToolsParams {
   agentConfiguration: AgentConfiguration;
   /** Built-in capabilities this agent has on. `apiTools` gates the API tools. */
   capabilities: ResolvedCapabilities;
+  /** Whether this run offers memory tools, as decided by `areMemoryToolsEnabled`. Gates `recall`. */
+  memoryToolsEnabled: boolean;
+  /** The agent's AI index catalog. `recall` is offered for, and limited to, the resolved entries. */
+  aiIndexCatalog?: AiIndexCatalogEntry[];
 }
 
 /**
- * Registers internal builtin tools (sub-agent, sleep, load_skill, API tools) into the
+ * Registers internal builtin tools (sub-agent, sleep, load_skill, API tools, recall) into the
  * active ToolManager, gated by their respective experimental-features flags, the agent's
- * capabilities, execution-mode constraints and, for the skill tools, the run having at least
- * one skill.
+ * capabilities, execution-mode constraints, for the skill tools, the run having at least
+ * one skill and, for recall, the run offering memory tools and a resolved AI index.
  */
 export const registerInternalTools = async ({
   context,
@@ -96,6 +102,8 @@ export const registerInternalTools = async ({
   conversationExists,
   agentConfiguration,
   capabilities,
+  memoryToolsEnabled,
+  aiIndexCatalog,
 }: RegisterInternalToolsParams): Promise<void> => {
   const {
     toolManager,
@@ -115,6 +123,7 @@ export const registerInternalTools = async ({
     selfClient,
     parentExecutionId,
     conversationAccess,
+    contextEngine,
   } = context;
 
   // Sub-agent spawning is reserved for top-level, non-standalone runs
@@ -123,10 +132,10 @@ export const registerInternalTools = async ({
 
   const tools: Array<InternalBuiltinToolDefinition<any>> = [];
 
-  // Filesystem — read_file and list_files are always on; bash is FF-gated.
+  // Filesystem — read_file and list_files are always on; bash needs the FF and the `bash_tool` capability.
   tools.push(createReadFileTool({ filesystemService }));
   tools.push(createListFilesTool({ filesystemService }));
-  if (experimentalFeatures.bash && bashService) {
+  if (experimentalFeatures.bash && capabilities.bashTool && bashService) {
     tools.push(createBashTool({ bashService }));
   }
 
@@ -232,6 +241,12 @@ export const registerInternalTools = async ({
     tools.push(
       createSearchRelevantSkillsTool({ modelProvider, filteredSkills, logger, abortSignal })
     );
+  }
+
+  // recall — searches the AI indices the prompt lists: the agent's own that resolved for the caller.
+  const recallAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? []).map(({ id }) => id);
+  if (memoryToolsEnabled && recallAiIndexIds.length > 0) {
+    tools.push(createRecallTool({ contextEngine, aiIndexIds: recallAiIndexIds }));
   }
 
   await toolManager.addTools({

@@ -27,6 +27,7 @@ import type {
   EsqlView,
 } from '@kbn/esql-types';
 import type { ESQLDependencies } from '@kbn/code-editor';
+import type { EditorCommandHeat } from './query_heat/query_heat';
 
 export interface DataErrorsControl {
   enabled: boolean;
@@ -96,8 +97,19 @@ export interface ESQLEditorProps {
    * Shows the action to create an ES|QL view from the current query.
    */
   enableCreateView?: boolean;
+  /**
+   * Adds a warning to the warnings popover explaining that the query has no time field, so the
+   * time picker does not add a time filter, and how to make it. The host sets it when it knows
+   * it is the case. Defaults to false.
+   */
+  showNoTimeFieldWarning?: boolean;
   /** Stats about the last request made */
   queryStats?: ESQLQueryStats;
+  /**
+   * Where the query spent its time, command by command, from a query profile. It is shown next to
+   * the commands while the query text still equals the text it was measured on.
+   */
+  commandHeat?: EditorCommandHeat;
   /** Callback invoked when the ES|QL docs flyout (opened from the help menu) toggles visibility */
   onESQLDocsFlyoutVisibilityChanged?: (isOpen: boolean) => void;
   /**
@@ -126,6 +138,8 @@ interface ESQLVariableService {
 export interface EsqlPluginStartBase {
   variablesService: ESQLVariableService;
   getLicense: () => Promise<ILicense | undefined>;
+  /** False when the optional inference plugin is absent; NL / suggest-fix UI should stay hidden. */
+  isInferenceAvailable?: boolean;
   isServerless: boolean;
   enrichSources: (sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>;
   enrichViews: (views: EsqlView[]) => Promise<EsqlView[]>;

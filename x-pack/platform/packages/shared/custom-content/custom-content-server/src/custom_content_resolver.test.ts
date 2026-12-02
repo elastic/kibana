@@ -63,6 +63,7 @@ describe('createCustomContentTemplateResolver — system prompt selection', () =
     for (const [{ system }] of mockChatComplete.mock.calls) {
       expect(system).toContain('FRAME FILL');
       expect(system).toContain('flex: 1');
+      expect(system).toContain('clamp()');
     }
   });
 
@@ -138,7 +139,7 @@ describe('createCustomContentTemplateResolver — output validation', () => {
     const retryMessages = mockChatComplete.mock.calls[1][0].messages;
     expect(retryMessages).toHaveLength(3);
     expect(retryMessages[1]).toMatchObject({ content: '<div>{% if true %}Hello</div>' });
-    expect(retryMessages[2].content).toContain('not valid Liquid');
+    expect(retryMessages[2].content).toContain('invalid Liquid syntax');
   });
 
   it('throws when the corrected template is still not valid Liquid', async () => {
@@ -535,5 +536,175 @@ describe('createCustomContentTemplateResolver — several queries', () => {
     const content: string = mockChatComplete.mock.calls[0][0].messages[0].content;
     expect(content).not.toContain('further queries');
     expect(content).toContain('Data schema:');
+  });
+});
+
+describe('createCustomContentTemplateResolver — removed queries', () => {
+  const resolve = createCustomContentTemplateResolver({ modelProvider, esClient, logger });
+  const contentOf = (call = 0): string => mockChatComplete.mock.calls[call][0].messages[0].content;
+  const DATA_TEMPLATE = '<div>{% for row in rows %}{{ row["c"].value }}{% endfor %}</div>';
+
+  it('tells the model a panel left without queries is plain HTML, and sends no empty instructions', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>Requests</div>' });
+
+    await resolve({ prompt: '', existingTemplate: DATA_TEMPLATE, removedQueries: [0] });
+
+    const content = contentOf();
+    expect(content).toContain('STATIC PANEL');
+    expect(content).toContain('Liquid is not rendered');
+    expect(content).not.toContain('Update instructions');
+    expect(content).not.toContain('QUERIES REMOVED');
+  });
+
+  it('keeps the instructions next to the note when there is a prompt', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>Requests</div>' });
+
+    await resolve({ prompt: 'Keep the title', existingTemplate: DATA_TEMPLATE });
+
+    expect(contentOf()).toContain('STATIC PANEL');
+    expect(contentOf()).toContain('Update instructions: Keep the title');
+  });
+
+  it('names the removed query and how the later ones are read now', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>{{ rows.size }}</div>' });
+
+    await resolve({
+      prompt: '',
+      esqlQueries: ['FROM second', 'FROM third'],
+      changedQueries: [false, false],
+      removedQueries: [0],
+      movedQueries: [
+        { from: 1, to: 0 },
+        { from: 2, to: 1 },
+      ],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    const content = contentOf();
+    expect(content).toContain('QUERIES REMOVED');
+    expect(content).toContain('names below are the ones the CURRENT template uses');
+    expect(content).toContain('The query read as `rows`, `max` or `queries[0]` was removed');
+    expect(content).toContain(
+      'The query read as `queries[1]` (and its `.rows` and `.max`) is now read as `rows` / `max`'
+    );
+    expect(content).toContain(
+      'The query read as `queries[2]` (and its `.rows` and `.max`) is now read as `queries[1]`'
+    );
+    expect(content).not.toContain('is a new or changed query');
+    expect(content).not.toContain('STATIC PANEL');
+  });
+
+  it('says when a freed name now belongs to a new query, so its section is not deleted', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>{{ rows.size }}</div>' });
+
+    await resolve({
+      prompt: 'Show the status codes instead of the hosts',
+      esqlQueries: ['FROM main', 'FROM codes'],
+      changedQueries: [false, true],
+      removedQueries: [1],
+      movedQueries: [],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(contentOf()).toContain(
+      'After this edit `queries[1]` is a new or changed query, described in this request, not the removed one'
+    );
+  });
+
+  it('lets the multi-query rules give way to removals the request describes', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>{{ rows.size }}</div>' });
+
+    await resolve({
+      prompt: '',
+      esqlQueries: ['FROM main', 'FROM third'],
+      changedQueries: [false, false],
+      removedQueries: [1],
+      movedQueries: [{ from: 2, to: 1 }],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(mockChatComplete.mock.calls[0][0].system).toContain(
+      'unless the user asks to remove it or the request says queries were removed or moved'
+    );
+  });
+
+  it('asks the model to use a changed later query even without a prompt', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>{{ rows.size }}</div>' });
+
+    await resolve({
+      prompt: '',
+      esqlQueries: ['FROM main', 'FROM codes'],
+      changedQueries: [false, true],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(contentOf()).toContain('Update the template to use the changed queries described above');
+    expect(contentOf()).not.toContain('Update instructions');
+  });
+
+  it('says nothing about removals on an edit that removed nothing', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>{{ rows.size }}</div>' });
+
+    await resolve({
+      prompt: 'Restyle',
+      esqlQueries: ['FROM logs'],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(contentOf()).not.toContain('QUERIES REMOVED');
+    expect(contentOf()).not.toContain('STATIC PANEL');
+  });
+
+  it('asks once more when a panel that lost its queries gets Liquid back, then rejects it', async () => {
+    mockChatComplete
+      .mockResolvedValueOnce({ content: DATA_TEMPLATE })
+      .mockResolvedValueOnce({ content: '<div>Requests</div>' });
+
+    const { template } = await resolve({
+      prompt: '',
+      existingTemplate: DATA_TEMPLATE,
+      removedQueries: [0],
+    });
+
+    expect(template).toBe('<div>Requests</div>');
+    const retryMessages = mockChatComplete.mock.calls[1][0].messages;
+    expect(retryMessages[retryMessages.length - 1].content).toContain('shown as plain HTML');
+
+    mockChatComplete.mockResolvedValue({ content: DATA_TEMPLATE });
+    await expect(
+      resolve({ prompt: '', existingTemplate: DATA_TEMPLATE, removedQueries: [0] })
+    ).rejects.toThrow('Generated template was rejected: the panel has no query');
+  });
+
+  it('keeps a new static panel that shows Liquid as text, since it never had data', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<code>{{ rows.size }}</code>' });
+
+    const { template } = await resolve({ prompt: 'Show the Liquid syntax for a row count' });
+
+    expect(template).toBe('<code>{{ rows.size }}</code>');
+    expect(mockChatComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once more when the template reads a query the panel no longer has', async () => {
+    mockChatComplete
+      .mockResolvedValueOnce({
+        content: '{% for r in queries[1].rows %}{{ r.host.value }}{% endfor %}',
+      })
+      .mockResolvedValueOnce({ content: '{% for r in rows %}{{ r.host.value }}{% endfor %}' });
+
+    const { template } = await resolve({
+      prompt: '',
+      esqlQueries: ['FROM hosts'],
+      changedQueries: [false],
+      removedQueries: [0],
+      movedQueries: [{ from: 1, to: 0 }],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(template).toBe('{% for r in rows %}{{ r.host.value }}{% endfor %}');
+    const retryMessages = mockChatComplete.mock.calls[1][0].messages;
+    expect(retryMessages[retryMessages.length - 1].content).toContain(
+      'it reads queries[1], but the panel has only 1 query'
+    );
   });
 });

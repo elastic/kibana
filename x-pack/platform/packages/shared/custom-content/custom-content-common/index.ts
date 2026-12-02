@@ -27,6 +27,7 @@ export {
   customContentDataQueriesSchema,
   REMOVE_ALL_QUERIES_DESCRIPTION,
   rejectRemovedQueryFields,
+  isAddedDataQuery,
 } from './schema';
 export type {
   CustomContentState,

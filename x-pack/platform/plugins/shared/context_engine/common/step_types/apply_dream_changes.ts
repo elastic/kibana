@@ -15,6 +15,7 @@ import {
   MAX_ACCESS_PATTERN_LABEL_LENGTH,
   MAX_ACCESS_PATTERN_RETURNS_LENGTH,
   MAX_DREAMING_ACCESS_PATTERNS,
+  MAX_DREAMING_CHANGE_SET_INPUT_ITEMS,
   MAX_DREAMING_CHANGE_SET_ITEMS,
   MAX_DREAMING_STEP_MEMORIES,
   MAX_DREAMING_TYPE_LENGTH,
@@ -36,9 +37,12 @@ const MAX_PRIVILEGE_GROUPS = 100;
 const MAX_PRIVILEGE_NAMES = 50;
 const MAX_PRIVILEGE_LENGTH = 256;
 
+const MAX_MEMORY_REFERENCE_LENGTH = 1024;
+const memoryReferenceSchema = lazySchema(() => z.string().min(1).max(MAX_MEMORY_REFERENCE_LENGTH));
+
 export const refSchema = lazySchema(() => z.string().min(1).max(MAX_KI_ID_LENGTH));
 export const typeSchema = lazySchema(() => z.string().max(MAX_DREAMING_TYPE_LENGTH));
-const sourceMemoryIdsSchema = lazySchema(() => z.array(refSchema).max(MAX_SOURCE_IDS));
+const sourceMemoryIdsSchema = lazySchema(() => z.array(memoryReferenceSchema).max(MAX_SOURCE_IDS));
 
 export const accessPatternSchema = lazySchema(() =>
   z.object({
@@ -80,7 +84,7 @@ export const dreamChangeSetSchema = lazySchema(() =>
           source_memory_ids: sourceMemoryIdsSchema.optional(),
         })
       )
-      .max(MAX_DREAMING_CHANGE_SET_ITEMS)
+      .max(MAX_DREAMING_CHANGE_SET_INPUT_ITEMS)
       .default([]),
     facts: z
       .array(
@@ -94,7 +98,7 @@ export const dreamChangeSetSchema = lazySchema(() =>
           source_memory_ids: sourceMemoryIdsSchema.optional(),
         })
       )
-      .max(MAX_DREAMING_CHANGE_SET_ITEMS)
+      .max(MAX_DREAMING_CHANGE_SET_INPUT_ITEMS)
       .default([]),
   })
 );
@@ -106,7 +110,7 @@ export const dreamingMemoriesSchema = lazySchema(() =>
     .array(
       z
         .object({
-          id: refSchema,
+          id: memoryReferenceSchema,
           updated_at: z.string().max(MAX_TIMESTAMP_LENGTH).optional(),
           governance: z
             .object({
@@ -147,6 +151,14 @@ export const applyDreamChangesInputSchema = lazySchema(() =>
       'The memories the model was shown, as read from the AI index: the latest revision of each. They must all have the same permissions. Every item it writes must cite some of them, or memories the item already cites, and is visible only where they all are. Deleted ones are ignored.'
     ),
     changes: dreamChangeSetSchema.describe('The change set the dreaming model returned'),
+    run_id: z
+      .string()
+      .min(1)
+      .max(MAX_KI_ID_LENGTH)
+      .optional()
+      .describe(
+        'Names the run the batches belong to, so batches of one run that write the same new fact write one KI. Defaults to this execution.'
+      ),
     dry_run: z
       .boolean()
       .optional()

@@ -8,21 +8,29 @@
  */
 
 import type { OtelScope } from '../otel_logs';
-import { SEVERITY_FATAL } from '../edot_shared/constants';
+import { EVENT_APP_CRASH, SEVERITY_FATAL } from '../edot_shared/constants';
+import { ERROR_KIND_HANG } from '../edot_shared/proposed_signals';
 import type { EdotLog } from '../edot_shared/edot_log';
 import {
   EdotReactNativeClientBase,
   type CrashOptions,
+  type FreezeOptions,
   type HttpExceptionEventOptions,
   type HttpRequestOptions,
 } from './edot_react_native_client';
-import type { EdotReactNativeSpan } from './edot_react_native_span';
+import { MOBILE_PLATFORM } from './device_profiles';
+import {
+  MOBILE_SPAN_KIND,
+  MOBILE_SPAN_STATUS,
+  type EdotReactNativeSpan,
+} from './edot_react_native_span';
 import { iosCrashReport, type IosCrashReport } from './ios_crash_report';
 
 const HTTP_SCOPE: OtelScope = { name: 'NSURLSession', version: '1.0.0' };
 const CRASH_SCOPE: OtelScope = { name: 'PLCrashReporter', version: '0.0.3' };
 const VIEW_CONTROLLER_SCOPE: OtelScope = { name: 'UIViewController', version: '0.0.3' };
 const LIFECYCLE_SCOPE: OtelScope = { name: 'ApplicationLifecycle' };
+const HANG_SCOPE: OtelScope = { name: 'AppHangs', version: '0.0.3' };
 
 // `HTTPURLResponse.localizedString(forStatusCode:)`, which EDOT iOS writes on HTTP errors
 const STATUS_TEXT: Readonly<Record<number, string>> = {
@@ -38,6 +46,12 @@ const STATUS_TEXT: Readonly<Record<number, string>> = {
   504: 'gateway timed out',
 };
 
+/** An address in the app's binary for a symbol, the same for every hang in it. */
+const appFrameAddress = (symbol: string): string => {
+  const offset = [...symbol].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 0xfffff, 0);
+  return `0x${(0x100000000 + offset * 4).toString(16).padStart(16, '0')}`;
+};
+
 /** Like `HTTPURLResponse.localizedString(forStatusCode:)`, with its fallback per status class. */
 const statusText = (statusCode: number): string =>
   STATUS_TEXT[statusCode] ?? (statusCode < 500 ? 'client error' : 'server error');
@@ -46,7 +60,7 @@ export type IosAppState = 'active' | 'inactive' | 'background' | 'foreground' | 
 
 /** One installation of an EDOT React Native app on an iOS device, recorded by EDOT iOS. */
 export class EdotIosClient extends EdotReactNativeClientBase {
-  public readonly platform = 'ios' as const;
+  public readonly platform = MOBILE_PLATFORM.IOS;
   // EDOT iOS only adds the cellular details to HTTP spans, and never to logs
   protected readonly cellularOnAllSpans = false;
 
@@ -68,6 +82,7 @@ export class EdotIosClient extends EdotReactNativeClientBase {
     responseBodySize,
     traceId,
     spanId,
+    parentSpanId,
   }: HttpRequestOptions): EdotReactNativeSpan {
     const parsedUrl = new URL(url);
     const isError =
@@ -75,11 +90,12 @@ export class EdotIosClient extends EdotReactNativeClientBase {
     return this.span({
       traceId,
       spanId,
+      parentSpanId,
       // EDOT iOS names HTTP spans after the host, without the port
       name: `${method} ${parsedUrl.hostname}`,
-      kind: 'Client',
+      kind: MOBILE_SPAN_KIND.CLIENT,
       scope: HTTP_SCOPE,
-      status: isError ? 'Error' : 'Unset',
+      status: isError ? MOBILE_SPAN_STATUS.ERROR : MOBILE_SPAN_STATUS.UNSET,
       attributes: {
         'http.request.method': method,
         'url.full': parsedUrl.href,
@@ -142,8 +158,48 @@ export class EdotIosClient extends EdotReactNativeClientBase {
         'exception.stacktrace': stacktrace,
         ...this.logAttributes,
       },
-      { eventName: 'app.crash', severityNumber: SEVERITY_FATAL }
+      { eventName: EVENT_APP_CRASH, severityNumber: SEVERITY_FATAL }
     );
+  }
+
+  /** A hang: the main thread was blocked for longer than the hang threshold. */
+  freeze(options: FreezeOptions): EdotLog {
+    const { durationMs, frames = [] } = options;
+    const message = `Main thread blocked for ${(durationMs / 1_000).toFixed(1)} seconds`;
+    // Blocked in the app's code, the run loop calls into it; without frames, it waits for an event
+    const runLoop = frames.length
+      ? [
+          'CoreFoundation 0x00000001a1b6c4f8 __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 28',
+          'CoreFoundation 0x00000001a1b68e2c __CFRunLoopRun + 1208',
+        ]
+      : [
+          'libsystem_kernel.dylib 0x00000001f2a3c8b4 mach_msg2_trap + 8',
+          'libsystem_kernel.dylib 0x00000001f2a4f0d0 mach_msg2_internal + 76',
+          'CoreFoundation 0x00000001a1b6a5b0 __CFRunLoopServiceMachPort + 160',
+          'CoreFoundation 0x00000001a1b68e2c __CFRunLoopRun + 1208',
+        ];
+    const lines = [
+      ...frames.map((symbol) => `${this.executable} ${appFrameAddress(symbol)} ${symbol} + 112`),
+      ...runLoop,
+      'UIKitCore 0x00000001a4c8b2a4 UIApplicationMain + 340',
+    ].map((frame, index) => {
+      const [binary, ...rest] = frame.split(' ');
+      return `${String(index).padEnd(4)}${binary.padEnd(28)}${rest.join(' ')}`;
+    });
+    return this.freezeLog(
+      HANG_SCOPE,
+      ERROR_KIND_HANG,
+      { type: 'AppHang', message, stacktrace: ['Thread 0 (main thread):', ...lines].join('\n') },
+      options
+    );
+  }
+
+  /** The bundle's executable, named after the app like Xcode's default product name. */
+  private get executable(): string {
+    return String(this.resourceAttributes['service.name'])
+      .split(/[^a-z0-9]+/i)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join('');
   }
 
   /**
@@ -162,7 +218,6 @@ export class EdotIosClient extends EdotReactNativeClientBase {
     random: () => number;
   }): IosCrashReport {
     const {
-      'service.name': serviceName,
       'service.version': serviceVersion,
       'app.build_id': buildNumber,
       'device.model.identifier': hardwareModel,
@@ -176,11 +231,7 @@ export class EdotIosClient extends EdotReactNativeClientBase {
       signal,
       code,
       crashedAt,
-      // The bundle's executable, named after the app like Xcode's default product name
-      executable: String(serviceName)
-        .split(/[^a-z0-9]+/i)
-        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(''),
+      executable: this.executable,
       appId: this.appId,
       serviceVersion: String(serviceVersion),
       buildNumber: String(buildNumber),
@@ -188,6 +239,7 @@ export class EdotIosClient extends EdotReactNativeClientBase {
       osVersion,
       osBuild,
       installationId: this.formatUuid(this.options.installationId),
+      native: this.native,
       random,
     });
   }
@@ -204,9 +256,9 @@ export class EdotIosClient extends EdotReactNativeClientBase {
   }): EdotReactNativeSpan {
     return this.span({
       name: `${title} - view appearing`,
-      kind: 'Client',
+      kind: MOBILE_SPAN_KIND.CLIENT,
       scope: VIEW_CONTROLLER_SCOPE,
-      status: 'Ok',
+      status: MOBILE_SPAN_STATUS.OK,
       attributes: this.spanAttributes(),
       traceId,
       spanId,

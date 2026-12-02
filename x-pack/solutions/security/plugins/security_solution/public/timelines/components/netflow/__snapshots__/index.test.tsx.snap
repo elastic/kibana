@@ -2,25 +2,7 @@
 
 exports[`Netflow renders correctly against snapshot 1`] = `
 <DocumentFragment>
-  .c3 {
-  margin-right: 5px;
-}
-
-.c2 {
-  margin-right: 5px;
-}
-
-.c1 {
-  margin-right: 3px;
-  position: relative;
-  top: -1px;
-}
-
-.c0 {
-  margin-right: 10px;
-}
-
-<div
+  <div
     class="euiFlexGroup emotion-euiFlexGroup-wrap-none-center-center-column"
     data-test-subj="netflow-rows"
   >
@@ -32,7 +14,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
         data-test-subj="netflow-columns"
       >
         <div
-          class="euiFlexItem c0 emotion-euiFlexItem-growZero"
+          class="euiFlexItem exrv9020 emotion-euiFlexItem-growZero-EuiFlexItemMarginRight"
         >
           <div
             class="euiFlexGroup emotion-euiFlexGroup-none-center-flexStart-column"
@@ -48,7 +30,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                   tabindex="-1"
                 >
                   <span
-                    class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                    class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                     data-test-subj="render-content-user.name"
                   >
                     <span
@@ -63,6 +45,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                           class="euiBadge__content emotion-euiBadge__content"
                         >
                           <span
+                            aria-hidden="true"
                             class="euiBadge__icon emotion-euiBadge__icon-left"
                             color="inherit"
                             data-euiicon-type="user"
@@ -89,7 +72,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                   tabindex="-1"
                 >
                   <span
-                    class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                    class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                     data-test-subj="render-content-process.name"
                   >
                     <span
@@ -104,6 +87,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                           class="euiBadge__content emotion-euiBadge__content"
                         >
                           <span
+                            aria-hidden="true"
                             class="euiBadge__icon emotion-euiBadge__icon-left"
                             color="inherit"
                             data-euiicon-type="commandLine"
@@ -123,7 +107,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
           </div>
         </div>
         <div
-          class="euiFlexItem c0 emotion-euiFlexItem-growZero"
+          class="euiFlexItem exrv9020 emotion-euiFlexItem-growZero-EuiFlexItemMarginRight"
         >
           <div
             class="euiFlexGroup emotion-euiFlexGroup-none-center-flexStart-column"
@@ -139,14 +123,14 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                   tabindex="-1"
                 >
                   <span
-                    class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                    class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                     data-test-subj="render-content-event.duration"
                   >
                     <div
                       class="euiText emotion-euiText-xs"
                     >
                       <span
-                        class="c1"
+                        class="css-8e460u-TimeIcon e1w3gexs0"
                         data-euiicon-type="clock"
                       />
                       <span
@@ -174,14 +158,14 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                   tabindex="-1"
                 >
                   <span
-                    class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                    class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                     data-test-subj="render-content-event.start"
                   >
                     <div
                       class="euiText emotion-euiText-xs"
                     >
                       <span
-                        class="c1"
+                        class="css-8e460u-TimeIcon e1w3gexs0"
                         data-euiicon-type="clock"
                       />
                       <span
@@ -205,14 +189,14 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                   tabindex="-1"
                 >
                   <span
-                    class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                    class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                     data-test-subj="render-content-event.end"
                   >
                     <div
                       class="euiText emotion-euiText-xs"
                     >
                       <span
-                        class="c1"
+                        class="css-8e460u-TimeIcon e1w3gexs0"
                         data-euiicon-type="clock"
                       />
                       <span
@@ -250,7 +234,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                       tabindex="-1"
                     >
                       <span
-                        class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                        class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                         data-test-subj="render-content-network.direction"
                       >
                         <span
@@ -265,6 +249,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                               class="euiBadge__content emotion-euiBadge__content"
                             >
                               <span
+                                aria-hidden="true"
                                 class="euiBadge__icon emotion-euiBadge__icon-left"
                                 color="inherit"
                                 data-euiicon-type="chevronSingleUp"
@@ -291,7 +276,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                       tabindex="-1"
                     >
                       <span
-                        class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                        class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                         data-test-subj="render-content-network.protocol"
                       >
                         <span
@@ -327,7 +312,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                       tabindex="-1"
                     >
                       <span
-                        class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                        class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                         data-test-subj="render-content-network.bytes"
                       >
                         <span
@@ -356,7 +341,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                       tabindex="-1"
                     >
                       <span
-                        class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                        class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                         data-test-subj="render-content-network.packets"
                       >
                         <span
@@ -385,7 +370,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                       tabindex="-1"
                     >
                       <span
-                        class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                        class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                         data-test-subj="render-content-network.transport"
                       >
                         <span
@@ -421,7 +406,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                       tabindex="-1"
                     >
                       <span
-                        class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                        class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                         data-test-subj="render-content-network.community_id"
                       >
                         <span
@@ -576,7 +561,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                                         tabindex="-1"
                                       >
                                         <span
-                                          class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                                          class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                                           data-test-subj="render-content-source.geo.continent_name"
                                         >
                                           <span
@@ -607,7 +592,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                                         tabindex="-1"
                                       >
                                         <span
-                                          class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                                          class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                                           data-test-subj="render-content-source.geo.country_name"
                                         >
                                           <span
@@ -648,7 +633,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                                         tabindex="-1"
                                       >
                                         <span
-                                          class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                                          class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                                           data-test-subj="render-content-source.geo.country_iso_code"
                                         >
                                           <span
@@ -679,7 +664,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                                         tabindex="-1"
                                       >
                                         <span
-                                          class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                                          class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                                           data-test-subj="render-content-source.geo.region_name"
                                         >
                                           <span
@@ -710,7 +695,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                                         tabindex="-1"
                                       >
                                         <span
-                                          class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                                          class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                                           data-test-subj="render-content-source.geo.city_name"
                                         >
                                           <span
@@ -759,7 +744,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                             tabindex="-1"
                           >
                             <span
-                              class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                              class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                               data-test-subj="render-content-source.bytes"
                             >
                               <span
@@ -801,7 +786,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                             tabindex="-1"
                           >
                             <span
-                              class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                              class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                               data-test-subj="render-content-source.packets"
                             >
                               <span
@@ -874,7 +859,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                             tabindex="-1"
                           >
                             <span
-                              class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                              class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                               data-test-subj="render-content-destination.bytes"
                             >
                               <span
@@ -916,7 +901,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                             tabindex="-1"
                           >
                             <span
-                              class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                              class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                               data-test-subj="render-content-destination.packets"
                             >
                               <span
@@ -1067,7 +1052,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                                         tabindex="-1"
                                       >
                                         <span
-                                          class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                                          class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                                           data-test-subj="render-content-destination.geo.continent_name"
                                         >
                                           <span
@@ -1098,7 +1083,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                                         tabindex="-1"
                                       >
                                         <span
-                                          class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                                          class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                                           data-test-subj="render-content-destination.geo.country_name"
                                         >
                                           <span
@@ -1139,7 +1124,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                                         tabindex="-1"
                                       >
                                         <span
-                                          class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                                          class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                                           data-test-subj="render-content-destination.geo.country_iso_code"
                                         >
                                           <span
@@ -1170,7 +1155,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                                         tabindex="-1"
                                       >
                                         <span
-                                          class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                                          class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                                           data-test-subj="render-content-destination.geo.region_name"
                                         >
                                           <span
@@ -1201,7 +1186,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                                         tabindex="-1"
                                       >
                                         <span
-                                          class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                                          class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                                           data-test-subj="render-content-destination.geo.city_name"
                                         >
                                           <span
@@ -1246,7 +1231,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
               tabindex="-1"
             >
               <span
-                class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                 data-test-subj="render-content-tls.fingerprints.ja3.hash"
               >
                 <span
@@ -1261,6 +1246,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                       class="euiBadge__content emotion-euiBadge__content"
                     >
                       <span
+                        aria-hidden="true"
                         class="euiBadge__icon emotion-euiBadge__icon-left"
                         color="inherit"
                         data-euiicon-type="snowflake"
@@ -1269,7 +1255,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                         class="euiBadge__text emotion-euiBadge__text"
                       >
                         <span
-                          class="c2"
+                          class="css-3esyjx-Ja3FingerprintLabel e15wdmre0"
                         >
                           ja3
                         </span>
@@ -1310,7 +1296,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
               tabindex="-1"
             >
               <span
-                class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                 data-test-subj="render-content-tls.client_certificate.fingerprint.sha1"
               >
                 <span
@@ -1325,6 +1311,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                       class="euiBadge__content emotion-euiBadge__content"
                     >
                       <span
+                        aria-hidden="true"
                         class="euiBadge__icon emotion-euiBadge__icon-left"
                         color="inherit"
                         data-euiicon-type="snowflake"
@@ -1333,7 +1320,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                         class="euiBadge__text emotion-euiBadge__text"
                       >
                         <span
-                          class="c3"
+                          class="css-zjolvq-FingerprintLabel e18pxs070"
                         >
                           client cert
                         </span>
@@ -1374,7 +1361,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
               tabindex="-1"
             >
               <span
-                class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                 data-test-subj="render-content-tls.server_certificate.fingerprint.sha1"
               >
                 <span
@@ -1389,6 +1376,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                       class="euiBadge__content emotion-euiBadge__content"
                     >
                       <span
+                        aria-hidden="true"
                         class="euiBadge__icon emotion-euiBadge__icon-left"
                         color="inherit"
                         data-euiicon-type="snowflake"
@@ -1397,7 +1385,7 @@ exports[`Netflow renders correctly against snapshot 1`] = `
                         class="euiBadge__text emotion-euiBadge__text"
                       >
                         <span
-                          class="c3"
+                          class="css-zjolvq-FingerprintLabel e18pxs070"
                         >
                           server cert
                         </span>
