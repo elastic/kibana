@@ -11,6 +11,7 @@ import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import {
+  MAX_MEMORY_ID_LENGTH,
   MAX_RECALL_QUERY_LENGTH,
   MAX_RECALL_TOKEN_BUDGET,
   MIN_RECALL_TOKEN_BUDGET,
@@ -19,7 +20,6 @@ import {
 import { registerRecallRoutes } from './recall';
 import {
   AI_INDEX_API_VERSION,
-  MAX_MEMORY_ID_LENGTH,
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,
@@ -197,8 +197,51 @@ describe('recall routes', () => {
       ['a missing session_id', { ...sessionMemoryResult, session_id: undefined }],
       ['a missing date', { ...sessionMemoryResult, date: undefined }],
       ['a non-string attribute', { ...sessionMemoryResult, attributes: { count: 3 } }],
-      ['a wrong source', { ...sessionMemoryResult, source: 'session_events' }],
+      ['a wrong source', { ...sessionMemoryResult, source: 'sessions' }],
     ])('rejects a session memory result with %s', (_name, result) => {
+      const responseSchema = route.versionConfig.validate.response[200].body?.();
+
+      expect(() => responseSchema?.validate({ results: [result], took_ms: 1 })).toThrow();
+    });
+
+    const sessionEventResult = {
+      id: 'event-1',
+      session_id: 'session-1',
+      source: 'session_events',
+      date: '2026-11-21T09:55:00.000Z',
+      role: 'user',
+      content: 'Why is checkout slow?',
+    };
+
+    it('validates session event results alongside AI index and session memory results in the 200 response', () => {
+      const responseSchema = route.versionConfig.validate.response[200].body?.();
+      const body = {
+        results: [
+          { id: 'ki-1', source: 'ai_index:ops', content: 'Checkout depends on payments' },
+          { ...sessionMemoryResult, attributes: { incident: 'INC-4211' } },
+          sessionEventResult,
+          {
+            ...sessionEventResult,
+            id: 'event-2',
+            role: 'assistant',
+            content: 'The connection pool is saturated.',
+          },
+        ],
+        took_ms: 5,
+      };
+
+      expect(responseSchema?.validate(body)).toEqual(body);
+    });
+
+    it.each([
+      ['a missing session_id', { ...sessionEventResult, session_id: undefined }],
+      ['a missing date', { ...sessionEventResult, date: undefined }],
+      ['a missing role', { ...sessionEventResult, role: undefined }],
+      ['an invalid role', { ...sessionEventResult, role: 'tool' }],
+      ['unexpected attributes', { ...sessionEventResult, attributes: { incident: 'INC-4211' } }],
+      ['a wrong source', { ...sessionEventResult, source: 'sessions' }],
+      ['session_memory source with a role', { ...sessionEventResult, source: 'session_memory' }],
+    ])('rejects a session event result with %s', (_name, result) => {
       const responseSchema = route.versionConfig.validate.response[200].body?.();
 
       expect(() => responseSchema?.validate({ results: [result], took_ms: 1 })).toThrow();

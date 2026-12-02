@@ -372,6 +372,32 @@ describe('useOnSubmit', () => {
         expect(packagePolicy.additional_datastreams_permissions).toEqual(['logs-test-*']);
       });
     });
+
+    // `elasticsearch` is server-owned: the create API rejects it, so a copy must not send it back.
+    it('does not carry elasticsearch over from the copy source', async () => {
+      renderResult = testRenderer.renderHook(() =>
+        useOnSubmit({
+          agentCount: 0,
+          packageInfo,
+          withSysMonitoring: false,
+          selectedPolicyTab: SelectedPolicyTab.NEW,
+          newAgentPolicy: { name: 'test', namespace: '' },
+          queryParamsPolicyId: undefined,
+          hasFleetAddAgentsPrivileges: true,
+          setNewAgentPolicy: jest.fn(),
+          setSelectedPolicyTab: jest.fn(),
+          defaultPolicyData: {
+            name: 'copied-policy',
+            elasticsearch: { privileges: { cluster: ['monitor'] }, index_mode: 'time_series' },
+          },
+        })
+      );
+
+      await waitFor(() => {
+        expect(renderResult.result.current.packagePolicy.name).toBe('copied-policy');
+      });
+      expect(renderResult.result.current.packagePolicy.elasticsearch).toBeUndefined();
+    });
   });
 
   describe('input deployment mode filtering', () => {

@@ -13,12 +13,26 @@ export type {
   RecallRequest,
   AiIndexRecallResult,
   SessionMemoryRecallResult,
+  SessionEventRole,
+  SessionEventRecallResult,
   RecallResult,
   RecallJsonResponse,
 } from './recall';
+export type {
+  ForgetSessionMemoryResult,
+  ForgetSessionMemoriesResponse,
+  RememberSessionMemoryResponse,
+  SessionMemoryExistsResponse,
+} from './session_memory';
 export {
   RECALL_AI_INDEX_PREFIX,
   MAX_RECALL_QUERY_LENGTH,
   MIN_RECALL_TOKEN_BUDGET,
   MAX_RECALL_TOKEN_BUDGET,
+  MAX_MEMORY_ID_LENGTH,
+  MAX_KI_CONTENT_LENGTH,
+  MAX_SESSION_MEMORY_FORGET_IDS,
+  MAX_SESSION_MEMORY_ATTRIBUTES,
+  MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH,
+  MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH,
 } from './constants';
