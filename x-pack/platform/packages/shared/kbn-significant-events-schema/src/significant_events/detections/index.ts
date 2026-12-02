@@ -170,6 +170,11 @@ export const detectionSchema = lazySchema(() =>
       .describe(
         'Statistical p_value of the change point detection. Lower values indicate stronger signal.'
       ),
+    change_point_at: isoDateTime({ offset: true })
+      .optional()
+      .describe(
+        'Start of the series bucket where the alert volume changed. Absent when the change point type names no bucket (non_stationary, stationary).'
+      ),
     severity_score: z
       .number()
       .min(0)
@@ -271,7 +276,7 @@ export const describeSkip = (
   const state =
     reasonState === undefined
       ? undefined
-      : (skip.stored_verdict ? VERDICT_STATES[skip.stored_verdict] : undefined) ?? reasonState;
+      : ((skip.stored_verdict ? VERDICT_STATES[skip.stored_verdict] : undefined) ?? reasonState);
   const lines: string[] = [];
   if (skip.reason === 'already_reviewed') {
     lines.push(

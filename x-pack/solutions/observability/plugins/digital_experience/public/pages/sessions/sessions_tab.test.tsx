@@ -23,7 +23,7 @@ import {
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { useDigitalExperienceRouter } from '../../hooks/use_digital_experience_router';
-import { digitalExperienceRouter } from '../../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../../route_definitions';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
 import { SessionsStatusProvider } from '../../application/sessions_status_provider';
 import { SessionsTab } from './sessions_tab';
@@ -92,6 +92,7 @@ const session = (overrides: Partial<SessionSummary> = {}): SessionSummary => ({
   failedRequestCount: 1,
   frustration: emptyFrustration(),
   bounced: false,
+  hasReplay: null,
   entryPage: '/',
   exitPage: '/cart',
   journey: ['/', '/products', '/cart'],

@@ -25,7 +25,7 @@ const STATS_COLUMNS = [
 ].map((name) => ({ name, type: 'keyword' }));
 
 const esqlResponse = (columns: Array<{ name: string }>, values: unknown[][]) =>
-  ({ columns, values } as never);
+  ({ columns, values }) as never;
 
 describe('summarizeExtractionRuns', () => {
   const now = new Date('2026-11-17T10:00:00.000Z');
