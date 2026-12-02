@@ -30,8 +30,6 @@ import { createEsAggsIdMapEntry } from './create_es_aggs_id_map_entry';
 import { convertMetric } from './convert_metric';
 import type {
   ColumnRoles,
-  ConversionContext,
-  ConversionState,
   EsqlConversion,
   EsqlConversionResult,
   EsqlQueryFailure,
@@ -217,28 +215,10 @@ export function generateEsqlQuery(
 
   const hasDateHistogram = esAggEntries.some(([, col]) => col.operationType === 'date_histogram');
 
-  const context: ConversionContext = {
-    layer,
-    indexPattern,
-    uiSettings,
-    dateRange,
-    absDateRange,
-    histogramBarsTarget,
-    hasDateHistogram,
-  };
-
   // Maps each ES|QL output column name to the Lens columns reading from it. Several Lens columns
   // can resolve to the same ES|QL column, so entries are appended rather than replaced, and the
-  // expression is emitted only once. Metric maps feed terms orderBy / outer top-N re-aggregation;
-  // bucket maps track aliases filled while resolving bucket expressions.
-  const state: ConversionState = {
-    esAggsIdMap: {},
-    metricOutputNamesByColId: new Map(),
-    metricExpressionsByColId: new Map(),
-    resolvedBucketExprs: new Map(),
-    usedBucketAliases: new Set(),
-    bucketAliasesByExpression: new Map(),
-  };
+  // expression is emitted only once.
+  const esAggsIdMap: Record<string, OriginalColumn[]> = {};
 
   const [metricEsAggsEntries, bucketEsAggsEntries] = partition(
     esAggEntries,
@@ -272,8 +252,8 @@ export function generateEsqlQuery(
     const format = isColumnFormatted(col) ? col.params?.format : undefined;
 
     // Add to esAggsIdMap so the column can be mapped in text-based layer
-    state.esAggsIdMap[esAggsId] = [
-      ...(state.esAggsIdMap[esAggsId] ?? []),
+    esAggsIdMap[esAggsId] = [
+      ...(esAggsIdMap[esAggsId] ?? []),
       ...createEsAggsIdMapEntry({
         col,
         colId,
@@ -290,8 +270,27 @@ export function generateEsqlQuery(
   });
 
   // Process metrics (excluding static_value which is handled above)
+  // Maps metric column IDs to STATS output names (alias or bare expression) for terms orderBy.
+  const metricOutputNamesByColId = new Map<string, string>();
+  // Same keys, but the unaliased STATS expression, so an outer top-N rank can re-aggregate it
+  // under its own alias.
+  const metricExpressionsByColId = new Map<string, string>();
   const metricsResult: EsqlConversion[] = regularMetricEntries.map(([colId, col]) =>
-    convertMetric({ colId, col, columnRoles }, context, state)
+    convertMetric({
+      colId,
+      col,
+      layer,
+      indexPattern,
+      uiSettings,
+      dateRange,
+      absDateRange,
+      histogramBarsTarget,
+      hasDateHistogram,
+      columnRoles,
+      metricOutputNamesByColId,
+      metricExpressionsByColId,
+      esAggsIdMap,
+    })
   );
 
   // Check for metric conversion errors with a type guard
@@ -374,8 +373,26 @@ export function generateEsqlQuery(
     return getEsqlQueryFailedResult(termsFailureReason);
   }
 
+  const resolvedBucketExprs = new Map<number, string>();
+  const usedBucketAliases = new Set<string>();
+  const bucketAliasesByExpression = new Map<string, string>();
   const bucketsResult: EsqlConversion[] = bucketEsAggsEntries.map(([colId, col], index) =>
-    resolveBucketExpression({ colId, col, index }, context, state)
+    resolveBucketExpression({
+      colId,
+      col,
+      index,
+      layer,
+      indexPattern,
+      uiSettings,
+      dateRange,
+      absDateRange,
+      histogramBarsTarget,
+      hasDateHistogram,
+      resolvedBucketExprs,
+      usedBucketAliases,
+      bucketAliasesByExpression,
+      esAggsIdMap,
+    })
   );
 
   // Check for bucket conversion errors with type guard
@@ -395,22 +412,23 @@ export function generateEsqlQuery(
   const metricFragments = dedupeFragmentsByOutputName(metricsResult);
   const bucketFragments = dedupeFragmentsByOutputName(bucketsResult);
 
-  const bucketPipelineFailure = buildBucketPipeline(
-    {
-      queryParts,
-      bucketFragments,
-      bucketsResult,
-      metricFragments,
-      innerTermsBucket,
-      source,
-      timeFilter,
-      hasTrailingBuckets,
-      leadingBucketEntries,
-      bucketEsAggsEntries,
-    },
-    context,
-    state
-  );
+  const bucketPipelineFailure = buildBucketPipeline({
+    queryParts,
+    bucketFragments,
+    bucketsResult,
+    metricFragments,
+    innerTermsBucket,
+    resolvedBucketExprs,
+    metricOutputNamesByColId,
+    metricExpressionsByColId,
+    layer,
+    indexPattern,
+    source,
+    timeFilter,
+    hasTrailingBuckets,
+    leadingBucketEntries,
+    bucketEsAggsEntries,
+  });
   if (bucketPipelineFailure) {
     return bucketPipelineFailure;
   }
@@ -427,19 +445,24 @@ export function generateEsqlQuery(
       success: true,
       esql: query.print('basic'),
       partialRows,
-      esAggsIdMap: state.esAggsIdMap,
+      esAggsIdMap,
     };
   } catch (e) {
     return getEsqlQueryFailedResult('unknown');
   }
 }
 
-interface BuildBucketPipelineInput {
+interface BuildBucketPipelineParams {
   queryParts: string[];
   bucketFragments: string[];
   bucketsResult: EsqlConversionResult[];
   metricFragments: string[];
   innerTermsBucket: { col: TermsIndexPatternColumn; index: number } | undefined;
+  resolvedBucketExprs: Map<number, string>;
+  metricOutputNamesByColId: Map<string, string>;
+  metricExpressionsByColId: Map<string, string>;
+  layer: FormBasedLayer;
+  indexPattern: IndexPattern;
   source: string;
   timeFilter: string | undefined;
   hasTrailingBuckets: boolean;
@@ -447,24 +470,23 @@ interface BuildBucketPipelineInput {
   bucketEsAggsEntries: Array<readonly [string, GenericIndexPatternColumn]>;
 }
 
-const buildBucketPipeline = (
-  {
-    queryParts,
-    bucketFragments,
-    bucketsResult,
-    metricFragments,
-    innerTermsBucket,
-    source,
-    timeFilter,
-    hasTrailingBuckets,
-    leadingBucketEntries,
-    bucketEsAggsEntries,
-  }: BuildBucketPipelineInput,
-  context: ConversionContext,
-  state: ConversionState
-): EsqlQueryFailure | undefined => {
-  const { layer, indexPattern } = context;
-  const { resolvedBucketExprs, metricOutputNamesByColId, metricExpressionsByColId } = state;
+const buildBucketPipeline = ({
+  queryParts,
+  bucketFragments,
+  bucketsResult,
+  metricFragments,
+  innerTermsBucket,
+  resolvedBucketExprs,
+  metricOutputNamesByColId,
+  metricExpressionsByColId,
+  layer,
+  indexPattern,
+  source,
+  timeFilter,
+  hasTrailingBuckets,
+  leadingBucketEntries,
+  bucketEsAggsEntries,
+}: BuildBucketPipelineParams): EsqlQueryFailure | undefined => {
   if (bucketFragments.length > 0) {
     // Alias bucket expressions that use named params so column names are stable.
     // `esql.col()` escapes alias names that are not valid bare identifiers

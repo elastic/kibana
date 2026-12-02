@@ -7,10 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DateRange, IndexPattern, OriginalColumn } from '../types';
-import type { FormBasedLayer } from '../datasources/types';
-import type { convertToAbsoluteDateRange } from './date_range';
-import type { UiSettingsReader } from './operations/types';
 import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
 
 /**
@@ -42,27 +38,6 @@ export type EsqlConversion = EsqlConversionResult | EsqlQueryFailure;
  */
 export interface ColumnRoles {
   [columnId: string]: string;
-}
-
-/** Read-only inputs shared by every conversion helper. */
-export interface ConversionContext {
-  layer: FormBasedLayer;
-  indexPattern: IndexPattern;
-  uiSettings: UiSettingsReader;
-  dateRange: DateRange;
-  absDateRange: ReturnType<typeof convertToAbsoluteDateRange>;
-  histogramBarsTarget: number;
-  hasDateHistogram: boolean;
-}
-
-/** Outputs filled in while converting columns. */
-export interface ConversionState {
-  esAggsIdMap: Record<string, OriginalColumn[]>;
-  metricOutputNamesByColId: Map<string, string>;
-  metricExpressionsByColId: Map<string, string>;
-  resolvedBucketExprs: Map<number, string>;
-  usedBucketAliases: Set<string>;
-  bucketAliasesByExpression: Map<string, string>;
 }
 
 /**

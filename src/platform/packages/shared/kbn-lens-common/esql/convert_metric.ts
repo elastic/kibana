@@ -8,43 +8,49 @@
  */
 
 import { esql } from '@elastic/esql';
-import type { GenericIndexPatternColumn } from '../datasources/types';
+import type { DateRange, IndexPattern, OriginalColumn } from '../types';
+import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
 import { isColumnFormatted } from '../datasources/form_based/helpers';
+import type { convertToAbsoluteDateRange } from './date_range';
 import { resolveTimeShift } from './time_shift';
 import { createEsAggsIdMapEntry } from './create_es_aggs_id_map_entry';
 import { getToEsqlFn, getEsqlOperationMeta } from './operations/registry';
-import type {
-  ColumnRoles,
-  ConversionContext,
-  ConversionState,
-  EsqlConversion,
-  EsqlConversionResult,
-} from './esql_conversion';
+import type { UiSettingsReader } from './operations/types';
+import type { ColumnRoles, EsqlConversion, EsqlConversionResult } from './esql_conversion';
 import { getEsqlQueryFailedResult } from './esql_conversion';
 
-export interface ConvertMetricInput {
+export interface ConvertMetricParams {
   colId: string;
   col: GenericIndexPatternColumn;
+  layer: FormBasedLayer;
+  indexPattern: IndexPattern;
+  uiSettings: UiSettingsReader;
+  dateRange: DateRange;
+  absDateRange: ReturnType<typeof convertToAbsoluteDateRange>;
+  histogramBarsTarget: number;
+  hasDateHistogram: boolean;
   columnRoles?: ColumnRoles;
+  metricOutputNamesByColId: Map<string, string>;
+  metricExpressionsByColId: Map<string, string>;
+  esAggsIdMap: Record<string, OriginalColumn[]>;
 }
 
 /** Converts one Lens metric column into a STATS fragment and updates conversion maps. */
-export const convertMetric = (
-  { colId, col, columnRoles }: ConvertMetricInput,
-  context: ConversionContext,
-  state: ConversionState
-): EsqlConversion => {
-  const {
-    layer,
-    indexPattern,
-    uiSettings,
-    dateRange,
-    absDateRange,
-    histogramBarsTarget,
-    hasDateHistogram,
-  } = context;
-  const { metricOutputNamesByColId, metricExpressionsByColId, esAggsIdMap } = state;
-
+export const convertMetric = ({
+  colId,
+  col,
+  layer,
+  indexPattern,
+  uiSettings,
+  dateRange,
+  absDateRange,
+  histogramBarsTarget,
+  hasDateHistogram,
+  columnRoles,
+  metricOutputNamesByColId,
+  metricExpressionsByColId,
+  esAggsIdMap,
+}: ConvertMetricParams): EsqlConversion => {
   // Check for specific unsupported operations before general toESQL check
   if (col.operationType === 'formula') {
     return getEsqlQueryFailedResult('formula_not_supported');

@@ -10,10 +10,12 @@
 import { convertIntervalToEsInterval } from '@kbn/data-plugin/common';
 import { calculateAuto } from '@kbn/calculate-auto';
 import moment from 'moment';
+import type { DateRange, IndexPattern, OriginalColumn } from '../types';
 import type { DateHistogramIndexPatternColumn } from '../datasources/operations';
-import type { GenericIndexPatternColumn } from '../datasources/types';
+import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
 import { isColumnFormatted, isColumnOfType } from '../datasources/form_based/helpers';
 import { AUTO_TARGET_NUMBER_OF_BUCKETS } from './constants';
+import type { convertToAbsoluteDateRange } from './date_range';
 import { resolveTimeShift } from './time_shift';
 import { createEsAggsIdMapEntry } from './create_es_aggs_id_map_entry';
 import { getToEsqlFn, getEsqlOperationMeta } from './operations/registry';
@@ -22,7 +24,8 @@ import {
   getTimeZoneAndInterval,
   hasDateRange,
 } from './operations/date_histogram_helpers';
-import type { ConversionContext, ConversionState, EsqlConversion } from './esql_conversion';
+import type { UiSettingsReader } from './operations/types';
+import type { EsqlConversion } from './esql_conversion';
 import { getEsqlQueryFailedResult } from './esql_conversion';
 
 const SINGLE_CHAR_INTERVAL: Record<string, string> = {
@@ -35,29 +38,40 @@ const SINGLE_CHAR_INTERVAL: Record<string, string> = {
 
 const DEFAULT_DATE_HISTOGRAM_INTERVAL_MS = moment.duration(1, 'h').as('ms');
 
-export interface ResolveBucketExpressionInput {
+export interface ResolveBucketExpressionParams {
   colId: string;
   col: GenericIndexPatternColumn;
   index: number;
+  layer: FormBasedLayer;
+  indexPattern: IndexPattern;
+  uiSettings: UiSettingsReader;
+  dateRange: DateRange;
+  absDateRange: ReturnType<typeof convertToAbsoluteDateRange>;
+  histogramBarsTarget: number;
+  hasDateHistogram: boolean;
+  resolvedBucketExprs: Map<number, string>;
+  usedBucketAliases: Set<string>;
+  bucketAliasesByExpression: Map<string, string>;
+  esAggsIdMap: Record<string, OriginalColumn[]>;
 }
 
 /** Resolves one Lens bucket column into an ES|QL expression and updates conversion maps. */
-export const resolveBucketExpression = (
-  { colId, col, index }: ResolveBucketExpressionInput,
-  context: ConversionContext,
-  state: ConversionState
-): EsqlConversion => {
-  const {
-    layer,
-    indexPattern,
-    uiSettings,
-    dateRange,
-    absDateRange,
-    histogramBarsTarget,
-    hasDateHistogram,
-  } = context;
-  const { resolvedBucketExprs, usedBucketAliases, bucketAliasesByExpression, esAggsIdMap } = state;
-
+export const resolveBucketExpression = ({
+  colId,
+  col,
+  index,
+  layer,
+  indexPattern,
+  uiSettings,
+  dateRange,
+  absDateRange,
+  histogramBarsTarget,
+  hasDateHistogram,
+  resolvedBucketExprs,
+  usedBucketAliases,
+  bucketAliasesByExpression,
+  esAggsIdMap,
+}: ResolveBucketExpressionParams): EsqlConversion => {
   const toESQL = getToEsqlFn(col.operationType);
   if (!toESQL) {
     return getEsqlQueryFailedResult('function_not_supported', col.operationType);
