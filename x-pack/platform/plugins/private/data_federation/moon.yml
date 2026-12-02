@@ -17,6 +17,8 @@ project:
   owner: '@elastic/kibana-management'
   sourceRoot: x-pack/platform/plugins/private/data_federation
 dependsOn:
+  - '@kbn/agent-builder-common'
+  - '@kbn/agent-builder-server'
   - '@kbn/config-schema'
   - '@kbn/core'
   - '@kbn/management-plugin'
