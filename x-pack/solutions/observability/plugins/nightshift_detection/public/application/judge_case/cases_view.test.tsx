@@ -8,10 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import type { JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
-import type {
-  CaseDiagnostics,
-  JudgeCase,
-} from '../../../server/lib/judge_case/judge_case_types';
+import type { CaseDiagnostics, JudgeCase } from '../../../server/lib/judge_case/judge_case_types';
 import { CasesView } from './cases_view';
 
 const READER = { max_queries: 40, started: 2, skipped: 0 };
