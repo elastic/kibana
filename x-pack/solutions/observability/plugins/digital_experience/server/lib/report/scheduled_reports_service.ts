@@ -671,7 +671,15 @@ export const createScheduledReport = async ({
     throw mapWorkflowError(error);
   }
 
-  const latest = await active.managedWorkflows.getInstalledWorkflowState(workflowId, spaceId);
+  // Best-effort version read so a transient read failure never turns a committed create into an error.
+  const latest = await active.managedWorkflows
+    .getInstalledWorkflowState(workflowId, spaceId)
+    .catch((error) => {
+      logger.debug(
+        `Could not read committed version for scheduled report ${workflowId}: ${describeError(error)}`
+      );
+      return undefined;
+    });
 
   return toScheduledReport({
     id: workflowId,
@@ -781,7 +789,15 @@ export const updateScheduledReport = async ({
     throw mapWorkflowError(error);
   }
 
-  const latest = await active.managedWorkflows.getInstalledWorkflowState(scheduleId, spaceId);
+  // Best-effort version read so a transient read failure never fails an already committed update.
+  const latest = await active.managedWorkflows
+    .getInstalledWorkflowState(scheduleId, spaceId)
+    .catch((error) => {
+      logger.debug(
+        `Could not read committed version for scheduled report ${scheduleId}: ${describeError(error)}`
+      );
+      return undefined;
+    });
 
   return toScheduledReport({
     id: scheduleId,
@@ -809,17 +825,26 @@ export const setScheduledReportEnabled = async ({
 }): Promise<SetScheduledReportEnabledResponse> => {
   const active = await requireActiveServices(services, request);
   const spaceId = getSpaceId(request);
-  await assertOwnedSchedule(active.managedWorkflows, scheduleId, spaceId, serviceName);
+  const owned = await assertOwnedSchedule(
+    active.managedWorkflows,
+    scheduleId,
+    spaceId,
+    serviceName
+  );
   if (enabled) {
     await assertCanExecuteEmailConnector(active.actions, request);
   }
   await withMappedWorkflowError(() =>
     active.workflowsManagement.updateWorkflow(scheduleId, { enabled }, spaceId, request)
   );
-  const latest = await active.managedWorkflows.getInstalledWorkflowState(scheduleId, spaceId);
+  // Best-effort version read so a transient read failure never fails an already committed toggle.
+  const latest = await active.managedWorkflows
+    .getInstalledWorkflowState(scheduleId, spaceId)
+    .catch(() => undefined);
   return {
     id: scheduleId,
     enabled,
+    ...(owned.documentVersion != null ? { previousVersion: owned.documentVersion } : {}),
     ...(latest?.documentVersion != null ? { version: latest.documentVersion } : {}),
   };
 };

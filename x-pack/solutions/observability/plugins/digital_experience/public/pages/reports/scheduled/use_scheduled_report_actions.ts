@@ -28,7 +28,7 @@ export interface ScheduledReportActions {
 
 export interface ScheduledReportActionCallbacks {
   onRefresh: () => void;
-  onToggle?: (id: string, enabled: boolean, version?: number) => void;
+  onToggle?: (id: string, enabled: boolean, version?: number, previousVersion?: number) => void;
   onRemove?: (id: string) => void;
 }
 
@@ -60,7 +60,7 @@ export const useScheduledReportActions = (
               })
         );
         if (onToggle) {
-          onToggle(id, enabled, result.version);
+          onToggle(id, enabled, result.version, result.previousVersion);
         } else {
           onRefresh();
         }

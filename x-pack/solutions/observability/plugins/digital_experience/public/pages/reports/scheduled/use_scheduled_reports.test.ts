@@ -108,25 +108,39 @@ describe('useScheduledReports', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores an in-flight refresh that started before a local mutation', async () => {
+  it('preserves local mutations while adopting fresh server updates for other rows', async () => {
+    const secondReport: ScheduledReport = {
+      ...REPORT,
+      id: 'system-digital-experience-scorecard-report-2',
+      name: 'Daily scorecard: shop',
+      version: 1,
+    };
+    const updatedReport: ScheduledReport = { ...REPORT, name: 'Edited scorecard', version: 2 };
     let resolveStaleRefresh!: (value: { available: boolean; reports: ScheduledReport[] }) => void;
-    fetchMock.mockResolvedValueOnce({ available: true, reports: [REPORT] }).mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveStaleRefresh = resolve;
+    fetchMock
+      .mockResolvedValueOnce({
+        available: true,
+        reports: [{ ...REPORT, version: 1 }, secondReport],
       })
-    );
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveStaleRefresh = resolve;
+        })
+      );
 
     const { result } = renderHook(() => useScheduledReports('shop'));
-    await waitFor(() => expect(result.current.reports).toEqual([REPORT]));
+    await waitFor(() => expect(result.current.reports).toHaveLength(2));
 
-    // Start a refresh, then locally disable the row before the stale refresh resolves.
+    // Start a refresh (e.g. after editing report 1), then locally disable report 2 before it resolves.
     act(() => result.current.refresh());
-    act(() => result.current.patchReport(REPORT.id, { enabled: false }));
-    expect(result.current.reports).toEqual([{ ...REPORT, enabled: false }]);
+    act(() => result.current.patchReport(secondReport.id, { enabled: false, version: 2 }));
 
     await act(async () => {
-      resolveStaleRefresh({ available: true, reports: [REPORT] });
+      resolveStaleRefresh({ available: true, reports: [updatedReport, secondReport] });
     });
-    expect(result.current.reports).toEqual([{ ...REPORT, enabled: false }]);
+    expect(result.current.reports).toEqual([
+      updatedReport,
+      { ...secondReport, enabled: false, version: 2 },
+    ]);
   });
 });

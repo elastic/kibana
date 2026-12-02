@@ -285,4 +285,16 @@ describe('ScheduledReports', () => {
     expect(screen.getByText('No scheduled reports for this application.')).toBeInTheDocument();
     expect(screen.queryByText(/Select Schedule report/)).not.toBeInTheDocument();
   });
+
+  it('only advances cached version on toggle when previousVersion matches the cached row', () => {
+    renderTable();
+    const callbacks = jest.mocked(useScheduledReportActions).mock.calls[0][1];
+
+    callbacks.onToggle?.(REPORT.id, false, 3, 2);
+    const matchingUpdater = patchReport.mock.calls[0][1] as (
+      report: ScheduledReport
+    ) => Partial<ScheduledReport>;
+    expect(matchingUpdater({ ...REPORT, version: 2 })).toEqual({ enabled: false, version: 3 });
+    expect(matchingUpdater({ ...REPORT, version: 1 })).toEqual({ enabled: false });
+  });
 });

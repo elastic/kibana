@@ -108,6 +108,9 @@ export interface EmailConnectorsResponse {
 export interface SetScheduledReportEnabledResponse {
   id: string;
   enabled: boolean;
+  /** Document version observed immediately before applying the toggle. */
+  previousVersion?: number;
+  /** Document version after applying the toggle. */
   version?: number;
 }
 

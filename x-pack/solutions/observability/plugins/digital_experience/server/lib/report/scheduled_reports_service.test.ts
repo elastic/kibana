@@ -601,6 +601,26 @@ describe('scheduled_reports_service', () => {
         { spaceId: 'ops', workflowId: createdId }
       );
     });
+
+    it('still succeeds if the post-write version read fails after committing', async () => {
+      const { services, managedWorkflows } = makeServices();
+      managedWorkflows.getInstalledWorkflowState
+        .mockImplementationOnce(async (workflowId: string) =>
+          makeState(workflowId, { documentVersion: 2 })
+        )
+        .mockRejectedValueOnce(new Error('transient read error'));
+
+      const created = await createScheduledReport({
+        services,
+        request: makeRequest(),
+        serviceName: 'shop',
+        input: makeInput(),
+        logger,
+      });
+
+      expect(created.version).toBe(2);
+      expect(logger.debug).toHaveBeenCalled();
+    });
   });
 
   describe('updateScheduledReport', () => {
@@ -879,10 +899,12 @@ describe('scheduled_reports_service', () => {
   });
 
   describe('setScheduledReportEnabled', () => {
-    it('toggles enablement on an owned schedule', async () => {
+    it('toggles enablement on an owned schedule and returns previous and latest versions', async () => {
       const { services, managedWorkflows, workflowsManagement } = makeServices();
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
-      managedWorkflows.getInstalledWorkflowState.mockResolvedValue(makeState(scheduleId));
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 2 }))
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 3 }));
       const request = makeRequest();
 
       await expect(
@@ -893,13 +915,31 @@ describe('scheduled_reports_service', () => {
           scheduleId,
           enabled: false,
         })
-      ).resolves.toEqual({ id: scheduleId, enabled: false, version: 1 });
+      ).resolves.toEqual({ id: scheduleId, enabled: false, previousVersion: 2, version: 3 });
       expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
         scheduleId,
         { enabled: false },
         'default',
         request
       );
+    });
+
+    it('still succeeds if the post-toggle version read fails', async () => {
+      const { services, managedWorkflows } = makeServices();
+      const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 2 }))
+        .mockRejectedValueOnce(new Error('transient read error'));
+
+      await expect(
+        setScheduledReportEnabled({
+          services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          scheduleId,
+          enabled: false,
+        })
+      ).resolves.toEqual({ id: scheduleId, enabled: false, previousVersion: 2 });
     });
 
     it('requires connector execute privileges when enabling, but allows disabling', async () => {
@@ -928,7 +968,7 @@ describe('scheduled_reports_service', () => {
           scheduleId,
           enabled: false,
         })
-      ).resolves.toEqual({ id: scheduleId, enabled: false, version: 1 });
+      ).resolves.toEqual({ id: scheduleId, enabled: false, previousVersion: 1, version: 1 });
     });
 
     it('maps WorkflowNotFoundError and WorkflowForbiddenError from updateWorkflow', async () => {
