@@ -74,6 +74,18 @@ describe('AboutSection', () => {
     expect(getByTestId(`${ABOUT_SECTION_TEST_ID}Header`)).toHaveTextContent(ABOUT_SECTION_TITLE);
   });
 
+  it('is expanded by default when nothing is stored', () => {
+    render(
+      <IntlProvider locale="en">
+        <AboutSection hit={alertHit} />
+      </IntlProvider>
+    );
+
+    expect(mockUseExpandSection).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: true })
+    );
+  });
+
   it('renders the component collapsed if value is false in local storage', async () => {
     mockUseExpandSection.mockReturnValue(false);
 
