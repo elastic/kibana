@@ -59,6 +59,7 @@ export {
   asHttpRequestExecutionSource,
   asNotificationExecutionSource,
   asAgentBuilderExecutionSource,
+  asWorkflowExecutionSource,
   isNotificationExecutionSource,
   getBasicAuthHeader,
   NOTIFICATIONS_REQUESTER_ID,
@@ -83,6 +84,7 @@ export const config: PluginConfigDescriptor<ActionsConfig> = {
     webhook: { ssl: { pfx: { enabled: true } } },
     auth: { ears: { enabled: true, enableExperimental: true } },
     inboundEvents: { enabled: true },
+    catalog: { enabled: true },
   },
 };
 

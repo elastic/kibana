@@ -117,16 +117,32 @@ export interface NotConnectedServiceMapGroup {
   kind: 'notConnected';
 }
 
+/** Services with no value for the attribute their strategy groups by. */
+export interface NoValueServiceMapGroup {
+  id: 'noValue';
+  kind: 'noValue';
+  attribute: AttributeGroupingSource;
+}
+
+/** Services no saved service group matches. */
+export interface NoSavedGroupServiceMapGroup {
+  id: 'noSavedGroup';
+  kind: 'noSavedGroup';
+}
+
 /**
- * A group of services on the map. Ids are the source and a value, `<source>:<value>`, or `shared`
- * and `notConnected`, so groups of different kinds never share one, even within a strategy.
+ * A group of services on the map. Ids are the source and a value, `<source>:<value>`, or `shared`,
+ * `notConnected`, `noValue` and `noSavedGroup`, so groups of different kinds never share one, even
+ * within a strategy.
  */
 export type ServiceMapGroup =
   | SavedGroupServiceMapGroup
   | AttributeServiceMapGroup
   | CallsServiceMapGroup
   | SharedServiceMapGroup
-  | NotConnectedServiceMapGroup;
+  | NotConnectedServiceMapGroup
+  | NoValueServiceMapGroup
+  | NoSavedGroupServiceMapGroup;
 
 /** One way of grouping the map's services. */
 export interface ServiceGroupingStrategy {
@@ -350,11 +366,25 @@ export interface ServiceGroupNodeData extends BaseNodeData {
   stats?: ServiceMapServiceStats;
 }
 
+/**
+ * An open service group: the box drawn around its member services. The members are ordinary
+ * service nodes whose `parentId` is this node's id. Distinct from the closed `ServiceGroupNodeData`
+ * so filters and badges never read the box as a service.
+ */
+export interface ServiceGroupBoxNodeData extends BaseNodeData {
+  isService: false;
+  isServiceGroupBox: true;
+  groupKind: ServiceMapGroup['kind'];
+  memberServiceIds: string[];
+  memberCount: number;
+}
+
 export type ServiceMapNodeData =
   | ServiceNodeData
   | DependencyNodeData
   | GroupedNodeData
-  | ServiceGroupNodeData;
+  | ServiceGroupNodeData
+  | ServiceGroupBoxNodeData;
 
 export type ServiceMapNode = Node<ServiceMapNodeData>;
 
@@ -367,6 +397,8 @@ export interface EdgeMarker extends ReactFlowEdgeMarker {
 export interface ServiceMapEdgeData extends Record<string, unknown> {
   isBidirectional: boolean;
   isGrouped?: boolean;
+  /** Both ends are services of the same open group, so the call stays inside its box. */
+  isIntraGroup?: boolean;
   sourceData?: ConnectionNode;
   targetData?: ConnectionNode;
   sourceLabel?: string;

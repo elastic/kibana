@@ -403,6 +403,22 @@ describe('buildSecurityApi', () => {
       );
     });
 
+    it('delegates bulkUpdateWorkloadBindings and returns its results', async () => {
+      const request = httpServerMock.createKibanaRequest();
+      const changes = [{ op: 'unbind' as const, ...WORKLOAD }];
+      const results = [{ ...WORKLOAD, op: 'unbind' as const, ok: true as const, removed: true }];
+      serviceAccounts!.workloads.bulkUpdateWorkloadBindings.mockResolvedValue(results);
+
+      await expect(
+        api.serviceAccounts.bulkUpdateWorkloadBindings('alerting', request, changes)
+      ).resolves.toBe(results);
+      expect(serviceAccounts!.workloads.bulkUpdateWorkloadBindings).toHaveBeenCalledWith(
+        'alerting',
+        request,
+        changes
+      );
+    });
+
     it('delegates getBinding and returns its result', async () => {
       const binding = { pluginId: 'alerting' } as never;
       serviceAccounts!.workloads.getBinding.mockResolvedValue(binding);
@@ -457,6 +473,15 @@ describe('buildSecurityApi', () => {
             'alerting',
             httpServerMock.createKibanaRequest(),
             WORKLOAD
+          ),
+      ],
+      [
+        'bulkUpdateWorkloadBindings',
+        () =>
+          api.serviceAccounts.bulkUpdateWorkloadBindings(
+            'alerting',
+            httpServerMock.createKibanaRequest(),
+            [{ op: 'unbind', ...WORKLOAD }]
           ),
       ],
       [
@@ -609,6 +634,17 @@ describe('buildSecurityApi', () => {
 
         expect(authc.apiKeys.uiam!.grant).toHaveBeenCalledTimes(1);
         expect(authc.apiKeys.uiam!.grant).toHaveBeenCalledWith(request, grantParams);
+      });
+
+      it('should properly delegate grantOrClone to the service', async () => {
+        const request = httpServerMock.createKibanaRequest();
+        const grantOrCloneParams = { name: 'test-key' };
+
+        await api.authc.apiKeys.uiam!.grantOrClone(request, grantOrCloneParams);
+
+        expect(authc.apiKeys.uiam!.grantOrClone).toHaveBeenCalledTimes(1);
+        expect(authc.apiKeys.uiam!.grantOrClone).toHaveBeenCalledWith(request, grantOrCloneParams);
+        expect(authc.apiKeys.uiam!.grant).not.toHaveBeenCalled();
       });
 
       it('should properly delegate invalidate to the service', async () => {

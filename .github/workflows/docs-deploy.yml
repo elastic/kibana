@@ -10,7 +10,47 @@ permissions:
   pull-requests: write
   actions: read
 jobs:
+  # Spec collection can fail without failing the docs build, so only ask for the artifact when the run uploaded it.
+  api-preview-specs:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.check.outputs.artifact }}
+      links: ${{ steps.check.outputs.links }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          # Empty for pull requests from forks.
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          if ! count=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "api-preview-specs" and (.expired | not))] | length'); then
+            echo "::warning::Could not look up the api-preview-specs artifact. Deploying the docs without the API Explorer preview."
+            exit 0
+          fi
+          if [ "$count" -gt 0 ]; then
+            echo "artifact=api-preview-specs" >> "$GITHUB_OUTPUT"
+            # Link the API pages only when the PR changes the specs. Without a PR number, if the lookup fails, or if it hits
+            # GitHub's 3,000-file cap on the list, link them anyway.
+            if [ -n "$PR_NUMBER" ] && files=$(gh api --paginate "repos/${{ github.repository }}/pulls/$PR_NUMBER/files" --jq '.[].filename') \
+              && [ "$(wc -l <<< "$files")" -lt 3000 ] && ! grep -q '^oas_docs/output/' <<< "$files"; then
+              exit 0
+            fi
+            printf 'links<<EOF\napi/kibana\napi/kibana-serverless\nEOF\n' >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The build did not upload api-preview-specs. Deploying the docs without the API Explorer preview."
+          fi
   deploy:
+    needs: api-preview-specs
+    if: ${{ !cancelled() }}
     uses: elastic/docs-actions/.github/workflows/docs-deploy.yml@v1
     with:
       enable-vale-linting: true
+      path-pattern: |
+        docs/**
+        oas_docs/output/**
+      pre-build-artifact: ${{ needs.api-preview-specs.outputs.artifact }}
+      pre-build-artifact-path: docs/api-preview
+      # Link the API pages only when their specs were deployed.
+      preview-links: ${{ needs.api-preview-specs.outputs.links }}

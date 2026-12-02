@@ -100,7 +100,11 @@
     "kbnConfig": "src/platform/packages/shared/kbn-config/src",
     "kbnDocViews": "src/legacy/core_plugins/kbn_doc_views",
     "kbnUI": "src/platform/kbn-ui",
-    "kibana_utils": "src/platform/plugins/shared/kibana_utils",
+    "kibana_utils": [
+      "src/platform/plugins/shared/kibana_utils",
+      "src/platform/packages/shared/kbn-kibana-utils-browser",
+      "src/platform/packages/shared/kbn-kibana-utils-common"
+    ],
     "kibana-react": "src/platform/plugins/shared/kibana_react",
     "kibanaOverview": "src/platform/plugins/private/kibana_overview",
     "lensFormulaDocs": "src/platform/packages/private/kbn-lens-formula-docs",
@@ -123,6 +127,7 @@
     "newsfeed": "src/platform/plugins/shared/newsfeed",
     "presentationUtil": "src/platform/plugins/shared/presentation_util",
     "presentationUtils": "src/platform/packages/shared/presentation/presentation_util",
+    "presentationPanelMessage": "src/platform/packages/shared/presentation/presentation-panel-message",
     "randomSampling": "x-pack/platform/packages/private/kbn-random-sampling",
     "reactPackages": [
       "src/platform/packages/shared/react",
@@ -241,6 +246,7 @@
     "cpsUtils": "src/platform/packages/shared/kbn-cps-utils",
     "dashboardsSelector": "src/platform/packages/shared/dashboards/dashboards-selector",
     "devComments": "src/platform/packages/private/kbn-dev-comments",
+    "developerToolbarProfilers": "src/platform/plugins/private/developer_toolbar_profilers",
     "kbnDesignTools": "src/platform/packages/shared/kbn-design-tools",
     "kbnInspectComponent": "src/platform/plugins/private/inspect_component",
     "kql": "src/platform/plugins/shared/kql",
@@ -254,11 +260,11 @@
     "workflows": [
       "src/platform/packages/shared/kbn-workflows",
       "src/platform/packages/shared/kbn-workflows-library",
-      "src/platform/plugins/shared/workflows_management",
+      "x-pack/platform/plugins/shared/workflows_management",
       "x-pack/platform/plugins/shared/agent_builder_workflows"
     ],
-    "workflowsExecutionEngine": "src/platform/plugins/shared/workflows_execution_engine",
-    "workflowsExtensions": "src/platform/plugins/shared/workflows_extensions",
+    "workflowsExecutionEngine": "x-pack/platform/plugins/shared/workflows_execution_engine",
+    "workflowsExtensions": "x-pack/platform/plugins/shared/workflows_extensions",
     "aiInfra": "x-pack/platform/plugins/shared/ai_infra/product_doc_base",
     "alertsFiltersForm": "x-pack/platform/packages/shared/response-ops/alerts-filters-form",
     "anonymizationUi": "x-pack/platform/packages/shared/ai-infra/anonymization-ui",
@@ -275,6 +281,7 @@
     "responseOpsFormGenerator": "x-pack/platform/packages/shared/response-ops/form-generator",
     "connectors": "src/platform/packages/shared/kbn-connector-schemas",
     "connectorSpecs": "src/platform/packages/shared/kbn-connector-specs",
+    "connectorTopics": "src/platform/packages/shared/kbn-connector-topics",
     "esqlLanguage": "src/platform/packages/shared/esql/kbn-esql-language",
     "indexEditor": "src/platform/packages/private/kbn-index-editor",
     "palettes": "src/platform/packages/shared/kbn-palettes"

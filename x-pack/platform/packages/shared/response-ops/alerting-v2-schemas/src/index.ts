@@ -14,6 +14,7 @@ export {
   durationSchema,
   entityIdSchema,
   ENTITY_ID_NOTE,
+  ACTION_POLICY_ID_NOTE,
   groupHashSchema,
   seriesIdSchema,
   tagsResponseSchema,
@@ -33,6 +34,7 @@ export * from './policy_matcher_schema';
 export * from './action_policy_data_schema';
 export * from './action_policy_response_schema';
 export * from './action_policy_attachment_schema';
+export * from './external_source_data_schema';
 export * from './alert_attachment_schema';
 export * from './alert_episode_schema';
 export * from './alert_action_schema';
