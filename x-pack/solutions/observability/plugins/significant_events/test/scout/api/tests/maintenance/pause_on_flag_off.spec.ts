@@ -297,11 +297,13 @@ apiTest.describe(
           );
         });
       }
-      if (queryId !== undefined) {
-        await runCleanup(() => createClient(apiClient, samlAuth).deleteQuery(queryId));
+      const queryIdToDelete = queryId;
+      if (queryIdToDelete !== undefined) {
+        await runCleanup(() => createClient(apiClient, samlAuth).deleteQuery(queryIdToDelete));
       }
-      if (sourceId !== undefined) {
-        await runCleanup(() => createClient(apiClient, samlAuth).deleteSource(sourceId));
+      const sourceIdToDelete = sourceId;
+      if (sourceIdToDelete !== undefined) {
+        await runCleanup(() => createClient(apiClient, samlAuth).deleteSource(sourceIdToDelete));
       }
       await runCleanup(() => unsetAlertingV2(kbnClient));
 
