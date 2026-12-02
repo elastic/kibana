@@ -14,13 +14,14 @@ export const useCloudBillingUrl = (): string | undefined => {
     services: { cloud },
   } = useKibana();
 
-  const { data } = useQuery<string | undefined, Error>({
+  const { data } = useQuery<string | null, Error>({
     queryKey: ['context_engine', 'cloud_billing_url'],
-    queryFn: async () => (await cloud?.getPrivilegedUrls())?.billingUrl,
+    // `null`, not `undefined`, for an absent url: a query function may not resolve to `undefined`.
+    queryFn: async () => (await cloud?.getPrivilegedUrls())?.billingUrl ?? null,
     enabled: cloud?.isCloudEnabled === true,
     staleTime: Infinity,
     retry: false,
   });
 
-  return cloud?.isCloudEnabled === true ? data : undefined;
+  return cloud?.isCloudEnabled === true ? (data ?? undefined) : undefined;
 };
