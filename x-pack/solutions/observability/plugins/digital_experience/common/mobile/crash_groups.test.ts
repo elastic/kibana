@@ -86,6 +86,25 @@ describe('crashEvents', () => {
   it('lets the timestamp filter reach a day past the range, for crashes sent on the next launch', () => {
     expect(CRASH_DELAY_MS).toBe(24 * 60 * 60 * 1000);
   });
+
+  it.each([false, true])(
+    'reads the freezes when asked, dated when they were sent, as none is sent late (includeSentLate: %s)',
+    (includeSentLate) => {
+      const freezes = crashEvents(
+        { serviceName: 'ride-ios', release: '8.5.0', start: START, end: END },
+        { kind: 'freezes', includeSentLate }
+      ).print('basic');
+
+      expect(freezes).toContain('FROM logs-*.otel-* |');
+      expect(freezes).toContain(
+        '| WHERE TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang") | EVAL crash_time = @timestamp |'
+      );
+      expect(freezes).not.toContain('event_name IN');
+      expect(freezes).not.toContain('observed_timestamp');
+      // Filtered by release as the crashes are
+      expect(freezes).toContain('WHERE crash_release == ?release');
+    }
+  );
 });
 
 describe('withCrashFingerprint', () => {

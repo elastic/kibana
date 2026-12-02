@@ -20,6 +20,7 @@ import {
   withCrashTypes,
   withReleaseSightings,
   type CrashGroupHistoryRow,
+  type CrashGroupKind,
   type CrashGroupRow,
   type CrashOsRow,
   type CrashReleaseRow,
@@ -44,6 +45,8 @@ export interface GetCrashGroupsParams {
   start: number;
   end: number;
   environment?: string;
+  /** Crashes by default. */
+  kind?: CrashGroupKind;
 }
 
 const toCrashGroup = (
@@ -83,11 +86,12 @@ export const getCrashGroups = async ({
   start,
   end,
   environment,
+  kind,
 }: GetCrashGroupsParams): Promise<MobileCrashGroup[]> => {
   const rows = await runEsql<CrashGroupRow>(
     esClient,
     'get_mobile_crash_groups',
-    withCrashGroupStats(withCrashFingerprint(crashEvents({ ...filters, start, end }))),
+    withCrashGroupStats(withCrashFingerprint(crashEvents({ ...filters, start, end }, { kind }))),
     timeFilter(start, end + CRASH_DELAY_MS, environment)
   );
   if (rows.length === 0) {
@@ -100,7 +104,7 @@ export const getCrashGroups = async ({
   const lookbackStart = Math.min(start, end - CRASH_NEW_LOOKBACK_DAYS * DAY_MS);
   const lookbackCrashes = crashEvents(
     { ...allReleases, start: lookbackStart, end },
-    { includeSentLate: true }
+    { includeSentLate: true, kind }
   );
   // Only the crashes that can be in the listed groups are fingerprinted, over 30 days, unless a
   // group has a stored fingerprint: its type need not be its computed crashes'.
@@ -172,11 +176,12 @@ export const getCrashReleases = async ({
   start,
   end,
   environment,
+  kind,
 }: GetCrashGroupsParams): Promise<FacetBucket[]> => {
   const rows = await runEsql<CrashReleaseRow>(
     esClient,
     'get_mobile_crash_releases',
-    withCrashReleaseCounts(crashEvents({ ...omit(filters, 'release'), start, end })),
+    withCrashReleaseCounts(crashEvents({ ...omit(filters, 'release'), start, end }, { kind })),
     timeFilter(start, end + CRASH_DELAY_MS, environment)
   );
   return rows.flatMap((row) => {
@@ -197,19 +202,20 @@ export const getCrashFilterOptions = async ({
   start,
   end,
   environment,
+  kind,
 }: GetCrashGroupsParams): Promise<Pick<MobileCrashGroupsResponse, 'osNames' | 'environments'>> => {
   const application = { serviceName: filters.serviceName, start, end };
   const [osRows, environmentRows] = await Promise.all([
     runEsql<CrashOsRow>(
       esClient,
       'get_mobile_crash_os_names',
-      withCrashOsCounts(crashEvents(application)),
+      withCrashOsCounts(crashEvents(application, { kind })),
       timeFilter(start, end + CRASH_DELAY_MS, environment)
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_crash_environments',
-      withEnvironmentCounts(crashEvents(application)),
+      withEnvironmentCounts(crashEvents(application, { kind })),
       timeFilter(start, end + CRASH_DELAY_MS, undefined)
     ),
   ]);

@@ -19,6 +19,7 @@ import {
   withStoredCrashGroup,
   type CrashBreakdownName,
   type CrashBreakdownRow,
+  type CrashGroupKind,
   type LatestCrashRow,
 } from '../../../../common/mobile/crash_groups';
 import { canBeComputedFingerprint } from '../../../../common/mobile/crash_fingerprint';
@@ -46,6 +47,8 @@ export interface GetCrashGroupParams {
   start: number;
   end: number;
   environment?: string;
+  /** Crashes by default. */
+  kind?: CrashGroupKind;
 }
 
 /**
@@ -139,12 +142,13 @@ export const getCrashGroup = async ({
   start,
   end,
   environment,
+  kind,
 }: GetCrashGroupParams): Promise<Omit<MobileCrashGroupDetailResponse, 'isPartial'>> => {
   // A key SHA256 can't print is only ever stored, so its group has no computed crash to look for.
   const storedOnly = !canBeComputedFingerprint(fingerprint);
   // `pipe` appends to the query it's called on, so each query starts from its own.
   const groupCrashes = (types?: ReadonlyArray<string | null>) => {
-    const crashes = crashEvents({ ...filters, start, end });
+    const crashes = crashEvents({ ...filters, start, end }, { kind });
     if (storedOnly) {
       return withStoredCrashGroup(crashes, fingerprint);
     }

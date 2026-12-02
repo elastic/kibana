@@ -70,7 +70,7 @@ const errorKindOf = (): ESQLFunction =>
   Builder.expression.func.call('TO_STRING', [mobileColumn('errorKind')]);
 
 /** Whether a document is a freeze: an ANR or a hang. Not a crash, which has its own event name. */
-const isFreeze = (kind: ESQLAstExpression): ESQLBinaryExpression =>
+export const isFreeze = (kind: ESQLAstExpression = errorKindOf()): ESQLBinaryExpression =>
   Builder.expression.func.binary('in', [
     kind,
     Builder.expression.list.tuple({
@@ -111,7 +111,7 @@ export const withFreezeSeries = (
 export const freezeSessionsStat = (): ESQLSingleAstItem =>
   Builder.expression.where([
     esql.exp`${resultColumn('freezeSessions')} = COUNT_DISTINCT(${normalizedSessionId()})`,
-    isFreeze(errorKindOf()),
+    isFreeze(),
   ]);
 
 const installationIdOf = (): ESQLAstExpression => nonEmpty(mobileColumn('installationId'));

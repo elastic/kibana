@@ -30,6 +30,7 @@ import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
 import { deviceModelOf, inValues, mobileColumn, nonEmpty, resultColumn } from './fields';
 import { mobilePanelQuery, type MobilePanelFilters } from './filters';
+import { isFreeze } from './freezes';
 
 export { CRASH_DELAY_MS };
 
@@ -52,32 +53,53 @@ export interface CrashEventsParams extends MobilePanelFilters {
 
 const crashTimeOf = (): ESQLAstExpression => esql.exp(CRASH_TIME);
 
+/** What the Crashes tab groups: crashes, or freezes (ANRs and hangs). */
+export const CRASH_GROUP_KINDS = ['crashes', 'freezes'] as const;
+export type CrashGroupKind = (typeof CRASH_GROUP_KINDS)[number];
+
 export interface CrashEventsOptions {
   /**
    * Keeps the crashes sent late, which no count has, by when they happened: still a sighting of
    * their group on their release, for whether a group is new and when it first crashed.
    */
   includeSentLate?: boolean;
+  /** Crashes by default. */
+  kind?: CrashGroupKind;
 }
 
 /**
- * The crashes of an application, but those sent late, that `inRange` keeps by their `crash_time`,
- * each with its `crash_release` and `crash_os_version`, the release and OS that crashed: EDOT iOS
- * sends a crash with the resource of the next launch, which may run an update, so an iOS report's
- * own lines win. The release filter is on `crash_release`.
+ * The crashes or freezes of `logs`, each with its `crash_time`. Freezes are sent as they happen, so
+ * their `crash_time` is their `@timestamp`, and none is sent late.
+ */
+const withCrashTimes = (
+  logs: ComposerQuery,
+  crashTime: ESQLColumn,
+  { includeSentLate = false, kind = 'crashes' }: CrashEventsOptions
+): ComposerQuery => {
+  if (kind === 'freezes') {
+    return logs.pipe`WHERE ${isFreeze()}`.pipe`EVAL ${crashTime} = @timestamp`;
+  }
+  return includeSentLate
+    ? logs.pipe`WHERE ${inValues('eventName', CRASH_EVENTS)}`
+        .pipe`EVAL ${crashTime} = ${esql.exp(CRASH_TIME_WITH_SENT_LATE)}`
+    : logs.pipe`WHERE ${isCrashEvent()}`.pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
+};
+
+/**
+ * The crashes of an application, but those sent late, or its freezes, that `inRange` keeps by their
+ * `crash_time`, each with its `crash_release` and `crash_os_version`, the release and OS that
+ * crashed: EDOT iOS sends a crash with the resource of the next launch, which may run an update, so
+ * an iOS report's own lines win. The release filter is on `crash_release`.
  */
 const crashesInRange = (
   { release, ...filters }: MobilePanelFilters,
   inRange: (query: ComposerQuery, crashTime: ESQLColumn) => ComposerQuery,
-  { includeSentLate = false }: CrashEventsOptions = {}
+  options: CrashEventsOptions = {}
 ): ComposerQuery => {
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
   const logs = mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }));
-  const crashes = includeSentLate
-    ? logs.pipe`WHERE ${inValues('eventName', CRASH_EVENTS)}`
-        .pipe`EVAL ${crashTime} = ${esql.exp(CRASH_TIME_WITH_SENT_LATE)}`
-    : logs.pipe`WHERE ${isCrashEvent()}`.pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
+  const crashes = withCrashTimes(logs, crashTime, options);
   const crashOsVersion = resultColumn('crashOsVersion');
   const query = inRange(crashes, crashTime).pipe`EVAL ${crashRelease} = ${reportRelease()},
       ${crashOsVersion} = ${reportOsVersion()}`.pipe`EVAL

@@ -7,7 +7,8 @@
 
 import { esql } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
-import { mobileColumn, nonEmpty } from './fields';
+import { FREEZE_KINDS, mobileColumn, nonEmpty } from './fields';
+import { isFreezeOfKind } from './freezes';
 
 /** A regex replacement of every match, in the syntax Java (ES|QL `REPLACE`) and JavaScript share. */
 export interface CrashFrameRule {
@@ -60,8 +61,17 @@ export const CRASH_FRAME_RULES = {
     // Without a `|`, which would let a crash of another type hash the same
     { pattern: '^$', replacement: 'ios:' },
   ],
-  // JVM traces: the first line repeats the message, a cause's message and how many frames it shares
-  // vary per crash (ids, object hashes), and line numbers change with every build
+  // EDOT iOS hangs: the main thread's frames under a `Thread 0 (main thread):` line, unsymbolicated,
+  // so their addresses and offsets move with every launch and build
+  hang: [
+    { pattern: '^[^\\n]*\\n?', replacement: '' },
+    { pattern: '0x[0-9a-fA-F]+ ', replacement: '' },
+    { pattern: ' \\+ \\d+$', replacement: '', multiline: true },
+    { pattern: ' +', replacement: ' ' },
+  ],
+  // JVM traces, and EDOT Android ANRs: the first line repeats the message, a cause's message and how
+  // many frames it shares vary per crash (ids, object hashes), and line numbers change with every
+  // build
   jvm: [
     { pattern: '^[^\\n]*\\n?', replacement: '' },
     {
@@ -166,7 +176,7 @@ export const reportOsVersion = (): ESQLAstExpression => fromIosReport(IOS_REPORT
 /**
  * The frames a crash is grouped on, as an ES|QL expression. A JavaScript error EDOT React Native
  * reports itself is grouped on its stack, or on its message without frames, as the ones React
- * Native reports through the native SDKs are.
+ * Native reports through the native SDKs are. A hang is grouped on its main thread's frames.
  */
 export const crashFrames = (): ESQLAstExpression => {
   const isJavascriptSource = esql.exp`${mobileColumn(
@@ -180,6 +190,8 @@ export const crashFrames = (): ESQLAstExpression => {
     ${withRules(mobileColumn('exceptionMessage'), 'javascript')},
     ${isIosReport()},
     ${withRules(mobileColumn('exceptionStacktrace'), 'ios')},
+    ${isFreezeOfKind(FREEZE_KINDS.hang)},
+    ${withRules(mobileColumn('exceptionStacktrace'), 'hang')},
     ${withRules(mobileColumn('exceptionStacktrace'), 'jvm')}
   )`;
 };

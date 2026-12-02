@@ -246,7 +246,8 @@ on serverless and stateful.
   timeout) or `hang` (which EDOT iOS reports when the main thread is blocked for longer than the
   SDK's threshold, so the threshold decides how many there are). The kind is read with
   `TO_STRING`, as any stream can map it as another type. A freeze isn't a crash: crashes are the
-  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64). The
+  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64), and get
+  groups of their own. The
   error rate counts `exception.type`, not the kind, so a freeze counts in it only when it carries
   an exception type; its definition is #103's. Below the **Crash rate over time**, the section
   draws two charts side by side, the ANRs and the hangs per bucket, each with its total in the
@@ -280,8 +281,12 @@ on serverless and stateful.
   shorter hangs. Both attributes are proposed to the SDKs and read with `TO_DOUBLE`. The release
   table's **Freeze rate** is the share of a release's sessions (case-insensitive) with an ANR or a
   hang, counted in the release stats query (`freezeSessionsStat`): unlike Google Play's ANR rate,
-  it counts sessions rather than daily users, and every ANR, seen by the user or not. Grouping by
-  stack trace is still to come in rum-dev#67's milestone 2.
+  it counts sessions rather than daily users, and every ANR, seen by the user or not. The crash
+  group routes take `kind=freezes` (`CRASH_GROUP_KINDS`; crashes by default) to group the freezes
+  instead, fingerprinted as crashes are: an ANR by its JVM frames, line numbers aside, and a hang by
+  its main thread's frames without their addresses and offsets (the `hang` rule of
+  `CRASH_FRAME_RULES`), which an ingest-time fingerprint must apply too. A freeze is sent as it
+  happens, so it's dated at its `@timestamp` and never sent late.
 
 ## Pages
 

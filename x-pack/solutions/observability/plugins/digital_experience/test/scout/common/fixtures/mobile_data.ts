@@ -181,6 +181,8 @@ export const SECOND_ANR_TIMESTAMP = '2021-01-18T12:30:20.000Z';
 /** The release and environment of the freezes of `MOBILE_APPS.freezesMobile` at `LATER_TIMESTAMP`. */
 export const FREEZE_LATER_RELEASE = '1.1.0';
 export const FREEZE_ENVIRONMENT = 'staging';
+/** The session of the ANR at `LATER_TIMESTAMP`, the latest freeze of its group. */
+export const LATEST_ANR_SESSION = 'freeze-a-3';
 
 /**
  * The freezes of `MOBILE_APPS.freezesMobile`: an ANR on Android and a hang on iOS at `TIMESTAMP`,
@@ -209,7 +211,7 @@ const FREEZES: Array<{
   { freeze: 'hang', sessionId: 'FREEZE-I-1', freezeDurationMs: 1500, freezeThresholdMs: 250 },
   {
     freeze: 'anr',
-    sessionId: 'freeze-a-3',
+    sessionId: LATEST_ANR_SESSION,
     timestamp: LATER_TIMESTAMP,
     version: FREEZE_LATER_RELEASE,
     environment: FREEZE_ENVIRONMENT,
