@@ -13,7 +13,11 @@ import { useQueryAlerts } from '../../../detections/containers/detection_engine/
 import { fetchRuleById } from '../api/api';
 import type { Rule } from './types';
 import { useRule } from './use_rule';
-import { transformRuleFromAlertHit, useRuleWithFallback } from './use_rule_with_fallback';
+import {
+  retryUnlessNotFound,
+  transformRuleFromAlertHit,
+  useRuleWithFallback,
+} from './use_rule_with_fallback';
 
 jest.mock('./use_rule');
 jest.mock('../api/api');
@@ -62,6 +66,24 @@ describe('use_rule_with_fallback', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
+  describe('retryUnlessNotFound', () => {
+    it('does not retry a 404, so the alert fallback starts right away', () => {
+      expect(
+        retryUnlessNotFound(0, {
+          message: 'not found',
+          body: { message: 'not found', status_code: 404 },
+        })
+      ).toBe(false);
+    });
+
+    it('retries other errors up to three times', () => {
+      const error = { message: 'boom', body: { message: 'boom', status_code: 500 } };
+      expect(retryUnlessNotFound(0, error)).toBe(true);
+      expect(retryUnlessNotFound(2, error)).toBe(true);
+      expect(retryUnlessNotFound(3, error)).toBe(false);
+    });
+  });
+
   describe('isSettled', () => {
     const mockUseRule = jest.mocked(useRule);
     const mockUseQueryAlerts = jest.mocked(useQueryAlerts);
