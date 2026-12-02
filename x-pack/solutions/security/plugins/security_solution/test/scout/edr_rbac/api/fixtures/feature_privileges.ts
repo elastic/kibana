@@ -38,8 +38,9 @@ export type FeaturePrivileges = Record<string, Record<string, string[]>>;
 interface FetchFeaturePrivilegesOptions {
   /**
    * Defaults to `true`, the license-filtered map Kibana registers with Elasticsearch, which is what
-   * roles receive: below Gold it has no sub-feature privileges. `false` returns every registered
-   * definition whatever the license.
+   * roles receive: below Gold it has no sub-feature privileges. `false` lifts only that Gold gate:
+   * a sub-feature privilege with its own `minimumLicense` is still left out below that license, so
+   * the map is not license-independent in general. No `siem*` privilege sets one.
    */
   respectLicenseLevel?: boolean;
 }
