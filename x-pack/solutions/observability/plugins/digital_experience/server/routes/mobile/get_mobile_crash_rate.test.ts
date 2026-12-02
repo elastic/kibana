@@ -117,6 +117,7 @@ describe('getMobileCrashRate', () => {
     expect(request.params).toEqual([
       { service_name: 'shop-mobile' },
       { os_name: 'iOS' },
+      { indexed_release: '2.0.0' },
       { range_start: new Date(START).toISOString() },
       { range_end: new Date(END).toISOString() },
       { release: '2.0.0' },

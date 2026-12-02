@@ -74,8 +74,9 @@ describe('crash rate queries', () => {
 
     expect(query).not.toContain('FORK');
     expect(query).toContain(
-      '| EVAL is_crash = COALESCE(event_name IN ("app.crash", "crash"), FALSE) | WHERE NOT COALESCE(is_crash AND TO_DATETIME(observed_timestamp) + 24 hours < @timestamp'
+      '| WHERE `service.version` == ?indexed_release OR (event_name IN ("app.crash", "crash")) | EVAL is_crash = COALESCE(event_name IN ("app.crash", "crash"), FALSE) | WHERE NOT COALESCE(is_crash AND TO_DATETIME(observed_timestamp) + 24 hours < @timestamp'
     );
+    expect(query.indexOf('?indexed_release')).toBeLessThan(query.indexOf('| EVAL is_crash'));
     expect(query).toContain(
       '| EVAL @timestamp = CASE(is_crash, LEAST(@timestamp, CASE(TO_DATETIME(observed_timestamp) + 24 hours >= @timestamp, TO_DATETIME(observed_timestamp), @timestamp)), TO_DATETIME(@timestamp)) | WHERE @timestamp >= TO_DATETIME(?range_start) AND @timestamp < TO_DATETIME(?range_end)'
     );
@@ -88,6 +89,7 @@ describe('crash rate queries', () => {
     expect(params).toEqual([
       { service_name: 'shop-mobile' },
       { os_name: 'iOS' },
+      { indexed_release: '8.4.0' },
       { range_start: '2021-01-18T12:00:00.000Z' },
       { range_end: '2021-01-18T13:00:00.000Z' },
       { release: '8.4.0' },
@@ -131,6 +133,7 @@ describe('crash rate queries', () => {
     ).toRequest();
 
     expect(query).toMatch(/\| DROP is_crash, crash_release$/);
+    expect(query).not.toContain('`service.version` ==');
     expect(params).toEqual([
       { service_name: 'shop-mobile' },
       { range_start: '2021-01-18T12:00:00.000Z' },

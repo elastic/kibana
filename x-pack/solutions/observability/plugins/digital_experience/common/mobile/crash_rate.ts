@@ -71,7 +71,13 @@ export const withCrashEventsInRange = (
   const ranRelease = releaseSightings
     ? sightedRelease(crashRelease, esql.exp`TO_STRING(${serviceVersion})`)
     : esql.exp`COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${serviceVersion}))`;
-  const inRange = query.pipe`EVAL ${isCrash} = ${isCrashEventName()}`
+  // On the indexed fields, so Lucene can filter the release. Every crash passes: an EDOT iOS report
+  // can come from a later release than the one that crashed, so the attribution below decides.
+  const documents = release
+    ? query.pipe`WHERE ${serviceVersion} == ${{ indexed_release: release }}
+        OR ${inValues('eventName', CRASH_EVENTS)}`
+    : query;
+  const inRange = documents.pipe`EVAL ${isCrash} = ${isCrashEventName()}`
     .pipe`WHERE NOT COALESCE(${isCrash} AND ${esql.exp(SENT_LATE)}, false)`
     .pipe`EVAL @timestamp = CASE(${isCrash}, ${esql.exp(CRASH_TIME)}, TO_DATETIME(@timestamp))`
     .pipe`WHERE @timestamp >= TO_DATETIME(${{ range_start: new Date(start).toISOString() }})

@@ -192,7 +192,9 @@ on serverless and stateful.
   and release health queries and the applications list do (`withCrashEventsInRange`), the latest
   release and the 30-day release-marker lookback included. A report without a `Version:` counts on
   its resource's release in the rates, but on no release for the latest release and the lookback
-  (`releaseSightings`, `sightedRelease()`), as that release may not have run. ANRs, hangs, handled
+  (`releaseSightings`, `sightedRelease()`), as that release may not have run. With a release
+  filter, they first keep that release's documents and every crash on the indexed fields, so
+  Lucene skips the other releases' documents. ANRs, hangs, handled
   `exception` events and fatal React Native JavaScript errors (`isJavascriptCrash()`: an
   `exception.type` ending in `JavascriptException` or `elastic.exception.source: javascript`) are
   not crashes, which the tooltips state explicitly; the Crashes tab still lists the JavaScript
