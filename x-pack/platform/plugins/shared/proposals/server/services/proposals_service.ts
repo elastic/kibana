@@ -818,7 +818,7 @@ export class ProposalsService {
         dismissReason,
         rationale,
       },
-      { fastResume }
+      { refresh: fastResume }
     );
   }
 
@@ -1130,11 +1130,11 @@ export class ProposalsService {
     const update = { ...params, actionExecutionId, resolveExecutionId };
     // A workflow cannot tell whether anyone waits on its write, so a decision a person made counts,
     // along with every update after it: people decide far less often than a Worker auto-approves.
-    const fastResume =
+    const refresh =
       (params.decision !== undefined ? params.decisionMode : stored.proposal.decisionMode) ===
       'manual';
     try {
-      return await this.applyUpdate(stored, update, { fastResume });
+      return await this.applyUpdate(stored, update, { refresh });
     } catch (error) {
       if (
         !(error instanceof ProposalWriteConflictError) ||
@@ -1154,7 +1154,7 @@ export class ProposalsService {
       ) {
         throw error;
       }
-      return this.applyUpdate(current, update, { fastResume });
+      return this.applyUpdate(current, update, { refresh });
     }
   }
 
@@ -1198,7 +1198,7 @@ export class ProposalsService {
   private async applyUpdate(
     { proposal, seqNo, primaryTerm }: StoredProposal,
     params: UpdateProposalParams & { actionExecutionId?: string; resolveExecutionId?: string },
-    { fastResume = false }: { fastResume?: boolean } = {}
+    { refresh = false }: { refresh?: boolean } = {}
   ): Promise<Proposal> {
     const { id } = params;
 
@@ -1277,7 +1277,7 @@ export class ProposalsService {
       id,
       document,
       { seqNo, primaryTerm },
-      fastResume ? { refresh: true } : {}
+      refresh ? { refresh: true } : {}
     );
 
     // The one place a decision is recorded, whichever route reached it: the gate workflow's
@@ -2414,10 +2414,10 @@ export interface ReleaseGateParams {
   request: KibanaRequest;
   /**
    * Set for a single release a person watches settle, as on a proposal card: the engine
-   * fast-resumes the gate, and the writes this call makes refresh at once. Left unset by a
-   * caller that releases many gates together, such as closing an investigation, so those
-   * writes share the next scheduled refresh. The resolve run's later writes refresh according
-   * to the decision's `decisionMode` either way.
+   * fast-resumes the gate, and the release mark or decision this call writes refreshes at once.
+   * Left unset by a caller that releases many gates together, such as closing an investigation,
+   * so those writes share the next scheduled refresh. The resolve run's later writes refresh
+   * according to the decision's `decisionMode` either way.
    */
   fastResume?: boolean;
 }
