@@ -1005,6 +1005,81 @@ describe('getAll()', () => {
       expect(result[0].isInboundEventsEnabled).toBe(true);
     });
 
+    describe('outbound actions', () => {
+      const savedObject = (id: string, actionTypeId: string, config: Record<string, unknown>) => ({
+        id,
+        type: 'action',
+        attributes: {
+          name: `Connector ${id}`,
+          actionTypeId,
+          isMissingSecrets: false,
+          config,
+          secrets: {},
+        },
+        score: 1,
+        references: [],
+      });
+
+      beforeEach(() => {
+        jest
+          .mocked(connectorTypeIsDual)
+          .mockImplementation(
+            (actionTypeId: string) => actionTypeId === '.dual' || actionTypeId === '.slack2'
+          );
+        scopedClusterClient.asInternalUser.search.mockResponse(
+          // @ts-expect-error not full search response
+          {
+            aggregations: Object.fromEntries(
+              ['a', 'b', 'c', 'pre-off'].map((id) => [id, { doc_count: 0 }])
+            ),
+          }
+        );
+      });
+
+      test('reports the saved state for dual connectors and nothing for other types', async () => {
+        unsecuredSavedObjectsClient.find.mockResolvedValueOnce({
+          total: 3,
+          per_page: 10,
+          page: 1,
+          saved_objects: [
+            savedObject('a', '.dual', {}),
+            savedObject('b', '.dual', { outboundEnabled: false }),
+            savedObject('c', '.slack', { outboundEnabled: false }),
+          ],
+        });
+
+        const result = await actionsClient.getAll();
+
+        expect(result.find((c) => c.id === 'a')?.isOutboundActionsEnabled).toBe(true);
+        expect(result.find((c) => c.id === 'b')?.isOutboundActionsEnabled).toBe(false);
+        expect(result.find((c) => c.id === 'c')?.isOutboundActionsEnabled).toBeUndefined();
+      });
+
+      test('always reports a preconfigured connector as on', async () => {
+        unsecuredSavedObjectsClient.find.mockResolvedValueOnce({
+          total: 0,
+          per_page: 10,
+          page: 1,
+          saved_objects: [],
+        });
+
+        testInMemoryConnectors.push(
+          createMockInMemoryConnector({
+            id: 'pre-off',
+            actionTypeId: '.slack2',
+            name: 'Slack preconfigured',
+            isPreconfigured: true,
+            isDynamic: true,
+            config: { outboundEnabled: false },
+          })
+        );
+
+        const result = await actionsClient.getAll();
+
+        expect(result.find((c) => c.id === 'pre-off')?.isOutboundActionsEnabled).toBe(true);
+      });
+    });
+
     test('does not copy preconfigured inbound events onto a saved connector with the same id', async () => {
       (connectorTypeHasInboundEvents as jest.Mock).mockImplementation(
         (actionTypeId: string) => actionTypeId === '.slack2'

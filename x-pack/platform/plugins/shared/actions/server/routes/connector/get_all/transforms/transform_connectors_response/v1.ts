@@ -8,6 +8,7 @@
 import type { ConnectorWithExtraFindData } from '../../../../../application/connector/types';
 import type { GetAllConnectorsResponseV1 } from '../../../../../../common/routes/connector/response';
 import { omitIngestTokenHashFromConfig } from '../../../common_transforms/omit_ingest_token_hash';
+import { omitOutboundEnabledFromConfig } from '../../../common_transforms/omit_outbound_enabled';
 
 export const transformGetAllConnectorsResponse = (
   results: ConnectorWithExtraFindData[],
@@ -31,10 +32,11 @@ export const transformGetAllConnectorsResponse = (
       authMode,
       isInboundEventsEnabled,
       specVersion,
+      isOutboundActionsEnabled,
     }) => ({
       id,
       name,
-      config: omitIngestTokenHashFromConfig(config),
+      config: omitOutboundEnabledFromConfig(omitIngestTokenHashFromConfig(config)),
       connector_type_id: actionTypeId,
       is_preconfigured: isPreconfigured,
       is_deprecated: isDeprecated,
@@ -48,6 +50,9 @@ export const transformGetAllConnectorsResponse = (
         : {}),
       ...(includeSpecVersionField && specVersion !== undefined
         ? { spec_version: specVersion }
+        : {}),
+      ...(includeInboundEventsField && isOutboundActionsEnabled !== undefined
+        ? { is_outbound_actions_enabled: isOutboundActionsEnabled }
         : {}),
     })
   );
