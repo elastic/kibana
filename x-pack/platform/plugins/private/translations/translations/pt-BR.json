@@ -47187,7 +47187,6 @@
     "xpack.nightshift.automations.showingFilteredCount": "Mostrando {count} de {total} automações",
     "xpack.nightshift.automations.showingRangeCount": "Mostrando {from}-{to} de {count} automações",
     "xpack.nightshift.automations.skippedColumn": "Ignorada",
-    "xpack.nightshift.automations.skippedColumnTooltip": "Gatilhos ignorados devido ao limite diário no período selecionado.",
     "xpack.nightshift.automations.statusFilter": "Status",
     "xpack.nightshift.automations.successfulColumn": "Bem-sucedido",
     "xpack.nightshift.automations.successfulColumnTooltip": "Execuções bem-sucedidas no intervalo de tempo selecionado.",

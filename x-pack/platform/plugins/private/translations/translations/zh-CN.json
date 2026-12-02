@@ -47157,7 +47157,6 @@
     "xpack.nightshift.automations.showingFilteredCount": "正在显示 {count} 个自动化（共 {total} 个）",
     "xpack.nightshift.automations.showingRangeCount": "正在显示第 {from}–{to} 个自动化（共 {count} 个）",
     "xpack.nightshift.automations.skippedColumn": "已跳过",
-    "xpack.nightshift.automations.skippedColumnTooltip": "选定时间范围内因每日触发器限制而跳过的触发器。",
     "xpack.nightshift.automations.statusFilter": "状态",
     "xpack.nightshift.automations.successfulColumn": "成功",
     "xpack.nightshift.automations.successfulColumnTooltip": "选定时间范围内成功的运行。",

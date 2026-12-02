@@ -84,6 +84,11 @@ Run requires the saved workflow to be enabled, valid, and bound to the automatio
 Missing or invalid configuration must be repaired by saving the automation. A manual run leaves the saved workflow
 YAML, schedule, and next scheduled time unchanged.
 
+On an eligible Significant event alert activation, Nightshift checks the configured source and
+confidence filters against the episode snapshot before starting an investigation. When no trigger
+row matches, automation history records a skipped run with reason `filter_mismatch`. Confidence
+changes during the active episode leave that result in place. A later episode is evaluated again.
+
 `runtime.dailyDispatchLimit` caps the new investigations an automation opens, per space and UTC day.
 Attempts that continue an open investigation and starts with the `manual` trigger type do not count
 and are never blocked, even when the limit is reached. For an automatic attempt that would open a new

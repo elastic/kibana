@@ -46968,7 +46968,6 @@
     "xpack.nightshift.automations.showingFilteredCount": "Affichage de {count} automatisations sur {total}",
     "xpack.nightshift.automations.showingRangeCount": "Affichage de {from}-{to} automatisations sur {count}",
     "xpack.nightshift.automations.skippedColumn": "Ignoré",
-    "xpack.nightshift.automations.skippedColumnTooltip": "Déclencheurs ignorés en raison de la limite quotidienne de déclencheurs pendant la plage horaire sélectionnée.",
     "xpack.nightshift.automations.statusFilter": "État",
     "xpack.nightshift.automations.successfulColumn": "Réussi",
     "xpack.nightshift.automations.successfulColumnTooltip": "Exécutions réussies pendant la plage horaire sélectionnée.",

@@ -300,6 +300,27 @@ describe('fetchInvestigationAlertSnapshots', () => {
     expect(JSON.stringify(snapshot).length).toBeLessThan(33_000 + 1_000);
   });
 
+  it('keeps the significant-event filter fields when compacting a large episode snapshot', async () => {
+    const source = 'elastic.significant_events';
+    const sourceIds = Array.from({ length: 100 }, (_, i) => `source-${i}-${'x'.repeat(175)}`);
+    const lookup = makeLookup({
+      columns: [...v2Columns, 'source'],
+      rows: [[...v2Row(null), source]],
+      episodeData: {
+        'episode-1': JSON.stringify({
+          source_ids: sourceIds,
+          confidence: 0.8,
+          summary: 'x'.repeat(10_000),
+          detail: 'x'.repeat(10_000),
+        }),
+      },
+    });
+
+    const [snapshot] = await run(makeAlertsClient({ alerts: [] }), lookup, ['episode-1']);
+
+    expect(snapshot).toMatchObject({ source, data: { confidence: 0.8, source_ids: sourceIds } });
+  });
+
   it('keeps the identifying fields of a v2 episode whose data is large without arrays', async () => {
     const lookup = makeLookup({
       columns: v2Columns,
@@ -415,14 +436,6 @@ describe('truncateV2AlertData', () => {
   const lines = (count: number, width: number) =>
     Array.from({ length: count }, (_, i) => `line-${i}-${'x'.repeat(width)}`);
   const jsonLength = (value: unknown) => JSON.stringify(value).length;
-
-  it('keeps the significant-event filter fields when evidence needs to be compacted', () => {
-    const data = { source_ids: lines(100, 175), confidence: 0.8, summary: 'x'.repeat(20_000) };
-    const compacted = truncateV2AlertData(data, ['source_ids', 'confidence']);
-
-    expect(jsonLength(compacted)).toBeLessThanOrEqual(MAX_V2_ALERT_DATA_LENGTH);
-    expect(compacted).toMatchObject({ confidence: 0.8, source_ids: data.source_ids });
-  });
 
   it('returns data within the limit untouched', () => {
     const data = { event_id: 'evt-1', signals: lines(3, 10) };

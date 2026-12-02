@@ -117,9 +117,17 @@ describe('triggerInvestigationStepDefinition', () => {
         };
         soClient.get.mockResolvedValue({ attributes: automation } as never);
         const { consts } = parse(generateWorkflowYaml({ automationId: 'auto-1', automation }));
-        jest
-          .mocked(fetchInvestigationAlertSnapshots)
-          .mockResolvedValueOnce([{ alert_version: 'v2', id: 'episode-1', source, data }]);
+        jest.mocked(fetchInvestigationAlertSnapshots).mockResolvedValueOnce([
+          {
+            alert_version: 'v2',
+            id: 'episode-1',
+            group_hash: 'checkout-group',
+            status: 'active',
+            start: '2026-12-01T10:00:00.000Z',
+            source,
+            data,
+          },
+        ]);
         jest.mocked(notifyInvestigationLimitReached).mockClear();
         const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
         const { definition } = createDefinition(start, soClient);
@@ -158,15 +166,17 @@ describe('triggerInvestigationStepDefinition', () => {
         }
       });
 
-      it('does not combine an eligible severity with another row’s source filter', async () => {
+      it('dispatches when an unfiltered row matches and a filtered row does not', async () => {
         const { result } = await run(
-          { source_ids: ['checkout'], confidence: 0.8 },
+          { source_ids: ['other'], confidence: 0.8 },
           [filteredRow, { kind: 'alert', severities: ['medium'] }],
           'medium'
         );
         expect(result).toEqual({ output: { investigation_id: 'investigation-1' } });
+      });
 
-        const { result: mismatched } = await run({ source_ids: ['other'], confidence: 0.8 }, [
+      it('keeps the severity and source filter from the same row together', async () => {
+        const { result } = await run({ source_ids: ['other'], confidence: 0.8 }, [
           filteredRow,
           {
             kind: 'alert',
@@ -175,7 +185,7 @@ describe('triggerInvestigationStepDefinition', () => {
             significantEventFilters: { sourceIds: ['other'] },
           },
         ]);
-        expect(mismatched).toEqual({ output: { skip_reason: 'filter_mismatch' } });
+        expect(result).toEqual({ output: { skip_reason: 'filter_mismatch' } });
       });
     });
 

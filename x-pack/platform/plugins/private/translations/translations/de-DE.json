@@ -47058,7 +47058,6 @@
     "xpack.nightshift.automations.showingFilteredCount": "Es werden {count} von {total} Automatisierungen angezeigt",
     "xpack.nightshift.automations.showingRangeCount": "Es werden {from}–{to} von {count} Automatisierungen angezeigt",
     "xpack.nightshift.automations.skippedColumn": "Übersprungen",
-    "xpack.nightshift.automations.skippedColumnTooltip": "Im ausgewählten Zeitraum aufgrund des täglichen Triggerlimits übersprungene Trigger.",
     "xpack.nightshift.automations.statusFilter": "Status",
     "xpack.nightshift.automations.successfulColumn": "Erfolgreich",
     "xpack.nightshift.automations.successfulColumnTooltip": "Erfolgreiche Ausführungen im ausgewählten Zeitraum.",

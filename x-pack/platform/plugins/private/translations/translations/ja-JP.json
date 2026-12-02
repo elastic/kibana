@@ -47173,7 +47173,6 @@
     "xpack.nightshift.automations.showingFilteredCount": "{total}件の自動化のうち{count}件を表示しています",
     "xpack.nightshift.automations.showingRangeCount": "{count}件の自動化のうち{from}-{to}件を表示しています",
     "xpack.nightshift.automations.skippedColumn": "スキップ",
-    "xpack.nightshift.automations.skippedColumnTooltip": "選択した期間内に、1日のトリガー上限によりスキップされたトリガー。",
     "xpack.nightshift.automations.statusFilter": "ステータス",
     "xpack.nightshift.automations.successfulColumn": "成功",
     "xpack.nightshift.automations.successfulColumnTooltip": "選択した期間内に成功した実行。",

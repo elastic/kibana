@@ -21,6 +21,9 @@ jest.mock('../../../../data/automations/use_automations', () => ({
 jest.mock('../../hooks/use_global_limit', () => ({
   useGlobalLimit: () => ({ isReached: false }),
 }));
+jest.mock('../../../../data/sources/use_sources_by_id', () => ({
+  useSourcesById: () => ({ sourcesById: new Map(), getSourceTitle: (id: string) => id }),
+}));
 const mockUseRuleCatalog = jest.fn();
 jest.mock('../../../../data/rules/use_rule_catalog', () => ({
   useRuleCatalog: () => mockUseRuleCatalog(),
@@ -88,6 +91,37 @@ describe('CreateAutomationFlyout', () => {
 
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getByTestId('automationName')).toBeInvalid();
+  });
+
+  it('blocks saving incomplete confidence input and accepts an intentional clear', async () => {
+    renderFlyout();
+    rename('Significant event triage');
+    await addTrigger('Alert triggered');
+    const alertSources = screen.getByTestId('automationAlertSources');
+    fireEvent.click(alertSources);
+    fireEvent.click(
+      within(screen.getByTestId('automationAlertSourcesInput')).getByRole('combobox')
+    );
+    fireEvent.click(await screen.findByRole('option', { name: 'Significant events' }));
+    fireEvent.click(alertSources);
+
+    const confidence = screen.getByRole<HTMLInputElement>('spinbutton', {
+      name: 'Minimum confidence (%)',
+    });
+    const save = screen.getByTestId('submitAutomation');
+    fireEvent.input(confidence, { target: { value: '80' } });
+    expect(save).toBeEnabled();
+
+    const validity = jest
+      .spyOn(confidence, 'validity', 'get')
+      .mockReturnValue({ ...confidence.validity, valid: false, badInput: true });
+    fireEvent.input(confidence, { target: { value: '' } });
+    expect(save).toBeDisabled();
+    expect(screen.getByText('Enter a minimum confidence from 0 to 100%.')).toBeInTheDocument();
+
+    validity.mockRestore();
+    fireEvent.input(confidence, { target: { value: '' } });
+    expect(save).toBeEnabled();
   });
 
   it('keeps an incompatible severity visible and blocks saving after switching to a universal rule', async () => {

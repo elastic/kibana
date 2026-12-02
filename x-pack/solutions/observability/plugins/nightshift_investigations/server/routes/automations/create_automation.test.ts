@@ -9,6 +9,7 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { parse } from 'yaml';
 import { ALERT_SEVERITY_VALUES } from '@kbn/rule-data-utils';
+import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import { createAutomationRoute } from './create_automation';
 import { createRouteContext, createServiceAccountService } from './test_helpers';
 
@@ -192,6 +193,18 @@ describe('request validation', () => {
     expect(() =>
       parseRows([{ kind: 'alert', severities: [...ALERT_SEVERITY_VALUES, 'high'] }])
     ).toThrow();
+  });
+
+  it('accepts significant-event filters only when Significant events is the sole included producer', () => {
+    const row = {
+      kind: 'alert',
+      alertSources: [SIGNIFICANT_EVENTS_ALERT_SOURCE],
+      significantEventFilters: { sourceIds: ['checkout'], minimumConfidence: 0.8 },
+    };
+    expect(parseRows([row]).body.trigger.rows).toEqual([row]);
+    expect(() => parseRows([{ ...row, alertSourceMode: 'exclude' }])).toThrow();
+    expect(() => parseRows([{ ...row, alertSources: [] }])).toThrow();
+    expect(() => parseRows([{ ...row, alertSources: [...row.alertSources, 'classic'] }])).toThrow();
   });
 
   it('accepts Slack trigger rows and keeps their fields', () => {
