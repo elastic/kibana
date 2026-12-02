@@ -16,9 +16,11 @@ export interface MetricsExemplarsSetupDependencies {
   lens: LensPublicSetup;
 }
 
-export class MetricsExemplarsPlugin
-  implements Plugin<void, void, MetricsExemplarsSetupDependencies>
-{
+export class MetricsExemplarsPlugin implements Plugin<
+  void,
+  void,
+  MetricsExemplarsSetupDependencies
+> {
   private coreStart?: CoreStart;
   private isFeatureFlagEnabled = false;
   private featureFlagSubscription?: Subscription;
