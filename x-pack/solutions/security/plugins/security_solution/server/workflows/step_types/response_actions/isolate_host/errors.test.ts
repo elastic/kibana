@@ -81,6 +81,14 @@ describe('response action errors', () => {
       }
     );
 
+    it('should leave a 404 from the route reading back the created action unconfirmed', () => {
+      const message = "Action with id 'action-1' not found.";
+      expect(mapDispatchError(apiError(404, { message }), options)).toEqual({
+        kind: 'unconfirmed',
+        reason: `action read-back failed: ${message}`,
+      });
+    });
+
     it.each([{}, { message: 123 }, null])(
       'should fall back to the error message for body %p',
       (body) => {

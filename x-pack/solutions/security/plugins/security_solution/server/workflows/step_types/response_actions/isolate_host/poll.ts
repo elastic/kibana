@@ -19,9 +19,25 @@ import type {
   ResponseActionStepCommonInput,
   ResponseActionStepOutput,
 } from '../../../../../common/workflows/step_types/response_actions/schemas';
+import { RESPONSE_ACTION_STEP_POLL_POLICY } from '../poll_settings';
 import { RESPONSE_ACTION_API_HEADERS } from './dispatch';
-import type { responseActionStepStateSchema } from './dispatch';
+import type { ResponseActionStepState, responseActionStepStateSchema } from './dispatch';
 import { buildFallbackResults, buildTerminalOutput } from './outputs';
+
+/**
+ * Keeps the wait bounded by `wait_timeout`: once less than the policy's longest delay is left, poll at least
+ * every `initialMs` and land on the deadline instead of sleeping past it. `undefined` uses the poll policy.
+ */
+export const nextPollDelayMs = (deadlineAt: string): number | undefined => {
+  const remaining = Date.parse(deadlineAt) - Date.now();
+  if (!(remaining > 0) || remaining >= RESPONSE_ACTION_STEP_POLL_POLICY.maxMs) return undefined;
+  return Math.min(remaining, RESPONSE_ACTION_STEP_POLL_POLICY.initialMs);
+};
+
+interface PollContinuation {
+  state?: ResponseActionStepState;
+  nextPollDelayMs?: number;
+}
 
 export const pollResponseAction = async (
   {
@@ -39,7 +55,7 @@ export const pollResponseAction = async (
     'contextManager' | 'logger' | 'state' | 'input' | 'attempt'
   >,
   { stepId }: { stepId: string }
-): Promise<{ output: ResponseActionStepOutput } | Record<string, never>> => {
+): Promise<{ output: ResponseActionStepOutput } | PollContinuation> => {
   try {
     if (!state) {
       logger.error(`${stepId}: missing response action state`);
@@ -76,7 +92,13 @@ export const pollResponseAction = async (
       state.endpoint_ids
     );
     const status = deriveStepStatus(results, deadlinePassed);
-    if (!status) return {};
+    if (!status) {
+      return {
+        // Kept so a failed final poll does not lose hosts that already confirmed.
+        state: { ...state, last_results: results.map(({ error: _error, ...result }) => result) },
+        nextPollDelayMs: nextPollDelayMs(state.deadline_at),
+      };
+    }
     return {
       output: buildTerminalOutput({
         status,
@@ -86,9 +108,11 @@ export const pollResponseAction = async (
       }),
     };
   } catch (error) {
-    const results = buildFallbackResults(
-      state ?? { endpoint_ids: input.endpoint_ids, dispatched_endpoint_ids: input.endpoint_ids }
-    );
+    const results =
+      state?.last_results ??
+      buildFallbackResults(
+        state ?? { endpoint_ids: input.endpoint_ids, dispatched_endpoint_ids: input.endpoint_ids }
+      );
     const terminal = (
       status: ResponseActionStepOutput['status'],
       errorCode?: ResponseActionStepOutput['error_code']
@@ -109,7 +133,9 @@ export const pollResponseAction = async (
     logger.warn(
       `${stepId}: action ${state?.action_id ?? 'unknown'}, poll attempt ${attempt}: ${error instanceof Error ? error.message : 'Unknown poll error'}`
     );
-    if (state && Date.now() < Date.parse(state.deadline_at)) return {};
+    if (state && Date.now() < Date.parse(state.deadline_at)) {
+      return { nextPollDelayMs: nextPollDelayMs(state.deadline_at) };
+    }
     return terminal(deriveStepStatus(results, true) ?? 'failed');
   }
 };

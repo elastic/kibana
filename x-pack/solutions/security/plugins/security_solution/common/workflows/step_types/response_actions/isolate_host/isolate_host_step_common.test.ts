@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { parse } from 'yaml';
 import { StepCategory } from '@kbn/workflows';
 import { responseActionStepOutputSchema, waitTimeoutErrorMessage } from '../schemas';
 import {
@@ -72,6 +73,19 @@ describe('isolate_host_step_common', () => {
       expect(examples?.[0]).toContain('Do not retry this step');
       expect(examples?.[0]).toContain('endpoint_ids: ["{{ event.alerts[0].agent.id }}"]');
       expect(examples?.[0]).toContain('wait_timeout: 15m');
+    });
+
+    it('should only isolate inside the approved branch of the example', () => {
+      const example = isolateHostStepCommonDefinition.documentation?.examples?.[0] ?? '';
+      const yaml = /```yaml\n([\s\S]*?)```/.exec(example)?.[1];
+      expect(yaml).toBeDefined();
+      const steps = parse(yaml ?? '') as Array<{ type: string; condition?: string; steps?: unknown[] }>;
+
+      expect(steps.map(({ type }) => type)).toEqual(['waitForApproval', 'if']);
+      expect(steps[1]).toMatchObject({
+        condition: '${{ steps.approve.output.response.approved == true }}',
+        steps: [{ name: 'isolate', type: 'security.isolateHost' }],
+      });
     });
   });
 

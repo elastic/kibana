@@ -267,8 +267,19 @@ describe('isolate host step', () => {
         callKibanaApi.mockResolvedValueOnce(reply(data));
         if (expired) jest.setSystemTime(new Date(state.deadline_at));
         const result = await poll(started.state);
-        if (expected === undefined) expect(result).toEqual({});
-        else
+        if (expected === undefined) {
+          expect(result).toEqual({
+            state: {
+              ...started.state,
+              last_results: statuses.map((status, i) => ({
+                endpoint_id: ids[i],
+                agent_type: 'endpoint',
+                status,
+                ...(i === 0 ? { host_name: 'host-a' } : {}),
+              })),
+            },
+          });
+        } else
           expect(result).toMatchObject({
             output: {
               status: expected,
@@ -319,6 +330,67 @@ describe('isolate host step', () => {
         expect(context.logger.warn).toHaveBeenCalledTimes(2);
       }
     );
+    it('should keep confirmed hosts when the final poll fails after the deadline', async () => {
+      const threeHosts = {
+        ...state,
+        endpoint_ids: ['a', 'b', 'c'],
+        dispatched_endpoint_ids: ['a', 'b', 'c'],
+      };
+      callKibanaApi.mockResolvedValueOnce(
+        reply({
+          agents: ['a', 'b', 'c'],
+          agentType: 'endpoint',
+          agentState: {
+            a: { isCompleted: true, wasSuccessful: true },
+            b: { isCompleted: true, wasSuccessful: false, errors: ['x'.repeat(500)] },
+            c: { isCompleted: false },
+          },
+        })
+      );
+      const first = await poll(threeHosts);
+      if (!first || !('state' in first) || !first.state) throw new Error('Missing state');
+      expect(first.state.last_results).toEqual([
+        { endpoint_id: 'a', agent_type: 'endpoint', status: 'success' },
+        { endpoint_id: 'b', agent_type: 'endpoint', status: 'failed' },
+        { endpoint_id: 'c', agent_type: 'endpoint', status: 'pending' },
+      ]);
+
+      callKibanaApi.mockRejectedValueOnce(apiError(500));
+      jest.setSystemTime(new Date(state.deadline_at));
+      expect(await poll(first.state)).toMatchObject({
+        output: {
+          status: 'partial',
+          results: [
+            { endpoint_id: 'a', status: 'success' },
+            { endpoint_id: 'b', status: 'failed' },
+            { endpoint_id: 'c', status: 'pending' },
+          ],
+        },
+      });
+    });
+    it.each([
+      ['far from the deadline', 0, undefined],
+      ['within the longest poll delay of the deadline', 15 * 60_000 - 20_000, 5_000],
+      ['within one initial delay of the deadline', 15 * 60_000 - 1_200, 1_200],
+    ])('should time the next poll %s', async (_, elapsedMs, expectedDelay) => {
+      jest.setSystemTime(Date.parse(state.started_at) + elapsedMs);
+      callKibanaApi.mockResolvedValue(
+        reply({ agents: ['a'], agentType: 'endpoint', agentState: { a: { isCompleted: false } } })
+      );
+      const result = await poll();
+      expect(result).toMatchObject({
+        state: { last_results: [{ status: 'pending' }, { status: 'dropped' }] },
+      });
+      expect(result?.nextPollDelayMs).toBe(expectedDelay);
+      callKibanaApi.mockRejectedValue(apiError(500));
+      expect(await poll()).toEqual({ nextPollDelayMs: expectedDelay });
+    });
+    it('should time the first poll from a short wait_timeout', async () => {
+      callKibanaApi.mockResolvedValueOnce(reply({ id: 'action-1', agents: ['a', 'b'] }));
+      expect(await start({ ...initialInput, wait_timeout: '3s' })).toMatchObject({
+        nextPollDelayMs: 3_000,
+      });
+    });
     it.each([{}, { data: {} }, null])(
       'should handle unusable poll response %j until the deadline',
       async (body) => {

@@ -13,6 +13,7 @@ import {
   RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
 } from '../../../../../common/endpoint/service/response_actions/constants';
 import { RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH } from '../../../../../common/workflows/step_types/response_actions/constants';
+import { responseActionStepEndpointResultSchema } from '../../../../../common/workflows/step_types/response_actions/schemas';
 import type { ResponseActionStepOutput } from '../../../../../common/workflows/step_types/response_actions/schemas';
 import type { ActionDetails } from '../../../../../common/endpoint/types/actions';
 import type { ValidatedResponseActionInput } from './validate_input';
@@ -37,6 +38,11 @@ export const responseActionStepStateSchema = lazySchema(() =>
     dispatched_endpoint_ids: z
       .array(z.string().max(RESPONSE_ACTION_ID_MAX_LENGTH))
       .max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE),
+    /** Per-host results from the last successful poll, without `error`, kept for a failed final poll. */
+    last_results: z
+      .array(responseActionStepEndpointResultSchema.omit({ error: true }))
+      .max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE)
+      .optional(),
   })
 );
 export type ResponseActionStepState = z.infer<typeof responseActionStepStateSchema>;

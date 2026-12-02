@@ -27,6 +27,9 @@ export const toResponseActionExecutionError = (
     retryable: false,
   });
 
+/** `getActionDetailsById`'s NotFoundError message, returned when the route cannot read back the action it created. */
+const ACTION_READ_BACK_NOT_FOUND = /^Action with id '.+' not found\.$/;
+
 export type DispatchFailure =
   | { kind: 'rejected'; error: ExecutionError }
   | { kind: 'unconfirmed'; reason: string };
@@ -52,6 +55,10 @@ export const mapDispatchError = (
           'None of the endpoint_ids is an Elastic Defend host in this space. No action was created.'
         ),
       };
+    }
+    // The route reads the action back after creating it; a 404 from that read means the action may exist.
+    if (status === 404 && typeof bodyMessage === 'string' && ACTION_READ_BACK_NOT_FOUND.test(bodyMessage)) {
+      return { kind: 'unconfirmed', reason: `action read-back failed: ${routeMessage}` };
     }
     if (status === 401 || status === 403) {
       return {
