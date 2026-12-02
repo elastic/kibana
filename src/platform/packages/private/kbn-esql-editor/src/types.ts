@@ -27,6 +27,7 @@ import type {
   EsqlView,
 } from '@kbn/esql-types';
 import type { ESQLDependencies } from '@kbn/code-editor';
+import type { EditorCommandHeat } from './query_heat/query_heat';
 
 export interface DataErrorsControl {
   enabled: boolean;
@@ -98,6 +99,11 @@ export interface ESQLEditorProps {
   enableCreateView?: boolean;
   /** Stats about the last request made */
   queryStats?: ESQLQueryStats;
+  /**
+   * Where the query spent its time, command by command, from a query profile. It is shown next to
+   * the commands while the query text still equals the text it was measured on.
+   */
+  commandHeat?: EditorCommandHeat;
   /** Callback invoked when the ES|QL docs flyout (opened from the help menu) toggles visibility */
   onESQLDocsFlyoutVisibilityChanged?: (isOpen: boolean) => void;
   /**

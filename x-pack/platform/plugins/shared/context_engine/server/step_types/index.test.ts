@@ -57,6 +57,7 @@ describe('registerStepDefinitions', () => {
       'context-engine.getDreamingStatus',
       'context-engine.readSessionMemories',
       'context-engine.readSessionTranscripts',
+      'context-engine.loadSessionTranscripts',
       'context-engine.applyDreamChanges',
       'context-engine.applyDreamRelationships',
       'context-engine.gatherMaintenance',

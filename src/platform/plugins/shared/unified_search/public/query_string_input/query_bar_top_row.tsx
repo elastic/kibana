@@ -325,6 +325,8 @@ export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> 
    * Optional ES|QL prop - Request statistics to be displayed in the ES|QL editor UI
    */
   esqlQueryStats?: ESQLQueryStats;
+  /** Optional ES|QL prop - Where the query spent its time, shown next to its commands. */
+  esqlCommandHeat?: ESQLEditorProps['commandHeat'];
   /**
    * Optional ES|QL prop - Callback function invoked to open the given ES|QL query in a new Discover tab
    */
@@ -1529,6 +1531,7 @@ export const QueryBarTopRow = React.memo(
             esqlVariables={props.esqlVariablesConfig?.esqlVariables ?? []}
             onOpenQueryInNewTab={props.onOpenQueryInNewTab}
             queryStats={props.esqlQueryStats}
+            commandHeat={props.esqlCommandHeat}
             enableResourceBrowser={props.enableResourceBrowser}
             enableCreateView={props.enableCreateView}
             onESQLDocsFlyoutVisibilityChanged={props.onESQLDocsFlyoutVisibilityChanged}
