@@ -360,8 +360,9 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
         });
       }
 
-      // A failing job still fails the experiment straight away, without running the remaining
-      // examples. The hook runs either way; jobs still running may report after it.
+      // A failing job fails the experiment straight away. Nothing cancels the other jobs, so
+      // they keep running in the background (until the worker shuts down) and may report
+      // after the hook, which runs either way.
       try {
         await Promise.all(runJobs);
       } finally {
