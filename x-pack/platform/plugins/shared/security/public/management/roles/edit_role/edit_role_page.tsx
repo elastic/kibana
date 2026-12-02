@@ -601,7 +601,28 @@ export const EditRolePage: FunctionComponent<Props> = ({
     return null;
   };
 
+  const getRoleNameValidation = (): RoleValidationResult => {
+    const localValidation = validator.validateRoleName(role);
+    if (localValidation.isInvalid) {
+      return localValidation;
+    }
+    if (nameCheckError) {
+      return { isInvalid: true, error: nameCheckError };
+    }
+    if (creatingRoleAlreadyExists) {
+      return {
+        isInvalid: true,
+        error: i18n.translate(
+          'xpack.security.management.editRole.roleNameAlreadyExistsErrorMessage',
+          { defaultMessage: 'A role with this name already exists.' }
+        ),
+      };
+    }
+    return localValidation;
+  };
+
   const getRoleNameAndDescription = () => {
+    const roleNameValidation = getRoleNameValidation();
     return (
       <EuiPanel hasShadow={false} hasBorder={true}>
         <EuiFlexGroup>
@@ -627,17 +648,7 @@ export const EditRolePage: FunctionComponent<Props> = ({
                   />
                 ) : undefined
               }
-              {...validator.validateRoleName(role)}
-              {...(nameCheckError ? { error: nameCheckError, isInvalid: true } : {})}
-              {...(creatingRoleAlreadyExists
-                ? {
-                    error: i18n.translate(
-                      'xpack.security.management.editRole.roleNameAlreadyExistsErrorMessage',
-                      { defaultMessage: 'A role with this name already exists.' }
-                    ),
-                    isInvalid: true,
-                  }
-                : {})}
+              {...roleNameValidation}
             >
               <EuiFieldText
                 name={'name'}
@@ -645,8 +656,8 @@ export const EditRolePage: FunctionComponent<Props> = ({
                 onChange={onNameChange}
                 onBlur={onNameBlur}
                 data-test-subj={'roleFormNameInput'}
-                disabled={isRoleReserved || isEditingExistingRole || isRoleReadOnly}
-                isInvalid={creatingRoleAlreadyExists || !!nameCheckError}
+                disabled={isRoleReserved || isEditingExistingRole || isRoleReadOnly || isSaving}
+                isInvalid={roleNameValidation.isInvalid}
               />
             </EuiFormRow>
           </EuiFlexItem>

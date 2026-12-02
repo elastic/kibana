@@ -464,6 +464,39 @@ describe('<EditRolePage />', () => {
     expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
   });
 
+  it('locks the role name while saving so a conflict applies to the submitted name', async () => {
+    const props = getProps({ action: 'edit' });
+    const pending = Promise.withResolvers<void>();
+    props.rolesAPIClient.saveRole.mockReturnValueOnce(pending.promise);
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'existing-role' } });
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    expect(name).toBeDisabled();
+    await act(async () => pending.reject({ body: { statusCode: 409 } }));
+    expect(name).toBeEnabled();
+    expect(name).toHaveValue('existing-role');
+    expect(screen.getByText('A role with this name already exists.')).toBeInTheDocument();
+  });
+
+  it('shows local name validation instead of a failed lookup error on save', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.getRole.mockRejectedValueOnce({ body: { statusCode: 500 } });
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'new-role ' } });
+    fireEvent.blur(name);
+    await screen.findByText('Unable to check whether this role name is available. Try again.');
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    expect(
+      await screen.findByText('Name must not contain leading or trailing spaces.')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Unable to check whether this role name is available. Try again.')
+    ).not.toBeInTheDocument();
+    expect(props.rolesAPIClient.saveRole).not.toHaveBeenCalled();
+  });
+
   describe('with spaces enabled', () => {
     it('keeps the header and shows a loading body while the page loads', async () => {
       const props = getProps({
