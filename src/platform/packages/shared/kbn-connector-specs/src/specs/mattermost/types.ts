@@ -14,6 +14,8 @@ import { UISchemas } from '../../connector_spec';
 const MAX_ID_LENGTH = 200;
 const MAX_MESSAGE_LENGTH = 16_383;
 export const MAX_POST_FILE_IDS = 5;
+const MAX_PROPS_KEYS = 50;
+const MAX_PROPS_SERIALIZED_LENGTH = 20_000;
 const MAX_PAGE = 10_000;
 const MAX_PER_PAGE = 200;
 const DEFAULT_PER_PAGE = 60;
@@ -193,9 +195,17 @@ export const CreatePostInputSchema = lazySchema(() =>
           'Previously uploaded file IDs to attach, up to the Mattermost limit of five. Requires upload_file'
         ),
       props: z
-        .record(z.string().max(128), z.unknown())
+        .record(z.string().min(1).max(128), z.unknown())
+        .refine((value) => Object.keys(value).length <= MAX_PROPS_KEYS, {
+          message: `props must have at most ${MAX_PROPS_KEYS} keys`,
+        })
+        .refine((value) => JSON.stringify(value).length <= MAX_PROPS_SERIALIZED_LENGTH, {
+          message: `props must serialize to at most ${MAX_PROPS_SERIALIZED_LENGTH} characters`,
+        })
         .optional()
-        .describe('JSON property bag to attach to the post'),
+        .describe(
+          `JSON property bag to attach to the post, limited to ${MAX_PROPS_KEYS} keys and ${MAX_PROPS_SERIALIZED_LENGTH} serialized characters`
+        ),
       priority: z
         .object({
           priority: z

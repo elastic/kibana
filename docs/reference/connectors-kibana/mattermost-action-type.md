@@ -148,7 +148,7 @@ Agent Builder. Check the channel and user IDs before making changes.
     - `rootId` (optional): The root post ID for a thread reply.
     - `fileIds` (optional): Up to five IDs for existing Mattermost files. Requires `upload_file`.
       Upload the files to Mattermost before using them in a post. The connector does not upload files.
-    - `props` (optional): A JSON object of post properties.
+    - `props` (optional): JSON with at most 50 keys and a serialized limit of 20,000 characters.
     - `priority` (optional): `important` or `urgent` metadata for a root post. It requires
       `PostPriority`; `requestedAck` also requires an eligible Professional or Enterprise plan.
       Omit priority whenever `rootId` is present.

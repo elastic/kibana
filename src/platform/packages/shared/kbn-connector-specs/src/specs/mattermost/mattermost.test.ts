@@ -426,14 +426,16 @@ describe('Mattermost connector', () => {
       ).toBe(true);
     });
 
-    it('accepts nested JSON props', () => {
+    it('accepts bounded nested JSON props and rejects oversized props', () => {
+      const parseProps = (props: Record<string, unknown>) =>
+        CreatePostInputSchema.safeParse({ channelId: CHANNEL_ID, message: 'message', props })
+          .success;
+
+      expect(parseProps({ nested: ['value', 4, true, null] })).toBe(true);
+      expect(parseProps({ value: 'x'.repeat(20_000) })).toBe(false);
       expect(
-        CreatePostInputSchema.safeParse({
-          channelId: CHANNEL_ID,
-          message: 'message',
-          props: { nested: ['value', 4, true, null] },
-        }).success
-      ).toBe(true);
+        parseProps(Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`key${i}`, i])))
+      ).toBe(false);
     });
 
     it('rejects page parameters when since is supplied', () => {
