@@ -25,6 +25,9 @@ const unescapeCss = (css: string): string =>
     return literal ?? '';
   });
 
+/** `url(#gradient)` names an element of the document itself, as SVG paint, filters and masks do. */
+const isSameDocumentReference = (url: string): boolean => url.trim().startsWith('#');
+
 const countFetchTokens = (css: string): number => css.match(FETCH_TOKEN)?.length ?? 0;
 
 /**
@@ -92,7 +95,9 @@ export const neutralizeCss = (css: string, allowance: UrlAllowance): string => {
       bare: string | undefined
     ) => {
       const target = unescapeCss(doubleQuoted ?? singleQuoted ?? bare ?? '');
-      return allowance.isAllowedImageUrl(target) ? match : 'none';
+      return isSameDocumentReference(target) || allowance.isAllowedImageUrl(target)
+        ? match
+        : 'none';
     }
   );
 

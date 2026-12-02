@@ -223,6 +223,20 @@ export const createEventUrlNeutralizer = ({
   };
 
   /**
+   * rrweb hands these keys to a DOM API that turns any value into text, so a value that is not text
+   * is replaced as well; `["https://evil.example"]` reads as that address.
+   */
+  const isUrlKey = (parent: Payload, key: string): boolean =>
+    URL_KEYS.has(key) || (key === 'fontSource' && parent.buffer !== true);
+
+  const visitEntry = (parent: Payload, key: string, entry: unknown): unknown => {
+    if (typeof entry === 'string') {
+      return visitString(parent, key, entry);
+    }
+    return isUrlKey(parent, key) && entry !== undefined ? NEUTRALIZED_URL : visitStructure(entry);
+  };
+
+  /**
    * Payloads that are not DOM, walked by key name. Every object is checked for a constructor call
    * the recorder never emits, whatever else it holds.
    */
@@ -238,8 +252,7 @@ export const createEventUrlNeutralizer = ({
     }
     let result: Payload | undefined;
     for (const [key, entry] of Object.entries(value)) {
-      const visited =
-        typeof entry === 'string' ? visitString(value, key, entry) : visitStructure(entry);
+      const visited = visitEntry(value, key, entry);
       if (visited !== entry) {
         result = result ?? { ...value };
         result[key] = visited;

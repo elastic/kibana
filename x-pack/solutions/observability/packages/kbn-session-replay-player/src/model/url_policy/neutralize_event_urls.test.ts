@@ -753,5 +753,126 @@ describe('createEventUrlNeutralizer', () => {
         expect(serialize(result)).toContain('.a{color:red}');
       });
     });
+
+    describe('SVG presentation attributes', () => {
+      const PAINT_ATTRIBUTES = [
+        'fill',
+        'stroke',
+        'filter',
+        'clip-path',
+        'mask',
+        'marker-start',
+        'marker-mid',
+        'marker-end',
+        'cursor',
+      ];
+
+      it.each(PAINT_ATTRIBUTES)('does not load a remote resource named by %s', (name) => {
+        const result = neutralizer()(
+          snapshotWith(element(10, 'path', { [name]: `url(${EVIL}#a) red` }))
+        );
+
+        expect(serialize(result)).not.toContain('evil.example');
+      });
+
+      it.each(PAINT_ATTRIBUTES)('does so in a change of %s as well', (name) => {
+        const neutralize = neutralizer();
+        neutralize(snapshotWith(element(10, 'path')));
+
+        const result = neutralize(
+          mutationEvent(T0 + 1, {
+            attributes: [{ id: 10, attributes: { [name]: `url(${EVIL}#a)` } }],
+          })
+        );
+
+        expect(serialize(result)).not.toContain('evil.example');
+      });
+
+      it('keeps colours and references to the document itself', () => {
+        const result = neutralizer()(
+          snapshotWith(
+            element(10, 'path', {
+              fill: 'url(#gradient) red',
+              stroke: '#336699',
+              filter: 'url(#blur)',
+            })
+          )
+        );
+
+        expect(serialize(result)).toContain('url(#gradient) red');
+        expect(serialize(result)).toContain('#336699');
+        expect(serialize(result)).toContain('url(#blur)');
+      });
+
+      it('keeps an allowed origin and drops a value that is not text', () => {
+        const result = neutralizer()(
+          snapshotWith(
+            element(10, 'rect', { fill: `url(${ALLOWED})` }),
+            element(11, 'rect', { fill: [`url(${EVIL})`] })
+          )
+        );
+
+        expect(serialize(result)).toContain(ALLOWED);
+        expect(serialize(result)).not.toContain('evil.example');
+      });
+
+      it('replaces a cursor image and keeps the fallback cursor', () => {
+        const result = neutralizer()(
+          snapshotWith(element(10, 'circle', { cursor: `url(${EVIL}), auto` }))
+        );
+
+        expect(serialize(result)).toContain('none, auto');
+      });
+    });
+
+    describe('URL fields of non-DOM payloads that are not text', () => {
+      const canvasWith = (argument: unknown) =>
+        toReplayEvent({
+          type: 3,
+          timestamp: T0,
+          data: {
+            source: 9,
+            id: 5,
+            type: 0,
+            commands: [{ property: 'drawImage', args: [argument, 0, 0] }],
+          },
+        });
+
+      it.each([
+        ['an array', [EVIL]],
+        ['a nested array', [[EVIL]]],
+        ['an object', { href: EVIL }],
+        ['a number', 7],
+        ['null', null],
+      ])('replaces an image source that is %s', (_name, src) => {
+        const result = neutralizer()(canvasWith({ rr_type: 'HTMLImageElement', src }));
+
+        expect(serialize(result)).not.toContain('evil.example');
+        expect(serialize(result)).toContain('"src":"about:blank"');
+      });
+
+      it('replaces the url of an asset event that is not text', () => {
+        const result = neutralizer()(
+          toReplayEvent({ type: 7, timestamp: T0, data: { url: [EVIL], payload: {} } })
+        );
+
+        expect(serialize(result)).not.toContain('evil.example');
+      });
+
+      it('replaces a font source that is not text, and keeps font bytes', () => {
+        const neutralize = neutralizer();
+        const font = (data: Record<string, unknown>) =>
+          toReplayEvent({ type: 3, timestamp: T0, data: { source: 10, family: 'x', ...data } });
+
+        expect(serialize(neutralize(font({ fontSource: [EVIL] })))).not.toContain('evil.example');
+        expect(serialize(neutralize(font({ buffer: true, fontSource: 'AAAA' })))).toContain('AAAA');
+      });
+
+      it('leaves a payload without the field alone', () => {
+        const event = canvasWith({ rr_type: 'ArrayBuffer', base64: 'AAAA' });
+
+        expect(neutralizer()(event)).toBe(event);
+      });
+    });
   });
 });

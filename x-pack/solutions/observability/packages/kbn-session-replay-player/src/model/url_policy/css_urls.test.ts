@@ -41,6 +41,12 @@ describe('neutralizeCss', () => {
     expect(neutralize(css)).toBe(css);
   });
 
+  it('keeps references to the document itself, which SVG paint, filters and masks use', () => {
+    const css = '.a{fill:url(#gradient)}.b{filter:url("#blur")}.c{mask:url(\'#m\')}';
+
+    expect(neutralize(css)).toBe(css);
+  });
+
   it('neutralises only the disallowed url among several', () => {
     const result = neutralize(
       '.a{background:url(https://cdn.shop.example/ok.png),url(https://evil.example/bad.png)}'

@@ -45,6 +45,21 @@ const TEXT_ONLY_ATTRIBUTES = new Set([
   'http-equiv',
   '_csstext',
 ]);
+/**
+ * SVG presentation attributes whose value is a CSS value: `url(...)` in them fetches a resource
+ * (an external filter, mask, marker or paint server, or a cursor image) as it does in a stylesheet.
+ */
+const CSS_VALUE_ATTRIBUTES = new Set([
+  'fill',
+  'stroke',
+  'filter',
+  'clip-path',
+  'mask',
+  'marker-start',
+  'marker-mid',
+  'marker-end',
+  'cursor',
+]);
 /** A `srcset` of one `data:` URL, whose payload has no comma that could start another candidate. */
 const SINGLE_DATA_URL_CANDIDATE = /^(data:[^\s,]*,[^\s,]*)(?:\s+[^\s,]+)?$/i;
 
@@ -89,7 +104,10 @@ const neutralizeAttribute = (
     return neutralizeStyleAttribute(value, allowance);
   }
   if (typeof value !== 'string') {
-    return TEXT_ONLY_ATTRIBUTES.has(name) ? DROP : value;
+    return TEXT_ONLY_ATTRIBUTES.has(name) || CSS_VALUE_ATTRIBUTES.has(name) ? DROP : value;
+  }
+  if (CSS_VALUE_ATTRIBUTES.has(name)) {
+    return neutralizeCss(value, allowance);
   }
   if (name === '_csstext') {
     return neutralizeCss(value, allowance);
