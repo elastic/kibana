@@ -18,6 +18,7 @@ describe('getTriggerName', () => {
     expect(getTriggerName('manual')).toBe('Manual');
     expect(getTriggerName('alert', '   ')).toBe('Alert');
     expect(getTriggerName('scheduled', '')).toBe('Scheduled');
+    expect(getTriggerName('page')).toBe('Page');
   });
 
   it('falls back to the type id', () => {

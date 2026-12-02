@@ -121,7 +121,7 @@ describe('getActionOptions', () => {
     }
   });
 
-  it('should add the page trigger after the other built-in triggers with includePageTrigger', () => {
+  it('should add the page trigger with includePageTrigger', () => {
     const result = getActionOptions(mockEuiTheme, mockWorkflowsExtensions, {
       includePageTrigger: true,
     });

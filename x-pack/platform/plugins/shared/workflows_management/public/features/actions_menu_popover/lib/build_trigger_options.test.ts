@@ -81,7 +81,7 @@ describe('build_trigger_options', () => {
       expect(result.map((option) => option.id)).toEqual(['manual', 'alert', 'scheduled']);
     });
 
-    it('adds the page trigger last with includePageTrigger', () => {
+    it('adds the page trigger with includePageTrigger', () => {
       const result = buildBuiltInTriggerOptions(mockEuiTheme, { includePageTrigger: true });
 
       expect(result.map((option) => option.id)).toEqual(['manual', 'alert', 'scheduled', 'page']);
