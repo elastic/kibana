@@ -11,6 +11,7 @@ import type { KibanaRequest, ElasticsearchClient, Logger } from '@kbn/core/serve
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { RawConnector } from '@kbn/inference-common';
 import {
+  COMPLETION_TASK_TYPE,
   createInferenceRequestError,
   InferenceConnectorType,
   type InferenceConnector,
@@ -112,12 +113,15 @@ export const getConnectorById = async ({
 }: GetConnectorByIdOptions): Promise<InferenceConnector> => {
   const connectors = await getConnectorList({ actions, request, esClient, logger, taskType });
 
-  const result = await findConnectorById({
-    connectorId,
-    connectors,
-    getActionsClient: () => actions.getActionsClientWithRequest(request),
-    logger,
-  });
+  const result =
+    taskType && taskType !== COMPLETION_TASK_TYPE
+      ? connectors.find((connector) => connector.connectorId === connectorId)
+      : await findConnectorById({
+          connectorId,
+          connectors,
+          getActionsClient: () => actions.getActionsClientWithRequest(request),
+          logger,
+        });
   if (result) {
     return result;
   }

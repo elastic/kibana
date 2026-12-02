@@ -158,7 +158,7 @@ export const AddModelPopover: React.FC<AddModelPopoverProps> = ({
         data-test-subj="add-model-selectable"
         isLoading={isLoading}
         errorMessage={
-          isError
+          isError && !connectors.length
             ? i18n.translate('xpack.searchInferenceEndpoints.settings.addModel.loadError', {
                 defaultMessage: 'Unable to load models',
               })
