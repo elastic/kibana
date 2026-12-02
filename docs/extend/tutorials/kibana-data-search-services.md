@@ -101,7 +101,7 @@ data.search.search(req).subscribe({
 The search service `search` method supports a second argument called `options`. One of these options provides an `abortSignal` to stop searches from running to completion, if the result is no longer needed.
 
 ```ts
-import { AbortError } from '@kbn/kibana-utils-common';
+import { AbortError } from '@kbn/kibana-utils-plugin/common';
 
 const abortController = new AbortController();
 data.search
