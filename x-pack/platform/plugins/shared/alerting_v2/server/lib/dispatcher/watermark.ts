@@ -43,7 +43,8 @@ export const computeNextWatermark = ({
     // Pipeline stopped before every alert was recorded — do not advance.
     //   'aborted': TM signal or tick deadline stopped the pipeline in any step, or
     //     DispatchStep stopped with groups never attempted; their alerts have no record yet.
-    //     Transient: increments backoffTicks (holds stuckTicks).
+    //     Transient: holds stuckTicks; increments backoffTicks unless DispatchStep concluded
+    //     some groups first (`progressed`), which resets it.
     //   'commit_failed': DispatchStep could not write alert action records and stopped
     //     scheduling; the unrecorded groups are dispatched again next tick.
     //     Transient: increments backoffTicks (holds stuckTicks).

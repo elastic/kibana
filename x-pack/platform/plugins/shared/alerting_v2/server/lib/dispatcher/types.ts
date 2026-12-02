@@ -70,7 +70,7 @@ export interface DispatcherExecutionParams {
   eventWatermark?: Date;
   /** Current count of consecutive non-transient ticks in which the watermark did not advance. */
   stuckTicks?: number;
-  /** Current count of consecutive transient halts (`aborted` or `commit_failed`). */
+  /** Current count of consecutive transient halts without progress (`commit_failed`, or `aborted` before any group concluded). */
   backoffTicks?: number;
   /** Current number of times the scan window is halved after alert scan timeouts. */
   windowShrinkLevel?: number;
@@ -83,7 +83,7 @@ export interface DispatcherExecutionResult {
   nextWatermark: Date;
   /** Updated stuck-tick counter (reset to 0 on advance, incremented on non-transient stalls, held on transient halts). */
   nextStuckTicks: number;
-  /** Updated transient-halt backoff counter (incremented on `aborted` or `commit_failed`, reset to 0 otherwise). */
+  /** Updated transient-halt backoff counter (incremented on `commit_failed` or an `aborted` halt without progress, reset to 0 otherwise). */
   nextBackoffTicks: number;
   /** Updated window shrink level (incremented on an alert scan timeout, decremented when the scan completes, held otherwise). */
   nextWindowShrinkLevel: number;
@@ -102,6 +102,8 @@ export interface DispatcherPipelineResult {
   readonly haltReason?: DispatcherHaltReason;
   /** Name of the step the tick signal interrupted, whether it threw or halted as `aborted` (unset when the abort landed between steps). */
   readonly abortedStep?: string;
+  /** Whether the step that halted as `aborted` concluded some of its work first (unset when the step does not report it). */
+  readonly progressed?: boolean;
   readonly finalState: DispatcherPipelineState;
 }
 
@@ -245,7 +247,12 @@ export type DispatcherHaltReason =
 
 export type DispatcherStepOutput =
   | { type: 'continue'; data?: Partial<Omit<DispatcherPipelineState, 'input'>> }
-  | { type: 'halt'; reason: DispatcherHaltReason };
+  | {
+      type: 'halt';
+      reason: DispatcherHaltReason;
+      /** On an `aborted` halt: whether the step concluded some of its work before stopping. */
+      progressed?: boolean;
+    };
 
 export interface DispatcherStep {
   readonly name: string;

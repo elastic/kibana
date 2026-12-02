@@ -215,6 +215,27 @@ describe('DispatcherPipeline', () => {
 
       expect(result.haltReason).toBe('aborted');
       expect(result.abortedStep).toBe('step2');
+      expect(result.progressed).toBeUndefined();
     });
+
+    it.each([true, false])(
+      'passes the halting step progressed flag (%s) through to the result',
+      async (progressed) => {
+        const step1 = createMockDispatcherStep('step1', async () => ({
+          type: 'halt',
+          reason: 'aborted',
+          progressed,
+        }));
+
+        const pipeline = new DispatcherPipeline([step1]);
+        const result = await pipeline.execute(
+          createDispatcherPipelineInput(),
+          createLoggerService().loggerService
+        );
+
+        expect(result.haltReason).toBe('aborted');
+        expect(result.progressed).toBe(progressed);
+      }
+    );
   });
 });

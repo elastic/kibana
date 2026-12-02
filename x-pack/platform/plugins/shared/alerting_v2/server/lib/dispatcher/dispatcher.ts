@@ -184,9 +184,13 @@ export class DispatcherService implements DispatcherServiceContract {
 
       const nextWatermark = computeNextWatermark({ input, result: pipelineResult });
       const isStuck = nextWatermark.getTime() === resolvedWatermark.getTime();
-      const isTransientHalt =
-        pipelineResult.haltReason === 'aborted' || pipelineResult.haltReason === 'commit_failed';
-      const nextBackoffTicks = isTransientHalt ? backoffTicks + 1 : 0;
+      const { haltReason, progressed = false } = pipelineResult;
+      const isTransientHalt = haltReason === 'aborted' || haltReason === 'commit_failed';
+      // An abort after some groups concluded means the dispatcher is behind, not that ES is
+      // degraded: backing off would only grow the backlog, so the next tick runs on schedule.
+      const shouldBackOff =
+        haltReason === 'commit_failed' || (haltReason === 'aborted' && !progressed);
+      const nextBackoffTicks = shouldBackOff ? backoffTicks + 1 : 0;
       const nextStuckTicks = isTransientHalt ? baseStuckTicks : isStuck ? baseStuckTicks + 1 : 0;
       const scan = pipelineResult.finalState.scan ?? AlertScan.empty();
 

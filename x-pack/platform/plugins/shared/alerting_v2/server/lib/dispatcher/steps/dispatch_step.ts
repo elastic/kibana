@@ -194,8 +194,9 @@ export class DispatchStep implements DispatcherStep {
     }
 
     // Completing with groups never attempted would let the watermark advance past their alerts.
+    // `progressed` tells a tick that is behind (some groups concluded) from one that did nothing.
     if (ledger.hasUnattemptedGroups()) {
-      return { type: 'halt', reason: 'aborted' };
+      return { type: 'halt', reason: 'aborted', progressed: ledger.concludedGroups().length > 0 };
     }
 
     return { type: 'continue', data: { outcome: outcome() } };
