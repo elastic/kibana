@@ -506,12 +506,18 @@ export const CasesSearchResponseSchema = CasesFindResponseSchema.extend({
 /** `gte` when a search kept fewer cases than match, so its `total` is a minimum. */
 export const CasesTotalRelationSchema = lazySchema(() => z.enum(['eq', 'gte']));
 
-export const CasesSimilarResponseSchema = z.object({
-  cases: z.array(SimilarCaseSchema),
-  page: z.number(),
-  per_page: z.number(),
-  total: z.number(),
-});
+export const CasesSimilarResponseSchema = lazySchema(() =>
+  z.object({
+    cases: z.array(SimilarCaseSchema),
+    page: z.number(),
+    per_page: z.number(),
+    total: z.number(),
+    /** `gte` when more cases are similar than the search kept, so `total` is a minimum. */
+    total_relation: CasesTotalRelationSchema.optional(),
+    /** Source observables left out of the match because too many other cases hold them. */
+    skipped_common_observables: z.number().optional(),
+  })
+);
 
 /**
  * Delete cases

@@ -45,4 +45,37 @@ describe('findSimilarCasesStepDefinition', () => {
     expect(similar).toHaveBeenCalledWith('case-1', { page: 1, perPage: 20 });
     expect(result.output).toBeDefined();
   });
+
+  it('outputs how many observables each case shares, but not the search limits', async () => {
+    const similar = jest.fn().mockResolvedValue({
+      cases: [
+        {
+          ...createCaseResponseFixture,
+          similarities: {
+            observables: [{ typeKey: 'ip', typeLabel: 'IP', value: '10.0.0.8' }],
+            total_observables: 61,
+          },
+        },
+      ],
+      page: 1,
+      per_page: 20,
+      total: 10_000,
+      total_relation: 'gte',
+      skipped_common_observables: 2,
+    });
+    const getCasesClient = jest.fn().mockResolvedValue({
+      cases: { similar },
+    } as unknown as CasesClient);
+
+    const result = await findSimilarCasesStepDefinition(getCasesClient).handler(
+      createContext({ case_id: 'case-1' })
+    );
+
+    expect(result.output).toMatchObject({
+      cases: [{ similarities: { total_observables: 61 } }],
+      total: 10_000,
+    });
+    expect(result.output).not.toHaveProperty('total_relation');
+    expect(result.output).not.toHaveProperty('skipped_common_observables');
+  });
 });
