@@ -75,8 +75,9 @@ export const limitPageRequest = async ({
   run: () => Promise<PageResponse>;
 }): Promise<PageResponse> => {
   // A socket over its bad-secret budget gets the same 404 as any miss, so it learns nothing.
+  // The audit log still records it as rate limited.
   if (!limiter.peek('remoteAddress', remoteAddressKey).allowed) {
-    return notFoundPage('address_rate_limited');
+    return { ...notFoundPage('address_rate_limited'), outcome: 'rate_limited' };
   }
   const admitted = admission.tryAdmit(getPageKey(ref));
   if (!admitted.allowed) {

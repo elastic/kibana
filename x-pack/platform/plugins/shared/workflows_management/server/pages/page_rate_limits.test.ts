@@ -127,8 +127,13 @@ describe('limitPageRequest', () => {
     const locked = await limitPageRequest({ ...args, run });
 
     expect(locked).toEqual(
-      expect.objectContaining({ statusCode: 404, reason: 'address_rate_limited' })
+      expect.objectContaining({
+        statusCode: 404,
+        outcome: 'rate_limited',
+        reason: 'address_rate_limited',
+      })
     );
+    expect(locked.html).toBe(notFoundPage('secret_mismatch').html);
     expect(run).not.toHaveBeenCalled();
     // Another socket still opens the page.
     expect(await limitPageRequest({ ...args, remoteAddressKey: 'ip-2', run })).toBe(served);
