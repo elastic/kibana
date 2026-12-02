@@ -25,7 +25,7 @@ export const ALERTZERO_INVESTIGATION_SUMMARY_WORKFLOW = {
   id: ALERTZERO_INVESTIGATION_SUMMARY_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 2,
+  version: 3,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'investigation_summary.yaml');
   },

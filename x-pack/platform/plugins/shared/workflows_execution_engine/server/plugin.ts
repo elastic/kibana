@@ -2145,8 +2145,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         }
 
         // `false` means the current execution was queued or terminalized before a task ran.
-        // `cancel-in-progress` returns true for the new execution; cancelled older executions
-        // resume sync parents through their own running task's normal cancellation path.
+        // `cancel-in-progress` returns true for the newest execution and false for one a newer
+        // execution already superseded; cancelled older executions resume sync parents through
+        // their own running task's normal cancellation path.
         await handleConcurrencyBlockedExecution({
           workflowExecutionId: p.workflowExecution.id as string,
           spaceId: p.workflowExecution.spaceId ?? 'default',

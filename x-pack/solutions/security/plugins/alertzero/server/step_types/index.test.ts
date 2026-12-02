@@ -39,6 +39,7 @@ describe('registerStepDefinitions', () => {
     registerStepDefinitions({
       workflowsExtensions: { registerStepDefinition },
       context,
+      getAgentBuilderAttachments: jest.fn(),
       resolveChatModel: jest.fn(),
       readProposals: jest.fn(),
       workers: [
@@ -51,6 +52,7 @@ describe('registerStepDefinitions', () => {
     expect(registeredIds(registerStepDefinition)).toEqual([
       'alertzero.resolveProposals',
       'alertzero.investigation.summarize',
+      'alertzero.forensics.renderSummary',
       'example.step',
     ]);
   });
@@ -62,6 +64,7 @@ describe('registerStepDefinitions', () => {
     registerStepDefinitions({
       workflowsExtensions: { registerStepDefinition },
       context: createWorkerServerContextMock(),
+      getAgentBuilderAttachments: jest.fn(),
       resolveChatModel: jest.fn(),
       readProposals: jest.fn(),
     });
@@ -84,6 +87,7 @@ describe('registerStepDefinitions', () => {
     registerStepDefinitions({
       workflowsExtensions: { registerStepDefinition: jest.fn() },
       context,
+      getAgentBuilderAttachments: jest.fn(),
       resolveChatModel: jest.fn(),
       readProposals: jest.fn(),
     });

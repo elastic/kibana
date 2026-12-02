@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import {
   WORKER_SERVER_DEFINITIONS,
@@ -12,6 +13,8 @@ import {
   type WorkerServerDefinition,
 } from '../workers';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
+import { getRenderForensicsSummaryStepDefinition } from './render_forensics_summary';
+import { listForensicsProposals } from '../services/forensics_summary/read_forensics_inputs';
 import {
   getSummarizeInvestigationStepDefinition,
   type SummarizeInvestigationStepDependencies,
@@ -23,12 +26,14 @@ import { getReportWorkerOutcomeStepDefinition } from './report_worker_outcome/re
 export const registerStepDefinitions = ({
   workflowsExtensions,
   context,
+  getAgentBuilderAttachments,
   resolveChatModel,
   readProposals,
   workers = WORKER_SERVER_DEFINITIONS,
 }: {
   workflowsExtensions: Pick<WorkflowsExtensionsServerPluginSetup, 'registerStepDefinition'>;
   context: WorkerServerContext;
+  getAgentBuilderAttachments: () => AgentBuilderPluginStart['attachments'];
   resolveChatModel: SummarizeInvestigationStepDependencies['resolveChatModel'];
   readProposals: NonNullable<SummarizeInvestigationStepDependencies['readProposals']>;
   workers?: readonly WorkerServerDefinition[];
@@ -53,6 +58,24 @@ export const registerStepDefinitions = ({
       getConversationClient: (request) => getConversations().getScopedClient({ request }),
       resolveChatModel,
       readProposals,
+      logger,
+    })
+  );
+  workflowsExtensions.registerStepDefinition(
+    getRenderForensicsSummaryStepDefinition({
+      getConversationClient: (request) => getConversations().getScopedClient({ request }),
+      getAttachmentsClient: (request) => getAgentBuilderAttachments().getScopedClient({ request }),
+      listProposals: async (conversationId, spaceId, request) => {
+        assertStarted();
+        const proposalsPlugin = getProposalsPlugin();
+        return listForensicsProposals({
+          proposalsService: proposalsPlugin.getProposalsService(),
+          proposalPrivileges: proposalsPlugin.getProposalPrivileges(),
+          conversationId,
+          spaceId,
+          request,
+        });
+      },
       logger,
     })
   );

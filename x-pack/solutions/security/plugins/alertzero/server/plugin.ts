@@ -285,6 +285,7 @@ export class AlertZeroPlugin implements Plugin<
     registerStepDefinitions({
       workflowsExtensions,
       context: this.workerContext,
+      getAgentBuilderAttachments: () => this.requireAgentBuilderAttachments(),
       resolveChatModel: (request) => this.resolveSummaryChatModel(request),
       readProposals: (proposalIds, spaceId, request) =>
         this.readProposals(proposalIds, spaceId, request),
