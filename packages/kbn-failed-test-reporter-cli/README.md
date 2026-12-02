@@ -10,8 +10,8 @@ failing test. Run by `.buildkite/scripts/lifecycle/post_command.sh` after every 
 started failing every attempt build after build, by the Scout test events, in `elastic/kibana` or
 the `--failing-suites-repo owner/name` given. A suite that already has an issue of its own, flaky
 or failing, gets a comment on it instead, with the builds the tests failed in and the commits
-since they last passed: at most once a day for each pipeline and branch while the break lasts
-(`failing.postedAt` in the issue's metadata), and right away when the issue is closed and was
+since they last passed: at most once a day for each pipeline, branch and run scope while the break
+lasts (`failing.postedAt` in the issue's metadata), and right away when the issue is closed and was
 updated in the last 30 days, which reopens it. Each post also adds the break's tests, branch and
 pipeline to the issue's `flaky-test-suite` metadata, so `/skip` skips the suite on that branch too.
 A build counts once the job's retry reported the test too; on a pipeline whose jobs aren't

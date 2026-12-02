@@ -459,6 +459,82 @@ describe('reportConsistentFailureIssues', () => {
     expect(posted.addIssueComment.mock.calls[0][1]).toContain('on `9.6`');
   });
 
+  it('posts the break once a day per run scope, so one Elasticsearch version does not hide another', async () => {
+    const { es } = mockEs(brokenSince('test-1', 101, 102));
+    const failures = [scoutFailure('test-1', 'shows results')];
+    const forwardCompat = {
+      pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
+      branch: '8.19',
+    };
+    const scoped = (minor: string) => ({
+      ...forwardCompat,
+      runScope: `es-forward-compatibility-${minor}`,
+    });
+    const key = (minor: string) =>
+      `kibana-es-forward-compatibility-testing-9-dot-x 8.19 es-forward-compatibility-${minor}`;
+
+    const filing = mockGithub();
+    await report({ es, github: filing.github, failures, now: NOW, build: scoped('9.7') });
+    const [[, filedBody]] = filing.createIssue.mock.calls;
+    expect(failingPostedAt(filedBody)).toEqual({ [key('9.7')]: NOW.toISOString() });
+
+    // the job of another Elasticsearch version finds the same break an hour later
+    const later = new Date(NOW.getTime() + HOUR_MS);
+    const filed = mockGithub([issue(42, filedBody)]);
+    const other = await report({
+      es,
+      github: filed.github,
+      failures,
+      now: later,
+      build: scoped('9.6'),
+    });
+    expect(other.commented).toHaveLength(1);
+    expect(filed.addIssueComment.mock.calls[0][1]).toContain('with Elasticsearch 9.6');
+    const [[, { body }]] = filed.editIssue.mock.calls;
+    expect(failingPostedAt(body)).toEqual({
+      [key('9.7')]: NOW.toISOString(),
+      [key('9.6')]: later.toISOString(),
+    });
+
+    // each version still waits a day for its own next post
+    const posted = mockGithub([issue(42, body)]);
+    const again = await report({
+      es,
+      github: posted.github,
+      failures,
+      now: later,
+      build: scoped('9.7'),
+    });
+    expect(posted.addIssueComment).not.toHaveBeenCalled();
+    expect(again.tracked).toHaveLength(1);
+  });
+
+  it('takes a post recorded without the run scope as the last one of the scope', async () => {
+    const { es } = mockEs(brokenSince('test-1', 101, 102));
+    const failures = [scoutFailure('test-1', 'shows results')];
+    const scopedBuild = { ...build, runScope: 'on-merge' };
+
+    const recent = mockGithub([failingSuiteIssue(new Date(NOW.getTime() - 2 * HOUR_MS))]);
+    const waiting = await report({
+      es,
+      github: recent.github,
+      failures,
+      now: NOW,
+      build: scopedBuild,
+    });
+    expect(recent.addIssueComment).not.toHaveBeenCalled();
+    expect(waiting.tracked).toHaveLength(1);
+
+    const postedAt = new Date(NOW.getTime() - 25 * HOUR_MS);
+    const old = mockGithub([failingSuiteIssue(postedAt)]);
+    await report({ es, github: old.github, failures, now: NOW, build: scopedBuild });
+    const [[, { body }]] = old.editIssue.mock.calls;
+    expect(failingPostedAt(body)).toEqual({
+      'kibana-on-merge main': postedAt.toISOString(),
+      'kibana-on-merge main on-merge': NOW.toISOString(),
+    });
+  });
+
   it('records the post only once the comment is posted, so the next build posts a failed one', async () => {
     const { es } = mockEs(brokenSince('test-1', 101, 102));
     const existing = failingSuiteIssue(new Date(NOW.getTime() - 25 * HOUR_MS), {

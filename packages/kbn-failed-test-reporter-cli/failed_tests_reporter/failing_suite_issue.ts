@@ -83,14 +83,14 @@ export interface FailingSuiteIssueContext {
   relatedIssues?: number[];
   /** The per-test issues of its tests closed as its duplicates once it is filed. */
   previousIssues?: PreviousIssues;
-  /** When the issue is filed, recorded as the break's first post on its pipeline and branch. */
+  /** When the issue is filed, recorded as the break's first post for its `postedAtKey`. */
   postedAt?: Date;
 }
 
 /**
- * When a break of the suite was last posted on the issue, by `<pipeline> <branch>`: the body that
- * filed it, then each comment of the consistent failure check. Kept in the `flaky-test-suite`
- * metadata, which the daily flaky report merges into rather than replaces.
+ * When a break of the suite was last posted on the issue, by `<pipeline> <branch> <run scope>`: the
+ * body that filed it, then each comment of the consistent failure check. Kept in the
+ * `flaky-test-suite` metadata, which the daily flaky report merges into rather than replaces.
  */
 export type FailingPostedAt = Record<string, string>;
 
@@ -105,11 +105,13 @@ export type FailingSuiteIssueMetadata = Pick<
   | 'suite.pipelines'
 > & { 'failing.postedAt'?: FailingPostedAt };
 
-/** The key of a pipeline and branch in `failing.postedAt`. */
+/** The key of a pipeline, branch and run scope, when the build has one, in `failing.postedAt`. */
 export const postedAtKey = ({
   pipeline,
   branch,
-}: Pick<FailingSuiteIssueContext, 'pipeline' | 'branch'>) => `${pipeline} ${branch}`;
+  runScope,
+}: Pick<FailingSuiteIssueContext, 'pipeline' | 'branch' | 'runScope'>): string =>
+  runScope ? `${pipeline} ${branch} ${runScope}` : `${pipeline} ${branch}`;
 
 /** `failing.postedAt` of an issue body, empty when it records none. */
 export const failingPostedAt = (body: string): FailingPostedAt => {
@@ -137,7 +139,7 @@ export const failingSuiteIssueTitle = (suite: FailingSuite): string =>
  */
 export const failingSuiteIssueMetadata = (
   suite: FailingSuite,
-  { pipeline, branch, postedAt }: FailingSuiteIssueContext
+  { pipeline, branch, runScope, postedAt }: FailingSuiteIssueContext
 ): FailingSuiteIssueMetadata => ({
   'suite.filePath': suite.filePath,
   ...(suite.suiteTitle ? { 'suite.title': suite.suiteTitle } : {}),
@@ -146,7 +148,11 @@ export const failingSuiteIssueMetadata = (
   'suite.branches': [branch],
   'suite.pipelines': [pipeline],
   ...(postedAt
-    ? { 'failing.postedAt': { [postedAtKey({ pipeline, branch })]: postedAt.toISOString() } }
+    ? {
+        'failing.postedAt': {
+          [postedAtKey({ pipeline, branch, runScope })]: postedAt.toISOString(),
+        },
+      }
     : {}),
 });
 
