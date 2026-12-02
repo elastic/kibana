@@ -331,6 +331,31 @@ describe("The Metric Threshold Alert's getElasticsearchMetricQuery", () => {
     });
   });
 
+  describe('when a last_value rule is not grouped', () => {
+    test('declares the selector before the scripts that read the value', () => {
+      const { aggs } = getElasticsearchMetricQuery(
+        {
+          ...expressionParams,
+          metrics: [{ name: 'A', aggType: Aggregators.LAST_VALUE, field: 'system.disk.used.pct' }],
+        },
+        timeframe,
+        timeFieldName,
+        100,
+        true,
+        searchConfiguration,
+        undefined,
+        esQueryConfig
+      );
+
+      expect(Object.keys(aggs!.all!.aggs.currentPeriod.aggs)).toEqual([
+        '_aggregatedValue_A',
+        '_aggregatedValue_A_has_value',
+        'aggregatedValue_A',
+        'aggregatedValue',
+      ]);
+    });
+  });
+
   describe('when tracking missing groups', () => {
     const lastPeriodEnd = timeframe.end - 60_000;
     const buildQuery = (params: CustomMetricExpressionParams) =>

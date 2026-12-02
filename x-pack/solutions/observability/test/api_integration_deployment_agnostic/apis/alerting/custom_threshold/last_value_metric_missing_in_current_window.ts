@@ -28,7 +28,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
   let roleAuthc: RoleCredentials;
   let internalReqHeader: InternalRequestHeader;
 
-  describe('LAST VALUE GROUP WITHOUT A VALUE IN THE CURRENT WINDOW', function () {
+  describe('LAST VALUE WHEN NO DOCUMENT IN THE CURRENT WINDOW HAS THE METRIC FIELD', function () {
     const CUSTOM_THRESHOLD_RULE_ALERT_INDEX = '.alerts-observability.threshold.alerts-default';
     const METRIC_FIELD = 'system.filesystem.used.pct';
     const ruleIds: string[] = [];
@@ -129,7 +129,34 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       dataViewIds.push(dataViewId);
     };
 
-    const createRule = async (name: string, dataViewId: string, timeSize: number) => {
+    const getExecutionOutcomes = async (ruleId: string) => {
+      const response = await esClient.search({
+        index: '.kibana-event-log-*',
+        size: 100,
+        _source: ['event.outcome'],
+        query: {
+          bool: {
+            filter: [{ term: { 'rule.id': ruleId } }, { term: { 'event.action': 'execute' } }],
+          },
+        },
+      });
+      return response.hits.hits.map(
+        (hit) => (hit._source as { event?: { outcome?: string } }).event?.outcome
+      );
+    };
+
+    const createRule = async (
+      name: string,
+      dataViewId: string,
+      timeSize: number,
+      {
+        grouped,
+        noDataBehavior,
+      }: { grouped: boolean; noDataBehavior: 'remainActive' | 'alertOnNoData' } = {
+        grouped: true,
+        noDataBehavior: 'remainActive',
+      }
+    ) => {
       const createdRule = await alertingApi.createRule({
         roleAuthc,
         tags: ['observability'],
@@ -147,8 +174,8 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
               metrics: [{ name: 'A', field: METRIC_FIELD, aggType: Aggregators.LAST_VALUE }],
             },
           ],
-          groupBy: ['host.name'],
-          noDataBehavior: 'remainActive',
+          ...(grouped ? { groupBy: ['host.name'] } : {}),
+          noDataBehavior,
           alertOnNoData: true,
           alertOnGroupDisappear: false,
           searchConfiguration: {
@@ -312,6 +339,53 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           const alerts = await getAlerts(ruleId);
           expect(instanceIdsWithStatus(alerts, 'recovered')).to.eql([]);
           expect(instanceIdsWithStatus(alerts, 'active')).to.eql(allHosts);
+        } finally {
+          await keepAlive.stop();
+        }
+      });
+    });
+
+    describe('An ungrouped rule whose documents in the current window have no value for the metric', () => {
+      const INDEX_NAME = 'kbn-ftr-custom-threshold-last-value-ungrouped';
+      const DATA_VIEW_ID = 'data-view-id-last-value-ungrouped';
+      const docsWithoutMetric: HostDoc[] = [{ host: 'host-a' }];
+      let ruleId: string;
+
+      before(async () => {
+        await createIndexAndDataView(INDEX_NAME, DATA_VIEW_ID);
+      });
+
+      it('creates an ungrouped last_value rule that alerts on no data', async () => {
+        ruleId = await createRule(
+          'Last value, ungrouped without the metric field',
+          DATA_VIEW_ID,
+          1,
+          {
+            grouped: false,
+            noDataBehavior: 'alertOnNoData',
+          }
+        );
+        expect(ruleId).not.to.be(undefined);
+      });
+
+      it('reports no data instead of failing the run', async function () {
+        this.timeout(420000);
+
+        await indexDocsFor(INDEX_NAME, docsWithoutMetric);
+        const keepAlive = startKeepAlive(INDEX_NAME, docsWithoutMetric);
+        try {
+          await forceRuns(ruleId, 2);
+          await alertingApi.waitForAlertInIndex({
+            indexName: CUSTOM_THRESHOLD_RULE_ALERT_INDEX,
+            ruleId,
+            filters: [{ term: { 'kibana.alert.instance.id': '*' } }],
+          });
+
+          expect(instanceIdsWithStatus(await getAlerts(ruleId), 'active')).to.eql(['*']);
+
+          const outcomes = await getExecutionOutcomes(ruleId);
+          expect(outcomes.length).to.be.greaterThan(0);
+          expect(outcomes).not.to.contain('failure');
         } finally {
           await keepAlive.stop();
         }
