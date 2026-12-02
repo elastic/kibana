@@ -13,6 +13,7 @@ import {
   getUrlFields,
   isSameSitePage,
   iterateLinkTargets,
+  iterateLinks,
   normalizeFileExtensions,
   normalizeUrl,
 } from './links';
@@ -102,6 +103,18 @@ describe('normalizeUrl', () => {
       expect(normalizeUrl('ftp://example.com/', undefined, options)).toBeNull();
       expect(normalizeUrl(`${ORIGIN}/${'a'.repeat(2048)}`, undefined, options)).toBeNull();
     });
+  });
+});
+
+describe('normalizeUrl fragments and credentials', () => {
+  it.each([
+    ['https://example.com/docs#', 'https://example.com/docs'],
+    ['https://example.com/docs?#', 'https://example.com/docs?'],
+    ['https://example.com/docs?page=2#top', 'https://example.com/docs?page=2'],
+    ['https://user@example.com/docs', 'https://example.com/docs'],
+    ['https://:secret@example.com/docs#top', 'https://example.com/docs'],
+  ])('normalizes %s to %s', (rawUrl, expected) => {
+    expect(normalizeUrl(rawUrl)).toBe(expected);
   });
 });
 
@@ -368,5 +381,33 @@ describe('extractLinks', () => {
 
     expect(links).toEqual([]);
     expect(elapsedMs).toBeLessThan(2000);
+  });
+});
+
+describe('iterateLinks', () => {
+  it('yields each same-site page link once', () => {
+    const targets = ['/a', '/a#section', 'https://other.com/b', '/logo.png', '/c'];
+
+    expect([...iterateLinks(targets, PAGE_URL)]).toEqual([
+      'https://example.com/a',
+      'https://example.com/c',
+    ]);
+  });
+
+  it('does not read the targets past the link its caller stops at', () => {
+    let readCount = 0;
+    const targets = (function* () {
+      for (const target of ['/a', '/b', '/c']) {
+        readCount++;
+        yield target;
+      }
+    })();
+
+    for (const link of iterateLinks(targets, PAGE_URL)) {
+      expect(link).toBe('https://example.com/a');
+      break;
+    }
+
+    expect(readCount).toBe(1);
   });
 });

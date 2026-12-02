@@ -11,7 +11,8 @@ import { createBulkIndexer } from './bulk_indexer';
 import { extractPage, waitFor } from './document_extraction';
 import {
   MAX_LINKS_PER_PAGE,
-  extractLinks,
+  iterateLinkTargets,
+  iterateLinks,
   getPageKey,
   getSiteKey,
   getUrlFields,
@@ -391,10 +392,12 @@ export const crawlSite = async ({
       }
     };
 
-    const enqueue = async (links: string[], depth: number) => {
+    const enqueue = async (links: Iterable<string>, depth: number): Promise<number> => {
       const queue = queues[depth];
       let checks = 0;
+      let linksCount = 0;
       for (const link of links) {
+        linksCount++;
         const pageKey = getPageKey(link);
         const isKnown = (): boolean =>
           (depthByPage.get(pageKey) ?? Infinity) <= depth || skippedUrls.has(link);
@@ -448,6 +451,7 @@ export const crawlSite = async ({
         }
       }
       wakeWorkers();
+      return linksCount;
     };
 
     const takeNextPage = (): QueuedPage | undefined => {
@@ -517,11 +521,12 @@ export const crawlSite = async ({
 
       // Queue links before indexing so idle workers can start on them
       if (getKnownDepth() === depth && depth < maxDepth) {
-        const links = extractLinks(page.content, pageUrl, fileExtensions);
-        if (links.length >= MAX_LINKS_PER_PAGE) {
+        // Read lazily: once the page budget is queued, enqueue stops at the first new link
+        const links = iterateLinks(iterateLinkTargets(page.content), pageUrl, fileExtensions);
+        const linksCount = await enqueue(links, depth + 1);
+        if (linksCount >= MAX_LINKS_PER_PAGE) {
           hasDroppedLinks = true;
         }
-        await enqueue(links, depth + 1);
       }
 
       await indexer.add({

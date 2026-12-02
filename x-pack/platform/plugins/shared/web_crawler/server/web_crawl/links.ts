@@ -56,15 +56,11 @@ const SKIPPED_EXTENSIONS = new Set([
 const getPathSegments = (pathname: string): string[] =>
   pathname.split('/').filter((segment) => segment !== '');
 
-/**
- * Returns an absolute http(s) URL without fragment or credentials, or `null` if we can't crawl it.
- * Discovered links also have to pass the URL trap limits; URLs the user entered don't.
- */
-export const normalizeUrl = (
+const parseUrl = (
   rawUrl: string,
-  baseUrl?: string,
-  { isDiscovered = true }: { isDiscovered?: boolean } = {}
-): string | null => {
+  baseUrl: string | undefined,
+  isDiscovered: boolean
+): URL | null => {
   if (rawUrl.length > MAX_URL_LENGTH) {
     return null;
   }
@@ -83,20 +79,37 @@ export const normalizeUrl = (
   if (
     isDiscovered &&
     (getPathSegments(url.pathname).length > MAX_URL_SEGMENTS ||
-      [...url.searchParams.keys()].length > MAX_URL_PARAMS)
+      (url.search !== '' && url.searchParams.size > MAX_URL_PARAMS))
   ) {
     return null;
   }
 
-  url.hash = '';
-  url.username = '';
-  url.password = '';
+  // Each of these assignments serializes the URL again, so skip the ones that change nothing
+  if (url.hash !== '' || url.href.endsWith('#')) {
+    url.hash = '';
+  }
+  if (url.username !== '' || url.password !== '') {
+    url.username = '';
+    url.password = '';
+  }
 
-  return url.href.length > MAX_URL_LENGTH ? null : url.href;
+  return url.href.length > MAX_URL_LENGTH ? null : url;
 };
 
+/**
+ * Returns an absolute http(s) URL without fragment or credentials, or `null` if we can't crawl it.
+ * Discovered links also have to pass the URL trap limits; URLs the user entered don't.
+ */
+export const normalizeUrl = (
+  rawUrl: string,
+  baseUrl?: string,
+  { isDiscovered = true }: { isDiscovered?: boolean } = {}
+): string | null => parseUrl(rawUrl, baseUrl, isDiscovered)?.href ?? null;
+
+const toSiteKey = (hostname: string): string => hostname.replace(/^www\./, '');
+
 /** `www.example.com` and `example.com` are the same site */
-export const getSiteKey = (url: string): string => new URL(url).hostname.replace(/^www\./, '');
+export const getSiteKey = (url: string): string => toSiteKey(new URL(url).hostname);
 
 /** The http/https and trailing-slash variants of a URL are the same page */
 export const getPageKey = (url: string): string => {
@@ -143,8 +156,7 @@ export const normalizeFileExtensions = (
   return [...normalized];
 };
 
-const hasSkippedExtension = (url: string, fileExtensions: readonly string[]): boolean => {
-  const { pathname } = new URL(url);
+const hasSkippedExtension = (pathname: string, fileExtensions: readonly string[]): boolean => {
   const lastSegment = pathname.slice(pathname.lastIndexOf('/') + 1);
   const dotIndex = lastSegment.lastIndexOf('.');
   if (dotIndex === -1) {
@@ -203,30 +215,45 @@ export function* iterateLinkTargets(markdown: string): Generator<string> {
 /**
  * Whether a URL is a page of this site. Files only count if their extension is in `fileExtensions`.
  */
+const isSameSitePageUrl = (
+  { hostname, pathname }: URL,
+  siteKey: string,
+  fileExtensions: readonly string[]
+): boolean => toSiteKey(hostname) === siteKey && !hasSkippedExtension(pathname, fileExtensions);
+
 export const isSameSitePage = (
   url: string,
   siteKey: string,
   fileExtensions: readonly string[] = []
-): boolean => getSiteKey(url) === siteKey && !hasSkippedExtension(url, fileExtensions);
+): boolean => isSameSitePageUrl(new URL(url), siteKey, fileExtensions);
+
+/**
+ * Yields the same-site page links among the targets, each once and at most `MAX_LINKS_PER_PAGE`.
+ * Lazy, so a caller that stops early doesn't pay for parsing the rest.
+ */
+export function* iterateLinks(
+  targets: Iterable<string>,
+  pageUrl: string,
+  fileExtensions: readonly string[] = []
+): Generator<string> {
+  const siteKey = getSiteKey(pageUrl);
+  const links = new Set<string>();
+
+  for (const target of targets) {
+    if (links.size >= MAX_LINKS_PER_PAGE) {
+      return;
+    }
+    const url = parseUrl(target, pageUrl, true);
+    if (url && !links.has(url.href) && isSameSitePageUrl(url, siteKey, fileExtensions)) {
+      links.add(url.href);
+      yield url.href;
+    }
+  }
+}
 
 /** Collects the same-site page links of a markdown document. */
 export const extractLinks = (
   markdown: string,
   pageUrl: string,
   fileExtensions: readonly string[] = []
-): string[] => {
-  const siteKey = getSiteKey(pageUrl);
-  const links = new Set<string>();
-
-  for (const target of iterateLinkTargets(markdown)) {
-    if (links.size >= MAX_LINKS_PER_PAGE) {
-      break;
-    }
-    const link = normalizeUrl(target, pageUrl);
-    if (link && isSameSitePage(link, siteKey, fileExtensions)) {
-      links.add(link);
-    }
-  }
-
-  return [...links];
-};
+): string[] => [...iterateLinks(iterateLinkTargets(markdown), pageUrl, fileExtensions)];
