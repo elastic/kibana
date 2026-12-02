@@ -10,6 +10,10 @@ export const NOTIFICATION_NAMESPACE_ICONS = [
   'machineLearningApp',
   'productAgent',
   'workflow',
+  'alert',
+  'casesApp',
+  'reportingApp',
+  'cloud',
   'bell',
 ] as const;
 

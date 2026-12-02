@@ -54,11 +54,53 @@ export const NOTIFICATION_REGISTRY = {
     icon: 'workflow',
     types: {},
   },
+  cases: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.cases.prettyName', {
+      defaultMessage: 'Cases',
+    }),
+    icon: 'casesApp',
+    types: {
+      assignment: {
+        display_name: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.assignment.displayName',
+          { defaultMessage: 'Case assignment' }
+        ),
+        description: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.assignment.description',
+          { defaultMessage: 'You are added as an assignee to a case.' }
+        ),
+        kind: 'timeseries',
+      },
+      mention: {
+        display_name: i18n.translate('xpack.notificationCenter.namespaces.cases.mention.displayName', {
+          defaultMessage: 'Case mention',
+        }),
+        description: i18n.translate('xpack.notificationCenter.namespaces.cases.mention.description', {
+          defaultMessage: 'You are mentioned in a case.',
+        }),
+        kind: 'timeseries',
+      },
+    },
+  },
   alerts: {
     pretty_name: i18n.translate('xpack.notificationCenter.namespaces.alerts.prettyName', {
       defaultMessage: 'Alerts',
     }),
-    icon: 'bell',
+    icon: 'alert',
+    types: {},
+  },
+  reporting: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.reporting.prettyName', {
+      defaultMessage: 'Reporting',
+    }),
+    icon: 'reportingApp',
+    types: {},
+  },
+  cloud: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.cloud.prettyName', {
+      defaultMessage: 'Cloud',
+    }),
+    icon: 'cloud',
     types: {},
   },
 } as const satisfies Record<string, NotificationNamespaceDefinition>;

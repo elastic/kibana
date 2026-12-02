@@ -243,6 +243,7 @@ export const NotificationListItemView = ({
         namespaceLabel={notification.namespaceLabel}
         namespaceIcon={notification.namespaceIcon}
         senderLabel={notification.senderLabel}
+        senderAvatar={notification.senderAvatar}
       />
       <span css={styles.copy}>
         {notification.isRead ? null : (

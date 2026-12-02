@@ -7,7 +7,7 @@
 
 import type { ApplicationStart, CoreStart, HttpStart, ToastsStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import type { NotificationViewItem } from '@kbn/notification-center-components';
+import type { NotificationSenderAvatar, NotificationViewItem } from '@kbn/notification-center-components';
 import { NotificationCenter } from '@kbn/notification-center-components';
 import type { NotificationListItem } from '@kbn/notification-center-plugin/common';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
@@ -27,6 +27,8 @@ export interface NotificationCenterChromeProps {
   toasts: ToastsStart;
   userStorage: CoreStart['userStorage'];
   locators: Locators;
+  /** Resolves sender profile avatars. Without it rows fall back to initials. */
+  userProfile?: Pick<CoreStart['userProfile'], 'bulkGet'>;
 }
 
 const toError = (error: unknown): Error =>
@@ -38,9 +40,17 @@ const toError = (error: unknown): Error =>
         })
       );
 
+/** Profile uids start with `u_`; component senders such as `inference.lifecycle` never do. */
+const isProfileUid = (id: string | undefined): id is string => id?.startsWith('u_') === true;
+
+interface AvatarData {
+  avatar?: { imageUrl?: string | null; initials?: string; color?: string };
+}
+
 const toViewItem = (
   notification: NotificationListItem,
-  href: string | undefined
+  href: string | undefined,
+  avatars: Record<string, NotificationSenderAvatar | undefined>
 ): NotificationViewItem => {
   const { prettyName, icon } = getNamespacePresentation(notification.namespace);
   return {
@@ -52,6 +62,7 @@ const toViewItem = (
     namespaceLabel: prettyName,
     namespaceIcon: icon,
     senderLabel: notification.sender?.name ?? notification.sender?.id,
+    senderAvatar: notification.sender ? avatars[notification.sender.id] : undefined,
     ctaLabel: notification.cta?.linkText,
     href,
   };
@@ -64,6 +75,7 @@ export const NotificationCenterChrome = ({
   toasts,
   userStorage,
   locators,
+  userProfile,
 }: NotificationCenterChromeProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [hasUnread, setHasUnread] = useState(false);
@@ -71,6 +83,7 @@ export const NotificationCenterChrome = ({
   const [polledUnreadCapped, setPolledUnreadCapped] = useState(false);
   const [items, setItems] = useState<NotificationListItem[]>([]);
   const [hrefs, setHrefs] = useState<Record<string, string | undefined>>({});
+  const [avatars, setAvatars] = useState<Record<string, NotificationSenderAvatar | undefined>>({});
   const [listLoaded, setListLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -123,9 +136,29 @@ export const NotificationCenterChrome = ({
             );
           })
         );
+        const nextAvatars: Record<string, NotificationSenderAvatar | undefined> = {};
+        const uids = [
+          ...new Set(result.items.map((item) => item.sender?.id).filter(isProfileUid)),
+        ];
+        if (userProfile && uids.length > 0) {
+          try {
+            const profiles = await userProfile.bulkGet<AvatarData>({ uids, dataPath: 'avatar' });
+            for (const profile of profiles) {
+              const avatar = profile.data?.avatar;
+              nextAvatars[profile.uid] = {
+                ...(avatar?.imageUrl && { imageUrl: avatar.imageUrl }),
+                ...(avatar?.initials && { initials: avatar.initials }),
+                ...(avatar?.color && { color: avatar.color }),
+              };
+            }
+          } catch {
+            // Initials from the sender name stand in when profiles cannot be resolved.
+          }
+        }
         if (!cancelled) {
           setItems(result.items);
           setHrefs(nextHrefs);
+          setAvatars(nextAvatars);
           setListLoaded(true);
         }
       })
@@ -142,7 +175,7 @@ export const NotificationCenterChrome = ({
     return () => {
       cancelled = true;
     };
-  }, [http, isOpen, locators]);
+  }, [http, isOpen, locators, userProfile]);
 
   const feature = application.capabilities.notificationCenter;
   const canUpdate =
@@ -231,7 +264,7 @@ export const NotificationCenterChrome = ({
   }, [application, settingsHref]);
 
   const viewItems = items.map((notification) =>
-    toViewItem(notification, hrefs[notification.notification_id])
+    toViewItem(notification, hrefs[notification.notification_id], avatars)
   );
   const listUnreadCount = listLoaded ? viewItems.filter((item) => !item.isRead).length : undefined;
   const unreadCount = listUnreadCount ?? polledUnreadCount;

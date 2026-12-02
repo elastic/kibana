@@ -69,6 +69,11 @@ export const notificationSenderSchema = lazySchema(() =>
     .strict()
 );
 
+const profileUidSchema = z.string().min(1).max(256);
+
+/** Upper bound on recipients of one notification. Larger audiences need space-level targeting. */
+export const MAX_PROFILE_UIDS = 100;
+
 const internalLinkSchema = lazySchema(() =>
   z
     .string()
@@ -147,8 +152,14 @@ const notificationObject = lazySchema(() =>
       cta: ctaSchema.optional(),
       /** Who produced this notification. */
       sender: notificationSenderSchema.optional(),
-      /** Target user; absent means the notification is system-level and not addressed to one user. */
-      profile_uid: z.string().min(1).max(256).optional(),
+      /**
+       * Target user, or users when the notification mentions several. Stored as a keyword, so a
+       * `term` filter matches any element. Absent means the notification is system-level and not
+       * addressed to anyone.
+       */
+      profile_uid: z
+        .union([profileUidSchema, z.array(profileUidSchema).min(1).max(MAX_PROFILE_UIDS)])
+        .optional(),
       /** Target spaces; absent means the notification is visible in every space. */
       space_ids: z.array(z.string().min(1).max(1024)).min(1).max(100).optional(),
     })

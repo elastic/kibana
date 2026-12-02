@@ -65,9 +65,41 @@ const modelStatus = (fixture: StateFixture): Notification => {
   };
 };
 
+const SECURITY_CASE_ID = '88097810-f706-41d2-aaae-120afff2ff17';
+const TEST_USER_UID = 'u_EWATCHX9oIEsmcXj8aA1FkcaY3DE-XEpsiGTjrR2PmM_0';
+const NOTIFIED_PETE_UID = 'u_AbFGoTkJdUSTvej5vxWddBwcnj8kWFzxj9CvK1Yymus_0';
+const NOTIFIED_USER_UID = 'u_aDvfj1o3-VnEwDoE47bRsYlRcpvsiymjaozvjhfqIFo_0';
+
 /**
- * The `(inference, modelStatus)` pair is the only registered type today, so
- * variety here comes from severity, age and content shape rather than from distinct types.
+ * One document addressed to several users: `profile_uid` is a keyword, so each recipient's `term`
+ * filter matches it. The row renders `<sender> <title>`, so the title is a phrase that follows
+ * the sender's name. `test_user` has an uploaded profile image, which the avatar should show.
+ */
+const caseAssignment = (): Notification => {
+  const { namespace, type } = NOTIFICATION_TYPES.cases.assignment;
+  const epochMs = Date.now() - 9 * MINUTE;
+  return {
+    '@timestamp': new Date(epochMs).toISOString(),
+    notification_id: buildTimeseriesNotificationId({
+      namespace,
+      type,
+      event: 'caseAssigned',
+      epochMs,
+    }),
+    event_timestamp: new Date(epochMs).toISOString(),
+    namespace,
+    type,
+    title: 'added you to a security case',
+    severity: SEVERITY.info,
+    sender: { id: TEST_USER_UID, name: 'Test User' },
+    profile_uid: [NOTIFIED_PETE_UID, NOTIFIED_USER_UID],
+    cta: { link: `/app/security/cases/${SECURITY_CASE_ID}`, linkText: 'View case' },
+  };
+};
+
+/**
+ * Variety here comes from severity, age and content shape, plus one multi-recipient case
+ * assignment, rather than from many distinct types.
  */
 const REGISTERED_FIXTURES: Notification[] = [
   modelStatus({
@@ -138,6 +170,7 @@ const REGISTERED_FIXTURES: Notification[] = [
     severity: SEVERITY.warning,
     age: 45 * DAY,
   }),
+  caseAssignment(),
 ];
 
 /**
@@ -162,12 +195,12 @@ const UNREGISTERED_FIXTURES: Notification[] = [
   {
     '@timestamp': ago(30 * MINUTE),
     notification_id: buildStateNotificationId({
-      namespace: 'alerting',
+      namespace: 'alerts',
       type: 'ruleStatus',
       entity: 'rule-4f2a',
       state: 'failing',
     }),
-    namespace: 'alerting',
+    namespace: 'alerts',
     type: 'ruleStatus',
     title: 'Rule "Disk usage above 90%" is failing',
     severity: SEVERITY.error,
@@ -211,13 +244,13 @@ const UNREGISTERED_FIXTURES: Notification[] = [
   {
     '@timestamp': ago(45 * MINUTE),
     notification_id: buildTimeseriesNotificationId({
-      namespace: 'alerting',
+      namespace: 'alerts',
       type: 'ruleTriggered',
       event: 'diskUsage',
       epochMs: Date.now() - 45 * MINUTE,
     }),
     event_timestamp: ago(45 * MINUTE),
-    namespace: 'alerting',
+    namespace: 'alerts',
     type: 'ruleTriggered',
     title: 'Disk usage above 90% on node-2',
     severity: SEVERITY.critical,

@@ -77,6 +77,7 @@ export class NotificationCenterUiPlugin
             toasts={core.notifications.toasts}
             userStorage={core.userStorage}
             locators={share.url.locators}
+            userProfile={core.userProfile}
           />
         ) : undefined
       );

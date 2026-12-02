@@ -233,6 +233,22 @@ describe('notificationWriteSchema', () => {
       expect(notificationWriteSchema.parse(targeted)).toEqual(targeted);
     });
 
+    it('accepts several recipients as an array', () => {
+      const input = { ...validInput, profile_uid: ['u_a', 'u_b'] };
+      expect(notificationWriteSchema.parse(input).profile_uid).toEqual(['u_a', 'u_b']);
+    });
+
+    it('rejects an empty recipient array, an empty uid inside it, and more than 100 recipients', () => {
+      expect(() => notificationWriteSchema.parse({ ...validInput, profile_uid: [] })).toThrow();
+      expect(() => notificationWriteSchema.parse({ ...validInput, profile_uid: [''] })).toThrow();
+      expect(() =>
+        notificationWriteSchema.parse({
+          ...validInput,
+          profile_uid: Array.from({ length: 101 }, (_, i) => `u_${i}`),
+        })
+      ).toThrow();
+    });
+
     it('rejects an empty profile_uid', () => {
       expect(() => notificationWriteSchema.parse({ ...validInput, profile_uid: '' })).toThrow();
     });

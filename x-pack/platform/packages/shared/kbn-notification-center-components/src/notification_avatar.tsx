@@ -10,6 +10,7 @@ import type { IconType } from '@elastic/eui';
 import { EuiAvatar, EuiIcon, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
+import type { NotificationSenderAvatar } from './types';
 
 const ML_ICON = 'machineLearningApp';
 const ELASTIC_LOGO = 'logoElastic';
@@ -18,6 +19,7 @@ export interface NotificationAvatarProps {
   namespaceLabel: string;
   namespaceIcon: IconType;
   senderLabel?: string;
+  senderAvatar?: NotificationSenderAvatar;
 }
 
 const useStyles = () => {
@@ -59,11 +61,12 @@ const NamespaceBadge = ({ prettyName, icon }: { prettyName: string; icon: IconTy
   );
 };
 
-/** Sender initials with the namespace icon, or the namespace icon alone. Machine Learning uses the Elastic logo. */
+/** Sender image (or initials) with the namespace icon, or the namespace icon alone. Machine Learning uses the Elastic logo. */
 export const NotificationAvatar = ({
   namespaceLabel,
   namespaceIcon,
   senderLabel,
+  senderAvatar,
 }: NotificationAvatarProps) => {
   const styles = useStyles();
   const elasticName = i18n.translate('xpack.notificationCenterComponents.avatar.elasticNameLabel', {
@@ -102,7 +105,14 @@ export const NotificationAvatar = ({
 
   return (
     <span css={styles.wrap} data-test-subj="notificationCenterAvatar">
-      <EuiAvatar name={senderLabel} size="m" data-test-subj="notificationCenterSenderAvatar" />
+      <EuiAvatar
+        name={senderLabel}
+        size="m"
+        {...(senderAvatar?.imageUrl && { imageUrl: senderAvatar.imageUrl })}
+        {...(senderAvatar?.initials && { initials: senderAvatar.initials })}
+        {...(senderAvatar?.color && { color: senderAvatar.color })}
+        data-test-subj="notificationCenterSenderAvatar"
+      />
       <NamespaceBadge prettyName={namespaceLabel} icon={namespaceIcon} />
     </span>
   );

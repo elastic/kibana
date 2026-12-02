@@ -16,7 +16,10 @@ describe('notification registry', () => {
     expect([...NOTIFICATION_NAMESPACES].sort()).toEqual([
       'agents',
       'alerts',
+      'cases',
+      'cloud',
       'inference',
+      'reporting',
       'workflows',
     ]);
   });
@@ -29,7 +32,10 @@ describe('notification registry', () => {
     expect(NOTIFICATION_REGISTRY.inference.icon).toBe('machineLearningApp');
     expect(NOTIFICATION_REGISTRY.agents.icon).toBe('productAgent');
     expect(NOTIFICATION_REGISTRY.workflows.icon).toBe('workflow');
-    expect(NOTIFICATION_REGISTRY.alerts.icon).toBe('bell');
+    expect(NOTIFICATION_REGISTRY.alerts.icon).toBe('alert');
+    expect(NOTIFICATION_REGISTRY.cases.icon).toBe('casesApp');
+    expect(NOTIFICATION_REGISTRY.reporting.icon).toBe('reportingApp');
+    expect(NOTIFICATION_REGISTRY.cloud.icon).toBe('cloud');
   });
 
   it('derives the namespace tuple from the registry keys', () => {
