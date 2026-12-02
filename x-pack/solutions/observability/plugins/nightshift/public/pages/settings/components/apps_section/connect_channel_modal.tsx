@@ -319,19 +319,25 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
               isDisabled={isLoading}
               options={options}
               selectedOptions={selected}
-              noSuggestions={isListHidden}
+              // The error already refuses an already connected ID, so EUI's "doesn't match" row would repeat it.
+              noSuggestions={isListHidden || isTypedConnected}
               onChange={(next) => {
                 const ids = next.flatMap(({ value }) => (value === undefined ? [] : [value]));
+                const isAdding = ids.some((id) => !selectedIds.includes(id));
                 setSelectedIds(ids);
+                // A new choice starts a new attempt; removing a chip keeps the others' reasons.
                 setFailures((current) =>
-                  current.filter(({ channelId }) => ids.includes(channelId))
+                  isAdding ? [] : current.filter(({ channelId }) => ids.includes(channelId))
                 );
                 setIsListHidden(false);
               }}
               onSearchChange={(value, hasMatches) => {
                 setSearchValue(value);
                 setHasMatchingOptions(hasMatches ?? true);
-                if (value) setIsListHidden(false);
+                if (value) {
+                  setIsListHidden(false);
+                  setFailures([]);
+                }
               }}
               onFocus={showListFromField}
               onClick={showListFromField}

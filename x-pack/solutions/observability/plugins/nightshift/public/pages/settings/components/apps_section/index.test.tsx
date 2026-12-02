@@ -425,6 +425,9 @@ describe('SlackChannelsSection', () => {
     rerenderSection();
     fireEvent.click(input);
     expect(screen.getByRole('option', { name: '#alerts' })).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'C0NEW00001' } });
+    expect(screen.queryByTestId('streamsSlackAppBindFailure')).not.toBeInTheDocument();
   });
 
   it('reopens the list when the still-focused field is clicked after Enter', async () => {
@@ -451,7 +454,7 @@ describe('SlackChannelsSection', () => {
       'already connected'
     );
     expect(screen.getAllByTestId('euiComboBoxPill')).toHaveLength(1);
-    expect(screen.queryByText(/Connect channel ID/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Connect channel ID|match any options/)).not.toBeInTheDocument();
     const bindBtn = screen.getByTestId('streamsSlackAppBindChannelButton');
     expect(bindBtn).toBeDisabled();
     expect(bindBtn).toHaveTextContent('Connect (1)');
