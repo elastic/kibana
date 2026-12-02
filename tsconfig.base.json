@@ -2177,6 +2177,8 @@
       "@kbn/pubsub-example-plugin/*": ["./examples/pubsub_example/*"],
       "@kbn/pubsub-example-topic": ["./examples/pubsub-example-topic"],
       "@kbn/pubsub-example-topic/*": ["./examples/pubsub-example-topic/*"],
+      "@kbn/pubsub-task-manager-plugin": ["./x-pack/platform/plugins/shared/pubsub_task_manager"],
+      "@kbn/pubsub-task-manager-plugin/*": ["./x-pack/platform/plugins/shared/pubsub_task_manager/*"],
       "@kbn/query-activity-plugin": ["./x-pack/platform/plugins/shared/query_activity"],
       "@kbn/query-activity-plugin/*": ["./x-pack/platform/plugins/shared/query_activity/*"],
       "@kbn/random-sampling": ["./x-pack/platform/packages/private/kbn-random-sampling"],

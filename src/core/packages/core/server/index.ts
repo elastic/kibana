@@ -79,6 +79,8 @@ export type {
 } from '@kbn/core-feature-flags-server';
 export { defineTopic, PUBSUB_MAX_ID_LENGTH } from '@kbn/core-pubsub-server';
 export type {
+  PubSubDurableConsumer,
+  PubSubDurableDelegate,
   PubSubEvent,
   PubSubEventInit,
   PubSubHandler,

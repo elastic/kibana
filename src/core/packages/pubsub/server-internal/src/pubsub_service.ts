@@ -13,6 +13,7 @@ import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import {
   assertTopicName,
   PUBSUB_MAX_ID_LENGTH,
+  type PubSubDurableDelegate,
   type PubSubEvent,
   type PubSubEventInit,
   type PubSubPublishResult,
@@ -67,6 +68,9 @@ export const PUBSUB_MAX_PENDING_EVENTS = 1000;
 /** UTF-8 byte size of `JSON.stringify(data)`. */
 export const PUBSUB_MAX_DATA_BYTES = 256 * 1024;
 
+/** The only plugin allowed to run `at-least-once` consumers. */
+export const PUBSUB_DURABLE_DELEGATE_PLUGIN_ID = 'pubsubTaskManager';
+
 /** @internal */
 export class PubSubService implements CoreService<InternalPubSubSetup, InternalPubSubStart> {
   private readonly logger: Logger;
@@ -75,6 +79,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   /** In dev mode, data that does not survive the JSON round trip is rejected instead of delivered mangled. */
   private readonly checkJsonRoundTrip: boolean;
   private readonly durable: DurableDelivery;
+  private durableDelegate: PubSubDurableDelegate | undefined;
   private phase: Phase = 'created';
 
   constructor(coreContext: CoreContext) {
@@ -97,6 +102,9 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       },
       subscribe: (pluginId, topic, subscription) => {
         this.subscribe(pluginId, topic, subscription);
+      },
+      registerDurableDelegate: (pluginId, delegate) => {
+        this.registerDurableDelegate(pluginId, delegate);
       },
     };
   }
@@ -137,6 +145,14 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
               await runWithoutRequestContext(() => handler(event));
             },
           }))
+      );
+    }
+
+    if (this.durableDelegate) {
+      this.durableDelegate.onStart(this.durable.consumers);
+    } else if (this.durable.consumers.length > 0) {
+      this.logger.warn(
+        `No plugin runs at-least-once pubsub consumers (is "${PUBSUB_DURABLE_DELEGATE_PLUGIN_ID}" disabled?). Their events are stored but not delivered.`
       );
     }
 
@@ -191,6 +207,9 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
           ...(await this.durable.append({ ...accepted, publishedBy: pluginId })),
         }
       : accepted;
+    if (registered.durable) {
+      this.durableDelegate?.onPublish(topic.name);
+    }
 
     this.logger.trace(
       `Plugin "${pluginId}" published event "${event.id}" on topic "${topic.name}".`
@@ -254,6 +273,31 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       running: false,
       droppedWhileFull: 0,
     });
+    if (delivery === 'at-least-once') {
+      this.durableDelegate?.onSubscribe({ topic: topic.name, consumer: scopedConsumer });
+    }
+  }
+
+  /**
+   * Subscriptions and the delegate are both registered during setup, in plugin order. Replaying the
+   * earlier subscriptions here, and forwarding the later ones from `subscribe`, lets the delegate
+   * learn about all of them before any plugin starts.
+   */
+  private registerDurableDelegate(pluginId: string, delegate: PubSubDurableDelegate): void {
+    if (this.phase !== 'setup') {
+      throw new Error('Cannot register the durable pubsub delegate outside of setup.');
+    }
+    if (pluginId !== PUBSUB_DURABLE_DELEGATE_PLUGIN_ID) {
+      throw new Error(`Plugin "${pluginId}" is not allowed to register a durable pubsub delegate.`);
+    }
+    if (this.durableDelegate) {
+      throw new Error('A durable pubsub delegate is already registered.');
+    }
+
+    this.durableDelegate = delegate;
+    this.subscriptions
+      .filter(({ delivery }) => delivery === 'at-least-once')
+      .forEach(({ topic, consumer }) => delegate.onSubscribe({ topic, consumer }));
   }
 
   private enqueue(event: AcceptedEvent): void {

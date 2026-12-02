@@ -1,0 +1,14 @@
+{
+  "type": "plugin",
+  "id": "@kbn/pubsub-task-manager-plugin",
+  "owner": ["@elastic/kibana-core"],
+  "group": "platform",
+  "visibility": "shared",
+  "description": "Runs the at-least-once consumers of the Kibana event bus (core.pubsub) as Task Manager tasks.",
+  "plugin": {
+    "id": "pubsubTaskManager",
+    "browser": false,
+    "server": true,
+    "requiredPlugins": ["taskManager"]
+  }
+}

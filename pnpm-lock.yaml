@@ -3119,6 +3119,9 @@ importers:
       '@kbn/pubsub-example-plugin':
         specifier: workspace:*
         version: link:examples/pubsub_example
+      '@kbn/pubsub-task-manager-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/pubsub_task_manager
       '@kbn/query-activity-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/query_activity
@@ -9653,6 +9656,8 @@ importers:
   x-pack/platform/plugins/shared/osquery: {}
 
   x-pack/platform/plugins/shared/proposals: {}
+
+  x-pack/platform/plugins/shared/pubsub_task_manager: {}
 
   x-pack/platform/plugins/shared/query_activity: {}
 
