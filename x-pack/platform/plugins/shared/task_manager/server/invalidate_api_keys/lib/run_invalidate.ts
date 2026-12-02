@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
+import type { Logger, SavedObject, SavedObjectsClientContract } from '@kbn/core/server';
+import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
 import type { ApiKeyToInvalidate } from '../../saved_objects/schemas/api_key_to_invalidate';
 import { getFindFilter } from './get_find_filter';
@@ -36,6 +37,63 @@ export interface RunInvalidateResult {
   missingApiKeyRetries: Record<string, number>;
 }
 
+// Reads the ids of the pending invalidations, oldest first, before any API key is invalidated.
+// Nothing but reading happens between two requests on the point in time, so it cannot expire
+// while an invalidation is slow, which would end the run before the remaining pages are read.
+const getPagesOfPendingInvalidationIds = async ({
+  removalDelay,
+  savedObjectsClient,
+  savedObjectType,
+}: Pick<RunInvalidateOpts, 'removalDelay' | 'savedObjectsClient' | 'savedObjectType'>): Promise<
+  string[][]
+> => {
+  const finder = savedObjectsClient.createPointInTimeFinder<ApiKeyToInvalidate>({
+    type: savedObjectType,
+    filter: getFindFilter({ removalDelay, savedObjectType }),
+    sortField: 'createdAt',
+    sortOrder: 'asc',
+    perPage: PAGE_SIZE,
+  });
+
+  const pagesOfIds: string[][] = [];
+  try {
+    for await (const { saved_objects: pendingInvalidations } of finder.find()) {
+      pagesOfIds.push(pendingInvalidations.map(({ id }) => id));
+    }
+  } finally {
+    await finder.close();
+  }
+  return pagesOfIds;
+};
+
+const getPendingInvalidations = async ({
+  ids,
+  logger,
+  savedObjectsClient,
+  savedObjectType,
+}: Pick<RunInvalidateOpts, 'logger' | 'savedObjectsClient' | 'savedObjectType'> & {
+  ids: string[];
+}): Promise<Array<SavedObject<ApiKeyToInvalidate>>> => {
+  const { saved_objects: results } = await savedObjectsClient.bulkGet<ApiKeyToInvalidate>(
+    ids.map((id) => ({ type: savedObjectType, id }))
+  );
+
+  const pendingInvalidations: Array<SavedObject<ApiKeyToInvalidate>> = [];
+  for (const result of results) {
+    if (!isSavedObjectErrorResult(result)) {
+      pendingInvalidations.push(result);
+      continue;
+    }
+    // One that no longer exists was removed after its id was read, and needs nothing more.
+    if (result.error.statusCode !== 404) {
+      logger.error(
+        `Failed to read pending API key invalidation "${result.id}": ${result.error.message}`
+      );
+    }
+  }
+  return pendingInvalidations;
+};
+
 export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalidateResult> {
   const {
     encryptedSavedObjectsClient,
@@ -50,42 +108,46 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
   let missingApiKeyRetries = opts.missingApiKeyRetries ?? {};
   let totalInvalidated = 0;
 
-  // Reads every pending invalidation once per run. One that is left in place, because its key is
-  // still in use or could not be invalidated, is neither read again nor added to the search
+  // Each pending invalidation is handled once per run. One that is left in place, because its key
+  // is still in use or could not be invalidated, is neither read again nor added to a search
   // filter, so any number of them can be passed over to reach the ones after them.
-  const finder = savedObjectsClient.createPointInTimeFinder<ApiKeyToInvalidate>({
-    type: savedObjectType,
-    filter: getFindFilter({ removalDelay, savedObjectType }),
-    sortField: 'createdAt',
-    sortOrder: 'asc',
-    perPage: PAGE_SIZE,
+  const pagesOfPendingInvalidationIds = await getPagesOfPendingInvalidationIds({
+    removalDelay,
+    savedObjectsClient,
+    savedObjectType,
   });
 
-  try {
-    for await (const apiKeysToInvalidate of finder.find()) {
-      const { apiKeyIdsToInvalidate, uiamApiKeysToInvalidate } = await getApiKeyIdsToInvalidate({
-        apiKeySOsPendingInvalidation: apiKeysToInvalidate,
-        encryptedSavedObjectsClient,
-        savedObjectsClient,
-        savedObjectType,
-        savedObjectTypesToQuery: opts.savedObjectTypesToQuery,
-      });
-
-      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
-        apiKeyIdsToInvalidate,
-        uiamApiKeysToInvalidate,
-        invalidateApiKeyFn,
-        invalidateUiamApiKeyFn,
-        logger,
-        missingApiKeyRetries,
-        savedObjectsClient,
-        savedObjectType,
-      });
-      totalInvalidated += result.totalInvalidated;
-      missingApiKeyRetries = result.missingApiKeyRetries;
+  for (const pendingInvalidationIds of pagesOfPendingInvalidationIds) {
+    const apiKeysToInvalidate = await getPendingInvalidations({
+      ids: pendingInvalidationIds,
+      logger,
+      savedObjectsClient,
+      savedObjectType,
+    });
+    if (apiKeysToInvalidate.length === 0) {
+      continue;
     }
-  } finally {
-    await finder.close();
+
+    const { apiKeyIdsToInvalidate, uiamApiKeysToInvalidate } = await getApiKeyIdsToInvalidate({
+      apiKeySOsPendingInvalidation: { saved_objects: apiKeysToInvalidate },
+      encryptedSavedObjectsClient,
+      savedObjectsClient,
+      savedObjectType,
+      savedObjectTypesToQuery: opts.savedObjectTypesToQuery,
+    });
+
+    const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+      apiKeyIdsToInvalidate,
+      uiamApiKeysToInvalidate,
+      invalidateApiKeyFn,
+      invalidateUiamApiKeyFn,
+      logger,
+      missingApiKeyRetries,
+      savedObjectsClient,
+      savedObjectType,
+    });
+    totalInvalidated += result.totalInvalidated;
+    missingApiKeyRetries = result.missingApiKeyRetries;
   }
 
   return { totalInvalidated, missingApiKeyRetries };

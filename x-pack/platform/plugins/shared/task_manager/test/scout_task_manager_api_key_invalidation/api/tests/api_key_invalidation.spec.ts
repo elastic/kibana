@@ -7,7 +7,7 @@
 
 import type { Client } from '@elastic/elasticsearch';
 import type { CookieHeader } from '@kbn/scout';
-import { apiTest, tags } from '@kbn/scout';
+import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type { ApiClientFixture } from '@kbn/scout/src/playwright/fixtures/scope/worker/api_client';
 import { COMMON_HEADERS, TEST_TASK_TYPE } from '../../../scout_uiam_local/api/fixtures/constants';
@@ -102,10 +102,11 @@ const expectApiKeysInvalidatedByInvalidationTask = async (
 };
 
 // These tests cannot be run on MKI because they read the UIAM API keys from the local UIAM
-// emulator and rely on the invalidation task settings of the server config set.
+// emulator and rely on the invalidation task settings of the server config set. Only the local
+// target is tagged, so that a run against a cloud project does not select them.
 apiTest.describe(
   '[NON-MKI] Task Manager API key invalidation',
-  { tag: tags.serverless.observability.complete },
+  { tag: ['@local-serverless-observability_complete'] },
   () => {
     const taskIdsToCleanup: string[] = [];
     const pendingInvalidationIdsToCleanup: string[] = [];

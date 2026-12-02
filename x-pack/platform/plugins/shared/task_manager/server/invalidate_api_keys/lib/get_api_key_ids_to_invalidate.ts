@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SavedObjectsFindResponse, SavedObjectsClientContract } from '@kbn/core/server';
+import type { SavedObject, SavedObjectsClientContract } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
 import type { AggregationsStringTermsBucketKeys } from '@elastic/elasticsearch/lib/api/types';
@@ -33,7 +33,7 @@ interface RunningTask {
 }
 
 interface GetApiKeyIdsToInvalidateOpts {
-  apiKeySOsPendingInvalidation: SavedObjectsFindResponse<ApiKeyToInvalidate>;
+  apiKeySOsPendingInvalidation: { saved_objects: Array<SavedObject<ApiKeyToInvalidate>> };
   encryptedSavedObjectsClient?: EncryptedSavedObjectsClient;
   savedObjectsClient: SavedObjectsClientContract;
   savedObjectType: string;

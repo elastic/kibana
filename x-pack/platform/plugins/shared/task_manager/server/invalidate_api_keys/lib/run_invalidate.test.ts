@@ -63,6 +63,23 @@ describe('runInvalidate', () => {
     // reads its pages with `find`.
     internalSavedObjectsRepository = savedObjectsRepositoryMock.create();
     internalSavedObjectsRepository.openPointInTimeForType.mockResolvedValue({ id: pit.id });
+    // Reads a pending invalidation back from the page that `find` returned it in.
+    internalSavedObjectsRepository.bulkGet.mockImplementation(async (objects = []) => {
+      const pages = await Promise.all(
+        internalSavedObjectsRepository.find.mock.results.map(({ value }) => value)
+      );
+      const pendingInvalidations = pages.flatMap((page) => page?.saved_objects ?? []);
+      return {
+        saved_objects: objects.map(
+          ({ id, type }) =>
+            pendingInvalidations.find((pendingInvalidation) => pendingInvalidation.id === id) ?? {
+              id,
+              type,
+              error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+            }
+        ),
+      };
+    });
   });
 
   [
@@ -524,45 +541,52 @@ describe('runInvalidate', () => {
           references: [],
         }));
 
-      const mockPendingPage = (
-        pendingPage: ReturnType<typeof pendingApiKeys>,
+      const findResponse = (pendingPage: ReturnType<typeof pendingApiKeys>) => ({
+        saved_objects: pendingPage.map((pendingApiKey) => ({
+          ...pendingApiKey,
+          score: 0,
+          sort: [pendingApiKey.attributes.createdAt, Number(pendingApiKey.id)],
+          attributes: {
+            ...pendingApiKey.attributes,
+            apiKeyId: encrypted ? 'encryptedencrypted' : pendingApiKey.attributes.apiKeyId,
+          },
+        })),
+        total: 101,
+        per_page: 100,
+        page: 1,
+        pit_id: pit.id,
+      });
+
+      // Every page is read before the API keys of the first one are handled.
+      const mockPendingPages = (
+        pendingPages: Array<ReturnType<typeof pendingApiKeys>>,
         apiKeyIdsInUse: string[] = []
       ) => {
-        internalSavedObjectsRepository.find.mockResolvedValueOnce({
-          saved_objects: pendingPage.map((pendingApiKey) => ({
-            ...pendingApiKey,
-            score: 0,
-            sort: [pendingApiKey.attributes.createdAt, Number(pendingApiKey.id)],
-            attributes: {
-              ...pendingApiKey.attributes,
-              apiKeyId: encrypted ? 'encryptedencrypted' : pendingApiKey.attributes.apiKeyId,
-            },
-          })),
-          total: 101,
-          per_page: 100,
-          page: 1,
-          pit_id: pit.id,
-        });
-        if (encrypted) {
-          pendingPage.forEach((pendingApiKey) =>
-            encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-              pendingApiKey
-            )
-          );
-        }
-        savedObjectTypes.forEach((_, index) => {
-          internalSavedObjectsRepository.find.mockResolvedValueOnce({
-            saved_objects: [],
-            total: 0,
-            page: 1,
-            per_page: 10,
-            aggregations: {
-              apiKeyId: {
-                doc_count_error_upper_bound: 0,
-                sum_other_doc_count: 0,
-                buckets: index === 0 ? apiKeyIdsInUse.map((key) => ({ key, doc_count: 1 })) : [],
+        pendingPages.forEach((pendingPage) =>
+          internalSavedObjectsRepository.find.mockResolvedValueOnce(findResponse(pendingPage))
+        );
+        pendingPages.forEach((pendingPage) => {
+          if (encrypted) {
+            pendingPage.forEach((pendingApiKey) =>
+              encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+                pendingApiKey
+              )
+            );
+          }
+          savedObjectTypes.forEach((_, index) => {
+            internalSavedObjectsRepository.find.mockResolvedValueOnce({
+              saved_objects: [],
+              total: 0,
+              page: 1,
+              per_page: 10,
+              aggregations: {
+                apiKeyId: {
+                  doc_count_error_upper_bound: 0,
+                  sum_other_doc_count: 0,
+                  buckets: index === 0 ? apiKeyIdsInUse.map((key) => ({ key, doc_count: 1 })) : [],
+                },
               },
-            },
+            });
           });
         });
       };
@@ -585,7 +609,7 @@ describe('runInvalidate', () => {
         );
         // The second page continues after the last API key of the first one, with the same filter.
         expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(
-          2 + savedObjectTypes.length,
+          2,
           {
             type,
             filter: expectedFilter,
@@ -601,8 +625,7 @@ describe('runInvalidate', () => {
       };
 
       test(`${label} - should read the next page when there are more than PAGE_SIZE API keys to invalidate`, async () => {
-        mockPendingPage(pendingApiKeys(1, 100));
-        mockPendingPage(pendingApiKeys(101, 1));
+        mockPendingPages([pendingApiKeys(1, 100), pendingApiKeys(101, 1)]);
         invalidateApiKeyFn.mockResolvedValue({
           invalidated_api_keys: [],
           previously_invalidated_api_keys: [],
@@ -628,8 +651,7 @@ describe('runInvalidate', () => {
       });
 
       test(`${label} - should read past an API key that is still in use without adding it to the filter`, async () => {
-        mockPendingPage(pendingApiKeys(1, 100), ['api-key-1']);
-        mockPendingPage(pendingApiKeys(101, 1));
+        mockPendingPages([pendingApiKeys(1, 100), pendingApiKeys(101, 1)], ['api-key-1']);
         invalidateApiKeyFn.mockResolvedValue({
           invalidated_api_keys: [],
           previously_invalidated_api_keys: [],
@@ -653,9 +675,114 @@ describe('runInvalidate', () => {
         expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '101');
       });
 
-      test(`${label} - should close the point in time when a page fails`, async () => {
-        mockPendingPage(pendingApiKeys(1, 100));
-        invalidateApiKeyFn.mockRejectedValue(new Error('Elasticsearch is unavailable'));
+      test(`${label} - should close the point in time before invalidating API keys`, async () => {
+        mockPendingPages([pendingApiKeys(1, 100), pendingApiKeys(101, 1)]);
+        invalidateApiKeyFn.mockResolvedValue({
+          invalidated_api_keys: [],
+          previously_invalidated_api_keys: [],
+          error_count: 0,
+        });
+
+        await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        // An invalidation that is slow cannot outlive a point in time that is already closed.
+        expect(internalSavedObjectsRepository.closePointInTime).toHaveBeenCalledTimes(1);
+        const [closedAt] = internalSavedObjectsRepository.closePointInTime.mock.invocationCallOrder;
+        const [firstInvalidationAt] = invalidateApiKeyFn.mock.invocationCallOrder;
+        expect(closedAt).toBeLessThan(firstInvalidationAt);
+      });
+
+      test(`${label} - should skip an API key that is no longer pending invalidation`, async () => {
+        const [pendingApiKey1, pendingApiKey2] = pendingApiKeys(1, 2);
+        mockPendingPages([[pendingApiKey1, pendingApiKey2]]);
+        // The second pending invalidation was removed after its id was read.
+        internalSavedObjectsRepository.bulkGet.mockResolvedValueOnce({
+          saved_objects: [
+            pendingApiKey1,
+            {
+              id: pendingApiKey2.id,
+              type,
+              error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+            },
+          ],
+        });
+        invalidateApiKeyFn.mockResolvedValue({
+          invalidated_api_keys: [],
+          previously_invalidated_api_keys: [],
+          error_count: 0,
+        });
+
+        const result = await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        expect(result.totalInvalidated).toEqual(1);
+        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(1);
+        expect(invalidateApiKeyFn).toHaveBeenCalledWith({ ids: ['api-key-1'] });
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '1');
+        expect(logger.error).not.toHaveBeenCalled();
+      });
+
+      test(`${label} - should leave an API key that cannot be read for the next run`, async () => {
+        const [pendingApiKey1, pendingApiKey2] = pendingApiKeys(1, 2);
+        mockPendingPages([[pendingApiKey1, pendingApiKey2]]);
+        internalSavedObjectsRepository.bulkGet.mockResolvedValueOnce({
+          saved_objects: [
+            pendingApiKey1,
+            {
+              id: pendingApiKey2.id,
+              type,
+              error: { statusCode: 500, error: 'Internal Server Error', message: 'Shard failure' },
+            },
+          ],
+        });
+        invalidateApiKeyFn.mockResolvedValue({
+          invalidated_api_keys: [],
+          previously_invalidated_api_keys: [],
+          error_count: 0,
+        });
+
+        const result = await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        expect(result.totalInvalidated).toEqual(1);
+        expect(invalidateApiKeyFn).toHaveBeenCalledWith({ ids: ['api-key-1'] });
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '1');
+        expect(logger.error).toHaveBeenCalledWith(
+          'Failed to read pending API key invalidation "2": Shard failure'
+        );
+      });
+
+      test(`${label} - should close the point in time when a page cannot be read`, async () => {
+        internalSavedObjectsRepository.find.mockResolvedValueOnce(
+          findResponse(pendingApiKeys(1, 100))
+        );
+        internalSavedObjectsRepository.find.mockRejectedValueOnce(
+          new Error('Elasticsearch is unavailable')
+        );
 
         await expect(
           runInvalidate({
@@ -675,6 +802,7 @@ describe('runInvalidate', () => {
           undefined,
           undefined
         );
+        expect(invalidateApiKeyFn).not.toHaveBeenCalled();
       });
     }
   );
@@ -693,34 +821,39 @@ describe('runInvalidate', () => {
       references: [],
     });
 
-    const mockPendingPage = (
-      pendingApiKeys: Array<ReturnType<typeof pendingUiamApiKey>>,
-      total: number
-    ) => {
-      internalSavedObjectsRepository.find.mockResolvedValueOnce({
-        saved_objects: pendingApiKeys.map((pendingApiKey, index) => ({
-          ...pendingApiKey,
-          score: 0,
-          sort: [pendingApiKey.attributes.createdAt, index],
-          attributes: { ...pendingApiKey.attributes, uiamApiKey: 'encryptedencrypted' },
-        })),
-        total,
-        per_page: 100,
-        page: 1,
-        pit_id: pit.id,
-      });
-      pendingApiKeys.forEach((pendingApiKey) =>
-        encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(pendingApiKey)
+    // Every page is read before the API keys of the first one are handled.
+    const mockPendingPages = (pendingPages: Array<Array<ReturnType<typeof pendingUiamApiKey>>>) => {
+      const total = pendingPages.flat().length;
+      pendingPages.forEach((pendingApiKeys) =>
+        internalSavedObjectsRepository.find.mockResolvedValueOnce({
+          saved_objects: pendingApiKeys.map((pendingApiKey, index) => ({
+            ...pendingApiKey,
+            score: 0,
+            sort: [pendingApiKey.attributes.createdAt, index],
+            attributes: { ...pendingApiKey.attributes, uiamApiKey: 'encryptedencrypted' },
+          })),
+          total,
+          per_page: 100,
+          page: 1,
+          pit_id: pit.id,
+        })
       );
-      // No API key is in use.
-      internalSavedObjectsRepository.find.mockResolvedValueOnce({
-        saved_objects: [],
-        total: 0,
-        page: 1,
-        per_page: 10,
-        aggregations: {
-          apiKeyId: { doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: [] },
-        },
+      pendingPages.forEach((pendingApiKeys) => {
+        pendingApiKeys.forEach((pendingApiKey) =>
+          encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+            pendingApiKey
+          )
+        );
+        // No API key is in use.
+        internalSavedObjectsRepository.find.mockResolvedValueOnce({
+          saved_objects: [],
+          total: 0,
+          page: 1,
+          per_page: 10,
+          aggregations: {
+            apiKeyId: { doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: [] },
+          },
+        });
       });
     };
 
@@ -736,13 +869,12 @@ describe('runInvalidate', () => {
     });
 
     test('should invalidate the other API keys when the oldest one was queued without being decrypted', async () => {
-      mockPendingPage(
+      mockPendingPages([
         [
           pendingUiamApiKey('poison', 'uiam-key-1', 'bm90LWRlY3J5cHRlZC12YWx1ZQ=='),
           pendingUiamApiKey('valid', 'uiam-key-2', 'essu_secret'),
         ],
-        2
-      );
+      ]);
 
       const result = await runInvalidate({
         encryptedSavedObjectsClient,
@@ -770,7 +902,7 @@ describe('runInvalidate', () => {
         error_count: 1,
         error_details: [{ type: 'exception', reason: 'Internal Server Error' }],
       });
-      mockPendingPage(
+      mockPendingPages([
         [
           pendingUiamApiKey('failing', 'uiam-key-0', 'essu_secret_0'),
           ...Array.from({ length: 99 }, (_, index) =>
@@ -781,9 +913,8 @@ describe('runInvalidate', () => {
             )
           ),
         ],
-        101
-      );
-      mockPendingPage([pendingUiamApiKey('valid-100', 'uiam-key-100', 'essu_secret_100')], 101);
+        [pendingUiamApiKey('valid-100', 'uiam-key-100', 'essu_secret_100')],
+      ]);
 
       const result = await runInvalidate({
         encryptedSavedObjectsClient,
@@ -801,10 +932,10 @@ describe('runInvalidate', () => {
       expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, 'valid-100');
       expect(result.totalInvalidated).toEqual(100);
 
-      // The second page is read after the in-use query of the first one.
+      // The second page is read with the same filter as the first one.
       expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(4);
       expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(
-        3,
+        2,
         {
           type,
           filter: `${type}.attributes.createdAt <= "2021-01-01T11:00:00.000Z"`,
