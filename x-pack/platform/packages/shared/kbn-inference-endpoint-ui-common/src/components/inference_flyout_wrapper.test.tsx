@@ -96,8 +96,9 @@ describe('InferenceFlyout', () => {
     );
   });
 
-  // skipping this test for now until we figure out why its failing in CI only
-  it.skip('handles edit mode correctly', async () => {
+  it('submits the updated URL and API key in edit mode', async () => {
+    const user = userEvent.setup();
+    const updatedUrl = 'https://example.com/chat/embeddings';
     const mockEndpoint = {
       config: {
         inferenceId: 'test-id',
@@ -117,17 +118,14 @@ describe('InferenceFlyout', () => {
     renderComponent({ isEdit: true, inferenceEndpoint: mockEndpoint });
     expect(screen.getByTestId('provider-select')).toHaveValue('Hugging Face');
 
-    await waitFor(async () => {
-      await userEvent.type(screen.getByTestId('api_key-password'), '12345');
-    });
+    const apiKeyInput = await screen.findByTestId('api_key-password');
+    const urlInput = await screen.findByTestId('url-input');
+    await user.type(apiKeyInput, '12345');
+    await user.clear(urlInput);
+    await user.type(urlInput, updatedUrl);
+    expect(urlInput).toHaveValue(updatedUrl);
 
-    await waitFor(async () => {
-      await userEvent.type(screen.getByTestId('url-input'), 'http://sameurl.com/chat/embeddings');
-    });
-
-    await waitFor(async () => {
-      await userEvent.click(screen.getByTestId('inference-endpoint-submit-button'));
-    });
+    await user.click(screen.getByTestId('inference-endpoint-submit-button'));
 
     await waitFor(() => {
       expect(mockMutationFn).toHaveBeenCalledWith(
@@ -137,7 +135,7 @@ describe('InferenceFlyout', () => {
             provider: 'hugging_face',
             providerConfig: {
               model_id: 'temp-test-model',
-              url: 'https://api.openai.com/v1/embeddingshttp://sameurl.com/chat/embeddings',
+              url: updatedUrl,
             },
             taskType: 'text_embedding',
           },
@@ -146,7 +144,7 @@ describe('InferenceFlyout', () => {
         true
       );
     });
-  }, 10000);
+  });
 
   it('removes submit button for preconfigured endpoints', () => {
     const mockEndpoint = {
