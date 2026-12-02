@@ -6,7 +6,6 @@
  */
 
 import type { SavedObject } from '@kbn/core/server';
-import { OUTBOUND_ENABLED_CONFIG_KEY } from '@kbn/connector-specs';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import { validateSecrets } from '../lib';
 import type { RawAction, ActionType, ActionTypeRegistryContract } from '../types';
@@ -54,15 +53,11 @@ function transformConnectorForExport(
   const { ingestTokenHash: _ingestTokenHash, ...exportConfig } = (exportAttributes.config ??
     {}) as Record<string, unknown>;
 
-  // The export clears the inbound identity, so keeping outbound off would import as both off.
-  const { [OUTBOUND_ENABLED_CONFIG_KEY]: outboundEnabled, ...configWithoutOutboundKey } =
-    exportConfig;
-
   return {
     ...connector,
     attributes: {
       ...exportAttributes,
-      config: outboundEnabled === false ? configWithoutOutboundKey : exportConfig,
+      config: exportConfig,
       secrets: {},
       isMissingSecrets,
       apiKey: null,
