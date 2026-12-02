@@ -3718,7 +3718,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
   public async removeOutputFromAll(
     esClient: ElasticsearchClient,
     outputId: string | string[],
-    options?: { force?: boolean }
+    options?: { force?: boolean; validateOnly?: boolean }
   ) {
     const outputIds = [outputId].flat();
     const savedObjectType = await getPackagePolicySavedObjectType();
@@ -3783,6 +3783,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS,
         }
       );
+      if (options?.validateOnly) {
+        return;
+      }
       await pMap(
         packagePolicies,
         (packagePolicy) => {

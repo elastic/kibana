@@ -1341,23 +1341,14 @@ class OutputService {
       await this.assertCanWriteOutput(refIds, request, 'delete');
     }
 
-    // All references are validated and cleared in one pass per service, so a failure leaves none
-    // of them rewritten.
+    // Validate the policies of both services before either one is rewritten.
+    const esClient = appContextService.getInternalUserESClient();
     const refs = refIds.length === 1 ? refIds[0] : refIds;
-    await packagePolicyService.removeOutputFromAll(
-      appContextService.getInternalUserESClient(),
-      refs,
-      {
-        force: fromPreconfiguration,
-      }
-    );
-    await agentPolicyService.removeOutputFromAll(
-      appContextService.getInternalUserESClient(),
-      refs,
-      {
-        force: fromPreconfiguration,
-      }
-    );
+    const cleanup = { force: fromPreconfiguration };
+    await packagePolicyService.removeOutputFromAll(esClient, refs, { ...cleanup, validateOnly: true });
+    await agentPolicyService.removeOutputFromAll(esClient, refs, { ...cleanup, validateOnly: true });
+    await packagePolicyService.removeOutputFromAll(esClient, refs, cleanup);
+    await agentPolicyService.removeOutputFromAll(esClient, refs, cleanup);
 
     auditLoggingService.writeCustomSoAuditLog({
       action: 'delete',

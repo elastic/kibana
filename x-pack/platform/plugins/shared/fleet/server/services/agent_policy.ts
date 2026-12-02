@@ -1406,7 +1406,7 @@ class AgentPolicyService {
   public async removeOutputFromAll(
     esClient: ElasticsearchClient,
     outputId: string | string[],
-    options?: { force?: boolean }
+    options?: { force?: boolean; validateOnly?: boolean }
   ) {
     const outputIds = [outputId].flat();
     const savedObjectType = await getAgentPolicySavedObjectType();
@@ -1458,6 +1458,9 @@ class AgentPolicyService {
           concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS,
         }
       );
+      if (options?.validateOnly) {
+        return;
+      }
       await pMap(
         agentPolicies,
         (agentPolicy) => {

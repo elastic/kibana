@@ -140,12 +140,23 @@ export async function assertCanWriteSettingsObject({
     await assertCanManageDefaultSettings(request, objectType);
   }
   const results = await Promise.all(references.map(({ getSpaces }) => getSpaces()));
-  if (results.some(({ truncated }) => truncated)) {
-    throw new FleetUnauthorizedError(
-      `Unable to verify ${action} authorization for ${objectType} ${id}: too many agent policies to enumerate`
-    );
-  }
   const errorMessage = `Insufficient privileges to ${action} ${objectType} ${id}: it is used by agent policies in spaces you are not authorized to access`;
+  if (results.some(({ truncated }) => truncated)) {
+    // A global grant covers every referencing policy, so it needs no enumeration.
+    try {
+      await assertPrivilegesInSpaces({
+        request,
+        spaceIds: [ALL_SPACES_ID],
+        apiPrivileges: [...new Set(references.flatMap(({ apiPrivileges }) => apiPrivileges))],
+        errorMessage,
+      });
+      return;
+    } catch {
+      throw new FleetUnauthorizedError(
+        `Unable to verify ${action} authorization for ${objectType} ${id}: too many agent policies to enumerate`
+      );
+    }
+  }
   for (const [i, { apiPrivileges }] of references.entries()) {
     await assertPrivilegesInSpaces({
       request,

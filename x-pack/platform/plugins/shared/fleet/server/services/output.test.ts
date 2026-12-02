@@ -6497,17 +6497,36 @@ describe('Output Service', () => {
             refId
           );
         }
-        expect(mockedAgentPolicyService.removeOutputFromAll).toHaveBeenCalledTimes(1);
-        expect(mockedAgentPolicyService.removeOutputFromAll).toHaveBeenCalledWith(
-          undefined,
-          refIds,
-          expect.anything()
+        for (const service of [mockedPackagePolicyService, mockedAgentPolicyService]) {
+          expect(service.removeOutputFromAll).toHaveBeenCalledTimes(2);
+          expect(service.removeOutputFromAll).toHaveBeenNthCalledWith(1, undefined, refIds, {
+            force: false,
+            validateOnly: true,
+          });
+          expect(service.removeOutputFromAll).toHaveBeenNthCalledWith(2, undefined, refIds, {
+            force: false,
+          });
+        }
+      });
+
+      it('does not rewrite package policies when agent policy validation fails', async () => {
+        mockSecurity(true);
+        getMockedSoClient();
+        mockedAgentPolicyService.removeOutputFromAll.mockImplementation(async (_es, _ids, opts) => {
+          if (opts?.validateOnly) {
+            throw new Error('agent policy cannot use the default output');
+          }
+        });
+
+        await expect(outputService.delete('output-test', { request: mockRequest })).rejects.toThrow(
+          /cannot use the default output/
         );
+
         expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledTimes(1);
         expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledWith(
           undefined,
-          refIds,
-          expect.anything()
+          'output-test',
+          { force: false, validateOnly: true }
         );
       });
 
