@@ -572,14 +572,16 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
   nor a saved cursor.
 - Relationships and maintenance runs still start from the last successful run.
 
-A failed branch of a `parallel` step (transcript dreaming runs its batches with one) fails the
-whole step by default (`mode: fail-fast`): branches that have not started are skipped, branches in
-flight finish, and the step, and with it the run, ends failed. Transcript dreaming sets the mode
-explicitly. The page's `checkpoint` step does not run, so the cursor does not move, and
-`workflow.getLastRun` does not count the failed run. A branch already written stays written, and
-the next run reads the whole page again. `mode: settled` would run every branch and complete the
-step with the failures in its output; dreaming does not use it, because a completed run would look
-green after dropping a batch.
+A failed branch of a `parallel` step fails the whole step by default (`mode: fail-fast`): branches
+that have not started are skipped, branches in flight finish, and the step, and with it the run,
+ends failed. Memory dreaming, transcript dreaming and relationships each run their batches in a
+`parallel` step and set the mode explicitly. For the two dreaming workflows the page's `checkpoint`
+step does not run, so the cursor does not move, and `workflow.getLastRun` does not count the failed
+run. A branch already written stays written, and the next run reads the whole page again.
+Relationships has no checkpoint, so after a failed branch its next run starts again from the last
+successful run. `mode: settled` would run every branch and complete the step with the failures in
+its output; these workflows do not use it, because a completed run would look green after dropping
+a batch.
 
 The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
 so a change to the engine defaults does not change what a dreaming run can carry.
