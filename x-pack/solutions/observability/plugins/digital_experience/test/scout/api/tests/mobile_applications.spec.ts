@@ -201,11 +201,10 @@ apiTest.describe(
         const { points, histogram } = response.body as MobileCrashRateResponse;
         const start = Date.parse(TIME_RANGE.rangeFrom);
         const end = Date.parse(TIME_RANGE.rangeTo);
-        expect(histogram).toMatchObject({ start, end });
-        // Every bucket of the range in order, every session in the bucket of `TIMESTAMP`, the
+        expect(histogram).toMatchObject({ start, end, interval: { value: 60, unit: 's' } });
+        // Every minute of the range in order, every session in the bucket of `TIMESTAMP`, the
         // others empty and without a rate
-        expect(histogram.interval.unit).toBe('s');
-        const intervalMs = histogram.interval.value * 1000;
+        const intervalMs = 60 * 1000;
         expect(points).toStrictEqual(
           Array.from(
             { length: (end - start) / intervalMs },
