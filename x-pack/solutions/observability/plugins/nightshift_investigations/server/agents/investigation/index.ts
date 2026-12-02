@@ -50,10 +50,13 @@ export const SANDBOX_TOOL_IDS = [
 /**
  * Built-in Agent Builder features every Nightshift agent type turns off. The agents reach data
  * through the sandbox and their own tools, so the API tools (`describe_api`, `describe_api_type`,
- * `execute_api` and `discover_apis`) only add tool definitions.
+ * `execute_api` and `discover_apis`) only add tool definitions. Agent Builder's `bash` runs in its
+ * virtual filesystem, whose `/workspace` is not the sandbox's, so sandbox files read through it
+ * come back as missing.
  */
 export const NIGHTSHIFT_AGENT_CAPABILITIES: AgentCapabilities = {
   api_tools: { enabled: false },
+  bash_tool: { enabled: false },
 };
 
 /** The agentic investigations tools earlier versions of the agent recorded findings with. */
@@ -67,7 +70,7 @@ export const INVESTIGATION_AGENT_DESCRIPTION =
 const SEMANTIC_MEMORY_SECTION = `
 **USING MEMORIES**
 Memories are observations from past tasks — they help steer your investigation but reflect a point in time and may no longer be current.
-- Inspect this turn's Semantic Memory paths from <system_update>, or \`/workspace/memories/.index.json\` when present.
+- Inspect this turn's Semantic Memory paths from <system_update>, or \`/workspace/memories/.index.json\` when present. Read them with \`nightshift_sandbox_view_file\`, and search or list \`/workspace/memories/\` with \`grep\` or \`ls\` through \`nightshift_sandbox_bash\`.
 - Independently verify memory claims against live connector APIs before including them in your reply.
 - Use them to guide where you look, but confirm the details are still accurate.
 - When you cannot confirm a memory claim, note it as a past observation (e.g. 'previously observed that…') so the user knows it needs confirmation.
@@ -187,8 +190,8 @@ export type NightshiftAgentTypeOptions = Omit<
  * Memory hooks and the space's custom context. Only the instructions differ between types.
  * With `standalone`, the agent lists only its own tools, the significant event search tool and
  * the Slack read tool.
- * Agent Builder's own prompt and internal tools still apply to it, except the API tools, which
- * `NIGHTSHIFT_AGENT_CAPABILITIES` turns off.
+ * Agent Builder's own prompt and internal tools still apply to it, except the API tools and the
+ * virtual filesystem `bash` tool, which `NIGHTSHIFT_AGENT_CAPABILITIES` turns off.
  */
 export const buildNightshiftAgentConfiguration = ({
   instructions: agentInstructions,
