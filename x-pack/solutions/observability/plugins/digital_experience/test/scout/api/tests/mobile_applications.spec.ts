@@ -75,7 +75,8 @@ apiTest.describe(
         expect(androidCrashFree?.value).toBeCloseTo(1 / 6);
         expect(androidCrashFree?.previous).toBe(0);
         expect(androidCrashFree?.delta).toBeCloseTo(1 / 6);
-        // The 8.5.0 report 9.0.0 sent after the range counts for 8.5.0, so 9.0.0 isn't the latest.
+        // The 8.5.0 report 9.0.0 sent after the range counts for 8.5.0, so 9.0.0 isn't the latest,
+        // nor 9.1.0, whose report has no release.
         expect(findMobileApplication(applications, CRASH_APPS.iosRelease)?.latestRelease).toBe(
           '8.5.0'
         );
@@ -91,7 +92,8 @@ apiTest.describe(
       'lists a mobile application whose only crash in the range was sent after it, on the release of its report',
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
-        // After its on-time crash at 12:30: only the report 9.0.0 sent at 13:20 from 12:50 is left.
+        // After its on-time crash at 12:30, only reports sent after the range are left: 9.0.0's of
+        // 8.5.0 from 12:50, and 9.1.0's from 12:52 without a `Version:` line, so not 9.1.0 running.
         const start = new Date(Date.parse(TIME_RANGE.rangeTo) - 15 * 60 * 1000).toISOString();
 
         const response = await apiClient.get(
@@ -158,7 +160,7 @@ apiTest.describe(
     );
 
     apiTest(
-      'counts crashed sessions and users once per crash loop, and answers the crash rate over time',
+      'counts crashed sessions and users once per crash loop',
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
@@ -182,21 +184,38 @@ apiTest.describe(
         expect(androidKpis.crashFreeSessions.delta).toBeCloseTo(1 / 6);
         expect(androidKpis.crashFreeUsers.value).toBeCloseTo(1 / 6);
         expect(androidKpis.crashFreeUsers.delta).toBeCloseTo(1 / 6);
+      }
+    );
 
-        const seriesResponse = await apiClient.get(mobileCrashRatePath(MOBILE_APPS.busyAndroid), {
+    apiTest(
+      'answers the crash rate over time, the empty buckets too',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const response = await apiClient.get(mobileCrashRatePath(MOBILE_APPS.busyAndroid), {
           headers: { ...COMMON_HEADERS, ...cookieHeader },
           responseType: 'json',
         });
-        expect(seriesResponse).toHaveStatusCode(200);
-        const { points } = seriesResponse.body as MobileCrashRateResponse;
-        expect(points.filter(({ sessions }) => sessions > 0)).toStrictEqual([
-          {
-            timestamp: Date.parse(TIMESTAMP),
-            sessions: BUSY_SESSIONS,
-            crashedSessions: BUSY_CRASHED_SESSIONS,
-            crashRate: BUSY_CRASH_RATE,
-          },
-        ]);
+
+        expect(response).toHaveStatusCode(200);
+        const { points } = response.body as MobileCrashRateResponse;
+        // Every session in the bucket of `TIMESTAMP`, with empty buckets before and after it
+        const populated = Date.parse(TIMESTAMP);
+        const populatedIndex = points.findIndex(({ timestamp }) => timestamp === populated);
+        expect(populatedIndex).toBeGreaterThan(0);
+        expect(populatedIndex).toBeLessThan(points.length - 1);
+        expect(points).toStrictEqual(
+          points.map(({ timestamp }) =>
+            timestamp === populated
+              ? {
+                  timestamp,
+                  sessions: BUSY_SESSIONS,
+                  crashedSessions: BUSY_CRASHED_SESSIONS,
+                  crashRate: BUSY_CRASH_RATE,
+                }
+              : { timestamp, sessions: 0, crashedSessions: 0, crashRate: null }
+          )
+        );
       }
     );
 
@@ -268,13 +287,18 @@ apiTest.describe(
         });
 
         expect(response).toHaveStatusCode(200);
-        // One installation per fingerprint case, each with one crash.
+        // One installation and session per fingerprint case, each with one crash: the sessions and
+        // users of JavaScript errors are crash-free.
         const cases = Object.values(CRASH_FINGERPRINT_CASES);
         const javascriptCrashes = cases.filter(isJavascriptCrashOf).length;
         expect(javascriptCrashes).toBeGreaterThan(0);
         expect(javascriptCrashes).toBeLessThan(cases.length);
-        const { users, crashFreeUsers } = response.body as MobileKpisResponse;
+        const { sessions, users, crashRate, crashFreeSessions, crashFreeUsers } =
+          response.body as MobileKpisResponse;
+        expect(sessions.value).toBe(cases.length);
         expect(users.value).toBe(cases.length);
+        expect(crashRate.value).toBeCloseTo((cases.length - javascriptCrashes) / cases.length);
+        expect(crashFreeSessions.value).toBeCloseTo(javascriptCrashes / cases.length);
         expect(crashFreeUsers.value).toBeCloseTo(javascriptCrashes / cases.length);
       }
     );

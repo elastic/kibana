@@ -184,9 +184,9 @@ export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
 export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${column} != "", ${column}, NULL)`;
 
-/** Lowercased `session.id`, as EDOT iOS writes uppercase UUIDs in crash reports. */
+/** Lowercased `session.id`, as EDOT iOS writes uppercase UUIDs in crash reports; `NULL` when empty. */
 export const normalizedSessionId = (): ESQLAstExpression =>
-  esql.exp`TO_LOWER(${mobileColumn('sessionId')})`;
+  esql.exp`TO_LOWER(${nonEmpty(mobileColumn('sessionId'))})`;
 
 /** Distinct sessions (`session.id`, case-insensitive), as a `STATS` field. */
 export const sessionsStat = (): ESQLSingleAstItem =>

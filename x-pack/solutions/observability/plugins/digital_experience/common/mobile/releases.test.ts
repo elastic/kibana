@@ -23,14 +23,18 @@ describe('release queries', () => {
     expect(withReleaseStats(query(), 6).print('basic')).toContain('!= ""');
   });
 
-  it('ranks the releases of the filtered documents with their KPIs and first document', () => {
+  it('ranks the releases of the filtered documents with their KPIs and first sighting', () => {
     const { query: esql, params } = withReleaseStats(query(), 6).toRequest();
 
     expect(esql).toContain('WHERE `service.name` == ?service_name');
     expect(esql).toContain('WHERE `service.version` == ?release');
     expect(esql).toContain('`service.version` IS NOT NULL');
     expect(esql).toContain('STATS sessions = COUNT_DISTINCT(');
-    expect(esql).toContain('first_seen = MIN(@timestamp) BY release = `service.version`');
+    // An EDOT iOS report without a `Version:` line is no sighting of the release it counts on.
+    expect(esql).toContain(
+      'first_seen = MIN(@timestamp) WHERE COALESCE(CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*"'
+    );
+    expect(esql).toContain('!= "", TRUE) BY release = `service.version`');
     expect(esql).toContain('SORT sessions DESC, release DESC | LIMIT 6');
     expect(params).toEqual(
       expect.arrayContaining([{ service_name: 'shop-mobile' }, { release: '2.0.0' }])
@@ -57,7 +61,7 @@ describe('release queries', () => {
 
     expect(esql).toContain('release_group = CASE(`service.version` IN ("2.0.0", "1.9.0"),');
     expect(esql).toContain(
-      'crashed_sessions = COUNT_DISTINCT(TO_LOWER(`attributes.session.id`)) WHERE (event_name IN ("app.crash", "crash"))'
+      'crashed_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE (event_name IN ("app.crash", "crash"))'
     );
     expect(esql).toContain('BY bucket = TBUCKET(30 seconds), release_group');
     expect(esql).toContain('SORT bucket ASC | LIMIT 10000');

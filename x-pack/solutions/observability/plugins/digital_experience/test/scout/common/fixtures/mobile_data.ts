@@ -34,7 +34,8 @@ export const BOUNDARY_TIMESTAMPS = {
  * still sends `telemetry.sdk.name: android` without the distribution, an Android app with sessions
  * on the edges of the periods, an Android app without numeric releases, one whose releases all
  * showed up at once, an iOS app on two-part releases, an Android app with enough sessions in one
- * minute for the release health's error rates, a React Native app with ANRs and hangs, and two
+ * minute for the release health's error rates, an Android app whose releases beyond the top five
+ * have enough sessions together for theirs, a React Native app with ANRs and hangs, and two
  * services that must never show up as mobile: a backend Java service, and EDOT Browser on an
  * iPhone, which is the Elastic distribution on `os.name: iOS` too.
  */
@@ -47,6 +48,7 @@ export const MOBILE_APPS = {
   tiedAndroid: 'scout-tied-android',
   shortVersionIos: 'scout-short-version-ios',
   busyAndroid: 'scout-busy-android',
+  tailAndroid: 'scout-tail-android',
   freezesMobile: 'scout-freezes-mobile',
   backendJava: 'scout-backend-java',
   browserOnIphone: 'scout-browser-on-iphone',
@@ -85,6 +87,29 @@ export const BUSY_SESSIONS = 120;
 export const BUSY_CRASHED_SESSIONS = 3;
 export const BUSY_CRASH_RATE = BUSY_CRASHED_SESSIONS / BUSY_SESSIONS;
 export const BUSY_RELEASE = '4.0.0';
+
+/**
+ * The releases of `MOBILE_APPS.tailAndroid`: five named ones with more sessions each than any of
+ * the six left for "Other", which are each below the release health's floors and together above
+ * them.
+ */
+export const TAIL_NAMED_RELEASES = ['2.1.0', '2.2.0', '2.3.0', '2.4.0', '2.5.0'] as const;
+export const TAIL_NAMED_RELEASE_SESSIONS = 18;
+export const TAIL_OTHER_RELEASES = ['1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'] as const;
+export const TAIL_OTHER_RELEASE_SESSIONS = 17;
+export const TAIL_OTHER_SESSIONS = TAIL_OTHER_RELEASES.length * TAIL_OTHER_RELEASE_SESSIONS;
+/** Sessions of the "Other" releases with a crash, one each in the first three. */
+export const TAIL_CRASHED_SESSIONS = 3;
+
+const TAIL_SESSIONS = [
+  ...TAIL_NAMED_RELEASES.map((version) => ({ version, sessions: TAIL_NAMED_RELEASE_SESSIONS })),
+  ...TAIL_OTHER_RELEASES.map((version) => ({ version, sessions: TAIL_OTHER_RELEASE_SESSIONS })),
+].flatMap(({ version, sessions }) =>
+  Array.from({ length: sessions }, (_, index) => ({
+    version,
+    sessionId: `tail-${version}-${index}`,
+  }))
+);
 
 /** The environment of the busy app's warm starts; its other documents have none. */
 export const BUSY_WARM_START_ENVIRONMENT = 'production';
@@ -364,6 +389,27 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     version: BUSY_RELEASE,
     installationId: `installation-busy-${index}`,
     sessionId: `busy-${index}`,
+    crash: true,
+  })),
+  // More releases than the release health names, all in the same minute, and on-time crashes in
+  // three sessions of the "Other" releases.
+  ...TAIL_SESSIONS.map(({ version, sessionId }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.tailAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version,
+    installationId: `installation-${sessionId}`,
+    sessionId,
+  })),
+  ...TAIL_OTHER_RELEASES.slice(0, TAIL_CRASHED_SESSIONS).map((version) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.tailAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version,
+    installationId: `installation-tail-${version}-0`,
+    sessionId: `tail-${version}-0`,
     crash: true,
   })),
   {

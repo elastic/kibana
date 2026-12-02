@@ -424,4 +424,15 @@ describe('getMobileReleases', () => {
     expect(requests('stats')[0].query).toContain('LIKE "Incident Identifier:*"');
     expect(requests('stats')[0].filter).toEqual(mobileTimeFilter(START, END, 'production'));
   });
+
+  it('marks no release only EDOT iOS reports without a release attribute to in the range', async () => {
+    const { run } = setup({
+      stats: [stats('1', 300, { firstSeen: START }), { ...stats('2', 200), first_seen: null }],
+    });
+
+    const { releases, markers } = await run();
+
+    expect(releases.map(({ release }) => release)).toEqual(['1', '2']);
+    expect(markers).toEqual([{ release: '1', firstSeen: START }]);
+  });
 });

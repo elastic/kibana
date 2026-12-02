@@ -105,18 +105,43 @@ describe('Stability', () => {
     );
   });
 
-  it.each([
-    ['the crash rate', { crashRateState: { crashRate: undefined, isLoading: true } }],
-    ['the freezes', { freezesState: { freezes: undefined, isLoading: true } }],
-  ])('shows its loading state while %s load', (_, states) => {
-    renderSection(states);
+  it('shows the crash rate loading in its panel, keeping the freezes charts', () => {
+    renderSection({ crashRateState: { crashRate: undefined, isLoading: true } });
 
-    expect(screen.getByTestId('digitalExperienceMobileStabilityLoading')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobileCrashRateLoading')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileStabilityLoading')).toBeNull();
     expect(CrashRateChart).not.toHaveBeenCalled();
-    expect(FreezesChart).not.toHaveBeenCalled();
+    expect(screen.getAllByTestId('freezesChart')).toHaveLength(2);
   });
 
-  it('shows the error of either request, with a retry of both', () => {
+  it('shows the freezes loading in their panel, keeping the crash rate chart', () => {
+    renderSection({ freezesState: { freezes: undefined, isLoading: true } });
+
+    expect(screen.getByTestId('digitalExperienceMobileStabilityLoading')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileCrashRateLoading')).toBeNull();
+    expect(FreezesChart).not.toHaveBeenCalled();
+    expect(screen.getByTestId('digitalExperienceMobileCrashRateChart')).toBeInTheDocument();
+  });
+
+  it('shows the crash rate error in its panel, retrying only the crash rate, keeping the freezes charts', () => {
+    const crashRateRefresh = jest.fn();
+    const freezesRefresh = jest.fn();
+    renderSection({
+      crashRateState: { crashRate: undefined, error: new Error('boom'), refresh: crashRateRefresh },
+      freezesState: { refresh: freezesRefresh },
+    });
+
+    expect(screen.getByTestId('digitalExperienceMobileCrashRateError')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileStabilityError')).toBeNull();
+    expect(CrashRateChart).not.toHaveBeenCalled();
+    expect(screen.getAllByTestId('freezesChart')).toHaveLength(2);
+
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileCrashRateRetry'));
+    expect(crashRateRefresh).toHaveBeenCalledTimes(1);
+    expect(freezesRefresh).not.toHaveBeenCalled();
+  });
+
+  it('shows the freezes error in their panel, retrying only the freezes, keeping the crash rate chart', () => {
     const crashRateRefresh = jest.fn();
     const freezesRefresh = jest.fn();
     renderSection({
@@ -125,9 +150,13 @@ describe('Stability', () => {
     });
 
     expect(screen.getByTestId('digitalExperienceMobileStabilityError')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileCrashRateError')).toBeNull();
+    expect(FreezesChart).not.toHaveBeenCalled();
+    expect(screen.getByTestId('digitalExperienceMobileCrashRateChart')).toBeInTheDocument();
+
     fireEvent.click(screen.getByTestId('digitalExperienceMobileStabilityRetry'));
-    expect(crashRateRefresh).toHaveBeenCalled();
-    expect(freezesRefresh).toHaveBeenCalled();
+    expect(freezesRefresh).toHaveBeenCalledTimes(1);
+    expect(crashRateRefresh).not.toHaveBeenCalled();
   });
 
   it('leaves saying there was no data to the panels, so they keep their header', () => {
@@ -137,6 +166,7 @@ describe('Stability', () => {
     });
 
     expect(screen.queryByTestId('digitalExperienceMobileStabilityEmpty')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceMobileCrashRateEmpty')).toBeNull();
     expect(jest.mocked(CrashRateChart).mock.calls[0][0]).toEqual(
       expect.objectContaining({ points: [] })
     );

@@ -17,6 +17,9 @@ import {
   EARLIER_TIMESTAMP,
   LATER_TIMESTAMP,
   MOBILE_APPS,
+  TAIL_CRASHED_SESSIONS,
+  TAIL_NAMED_RELEASES,
+  TAIL_OTHER_SESSIONS,
   TIMESTAMP,
 } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -131,6 +134,23 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
   );
 
   apiTest(
+    'gives no marker to the release that sent an iOS report without a release',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(mobileReleasesPath(CRASH_APPS.iosRelease), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      // 9.1.0 only sent, after the range, a report of a crash in it without a `Version:` line
+      const { markers } = response.body as MobileReleasesResponse;
+      expect(markers.map(({ release }) => release)).not.toContain('9.1.0');
+    }
+  );
+
+  apiTest(
     'names the top 5 releases by sessions and groups the rest as one Other row, each session once',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
@@ -185,6 +205,33 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         { timestamp: Date.parse(TIMESTAMP), sessions: 1, crashRate: null, errorRate: null },
         { timestamp: Date.parse(LATER_TIMESTAMP), sessions: 1, crashRate: null, errorRate: null },
       ]);
+    }
+  );
+
+  apiTest(
+    'computes the crash rate of the Other row and of its time bucket from the sessions of all its releases',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(mobileReleasesPath(MOBILE_APPS.tailAndroid), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      const { releases, series } = response.body as MobileReleasesResponse;
+      expect(
+        new Set(releases.filter(({ isOther }) => !isOther).map(({ release }) => release))
+      ).toStrictEqual(new Set(TAIL_NAMED_RELEASES));
+      // Each release of the tail is below the floors, all of them together above
+      const otherCrashRate = TAIL_CRASHED_SESSIONS / TAIL_OTHER_SESSIONS;
+      const other = releases.find(({ isOther }) => isOther);
+      expect(other?.sessions).toBe(TAIL_OTHER_SESSIONS);
+      expect(other?.crashRate).toBeCloseTo(otherCrashRate);
+      const otherPoint = series
+        .find(({ isOther }) => isOther)
+        ?.points.find(({ timestamp }) => timestamp === Date.parse(TIMESTAMP));
+      expect(otherPoint?.crashRate).toBeCloseTo(otherCrashRate);
     }
   );
 

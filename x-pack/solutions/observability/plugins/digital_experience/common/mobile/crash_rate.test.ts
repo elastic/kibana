@@ -29,13 +29,15 @@ describe('crash rate queries', () => {
     ).toRequest().query;
 
     expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-*');
-    expect(query).toContain('sessions = COUNT_DISTINCT(TO_LOWER(`attributes.session.id`))');
+    expect(query).toContain(
+      'sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL)))'
+    );
     expect(query).not.toContain('session.start');
-    expect(query).toContain('BY bucket = TBUCKET("300 seconds")');
+    expect(query).toContain('BY bucket = TBUCKET(300 seconds)');
     expect(query).toContain('SORT bucket ASC | LIMIT 10000');
   });
 
-  it('counts only EDOT Android and iOS crash events sent on time, with lowercased session IDs', () => {
+  it('counts only EDOT Android and iOS crash events sent on time, by non-empty lowercased session and installation IDs', () => {
     const query = mobileDocuments().pipe`STATS ${[
       crashedSessionsStat(),
       crashedUsersStat(),
@@ -44,10 +46,10 @@ describe('crash rate queries', () => {
     expect(query).toContain('event_name IN ("app.crash", "crash")');
     expect(query).toContain('NOT COALESCE(TO_DATETIME(observed_timestamp) + 24 hours < @timestamp');
     expect(query).toContain(
-      'crashed_sessions = COUNT_DISTINCT(TO_LOWER(`attributes.session.id`)) WHERE (event_name IN ("app.crash", "crash"))'
+      'crashed_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE (event_name IN ("app.crash", "crash"))'
     );
     expect(query).toContain(
-      'crashed_users = COUNT_DISTINCT(`resource.attributes.app.installation.id`) WHERE (event_name IN ("app.crash", "crash"))'
+      'crashed_users = COUNT_DISTINCT(CASE(`resource.attributes.app.installation.id` != "", `resource.attributes.app.installation.id`, NULL)) WHERE (event_name IN ("app.crash", "crash"))'
     );
     expect(query).not.toContain('elastic.error.kind');
   });
@@ -136,7 +138,7 @@ describe('crashRateOf and crashFreeShareOf', () => {
     expect(crashFreeShareOf(10, 0)).toBe(1);
   });
 
-  it('returns null when there are no sessions or installations', () => {
+  it('returns null when there are no sessions or installations, as when every ID is empty', () => {
     expect(crashRateOf(0, 0)).toBeNull();
     expect(crashRateOf(0, 1)).toBeNull();
     expect(crashFreeShareOf(0, 0)).toBeNull();

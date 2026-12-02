@@ -249,8 +249,8 @@ on serverless and stateful.
   an exception type; its definition is #103's. Below the **Crash rate over time**, the section
   draws two charts side by side, the ANRs and the hangs per bucket, each with its total in the
   range in its header; a chart without freezes of its kind stays, with its own empty message. The
-  section loads the crash rate and the freezes together, with one loading and error state and a
-  retry of both. The freeze charts come from
+  crash rate and the freezes each have their own loading and error state with a retry, so one
+  failing request leaves the other's charts in place. The freeze charts come from
   `GET .../mobile_applications/{serviceName}/freezes` (the releases route's params), which reads
   the logs only, with an `exists` filter on the kind so Lucene skips the other logs, and answers
   every bucket of the range and the totals. The empty-buckets search starts with the freezes'

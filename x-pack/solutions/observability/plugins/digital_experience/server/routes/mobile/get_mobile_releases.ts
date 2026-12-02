@@ -244,15 +244,13 @@ export const getMobileReleases = async ({
     ),
   }));
 
-  // The first document in the range, unless the release has one before it
+  // The first sighting in the range, unless the release has one before it
   const seenBefore = new Set(seenRows.map(({ [RESULT_COLUMNS.release]: release }) => release));
   const markers: MobileReleaseMarker[] = sortBy(
-    statsRows
-      .filter(({ [RESULT_COLUMNS.release]: release }) => !seenBefore.has(release))
-      .map((row) => ({
-        release: row[RESULT_COLUMNS.release],
-        firstSeen: Date.parse(row[RESULT_COLUMNS.firstSeen]),
-      })),
+    statsRows.flatMap(
+      ({ [RESULT_COLUMNS.release]: release, [RESULT_COLUMNS.firstSeen]: firstSeen }) =>
+        firstSeen && !seenBefore.has(release) ? [{ release, firstSeen: Date.parse(firstSeen) }] : []
+    ),
     'firstSeen'
   );
 

@@ -9,12 +9,8 @@ import React from 'react';
 import { EuiFlexGrid, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FREEZE_KINDS } from '../../../../../common/mobile/fields';
-import type {
-  MobileCrashRateResponse,
-  MobileFreezesResponse,
-} from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
-import { MobileSection, type MobileSectionState } from '../mobile_section';
+import { MobileSectionBody, MobileSectionFrame } from '../mobile_section';
 import { CrashRateChart } from './crash_rate_chart';
 import { FreezesChart } from './freezes_chart';
 import type { MobileCrashRateState } from './use_mobile_crash_rate';
@@ -24,22 +20,28 @@ const TITLE = i18n.translate('xpack.digitalExperience.mobile.stability.title', {
   defaultMessage: 'Stability',
 });
 
-const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.stability.loadError', {
-  defaultMessage: 'Could not load the stability metrics',
-});
+const CRASH_RATE_LOAD_ERROR_TITLE = i18n.translate(
+  'xpack.digitalExperience.mobile.stability.crashRateLoadError',
+  { defaultMessage: 'Could not load the crash rate' }
+);
 
-const LOADING_LABEL = i18n.translate('xpack.digitalExperience.mobile.stability.loading', {
-  defaultMessage: 'Loading the stability metrics',
-});
+const CRASH_RATE_LOADING_LABEL = i18n.translate(
+  'xpack.digitalExperience.mobile.stability.crashRateLoading',
+  { defaultMessage: 'Loading the crash rate' }
+);
 
-interface StabilityResponse {
-  crashRate: MobileCrashRateResponse;
-  freezes: MobileFreezesResponse;
-}
+const FREEZES_LOAD_ERROR_TITLE = i18n.translate(
+  'xpack.digitalExperience.mobile.stability.loadError',
+  { defaultMessage: 'Could not load the ANRs and hangs' }
+);
+
+const FREEZES_LOADING_LABEL = i18n.translate('xpack.digitalExperience.mobile.stability.loading', {
+  defaultMessage: 'Loading the ANRs and hangs',
+});
 
 /**
  * The application's stability: its crash rate over time, then its ANRs and its hangs side by side.
- * Without data, each panel says so, keeping its header and tooltip.
+ * Each panel loads and fails on its own; without data, it says so, keeping its header and tooltip.
  */
 export function Stability({
   crashRateState: { crashRate, ...crashRateStatus },
@@ -49,36 +51,27 @@ export function Stability({
   freezesState: MobileFreezesState;
 }) {
   const { setTimeRange } = useTimeRange();
-  const state: MobileSectionState<StabilityResponse> = {
-    response: crashRate && freezes ? { crashRate, freezes } : undefined,
-    isLoading: crashRateStatus.isLoading || freezesStatus.isLoading,
-    error: crashRateStatus.error ?? freezesStatus.error,
-    refresh: () => {
-      crashRateStatus.refresh();
-      freezesStatus.refresh();
-    },
-  };
 
   return (
-    <MobileSection
-      title={TITLE}
-      state={state}
-      loadErrorTitle={LOAD_ERROR_TITLE}
-      loadingLabel={LOADING_LABEL}
-      data-test-subj="digitalExperienceMobileStability"
-      testSubjPrefix="digitalExperienceMobileStability"
-    >
-      {({
-        crashRate: { points: crashRatePoints, histogram: crashRateHistogram },
-        freezes: { points, totals, histogram },
-      }) => (
-        <>
-          <CrashRateChart
-            points={crashRatePoints}
-            histogram={crashRateHistogram}
-            onTimeRangeSelect={setTimeRange}
-          />
-          <EuiSpacer size="m" />
+    <MobileSectionFrame title={TITLE} data-test-subj="digitalExperienceMobileStability">
+      <MobileSectionBody
+        state={{ response: crashRate, ...crashRateStatus }}
+        loadErrorTitle={CRASH_RATE_LOAD_ERROR_TITLE}
+        loadingLabel={CRASH_RATE_LOADING_LABEL}
+        testSubjPrefix="digitalExperienceMobileCrashRate"
+      >
+        {({ points, histogram }) => (
+          <CrashRateChart points={points} histogram={histogram} onTimeRangeSelect={setTimeRange} />
+        )}
+      </MobileSectionBody>
+      <EuiSpacer size="m" />
+      <MobileSectionBody
+        state={{ response: freezes, ...freezesStatus }}
+        loadErrorTitle={FREEZES_LOAD_ERROR_TITLE}
+        loadingLabel={FREEZES_LOADING_LABEL}
+        testSubjPrefix="digitalExperienceMobileStability"
+      >
+        {({ points, totals, histogram }) => (
           <EuiFlexGrid columns={2} gutterSize="m">
             {Object.values(FREEZE_KINDS).map((kind) => (
               <EuiFlexItem key={kind}>
@@ -92,8 +85,8 @@ export function Stability({
               </EuiFlexItem>
             ))}
           </EuiFlexGrid>
-        </>
-      )}
-    </MobileSection>
+        )}
+      </MobileSectionBody>
+    </MobileSectionFrame>
   );
 }

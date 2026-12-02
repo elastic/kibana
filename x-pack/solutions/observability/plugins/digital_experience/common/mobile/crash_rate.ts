@@ -93,7 +93,7 @@ export const crashedSessionsStat = (): ESQLSingleAstItem =>
 /** Distinct installations with an on-time native crash, as a `STATS` field. */
 export const crashedUsersStat = (): ESQLSingleAstItem =>
   Builder.expression.where([
-    esql.exp`${resultColumn('crashedUsers')} = COUNT_DISTINCT(${mobileColumn('installationId')})`,
+    esql.exp`${resultColumn('crashedUsers')} = COUNT_DISTINCT(${nonEmpty(mobileColumn('installationId'))})`,
     isNativeCrashEvent(),
   ]);
 

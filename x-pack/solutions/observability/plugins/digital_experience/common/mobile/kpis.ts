@@ -11,7 +11,7 @@ import type { ComparedValue } from '../types/applications';
 import { appStartStats, withAppStartDurations, type AppStartStats } from './app_starts';
 import { crashedSessionsStat, crashedUsersStat } from './crash_rate';
 import type { RESULT_COLUMNS } from './fields';
-import { mobileColumn, resultColumn, sessionsStat } from './fields';
+import { mobileColumn, nonEmpty, resultColumn, sessionsStat } from './fields';
 
 /** The period of equal length that ends where `[start, end)` starts. */
 export const getPreviousPeriod = (
@@ -30,7 +30,7 @@ export const toComparedValue = (
 });
 
 const usersStat = () =>
-  esql.exp`${resultColumn('users')} = COUNT_DISTINCT(${mobileColumn('installationId')})`;
+  esql.exp`${resultColumn('users')} = COUNT_DISTINCT(${nonEmpty(mobileColumn('installationId'))})`;
 const exceptionsStat = () =>
   esql.exp`${resultColumn('exceptions')} = COUNT(${mobileColumn('exceptionType')})`;
 

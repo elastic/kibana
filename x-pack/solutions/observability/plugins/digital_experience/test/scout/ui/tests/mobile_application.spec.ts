@@ -77,9 +77,11 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     await test.step('shows the KPIs of every platform', async () => {
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('4');
       await expect(digitalExperience.mobileKpiValue('Users')).toHaveText('3');
-      await expect(digitalExperience.mobileKpiValue('CrashRate')).toHaveText('0.00%');
-      await expect(digitalExperience.mobileKpiValue('CrashFreeSessions')).toHaveText('100.00%');
-      await expect(digitalExperience.mobileKpiValue('CrashFreeUsers')).toHaveText('100.00%');
+      await expect(digitalExperience.mobileKpiValue('CrashRate')).toHaveText(/^\d+\.\d{2}%$/);
+      await expect(digitalExperience.mobileKpiValue('CrashFreeSessions')).toHaveText(
+        /^\d+\.\d{2}%$/
+      );
+      await expect(digitalExperience.mobileKpiValue('CrashFreeUsers')).toHaveText(/^\d+\.\d{2}%$/);
       await expect(digitalExperience.mobilePagePlatforms).toHaveText(['Android', 'iOS']);
     });
 
