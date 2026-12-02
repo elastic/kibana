@@ -33,9 +33,9 @@ const EMPTY_FRUSTRATION: Aggregations['frustration'] = {
 const byType = (rage = 0, dead = 0, error = 0) => {
   return termsAggregate(
     [
-      { key: 'browser.frustration.rage_click', doc_count: rage },
-      { key: 'browser.frustration.dead_click', doc_count: dead },
-      { key: 'browser.frustration.error_click', doc_count: error },
+      { key: 'elastic.frustration.rage_click', doc_count: rage },
+      { key: 'elastic.frustration.dead_click', doc_count: dead },
+      { key: 'elastic.frustration.error_click', doc_count: error },
     ].filter(({ doc_count: count }) => count > 0)
   );
 };
@@ -46,7 +46,9 @@ const logs = (
     doc_count: 0,
     selectors: termsAggregate([]),
   },
-  frustration: Partial<Aggregations['frustration']> = {}
+  frustration: Partial<Aggregations['frustration']> = {},
+  pageSignals: Aggregations['pageSignals'] = { doc_count: 0, pages: termsAggregate([]) },
+  segmentSignals: Partial<Aggregations['segmentSignals']> = {}
 ): UsageAggregations => {
   return {
     ...NO_ENVIRONMENTS,
@@ -58,17 +60,37 @@ const logs = (
         browsers: termsAggregate([]),
         operatingSystems: termsAggregate([]),
         devices: termsAggregate([]),
+        countries: termsAggregate([]),
         ...pageLoads,
       },
       clicks,
       frustration: { ...EMPTY_FRUSTRATION, ...frustration },
+      pageSignals,
+      segmentSignals: {
+        doc_count: 0,
+        browsers: termsAggregate([]),
+        operatingSystems: termsAggregate([]),
+        devices: termsAggregate([]),
+        countries: termsAggregate([]),
+        ...segmentSignals,
+      },
     },
   };
 };
 
+const NO_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
+const NO_SEGMENT_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
+
 const EMPTY = {
   topPages: [],
-  breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [] },
+  breakdowns: {
+    pageLoads: 0,
+    browsers: [],
+    operatingSystems: [],
+    devices: [],
+    countries: [],
+  },
+  hasCountryVitals: false,
   topClicks: [],
   totalClicks: 0,
   frustration: { rageClicks: 0, deadClicks: 0, errorClicks: 0, total: 0, sessions: 0 },
@@ -101,12 +123,50 @@ describe('toUsage', () => {
     );
 
     expect(usage.topPages).toEqual([
+      { url: 'https://shop/', pageLoads: 4, loadTimeP75Ms: 1200.5, ...NO_SIGNALS },
+      { url: 'https://shop/cart', pageLoads: 1, loadTimeP75Ms: null, ...NO_SIGNALS },
+    ]);
+  });
+
+  it('adds the web vitals and JS errors of each page, by its route, and none to a page without', () => {
+    const usage = toUsage(
+      logs(
+        {
+          topPages: termsAggregate([
+            { key: '/products/{slug}', doc_count: 4, loadTime: percentile(1200) },
+            // A page of an app without routes: its vitals and errors carry no URL to join on.
+            { key: 'https://shop/cart', doc_count: 2, loadTime: percentile(900) },
+          ]),
+        },
+        undefined,
+        {},
+        {
+          doc_count: 12,
+          pages: termsAggregate([
+            {
+              key: '/products/{slug}',
+              doc_count: 12,
+              lcp: { doc_count: 4, value: percentile(2100) },
+              inp: { doc_count: 2, value: percentile(180) },
+              cls: { doc_count: 4, value: percentile(null) },
+              jsErrors: { doc_count: 0 },
+            },
+          ]),
+        }
+      )
+    );
+
+    expect(usage.topPages).toEqual([
       {
-        url: 'https://shop/',
+        url: '/products/{slug}',
         pageLoads: 4,
-        loadTimeP75Ms: 1200.5,
+        loadTimeP75Ms: 1200,
+        lcpP75Ms: 2100,
+        inpP75Ms: 180,
+        clsP75: null,
+        jsErrors: 0,
       },
-      { url: 'https://shop/cart', pageLoads: 1, loadTimeP75Ms: null },
+      { url: 'https://shop/cart', pageLoads: 2, loadTimeP75Ms: 900, ...NO_SIGNALS },
     ]);
   });
 
@@ -123,20 +183,122 @@ describe('toUsage', () => {
           { key: 'iPhone', doc_count: 3 },
           { key: 'desktop', doc_count: 2 },
         ]),
+        countries: termsAggregate([
+          { key: 'NL', doc_count: 5 },
+          { key: 'US', doc_count: 3 },
+        ]),
       })
     );
 
     expect(usage.breakdowns).toEqual({
       pageLoads: 8,
       browsers: [
-        { name: 'Chrome', pageLoads: 3 },
-        { name: 'Safari', pageLoads: 2 },
+        { name: 'Chrome', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+        { name: 'Safari', pageLoads: 2, ...NO_SEGMENT_SIGNALS },
       ],
-      operatingSystems: [{ name: 'macOS', pageLoads: 5 }],
+      operatingSystems: [{ name: 'macOS', pageLoads: 5, ...NO_SEGMENT_SIGNALS }],
       devices: [
-        { name: 'iPhone', pageLoads: 3 },
-        { name: 'desktop', pageLoads: 2 },
+        { name: 'iPhone', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+        { name: 'desktop', pageLoads: 2, ...NO_SEGMENT_SIGNALS },
       ],
+      countries: [
+        { name: 'NL', pageLoads: 5, ...NO_SEGMENT_SIGNALS },
+        { name: 'US', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+      ],
+    });
+  });
+
+  it('adds the web vitals and JS errors of each segment, by its name, and none to one without', () => {
+    const usage = toUsage(
+      logs(
+        {
+          doc_count: 8,
+          browsers: termsAggregate([
+            { key: 'Chrome', doc_count: 5 },
+            { key: 'Safari', doc_count: 3 },
+          ]),
+          countries: termsAggregate([{ key: 'NL', doc_count: 8 }]),
+        },
+        undefined,
+        {},
+        undefined,
+        {
+          // Safari has no vital or error among the segments read, as one outside the candidates.
+          browsers: termsAggregate([
+            {
+              key: 'Chrome',
+              doc_count: 6,
+              lcp: { doc_count: 4, value: percentile(2100) },
+              inp: { doc_count: 2, value: percentile(180) },
+              jsErrors: { doc_count: 3 },
+            },
+          ]),
+          countries: termsAggregate([
+            {
+              key: 'NL',
+              doc_count: 2,
+              lcp: { doc_count: 2, value: percentile(null) },
+              inp: { doc_count: 0, value: percentile(null) },
+              jsErrors: { doc_count: 0 },
+            },
+          ]),
+        }
+      )
+    );
+
+    expect(usage.breakdowns.browsers).toEqual([
+      { name: 'Chrome', pageLoads: 5, lcpP75Ms: 2100, inpP75Ms: 180, jsErrors: 3 },
+      { name: 'Safari', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+    ]);
+    // A segment with errors but no timed vital keeps its error count.
+    expect(usage.breakdowns.countries).toEqual([
+      { name: 'NL', pageLoads: 8, lcpP75Ms: null, inpP75Ms: null, jsErrors: 0 },
+    ]);
+  });
+
+  describe('hasCountryVitals', () => {
+    const vitalsOf = (lcp: number, inp: number) => ({
+      doc_count: lcp + inp,
+      lcp: { doc_count: lcp, value: percentile(lcp > 0 ? 2000 : null) },
+      inp: { doc_count: inp, value: percentile(inp > 0 ? 200 : null) },
+      jsErrors: { doc_count: 0 },
+    });
+
+    it('is true when a web vital has a country, even where no page load of the range has one', () => {
+      // The vitals of a page loaded before the range: the breakdown of the page loads has no country.
+      const usage = toUsage(
+        logs({}, undefined, {}, undefined, {
+          countries: termsAggregate([{ key: 'NL', ...vitalsOf(3, 0) }]),
+        })
+      );
+
+      expect(usage.breakdowns.countries).toEqual([]);
+      expect(usage.hasCountryVitals).toBe(true);
+    });
+
+    it('is true for an INP alone', () => {
+      expect(
+        toUsage(
+          logs({}, undefined, {}, undefined, {
+            countries: termsAggregate([{ key: 'NL', ...vitalsOf(0, 2) }]),
+          })
+        ).hasCountryVitals
+      ).toBe(true);
+    });
+
+    it('is false when only JS errors have a country, as the map has nothing to shade by', () => {
+      expect(
+        toUsage(
+          logs({}, undefined, {}, undefined, {
+            countries: termsAggregate([{ key: 'NL', ...vitalsOf(0, 0), doc_count: 4 }]),
+          })
+        ).hasCountryVitals
+      ).toBe(false);
+    });
+
+    it('is false without any country', () => {
+      expect(toUsage(logs()).hasCountryVitals).toBe(false);
+      expect(toUsage(undefined).hasCountryVitals).toBe(false);
     });
   });
 

@@ -48,6 +48,17 @@ export interface ListKiGroupsResponse {
   groups: KiGroup[];
 }
 
+export interface KiHistogramBucket {
+  /** UTC day, `YYYY-MM-DD`. */
+  date: string;
+  count: number;
+}
+
+export interface KiHistogramResponse {
+  /** One bucket per day, oldest first, days without KIs included. */
+  buckets: KiHistogramBucket[];
+}
+
 export type KiJsonPrimitive = string | number | boolean | null;
 export type KiJsonValue = KiJsonPrimitive | KiJsonValue[] | { [key: string]: KiJsonValue };
 
@@ -72,6 +83,19 @@ export interface KiDocumentReference {
   description?: string;
 }
 
+export interface KiPrivilegeGroup {
+  space: string;
+  name?: string[];
+  count?: number;
+}
+
+export interface KiDocumentPermissions {
+  kibana?: {
+    /** Elasticsearch returns a single object as stored when a document was indexed with one. */
+    privileges?: KiPrivilegeGroup | KiPrivilegeGroup[];
+  };
+}
+
 export interface KiDocument {
   id?: string;
   type?: string;
@@ -85,6 +109,7 @@ export interface KiDocument {
   attributes?: Record<string, KiJsonValue>;
   references?: KiDocumentReference[];
   governance?: KiDocumentGovernance;
+  permissions?: KiDocumentPermissions;
 }
 
 export interface GetKiResponse {
