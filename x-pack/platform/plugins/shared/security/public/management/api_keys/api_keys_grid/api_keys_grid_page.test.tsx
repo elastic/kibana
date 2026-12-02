@@ -625,7 +625,7 @@ describe('APIKeysGridPage', () => {
       coreStart.http.post.mockClear();
 
       const searchBar = await findByTestId('apiKeysSearchBar');
-      fireEvent.change(searchBar, { target: { value: 'creation>2024-01-01' } });
+      fireEvent.change(searchBar, { target: { value: "creation>'2024-01-01'" } });
 
       await waitFor(() => {
         const queryCalls = (
@@ -637,9 +637,43 @@ describe('APIKeysGridPage', () => {
           expect.arrayContaining([
             expect.objectContaining({
               range: expect.objectContaining({
-                creation: expect.objectContaining({
-                  gte: expect.stringContaining('||+1d/d'),
-                }),
+                creation: { gte: '2024-01-01T00:00:00Z||+1d/d' },
+              }),
+            }),
+          ])
+        );
+      });
+    });
+
+    it('keeps the time of day when searching by a creation timestamp', async () => {
+      const history = createMemoryHistory({ initialEntries: ['/'] });
+
+      coreStart.application.capabilities = {
+        ...coreStart.application.capabilities,
+        api_keys: {
+          save: true,
+        },
+      };
+
+      const { findByText, findByTestId } = renderApiKeysPage(history);
+
+      await findByText(/first-api-key/);
+      coreStart.http.post.mockClear();
+
+      const searchBar = await findByTestId('apiKeysSearchBar');
+      fireEvent.change(searchBar, { target: { value: "creation>'2024-04-18T14:46:00'" } });
+
+      await waitFor(() => {
+        const queryCalls = (
+          coreStart.http.post.mock.calls as unknown as Array<[string, { body: string }]>
+        ).filter(([url]) => url === '/internal/security/api_key/_query');
+        expect(queryCalls.length).toBeGreaterThanOrEqual(1);
+        const lastBody = JSON.parse(queryCalls.at(-1)![1].body);
+        expect(lastBody.query.bool.must).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              range: expect.objectContaining({
+                creation: { gt: '2024-04-18T14:46:00Z' },
               }),
             }),
           ])
