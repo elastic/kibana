@@ -8,6 +8,7 @@
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../fixtures';
 import { CRASH_APPS, NPE_LATEST_SESSION } from '../../common/fixtures/mobile_crash_data';
+import { MOBILE_APPS } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
@@ -88,6 +89,33 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
       // Its raw documents: the screen, the POST as sent three times, the GET, two taps, and the
       // crash.
       await expect(discover.getHitCountLocator()).toHaveText('8');
+    });
+  });
+
+  test('switches to the ANRs and hangs, kept in the URL, and opens a freeze group', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoMobileCrashes(MOBILE_APPS.freezesMobile);
+
+    await test.step('groups the freezes from the toggle', async () => {
+      await digitalExperience.mobileCrashKindFreezes.click();
+
+      await expect(page).toHaveURL(/crashKind=freezes/);
+      await expect(digitalExperience.mobileCrashGroupLinks).toHaveText([
+        'ApplicationNotResponding',
+        'AppHang',
+      ]);
+    });
+
+    await test.step("shows the latest freeze's duration and whether it killed the app, across a reload", async () => {
+      await digitalExperience.mobileCrashGroupLinks
+        .filter({ hasText: 'ApplicationNotResponding' })
+        .click();
+
+      await expect(digitalExperience.mobileCrashContext).toContainText('Killed the appYes');
+      await page.reload();
+      await expect(digitalExperience.mobileCrashContext).toContainText('Duration7.50 s');
     });
   });
 

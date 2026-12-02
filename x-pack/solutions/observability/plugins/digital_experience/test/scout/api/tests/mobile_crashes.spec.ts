@@ -28,7 +28,7 @@ import {
 import {
   FREEZE_ENVIRONMENT,
   LATER_TIMESTAMP,
-  LATEST_ANR_SESSION,
+  LATEST_ANR,
   MOBILE_APPS,
 } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -349,7 +349,7 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
   });
 
   apiTest(
-    'groups the ANRs and hangs when asked, with their pickers, and reads the latest freeze of a group',
+    "groups the ANRs and hangs when asked, with their pickers, and reads a group's latest freeze with its duration, threshold and fatal",
     async ({ apiClient }) => {
       const { crashGroups, osNames, environments } = await getGroups(
         apiClient,
@@ -376,7 +376,10 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
       expect(detail.latestCrash).toMatchObject({
         time: LATER_TIMESTAMP,
         type: 'ApplicationNotResponding',
-        sessionId: LATEST_ANR_SESSION,
+        sessionId: LATEST_ANR.sessionId,
+        durationMs: LATEST_ANR.durationMs,
+        thresholdMs: LATEST_ANR.thresholdMs,
+        fatal: true,
       });
     }
   );

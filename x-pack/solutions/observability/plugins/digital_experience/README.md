@@ -286,7 +286,11 @@ on serverless and stateful.
   instead, fingerprinted as crashes are: an ANR by its JVM frames, line numbers aside, and a hang by
   its main thread's frames without their addresses and offsets (the `hang` rule of
   `CRASH_FRAME_RULES`), which an ingest-time fingerprint must apply too. A freeze is sent as it
-  happens, so it's dated at its `@timestamp` and never sent late.
+  happens, so it's dated at its `@timestamp` and never sent late. The Crashes tab's **Crashes / ANRs
+  and hangs** toggle picks the kind, kept in the URL as `crashKind=freezes` on the application's
+  route so the page's Discover link lists what the tab does; switching closes the open group. A
+  freeze's detail adds the latest freeze's duration, threshold and whether it killed the app
+  (`elastic.error.fatal`, proposed to the SDKs and read with `TO_BOOLEAN`).
 
 ## Pages
 

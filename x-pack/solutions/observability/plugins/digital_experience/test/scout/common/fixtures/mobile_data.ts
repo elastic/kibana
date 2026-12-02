@@ -76,9 +76,10 @@ interface MobileDocument {
   freeze?: 'anr' | 'hang';
   /** Of an ANR, `elastic.error.user_perceived`; none unless set. */
   userPerceived?: boolean;
-  /** Of a freeze, `elastic.error.duration` and `elastic.error.threshold`; none unless set. */
+  /** Of a freeze, `elastic.error.duration`, `.threshold` and `.fatal`; none unless set. */
   freezeDurationMs?: number;
   freezeThresholdMs?: number;
+  freezeFatal?: boolean;
   /** The resource `device.model.identifier`; none unless set. */
   deviceModel?: string;
   /** A span in the traces index; a log event otherwise. */
@@ -181,15 +182,15 @@ export const SECOND_ANR_TIMESTAMP = '2021-01-18T12:30:20.000Z';
 /** The release and environment of the freezes of `MOBILE_APPS.freezesMobile` at `LATER_TIMESTAMP`. */
 export const FREEZE_LATER_RELEASE = '1.1.0';
 export const FREEZE_ENVIRONMENT = 'staging';
-/** The session of the ANR at `LATER_TIMESTAMP`, the latest freeze of its group. */
-export const LATEST_ANR_SESSION = 'freeze-a-3';
+/** The ANR at `LATER_TIMESTAMP`, the latest freeze of its group, which killed the app. */
+export const LATEST_ANR = { sessionId: 'freeze-a-3', durationMs: 7500, thresholdMs: 5000 };
 
 /**
  * The freezes of `MOBILE_APPS.freezesMobile`: an ANR on Android and a hang on iOS at `TIMESTAMP`,
- * a second ANR 20 seconds later in the same bucket, in the background, and an ANR the user saw at
- * `LATER_TIMESTAMP` on `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`. The first ANR doesn't say
- * whether the user saw it; the hang lasted 1.5 s past a 250 ms threshold. A handled exception of
- * the same app is no freeze.
+ * a second ANR 20 seconds later in the same bucket, in the background, and `LATEST_ANR`, which the
+ * user saw, at `LATER_TIMESTAMP` on `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`. The first ANR
+ * doesn't say whether the user saw it; the hang lasted 1.5 s past a 250 ms threshold. A handled
+ * exception of the same app is no freeze.
  */
 const FREEZES: Array<{
   freeze: 'anr' | 'hang';
@@ -200,6 +201,7 @@ const FREEZES: Array<{
   userPerceived?: boolean;
   freezeDurationMs?: number;
   freezeThresholdMs?: number;
+  freezeFatal?: boolean;
 }> = [
   { freeze: 'anr', sessionId: 'freeze-a-1' },
   {
@@ -211,11 +213,14 @@ const FREEZES: Array<{
   { freeze: 'hang', sessionId: 'FREEZE-I-1', freezeDurationMs: 1500, freezeThresholdMs: 250 },
   {
     freeze: 'anr',
-    sessionId: LATEST_ANR_SESSION,
+    sessionId: LATEST_ANR.sessionId,
     timestamp: LATER_TIMESTAMP,
     version: FREEZE_LATER_RELEASE,
     environment: FREEZE_ENVIRONMENT,
     userPerceived: true,
+    freezeDurationMs: LATEST_ANR.durationMs,
+    freezeThresholdMs: LATEST_ANR.thresholdMs,
+    freezeFatal: true,
   },
 ];
 
@@ -538,6 +543,7 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
             ...(doc.freezeThresholdMs !== undefined
               ? { 'elastic.error.threshold': doc.freezeThresholdMs }
               : {}),
+            ...(doc.freezeFatal !== undefined ? { 'elastic.error.fatal': doc.freezeFatal } : {}),
           }
         : {}),
       ...(doc.appStart
