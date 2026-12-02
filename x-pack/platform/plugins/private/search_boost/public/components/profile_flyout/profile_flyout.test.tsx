@@ -271,6 +271,9 @@ describe('ProfileFlyout', () => {
 
       expect(maxBoost).toHaveAttribute('max', '4');
 
+      await fill('searchBoostProfileFlyoutMinBoost-indices', '1.2');
+      expect(maxBoost).toHaveAttribute('max', '4.8');
+
       await fill('searchBoostProfileFlyoutMinBoost-indices', '3');
       expect(maxBoost).toHaveAttribute('max', '12');
 
