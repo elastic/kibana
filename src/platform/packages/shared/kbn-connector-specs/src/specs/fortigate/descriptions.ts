@@ -39,6 +39,9 @@ export const ACTION_DESCRIPTIONS = {
   unblockIp:
     'Reverse a block: remove the address from the blocklist group you name, read the group back to confirm, and then delete the address object when its name starts with kbn-block- and nothing else references it. An address that is not a member is reported as nothing to remove, and the action still succeeds. To clear a quarantine ban made with banIp, use unbanIp.',
 
+  unblockDomain:
+    'Reverse a domain block: remove the domain address object kbn-block-<domain> from the blocklist group you name, read the group back to confirm, and then delete the address object when its name starts with kbn-block- and nothing else references it. A domain that is not a member is reported as nothing to remove, and the action still succeeds.',
+
   updateFirewallAddressGroup:
     'Add or remove members of an address group one at a time, for cases the block and unblock actions do not cover. Each name is added or removed with its own request, so a change never overwrites another change, and the group is read back at the end. Returns which names were added, which were already present, which were removed and which were notFound because they were not members. A call that only removes names fails, naming them, when none of them is a member.',
 

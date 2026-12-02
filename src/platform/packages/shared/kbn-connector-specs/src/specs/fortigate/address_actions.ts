@@ -22,6 +22,7 @@ import {
   BlockIpInputSchema,
   CreateFirewallAddressInputSchema,
   DeleteFirewallAddressInputSchema,
+  UnblockDomainInputSchema,
   UnblockIpInputSchema,
   UpdateFirewallAddressGroupInputSchema,
 } from './address_types';
@@ -30,6 +31,7 @@ import type {
   BlockIpInput,
   CreateFirewallAddressInput,
   DeleteFirewallAddressInput,
+  UnblockDomainInput,
   UnblockIpInput,
   UpdateFirewallAddressGroupInput,
 } from './address_types';
@@ -174,6 +176,76 @@ const runBlock = async (ctx: ActionContext, plan: BlockPlan) => {
   };
 };
 
+interface UnblockPlan {
+  action: string;
+  groupName: string;
+  /** Value that names the managed object: the address or the domain. */
+  value: string;
+  deleteAddressObject?: boolean;
+  vdom?: string;
+}
+
+/**
+ * Shared flow of unblockIp and unblockDomain: remove the managed address object from the group
+ * when it is a member, read the group back, then delete the object only when its name carries
+ * the managed prefix and nothing references it.
+ */
+const runUnblock = async (ctx: ActionContext, plan: UnblockPlan) => {
+  const groupName = requireObjectName(plan.groupName, 'Address group name');
+  const addressName = requireMemberName(managedAddressName(plan.value));
+  const deleteObject = plan.deleteAddressObject ?? true;
+
+  const before = await readAddressGroup(ctx, plan.action, groupName, plan.vdom);
+  const wasMember = memberNames(before.entry).includes(addressName);
+  let removed = false;
+  if (wasMember) {
+    removed =
+      (await removeGroupMember(ctx, plan.action, groupName, addressName, plan.vdom)) === 'removed';
+  }
+  const after = await readAddressGroup(ctx, plan.action, groupName, plan.vdom);
+  const members = memberNames(after.entry);
+
+  let objectDeleted = false;
+  let objectKept: string | null = null;
+  if (!deleteObject) {
+    objectKept = 'deleteAddressObject was false, so the address object was kept.';
+  } else if (!addressName.startsWith(MANAGED_ADDRESS_PREFIX)) {
+    objectKept = `The address object "${addressName}" is not managed by this connector, so it was kept.`;
+  } else if (members.includes(addressName)) {
+    objectKept = `The address object "${addressName}" is still a member of "${groupName}", so it was kept.`;
+  } else {
+    try {
+      await fgRequest(ctx, {
+        action: plan.action,
+        method: 'DELETE',
+        path: `/cmdb/firewall/address/${encodeSegment(addressName)}`,
+        vdom: plan.vdom,
+      });
+      objectDeleted = true;
+    } catch (error) {
+      if (isInUseError(error)) {
+        objectKept = `FortiGate kept the address object: another group or policy still references it (error -23).`;
+      } else if (isHttpNotFound(error)) {
+        objectKept = `The address object "${addressName}" does not exist, so there was nothing to delete.`;
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  return {
+    addressName,
+    groupName,
+    removed,
+    wasMember,
+    objectDeleted,
+    objectKept,
+    verified: !members.includes(addressName),
+    groupMemberCount: members.length,
+    ...toEnvelope(after.body),
+  };
+};
+
 export const addressActions: ConnectorSpec['actions'] = {
   blockIp: {
     isTool: true,
@@ -220,62 +292,29 @@ export const addressActions: ConnectorSpec['actions'] = {
     scope: 'destroy',
     description: ACTION_DESCRIPTIONS.unblockIp,
     input: UnblockIpInputSchema,
-    handler: async (ctx, input: UnblockIpInput) => {
-      const groupName = requireObjectName(input.groupName, 'Address group name');
-      const addressName = requireMemberName(managedAddressName(input.ip));
-      const deleteObject = input.deleteAddressObject ?? true;
+    handler: async (ctx, input: UnblockIpInput) =>
+      runUnblock(ctx, {
+        action: 'unblockIp',
+        groupName: input.groupName,
+        value: input.ip,
+        deleteAddressObject: input.deleteAddressObject,
+        vdom: input.vdom,
+      }),
+  },
 
-      const before = await readAddressGroup(ctx, 'unblockIp', groupName, input.vdom);
-      const wasMember = memberNames(before.entry).includes(addressName);
-      let removed = false;
-      if (wasMember) {
-        removed =
-          (await removeGroupMember(ctx, 'unblockIp', groupName, addressName, input.vdom)) ===
-          'removed';
-      }
-      const after = await readAddressGroup(ctx, 'unblockIp', groupName, input.vdom);
-      const members = memberNames(after.entry);
-
-      let objectDeleted = false;
-      let objectKept: string | null = null;
-      if (!deleteObject) {
-        objectKept = 'deleteAddressObject was false, so the address object was kept.';
-      } else if (!addressName.startsWith(MANAGED_ADDRESS_PREFIX)) {
-        objectKept = `The address object "${addressName}" is not managed by this connector, so it was kept.`;
-      } else if (members.includes(addressName)) {
-        objectKept = `The address object "${addressName}" is still a member of "${groupName}", so it was kept.`;
-      } else {
-        try {
-          await fgRequest(ctx, {
-            action: 'unblockIp',
-            method: 'DELETE',
-            path: `/cmdb/firewall/address/${encodeSegment(addressName)}`,
-            vdom: input.vdom,
-          });
-          objectDeleted = true;
-        } catch (error) {
-          if (isInUseError(error)) {
-            objectKept = `FortiGate kept the address object: another group or policy still references it (error -23).`;
-          } else if (isHttpNotFound(error)) {
-            objectKept = `The address object "${addressName}" does not exist, so there was nothing to delete.`;
-          } else {
-            throw error;
-          }
-        }
-      }
-
-      return {
-        addressName,
-        groupName,
-        removed,
-        wasMember,
-        objectDeleted,
-        objectKept,
-        verified: !members.includes(addressName),
-        groupMemberCount: members.length,
-        ...toEnvelope(after.body),
-      };
-    },
+  unblockDomain: {
+    isTool: false,
+    scope: 'destroy',
+    description: ACTION_DESCRIPTIONS.unblockDomain,
+    input: UnblockDomainInputSchema,
+    handler: async (ctx, input: UnblockDomainInput) =>
+      runUnblock(ctx, {
+        action: 'unblockDomain',
+        groupName: input.groupName,
+        value: input.domain,
+        deleteAddressObject: input.deleteAddressObject,
+        vdom: input.vdom,
+      }),
   },
 
   updateFirewallAddressGroup: {

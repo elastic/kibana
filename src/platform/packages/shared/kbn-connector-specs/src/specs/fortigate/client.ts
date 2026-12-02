@@ -73,8 +73,8 @@ export const encodeSegment = (value: string): string =>
 
 /**
  * Checks a FortiOS object name before it is put in a URL path: a blank, whitespace-only or
- * absent name, a dot segment or a control character never reaches a request. Returns the
- * trimmed name; the caller encodes it with {@link encodeSegment}.
+ * absent name or a dot segment never reaches a request. Returns the trimmed name; the caller
+ * encodes it with {@link encodeSegment}, which also escapes control characters.
  */
 export const requireObjectName = (
   value: string | undefined | null,
@@ -89,10 +89,6 @@ export const requireObjectName = (
     throw new Error(
       `${label} must not be a path segment such as "." or ".."; no request was sent.`
     );
-  }
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
-    throw new Error(`${label} must not contain control characters; no request was sent.`);
   }
   if (trimmed.length > maxLength) {
     throw new Error(`${label} must be at most ${maxLength} characters.`);

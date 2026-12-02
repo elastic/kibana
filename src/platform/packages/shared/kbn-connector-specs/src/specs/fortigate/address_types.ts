@@ -45,6 +45,25 @@ const groupNameField = () =>
     'Name of the blocklist address group that your deny policy uses. It must already exist: the connector never creates a group or a policy.'
   );
 
+const deleteAddressObjectField = () =>
+  z
+    .boolean()
+    .optional()
+    .describe(
+      'Also delete the address object once it is out of the group, but only when its name starts with kbn-block- and nothing else references it. Defaults to true; set false to keep the object.'
+    );
+
+/** The domain of a managed block: short enough that kbn-block-<domain> is a valid object name. */
+const blockedDomainField = (description: string) =>
+  z
+    .string()
+    .min(1)
+    .max(MAX_BLOCKED_DOMAIN)
+    .regex(DOMAIN_PATTERN, {
+      message: 'Use a plain domain name such as bad.example.com, with no scheme, path or space',
+    })
+    .describe(description);
+
 export const BlockIpInputSchema = lazySchema(() =>
   z
     .object({
@@ -66,12 +85,7 @@ export const UnblockIpInputSchema = lazySchema(() =>
       ip: SingleIpv4Schema.describe(
         'Single IPv4 address to unblock. The connector removes the address object named kbn-block-<ip> from the group.'
       ),
-      deleteAddressObject: z
-        .boolean()
-        .optional()
-        .describe(
-          'Also delete the address object once it is out of the group, but only when its name starts with kbn-block- and nothing else references it. Defaults to true; set false to keep the object.'
-        ),
+      deleteAddressObject: deleteAddressObjectField(),
       vdom: vdomField(),
     })
     .strict()
@@ -82,22 +96,29 @@ export const BlockDomainInputSchema = lazySchema(() =>
   z
     .object({
       groupName: groupNameField(),
-      domain: z
-        .string()
-        .min(1)
-        .max(MAX_BLOCKED_DOMAIN)
-        .regex(DOMAIN_PATTERN, {
-          message: 'Use a plain domain name such as bad.example.com, with no scheme, path or space',
-        })
-        .describe(
-          `Domain name to block, for example bad.example.com. At most ${MAX_BLOCKED_DOMAIN} characters, so that the object name kbn-block-<domain> stays inside the ${MAX_OBJECT_NAME}-character FortiOS limit. Traffic is blocked for the addresses the unit resolves the name to.`
-        ),
+      domain: blockedDomainField(
+        `Domain name to block, for example bad.example.com. At most ${MAX_BLOCKED_DOMAIN} characters, so that the object name kbn-block-<domain> stays inside the ${MAX_OBJECT_NAME}-character FortiOS limit. Traffic is blocked for the addresses the unit resolves the name to.`
+      ),
       comment: commentField(),
       vdom: vdomField(),
     })
     .strict()
 );
 export type BlockDomainInput = z.infer<typeof BlockDomainInputSchema>;
+
+export const UnblockDomainInputSchema = lazySchema(() =>
+  z
+    .object({
+      groupName: groupNameField(),
+      domain: blockedDomainField(
+        'Domain name to unblock, written as it was blocked, for example bad.example.com. The connector removes the address object named kbn-block-<domain> from the group.'
+      ),
+      deleteAddressObject: deleteAddressObjectField(),
+      vdom: vdomField(),
+    })
+    .strict()
+);
+export type UnblockDomainInput = z.infer<typeof UnblockDomainInputSchema>;
 
 const memberListField = (what: string) =>
   z.array(nonBlankString(MAX_OBJECT_NAME)).min(1).max(MAX_MEMBER_BATCH).optional().describe(what);

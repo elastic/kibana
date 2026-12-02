@@ -114,7 +114,7 @@ export const Fortigate: ConnectorSpec = {
     '### Reversing a containment',
     'You cannot reverse a block or a ban yourself: removing enforcement runs from a workflow or is done by a person. Tell the user what has to be reversed, with the group name and the value:',
     '- IP block: the address object kbn-block-<ip> is removed from the blocklist group, and deleted when nothing else references it.',
-    '- Domain block: the address object kbn-block-<domain> is removed from the blocklist group and then deleted. The IP unblock takes IPv4 addresses only, so it cannot reverse a domain block.',
+    '- Domain block: the address object kbn-block-<domain> is removed from the blocklist group, and deleted when nothing else references it.',
     '- Quarantine ban: the ban is cleared for the addresses named, or it ends on its own when its expiry passes.',
     '- Afterwards `listAddressGroups` and `listBannedIps` confirm the result.',
     '',

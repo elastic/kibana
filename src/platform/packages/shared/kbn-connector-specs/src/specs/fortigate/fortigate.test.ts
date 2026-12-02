@@ -26,6 +26,7 @@ const API_ONLY = [
   'deleteFirewallPolicy',
   'updateFirewallAddressGroup',
   'unblockIp',
+  'unblockDomain',
   'unbanIp',
   'deleteFirewallAddress',
 ];
@@ -43,9 +44,9 @@ describe('FortiGate connector spec', () => {
     expect(String(Fortigate.metadata.description).length).toBeLessThanOrEqual(140);
   });
 
-  it('exposes the twenty actions, hides the policy actions and every action that removes enforcement from agents', () => {
+  it('exposes the twenty-one actions, hides the policy actions and every action that removes enforcement from agents', () => {
     const actions = Fortigate.actions ?? {};
-    expect(Object.keys(actions)).toHaveLength(20);
+    expect(Object.keys(actions)).toHaveLength(21);
     const hidden = Object.entries(actions)
       .filter(([, a]) => !a.isTool)
       .map(([n]) => n);
@@ -74,6 +75,7 @@ describe('FortiGate connector spec', () => {
       createFirewallAddress: 'write',
       createFirewallPolicy: 'write',
       unblockIp: 'destroy',
+      unblockDomain: 'destroy',
       unbanIp: 'destroy',
       deleteFirewallAddress: 'destroy',
       updateFirewallAddressGroup: 'destroy',

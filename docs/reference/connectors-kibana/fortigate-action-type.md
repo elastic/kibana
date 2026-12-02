@@ -21,9 +21,9 @@ This connector changes the configuration of a firewall that filters traffic for 
 
 FortiGate is an on-premises product, so the management interface of the unit must be reachable over the network from {{kib}}.
 
-The connector never creates the objects you design yourself. Before you block anything:
+The connector doesn't create the address group, the deny policy, or the URL filter table that blocking relies on. Before you block anything:
 
-* Create the blocklist address group and the deny policy that uses it, and put the policy above the permit policy it overrides. `blockIp`, `blockDomain`, `unblockIp`, and `updateFirewallAddressGroup` fail with the name of the group when it does not exist.
+* Create the blocklist address group and the deny policy that uses it, and put the policy above the permit policy it overrides. `blockIp`, `blockDomain`, `unblockIp`, `unblockDomain`, and `updateFirewallAddressGroup` fail with the name of the group when it does not exist.
 * For URL blocking, create a URL filter table and bind it to a web filter profile. `blockUrl` fails and tells you to create one when the profile has no table bound to it.
 
 ## Create connectors in {{kib}} [define-fortigate-ui]
@@ -33,12 +33,12 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 ### Get API credentials [fortigate-api-credentials]
 
 1. In FortiOS, go to **System** → **Administrators** and create a **REST API Admin**.
-2. Assign an administrator profile that grants the access your actions need:
-   * Read and write on **Firewall address**, for the address and address group actions.
-   * Read and write on **Firewall policy**, for the policy actions.
-   * Read and write on **Web filter**, for `blockUrl` and `listUrlFilterEntries`.
-   * Read and write on **Monitor** → **User**, for `banIp`, `unbanIp`, and `listBannedIps`.
-   * Read on **System** → **VDOM**, for `listVdoms`.
+2. Assign an administrator profile that grants only the access your actions need. The connector test needs read access on **Firewall address**.
+   * **Firewall address**: read for `listFirewallAddresses` and `listAddressGroups`, write for the address and address group actions.
+   * **Firewall policy**: read for `listFirewallPolicies`, write for the policy actions.
+   * **Web filter**: read for `listUrlFilterEntries`, write for `blockUrl`.
+   * **Monitor** → **User**: read for `listBannedIps`, write for `banIp` and `unbanIp`.
+   * **System** → **VDOM**: read for `listVdoms`.
 3. In the **Trusted Hosts** field, enter the address {{kib}} calls from. FortiOS refuses the token from any other address.
 4. Copy the API key FortiOS shows once, at creation time.
 
@@ -47,24 +47,30 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 Fortinet FortiGate connectors have the following configuration properties:
 
 FortiGate URL
-:   The address of your FortiGate management interface, for example `https://fortigate.example.com` or `https://fortigate.example.com:8443`. There is no vendor address or region to choose. The address must use `https`. The connector adds the API path.
+:   The address of your FortiGate management interface, for example `https://fortigate.example.com` or `https://fortigate.example.com:8443`. The address must use `https`. Leave out the API path, because the connector adds it.
 
 REST API token
-:   The API key of the REST API administrator. The connector sends it in the `Authorization: Bearer <token>` header.
+:   The API key of the REST API administrator. Paste the key only, without a `Bearer` prefix.
 
 ### Connector networking configuration [fortigate-connector-networking-configuration]
 
-{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the FortiGate host to it. The connector verifies the server certificate, so a unit that presents its factory (self-signed) certificate also needs an entry for that host under `xpack.actions.customHostSettings` in `kibana.yml`.
+{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the FortiGate host to it. The connector verifies the server certificate, so a unit that presents its factory (self-signed) certificate also needs an entry for that host under [`xpack.actions.customHostSettings`](/reference/configuration-reference/alerting-settings.md#xpack-actions-customhostsettings) in `kibana.yml`.
 
 {applies_to}`serverless: preview` The unit must be reachable from the internet and present a publicly trusted certificate.
 
 ### Test connectors [fortigate-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test reads one firewall address name (`GET /api/v2/cmdb/firewall/address?count=1&format=name`) to check the URL, the token, and the Firewall address read permission. The test sends the request once and never retries it: three failed token logins from one source address within 60 seconds lock that address out, and the lockout doubles each time.
+You can test connectors when you create or edit the connector in {{kib}}. The test reads one firewall address to check the URL, the token, and the **Firewall address** read permission.
+
+If the test fails because of the token, fix the token before you test again. FortiOS locks out the {{kib}} address after three failed token logins within 60 seconds, and each new lockout lasts twice as long.
 
 ## Connector actions [fortigate-connector-actions]
 
-The connector has the following actions. The policy actions (`createFirewallPolicy`, `updateFirewallPolicy`, `moveFirewallPolicy`, and `deleteFirewallPolicy`) and the actions that remove enforcement (`unblockIp`, `unbanIp`, `updateFirewallAddressGroup`, and `deleteFirewallAddress`) are not available to agents in Agent Builder, because a policy change affects all traffic through the firewall and removing a block or a ban needs a person's decision. You can use them as workflow steps or through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector.
+The connector has the following actions.
+
+Agents in Agent Builder can't use the policy actions (`createFirewallPolicy`, `updateFirewallPolicy`, `moveFirewallPolicy`, and `deleteFirewallPolicy`) or the actions that remove enforcement (`unblockIp`, `unblockDomain`, `unbanIp`, `updateFirewallAddressGroup`, and `deleteFirewallAddress`). A policy change affects all traffic through the firewall, and removing a block or a ban needs a person's decision. You can run these actions as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+
+This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action of the connector, including the ones that change the firewall. To keep these actions from running, give the REST API administrator a profile with read access only: FortiOS then refuses every change, whatever {{kib}} sends.
 
 `testConnectivity`
 :   Check that the unit is reachable and the token works. Returns the FortiOS version, build, serial number, and virtual domain.
@@ -82,7 +88,7 @@ The connector has the following actions. The policy actions (`createFirewallPoli
 :   List firewall policies in evaluation order, or read one by ID.
 
 `listBannedIps`
-:   List the quarantine ban entries of a virtual domain. The action returns entries exactly as the unit reports them. Returns at most `count` entries (default 100, at most 1,000) from `start`, the total as `matchedCount`, `limitReached` set to `true` when entries were left out, and `nextStart` when more entries remain.
+:   List the quarantine ban entries of a virtual domain, exactly as the unit reports them. Returns at most `count` entries from `start`, with the total as `matchedCount`. For paging, see [Usage notes](#fortigate-usage-notes).
 
 `listUrlFilterEntries`
 :   List web filter URL filter tables with their entries, or read one table with `urlFilterId`, the same input name `blockUrl` uses.
@@ -95,6 +101,9 @@ The connector has the following actions. The policy actions (`createFirewallPoli
 
 `unblockIp`
 :   Remove the address from the blocklist group, read the group back, and delete the address object when its name starts with `kbn-block-` and nothing else references it. If the address is not a member, the action reports that there is nothing to remove. To clear a quarantine ban made with `banIp`, use `unbanIp`.
+
+`unblockDomain`
+:   Reverse a domain block in the same way: remove the domain address object `kbn-block-<domain>` from the blocklist group, read the group back, and delete the address object when its name starts with `kbn-block-` and nothing else references it. If the domain is not a member, the action reports that there is nothing to remove.
 
 `updateFirewallAddressGroup`
 :   Add or remove members of an address group one at a time. Returns which names were added, which were already present, which were removed, and which are listed under `notFound` because they were not members. If the call only removes names and none of them is a member, the action fails and names them.
@@ -112,7 +121,7 @@ The connector has the following actions. The policy actions (`createFirewallPoli
 :   Quarantine one or more addresses immediately, with an optional expiry in seconds (0 or no value means until it is cleared). Returns the addresses banned, the expiry, and a note that the ban lasts only until the unit restarts.
 
 `unbanIp`
-:   Clear the quarantine ban of the addresses you name. The request always carries an explicit list, so the whole ban list can never be cleared. To reverse a `blockIp` address-group block, use `unblockIp`.
+:   Clear the quarantine ban of the addresses you name. The action never clears the whole ban list at once. To reverse a `blockIp` address-group block, use `unblockIp`.
 
 `createFirewallPolicy`
 :   Create a firewall policy. The action defaults to `deny`, and the connector places the policy at the end of the evaluation order.
@@ -130,7 +139,7 @@ The connector has the following actions. The policy actions (`createFirewallPoli
 
 * **Virtual domains are case-sensitive.** `root` works, and FortiOS rejects `ROOT` the same way it rejects an unknown domain (HTTP 424). Use `listVdoms` for valid values.
 * **One page per call.** List actions take `start` and `count` (at most 1,000) and return one page. A list call that gives no `count` asks the unit for 100 entries, so one result stays small enough to hand to an Agent Builder agent. Send `count` to ask for more or fewer entries.
-* **Paging.** For the next page, send the `nextStart` value from the result as `start`. The unit's `nextIdx` is the position of the last entry in the unit's table, not a cursor, and is returned unchanged. `limitReached` describes a page that was cut short: it is `false` for a read of one object by ID or by name, and for a page that came back shorter than the `count` that was asked for.
+* **Paging.** To get the next page, send the `nextStart` value from the result as `start`. Don't page with the unit's `nextIdx`, which the connector returns unchanged. It's the position of the last entry in the unit's table, not a cursor. `limitReached` is `true` when a page was cut short. It's `false` for a read of one object by ID or by name, and for a page shorter than the `count` you asked for.
 * **Nothing is retried.** Each action sends its requests once and reports the FortiGate error as it came. The connector never repeats a failed call, because repeated failed token logins lengthen the source-address lockout.
 * **Quarantine bans are volatile.** Ban entries live in the unit's memory and are lost on a reboot or upgrade unless `banned-ip-persistency` is enabled on the unit. An address-group block is configuration and survives a restart.
 * **Repeating a block or a ban is safe.** Blocking an address, domain, or URL that is already blocked, unblocking an address that is not a member, and banning an address that is already banned all change nothing and report what they found. This does not hold for `createFirewallPolicy`, which creates another policy every time it is called, or for `moveFirewallPolicy`, which moves the policy again.

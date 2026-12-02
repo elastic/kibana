@@ -252,6 +252,86 @@ describe('unblockIp', () => {
   });
 });
 
+describe('unblockDomain', () => {
+  const DOMAIN = 'bad.example.com';
+  const DOMAIN_OBJECT = `kbn-block-${DOMAIN}`;
+
+  it('deletes the domain member named in the path, then the managed address object', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(group([DOMAIN_OBJECT]))
+      .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(group([]))
+      .mockResolvedValueOnce(okResponse());
+    const ctx = mockCtx({ request });
+    const result = await runAction('unblockDomain', ctx, {
+      groupName: GROUP,
+      domain: DOMAIN,
+      vdom: 'root',
+    });
+    expect(writesOf(ctx)).toEqual([
+      expect.objectContaining({
+        method: 'DELETE',
+        url: `${BASE}/cmdb/firewall/addrgrp/${GROUP}/member/${DOMAIN_OBJECT}`,
+        params: { vdom: 'root' },
+      }),
+      expect.objectContaining({
+        method: 'DELETE',
+        url: `${BASE}/cmdb/firewall/address/${DOMAIN_OBJECT}`,
+      }),
+    ]);
+    expect(result).toMatchObject({
+      addressName: DOMAIN_OBJECT,
+      removed: true,
+      wasMember: true,
+      objectDeleted: true,
+      objectKept: null,
+      verified: true,
+    });
+  });
+
+  it('keeps the address object when deleteAddressObject is false', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(group([DOMAIN_OBJECT]))
+      .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(group([]));
+    const ctx = mockCtx({ request });
+    const result = await runAction('unblockDomain', ctx, {
+      groupName: GROUP,
+      domain: DOMAIN,
+      deleteAddressObject: false,
+    });
+    expect(writesOf(ctx).map((req) => req.url)).toEqual([
+      `${BASE}/cmdb/firewall/addrgrp/${GROUP}/member/${DOMAIN_OBJECT}`,
+    ]);
+    expect(result).toMatchObject({
+      objectDeleted: false,
+      objectKept: 'deleteAddressObject was false, so the address object was kept.',
+    });
+  });
+
+  it('succeeds with nothing to remove when the domain is not a member', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(group([]))
+      .mockResolvedValueOnce(group([]))
+      .mockRejectedValueOnce(readNotFound(DOMAIN_OBJECT));
+    const ctx = mockCtx({ request });
+    const result = await runAction('unblockDomain', ctx, { groupName: GROUP, domain: DOMAIN });
+    expect(result).toMatchObject({ removed: false, wasMember: false, verified: true });
+    expect(writesOf(ctx).filter((req) => String(req.url).includes('/member/'))).toHaveLength(0);
+  });
+
+  it('fails and writes nothing when the blocklist group does not exist', async () => {
+    const ctx = mockCtx({ request: jest.fn().mockRejectedValue(readNotFound(GROUP)) });
+    await expect(
+      runAction('unblockDomain', ctx, { groupName: GROUP, domain: DOMAIN })
+    ).rejects.toThrow(`Address group "${GROUP}" does not exist in the default virtual domain.`);
+    expect(writesOf(ctx)).toHaveLength(0);
+  });
+});
+
 describe('updateFirewallAddressGroup', () => {
   it('sends one request per member and reads the group back once', async () => {
     const request = jest
