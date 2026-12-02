@@ -7,6 +7,7 @@
 
 import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { FC } from 'react';
 import React from 'react';
 
@@ -38,6 +39,7 @@ export const FileUploadView: FC<Props> = ({ getAdditionalLinks }) => {
     uploadStarted,
     onImportClick,
     canImport,
+    importDisabledReason,
     importResults,
     indexName,
     abortImport,
@@ -120,6 +122,18 @@ export const FileUploadView: FC<Props> = ({ getAdditionalLinks }) => {
       </>
 
       <EuiSpacer />
+
+      {showImportControls && importDisabledReason !== undefined ? (
+        <>
+          <KbnDangerCallout
+            announceOnMount
+            size="s"
+            title={importDisabledReason}
+            data-test-subj="fileUploadImportDisabledCallout"
+          />
+          <EuiSpacer />
+        </>
+      ) : null}
 
       <EuiFlexGroup>
         <EuiFlexItem grow={false}>

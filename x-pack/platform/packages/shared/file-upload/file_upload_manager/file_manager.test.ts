@@ -9,12 +9,18 @@ import { coreMock } from '@kbn/core/public/mocks';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { FileUploadPluginStartApi } from '@kbn/file-upload-plugin/public/api';
 import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
+import type { IngestPipeline } from '@kbn/file-upload-common';
 import { FileUploadTelemetryService } from '@kbn/file-upload-common';
 import { FileUploadManager } from './file_manager';
+import { FileWrapper } from './file_wrapper';
 
 jest.mock('./doc_count_service');
+jest.mock('./file_size_check');
 
 jest.spyOn(FileUploadTelemetryService, 'generateId').mockReturnValue('test-session-id');
+
+const data = {} as DataPublicPluginStart;
+const fileUpload = {} as FileUploadPluginStartApi;
 
 const createManager = () => {
   const { analytics, http, notifications, application } = coreMock.createStart();
@@ -23,10 +29,19 @@ const createManager = () => {
     http,
     notifications,
     capabilities: { ...application.capabilities, indexPatterns: { save: true } },
-    data: {} as DataPublicPluginStart,
-    fileUpload: {} as FileUploadPluginStartApi,
+    data,
+    fileUpload,
   });
 };
+
+const createFile = () =>
+  new FileWrapper(
+    new File(['test content'], 'test.csv', { type: 'text/csv' }),
+    fileUpload,
+    data,
+    new FileUploadTelemetryService(coreMock.createStart().analytics, 'test'),
+    'test-session-id'
+  );
 
 const mappings: MappingTypeMapping = { properties: { vector: { type: 'double' } } };
 const changedMappings: MappingTypeMapping = { properties: { vector: { type: 'keyword' } } };
@@ -73,6 +88,33 @@ describe('FileUploadManager', () => {
 
       expect(emitted).toEqual([mappings]);
       subscription.unsubscribe();
+    });
+  });
+
+  describe('updatePipeline', () => {
+    const pipeline: IngestPipeline = { description: 'test', processors: [] };
+
+    beforeEach(() => {
+      const file = createFile();
+      file.setPipeline(pipeline);
+      jest.spyOn(manager, 'getFiles').mockReturnValue([file]);
+    });
+
+    it('marks the pipelines invalid and names the file when a pipeline is not valid JSON', () => {
+      manager.updatePipeline(0)('{ "processors": ');
+
+      const { pipelinesJsonValid, invalidPipelineFileNames } = manager.getUploadStatus();
+      expect(pipelinesJsonValid).toBe(false);
+      expect(invalidPipelineFileNames).toEqual(['test.csv']);
+    });
+
+    it('marks the pipelines valid again once the JSON is fixed', () => {
+      manager.updatePipeline(0)('{ "processors": ');
+      manager.updatePipeline(0)(JSON.stringify(pipeline));
+
+      const { pipelinesJsonValid, invalidPipelineFileNames } = manager.getUploadStatus();
+      expect(pipelinesJsonValid).toBe(true);
+      expect(invalidPipelineFileNames).toEqual([]);
     });
   });
 });

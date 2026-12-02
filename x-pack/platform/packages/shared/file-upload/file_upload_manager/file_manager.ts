@@ -90,6 +90,7 @@ export interface UploadStatus {
   mappingsJsonValid: boolean;
   settingsJsonValid: boolean;
   pipelinesJsonValid: boolean;
+  invalidPipelineFileNames: string[];
   indexSearchable: boolean;
   allDocsSearchable: boolean;
   errors: Array<{ title: string; error: any }>;
@@ -159,6 +160,7 @@ export class FileUploadManager {
     mappingsJsonValid: true,
     settingsJsonValid: true,
     pipelinesJsonValid: true,
+    invalidPipelineFileNames: [],
     indexSearchable: false,
     allDocsSearchable: false,
     errors: [],
@@ -271,7 +273,7 @@ export class FileUploadManager {
               ? fileClashes
               : getMappingClashInfo(mappingClashes, existingIndexChecks, statuses),
           analysisStatus: mappingsOk && formatsOk && fileSizesOk ? STATUS.COMPLETED : STATUS.FAILED,
-          pipelinesJsonValid: this.allPipelinesValid(),
+          ...this.getPipelinesValidity(),
         });
       }
     });
@@ -497,15 +499,24 @@ export class FileUploadManager {
     return files.map((file) => file.getPipeline());
   }
 
-  private allPipelinesValid() {
-    const files = this.getFiles();
-    return files.every((file) => file.isPipelineValid());
+  private getPipelinesValidity(): Pick<
+    UploadStatus,
+    'pipelinesJsonValid' | 'invalidPipelineFileNames'
+  > {
+    const invalidPipelineFileNames = this.getFiles()
+      .filter((file) => file.isPipelineValid() === false)
+      .map((file) => file.getFileName());
+    return {
+      pipelinesJsonValid: invalidPipelineFileNames.length === 0,
+      invalidPipelineFileNames,
+    };
   }
 
   public updatePipeline(index: number) {
     return (pipeline: string) => {
       const files = this.getFiles();
       files[index].updatePipeline(pipeline);
+      this.setStatus(this.getPipelinesValidity());
     };
   }
 
