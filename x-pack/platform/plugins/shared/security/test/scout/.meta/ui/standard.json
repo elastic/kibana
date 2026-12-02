@@ -1,17 +1,12 @@
 {
-  "sha1": "4a526f606fce20657361ec733da4bacf4c6c15c9",
-  "testChannels": [
-    "ci-on-commit"
-  ],
+  "sha1": "0df9fb5f84f25b0ac5196c491a5aaab11fbd01d5",
+  "testChannels": ["ci-on-commit"],
   "tests": [
     {
       "id": "13941b13cbc180f-db28d60b21b5792",
       "title": "API keys creation creates an API key from the empty prompt and shows it in the grid",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_create.spec.ts",
         "line": 19,
@@ -22,10 +17,7 @@
       "id": "13941b13cbc180f-c695aca48323836",
       "title": "API keys creation creates an API key with a custom expiration",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_create.spec.ts",
         "line": 32,
@@ -36,10 +28,7 @@
       "id": "933148518e11087-16259e7e3bea20d",
       "title": "API keys deletion deletes an API key from its table row",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_delete.spec.ts",
         "line": 25,
@@ -50,10 +39,7 @@
       "id": "933148518e11087-e0348f9796ff6ed",
       "title": "API keys deletion deletes all API keys at once with the bulk action",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_delete.spec.ts",
         "line": 35,
@@ -64,10 +50,7 @@
       "id": "350c56713f5ad3a-d0e1743d7cabeda",
       "title": "API keys grid pagination pages through the full key set with the searchAfter cursor",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_pagination.spec.ts",
         "line": 42,
@@ -78,10 +61,7 @@
       "id": "25cacb65443bf40-fcf9f92ef3d8008",
       "title": "API keys management link is hidden for a user without API key cluster privileges",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_privileges.spec.ts",
         "line": 13,
@@ -92,10 +72,7 @@
       "id": "25cacb65443bf40-36dccd8894e146b",
       "title": "API keys management link is visible for a user who can manage their own API keys",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_privileges.spec.ts",
         "line": 14,
@@ -106,10 +83,7 @@
       "id": "4efd9811db3c0ea-b47633610badb6e",
       "title": "API keys grid filtering shows only rest-type keys before any filter is touched",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_query_filters.spec.ts",
         "line": 81,
@@ -120,10 +94,7 @@
       "id": "4efd9811db3c0ea-20067702ae8b0d0",
       "title": "API keys grid filtering wires the type and expiry filter buttons to the grid query",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_query_filters.spec.ts",
         "line": 89,
@@ -134,10 +105,7 @@
       "id": "4efd9811db3c0ea-577f9919b40eeaf",
       "title": "API keys grid filtering narrows the grid to a selected owner",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_query_filters.spec.ts",
         "line": 122,
@@ -148,10 +116,7 @@
       "id": "4efd9811db3c0ea-d0609bb65c3079d",
       "title": "API keys grid filtering narrows the grid by name from the search bar",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_query_filters.spec.ts",
         "line": 138,
@@ -162,10 +127,7 @@
       "id": "fac64d755b826be-ea4d7d10cae8a5d",
       "title": "API key read-only details flyout is read-only for a user who can only view API keys",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_readonly_details.spec.ts",
         "line": 33,
@@ -176,10 +138,7 @@
       "id": "fac64d755b826be-637e358434c1cf1",
       "title": "API key read-only details flyout is read-only for an expired API key",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_readonly_details.spec.ts",
         "line": 48,
@@ -190,10 +149,7 @@
       "id": "fac64d755b826be-84e7fe61ae7c9cb",
       "title": "API key read-only details flyout is read-only for an API key owned by another user",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_readonly_details.spec.ts",
         "line": 63,
@@ -204,10 +160,7 @@
       "id": "59d91952ed5a0a3-dd014641c4b7ba4",
       "title": "API key update edits the metadata and privileges of an own API key",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/api_keys_update.spec.ts",
         "line": 21,
@@ -218,10 +171,7 @@
       "id": "69cbac632fc79b1-91e6fdd7bb283a7",
       "title": "Document Level Security UI-created user and role restrict Discover to EAST documents",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/doc_level_security.spec.ts",
         "line": 72,
@@ -232,10 +182,7 @@
       "id": "8a0874bdac36028-00d1c6b21cd883f",
       "title": "Field Level Security UI-created user customer1 sees SSN in Discover",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/field_level_security.spec.ts",
         "line": 76,
@@ -246,10 +193,7 @@
       "id": "8a0874bdac36028-bc3ae17236d20e6",
       "title": "Field Level Security UI-created user customer2 cannot see SSN in Discover",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/field_level_security.spec.ts",
         "line": 76,
@@ -260,10 +204,7 @@
       "id": "8a0874bdac36028-7ca362dce0600e5",
       "title": "Field Level Security should support case-sensitive fields",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/field_level_security.spec.ts",
         "line": 133,
@@ -274,10 +215,7 @@
       "id": "3ab94ad2cedbde2-fb5e746c7192351",
       "title": "Security - Login page accessibility login and logout states have no accessibility violations",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login_a11y.spec.ts",
         "line": 24,
@@ -288,10 +226,7 @@
       "id": "b565e04e3725128-2277edc47a75bdb",
       "title": "Security - Login Page can login",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
         "line": 22,
@@ -302,10 +237,7 @@
       "id": "b565e04e3725128-5eba3300334394d",
       "title": "Security - Login Page loads only plugin entries selected for the login page",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
         "line": 26,
@@ -316,27 +248,21 @@
       "id": "b565e04e3725128-e8501ae33568cc4",
       "title": "Security - Login Page displays message acknowledging logout",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 56,
-        "column": 11
+        "line": 71,
+        "column": 12
       }
     },
     {
       "id": "b565e04e3725128-14215394dca17ca",
       "title": "Security - Login Page logging out of a non-default space redirects to the root login page",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 72,
+        "line": 80,
         "column": 12
       }
     },
@@ -344,24 +270,51 @@
       "id": "b565e04e3725128-7a3d47f2970e034",
       "title": "Security - Login Page displays message if login fails",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 95,
+        "line": 101,
         "column": 11
+      }
+    },
+    {
+      "id": "b565e04e3725128-8b0c10fd89dd0dc",
+      "title": "Security - Login Page login page has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
+        "line": 106,
+        "column": 9
+      }
+    },
+    {
+      "id": "b565e04e3725128-4d1313705fe31e1",
+      "title": "Security - Login Page logged-in state has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
+        "line": 118,
+        "column": 5
+      }
+    },
+    {
+      "id": "b565e04e3725128-a4db077106e7a2f",
+      "title": "Security - Login Page login error state has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
+        "line": 132,
+        "column": 8
       }
     },
     {
       "id": "b71ccc101a753c9-088af01c8325098",
       "title": "Security - Management navigation Can navigate to create user section",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 30,
@@ -372,10 +325,7 @@
       "id": "b71ccc101a753c9-8fb0c37b3843522",
       "title": "Security - Management navigation Clicking cancel in create user section brings user back to listing",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 37,
@@ -386,10 +336,7 @@
       "id": "b71ccc101a753c9-ef287129eb9b658",
       "title": "Security - Management navigation Clicking save in create user section brings user back to listing",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 44,
@@ -400,10 +347,7 @@
       "id": "b71ccc101a753c9-accd9f32916b953",
       "title": "Security - Management navigation Can navigate to edit user section",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 68,
@@ -414,10 +358,7 @@
       "id": "b71ccc101a753c9-ea5a812c6184652",
       "title": "Security - Management navigation Can navigate to roles section",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 81,
@@ -428,10 +369,7 @@
       "id": "b71ccc101a753c9-39af47b4318b561",
       "title": "Security - Management navigation Can navigate to create role section",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 85,
@@ -442,10 +380,7 @@
       "id": "b71ccc101a753c9-fc644232e134590",
       "title": "Security - Management navigation Clicking cancel in create role section brings user back to listing",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 88,
@@ -456,10 +391,7 @@
       "id": "b71ccc101a753c9-3bb700b7e8e24c2",
       "title": "Security - Management navigation Clicking save in create role section brings user back to listing",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 93,
@@ -470,10 +402,7 @@
       "id": "b71ccc101a753c9-5780f7d55d9bb0f",
       "title": "Security - Management navigation Can navigate to edit role section",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 114,
@@ -484,10 +413,7 @@
       "id": "b71ccc101a753c9-98ce359edaea67a",
       "title": "Security - Management navigation Can navigate to clone role section",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 129,
@@ -498,10 +424,7 @@
       "id": "b71ccc101a753c9-711d6656e60e928",
       "title": "Security - Management navigation Can navigate to edit role section from users page",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/management.spec.ts",
         "line": 139,
@@ -512,10 +435,7 @@
       "id": "156bbf95ee40dd2-a425f627fde306f",
       "title": "Remote Cluster Privileges should create and update role rc-custom-role with remote cluster privileges",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/remote_cluster_security_roles.spec.ts",
         "line": 28,
@@ -526,10 +446,7 @@
       "id": "f86ea5f8db904b6-abffec24215844a",
       "title": "Role Description Can create role with description",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_description.spec.ts",
         "line": 19,
@@ -540,10 +457,7 @@
       "id": "f86ea5f8db904b6-466cda28b623102",
       "title": "Role Description Can create role without description",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_description.spec.ts",
         "line": 27,
@@ -554,10 +468,7 @@
       "id": "5dfb377f451a07b-2aacd52dcde8619",
       "title": "Role Mappings allows a role mapping to be created",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_mappings.spec.ts",
         "line": 63,
@@ -568,10 +479,7 @@
       "id": "5dfb377f451a07b-4618af5a77986a4",
       "title": "Role Mappings allows a role mapping to be deleted",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_mappings.spec.ts",
         "line": 98,
@@ -582,10 +490,7 @@
       "id": "5dfb377f451a07b-992b66391ca65df",
       "title": "Role Mappings displays an error when navigating to a non-existent role mapping",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_mappings.spec.ts",
         "line": 120,
@@ -596,10 +501,7 @@
       "id": "5dfb377f451a07b-2ed88bd18bc9f16",
       "title": "Role Mappings displays a table of all role mappings",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_mappings.spec.ts",
         "line": 124,
@@ -610,10 +512,7 @@
       "id": "5dfb377f451a07b-da70bc614fccf48",
       "title": "Role Mappings allows a role mapping to be cloned",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_mappings.spec.ts",
         "line": 134,
@@ -624,10 +523,7 @@
       "id": "5dfb377f451a07b-efcd816fc4cd4eb",
       "title": "Role Mappings allows a role mapping to be edited",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_mappings.spec.ts",
         "line": 149,
@@ -638,10 +534,7 @@
       "id": "8f9d7813c016942-a63acd112a54923",
       "title": "Security - Roles management accessibility roles list states have no accessibility violations",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_a11y.spec.ts",
         "line": 38,
@@ -652,10 +545,7 @@
       "id": "8f9d7813c016942-95c2844aa4cddd7",
       "title": "Security - Roles management accessibility create role form has no accessibility violations",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_a11y.spec.ts",
         "line": 81,
@@ -666,10 +556,7 @@
       "id": "8f9d7813c016942-c8a8f17d216c3dd",
       "title": "Security - Roles management accessibility kibana space privilege flyout has no accessibility violations",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_a11y.spec.ts",
         "line": 99,
@@ -680,10 +567,7 @@
       "id": "8f9d7813c016942-a819930a7d3e499",
       "title": "Security - Roles management accessibility privilege summary flyout has no accessibility violations",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_a11y.spec.ts",
         "line": 120,
@@ -694,10 +578,7 @@
       "id": "d0a22e4a6059fcc-c4e379ac624fcdd",
       "title": "Roles CRUD with data source privileges can read the role from the roles listing",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_data_source_privileges_crud.spec.ts",
         "line": 52,
@@ -708,10 +589,7 @@
       "id": "d0a22e4a6059fcc-9033fd149ceb37b",
       "title": "Roles CRUD with data source privileges can update a role and preserves its data source privileges",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_data_source_privileges_crud.spec.ts",
         "line": 57,
@@ -722,10 +600,7 @@
       "id": "d0a22e4a6059fcc-09fe5f6e6b305d4",
       "title": "Roles CRUD with data source privileges can delete a role with data source privileges",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_data_source_privileges_crud.spec.ts",
         "line": 72,
@@ -736,10 +611,7 @@
       "id": "07cac0e133757eb-262ac215a931cba",
       "title": "Secure roles and permissions UI-created user can export a saved search but cannot manage users",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/secure_roles_permissions.spec.ts",
         "line": 51,
@@ -750,10 +622,7 @@
       "id": "fe50f03bd4c9216-6d284003b469142",
       "title": "User email and account settings should add new user with email",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/user_email.spec.ts",
         "line": 35,
@@ -764,10 +633,7 @@
       "id": "fe50f03bd4c9216-1ef5aad1868e75c",
       "title": "User email and account settings login as new user and verify account settings",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/user_email.spec.ts",
         "line": 50,
@@ -778,10 +644,7 @@
       "id": "fe50f03bd4c9216-fab1c7e2c6bd9e3",
       "title": "User email and account settings change password and re-login",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/user_email.spec.ts",
         "line": 57,
@@ -792,10 +655,7 @@
       "id": "cb73557010fc86d-bff939b33db4d4f",
       "title": "User Profile Page details: should set the full name",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/user_profile.spec.ts",
         "line": 45,
@@ -806,10 +666,7 @@
       "id": "cb73557010fc86d-62b1eacc206ab18",
       "title": "User Profile Page details: should set the email",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/user_profile.spec.ts",
         "line": 52,
@@ -820,10 +677,7 @@
       "id": "cb73557010fc86d-c72cf0a702f2089",
       "title": "User Profile Page change password: should set the current password and enter a new password, then submit",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/user_profile.spec.ts",
         "line": 67,
@@ -834,10 +688,7 @@
       "id": "cb73557010fc86d-994237d89fbc8e1",
       "title": "User Profile Page theme: should change theme based on the User Profile Theme control with default Adv. Settings value (light)",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/user_profile.spec.ts",
         "line": 79,
@@ -848,10 +699,7 @@
       "id": "cb73557010fc86d-35a62590c3b696a",
       "title": "User Profile Page theme: should change theme based on the User Profile Theme control with default Adv. Settings value set to dark",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/user_profile.spec.ts",
         "line": 94,
@@ -862,10 +710,7 @@
       "id": "7694a7492f33159-5e8af463e49fda7",
       "title": "Security - Users management accessibility users list states have no accessibility violations",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users_a11y.spec.ts",
         "line": 27,
@@ -876,10 +721,7 @@
       "id": "7694a7492f33159-c3784c5ec35f954",
       "title": "Security - Users management accessibility create user form has no accessibility violations",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users_a11y.spec.ts",
         "line": 66,
@@ -890,10 +732,7 @@
       "id": "7694a7492f33159-5f3dba39439e5f9",
       "title": "Security - Users management accessibility edit user page has no accessibility violations",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users_a11y.spec.ts",
         "line": 77,
@@ -904,10 +743,7 @@
       "id": "0d1225b71b2e81f-f57c4c396c70a04",
       "title": "Security - Users management should show the default elastic and kibana_system users",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 23,
@@ -918,10 +754,7 @@
       "id": "0d1225b71b2e81f-f23d7ea8ae340c1",
       "title": "Security - Users management should add new user",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 46,
@@ -932,10 +765,7 @@
       "id": "0d1225b71b2e81f-a06d61a18b55e50",
       "title": "Security - Users management should add new user with optional fields left empty",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 70,
@@ -946,10 +776,7 @@
       "id": "0d1225b71b2e81f-62b3530ee3ac395",
       "title": "Security - Users management should delete user",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 82,
@@ -960,10 +787,7 @@
       "id": "0d1225b71b2e81f-1ca0f201c6f9464",
       "title": "Security - Users management should show the default roles",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 108,
@@ -974,10 +798,7 @@
       "id": "0d1225b71b2e81f-fcda81c6aa37357",
       "title": "Security - Users management update user profile when submitting form and redirects back",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 127,
@@ -988,10 +809,7 @@
       "id": "0d1225b71b2e81f-67d6a0f5b90832d",
       "title": "Security - Users management change password of other user when submitting form",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 155,
@@ -1002,10 +820,7 @@
       "id": "0d1225b71b2e81f-fd0c9ea688592e5",
       "title": "Security - Users management change password of current user when submitting form",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 184,
@@ -1016,10 +831,7 @@
       "id": "0d1225b71b2e81f-8f2db2d6379518f",
       "title": "Security - Users management deactivates user when confirming",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 217,
@@ -1030,10 +842,7 @@
       "id": "0d1225b71b2e81f-8ea4806fb990e16",
       "title": "Security - Users management activates user when confirming",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 233,
@@ -1044,10 +853,7 @@
       "id": "0d1225b71b2e81f-d64545aa1b841e8",
       "title": "Security - Users management delete user when confirming closes dialog and redirects",
       "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
+      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
         "line": 254,

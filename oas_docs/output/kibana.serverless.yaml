@@ -25777,7 +25777,7 @@ paths:
 
         Forgets session memories by ID for the target user. The route reports a memory of another user or another space as `not_found`, so it does not reveal whether the memory exists.
 
-        Requires the `contextEngine:write` privilege. Without `user_id`, the route forgets the caller's own memories, and a caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
+        Requires the `contextEngine:write` privilege. Without `user_id`, the route forgets the caller's own memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
 
         Forgetting writes a tombstone so reads stop returning the memory after the next Elasticsearch refresh, while Elasticsearch keeps its revisions until retention removes them. A read immediately after forgetting can still return the memory, and forgetting a memory right after writing it can return `not_found` until that write is visible. If Elasticsearch rejects a tombstone, the route returns `failed` with `error` and the caller can retry that ID.
 
@@ -25820,7 +25820,7 @@ paths:
                   minItems: 1
                   type: array
                 user_id:
-                  description: The Kibana user profile UID that the memories belong to. Omit this field to use the caller's user profile. Naming another user requires `contextEngine:manage_memory`.
+                  description: The user the memories belong to, as a Kibana user profile UID, or `service_account:<id>` for a service account. Omit this field to use the caller. Naming another user requires `contextEngine:manage_memory`.
                   maxLength: 1024
                   minLength: 1
                   type: string
@@ -25917,7 +25917,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` is missing and the caller has no user profile, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
         '404':
           content:
             application/json:
@@ -25983,7 +25983,7 @@ paths:
 
         Returns 202 with the memory id and writes the memory in the background, because semantic indexing runs inside the write. The memory becomes searchable after the background write completes and Elasticsearch refreshes, so revising a memory immediately after creating it can return 404 until the write is visible.
 
-        Requires the `contextEngine:write` privilege. Without `user_id`, the route writes the memory for the caller's user profile, and a caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
+        Requires the `contextEngine:write` privilege. Without `user_id`, the route writes the memory for the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
 
         Each AI index in `ai_index_ids` must exist in this space, and the caller requires the Elasticsearch `write` privilege on its backing index. Otherwise, the route rejects the request and writes nothing.
 
@@ -26062,7 +26062,7 @@ paths:
                   minLength: 1
                   type: string
                 user_id:
-                  description: The Kibana user profile UID that the memory belongs to. Omit this field to use the caller's user profile. Naming another user requires `contextEngine:manage_memory`.
+                  description: The user the memory belongs to, as a Kibana user profile UID, or `service_account:<id>` for a service account. Omit this field to use the caller. Naming another user requires `contextEngine:manage_memory`.
                   maxLength: 1024
                   minLength: 1
                   type: string
@@ -26130,7 +26130,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` is missing and the caller has no user profile, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.'
         '404':
           content:
             application/json:
@@ -26259,7 +26259,7 @@ paths:
 
         Each event gets its own result, in request order. A `failed` event, for example when its content could not be embedded, does not fail the request; resend it to retry. A resent event is stored again, and readers drop duplicates by session and event id.
 
-        The route needs the `contextEngine:write` privilege. Without `user_id` the events belong to the caller's user profile, and a caller without one gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. Each AI index in `ai_index_ids` must exist in this space, and the caller needs the Elasticsearch `write` privilege on its backing index. Otherwise the request is rejected and nothing is saved.
+        The route needs the `contextEngine:write` privilege. Without `user_id` the events belong to the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. Each AI index in `ai_index_ids` must exist in this space, and the caller needs the Elasticsearch `write` privilege on its backing index. Otherwise the request is rejected and nothing is saved.
 
         After authorization, validation, and feature-flag checks pass, each request writes one `memory_save_event` audit event.
 
@@ -26360,7 +26360,7 @@ paths:
                   minLength: 1
                   type: string
                 user_id:
-                  description: The Kibana user profile UID that the events belong to. Defaults to the caller's user profile. Naming another user requires `contextEngine:manage_memory`.
+                  description: The user the events belong to, as a Kibana user profile UID, or `service_account:<id>` for a service account. Defaults to the caller. Naming another user requires `contextEngine:manage_memory`.
                   maxLength: 1024
                   minLength: 1
                   type: string
@@ -26470,7 +26470,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` is missing and the caller has no user profile, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.'
         '404':
           content:
             application/json:
@@ -38097,6 +38097,26 @@ paths:
                           $ref: '#/components/schemas/Security_Entity_Analytics_API_MonitoringEntitySource'
                         type: array
           description: Watchlist created successfully
+        '409':
+          content:
+            application/json:
+              examples:
+                DuplicateWatchlistName:
+                  summary: Name already used
+                  value:
+                    message: A watchlist named "High Risk Vendors" already exists
+                    status_code: 409
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: integer
+                required:
+                  - status_code
+                  - message
+          description: Conflict. Another watchlist in the current space already has this name, or the name is reserved for a system watchlist.
       summary: Create a new watchlist
       tags:
         - Security Entity Analytics API
@@ -38155,7 +38175,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist.
+        Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist. Optionally also sets its rule-based data sources in the same request
       operationId: UpdateWatchlist
       parameters:
         - description: The ID of the watchlist to update
@@ -38176,6 +38196,16 @@ paths:
                   managed: false
                   name: High Risk Vendors
                   riskModifier: 1.5
+              UpdateWatchlistWithSourcesRequest:
+                summary: Update watchlist and replace its data source
+                value:
+                  description: High risk vendor watchlist
+                  entitySources:
+                    - name: High Risk Vendors-store
+                      queryRule: 'entity.name: *-vendor'
+                      type: store
+                  name: High Risk Vendors
+                  riskModifier: 1.5
             schema:
               type: object
               properties:
@@ -38183,6 +38213,40 @@ paths:
                   description: Description of the watchlist
                   maxLength: 1000
                   type: string
+                entitySources:
+                  description: The rule-based data sources (entity store or index) the watchlist should have after the update, at most one of each type. Omit it to leave the data sources as they are; an empty array removes them. A watchlist that is not managed can have only one rule-based source in this array; its integration sources are not counted and are not changed. An entity store source requires a non-empty `queryRule`. An index source requires Elasticsearch `read` privileges on its `indexPattern` (and encrypted saved objects to be configured on self-managed deployments), and accepts a `range`; `range` is ignored for entity store sources. Managed data sources are not changed.
+                  items:
+                    additionalProperties: false
+                    type: object
+                    properties:
+                      enabled:
+                        type: boolean
+                      identifierField:
+                        description: Field used to query the entity store for index-type sources
+                        maxLength: 256
+                        type: string
+                      indexPattern:
+                        maxLength: 1000
+                        type: string
+                      name:
+                        maxLength: 256
+                        type: string
+                      queryRule:
+                        description: KQL query. For an index source, it filters the documents read from the index pattern. For an entity store source, it filters the entity store and is required.
+                        maxLength: 4096
+                        type: string
+                      range:
+                        $ref: '#/components/schemas/Security_Entity_Analytics_API_DateRange'
+                      type:
+                        enum:
+                          - index
+                          - store
+                        type: string
+                    required:
+                      - type
+                      - name
+                  maxItems: 2
+                  type: array
                 managed:
                   description: Indicates if the watchlist is managed by the system
                   type: boolean
@@ -38217,6 +38281,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/Security_Entity_Analytics_API_WatchlistObject'
           description: Watchlist updated successfully
+        '409':
+          content:
+            application/json:
+              examples:
+                DuplicateWatchlistName:
+                  summary: Name already used
+                  value:
+                    message: A watchlist named "High Risk Vendors" already exists
+                    status_code: 409
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: integer
+                required:
+                  - status_code
+                  - message
+          description: Conflict. Another watchlist in the current space already has the new name, the name is reserved for a system watchlist, or a data source name is already used.
       summary: Update an existing watchlist
       tags:
         - Security Entity Analytics API
@@ -69844,6 +69928,323 @@ paths:
             ],
             "instructions": ["When the user asks about Elasticsearch cluster health, use the get_cluster_health tool to retrieve cluster health, then summarize the response in plain English."]
             }'
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+  /api/observability/slo_settings/global:
+    get:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb get">get</span>&nbsp;<span class="operation-path">/s/{space_id}/api/observability/slo_settings/global</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. The response holds the saved settings and the resolved settings, which the `xpack.slo.sliRetention` setting in `kibana.yml` can override.<br/><br/>[Required authorization] Route required privileges: slo_write.
+      operationId: getSloGlobalSettingsOp
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            examples: {}
+            schema:
+              anyOf:
+                - additionalProperties: false
+                  type: object
+                  properties: {}
+                - {}
+              nullable: true
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                configOverrideGlobalSettingsResponse:
+                  summary: Saved settings overridden in kibana.yml
+                  value:
+                    sliRetention:
+                      effective:
+                        enabled: true
+                        periodDays: 200
+                        source: config
+                      enabled: false
+                      periodDays: 400
+                      updatedAt: '2026-11-20T10:00:00.000Z'
+                defaultGlobalSettingsResponse:
+                  summary: Global SLO settings that were never saved
+                  value:
+                    sliRetention:
+                      effective:
+                        enabled: false
+                        periodDays: 365
+                        source: default
+                      enabled: false
+                      periodDays: 365
+                      updatedAt: null
+              schema:
+                $ref: '#/components/schemas/Kibana_HTTP_APIs_SLOGlobalSettingsResponse'
+          description: Successful request
+        '401':
+          content:
+            application/json:
+              examples:
+                unauthorizedExample:
+                  summary: Unauthorized
+                  value:
+                    error: Unauthorized
+                    message: |-
+                      [security_exception
+                      	Root causes:
+                      		security_exception: unable to authenticate user [elastic] for REST request [/_security/_authenticate]]: unable to authenticate user [elastic] for REST request [/_security/_authenticate]
+                    statusCode: 401
+              schema:
+                properties:
+                  error:
+                    example: Unauthorized
+                    type: string
+                  message:
+                    example: |-
+                      [security_exception
+                      	Root causes:
+                      		security_exception: unable to authenticate user [elastic] for REST request [/_security/_authenticate]]: unable to authenticate user [elastic] for REST request [/_security/_authenticate]
+                    type: string
+                  statusCode:
+                    example: 401
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Unauthorized
+                type: object
+          description: Unauthorized response
+        '403':
+          content:
+            application/json:
+              examples:
+                forbiddenExample:
+                  summary: Missing the SLO privilege in some spaces
+                  value:
+                    error: Forbidden
+                    message: Global SLO settings require the SLO "All" privilege in all spaces
+                    statusCode: 403
+              schema:
+                properties:
+                  error:
+                    example: Forbidden
+                    type: string
+                  message:
+                    example: API [POST /api/observability/slos] is unauthorized for user, this action is granted by the Kibana privileges [slo_write]
+                    type: string
+                  statusCode:
+                    example: 403
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Forbidden
+                type: object
+          description: Forbidden response
+      summary: Get the global SLO settings
+      tags:
+        - slo
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+    put:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb put">put</span>&nbsp;<span class="operation-path">/s/{space_id}/api/observability/slo_settings/global</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. You must also have the `delete_index` index privilege on `.slo-observability.sli-*`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is replaced as a whole. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed.<br/><br/>[Required authorization] Route required privileges: slo_write.
+      operationId: updateSloGlobalSettingsOp
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              enableSliRetention:
+                summary: Enable SLI retention for one year
+                value:
+                  sliRetention:
+                    enabled: true
+                    periodDays: 365
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                sliRetention:
+                  additionalProperties: false
+                  description: The SLI retention settings. The request replaces the whole block.
+                  type: object
+                  properties:
+                    enabled:
+                      description: Indicates if dated SLI indices older than the retention period are deleted
+                      type: boolean
+                    periodDays:
+                      description: The number of days of SLI data kept when SLI retention is enabled
+                      maximum: 3650
+                      minimum: 180
+                      type: integer
+                  required:
+                    - enabled
+                    - periodDays
+              required:
+                - sliRetention
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                updateGlobalSettingsResponse:
+                  summary: Saved global SLO settings
+                  value:
+                    sliRetention:
+                      effective:
+                        enabled: true
+                        periodDays: 365
+                        source: settings
+                      enabled: true
+                      periodDays: 365
+                      updatedAt: '2026-11-24T10:00:00.000Z'
+              schema:
+                $ref: '#/components/schemas/Kibana_HTTP_APIs_SLOGlobalSettingsResponse'
+          description: Successful request
+        '400':
+          content:
+            application/json:
+              examples:
+                invalidPeriodExample:
+                  summary: Retention period below the minimum
+                  value:
+                    error: Bad Request
+                    message: |-
+                      [
+                        {
+                          "origin": "number",
+                          "code": "too_small",
+                          "minimum": 180,
+                          "inclusive": true,
+                          "path": [
+                            "sliRetention",
+                            "periodDays"
+                          ],
+                          "message": "Too small: expected number to be >=180"
+                        }
+                      ]
+                    statusCode: 400
+              schema:
+                properties:
+                  error:
+                    example: Bad Request
+                    type: string
+                  message:
+                    example: |-
+                      [
+                        {
+                          "expected": "string",
+                          "code": "invalid_type",
+                          "path": [
+                            "name"
+                          ],
+                          "message": "Invalid input: expected string, received undefined"
+                        }
+                      ]
+                    type: string
+                  statusCode:
+                    example: 400
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Bad request
+                type: object
+          description: Bad request
+        '401':
+          content:
+            application/json:
+              examples:
+                unauthorizedExample:
+                  summary: Unauthorized
+                  value:
+                    error: Unauthorized
+                    message: |-
+                      [security_exception
+                      	Root causes:
+                      		security_exception: unable to authenticate user [elastic] for REST request [/_security/_authenticate]]: unable to authenticate user [elastic] for REST request [/_security/_authenticate]
+                    statusCode: 401
+              schema:
+                properties:
+                  error:
+                    example: Unauthorized
+                    type: string
+                  message:
+                    example: |-
+                      [security_exception
+                      	Root causes:
+                      		security_exception: unable to authenticate user [elastic] for REST request [/_security/_authenticate]]: unable to authenticate user [elastic] for REST request [/_security/_authenticate]
+                    type: string
+                  statusCode:
+                    example: 401
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Unauthorized
+                type: object
+          description: Unauthorized response
+        '403':
+          content:
+            application/json:
+              examples:
+                forbiddenExample:
+                  summary: Missing the SLO privilege in some spaces
+                  value:
+                    error: Forbidden
+                    message: Global SLO settings require the SLO "All" privilege in all spaces
+                    statusCode: 403
+                missingIndexPrivilegeExample:
+                  summary: Missing the SLI index delete privilege
+                  value:
+                    error: Forbidden
+                    message: Updating global SLO settings requires the "delete_index" privilege on .slo-observability.sli-* indices
+                    statusCode: 403
+              schema:
+                properties:
+                  error:
+                    example: Forbidden
+                    type: string
+                  message:
+                    example: API [POST /api/observability/slos] is unauthorized for user, this action is granted by the Kibana privileges [slo_write]
+                    type: string
+                  statusCode:
+                    example: 403
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Forbidden
+                type: object
+          description: Forbidden response
+      summary: Update the global SLO settings
+      tags:
+        - slo
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -179175,16 +179576,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
         id:
           type: string
         is_default:
@@ -179216,6 +179619,25 @@ components:
               additionalProperties: false
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: false
@@ -180203,6 +180625,47 @@ components:
         - scheme
       title: otlp_auth_header
       type: object
+    Kibana_HTTP_APIs_otlp_azure_auth:
+      additionalProperties: false
+      properties:
+        azure_auth_method:
+          description: 'How the collector gets the Microsoft Entra ID token: `managed_identity` uses the managed identity of the Azure resource the agent runs on, `service_principal` uses an application registration and its client secret, set in `secrets.auth.azure_client_secret`.'
+          enum:
+            - managed_identity
+            - service_principal
+          type: string
+          x-state: Generally available
+        client_id:
+          description: Client ID of the service principal. Required when `azure_auth_method` is `service_principal`. For `managed_identity`, the client ID of a user-assigned identity; omit it to use the system-assigned identity.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        scopes:
+          description: The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.
+          items:
+            maxLength: 2048
+            minLength: 1
+            type: string
+          maxItems: 1
+          minItems: 1
+          type: array
+          x-state: Generally available
+        tenant_id:
+          description: Microsoft Entra tenant of the service principal (tenant ID or domain name). Required when `azure_auth_method` is `service_principal`. Not accepted for `managed_identity`.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        type:
+          enum:
+            - azure
+          type: string
+      required:
+        - type
+        - azure_auth_method
+      title: otlp_azure_auth
+      type: object
     Kibana_HTTP_APIs_otlp_custom_auth_header:
       additionalProperties: false
       properties:
@@ -180748,6 +181211,47 @@ components:
         - type
         - scheme
       title: otlp_response_auth_header
+      type: object
+    Kibana_HTTP_APIs_otlp_response_azure_auth:
+      additionalProperties: true
+      properties:
+        azure_auth_method:
+          description: 'How the collector gets the Microsoft Entra ID token: `managed_identity` uses the managed identity of the Azure resource the agent runs on, `service_principal` uses an application registration and its client secret, set in `secrets.auth.azure_client_secret`.'
+          enum:
+            - managed_identity
+            - service_principal
+          type: string
+          x-state: Generally available
+        client_id:
+          description: Client ID of the service principal. Required when `azure_auth_method` is `service_principal`. For `managed_identity`, the client ID of a user-assigned identity; omit it to use the system-assigned identity.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        scopes:
+          description: The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.
+          items:
+            maxLength: 2048
+            minLength: 1
+            type: string
+          maxItems: 1
+          minItems: 1
+          type: array
+          x-state: Generally available
+        tenant_id:
+          description: Microsoft Entra tenant of the service principal (tenant ID or domain name). Required when `azure_auth_method` is `service_principal`. Not accepted for `managed_identity`.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        type:
+          enum:
+            - azure
+          type: string
+      required:
+        - type
+        - azure_auth_method
+      title: otlp_response_azure_auth
       type: object
     Kibana_HTTP_APIs_otlp_response_custom_auth_header:
       additionalProperties: true
@@ -181826,16 +182330,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_azure_auth'
         id:
           type: string
         is_default:
@@ -181867,6 +182373,25 @@ components:
               additionalProperties: true
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: true
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: true
@@ -185760,6 +186285,29 @@ components:
         - updatedAt
         - groupBy
         - version
+    Kibana_HTTP_APIs_SLOEffectiveSliRetention:
+      additionalProperties: true
+      type: object
+      properties:
+        enabled:
+          description: Indicates if SLI retention is enabled
+          type: boolean
+        periodDays:
+          description: The number of days of SLI data to keep
+          maximum: 9007199254740991
+          minimum: 1
+          type: integer
+        source:
+          description: 'Where the resolved value comes from: `default` is the built-in value, `settings` is the saved value, and `config` is the `xpack.slo.sliRetention` setting in `kibana.yml`'
+          enum:
+            - default
+            - settings
+            - config
+          type: string
+      required:
+        - enabled
+        - periodDays
+        - source
     Kibana_HTTP_APIs_SLOErrorBudget:
       additionalProperties: true
       type: object
@@ -185919,6 +186467,40 @@ components:
         - perPage
         - total
         - results
+    Kibana_HTTP_APIs_SLOGlobalSettingsResponse:
+      additionalProperties: true
+      description: The saved global SLO settings, the date they were last saved, and the resolved settings
+      type: object
+      properties:
+        sliRetention:
+          additionalProperties: true
+          description: '`enabled` and `periodDays` hold the saved values, or the defaults when nothing was saved.'
+          type: object
+          properties:
+            effective:
+              $ref: '#/components/schemas/Kibana_HTTP_APIs_SLOEffectiveSliRetention'
+              description: The SLI retention policy resolved from the saved value and kibana.yml, which can differ from the saved value
+            enabled:
+              description: Indicates if dated SLI indices older than the retention period are deleted
+              type: boolean
+            periodDays:
+              description: The number of days of SLI data kept when SLI retention is enabled
+              maximum: 9007199254740991
+              minimum: 1
+              type: integer
+            updatedAt:
+              description: When the SLI retention was last saved, or null when it was never saved
+              format: date-time
+              maxLength: 128
+              nullable: true
+              type: string
+          required:
+            - enabled
+            - periodDays
+            - updatedAt
+            - effective
+      required:
+        - sliRetention
     Kibana_HTTP_APIs_SLOGroupBy:
       anyOf:
         - anyOf:
@@ -189663,16 +190245,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
         id:
           type: string
         is_default:
@@ -189702,6 +190286,26 @@ components:
               additionalProperties: false
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`. On update, `null` removes the stored secret.
+                  nullable: true
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: false
@@ -196650,16 +197254,210 @@ components:
         - group_id
       title: Annotation Layer (By Reference)
       type: object
+    Kibana_HTTP_APIs_visXyAnnotationEsqlPoint:
+      additionalProperties: false
+      description: Point annotations from the rows of an ES|QL query
+      type: object
+      properties:
+        color:
+          anyOf:
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visStaticColor'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visAutoColor'
+          default:
+            type: auto
+        data_source:
+          $ref: '#/components/schemas/Kibana_HTTP_APIs_esqlDataSource'
+        extra_columns:
+          description: Additional result columns for the annotation tooltip
+          items:
+            description: Result column to include in the tooltip
+            type: string
+          maxItems: 100
+          type: array
+        icon:
+          anyOf:
+            - enum:
+                - asterisk
+              type: string
+            - enum:
+                - alert
+              type: string
+            - enum:
+                - bell
+              type: string
+            - enum:
+                - bolt
+              type: string
+            - enum:
+                - bug
+              type: string
+            - enum:
+                - circle
+              type: string
+            - enum:
+                - editor_comment
+              type: string
+            - enum:
+                - flag
+              type: string
+            - enum:
+                - heart
+              type: string
+            - enum:
+                - map_marker
+              type: string
+            - enum:
+                - pin_filled
+              type: string
+            - enum:
+                - star_empty
+              type: string
+            - enum:
+                - star_filled
+              type: string
+            - enum:
+                - tag
+              type: string
+            - enum:
+                - triangle
+              type: string
+          description: Icon to display at the annotation point
+        label:
+          description: Label text for the annotation
+          type: string
+        line:
+          additionalProperties: false
+          description: Vertical line configuration for point annotation
+          type: object
+          properties:
+            stroke_dash:
+              anyOf:
+                - enum:
+                    - solid
+                  type: string
+                - enum:
+                    - dashed
+                  type: string
+                - enum:
+                    - dotted
+                  type: string
+              description: Vertical line style
+            stroke_width:
+              description: Vertical line width in pixels
+              maximum: 10
+              minimum: 1
+              type: number
+          required:
+            - stroke_width
+            - stroke_dash
+        text:
+          additionalProperties: false
+          description: Annotation text label configuration
+          type: object
+          properties:
+            column:
+              description: Result column used as the text label
+              type: string
+            visible:
+              description: Show text label on the annotation
+              type: boolean
+          required:
+            - visible
+        time_column:
+          description: Result column containing event timestamps. Must be a `date` or `date_nanos` column.
+          type: string
+        time_field:
+          description: Source field used to apply the chart time range. When omitted, the time range is only applied through the [`?_tstart` and `?_tend` query parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#esql-kibana-time-filter).
+          type: string
+        type:
+          enum:
+            - esql
+          type: string
+        visible:
+          description: Show the annotation
+          type: boolean
+      required:
+        - data_source
+        - time_column
+        - type
+      x-state: ''
+    Kibana_HTTP_APIs_visXyAnnotationEsqlRange:
+      additionalProperties: false
+      description: Range annotations from the rows of an ES|QL query
+      type: object
+      properties:
+        color:
+          anyOf:
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visStaticColor'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visAutoColor'
+          default:
+            type: auto
+        data_source:
+          $ref: '#/components/schemas/Kibana_HTTP_APIs_esqlDataSource'
+        end_time_column:
+          description: Result column containing range end timestamps. Must be a `date` or `date_nanos` column.
+          type: string
+        extra_columns:
+          description: Additional result columns for the annotation tooltip
+          items:
+            description: Result column to include in the tooltip
+            type: string
+          maxItems: 100
+          type: array
+        fill:
+          anyOf:
+            - enum:
+                - inside
+              type: string
+            - enum:
+                - outside
+              type: string
+          default: inside
+          description: Where to draw the range. `inside` fills the chart area between the start and end times. `outside` draws it as a band along the time axis.
+        label:
+          description: Label text for the annotation
+          type: string
+        text:
+          additionalProperties: false
+          description: Annotation text label configuration
+          type: object
+          properties:
+            column:
+              description: Result column used as the text label
+              type: string
+          required:
+            - column
+        time_column:
+          description: Result column containing event timestamps. Must be a `date` or `date_nanos` column.
+          type: string
+        time_field:
+          description: Source field used to apply the chart time range. When omitted, the time range is only applied through the [`?_tstart` and `?_tend` query parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#esql-kibana-time-filter).
+          type: string
+        type:
+          enum:
+            - esql
+          type: string
+        visible:
+          description: Show the annotation
+          type: boolean
+      required:
+        - data_source
+        - time_column
+        - type
+        - end_time_column
+      x-state: ''
     Kibana_HTTP_APIs_visXyAnnotationLayerESQL:
       additionalProperties: false
-      description: Layer containing annotations (points and ranges)
+      description: Layer containing static and ES|QL annotations (points and ranges)
       properties:
         events:
-          description: Array of static annotation configurations
+          description: Array of static and ES|QL annotation configurations
           items:
             anyOf:
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyAnnotationManualEvent'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyAnnotationManualRange'
+              - $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyAnnotationEsqlPoint'
+              - $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyAnnotationEsqlRange'
           maxItems: 100
           minItems: 1
           type: array

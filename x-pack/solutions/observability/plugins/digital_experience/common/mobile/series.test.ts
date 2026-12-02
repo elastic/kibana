@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { BasicPrettyPrinter } from '@elastic/esql';
 import { toEsqlDuration } from './series';
 
 describe('toEsqlDuration', () => {
@@ -15,7 +16,7 @@ describe('toEsqlDuration', () => {
     [{ value: 1, unit: 'w' as const }, '1 week'],
     [{ value: 1, unit: 'M' as const }, '1 month'],
     [{ value: 1, unit: 'y' as const }, '1 year'],
-  ])('writes %j as %s', (interval, duration) => {
-    expect(toEsqlDuration(interval)).toBe(duration);
+  ])('writes %j as the duration literal %s', (interval, duration) => {
+    expect(BasicPrettyPrinter.expression(toEsqlDuration(interval))).toBe(duration);
   });
 });

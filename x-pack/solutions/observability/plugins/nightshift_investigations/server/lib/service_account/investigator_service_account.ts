@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import Boom from '@hapi/boom';
 import pRetry, { AbortError } from 'p-retry';
 import { parse as parseYaml } from 'yaml';
@@ -254,7 +255,14 @@ export const createInvestigatorServiceAccountService = ({
   const assertCanModifyBoundAutomations = async (request: KibanaRequest): Promise<void> => {
     if (!(await canManageSecurity(request))) {
       throw Boom.forbidden(
-        'Automations run as the nightshift automations service account, so changing them requires the manage_security cluster privilege.'
+        i18n.translate(
+          'xpack.nightshiftInvestigations.serviceAccount.automationsRequireManageSecurity',
+          {
+            defaultMessage:
+              'Automations run as the nightshift automations service account, so changing them requires the {privilege} cluster privilege.',
+            values: { privilege: 'manage_security' },
+          }
+        )
       );
     }
   };
@@ -279,7 +287,10 @@ export const createInvestigatorServiceAccountService = ({
       : undefined;
     if (!automationsServiceAccountId) {
       throw Boom.badRequest(
-        'Nightshift is not set up in this space. An admin must enable its service accounts before automations can run.'
+        i18n.translate('xpack.nightshiftInvestigations.serviceAccount.notSetUp', {
+          defaultMessage:
+            'Nightshift is not set up in this space. An admin must enable its service accounts before automations can run.',
+        })
       );
     }
     await assertCanModifyBoundAutomations(request);
@@ -352,7 +363,12 @@ export const createInvestigatorServiceAccountService = ({
       await spaces.spacesService.createSpacesClient(request).get(spaceId);
     } catch (error) {
       if (getStatusCode(error) === 404) {
-        throw Boom.notFound(`Space [${spaceId}] does not exist.`);
+        throw Boom.notFound(
+          i18n.translate('xpack.nightshiftInvestigations.serviceAccount.spaceNotFound', {
+            defaultMessage: 'Space [{spaceId}] does not exist.',
+            values: { spaceId },
+          })
+        );
       }
       throw error;
     }
@@ -386,7 +402,13 @@ export const createInvestigatorServiceAccountService = ({
         logger.error(`Nightshift setup in space [${spaceId}] failed to install [${id}]: ${error}`);
         throw Boom.boomify(error instanceof Error ? error : new Error(String(error)), {
           statusCode: getStatusCode(error) ?? 500,
-          message: `Installing workflow [${id}] failed`,
+          message: i18n.translate(
+            'xpack.nightshiftInvestigations.serviceAccount.installWorkflowFailed',
+            {
+              defaultMessage: 'Installing workflow [{id}] failed',
+              values: { id },
+            }
+          ),
         });
       }
     }
@@ -470,7 +492,14 @@ export const createInvestigatorServiceAccountService = ({
   ): Promise<void> => {
     const agentBuilder = getAgentBuilder?.();
     if (!agentBuilder) {
-      throw Boom.serverUnavailable('Agent Builder is not available; cannot bind the agent.');
+      throw Boom.serverUnavailable(
+        i18n.translate(
+          'xpack.nightshiftInvestigations.serviceAccount.agentBuilderUnavailableBind',
+          {
+            defaultMessage: 'Agent Builder is not available; cannot bind the agent.',
+          }
+        )
+      );
     }
     const registry = await agentBuilder.agents.getRegistry({ request });
     const availability = getAgentAvailability();
@@ -518,7 +547,14 @@ export const createInvestigatorServiceAccountService = ({
   const unbindAgent = async (request: KibanaRequest, spaceId: string): Promise<void> => {
     const agentBuilder = getAgentBuilder?.();
     if (!agentBuilder) {
-      throw Boom.serverUnavailable('Agent Builder is not available; cannot unbind the agent.');
+      throw Boom.serverUnavailable(
+        i18n.translate(
+          'xpack.nightshiftInvestigations.serviceAccount.agentBuilderUnavailableUnbind',
+          {
+            defaultMessage: 'Agent Builder is not available; cannot unbind the agent.',
+          }
+        )
+      );
     }
     const registry = await agentBuilder.agents.getRegistry({ request });
     const installed: string[] = [];
@@ -528,7 +564,11 @@ export const createInvestigatorServiceAccountService = ({
     if (installed.length === 0) return;
     if (!core.security.serviceAccounts.isEnabled()) {
       throw Boom.badRequest(
-        'Service accounts are disabled, so the nightshift agents cannot be unbound. Set xpack.security.serviceAccounts.enabled: true, then remove the setup.'
+        i18n.translate('xpack.nightshiftInvestigations.serviceAccount.disabledCannotUnbind', {
+          defaultMessage:
+            'Service accounts are disabled, so the nightshift agents cannot be unbound. Set {setting}: true, then remove the setup.',
+          values: { setting: 'xpack.security.serviceAccounts.enabled' },
+        })
       );
     }
     for (const agentId of installed) {
@@ -575,14 +615,24 @@ export const createInvestigatorServiceAccountService = ({
   ): Promise<InvestigatorServiceAccountStatus> => {
     if (!core.security.serviceAccounts.isEnabled()) {
       throw Boom.badRequest(
-        'Service accounts are disabled. Set xpack.security.serviceAccounts.enabled: true.'
+        i18n.translate('xpack.nightshiftInvestigations.serviceAccount.disabled', {
+          defaultMessage: 'Service accounts are disabled. Set {setting}: true.',
+          values: { setting: 'xpack.security.serviceAccounts.enabled' },
+        })
       );
     }
     // Nightshift runs in the default space only, so no other space can be set up.
     assertNightshiftSpace(spaceId);
     if (!(await canManageSecurity(request))) {
       throw Boom.forbidden(
-        'Setting up the nightshift service accounts requires the manage_security cluster privilege.'
+        i18n.translate(
+          'xpack.nightshiftInvestigations.serviceAccount.setupRequiresManageSecurity',
+          {
+            defaultMessage:
+              'Setting up the nightshift service accounts requires the {privilege} cluster privilege.',
+            values: { privilege: 'manage_security' },
+          }
+        )
       );
     }
     await assertSpaceExists(request, spaceId);
@@ -657,7 +707,14 @@ export const createInvestigatorServiceAccountService = ({
     await assertSpaceExists(request, spaceId);
     if (!(await canManageSecurity(request))) {
       throw Boom.forbidden(
-        'Removing the nightshift service account setup requires the manage_security cluster privilege.'
+        i18n.translate(
+          'xpack.nightshiftInvestigations.serviceAccount.removeRequiresManageSecurity',
+          {
+            defaultMessage:
+              'Removing the nightshift service account setup requires the {privilege} cluster privilege.',
+            values: { privilege: 'manage_security' },
+          }
+        )
       );
     }
     // The agent goes first: a failure after it leaves the space reading as not set up, never a

@@ -185,6 +185,14 @@ describe('InsightsSection', () => {
     );
   });
 
+  it('is collapsed by default when nothing is stored', () => {
+    renderInsightsSection();
+
+    expect(mockUseExpandSection).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: false })
+    );
+  });
+
   it('renders the component collapsed if value is false in local storage', async () => {
     mockUseExpandSection.mockReturnValue(false);
 
