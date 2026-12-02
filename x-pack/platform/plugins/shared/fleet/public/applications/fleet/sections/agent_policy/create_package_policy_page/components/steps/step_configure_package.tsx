@@ -107,7 +107,7 @@ export const StepConfigurePackagePolicy: React.FunctionComponent<{
                 'xpack.fleet.createPackagePolicy.stepConfigure.inputToggleLockedText',
                 {
                   defaultMessage:
-                    'The stack grants permissions for the inputs enabled when you launched it. To change inputs, cancel the wait in Setup Access.',
+                    'The stack grants permissions for the inputs enabled when you launched it. To change inputs, wait for the stack to finish or cancel the wait on the New Identity tab.',
                 }
               )}
             />

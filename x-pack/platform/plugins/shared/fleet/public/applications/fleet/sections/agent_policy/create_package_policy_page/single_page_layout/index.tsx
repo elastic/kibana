@@ -621,7 +621,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       const showBetaBadge = release !== undefined && release !== 'ga';
       return (
         <SetupTechnologySelector
-          disabled={false}
+          // Switching technology while a launched stack is created would drop the wait.
+          disabled={isInputToggleLocked}
           packageInfo={packageInfo}
           allowedSetupTechnologies={allowedSetupTechnologies}
           setupTechnology={selectedSetupTechnology}
@@ -645,6 +646,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     selectedSetupTechnology,
     handleSetupTechnologyChange,
     packageInfo,
+    isInputToggleLocked,
   ]);
 
   const stepConfigurePackagePolicy = useMemo(
@@ -683,6 +685,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
                 onReadyChange: onIdentityFederationReadyChange,
                 onIacTemplateRecorded,
                 onCallbackWaitingChange: onIdentityFederationCallbackWaitingChange,
+                isCallbackWaiting: isInputToggleLocked,
               }
             }
           />

@@ -215,14 +215,18 @@ async function openAgentlessAwsWithIdentityFederation(page: ScoutPage) {
   await page.gotoApp('integrations/detail/aws/add-integration');
   await expect(page.getByTestId(credentialSelector)).toBeVisible();
   const agentless = page.getByRole('radio', { name: /Elastic Managed Integration/ });
+  await expect(agentless).toBeVisible();
   if (!(await agentless.isChecked())) {
     await agentless.click();
   }
+  await expect(agentless).toBeChecked();
   await selectIdentityFederation(page);
 }
 
 /** Leaves only the named inputs on, so the launched template covers exactly those. */
 async function keepOnlyInputs(page: ScoutPage, names: string[]) {
+  // The inputs render after the package loads; reading them earlier would change nothing.
+  await expect(page.getByRole('switch', { name: names[0] })).toBeVisible();
   // Each input's switch and its title render in the same order.
   const switches = await page.getByTestId('PackagePolicy.InputStreamConfig.Switch').all();
   const titles = await page.getByTestId('PackagePolicy.InputStreamConfig.title').allInnerTexts();
@@ -231,6 +235,9 @@ async function keepOnlyInputs(page: ScoutPage, names: string[]) {
     if ((await toggle.isChecked()) !== names.includes(titles[index])) {
       await toggle.click();
     }
+  }
+  for (const name of names) {
+    await expect(page.getByRole('switch', { name })).toBeChecked();
   }
 }
 
@@ -747,13 +754,18 @@ test.describe(
         { timeout: CALLBACK_STAGES_TIMEOUT_MS }
       );
 
+      const agentBased = page.getByRole('radio', { name: /Agent-based/ });
       await expect(page.getByTestId('inputToggleLockedCallout')).toBeVisible();
       await expect(ebs).toBeDisabled();
+      await expect(page.getByTestId(credentialSelector)).toBeDisabled();
+      await expect(agentBased).toBeDisabled();
 
       await page.getByTestId('awsIdentityFederationSetup-cancelCallback').click();
 
       await expect(page.getByTestId('inputToggleLockedCallout')).toHaveCount(0);
       await expect(ebs).toBeEnabled();
+      await expect(page.getByTestId(credentialSelector)).toBeEnabled();
+      await expect(agentBased).toBeEnabled();
       await expect(page.getByTestId('awsIdentityFederationSetup-connectorName')).toHaveValue(
         'Callback identity'
       );

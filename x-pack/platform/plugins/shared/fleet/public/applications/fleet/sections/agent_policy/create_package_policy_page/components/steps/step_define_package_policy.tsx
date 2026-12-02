@@ -98,6 +98,8 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     onIacTemplateRecorded?: AwsIdentityFederationSetupProps['onIacTemplateRecorded'];
     savedSelection?: AwsIdentityFederationSetupProps['savedSelection'];
     onCallbackWaitingChange?: AwsIdentityFederationSetupProps['onCallbackWaitingChange'];
+    /** True while a launched stack is being created; locks the credential choice. */
+    isCallbackWaiting?: boolean;
   };
 }> = memo(
   ({
@@ -871,7 +873,10 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                           selectedOptionName={varGroupSelections[varGroup.name]}
                           onSelectionChange={handleVarGroupSelectionChange}
                           isAgentlessEnabled={isAgentlessSelected}
-                          disabled={isEditPage && isCloudConnectorSelected}
+                          disabled={
+                            (isEditPage && isCloudConnectorSelected) ||
+                            !!identityFederation?.isCallbackWaiting
+                          }
                           hideTitle={true}
                           hideInVarGroupOptions={effectiveHideInVarGroupOptions}
                         />

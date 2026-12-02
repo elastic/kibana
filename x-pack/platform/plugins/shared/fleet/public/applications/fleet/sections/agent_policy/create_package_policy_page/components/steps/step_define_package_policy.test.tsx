@@ -751,6 +751,40 @@ describe('StepDefinePackagePolicy', () => {
       expect(onIacTemplateRecorded).toHaveBeenCalledWith(template, launchedFor);
     });
 
+    it('locks the Setup Access selector while a launched stack is being created', () => {
+      const withAccessKeys: PackageInfo = {
+        ...awsPackage,
+        var_groups: [
+          {
+            ...awsPackage.var_groups![0],
+            options: [
+              ...awsPackage.var_groups![0].options,
+              { name: 'direct_access_key', title: 'Direct access keys', vars: [] },
+            ],
+          },
+        ],
+      };
+      const renderLocked = (isCallbackWaiting: boolean) =>
+        testRenderer.render(
+          <StepDefinePackagePolicy
+            packageInfo={withAccessKeys}
+            packagePolicy={awsPolicy}
+            updatePackagePolicy={mockUpdatePackagePolicy}
+            validationResults={validationResults}
+            submitAttempted={false}
+            isAgentlessSelected
+            identityFederation={{ provider: 'aws', onReadyChange: jest.fn(), isCallbackWaiting }}
+          />
+        );
+
+      renderResult = renderLocked(true);
+      expect(renderResult.getByTestId('varGroupSelector-credential_type')).toBeDisabled();
+
+      renderResult.unmount();
+      renderResult = renderLocked(false);
+      expect(renderResult.getByTestId('varGroupSelector-credential_type')).not.toBeDisabled();
+    });
+
     it('passes the policy identity to a remounted setup so it stays selected', () => {
       renderResult = renderAwsStep({ ...awsPolicy, cloud_connector_id: 'connector-1' });
 
