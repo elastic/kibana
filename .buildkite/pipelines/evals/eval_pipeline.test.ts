@@ -123,16 +123,16 @@ describe('eval_pipeline', () => {
       expect(shouldRunEvals('evals:agent-builder,models:eis/openai-gpt-5.4')).toBe(true);
     });
 
-    it('maps `models:judge:openrouter/<provider>-<model>` to an openrouter-* connector id', () => {
+    it('maps `models:judge:llm-gateway/<provider>-<model>` to an llm-gateway-* connector id', () => {
       const yaml = getEvalPipeline(
-        'evals:agent-builder,models:openrouter/openai-gpt-5.4,models:judge:openrouter/anthropic-claude-sonnet-4.6'
+        'evals:agent-builder,models:llm-gateway/openai-gpt-5.4,models:judge:llm-gateway/anthropic-claude-sonnet-4.6'
       ) as string;
 
-      expect(yaml).toContain('EVAL_CONNECTOR_ID: "openrouter-anthropic-claude-sonnet-4-6"');
+      expect(yaml).toContain('EVAL_CONNECTOR_ID: "llm-gateway-anthropic-claude-sonnet-4-6"');
     });
 
     describe('the suite `defaultJudge`', () => {
-      const LABELS = 'evals:pinned-judge,models:openrouter/openai-gpt-5.4';
+      const LABELS = 'evals:pinned-judge,models:llm-gateway/openai-gpt-5.4';
 
       const suiteEnvs = (labels: string): Record<string, Record<string, string>> =>
         Object.fromEntries(
@@ -149,11 +149,11 @@ describe('eval_pipeline', () => {
       });
 
       it('lets a `models:judge:` label win over the pin', () => {
-        const env = suiteEnvs(`${LABELS},models:judge:openrouter/openai-gpt-5.4`)[
+        const env = suiteEnvs(`${LABELS},models:judge:llm-gateway/openai-gpt-5.4`)[
           'kbn-evals-pinned-judge'
         ];
 
-        expect(env.EVAL_CONNECTOR_ID).toBe('openrouter-openai-gpt-5-4');
+        expect(env.EVAL_CONNECTOR_ID).toBe('llm-gateway-openai-gpt-5-4');
         expect(env).not.toHaveProperty('EVAL_INCLUDE_EIS_MODELS');
       });
 
@@ -167,7 +167,7 @@ describe('eval_pipeline', () => {
 
       it('applies the pin per suite, not to the other selected suites', () => {
         const envs = suiteEnvs(
-          'evals:pinned-judge,evals:agent-builder,models:openrouter/openai-gpt-5.4'
+          'evals:pinned-judge,evals:agent-builder,models:llm-gateway/openai-gpt-5.4'
         );
 
         expect(envs['kbn-evals-pinned-judge'].EVAL_CONNECTOR_ID).toBe('eis-abc-1');
@@ -252,17 +252,17 @@ describe('eval_pipeline', () => {
 
     it('ignores a `models:judge:` label, which would score against a different baseline', () => {
       expect(
-        env('evals:gated,models:judge:openrouter/openai-gpt-5.4', 'kbn-evals-gated')
+        env('evals:gated,models:judge:llm-gateway/openai-gpt-5.4', 'kbn-evals-gated')
       ).not.toHaveProperty('EVAL_CONNECTOR_ID');
     });
 
     it('still applies the label to ungated suites in the same run', () => {
       expect(
         env(
-          'evals:gated,evals:smoke-tests,models:judge:openrouter/openai-gpt-5.4',
+          'evals:gated,evals:smoke-tests,models:judge:llm-gateway/openai-gpt-5.4',
           'kbn-evals-smoke-tests'
         ).EVAL_CONNECTOR_ID
-      ).toBe('openrouter-openai-gpt-5-4');
+      ).toBe('llm-gateway-openai-gpt-5-4');
     });
   });
 
