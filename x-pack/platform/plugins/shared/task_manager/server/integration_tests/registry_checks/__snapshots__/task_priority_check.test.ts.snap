@@ -32,6 +32,10 @@ Array [
   },
   Object {
     "priority": 1,
+    "taskType": "slo:sli-retention-task",
+  },
+  Object {
+    "priority": 1,
     "taskType": "security-solution-ea-backfill-alert-entity-id",
   },
 ]

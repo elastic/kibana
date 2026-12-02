@@ -57,7 +57,7 @@ describe('Task priority checks', () => {
         )
         .filter((tt: { taskType: string; priority: TaskPriority } | null) => null != tt);
 
-      expect(taskTypesWithPriority.length).toEqual(8);
+      expect(taskTypesWithPriority.length).toEqual(9);
       expect(taskTypesWithPriority).toMatchSnapshot();
     });
   });
