@@ -43,7 +43,7 @@ describe('SDK-based step types', () => {
       HasNoKey<AgentConfig, 'diskTpye'>,
       'n2-standard-5' extends MachineType ? false : true,
       'hyperdisk-extreme' extends NonNullable<AgentConfig['diskType']> ? false : true,
-      CommandStep['agents'] extends AgentConfig ? true : false
+      CommandStep['agents'] extends AgentConfig ? true : false,
     ] = [true, true, true, true];
     expect(assertions.every(Boolean)).toBe(true);
   });
