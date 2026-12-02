@@ -145,7 +145,13 @@ export interface EntityMetadataEventPayload {
     }>;
   };
   resolution: { groupSizes: Array<{ size: number; groups: number }> };
-  activity: { seenLast24h: number; seenLast7d: number; seenLast30d: number; notSeenIn30d: number };
+  activity: {
+    seenLast24h: number;
+    seenLast7d: number;
+    seenLast30d: number;
+    notSeenIn30d: number;
+    firstSeenLast7d: number;
+  };
   securityContext: {
     onAnyWatchlist: number;
     criticality: {
@@ -1125,6 +1131,9 @@ export const ENTITY_STORE_ENTITY_METADATA_EVENT = {
         seenLast7d: countField('Entities last seen in the last 7 days'),
         seenLast30d: countField('Entities last seen in the last 30 days'),
         notSeenIn30d: countField('Entities not seen in the last 30 days'),
+        firstSeenLast7d: countField(
+          'Entities first seen in the last 7 days, by the time of their oldest log. Entities without a first seen date are not counted'
+        ),
       },
     },
     securityContext: {

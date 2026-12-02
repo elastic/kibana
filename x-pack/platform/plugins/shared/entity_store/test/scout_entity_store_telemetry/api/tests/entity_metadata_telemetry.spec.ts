@@ -31,12 +31,19 @@ const TARGET_ID_PREFIX = 'host:links-target-';
 const targetIds = (count: number) =>
   Array.from({ length: count }, (_, i) => `${TARGET_ID_PREFIX}${i}`);
 
+const DAY_MS = 24 * 60 * 60_000;
+
 // Hosts hold lists of 2, 4 and 60 `communicates_with` ids, and one of them also owns one entity.
 // The 60 is above the 50 ids that log extraction keeps, which a list written through the API may exceed.
-const HOSTS: Array<{ name: string; relationships: Record<string, number> }> = [
-  { name: 'links-a', relationships: { communicates_with: 2, owns: 1 } },
-  { name: 'links-b', relationships: { communicates_with: 4 } },
-  { name: 'links-c', relationships: { communicates_with: 60 } },
+// Two hosts were first seen within the last week, one before it, and one has no first seen date.
+const HOSTS: Array<{
+  name: string;
+  relationships: Record<string, number>;
+  firstSeenDaysAgo?: number;
+}> = [
+  { name: 'links-a', relationships: { communicates_with: 2, owns: 1 }, firstSeenDaysAgo: 0 },
+  { name: 'links-b', relationships: { communicates_with: 4 }, firstSeenDaysAgo: 3 },
+  { name: 'links-c', relationships: { communicates_with: 60 }, firstSeenDaysAgo: 30 },
   { name: 'links-none', relationships: {} },
 ];
 const GENERIC = { id: 'links-generic', relationships: { communicates_with: 7 } };
@@ -47,10 +54,20 @@ const toRelationships = (counts: Record<string, number>) =>
   );
 
 // The create API leaves out the engine type that log extraction sets and the report counts by.
-const toEntity = (id: string, type: string, counts: Record<string, number>) => ({
+const toEntity = (
+  id: string,
+  type: string,
+  counts: Record<string, number>,
+  firstSeenDaysAgo?: number
+) => ({
   id,
   EngineMetadata: { Type: type },
   relationships: toRelationships(counts),
+  ...(firstSeenDaysAgo === undefined
+    ? {}
+    : {
+        lifecycle: { first_seen: new Date(Date.now() - firstSeenDaysAgo * DAY_MS).toISOString() },
+      }),
 });
 
 const relationshipOf = (event: EntityMetadataEventPayload, relationshipType: string) =>
@@ -102,9 +119,12 @@ apiTest.describe(
           responseType: 'json',
           body: {
             entities: [
-              ...HOSTS.map(({ name, relationships }) => ({
+              ...HOSTS.map(({ name, relationships, firstSeenDaysAgo }) => ({
                 type: 'host',
-                doc: { entity: toEntity(`host:${name}`, 'host', relationships), host: { name } },
+                doc: {
+                  entity: toEntity(`host:${name}`, 'host', relationships, firstSeenDaysAgo),
+                  host: { name },
+                },
               })),
               {
                 type: 'generic',
@@ -178,6 +198,15 @@ apiTest.describe(
         links: { total: 7, p50: 7, p95: 7, p99: 7, max: 7 },
       });
     });
+
+    apiTest(
+      'reports how many entities were first seen in the last 7 days',
+      async ({ apiClient }) => {
+        const event = await reportedFor(apiClient, 'host');
+
+        expect(event.activity.firstSeenLast7d).toBe(2);
+      }
+    );
 
     apiTest('sends counts only, with no entity id', async ({ apiClient }) => {
       const event = await reportedFor(apiClient, 'host');

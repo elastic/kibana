@@ -331,6 +331,31 @@ describe('collectEntityMetadata', () => {
     ]);
   });
 
+  it('counts the entities first seen in the last 7 days', async () => {
+    const esClient = clientWith(
+      () => ({ columns: [], values: [] }),
+      () => ({ aggregations: { activity: { buckets: { firstSeenLast7d: { doc_count: 4 } } } } })
+    );
+
+    const { metadata } = await run(esClient, 'service');
+
+    expect(metadata.activity.firstSeenLast7d).toBe(4);
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        aggs: expect.objectContaining({
+          activity: {
+            filters: {
+              filters: expect.objectContaining({
+                firstSeenLast7d: { range: { 'entity.lifecycle.first_seen': { gte: 'now-7d' } } },
+              }),
+            },
+          },
+        }),
+      }),
+      expect.anything()
+    );
+  });
+
   describe('relationship list lengths', () => {
     const withRelationships = (buckets: Record<string, { doc_count: number }>) => () => ({
       aggregations: { relationships: { buckets } },

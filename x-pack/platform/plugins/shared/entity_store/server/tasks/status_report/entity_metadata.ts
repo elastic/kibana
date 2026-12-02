@@ -21,6 +21,7 @@ const TYPE_FIELD = 'entity.EngineMetadata.Type';
 const UNTYPED_ID_FIELD = 'entity.EngineMetadata.UntypedId';
 const SOURCE_FIELD = 'entity.source';
 const RESOLVED_TO_FIELD = 'entity.relationships.resolution.resolved_to';
+const FIRST_SEEN_FIELD = 'entity.lifecycle.first_seen';
 const LAST_SEEN_FIELD = 'entity.lifecycle.last_seen';
 const WATCHLISTS_FIELD = 'entity.attributes.watchlists';
 const RISK_SCORE_FIELD = 'entity.risk.calculated_score_norm';
@@ -169,6 +170,7 @@ const buildCheapPassAggs = (entityType: EntityType) => ({
         seenLast7d: { range: { [LAST_SEEN_FIELD]: { gte: 'now-7d' } } },
         seenLast30d: { range: { [LAST_SEEN_FIELD]: { gte: 'now-30d' } } },
         notSeenIn30d: { range: { [LAST_SEEN_FIELD]: { lt: 'now-30d' } } },
+        firstSeenLast7d: { range: { [FIRST_SEEN_FIELD]: { gte: 'now-7d' } } },
       },
     },
   },
@@ -243,6 +245,7 @@ export const parseCheapPass = (
       seenLast7d: countOf(activity.seenLast7d),
       seenLast30d: countOf(activity.seenLast30d),
       notSeenIn30d: countOf(activity.notSeenIn30d),
+      firstSeenLast7d: countOf(activity.firstSeenLast7d),
     },
     securityContext: {
       onAnyWatchlist: countOf(aggs?.onAnyWatchlist),
