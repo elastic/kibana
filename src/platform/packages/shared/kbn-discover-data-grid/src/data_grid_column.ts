@@ -20,7 +20,7 @@ export interface DataGridCellContext<TRow extends object, TValue> {
   value: TValue;
 }
 
-/** How a column's width is computed. All widths are CSS pixels. */
+/** How a column's width is computed. All widths are CSS pixels, and all numbers finite and non-negative. */
 export interface DataGridColumnSizing {
   /** Lower bound for the computed width. Defaults to 100, or to `defaultWidth` or `maxWidth` when smaller. */
   readonly minWidth?: number;

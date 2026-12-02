@@ -129,7 +129,7 @@ export const DataGrid = <TRow extends object>({
   const startTabGuardRef = useRef<HTMLSpanElement>(null);
   const endTabGuardRef = useRef<HTMLSpanElement>(null);
   const [headerRowGroupElement, setHeaderRowGroupElement] = useState<HTMLDivElement | null>(null);
-  const { height: headerHeight } = useResizeObserver(headerRowGroupElement);
+  const { height: headerHeight } = useResizeObserver(headerRowGroupElement, 'height');
   const {
     estimatedHeight: estimatedRowHeight = DEFAULT_DATA_GRID_ROW_HEIGHT,
     overscan: rowOverscan = DEFAULT_OVERSCAN,

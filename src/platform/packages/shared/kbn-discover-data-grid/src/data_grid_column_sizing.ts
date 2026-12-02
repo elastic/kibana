@@ -27,11 +27,23 @@ export interface ResolvedDataGridColumnSizing {
   readonly resizable: boolean;
 }
 
-/** Applies the sizing defaults, and throws for bounds that cannot be met. */
+const NUMERIC_SIZING_KEYS = ['minWidth', 'maxWidth', 'defaultWidth', 'grow'] as const;
+
+/** Applies the sizing defaults, and throws for values and bounds that cannot be met. */
 export const resolveDataGridColumnSizing = (
   columnId: string,
-  { minWidth, maxWidth, defaultWidth, grow, resizable = true }: DataGridColumnSizing = {}
+  sizing: DataGridColumnSizing = {}
 ): ResolvedDataGridColumnSizing => {
+  // Validate the sizing values are valid.
+  const { minWidth, maxWidth, defaultWidth, grow, resizable = true } = sizing;
+  for (const key of NUMERIC_SIZING_KEYS) {
+    const value = sizing[key];
+    if (value !== undefined && !(Number.isFinite(value) && value >= 0)) {
+      throw new Error(
+        `Data grid column "${columnId}" needs a finite, non-negative ${key}, not ${value}.`
+      );
+    }
+  }
   if (minWidth !== undefined && maxWidth !== undefined && minWidth > maxWidth) {
     throw new Error(
       `Data grid column "${columnId}" has a minWidth (${minWidth}) above its maxWidth (${maxWidth}).`
@@ -70,10 +82,9 @@ export const resolveDataGridColumnWidths = (
   overrides: DataGridColumnWidths,
   availableWidth: number
 ): number[] => {
-  const widths: Array<number | undefined> = columns.map(({ id }) => {
-    const override = overrides[id];
-    return override === undefined ? undefined : Math.max(override, MINIMUM_RESIZED_COLUMN_WIDTH);
-  });
+  const widths: Array<number | undefined> = columns.map(({ id }) =>
+    Object.hasOwn(overrides, id) ? Math.max(overrides[id], MINIMUM_RESIZED_COLUMN_WIDTH) : undefined
+  );
 
   let unfrozen = columns.flatMap((_column, index) => (widths[index] === undefined ? [index] : []));
   while (unfrozen.length > 0) {

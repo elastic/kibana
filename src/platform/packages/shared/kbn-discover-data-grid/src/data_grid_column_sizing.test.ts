@@ -96,6 +96,12 @@ describe('resolveDataGridColumnWidths', () => {
       availableWidth: 500.6,
       expected: [166, 166, 166],
     },
+    {
+      description: 'takes no resized width from properties every object inherits',
+      sizings: { constructor: undefined, toString: undefined },
+      availableWidth: 600,
+      expected: [300, 300],
+    },
   ])('$description', ({ sizings, availableWidth, expected }) => {
     const columns = Object.entries(sizings).map(([id, sizing]) => ({
       id,
@@ -107,6 +113,19 @@ describe('resolveDataGridColumnWidths', () => {
 });
 
 describe('column sizing validation', () => {
+  it.each<{ sizing: DataGridColumnSizing; message: string }>([
+    {
+      sizing: { defaultWidth: Infinity },
+      message: 'finite, non-negative defaultWidth, not Infinity',
+    },
+    { sizing: { grow: NaN }, message: 'finite, non-negative grow, not NaN' },
+    { sizing: { minWidth: -1 }, message: 'finite, non-negative minWidth, not -1' },
+  ])('rejects $sizing', ({ sizing, message }) => {
+    expect(() => createColumn('name', sizing)).toThrow(
+      `Data grid column "name" needs a ${message}.`
+    );
+  });
+
   it('rejects a minimum width above the maximum width', () => {
     expect(() => createColumn('name', { minWidth: 300, maxWidth: 200 })).toThrow(
       'Data grid column "name" has a minWidth (300) above its maxWidth (200).'
