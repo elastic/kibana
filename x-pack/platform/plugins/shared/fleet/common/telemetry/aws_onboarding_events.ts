@@ -13,7 +13,7 @@ import type { EventTypeOpts } from '@elastic/ebt/client';
  * These live in Fleet `common/` because the funnel spans multiple plugins — the entry redirect and the
  * ELB "Launch stack in AWS" button are owned by `observability_onboarding`, while credentials and the
  * agentless "Save and continue" happen in Fleet's create-package-policy page. Both `observability_onboarding`
- * and (later) `ingest_hub` already depend on `@kbn/fleet-plugin`, so defining the events + helpers here
+ * Fleet's own Ingest Hub (`public/ingest_hub`) use Fleet `common/`, so defining the events + helpers here
  * lets every flow emit the identical events with no schema drift. The events are registered once from
  * Fleet's public `setup()` (core analytics is global).
  *

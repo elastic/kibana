@@ -8,9 +8,9 @@
 import { i18n } from '@kbn/i18n';
 
 import { AWS_ONBOARDING_PACKAGE_NAMES } from '../../common/constants';
+import { INGEST_HUB_ONBOARDING_ENABLED_FLAG } from '../../common/ingest_hub/core/constants';
 
-// Keep in sync with @kbn/ingest-hub-plugin/common/core/constants
-export const ONBOARDING_ENABLED_FLAG = 'ingestHub.onboardingEnabled';
+export const ONBOARDING_ENABLED_FLAG = INGEST_HUB_ONBOARDING_ENABLED_FLAG;
 export const ONBOARDING_APP_ID = 'onboarding';
 export const ONBOARDING_AWS_PATH = '/aws';
 
@@ -33,7 +33,7 @@ export const AWS_TITLE = i18n.translate('xpack.fleet.onboardingOverride.awsTitle
 
 export const AWS_ONBOARDING_PACKAGE_NAME = 'aws';
 
-// hiding tiles that are included in the AWS onboarding flow: https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/ingest_hub/public/onboarding/aws_service_matrix.ts#L188
+// hiding tiles that are included in the AWS onboarding flow: x-pack/platform/plugins/shared/fleet/public/ingest_hub/onboarding/aws_service_matrix.ts
 export const HIDDEN_TILE_NAMES = new Set([
   ...AWS_ONBOARDING_PACKAGE_NAMES,
   // Content packages of the flow's services.
