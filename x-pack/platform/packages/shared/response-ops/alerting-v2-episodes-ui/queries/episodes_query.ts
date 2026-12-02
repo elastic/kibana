@@ -90,6 +90,11 @@ export interface AlertEpisode extends BaseAlertEpisode {
    */
   maintenance_window_ids?: string[];
   /**
+   * Rule tags stored on the source alert document when it was written.
+   * Only set for source alert rows; native episodes read rule tags from the rule.
+   */
+  source_rule_tags?: string[];
+  /**
    * Extra top-level source fields requested for client-side grouping (e.g. `host.name` or
    * `kibana.alert.rule.consumer`). Only set on source alert rows when extra `_source` fields
    * are requested.

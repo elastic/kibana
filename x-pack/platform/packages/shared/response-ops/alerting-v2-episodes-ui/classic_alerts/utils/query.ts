@@ -143,13 +143,15 @@ export const buildClassicAlertsQuery = (
     filters.push({ term: { [ALERT_UUID]: filterState.groupHash } });
   }
 
-  const tags = filterState?.tags?.map((tag) => tag.trim()).filter(Boolean);
-  if (tags?.length) {
+  // Rule tags can keep surrounding whitespace, so they match the selected values untrimmed.
+  const ruleTags = filterState?.tags?.filter(Boolean) ?? [];
+  if (ruleTags.length) {
+    const workflowTags = ruleTags.map((tag) => tag.trim()).filter(Boolean);
     filters.push({
       bool: {
         should: [
-          { terms: { [ALERT_WORKFLOW_TAGS]: tags } },
-          { terms: { [ALERT_RULE_TAGS]: tags } },
+          { terms: { [ALERT_WORKFLOW_TAGS]: workflowTags } },
+          { terms: { [ALERT_RULE_TAGS]: ruleTags } },
         ],
         minimum_should_match: 1,
       },

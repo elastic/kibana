@@ -173,7 +173,8 @@ describe('useFetchEpisodeTagOptions', () => {
         { wrapper: createWrapper(dataSource) }
       );
 
-    it('searches Universal rule tags and the source tags with the trimmed text', async () => {
+    it('searches Universal alert and rule tags and the source tags with the trimmed text', async () => {
+      mockFetchEpisodeTagOptions.mockResolvedValue([{ tags: 'prod-alert' }]);
       mockFetchRuleTagsSearch.mockResolvedValue(['prod-rule']);
       const fetchTagOptions = jest.fn().mockResolvedValue(['prod-classic']);
 
@@ -181,12 +182,36 @@ describe('useFetchEpisodeTagOptions', () => {
 
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-      expect(result.current.data).toEqual(['prod-rule', 'prod-classic']);
+      expect(result.current.data).toEqual(['prod-alert', 'prod-rule', 'prod-classic']);
+      expect(mockFetchEpisodeTagOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ search: 'prod' })
+      );
       expect(mockFetchRuleTagsSearch).toHaveBeenCalledWith(
         expect.objectContaining({ search: 'prod' })
       );
       expect(fetchTagOptions).toHaveBeenCalledWith(expect.objectContaining({ search: 'prod' }));
-      expect(mockFetchEpisodeTagOptions).not.toHaveBeenCalled();
+    });
+
+    it('keeps Universal alert tags when the rule tag search fails', async () => {
+      mockFetchEpisodeTagOptions.mockResolvedValue([{ tags: 'prod-alert' }]);
+      mockFetchRuleTagsSearch.mockRejectedValue(new Error('rules unavailable'));
+
+      const { result } = renderSearch('prod');
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.data).toEqual(['prod-alert']);
+    });
+
+    it('keeps Universal rule tags when the alert tag search fails', async () => {
+      mockFetchEpisodeTagOptions.mockRejectedValue(new Error('esql unavailable'));
+      mockFetchRuleTagsSearch.mockResolvedValue(['prod-rule']);
+
+      const { result } = renderSearch('prod');
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.data).toEqual(['prod-rule']);
     });
 
     it('lists alert tags when the text is blank', async () => {

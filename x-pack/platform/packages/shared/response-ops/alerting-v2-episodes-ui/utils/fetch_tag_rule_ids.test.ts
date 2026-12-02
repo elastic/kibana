@@ -8,10 +8,6 @@
 import { QueryClient } from '@kbn/react-query';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { ALERTING_V2_INTERNAL_RULE_RESOLVE_IDS_BY_TAGS_API_PATH } from '@kbn/alerting-v2-constants';
-import {
-  RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS,
-  RULE_TAG_RESOLUTION_MAX_IDS,
-} from '@kbn/alerting-v2-schemas';
 import { fetchTagRuleIds, normalizeSelectedTags } from './fetch_tag_rule_ids';
 
 const SPACE_ID = 'default';
@@ -23,8 +19,12 @@ const createQueryClient = () =>
   });
 
 describe('normalizeSelectedTags', () => {
-  it('trims, drops empty values, dedupes and sorts', () => {
-    expect(normalizeSelectedTags([' prod', 'infra', '', 'prod ', '  '])).toEqual(['infra', 'prod']);
+  it('drops empty values, dedupes and sorts without trimming', () => {
+    expect(normalizeSelectedTags(['prod ', 'infra', '', 'prod ', 'prod'])).toEqual([
+      'infra',
+      'prod',
+      'prod ',
+    ]);
   });
 
   it('returns an empty list for missing tags', () => {
@@ -41,13 +41,13 @@ describe('fetchTagRuleIds', () => {
     const ids = await fetchTagRuleIds({
       queryClient: createQueryClient(),
       spaceId: SPACE_ID,
-      tags: ['prod', ' infra'],
+      tags: ['prod', 'infra '],
       http,
     });
 
     expect(ids).toEqual(['rule-1']);
     expect(http.post).toHaveBeenCalledWith(ALERTING_V2_INTERNAL_RULE_RESOLVE_IDS_BY_TAGS_API_PATH, {
-      body: JSON.stringify({ tags: ['infra', 'prod'] }),
+      body: JSON.stringify({ tags: ['infra ', 'prod'] }),
       signal: expect.anything(),
     });
   });
@@ -56,7 +56,7 @@ describe('fetchTagRuleIds', () => {
     const http = httpServiceMock.createStartContract();
 
     await expect(
-      fetchTagRuleIds({ queryClient: createQueryClient(), spaceId: SPACE_ID, tags: [' '], http })
+      fetchTagRuleIds({ queryClient: createQueryClient(), spaceId: SPACE_ID, tags: [''], http })
     ).resolves.toEqual([]);
 
     expect(http.post).not.toHaveBeenCalled();
@@ -94,24 +94,5 @@ describe('fetchTagRuleIds', () => {
     await expect(
       fetchTagRuleIds({ queryClient: createQueryClient(), spaceId: SPACE_ID, tags: ['prod'], http })
     ).rejects.toBe(error);
-  });
-
-  it('reports too many matching rules with a translated message', async () => {
-    const http = httpServiceMock.createStartContract();
-    const idsFrom = (prefix: string, count: number) =>
-      Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
-    http.post
-      .mockResolvedValueOnce({ ids: idsFrom('a', RULE_TAG_RESOLUTION_MAX_IDS) })
-      .mockResolvedValueOnce({ ids: idsFrom('b', 1) });
-    const tags = Array.from(
-      { length: RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS + 1 },
-      (_, index) => `tag-${index}`
-    );
-
-    await expect(
-      fetchTagRuleIds({ queryClient: createQueryClient(), spaceId: SPACE_ID, tags, http })
-    ).rejects.toThrow(
-      `The selected tags match ${RULE_TAG_RESOLUTION_MAX_IDS + 1} rules, more than the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}.`
-    );
   });
 });

@@ -180,6 +180,15 @@ const toRuleNotFoundError = (id: string): BulkOperationError => ({
   },
 });
 
+const ruleTagResolutionLimitExceeded = (matchCount: number): Boom.Boom =>
+  Boom.badRequest(
+    `Tags match ${matchCount} rules, exceeding the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}. Select more specific tags.`,
+    {
+      code: ALERTING_ERROR_CODES.RULE_TAG_RESOLUTION_LIMIT_EXCEEDED,
+      details: { match_count: matchCount, limit: RULE_TAG_RESOLUTION_MAX_IDS },
+    }
+  );
+
 /** Where a prepared bulk-create item came from, so its errors are reported by request position. */
 interface BulkCreateItemPosition {
   index: number;
@@ -1176,10 +1185,7 @@ export class RulesClient {
     });
   }
 
-  /**
-   * Returns the IDs of every alert rule whose `metadata.tags` include at least one of the given
-   * tags. Rejects instead of truncating when more than `RULE_TAG_RESOLUTION_MAX_IDS` rules match.
-   */
+  /** Returns the IDs of alert rules with any of the given tags, rejecting rather than truncating. */
   @withApm
   public async getRuleIdsByTags(tags: string[]): Promise<string[]> {
     if (tags.length === 0) {
@@ -1190,23 +1196,22 @@ export class RulesClient {
     const total = await this.rulesSavedObjectService.countByQuery(soParams);
 
     if (total > RULE_TAG_RESOLUTION_MAX_IDS) {
-      throw Boom.badRequest(
-        `Tags match ${total} rules, exceeding the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}. Select more specific tags.`,
-        {
-          code: ALERTING_ERROR_CODES.RULE_TAG_RESOLUTION_LIMIT_EXCEEDED,
-          details: { match_count: total, limit: RULE_TAG_RESOLUTION_MAX_IDS },
-        }
-      );
+      throw ruleTagResolutionLimitExceeded(total);
     }
 
     if (total === 0) {
       return [];
     }
 
-    return this.rulesSavedObjectService.getRuleIdsByQuery({
+    // Rules can gain the tags after the count, so one extra id proves the limit was passed.
+    const ids = await this.rulesSavedObjectService.getRuleIdsByQuery({
       ...soParams,
-      maxItems: RULE_TAG_RESOLUTION_MAX_IDS,
+      maxItems: RULE_TAG_RESOLUTION_MAX_IDS + 1,
     });
+    if (ids.length > RULE_TAG_RESOLUTION_MAX_IDS) {
+      throw ruleTagResolutionLimitExceeded(ids.length);
+    }
+    return ids;
   }
 
   /** Returns how many rules were created from each of the given rule templates. */

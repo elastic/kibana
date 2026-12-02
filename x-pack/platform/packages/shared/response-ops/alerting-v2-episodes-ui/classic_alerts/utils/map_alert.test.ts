@@ -172,6 +172,17 @@ describe('mapClassicAlertToEpisode', () => {
     expect(episode.severity).toBe('warning');
   });
 
+  it('maps the stored kibana.alert.rule.tags onto source_rule_tags', () => {
+    const withTags = mapClassicAlertToEpisode(
+      { ...baseSource, 'kibana.alert.rule.tags': ['prod', 'payments'] },
+      TEST_INDEX
+    );
+    const withoutTags = mapClassicAlertToEpisode(baseSource, TEST_INDEX);
+
+    expect(withTags.source_rule_tags).toEqual(['prod', 'payments']);
+    expect(withoutTags.source_rule_tags).toEqual([]);
+  });
+
   it('maps kibana.alert.grouping onto source_grouping', () => {
     const episode = mapClassicAlertToEpisode(
       {

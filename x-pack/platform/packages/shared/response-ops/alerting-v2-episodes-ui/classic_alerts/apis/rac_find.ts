@@ -69,6 +69,10 @@ export interface ClassicTagsAggregations {
   tags: estypes.AggregationsStringTermsAggregate;
   /** Only requested when searching tags. */
   rule_tags?: estypes.AggregationsStringTermsAggregate;
+  /** Only requested when searching tags; holds the workflow tag equal to the search text. */
+  tags_exact?: estypes.AggregationsStringTermsAggregate;
+  /** Only requested when searching tags; holds the rule tag equal to the search text. */
+  rule_tags_exact?: estypes.AggregationsStringTermsAggregate;
 }
 
 export const toTimeRangeParam = (

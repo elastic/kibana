@@ -7,21 +7,33 @@
 
 import { esql } from '@elastic/esql';
 import { ALERT_ACTIONS_DATA_STREAM } from '@kbn/alerting-v2-constants';
+import { TAG_FILTER_SEARCH_LIMIT } from '../constants';
 export interface EpisodeTagOptionRow {
   tags: string;
 }
 
-/**
- * Distinct tags currently set on alerts: each alert's latest tag action wins, so tags that were
- * removed are not listed.
- */
-export const buildEpisodeTagOptionsQuery = (spaceId: string) => {
+const TAG_OPTIONS_LIMIT = 500;
+
+/** Distinct tags currently set on alerts, most used first, optionally starting with `search`. */
+export const buildEpisodeTagOptionsQuery = (spaceId: string, search?: string) => {
+  // Each alert's latest tag action wins, so tags that were removed are not listed.
   // prettier-ignore
-  return esql.from(ALERT_ACTIONS_DATA_STREAM).where`space_id == ${spaceId}`.where`action_type == "tag" AND alert_id IS NOT NULL`
+  const expanded = esql.from(ALERT_ACTIONS_DATA_STREAM).where`space_id == ${spaceId}`.where`action_type == "tag" AND alert_id IS NOT NULL`
     .pipe`STATS tags = LAST(tags, @timestamp) BY alert_id`
     .where`tags IS NOT NULL`
-    .pipe`MV_EXPAND tags`
-    .pipe`STATS BY tags`
-    .sort(['tags', 'ASC'])
-    .pipe`LIMIT 500`;
+    .pipe`MV_EXPAND tags`;
+
+  if (!search) {
+    return expanded.pipe`STATS alerts = COUNT(*) BY tags`
+      .sort(['alerts', 'DESC'], ['tags', 'ASC'])
+      .keep('tags')
+      .limit(TAG_OPTIONS_LIMIT);
+  }
+
+  // A tag equal to the search text sorts first so the limit never drops it.
+  return expanded.where`STARTS_WITH(tags, ${search})`.pipe`STATS alerts = COUNT(*) BY tags`
+    .pipe`EVAL exact = tags == ${search}`
+    .sort(['exact', 'DESC'], ['alerts', 'DESC'], ['tags', 'ASC'])
+    .keep('tags')
+    .limit(TAG_FILTER_SEARCH_LIMIT);
 };

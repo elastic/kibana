@@ -60,10 +60,7 @@ export const buildMatchingRulesFilter = (tags: string[]): string => {
   return toKqlExpression(nodeBuilder.and([alertRules, anyTag]));
 };
 
-/**
- * Builds the API filter for the alert rules whose `metadata.tags` include at least one of the
- * given tags. Expects a non-empty list.
- */
+/** Builds the API filter for alert rules whose `metadata.tags` include any of the non-empty `tags`. */
 export const buildRuleTagsFilter = (tags: string[]): string => {
   const anyTag = nodeBuilder.or(
     tags.map((tag) => nodeBuilder.is('metadata.tags', nodeTypes.literal.buildNode(tag, true)))

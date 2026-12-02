@@ -13,6 +13,7 @@ import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import { createMockSpaces } from '../../hooks/test_utils';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import * as useFetchEpisodeTagOptionsModule from '../../hooks/use_fetch_episode_tag_options';
+import { TAG_FILTER_SEARCH_LIMIT } from '../../constants';
 import userEvent from '@testing-library/user-event';
 
 const InlineFilterPopoverSpy = jest.spyOn(inlineFilterPopoverModule, 'InlineFilterPopover');
@@ -193,6 +194,46 @@ describe('TagFilter', () => {
       });
 
       expect(lastOptions()).toEqual([{ label: 'Team-A', value: 'Team-A' }]);
+    });
+
+    it('ranks exact matches, then prefix matches, then matches anywhere', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} ruleTags={['api-prod', 'Prod']} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.('prod');
+      });
+
+      expect(lastOptions()).toEqual([
+        { label: 'Prod', value: 'Prod' },
+        { label: 'prod-alert', value: 'prod-alert' },
+        { label: 'api-prod', value: 'api-prod' },
+      ]);
+    });
+
+    it('keeps an exact match that only the search returns ahead of the option cap', async () => {
+      const partialMatches = Array.from(
+        { length: TAG_FILTER_SEARCH_LIMIT },
+        (_, index) => `api-prod-${index}`
+      );
+      mockUseFetchEpisodeTagOptions.mockImplementation(
+        ({ search }) =>
+          ({
+            data: search ? ['prod'] : partialMatches,
+            isLoading: false,
+          }) as unknown as ReturnType<
+            typeof useFetchEpisodeTagOptionsModule.useFetchEpisodeTagOptions
+          >
+      );
+      render(<AlertEpisodesTagFilter {...defaultProps} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.('prod');
+      });
+
+      await waitFor(() => expect(lastOptions()?.[0]).toEqual({ label: 'prod', value: 'prod' }));
+      expect(lastOptions()).toHaveLength(TAG_FILTER_SEARCH_LIMIT);
     });
   });
 });

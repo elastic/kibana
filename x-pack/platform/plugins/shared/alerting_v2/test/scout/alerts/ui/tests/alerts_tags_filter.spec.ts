@@ -9,70 +9,73 @@ import { expect } from '@kbn/scout/ui';
 import type { RulesApiService } from '../../../common/services/rules_api_service';
 import { buildAlertEvent, buildCreateRuleData, test, testData } from '../fixtures';
 
-const RULE_NAME = 'scout-tags-filter-rule';
+const RULE_NAME_PREFIX = 'scout-tags-filter';
 const RULE_TAG = 'scout-tags-filter-rule-tag';
 const ALERT_TAG = 'scout-tags-filter-alert-tag';
-const OTHER_RULE_ID = 'scout-tags-filter-other-rule';
-const RULE_TAGGED_EPISODE_ID = 'scout-tags-filter-episode-rule-tag';
-const ALERT_TAGGED_EPISODE_ID = 'scout-tags-filter-episode-alert-tag';
-const UNTAGGED_EPISODE_ID = 'scout-tags-filter-episode-untagged';
-// The rule only carries the tags; its query never matches so it never writes events of its own.
+// The rules only carry names and tags; their query never matches so they write no events of their own.
 const MISSING_SOURCE_INDEX = 'scout-tags-filter-missing-source';
 
 /*
  * The Tags filter matches an alert by its own tags or by the tags of its rule. One seeded alert
- * is tagged only through its rule, another only on the alert, and a third not at all.
+ * is tagged only through its rule, another only on the alert, and a third not at all. Each alert
+ * belongs to its own named rule so its row can be told apart by rule name.
  */
-test.describe('Alerts page - tags filter', { tag: testData.UI_TAG }, () => {
-  let ruleId = '';
+const SEEDED_ALERTS = {
+  ruleTagged: { ruleName: `${RULE_NAME_PREFIX}-rule-tagged`, ruleTags: [RULE_TAG] },
+  alertTagged: { ruleName: `${RULE_NAME_PREFIX}-alert-tagged`, ruleTags: [] },
+  untagged: { ruleName: `${RULE_NAME_PREFIX}-untagged`, ruleTags: [] },
+} as const;
 
-  const deleteTaggedRule = async (rules: RulesApiService): Promise<void> => {
-    await rules.deleteByQuery({ filter: `metadata.name: "${RULE_NAME}"`, force: true });
+test.describe('Alerts page - tags filter', { tag: testData.UI_TAG }, () => {
+  const ruleIds: string[] = [];
+
+  const deleteSeededRules = async (rules: RulesApiService): Promise<void> => {
+    const nameFilter = Object.values(SEEDED_ALERTS)
+      .map(({ ruleName }) => `metadata.name: "${ruleName}"`)
+      .join(' OR ');
+    await rules.deleteByQuery({ filter: nameFilter, force: true });
   };
 
   test.beforeAll(async ({ apiServices }) => {
-    await deleteTaggedRule(apiServices.alertingV2.rules);
-    await apiServices.alertingV2.ruleEvents.cleanUp({ ruleId: OTHER_RULE_ID });
-    await apiServices.alertingV2.alertActionsEvents.cleanUp({ ruleId: OTHER_RULE_ID });
-
-    const rule = await apiServices.alertingV2.rules.create(
-      buildCreateRuleData({
-        metadata: { name: RULE_NAME, tags: [RULE_TAG] },
-        query: { base: `FROM ${MISSING_SOURCE_INDEX} | LIMIT 1` },
-      })
-    );
-    ruleId = rule.id;
+    const { rules, ruleEvents, alertActionsEvents } = apiServices.alertingV2;
+    await deleteSeededRules(rules);
 
     const now = new Date().toISOString();
-    await apiServices.alertingV2.ruleEvents.seed([
-      buildAlertEvent({
-        '@timestamp': now,
-        rule: { id: ruleId, version: 1 },
-        group_hash: `${RULE_TAGGED_EPISODE_ID}-group`,
-        alert: { id: RULE_TAGGED_EPISODE_ID, status: 'active' },
-      }),
-      buildAlertEvent({
-        '@timestamp': now,
-        rule: { id: OTHER_RULE_ID, version: 1 },
-        group_hash: `${ALERT_TAGGED_EPISODE_ID}-group`,
-        alert: { id: ALERT_TAGGED_EPISODE_ID, status: 'active' },
-      }),
-      buildAlertEvent({
-        '@timestamp': now,
-        rule: { id: OTHER_RULE_ID, version: 1 },
-        group_hash: `${UNTAGGED_EPISODE_ID}-group`,
-        alert: { id: UNTAGGED_EPISODE_ID, status: 'active' },
-      }),
-    ]);
-    await apiServices.alertingV2.alertActionsEvents.seed([
+    const seededRuleIds: Record<keyof typeof SEEDED_ALERTS, string> = {
+      ruleTagged: '',
+      alertTagged: '',
+      untagged: '',
+    };
+    for (const [key, { ruleName, ruleTags }] of Object.entries(SEEDED_ALERTS)) {
+      const rule = await rules.create(
+        buildCreateRuleData({
+          metadata: { name: ruleName, ...(ruleTags.length ? { tags: [...ruleTags] } : {}) },
+          query: { base: `FROM ${MISSING_SOURCE_INDEX} | LIMIT 1` },
+        })
+      );
+      seededRuleIds[key as keyof typeof SEEDED_ALERTS] = rule.id;
+      ruleIds.push(rule.id);
+    }
+
+    await ruleEvents.seed(
+      Object.entries(seededRuleIds).map(([key, ruleId]) =>
+        buildAlertEvent({
+          '@timestamp': now,
+          rule: { id: ruleId, version: 1 },
+          group_hash: `${ruleId}-${key}-group`,
+          alert: { id: `${ruleId}-${key}`, status: 'active' },
+        })
+      )
+    );
+    await alertActionsEvents.seed([
       {
         '@timestamp': now,
         last_series_event_timestamp: now,
         actor: { type: 'user' },
         action_type: 'tag',
-        alert_id: ALERT_TAGGED_EPISODE_ID,
-        group_hash: `${ALERT_TAGGED_EPISODE_ID}-group`,
-        rule_id: OTHER_RULE_ID,
+        alert_id: `${seededRuleIds.alertTagged}-alertTagged`,
+        group_hash: `${seededRuleIds.alertTagged}-alertTagged-group`,
+        rule_id: seededRuleIds.alertTagged,
         tags: [ALERT_TAG],
         space_id: 'default',
         source: 'scout-test',
@@ -81,7 +84,7 @@ test.describe('Alerts page - tags filter', { tag: testData.UI_TAG }, () => {
   });
 
   test.beforeEach(async ({ browserAuth, pageObjects }) => {
-    await browserAuth.loginAsAdmin();
+    await browserAuth.loginAsAlertAndRuleViewer();
     await pageObjects.alertEpisodesList.goto();
     await expect(pageObjects.alertEpisodesList.tableToolbar).toBeVisible({
       timeout: testData.UI_SLOW_RENDER_TIMEOUT_MS,
@@ -89,12 +92,12 @@ test.describe('Alerts page - tags filter', { tag: testData.UI_TAG }, () => {
   });
 
   test.afterAll(async ({ apiServices }) => {
-    if (ruleId) {
-      await apiServices.alertingV2.ruleEvents.cleanUp({ ruleId });
+    const { rules, ruleEvents, alertActionsEvents } = apiServices.alertingV2;
+    for (const ruleId of ruleIds) {
+      await ruleEvents.cleanUp({ ruleId });
+      await alertActionsEvents.cleanUp({ ruleId });
     }
-    await apiServices.alertingV2.ruleEvents.cleanUp({ ruleId: OTHER_RULE_ID });
-    await apiServices.alertingV2.alertActionsEvents.cleanUp({ ruleId: OTHER_RULE_ID });
-    await deleteTaggedRule(apiServices.alertingV2.rules);
+    await deleteSeededRules(rules);
   });
 
   test('a rule tag selects the alerts of the rules that carry it', async ({ pageObjects }) => {
@@ -107,7 +110,7 @@ test.describe('Alerts page - tags filter', { tag: testData.UI_TAG }, () => {
     await expect(alertEpisodesList.itemCount).toHaveText(/^Showing(?: first)? 1 alert$/, {
       timeout: testData.UI_SLOW_RENDER_TIMEOUT_MS,
     });
-    await expect(alertEpisodesList.ruleNameLink(RULE_NAME)).toBeVisible();
+    await expect(alertEpisodesList.ruleNameLink(SEEDED_ALERTS.ruleTagged.ruleName)).toBeVisible();
   });
 
   test('a rule tag and an alert tag together select the alerts matching either', async ({
@@ -123,5 +126,8 @@ test.describe('Alerts page - tags filter', { tag: testData.UI_TAG }, () => {
     await expect(alertEpisodesList.itemCount).toHaveText(/^Showing(?: first)? 2 alerts$/, {
       timeout: testData.UI_SLOW_RENDER_TIMEOUT_MS,
     });
+    await expect(alertEpisodesList.ruleNameLink(SEEDED_ALERTS.ruleTagged.ruleName)).toBeVisible();
+    await expect(alertEpisodesList.ruleNameLink(SEEDED_ALERTS.alertTagged.ruleName)).toBeVisible();
+    await expect(alertEpisodesList.ruleNameLink(SEEDED_ALERTS.untagged.ruleName)).toHaveCount(0);
   });
 });

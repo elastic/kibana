@@ -3198,7 +3198,25 @@ describe('RulesClient', () => {
       expect(rulesSavedObjectService.countByQuery).toHaveBeenCalledWith(expectedQuery);
       expect(rulesSavedObjectService.getRuleIdsByQuery).toHaveBeenCalledWith({
         ...expectedQuery,
-        maxItems: RULE_TAG_RESOLUTION_MAX_IDS,
+        maxItems: RULE_TAG_RESOLUTION_MAX_IDS + 1,
+      });
+    });
+
+    it('rejects instead of truncating when rules gain the tags between the count and the scan', async () => {
+      const client = createClient();
+      const overCapIds = Array.from(
+        { length: RULE_TAG_RESOLUTION_MAX_IDS + 1 },
+        (_, index) => `rule-${index}`
+      );
+      rulesSavedObjectService.countByQuery.mockResolvedValueOnce(RULE_TAG_RESOLUTION_MAX_IDS);
+      rulesSavedObjectService.getRuleIdsByQuery.mockResolvedValueOnce(overCapIds);
+
+      await expect(client.getRuleIdsByTags(['prod'])).rejects.toMatchObject({
+        output: { statusCode: 400 },
+        data: {
+          code: 'RULE_TAG_RESOLUTION_LIMIT_EXCEEDED',
+          details: { match_count: overCapIds.length, limit: RULE_TAG_RESOLUTION_MAX_IDS },
+        },
       });
     });
 

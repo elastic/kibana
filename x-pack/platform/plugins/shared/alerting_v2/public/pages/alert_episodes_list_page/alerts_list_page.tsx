@@ -24,6 +24,7 @@ import { useFetchAlertingEpisodesQuery } from '@kbn/alerting-v2-episodes-ui/hook
 import { ALERT_EPISODES_LIST_PAGE_SIZE } from '@kbn/alerting-v2-episodes-ui/constants';
 import { useInvalidateEpisodeQueries } from '@kbn/alerting-v2-episodes-ui/hooks/use_invalidate_episode_queries';
 import { useAlertingRulesCache } from '@kbn/alerting-v2-episodes-ui/hooks/use_alerting_rules_cache';
+import { getListedRuleTags } from '@kbn/alerting-v2-episodes-ui/utils/get_listed_rule_tags';
 import { EpisodesKpis } from '@kbn/alerting-v2-episodes-ui/components/episodes_kpis';
 import { EpisodesHistogram } from '@kbn/alerting-v2-episodes-ui/components/episodes_histogram';
 import { EpisodesTable } from '@kbn/alerting-v2-episodes-ui/components/episodes_table';
@@ -130,8 +131,8 @@ export const AlertsListPage = () => {
   }, [rulesCache, episodesData]);
 
   const ruleTags = useMemo(
-    () => [...new Set(Object.values(rulesCache).flatMap((rule) => rule.metadata?.tags ?? []))],
-    [rulesCache]
+    () => getListedRuleTags(episodesData ?? [], rulesCache),
+    [episodesData, rulesCache]
   );
 
   const assigneeUids = useMemo(

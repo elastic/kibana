@@ -23,23 +23,7 @@ export interface ResolveRuleIdsByTagsParams {
   abortSignal?: AbortSignal;
 }
 
-/** Thrown when the resolved rule IDs exceed RULE_TAG_RESOLUTION_MAX_IDS. */
-export class RuleTagResolutionLimitError extends Error {
-  public readonly name = 'RuleTagResolutionLimitError';
-
-  constructor(
-    public readonly matchCount: number,
-    public readonly limit: number
-  ) {
-    super(`Tags match ${matchCount} rules, exceeding the maximum of ${limit}.`);
-  }
-}
-
-/**
- * Returns the IDs of every Universal alert rule whose tags include at least one of `tags`.
- * Requests are batched to the route's tag cap, and more than RULE_TAG_RESOLUTION_MAX_IDS
- * merged IDs are rejected the same way the route rejects a single over-limit request.
- */
+/** Returns the IDs of every Universal alert rule whose tags include at least one of `tags`. */
 export const resolveRuleIdsByTags = async ({
   http,
   tags,
@@ -51,6 +35,7 @@ export const resolveRuleIdsByTags = async ({
     return [];
   }
 
+  // Batched to the route's tag cap; the merged IDs are held to the same limit as one request.
   const idBatches = await Promise.all(
     chunk(resolvableTags, RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS).map(async (tagBatch) => {
       const { ids } = await http.post<ResolveRuleIdsByTagsResponse>(
@@ -62,7 +47,9 @@ export const resolveRuleIdsByTags = async ({
   );
   const ids = [...new Set(idBatches.flat())];
   if (ids.length > RULE_TAG_RESOLUTION_MAX_IDS) {
-    throw new RuleTagResolutionLimitError(ids.length, RULE_TAG_RESOLUTION_MAX_IDS);
+    throw new Error(
+      `Tags match ${ids.length} rules, exceeding the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}.`
+    );
   }
   return ids;
 };

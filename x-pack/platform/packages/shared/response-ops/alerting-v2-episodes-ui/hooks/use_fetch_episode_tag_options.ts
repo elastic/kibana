@@ -31,6 +31,18 @@ export interface UseFetchEpisodeTagOptionsParams {
   search?: string;
 }
 
+/** Merges the tag searches that succeed, failing only when every search fails. */
+const settleTagSearches = async (searches: Array<Promise<string[]>>): Promise<string[]> => {
+  const results = await Promise.allSettled(searches);
+  const failure = results.find(
+    (result): result is PromiseRejectedResult => result.status === 'rejected'
+  );
+  if (failure && results.every(({ status }) => status === 'rejected')) {
+    throw failure.reason;
+  }
+  return results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+};
+
 export const useFetchEpisodeTagOptions = ({
   services,
   timeRange,
@@ -52,15 +64,21 @@ export const useFetchEpisodeTagOptions = ({
     queryFn: async ({ signal }) => {
       const { v2, additional } = await fetchFromV2AndSource({
         v2: async () => {
-          if (trimmedSearch) {
-            return fetchRuleTagsSearch({
-              http: services.http,
-              search: trimmedSearch,
-              abortSignal: signal,
-            });
+          const alertTags = fetchEpisodeTagOptions({
+            spaceId,
+            search: trimmedSearch,
+            services,
+            abortSignal: signal,
+          }).then((rows) => rows.map(({ tags }) => tags));
+          if (!trimmedSearch) {
+            return alertTags;
           }
-          const rows = await fetchEpisodeTagOptions({ spaceId, services, abortSignal: signal });
-          return rows.map(({ tags }) => tags);
+          const ruleTags = fetchRuleTagsSearch({
+            http: services.http,
+            search: trimmedSearch,
+            abortSignal: signal,
+          });
+          return settleTagSearches([alertTags, ruleTags]);
         },
         source: additionalEpisodesDataSource,
         fromSource: (source) =>

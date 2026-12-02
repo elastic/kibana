@@ -14,6 +14,8 @@ import { executeEsqlQuery } from '../utils/execute_esql_query';
 
 export interface FetchEpisodeTagOptionsParams {
   spaceId: string;
+  /** Lists only tags starting with this text. */
+  search?: string;
   abortSignal?: AbortSignal;
   services: { expressions: ExpressionsStart };
 }
@@ -25,10 +27,11 @@ export interface FetchEpisodeTagOptionsParams {
  */
 export const fetchEpisodeTagOptions = ({
   spaceId,
+  search,
   abortSignal,
   services: { expressions },
 }: FetchEpisodeTagOptionsParams): Promise<EpisodeTagOptionRow[]> => {
-  const query = buildEpisodeTagOptionsQuery(spaceId).print('basic');
+  const query = buildEpisodeTagOptionsQuery(spaceId, search).print('basic');
 
   return executeEsqlQuery<EpisodeTagOptionRow>({
     expressions,

@@ -34,6 +34,16 @@ const toOptions = (tags: string[]) => tags.map((tag) => ({ label: tag, value: ta
 
 const NO_RULE_TAGS: string[] = [];
 
+const NO_MATCH = -1;
+
+/** Exact matches rank first, then prefix matches, then matches anywhere in the tag. */
+const getMatchRank = (tag: string, query: string): number => {
+  if (tag === query) return 0;
+  if (tag.startsWith(query)) return 1;
+  if (tag.includes(query)) return 2;
+  return NO_MATCH;
+};
+
 export function AlertEpisodesTagFilter({
   selectedTags,
   onTagsChange,
@@ -73,8 +83,11 @@ export function AlertEpisodesTagFilter({
     // Remote results can lag one debounce behind the input, so both lists are re-matched.
     const remoteTags = debouncedSearch ? searchedTags : [];
     const matches = mergeTagOptions([...knownTags, ...remoteTags])
-      .filter((tag) => tag.toLowerCase().includes(query))
-      .slice(0, TAG_FILTER_SEARCH_LIMIT);
+      .map((tag) => ({ tag, rank: getMatchRank(tag.toLowerCase(), query) }))
+      .filter(({ rank }) => rank !== NO_MATCH)
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, TAG_FILTER_SEARCH_LIMIT)
+      .map(({ tag }) => tag);
     return toOptions(mergeTagOptions([...selectedValues, ...matches]));
   }, [search, debouncedSearch, defaultTags, knownTags, searchedTags, selectedValues]);
 

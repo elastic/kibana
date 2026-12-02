@@ -17,8 +17,31 @@ describe('buildEpisodeTagOptionsQuery', () => {
     expect(queryString).toContain(`FROM ${ALERT_ACTIONS_DATA_STREAM}`);
     expect(queryString).toContain('action_type == "tag"');
     expect(queryString).toContain('MV_EXPAND tags');
-    expect(queryString).toContain('STATS BY tags');
     expect(queryString).toContain('LIMIT 500');
+    expect(queryString).not.toContain('STARTS_WITH');
+  });
+
+  it('should list the tags on the most alerts first', () => {
+    const queryString = buildEpisodeTagOptionsQuery(SPACE_ID).print('basic');
+
+    expect(queryString).toContain(
+      '| STATS alerts = COUNT(*) BY tags | SORT alerts DESC, tags ASC | KEEP tags |'
+    );
+  });
+
+  it('should only list tags starting with the search text when searching', () => {
+    const queryString = buildEpisodeTagOptionsQuery(SPACE_ID, 'prod"').print('basic');
+
+    expect(queryString).toContain('| MV_EXPAND tags | WHERE STARTS_WITH(tags, "prod\\"") |');
+    expect(queryString).toContain('LIMIT 50');
+  });
+
+  it('should list a tag equal to the search text before the most used ones', () => {
+    const queryString = buildEpisodeTagOptionsQuery(SPACE_ID, 'prod').print('basic');
+
+    expect(queryString).toContain(
+      '| STATS alerts = COUNT(*) BY tags | EVAL exact = tags == "prod" | SORT exact DESC, alerts DESC, tags ASC | KEEP tags | LIMIT 50'
+    );
   });
 
   it('should only list each alert latest tags so removed tags are dropped', () => {

@@ -14,7 +14,7 @@ import {
   RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS,
   RULE_TAG_RESOLUTION_MAX_IDS,
 } from '@kbn/alerting-v2-schemas';
-import { resolveRuleIdsByTags, RuleTagResolutionLimitError } from './resolve_rule_ids_by_tags';
+import { resolveRuleIdsByTags } from './resolve_rule_ids_by_tags';
 
 describe('resolveRuleIdsByTags', () => {
   it('leaves out tags longer than a rule tag can be', async () => {
@@ -76,12 +76,8 @@ describe('resolveRuleIdsByTags', () => {
       (_, index) => `tag-${index}`
     );
 
-    const error = await resolveRuleIdsByTags({ tags, http }).catch((caught: unknown) => caught);
-
-    expect(error).toBeInstanceOf(RuleTagResolutionLimitError);
-    expect(error).toMatchObject({
-      matchCount: RULE_TAG_RESOLUTION_MAX_IDS + 1,
-      limit: RULE_TAG_RESOLUTION_MAX_IDS,
-    });
+    await expect(resolveRuleIdsByTags({ tags, http })).rejects.toThrow(
+      `Tags match ${RULE_TAG_RESOLUTION_MAX_IDS + 1} rules, exceeding the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}.`
+    );
   });
 });

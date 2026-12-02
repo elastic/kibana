@@ -74,6 +74,8 @@ describe('fetchClassicAlertsTags', () => {
     mockHttp.post.mockResolvedValue({
       hits: { hits: [] },
       aggregations: {
+        tags_exact: { buckets: [] },
+        rule_tags_exact: { buckets: [] },
         tags: { buckets: [{ key: 'prod.alert', doc_count: 2 }] },
         rule_tags: {
           buckets: [
@@ -92,9 +94,35 @@ describe('fetchClassicAlertsTags', () => {
 
     const body = getRequestBody();
     expect(body.aggs).toEqual({
+      tags_exact: {
+        terms: { field: 'kibana.alert.workflow_tags', size: 1, include: ['prod.'] },
+      },
+      rule_tags_exact: {
+        terms: { field: 'kibana.alert.rule.tags', size: 1, include: ['prod.'] },
+      },
       tags: { terms: { field: 'kibana.alert.workflow_tags', size: 50, include: 'prod\\..*' } },
       rule_tags: { terms: { field: 'kibana.alert.rule.tags', size: 50, include: 'prod\\..*' } },
     });
     expect(tags).toEqual(['prod.alert', 'prod.rule']);
+  });
+
+  it('includes a tag equal to the search text even when the prefix results leave it out', async () => {
+    mockHttp.post.mockResolvedValue({
+      hits: { hits: [] },
+      aggregations: {
+        tags_exact: { buckets: [] },
+        rule_tags_exact: { buckets: [{ key: 'prod', doc_count: 1 }] },
+        tags: { buckets: [{ key: 'prod-db', doc_count: 9 }] },
+        rule_tags: { buckets: [{ key: 'prod-api', doc_count: 7 }] },
+      },
+    });
+
+    const tags = await fetchClassicAlertsTags({
+      ruleTypeIds: TEST_RULE_TYPE_IDS,
+      search: 'prod',
+      services: { http: mockHttp },
+    });
+
+    expect(tags).toEqual(['prod-db', 'prod-api', 'prod']);
   });
 });

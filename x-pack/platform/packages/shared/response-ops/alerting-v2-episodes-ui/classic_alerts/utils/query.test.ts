@@ -85,7 +85,7 @@ describe('buildClassicAlertsQuery', () => {
       bool: {
         should: [
           { terms: { 'kibana.alert.workflow_tags': ['error', 'prod'] } },
-          { terms: { 'kibana.alert.rule.tags': ['error', 'prod'] } },
+          { terms: { 'kibana.alert.rule.tags': ['error', ' prod '] } },
         ],
         minimum_should_match: 1,
       },
@@ -93,7 +93,7 @@ describe('buildClassicAlertsQuery', () => {
   });
 
   it('adds no tags filter when every selected tag is empty', () => {
-    const query = buildClassicAlertsQuery({ tags: [' '] });
+    const query = buildClassicAlertsQuery({ tags: [''] });
 
     expect(JSON.stringify(query)).not.toContain('kibana.alert.rule.tags');
   });

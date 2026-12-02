@@ -37,6 +37,8 @@ export const buildClassicAlertsTagsAggs = (
   }
   const include = `${escapeTermsInclude(search)}.*`;
   return {
+    tags_exact: { terms: { field: ALERT_WORKFLOW_TAGS, size: 1, include: [search] } },
+    rule_tags_exact: { terms: { field: ALERT_RULE_TAGS, size: 1, include: [search] } },
     tags: { terms: { field: ALERT_WORKFLOW_TAGS, size, include } },
     rule_tags: { terms: { field: ALERT_RULE_TAGS, size, include } },
   };
@@ -52,10 +54,7 @@ const toBucketKeys = (aggregate?: estypes.AggregationsStringTermsAggregate): str
     .filter((key): key is string => typeof key === 'string');
 };
 
-/**
- * Returns distinct classic alert workflow tags or, when searching, the workflow and rule tags
- * starting with `search` (RBAC enforced by the RAC alerts API).
- */
+/** Returns distinct classic workflow tags or, when searching, workflow and rule tags matching it. */
 export const fetchClassicAlertsTags = async ({
   ruleTypeIds,
   timeRange,
@@ -84,6 +83,8 @@ export const fetchClassicAlertsTags = async ({
     ...new Set([
       ...toBucketKeys(response.aggregations?.tags),
       ...toBucketKeys(response.aggregations?.rule_tags),
+      ...toBucketKeys(response.aggregations?.tags_exact),
+      ...toBucketKeys(response.aggregations?.rule_tags_exact),
     ]),
   ];
 };

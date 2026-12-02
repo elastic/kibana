@@ -15,9 +15,12 @@ import {
 } from '../fixtures';
 
 const RESOLVE_URL = testData.INTERNAL_RULE_RESOLVE_IDS_BY_TAGS_API_PATH;
+const OTHER_SPACE_ID = 'resolve-rule-ids-by-tags-space';
+const OTHER_SPACE_RESOLVE_URL = `/s/${OTHER_SPACE_ID}${RESOLVE_URL}`;
 
 apiTest.describe('Resolve rule ids by tags API', { tag: testData.API_ENGINE_TAG }, () => {
   let readerHeaders: Record<string, string>;
+  let otherSpaceRuleId = '';
   const ruleIds: Record<string, string> = {};
 
   apiTest.beforeAll(async ({ requestAuth, apiServices }) => {
@@ -25,6 +28,13 @@ apiTest.describe('Resolve rule ids by tags API', { tag: testData.API_ENGINE_TAG 
     readerHeaders = { ...testData.COMMON_HEADERS, ...readerCredentials.apiKeyHeader };
 
     await apiServices.alertingV2.rules.cleanUp();
+    await apiServices.spaces.delete(OTHER_SPACE_ID);
+    await apiServices.spaces.create({ id: OTHER_SPACE_ID, name: OTHER_SPACE_ID });
+    const otherSpaceRule = await apiServices.alertingV2.rules.create(
+      buildCreateRuleData({ metadata: { name: 'other-space-prod', tags: ['prod'] } }),
+      { spaceId: OTHER_SPACE_ID }
+    );
+    otherSpaceRuleId = otherSpaceRule.id;
     const rules = [
       { name: 'rule-prod', tags: ['prod'] },
       { name: 'rule-prod-payments', tags: ['prod', 'payments'] },
@@ -48,6 +58,7 @@ apiTest.describe('Resolve rule ids by tags API', { tag: testData.API_ENGINE_TAG 
 
   apiTest.afterAll(async ({ apiServices }) => {
     await apiServices.alertingV2.rules.cleanUp();
+    await apiServices.spaces.delete(OTHER_SPACE_ID);
   });
 
   apiTest(
@@ -77,6 +88,27 @@ apiTest.describe('Resolve rule ids by tags API', { tag: testData.API_ENGINE_TAG 
       expect([...response.body.ids].sort()).toStrictEqual(
         [ruleIds['rule-prod'], ruleIds['rule-prod-payments']].sort()
       );
+    }
+  );
+
+  apiTest(
+    'spaces: should return only the ids of rules in the requested space',
+    async ({ apiClient }) => {
+      const otherSpaceResponse = await apiClient.post(OTHER_SPACE_RESOLVE_URL, {
+        headers: readerHeaders,
+        body: { tags: ['prod'] },
+      });
+
+      expect(otherSpaceResponse).toHaveStatusCode(200);
+      expect(otherSpaceResponse.body.ids).toStrictEqual([otherSpaceRuleId]);
+
+      const defaultSpaceResponse = await apiClient.post(RESOLVE_URL, {
+        headers: readerHeaders,
+        body: { tags: ['prod'] },
+      });
+
+      expect(defaultSpaceResponse).toHaveStatusCode(200);
+      expect(defaultSpaceResponse.body.ids).not.toContain(otherSpaceRuleId);
     }
   );
 
