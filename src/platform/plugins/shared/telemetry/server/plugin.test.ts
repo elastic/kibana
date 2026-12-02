@@ -15,7 +15,10 @@ import { telemetryCollectionManagerPluginMock } from '@kbn/telemetry-collection-
 import { buildShipperHeaders } from '../common/ebt_v3_endpoint';
 import { TelemetryPlugin } from './plugin';
 import type { NodeRoles } from '@kbn/core-node-server';
-import { Observable } from 'rxjs';
+import type { SavedObjectsClient } from '@kbn/core/server';
+import { Observable, of } from 'rxjs';
+import { createCollectorFetch } from './collectors/telemetry_plugin/telemetry_plugin_collector';
+import type { TelemetryConfigType } from './config';
 
 describe('TelemetryPlugin', () => {
   describe('setup', () => {
@@ -161,6 +164,53 @@ describe('TelemetryPlugin', () => {
         const { returnedStartDependencies } = createPluginForNodeRole({ ui: true });
         expect(returnedStartDependencies).toHaveProperty('isOptedIn$');
         expect(returnedStartDependencies.isOptedIn$).toBeInstanceOf(Observable);
+      });
+    });
+  });
+
+  describe('getOptInStatus', () => {
+    it('keeps the last polled telemetry saved object when the next poll fails', async () => {
+      const initializerContext = coreMock.createPluginInitializerContext({
+        optIn: true,
+        allowChangingOptInStatus: true,
+      });
+      const plugin = new TelemetryPlugin(initializerContext);
+
+      const savedObject = {
+        enabled: true,
+        sendUsageFrom: 'browser',
+        lastReported: 12345,
+      };
+      const get = jest
+        .fn()
+        .mockResolvedValueOnce({ attributes: savedObject })
+        .mockRejectedValueOnce(new Error('Elasticsearch is down'));
+      plugin['savedObjectsInternalClient$'].next({ get } as unknown as SavedObjectsClient);
+
+      await plugin['getOptInStatus']();
+      expect(plugin['telemetrySavedObject$'].value).toEqual(savedObject);
+
+      await plugin['getOptInStatus']();
+      expect(plugin['telemetrySavedObject$'].value).toEqual(savedObject);
+
+      const fetchUsageStats = createCollectorFetch({
+        currentKibanaVersion: '9.0.0',
+        config$: of({
+          sendUsageFrom: 'server',
+          allowChangingOptInStatus: true,
+          optIn: true,
+          labels: {},
+        } as TelemetryConfigType),
+        getSavedObjectsClient: () => undefined,
+        getIsOptedInFromFeatureFlag: () => true,
+        telemetrySavedObject$: plugin['telemetrySavedObject$'],
+      });
+
+      await expect(fetchUsageStats()).resolves.toEqual({
+        opt_in_status: true,
+        last_reported: 12345,
+        usage_fetcher: 'browser',
+        labels: {},
       });
     });
   });
