@@ -55,7 +55,10 @@ import { initRoutes } from './routes';
 import { registerLimitedConcurrencyRoutes } from './routes/limited_concurrency';
 import { ManifestConstants, ManifestTask } from './endpoint/lib/artifacts';
 import { CheckMetadataTransformsTask } from './endpoint/lib/metadata';
-import { PrebuiltRulesObjectStorageSyncTask } from './lib/detection_engine/prebuilt_rules/object_storage';
+import {
+  PrebuiltRulesBaseVersionsSyncTask,
+  PrebuiltRulesObjectStorageSyncTask,
+} from './lib/detection_engine/prebuilt_rules/object_storage';
 import { initEncryptedSavedObjects, initSavedObjects } from './saved_objects';
 import { AppClientFactory } from './client';
 import type { ConfigType } from './config';
@@ -233,6 +236,7 @@ export class Plugin implements ISecuritySolutionPlugin {
   private completeExternalResponseActionsTask: CompleteExternalResponseActionsTask;
   private checkMetadataTransformsTask: CheckMetadataTransformsTask | undefined;
   private prebuiltRulesObjectStorageSyncTask: PrebuiltRulesObjectStorageSyncTask | undefined;
+  private prebuiltRulesBaseVersionsSyncTask: PrebuiltRulesBaseVersionsSyncTask | undefined;
   private telemetryUsageCounter?: UsageCounter;
   private endpointContext: EndpointAppContext;
   private trialCompanionMilestoneService: TrialCompanionMilestoneService;
@@ -327,6 +331,15 @@ export class Plugin implements ISecuritySolutionPlugin {
 
     this.prebuiltRulesObjectStorageSyncTask = new PrebuiltRulesObjectStorageSyncTask({
       logger: this.logger.get('prebuiltRulesObjectStorageSync'),
+      core,
+      taskManager: plugins.taskManager,
+      source: prebuiltRulesObjectStorage,
+      configuredChannel: prebuiltRulesObjectStorage.channel,
+      stackVersion: this.pluginContext.env.packageInfo.version,
+      isServerless: this.isServerless,
+    });
+    this.prebuiltRulesBaseVersionsSyncTask = new PrebuiltRulesBaseVersionsSyncTask({
+      logger: this.logger.get('prebuiltRulesBaseVersionsSync'),
       core,
       taskManager: plugins.taskManager,
       source: prebuiltRulesObjectStorage,
@@ -1187,6 +1200,9 @@ export class Plugin implements ISecuritySolutionPlugin {
 
     if (plugins.taskManager) {
       this.prebuiltRulesObjectStorageSyncTask
+        ?.start({ taskManager: plugins.taskManager })
+        .catch(() => {}); // it shouldn't refuse, but just in case
+      this.prebuiltRulesBaseVersionsSyncTask
         ?.start({ taskManager: plugins.taskManager })
         .catch(() => {}); // it shouldn't refuse, but just in case
     }
