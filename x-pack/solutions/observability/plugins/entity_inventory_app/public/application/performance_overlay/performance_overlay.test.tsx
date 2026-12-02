@@ -187,11 +187,18 @@ describe('PerformanceOverlay', () => {
     const probeRows = within(probes)
       .getAllByRole('row')
       .filter((row) => within(row).queryByTestId('entityInventoryPerformanceRowExpand'));
-    expect(probeRows).toHaveLength(3);
+    expect(probeRows).toHaveLength(5);
     expect(probeRows[0]).toHaveTextContent('metrics-*OKTS + FROM3.0 ms');
     expect(probeRows[1]).toHaveTextContent('traces-*FailedNone');
-    // A verification error is the normal "no time-series index" answer, not a failure.
     expect(probeRows[2]).toHaveTextContent('logs-appOKFROM only');
+    // The plans label of each combination of findings, matched as the label's own text.
+    expect(
+      probeRows.map((row) =>
+        ['TS + FROM', 'TS only', 'FROM only', 'None, no data', 'None'].find(
+          (label) => within(row).queryByText(label) !== null
+        )
+      )
+    ).toEqual(['TS + FROM', 'None', 'FROM only', 'TS only', 'None, no data']);
     expect(within(probes).queryByTestId('entityInventoryPerformanceRowDetail')).toBeNull();
 
     expect(screen.getByTestId('entityInventoryPerformanceUnavailableColumns')).toHaveTextContent(

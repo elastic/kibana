@@ -42,11 +42,11 @@ No index maps `k8s.deployment.uid`, although every OpenTelemetry document carrie
 - `metrics-kubernetes.state_deployment-tsds`: a plain time-series index (bounds on 2026-11-09) with
   the Elastic Agent names, built like the OpenTelemetry one, and no documents. Its name matches the
   Agent source pattern `metrics-kubernetes.state_deployment-*` but not the archive's
-  `metrics-kubernetes.state_deployment-default` data stream template, so the Agent source gets a
-  `TS` plan in every window, which reads no rows. It maps `orchestrator.cluster.name`,
-  `kubernetes.namespace` and `kubernetes.deployment.name` as dimensions and the `state_deployment`
-  fields the source reads (replicas as gauges, `paused`, `labels.app`), so the Agent `TS` plan
-  reports no unavailable column.
+  `metrics-kubernetes.state_deployment-default` data stream template. Having no documents, it gives
+  the Agent source no `TS` plan: the probe finds no time-series row behind the pattern. It maps
+  `orchestrator.cluster.name`, `kubernetes.namespace` and `kubernetes.deployment.name` as
+  dimensions and the `state_deployment` fields the source reads (replicas as gauges, `paused`,
+  `labels.app`).
 - `entity-inventory-scout-aliased-standard` (standard) and `entity-inventory-scout-aliased-tsds`
   (time series, bounds on 2026-11-07): OpenTelemetry names. Their own names match no source
   pattern; both are reached only through the alias `metrics-k8sclusterreceiver.otel-filtered`,

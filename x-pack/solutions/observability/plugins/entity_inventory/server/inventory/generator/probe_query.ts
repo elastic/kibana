@@ -5,41 +5,73 @@
  * 2.0.
  */
 
+import type { EntityDefinitionWithoutId } from '@kbn/entity-store/common';
+import { INDEX_MODE } from './constants';
+import { getDynamicBlock } from './dynamic';
 import { assertSafeIndexPattern, quoteIdentifier } from './esql_syntax';
+import { resolveIdentityPlan } from './identity';
 import { assertParses } from './parse_guard';
 import type { GeneratedQuery } from './types';
 
+const TIMESTAMP_FIELD = '@timestamp';
+
+// Columns the probe keeps on its own, so a definition field of the same name is not kept twice.
+const PROBE_COLUMNS: ReadonlySet<string> = new Set(['_fork', '_index_mode', TIMESTAMP_FIELD]);
+
 /**
- * Builds the probe that decides whether a source gets a `TS` plan. The executor runs it as the
- * user, once per distinct pattern, and reads the type of the `@timestamp` column:
- *
- * - any type but `null`: at least one readable time-series index is behind the pattern, so the
- *   source gets a `TS` plan next to its `FROM` plan. `TS` resolves only time-series indices and the
- *   column is `null` only when none maps it, so an unexpected type runs the `TS` plan, where it
- *   fails visibly, rather than leaving those indices out.
- * - `null`: `TS` resolved no index the user can read. The pattern has no time-series index,
- *   matches nothing, or its time-series indices are unreadable; Elasticsearch drops all three
- *   silently and the probe cannot tell them apart. The source runs under `FROM` alone.
- *
- * Why a probe instead of running the `TS` list query and reading its result: `TS` resolves only
- * `index.mode: time_series` indices, and `TS ... | STATS` over a pattern where it resolves none
- * fails with a verification error ("the TS STATS command requires an @timestamp field of type date
- * or date_nanos but it was of type [null]"), a verifier rule in ES|QL's `TimeSeriesAggregate` that
- * the `TS` documentation does not mention. With `KEEP` instead of `STATS` the same pattern answers
- * with a `null`-typed column and no error, so the decision is a column type, never error text.
- *
- * `LIMIT 0` keeps the probe to planning: no shard is opened and no document is read, so it takes
- * a few milliseconds and grows only with the number of concrete indices behind the pattern.
- * `SET unmapped_fields="nullify"` is required: without it an unresolved `@timestamp` is
- * "Unknown column" instead of a `null` column.
+ * The definition fields the probe of each distinct pattern keeps, patterns in source order of first
+ * appearance: the identity grouping fields, then the `field` of every attribute and metric of every
+ * source that names the pattern, each once and never `@timestamp`, `_fork` or `_index_mode`.
  */
-export const buildProbeQuery = (indexPattern: string): GeneratedQuery => {
+export const probeFieldsByPattern = (
+  definition: EntityDefinitionWithoutId
+): Map<string, string[]> => {
+  const { sources } = getDynamicBlock(definition);
+  const { groupingFields } = resolveIdentityPlan(definition);
+  const fieldsByPattern = new Map<string, Set<string>>();
+  sources.forEach(({ indexPattern, attributes = [], metrics = [] }) => {
+    const fields = fieldsByPattern.get(indexPattern) ?? new Set(groupingFields);
+    [...attributes, ...metrics].forEach(({ field }) => fields.add(field));
+    fieldsByPattern.set(indexPattern, fields);
+  });
+  return new Map(
+    [...fieldsByPattern].map(([indexPattern, fields]): [string, string[]] => [
+      indexPattern,
+      [...fields].filter((field) => !PROBE_COLUMNS.has(field)),
+    ])
+  );
+};
+
+/** The fields a probe keeps after `_fork` and `_index_mode`, in `KEEP` order. */
+export const probeKeptFields = (fields: readonly string[]): string[] => [
+  TIMESTAMP_FIELD,
+  ...fields,
+];
+
+/**
+ * Builds the probe that decides which list queries a pattern gets. The executor runs it as the
+ * user, once per distinct pattern, and reads at most one row per half of the `FORK`: a row whose
+ * `_index_mode` is `time_series` gives the `TS` plan, a row of any other mode gives the `FROM` plan
+ * when `@timestamp` is not typed `null`, and no row gives no plan (see source_probe.ts).
+ *
+ * The column types describe the whole pattern, not the half a row came from, so the kept
+ * definition fields say which of them no readable index maps (typed `null`).
+ * `SET unmapped_fields="nullify"` is required: without it an unmapped field is "Unknown column"
+ * instead of a `null` column. `METADATA` takes `_index_mode` bare: Elasticsearch rejects a quoted
+ * one there.
+ */
+export const buildProbeQuery = (
+  indexPattern: string,
+  fields: readonly string[]
+): GeneratedQuery => {
   assertSafeIndexPattern(indexPattern);
+  const kept = ['_fork', '_index_mode', ...probeKeptFields(fields).map(quoteIdentifier)];
   const esql = [
     'SET unmapped_fields="nullify";',
-    `TS ${indexPattern}`,
-    `| KEEP ${quoteIdentifier('@timestamp')}`,
-    '| LIMIT 0',
+    `FROM ${indexPattern} METADATA _index_mode`,
+    `| FORK (WHERE ${INDEX_MODE} == "time_series" | LIMIT 1)`,
+    `       (WHERE ${INDEX_MODE} != "time_series" | LIMIT 1)`,
+    `| KEEP ${kept.join(', ')}`,
   ].join('\n');
 
   assertParses(esql);

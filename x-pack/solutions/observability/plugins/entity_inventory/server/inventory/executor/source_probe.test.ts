@@ -9,7 +9,19 @@ import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { buildProbeQuery } from '../generator';
 import { toEsqlRequestBody } from './esql_client';
-import { probeSources } from './source_probe';
+import { probeSources, toSourceProbe } from './source_probe';
+import type { ProbeResult } from './source_probe';
+
+const FIELDS = ['host.name', 'os.type'];
+const COLUMN_NAMES = ['_fork', '_index_mode', '@timestamp', ...FIELDS];
+const DEFAULT_TYPES: Record<string, string> = {
+  _fork: 'keyword',
+  _index_mode: 'keyword',
+  '@timestamp': 'date',
+};
+
+const fieldsOf = (...patterns: string[]) =>
+  new Map(patterns.map((pattern): [string, string[]] => [pattern, FIELDS]));
 
 const responseError = (statusCode: number, type: string, reason: string) =>
   new errors.ResponseError({
@@ -20,30 +32,27 @@ const responseError = (statusCode: number, type: string, reason: string) =>
     meta: {} as never,
   });
 
-const probeResponse = (type?: string) => ({
-  columns: type === undefined ? [] : [{ name: '@timestamp', type }],
-  values: [],
+interface ProbeAnswer {
+  /** The `_fork` and `_index_mode` of each row. */
+  rows?: ReadonlyArray<readonly [string, string]>;
+  /** Column types other than the defaults (`keyword`, `@timestamp` `date`). */
+  types?: Record<string, string>;
+  isPartial?: boolean;
+}
+
+// A probe answer with every kept column, in `KEEP` order.
+const probeResponse = ({ rows = [], types = {}, isPartial = false }: ProbeAnswer = {}) => ({
+  columns: COLUMN_NAMES.map((name) => ({
+    name,
+    type: types[name] ?? DEFAULT_TYPES[name] ?? 'keyword',
+  })),
+  values: rows.map(([fork, mode]) => [fork, mode, '2026-11-01T10:00:00.000Z', 'host-a', 'linux']),
+  is_partial: isPartial,
 });
 
-// How a probe ran when Elasticsearch answered without execution metadata, or threw.
-const answered = {
-  stats: {
-    took: null,
-    documentsFound: null,
-    valuesLoaded: null,
-    rowsEmitted: null,
-    cpuNanos: null,
-    driverNanos: null,
-    bytesRead: null,
-    shards: null,
-    rowCount: 0,
-  },
-  isPartial: false,
-};
-const threw = {
-  stats: null,
-  isPartial: null,
-};
+const TIME_SERIES_ROW = ['fork1', 'time_series'] as const;
+const STANDARD_ROW = ['fork2', 'standard'] as const;
+const ALL_NULL = Object.fromEntries(COLUMN_NAMES.slice(2).map((name) => [name, 'null']));
 
 const setup = (answer: (query: string) => Promise<Record<string, unknown>>) => {
   const client = elasticsearchServiceMock.createElasticsearchClient();
@@ -53,176 +62,235 @@ const setup = (answer: (query: string) => Promise<Record<string, unknown>>) => {
 };
 
 const patternOf = (query: string): string => {
-  const match = /^TS (\S+)$/m.exec(query);
+  const match = /^FROM (\S+) METADATA _index_mode$/m.exec(query);
   if (!match) {
     throw new Error(`not a probe: ${query}`);
   }
   return match[1];
 };
 
+// What the probe decided, without the query and execution it carries.
+const findingsOf = (result: ProbeResult | undefined) => {
+  if (result === undefined) {
+    throw new Error('no probe result');
+  }
+  const { query, execution, ...findings } = result;
+  return findings;
+};
+
+const probeOnce = async (answer: () => Promise<Record<string, unknown>>) => {
+  const client = setup(answer);
+  return (await probeSources(client, fieldsOf('metrics-*'))).get('metrics-*');
+};
+
 describe('probeSources', () => {
   it.each([
-    ['date', true],
-    ['date_nanos', true],
-    ['null', false],
-    ['keyword', true],
-  ])('reads @timestamp of type %s as hasTimeSeries %s', async (type, hasTimeSeries) => {
-    const client = setup(async () => probeResponse(type));
+    ['time series only', [TIME_SERIES_ROW], true, false],
+    ['standard only', [STANDARD_ROW], false, true],
+    ['logsdb only', [['fork2', 'logsdb']], false, true],
+    ['both', [TIME_SERIES_ROW, STANDARD_ROW], true, true],
+  ] as const)(
+    'reads the rows of %s as the plans that can return rows',
+    async (_label, rows, hasTimeSeries, hasNonTimeSeries) => {
+      const result = await probeOnce(async () => probeResponse({ rows }));
 
-    const results = await probeSources(client, ['metrics-*']);
+      expect(findingsOf(result)).toEqual({
+        failed: false,
+        hasTimeSeries,
+        hasNonTimeSeries,
+        unmappedFields: [],
+      });
+    }
+  );
 
-    expect(results.get('metrics-*')).toEqual({
+  it('reads the index mode of a row, not its fork', async () => {
+    const result = await probeOnce(async () => probeResponse({ rows: [['fork2', 'time_series']] }));
+
+    expect(findingsOf(result)).toMatchObject({ hasTimeSeries: true, hasNonTimeSeries: false });
+  });
+
+  it('reads no rows with every column typed null, a pattern matching nothing readable, as no data', async () => {
+    const result = await probeOnce(async () => probeResponse({ types: ALL_NULL }));
+
+    expect(findingsOf(result)).toEqual({
       failed: false,
-      hasTimeSeries,
-      query: buildProbeQuery('metrics-*'),
-      execution: answered,
+      hasTimeSeries: false,
+      hasNonTimeSeries: false,
+      unmappedFields: ['@timestamp', 'host.name', 'os.type'],
     });
   });
 
-  it('reads a response without @timestamp as no time-series index', async () => {
-    const client = setup(async () => probeResponse());
+  it('reads no rows with mapped columns, only empty indices, as no data with every field mapped', async () => {
+    const result = await probeOnce(async () => probeResponse());
 
-    expect((await probeSources(client, ['metrics-*'])).get('metrics-*')).toEqual({
+    expect(findingsOf(result)).toEqual({
       failed: false,
       hasTimeSeries: false,
-      query: buildProbeQuery('metrics-*'),
-      execution: answered,
+      hasNonTimeSeries: false,
+      unmappedFields: [],
+    });
+  });
+
+  it('gives no FROM plan to a standard row when @timestamp is typed null', async () => {
+    const result = await probeOnce(async () =>
+      probeResponse({ rows: [STANDARD_ROW], types: { '@timestamp': 'null' } })
+    );
+
+    expect(findingsOf(result)).toEqual({
+      failed: false,
+      hasTimeSeries: false,
+      hasNonTimeSeries: false,
+      unmappedFields: ['@timestamp'],
+    });
+  });
+
+  it('gives a FROM plan to a standard row next to a time-series row once @timestamp is typed', async () => {
+    const result = await probeOnce(async () =>
+      probeResponse({ rows: [TIME_SERIES_ROW, STANDARD_ROW] })
+    );
+
+    expect(findingsOf(result)).toMatchObject({ hasTimeSeries: true, hasNonTimeSeries: true });
+  });
+
+  it('reports the kept fields typed null, in KEEP order', async () => {
+    const result = await probeOnce(async () =>
+      probeResponse({ rows: [TIME_SERIES_ROW], types: { 'os.type': 'null', 'host.name': 'null' } })
+    );
+
+    expect(findingsOf(result)).toEqual({
+      failed: false,
+      hasTimeSeries: true,
+      hasNonTimeSeries: false,
+      unmappedFields: ['host.name', 'os.type'],
+    });
+  });
+
+  it.each(['unsupported', 'counter_long', 'date_nanos'])(
+    'reads a column typed %s as mapped',
+    async (type) => {
+      const result = await probeOnce(async () =>
+        probeResponse({
+          rows: [TIME_SERIES_ROW, STANDARD_ROW],
+          types: { '@timestamp': type === 'date_nanos' ? type : 'date', 'host.name': type },
+        })
+      );
+
+      expect(findingsOf(result)).toEqual({
+        failed: false,
+        hasTimeSeries: true,
+        hasNonTimeSeries: true,
+        unmappedFields: [],
+      });
+    }
+  );
+
+  it.each([[[TIME_SERIES_ROW]], [[STANDARD_ROW]], [[]]])(
+    'fails a partial response in which a half has no row (%j)',
+    async (rows) => {
+      const result = await probeOnce(async () => probeResponse({ rows, isPartial: true }));
+
+      expect(findingsOf(result)).toEqual({
+        failed: true,
+        status: null,
+        reason: expect.stringContaining('partial probe result'),
+      });
+      expect(result?.execution).toMatchObject({
+        isPartial: true,
+        stats: { rowCount: rows.length },
+      });
+    }
+  );
+
+  it('decides a partial response in which both halves have a row', async () => {
+    const result = await probeOnce(async () =>
+      probeResponse({ rows: [TIME_SERIES_ROW, STANDARD_ROW], isPartial: true })
+    );
+
+    expect(findingsOf(result)).toEqual({
+      failed: false,
+      hasTimeSeries: true,
+      hasNonTimeSeries: true,
+      unmappedFields: [],
+    });
+  });
+
+  it.each([
+    [400, 'verification_exception', 'Found 1 problem\nline 2:6: Unknown index [logs-app]'],
+    [404, 'index_not_found_exception', 'no such index [logs-missing]'],
+    [403, 'security_exception', 'action [indices:data/read/esql] is unauthorized'],
+    [500, 'search_phase_execution_exception', 'all shards failed'],
+    [429, 'es_rejected_execution_exception', 'rejected execution'],
+  ])('reports a %s %s as a failure with its status and reason', async (status, type, reason) => {
+    const result = await probeOnce(async () => {
+      throw responseError(status, type, reason);
+    });
+
+    expect(result).toEqual({
+      failed: true,
+      status,
+      reason: `${type}: ${reason}`,
+      query: buildProbeQuery('metrics-*', FIELDS),
+      execution: { stats: null, isPartial: null },
+    });
+  });
+
+  it('reports an error without an Elasticsearch response as a failure with no status', async () => {
+    const result = await probeOnce(async () => {
+      throw new Error('connection reset');
+    });
+
+    expect(findingsOf(result)).toEqual({
+      failed: true,
+      status: null,
+      reason: 'connection reset',
     });
   });
 
   it('sends no probe when a later pattern is unsafe', async () => {
-    const client = setup(async () => probeResponse('date'));
+    const client = setup(async () => probeResponse());
 
-    await expect(probeSources(client, ['metrics-*', 'metrics-*,logs-*'])).rejects.toThrow(
+    await expect(probeSources(client, fieldsOf('metrics-*', 'metrics-*,logs-*'))).rejects.toThrow(
       '"metrics-*,logs-*"'
     );
     expect(client.esql.query).not.toHaveBeenCalled();
   });
 
-  it('sends the probe query of the pattern', async () => {
-    const client = setup(async () => probeResponse('date'));
+  it('sends the probe query of each pattern with its fields, once per pattern', async () => {
+    const client = setup(async () => probeResponse());
 
-    await probeSources(client, ['metrics-*']);
-
-    const [body] = client.esql.query.mock.calls[0];
-    const { esql, params } = buildProbeQuery('metrics-*');
-    expect(body).toEqual({ query: esql, params, include_execution_metadata: true });
-  });
-
-  it('returns the probe query it sent with each result', async () => {
-    const client = setup(async (query) => {
-      if (patternOf(query) === 'logs-*') {
-        throw responseError(503, 'unavailable_shards_exception', 'no shard available');
-      }
-      return probeResponse('date');
-    });
-
-    const results = await probeSources(client, ['metrics-*', 'logs-*']);
-
-    const sent = client.esql.query.mock.calls.map(([body]) => body);
-    expect([...results.values()].map(({ query }) => toEsqlRequestBody(query))).toEqual(sent);
-  });
-
-  it('reads a verification error as no time-series index', async () => {
-    const client = setup(async () => {
-      throw responseError(400, 'verification_exception', 'Found 1 problem');
-    });
-
-    expect((await probeSources(client, ['logs-app'])).get('logs-app')).toEqual({
-      failed: false,
-      hasTimeSeries: false,
-      query: buildProbeQuery('logs-app'),
-      execution: threw,
-    });
-  });
-
-  it.each([
-    [500, 'search_phase_execution_exception', 'all shards failed'],
-    [429, 'es_rejected_execution_exception', 'rejected execution'],
-  ])('reports a %s as a failure with its status and reason', async (status, type, reason) => {
-    const client = setup(async () => {
-      throw responseError(status, type, reason);
-    });
-
-    expect((await probeSources(client, ['metrics-*'])).get('metrics-*')).toEqual({
-      failed: true,
-      status,
-      reason: `${type}: ${reason}`,
-      query: buildProbeQuery('metrics-*'),
-      execution: threw,
-    });
-  });
-
-  it('reports an error without an Elasticsearch response as a failure with no status', async () => {
-    const client = setup(async () => {
-      throw new Error('connection reset');
-    });
-
-    expect((await probeSources(client, ['metrics-*'])).get('metrics-*')).toEqual({
-      failed: true,
-      status: null,
-      reason: 'connection reset',
-      query: buildProbeQuery('metrics-*'),
-      execution: threw,
-    });
-  });
-
-  it('does not read a 400 that is not a verification error as no time-series index', async () => {
-    const client = setup(async () => {
-      throw responseError(400, 'parsing_exception', 'verification_exception');
-    });
-
-    expect((await probeSources(client, ['metrics-*'])).get('metrics-*')).toEqual({
-      failed: true,
-      status: 400,
-      reason: 'parsing_exception: verification_exception',
-      query: buildProbeQuery('metrics-*'),
-      execution: threw,
-    });
-  });
-
-  it('probes a duplicate pattern once', async () => {
-    const client = setup(async () => probeResponse('date'));
-
-    const results = await probeSources(client, ['metrics-*', 'logs-*', 'metrics-*']);
-
-    expect(client.esql.query).toHaveBeenCalledTimes(2);
-    expect([...results.keys()]).toEqual(['metrics-*', 'logs-*']);
-  });
-
-  it('keys results per pattern when one fails and another succeeds', async () => {
-    const client = setup(async (query) => {
-      if (patternOf(query) === 'logs-*') {
-        throw responseError(503, 'unavailable_shards_exception', 'no shard available');
-      }
-      return probeResponse('date');
-    });
-
-    const results = await probeSources(client, ['metrics-*', 'logs-*']);
-
-    expect(results).toEqual(
+    await probeSources(
+      client,
       new Map([
-        [
-          'metrics-*',
-          {
-            failed: false,
-            hasTimeSeries: true,
-            query: buildProbeQuery('metrics-*'),
-            execution: answered,
-          },
-        ],
-        [
-          'logs-*',
-          {
-            failed: true,
-            status: 503,
-            reason: 'unavailable_shards_exception: no shard available',
-            query: buildProbeQuery('logs-*'),
-            execution: threw,
-          },
-        ],
+        ['metrics-*', FIELDS],
+        ['logs-*', ['host.name']],
       ])
     );
+
+    expect(client.esql.query.mock.calls.map(([body]) => body)).toEqual([
+      toEsqlRequestBody(buildProbeQuery('metrics-*', FIELDS)),
+      toEsqlRequestBody(buildProbeQuery('logs-*', ['host.name'])),
+    ]);
+  });
+
+  it('keys results per pattern, with the query it sent, when one fails and another succeeds', async () => {
+    const client = setup(async (query) => {
+      if (patternOf(query) === 'logs-*') {
+        throw responseError(503, 'unavailable_shards_exception', 'no shard available');
+      }
+      return probeResponse({ rows: [TIME_SERIES_ROW] });
+    });
+
+    const results = await probeSources(client, fieldsOf('metrics-*', 'logs-*'));
+
+    expect([...results.keys()]).toEqual(['metrics-*', 'logs-*']);
+    expect(findingsOf(results.get('metrics-*'))).toMatchObject({ failed: false });
+    expect(findingsOf(results.get('logs-*'))).toEqual({
+      failed: true,
+      status: 503,
+      reason: 'unavailable_shards_exception: no shard available',
+    });
+    const sent = client.esql.query.mock.calls.map(([body]) => body);
+    expect([...results.values()].map(({ query }) => toEsqlRequestBody(query))).toEqual(sent);
   });
 
   it('keeps the stats and partial flag of each probe that answered', async () => {
@@ -230,27 +298,53 @@ describe('probeSources', () => {
       if (patternOf(query) === 'logs-*') {
         throw responseError(503, 'unavailable_shards_exception', 'no shard available');
       }
-      return { ...probeResponse('date'), took: 7, is_partial: true };
+      return { ...probeResponse({ rows: [TIME_SERIES_ROW, STANDARD_ROW] }), took: 7 };
     });
 
-    const results = await probeSources(client, ['metrics-*', 'logs-*']);
+    const results = await probeSources(client, fieldsOf('metrics-*', 'logs-*'));
 
     expect(results.get('metrics-*')?.execution).toMatchObject({
-      stats: { took: 7 },
-      isPartial: true,
+      stats: { took: 7, rowCount: 2 },
+      isPartial: false,
     });
-    expect(results.get('logs-*')?.execution).toMatchObject({ stats: null, isPartial: null });
+    expect(results.get('logs-*')?.execution).toEqual({ stats: null, isPartial: null });
   });
 
   it('passes the abort signal to every probe', async () => {
-    const client = setup(async () => probeResponse('date'));
+    const client = setup(async () => probeResponse());
     const { signal } = new AbortController();
 
-    await probeSources(client, ['metrics-*', 'logs-*'], { signal });
+    await probeSources(client, fieldsOf('metrics-*', 'logs-*'), { signal });
 
     expect(client.esql.query.mock.calls.map(([, options]) => options)).toEqual([
       { signal },
       { signal },
     ]);
+  });
+});
+
+describe('toSourceProbe', () => {
+  const query = buildProbeQuery('metrics-*', []);
+  const execution = { stats: null, isPartial: null };
+
+  it('passes on the plans a successful probe allows', () => {
+    expect(
+      toSourceProbe({
+        failed: false,
+        hasTimeSeries: true,
+        hasNonTimeSeries: false,
+        unmappedFields: [],
+        query,
+        execution,
+      })
+    ).toEqual({ hasTimeSeries: true, hasNonTimeSeries: false });
+  });
+
+  it('allows no plan for a failed or missing probe', () => {
+    expect(toSourceProbe({ failed: true, status: 500, reason: 'x', query, execution })).toEqual({
+      hasTimeSeries: false,
+      hasNonTimeSeries: false,
+    });
+    expect(toSourceProbe(undefined)).toEqual({ hasTimeSeries: false, hasNonTimeSeries: false });
   });
 });

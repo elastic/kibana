@@ -305,37 +305,84 @@ const otelRow = (deployment: string, lastSeen: string): Row => ({
 
 type EsqlResponse = ReturnType<typeof esqlResponse>;
 
-const isProbe = (query: string) => query.includes('| LIMIT 0');
+const isProbe = (query: string) => query.includes('| FORK');
 const patternOf = (query: string) => (query.includes(STATE_PATTERN) ? STATE_PATTERN : OTEL_PATTERN);
 
-// A probe answer: `@timestamp` typed `date` when a time-series index exists behind the pattern.
-const probeResponse = (hasTimeSeries: boolean) => ({
-  columns: [{ name: '@timestamp', type: hasTimeSeries ? 'date' : 'null' }],
-  values: [],
-  is_partial: false,
-  took: 1,
-  documents_found: 0,
-});
+// The columns a probe keeps, read from its `KEEP` line.
+const probeColumns = (query: string): string[] => {
+  const keep = query.split('\n').find((line) => line.startsWith('| KEEP ')) ?? '';
+  return keep
+    .slice('| KEEP '.length)
+    .split(', ')
+    .map((name) => name.replace(/^`|`$/g, ''));
+};
+
+// A probe answer: one row per index mode found behind the pattern, every kept column typed
+// `keyword` (`@timestamp` `date`) unless listed in `unmapped`, which are typed `null`.
+const probeResponse = (
+  query: string,
+  modes: string[] = ['standard'],
+  { unmapped = [], isPartial = false }: { unmapped?: string[]; isPartial?: boolean } = {}
+) => {
+  const names = probeColumns(query);
+  return {
+    columns: names.map((name) => ({
+      name,
+      type: unmapped.includes(name) ? 'null' : name === '@timestamp' ? 'date' : 'keyword',
+    })),
+    values: modes.map((mode, position) =>
+      names.map((name) => {
+        if (name === '_fork') {
+          return `fork${position + 1}`;
+        }
+        return name === '_index_mode' ? mode : null;
+      })
+    ),
+    is_partial: isPartial,
+    took: 1,
+    documents_found: modes.length,
+  };
+};
 
 interface AnswerOptions {
+  /** Patterns with time-series data next to their other data. */
   timeSeries?: string[];
+  /** Patterns with time-series data only. */
+  timeSeriesOnly?: string[];
+  /** Patterns with nothing readable behind them. */
+  noData?: string[];
   probeFails?: Record<string, { throws: Error }>;
 }
 
-// Answers each probe by its pattern (no time-series index unless listed) and each plan's query by
-// its index pattern; a `{ throws }` answer is thrown as the client would.
+// The index modes the probe of a pattern finds: other data unless the options say otherwise.
+const modesOf = (
+  pattern: string,
+  { timeSeries = [], timeSeriesOnly = [], noData = [] }: AnswerOptions
+): string[] => {
+  if (noData.includes(pattern)) {
+    return [];
+  }
+  if (timeSeriesOnly.includes(pattern)) {
+    return ['time_series'];
+  }
+  return timeSeries.includes(pattern) ? ['time_series', 'standard'] : ['standard'];
+};
+
+// Answers each probe by its pattern and each plan's query by its index pattern; a `{ throws }`
+// answer is thrown as the client would.
 const answerByPattern = (
   esClient: ReturnType<typeof createService>['esClient'],
   answers: Record<string, EsqlResponse | { throws: Error }>,
-  { timeSeries = [], probeFails = {} }: AnswerOptions = {}
+  options: AnswerOptions = {}
 ) => {
+  const { probeFails = {} } = options;
   esClient.esql.query.mockImplementation(async ({ query }) => {
     const pattern = patternOf(query);
     if (isProbe(query)) {
       if (pattern in probeFails) {
         throw probeFails[pattern].throws;
       }
-      return probeResponse(timeSeries.includes(pattern));
+      return probeResponse(query, modesOf(pattern, options));
     }
     const answer = answers[pattern];
     if ('throws' in answer) {
@@ -553,7 +600,7 @@ describe('InventoryService.list', () => {
     const pending: Array<() => void> = [];
     esClient.esql.query.mockImplementation(({ query }) =>
       isProbe(query)
-        ? Promise.resolve(probeResponse(false))
+        ? Promise.resolve(probeResponse(query))
         : new Promise((resolve) => {
             const names = query.includes(STATE_PATTERN) ? STATE_COLUMNS : OTEL_COLUMNS;
             pending.push(() => resolve(esqlResponse(names, [])));
@@ -849,7 +896,7 @@ describe('InventoryService.list', () => {
     const { service, esClient } = createService([definition]);
     esClient.esql.query.mockImplementation(async ({ query }) => {
       if (isProbe(query)) {
-        return probeResponse(false);
+        return probeResponse(query);
       }
       if (query.includes('state_deployment_legacy')) {
         throw esError(403, 'security_exception', 'unauthorized').throws;
@@ -899,6 +946,183 @@ describe('InventoryService.list', () => {
       expect(esClient.esql.query).not.toHaveBeenCalled();
     }
   );
+
+  it('runs no query for a source with no data behind its pattern, and reports no error', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answerByPattern(
+      esClient,
+      {
+        [STATE_PATTERN]: esqlResponse(STATE_COLUMNS, [
+          stateRow('payments', '2026-11-01T10:01:00.000Z'),
+        ]),
+        [OTEL_PATTERN]: { throws: new Error('the OpenTelemetry list query must not run') },
+      },
+      { noData: [OTEL_PATTERN] }
+    );
+
+    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    expect(response.queries.map(({ indexPattern, engine }) => ({ indexPattern, engine }))).toEqual([
+      { indexPattern: STATE_PATTERN, engine: 'FROM' },
+    ]);
+    expect(
+      response.probes.map(({ indexPattern, hasTimeSeries, hasNonTimeSeries, error }) => ({
+        indexPattern,
+        hasTimeSeries,
+        hasNonTimeSeries,
+        error,
+      }))
+    ).toEqual([
+      { indexPattern: STATE_PATTERN, hasTimeSeries: false, hasNonTimeSeries: true, error: null },
+      { indexPattern: OTEL_PATTERN, hasTimeSeries: false, hasNonTimeSeries: false, error: null },
+    ]);
+    expect(response.queries.map(({ error }) => error)).toEqual([null]);
+    expect(response.columns.map(({ name }) => name)).toEqual(ALL_COLUMNS);
+    response.rows.forEach((row) => expect(Object.keys(row)).toEqual(ALL_COLUMNS));
+    expect(response.rows[0]).toMatchObject({ resource_id: null, paused: false });
+  });
+
+  it('returns every column of a type whose one source has no data', async () => {
+    const withAttributeAndMetric = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: OTEL_PATTERN,
+            attributes: [{ name: 'os', field: 'host.os.name' }],
+            metrics: [
+              {
+                name: 'cpu',
+                field: 'system.cpu.pct',
+                agg: 'last' as const,
+                unit: 'percent' as const,
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withAttributeAndMetric]);
+    answerByPattern(esClient, {}, { noData: [OTEL_PATTERN] });
+
+    const response = await service.list({
+      type: withAttributeAndMetric.type,
+      window: WINDOW,
+      limit: 10,
+    });
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(response.queries).toEqual([]);
+    expect(response.rows).toEqual([]);
+    expect(response.columns).toEqual([
+      { name: 'entity.id', kind: 'id' },
+      { name: 'kubernetes.node.name', kind: 'identity' },
+      { name: 'os', kind: 'attribute' },
+      { name: 'cpu', kind: 'metric', agg: 'last', unit: 'percent' },
+      { name: 'last_seen', kind: 'last_seen' },
+    ]);
+    expect(response.columns).toEqual(type.columns.map(({ label, ...rest }) => rest));
+  });
+
+  it('still rejects an invalid definition whose source has no data', async () => {
+    const invalid = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      dynamic: {
+        sources: [{ indexPattern: STATE_PATTERN, attributes: [{ name: 'last_seen', field: 'x' }] }],
+      },
+    };
+    const { service, esClient } = createService([invalid]);
+    answerByPattern(esClient, {}, { noData: [STATE_PATTERN] });
+
+    await expect(
+      service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 })
+    ).rejects.toMatchObject({ name: 'InventoryTypeDefinitionError' });
+  });
+
+  it('runs only the TS plan of a time-series-only source and reports no unsupported metric', async () => {
+    const withRate = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: OTEL_PATTERN,
+            metrics: [
+              { name: 'cpu', field: 'system.cpu.pct', agg: 'last' as const },
+              { name: 'network_bytes', field: 'host.network.bytes', agg: 'sum_rate' as const },
+            ],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withRate]);
+    answerByPattern(
+      esClient,
+      {
+        [OTEL_PATTERN]: esqlResponse(
+          ['entity.id', 'kubernetes.node.name', 'cpu', 'network_bytes', 'last_seen'],
+          []
+        ),
+      },
+      { timeSeriesOnly: [OTEL_PATTERN] }
+    );
+
+    const list = await service.list({ type: withRate.type, window: WINDOW, limit: 10 });
+    const plan = await service.plan({ type: withRate.type, window: WINDOW, limit: 10 });
+
+    expect(list.queries.map(({ engine }) => engine)).toEqual(['TS']);
+    expect(plan.queries.map(({ engine }) => engine)).toEqual(['TS']);
+    expect(list.unsupportedMetrics).toEqual([]);
+    expect(plan.unsupportedMetrics).toEqual([]);
+  });
+
+  it('runs no plan of a source whose probe answered partially without a row in each half', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    esClient.esql.query.mockImplementation(async ({ query }) => {
+      if (isProbe(query)) {
+        return patternOf(query) === STATE_PATTERN
+          ? probeResponse(query, ['standard'], { isPartial: true })
+          : probeResponse(query);
+      }
+      return esqlResponse(OTEL_COLUMNS, []);
+    });
+
+    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    expect(response.probes[0]).toMatchObject({
+      indexPattern: STATE_PATTERN,
+      hasTimeSeries: null,
+      isPartial: true,
+      error: {
+        kind: 'failed',
+        status: null,
+        reason: expect.stringContaining('partial probe result'),
+      },
+    });
+    expect(response.queries.map(({ indexPattern }) => indexPattern)).toEqual([OTEL_PATTERN]);
+  });
+
+  it('reports the kept fields no readable index maps on the probe', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    esClient.esql.query.mockImplementation(async ({ query }) => {
+      if (isProbe(query)) {
+        return patternOf(query) === OTEL_PATTERN
+          ? probeResponse(query, ['standard'], { unmapped: ['k8s.deployment.uid'] })
+          : probeResponse(query);
+      }
+      return patternOf(query) === STATE_PATTERN
+        ? esqlResponse(STATE_COLUMNS, [])
+        : esqlResponse(OTEL_COLUMNS, []);
+    });
+
+    const { probes } = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    expect(probes.map(({ unmappedFields }) => unmappedFields)).toEqual([
+      [],
+      ['k8s.deployment.uid'],
+    ]);
+  });
 
   it('passes the abort signal to every probe and list query', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
@@ -1067,7 +1291,7 @@ describe('InventoryService.list diagnostics', () => {
     esClient.esql.query.mockImplementation(async ({ query }) => {
       jest.advanceTimersByTime(100);
       if (isProbe(query)) {
-        return probeResponse(false);
+        return probeResponse(query);
       }
       return query.includes(STATE_PATTERN)
         ? esqlResponse(STATE_COLUMNS, [])
@@ -1086,7 +1310,7 @@ describe('InventoryService.list diagnostics', () => {
     esClient.esql.query.mockImplementation(async ({ query }) => {
       if (isProbe(query)) {
         jest.advanceTimersByTime(query.includes(STATE_PATTERN) ? 10 : 20);
-        return probeResponse(false);
+        return probeResponse(query);
       }
       jest.advanceTimersByTime(query.includes(STATE_PATTERN) ? 100 : 200);
       return query.includes(STATE_PATTERN)
@@ -1110,7 +1334,7 @@ describe('InventoryService.list diagnostics', () => {
     });
   });
 
-  it('lists every probe with its outcome, text and stats', async () => {
+  it('lists every probe with what it found, its text and stats', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(
       esClient,
@@ -1129,7 +1353,9 @@ describe('InventoryService.list diagnostics', () => {
     expect(probes.map(({ esql }) => esql)).toEqual(sentProbes);
     expect(probes[0]).toMatchObject({
       indexPattern: STATE_PATTERN,
-      outcome: 'failed',
+      hasTimeSeries: null,
+      hasNonTimeSeries: null,
+      unmappedFields: null,
       took: null,
       isPartial: null,
     });
@@ -1137,9 +1363,11 @@ describe('InventoryService.list diagnostics', () => {
       indexPattern: OTEL_PATTERN,
       esql: sentProbes[1],
       params: expect.any(Array),
-      outcome: 'no_time_series',
+      hasTimeSeries: false,
+      hasNonTimeSeries: true,
+      unmappedFields: [],
       took: 1,
-      documentsFound: 0,
+      documentsFound: 1,
       valuesLoaded: null,
       rowsEmitted: null,
       cpuNanos: null,
@@ -1151,7 +1379,7 @@ describe('InventoryService.list diagnostics', () => {
     });
   });
 
-  it('reports a probe that found a time-series index', async () => {
+  it('reports a probe that found time-series data next to other data', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(
       esClient,
@@ -1164,7 +1392,12 @@ describe('InventoryService.list diagnostics', () => {
 
     const { probes } = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
-    expect(probes.map(({ outcome }) => outcome)).toEqual(['no_time_series', 'time_series']);
+    expect(
+      probes.map(({ hasTimeSeries, hasNonTimeSeries }) => ({ hasTimeSeries, hasNonTimeSeries }))
+    ).toEqual([
+      { hasTimeSeries: false, hasNonTimeSeries: true },
+      { hasTimeSeries: true, hasNonTimeSeries: true },
+    ]);
   });
 });
 
@@ -1190,7 +1423,7 @@ describe('InventoryService.listAttributeValues', () => {
     const { service, esClient } = createService([withSuggestedFilters(['paused'])]);
     esClient.esql.query.mockImplementation(async ({ query }) => {
       if (isProbe(query)) {
-        return probeResponse(false);
+        return probeResponse(query);
       }
       return {
         columns: [
@@ -1255,17 +1488,32 @@ describe('InventoryService.plan', () => {
     );
   });
 
-  it('plans a TS query before the FROM query of a source whose probe found a time-series index', async () => {
+  it('plans a TS query before the FROM query of a source whose probe found both kinds of data', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(esClient, answers, { timeSeries: [OTEL_PATTERN] });
 
     const plan = await service.plan({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
     expect(
-      plan.probes.map(({ indexPattern, hasTimeSeries }) => ({ indexPattern, hasTimeSeries }))
+      plan.probes.map(({ indexPattern, hasTimeSeries, hasNonTimeSeries, unmappedFields }) => ({
+        indexPattern,
+        hasTimeSeries,
+        hasNonTimeSeries,
+        unmappedFields,
+      }))
     ).toEqual([
-      { indexPattern: STATE_PATTERN, hasTimeSeries: false },
-      { indexPattern: OTEL_PATTERN, hasTimeSeries: true },
+      {
+        indexPattern: STATE_PATTERN,
+        hasTimeSeries: false,
+        hasNonTimeSeries: true,
+        unmappedFields: [],
+      },
+      {
+        indexPattern: OTEL_PATTERN,
+        hasTimeSeries: true,
+        hasNonTimeSeries: true,
+        unmappedFields: [],
+      },
     ]);
     expect(plan.queries.map(({ indexPattern, engine }) => ({ indexPattern, engine }))).toEqual([
       { indexPattern: STATE_PATTERN, engine: 'FROM' },
@@ -1285,18 +1533,30 @@ describe('InventoryService.plan', () => {
     const plan = await service.plan({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
     expect(
-      plan.probes.map(({ indexPattern, hasTimeSeries, error }) => ({
-        indexPattern,
-        hasTimeSeries,
-        error,
-      }))
+      plan.probes.map(
+        ({ indexPattern, hasTimeSeries, hasNonTimeSeries, unmappedFields, error }) => ({
+          indexPattern,
+          hasTimeSeries,
+          hasNonTimeSeries,
+          unmappedFields,
+          error,
+        })
+      )
     ).toEqual([
       {
         indexPattern: STATE_PATTERN,
         hasTimeSeries: null,
+        hasNonTimeSeries: null,
+        unmappedFields: null,
         error: { kind: 'failed', status: 503, reason: 'timeout_exception: timed out' },
       },
-      { indexPattern: OTEL_PATTERN, hasTimeSeries: true, error: null },
+      {
+        indexPattern: OTEL_PATTERN,
+        hasTimeSeries: true,
+        hasNonTimeSeries: true,
+        unmappedFields: [],
+        error: null,
+      },
     ]);
     expect(plan.queries.map(({ indexPattern, engine }) => ({ indexPattern, engine }))).toEqual([
       { indexPattern: OTEL_PATTERN, engine: 'TS' },

@@ -13,6 +13,13 @@ export const noReadableIndexReason = (indexPattern: string): string =>
     values: { indexPattern },
   });
 
+export const noProbedDocumentReason = (indexPattern: string): string =>
+  i18n.translate('xpack.entityInventory.reasons.noProbedDocument', {
+    defaultMessage:
+      'nothing readable behind "{indexPattern}" holds a document with a mapped @timestamp',
+    values: { indexPattern },
+  });
+
 export const noIdentityCompositionReason = (indexPattern: string, wanted: string): string =>
   i18n.translate('xpack.entityInventory.reasons.noIdentityComposition', {
     defaultMessage:
@@ -24,4 +31,10 @@ export const partialValuesReason = (): string =>
   i18n.translate('xpack.entityInventory.reasons.partialValues', {
     defaultMessage:
       'partial result: some shards or clusters did not answer, so values may be missing',
+  });
+
+export const partialProbeReason = (): string =>
+  i18n.translate('xpack.entityInventory.reasons.partialProbe', {
+    defaultMessage:
+      'partial probe result: some shards or clusters did not answer, so it cannot tell which list queries can return rows',
   });

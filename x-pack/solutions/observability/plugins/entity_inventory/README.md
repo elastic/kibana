@@ -72,24 +72,25 @@ Response:
 | `provenance` | For each returned row's `entity.id`, the index pattern that supplied each attribute and metric value. Every plan of a source carries the same pattern, so it names the source, not which of its plans (`TS`, `FROM`, a metric filter group). |
 | `truncated` | True only when the row limit left rows out: a plan was cut (returned `limit + 1` rows), or the merge holds more than `limit` rows. A failed or partial plan does not set it, since narrowing the request would not fix it. There is no `total`. |
 | `queries` | One entry per plan query sent, in plan order: `indexPattern`, `engine` (`TS` or `FROM`), `esql`, `params`, `rowCount`, `isPartial`, `error`, and Elasticsearch's execution metadata: `took`, `documentsFound`, `valuesLoaded`, `rowsEmitted`, `cpuNanos`, `driverNanos`, `bytesRead`, `shards`. A failed query has null metadata and `rowCount` 0. `error` is null unless the query's rows were lost; a partial result keeps its rows and leaves it null. |
-| `probes` | One entry per distinct source pattern: `indexPattern`, `esql`, `params`, `outcome` (`time_series`, `no_time_series` or `failed`), `isPartial`, `error` and the same execution metadata as `queries`; a probe that threw has null metadata. `error` is null unless `outcome` is `failed`. |
+| `probes` | One entry per distinct source pattern: `indexPattern`, `esql`, `params`, `hasTimeSeries` (time-series data found, so the `TS` plan runs), `hasNonTimeSeries` (other data found and `@timestamp` mapped, so the `FROM` plan runs), `unmappedFields` (the kept fields, `@timestamp` included, that no readable index maps), `isPartial`, `error` and the same execution metadata as `queries`; a probe that threw has null metadata. The three findings are null when the probe failed, and `error` is null unless it failed. |
 | `timings` | Server phases in fractional milliseconds: `definitionMs`, `planningMs` (probes and query generation), `probesMs` (part of `planningMs`), `queriesMs`, `processingMs` and `totalMs`, their sum. |
 | `unavailableColumns` | `{ column, indexPattern, field }`, one per attribute or metric column whose field no index behind that source's pattern maps; its value is null. A metric the plan's engine cannot compute is in `unsupportedMetrics` only, even when another column reads the same unmapped field. |
 | `unsupportedMetrics` | `{ indexPattern, engine, column, field, agg }` for a metric the plan engine cannot compute (e.g. a rate under `FROM`); omitted from that plan's STATS. The app lists these in the section-header warning tip, after the source problems. |
 
 Anything about one source degrades the result and never fails the request. A lost probe or query carries `error: { kind, status, reason }`, never a stack: `kind` is `failed` (Elasticsearch answered with an error or did not answer; always the kind of a probe's error) or `unusable` (the response was read and its rows dropped). `status` is the Elasticsearch HTTP status of a `failed` error, null when there was no response, and always null for `unusable`. `reason` is the Elasticsearch error type and reason, or the executor's explanation. A failed query has no response to judge, so a query is never both.
 
-- A probe that fails for a reason other than verification: none of the source's plans run, and the probe carries the error.
+- A probe that finds no row behind its pattern: none of the source's plans run, and nothing is an error; the probe shows `hasTimeSeries` and `hasNonTimeSeries` false.
+- A probe that fails, or answers partially without a row in each half: none of the source's plans run, and the probe carries the error.
 - A plan query that fails: the other plans still return rows, and the query carries the error.
 - A plan whose response is partial (`is_partial`, some shards or clusters did not answer): its rows are kept and `isPartial` is true. `error` stays null unless the plan is also unusable, which drops its rows.
-- A plan that reads nothing usable, because no readable index behind its pattern maps `@timestamp` or its identity fields are unmapped: the plan's rows are dropped and its query carries an `unusable` error. A user who can read none of the source indices gets `rows: []`, an error on every query and `truncated: false`.
+- A plan that reads nothing usable, because no readable index behind its pattern maps `@timestamp` (an index removed since the probe) or its identity fields are unmapped: the plan's rows are dropped and its query carries an `unusable` error. A user who can read none of the source indices gets `rows: []`, no query, no error and `truncated: false`.
 
 A metric column of a row is null when no source produced a value for that entity. A null is not an error and sets no `error` on a probe or query. The response tells the reasons apart:
 
 | reason                                                                                                                                                                                                                                   | where it shows                                                                                                    |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | No index behind the source's pattern maps the metric's field.                                                                                                                                                                            | `unavailableColumns`                                                                                              |
-| The metric's `agg` is `sum_rate`, `max_rate`, `avg_rate` or `min_rate`, and no time-series index exists behind the source's pattern. These aggregations run only under `TS`, and the source has only a `FROM` plan.                      | `unsupportedMetrics` with `engine` `FROM`, and `probes` with `outcome` `no_time_series`; not `unavailableColumns` |
+| The metric's `agg` is `sum_rate`, `max_rate`, `avg_rate` or `min_rate`, and the source has a `FROM` plan. These aggregations run only under `TS`, so the `FROM` plan leaves them out.                                                          | `unsupportedMetrics` with `engine` `FROM`; not `unavailableColumns` |
 | The same four aggregations have a `TS` plan, but the entity has fewer than two samples of one series in the window. They compute a rate between samples of the same series, so a series with a single sample in the window adds nothing. | Nowhere: the `TS` plan ran and returned the row                                                                   |
 | The entity has no document with a value for the field in the window (`LAST` and the other aggregations skip null values).                                                                                                                | Nowhere                                                                                                           |
 
@@ -118,8 +119,8 @@ Response:
 
 | key | |
 | --- | --- |
-| `probes` | One entry per distinct source pattern, in source order: `indexPattern`, `request`, `hasTimeSeries`, whether the probe found a readable time-series index (null when the probe failed), and `error`, as on a `_list` probe. |
-| `queries` | One entry per plan query `_list` would send, in plan order: `indexPattern`, `engine` (`TS` or `FROM`) and `request`. A source whose probe failed has none, as in `_list`. |
+| `probes` | One entry per distinct source pattern, in source order: `indexPattern`, `request`, `hasTimeSeries`, `hasNonTimeSeries`, `unmappedFields` and `error`, as on a `_list` probe. |
+| `queries` | One entry per plan query `_list` would send, in plan order: `indexPattern`, `engine` (`TS` or `FROM`) and `request`. Only the plans the probes allow, as in `_list`. |
 
 Each `request` is the body to send to Elasticsearch's `POST /_query` unchanged: `query`, `params` (the named parameters, never interpolated) and `include_execution_metadata: true`. A probe that fails carries its `error` and never fails the request. The request errors and their statuses are those of `_list`.
 
@@ -145,7 +146,7 @@ Response:
 | `values` | The distinct values, sorted, with value labels applied, at most `limit`. A value that is empty or longer than 256 characters is not offered, because the route could not take it back as a selection |
 | `invalidSelections` | The `selected` values that are not in `values`: no longer offered, or cut by `limit` (then `truncated` is true). Every selected value is in one of the two lists |
 | `truncated` | True only when `limit` left values out |
-| `errors` | `{ indexPattern, status, reason }` per source problem, never a stack; unlike `_list`, the errors of this route are a top-level list. A source whose probe or query failed, whose pattern has no readable index that maps `@timestamp`, or whose answer is partial is listed and never fails the request. `status` is the Elasticsearch HTTP status, null when there was no response or no request failed |
+| `errors` | `{ indexPattern, status, reason }` per source problem, never a stack; unlike `_list`, the errors of this route are a top-level list. A source whose probe or query failed, whose pattern has nothing readable holding a document with a mapped `@timestamp` (`noReadableIndex`: from the probe, or from the query when an index went away after the probe), or whose answer is partial is listed and never fails the request. `status` is the Elasticsearch HTTP status, null when there was no response or no request failed |
 
 How it runs: one values query per source plan that can contribute, run concurrently. A source that declares no field for the attribute is neither probed nor queried. The value labels, the selections and the length filter are part of the query, and the values go in as named parameters, never as text. The values come from the documents of the window, not from entities, so a value that only a hidden duplicate of an entity carries is still offered.
 
@@ -161,7 +162,7 @@ Errors that fail the request:
 
 ### Access control (interim)
 
-Kibana checks no privilege on the inventory routes: they declare `INTERIM_AUTHZ` (`server/routes/interim_authz.ts`), which is `AuthzDisabled.delegateToESClient`. Every probe and plan query runs with the request-scoped Elasticsearch client, so Elasticsearch enforces the user's index privileges: an index the user cannot read is left out like one that does not exist, and a source with none readable has an error on its queries. This is acceptable for now because the routes are internal and the plugin is off by default. `types` reads definitions, not indices, so any authenticated user gets the same types. [elastic/observability-dev#6244](https://github.com/elastic/observability-dev/issues/6244) replaces this with the inventory's privilege model.
+Kibana checks no privilege on the inventory routes: they declare `INTERIM_AUTHZ` (`server/routes/interim_authz.ts`), which is `AuthzDisabled.delegateToESClient`. Every probe and plan query runs with the request-scoped Elasticsearch client, so Elasticsearch enforces the user's index privileges: an index the user cannot read is left out like one that does not exist, and a source with none readable runs no query. This is acceptable for now because the routes are internal and the plugin is off by default. `types` reads definitions, not indices, so any authenticated user gets the same types. [elastic/observability-dev#6244](https://github.com/elastic/observability-dev/issues/6244) replaces this with the inventory's privilege model.
 
 Errors thrown by the inventory service reach clients through `server/routes/create_server_route.ts`: `InventoryTypeNotFoundError` becomes 404, `InventoryRequestError` and `InventoryTypeDefinitionError` become 400, each with the error message only. Any other error is rethrown unchanged.
 
@@ -198,16 +199,16 @@ registers them.
 | `filters.ts`                | Canonicalises an author's filter: parses it as one boolean expression without parameters and re-prints it from its syntax tree, checking the re-print parses back to itself.                                                                                                 |
 | `parse_guard.ts`            | Parses generated text before it is returned; a failure is a generator bug.                                                                                                                                                                                                   |
 | `identity.ts`               | The `BY` keys, the identity-presence predicate, the `entity.id` evaluation, the identity compositions as field lists, and a raw column for each `BY` key the evaluation overwrites. The predicate and the evaluation come from the entity store's id compiler verbatim.      |
-| `source_plans.ts`           | Query plans from the sources and their probe results: a `FROM` plan per source, and a `TS` plan before it when the probe found a time-series index, validated once. A later phase also splits a source by metric filter.                                                     |
-| `columns.ts`                | The output columns in order: `entity.id`, identity fields, attributes (one column per name across sources), metrics in the order the definition declares them (one column per name across sources), `last_seen`. `types`, `_list` and `_plan` all derive their columns here. |
+| `source_plans.ts`           | Query plans from the sources and their probe results: a `TS` plan when the probe found time-series data, a `FROM` plan after it when it found other data, none when it found neither; validated once, and split by metric filter.                                        |
+| `columns.ts`                | The output columns in order: `entity.id`, identity fields, attributes (one column per name across sources), metrics in the order the definition declares them (one column per name across sources), `last_seen`. `types`, `_list` and `_plan` all derive their columns here, from the definition, so a source with no plan keeps its columns. |
 | `list_query.ts`             | One list query per plan.                                                                                                                                                                                                                                                     |
-| `probe_query.ts`            | The probe deciding whether a source gets a `TS` plan.                                                                                                                                                                                                                        |
+| `probe_query.ts`            | The probe deciding which plans a pattern gets, and the definition fields it keeps for each pattern.                                                                                                                                                                         |
 | `attribute_filters.ts`      | The other dropdowns' selections as one ES\|QL predicate per plan: each column read from the field the plan's source declares, each label matched against every raw value that reads as it, values as named parameters. A plan that cannot match the selections gets none.    |
 | `attribute_values_query.ts` | One values query per plan: the distinct values of an attribute among the documents of the type in the window that pass the selections, with value labels applied before the sort and the limit, and empty or over-long values dropped.                                       |
 
 Attributes only for now; metrics, detail and the document filter are later phases.
 
-**Planning.** `planSources(definition, probes)` takes one `SourceProbe` per source, in source order: `{ hasTimeSeries }`, whether a readable time-series index exists behind its pattern. Every source gives a `FROM` plan; one with `hasTimeSeries` also gives a `TS` plan, listed first. Plans are numbered in the resulting order, carry `sourceIndex` and the pattern as the author wrote it, and the 32-plan budget counts them after the split. The pattern reaches the query exactly as written, the schema only requires a non-empty string within the length limit, with no whitespace or commas (one pattern per source).
+**Planning.** `planSources(definition, probes)` takes one `SourceProbe` per source, in source order: `{ hasTimeSeries, hasNonTimeSeries }`. A source gives a `TS` plan when `hasTimeSeries`, a `FROM` plan after it when `hasNonTimeSeries`, and no plan when neither, so a list query is sent only when it can return rows. Plans are numbered in the resulting order, carry `sourceIndex` and the pattern as the author wrote it, and the 32-plan budget counts them after the split. The pattern reaches the query exactly as written, the schema only requires a non-empty string within the length limit, with no whitespace or commas (one pattern per source).
 
 **List query**, one per plan:
 
@@ -235,12 +236,13 @@ The source keyword is the plan's engine and both name the pattern. `TS` reads on
 
 ```
 SET unmapped_fields="nullify";
-TS <index pattern>
-| KEEP `@timestamp`
-| LIMIT 0
+FROM <index pattern> METADATA _index_mode
+| FORK (WHERE `_index_mode` == "time_series" | LIMIT 1)
+       (WHERE `_index_mode` != "time_series" | LIMIT 1)
+| KEEP _fork, _index_mode, `@timestamp`[, <identity fields and the attribute and metric fields of every source naming the pattern>]
 ```
 
-The executor reads the type of the `@timestamp` column to decide whether the source gets a `TS` plan.
+The executor reads the rows to decide which plans the pattern gets, and the column types to tell which kept fields no readable index maps.
 
 **Safety.** The window travels as the named parameters `?from` and `?to`. Every reference the generator writes is backticked. An index pattern may contain only letters, digits, `_`, `.`, `-`, `*`, `?` and `:`, may not start with `-`, and must parse. An author's filter is parsed as a single boolean expression without query parameters and re-printed from its syntax tree; only that canonical text reaches a query, so comments are dropped and string literals may contain anything. Every generated query is parsed before it leaves the generator. Anything a definition gets wrong throws `InventoryDefinitionError`; anything the generator gets wrong throws a plain `Error`.
 
@@ -252,7 +254,7 @@ The executor reads the type of the `@timestamp` column to decide whether the sou
 
 | module | does |
 | --- | --- |
-| `source_probe.ts` | Runs the probe once per distinct pattern and reads whether a time-series index exists behind it. |
+| `source_probe.ts` | Runs the probe once per distinct pattern and reads which plans can return rows and which kept fields are unmapped. |
 | `esql_results_to_rows.ts` | Turns the ES\|QL `columns` and `values` arrays into rows keyed by column name. |
 | `esql_client.ts` | Runs one generated query with its named parameters and `include_execution_metadata`, returning rows as objects keyed by column name (multi-values stay arrays) with `took`, documents found, values loaded and the row count. `drop_null_columns` stays off so every plan returns the same columns. |
 | `errors/source_error.ts` | Flattens a thrown error to the `{ status, reason }` of a `failed` error; never a stack or the raw body. |
@@ -263,7 +265,7 @@ The executor reads the type of the `@timestamp` column to decide whether the sou
 
 No metadata API is called and no concrete index is named: the executor learns everything from ES\|QL results.
 
-**Probe.** One probe per distinct pattern, concurrently: `TS <pattern> | KEEP @timestamp | LIMIT 0`. `@timestamp` of any type other than `null` means a time-series index exists and the source gets a `TS` plan. `null`, no column, or a verification error (a concrete index that is not time series, a name that does not exist) means none. Any other failure is a source error and no plan of the source runs: the `FROM` plan excludes time-series indices, so reading the failure as "none" would silently leave them out. The decision reads the error type, never the message. Elasticsearch drops indices the user cannot read like indices that do not exist.
+**Probe.** One probe per distinct pattern, concurrently, each half of its `FORK` reading at most one document. A row whose `_index_mode` is `time_series` gives the `TS` plan. A row of any other mode gives the `FROM` plan when `@timestamp` is not typed `null` (a standard index with documents but no `@timestamp` mapping returns a row with it typed `null`). No row, which is also what a wildcard matching nothing, nothing readable, only empty indices or an alias whose filter matches nothing give, means no plan and no error. Column types describe the whole pattern, not the half a row came from; `unmappedFields` lists the kept fields typed `null`. Any error is a failed probe with Elasticsearch's own status and reason (a concrete name that is missing or unreadable fails verification, a comma list with a missing name answers 404, one with an unreadable name 403), and none of the source's plans run. A partial response without a row in each half fails too, since a missing row there does not prove absence. Elasticsearch drops indices the user cannot read like indices that do not exist.
 
 **Reading results.** Every query runs with `unmapped_fields="nullify"`, so a field no index maps comes back as a column of type `null`. `last_seen` of type `null` means no readable index maps `@timestamp` and the plan is unusable. A plan is also unusable when no identity composition has every field mapped; a field the id evaluation overwrites, in practice `entity.id`, which the evaluation types `keyword` even when unmapped, is read from `raw:entity.id`, its value as the documents supplied it, which the response does not carry. An attribute or metric column of type `null` is reported in `unavailableColumns`, one entry per column, and is not fatal. A metric the engine cannot compute is not in the query, so it is never reported there, only in `unsupportedMetrics`. A plan that returns its full limit is cut, and `truncated` is true only when the row limit left rows out. A failed probe or query and a partial result (`is_partial`) do not set `truncated`; a failed one carries its `error`, and a partial plan's rows are kept.
 

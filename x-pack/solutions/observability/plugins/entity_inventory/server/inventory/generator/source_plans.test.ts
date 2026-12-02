@@ -19,8 +19,10 @@ const withSources = (sources: DynamicSource[]): EntityDefinitionWithoutId => ({
   dynamic: { sources },
 });
 
-const TIME_SERIES: SourceProbe = { hasTimeSeries: true };
-const NO_TIME_SERIES: SourceProbe = { hasTimeSeries: false };
+const TIME_SERIES: SourceProbe = { hasTimeSeries: true, hasNonTimeSeries: true };
+const NO_TIME_SERIES: SourceProbe = { hasTimeSeries: false, hasNonTimeSeries: true };
+const TIME_SERIES_ONLY: SourceProbe = { hasTimeSeries: true, hasNonTimeSeries: false };
+const NO_DATA: SourceProbe = { hasTimeSeries: false, hasNonTimeSeries: false };
 
 const messageOf = (fn: () => void): string => {
   try {
@@ -32,7 +34,7 @@ const messageOf = (fn: () => void): string => {
 };
 
 describe('planSources', () => {
-  it('gives a source with a time-series index a TS plan then a FROM plan, numbered across sources', () => {
+  it('gives a source with both kinds of data a TS plan then a FROM plan, numbered across sources', () => {
     expect(planSources(k8sDeploymentFixture, [TIME_SERIES, NO_TIME_SERIES])).toEqual([
       {
         index: 0,
@@ -65,7 +67,7 @@ describe('planSources', () => {
     ]);
   });
 
-  it('gives a source without a time-series index only a FROM plan', () => {
+  it('gives a source with only non-time-series data only a FROM plan', () => {
     const plans = planSources(k8sDeploymentFixture, probeAllAs(k8sDeploymentFixture, false));
     expect(plans.map(({ index, sourceIndex, engine }) => ({ index, sourceIndex, engine }))).toEqual(
       [
@@ -73,6 +75,39 @@ describe('planSources', () => {
         { index: 1, sourceIndex: 1, engine: 'FROM' },
       ]
     );
+  });
+
+  it.each([
+    ['both kinds of data', TIME_SERIES, ['TS', 'FROM']],
+    ['only time-series data', TIME_SERIES_ONLY, ['TS']],
+    ['only non-time-series data', NO_TIME_SERIES, ['FROM']],
+    ['no data', NO_DATA, []],
+  ] as const)('gives a source with %s the plans that can return rows', (_label, probe, engines) => {
+    const plans = planSources(withSources([{ indexPattern: 'metrics-*' }]), [probe]);
+    expect(plans.map(({ engine }) => engine)).toEqual(engines);
+  });
+
+  it('numbers the plans contiguously over the plans that exist', () => {
+    const plans = planSources(
+      withSources([
+        { indexPattern: 'metrics-a-*' },
+        { indexPattern: 'metrics-b-*' },
+        { indexPattern: 'metrics-c-*' },
+      ]),
+      [TIME_SERIES_ONLY, NO_DATA, NO_TIME_SERIES]
+    );
+    expect(plans.map(({ index, sourceIndex, engine }) => ({ index, sourceIndex, engine }))).toEqual(
+      [
+        { index: 0, sourceIndex: 0, engine: 'TS' },
+        { index: 1, sourceIndex: 2, engine: 'FROM' },
+      ]
+    );
+  });
+
+  it('still rejects a bad filter of a source with no data', () => {
+    expect(() =>
+      planSources(withSources([{ indexPattern: 'metrics-*', filter: 'true | LIMIT 1' }]), [NO_DATA])
+    ).toThrow(InventoryDefinitionError);
   });
 
   it('numbers the plans in order when a later source has a time-series index', () => {

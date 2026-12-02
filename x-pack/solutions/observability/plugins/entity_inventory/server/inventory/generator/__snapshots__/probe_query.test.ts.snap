@@ -1,21 +1,23 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
-exports[`buildProbeQuery probes metrics-*-* for a time-series index with no parameters 1`] = `
+exports[`buildProbeQuery probes metrics-*-* for one row per index mode half, keeping the given fields, with no parameters 1`] = `
 Object {
   "esql": "SET unmapped_fields=\\"nullify\\";
-TS metrics-*-*
-| KEEP \`@timestamp\`
-| LIMIT 0",
+FROM metrics-*-* METADATA _index_mode
+| FORK (WHERE \`_index_mode\` == \\"time_series\\" | LIMIT 1)
+       (WHERE \`_index_mode\` != \\"time_series\\" | LIMIT 1)
+| KEEP _fork, _index_mode, \`@timestamp\`, \`kubernetes.namespace\`, \`system.load.1\`",
   "params": Array [],
 }
 `;
 
-exports[`buildProbeQuery probes metrics-kubeletstatsreceiver.otel-default for a time-series index with no parameters 1`] = `
+exports[`buildProbeQuery probes metrics-kubeletstatsreceiver.otel-default for one row per index mode half, keeping the given fields, with no parameters 1`] = `
 Object {
   "esql": "SET unmapped_fields=\\"nullify\\";
-TS metrics-kubeletstatsreceiver.otel-default
-| KEEP \`@timestamp\`
-| LIMIT 0",
+FROM metrics-kubeletstatsreceiver.otel-default METADATA _index_mode
+| FORK (WHERE \`_index_mode\` == \\"time_series\\" | LIMIT 1)
+       (WHERE \`_index_mode\` != \\"time_series\\" | LIMIT 1)
+| KEEP _fork, _index_mode, \`@timestamp\`, \`kubernetes.namespace\`, \`system.load.1\`",
   "params": Array [],
 }
 `;

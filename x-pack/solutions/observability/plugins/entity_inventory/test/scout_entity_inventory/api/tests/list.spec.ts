@@ -12,7 +12,7 @@ import {
   apiTest,
   INTERNAL_HEADERS,
   K8S_FIXTURE_READER_ROLE,
-  K8S_FIXTURE_READER_WITHOUT_AGENT_TSDS_ROLE,
+  K8S_FIXTURE_READER_WITHOUT_OTEL_TSDS_ROLE,
   listPath,
   TYPES_PATH,
 } from '../fixtures';
@@ -29,7 +29,7 @@ const DEPLOYMENT_IDS = [
 ];
 
 // One Agent source reads the state_deployment data stream and the state_deployment time-series
-// index.
+// index. That index holds no documents, so the probe gives the Agent source no `TS` plan.
 const STATE_PATTERN = 'metrics-kubernetes.state_deployment-*';
 const OTEL_PATTERN = 'metrics-k8sclusterreceiver.otel-*';
 
@@ -77,7 +77,12 @@ interface ListResponse {
     rowCount: number;
     error: SourceError | null;
   }>;
-  probes: Array<{ indexPattern: string; error: SourceError | null }>;
+  probes: Array<{
+    indexPattern: string;
+    hasTimeSeries: boolean | null;
+    hasNonTimeSeries: boolean | null;
+    error: SourceError | null;
+  }>;
   unavailableColumns: Array<{ column: string; indexPattern: string; field: string }>;
   unsupportedMetrics: Array<{
     indexPattern: string;
@@ -170,7 +175,6 @@ apiTest.describe(
         expect(
           body.queries.map(({ indexPattern, engine }) => ({ indexPattern, engine }))
         ).toStrictEqual([
-          { indexPattern: STATE_PATTERN, engine: 'TS' },
           { indexPattern: STATE_PATTERN, engine: 'FROM' },
           { indexPattern: OTEL_PATTERN, engine: 'TS' },
           { indexPattern: OTEL_PATTERN, engine: 'FROM' },
@@ -180,8 +184,9 @@ apiTest.describe(
           expect(query.params).toStrictEqual([{ from: WINDOW.from }, { to: WINDOW.to }]);
           expect(typeof query.took).toBe('number');
         });
-        // Neither time-series index holds 2026-11-01 documents, so both `TS` plans read none.
-        expect(body.queries.map(({ rowCount }) => rowCount)).toStrictEqual([0, 3, 0, 3]);
+        // The OpenTelemetry time-series index holds no 2026-11-01 documents, so its `TS` plan reads
+        // none.
+        expect(body.queries.map(({ rowCount }) => rowCount)).toStrictEqual([3, 0, 3]);
       }
     );
 
@@ -323,10 +328,10 @@ apiTest.describe(
     });
 
     apiTest(
-      'gives a source with a time-series index a TS and a FROM plan and lists the FROM rows',
+      'gives a source whose only time-series index is empty only a FROM plan and lists its rows',
       async ({ apiClient }) => {
         // The Agent `metrics-kubernetes.state_deployment-*` pattern holds a data stream and an
-        // empty time-series index, so here only the `FROM` plan reads rows.
+        // empty time-series index; the probe finds no time-series document, so no `TS` plan runs.
         const response = await postList(
           apiClient,
           { from: '2026-11-01T09:00:00.000Z', to: '2026-11-01T11:00:00.000Z' },
@@ -338,10 +343,7 @@ apiTest.describe(
 
         expect(
           summarizeQueries(queries).filter(({ indexPattern }) => indexPattern === STATE_PATTERN)
-        ).toStrictEqual([
-          { indexPattern: STATE_PATTERN, engine: 'TS', rowCount: 0 },
-          { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 3 },
-        ]);
+        ).toStrictEqual([{ indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 3 }]);
         expect(rows.map((row) => row['entity.id']).sort()).toStrictEqual(DEPLOYMENT_IDS);
         expect(provenance[CART_API_ID]['k8s.deployment.label.app']).toBe(STATE_PATTERN);
       }
@@ -350,10 +352,12 @@ apiTest.describe(
     apiTest(
       'gives a source only a FROM plan when the caller can read none of its time-series indices',
       async ({ apiClient, samlAuth }) => {
-        // The role reads the archive except `metrics-kubernetes.state_deployment-tsds`, the Agent
-        // pattern's only time-series index, so the probe finds none the caller can read.
+        // The OpenTelemetry pattern's time-series data is in `metrics-k8sclusterreceiver.otel-tsds`
+        // and behind the `otel-filtered` alias, so an admin gets a `TS` and a `FROM` plan for it. The
+        // role reads neither, only the pattern's data stream, so the probe finds no time-series
+        // row the caller can read. Neither holds 2026-11-01 documents, so the rows are unchanged.
         const { cookieHeader } = await samlAuth.asInteractiveUser(
-          K8S_FIXTURE_READER_WITHOUT_AGENT_TSDS_ROLE
+          K8S_FIXTURE_READER_WITHOUT_OTEL_TSDS_ROLE
         );
         const response = await postList(apiClient, WINDOW, K8S_DEPLOYMENT_LIST_PATH, cookieHeader);
 
@@ -362,10 +366,10 @@ apiTest.describe(
         const { queries, rows, provenance } = body;
 
         expect(
-          summarizeQueries(queries).filter(({ indexPattern }) => indexPattern === STATE_PATTERN)
-        ).toStrictEqual([{ indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 3 }]);
+          summarizeQueries(queries).filter(({ indexPattern }) => indexPattern === OTEL_PATTERN)
+        ).toStrictEqual([{ indexPattern: OTEL_PATTERN, engine: 'FROM', rowCount: 3 }]);
         expect(rows.map((row) => row['entity.id']).sort()).toStrictEqual(DEPLOYMENT_IDS);
-        expect(provenance[CART_API_ID]['k8s.deployment.label.app']).toBe(STATE_PATTERN);
+        expect(provenance[CART_API_ID]['k8s.container.restarts']).toBe(OTEL_PATTERN);
         expect(sourceErrors(body)).toStrictEqual([]);
       }
     );
@@ -397,7 +401,6 @@ apiTest.describe(
         });
         expect(sourceErrors(body)).toStrictEqual([]);
         expect(summarizeQueries(queries)).toStrictEqual([
-          { indexPattern: STATE_PATTERN, engine: 'TS', rowCount: 0 },
           { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 0 },
           { indexPattern: OTEL_PATTERN, engine: 'TS', rowCount: 1 },
           { indexPattern: OTEL_PATTERN, engine: 'FROM', rowCount: 0 },
@@ -435,7 +438,6 @@ apiTest.describe(
         // Two rows per plan: `FROM` leaves out the time-series index (it would return tsds-only as
         // a third row) and `TS` reads only it (it would return standard-only).
         expect(summarizeQueries(queries)).toStrictEqual([
-          { indexPattern: STATE_PATTERN, engine: 'TS', rowCount: 0 },
           { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 0 },
           { indexPattern: OTEL_PATTERN, engine: 'TS', rowCount: 2 },
           { indexPattern: OTEL_PATTERN, engine: 'FROM', rowCount: 2 },
@@ -465,7 +467,6 @@ apiTest.describe(
         ]);
         expect(sourceErrors(body)).toStrictEqual([]);
         expect(summarizeQueries(queries)).toStrictEqual([
-          { indexPattern: STATE_PATTERN, engine: 'TS', rowCount: 0 },
           { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 0 },
           { indexPattern: OTEL_PATTERN, engine: 'TS', rowCount: 1 },
           { indexPattern: OTEL_PATTERN, engine: 'FROM', rowCount: 1 },
@@ -655,7 +656,6 @@ apiTest.describe(
 
         expect(sourceErrors(body)).toStrictEqual([]);
         expect(summarizeQueries(queries)).toStrictEqual([
-          { indexPattern: STATE_PATTERN, engine: 'TS', rowCount: 0 },
           { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 0 },
           { indexPattern: OTEL_PATTERN, engine: 'TS', rowCount: 1 },
           { indexPattern: OTEL_PATTERN, engine: 'FROM', rowCount: 0 },
@@ -693,7 +693,6 @@ apiTest.describe(
 
         expect(sourceErrors(body)).toStrictEqual([]);
         expect(summarizeQueries(queries)).toStrictEqual([
-          { indexPattern: STATE_PATTERN, engine: 'TS', rowCount: 0 },
           { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 0 },
           { indexPattern: OTEL_PATTERN, engine: 'TS', rowCount: 1 },
           { indexPattern: OTEL_PATTERN, engine: 'FROM', rowCount: 0 },
@@ -817,7 +816,7 @@ apiTest.describe(
     );
 
     apiTest(
-      'returns no rows and reports every plan to a user without index privileges on the sources',
+      'returns no rows and runs no query for a user without index privileges on the sources',
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser({
           elasticsearch: { cluster: [], indices: [] },
@@ -831,19 +830,24 @@ apiTest.describe(
         });
 
         expect(response).toHaveStatusCode(200);
-        const { rows, queries, truncated }: ListResponse = response.body;
-        // Elasticsearch drops the indices the user cannot read, so no probe finds a time-series
-        // index and each source's one `FROM` plan reads nothing usable; each query carries an
-        // `unusable` error, and that is not truncation.
+        const { rows, queries, probes, truncated }: ListResponse = response.body;
+        // Elasticsearch drops the indices the user cannot read, so each probe finds no row and
+        // neither source gets a plan; that is not an error, and not truncation.
         expect(rows).toStrictEqual([]);
-        expect(queries.map(({ indexPattern, error }) => ({ indexPattern, error }))).toStrictEqual(
+        expect(queries).toStrictEqual([]);
+        expect(
+          probes.map(({ indexPattern, hasTimeSeries, hasNonTimeSeries, error }) => ({
+            indexPattern,
+            hasTimeSeries,
+            hasNonTimeSeries,
+            error,
+          }))
+        ).toStrictEqual(
           [STATE_PATTERN, OTEL_PATTERN].map((indexPattern) => ({
             indexPattern,
-            error: {
-              kind: 'unusable',
-              status: null,
-              reason: `no readable index behind "${indexPattern}" maps @timestamp`,
-            },
+            hasTimeSeries: false,
+            hasNonTimeSeries: false,
+            error: null,
           }))
         );
         expect(truncated).toBe(false);

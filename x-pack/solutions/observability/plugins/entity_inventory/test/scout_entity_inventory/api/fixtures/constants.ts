@@ -51,9 +51,14 @@ const readerRole = (names: string[]): KibanaRole => ({
 /** Reads only the archive, so indices other suites leave on the cluster cannot add rows. */
 export const K8S_FIXTURE_READER_ROLE = readerRole(K8S_FIXTURE_INDICES);
 
-/** Reads the archive except the Agent time-series index, so the Agent source has no `TS` plan. */
-export const K8S_FIXTURE_READER_WITHOUT_AGENT_TSDS_ROLE = readerRole(
-  K8S_FIXTURE_INDICES.filter((name) => name !== K8S_STATE_TSDS_INDEX)
+/**
+ * Reads the archive except the OpenTelemetry time-series index and the filtered alias (which
+ * reaches a time-series index too), so the OpenTelemetry source has no readable time-series data.
+ */
+export const K8S_FIXTURE_READER_WITHOUT_OTEL_TSDS_ROLE = readerRole(
+  K8S_FIXTURE_INDICES.filter(
+    (name) => name !== K8S_TSDS_INDEX && name !== 'metrics-k8sclusterreceiver.otel-filtered'
+  )
 );
 
 export const TYPES_PATH = 'internal/entity_inventory/types';

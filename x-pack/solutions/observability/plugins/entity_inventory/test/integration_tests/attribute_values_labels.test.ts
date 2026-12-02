@@ -122,7 +122,7 @@ describe('Value labels and selections in the attribute values query', () => {
       limit = 100,
     }: { attribute: string; selections?: AttributeSelections; limit?: number }
   ) => {
-    const plans = planSources(definition, [{ hasTimeSeries: true }]);
+    const plans = planSources(definition, [{ hasTimeSeries: true, hasNonTimeSeries: true }]);
     const queries = generateAttributeValuesQueries(definition, plans, {
       attribute,
       selections,

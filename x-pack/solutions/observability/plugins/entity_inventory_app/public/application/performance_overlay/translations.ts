@@ -346,17 +346,22 @@ export const ROW_ERROR_TITLE = (kind: string, reason: string, status: number | n
         values: { kind, reason, status },
       });
 
-/** The plans a probe's outcome allows for its index pattern. */
+/** The plans a probe let run for its index pattern. */
 export const PROBE_PLANS = {
-  time_series: i18n.translate('xpack.entityInventoryApp.performanceOverlay.probePlans.timeSeries', {
-    defaultMessage: 'TS + FROM',
-  }),
-  no_time_series: i18n.translate(
-    'xpack.entityInventoryApp.performanceOverlay.probePlans.noTimeSeries',
-    {
-      defaultMessage: 'FROM only',
-    }
+  timeSeriesAndFrom: i18n.translate(
+    'xpack.entityInventoryApp.performanceOverlay.probePlans.timeSeriesAndFrom',
+    { defaultMessage: 'TS + FROM' }
   ),
+  timeSeriesOnly: i18n.translate(
+    'xpack.entityInventoryApp.performanceOverlay.probePlans.timeSeriesOnly',
+    { defaultMessage: 'TS only' }
+  ),
+  fromOnly: i18n.translate('xpack.entityInventoryApp.performanceOverlay.probePlans.fromOnly', {
+    defaultMessage: 'FROM only',
+  }),
+  noData: i18n.translate('xpack.entityInventoryApp.performanceOverlay.probePlans.noData', {
+    defaultMessage: 'None, no data',
+  }),
   failed: i18n.translate('xpack.entityInventoryApp.performanceOverlay.probePlans.failed', {
     defaultMessage: 'None',
   }),

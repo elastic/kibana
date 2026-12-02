@@ -77,15 +77,20 @@ type Answer =
   | { values: Array<string | null>; isPartial?: boolean; isUnreadable?: boolean }
   | { throws: Error };
 
-const isProbe = (query: string) => query.includes('| LIMIT 0');
+const isProbe = (query: string) => query.includes('| FORK');
 
-// A probe answer: no time-series index behind the pattern, so every source runs one `FROM` plan.
-const probeResponse = () => ({
-  columns: [{ name: '@timestamp', type: 'null' }],
-  values: [],
+// A probe answer: one standard row behind the pattern, so every source runs one `FROM` plan; with
+// `hasData` false, no row and `@timestamp` typed `null`, so the source runs none.
+const probeResponse = (hasData = true) => ({
+  columns: [
+    { name: '_fork', type: 'keyword' },
+    { name: '_index_mode', type: 'keyword' },
+    { name: '@timestamp', type: hasData ? 'date' : 'null' },
+  ],
+  values: hasData ? [['fork2', 'standard', '2026-11-01T10:00:00.000Z']] : [],
   is_partial: false,
   took: 1,
-  documents_found: 0,
+  documents_found: hasData ? 1 : 0,
 });
 
 // `last_seen` is typed `null` when no readable index behind the pattern maps `@timestamp`.
@@ -110,18 +115,20 @@ const valuesResponse = ({
 
 // Answers each probe, and each values query by the index pattern it reads; a pattern without an
 // answer returns no values, and a `{ throws }` answer is thrown as the client would. The probe of
-// each pattern in `failingProbes` throws.
+// each pattern in `failingProbes` throws, and the probe of each pattern in `emptyProbes` finds
+// nothing.
 const answerByPattern = (
   esClient: ReturnType<typeof createDependencies>['esClient'],
   answers: Record<string, Answer>,
-  failingProbes: string[] = []
+  failingProbes: string[] = [],
+  emptyProbes: string[] = []
 ) => {
   esClient.esql.query.mockImplementation(async ({ query }) => {
     if (isProbe(query)) {
       if (failingProbes.some((pattern) => query.includes(pattern))) {
         throw new Error('probe failure');
       }
-      return probeResponse();
+      return probeResponse(!emptyProbes.some((pattern) => query.includes(pattern)));
     }
     const pattern = Object.keys(answers).find((candidate) => query.includes(candidate));
     const answer = pattern === undefined ? { values: [] } : answers[pattern];
@@ -435,7 +442,34 @@ describe('listAttributeValues', () => {
       expect(valuesQueries(esClient)[0].query).toContain(STATE);
     });
 
-    it('reports a source with no readable index and keeps the values of the others', async () => {
+    it('reports a source whose probe found nothing readable once, sends it no values query and keeps the values of the others', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(
+        esClient,
+        {
+          [KUBELET]: { throws: new Error('the values query must not run') },
+          [STATE]: { values: ['eu'] },
+        },
+        [],
+        [KUBELET]
+      );
+
+      const response = await listAttributeValues(dependencies, request());
+
+      expect(response.values).toEqual(['eu']);
+      expect(response.errors).toEqual([
+        {
+          indexPattern: KUBELET,
+          kind: 'noReadableIndex',
+          status: null,
+          reason: `nothing readable behind "${KUBELET}" holds a document with a mapped @timestamp`,
+        },
+      ]);
+      expect(valuesQueries(esClient)).toHaveLength(1);
+      expect(valuesQueries(esClient)[0].query).toContain(STATE);
+    });
+
+    it('reports a source whose values query finds no readable index after the probe found one', async () => {
       const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
       answerByPattern(esClient, {
         [KUBELET]: { values: [], isUnreadable: true },

@@ -152,6 +152,48 @@ describe('buildColumns', () => {
     );
   });
 
+  it('lists the attribute and metric columns of a source that has no plan, with no field', () => {
+    const definition: EntityDefinitionWithoutId = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          { indexPattern: 'metrics-a-*', attributes: [{ name: 'os', field: 'host.os.name' }] },
+          {
+            indexPattern: 'metrics-b-*',
+            attributes: [{ name: 'arch', field: 'host.architecture' }],
+            metrics: [{ name: 'cpu', field: 'system.cpu.pct', agg: 'last', unit: 'percent' }],
+          },
+        ],
+      },
+    };
+    const plans = planSources(definition, [
+      { hasTimeSeries: false, hasNonTimeSeries: true },
+      { hasTimeSeries: false, hasNonTimeSeries: false },
+    ]);
+
+    expect(
+      buildColumns(definition, plans, resolveIdentityPlan(definition)).filter(
+        ({ kind }) => kind === 'attribute' || kind === 'metric'
+      )
+    ).toEqual([
+      { name: 'os', kind: 'attribute', fieldByPlan: { 0: 'host.os.name' } },
+      { name: 'arch', kind: 'attribute', fieldByPlan: {} },
+      { name: 'cpu', kind: 'metric', fieldByPlan: {}, agg: 'last', unit: 'percent' },
+    ]);
+  });
+
+  it('throws on a reserved name in a source that has no plan', () => {
+    const definition: EntityDefinitionWithoutId = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [{ indexPattern: 'metrics-*', attributes: [{ name: 'last_seen', field: 'x' }] }],
+      },
+    };
+    expect(() => buildColumns(definition, [], resolveIdentityPlan(definition))).toThrow(
+      'attribute name "last_seen" is reserved by the inventory query generator for its own output column'
+    );
+  });
+
   it('records the field of an attribute per plan when the plans read different fields', () => {
     const definition: EntityDefinitionWithoutId = {
       ...k8sNodeFixture,

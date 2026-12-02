@@ -171,18 +171,26 @@ export interface ListQueryDiagnostic extends QueryExecutionStats {
 }
 
 /**
- * What the probe of one source pattern decided: `time_series` and `no_time_series` plan queries,
- * `failed` runs none (see the probe's `error`).
+ * One probe the planning sent to Elasticsearch; stats are null when it threw. A pattern with
+ * neither time-series nor other data runs no query, and that is not an error.
  */
-export type ProbeOutcomeKind = 'time_series' | 'no_time_series' | 'failed';
-
-/** One probe the planning sent to Elasticsearch; stats are null when it threw, a verification error included. */
 export interface ListProbeDiagnostic extends QueryExecutionStats {
   indexPattern: string;
   esql: string;
   params: NamedParams;
-  outcome: ProbeOutcomeKind;
-  /** Why the probe failed, always of kind `failed`; null unless `outcome` is `failed`. */
+  /** Whether a readable time-series index holds a document, so the `TS` plan runs; null when the probe failed. */
+  hasTimeSeries: boolean | null;
+  /**
+   * Whether a readable index of another mode holds a document and the pattern maps `@timestamp`,
+   * so the `FROM` plan runs; null when the probe failed.
+   */
+  hasNonTimeSeries: boolean | null;
+  /**
+   * The fields the probe kept, `@timestamp` and the definition's fields behind the pattern, that
+   * no readable index maps; null when the probe failed.
+   */
+  unmappedFields: string[] | null;
+  /** Why the probe failed, always of kind `failed`; null when it did not. A failed probe runs no query. */
   error: SourceError | null;
 }
 
@@ -215,7 +223,7 @@ export interface ListResponse {
   truncated: boolean;
   /** One entry per plan query sent, in plan order, each with its own `error`; probes are in `probes`. */
   queries: ListQueryDiagnostic[];
-  /** One entry per distinct source pattern probed, in source order; a failed probe runs no query. */
+  /** One entry per distinct source pattern probed, in source order; a probe decides which queries run. */
   probes: ListProbeDiagnostic[];
   timings: ListTimings;
   unavailableColumns: UnavailableColumn[];
@@ -234,8 +242,12 @@ export interface EsqlRequestBody {
 export interface PlanProbe {
   indexPattern: string;
   request: EsqlRequestBody;
-  /** Whether the probe found a readable time-series index; null when the probe failed. */
+  /** Whether the probe found time-series data, so the `TS` plan runs; null when the probe failed. */
   hasTimeSeries: boolean | null;
+  /** Whether the probe found other data, so the `FROM` plan runs; null when the probe failed. */
+  hasNonTimeSeries: boolean | null;
+  /** The kept fields no readable index maps, as on a `_list` probe; null when the probe failed. */
+  unmappedFields: string[] | null;
   /** Why the probe failed, always of kind `failed`; null when it did not. */
   error: SourceError | null;
 }
@@ -251,7 +263,7 @@ export interface PlanQuery {
 export interface PlanResponse {
   /** One entry per distinct source pattern, in source order; a failed probe runs no query. */
   probes: PlanProbe[];
-  /** One entry per plan query `_list` would send, in plan order; a source whose probe failed has none. */
+  /** One entry per plan query `_list` would send, in plan order; only the plans the probes allow. */
   queries: PlanQuery[];
   /** Metrics that would be omitted from those plan queries (e.g. rates on `FROM`). */
   unsupportedMetrics: UnsupportedMetric[];

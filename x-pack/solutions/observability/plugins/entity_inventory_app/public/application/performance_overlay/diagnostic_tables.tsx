@@ -25,7 +25,6 @@ import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import type {
   ListProbeDiagnostic,
   ListQueryDiagnostic,
-  ProbeOutcomeKind,
   QueryExecutionStats,
   SourceError,
 } from '@kbn/entity-inventory-plugin/common';
@@ -314,15 +313,28 @@ export const QueriesTable = ({ queries }: { queries: readonly ListQueryDiagnosti
   />
 );
 
+/** The plans a probe let run for its index pattern. */
+const probePlansOf = ({ error, hasTimeSeries, hasNonTimeSeries }: ListProbeDiagnostic): string => {
+  if (error !== null) {
+    return PROBE_PLANS.failed;
+  }
+  if (hasTimeSeries && hasNonTimeSeries) {
+    return PROBE_PLANS.timeSeriesAndFrom;
+  }
+  if (hasTimeSeries) {
+    return PROBE_PLANS.timeSeriesOnly;
+  }
+  return hasNonTimeSeries ? PROBE_PLANS.fromOnly : PROBE_PLANS.noData;
+};
+
 /** The probes of one `_list` call, each with its status. */
 export const ProbesTable = ({ probes }: { probes: readonly ListProbeDiagnostic[] }) => (
   <DiagnosticTable<ListProbeDiagnostic>
     caption={SECTION_TITLES.probes}
     items={probes}
     detailColumn={{
-      field: 'outcome',
       name: TABLE_COLUMNS.plans,
-      render: (outcome: ProbeOutcomeKind) => <span css={nowrapCss}>{PROBE_PLANS[outcome]}</span>,
+      render: (probe: ListProbeDiagnostic) => <span css={nowrapCss}>{probePlansOf(probe)}</span>,
     }}
     // The filler only keeps the alignment with the queries, so it goes with the fixed widths.
     trailingColumns={(isFixed) =>
