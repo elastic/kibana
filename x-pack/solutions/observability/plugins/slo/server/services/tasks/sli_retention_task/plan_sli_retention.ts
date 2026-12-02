@@ -5,13 +5,24 @@
  * 2.0.
  */
 
-import { SLO_RESOURCES_VERSION_MAJOR } from '../../../../common/constants';
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const DATED_SLI_INDEX_REGEX = new RegExp(
-  `^\\.slo-observability\\.sli-v${SLO_RESOURCES_VERSION_MAJOR}(?:\\.\\d+)?\\.(\\d{4})-(\\d{2})-(\\d{2})$`
-);
+interface DatedSliIndices {
+  indexPattern: string;
+  datedIndexRegex: RegExp;
+}
+
+// Dated SLI indices per resources major version. Keep the entries of previous majors when
+// bumping SLO_RESOURCES_VERSION_MAJOR, so their indices still age out.
+export const DATED_SLI_INDICES_BY_MAJOR_VERSION: ReadonlyMap<number, DatedSliIndices> = new Map([
+  [
+    3,
+    {
+      indexPattern: '.slo-observability.sli-v3*',
+      datedIndexRegex: /^\.slo-observability\.sli-v3(?:\.\d+)?\.(\d{4})-(\d{2})-(\d{2})$/,
+    },
+  ],
+]);
 
 interface PlanParams {
   indices: readonly string[];
@@ -19,10 +30,20 @@ interface PlanParams {
   periodDays: number;
 }
 
+const matchDatedSliIndex = (index: string): RegExpExecArray | null => {
+  for (const { datedIndexRegex } of DATED_SLI_INDICES_BY_MAJOR_VERSION.values()) {
+    const match = datedIndexRegex.exec(index);
+    if (match) {
+      return match;
+    }
+  }
+  return null;
+};
+
 // The rounding of a dated SLI index cannot be told from its name: a day-01 index may hold a whole
 // month, any other index a day or a week. Returns the conservative end of the period it may hold.
 const getPeriodEnd = (index: string): number | undefined => {
-  const match = DATED_SLI_INDEX_REGEX.exec(index);
+  const match = matchDatedSliIndex(index);
   if (!match) {
     return undefined;
   }

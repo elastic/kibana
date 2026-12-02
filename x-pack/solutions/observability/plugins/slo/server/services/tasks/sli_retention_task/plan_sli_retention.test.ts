@@ -5,13 +5,20 @@
  * 2.0.
  */
 
-import { planSliRetention } from './plan_sli_retention';
+import { SLO_RESOURCES_VERSION_MAJOR } from '../../../../common/constants';
+import { DATED_SLI_INDICES_BY_MAJOR_VERSION, planSliRetention } from './plan_sli_retention';
 
 // Cutoff with a 180-day period: 2026-06-05T00:00:00.000Z
 const now = new Date('2026-12-02T00:00:00.000Z');
 const periodDays = 180;
 
 const plan = (indices: string[]) => planSliRetention({ indices, now, periodDays });
+
+describe('DATED_SLI_INDICES_BY_MAJOR_VERSION', () => {
+  it('covers the current resources major version', () => {
+    expect(DATED_SLI_INDICES_BY_MAJOR_VERSION.has(SLO_RESOURCES_VERSION_MAJOR)).toBe(true);
+  });
+});
 
 describe('planSliRetention', () => {
   it('selects a dated index whose week ends before the cutoff', () => {

@@ -381,7 +381,9 @@ export class SLOPlugin implements Plugin<
     this.staleInstancesCleanupTask?.start(plugins).catch(() => {});
     this.compositeSloSummaryTask?.start(plugins).catch(() => {});
     this.resourcesReconcileTask?.start(plugins).catch(() => {});
-    this.sliRetentionTask?.start(plugins).catch(() => {});
+    this.sliRetentionTask
+      ?.start(plugins)
+      .catch((e) => this.logger.error(`Failed to start the SLI retention task: ${e}`));
 
     return {
       getSloClientWithRequest: async (request: KibanaRequest) => {

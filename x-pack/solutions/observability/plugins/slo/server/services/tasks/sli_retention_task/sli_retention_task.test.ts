@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import type { LoggerFactory } from '@kbn/core/server';
 import { coreMock, loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import type { StoredSLOGlobalSettings } from '../../../domain/models';
+import type { SliRetention } from '../../../domain/models';
+import { SLO_GLOBAL_SETTINGS_ID, SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../../saved_objects';
 import type { SLOConfig, SLOPluginStartDependencies } from '../../../types';
 import { runSliRetention } from './run_sli_retention';
 import { SliRetentionTask, TYPE } from './sli_retention_task';
@@ -57,37 +57,32 @@ describe('SliRetentionTask', () => {
     return new SliRetentionTask({
       core,
       taskManager: taskManagerMock.createSetup(),
-      logFactory: loggingSystem as unknown as LoggerFactory,
+      logFactory: loggingSystem,
       config: { ...baseConfig, ...config },
     });
   };
 
-  const mockStored = (attributes?: StoredSLOGlobalSettings) => {
-    if (!attributes) {
+  const storedRetention = (retention?: SliRetention) => {
+    if (!retention) {
       soRepository.get.mockRejectedValue(
-        SavedObjectsErrorHelpers.createGenericNotFoundError('slo-global-settings')
+        SavedObjectsErrorHelpers.createGenericNotFoundError(SO_SLO_GLOBAL_SETTINGS_TYPE)
       );
       return;
     }
     soRepository.get.mockResolvedValue({
-      id: 'slo-global-settings-singleton',
-      type: 'slo-global-settings',
+      id: SLO_GLOBAL_SETTINGS_ID,
+      type: SO_SLO_GLOBAL_SETTINGS_TYPE,
       references: [],
-      attributes,
+      attributes: { sliRetention: { ...retention, updatedAt: '2026-11-24T10:00:00.000Z' } },
     });
   };
-
-  const storedRetention = (enabled: boolean, periodDays: number) =>
-    mockStored({
-      sliRetention: { enabled, periodDays, updatedAt: '2026-11-24T10:00:00.000Z' },
-    });
 
   beforeEach(() => {
     jest.clearAllMocks();
     loggingSystem = loggingSystemMock.create();
     soRepository = savedObjectsRepositoryMock.create();
     signal = new AbortController().signal;
-    mockRunSliRetention.mockResolvedValue([]);
+    mockRunSliRetention.mockResolvedValue();
   });
 
   describe('start', () => {
@@ -120,7 +115,7 @@ describe('SliRetentionTask', () => {
     };
 
     it('does nothing when the task was not started', async () => {
-      storedRetention(true, 200);
+      storedRetention({ enabled: true, periodDays: 200 });
 
       await createTask().runTask(createTaskInstance(), signal);
 
@@ -137,7 +132,7 @@ describe('SliRetentionTask', () => {
     });
 
     it('does nothing when the license is downgraded below platinum', async () => {
-      storedRetention(true, 200);
+      storedRetention({ enabled: true, periodDays: 200 });
       const { task, setLicense } = await startTask();
       setLicense('basic');
 
@@ -147,18 +142,17 @@ describe('SliRetentionTask', () => {
       expect(mockRunSliRetention).not.toHaveBeenCalled();
     });
 
-    it('does nothing when SLI retention was never set', async () => {
-      mockStored();
-      const { task } = await startTask();
-
-      await task.runTask(createTaskInstance(), signal);
-
-      expect(mockRunSliRetention).not.toHaveBeenCalled();
-    });
-
-    it('does nothing when the stored SLI retention is disabled', async () => {
-      storedRetention(false, 200);
-      const { task } = await startTask();
+    it.each<[string, SliRetention | undefined, Partial<SLOConfig>]>([
+      ['SLI retention was never set', undefined, {}],
+      ['the stored SLI retention is disabled', { enabled: false, periodDays: 200 }, {}],
+      [
+        'the kibana.yml override disables a stored SLI retention',
+        { enabled: true, periodDays: 200 },
+        { sliRetention: { enabled: false, periodDays: 365 } },
+      ],
+    ])('does nothing when %s', async (_, stored, config) => {
+      storedRetention(stored);
+      const { task } = await startTask(config);
 
       await task.runTask(createTaskInstance(), signal);
 
@@ -166,7 +160,7 @@ describe('SliRetentionTask', () => {
     });
 
     it('applies the stored SLI retention period', async () => {
-      storedRetention(true, 200);
+      storedRetention({ enabled: true, periodDays: 200 });
       const { task } = await startTask();
 
       await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
@@ -176,17 +170,8 @@ describe('SliRetentionTask', () => {
       );
     });
 
-    it('lets the kibana.yml override disable a stored SLI retention', async () => {
-      storedRetention(true, 200);
-      const { task } = await startTask({ sliRetention: { enabled: false, periodDays: 365 } });
-
-      await task.runTask(createTaskInstance(), signal);
-
-      expect(mockRunSliRetention).not.toHaveBeenCalled();
-    });
-
     it('applies the kibana.yml override over the stored SLI retention', async () => {
-      storedRetention(false, 200);
+      storedRetention({ enabled: false, periodDays: 200 });
       const { task } = await startTask({ sliRetention: { enabled: true, periodDays: 400 } });
 
       await task.runTask(createTaskInstance(), signal);
@@ -199,7 +184,7 @@ describe('SliRetentionTask', () => {
     it.each([10, 5000])(
       'refuses to delete with an out-of-bounds period of %s days',
       async (periodDays) => {
-        storedRetention(true, periodDays);
+        storedRetention({ enabled: true, periodDays });
         const { task } = await startTask();
 
         await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
@@ -212,7 +197,7 @@ describe('SliRetentionTask', () => {
     );
 
     it('logs an error and completes when the retention run fails', async () => {
-      storedRetention(true, 200);
+      storedRetention({ enabled: true, periodDays: 200 });
       mockRunSliRetention.mockRejectedValue(new Error('forbidden'));
       const { task } = await startTask();
 

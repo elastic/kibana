@@ -7,9 +7,8 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { chunk } from 'lodash';
-import { SLI_DESTINATION_INDEX_PATTERN } from '../../../../common/constants';
 import { isAbortError } from '../../../utils/with_deadline';
-import { planSliRetention } from './plan_sli_retention';
+import { DATED_SLI_INDICES_BY_MAJOR_VERSION, planSliRetention } from './plan_sli_retention';
 
 const DELETE_CHUNK_SIZE = 50;
 
@@ -21,49 +20,47 @@ interface Dependencies {
   periodDays: number;
 }
 
-/** Deletes the aged-out dated SLI indices, and returns the deleted index names. */
+/** Deletes the aged-out dated SLI indices of every supported resources major version. */
 export const runSliRetention = async ({
   esClient,
   logger,
   signal,
   now,
   periodDays,
-}: Dependencies): Promise<string[]> => {
-  const catIndices = await esClient.cat.indices(
+}: Dependencies): Promise<void> => {
+  const { indices } = await esClient.indices.resolveIndex(
     {
-      index: SLI_DESTINATION_INDEX_PATTERN,
+      name: [...DATED_SLI_INDICES_BY_MAJOR_VERSION.values()].map(
+        ({ indexPattern }) => indexPattern
+      ),
       expand_wildcards: 'all',
-      h: 'index',
-      format: 'json',
     },
     { signal }
   );
-  const indices = catIndices.flatMap(({ index }) => (index ? [index] : []));
 
-  const toDelete = planSliRetention({ indices, now, periodDays });
+  const toDelete = planSliRetention({ indices: indices.map(({ name }) => name), now, periodDays });
   if (toDelete.length === 0) {
     logger.debug('No aged-out SLI index to delete');
-    return [];
+    return;
   }
 
   logger.info(
     `Deleting ${toDelete.length} SLI indices older than the ${periodDays}-day retention period`
   );
 
-  const deleted: string[] = [];
-  try {
-    for (const names of chunk(toDelete, DELETE_CHUNK_SIZE)) {
-      signal.throwIfAborted();
+  for (const names of chunk(toDelete, DELETE_CHUNK_SIZE)) {
+    signal.throwIfAborted();
+    try {
       await esClient.indices.delete({ index: names, ignore_unavailable: true }, { signal });
-      deleted.push(...names);
-      logger.info(`Deleted aged-out SLI indices: [${names.join(', ')}]`);
-    }
-  } catch (error) {
-    if (!isAbortError(error)) {
+    } catch (error) {
+      // Aborting the request does not cancel the deletion on the Elasticsearch side.
+      if (isAbortError(error)) {
+        logger.warn(
+          `SLI retention aborted while deleting [${names.join(', ')}]: these indices may be deleted`
+        );
+      }
       throw error;
     }
-    logger.debug(`SLI retention aborted after deleting ${deleted.length} indices`);
+    logger.info(`Deleted aged-out SLI indices: [${names.join(', ')}]`);
   }
-
-  return deleted;
 };

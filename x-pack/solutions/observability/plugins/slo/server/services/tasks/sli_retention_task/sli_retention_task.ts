@@ -13,6 +13,7 @@ import type {
   ConcreteTaskInstance,
   TaskManagerSetupContract,
 } from '@kbn/task-manager-plugin/server';
+import type { RunResult } from '@kbn/task-manager-plugin/server/task';
 import { getDeleteTaskRunResult } from '@kbn/task-manager-plugin/server/task';
 import { SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../../saved_objects';
 import type { SLOConfig, SLOPluginStartDependencies } from '../../../types';
@@ -39,7 +40,6 @@ export class SliRetentionTask {
   private config: SLOConfig;
   private core: CoreSetup;
   private licensing?: LicensingPluginStart;
-  private wasStarted: boolean = false;
 
   constructor(setupContract: TaskSetupContract) {
     const { core, config, taskManager, logFactory } = setupContract;
@@ -74,7 +74,7 @@ export class SliRetentionTask {
     return `${TYPE}:${VERSION}`;
   }
 
-  public async start(plugins: SLOPluginStartDependencies) {
+  public async start(plugins: SLOPluginStartDependencies): Promise<void> {
     const hasCorrectLicense = (await plugins.licensing.getLicense()).hasAtLeast('platinum');
     if (!hasCorrectLicense) {
       this.logger.debug('Platinum license is required');
@@ -88,7 +88,6 @@ export class SliRetentionTask {
 
     this.logger.debug('Scheduling task with [1d] interval');
     this.licensing = plugins.licensing;
-    this.wasStarted = true;
 
     try {
       await plugins.taskManager.ensureScheduled({
@@ -106,8 +105,11 @@ export class SliRetentionTask {
     }
   }
 
-  public async runTask(taskInstance: ConcreteTaskInstance, signal: AbortSignal) {
-    if (!this.wasStarted || !this.licensing) {
+  public async runTask(
+    taskInstance: ConcreteTaskInstance,
+    signal: AbortSignal
+  ): Promise<RunResult | undefined> {
+    if (!this.licensing) {
       this.logger.debug('runTask Aborted. Task not started yet');
       return;
     }
@@ -163,9 +165,9 @@ export class SliRetentionTask {
     } catch (err) {
       if (isAbortError(err)) {
         this.logger.debug('SLI retention was cancelled');
-        return { state: {} };
+      } else {
+        this.logger.error(`Failed to apply SLI retention: ${err.message}`);
       }
-      this.logger.error(`Failed to apply SLI retention: ${err.message}`);
     }
 
     return { state: {} };

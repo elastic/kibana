@@ -19,6 +19,8 @@ const agedOutIndex = (dayOffset: number) =>
     .toISOString()
     .slice(0, 10)}`;
 
+const agedOutIndices = Array.from({ length: 120 }, (_, i) => agedOutIndex(i));
+
 describe('runSliRetention', () => {
   let esClient: ElasticsearchClientMock;
   let logger: MockedLogger;
@@ -28,7 +30,11 @@ describe('runSliRetention', () => {
     runSliRetention({ esClient, logger, signal: abortController.signal, now, periodDays });
 
   const mockListedIndices = (indices: string[]) => {
-    esClient.cat.indices.mockResolvedValue(indices.map((index) => ({ index })));
+    esClient.indices.resolveIndex.mockResolvedValue({
+      indices: indices.map((name) => ({ name, attributes: ['open'] })),
+      aliases: [],
+      data_streams: [],
+    });
   };
 
   beforeEach(() => {
@@ -37,18 +43,13 @@ describe('runSliRetention', () => {
     abortController = new AbortController();
   });
 
-  it('lists the SLI indices of every v3 version, hidden and closed included', async () => {
+  it('lists the SLI indices of every supported major version, hidden and closed included', async () => {
     mockListedIndices([]);
 
     await run();
 
-    expect(esClient.cat.indices).toHaveBeenCalledWith(
-      {
-        index: '.slo-observability.sli-v3*',
-        expand_wildcards: 'all',
-        h: 'index',
-        format: 'json',
-      },
+    expect(esClient.indices.resolveIndex).toHaveBeenCalledWith(
+      { name: ['.slo-observability.sli-v3*'], expand_wildcards: 'all' },
       { signal: abortController.signal }
     );
   });
@@ -60,59 +61,62 @@ describe('runSliRetention', () => {
       '.slo-observability.summary-v3.6',
     ]);
 
-    await expect(run()).resolves.toEqual([]);
+    await run();
 
     expect(esClient.indices.delete).not.toHaveBeenCalled();
   });
 
   it('deletes the aged-out indices in chunks of 50', async () => {
-    const agedOut = Array.from({ length: 120 }, (_, i) => agedOutIndex(i));
-    mockListedIndices(['.slo-observability.sli-v3.6.2026-11-30', ...agedOut]);
+    mockListedIndices(['.slo-observability.sli-v3.6.2026-11-30', ...agedOutIndices]);
 
-    await expect(run()).resolves.toEqual(agedOut);
+    await run();
 
     expect(esClient.indices.delete).toHaveBeenCalledTimes(3);
     expect(esClient.indices.delete).toHaveBeenNthCalledWith(
       1,
-      { index: agedOut.slice(0, 50), ignore_unavailable: true },
+      { index: agedOutIndices.slice(0, 50), ignore_unavailable: true },
       { signal: abortController.signal }
     );
     expect(esClient.indices.delete).toHaveBeenNthCalledWith(
       3,
-      { index: agedOut.slice(100), ignore_unavailable: true },
+      { index: agedOutIndices.slice(100), ignore_unavailable: true },
       { signal: abortController.signal }
     );
     expect(logger.info).toHaveBeenCalledWith(
-      `Deleted aged-out SLI indices: [${agedOut.slice(100).join(', ')}]`
+      `Deleted aged-out SLI indices: [${agedOutIndices.slice(100).join(', ')}]`
     );
   });
 
-  it('stops at the abort signal and returns the indices deleted so far', async () => {
-    const agedOut = Array.from({ length: 120 }, (_, i) => agedOutIndex(i));
-    mockListedIndices(agedOut);
+  it('stops at the abort signal', async () => {
+    mockListedIndices(agedOutIndices);
     esClient.indices.delete.mockImplementationOnce(async () => {
       abortController.abort();
       return { acknowledged: true };
     });
 
-    await expect(run()).resolves.toEqual(agedOut.slice(0, 50));
+    await expect(run()).rejects.toThrow();
 
     expect(esClient.indices.delete).toHaveBeenCalledTimes(1);
   });
 
-  it('stops when a delete request is aborted', async () => {
+  it('warns about the indices of an aborted delete request', async () => {
     mockListedIndices([agedOutIndex(0)]);
-    esClient.indices.delete.mockRejectedValueOnce(
-      new errors.RequestAbortedError('Request aborted')
-    );
+    const abortError = new errors.RequestAbortedError('Request aborted');
+    esClient.indices.delete.mockRejectedValueOnce(abortError);
 
-    await expect(run()).resolves.toEqual([]);
+    await expect(run()).rejects.toBe(abortError);
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      `SLI retention aborted while deleting [${agedOutIndex(0)}]: these indices may be deleted`
+    );
   });
 
-  it('rethrows other errors', async () => {
+  it('rethrows other errors without a warning', async () => {
     mockListedIndices([agedOutIndex(0)]);
     esClient.indices.delete.mockRejectedValueOnce(new Error('forbidden'));
 
     await expect(run()).rejects.toThrow('forbidden');
+
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });
