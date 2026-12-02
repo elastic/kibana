@@ -7,13 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { mockGetDrilldownsSchema } from '@kbn/embeddable-plugin/server/mocks';
 import type { Filter } from '@kbn/es-query';
 import { loggerMock } from '@kbn/logging-mocks';
-import type { SerializedVis } from '@kbn/visualizations-plugin/common';
-import { getVegaEmbeddableSchema } from '../embeddable/schema';
 import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
-import { migrateLegacyVegaPanel as migrateLegacyVegaPanelResult } from '@kbn/vega-utils';
+import { vegaByValuePanelSchema } from '@kbn/vega-schemas';
+import {
+  migrateLegacyVegaPanel as migrateLegacyVegaPanelResult,
+  type LegacyVegaSavedVis,
+} from './migrate_legacy_vega_panel';
 
 const migrateLegacyVegaPanel = (...args: Parameters<typeof migrateLegacyVegaPanelResult>) => {
   const result = migrateLegacyVegaPanelResult(...args);
@@ -23,7 +24,7 @@ const migrateLegacyVegaPanel = (...args: Parameters<typeof migrateLegacyVegaPane
   return result.config;
 };
 
-const getUnsupportedReason = (savedVis: SerializedVis) => {
+const getUnsupportedReason = (savedVis: LegacyVegaSavedVis) => {
   const result = migrateLegacyVegaPanelResult({ savedVis, panelConfig: {} });
   return 'unsupportedReason' in result ? result.unsupportedReason : undefined;
 };
@@ -33,13 +34,12 @@ const getSavedVis = ({
   searchSource = {},
 }: {
   spec?: unknown;
-  searchSource?: SerializedVis['data']['searchSource'];
-} = {}): SerializedVis => ({
+  searchSource?: NonNullable<LegacyVegaSavedVis['data']>['searchSource'];
+} = {}): LegacyVegaSavedVis => ({
   title: 'Legacy Vega',
   description: 'Legacy description',
-  type: 'vega',
   params: { spec },
-  data: { aggs: [], searchSource },
+  data: { searchSource },
 });
 
 const filter: Filter = {
@@ -132,7 +132,6 @@ describe('migrateLegacyVegaPanel', () => {
   });
 
   test('returns state that the vega panel schema accepts unchanged', () => {
-    const schema = getVegaEmbeddableSchema(mockGetDrilldownsSchema);
     const states = [
       migrateLegacyVegaPanel({
         savedVis: getSavedVis(),
@@ -154,7 +153,7 @@ describe('migrateLegacyVegaPanel', () => {
       }),
     ];
 
-    states.forEach((state) => expect(schema.parse(state)).toEqual(state));
+    states.forEach((state) => expect(vegaByValuePanelSchema.parse(state)).toEqual(state));
   });
 
   test('legacy panel keys are stripped by the vega panel schema', () => {
@@ -164,7 +163,7 @@ describe('migrateLegacyVegaPanel', () => {
       panelConfig: legacyPanelConfig,
     });
 
-    expect(getVegaEmbeddableSchema(mockGetDrilldownsSchema).parse(state)).toEqual({
+    expect(vegaByValuePanelSchema.parse(state)).toEqual({
       title: 'Panel title',
       description: 'Legacy description',
       spec: { format: 'hjson', value: '{ mark: point }' },

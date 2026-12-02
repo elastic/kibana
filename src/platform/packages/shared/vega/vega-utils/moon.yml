@@ -23,6 +23,7 @@ dependsOn:
   - '@kbn/es-query'
   - '@kbn/vega-constants'
   - '@kbn/logging'
+  - '@kbn/logging-mocks'
 tags:
   - shared-common
   - package

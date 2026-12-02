@@ -15,10 +15,10 @@ export {
   toHjsonSpec,
   specFromText,
 } from './spec';
-export { migrateLegacyVegaPanel } from './legacy_panel';
+export { migrateLegacyVegaPanel } from './migrate_legacy_vega_panel';
 export type {
   LegacyVegaPanelMigrationResult,
   LegacyVegaSavedVis,
   MigratedVegaPanelConfig,
   VegaPanelSettings,
-} from './legacy_panel';
+} from './migrate_legacy_vega_panel';
