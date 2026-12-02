@@ -11,6 +11,7 @@ import { ToolingLog } from '@kbn/tooling-log';
 import type { EsTestCluster } from '@kbn/test';
 import { createTestEsCluster } from '@kbn/test';
 import type { MappingsDefinition } from '@kbn/es-mappings';
+import { MAX_REASON_TEMPLATE_LENGTH } from '@kbn/alerting-v2-schemas';
 import { getAlertEventsResourceDefinition } from '../../../../resources/datastreams/alert_events';
 import { getAlertActionsResourceDefinition } from '../../../../resources/datastreams/alert_actions';
 import { getIngestTimestampPipeline } from '../../../../resources/datastreams/ingest_timestamp_pipeline';
@@ -117,7 +118,11 @@ describe('DatastreamInitializer .rule-events (integration)', () => {
           tags: { type: 'keyword', ignore_above: 128 },
         },
       },
-      reason: { type: 'keyword' },
+      reason: {
+        type: 'keyword',
+        ignore_above: MAX_REASON_TEMPLATE_LENGTH,
+        fields: { text: { type: 'match_only_text' } },
+      },
     });
   };
 
