@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import Boom from '@hapi/boom';
 import { esql } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
@@ -295,7 +296,12 @@ export const fetchInvestigationAlertSnapshots = async ({
 
   const missing = unresolved.filter((id) => !universal.has(id));
   if (missing.length) {
-    throw Boom.notFound(`Alert with id ${missing.join(', ')} not found`);
+    throw Boom.notFound(
+      i18n.translate('xpack.nightshiftInvestigations.alerts.notFound', {
+        defaultMessage: 'Alert with id {ids} not found',
+        values: { ids: missing.join(', ') },
+      })
+    );
   }
   const resolved = new Map<string, InvestigationAlertSnapshot>([...classic, ...universal]);
   return ids.flatMap((id) => resolved.get(id) ?? []);

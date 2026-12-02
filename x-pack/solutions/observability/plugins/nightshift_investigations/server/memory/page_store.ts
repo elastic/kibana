@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import type { estypes } from '@elastic/elasticsearch';
 import { badRequest } from '@hapi/boom';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
@@ -414,7 +415,10 @@ export const createMemoryPageStore = ({
     }
     if (keywords.length > MAX_TAG_FILTER_KEYWORDS) {
       throw badRequest(
-        `A Semantic Memory tag filter may name at most ${MAX_TAG_FILTER_KEYWORDS} keywords`
+        i18n.translate('xpack.nightshiftInvestigations.memory.tagFilterTooLong', {
+          defaultMessage: 'A Semantic Memory tag filter may name at most {max} keywords',
+          values: { max: MAX_TAG_FILTER_KEYWORDS },
+        })
       );
     }
     return keywords.map((keyword) => ({ term: { tags: keyword } }));

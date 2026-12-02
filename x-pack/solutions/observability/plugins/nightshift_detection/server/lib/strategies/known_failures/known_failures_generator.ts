@@ -6,7 +6,6 @@
  */
 
 import { uniq } from 'lodash';
-import { getErrorMessage } from '../../errors/get_error_message';
 import type {
   DetectionSignalGenerator,
   DetectionSignalReading,
@@ -138,10 +137,9 @@ async function judgeMeasuredFailures({
         return { ...failure, ...guarded };
       } catch (error) {
         // Fail open: a check that found something reports it, though it may be a source warming up.
+        // The raw error is logged once per query by the memoized lookup.
         notes.push(
-          `could not tell when the data of knowledge indicator [${
-            knowledgeIndicator.query.id
-          }] begins: ${getErrorMessage(error)}`
+          `could not tell when the data of knowledge indicator [${knowledgeIndicator.query.id}] begins, see the Kibana server log`
         );
         return { ...failure, ...unguarded };
       }
