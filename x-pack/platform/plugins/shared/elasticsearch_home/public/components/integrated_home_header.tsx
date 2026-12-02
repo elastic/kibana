@@ -59,7 +59,7 @@ export const IntegratedHomeHeader = () => {
   const theme = useEuiTheme();
 
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="elasticsearchHomeHeader">
+    <EuiPanel paddingSize="none" data-test-subj="elasticsearchHomeHeader" hasShadow={true}>
       <EuiFlexGroup alignItems="center" gutterSize="xl" responsive={false}>
         <EuiFlexItem>
           <EuiPanel color="transparent" hasBorder={false} paddingSize="l">

@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import type { PropsWithChildren, ReactElement } from 'react';
 import { render } from '@testing-library/react';
 import { EuiThemeProvider } from '@elastic/eui';
+import type { EuiThemeColorMode } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
@@ -36,11 +37,13 @@ export const testConfig: ElasticsearchHomePageProps = {
 interface HomeTestContextOptions {
   services?: Partial<ElasticsearchHomeServices>;
   config?: Partial<ElasticsearchHomePageProps>;
+  colorMode?: EuiThemeColorMode;
 }
 
 const HomeTestContext = ({
   services = {},
   config = {},
+  colorMode,
   children,
 }: PropsWithChildren<HomeTestContextOptions>) => {
   const [queryClient] = useState(
@@ -48,7 +51,7 @@ const HomeTestContext = ({
   );
 
   return (
-    <EuiThemeProvider>
+    <EuiThemeProvider colorMode={colorMode}>
       <I18nProvider>
         <QueryClientProvider client={queryClient}>
           {chromeServiceMock.createStartContract().withProvider(
