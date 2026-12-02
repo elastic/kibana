@@ -6,7 +6,7 @@
  */
 
 import React, { memo } from 'react';
-import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, getStraightPath } from '@xyflow/react';
 import type { Edge, EdgeProps } from '@xyflow/react';
 import { css } from '@emotion/react';
 import { useEuiTheme } from '@elastic/eui';
@@ -18,9 +18,13 @@ export interface DefaultEdgeData extends Record<string, unknown> {
   highlighted?: boolean;
   label?: string;
   showArrow?: boolean;
+  /** An edge to a side note (`CanvasNode.asideOf`): a straight, dotted line without arrowhead, whatever its state. */
+  aside?: boolean;
 }
 
 export type DefaultEdgeType = Edge<DefaultEdgeData, 'default'>;
+
+const ASIDE_DASH = '2 6';
 
 const DASH_BY_STATE: Record<CanvasEdgeState, string | undefined> = {
   completed: undefined,
@@ -40,19 +44,27 @@ export const DefaultEdge = memo(
     data,
   }: EdgeProps<DefaultEdgeType>) => {
     const { euiTheme } = useEuiTheme();
-    const { state = 'completed', highlighted = false, label, showArrow = true } = data ?? {};
+    const {
+      state = 'completed',
+      highlighted = false,
+      label,
+      showArrow = true,
+      aside = false,
+    } = data ?? {};
     const variant = highlighted ? 'highlighted' : 'default';
     const stroke = useEdgeColor(variant);
 
-    const [path, labelX, labelY] = getSmoothStepPath({
-      sourceX,
-      sourceY,
-      sourcePosition,
-      targetX,
-      targetY,
-      targetPosition,
-      borderRadius: 15,
-    });
+    const [path, labelX, labelY] = aside
+      ? getStraightPath({ sourceX, sourceY, targetX, targetY })
+      : getSmoothStepPath({
+          sourceX,
+          sourceY,
+          sourcePosition,
+          targetX,
+          targetY,
+          targetPosition,
+          borderRadius: 15,
+        });
 
     return (
       <>
@@ -60,11 +72,12 @@ export const DefaultEdge = memo(
           id={id}
           path={path}
           interactionWidth={0}
-          markerEnd={showArrow ? getMarkerEnd(variant) : undefined}
-          strokeDasharray={DASH_BY_STATE[state]}
+          markerEnd={showArrow && !aside ? getMarkerEnd(variant) : undefined}
+          strokeDasharray={aside ? ASIDE_DASH : DASH_BY_STATE[state]}
           data-test-subj="alertzeroGraphEdge"
           data-edge-state={state}
           data-edge-highlighted={highlighted}
+          data-edge-aside={aside}
           css={css`
             stroke: ${stroke};
             stroke-width: ${highlighted ? 2 : 1}px;

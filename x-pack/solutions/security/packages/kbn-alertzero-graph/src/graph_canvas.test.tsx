@@ -6,9 +6,10 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import type { NodeProps } from '@xyflow/react';
+import { ASIDE_GAP } from './constants';
 import { GraphCanvas } from './graph_canvas';
 import type { GraphCanvasProps } from './graph_canvas';
 import type { CanvasEdge, CanvasNode } from './types';
@@ -192,5 +193,210 @@ describe('<GraphCanvas />', () => {
     );
 
     expect(await screen.findByLabelText('Zoom in')).toBeInTheDocument();
+  });
+
+  describe('asides (side notes)', () => {
+    const asideNodes: CanvasNode[] = [
+      { id: 'alert-1', type: 'alert', data: { title: 'Alert one' } },
+      { id: 'proposal-1', type: 'proposal', data: { title: 'Proposal one' } },
+      { id: 'note', type: 'alert', data: { title: 'Note' }, asideOf: 'proposal-1' },
+    ];
+    const asideEdges: CanvasEdge[] = [
+      { id: 'flow', source: 'alert-1', target: 'proposal-1', state: 'completed' },
+      { id: 'context', source: 'proposal-1', target: 'note', state: 'completed' },
+    ];
+
+    const handlesOf = (container: HTMLElement, nodeId: string) =>
+      Array.from(
+        container.querySelectorAll(`.react-flow__node[data-id="${nodeId}"] .react-flow__handle`)
+      ).map((handle) => ({
+        type: handle.classList.contains('source') ? 'source' : 'target',
+        id: handle.getAttribute('data-handleid'),
+        position: handle.getAttribute('data-handlepos'),
+      }));
+
+    const renderAside = async (props: Partial<GraphCanvasProps> = {}) => {
+      const utils = renderCanvas({ nodes: asideNodes, edges: asideEdges, ...props });
+      await waitFor(() =>
+        expect(
+          utils.container.querySelectorAll('[data-test-subj="alertzeroGraphEdge"]')
+        ).toHaveLength(2)
+      );
+      return utils;
+    };
+    const topOf = (container: HTMLElement, id: string) =>
+      Number(
+        /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px/.exec(
+          container.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)?.style
+            .transform ?? ''
+        )?.[2]
+      );
+    const edgeOf = (container: HTMLElement, id: string) =>
+      container.querySelector(
+        `[data-testid="rf__edge-${id}"] [data-test-subj="alertzeroGraphEdge"]`
+      );
+
+    it('draws the edge to the aside straight, dotted and without an arrowhead', async () => {
+      const { container } = await renderAside();
+      const context = edgeOf(container, 'context');
+
+      expect(context?.getAttribute('data-edge-aside')).toBe('true');
+      expect(context?.getAttribute('marker-end')).toBeNull();
+      expect(context?.getAttribute('stroke-dasharray')).toBe('2 6');
+    });
+
+    it('draws the edges to several asides of one anchor as single straight segments, not stepped paths', async () => {
+      const { container } = renderCanvas({
+        nodes: [
+          ...asideNodes,
+          { id: 'note-2', type: 'alert', data: { title: 'Note two' }, asideOf: 'proposal-1' },
+        ],
+        edges: [...asideEdges, { id: 'context-2', source: 'proposal-1', target: 'note-2' }],
+      });
+
+      await waitFor(() =>
+        expect(container.querySelectorAll('[data-test-subj="alertzeroGraphEdge"]')).toHaveLength(3)
+      );
+      // The notes stand side by side, so the lines are not vertical: a stepped path would bend.
+      ['context', 'context-2'].forEach((id) => {
+        const path = edgeOf(container, id)?.getAttribute('d') ?? '';
+        const [, fromX, , toX] =
+          /^M\s*(-?[\d.]+),(-?[\d.]+)\s*L\s*(-?[\d.]+),(-?[\d.]+)$/.exec(path) ?? [];
+
+        expect(path).toMatch(/^M[^LQ]*L[^LQ]*$/);
+        expect(fromX).not.toBe(toX);
+      });
+    });
+
+    it('keeps the aside edge dotted whatever its state, and an arrow request does not bring the head back', async () => {
+      const { container } = await renderAside({
+        edges: [asideEdges[0], { ...asideEdges[1], state: 'skipped', showArrow: true }],
+      });
+      const context = edgeOf(container, 'context');
+
+      expect(context?.getAttribute('stroke-dasharray')).toBe('2 6');
+      expect(context?.getAttribute('marker-end')).toBeNull();
+    });
+
+    it('draws the aside edge from the top of the anchor up to the aside, vertically', async () => {
+      const { container } = await renderAside();
+      const path = edgeOf(container, 'context')?.getAttribute('d') ?? '';
+      const [, fromX, fromY, toX, toY] =
+        /^M\s*(-?[\d.]+),(-?[\d.]+)\s*L\s*(-?[\d.]+),(-?[\d.]+)$/.exec(path) ?? [];
+      const anchorTop = topOf(container, 'proposal-1');
+
+      expect(anchorTop).not.toBeNaN();
+      expect(fromX).toBe(toX);
+      expect(Number(fromY)).toBe(anchorTop);
+      expect(Number(toY)).toBeLessThan(anchorTop);
+    });
+
+    it('leaves the other edges as they are', async () => {
+      const { container } = await renderAside();
+      const flow = edgeOf(container, 'flow');
+
+      expect(flow?.getAttribute('data-edge-aside')).toBe('false');
+      expect(flow?.getAttribute('marker-end')).not.toBeNull();
+      expect(flow?.getAttribute('stroke-dasharray') ?? '').toBe('');
+    });
+
+    it('gives the anchor an extra Top source handle with the id aside, and only when it has an aside', async () => {
+      const { container } = await renderAside();
+
+      expect(handlesOf(container, 'proposal-1')).toEqual(
+        expect.arrayContaining([
+          { type: 'target', id: null, position: 'left' },
+          { type: 'source', id: null, position: 'right' },
+          { type: 'source', id: 'aside', position: 'top' },
+        ])
+      );
+      expect(handlesOf(container, 'proposal-1')).toHaveLength(3);
+      expect(handlesOf(container, 'alert-1')).toEqual([
+        { type: 'target', id: null, position: 'left' },
+        { type: 'source', id: null, position: 'right' },
+      ]);
+    });
+
+    it('gives the aside one Bottom target handle with the id aside and no left or right handle', async () => {
+      const { container } = await renderAside();
+
+      expect(handlesOf(container, 'note')).toEqual([
+        { type: 'target', id: 'aside', position: 'bottom' },
+      ]);
+    });
+
+    it('treats a node whose anchor is absent as a normal node with the usual handles', async () => {
+      const { container } = renderCanvas({
+        nodes: [
+          asideNodes[0],
+          { id: 'note', type: 'alert', data: { title: 'Note' }, asideOf: 'ghost' },
+        ],
+        edges: [{ id: 'flow', source: 'alert-1', target: 'note' }],
+      });
+
+      await waitFor(() =>
+        expect(container.querySelectorAll('[data-test-subj="alertzeroGraphEdge"]')).toHaveLength(1)
+      );
+      expect(handlesOf(container, 'note')).toEqual([
+        { type: 'target', id: null, position: 'left' },
+        { type: 'source', id: null, position: 'right' },
+      ]);
+      expect(edgeOf(container, 'flow')?.getAttribute('data-edge-aside')).toBe('false');
+    });
+
+    it('places the aside above its anchor', async () => {
+      const { container } = await renderAside();
+
+      expect(topOf(container, 'proposal-1')).toBe(0);
+      expect(topOf(container, 'note')).toBe(-ASIDE_GAP - 48);
+    });
+  });
+
+  describe('onPaneClick', () => {
+    const renderWithPaneClick = async () => {
+      const onPaneClick = jest.fn();
+      const { container } = renderCanvas({ onPaneClick });
+      await waitFor(() => expect(screen.getAllByTestId('alertNode')).toHaveLength(2));
+      // The test finds the pane by React Flow's own class: only the production code must not.
+      const pane = container.querySelector('.react-flow__pane') as Element;
+      expect(pane).not.toBeNull();
+      return { onPaneClick, pane };
+    };
+
+    it('is called on a click on the canvas background', async () => {
+      const { onPaneClick, pane } = await renderWithPaneClick();
+
+      fireEvent.click(pane);
+
+      expect(onPaneClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not called on a click on a node', async () => {
+      const { onPaneClick } = await renderWithPaneClick();
+
+      fireEvent.click(screen.getByText('Proposal one'));
+
+      expect(onPaneClick).not.toHaveBeenCalled();
+    });
+
+    it('is not called when the press moved before the release: a pan, not a click', async () => {
+      const { onPaneClick, pane } = await renderWithPaneClick();
+
+      fireEvent.mouseDown(pane, { clientX: 0, clientY: 0, view: window });
+      fireEvent.mouseMove(pane, { clientX: 80, clientY: 40, view: window });
+      fireEvent.mouseUp(pane, { clientX: 80, clientY: 40, view: window });
+      fireEvent.click(pane, { clientX: 80, clientY: 40 });
+
+      expect(onPaneClick).not.toHaveBeenCalled();
+    });
+
+    it('is optional: a click on the background without it does nothing', async () => {
+      const { container } = renderCanvas();
+      await waitFor(() => expect(screen.getAllByTestId('alertNode')).toHaveLength(2));
+
+      expect(() =>
+        fireEvent.click(container.querySelector('.react-flow__pane') as Element)
+      ).not.toThrow();
+    });
   });
 });

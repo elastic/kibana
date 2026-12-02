@@ -7,5 +7,6 @@
 
 export { GraphCanvas } from './src/graph_canvas';
 export type { GraphCanvasProps } from './src/graph_canvas';
+export { ASIDE_GAP } from './src/constants';
 export { layoutGraph } from './src/layout_graph';
-export type { CanvasEdge, CanvasEdgeState, CanvasNode } from './src/types';
+export type { CanvasEdge, CanvasEdgeState, CanvasFocusTarget, CanvasNode } from './src/types';

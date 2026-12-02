@@ -61,6 +61,38 @@ describe('<GraphCanvas /> initial view', () => {
     );
   });
 
+  it('an aside takes part in the initial fit like any node', async () => {
+    renderCanvas({
+      nodes: [...nodes, { id: 'note', type: 'card', data: {}, asideOf: 'b' }],
+      edges: [...edges, { id: 'b-note', source: 'b', target: 'note' }],
+      initialFitNodeIds: ['b', 'note'],
+    });
+
+    await waitFor(() => expect(mockFitView).toHaveBeenCalled());
+    expect(lastCallOptions().nodes).toEqual([{ id: 'b' }, { id: 'note' }]);
+  });
+
+  it('fits again when an aside is added', async () => {
+    const { rerender } = renderCanvas({ initialFitNodeIds: ['a'] });
+    await waitFor(() => expect(mockFitView).toHaveBeenCalled());
+    mockFitView.mockClear();
+
+    rerender(
+      <EuiProvider>
+        <GraphCanvas
+          nodes={[...nodes, { id: 'note', type: 'card', data: {}, asideOf: 'b' }]}
+          edges={edges}
+          nodeTypes={{ card: Card }}
+          getNodeSize={() => ({ width: 120, height: 48 })}
+          initialFitNodeIds={['a', 'note']}
+        />
+      </EuiProvider>
+    );
+
+    await waitFor(() => expect(mockFitView).toHaveBeenCalled());
+    expect(lastCallOptions().nodes).toEqual([{ id: 'a' }, { id: 'note' }]);
+  });
+
   it('fit all control still fits every node', async () => {
     renderCanvas({ initialFitNodeIds: ['a', 'b'], initialMaxZoom: 0.6 });
     await waitFor(() => expect(mockFitView).toHaveBeenCalled());

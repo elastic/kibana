@@ -9,3 +9,9 @@
 export const GRID_SIZE = 8;
 export const RANK_SEPARATION = GRID_SIZE * 10;
 export const NODE_SEPARATION = GRID_SIZE * 4;
+/**
+ * Vertical distance between the bottom edge of a side note (a node with `asideOf`) and the top edge
+ * of its anchor; the layout also moves a note up in steps of it until it overlaps no other node.
+ * A multiple of `GRID_SIZE`.
+ */
+export const ASIDE_GAP = GRID_SIZE * 5;

@@ -5,7 +5,15 @@
  * 2.0.
  */
 
-import React, { createContext, memo, useContext, useEffect, useMemo, useRef } from 'react';
+import React, {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import {
   Background,
   Handle,
@@ -18,17 +26,26 @@ import {
 } from '@xyflow/react';
 import type { Edge, FitViewOptions, Node, NodeProps, NodeTypes } from '@xyflow/react';
 import { css } from '@emotion/react';
-import { useGeneratedHtmlId } from '@elastic/eui';
+import { EuiScreenReaderOnly, useEuiTheme, useGeneratedHtmlId } from '@elastic/eui';
 import { isEqual, mapValues } from 'lodash';
 import { Controls } from './controls';
 import { DefaultEdge } from './default_edge';
 import type { DefaultEdgeData } from './default_edge';
 import { SvgDefsMarker } from './edge_markers';
+import { getAsideAnchors } from './aside_nodes';
 import { GRID_SIZE } from './constants';
 import { getFitAllOptions, getInitialFitOptions } from './fit_view_options';
 import { layoutGraph } from './layout_graph';
 import { Minimap } from './minimap';
-import type { CanvasDirection, CanvasEdge, CanvasNode, CanvasNodeSize } from './types';
+import type {
+  CanvasDirection,
+  CanvasEdge,
+  CanvasFocusTarget,
+  CanvasNode,
+  CanvasNodeSize,
+} from './types';
+import { useFocusTargets } from './use_focus_targets';
+import type { FocusRequest } from './use_focus_targets';
 
 import '@xyflow/react/dist/style.css';
 
@@ -57,12 +74,22 @@ export interface GraphCanvasProps {
   initialFitNodeIds?: string[];
   /** Highest zoom of the initial view (it never zooms in beyond it); the "fit view" control is not capped by it. */
   initialMaxZoom?: number;
+  /**
+   * Places the view can jump to, the first being where the initial view is (pass its nodes as
+   * `initialFitNodeIds`). With two or more that have nodes in the graph, a control button and the Space
+   * key (while the canvas itself has focus) fit the view to the next one, wrapping around, and a
+   * polite live region announces the jump. The cycle starts over when the ids of the targets change.
+   */
+  focusTargets?: CanvasFocusTarget[];
+  /** Called on a click on the canvas background (not on a node, and not after a pan or drag). */
+  onPaneClick?: () => void;
   children?: React.ReactNode;
   'data-test-subj'?: string;
 }
 
 const DEFAULT_TEST_SUBJ = 'alertzeroGraphCanvas';
 const EMPTY_IDS: string[] = [];
+const NO_FOCUS_TARGETS: CanvasFocusTarget[] = [];
 const SNAP_GRID: [number, number] = [GRID_SIZE, GRID_SIZE];
 const PRO_OPTIONS = { hideAttribution: true };
 const EDGE_TYPES = { default: DefaultEdge };
@@ -71,7 +98,21 @@ const HANDLE_STYLE = css`
   pointer-events: none;
 `;
 
+/** Handle id shared by the Top source handle of an anchor and the Bottom target handle of its side note. */
+const ASIDE_HANDLE_ID = 'aside';
+
 const HighlightedNodeIdsContext = createContext<ReadonlySet<string>>(new Set());
+
+interface AsideRoles {
+  /** Ids of the side notes (nodes with a present `asideOf`): they render only the aside handle. */
+  noteIds: ReadonlySet<string>;
+  /** Ids of the nodes that have at least one side note: they render one more handle, on top. */
+  anchorIds: ReadonlySet<string>;
+}
+
+const NO_ASIDE_ROLES: AsideRoles = { noteIds: new Set(), anchorIds: new Set() };
+
+const AsideRolesContext = createContext<AsideRoles>(NO_ASIDE_ROLES);
 
 const withCanvasNode = (
   Component: React.ComponentType<NodeProps>,
@@ -82,12 +123,37 @@ const withCanvasNode = (
 
   const CanvasNodeWrapper = (props: NodeProps) => {
     const isHighlighted = useContext(HighlightedNodeIdsContext).has(props.id);
+    const { noteIds, anchorIds } = useContext(AsideRolesContext);
+
+    if (noteIds.has(props.id)) {
+      return (
+        <div data-test-subj="alertzeroGraphNode" data-highlighted={isHighlighted}>
+          <Component {...props} />
+          <Handle
+            id={ASIDE_HANDLE_ID}
+            type="target"
+            position={Position.Bottom}
+            isConnectable={false}
+            css={HANDLE_STYLE}
+          />
+        </div>
+      );
+    }
 
     return (
       <div data-test-subj="alertzeroGraphNode" data-highlighted={isHighlighted}>
         <Handle type="target" position={targetPosition} isConnectable={false} css={HANDLE_STYLE} />
         <Component {...props} />
         <Handle type="source" position={sourcePosition} isConnectable={false} css={HANDLE_STYLE} />
+        {anchorIds.has(props.id) ? (
+          <Handle
+            id={ASIDE_HANDLE_ID}
+            type="source"
+            position={Position.Top}
+            isConnectable={false}
+            css={HANDLE_STYLE}
+          />
+        ) : null}
       </div>
     );
   };
@@ -126,6 +192,23 @@ const FitViewOnNodesChange = ({
   return null;
 };
 
+/** Fits the view to the nodes of the last jump to a focus target, with the options of the "fit view" control. */
+const FitViewOnFocusRequest = ({
+  request,
+  options,
+}: {
+  request: FocusRequest | undefined;
+  options: FitViewOptions;
+}) => {
+  const { fitView } = useReactFlow();
+
+  useEffect(() => {
+    if (request) fitView({ ...options, nodes: request.nodeIds.map((id) => ({ id })) });
+  }, [fitView, request, options]);
+
+  return null;
+};
+
 /**
  * Generic React Flow canvas: lays the nodes out with dagre, renders each node with the component
  * registered for its type and draws edges with arrow markers and a per-state style.
@@ -144,6 +227,8 @@ export const GraphCanvas = memo(
     highlightedNodeIds = EMPTY_IDS,
     initialFitNodeIds,
     initialMaxZoom,
+    focusTargets = NO_FOCUS_TARGETS,
+    onPaneClick,
     children,
     'data-test-subj': dataTestSubj = DEFAULT_TEST_SUBJ,
   }: GraphCanvasProps) => {
@@ -155,6 +240,12 @@ export const GraphCanvas = memo(
     const getNodeSizeRef = useRef(getNodeSize);
     getNodeSizeRef.current = getNodeSize;
 
+    const asideRoles = useMemo<AsideRoles>(() => {
+      const anchors = getAsideAnchors(stableNodes);
+      return anchors.size === 0
+        ? NO_ASIDE_ROLES
+        : { noteIds: new Set(anchors.keys()), anchorIds: new Set(anchors.values()) };
+    }, [stableNodes]);
     const highlightedSet = useMemo(() => new Set(stableHighlightedIds), [stableHighlightedIds]);
     const wrappedNodeTypes = useMemo<NodeTypes>(
       () => mapValues(nodeTypes, (component) => withCanvasNode(component, direction)),
@@ -170,28 +261,35 @@ export const GraphCanvas = memo(
         }).map(({ id, type, data, position }) => ({ id, type, data, position })),
       [stableNodes, stableEdges, direction, rankSeparation]
     );
-    console.log('flowNodes1 ', flowNodes);
 
     const flowEdges = useMemo<Array<Edge<DefaultEdgeData>>>(() => {
       const nodeIds = new Set(stableNodes.map(({ id }) => id));
+      const asideAnchors = getAsideAnchors(stableNodes);
 
       return stableEdges
         .filter(({ source, target }) => nodeIds.has(source) && nodeIds.has(target))
-        .map(({ id, source, target, label, state, showArrow }) => ({
-          id,
-          type: 'default',
-          source,
-          target,
-          focusable: false,
-          selectable: false,
-          deletable: false,
-          data: {
-            label,
-            state,
-            showArrow,
-            highlighted: highlightedSet.has(source) && highlightedSet.has(target),
-          },
-        }));
+        .map(({ id, source, target, label, state, showArrow }) => {
+          // An edge from an anchor to its side note: it leaves the anchor's top and enters the note's bottom.
+          const isAside = asideAnchors.get(target) === source;
+
+          return {
+            id,
+            type: 'default',
+            source,
+            target,
+            ...(isAside ? { sourceHandle: ASIDE_HANDLE_ID, targetHandle: ASIDE_HANDLE_ID } : {}),
+            focusable: false,
+            selectable: false,
+            deletable: false,
+            data: {
+              label,
+              state,
+              showArrow,
+              aside: isAside,
+              highlighted: highlightedSet.has(source) && highlightedSet.has(target),
+            },
+          };
+        });
     }, [stableNodes, stableEdges, highlightedSet]);
 
     const [nodesState, setNodes, onNodesChange] = useNodesState<Node>(flowNodes);
@@ -219,60 +317,116 @@ export const GraphCanvas = memo(
       [interactive, nodeIdsKey, stableInitialFitNodeIds, initialMaxZoom]
     );
 
+    const { euiTheme } = useEuiTheme();
+    const rootRef = useRef<HTMLDivElement | null>(null);
+    const stableFocusTargets = useStableValue(focusTargets);
+    const knownNodeIds = useMemo(() => new Set(stableNodes.map(({ id }) => id)), [stableNodes]);
+    const focus = useFocusTargets(stableFocusTargets, knownNodeIds, initialFitOptions);
+    // A canvas that cannot jump anywhere is not a keyboard stop, and keeps the focus behaviour it had.
+    const hasFocusCycle = interactive && focus.enabled;
+
+    // Space cycles only while the canvas itself has focus: on a node, a button or a link it keeps its own meaning.
+    const onKeyDown = useCallback(
+      (event: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!hasFocusCycle || event.target !== event.currentTarget) return;
+        if (event.code !== 'Space' && event.key !== ' ') return;
+        if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)
+          return;
+        event.preventDefault();
+        focus.cycle();
+      },
+      [hasFocusCycle, focus]
+    );
+
+    // A click on the background moves the focus to the canvas, so that Space works right after it.
+    const handlePaneClick = useCallback(() => {
+      if (hasFocusCycle) rootRef.current?.focus();
+      onPaneClick?.();
+    }, [hasFocusCycle, onPaneClick]);
+
     const isFreeToMove = interactive && !isLocked;
 
     return (
       <HighlightedNodeIdsContext.Provider value={highlightedSet}>
-        <div
-          data-test-subj={dataTestSubj}
-          css={css`
-            width: 100%;
-            height: 100%;
-          `}
-        >
-          <SvgDefsMarker />
-          <ReactFlow
-            fitView
-            fitViewOptions={initialFitOptions}
-            nodeTypes={wrappedNodeTypes}
-            edgeTypes={EDGE_TYPES}
-            nodes={nodesState}
-            edges={edgesState}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            nodesConnectable={false}
-            edgesFocusable={false}
-            nodesFocusable={interactive}
-            elementsSelectable={interactive}
-            snapToGrid
-            snapGrid={SNAP_GRID}
-            proOptions={PRO_OPTIONS}
-            panOnDrag={isFreeToMove}
-            zoomOnScroll={isFreeToMove}
-            zoomOnPinch={isFreeToMove}
-            zoomOnDoubleClick={isFreeToMove}
-            preventScrolling={interactive}
-            nodesDraggable={isFreeToMove}
-            minZoom={0.1}
-            maxZoom={1.3}
+        <AsideRolesContext.Provider value={asideRoles}>
+          <div
+            ref={rootRef}
+            data-test-subj={dataTestSubj}
+            tabIndex={hasFocusCycle ? 0 : undefined}
+            aria-keyshortcuts={hasFocusCycle ? 'Space' : undefined}
+            onKeyDown={onKeyDown}
+            css={css`
+              width: 100%;
+              height: 100%;
+
+              &:focus-visible {
+                outline: ${euiTheme.border.width.thick} solid ${euiTheme.colors.primary};
+                outline-offset: -${euiTheme.border.width.thick};
+              }
+            `}
           >
-            {interactive ? (
-              <Panel position="bottom-left">
-                <Controls fitViewOptions={fitAllOptions} nodeIdsToCenterOn={stableHighlightedIds} />
-              </Panel>
+            <SvgDefsMarker />
+            <ReactFlow
+              fitView
+              fitViewOptions={initialFitOptions}
+              nodeTypes={wrappedNodeTypes}
+              edgeTypes={EDGE_TYPES}
+              nodes={nodesState}
+              edges={edgesState}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onPaneClick={handlePaneClick}
+              nodesConnectable={false}
+              edgesFocusable={false}
+              nodesFocusable={interactive}
+              elementsSelectable={interactive}
+              snapToGrid
+              snapGrid={SNAP_GRID}
+              proOptions={PRO_OPTIONS}
+              panOnDrag={isFreeToMove}
+              zoomOnScroll={isFreeToMove}
+              zoomOnPinch={isFreeToMove}
+              zoomOnDoubleClick={isFreeToMove}
+              preventScrolling={interactive}
+              nodesDraggable={isFreeToMove}
+              minZoom={0.1}
+              maxZoom={1.3}
+            >
+              {interactive ? (
+                <Panel position="bottom-left">
+                  <Controls
+                    fitViewOptions={fitAllOptions}
+                    nodeIdsToCenterOn={stableHighlightedIds}
+                    onFocusNext={hasFocusCycle ? focus.cycle : undefined}
+                    focusNextTooltip={focus.nextTooltip}
+                  />
+                </Panel>
+              ) : null}
+              <FitViewOnNodesChange nodeIdsKey={nodeIdsKey} options={initialFitOptions} />
+              <FitViewOnFocusRequest request={focus.request} options={fitAllOptions} />
+              {children}
+              <Background id={backgroundId} />
+              {interactive && showMinimap ? (
+                <Minimap
+                  zoomable={!isLocked}
+                  pannable={!isLocked}
+                  highlightedNodeIds={stableHighlightedIds}
+                />
+              ) : null}
+            </ReactFlow>
+            {hasFocusCycle ? (
+              <EuiScreenReaderOnly>
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-test-subj="alertzeroGraphFocusAnnouncement"
+                >
+                  {focus.announcement}
+                </div>
+              </EuiScreenReaderOnly>
             ) : null}
-            <FitViewOnNodesChange nodeIdsKey={nodeIdsKey} options={initialFitOptions} />
-            {children}
-            <Background id={backgroundId} />
-            {interactive && showMinimap ? (
-              <Minimap
-                zoomable={!isLocked}
-                pannable={!isLocked}
-                highlightedNodeIds={stableHighlightedIds}
-              />
-            ) : null}
-          </ReactFlow>
-        </div>
+          </div>
+        </AsideRolesContext.Provider>
       </HighlightedNodeIdsContext.Provider>
     );
   }

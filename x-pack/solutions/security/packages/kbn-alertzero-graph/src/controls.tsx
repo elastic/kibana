@@ -37,14 +37,26 @@ const FIT_VIEW_LABEL = i18n.translate('xpack.alertzero.trails.graph.controls.fit
 const CENTER_LABEL = i18n.translate('xpack.alertzero.trails.graph.controls.center', {
   defaultMessage: 'Center on highlighted nodes',
 });
+const FOCUS_NEXT_LABEL = i18n.translate('xpack.alertzero.trails.graph.focus.next', {
+  defaultMessage: 'Focus on next',
+});
 
 export interface ControlsProps extends CommonProps {
   fitViewOptions?: FitViewOptions;
   /** When non-empty, a button centers the view on these nodes. */
   nodeIdsToCenterOn?: string[];
+  /** When set, a button calls it to jump to the next focus target; `focusNextTooltip` says which. */
+  onFocusNext?: () => void;
+  focusNextTooltip?: string;
 }
 
-export const Controls = ({ fitViewOptions, nodeIdsToCenterOn = [], ...rest }: ControlsProps) => {
+export const Controls = ({
+  fitViewOptions,
+  nodeIdsToCenterOn = [],
+  onFocusNext,
+  focusNextTooltip,
+  ...rest
+}: ControlsProps) => {
   const { euiTheme } = useEuiTheme();
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   const { minZoomReached, maxZoomReached } = useStore(zoomLimitsSelector);
@@ -110,6 +122,21 @@ export const Controls = ({ fitViewOptions, nodeIdsToCenterOn = [], ...rest }: Co
               data-test-subj="alertzeroGraphControlsCenter"
               css={buttonCss}
               onClick={onCenter}
+            />
+          </EuiToolTip>
+        </EuiFlexItem>
+      ) : null}
+      {onFocusNext ? (
+        <EuiFlexItem grow={false}>
+          <EuiHorizontalRule size="full" margin="none" />
+          <EuiToolTip content={focusNextTooltip ?? FOCUS_NEXT_LABEL} disableScreenReaderOutput>
+            <EuiButtonIcon
+              iconType="flag"
+              aria-label={FOCUS_NEXT_LABEL}
+              color="text"
+              data-test-subj="alertzeroGraphControlsFocusNext"
+              css={buttonCss}
+              onClick={onFocusNext}
             />
           </EuiToolTip>
         </EuiFlexItem>

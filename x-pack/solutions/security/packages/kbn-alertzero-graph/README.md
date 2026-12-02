@@ -29,7 +29,7 @@ The canvas fills its parent, so give the parent a height. Node components receiv
 
 | Prop | Description |
 | --- | --- |
-| `nodes` | `CanvasNode[]`: `{ id, type, data }`. `type` selects the component in `nodeTypes`. |
+| `nodes` | `CanvasNode[]`: `{ id, type, data, asideOf? }`. `type` selects the component in `nodeTypes`. `asideOf` makes the node a side note of the node it names (see "Side notes" below). |
 | `edges` | `CanvasEdge[]`: `{ id, source, target, label?, state?, showArrow? }`. `state` is `completed` (solid, default), `pending` (dotted) or `skipped` (dashed). `showArrow` (default `true`) draws the arrowhead at the target end; set it to `false` on edges that end at a node which is itself a connector, so the arrow appears only on the edge leaving it. Edges with an unknown endpoint are dropped. |
 | `nodeTypes` | Map from node type to a `React.ComponentType<NodeProps>`. |
 | `getNodeSize` | Size reserved for a node by the layout. |
@@ -40,6 +40,8 @@ The canvas fills its parent, so give the parent a height. Node components receiv
 | `showMinimap` | Shows a minimap (interactive canvases only). |
 | `initialFitNodeIds` | Optional ids of the nodes the INITIAL view is centered on (on mount and whenever the set of node ids changes) instead of all nodes. Ids that are not in the graph are ignored; with none left the view fits every node. |
 | `initialMaxZoom` | Optional highest zoom of the initial view: it never zooms in beyond it. The "fit view" control is not capped by it. |
+| `focusTargets` | Optional `CanvasFocusTarget[]`: `{ id, label, nodeIds }`, the places the view can jump to. The first one is where the initial view is (pass its nodes as `initialFitNodeIds`). See "Focus targets" below. |
+| `onPaneClick` | Optional callback for a click on the canvas background (not on a node, and not after a pan or drag). The canvas also takes the keyboard focus on that click when there is a focus cycle. |
 | `highlightedNodeIds` | Marks nodes with `data-highlighted="true"`, draws edges between two highlighted nodes in the primary color and enables the "center" control. |
 | `children` | Extra React Flow children (panels, etc.). |
 | `data-test-subj` | Defaults to `alertzeroGraphCanvas`. |
@@ -48,6 +50,29 @@ The view is fitted when the canvas mounts and whenever the set of node ids chang
 node. With `initialFitNodeIds` and/or `initialMaxZoom` only that INITIAL fit changes: it is centered on the given
 nodes at no more than the given zoom (React Flow `fitView` options `nodes` and `maxZoom`). The "fit view" control
 always fits every node, and the "center" control keeps centering on `highlightedNodeIds`.
+
+## Focus targets
+
+With `focusTargets` that have two or more entries with nodes in the graph (ids that are not in the graph are
+ignored), the controls get a flag button and the canvas root becomes a keyboard stop (`tabIndex=0`,
+`aria-keyshortcuts="Space"`). The button and the Space key fit the view to the next target, with the options of the
+"fit view" control, and wrap around; the first jump goes to the second target, as the first one is where the initial
+view is. Space works only while the canvas root itself has focus (a click on the background gives it focus): on a
+node, a button or a link the key keeps its meaning. The tooltip names the next target, its position and the key
+(`label, N of M (Space)`), and a polite live region announces each jump. The cycle starts over, without a jump, when
+the ids of the targets change or the canvas fits its initial view again (the node ids or the initial fit change).
+With fewer than two targets, or on a non-interactive canvas, there is no button, no tab stop and Space is left alone.
+
+## Side notes
+
+A node with `asideOf: '<anchorId>'` is a side note: it takes no rank in the dagre layout and moves no other node.
+It is centered on its anchor with its bottom edge `ASIDE_GAP` (40 px, exported) above the anchor's top edge; several
+notes of one anchor stand side by side, and while a note overlaps another node all the notes of that anchor move up
+together by `ASIDE_GAP`. The edge from the anchor (source) to the note (target) is drawn as a short dotted straight
+line with no arrow, from the top of the anchor to the bottom of the note. `asideOf` is ignored when the anchor is
+absent or itself a note: the node is then laid out like any other.
+
+## Layout
 
 `layoutGraph(nodes, edges, { getNodeSize, direction, rankSeparation })` is exported separately. It returns the nodes
 with a top-left `position` derived from the node CENTER snapped to the 8 px grid: the nodes of one rank share a
