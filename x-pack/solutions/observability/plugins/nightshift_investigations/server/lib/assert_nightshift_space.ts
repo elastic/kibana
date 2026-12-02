@@ -6,10 +6,8 @@
  */
 
 import Boom from '@hapi/boom';
-import {
-  isNightshiftSupportedSpace,
-  NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
-} from '@kbn/nightshift-shared';
+import { isNightshiftSupportedSpace } from '@kbn/nightshift-shared';
+import { getUnsupportedSpaceMessage } from '../routes/error_messages';
 
 /**
  * Refuses work in a space Nightshift does not run in. Nightshift lives in the default space only:
@@ -18,6 +16,6 @@ import {
  */
 export const assertNightshiftSpace = (spaceId: string): void => {
   if (!isNightshiftSupportedSpace(spaceId)) {
-    throw Boom.badRequest(NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE);
+    throw Boom.badRequest(getUnsupportedSpaceMessage());
   }
 };

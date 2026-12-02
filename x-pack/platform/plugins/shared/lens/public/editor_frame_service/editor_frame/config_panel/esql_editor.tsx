@@ -76,6 +76,40 @@ export type ESQLEditorProps = Simplify<
   >
 >;
 
+interface DataViewTimeInfo {
+  title: string;
+  timeFieldName?: string;
+}
+
+/**
+ * The data view of the layer, once it is loaded in the frame. It is the one of the query of the
+ * layer, which is not the submitted query when that did not update the layer (e.g. no suggestion).
+ */
+const getLoadedLayerDataView = ({
+  attributes,
+  layerId,
+  indexPatterns,
+  submittedQuery,
+}: {
+  attributes: ESQLEditorProps['attributes'] | undefined;
+  layerId: string;
+  indexPatterns: ESQLEditorProps['framePublicAPI']['dataViews']['indexPatterns'];
+  submittedQuery: AggregateQuery | Query;
+}): DataViewTimeInfo | undefined => {
+  const textBasedState = attributes?.state.datasourceStates?.textBased as
+    | TextBasedPersistedState
+    | undefined;
+  const layer = textBasedState?.layers?.[layerId];
+
+  return layer?.index && isEqual(layer.query, submittedQuery)
+    ? indexPatterns[layer.index]
+    : undefined;
+};
+
+/** The data view has a source (it has none for e.g. ROW) but no time field. */
+const hasSourceWithoutTimeField = (dataView: DataViewTimeInfo | undefined): boolean =>
+  Boolean(dataView?.title) && !dataView?.timeFieldName;
+
 /**
  * This is a wrapper around the Monaco ESQL editor for Lens
  * It handles its internal state and update both attributes & activeData on changes
@@ -129,6 +163,10 @@ export function ESQLEditor({
 
   const [errors, setErrors] = useState<Error[]>([]);
   const [submittedQuery, setSubmittedQuery] = useState<AggregateQuery | Query>(initialQuery);
+  // The last successful run of the layer query, with the data view it returned
+  const [layerQueryRun, setLayerQueryRun] = useState<
+    { query: AggregateQuery | Query; dataView: DataView } | undefined
+  >();
   const [isLayerAccordionOpen, setIsLayerAccordionOpen] = useState(true);
   const [suggestsLimitedColumns, setSuggestsLimitedColumns] = useState(false);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
@@ -172,6 +210,21 @@ export function ESQLEditor({
     }
     return Object.values(framePublicAPI.dataViews.indexPatterns).map((index) => index.spec);
   }, [attributes, framePublicAPI.dataViews.indexPatterns]);
+
+  const submittedQueryDataView = isEqual(layerQueryRun?.query, submittedQuery)
+    ? layerQueryRun?.dataView
+    : undefined;
+  const hasNoTimeField =
+    isEqual(query, submittedQuery) &&
+    hasSourceWithoutTimeField(
+      submittedQueryDataView ??
+        getLoadedLayerDataView({
+          attributes: currentAttributes,
+          layerId,
+          indexPatterns: framePublicAPI.dataViews.indexPatterns,
+          submittedQuery,
+        })
+    );
 
   const lensAdaptersRef = useRef(lensAdapters);
   lensAdaptersRef.current = lensAdapters;
@@ -225,6 +278,7 @@ export function ESQLEditor({
           setDataGridAttrs({ ...gridAttrs, columns });
           prevQuery.current = q;
           setSubmittedQuery(q);
+          setLayerQueryRun({ query: q, dataView: gridAttrs.dataView });
         } catch (error) {
           if (!abortController?.signal.aborted) {
             setErrors([error instanceof Error ? error : new Error(String(error))]);
@@ -444,6 +498,7 @@ export function ESQLEditor({
         setQuery={setQuery}
         runQuery={runQuery}
         adHocDataViews={adHocDataViews}
+        hasNoTimeField={hasNoTimeField}
         errors={errors}
         setErrors={setErrors}
         suggestsLimitedColumns={suggestsLimitedColumns}
@@ -501,6 +556,7 @@ type InnerEditorProps = Simplify<
     setIsVisualizationLoading: (status: boolean) => void;
     suggestsLimitedColumns: boolean;
     adHocDataViews: DataViewSpec[];
+    hasNoTimeField: boolean;
     esqlVariables: ESQLControlVariable[] | undefined;
     queryStats?: ESQLQueryStats;
     showTopBorder: boolean;
@@ -510,6 +566,7 @@ type InnerEditorProps = Simplify<
 function InnerESQLEditor({
   query,
   adHocDataViews,
+  hasNoTimeField,
   errors,
   setErrors,
   suggestsLimitedColumns,
@@ -563,6 +620,7 @@ function InnerESQLEditor({
           }
           editorIsInline
           enableCreateView
+          showNoTimeFieldWarning={hasNoTimeField}
           onTextLangQuerySubmit={async (q, a) => {
             // do not run the suggestions if the query is the same as the previous one
             if (q && !isEqual(q, prevQuery.current)) {
