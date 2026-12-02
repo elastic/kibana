@@ -98,9 +98,7 @@ export const MicrosoftEntraId: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // A new connector type must reach Production-NonCanary before it can declare
-    // user-facing features. Further feature ids follow in a separate PR.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {

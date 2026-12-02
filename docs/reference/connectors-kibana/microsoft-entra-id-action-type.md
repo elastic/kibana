@@ -11,9 +11,7 @@ applies_to:
 
 The Microsoft Entra ID connector uses the [Microsoft Graph API](https://learn.microsoft.com/en-us/graph/overview) so agents can investigate an account in Microsoft Entra ID (formerly Azure Active Directory). Agents can find the user, its groups and directory roles, the applications it can use, the sign-in methods it has registered, and its Identity Protection risk.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ aren't available to agents yet. You can run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Create connectors in {{kib}} [define-microsoft-entra-id-ui]
 
@@ -84,25 +82,25 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
     - `advancedQuery` (optional): Set to `true` for filters that use `endsWith`, `ne`, or `not`, and to return the total `count`.
     - `nextLink` (optional): The `nextLink` of the previous page.
 
-`disableUser` _(API only)_
+`disableUser`
 :   Blocks sign-in for a user. The action keeps the account and its data. Returns a `status` of `requested` or `notFound`.
     - `userId` (required): Object ID or user principal name.
 
-`enableUser` _(API only)_
+`enableUser`
 :   Allows sign-in again for a disabled user. Returns a `status` of `requested` or `notFound`.
     - `userId` (required): Object ID or user principal name.
 
-`revokeSignInSessions` _(API only)_
+`revokeSignInSessions`
 :   Invalidates the user's refresh tokens and session cookies, so the user must sign in again in every application. It might take a few minutes to take effect. Returns a `status` of `requested` with the `value` that Microsoft Graph sends back, or `notFound`. The action fails when Microsoft Graph answers `false`. Microsoft Graph doesn't revoke the sessions of external (B2B guest) users from your tenant, because they sign in at their home tenant. For these users, revoke the sessions in their home tenant.
     - `userId` (required): Object ID or user principal name.
 
-`resetUserPassword` _(API only)_
+`resetUserPassword`
 :   Replaces the user's password, so a stolen password stops working. You can't reset the password of a user federated from an on-premises directory. {{kib}} stores the password with the action's inputs, and the result doesn't include it.
     - `userId` (required): Object ID or user principal name.
     - `newPassword` (required): The new password. It must meet the tenant's password policy.
     - `forceChangePasswordNextSignIn` (optional): Require a new password at the next sign-in. Defaults to `true`.
 
-`createUser` _(API only)_
+`createUser`
 :   Creates a cloud-only user. Returns the new user's ID, user principal name, display name, and `accountEnabled`. {{kib}} stores the password with the action's inputs, and the result doesn't include it.
     - `accountEnabled` (required): Whether the user can sign in.
     - `displayName` (required): The display name.
@@ -111,12 +109,12 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
     - `password` (required): The initial password. It must meet the tenant's password policy.
     - `forceChangePasswordNextSignIn` (optional): Defaults to `true`.
 
-`updateUser` _(API only)_
+`updateUser`
 :   Sets properties of a user, for example `department` or `jobTitle`. Only the properties you pass change. To change a password, use `resetUserPassword`. You can't update a user synced from an on-premises Active Directory. For these users, the action returns the Microsoft Graph error. Setting a property to `null` might not clear it.
     - `userId` (required): Object ID or user principal name.
     - `properties` (required): The properties to set, for example `{"department": "Finance"}`.
 
-`deleteUser` _(API only)_
+`deleteUser`
 :   Deletes a user. The user stays in the directory's deleted items for 30 days, and you can restore it from there.
     - `userId` (required): Object ID or user principal name.
 
@@ -126,13 +124,13 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
 :   Lists the sign-in and multifactor authentication (MFA) methods a user has registered, such as phone, FIDO2 security key, Microsoft Authenticator, and Temporary Access Pass. Each item has an `id` and a `methodType`. Returns `found: false` when Microsoft Graph answers `404` for the user. Other errors from Microsoft Graph, such as a `400` for an ID it can't resolve, fail the action.
     - `userId` (required): Object ID or user principal name.
 
-`deleteAuthMethod` _(API only)_
+`deleteAuthMethod`
 :   Removes one registered method, for example a stolen security key. You can't remove the password. The action also refuses to remove a phone that is the user's default MFA method until the user changes the default.
     - `userId` (required): Object ID or user principal name.
     - `methodType` (required): `fido2`, `email`, `microsoftAuthenticator`, `phone`, `softwareOath`, `windowsHelloForBusiness`, or `temporaryAccessPass`.
     - `methodId` (required): The method's `id` from `getUserAuthMethods`.
 
-`resetUserMfa` _(API only)_
+`resetUserMfa`
 :   Removes every removable method so the user must register MFA again. The action keeps the password. It removes the other methods first, then the phones, and the mobile phone after the alternate mobile phone. Returns `removed`, `failed` (with the reason), and `skipped`. The action doesn't roll back: methods it removed stay removed when others fail. It fails only when it can't remove any method.
     - `userId` (required): Object ID or user principal name.
 
@@ -154,12 +152,12 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
     - `groupId` (required): Group object ID.
     - `top`, `select`, `nextLink` (optional): As for `listUsers`.
 
-`addUserToGroup` _(API only)_
+`addUserToGroup`
 :   Adds a user to a group. Returns a `status` of `requested`. The action fails with the error from Microsoft Graph when the user is already a member, or when the group or the user doesn't exist, which can happen right after you create one of them.
     - `groupId` (required): Group object ID.
     - `userId` (required): User object ID.
 
-`removeUserFromGroup` _(API only)_
+`removeUserFromGroup`
 :   Removes a user's membership in a group. The user doesn't change. Returns a `status` of `requested`, or `notFound` when the group or the user doesn't exist. The action fails when the user isn't a member, with the error from Microsoft Graph.
     - `groupId` (required): Group object ID.
     - `userId` (required): User object ID.
@@ -172,11 +170,11 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
     - `top` (optional): Page size, 1 to 500.
     - `nextLink` (optional): The `nextLink` of the previous page.
 
-`confirmCompromisedUser` _(API only)_
+`confirmCompromisedUser`
 :   Marks users as compromised, which sets their risk level to high. Requires Microsoft Entra ID P2 and the `IdentityRiskyUser.ReadWrite.All` application permission with admin consent. Without that consent, Microsoft Graph returns a `403` error. The action sends the user IDs in one request and returns a `status` of `requested` with the `userIds` sent. Microsoft Graph doesn't report IDs that don't exist, so the action can't list them.
     - `userIds` (required): Up to 60 user object IDs.
 
-`dismissRiskyUser` _(API only)_
+`dismissRiskyUser`
 :   Dismisses the risk of users after a false positive. Requires Microsoft Entra ID P2 and the `IdentityRiskyUser.ReadWrite.All` application permission with admin consent. Without that consent, Microsoft Graph returns a `403` error. The action sends the user IDs in one request and returns a `status` of `requested` with the `userIds` sent. Microsoft Graph doesn't report IDs that don't exist, so the action can't list them.
     - `userIds` (required): Up to 60 user object IDs.
 
@@ -188,14 +186,14 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
     - `top` (optional): Page size, 1 to 999. Defaults to 100.
     - `nextLink` (optional): The `nextLink` of the previous page.
 
-`revokeUserAppAssignment` _(API only)_
+`revokeUserAppAssignment`
 :   Removes one app role assignment of a user, which ends the user's access to that application through it. Returns a `status` of `requested`, or `notFound` when the user or the assignment doesn't exist.
     - `userId` (required): Object ID or user principal name.
     - `appRoleAssignmentId` (required): The assignment `id` from `listUserAppRoleAssignments`.
 
 ### Raw Microsoft Graph requests
 
-`request` _(API only)_
+`request`
 :   Sends a request to a Microsoft Graph path that no other action covers, with the app's permissions. It calls `v1.0`, or `beta` when the connector's `useBeta` setting is `true`. Returns the HTTP `status` and the response body. An error answer from Microsoft Graph fails the action with its status and message.
     - `method` (required): `GET`, `POST`, `PATCH`, `PUT`, or `DELETE`.
     - `path` (required): A relative path without the version, for example `/users/{id}/authentication/temporaryAccessPassMethods`.

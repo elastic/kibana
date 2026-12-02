@@ -63,9 +63,9 @@ describe('MicrosoftEntraId', () => {
     expect(getConnectorSpec('.microsoft_entra_id')).toBe(MicrosoftEntraId);
   });
 
-  it('ships for Agent Builder only, with an enterprise licence and no inbound events', () => {
+  it('ships for Agent Builder and Workflows, with an enterprise licence and no inbound events', () => {
     expect(MicrosoftEntraId.metadata.displayName).toBe('Microsoft Entra ID');
-    expect(MicrosoftEntraId.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    expect(MicrosoftEntraId.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
     expect(MicrosoftEntraId.metadata.minimumLicense).toBe('enterprise');
     expect(MicrosoftEntraId.events).toBeUndefined();
   });
