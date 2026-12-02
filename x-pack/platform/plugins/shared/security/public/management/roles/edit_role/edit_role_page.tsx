@@ -711,12 +711,7 @@ export const EditRolePage: FunctionComponent<Props> = ({
   };
 
   const onNameBlur = async (_e: FocusEvent<HTMLInputElement>) => {
-    if (
-      isEditingExistingRole ||
-      !role.name ||
-      creatingRoleAlreadyExists ||
-      lastCheckedName.current === role.name
-    ) {
+    if (isEditingExistingRole || !role.name || lastCheckedName.current === role.name) {
       return;
     }
     const requestId = ++nameCheckRequest.current;
@@ -866,6 +861,7 @@ export const EditRolePage: FunctionComponent<Props> = ({
         await rolesAPIClient.saveRole({ role, createOnly: !isEditingExistingRole });
       } catch (error) {
         if (!isEditingExistingRole && error?.body?.statusCode === 409) {
+          lastCheckedName.current = undefined;
           setCreatingRoleAlreadyExists(true);
           window.scroll({ top: 0, behavior: 'smooth' });
           return;

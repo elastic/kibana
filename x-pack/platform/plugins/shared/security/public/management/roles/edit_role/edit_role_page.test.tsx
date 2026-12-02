@@ -464,21 +464,45 @@ describe('<EditRolePage />', () => {
     expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
   });
 
-  it('keeps a confirmed name conflict when the unchanged name loses focus again', async () => {
+  it('keeps a confirmed name conflict when a later lookup fails', async () => {
     const props = getProps({ action: 'edit' });
     props.rolesAPIClient.saveRole.mockRejectedValueOnce({ body: { statusCode: 409 } });
-    props.rolesAPIClient.getRole.mockRejectedValueOnce({ body: { statusCode: 500 } });
+    props.rolesAPIClient.getRole
+      .mockRejectedValueOnce({ body: { statusCode: 404 } })
+      .mockRejectedValueOnce({ body: { statusCode: 500 } });
     renderEditor(props);
     const name = await screen.findByTestId('roleFormNameInput');
     fireEvent.change(name, { target: { value: 'existing-role' } });
+    await act(async () => fireEvent.blur(name));
     fireEvent.click(screen.getByTestId('roleFormSaveButton'));
     await screen.findByText('A role with this name already exists.');
 
-    fireEvent.blur(name);
+    await act(async () => fireEvent.blur(name));
 
-    expect(props.rolesAPIClient.getRole).not.toHaveBeenCalled();
+    expect(props.rolesAPIClient.getRole).toHaveBeenCalledTimes(2);
     expect(screen.getByText('A role with this name already exists.')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Unable to check whether this role name is available. Try again.')
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
+  });
+
+  it('clears a confirmed name conflict when a later lookup finds no role', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.saveRole.mockRejectedValueOnce({ body: { statusCode: 409 } });
+    props.rolesAPIClient.getRole.mockRejectedValue({ body: { statusCode: 404 } });
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'existing-role' } });
+    await act(async () => fireEvent.blur(name));
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    await screen.findByText('A role with this name already exists.');
+
+    await act(async () => fireEvent.blur(name));
+
+    expect(props.rolesAPIClient.getRole).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('A role with this name already exists.')).not.toBeInTheDocument();
+    expect(screen.getByTestId('roleFormSaveButton')).toBeEnabled();
   });
 
   it('locks the role name while saving so a conflict applies to the submitted name', async () => {
