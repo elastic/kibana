@@ -202,12 +202,13 @@ describe('response action step helpers', () => {
     });
 
     it('should throw InvalidWaitTimeoutError over the cap', () => {
-      expect.assertions(2);
+      expect.assertions(3);
       try {
         parseWaitTimeoutMs('2h', limits);
       } catch (e) {
         expect(e).toBeInstanceOf(InvalidWaitTimeoutError);
         expect((e as InvalidWaitTimeoutError).code).toBe('INVALID_INPUT');
+        expect((e as InvalidWaitTimeoutError).name).toBe('InvalidWaitTimeoutError');
       }
     });
 

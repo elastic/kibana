@@ -66,7 +66,7 @@ export const RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES = [
   'MISSING_PRIVILEGE',
   'LICENSE_INSUFFICIENT',
   'TIER_UNAVAILABLE',
-] as const;
+] as const satisfies readonly ResponseActionStepExecutionErrorCode[];
 
 export const RESPONSE_ACTION_STEP_SUPPORTED_AGENT_TYPES = ['endpoint'] as const;
 export const RESPONSE_ACTION_STEP_DEFAULT_AGENT_TYPE =

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z, lazySchema } from '@kbn/zod/v4';
+import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 import { DurationSchema, isValidDuration, parseDuration } from '@kbn/workflows';
 import { MAX_COMMENT_LENGTH } from '../../../constants';
 import {
@@ -68,6 +68,8 @@ export const buildResponseActionStepCommonInputSchema = (kind: ResponseActionSte
       .describe(
         `Elastic Defend endpoint (agent) IDs to run the action on. 1-${RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE} IDs.`
       ),
+    // A bounded string, not an enum, on purpose: a value such as `sentinel_one` must reach the step
+    // and fail before dispatch with `UNSUPPORTED_AGENT_TYPE_COMMAND`, not with a schema error.
     agent_type: z
       .string()
       .min(1)
@@ -104,13 +106,22 @@ export type ResponseActionStepCommonInput = z.infer<
   ReturnType<typeof buildResponseActionStepCommonInputSchema>
 >;
 
+/** ISO-8601 timestamp, as Elasticsearch and `Date#toISOString()` produce it. */
+const timestampSchema = () =>
+  isoDateTime({ offset: true }).max(RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH);
+
+/**
+ * One result per requested endpoint. Each result is step-owned: it combines `ActionDetails.agents`,
+ * `agentState[id]` and `hosts[id]` per endpoint, so its keys are snake_case like the step inputs
+ * (`endpoint_ids`, `agent_type`), not the camelCase of `ActionDetails`.
+ */
 export const responseActionStepEndpointResultSchema = lazySchema(() =>
   z.object({
     endpoint_id: idSchema(),
     agent_type: z.enum(RESPONSE_ACTION_AGENT_TYPE),
     status: z.enum(RESPONSE_ACTION_STEP_ENDPOINT_STATUSES),
     host_name: z.string().max(RESPONSE_ACTION_STEP_MAX_HOST_NAME_LENGTH).optional(),
-    completed_at: z.string().max(RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH).optional(),
+    completed_at: timestampSchema().optional(),
     error: z.string().max(RESPONSE_ACTION_STEP_MAX_RESULT_ERROR_LENGTH).optional(),
   })
 );
@@ -120,7 +131,7 @@ export const responseActionStepOutputSchema = lazySchema(() =>
     status: z.enum(RESPONSE_ACTION_STEP_STATUSES),
     error_code: z.enum(RESPONSE_ACTION_STEP_OUTPUT_ERROR_CODES).optional(),
     action_ids: z.array(idSchema()).max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE),
-    started_at: z.string().max(RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH),
+    started_at: timestampSchema(),
     dropped_endpoint_ids: z.array(idSchema()).max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE),
     results: z
       .array(responseActionStepEndpointResultSchema)

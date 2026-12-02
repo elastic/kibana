@@ -26,11 +26,13 @@ import { waitTimeoutErrorMessage } from './schemas';
 export const toEndpointResults = (
   actionDetails: Pick<ActionDetails, 'agents' | 'agentState' | 'hosts' | 'agentType'>,
   endpointIds: readonly string[]
-): ResponseActionStepEndpointResult[] =>
-  endpointIds.map((id): ResponseActionStepEndpointResult => {
+): ResponseActionStepEndpointResult[] => {
+  const actionAgents = new Set(actionDetails.agents);
+
+  return endpointIds.map((id): ResponseActionStepEndpointResult => {
     const base = { endpoint_id: id, agent_type: actionDetails.agentType };
 
-    if (!actionDetails.agents.includes(id)) {
+    if (!actionAgents.has(id)) {
       return { ...base, status: 'dropped' };
     }
 
@@ -67,6 +69,7 @@ export const toEndpointResults = (
       ...(error.length > 0 ? { error } : {}),
     };
   });
+};
 
 /**
  * Applies the step status table in order. `undefined` means "keep polling". Empty results are `failed`.
@@ -99,6 +102,7 @@ export const deriveStepStatus = (
 
 /** Thrown for an unusable `wait_timeout`; the step factory maps it to an `INVALID_INPUT` ValidationError. */
 export class InvalidWaitTimeoutError extends Error {
+  public readonly name = 'InvalidWaitTimeoutError';
   public readonly code = 'INVALID_INPUT' as const;
 }
 

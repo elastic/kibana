@@ -131,6 +131,30 @@ describe('response action step schemas', () => {
       expect(responseActionStepOutputSchema.safeParse(output).success).toBe(true);
     });
 
+    it('should accept a timestamp with a numeric offset', () => {
+      expect(
+        responseActionStepOutputSchema.safeParse({
+          ...output,
+          started_at: '2026-11-30T10:00:00+01:00',
+        }).success
+      ).toBe(true);
+    });
+
+    it.each(['yesterday', '2026-11-30', '2026-11-30 10:00:00'])(
+      'should reject the non-ISO timestamp %s',
+      (value) => {
+        expect(
+          responseActionStepOutputSchema.safeParse({ ...output, started_at: value }).success
+        ).toBe(false);
+        expect(
+          responseActionStepOutputSchema.safeParse({
+            ...output,
+            results: [{ ...output.results[0], completed_at: value }],
+          }).success
+        ).toBe(false);
+      }
+    );
+
     it('should reject unknown enum values', () => {
       expect(responseActionStepOutputSchema.safeParse({ ...output, status: 'done' }).success).toBe(
         false
