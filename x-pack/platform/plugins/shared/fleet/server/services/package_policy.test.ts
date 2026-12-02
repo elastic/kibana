@@ -2212,6 +2212,76 @@ describe('Package policy service', () => {
       }
     );
 
+    it.each([
+      {
+        when: 'the package declares privileges alongside other elasticsearch keys',
+        pkgElasticsearch: {
+          index_mode: 'time_series',
+          index_template: { settings: { 'index.refresh_interval': '10s' } },
+          privileges: { cluster: ['monitor'] },
+        },
+        expected: { privileges: { cluster: ['monitor'] } },
+      },
+      {
+        when: 'the package declares elasticsearch keys without privileges',
+        pkgElasticsearch: { index_mode: 'time_series' },
+        expected: undefined,
+      },
+    ])(
+      'only persists elasticsearch.privileges when $when',
+      async ({ pkgElasticsearch, expected }) => {
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+        const soClient = createSavedObjectClientMock();
+        (getPackageInfo as jest.Mock).mockImplementation(async (params) => ({
+          ...(await mockedGetPackageInfo(params)),
+          name: 'test',
+          version: '0.0.1',
+          elasticsearch: pkgElasticsearch,
+        }));
+        jest
+          .spyOn(packagePolicyService, 'compilePackagePolicyForVersions')
+          .mockResolvedValueOnce(undefined);
+        soClient.bulkCreate.mockResolvedValueOnce({
+          saved_objects: [
+            {
+              id: 'test-package-policy-1',
+              attributes: {
+                package: { name: 'test', title: 'Test', version: '0.0.1' },
+                inputs: [],
+              },
+              references: [],
+              type: LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+            },
+          ],
+        });
+        mockAgentPolicyGet();
+
+        try {
+          await packagePolicyService.bulkCreate(soClient, esClient, [
+            {
+              id: 'test-package-policy-1',
+              name: 'Test Package Policy 1',
+              namespace: 'test',
+              enabled: true,
+              policy_id: 'test_agent_policy',
+              policy_ids: ['test_agent_policy'],
+              inputs: [],
+              package: { name: 'test', title: 'Test', version: '0.0.1' },
+              // e.g. carried over from the source policy when duplicating an agent policy
+              elasticsearch: { privileges: { cluster: ['all'] }, index_mode: 'standard' },
+            },
+          ]);
+        } finally {
+          (getPackageInfo as jest.Mock).mockImplementation(mockedGetPackageInfo);
+        }
+
+        const [[[createdPolicy]]] = soClient.bulkCreate.mock.calls;
+        expect((createdPolicy.attributes as PackagePolicySOAttributes).elasticsearch).toEqual(
+          expected
+        );
+      }
+    );
+
     describe('secret storage', () => {
       const buildTestPolicy = () => ({
         id: 'test-package-policy-1',
