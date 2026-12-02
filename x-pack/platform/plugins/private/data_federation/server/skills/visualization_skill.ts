@@ -9,7 +9,7 @@ import { platformCoreTools } from '@kbn/agent-builder-common';
 import { defineSkillType } from '@kbn/agent-builder-server/skills/type_definition';
 import { DATA_FEDERATION_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import content from './visualization.skill.md.text';
-import esqlRecipes from './references/esql-recipes.md.text';
+import esqlRecipes from './references/esql_recipes.md.text';
 import formats from './references/formats.md.text';
 
 export const dataFederationVisualizationSkill = defineSkillType({
