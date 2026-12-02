@@ -19,12 +19,13 @@ import {
   requireHost,
 } from '../../../edr_response_actions/common/get_file_spec_helpers';
 import { scopeKbnClientToSpace } from '../../../edr_response_actions/common/scope_kbn_client_to_space';
-import { getEndpointListRole } from '../fixtures/roles';
+import { FEATURE_PRIVILEGES, getEndpointListRole } from '../fixtures/roles';
 import { spaceTest, tags } from '../fixtures';
 
 const POLICY_MANAGEMENT_READ_OR_ALL = ['read', 'all'] as const;
 // Fleet and Integrations only decide whether the page sends `_bulk_get`, never whether the
-// policy is a link, so the none/none and all/all corners cover both code paths.
+// policy is a link, and policy management read or all makes it send `_bulk_get` whatever they
+// are, so with policy management the none/none and all/all corners cover both code paths.
 const FLEET_AND_INTEGRATIONS_CORNERS = ['none', 'all'] as const;
 
 const isPackagePoliciesBulkGet = (url: string): boolean =>
@@ -125,56 +126,59 @@ spaceTest.describe(
       }
     }
 
-    spaceTest(
-      'hides the policy link with policy management none, fleet all and integrations all',
-      async ({ browserAuth, page, pageObjects }) => {
-        const { hostname } = requireHost(seeded);
-        const seededPolicyId = requirePolicyId();
-        const { endpointList } = pageObjects;
+    for (const fleet of FEATURE_PRIVILEGES) {
+      for (const integrations of FEATURE_PRIVILEGES) {
+        const title = `hides the policy link with policy management none, fleet ${fleet} and integrations ${integrations}`;
+        // Without policy management the page checks the host policy only when the user can read
+        // both Fleet and Integrations, and it swallows a failed check, so the recorded requests
+        // and the response are the only evidence of it.
+        const sendsBulkGet = fleet !== 'none' && integrations !== 'none';
 
-        await browserAuth.loginWithCustomRole(
-          getEndpointListRole({ fleet: 'all', integrations: 'all' })
-        );
+        if (sendsBulkGet) {
+          spaceTest(title, async ({ browserAuth, page, pageObjects }) => {
+            const { hostname } = requireHost(seeded);
+            const seededPolicyId = requirePolicyId();
+            const { endpointList } = pageObjects;
 
-        await spaceTest.step('Fleet _bulk_get returns the host policy', async () => {
-          // Fleet and Integrations read let the page check the policy. The page ignores a
-          // failed check, so only the response shows it.
-          const [bulkGet] = await Promise.all([
-            waitForPackagePoliciesBulkGet(page),
-            endpointList.goto(),
-          ]);
-          expect(bulkGet.status()).toBe(200);
-          const { items }: BulkGetPackagePoliciesResponse = await bulkGet.json();
-          expect(items.map(({ id }) => id)).toContain(seededPolicyId);
-        });
+            await browserAuth.loginWithCustomRole(getEndpointListRole({ fleet, integrations }));
+            const bulkGetRequests = recordPackagePoliciesBulkGetRequests(page);
 
-        await spaceTest.step('the policy name is plain text', async () => {
-          await expect(endpointList.policyNameFor(hostname)).toBeVisible();
-          await expect(endpointList.policyNotFoundMessageFor(hostname)).toBeHidden();
-          await expect(endpointList.policyCellAnchorsFor(hostname)).toHaveCount(0);
-        });
+            await spaceTest.step('Fleet _bulk_get returns the host policy', async () => {
+              const [bulkGet] = await Promise.all([
+                waitForPackagePoliciesBulkGet(page),
+                endpointList.goto(),
+              ]);
+              expect(bulkGet.status()).toBe(200);
+              const { items }: BulkGetPackagePoliciesResponse = await bulkGet.json();
+              expect(items.map(({ id }) => id)).toContain(seededPolicyId);
+            });
+
+            await spaceTest.step('the policy name is plain text', async () => {
+              await expect(endpointList.policyNameFor(hostname)).toBeVisible();
+              // Proves the recorder sees the request, so the cases without it are not vacuous.
+              expect(bulkGetRequests.length).toBeGreaterThan(0);
+              await expect(endpointList.policyNotFoundMessageFor(hostname)).toBeHidden();
+              await expect(endpointList.policyCellAnchorsFor(hostname)).toHaveCount(0);
+            });
+          });
+        } else {
+          spaceTest(title, async ({ browserAuth, page, pageObjects }) => {
+            const { hostname } = requireHost(seeded);
+            const { endpointList } = pageObjects;
+
+            await browserAuth.loginWithCustomRole(getEndpointListRole({ fleet, integrations }));
+            const bulkGetRequests = recordPackagePoliciesBulkGetRequests(page);
+            await endpointList.goto();
+
+            await expect(endpointList.policyNameFor(hostname)).toBeVisible();
+            // The page would send `_bulk_get` as soon as the list response arrives, before the
+            // row renders, so no request by now means it was skipped.
+            expect(bulkGetRequests).toStrictEqual([]);
+            await expect(endpointList.policyNotFoundMessageFor(hostname)).toBeHidden();
+            await expect(endpointList.policyCellAnchorsFor(hostname)).toHaveCount(0);
+          });
+        }
       }
-    );
-
-    spaceTest(
-      'hides the policy link with policy management none, fleet none and integrations none',
-      async ({ browserAuth, page, pageObjects }) => {
-        const { hostname } = requireHost(seeded);
-        const { endpointList } = pageObjects;
-
-        await browserAuth.loginWithCustomRole(
-          getEndpointListRole({ fleet: 'none', integrations: 'none' })
-        );
-        const bulkGetRequests = recordPackagePoliciesBulkGetRequests(page);
-        await endpointList.goto();
-
-        await expect(endpointList.policyNameFor(hostname)).toBeVisible();
-        // The page would send `_bulk_get` as soon as the list response arrives, before the row
-        // renders, and it swallows a failed one, so only the recorded requests show it was skipped.
-        expect(bulkGetRequests).toStrictEqual([]);
-        await expect(endpointList.policyNotFoundMessageFor(hostname)).toBeHidden();
-        await expect(endpointList.policyCellAnchorsFor(hostname)).toHaveCount(0);
-      }
-    );
+    }
   }
 );
