@@ -61,6 +61,21 @@ describe('validateKbnEvalsConfig', () => {
   it('requires the gateway base URL', () => {
     expect(() => validateKbnEvalsConfig(withGateway({}))).toThrow();
   });
+
+  describe('supported models', () => {
+    const baseUrl = 'https://llm-gateway.example';
+
+    it('accepts a list of model ids', () => {
+      expect(() =>
+        validateKbnEvalsConfig(withGateway({ baseUrl, models: ['gemini-3.7-flash'] }))
+      ).not.toThrow();
+    });
+
+    it('rejects an empty list and an empty model id', () => {
+      expect(() => validateKbnEvalsConfig(withGateway({ baseUrl, models: [] }))).toThrow();
+      expect(() => validateKbnEvalsConfig(withGateway({ baseUrl, models: [''] }))).toThrow();
+    });
+  });
 });
 
 describe('uploadConfigToVault', () => {

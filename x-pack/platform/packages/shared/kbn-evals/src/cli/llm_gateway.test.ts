@@ -6,9 +6,6 @@
  */
 
 import { EventEmitter } from 'events';
-import Fs from 'fs';
-import Os from 'os';
-import Path from 'path';
 import { spawn, spawnSync } from 'child_process';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
@@ -16,17 +13,18 @@ import {
   discoverLlmGatewayConnectors,
   ensureLlmGatewayConnectors,
   isLlmGatewayConnectorId,
-  readCachedLlmGatewayConnectors,
   resolveLlmGatewayToken,
-  stripToken,
-  withToken,
-  writeCachedLlmGatewayConnectors,
 } from './llm_gateway';
+import { loadVaultConfig } from './profiles';
 
 jest.mock('child_process');
+jest.mock('./profiles');
 
 const mockedSpawn = jest.mocked(spawn);
 const mockedSpawnSync = jest.mocked(spawnSync);
+const mockedLoadVaultConfig = jest.mocked(loadVaultConfig);
+
+const ALLOWED = ['gemini-3.7-flash', 'gemini-3.8-flash'];
 
 const BASE_URL = 'https://llm-gateway.example/v1';
 const CONNECTOR_ID = 'llm-gateway-gemini-3-7-flash';
@@ -83,76 +81,30 @@ const decodeEndpointsEnv = () =>
 
 describe('llm gateway setup', () => {
   const originalEnv = process.env;
-  let home: string;
 
   beforeEach(() => {
     process.env = { ...originalEnv };
     delete process.env.LLM_GATEWAY_TOKEN;
     delete process.env.LLM_GATEWAY_ELS_ENV;
     delete process.env.KIBANA_TESTING_INFERENCE_ENDPOINTS;
-    process.env.LLM_GATEWAY_BASE_URL = BASE_URL;
 
-    home = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'kbn-evals-llm-gateway-'));
-    jest.spyOn(Os, 'homedir').mockReturnValue(home);
     mockedSpawn.mockReset();
     mockedSpawnSync.mockReset();
+    mockedLoadVaultConfig.mockReset();
+    mockedLoadVaultConfig.mockReturnValue({
+      llmGateway: { baseUrl: BASE_URL, models: ALLOWED },
+    } as unknown as ReturnType<typeof loadVaultConfig>);
   });
 
   afterEach(() => {
     process.env = originalEnv;
     jest.restoreAllMocks();
-    Fs.rmSync(home, { recursive: true, force: true });
   });
 
   describe('isLlmGatewayConnectorId', () => {
     it('matches only llm-gateway ids', () => {
       expect(isLlmGatewayConnectorId('llm-gateway-claude-haiku-4-5')).toBe(true);
       expect(isLlmGatewayConnectorId('eis-claude-haiku-4-5')).toBe(false);
-    });
-  });
-
-  describe('stripToken and withToken', () => {
-    it('removes the token from every connector', () => {
-      expect(stripToken(connectors('secret'))).toEqual(connectors());
-    });
-
-    it('puts the token in every connector', () => {
-      expect(withToken(connectors(), 'secret')).toEqual(connectors('secret'));
-    });
-  });
-
-  describe('connector cache', () => {
-    const cachePath = () => Path.join(home, '.elastic', 'llm-gateway-connectors-cache.json');
-
-    it('restores what it wrote, and the file holds no token', () => {
-      writeCachedLlmGatewayConnectors(BASE_URL, connectors('secret'));
-
-      expect(readCachedLlmGatewayConnectors(BASE_URL)).toEqual(connectors());
-      expect(Fs.readFileSync(cachePath(), 'utf-8')).not.toContain('secret');
-      // eslint-disable-next-line no-bitwise
-      expect(Fs.statSync(cachePath()).mode & 0o777).toBe(0o600);
-    });
-
-    it('is a miss for another base URL', () => {
-      writeCachedLlmGatewayConnectors(BASE_URL, connectors());
-
-      expect(readCachedLlmGatewayConnectors('https://llm.uat.example/v1')).toBeUndefined();
-    });
-
-    it('is a miss after a day', () => {
-      writeCachedLlmGatewayConnectors(BASE_URL, connectors());
-      const now = Date.now();
-      jest.spyOn(Date, 'now').mockReturnValue(now + 24 * 60 * 60 * 1000 + 1);
-
-      expect(readCachedLlmGatewayConnectors(BASE_URL)).toBeUndefined();
-    });
-
-    it('is a miss when there is no file or it is not JSON', () => {
-      expect(readCachedLlmGatewayConnectors(BASE_URL)).toBeUndefined();
-
-      Fs.mkdirSync(Path.dirname(cachePath()), { recursive: true });
-      Fs.writeFileSync(cachePath(), 'not json');
-      expect(readCachedLlmGatewayConnectors(BASE_URL)).toBeUndefined();
     });
   });
 
@@ -209,7 +161,7 @@ describe('llm gateway setup', () => {
     it('passes the token in the environment, not in the arguments', () => {
       fakeDiscovery(connectors('secret'));
 
-      expect(discoverLlmGatewayConnectors('/repo', BASE_URL, 'secret')).toEqual(
+      expect(discoverLlmGatewayConnectors('/repo', BASE_URL, 'secret', ALLOWED)).toEqual(
         connectors('secret')
       );
 
@@ -220,9 +172,10 @@ describe('llm gateway setup', () => {
       ];
       expect(command).toBe('node');
       expect(args.join(' ')).not.toContain('secret');
+      expect(args).toContain(`--base-url=${BASE_URL}`);
+      expect(args).toContain('--allowed-models=gemini-3.7-flash,gemini-3.8-flash');
       expect(options.cwd).toBe('/repo');
       expect(options.env).toMatchObject({
-        LLM_GATEWAY_BASE_URL: BASE_URL,
         LLM_GATEWAY_TOKEN: 'secret',
         EVAL_MODEL_GROUPS: '',
       });
@@ -235,31 +188,34 @@ describe('llm gateway setup', () => {
         stderr: 'LLM Gateway request failed: 401 Unauthorized',
       } as unknown as ReturnType<typeof spawnSync>);
 
-      expect(() => discoverLlmGatewayConnectors('/repo', BASE_URL, 'secret')).toThrow(
+      expect(() => discoverLlmGatewayConnectors('/repo', BASE_URL, 'secret', ALLOWED)).toThrow(
         /401 Unauthorized/
       );
     });
   });
 
   describe('ensureLlmGatewayConnectors', () => {
-    it('discovers, caches without the token, and exports connectors with the token', async () => {
+    it('exports the connectors that discovery returns, with the token', async () => {
       fakeEls({ stdout: 'token-1' });
       fakeDiscovery(connectors('token-1'));
 
       await expect(ensureLlmGatewayConnectors('/repo', makeLog())).resolves.toEqual([CONNECTOR_ID]);
 
       expect(decodeEndpointsEnv()).toEqual(connectors('token-1'));
-      expect(readCachedLlmGatewayConnectors(BASE_URL)).toEqual(connectors());
+      expect(mockedSpawnSync.mock.calls[0][2]).toMatchObject({
+        env: expect.objectContaining({ LLM_GATEWAY_TOKEN: 'token-1' }),
+      });
     });
 
-    it('reuses the cached list but signs in again for a fresh token', async () => {
-      writeCachedLlmGatewayConnectors(BASE_URL, connectors());
+    it('signs in and lists the models on every run', async () => {
       fakeEls({ stdout: 'token-2' });
+      fakeDiscovery(connectors('token-2'));
 
       await ensureLlmGatewayConnectors('/repo', makeLog());
+      await ensureLlmGatewayConnectors('/repo', makeLog());
 
-      expect(mockedSpawnSync).not.toHaveBeenCalled();
-      expect(decodeEndpointsEnv()).toEqual(connectors('token-2'));
+      expect(mockedSpawn).toHaveBeenCalledTimes(2);
+      expect(mockedSpawnSync).toHaveBeenCalledTimes(2);
     });
 
     it('keeps connectors that are already in the environment', async () => {
@@ -275,6 +231,35 @@ describe('llm gateway setup', () => {
       expect(Object.keys(decodeEndpointsEnv()).sort()).toEqual(
         ['eis-claude-haiku-4-5', CONNECTOR_ID].sort()
       );
+    });
+
+    it('reads the supported models from the config of the profile', async () => {
+      fakeEls({ stdout: 'token-5' });
+      fakeDiscovery(connectors());
+
+      await ensureLlmGatewayConnectors('/repo', makeLog(), 'dev-vault');
+
+      expect(mockedLoadVaultConfig).toHaveBeenCalledWith('/repo', 'dev-vault');
+      expect(mockedSpawnSync.mock.calls[0][1]).toContain(
+        '--allowed-models=gemini-3.7-flash,gemini-3.8-flash'
+      );
+    });
+
+    it.each([
+      ['no config', undefined],
+      ['no models', { llmGateway: { baseUrl: BASE_URL } }],
+      ['no base URL', { llmGateway: { models: ALLOWED } }],
+      ['an empty list', { llmGateway: { baseUrl: BASE_URL, models: [] } }],
+    ])('says what to set when the profile has %s, and does not sign in', async (_name, config) => {
+      mockedLoadVaultConfig.mockReturnValue(
+        config as unknown as ReturnType<typeof loadVaultConfig>
+      );
+
+      await expect(ensureLlmGatewayConnectors('/repo', makeLog())).rejects.toThrow(
+        /llmGateway\.baseUrl" and "llmGateway\.models/
+      );
+      expect(mockedSpawn).not.toHaveBeenCalled();
+      expect(mockedSpawnSync).not.toHaveBeenCalled();
     });
 
     it('fails when the gateway lists no models', async () => {

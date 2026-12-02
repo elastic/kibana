@@ -23,7 +23,11 @@
 
 const { slugifyId } = require('./slugify_id');
 
-const DEFAULT_BASE_URL = 'https://llm.idea.elastichosting.ai/v1';
+function warnUnsupported(requested, allowedModels) {
+  console.warn(
+    `Skipping "${requested}": it is not in the supported models (llmGateway.models). Supported: ${allowedModels.join(', ')}`
+  );
+}
 
 function parseArgs(argv, { defaults = {} } = {}) {
   const out = { ...defaults };
@@ -117,7 +121,7 @@ async function httpJson(url, token) {
 async function fetchAvailableModels(baseUrl, token, httpJsonFn = httpJson) {
   const response = await httpJsonFn(`${baseUrl}/models`, token);
   const entries = response && Array.isArray(response.data) ? response.data : [];
-  const byId = new Map();
+  const byId = new Set();
   const byConnectorId = new Map();
 
   for (const entry of entries) {
@@ -125,7 +129,7 @@ async function fetchAvailableModels(baseUrl, token, httpJsonFn = httpJson) {
     if (typeof id !== 'string' || !id.trim()) continue;
     const modelId = id.trim();
     const connectorId = `llm-gateway-${slugifyId(modelId)}`;
-    byId.set(modelId, entry);
+    byId.add(modelId);
     byConnectorId.set(connectorId, modelId);
   }
 
@@ -145,17 +149,11 @@ function resolveModelId(requested, { byId, byConnectorId }) {
   return undefined;
 }
 
-// GET /models is the plain OpenAI listing and usually does not say what a model supports. Only
-// exclude a model when the gateway explicitly lists supported parameters without `tools`.
-function supportsToolCalling(entry) {
-  if (!entry || !Array.isArray(entry.supported_parameters)) return true;
-  return entry.supported_parameters.includes('tools');
-}
-
 /**
  * @param {{
  *   baseUrl: string,
  *   token: string,
+ *   allowedModels: string[],
  *   modelsRaw?: string,
  *   evaluationConnectorId?: string,
  *   httpJsonFn?: (url: string, token: string) => Promise<object>,
@@ -165,10 +163,18 @@ function supportsToolCalling(entry) {
 async function generateLlmGatewayConnectors({
   baseUrl,
   token,
+  allowedModels,
   modelsRaw = '',
   evaluationConnectorId = '',
   httpJsonFn = httpJson,
 }) {
+  if (!Array.isArray(allowedModels) || allowedModels.length === 0) {
+    throw new Error(
+      'The supported model list is empty: set llmGateway.models in the config to the gateway model ids these evals support.'
+    );
+  }
+  const allowed = new Set(allowedModels);
+
   const rawList = parseModelList(modelsRaw);
   const evalConnectorId = String(evaluationConnectorId).trim();
   if (rawList.length > 0 && evalConnectorId.startsWith('llm-gateway-')) {
@@ -186,8 +192,8 @@ async function generateLlmGatewayConnectors({
   const resolved = [];
 
   if (requested.length === 0) {
-    for (const [modelId, entry] of available.byId) {
-      if (supportsToolCalling(entry)) {
+    for (const modelId of available.byId) {
+      if (allowed.has(modelId)) {
         resolved.push(modelId);
       }
     }
@@ -196,8 +202,9 @@ async function generateLlmGatewayConnectors({
       const judgeModelId = resolveModelId(evalConnectorId, available);
       if (!judgeModelId) {
         missing.push(evalConnectorId);
+      } else if (!allowed.has(judgeModelId)) {
+        warnUnsupported(evalConnectorId, allowedModels);
       } else if (!resolved.includes(judgeModelId)) {
-        // Judges only need chat completions, not tool calling.
         resolved.push(judgeModelId);
       }
     }
@@ -208,13 +215,9 @@ async function generateLlmGatewayConnectors({
         missing.push(requestedModel);
         continue;
       }
-      if (!supportsToolCalling(available.byId.get(modelId))) {
-        if (requestedModel === evalConnectorId) {
-          // Judges only need chat completions, not tool calling.
-          resolved.push(modelId);
-          continue;
-        }
-        throw new Error(`Requested model does not advertise tool calling: ${requestedModel}`);
+      if (!allowed.has(modelId)) {
+        warnUnsupported(requestedModel, allowedModels);
+        continue;
       }
       resolved.push(modelId);
     }
@@ -257,12 +260,18 @@ async function main() {
     },
   });
 
-  const baseUrl = String(
-    getArg(argv, 'base-url', 'LLM_GATEWAY_BASE_URL') || DEFAULT_BASE_URL
-  ).replace(/\/+$/, '');
+  const baseUrl = String(getArg(argv, 'base-url') || '').replace(/\/+$/, '');
+  if (!baseUrl) {
+    die('The LLM Gateway URL is not set: set llmGateway.baseUrl in the config.');
+  }
   const token = getArg(argv, 'token', 'LLM_GATEWAY_TOKEN');
   if (!token) {
-    die('Missing --token (or set LLM_GATEWAY_TOKEN).');
+    die('The LLM Gateway token is not set: set LLM_GATEWAY_TOKEN.');
+  }
+
+  const allowedModels = parseModelList(getArg(argv, 'allowed-models'));
+  if (allowedModels.length === 0) {
+    die('The supported LLM Gateway models are not set: set llmGateway.models in the config.');
   }
 
   const modelsRaw = getArg(argv, 'models') || process.env.EVAL_MODEL_GROUPS || '';
@@ -272,6 +281,7 @@ async function main() {
     connectors = await generateLlmGatewayConnectors({
       baseUrl,
       token,
+      allowedModels,
       modelsRaw,
       evaluationConnectorId: process.env.EVAL_CONNECTOR_ID,
     });

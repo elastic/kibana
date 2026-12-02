@@ -19,7 +19,9 @@ fi
 
 KBN_EVALS_CONFIG_JSON="$(printf '%s' "$KBN_EVALS_CONFIG_B64" | base64 -d)"
 
-LLM_GATEWAY_BASE_URL="$(jq -r '.llmGateway.baseUrl // empty' <<<"$KBN_EVALS_CONFIG_JSON")"
+GATEWAY_BASE_URL="$(jq -r '.llmGateway.baseUrl // empty' <<<"$KBN_EVALS_CONFIG_JSON")"
+# The gateway model ids these evals support, comma-separated.
+LLM_GATEWAY_MODELS="$(jq -r '(.llmGateway.models // []) | join(",")' <<<"$KBN_EVALS_CONFIG_JSON")"
 
 NEED_LLM_GATEWAY_CONNECTORS="true"
 
@@ -53,8 +55,13 @@ fi
 if [[ "$NEED_LLM_GATEWAY_CONNECTORS" == "true" ]]; then
   echo "--- Generating LLM Gateway connectors"
 
-  if [[ -z "$LLM_GATEWAY_BASE_URL" ]]; then
+  if [[ -z "$GATEWAY_BASE_URL" ]]; then
     echo "ERROR: Missing llmGateway.baseUrl in KBN_EVALS_CONFIG_JSON"
+    exit 1
+  fi
+
+  if [[ -z "$LLM_GATEWAY_MODELS" ]]; then
+    echo "ERROR: Missing llmGateway.models in KBN_EVALS_CONFIG_JSON: the gateway model ids these evals support."
     exit 1
   fi
 
@@ -67,7 +74,8 @@ if [[ "$NEED_LLM_GATEWAY_CONNECTORS" == "true" ]]; then
 
   KIBANA_TESTING_INFERENCE_ENDPOINTS="$(
     node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_llm_gateway_connectors.js \
-      --base-url "$LLM_GATEWAY_BASE_URL"
+      --base-url "$GATEWAY_BASE_URL" \
+      --allowed-models "$LLM_GATEWAY_MODELS"
   )"
   export KIBANA_TESTING_INFERENCE_ENDPOINTS
 

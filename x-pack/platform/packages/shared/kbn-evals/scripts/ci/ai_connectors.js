@@ -56,22 +56,21 @@ function parseVaultConfig() {
 const TRIAGE_LLM_GATEWAY_MODEL = 'gemini-3.7-flash';
 
 /**
- * Build the CI-notification triage connector. The base URL comes from LLM_GATEWAY_BASE_URL or the
- * vault config, and the token from LLM_GATEWAY_TOKEN.
+ * Build the CI-notification triage connector. The base URL comes from `llmGateway.baseUrl` in the
+ * vault config (KBN_EVALS_CONFIG_B64), and the token from LLM_GATEWAY_TOKEN.
  */
 function buildLlmGatewayConnector() {
   const config = parseVaultConfig();
   const llmGateway = config?.llmGateway;
   const baseUrl = (
-    process.env.LLM_GATEWAY_BASE_URL ||
-    (llmGateway && typeof llmGateway === 'object' && typeof llmGateway.baseUrl === 'string'
+    llmGateway && typeof llmGateway === 'object' && typeof llmGateway.baseUrl === 'string'
       ? llmGateway.baseUrl
-      : '')
+      : ''
   ).replace(/\/+$/, '');
   const token = process.env.LLM_GATEWAY_TOKEN || '';
   if (!baseUrl) {
     throw new Error(
-      'LLM Gateway base URL is missing (set LLM_GATEWAY_BASE_URL or llmGateway.baseUrl in KBN_EVALS_CONFIG_B64)'
+      'LLM Gateway base URL is missing (set llmGateway.baseUrl in KBN_EVALS_CONFIG_B64)'
     );
   }
   if (!token) {

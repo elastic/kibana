@@ -46,6 +46,17 @@ const buildKbnUrl = (basePath: string): string => {
     : 'http://elastic:changeme@localhost:5601';
 };
 
+const readExampleLlmGateway = (repoRoot: string): unknown => {
+  try {
+    const example = JSON.parse(
+      Fs.readFileSync(Path.join(repoRoot, VAULT_CONFIG_DIR, CONFIG_EXAMPLE_FILENAME), 'utf-8')
+    );
+    return example.llmGateway;
+  } catch {
+    return undefined;
+  }
+};
+
 export const ensureLocalConfig = async (repoRoot: string, log: ToolingLog): Promise<void> => {
   const configPath = resolveVaultConfigPath(repoRoot, 'local');
   if (Fs.existsSync(configPath)) return;
@@ -58,6 +69,11 @@ export const ensureLocalConfig = async (repoRoot: string, log: ToolingLog): Prom
     tracingEs: { ...LOCAL_DEFAULTS.tracingEs },
     tracingExporters: [...LOCAL_DEFAULTS.tracingExporters],
   };
+
+  const llmGateway = readExampleLlmGateway(repoRoot);
+  if (llmGateway) {
+    config.llmGateway = llmGateway;
+  }
 
   if (isTTY()) {
     const { basePath } = await inquirer.prompt<{ basePath: string }>({
@@ -359,7 +375,11 @@ const listConnectorIds = (base64Payload: string): Array<{ id: string; name: stri
   }
 };
 
-export const runConnectorSetup = async (repoRoot: string, log: ToolingLog): Promise<void> => {
+export const runConnectorSetup = async (
+  repoRoot: string,
+  log: ToolingLog,
+  profile?: string
+): Promise<void> => {
   if (!isTTY()) {
     throw new Error(
       'No connectors available. Set KIBANA_TESTING_INFERENCE_ENDPOINTS, or run with a TTY to use the setup wizard.'
@@ -408,7 +428,7 @@ export const runConnectorSetup = async (repoRoot: string, log: ToolingLog): Prom
 
   if (connectorSource === 'llm-gateway') {
     log.info('');
-    const connectorIds = await ensureLlmGatewayConnectors(repoRoot, log);
+    const connectorIds = await ensureLlmGatewayConnectors(repoRoot, log, profile);
     log.info('');
     log.info('Available connector IDs:');
     connectorIds.forEach((id) => log.info(`  - ${id}`));
@@ -544,7 +564,7 @@ export const initCmd: Command<void> = {
     log.info('');
     await runConfigInit(repoRoot, log, { profile });
     if (!configOnly) {
-      await runConnectorSetup(repoRoot, log);
+      await runConnectorSetup(repoRoot, log, profile);
     }
   },
 };

@@ -12,13 +12,19 @@ describe('buildLlmGatewayConnector', () => {
 
   afterEach(() => {
     process.env = { ...originalEnv };
-    delete process.env.LLM_GATEWAY_BASE_URL;
     delete process.env.LLM_GATEWAY_TOKEN;
     delete process.env.KBN_EVALS_CONFIG_B64;
   });
 
+  const withBaseUrl = (baseUrl) => {
+    process.env.KBN_EVALS_CONFIG_B64 = Buffer.from(
+      JSON.stringify({ llmGateway: { baseUrl } }),
+      'utf8'
+    ).toString('base64');
+  };
+
   it('always uses the gateway model name (does not reverse a slugified connector id)', () => {
-    process.env.LLM_GATEWAY_BASE_URL = 'https://llm-gateway.example/v1';
+    withBaseUrl('https://llm-gateway.example/v1');
     process.env.LLM_GATEWAY_TOKEN = 'sk-test';
 
     const connector = buildLlmGatewayConnector();
@@ -31,10 +37,7 @@ describe('buildLlmGatewayConnector', () => {
   });
 
   it('reads the base URL from KBN_EVALS_CONFIG_B64 and the token from the environment', () => {
-    process.env.KBN_EVALS_CONFIG_B64 = Buffer.from(
-      JSON.stringify({ llmGateway: { baseUrl: 'https://llm-gateway.example/v1' } }),
-      'utf8'
-    ).toString('base64');
+    withBaseUrl('https://llm-gateway.example/v1');
     process.env.LLM_GATEWAY_TOKEN = 'sk-env';
 
     const connector = buildLlmGatewayConnector();
@@ -46,7 +49,7 @@ describe('buildLlmGatewayConnector', () => {
   });
 
   it('throws when the token is missing', () => {
-    process.env.LLM_GATEWAY_BASE_URL = 'https://llm-gateway.example/v1';
+    withBaseUrl('https://llm-gateway.example/v1');
 
     expect(() => buildLlmGatewayConnector()).toThrow(/LLM Gateway token is missing/);
   });

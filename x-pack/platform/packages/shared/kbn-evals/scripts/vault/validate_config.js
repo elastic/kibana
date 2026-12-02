@@ -194,6 +194,14 @@ function validateLlmGateway(config) {
   if (serviceAccount !== undefined) {
     assertNonEmptyString(config, 'llmGateway.serviceAccount');
   }
+
+  const { models } = config.llmGateway;
+  if (
+    models !== undefined &&
+    (!Array.isArray(models) || models.length === 0 || !models.every(isNonEmptyString))
+  ) {
+    die('Invalid kbn-evals CI config: "llmGateway.models" must be a non-empty array of model ids');
+  }
 }
 
 function validateConfigShape(config) {

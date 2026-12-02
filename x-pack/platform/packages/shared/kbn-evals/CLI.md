@@ -32,8 +32,6 @@ node scripts/evals init
 
 EIS connector discovery is automatically skipped when a valid cache exists at `~/.elastic/eis-connectors-cache.json` (7-day TTL). To force re-discovery, delete the cache file and run `init` again.
 
-LLM Gateway discovery signs you in with `els` and caches the model list, without the token, at `~/.elastic/llm-gateway-connectors-cache.json` (1-day TTL). Each run fetches a fresh token, which lasts about an hour. See the [LLM Gateway setup](./README.md#advanced-options).
-
 Discovered EIS and LLM Gateway models are emitted as **inference endpoint definitions** (flat `{ name, inferenceId, provider, taskType, providerConfig, secrets }` entries), not stack connectors: EIS ids bind to endpoints provisioned by EIS/CCM, and LLM Gateway endpoints are created on demand during the run. Legacy `.gen-ai` definitions are no longer treated as LLM definitions and silently fall back to a deprecated stack connector, see [Connector definitions and inference endpoints](./README.md#connector-definitions-and-inference-endpoints).
 
 #### `init config` -- Create a custom config file

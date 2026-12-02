@@ -156,7 +156,7 @@ export const ensureEvalInit = async (
     }
 
     if (isTTY()) {
-      await runConnectorSetup(repoRoot, log);
+      await runConnectorSetup(repoRoot, log, profile);
     }
   }
 
@@ -425,7 +425,7 @@ export const resolveEvalRunContext = async ({
   if (requestedGatewayIds.length > 0) {
     const availableIds = new Set(getAllAvailableConnectors(repoRoot).map((c) => c.id));
     if (requestedGatewayIds.some((id) => !availableIds.has(id))) {
-      await ensureLlmGatewayConnectors(repoRoot, log);
+      await ensureLlmGatewayConnectors(repoRoot, log, profile);
     }
   }
 

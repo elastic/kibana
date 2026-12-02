@@ -5,17 +5,17 @@ set -euo pipefail
 #
 # Usage:
 #   ./scripts/create_models_labels.sh models:all \
-#     models:llm-gateway/claude-haiku-4-5 \
-#     models:llm-gateway/claude-sonnet-4-5
+#     models:llm-gateway/gemini-3.7-flash \
+#     models:llm-gateway/gemini-3.8-flash
 #
 # Or pass raw model group names (it will prefix `models:` automatically):
-#   ./scripts/create_models_labels.sh llm-gateway/claude-haiku-4-5 llm-gateway/claude-sonnet-4-5 ...
+#   ./scripts/create_models_labels.sh llm-gateway/gemini-3.7-flash llm-gateway/gemini-3.8-flash ...
 #
 # Generate labels from discovery artifacts:
 #   ./scripts/create_models_labels.sh --repo elastic/kibana \
 #     --from-llm-gateway-connectors-json /tmp/llm_gateway_connectors.json \
 #     --from-eis-models-json target/eis_models.json \
-#     --judge llm-gateway-claude-haiku-4-5
+#     --judge llm-gateway-gemini-3-7-flash
 
 usage() {
   cat >&2 <<'EOF'
@@ -33,7 +33,7 @@ Options:
                                       (default: target/eis_models.json)
   --judge-from-llm-gateway-vault-config [path]
                                       Create judge labels for all LLM Gateway models via LLM Gateway discovery using kbn-evals vault config
-                                      (as models:judge:<model-group>, e.g. models:judge:llm-gateway/claude-haiku-4-5)
+                                      (as models:judge:<model-group>, e.g. models:judge:llm-gateway/gemini-3.7-flash)
                                       (default: x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json)
   --judge <connector-id>                Create models:judge:<connector-id> (repeatable)
   --prune                                Mark stale models:* labels as deprecated (renamed to "deprecated:<name>")
@@ -252,8 +252,8 @@ generate_llm_gateway_connectors_json_from_vault_config() {
     exit 1
   fi
 
-  # Read the base URL from the config using Node (no jq dependency).
-  local base_url
+  # Read the base URL and the supported models from the config using Node (no jq dependency).
+  local base_url models
   base_url="$(
     node - <<'NODE' "${cfg_path}"
 const { readFileSync } = require('fs');
@@ -264,9 +264,23 @@ const llmGateway = cfg && cfg.llmGateway ? cfg.llmGateway : {};
 process.stdout.write(llmGateway.baseUrl || '');
 NODE
   )"
+  models="$(
+    node - <<'NODE' "${cfg_path}"
+const { readFileSync } = require('fs');
+const { resolve } = require('path');
+const cfg = JSON.parse(readFileSync(resolve(process.argv[2]), 'utf8'));
+const models = cfg && cfg.llmGateway && Array.isArray(cfg.llmGateway.models) ? cfg.llmGateway.models : [];
+process.stdout.write(models.join(','));
+NODE
+  )"
 
   if [[ -z "${base_url}" ]]; then
     echo "Error: missing llmGateway.baseUrl in ${cfg_path}" >&2
+    exit 1
+  fi
+
+  if [[ -z "${models}" ]]; then
+    echo "Error: missing llmGateway.models in ${cfg_path}: the gateway model ids these evals support." >&2
     exit 1
   fi
 
@@ -278,6 +292,7 @@ NODE
     # Do not echo the key. The generator reads the token from LLM_GATEWAY_TOKEN.
   EVAL_MODEL_GROUPS= node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_llm_gateway_connectors.js \
     --base-url "${base_url}" \
+    --allowed-models "${models}" \
     --format json
 }
 

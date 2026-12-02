@@ -10,7 +10,7 @@
 #
 # Environment:
 #   LLM_GATEWAY_ELS_ENV  `els` environment: prod (default), test (UAT) or dev. Keep it in step with
-#                        LLM_GATEWAY_BASE_URL: a token from one environment is refused by the others.
+#                        the config's llmGateway.baseUrl: a token from one environment is refused by the others.
 
 set -euo pipefail
 

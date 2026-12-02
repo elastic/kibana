@@ -32,7 +32,9 @@ CONFIG_JSON="$(cat "$CONFIG_PATH")"
 # Validate config shape (safe; does not print secrets)
 node x-pack/platform/packages/shared/kbn-evals/scripts/vault/validate_config.js --config "$CONFIG_PATH" >/dev/null
 
-LLM_GATEWAY_BASE_URL="$(jq -r '.llmGateway.baseUrl // empty' <<<"$CONFIG_JSON")"
+GATEWAY_BASE_URL="$(jq -r '.llmGateway.baseUrl // empty' <<<"$CONFIG_JSON")"
+# The gateway model ids these evals support, comma-separated.
+LLM_GATEWAY_MODELS="$(jq -r '(.llmGateway.models // []) | join(",")' <<<"$CONFIG_JSON")"
 
 EVAL_CONNECTOR_ID="$(jq -r '.evaluationConnectorId // empty' <<<"$CONFIG_JSON")"
 
@@ -44,8 +46,12 @@ GCS_CREDENTIALS="$(jq -c '.gcsDatasetAccessCredentials // empty' <<<"$CONFIG_JSO
 EVAL_KBN_URL="$(jq -r '.evaluationsKbn.url // empty' <<<"$CONFIG_JSON")"
 EVAL_KBN_API_KEY="$(jq -r '.evaluationsKbn.apiKey // empty' <<<"$CONFIG_JSON")"
 
-if [[ -z "$LLM_GATEWAY_BASE_URL" ]]; then
+if [[ -z "$GATEWAY_BASE_URL" ]]; then
   die "Missing llmGateway.baseUrl in $CONFIG_PATH"
+fi
+
+if [[ -z "$LLM_GATEWAY_MODELS" ]]; then
+  die "Missing llmGateway.models in $CONFIG_PATH: the gateway model ids these evals support."
 fi
 
 if [[ -z "${LLM_GATEWAY_TOKEN:-}" ]]; then
@@ -56,7 +62,6 @@ if [[ -z "$EVAL_CONNECTOR_ID" ]]; then
   die "Missing evaluationConnectorId in $CONFIG_PATH"
 fi
 
-export LLM_GATEWAY_BASE_URL
 export LLM_GATEWAY_TOKEN
 export EVAL_CONNECTOR_ID
 export TRACING_ES_URL
@@ -76,7 +81,8 @@ fi
 # Generate into a variable, then explicitly validate it, so we never feed empty/invalid data into JSON.parse below.
 KIBANA_TESTING_INFERENCE_ENDPOINTS="$(
   EVAL_MODEL_GROUPS= node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_llm_gateway_connectors.js \
-    --base-url "$LLM_GATEWAY_BASE_URL"
+    --base-url "$GATEWAY_BASE_URL" \
+    --allowed-models "$LLM_GATEWAY_MODELS"
 )"
 export KIBANA_TESTING_INFERENCE_ENDPOINTS
 
@@ -103,7 +109,7 @@ if [[ "$EVAL_CONNECTOR_ID" == llm-gateway-* ]]; then
 fi
 
 echo "Loaded kbn-evals CI env from: $CONFIG_PATH"
-echo "  LLM_GATEWAY_BASE_URL=$LLM_GATEWAY_BASE_URL"
+echo "  llmGateway.baseUrl=$GATEWAY_BASE_URL"
 echo "  LLM_GATEWAY_TOKEN=${LLM_GATEWAY_TOKEN:+<redacted>}"
 echo "  EVAL_CONNECTOR_ID=$EVAL_CONNECTOR_ID"
 echo "  EVAL_KBN_URL=${EVAL_KBN_URL:-<empty>}"

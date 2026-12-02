@@ -101,7 +101,7 @@ You sign in to the LLM Gateway (Agent Router) with Okta through the `els` CLI.
 node scripts/evals init
 ```
 
-It runs `els auth login --env prod` (the browser opens for Okta sign-in when you have no cached login), lists the models you can use, and creates a connector for each, named `llm-gateway-<model>`. Then start an eval with one of them:
+It runs `els auth login --env prod` (the browser opens for Okta sign-in when you have no cached login), lists the models you can use, and creates a connector for each, named `llm-gateway-<model>`. Only the models in `llmGateway.models` of your config are listed: the gateway reports more than these connectors can run, such as GPT models, which need the Responses API. A new `config.local.json` starts with the supported ones from `config.example.json`. Then start an eval with one of them:
 
 ```bash
 node scripts/evals start --suite smoke-tests --model llm-gateway-gemini-3-7-flash --judge llm-gateway-gemini-3-7-flash
@@ -377,7 +377,7 @@ Run a suite on any branch without a PR:
 | Variable                          | Required           | Description                                                                                                  |
 | --------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `EVAL_SUITE_ID`                   | yes                | Suite id from `evals.suites.json`. Comma-separate to run several suites                                      |
-| `EVAL_MODEL_GROUPS`               | yes                | Comma-separated model groups, e.g. `eis/openai-gpt-5.4,llm-gateway/claude-haiku-4-5`                         |
+| `EVAL_MODEL_GROUPS`               | yes                | Comma-separated model groups, e.g. `eis/openai-gpt-5.4,llm-gateway/gemini-3.7-flash`                         |
 | `EVAL_INCLUDE_EIS_MODELS`         | for `eis/*` models | Set to `1` when using EIS models or an EIS judge                                                             |
 | `EVAL_CONNECTOR_ID`               | no                 | LLM-as-judge connector override                                                                              |
 | `EVAL_SERVER_CONFIG_SET`          | some suites        | From `serverConfigSet` in `evals.suites.json`                                                                |
@@ -711,13 +711,13 @@ Model definitions come from two sources:
     "taskType": "chat_completion",
     "providerConfig": { "model_id": "anthropic-claude-sonnet-4-6" }
   },
-  "llm-gateway-claude-haiku-4-5": {
-    "name": "LLM Gateway claude-haiku-4-5",
-    "inferenceId": "llm-gateway-claude-haiku-4-5",
+  "llm-gateway-gemini-3-7-flash": {
+    "name": "LLM Gateway gemini-3.7-flash",
+    "inferenceId": "llm-gateway-gemini-3-7-flash",
     "provider": "openai",
     "taskType": "chat_completion",
     "providerConfig": {
-      "model_id": "claude-haiku-4-5",
+      "model_id": "gemini-3.7-flash",
       "url": "https://llm.idea.elastichosting.ai/v1/chat/completions"
     },
     "secrets": { "providerSecrets": { "api_key": "<gateway token>" } }
@@ -729,7 +729,7 @@ Model definitions come from two sources:
 
 **deprecated `.gen-ai` stack connector**, `.gen-ai` definitions are no longer recognized as LLM definitions.
 
-Preferred replacement: an inference endpoint definition in `KIBANA_TESTING_INFERENCE_ENDPOINTS` (see the `llm-gateway-claude-haiku-4-5` entry above). If you would rather keep the model in `kibana.dev.yml`, use a preconfigured `.inference` stack connector, Kibana creates the underlying endpoint at startup and evals reuses the preconfigured connector:
+Preferred replacement: an inference endpoint definition in `KIBANA_TESTING_INFERENCE_ENDPOINTS` (see the `llm-gateway-gemini-3-7-flash` entry above). If you would rather keep the model in `kibana.dev.yml`, use a preconfigured `.inference` stack connector, Kibana creates the underlying endpoint at startup and evals reuses the preconfigured connector:
 
 ```yaml
 # Before
@@ -739,21 +739,21 @@ xpack.actions.preconfigured:
     actionTypeId: .gen-ai
     config:
       apiUrl: https://llm.idea.elastichosting.ai/v1/chat/completions
-      defaultModel: claude-haiku-4-5
+      defaultModel: gemini-3.7-flash
     secrets:
       apiKey: '<api key>'
 
 # After
 xpack.actions.preconfigured:
-  llm-gateway-claude-haiku-4-5:
-    name: LLM Gateway claude-haiku-4-5
+  llm-gateway-gemini-3-7-flash:
+    name: LLM Gateway gemini-3.7-flash
     actionTypeId: .inference
     config:
       provider: openai
       taskType: chat_completion
-      inferenceId: llm-gateway-claude-haiku-4-5
+      inferenceId: llm-gateway-gemini-3-7-flash
       providerConfig:
-        model_id: claude-haiku-4-5
+        model_id: gemini-3.7-flash
         url: https://llm.idea.elastichosting.ai/v1/chat/completions
     secrets:
       providerSecrets:

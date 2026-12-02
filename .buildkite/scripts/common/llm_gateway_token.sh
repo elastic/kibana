@@ -8,13 +8,9 @@ llm_gateway_config() {
   fi
 }
 
-# The gateway URL: LLM_GATEWAY_BASE_URL, or `llmGateway.baseUrl` in the vault config.
+# The gateway URL: `llmGateway.baseUrl` in the vault config.
 llm_gateway_base_url() {
-  if [[ -n "${LLM_GATEWAY_BASE_URL:-}" ]]; then
-    printf '%s' "$LLM_GATEWAY_BASE_URL"
-  else
-    llm_gateway_config baseUrl
-  fi
+  llm_gateway_config baseUrl
 }
 
 # The token audience is the gateway URL without a path (no `/v1`).
@@ -113,7 +109,7 @@ export_llm_gateway_token() {
   local base_url provider service_account
   base_url="$(llm_gateway_base_url)"
   if [[ -z "$base_url" ]]; then
-    echo "Cannot get an LLM Gateway token: set LLM_GATEWAY_BASE_URL or llmGateway.baseUrl in the vault config." >&2
+    echo "Cannot get an LLM Gateway token: set llmGateway.baseUrl in the vault config." >&2
     return 1
   fi
   provider="$(llm_gateway_config workloadIdentityProvider)"

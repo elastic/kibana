@@ -67,6 +67,10 @@ const configSchema = schema.object(
         baseUrl: schema.string({ minLength: 1 }),
         workloadIdentityProvider: schema.maybe(schema.string({ minLength: 1 })),
         serviceAccount: schema.maybe(schema.string({ minLength: 1 })),
+        /**
+         * The gateway model ids these evals support.
+         */
+        models: schema.maybe(schema.arrayOf(schema.string({ minLength: 1 }), { minSize: 1 })),
       },
       { unknowns: 'allow' }
     ),
