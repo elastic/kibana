@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { getLatestRevisionStepCommonDefinition } from '@kbn/proposals-common';
 import type { ProposalsService } from '../services/proposals_service';
@@ -14,9 +15,11 @@ import { toStepError } from './to_step_error';
 
 export const getGetLatestRevisionStepDefinition = ({
   getProposalsService,
+  getSpaceId,
   privileges,
 }: {
   getProposalsService: () => ProposalsService;
+  getSpaceId: (request: KibanaRequest) => string;
   privileges: ProposalPrivilegesChecker;
 }) =>
   createServerStepDefinition({
@@ -27,9 +30,10 @@ export const getGetLatestRevisionStepDefinition = ({
           getLatestRevisionStepCommonDefinition.inputSchema,
           context.input
         );
-        const spaceId = context.contextManager.getContext().workflow.spaceId;
+        const request = context.contextManager.getFakeRequest();
+        const spaceId = getSpaceId(request);
 
-        await privileges.assertCanRead(context.contextManager.getFakeRequest());
+        await privileges.assertCanRead(request);
 
         const latest = await getProposalsService().getLatestRevision(input.proposalId, spaceId);
 

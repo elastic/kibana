@@ -20,6 +20,7 @@ import { createMockStepContext } from './test_utils';
 const NOW = new Date('2026-11-11T13:20:00.000Z');
 const input = { ai_index_id: 'support', since: '2026-11-11T12:00:00.000Z' };
 const read = { memories: [], resume_from: '2026-11-11T13:15:00.000Z', skipped: 0 };
+const { memories: _memories, ...readOutput } = read;
 
 describe('readSessionTranscripts step', () => {
   const sessionEvents = {} as SessionEventsService;
@@ -30,11 +31,11 @@ describe('readSessionTranscripts step', () => {
   const run = (stepInput: Record<string, unknown> = input) =>
     getReadSessionTranscriptsStepDefinition(
       {
-        getAiIndexService: () => ({ get } as unknown as AiIndexService),
+        getAiIndexService: () => ({ get }) as unknown as AiIndexService,
         isContextEngineEnabled: async () => true,
         isMemoryEnabled: async () => memoryEnabled,
         checkReadPrivilege: async () => canRead,
-        getSessionMemoryService: async () => ({} as SessionMemoryService),
+        getSessionMemoryService: async () => ({}) as SessionMemoryService,
         getSessionEventsService: async () => sessionEvents,
       },
       { getCurrentDate: () => NOW }
@@ -50,7 +51,7 @@ describe('readSessionTranscripts step', () => {
 
   it('reads the session events of the AI index in the space, up to the settle time', async () => {
     await expect(run({ ...input, after: '["s","e"]', size: 20 })).resolves.toEqual({
-      output: { ...read, batches: [] },
+      output: { ...readOutput, turns: 0, batches: [] },
     });
     expect(readSessionTranscripts).toHaveBeenCalledWith({
       sessionEvents,
@@ -83,7 +84,7 @@ describe('readSessionTranscripts step', () => {
       title: '',
       content: 'x'.repeat(400),
       updated_at: '2026-11-11T13:00:00.000Z',
-      attributes: { 'session.id': session },
+      attributes: { 'session.id': session, 'session.turn_id': id },
       permissions: { kibana: { privileges: [{ space: 'team-a' }] } },
     });
     jest.mocked(readSessionTranscripts).mockResolvedValue({
@@ -91,19 +92,59 @@ describe('readSessionTranscripts step', () => {
       memories: [turn('a1', 'a'), turn('b1', 'b'), turn('a2', 'a')],
     });
 
-    const result = await run({ ...input, batch_tokens: 200 });
+    const result = await run({ ...input, max_tokens: 10_000, batch_tokens: 200 });
 
-    expect(result.output?.batches.map((batch) => batch.map(({ id }) => id))).toEqual([
-      ['a1', 'a2'],
-      ['b1'],
-    ]);
+    expect(result.output?.turns).toBe(3);
+    expect(
+      result.output?.batches.map((batch) =>
+        batch.map(({ session_id: session, turn_id: id }) => `${session}/${id}`)
+      )
+    ).toEqual([['a/a1', 'a/a2'], ['b/b1']]);
+  });
+
+  it('reads again with half the tokens while the read makes more batches than a parallel step runs', async () => {
+    const turn = (id: string) => ({
+      id,
+      type: 'session.turn',
+      title: '',
+      content: 'x'.repeat(40),
+      updated_at: '2026-11-11T13:00:00.000Z',
+      attributes: { 'session.id': id, 'session.turn_id': id },
+      permissions: { kibana: { privileges: [{ space: 'team-a' }] } },
+    });
+    const turns = (count: number) => Array.from({ length: count }, (_, index) => turn(`t${index}`));
+    jest
+      .mocked(readSessionTranscripts)
+      .mockResolvedValueOnce({ ...read, resume_from: 'end-of-window', memories: turns(101) })
+      .mockResolvedValueOnce({ ...read, resume_from: 'after-turn-50', memories: turns(50) });
+
+    const result = await run({ ...input, max_tokens: 1100, batch_tokens: 12 });
+
+    expect(result.output?.batches).toHaveLength(50);
+    expect(result.output?.resume_from).toBe('after-turn-50');
+    expect(
+      jest.mocked(readSessionTranscripts).mock.calls.map(([{ maxTokens }]) => maxTokens)
+    ).toEqual([1100, 550]);
+  });
+
+  it('rejects a budget that cannot fit the batches of one read before it reads anything', async () => {
+    await expect(run({ ...input, max_tokens: 5_000_000, batch_tokens: 1000 })).rejects.toThrow(
+      /more than 100 batches/
+    );
+    expect(readSessionTranscripts).not.toHaveBeenCalled();
+  });
+
+  it('marks a rejected budget as not retryable', async () => {
+    await expect(
+      run({ ...input, max_tokens: 5_000_000, batch_tokens: 1000 })
+    ).rejects.toMatchObject({ type: 'ValidationError', retryable: false });
   });
 
   it('reads nothing, keeping the cursor, while memory is off', async () => {
     memoryEnabled = false;
 
     await expect(run()).resolves.toEqual({
-      output: { memories: [], batches: [], resume_from: input.since, skipped: 0 },
+      output: { turns: 0, batches: [], resume_from: input.since, skipped: 0 },
     });
     expect(readSessionTranscripts).not.toHaveBeenCalled();
   });
