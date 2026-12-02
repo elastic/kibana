@@ -89,8 +89,9 @@ steps:
 | `co.elastic.kibana/user_profile_uid` | The user profile ID of that user, when it is available. |
 | `co.elastic.kibana/workflow_id` | The ID of the workflow that the run belongs to. |
 | `co.elastic.kibana/workflow_execution_id` | The workflow execution ID. |
+| `co.elastic.kibana/run_as` | The ID of the service account that the workflow runs as. Only for workflows that run as a service account. |
 
-The user depends on how the run starts. For example, a manual run uses the user who starts it, and a scheduled run uses the user who last saved the workflow. Refer to [Whose privileges authorize a run](docs-content://explore-analyze/workflows/authorization.md#workflows-authorization-user). For a workflow that runs as a service account, the user is the identity that started the run, not the service account.
+The user depends on how the run starts. For example, a manual run uses the user who starts it, and a scheduled run uses the user who last saved the workflow. Refer to [Whose privileges authorize a run](docs-content://explore-analyze/workflows/authorization.md#workflows-authorization-user). For a workflow that runs as a service account, the user is the identity that started the run, not the service account. The service account is in `co.elastic.kibana/run_as`.
 
 The workflow ID doesn't prove that a saved version of the workflow ran. A test run can run unsaved changes with the same ID.
 

@@ -175,6 +175,7 @@ describe('setupDependencies', () => {
       ...mockWorkflowExecution,
       executedBy: 'u_alice',
       executedByUser: { name: 'Alice', username: 'alice', profileUid: 'u_alice' },
+      effectiveIdentity: { type: 'service_account', id: 'kibana/workflow_bot' },
     };
     mockWorkflowExecutionRepository.getWorkflowExecutionById = jest
       .fn()
@@ -195,6 +196,7 @@ describe('setupDependencies', () => {
       id: workflowRunId,
       workflowId: 'test-workflow',
       executedByUser: storedExecution.executedByUser,
+      effectiveIdentity: storedExecution.effectiveIdentity,
     });
   });
 

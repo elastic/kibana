@@ -152,6 +152,7 @@ export async function setupDependencies(
     id: workflowExecution.id,
     workflowId: workflowExecution.workflowId,
     executedByUser: workflowExecution.executedByUser,
+    effectiveIdentity: workflowExecution.effectiveIdentity,
   });
 
   const logsRepository = new LogsRepository(dependencies.coreStart.dataStreams, logger);

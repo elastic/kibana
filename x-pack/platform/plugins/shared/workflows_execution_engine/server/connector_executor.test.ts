@@ -21,6 +21,7 @@ describe('ConnectorExecutor', () => {
     id: 'execution-1',
     workflowId: 'workflow-1',
     executedByUser: { name: 'Alice', username: 'alice', profileUid: 'profile-alice' },
+    effectiveIdentity: { type: 'service_account' as const, id: 'kibana/workflow_bot' },
   };
 
   beforeEach(() => {
@@ -269,6 +270,7 @@ describe('ConnectorExecutor', () => {
             'co.elastic.kibana/user_profile_uid': 'profile-alice',
             'co.elastic.kibana/workflow_id': 'workflow-1',
             'co.elastic.kibana/workflow_execution_id': 'execution-1',
+            'co.elastic.kibana/run_as': 'kibana/workflow_bot',
           }
         ),
       });

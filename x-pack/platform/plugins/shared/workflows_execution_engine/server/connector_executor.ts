@@ -15,12 +15,15 @@ import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
 import type { EsWorkflowExecution } from '@kbn/workflows';
 
-type WorkflowRun = Pick<EsWorkflowExecution, 'id' | 'workflowId' | 'executedByUser'>;
+type WorkflowRun = Pick<
+  EsWorkflowExecution,
+  'id' | 'workflowId' | 'executedByUser' | 'effectiveIdentity'
+>;
 
 function getWorkflowConnectorExecutionSource(
   actionTypeId: string,
   actionId: string,
-  { id, workflowId, executedByUser }: WorkflowRun
+  { id, workflowId, executedByUser, effectiveIdentity }: WorkflowRun
 ) {
   if (actionTypeId === 'mcp') {
     return asWorkflowExecutionSource(
@@ -30,6 +33,7 @@ function getWorkflowConnectorExecutionSource(
         'co.elastic.kibana/user_profile_uid': executedByUser?.profileUid,
         'co.elastic.kibana/workflow_id': workflowId,
         'co.elastic.kibana/workflow_execution_id': id,
+        'co.elastic.kibana/run_as': effectiveIdentity?.id,
       }
     );
   }
