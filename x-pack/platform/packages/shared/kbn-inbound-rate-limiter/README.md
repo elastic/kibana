@@ -28,7 +28,7 @@ Each budget keeps at most `maxKeys` keys. Keys whose windows ended are removed o
 - `consume` denies a new key.
 - `record` drops the attempt for a new key, and a later `peek` of that key stays allowed. So the `peek` and `record` pattern does not limit failed attempts for new keys until old windows end. Choose a `maxKeys` above the number of keys you expect in two windows.
 
-`maxKeys`, `limit`, and `windowMs` must be finite numbers of at least 1. The constructor throws otherwise. A fraction rounds the cap up: a `limit` of 2.5 allows 3.
+`maxKeys`, `limit`, and `windowMs` must be finite numbers of at least 1. The constructor throws otherwise.
 
 ## `InboundAdmission`
 

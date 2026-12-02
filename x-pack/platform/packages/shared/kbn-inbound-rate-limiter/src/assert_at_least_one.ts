@@ -7,7 +7,7 @@
 
 /**
  * Throws unless the value is a finite number of at least 1. A NaN or infinite value makes the
- * comparisons false, so the cap would never deny. A fraction is allowed: a limit of 2.5 caps at 3.
+ * comparisons false, so the cap would never deny.
  */
 export const assertAtLeastOne = (name: string, value: number): void => {
   if (!Number.isFinite(value) || value < 1) {

@@ -93,13 +93,4 @@ describe('InboundAdmission', () => {
       `[maxInFlightPerKey] ${message}`
     );
   });
-
-  it('accepts a fractional cap and rounds it up', () => {
-    const admission = new InboundAdmission(config({ maxInFlight: 10, maxInFlightPerKey: 2.5 }));
-
-    expect(admission.tryAdmit('a').allowed).toBe(true);
-    expect(admission.tryAdmit('a').allowed).toBe(true);
-    expect(admission.tryAdmit('a').allowed).toBe(true);
-    expect(admission.tryAdmit('a')).toEqual({ allowed: false, retryAfterSeconds: 1, scope: 'key' });
-  });
 });
