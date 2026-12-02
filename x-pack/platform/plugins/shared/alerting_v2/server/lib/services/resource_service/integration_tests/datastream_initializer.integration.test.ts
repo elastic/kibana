@@ -296,7 +296,10 @@ describe('DatastreamInitializer .rule-events (integration)', () => {
 
   it('adds the reason sub-field to an existing data stream from the previous mapping, keeping its documents', async () => {
     await initialize(v11Definition);
-    await writeDocument('v11-doc', { reason: 'Average flight delay is 47 min', space_id: 'default' });
+    await writeDocument('v11-doc', {
+      reason: 'Average flight delay is 47 min',
+      space_id: 'default',
+    });
 
     await initialize(currentDefinition);
 
