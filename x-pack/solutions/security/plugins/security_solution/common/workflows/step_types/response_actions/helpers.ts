@@ -20,6 +20,18 @@ import type { ResponseActionStepEndpointResult } from './schemas';
 import { waitTimeoutErrorMessage } from './schemas';
 
 /**
+ * The stored response timestamp in the ISO-8601 form the output schema requires, or `undefined` when it
+ * is missing or not a date. A date-only value such as `2026-11-30` becomes UTC midnight.
+ */
+const toIsoTimestamp = (value: string | undefined): string | undefined => {
+  if (!value) {
+    return undefined;
+  }
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+};
+
+/**
  * Builds one result per requested endpoint id, in the same order (duplicates kept). Ids the action
  * wasn't created for are `dropped`. Keys without a value are left out.
  */
@@ -47,7 +59,8 @@ export const toEndpointResults = (
       return { ...base, status: 'pending', ...hostFields };
     }
 
-    const completedFields = agentState.completedAt ? { completed_at: agentState.completedAt } : {};
+    const completedAt = toIsoTimestamp(agentState.completedAt);
+    const completedFields = completedAt ? { completed_at: completedAt } : {};
 
     if (agentState.wasCanceled) {
       return { ...base, status: 'canceled', ...hostFields, ...completedFields };

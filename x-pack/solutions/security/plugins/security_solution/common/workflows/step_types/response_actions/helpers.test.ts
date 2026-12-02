@@ -14,6 +14,7 @@ import {
   toEndpointResults,
 } from './helpers';
 import type { ResponseActionStepEndpointStatus } from './constants';
+import { responseActionStepEndpointResultSchema } from './schemas';
 
 type Details = Pick<ActionDetails, 'agents' | 'agentState' | 'hosts' | 'agentType'>;
 
@@ -93,6 +94,47 @@ describe('response action step helpers', () => {
       });
       expect(a).not.toHaveProperty('completed_at');
       expect(b).toMatchObject({ status: 'canceled', completed_at: completedAt });
+    });
+
+    it.each([
+      ['2026-11-30', '2026-11-30T00:00:00.000Z'],
+      ['2026-11-30T11:00:00+01:00', '2026-11-30T10:00:00.000Z'],
+    ])('should normalize the completed timestamp %s to ISO-8601', (stored, expected) => {
+      const [a] = toEndpointResults(
+        buildDetails({
+          agentState: {
+            a: {
+              isCompleted: true,
+              wasSuccessful: true,
+              wasCanceled: false,
+              errors: undefined,
+              completedAt: stored,
+            },
+          },
+        }),
+        ['a']
+      );
+      expect(a.completed_at).toBe(expected);
+      expect(responseActionStepEndpointResultSchema.safeParse(a).success).toBe(true);
+    });
+
+    it('should omit a completed timestamp that is not a date', () => {
+      const [a] = toEndpointResults(
+        buildDetails({
+          agentState: {
+            a: {
+              isCompleted: true,
+              wasSuccessful: true,
+              wasCanceled: false,
+              errors: undefined,
+              completedAt: 'not a date',
+            },
+          },
+        }),
+        ['a']
+      );
+      expect(a).toMatchObject({ status: 'success' });
+      expect(a).not.toHaveProperty('completed_at');
     });
 
     it('should treat an incomplete agent state as pending', () => {
