@@ -12,7 +12,12 @@ import {
   k8sDeploymentOtelAndAgentFixture,
   k8sNodeFixture,
 } from '../inventory/__fixtures__/definitions';
-import { CLASSIC_ALERT_INDICES, MAX_ALERT_COUNT_ROWS } from '../inventory/alerts';
+import {
+  CLASSIC_ALERT_INDICES,
+  MAX_ALERT_COUNT_ROWS,
+  MAX_V2_ALERT_COUNT_ROWS,
+  V2_ALERT_INDEX,
+} from '../inventory/alerts';
 import { buildColumns, getDynamicBlock } from '../inventory/generator';
 import { alertCountLimitReason } from '../inventory/reasons';
 import { InventoryService } from './inventory_service';
@@ -1598,5 +1603,123 @@ describe('InventoryService.list with includeAlertCounts', () => {
       esClient.esql.query.mock.calls.some(([{ query }]) => query.includes(CLASSIC_ALERT_INDICES))
     ).toBe(false);
     expect(queries.every(({ error }) => error === null)).toBe(true);
+  });
+});
+
+describe('InventoryService.list with includeAlertCounts for alerting v2', () => {
+  const CART = 'k8s.deployment:scout-cluster/checkout/cart-api';
+  const ORPHAN = 'k8s.deployment:scout-cluster/payments/not-listed';
+  const isClassicQuery = (query: string) => query.includes('kibana.alert.status');
+  const isV2Query = (query: string) => query.includes(`FROM ${V2_ALERT_INDEX}`);
+
+  const v2Response = (rows: Array<[number, string]>) => ({
+    columns: [
+      { name: 'alerts', type: 'long' },
+      { name: 'entity.id', type: 'keyword' },
+    ],
+    values: rows,
+    is_partial: false,
+    took: 4,
+    documents_found: 40,
+  });
+
+  // Answers probes, the two list plans, an empty classic count and the v2 count.
+  const answer = (
+    esClient: ReturnType<typeof createService>['esClient'],
+    v2Answer: EsqlResponse | { throws: Error }
+  ) => {
+    esClient.esql.query.mockImplementation(async ({ query }) => {
+      if (isV2Query(query)) {
+        if ('throws' in v2Answer) {
+          throw v2Answer.throws;
+        }
+        return v2Answer;
+      }
+      if (isClassicQuery(query)) {
+        return v2Response([]);
+      }
+      if (isProbe(query)) {
+        return probeResponse(false);
+      }
+      return patternOf(query) === STATE_PATTERN
+        ? esqlResponse(STATE_COLUMNS, [stateRow('cart-api', '2026-11-01T10:02:00.000Z')])
+        : esqlResponse(OTEL_COLUMNS, []);
+    });
+  };
+
+  it('sends no v2 query and returns no v2 counts by default', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(esClient, v2Response([[1, CART]]));
+
+    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    expect(esClient.esql.query.mock.calls.some(([{ query }]) => isV2Query(query))).toBe(false);
+    expect(response).not.toHaveProperty('alertCountsV2');
+  });
+
+  it('counts v2 alerts of the listed entities beside the classic counts', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(
+      esClient,
+      v2Response([
+        [3, CART],
+        [5, ORPHAN],
+      ])
+    );
+
+    const { alertCounts, alertCountsV2 } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    const v2Queries = esClient.esql.query.mock.calls
+      .map(([body]) => body)
+      .filter(({ query }) => isV2Query(query));
+    expect(v2Queries).toHaveLength(1);
+    expect(v2Queries[0].params).toEqual([{ from: expect.any(String) }, { spaceId: 'default' }]);
+    expect(alertCountsV2?.byEntityId).toEqual({ [CART]: 3 });
+    expect(alertCountsV2?.query).toMatchObject({ engine: 'FROM', rowCount: 2, took: 4 });
+    expect(alertCountsV2?.errors).toEqual([]);
+    expect(alertCounts?.byEntityId).toEqual({});
+  });
+
+  it('reports a failed v2 query in alertCountsV2.errors and leaves the classic counts alone', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(esClient, { throws: new Error('unknown function FIELD_EXTRACT') });
+
+    const { rows, alertCounts, alertCountsV2 } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(rows.length).toBeGreaterThan(0);
+    expect(alertCountsV2?.byEntityId).toEqual({});
+    expect(alertCountsV2?.errors).toEqual([
+      expect.objectContaining({ indexPattern: V2_ALERT_INDEX, kind: 'failed' }),
+    ]);
+    expect(alertCounts?.errors).toEqual([]);
+  });
+
+  it('reports reaching the v2 entity limit', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    const unlisted = Array.from(
+      { length: MAX_V2_ALERT_COUNT_ROWS - 1 },
+      (_, index): [number, string] => [1, `k8s.deployment:scout-cluster/other/unlisted-${index}`]
+    );
+    answer(esClient, v2Response([[7, CART], ...unlisted]));
+
+    const { alertCountsV2 } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(alertCountsV2?.errors).toContainEqual(expect.objectContaining({ kind: 'limitReached' }));
+    expect(alertCountsV2?.byEntityId).toEqual({ [CART]: 7 });
   });
 });

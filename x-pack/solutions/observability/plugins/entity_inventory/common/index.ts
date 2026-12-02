@@ -194,7 +194,7 @@ export interface AlertCountsError {
 /** The active alerts of the entities of a type, counted by one query over the alert indices. */
 export interface AlertCounts {
   /**
-   * Entity id to the number of active classic alerts whose grouping fields reproduce the entity's
+   * Entity id to the number of active alerts of one alert system (classic or alerting v2) whose grouping fields reproduce the entity's
    * identity. An entity with none is absent, and one whose alerts group by other fields than its
    * identity is undercounted. Counts above the `COUNT_DISTINCT` precision threshold (3000) are
    * approximate.
@@ -266,6 +266,12 @@ export interface ListResponse {
   unsupportedMetrics: UnsupportedMetric[];
   /** Present only when the request set `includeAlertCounts`; covers the returned rows only. */
   alertCounts?: AlertCounts;
+  /**
+   * Present with `alertCounts`: the same count for the active alerts of alerting v2 rules. The two
+   * systems are counted apart because they fail and change independently, and an alert id is only
+   * unique within its own system, so a caller adds them to get a total.
+   */
+  alertCountsV2?: AlertCounts;
 }
 
 /** The body the inventory sends to Elasticsearch's `POST /_query` for one query. */

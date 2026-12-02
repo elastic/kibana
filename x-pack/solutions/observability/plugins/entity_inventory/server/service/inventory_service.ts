@@ -56,12 +56,26 @@ import { alertCountLimitReason, partialAlertCountsReason } from '../inventory/re
 import {
   ALERT_COUNT_COLUMN,
   IN_MAINTENANCE_COUNT_COLUMN,
+  buildAlertingV2AlertCountQuery,
   buildClassicAlertCountQuery,
   CLASSIC_ALERT_INDICES,
   MAX_ALERT_COUNT_ROWS,
+  MAX_V2_ALERT_COUNT_ROWS,
+  V2_ALERT_COUNT_COLUMN,
+  V2_ALERT_INDEX,
+  V2_ALERT_LOOKBACK_MS,
 } from '../inventory/alerts';
 import { listAttributeValues } from './list_attribute_values';
 import { toTypeColumns } from './type_columns';
+
+/** One alert system whose active alerts are counted per entity. */
+interface AlertCountSource {
+  indexPattern: string;
+  countColumn: string;
+  maxRows: number;
+  /** Throws `InventoryDefinitionError` when the identity cannot be read from this system's alerts. */
+  buildQuery: () => GeneratedQuery;
+}
 
 /** Everything the list queries are generated from. */
 interface ListPlan {
@@ -243,9 +257,36 @@ export class InventoryService {
 
     // Settled, not raced: one failing source must not hide the rows of the others. The alert count
     // query runs beside the list queries, and its failure is reported in `alertCounts.errors`.
-    const [outcomes, alerts] = await Promise.all([
+    const [outcomes, alerts, alertsV2] = await Promise.all([
       Promise.allSettled(queries.map((query) => executeEsql(this.esClient, query, { signal }))),
-      includeAlertCounts ? this.countClassicAlerts(definition, signal) : undefined,
+      includeAlertCounts
+        ? this.countAlerts(
+            definition,
+            {
+              indexPattern: CLASSIC_ALERT_INDICES,
+              countColumn: ALERT_COUNT_COLUMN,
+              maxRows: MAX_ALERT_COUNT_ROWS,
+              buildQuery: () => buildClassicAlertCountQuery(definition, this.spaceId),
+            },
+            signal
+          )
+        : undefined,
+      includeAlertCounts
+        ? this.countAlerts(
+            definition,
+            {
+              indexPattern: V2_ALERT_INDEX,
+              countColumn: V2_ALERT_COUNT_COLUMN,
+              maxRows: MAX_V2_ALERT_COUNT_ROWS,
+              buildQuery: () =>
+                buildAlertingV2AlertCountQuery(definition, {
+                  spaceId: this.spaceId,
+                  from: new Date(Date.now() - V2_ALERT_LOOKBACK_MS),
+                }),
+            },
+            signal
+          )
+        : undefined,
     ]);
     const queriedAtMs = performance.now();
 
@@ -310,27 +351,38 @@ export class InventoryService {
             },
           }
         : {}),
+      ...(alertsV2
+        ? {
+            alertCountsV2: {
+              ...alertsV2,
+              byEntityId: restrictToRows(alertsV2.byEntityId, rows),
+              inMaintenanceByEntityId: restrictToRows(alertsV2.inMaintenanceByEntityId, rows),
+            },
+          }
+        : {}),
     };
   };
 
   /**
-   * Counts the active classic alerts of every entity of the definition's type with one query. A
-   * definition whose identity cannot be read from an alert, or a query that fails, is reported in
-   * `errors` and leaves the counts empty; nothing here fails the request.
+   * Counts the active alerts of one alert system for every entity of the definition's type with
+   * one query. A definition whose identity cannot be read from an alert, or a query that fails, is
+   * reported in `errors` and leaves the counts empty; nothing here fails the request.
    *
    * `byEntityId` counts every active alert, including the ones in a maintenance window, as the
    * other Kibana alert counts do. `inMaintenanceByEntityId` counts the part of those alerts that is
    * in a maintenance window. It is a subset of `byEntityId`, not a second bucket, so the two must
    * not be added: the active alerts outside a window are
-   * `byEntityId[id] - (inMaintenanceByEntityId[id] ?? 0)`.
+   * `byEntityId[id] - (inMaintenanceByEntityId[id] ?? 0)`. Only the classic query reports the
+   * alerts in a maintenance window; the map of the v2 alerts stays empty.
    */
-  private countClassicAlerts = async (
+  private countAlerts = async (
     definition: RegisteredEntityDefinition,
+    { indexPattern, countColumn, maxRows, buildQuery }: AlertCountSource,
     signal: AbortSignal | undefined
   ): Promise<AlertCounts> => {
     let query: GeneratedQuery;
     try {
-      query = buildClassicAlertCountQuery(definition, this.spaceId);
+      query = buildQuery();
     } catch (error) {
       if (error.name !== 'InventoryDefinitionError') {
         this.logger.error(
@@ -343,7 +395,7 @@ export class InventoryService {
         query: null,
         errors: [
           {
-            indexPattern: CLASSIC_ALERT_INDICES,
+            indexPattern,
             kind: 'unusable',
             status: null,
             reason: error.message,
@@ -353,14 +405,14 @@ export class InventoryService {
     }
 
     const [outcome] = await Promise.allSettled([executeEsql(this.esClient, query, { signal })]);
-    const queryPlan = { indexPattern: CLASSIC_ALERT_INDICES, engine: 'FROM' } as const;
+    const queryPlan = { indexPattern, engine: 'FROM' } as const;
     if (outcome.status === 'rejected') {
       const detail = toErrorDetail(outcome.reason);
       return {
         byEntityId: {},
         inMaintenanceByEntityId: {},
         query: toQueryDiagnostic(queryPlan, query, outcome, { kind: 'failed', ...detail }),
-        errors: [{ indexPattern: CLASSIC_ALERT_INDICES, kind: 'failed', ...detail }],
+        errors: [{ indexPattern, kind: 'failed', ...detail }],
       };
     }
 
@@ -369,25 +421,25 @@ export class InventoryService {
     const errors: AlertCountsError[] = [];
     if (isPartial) {
       errors.push({
-        indexPattern: CLASSIC_ALERT_INDICES,
+        indexPattern,
         kind: 'partial',
         status: null,
         reason: partialAlertCountsReason(),
       });
     }
-    if (rows.length >= MAX_ALERT_COUNT_ROWS) {
+    if (rows.length >= maxRows) {
       errors.push({
-        indexPattern: CLASSIC_ALERT_INDICES,
+        indexPattern,
         kind: 'limitReached',
         status: null,
-        reason: alertCountLimitReason(MAX_ALERT_COUNT_ROWS),
+        reason: alertCountLimitReason(maxRows),
       });
     }
     const byEntityId: Record<string, number> = {};
     const inMaintenanceByEntityId: Record<string, number> = {};
     for (const row of rows) {
       const entityId = row[ENTITY_ID_COLUMN];
-      const count = row[ALERT_COUNT_COLUMN];
+      const count = row[countColumn];
       if (typeof entityId !== 'string' || typeof count !== 'number') {
         continue;
       }
@@ -395,6 +447,8 @@ export class InventoryService {
       // maintenance window. It is part of `count`, never added to it, and an entity with none is
       // left out of the second map.
       byEntityId[entityId] = count;
+      // Only the classic query reports the alerts in a maintenance window; the v2 rows have no such
+      // column, so its map stays empty.
       const inMaintenance = row[IN_MAINTENANCE_COUNT_COLUMN];
       if (typeof inMaintenance === 'number' && inMaintenance > 0) {
         inMaintenanceByEntityId[entityId] = inMaintenance;
