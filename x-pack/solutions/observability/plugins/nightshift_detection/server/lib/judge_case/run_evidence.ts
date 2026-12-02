@@ -136,12 +136,15 @@ const toResult = (table: EsqlTable): EvidenceResult => {
     rows_truncated: values.length > EVIDENCE_MAX_ROWS,
     cells_truncated: cellsTruncated,
   } as const;
-  // The series reads every row read, with the columns that have a value in any of them.
-  const series = digestSeries({
-    rows: shapeRows(readValues, columnsWithValue(readValues)),
-    columnTypes: new Map(columns.map(({ name, type }) => [name, type])),
-    overCap: values.length > COMPUTED_SERIES_MAX_ROWS,
-  });
+  // The series reads every row read, with the columns that have a value in any of them. A result
+  // cut at the cap is no series: its rows are not shaped.
+  const series =
+    values.length > COMPUTED_SERIES_MAX_ROWS
+      ? undefined
+      : digestSeries({
+          rows: shapeRows(readValues, columnsWithValue(readValues)),
+          columnTypes: new Map(columns.map(({ name, type }) => [name, type])),
+        });
   return series ? { ...found, ...series } : found;
 };
 

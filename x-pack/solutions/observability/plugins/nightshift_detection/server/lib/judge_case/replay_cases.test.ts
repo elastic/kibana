@@ -141,7 +141,7 @@ describe('replayCases', () => {
     ]);
   });
 
-  it('writes a found item with its column names and no values, and counts it as found', async () => {
+  it('writes a found item with no values or column names, and counts it as found', async () => {
     const [entry] = await replayCases({
       signals: [createSignal('checkout')],
       reader: createReader(async () => ({
@@ -156,7 +156,7 @@ describe('replayCases', () => {
 
     expect(entry).toMatchObject({ evidence_status: { found: 1, empty: 0, error: 0, skipped: 0 } });
     const serialized = JSON.stringify(entry);
-    expect(serialized).toContain('"columns":["@timestamp","message"]');
+    expect(serialized).not.toContain('"columns"');
     expect(serialized).not.toContain('seeded');
     expect(serialized).not.toContain('2026-11-30T10:00:59.123Z');
   });

@@ -7,7 +7,7 @@
 
 import { cutText } from '../../utils/string_utils';
 import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from './constants';
-import type { EvidenceRow, FoundEvidence, ReadEvidenceResult } from './evidence_types';
+import type { FoundEvidence, ReadEvidenceResult } from './evidence_types';
 import type {
   BuildCaseParams,
   CaseCandidate,
@@ -39,7 +39,6 @@ interface PlannedItem {
   /** A member's title; E1 has none. */
   title?: string;
   query: string;
-  earlierEpisode: boolean;
 }
 
 /** A read result as an evidence item carries it. */
@@ -97,7 +96,6 @@ const planEvent = ({
     id: `E${firstNumber + index}`,
     title: cutFreeText(member.title),
     query: member.evidence_esql,
-    earlierEpisode,
   }));
   const { members: _members, ...eventFields } = event;
   return {
@@ -116,25 +114,19 @@ const planEvent = ({
   };
 };
 
-/** The sorted names of the rows' columns: a row holds only columns with a value in some row. */
-const toColumns = (rows: EvidenceRow[]): string[] =>
-  [...new Set(rows.flatMap((row) => Object.keys(row)))].sort();
-
 /**
- * A read result as the case shows it, never with row values: the judge reads the rows the reader
- * holds with a tool. A series item holds `rows_read` and its series fields; any other item lists
- * the count and columns of the rows the reader holds. `rows_truncated` and `rows_read` describe
- * the rows the query returned, not the rows held.
+ * A read result as the case shows it, never with row values or column names: the judge reads the
+ * rows the reader holds, every column included, with a tool. A found result has no `result`: a
+ * series item holds its series fields, any other found item is a pointer, its `id` and `query`.
+ * `empty`, `error` and `skipped` keep their `result`, which is all they say.
  */
 const toCaseResult = (result: ReadEvidenceResult): CaseReadResult => {
   if (result.result !== 'found') {
     return result;
   }
   if (result.nonzero_row_ranges !== undefined) {
-    const { from, to, nonzero_row_ranges, ranges_omitted, last_row_value, rows_read } = result;
+    const { from, to, nonzero_row_ranges, ranges_omitted, last_row_value } = result;
     return {
-      result: 'found',
-      rows_read,
       from,
       to,
       nonzero_row_ranges,
@@ -142,17 +134,11 @@ const toCaseResult = (result: ReadEvidenceResult): CaseReadResult => {
       last_row_value,
     };
   }
-  return {
-    result: 'found',
-    row_count: result.rows.length,
-    rows_truncated: result.rows_truncated,
-    columns: toColumns(result.rows),
-  };
+  return {};
 };
 
 const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence => ({
   id: item.id,
-  ...(item.earlierEpisode ? { earlier_episode: true } : {}),
   ...(item.title === undefined ? {} : { title: item.title }),
   query: item.query,
   ...toCaseResult(result),
@@ -187,6 +173,10 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
   const {
     value,
     unit,
+    title,
+    description,
+    importance,
+    strategy,
     fingerprint: _fingerprint,
     rule_id: _ruleId,
     source_id: sourceId,
@@ -199,27 +189,27 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
     bucket_end: bucketEnd,
     entity,
     details,
-    ...dataRest
   } = data;
   const { value_is: valueIs, source_title: sourceTitle, ...otherDetails } = details;
   const titleNamesEntity =
     entity.type === 'source' && entity.name === sourceId && typeof sourceTitle === 'string';
   return {
+    title,
+    description,
+    importance,
+    entity: { ...entity, name: titleNamesEntity ? sourceTitle : entity.name },
     ...rest,
     ...(severity ? { severity } : {}),
     as_of: new Date(bucketEnd).toISOString(),
     measure: {
       ...(value === undefined ? {} : { value }),
       unit,
-      ...(typeof valueIs === 'string' ? { is: valueIs } : {}),
+      ...(typeof valueIs === 'string' ? { meaning: valueIs } : {}),
     },
-    data: {
-      ...dataRest,
-      entity: { ...entity, name: titleNamesEntity ? sourceTitle : entity.name },
-      details: {
-        ...otherDetails,
-        ...(sourceTitle !== undefined && !titleNamesEntity ? { source_title: sourceTitle } : {}),
-      },
+    strategy,
+    details: {
+      ...otherDetails,
+      ...(sourceTitle !== undefined && !titleNamesEntity ? { source_title: sourceTitle } : {}),
     },
   };
 };
@@ -239,7 +229,6 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
     {
       id: SIGNAL_EVIDENCE_ID,
       query: signal.data.evidence_esql,
-      earlierEpisode: false,
     },
   ];
   const plannedQueries = new Set([signal.data.evidence_esql]);

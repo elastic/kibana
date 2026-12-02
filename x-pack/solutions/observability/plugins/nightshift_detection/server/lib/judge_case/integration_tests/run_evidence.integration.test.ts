@@ -148,8 +148,6 @@ describe('runEvidence against Elasticsearch', () => {
 
     const minute = (n: number) => new Date(WINDOW_START + n * MINUTE_MS).toISOString();
     expect(evidence[0]).toMatchObject({
-      result: 'found',
-      rows_read: SERIES.length,
       from: minute(0),
       to: minute(11),
       nonzero_row_ranges: [
@@ -160,6 +158,8 @@ describe('runEvidence against Elasticsearch', () => {
     });
     for (const field of [
       'kind',
+      'result',
+      'rows_read',
       'rows',
       'row_count',
       'columns',

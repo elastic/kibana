@@ -21,46 +21,39 @@ type DroppedSignalField =
   | 'scheduled_timestamp'
   | '@timestamp'
   | 'severity';
-type DroppedDataField =
-  | 'value'
-  | 'unit'
-  | 'fingerprint'
-  | 'rule_id'
-  | 'source_id'
-  | 'strategy_version'
-  | 'evidence_esql'
-  | 'role'
-  | 'compare_with_normal'
-  | 'quiet_period_minutes'
-  | 'bucket_start'
-  | 'bucket_end';
 
 /**
  * What a signal measured, as the case shows it: `data.value` and `data.unit`, and `details.value_is`
- * as `is` (how the value relates to the strategy's threshold or normal level, in the strategy's words).
+ * as `meaning` (what the value is, in the strategy's words).
  */
 export interface CaseMeasure {
   /** Left out on a `no_data` signal, which has no value. */
   value?: number;
   unit: string;
-  is?: string;
+  meaning?: string;
 }
 
+/** What the case keeps of the stored signal's `data`, at the root of the signal view. */
+type KeptDataField = 'title' | 'description' | 'importance' | 'entity' | 'strategy';
+
 /**
- * The signal as the case shows it: the stored signal without the engine's ids and internals (its
- * query is `evidence[0].query`) and its `@timestamp`, its bucket as one ISO `as_of`, its value and
- * unit as one `measure`, a `severity` only when it has one, and an entity named by an id given the
- * source's title (which `details.source_title` then no longer repeats). Everything else in `data`
- * and `details` is as stored, whatever the strategy; `details.ki_id` and
- * `details.linked_feature_ids` stay for the judge's tools.
+ * The signal as the case shows it: the claim, without the engine's `data` envelope. What is watched
+ * (`title`, `description`, `importance`) and what it is about (`entity`) are at the root, with the
+ * check's `status`, the end of its bucket as one ISO `as_of`, its value and unit as one `measure`, a
+ * `severity` only when it has one, the `strategy` and its own `details`. The query is
+ * `evidence[0].query`, and the engine's ids and internals are left out. An entity named by an id is
+ * given the source's title (which `details.source_title` then no longer repeats). `details` is as
+ * stored, whatever the strategy; `details.ki_id` and `details.linked_feature_ids` stay for the
+ * judge's tools.
  */
-export type CaseSignalView = Omit<CaseSignal, DroppedSignalField | 'data'> & {
-  severity?: NonNullable<CaseSignal['severity']>;
-  /** The end of the bucket the signal is about, in ISO 8601. */
-  as_of: string;
-  measure: CaseMeasure;
-  data: Omit<CaseSignal['data'], DroppedDataField>;
-};
+export type CaseSignalView = Omit<CaseSignal, DroppedSignalField | 'data'> &
+  Pick<CaseSignal['data'], KeptDataField> & {
+    severity?: NonNullable<CaseSignal['severity']>;
+    /** The end of the bucket the signal is about, in ISO 8601. */
+    as_of: string;
+    measure: CaseMeasure;
+    details: CaseSignal['data']['details'];
+  };
 
 /** One member (a signal) of an event, as the caller gives it. */
 export interface CaseMember {
@@ -121,43 +114,30 @@ export interface CaseCandidateSummary {
 interface CaseEvidenceBase {
   /** `E1` is the signal's own evidence; `E2` to `En` are the members', in candidate and member order. */
   id: string;
-  /** Set on a member's evidence when the case is a new episode: it is from the closed episode. */
-  earlier_episode?: boolean;
-  /** A member's own title; E1 has none, because it is the signal's `data.title`. */
+  /** A member's own title; E1 has none, because it is the signal's `title`. */
   title?: string;
 }
 
 /**
- * A result that is not a series as the case lists it: how many rows the reader holds and their
- * columns, never their values. The judge reads the rows with a tool, by the item's id, and gets
- * the first `row_count` rows the query returned.
+ * A result that returned rows and is not a series: a pointer, with no `result` and no values. The
+ * judge reads the rows with a tool, by the item's id, every column with a value included.
  */
 export interface FoundRowsCaseEvidence {
-  result: 'found';
-  /** The rows the reader holds, at most `EVIDENCE_MAX_ROWS`. */
-  row_count: number;
-  /** The query returned more rows than the reader holds. */
-  rows_truncated: boolean;
-  /** The sorted names of the columns with a value in those rows. */
-  columns: string[];
+  result?: undefined;
 }
 
 /**
- * A result that is a series as the case shows it: `rows_read` and the flat series fields over all
- * the rows read, which describe those rows, not the incident's onset. It has no row count, columns
- * or `rows_truncated`: the query names the columns, and a series is never over the cap. The
- * reader still holds the first rows, for a tool.
+ * A result that is a series as the case shows it: the flat series fields over all the rows read,
+ * which describe those rows, not the incident's onset. It has no `result`. The reader still holds
+ * the first rows, for a tool.
  */
-export type FoundSeriesCaseEvidence = SeriesFields & {
-  result: 'found';
-  rows_read: number;
-};
+export type FoundSeriesCaseEvidence = SeriesFields & { result?: undefined };
 
 /**
  * One evidence item, by status:
- * - `found`: the query returned rows, and the case never holds their values: the judge reads them
- *   with a tool. A series item has flat series fields and `rows_read`; any other item lists
- *   `row_count`, `rows_truncated` and `columns`.
+ * - found: the query returned rows, and the item has no `result`. The case never holds their
+ *   values: the judge reads them with a tool. A series item has flat series fields; any other item
+ *   is a pointer, its `id` and `query`.
  * - `empty`: the query ran and returned nothing to read. No evidence, never a refutation.
  * - `error`: the query failed, timed out or was aborted. No evidence.
  * - `skipped`: the query was not read, for the run's query cap, or dropped for the case's size

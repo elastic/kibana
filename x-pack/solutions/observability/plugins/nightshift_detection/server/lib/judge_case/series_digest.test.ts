@@ -31,7 +31,7 @@ const COLUMN_TYPES = new Map<string, string>([
 ]);
 
 const digestOf = (rows: EvidenceRow[]) => {
-  const outcome = digestSeries({ rows, overCap: false, columnTypes: COLUMN_TYPES });
+  const outcome = digestSeries({ rows, columnTypes: COLUMN_TYPES });
   if (outcome === undefined) {
     throw new Error('no series');
   }
@@ -84,9 +84,7 @@ describe('digestSeries', () => {
   });
 
   it('is no series when no row has a value', () => {
-    expect(
-      digestSeries({ rows: series([null, null]), overCap: false, columnTypes: COLUMN_TYPES })
-    ).toBeUndefined();
+    expect(digestSeries({ rows: series([null, null]), columnTypes: COLUMN_TYPES })).toBeUndefined();
   });
 
   it('skips a row with no date', () => {
@@ -127,11 +125,11 @@ describe('digestSeries', () => {
   });
 
   it.each([
-    ['no date column', [{ message: 'a', matches: 3 }], false],
-    ['no numeric column', [{ period: at(0), message: 'a' }], false],
-    ['several numeric columns', [{ period: at(0), matches: 3, errors: 1 }], false],
-    ['several date columns', [{ last_seen: at(9), period: at(0), matches: 3 }], false],
-    ['a negative value', series([1, -1, 2]), false],
+    ['no date column', [{ message: 'a', matches: 3 }]],
+    ['no numeric column', [{ period: at(0), message: 'a' }]],
+    ['several numeric columns', [{ period: at(0), matches: 3, errors: 1 }]],
+    ['several date columns', [{ last_seen: at(9), period: at(0), matches: 3 }]],
+    ['a negative value', series([1, -1, 2])],
     [
       'two rows in one period',
       [
@@ -140,18 +138,16 @@ describe('digestSeries', () => {
         { period: at(1), service: 'a', matches: 1 },
         { period: at(1), service: 'b', matches: 2 },
       ],
-      false,
     ],
-    ['a missing bucket', series([1, 2, 3, 4]).filter((_row, minute) => minute !== 2), false],
-    ['more rows than the cap', series([1, 2, 3]), true],
-  ])('is no series for %s', (_title, rows, overCap) => {
-    expect(digestSeries({ rows, overCap, columnTypes: COLUMN_TYPES })).toBeUndefined();
+    ['a missing bucket', series([1, 2, 3, 4]).filter((_row, minute) => minute !== 2)],
+  ])('is no series for %s', (_title, rows) => {
+    expect(digestSeries({ rows, columnTypes: COLUMN_TYPES })).toBeUndefined();
   });
 
   it('is no series for a keyword column of ISO-looking strings', () => {
     const columnTypes = new Map([...COLUMN_TYPES, ['period', 'keyword']]);
 
-    expect(digestSeries({ rows: series([1, 2]), overCap: false, columnTypes })).toBeUndefined();
+    expect(digestSeries({ rows: series([1, 2]), columnTypes })).toBeUndefined();
   });
 });
 

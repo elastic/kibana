@@ -34,7 +34,6 @@ const sizeOf = (item: CaseEvidence): number => JSON.stringify(item).length;
  */
 const dropped = (item: CaseEvidence): CaseEvidence => ({
   id: item.id,
-  ...(item.earlier_episode ? { earlier_episode: item.earlier_episode } : {}),
   ...(item.title === undefined ? {} : { title: item.title }),
   result: 'skipped',
   reason: item.result === 'skipped' ? item.reason : 'case_budget',

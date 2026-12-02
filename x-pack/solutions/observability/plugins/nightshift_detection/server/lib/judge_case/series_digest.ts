@@ -43,10 +43,8 @@ const toRange = ({ start, end, peak }: RangeInProgress): SeriesRange => ({
 });
 
 export interface DigestSeriesParams {
-  /** The rows the query returned, up to the cap, in any order. */
+  /** Every row the query returned, in any order; the caller does not call this for a cut result. */
   rows: EvidenceRow[];
-  /** The query returned more rows than `rows` holds. */
-  overCap: boolean;
   /** The ES|QL type of each column of the result, by name. */
   columnTypes: ReadonlyMap<string, string | undefined>;
 }
@@ -62,18 +60,14 @@ const hasType = (types: readonly string[], type: string | undefined): boolean =>
  * it ends a range. A range is an unbroken stretch of rows above zero; the
  * {@link SERIES_MAX_RANGES} most recent are kept, in time order. It returns `undefined` for a
  * result that is not a series: no date column or several, no or several numeric columns, a
- * negative value (which a count never has), no row with a value, two rows in one period, periods of unequal length, or
- * more rows than the cap.
+ * negative value (which a count never has), no row with a value, two rows in one period, or periods
+ * of unequal length. A result cut at the row cap is no series, and the caller does not digest it:
+ * a digest over the start of a longer series would say the wrong peak and the wrong last bucket.
  */
 export const digestSeries = ({
   rows,
-  overCap,
   columnTypes,
 }: DigestSeriesParams): SeriesFields | undefined => {
-  // A digest over the start of a longer series would say the wrong peak and the wrong last bucket.
-  if (overCap) {
-    return undefined;
-  }
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   const dateColumns = columns.filter((column) => hasType(DATE_TYPES, columnTypes.get(column)));
   const [dateColumn] = dateColumns;

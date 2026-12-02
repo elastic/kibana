@@ -15,7 +15,8 @@ import type { JudgeCase } from './judge_case_types';
 const MINUTE_MS = 60_000;
 
 const countEvidenceStatus = ({ evidence }: JudgeCase): EvidenceStatusCounts => ({
-  found: evidence.filter(({ result }) => result === 'found').length,
+  // A found item has no `result`.
+  found: evidence.filter(({ result }) => result === undefined).length,
   empty: evidence.filter(({ result }) => result === 'empty').length,
   error: evidence.filter(({ result }) => result === 'error').length,
   skipped: evidence.filter(({ result }) => result === 'skipped').length,
