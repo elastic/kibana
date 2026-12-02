@@ -32,7 +32,7 @@ The default icon for each severity is labelled for screen readers ("Error", "War
 
 ## Actions that navigate
 
-Set `href` on an action that goes to another page. Kibana handles a plain click on a Kibana URL without reloading the page, and modified clicks such as Cmd+click open it in a new tab:
+Set `href` on an action that goes to another page. Kibana handles a plain click on a link to an app in the current space, such as one built with `application.getUrlForApp`, without reloading the page. Modified clicks such as Cmd+click open it in a new tab:
 
 ```tsx
 secondaryActions={[{ label: 'Edit settings', href: settingsHref }]}
