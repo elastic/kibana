@@ -86,8 +86,10 @@ const dropInvalidResultFields = (
   outputSchema: z.ZodType<ResponseActionStepOutput>,
   onError: (endpointId: string, message: string) => void
 ): ResponseActionStepOutput => {
+  // Return the parsed value, not `output`: the schema strips keys it does not declare, so undeclared
+  // fields from the hook never reach the step output.
   const parsed = outputSchema.safeParse(output);
-  if (parsed.success) return output;
+  if (parsed.success) return parsed.data;
   const invalidFields = new Map<number, string[]>();
   for (const { path } of parsed.error.issues) {
     const [root, index, field] = path;
@@ -95,7 +97,7 @@ const dropInvalidResultFields = (
       invalidFields.set(index, [...(invalidFields.get(index) ?? []), String(field ?? '')]);
     }
   }
-  return {
+  const fallback: ResponseActionStepOutput = {
     ...output,
     results: output.results.map((result, index) => {
       const fields = invalidFields.get(index);
@@ -104,6 +106,8 @@ const dropInvalidResultFields = (
       return sharedResults[index];
     }),
   };
+  const reparsed = outputSchema.safeParse(fallback);
+  return reparsed.success ? reparsed.data : fallback;
 };
 
 /** Adds the hook's per-host fields to a terminal output, then drops any that fail the output schema. */

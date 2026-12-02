@@ -81,6 +81,12 @@ export const createResponseActionStepDefinition = <
     spec;
   const { id: stepId, inputSchema } = definition;
   assertValidDispatchErrorRules(errorRules ?? [], stepId);
+  // A 403 on dispatch is reported as missing `dispatchPrivilege`; the pre-flight must have checked it.
+  if (!requirements.privileges.includes(dispatchPrivilege)) {
+    throw new Error(
+      `${stepId}: dispatchPrivilege ${dispatchPrivilege} must be listed in requirements.privileges`
+    );
+  }
 
   const step = createPollServerStepDefinition<
     TInputSchema,
@@ -100,7 +106,8 @@ export const createResponseActionStepDefinition = <
         const error = await runResponseActionPreflight(
           endpointAppContextService,
           context.contextManager.getFakeRequest(),
-          requirements
+          requirements,
+          context.logger
         );
         if (error) return { error };
       } catch (error) {

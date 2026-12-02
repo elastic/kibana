@@ -7,7 +7,7 @@
 
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import { lazySchema, z } from '@kbn/zod/v4';
-import { RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE } from '../../../../api/endpoint/actions/common/base';
+import { RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE } from '../../../../endpoint/service/response_actions/constants';
 import {
   isResponseActionStepSharedResultKey,
   responseActionStepEndpointResultSchema,

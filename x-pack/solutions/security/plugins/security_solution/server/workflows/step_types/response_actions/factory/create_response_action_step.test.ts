@@ -456,6 +456,26 @@ describe('response action step factory', () => {
       }
       expect(context.logger.warn).toHaveBeenCalledTimes(2);
     });
+    it('should strip an undeclared extra field from an untyped hook', async () => {
+      toResultFields.mockReturnValue({
+        item_count: 1,
+        undeclared: 'x'.repeat(100_000),
+      } as unknown as ResponseActionStepResultFields<typeof outputSchema>);
+      callKibanaApi.mockResolvedValue(reply(terminalDetails));
+      const result = await poll(state);
+      expect(result?.output?.results).toEqual([
+        expect.objectContaining({ endpoint_id: 'a', status: 'success', item_count: 1 }),
+        expect.objectContaining({ endpoint_id: 'b', status: 'failed', item_count: 1 }),
+      ]);
+      for (const endpointResult of result?.output?.results ?? []) {
+        expect(endpointResult).not.toHaveProperty('undeclared');
+      }
+    });
+    it('should reject a dispatch privilege the pre-flight does not check', () => {
+      expect(() => build({ dispatchPrivilege: 'canIsolateHost' })).toThrow(
+        'security.testFactoryStep: dispatchPrivilege canIsolateHost must be listed in requirements.privileges'
+      );
+    });
     it('should support a spec without optional rules or a result hook', async () => {
       step = build({ errorRules: undefined, toResultFields: undefined });
       callKibanaApi.mockResolvedValue(reply(terminalDetails));
