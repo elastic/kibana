@@ -82,7 +82,7 @@ function redact(message) {
   if (!message) return message;
   return (
     String(message)
-      // OpenRouter / provider API keys (sk-...)
+      // Provider API keys (sk-...)
       .replace(/sk-[A-Za-z0-9_-]+/g, '<redacted>')
       // base64 blobs (avoid leaking via error messages)
       .replace(/[A-Za-z0-9+/]{50,}={0,2}/g, '<redacted>')
@@ -185,18 +185,37 @@ function validateTracingExporters(config) {
   }
 }
 
+function validateLlmGateway(config) {
+  const { workloadIdentityProvider, serviceAccount } = config.llmGateway;
+
+  if (workloadIdentityProvider !== undefined) {
+    assertNonEmptyString(config, 'llmGateway.workloadIdentityProvider');
+  }
+  if (serviceAccount !== undefined) {
+    assertNonEmptyString(config, 'llmGateway.serviceAccount');
+  }
+
+  const { models } = config.llmGateway;
+  if (
+    models !== undefined &&
+    (!Array.isArray(models) || models.length === 0 || !models.every(isNonEmptyString))
+  ) {
+    die('Invalid kbn-evals CI config: "llmGateway.models" must be a non-empty array of model ids');
+  }
+}
+
 function validateConfigShape(config) {
   if (!config || typeof config !== 'object' || Array.isArray(config)) {
     die('Invalid kbn-evals CI config: root must be a JSON object');
   }
 
   // Required
-  assertNonEmptyString(config, 'openrouter.baseUrl');
-  assertNonEmptyString(config, 'openrouter.apiKey');
+  assertNonEmptyString(config, 'llmGateway.baseUrl');
   assertNonEmptyString(config, 'evaluationConnectorId');
   assertNonEmptyString(config, 'evaluationsEs.url');
   assertNonEmptyString(config, 'evaluationsEs.apiKey');
 
+  validateLlmGateway(config);
   validateEvaluationsKbn(config);
   validateGcsCredentials(config);
   validateTracingEs(config);
