@@ -142,6 +142,35 @@ describe('InventoryService.listTypes', () => {
     expect(type.suggestedFilters).toStrictEqual(['kubernetes.namespace', 'paused']);
   });
 
+  it('returns the default columns a definition declares', async () => {
+    const presented = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      dynamic: {
+        ...getDynamicBlock(k8sDeploymentOtelAndAgentFixture),
+        defaultColumns: ['kubernetes.namespace', 'available_replicas', 'last_seen'],
+      },
+    };
+    const { service } = createService([presented]);
+
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(type).toMatchObject({
+      defaultColumns: ['kubernetes.namespace', 'available_replicas', 'last_seen'],
+    });
+  });
+
+  it('leaves out the default columns a definition does not declare', async () => {
+    const { service } = createService([k8sDeploymentOtelAndAgentFixture]);
+
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(type.defaultColumns).toBeUndefined();
+  });
+
   it('omits definitions without a dynamic block', async () => {
     const { dynamic, ...withoutDynamic } = k8sNodeFixture;
     const { service } = createService([withoutDynamic, hostLikeFixture]);

@@ -36,6 +36,11 @@ export const MAX_DISPLAY_LABELS =
   MAX_SOURCES * MAX_ATTRIBUTES_PER_SOURCE + MAX_DYNAMIC_IDENTITY_FIELDS;
 /** Longest display label. */
 export const MAX_DISPLAY_LABEL_LENGTH = 256;
+/** Most default columns one block may declare: every identity field, attribute and metric, plus `last_seen`. */
+export const MAX_DEFAULT_COLUMNS =
+  MAX_DYNAMIC_IDENTITY_FIELDS +
+  MAX_SOURCES * (MAX_ATTRIBUTES_PER_SOURCE + MAX_METRICS_PER_SOURCE) +
+  1;
 
 /** Aggregates a metric column may declare. */
 export const METRIC_AGGS = [
@@ -261,8 +266,12 @@ export const dynamicBlockSchema = lazySchema(() =>
       // Names of the columns the inventory offers as dropdown filters, in display order. Each is an
       // attribute or an identity field, which the whole-definition rules check.
       suggestedFilters: z.array(literalFieldPathSchema).max(MAX_SUGGESTED_FILTERS).optional(),
+      // Columns visible by default, in display order. The first one leads the row and names the
+      // entity. Presentation only: query generation never reads it, and the whole-definition rules
+      // check which columns it may name.
+      defaultColumns: z.array(literalFieldPathSchema).max(MAX_DEFAULT_COLUMNS).optional(),
     })
-    .superRefine(({ displayLabels = [], suggestedFilters = [] }, ctx) => {
+    .superRefine(({ displayLabels = [], suggestedFilters = [], defaultColumns = [] }, ctx) => {
       addDuplicateIssues(
         ctx,
         displayLabels.map(({ name }) => name),
@@ -274,6 +283,10 @@ export const dynamicBlockSchema = lazySchema(() =>
       addDuplicateIssues(ctx, suggestedFilters, (name, index) => ({
         path: ['suggestedFilters', index],
         message: `suggested filter "${name}" is listed more than once`,
+      }));
+      addDuplicateIssues(ctx, defaultColumns, (name, index) => ({
+        path: ['defaultColumns', index],
+        message: `default column "${name}" is listed more than once`,
       }));
     })
 );
