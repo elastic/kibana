@@ -70,7 +70,7 @@ import {
   memoryJudges,
   recoveryDueDiligenceJudges,
   referenceFreeJudges,
-  wikiJudges,
+  knowledgeUseJudges,
 } from './online_evals/judges';
 import { obtainSandboxStepDefinition } from './step_definitions/obtain_sandbox';
 import { composeHydrateNotificationsStepDefinition } from './step_definitions/compose_hydrate_notifications';
@@ -162,15 +162,12 @@ type ManagedWorkflowsClient = Awaited<
   ReturnType<WorkflowsExtensionsServerPluginStart['initManagedWorkflowsClient']>
 >;
 
-export class NightshiftInvestigationsPlugin
-  implements
-    Plugin<
-      NightshiftInvestigationsServerSetup,
-      NightshiftInvestigationsServerStart,
-      NightshiftInvestigationsSetupDeps,
-      NightshiftInvestigationsStartDeps
-    >
-{
+export class NightshiftInvestigationsPlugin implements Plugin<
+  NightshiftInvestigationsServerSetup,
+  NightshiftInvestigationsServerStart,
+  NightshiftInvestigationsSetupDeps,
+  NightshiftInvestigationsStartDeps
+> {
   private readonly logger: Logger;
   private workflowsManagement?: NightshiftInvestigationsSetupDeps['workflowsManagement'];
   private workflowsExtensionsStart?: NightshiftInvestigationsStartDeps['workflowsExtensions'];
@@ -285,7 +282,7 @@ export class NightshiftInvestigationsPlugin
       ...referenceFreeJudges,
       ...alertOutcomeJudges,
       ...recoveryDueDiligenceJudges,
-      ...wikiJudges,
+      ...knowledgeUseJudges,
       ...memoryJudges,
     ]) {
       plugins.evals?.registerEvaluator(judge);
@@ -782,8 +779,6 @@ export class NightshiftInvestigationsPlugin
             telemetry,
             logger: this.logger.get('online_evals'),
             isEnabled: () => this.wikiEnabled || this.memoryEnabled || this.decisionTreesEnabled,
-            isWikiEnabled: () => this.wikiEnabled,
-            isDecisionTreesEnabled: () => this.decisionTreesEnabled,
           })
         );
       }
