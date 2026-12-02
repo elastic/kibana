@@ -34,4 +34,8 @@ describe('formatServiceGroupName', () => {
       expect(formatServiceGroupName({ id: 'noValue', kind: 'noValue', attribute })).toMatch(/\S/);
     }
   });
+
+  it('gives the group of services no saved group matches a label', () => {
+    expect(formatServiceGroupName({ id: 'noSavedGroup', kind: 'noSavedGroup' })).toMatch(/\S/);
+  });
 });
