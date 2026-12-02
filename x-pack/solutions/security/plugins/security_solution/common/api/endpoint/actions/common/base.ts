@@ -9,17 +9,14 @@ import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import { MAX_COMMENT_LENGTH } from '../../../../constants';
 import { SUPPORTED_HOST_OS_TYPE } from '../../../../endpoint/constants';
-import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../endpoint/service/response_actions/constants';
+import {
+  RESPONSE_ACTION_AGENT_TYPE,
+  RESPONSE_ACTION_ALERT_IDS_MAX_SIZE,
+  RESPONSE_ACTION_CASE_IDS_MAX_SIZE,
+  RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
+  RESPONSE_ACTION_ID_MAX_LENGTH,
+} from '../../../../endpoint/service/response_actions/constants';
 import { EXPORT_PROVIDER_ID_MAX_LENGTH } from '../../../../endpoint/service/response_actions/export_providers';
-
-/** Max number of endpoint IDs accepted by a response action request */
-export const RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE = 250;
-/** Max number of alert IDs a response action request can be linked to */
-export const RESPONSE_ACTION_ALERT_IDS_MAX_SIZE = 50;
-/** Max number of case IDs a response action request can be attached to */
-export const RESPONSE_ACTION_CASE_IDS_MAX_SIZE = 50;
-/** Max length of an endpoint, alert or case ID in a response action request */
-export const RESPONSE_ACTION_ID_MAX_LENGTH = 256;
 
 export const AgentTypeSchemaLiteral = RESPONSE_ACTION_AGENT_TYPE.map((agentType) =>
   schema.literal(agentType)

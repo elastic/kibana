@@ -6,12 +6,12 @@
  */
 
 import {
-  NoParametersRequestSchema,
   RESPONSE_ACTION_ALERT_IDS_MAX_SIZE,
   RESPONSE_ACTION_CASE_IDS_MAX_SIZE,
   RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
   RESPONSE_ACTION_ID_MAX_LENGTH,
-} from './base';
+} from '../../../../endpoint/service/response_actions/constants';
+import { NoParametersRequestSchema } from './base';
 
 const ids = (count: number, length = 5): string[] =>
   Array.from({ length: count }, (_, i) => String(i).padStart(length, 'x'));

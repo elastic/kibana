@@ -70,6 +70,11 @@ export const toEndpointResults = (
 
 /**
  * Applies the step status table in order. `undefined` means "keep polling". Empty results are `failed`.
+ *
+ * `partial` means at least one host succeeded and at least one did not. A host that did not succeed may
+ * have failed, been canceled, been dropped, or still been `pending` when the deadline passed: `partial`
+ * carries no `error_code`, so a workflow that must tell a timeout apart reads `results[*].status`.
+ * `timed_out` is used only when no host succeeded and at least one was still pending.
  */
 export const deriveStepStatus = (
   results: ReadonlyArray<{ status: ResponseActionStepEndpointStatus }>,
