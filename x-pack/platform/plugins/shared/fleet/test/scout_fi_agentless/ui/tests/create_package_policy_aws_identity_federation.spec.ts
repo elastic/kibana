@@ -210,6 +210,122 @@ async function selectIdentityFederation(page: ScoutPage) {
   await page.getByTestId(credentialSelector).selectOption('identity_federation');
 }
 
+/** Opens the agentless create page for every aws policy template, with Identity Federation. */
+async function openAgentlessAwsWithIdentityFederation(page: ScoutPage) {
+  await page.gotoApp('integrations/detail/aws/add-integration');
+  await expect(page.getByTestId(credentialSelector)).toBeVisible();
+  const agentless = page.getByRole('radio', { name: /Elastic Managed Integration/ });
+  if (!(await agentless.isChecked())) {
+    await agentless.click();
+  }
+  await selectIdentityFederation(page);
+}
+
+/** Leaves only the named inputs on, so the launched template covers exactly those. */
+async function keepOnlyInputs(page: ScoutPage, names: string[]) {
+  // Each input's switch and its title render in the same order.
+  const switches = await page.getByTestId('PackagePolicy.InputStreamConfig.Switch').all();
+  const titles = await page.getByTestId('PackagePolicy.InputStreamConfig.title').allInnerTexts();
+  expect(titles).toHaveLength(switches.length);
+  for (const [index, toggle] of switches.entries()) {
+    if ((await toggle.isChecked()) !== names.includes(titles[index])) {
+      await toggle.click();
+    }
+  }
+}
+
+/**
+ * Answers the callback record the page polls, with the status the test sets, and adds the
+ * identity the stack creates to the store once the record is received.
+ */
+async function mockCallbackRecord(
+  page: ScoutPage,
+  store: { identities: Array<Record<string, unknown>> }
+) {
+  const state = { status: 'pending' as 'pending' | 'receiving' | 'received' };
+  await page.route(callbacksRoute, async (route, request) => {
+    const base = {
+      id: 'callback-1',
+      provider: 'aws',
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      connector_name: 'Callback identity',
+    };
+    if (request.method() === 'POST') {
+      await route.fulfill({ json: { item: { ...base, status: 'pending' }, token: 'test-token' } });
+      return;
+    }
+    if (request.method() === 'DELETE') {
+      await route.fulfill({ json: { item: { ...base, status: 'cancelled' } } });
+      return;
+    }
+    if (state.status === 'received' && !store.identities.some((i) => i.id === 'connector-cb')) {
+      store.identities.push(
+        storedIdentity('connector-cb', 'Callback identity', { iac_deployment_id: stackArn })
+      );
+    }
+    await route.fulfill({
+      json: {
+        item: {
+          ...base,
+          status: state.status,
+          ...(state.status === 'received' && {
+            cloud_connector_id: 'connector-cb',
+            role_arn: roleArn,
+            stack_arn: stackArn,
+            received_at: new Date().toISOString(),
+          }),
+        },
+      },
+    });
+  });
+  return state;
+}
+
+/**
+ * The created identity's template covers every input except EBS metrics. Like the server, the
+ * answer echoes the set it checked, which the stack update renders its template for.
+ */
+async function mockVerifyCoverageWithoutEbs(page: ScoutPage) {
+  await page.route(verifyIacKeyRoute, (route, request) => {
+    const { integrations = [] } = (request.postDataJSON() ?? {}) as { integrations?: unknown[] };
+    const coversRequest = !JSON.stringify(integrations).includes('"ebs"');
+    route.fulfill({
+      json: coversRequest
+        ? {
+            matches: true,
+            outcome: 'matches',
+            deploymentId: stackArn,
+            region: 'us-east-1',
+            integrations,
+          }
+        : {
+            matches: false,
+            reason: 'key_mismatch',
+            outcome: 'key_mismatch',
+            deploymentId: stackArn,
+            region: 'us-east-1',
+            integrations,
+          },
+    });
+  });
+}
+
+async function launchAndCreateIdentity(page: ScoutPage, record: { status: string }) {
+  await page.getByTestId('awsIdentityFederationSetup-connectorName').fill('Callback identity');
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByTestId(launchButton).click();
+  await (await popupPromise).close();
+  await expect(page.getByTestId('awsIdentityFederationSetup-callbackPending')).toContainText(
+    'Creating stack',
+    { timeout: CALLBACK_STAGES_TIMEOUT_MS }
+  );
+  record.status = 'received';
+  await expect(page.getByTestId('awsIdentityFederationSetup-callbackPending')).toHaveCount(0, {
+    timeout: CALLBACK_STAGES_TIMEOUT_MS,
+  });
+}
+
 test.describe(
   'AWS Identity Federation on the create package policy page',
   { tag: getPlaywrightTagsFor('stateful', 'classic', 'local') },
@@ -601,6 +717,120 @@ test.describe(
             body: expect.objectContaining({ iac_key: 'sha256:test-template' }),
           },
         ]);
+    });
+
+    test('locks the inputs while the stack is created, and unlocks them when the wait is cancelled', async ({
+      apiServices,
+      page,
+    }) => {
+      await apiServices.core.settings({
+        'feature_flags.overrides': {
+          [AWS_IDENTITY_FEDERATION_ENABLED_FLAG]: true,
+          [ENABLE_IAC_PROVISIONER_FLAG]: true,
+        },
+      });
+      const store = await mockIdentityStore(page);
+      await mockCallbackAvailable(page);
+      await mockRenderedTemplate(page);
+      await stubAwsConsole(page);
+      await mockCallbackRecord(page, store);
+      await openAgentlessAwsWithIdentityFederation(page);
+      await keepOnlyInputs(page, ['Collect billing metrics']);
+      const ebs = page.getByRole('switch', { name: 'Collect EBS metrics' });
+
+      await page.getByTestId('awsIdentityFederationSetup-connectorName').fill('Callback identity');
+      const popupPromise = page.waitForEvent('popup');
+      await page.getByTestId(launchButton).click();
+      await (await popupPromise).close();
+      await expect(page.getByTestId('awsIdentityFederationSetup-callbackPending')).toContainText(
+        'Creating stack',
+        { timeout: CALLBACK_STAGES_TIMEOUT_MS }
+      );
+
+      await expect(page.getByTestId('inputToggleLockedCallout')).toBeVisible();
+      await expect(ebs).toBeDisabled();
+
+      await page.getByTestId('awsIdentityFederationSetup-cancelCallback').click();
+
+      await expect(page.getByTestId('inputToggleLockedCallout')).toHaveCount(0);
+      await expect(ebs).toBeEnabled();
+      await expect(page.getByTestId('awsIdentityFederationSetup-connectorName')).toHaveValue(
+        'Callback identity'
+      );
+    });
+
+    test('asks for a stack update when inputs widen after the stack created the identity', async ({
+      apiServices,
+      page,
+    }) => {
+      await apiServices.core.settings({
+        'feature_flags.overrides': {
+          [AWS_IDENTITY_FEDERATION_ENABLED_FLAG]: true,
+          [ENABLE_IAC_PROVISIONER_FLAG]: true,
+        },
+      });
+      const store = await mockIdentityStore(page);
+      await mockCallbackAvailable(page);
+      await mockRenderedTemplate(page);
+      await stubAwsConsole(page);
+      await mockVerifyCoverageWithoutEbs(page);
+      const record = await mockCallbackRecord(page, store);
+      await openAgentlessAwsWithIdentityFederation(page);
+      await keepOnlyInputs(page, ['Collect billing metrics']);
+      await launchAndCreateIdentity(page, record);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+
+      await page.getByRole('switch', { name: 'Collect EBS metrics' }).click();
+
+      // The setup is remounted for the new set and checks the identity it now carries.
+      await expect(page.getByRole('tab', { name: 'Existing Identity' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      await expect(page.getByTestId('aws-cloud-connector-super-select')).toContainText(
+        'Callback identity'
+      );
+      await expect(page.getByTestId('cloudConnectorIacCheckCallout')).toContainText(
+        'CloudFormation stack update required'
+      );
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+
+      const popupPromise = page.waitForEvent('popup');
+      await page.getByTestId('cloudConnectorIacCheckUpdateStackButton').click();
+      const popup = await popupPromise;
+      await popup.waitForURL(awsConsole);
+      expect(popup.url()).toContain('stacks/update');
+      expect(decodeURIComponent(popup.url())).toContain(stackArn);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+    });
+
+    test('needs no stack update when inputs narrow after the stack created the identity', async ({
+      apiServices,
+      page,
+    }) => {
+      await apiServices.core.settings({
+        'feature_flags.overrides': {
+          [AWS_IDENTITY_FEDERATION_ENABLED_FLAG]: true,
+          [ENABLE_IAC_PROVISIONER_FLAG]: true,
+        },
+      });
+      const store = await mockIdentityStore(page);
+      await mockCallbackAvailable(page);
+      await mockRenderedTemplate(page);
+      await stubAwsConsole(page);
+      await mockVerifyCoverageWithoutEbs(page);
+      const record = await mockCallbackRecord(page, store);
+      await openAgentlessAwsWithIdentityFederation(page);
+      await keepOnlyInputs(page, ['Collect billing metrics', 'Collect EBS metrics']);
+      await launchAndCreateIdentity(page, record);
+
+      await page.getByRole('switch', { name: 'Collect EBS metrics' }).click();
+
+      await expect(page.getByTestId('aws-cloud-connector-super-select')).toContainText(
+        'Callback identity'
+      );
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+      await expect(page.getByTestId('cloudConnectorIacCheckCallout')).toHaveCount(0);
     });
   }
 );
