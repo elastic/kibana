@@ -262,7 +262,6 @@ export const ListCommonQueryParamsSchema = lazySchema(() =>
     like: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
-      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
         'Case-insensitive SQL pattern to filter by object name. Supports "%" (any sequence) and "_" (single char) wildcards. Examples: "CUST%", "%_LOG", "ORDERS". Omit to return all visible objects.'
@@ -270,7 +269,6 @@ export const ListCommonQueryParamsSchema = lazySchema(() =>
     startsWith: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
-      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
         'Case-sensitive prefix filter on the object name. Unlike like, this does not use wildcards. Example: "PROD_" returns only names starting with exactly "PROD_".'
@@ -287,7 +285,6 @@ export const ListCommonQueryParamsSchema = lazySchema(() =>
     fromName: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
-      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
         'Cursor for pagination. Returns only rows whose name sorts after this value (case-sensitive, alphabetical). Use the last name from a previous page to fetch the next page.'

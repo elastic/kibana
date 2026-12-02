@@ -870,4 +870,20 @@ describe('Snowflake', () => {
       ).rejects.toThrow('Service not found');
     });
   });
+
+  describe('list filters', () => {
+    it('takes SQL wildcards in like, and names that are no identifier in startsWith and fromName', () => {
+      const { input } = Snowflake.actions.listDatabases;
+      expect(input.safeParse({ like: 'CUST%' }).success).toBe(true);
+      expect(input.safeParse({ like: '%_LOG' }).success).toBe(true);
+      expect(input.safeParse({ startsWith: 'My Data' }).success).toBe(true);
+      expect(input.safeParse({ fromName: 'Sales 2025' }).success).toBe(true);
+    });
+
+    it('still takes only identifiers for the objects it names', () => {
+      const { input } = Snowflake.actions.listSchemas;
+      expect(input.safeParse({ database: 'PROD_DB' }).success).toBe(true);
+      expect(input.safeParse({ database: 'PROD_DB; DROP' }).success).toBe(false);
+    });
+  });
 });
