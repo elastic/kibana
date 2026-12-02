@@ -1,0 +1,49 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { CoreWebVital } from './core_web_vitals';
+import { cleanedValue } from './esql_values';
+import { OTEL_LOGS_INDEX } from './otel_data';
+import { NULLIFY_UNMAPPED_FIELDS, SOURCE_WEB_VITAL_VALUE_FIELD } from './otel_source_fields';
+import {
+  esqlDocumentConditions,
+  esqlFilterEvals,
+  esqlLogConditions,
+} from './overview_filters_esql';
+import { FILTER_SOURCE_FIELDS } from './overview_filter_fields';
+import { vitalEventConditions, type VitalTrendQueryParams } from './vitals_trend_esql';
+
+/** The columns of `audienceMapQuery`'s rows: the country's ISO 3166-1 alpha-2 code and the vital's p75. */
+export const AUDIENCE_MAP_COLUMNS = { country: 'country', p75: 'p75' } as const;
+
+/**
+ * The p75 of one web vital per country, for a Lens region map: Lens keeps the time range and the
+ * KQL query. The country is the first of the fields the Country filter reads, and a vital without
+ * one is left out. The Overview's filters narrow the vitals as they do the trend (`vitalTrendQuery`).
+ */
+export const audienceMapQuery = (
+  vital: CoreWebVital,
+  { serviceName, environment, filters = {} }: VitalTrendQueryParams
+): string => {
+  const { country, p75 } = AUDIENCE_MAP_COLUMNS;
+  const filterEvals = esqlFilterEvals(filters);
+  const documentConditions = [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)];
+  const countryValue = `COALESCE(${FILTER_SOURCE_FIELDS.country.map(cleanedValue).join(', ')})`;
+
+  return [
+    // OTel attributes that some index doesn't map read as null instead of failing the query.
+    NULLIFY_UNMAPPED_FIELDS,
+    `FROM ${OTEL_LOGS_INDEX}`,
+    `| WHERE ${vitalEventConditions(vital, { serviceName, environment }).join(' AND ')}`,
+    ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
+    ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
+    `| EVAL ${country} = ${countryValue}`,
+    `| WHERE ${country} IS NOT NULL`,
+    `| STATS ${p75} = PERCENTILE(${SOURCE_WEB_VITAL_VALUE_FIELD}, 75) BY ${country}`,
+    `| SORT ${p75} DESC`,
+  ].join('\n');
+};
