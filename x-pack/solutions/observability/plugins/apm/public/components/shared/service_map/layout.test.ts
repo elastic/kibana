@@ -876,6 +876,7 @@ describe('applyServiceMapLayout with open groups', () => {
           .map((id, i) => createEdge(callees(i), id));
       const star = (count: number) => callsOf(count, () => 'm0');
       const tree = (count: number) => callsOf(count, (i) => `m${Math.floor(i / 3)}`);
+      const callerOf = (members: Node[]) => members.find(({ id }) => id === 'm0') as Node;
 
       describe.each(['LR', 'TB'] as const)('in a %s layout', (rankdir) => {
         const alongOf = ({ x, y }: { x: number; y: number }) => (rankdir === 'LR' ? x : y);
@@ -892,7 +893,7 @@ describe('applyServiceMapLayout with open groups', () => {
           ['starts a tree of calls', tree],
         ])('puts the service that %s before the rest', (_, calls) => {
           const { members } = openGroup(30, calls(30), rankdir);
-          const caller = members.find(({ id }) => id === 'm0') as Node;
+          const caller = callerOf(members);
 
           members
             .filter(({ id }) => id !== 'm0')
@@ -905,7 +906,7 @@ describe('applyServiceMapLayout with open groups', () => {
           'does not put a member in line with the service that calls the others, so its calls do not run through them (%i members)',
           (count) => {
             const { members } = openGroup(count, star(count), rankdir);
-            const caller = members.find(({ id }) => id === 'm0') as Node;
+            const caller = callerOf(members);
 
             members
               .filter(({ id }) => id !== 'm0')
@@ -926,7 +927,7 @@ describe('applyServiceMapLayout with open groups', () => {
           ];
 
           const { members } = openGroup(20, calls, rankdir);
-          const caller = members.find(({ id }) => id === 'm0') as Node;
+          const caller = callerOf(members);
 
           expect(
             members.filter(

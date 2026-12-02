@@ -501,7 +501,7 @@ function packWithCallerBeforeGrid<T extends Node>(
     (a, b) => a - b
   );
   const gridCrossEnd = gridCrossStarts[gridCrossStarts.length - 1] + crossSize;
-  const halfRow = (gridCrossStarts[1] - gridCrossStarts[0]) / 2;
+  const halfRow = gridCrossStarts.length > 1 ? (gridCrossStarts[1] - gridCrossStarts[0]) / 2 : 0;
   const callerCross =
     (gridCrossStarts[0] + gridCrossEnd - crossSize) / 2 +
     (gridCrossStarts.length % 2 === 1 ? halfRow : 0);
