@@ -1316,7 +1316,8 @@ export class ProposalsService {
    * Deletes the undecided proposals of a conversation that no longer exists. The gate executions
    * still parked on a pending proposal are cancelled first, so they do not idle until their
    * deadline. Decided proposals are kept as history, and a kept proposal that pointed at a deleted
-   * successor has the pointer cleared. A revision chain whose approval is still resolving (a row
+   * successor is repointed to the surviving successor further down its chain, or has the pointer
+   * cleared when none survives. A revision chain whose approval is still resolving (a row
    * with `gateReleasedAt` but no decision yet) is kept whole: the gate and the resolver look a
    * chain up by any of its revisions, so the approved action still runs and records its decision.
    */
@@ -1326,6 +1327,7 @@ export class ProposalsService {
     request: KibanaRequest
   ): Promise<void> {
     const keptRootIds = await this.findKeptRootIds(conversationId, spaceId);
+    const successorsById = await this.findSuccessors(conversationId, spaceId);
     await this.cancelParkedGates(conversationId, spaceId, keptRootIds, request);
     const { failures } = await this.deps.esClient.deleteByQuery({
       index: PROPOSALS_INDEX_NAME,
@@ -1348,7 +1350,7 @@ export class ProposalsService {
         `Could not delete ${failures.length} proposal(s) of deleted conversation [${conversationId}]`
       );
     }
-    await this.clearDeletedSuccessors(conversationId, spaceId);
+    await this.repointDeletedSuccessors(conversationId, spaceId, successorsById);
   }
 
   /** The roots of the conversation's revision chains with an approval still resolving. */
@@ -1381,12 +1383,15 @@ export class ProposalsService {
   }
 
   /**
-   * Best-effort: removes `supersededBy` from the kept proposals of the conversation whose
-   * successor no longer exists.
+   * Best-effort: maps each proposal of the conversation to its direct successor. Read before the
+   * delete, so the links through the proposals about to be deleted can still be followed.
    */
-  private async clearDeletedSuccessors(conversationId: string, spaceId: string): Promise<void> {
+  private async findSuccessors(
+    conversationId: string,
+    spaceId: string
+  ): Promise<Map<string, string>> {
+    const successorsById = new Map<string, string>();
     try {
-      const successorsById = new Map<string, string>();
       const pages = this.deps.esClient.helpers.scrollSearch<Pick<ProposalDocument, 'supersededBy'>>(
         {
           index: PROPOSALS_INDEX_NAME,
@@ -1411,10 +1416,29 @@ export class ProposalsService {
           }
         }
       }
-      if (successorsById.size === 0) {
-        return;
-      }
+    } catch (error) {
+      this.deps.logger.warn(
+        `Could not look up the successors of conversation [${conversationId}]: ${error}`
+      );
+      successorsById.clear();
+    }
+    return successorsById;
+  }
 
+  /**
+   * Best-effort: fixes the `supersededBy` of the kept proposals whose successor was deleted. The
+   * pointer moves to the first surviving proposal further down the chain (retry, revise, approve,
+   * delete the undecided retry), and is only removed when no proposal of the chain survives.
+   */
+  private async repointDeletedSuccessors(
+    conversationId: string,
+    spaceId: string,
+    successorsById: Map<string, string>
+  ): Promise<void> {
+    if (successorsById.size === 0) {
+      return;
+    }
+    try {
       const { docs } = await this.deps.esClient.mget({
         index: PROPOSALS_INDEX_NAME,
         ids: [...new Set(successorsById.values())],
@@ -1423,23 +1447,49 @@ export class ProposalsService {
       const missing = new Set(
         docs.filter((doc) => 'found' in doc && !doc.found).map(({ _id: id }) => id)
       );
-      const orphaned = [...successorsById]
-        .filter(([, successorId]) => missing.has(successorId))
-        .map(([id]) => id);
-      if (orphaned.length === 0) {
+      if (missing.size === 0) {
         return;
       }
 
-      await this.deps.esClient.updateByQuery({
-        index: PROPOSALS_INDEX_NAME,
-        query: { bool: { filter: [{ term: { spaceId } }, { ids: { values: orphaned } }] } },
-        script: { source: "ctx._source.remove('supersededBy')", lang: 'painless' },
-        conflicts: 'proceed',
-        refresh: true,
+      const survivingSuccessor = (successorId: string): string | undefined => {
+        const visited = new Set<string>();
+        let current: string | undefined = successorId;
+        while (current !== undefined && missing.has(current) && !visited.has(current)) {
+          visited.add(current);
+          current = successorsById.get(current);
+        }
+        return current !== undefined && !missing.has(current) ? current : undefined;
+      };
+
+      // `undefined` collects the proposals left without any surviving successor.
+      const idsBySuccessor = new Map<string | undefined, string[]>();
+      for (const [id, successorId] of successorsById) {
+        if (!missing.has(successorId)) {
+          continue;
+        }
+        const survivor = survivingSuccessor(successorId);
+        idsBySuccessor.set(survivor, [...(idsBySuccessor.get(survivor) ?? []), id]);
+      }
+
+      await asyncMapWithLimit([...idsBySuccessor], 10, async ([survivor, ids]) => {
+        await this.deps.esClient.updateByQuery({
+          index: PROPOSALS_INDEX_NAME,
+          query: { bool: { filter: [{ term: { spaceId } }, { ids: { values: ids } }] } },
+          script:
+            survivor === undefined
+              ? { source: "ctx._source.remove('supersededBy')", lang: 'painless' }
+              : {
+                  source: 'ctx._source.supersededBy = params.successorId',
+                  lang: 'painless',
+                  params: { successorId: survivor },
+                },
+          conflicts: 'proceed',
+          refresh: true,
+        });
       });
     } catch (error) {
       this.deps.logger.warn(
-        `Could not clear the deleted successors of conversation [${conversationId}]: ${error}`
+        `Could not repoint the deleted successors of conversation [${conversationId}]: ${error}`
       );
     }
   }

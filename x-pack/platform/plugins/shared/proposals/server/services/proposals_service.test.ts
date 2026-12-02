@@ -3100,7 +3100,7 @@ describe('ProposalsService', () => {
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('2 proposal(s)'));
     });
 
-    it('clears supersededBy on kept proposals whose successor was deleted (retry, delete)', async () => {
+    it('clears supersededBy on kept proposals whose chain has no surviving successor (retry, delete)', async () => {
       const { service, esClient } = createService(createStorage());
       mockScroll(esClient);
       mockKept(esClient, { 'failed-1': 'deleted-retry', 'failed-2': 'live-retry' }, ['live-retry']);
@@ -3134,6 +3134,78 @@ describe('ProposalsService', () => {
       );
     });
 
+    it('repoints supersededBy to the surviving revision of a deleted retry (retry, revise, approve, delete)', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+      // failed-1 was retried as retry-1, which was revised to revision-1 and approved: retry-1 is
+      // undecided and deleted, revision-1 and failed-1 are kept.
+      mockKept(
+        esClient,
+        { 'failed-1': 'retry-1', 'retry-1': 'revision-1', 'failed-2': 'deleted-retry' },
+        ['revision-1']
+      );
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.updateByQuery).toHaveBeenCalledTimes(2);
+      expect(esClient.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [{ term: { spaceId: SPACE_ID } }, { ids: { values: ['failed-1'] } }],
+            },
+          },
+          script: expect.objectContaining({
+            source: 'ctx._source.supersededBy = params.successorId',
+            params: { successorId: 'revision-1' },
+          }),
+        })
+      );
+      expect(esClient.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [{ term: { spaceId: SPACE_ID } }, { ids: { values: ['failed-2'] } }],
+            },
+          },
+          script: expect.objectContaining({ source: "ctx._source.remove('supersededBy')" }),
+        })
+      );
+    });
+
+    it('clears supersededBy when every later revision of the chain was deleted', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+      mockKept(esClient, { 'failed-1': 'retry-1', 'retry-1': 'revision-1' }, []);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.updateByQuery).toHaveBeenCalledTimes(1);
+      expect(esClient.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId: SPACE_ID } },
+                { ids: { values: ['failed-1', 'retry-1'] } },
+              ],
+            },
+          },
+          script: expect.objectContaining({ source: "ctx._source.remove('supersededBy')" }),
+        })
+      );
+    });
+
+    it('does not loop on a cyclic supersededBy chain', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+      mockKept(esClient, { a: 'b', b: 'a' }, []);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.updateByQuery).toHaveBeenCalledTimes(1);
+    });
+
     it('looks for deleted successors only after the delete', async () => {
       const { service, esClient } = createService(createStorage());
       mockScroll(esClient);
@@ -3157,7 +3229,7 @@ describe('ProposalsService', () => {
         service.deleteByConversation('conversation-1', SPACE_ID, request)
       ).resolves.toBeUndefined();
 
-      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('deleted successors'));
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('successors'));
       expect(esClient.updateByQuery).not.toHaveBeenCalled();
     });
   });
