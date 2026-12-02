@@ -18,7 +18,8 @@ interface UseAiIndexOverviewSectionsParams {
 
 export interface AiIndexOverviewSections {
   hideEditControls: boolean;
-  showOnboardingPanel: boolean;
+  /** Not managed, loaded and 0 knowledge documents. */
+  showNoDocsOverview: boolean;
   showAutomationsPanel: boolean;
   showSpendPanel: boolean;
 }
@@ -39,7 +40,7 @@ export const useAiIndexOverviewSections = ({
 
   return {
     hideEditControls: isLoading || isManaged,
-    showOnboardingPanel:
+    showNoDocsOverview:
       !isManaged && !isLoading && !isKnowledgeIndicatorsLoading && !hasKnowledgeIndicators,
     showAutomationsPanel,
     showSpendPanel: showAutomationsPanel || hasRetainedSpend,

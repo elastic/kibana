@@ -3511,6 +3511,33 @@ steps:
       );
     });
 
+    it('passes a fast resume opt-in to the engine and nothing otherwise', async () => {
+      await api.resumeWorkflowExecution('run-1', 'default', { approved: true }, mockRequest, {
+        stepExecutionId: 'step-exec-1',
+        fastResume: true,
+      });
+      await api.resumeWorkflowExecution('run-2', 'default', { approved: true }, mockRequest, {
+        stepExecutionId: 'step-exec-2',
+      });
+
+      expect(mockWorkflowsExecutionEngine.resumeWorkflowExecution).toHaveBeenNthCalledWith(
+        1,
+        'run-1',
+        'default',
+        { approved: true },
+        mockRequest,
+        { fastResume: true }
+      );
+      expect(mockWorkflowsExecutionEngine.resumeWorkflowExecution).toHaveBeenNthCalledWith(
+        2,
+        'run-2',
+        'default',
+        { approved: true },
+        mockRequest,
+        undefined
+      );
+    });
+
     it('throws a conflict and never resumes when the first-writer-wins claim is lost', async () => {
       (mockWorkflowsService.markStepAsResponded as jest.Mock).mockResolvedValue(null);
 

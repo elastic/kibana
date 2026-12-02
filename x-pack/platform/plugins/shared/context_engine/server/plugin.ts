@@ -50,6 +50,7 @@ import { createFeedbackAnalysisScheduleService } from './feedback_analysis/sched
 import { createFeedbackAnalysisChangeHandler } from './feedback_analysis/change_handler';
 import { createDreamingChangeHandler } from './dreaming/change_handler';
 import type { DreamingScheduleService, DreamingWorkflowsApi } from './dreaming/schedule';
+import { readyManagedWorkflows } from './dreaming/ready_managed_workflows';
 import { createDreamingScheduleService } from './dreaming/schedule';
 import {
   createSourceAutomationsChangeHandler,
@@ -560,13 +561,14 @@ export class ContextEnginePlugin implements Plugin<
       sources: [createWorkflowExecutionsSpendSource({ getEsClient: () => internalEsClient })],
     });
 
+    const sessionMemory = createSessionMemoryService(this.esClient);
     const sessionMemoryClientDeps: SessionMemoryClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
       spaces: startDeps.spaces,
       aiIndexService,
       sessionEvents: createSessionEventsService(this.esClient),
-      sessionMemory: createSessionMemoryService(this.esClient),
+      sessionMemory,
       backgroundWrites: this.rememberWriteTracker,
       logger: this.logger.get('session_memory'),
     };
@@ -595,7 +597,8 @@ export class ContextEnginePlugin implements Plugin<
     const recallClientDeps: RecallClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
-      recallService: createRecallService(),
+      spaces: startDeps.spaces,
+      recallService: createRecallService({ sessionMemoryService: sessionMemory }),
       getAiIndexDataReadService: createAiIndexDataReadService,
     };
 
@@ -625,6 +628,13 @@ export class ContextEnginePlugin implements Plugin<
         startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
       getWorkflowsManagement: () => this.workflowsManagementApiPromise,
       getAiIndexService: () => aiIndexService,
+    });
+
+    // Not awaited: it upgrades the stored workflows in the background and logs its own failures.
+    void readyManagedWorkflows({
+      logger: this.logger,
+      getManagedWorkflowsClient: () =>
+        startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
     });
 
     const soClient = coreStart.savedObjects.createInternalRepository();
