@@ -14,13 +14,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { EventLoopWatchdog, type EventLoopWatchdogParams } from './event_loop_watchdog';
 import { uninstallExecutionContextReader } from './execution_context_reader';
 import type { WatchdogWorkerData } from './types';
-import {
-  BLOCK_MESSAGE_KEY,
-  CONTEXT_READER_KEY,
-  HEARTBEAT_INTERVAL_MS,
-  Slot,
-  WATCHDOG_WORKER_NAME,
-} from './constants';
+import { CONTEXT_READER_KEY, HEARTBEAT_INTERVAL_MS, Slot, WATCHDOG_WORKER_NAME } from './constants';
 import { PROFILING_DIR_MAX_LENGTH } from './sanitize';
 
 jest.mock('@kbn/core-threads-server-internal', () => ({ createManagedWorker: jest.fn() }));
@@ -326,31 +320,6 @@ describe('EventLoopWatchdog', () => {
       expect(slots(1)[Slot.contextSampling]).toBe(1n);
       expect(reader()()).toEqual(task);
       expect(samplingLines()).toEqual([ON, OFF, ON]);
-    });
-  });
-
-  describe('ended blocks', () => {
-    const block = { startedAt: 1_700_000_000_000, blockedMs: 5_200, phase: 'running' as const };
-
-    it("passes the worker's ended blocks to onBlock", () => {
-      const onBlock = jest.fn();
-      create(profiling, { onBlock }).start();
-      options().onMessage?.({ [BLOCK_MESSAGE_KEY]: block });
-      expect(onBlock.mock.calls).toEqual([[block]]);
-    });
-
-    it('ignores other messages', () => {
-      const onBlock = jest.fn();
-      create(profiling, { onBlock }).start();
-      options().onMessage?.('unrelated');
-      options().onMessage?.(null);
-      options().onMessage?.({ block });
-      expect(onBlock).not.toHaveBeenCalled();
-    });
-
-    it("doesn't need a listener", () => {
-      create().start();
-      expect(() => options().onMessage?.({ [BLOCK_MESSAGE_KEY]: block })).not.toThrow();
     });
   });
 

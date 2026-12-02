@@ -326,12 +326,10 @@ const scenarios: Record<string, () => Promise<void>> = {
   // Three blocks long enough for a warning: in a task, outside any execution context, and in a rule
   // nested in a task while the block is also profiled; that one is sampled as the task, the outer
   // context. Each blocks after an await, so its context reaches the blocking code through the
-  // async chain, as it does in a task run. Every block that ended is written to the main log as
-  // the main thread receives it.
+  // async chain, as it does in a task run.
   sample_contexts: async () => {
     const watchdog = create(undefined, PROFILING, {
       readExecutionContext: () => executionContexts.getStore(),
-      onBlock: (block) => writeMainLogLine('info', `block ${JSON.stringify(block)}`),
     });
     watchdog.setContextSampling(true);
     watchdog.start();
@@ -355,11 +353,10 @@ const scenarios: Record<string, () => Promise<void>> = {
     await sleep(BLOCK_GAP_MS);
     await watchdog.stop();
   },
-  // A block that ends before the first sample is never sampled: no inspector session.
+  // A block that is sampled, but too short for a warning.
   sample_short_block: async () => {
     const watchdog = create(undefined, NO_PROFILING, {
       readExecutionContext: () => executionContexts.getStore(),
-      onBlock: (block) => writeMainLogLine('info', `block ${JSON.stringify(block)}`),
     });
     watchdog.setContextSampling(true);
     watchdog.start();
@@ -368,18 +365,16 @@ const scenarios: Record<string, () => Promise<void>> = {
     await sleep(BLOCK_GAP_MS);
     await withContext(TASK_CONTEXT, async () => {
       await sleep(10);
-      blockFor(500);
+      blockFor(2_000);
     });
     await sleep(BLOCK_GAP_MS);
     await watchdog.stop();
   },
   // The same block in a task three times: with sampling off, as it is by default, then turned on
-  // and off again while the worker runs. The blocks are too short for a warning; the main thread
-  // still receives them.
+  // and off again while the worker runs.
   sample_toggle: async () => {
     const watchdog = create(undefined, NO_PROFILING, {
       readExecutionContext: () => executionContexts.getStore(),
-      onBlock: (block) => writeMainLogLine('info', `block ${JSON.stringify(block)}`),
     });
     watchdog.start();
     await waitForLogLine('ready', 30_000);
@@ -391,7 +386,7 @@ const scenarios: Record<string, () => Promise<void>> = {
       await sleep(BLOCK_GAP_MS);
       await withContext(TASK_CONTEXT, async () => {
         await sleep(10);
-        blockFor(2_000);
+        blockFor(LONG_BLOCK_MS);
       });
     }
     await sleep(BLOCK_GAP_MS);

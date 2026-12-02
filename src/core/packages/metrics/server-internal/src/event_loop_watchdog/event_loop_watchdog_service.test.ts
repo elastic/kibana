@@ -107,7 +107,6 @@ describe('EventLoopWatchdogService', () => {
           diagnosticDir: '/diag',
         },
         readExecutionContext,
-        onBlock: expect.any(Function),
       });
     });
 
@@ -444,6 +443,18 @@ describe('EventLoopWatchdogService', () => {
       expect(watchdog().setContextSampling).toHaveBeenLastCalledWith(false);
     });
 
+    it.each([
+      ['serves the UI as well', ['background_tasks', 'ui']],
+      ['only serves the UI', ['ui']],
+      ['only migrates', ['migrator']],
+    ])("doesn't follow the flag on a node that %s", async (_, nodeRoles) => {
+      await start({}, nodeRoles);
+      expect(getBooleanValue$).not.toHaveBeenCalledWith(SAMPLING_FLAG, expect.anything());
+      flag$.next(true);
+      expect(watchdog().start).toHaveBeenCalledTimes(1);
+      expect(watchdog().setContextSampling).not.toHaveBeenCalled();
+    });
+
     it('is separate from the profiling flags', async () => {
       await start();
       profilingFlags[BG_PROFILING_FLAG].next(true);
@@ -489,25 +500,6 @@ describe('EventLoopWatchdogService', () => {
       );
       expect(watchdog().setContextSampling).toHaveBeenLastCalledWith(false);
       expect(watchdog().stop).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('#getBlocks$()', () => {
-    const block = { startedAt: 1_700_000_000_000, blockedMs: 5_200, phase: 'running' as const };
-
-    it('emits the blocks the watchdog reports', async () => {
-      const service = await setup();
-      const blocks = jest.fn();
-      service.getBlocks$().subscribe(blocks);
-      params().onBlock?.(block);
-      expect(blocks.mock.calls).toEqual([[block]]);
-    });
-
-    it('can be subscribed to before setup', async () => {
-      const service = new EventLoopWatchdogService(mockCoreContext.create({ logger }));
-      const blocks = jest.fn();
-      service.getBlocks$().subscribe(blocks);
-      expect(blocks).not.toHaveBeenCalled();
     });
   });
 

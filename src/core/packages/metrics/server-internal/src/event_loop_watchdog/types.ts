@@ -8,7 +8,6 @@
  */
 
 import type { LogMeta } from '@kbn/logging';
-import type { EventLoopBlockContexts } from '@kbn/core-metrics-server';
 import type { WorkerLoggingConfig } from '@kbn/core-threads-server-internal';
 import type { ProfileSummary } from './profile_summary';
 
@@ -51,7 +50,7 @@ export interface BlockLogMeta extends LogMeta {
       /** True when the block was still ongoing at log time; `blockedMs` is its length so far. */
       ongoing: boolean;
       /** What was running during the block, when its execution context was sampled. */
-      contexts?: EventLoopBlockContexts;
+      contexts?: BlockContexts;
       /** How that sampling went, once a sample was requested. */
       contextSampling?: BlockContextSampling;
     };
@@ -105,6 +104,33 @@ export interface ProfileLogMeta extends LogMeta {
       };
     };
   };
+}
+
+/**
+ * The execution context of code found running during a block: the `type`, `name` and `id` of a
+ * `KibanaExecutionContext`. The contexts nested in it are left out.
+ */
+export interface BlockExecutionContext {
+  readonly type?: string;
+  readonly name?: string;
+  readonly id?: string;
+}
+
+/** How often an execution context was found running during a block. */
+export interface BlockContextSamples {
+  readonly context: BlockExecutionContext;
+  /** Number of samples that found this context running. */
+  readonly samples: number;
+}
+
+/** What the main thread was running during a block, from samples taken while it lasted. */
+export interface BlockContexts {
+  /** Number of samples taken during the block. */
+  readonly samples: number;
+  /** Samples that found code running outside any execution context. */
+  readonly withoutContext: number;
+  /** The execution contexts found running, most samples first. Only the most sampled are kept. */
+  readonly top: readonly BlockContextSamples[];
 }
 
 /** How sampling a block's execution context went, for the block's log line. */

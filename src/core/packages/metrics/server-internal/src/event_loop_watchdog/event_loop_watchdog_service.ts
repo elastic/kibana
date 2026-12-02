@@ -22,15 +22,13 @@ import {
   skipWhile,
   take,
   timer,
-  Subject,
+  Subscription,
   type Observable,
-  type Subscription,
 } from 'rxjs';
 import type { Logger } from '@kbn/logging';
 import type { CoreContext } from '@kbn/core-base-server-internal';
 import type { FeatureFlagsStart } from '@kbn/core-feature-flags-server';
 import { ServiceStatusLevels, type ServiceStatus } from '@kbn/core-status-common';
-import type { EventLoopBlock } from '@kbn/core-metrics-server';
 import {
   OPS_CONFIG_PATH,
   type OpsConfigType,
@@ -50,8 +48,8 @@ export const EVENT_LOOP_WATCHDOG_PROFILING_FEATURE_FLAGS = {
   ui: 'core.eventLoopWatchdog.profiling.ui.enabled',
 } as const satisfies Record<'background_tasks' | 'ui', string>;
 /**
- * Turns the sampling of execution contexts during blocks on and off at runtime; sampling also
- * requires the watchdog flag. Off by default.
+ * Turns the sampling of execution contexts during blocks on and off at runtime, on nodes that only
+ * run background tasks; sampling also requires the watchdog flag. Off by default.
  */
 export const EVENT_LOOP_WATCHDOG_CONTEXT_SAMPLING_FEATURE_FLAG =
   'core.eventLoopWatchdog.executionContextSampling.enabled';
@@ -83,15 +81,9 @@ export class EventLoopWatchdogService {
   private nodeRoles: readonly string[] = [];
   private subscription?: Subscription;
   private overall$?: Observable<ServiceStatus>;
-  private readonly blocks$ = new Subject<EventLoopBlock>();
 
   constructor(private readonly coreContext: CoreContext) {
     this.logger = coreContext.logger.get(...LOGGER_CONTEXT);
-  }
-
-  /** Emits each block the watchdog detects, once it has ended. Usable before `setup()`. */
-  public getBlocks$(): Observable<EventLoopBlock> {
-    return this.blocks$.asObservable();
   }
 
   public async setup({
@@ -131,7 +123,6 @@ export class EventLoopWatchdogService {
         diagnosticDir: profiling.dir ?? resolveDiagnosticDir(),
       },
       readExecutionContext,
-      onBlock: (block) => this.blocks$.next(block),
     });
   }
 
@@ -230,12 +221,17 @@ export class EventLoopWatchdogService {
 
   /**
    * The sampling flag defaults to off. Changing it updates sampling without restarting the
-   * watchdog worker.
+   * watchdog worker. The flag is only followed on a node that runs background tasks and doesn't
+   * serve the UI: the execution context of a UI request can be set by the client, and is kept out
+   * of the watchdog's log lines.
    */
   private followContextSamplingFlag(
     featureFlags: EventLoopWatchdogStartDeps['featureFlags'],
     watchdog: EventLoopWatchdog
   ): Subscription {
+    if (!this.nodeRoles.includes('background_tasks') || this.nodeRoles.includes('ui')) {
+      return Subscription.EMPTY;
+    }
     const flag = EVENT_LOOP_WATCHDOG_CONTEXT_SAMPLING_FEATURE_FLAG;
     return featureFlags
       .getBooleanValue$(flag, false)

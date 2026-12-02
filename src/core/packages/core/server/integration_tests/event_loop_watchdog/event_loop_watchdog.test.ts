@@ -12,19 +12,14 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import Os from 'node:os';
 import Path from 'node:path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import type { EventLoopBlock, EventLoopBlockContexts } from '@kbn/core-metrics-server';
 import { CONTEXT_SAMPLE_INTERVAL_MS } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/constants';
+import type {
+  BlockContextSampling,
+  BlockContexts,
+} from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/types';
 import type { CpuProfile } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/profile_capture';
 
 const HARNESS = Path.resolve(__dirname, 'fixtures', 'watchdog_harness.ts');
-
-interface BlockContextSampling {
-  requested: number;
-  answered: number;
-  answerMs: number;
-  maxAnswerMs: number;
-  failed: boolean;
-}
 
 /** The parts of a worker log line these tests read. */
 interface WorkerLogLine {
@@ -37,7 +32,7 @@ interface WorkerLogLine {
       phase?: string;
       blockedMs?: number;
       ongoing?: boolean;
-      contexts?: EventLoopBlockContexts;
+      contexts?: BlockContexts;
       contextSampling?: BlockContextSampling;
       profile?: {
         blockedMs: number;
@@ -232,11 +227,6 @@ const expectViewableProfile = ({
 };
 const restarts = ({ mainLogLines }: HarnessResult) =>
   mainLogLines.filter(({ message }) => message.includes('exited unexpectedly'));
-/** The blocks the harness's main thread received from the worker. */
-const receivedBlocks = ({ mainLogLines }: HarnessResult): EventLoopBlock[] =>
-  mainLogLines.flatMap(({ message }) =>
-    message.startsWith('block {') ? [JSON.parse(message.slice('block '.length))] : []
-  );
 
 describe('event loop watchdog in a child process', () => {
   let blocks: HarnessResult;
@@ -635,29 +625,11 @@ describe('event loop watchdog in a child process', () => {
       expect(profiles[0].kibana?.event_loop_watchdog?.profile?.samples).toBeGreaterThan(50);
     });
 
-    it('passes each block that ended to the main thread, with what its samples found', () => {
-      const received = receivedBlocks(sampled);
-      expect(received).toHaveLength(3);
-      for (const [index, block] of received.entries()) {
-        const logged = blockOf(ended[index]);
-        expect(block).toEqual({
-          startedAt: expect.any(Number),
-          blockedMs: logged?.blockedMs,
-          phase: 'running',
-          contexts: logged?.contexts,
-        });
-      }
-      expect(received[0].blockedMs).toBeGreaterThanOrEqual(5_400);
-    });
-
-    it("doesn't sample a block that ends before the first sample", async () => {
+    it('samples a block that is too short for a warning without logging or failing', async () => {
       const result = await runHarness('sample_short_block');
       expectCleanExit(result);
-      // Too short for a warning; the main thread still receives the block, without contexts.
+      expect(restarts(result)).toEqual([]);
       expect(warnings(result)).toEqual([]);
-      expect(receivedBlocks(result)).toEqual([
-        { startedAt: expect.any(Number), blockedMs: expect.any(Number), phase: 'running' },
-      ]);
     }, 120_000);
 
     it('samples only while sampling is on, following it without restarting the worker', async () => {
@@ -672,12 +644,13 @@ describe('event loop watchdog in a child process', () => {
         'Event loop watchdog execution context sampling on',
         'Event loop watchdog execution context sampling off',
       ]);
-      const [off, on, offAgain] = receivedBlocks(result);
+      const toggled = endedBlockWarnings(result).map(blockOf);
+      expect(toggled).toHaveLength(3);
+      const [off, on, offAgain] = toggled;
       expect(off).not.toHaveProperty('contexts');
-      expect(on.contexts?.top).toEqual([{ context: task, samples: on.contexts?.samples }]);
+      expect(on?.contexts?.top).toEqual([{ context: task, samples: on?.contexts?.samples }]);
+      expect(on?.contextSampling).toMatchObject({ failed: false });
       expect(offAgain).not.toHaveProperty('contexts');
-      // No sampling failure, and the blocks are too short for a warning of their own.
-      expect(warnings(result)).toEqual([]);
     }, 120_000);
   });
 });

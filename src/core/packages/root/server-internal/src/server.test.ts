@@ -18,7 +18,6 @@ import {
   mockUiSettingsService,
   mockRenderingService,
   mockMetricsService,
-  mockEventLoopBlocks$,
   mockEventLoopWatchdogService,
   mockStatusService,
   mockLoggingService,
@@ -246,17 +245,6 @@ test('lets the event loop watchdog read the execution context of the running cod
       executionContext.withContext({ type: 'alert', id: 'rule-1' }, () => readExecutionContext())
     )
   ).toEqual({ ...task, child: { type: 'alert', id: 'rule-1' } });
-});
-
-test("exposes the event loop watchdog's blocks through the metrics service", async () => {
-  const server = new Server(rawConfigService, env, logger);
-
-  await server.preboot();
-  await server.setup();
-
-  expect(mockMetricsService.setup).toHaveBeenCalledWith(
-    expect.objectContaining({ eventLoopBlocks$: mockEventLoopBlocks$ })
-  );
 });
 
 test('starts the event loop watchdog with the feature flags start contract', async () => {

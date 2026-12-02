@@ -34,7 +34,6 @@ import {
   FILES_PER_HOUR,
   HOUR_MS,
   MAX_CONTEXT_FIELD_LENGTH,
-  MAX_LOGGED_CONTEXTS,
   MAX_REPORTED_CONTEXTS,
   REPORT_AFTER_MS,
   SLOT_COUNT,
@@ -368,40 +367,6 @@ describe('runWatchdogWorker', () => {
     expect(ended).toHaveLength(6);
   });
 
-  describe('ended blocks', () => {
-    it('passes each block that ended to onBlockEnded, whether its warning is logged or not', () => {
-      const onBlockEnded = jest.fn();
-      start({}, () => nowUs, { onBlockEnded });
-      setSlot(Slot.runningSince, nowUs);
-      const firstStartedAt = Date.now();
-      block(300);
-      block(REPORT_AFTER_MS + 100);
-      // Only the long block gets warnings: while it is ongoing, and once it ends.
-      expect(logger.warn).toHaveBeenCalledTimes(2);
-      expect(onBlockEnded).toHaveBeenCalledTimes(2);
-      expect(onBlockEnded.mock.calls[0]).toEqual([
-        { startedAt: firstStartedAt, blockedMs: 300, phase: 'running' },
-      ]);
-      expect(onBlockEnded.mock.calls[0][0]).not.toHaveProperty('contexts');
-      expect(onBlockEnded.mock.calls[1][0]).toMatchObject({ blockedMs: REPORT_AFTER_MS + 100 });
-    });
-
-    it('passes a long block once, when it ends', () => {
-      const onBlockEnded = jest.fn();
-      start({}, () => nowUs, { onBlockEnded });
-      beat();
-      stall(REPORT_AFTER_MS + 500);
-      expect(logger.warn).toHaveBeenCalledTimes(1);
-      expect(onBlockEnded).not.toHaveBeenCalled();
-      resume();
-      expect(onBlockEnded).toHaveBeenCalledTimes(1);
-      expect(onBlockEnded.mock.calls[0][0]).toMatchObject({
-        blockedMs: REPORT_AFTER_MS + 500,
-        phase: 'starting',
-      });
-    });
-  });
-
   describe('execution context sampling', () => {
     const task = { type: 'task manager', name: 'run alerting:example', id: 'task-1' };
     const rule = { ...task, child: { type: 'alert', name: 'execute example', id: 'rule-1' } };
@@ -449,24 +414,21 @@ describe('runWatchdogWorker', () => {
     });
 
     it('follows sampling being turned on and off, without a restart', async () => {
-      const onBlockEnded = jest.fn();
-      start({}, () => nowUs, { onBlockEnded });
+      start();
       runningContext = task;
-      await sampledBlock(1_500);
+      await sampledBlock(5_500);
       expect(sessions).toHaveLength(0);
+      expect(lastBlockMeta()).not.toHaveProperty('contexts');
 
       setSlot(Slot.contextSampling, 1);
-      await sampledBlock(1_500);
+      await sampledBlock(5_500);
       expect(sessions).toHaveLength(1);
+      expect(lastBlockMeta().contexts?.samples).toBe(10);
 
       setSlot(Slot.contextSampling, 0);
-      await sampledBlock(1_500);
+      await sampledBlock(5_500);
       expect(sessions).toHaveLength(1);
-      expect(onBlockEnded.mock.calls.map(([{ contexts }]) => contexts?.samples)).toEqual([
-        undefined,
-        2,
-        undefined,
-      ]);
+      expect(lastBlockMeta()).not.toHaveProperty('contexts');
     });
 
     it('keeps the samples of a block when sampling is turned off during it', async () => {
@@ -485,20 +447,25 @@ describe('runWatchdogWorker', () => {
     });
 
     it("doesn't sample a block shorter than the first sample", async () => {
-      const onBlockEnded = jest.fn();
-      startSampling({ onBlockEnded });
+      startSampling();
       runningContext = task;
       await sampledBlock(CONTEXT_SAMPLE_AFTER_MS - 25);
       expect(sessions).toHaveLength(0);
-      expect(onBlockEnded).toHaveBeenCalledTimes(1);
-      expect(onBlockEnded.mock.calls[0][0]).not.toHaveProperty('contexts');
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('ends the sampling of a block that is too short for a warning', async () => {
+      startSampling();
+      runningContext = task;
+      await sampledBlock(2_000);
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(posted()).toEqual(new Array(3).fill('Runtime.evaluate'));
+      expect(sessions[0].disconnect).toHaveBeenCalledTimes(1);
     });
 
     it('says which execution context a block ran in, while it is ongoing and once it ends', async () => {
-      const onBlockEnded = jest.fn();
-      startSampling({ onBlockEnded });
+      startSampling();
       runningContext = rule;
-      const blockStartedAt = Date.now();
       await sampledBlock(6_000);
 
       // The samples from 1s to 4.5s were in by the 5s report; the block ended with 11 (1s to 6s).
@@ -519,9 +486,6 @@ describe('runWatchdogWorker', () => {
         contextSampling: sampling({ requested: 11, answered: 11 }),
       });
       expect(blockMeta(1).contexts?.top[0].context).toEqual(task);
-      expect(onBlockEnded.mock.calls).toEqual([
-        [{ startedAt: blockStartedAt, blockedMs: 6_000, phase: 'starting', contexts }],
-      ]);
 
       // One session for the block, ended with it.
       expect(sessions).toHaveLength(1);
@@ -569,20 +533,21 @@ describe('runWatchdogWorker', () => {
     });
 
     it('leaves out a sample answered after the main thread resumed', async () => {
-      const onBlockEnded = jest.fn();
-      startSampling({ onBlockEnded });
+      startSampling();
       runningContext = task;
       beat();
-      await stallSampled(1_000);
-      // Requested at 1.5s, but answered from the event loop once the block is over.
+      await stallSampled(5_000);
+      // Requested at 5.5s, but answered from the event loop once the block is over.
       runningContext = null;
       stall(500);
       beat();
       await settle();
       stall(25);
-      expect(onBlockEnded.mock.calls[0][0]).toMatchObject({
-        blockedMs: 1_500,
-        contexts: { samples: 1, withoutContext: 0, top: [{ context: task, samples: 1 }] },
+      expect(lastBlockMeta()).toMatchObject({
+        blockedMs: 5_500,
+        ongoing: false,
+        contexts: { samples: 9, withoutContext: 0, top: [{ context: task, samples: 9 }] },
+        contextSampling: sampling({ requested: 10, answered: 9 }),
       });
     });
 
@@ -599,9 +564,8 @@ describe('runWatchdogWorker', () => {
       expect(blockMeta().contexts?.top[0].context).toEqual(runningContext);
     });
 
-    it(`lists the ${MAX_LOGGED_CONTEXTS} most sampled contexts in the log line and ${MAX_REPORTED_CONTEXTS} in the ended block`, async () => {
-      const onBlockEnded = jest.fn();
-      startSampling({ onBlockEnded });
+    it(`lists the ${MAX_REPORTED_CONTEXTS} most sampled contexts in the log line`, async () => {
+      startSampling();
       beat();
       await stallSampled(CONTEXT_SAMPLE_AFTER_MS - CONTEXT_SAMPLE_INTERVAL_MS);
       for (let index = 0; index < MAX_REPORTED_CONTEXTS + 1; index++) {
@@ -614,8 +578,7 @@ describe('runWatchdogWorker', () => {
       resume();
       const logged = lastBlockMeta().contexts;
       expect(logged).toMatchObject({ samples: MAX_REPORTED_CONTEXTS + 1, withoutContext: 0 });
-      expect(logged?.top).toHaveLength(MAX_LOGGED_CONTEXTS);
-      expect(onBlockEnded.mock.calls[0][0].contexts.top).toHaveLength(MAX_REPORTED_CONTEXTS);
+      expect(logged?.top).toHaveLength(MAX_REPORTED_CONTEXTS);
     });
 
     it("logs one sampling failure per hour, and says so on each failed block's warning", async () => {
@@ -729,7 +692,7 @@ describe('runWatchdogWorker', () => {
         const parsed = JSON.parse(lines[0]);
         expect(parsed.message).not.toMatch(/\[truncated\]$/);
         const { top } = parsed.kibana.event_loop_watchdog.contexts;
-        expect(top).toHaveLength(MAX_LOGGED_CONTEXTS);
+        expect(top).toHaveLength(MAX_REPORTED_CONTEXTS);
         for (const { context } of top) {
           expect(context.type).toHaveLength(MAX_CONTEXT_FIELD_LENGTH);
           expect(context.name).toHaveLength(MAX_CONTEXT_FIELD_LENGTH);

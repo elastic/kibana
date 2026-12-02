@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { EventLoopBlockExecutionContext } from '@kbn/core-metrics-server';
 import { CONTEXT_READER_KEY, MAX_CONTEXT_FIELD_LENGTH } from './constants';
+import type { BlockExecutionContext } from './types';
 
 /**
  * The parts of an execution context that are sampled; a `KibanaExecutionContext` has them. The
@@ -29,7 +29,7 @@ const cap = (value: string | undefined): string | undefined =>
   value === undefined ? undefined : String(value).slice(0, MAX_CONTEXT_FIELD_LENGTH);
 
 /** Copies the sampled fields, so a sample's size doesn't depend on what a context carries. */
-const sample = ({ type, name, id }: ReadableExecutionContext): EventLoopBlockExecutionContext => ({
+const sample = ({ type, name, id }: ReadableExecutionContext): BlockExecutionContext => ({
   type: cap(type),
   name: cap(name),
   id: cap(id),
@@ -42,7 +42,7 @@ const sample = ({ type, name, id }: ReadableExecutionContext): EventLoopBlockExe
  */
 export const installExecutionContextReader = (read: ReadExecutionContext): void => {
   Object.defineProperty(globalThis, READER, {
-    value: (): EventLoopBlockExecutionContext | null => {
+    value: (): BlockExecutionContext | null => {
       const context = read();
       return context ? sample(context) : null;
     },

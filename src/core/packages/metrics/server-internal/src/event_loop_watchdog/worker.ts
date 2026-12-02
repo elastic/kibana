@@ -15,13 +15,8 @@
 import Fs from 'node:fs/promises';
 import Path from 'node:path';
 import { getHeapStatistics } from 'node:v8';
-import { isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { isMainThread, workerData } from 'node:worker_threads';
 import { REPO_ROOT } from '@kbn/repo-info';
-import type {
-  EventLoopBlock,
-  EventLoopBlockContexts,
-  EventLoopBlockExecutionContext,
-} from '@kbn/core-metrics-server';
 import type { WorkerLogger } from '@kbn/core-threads-server-internal';
 import { createWorkerLogger } from '@kbn/core-threads-server-internal';
 import { WriteAdmission, profileSignature } from './admission';
@@ -36,6 +31,8 @@ import {
 import { fileName, prepareProfile } from './profile_file';
 import { summarizeProfile, type CallerSummary, type ProfileSummary } from './profile_summary';
 import type {
+  BlockContexts,
+  BlockExecutionContext,
   BlockLogMeta,
   CaptureStopReason,
   FramesLogMeta,
@@ -44,15 +41,7 @@ import type {
   ProfileLogMeta,
   WatchdogWorkerData,
 } from './types';
-import {
-  BLOCK_MESSAGE_KEY,
-  HOUR_MS,
-  MAX_LOGGED_CONTEXTS,
-  POLL_INTERVAL_MS,
-  Slot,
-  WATCHDOG_WORKER_NAME,
-  monotonicUs,
-} from './constants';
+import { HOUR_MS, POLL_INTERVAL_MS, Slot, WATCHDOG_WORKER_NAME, monotonicUs } from './constants';
 
 export interface WatchdogWorkerDeps {
   logger: WorkerLogger;
@@ -62,8 +51,6 @@ export interface WatchdogWorkerDeps {
   wallClockMs?: () => number;
   heapUsed?: () => number;
   createSession?: () => InspectorSession;
-  /** Called with each block once it has ended; the worker entry posts it to the main thread. */
-  onBlockEnded?: (block: EventLoopBlock) => void;
   /**
    * Repo root that profile locations are made relative to; defaults to `REPO_ROOT`. Not in
    * `workerData`: the worker resolves `REPO_ROOT` itself.
@@ -103,14 +90,14 @@ export const MAX_FRAMES_MESSAGE_BYTES = 3_000;
 
 const MESSAGE_ELLIPSIS = '...';
 
-const formatContext = ({ type, name, id }: EventLoopBlockExecutionContext): string =>
+const formatContext = ({ type, name, id }: BlockExecutionContext): string =>
   `${type ?? ''}:${name ?? ''}:${id ?? ''}`;
 
 /** Longest execution context in a block message; the full one is in the line's `contexts`. */
 export const MAX_MESSAGE_CONTEXT_LENGTH = 200;
 
 /** `; <n> of <m> samples in <type:name:id>`, for the context most samples found. */
-const formatContexts = ({ samples, withoutContext, top }: EventLoopBlockContexts): string => {
+const formatContexts = ({ samples, withoutContext, top }: BlockContexts): string => {
   const [first] = top;
   if (!first || first.samples < withoutContext) {
     return `; ${withoutContext} of ${samples} samples outside any execution context`;
@@ -157,7 +144,6 @@ export const runWatchdogWorker = (
     wallClockMs = Date.now,
     heapUsed = () => getHeapStatistics().used_heap_size,
     createSession = createInspectorSession,
-    onBlockEnded,
     root = REPO_ROOT,
   }: WatchdogWorkerDeps
 ): (() => void) => {
@@ -205,24 +191,14 @@ export const runWatchdogWorker = (
   const onBlock = (block: DetectedBlock, nowMs: number) => {
     // Read before the block's sampling is ended.
     const contextSampling = sampler.sampling(block.startedAt);
+    // A block that ended is done being sampled, also when it's too short for a warning.
     const contexts = block.ongoing
       ? sampler.contexts(block.startedAt)
       : sampler.end(block.startedAt);
-    // Measured back from now, so a wall-clock step can't shift it.
-    const startedAtEpochMs = Date.now() - (nowMs - block.startedAt);
-    // Every block that ended is passed on, including those too short for a warning.
-    if (!block.ongoing) {
-      onBlockEnded?.({
-        startedAt: startedAtEpochMs,
-        blockedMs: block.blockedMs,
-        phase: block.phase,
-        ...(contexts ? { contexts } : {}),
-      });
-    }
     if (!block.report) {
       return;
     }
-    const { blockedMs, phase, ongoing } = block;
+    const { blockedMs, startedAt, phase, ongoing } = block;
     logger.warn<BlockLogMeta>(
       `Event loop blocked for ~${blockedMs}ms${ongoing ? ' so far' : ''}${
         contexts ? formatContexts(contexts) : ''
@@ -232,12 +208,11 @@ export const runWatchdogWorker = (
         kibana: {
           event_loop_watchdog: {
             blockedMs,
-            startedAt: new Date(startedAtEpochMs).toISOString(),
+            // Measured back from now, so a wall-clock step can't shift it.
+            startedAt: new Date(Date.now() - (nowMs - startedAt)).toISOString(),
             phase,
             ongoing,
-            ...(contexts
-              ? { contexts: { ...contexts, top: contexts.top.slice(0, MAX_LOGGED_CONTEXTS) } }
-              : {}),
+            ...(contexts ? { contexts } : {}),
             ...(contextSampling ? { contextSampling } : {}),
           },
         },
@@ -513,8 +488,5 @@ export const runWatchdogWorker = (
 
 if (!isMainThread) {
   const { data } = workerData as { data: WatchdogWorkerData };
-  runWatchdogWorker(data, {
-    logger: createWorkerLogger(data.logging, WATCHDOG_WORKER_NAME),
-    onBlockEnded: (block) => parentPort?.postMessage({ [BLOCK_MESSAGE_KEY]: block }),
-  });
+  runWatchdogWorker(data, { logger: createWorkerLogger(data.logging, WATCHDOG_WORKER_NAME) });
 }

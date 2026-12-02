@@ -393,7 +393,6 @@ export class Server {
     const metricsSetup = await this.metrics.setup({
       http: httpSetup,
       elasticsearchService: elasticsearchServiceSetup,
-      eventLoopBlocks$: this.eventLoopWatchdog.getBlocks$(),
     });
 
     const httpRateLimiterSetup = this.httpRateLimiter.setup({

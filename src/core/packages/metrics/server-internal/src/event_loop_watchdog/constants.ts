@@ -30,10 +30,8 @@ export const CONTEXT_SAMPLE_AFTER_MS = 1_000;
 export const CONTEXT_SAMPLE_INTERVAL_MS = 500;
 /** ...up to this many samples, which covers the first 20 seconds of a block. */
 export const MAX_CONTEXT_SAMPLES = 40;
-/** Execution contexts kept per block: the most sampled ones... */
-export const MAX_REPORTED_CONTEXTS = 5;
-/** ...of which a block's log line lists this many, to stay within the logger's line limit. */
-export const MAX_LOGGED_CONTEXTS = 3;
+/** Execution contexts kept per block, the most sampled ones: few enough for one log line. */
+export const MAX_REPORTED_CONTEXTS = 3;
 /** Longest `type`, `name` or `id` kept from an execution context. */
 export const MAX_CONTEXT_FIELD_LENGTH = 80;
 /**
@@ -41,8 +39,6 @@ export const MAX_CONTEXT_FIELD_LENGTH = 80;
  * installs it under `Symbol.for(key)`; the worker calls it there through the inspector.
  */
 export const CONTEXT_READER_KEY = 'kbn.core.eventLoopWatchdog.readExecutionContext';
-/** Key of the messages the worker posts to the main thread, one per block that ended. */
-export const BLOCK_MESSAGE_KEY = '__kbnEventLoopBlock';
 
 export const HOUR_MS = 60 * 60_000;
 /**

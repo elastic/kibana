@@ -7,13 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type {
-  EventLoopBlockContextSamples,
-  EventLoopBlockContexts,
-  EventLoopBlockExecutionContext,
-} from '@kbn/core-metrics-server';
 import type { InspectorSession } from './profile_capture';
-import type { BlockContextSampling } from './types';
+import type {
+  BlockContextSamples,
+  BlockContextSampling,
+  BlockContexts,
+  BlockExecutionContext,
+} from './types';
 import {
   CONTEXT_READER_KEY,
   CONTEXT_SAMPLE_AFTER_MS,
@@ -47,7 +47,7 @@ interface SampledBlock {
   answerUs: number;
   maxAnswerUs: number;
   withoutContext: number;
-  byContext: Map<string, { context: EventLoopBlockExecutionContext; samples: number }>;
+  byContext: Map<string, { context: BlockExecutionContext; samples: number }>;
   failed: boolean;
 }
 
@@ -73,7 +73,7 @@ const field = (value: unknown): string | undefined =>
     ? value.slice(0, MAX_CONTEXT_FIELD_LENGTH).replace(/\p{Cc}/gu, ' ')
     : undefined;
 
-const toContext = (value: Record<string, unknown>): EventLoopBlockExecutionContext => {
+const toContext = (value: Record<string, unknown>): BlockExecutionContext => {
   const type = field(value.type);
   const name = field(value.name);
   const id = field(value.id);
@@ -164,12 +164,12 @@ export class ContextSampler {
   }
 
   /** What the samples of the block found so far; `undefined` before its first answered sample. */
-  public contexts(blockStartedAt: number): EventLoopBlockContexts | undefined {
+  public contexts(blockStartedAt: number): BlockContexts | undefined {
     const { block } = this;
     if (block?.startedAt !== blockStartedAt || block.answered === 0) {
       return undefined;
     }
-    const top: EventLoopBlockContextSamples[] = [...block.byContext.values()]
+    const top: BlockContextSamples[] = [...block.byContext.values()]
       .sort((a, b) => b.samples - a.samples)
       .slice(0, MAX_REPORTED_CONTEXTS)
       .map(({ context, samples }) => ({ context, samples }));
@@ -193,7 +193,7 @@ export class ContextSampler {
   }
 
   /** Ends the sampling of a block and returns what its samples found. */
-  public end(blockStartedAt: number): EventLoopBlockContexts | undefined {
+  public end(blockStartedAt: number): BlockContexts | undefined {
     const contexts = this.contexts(blockStartedAt);
     this.release();
     return contexts;
