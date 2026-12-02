@@ -5,14 +5,20 @@
  * 2.0.
  */
 
+import { lazySchema, z } from '@kbn/zod/v4';
 import type { ApplicationUsageResponse } from '../../../common/types/usage';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
-  applicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import {
+  filteredTimeRangeShape,
+  isStartBeforeEnd,
+  serviceNameParam,
+  START_AFTER_END_ISSUE,
+} from '../params';
 import { getOtelUsage } from './otel/get_otel_usage';
 
 export const APPLICATION_USAGE_ENDPOINT =
@@ -23,8 +29,20 @@ export const usageRouteRepository = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_USAGE_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: applicationTabRouteParams,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: z
+        .object({
+          ...filteredTimeRangeShape(),
+          // The countries and the vitals of each breakdown row, which only the Overview shows.
+          withSegments: z.stringbool().optional(),
+        })
+        .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+    })
+  ),
   handler: async (resources): Promise<ApplicationUsageResponse> => {
-    return getOtelUsage(await toApplicationSearch(resources));
+    const { withSegments } = resources.params.query;
+    return getOtelUsage({ ...(await toApplicationSearch(resources)), withSegments });
   },
 });

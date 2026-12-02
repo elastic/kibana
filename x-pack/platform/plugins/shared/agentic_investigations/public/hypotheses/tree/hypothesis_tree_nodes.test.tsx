@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
@@ -43,7 +43,16 @@ const flags = { isSelected: false, isDimmed: false, isRunning: false, selectedAc
 
 const renderNode = (
   data: HypothesisTreeFlowNode['data'],
-  actions = { onSelectAction: jest.fn(), onSelectNode: jest.fn() },
+  actions = {
+    onSelectAction: jest.fn(),
+    onSelectNode: jest.fn(),
+    onShowMoreActions: jest.fn(),
+    onShowFewerActions: jest.fn(),
+    onToggleHypotheses: jest.fn(),
+    onExpandHypotheses: jest.fn(),
+    isHypothesesFocusTarget: jest.fn(() => false),
+    onHypothesesFocusTargetFocused: jest.fn(),
+  },
   services: SubjectServices = {},
   onParentClick?: () => void
 ) => {
@@ -88,7 +97,7 @@ describe('HypothesisTreeNode', () => {
     jest
       .mocked(useProposal)
       .mockImplementation(
-        (id) => ({ data: id ? loadedProposals[id] : undefined } as ReturnType<typeof useProposal>)
+        (id) => ({ data: id ? loadedProposals[id] : undefined }) as ReturnType<typeof useProposal>
       );
     jest.mocked(useIsApprovingProposal).mockReturnValue(false);
     jest.mocked(useIsDecliningProposal).mockReturnValue(false);
@@ -105,14 +114,15 @@ describe('HypothesisTreeNode', () => {
           snapshot: { rule_name: 'Checkout p99 > 2s' },
           created_at: 'x',
         },
-        { type: 'alert', id: 'a-2', created_at: 'x' },
+        { type: 'manual', id: 'q-1', summary: 'Why is checkout slow?', created_at: 'x' },
       ],
       ...flags,
     });
 
     const node = screen.getByTestId('investigationHypothesisTreeNode-trigger');
+    expect(node).toHaveTextContent('Trigger · Alert');
     expect(node).toHaveTextContent('Checkout p99 > 2s');
-    expect(node).toHaveTextContent('Alert · +1 more');
+    expect(node).toHaveTextContent('+1 more');
   });
 
   it('links an alert trigger to the alert without selecting the node', () => {
@@ -257,13 +267,65 @@ describe('HypothesisTreeNode', () => {
       services
     );
 
+    // Several alerts have no title of their own, so the trigger is only its header.
+    expect(screen.getByTestId('investigationHypothesisTreeNode-trigger')).toHaveTextContent(
+      'Trigger · 2 alerts'
+    );
+    expect(screen.getByTestId('investigationHypothesisTreeNode-trigger')).not.toHaveTextContent(
+      'Checkout p99 > 2s'
+    );
     const link = await screen.findByTestId('investigationHypothesisTreeTriggerLink');
-    expect(link).toHaveTextContent('View 2 alerts');
+    expect(link).toHaveAttribute('aria-label', 'View 2 alerts');
     await waitFor(() => expect(link).toHaveAttribute('href'));
     expect(JSON.parse(link.getAttribute('href')!.split('?')[1]).filters).toEqual({
       queryString: 'alert.id: ("a-1" or "a-2") or kibana.alert.uuid: ("a-1" or "a-2")',
       status: 'all',
     });
+  });
+
+  it('keeps the card for several alerts mixed with other subjects, with the alerts list link', async () => {
+    const services = {
+      share: {
+        url: {
+          locators: {
+            get: (locatorId: string) => ({
+              getUrl: async (params: object) => `/located/${locatorId}?${JSON.stringify(params)}`,
+              navigate: jest.fn(),
+            }),
+          },
+        },
+      },
+    } as unknown as SubjectServices;
+    renderNode(
+      {
+        kind: 'trigger',
+        title: 'Checkout latency spike',
+        subjects: [
+          {
+            type: 'alert',
+            id: 'a-1',
+            snapshot: { rule_name: 'Checkout p99 > 2s' },
+            created_at: 'x',
+          },
+          { type: 'alert', id: 'a-2', created_at: 'x' },
+          { type: 'manual', id: 'q-1', summary: 'Why is checkout slow?', created_at: 'x' },
+        ],
+        ...flags,
+      },
+      undefined,
+      services
+    );
+
+    const node = screen.getByTestId('investigationHypothesisTreeNode-trigger');
+    expect(node).toHaveTextContent('Trigger · Alert');
+    expect(node).toHaveTextContent('Checkout p99 > 2s');
+    expect(node).toHaveTextContent('+2 more');
+    const link = await screen.findByTestId('investigationHypothesisTreeTriggerLink');
+    expect(link).toHaveTextContent('View 2 alerts');
+    await waitFor(() => expect(link).toHaveAttribute('href'));
+    expect(JSON.parse(link.getAttribute('href')!.split('?')[1]).filters.queryString).toContain(
+      '"a-1" or "a-2"'
+    );
   });
 
   it('links a Slack trigger to the thread in a new tab', () => {
@@ -310,10 +372,11 @@ describe('HypothesisTreeNode', () => {
     );
   });
 
-  it('shows a hypothesis status, confidence, and its reason as markdown', () => {
+  it('heads a hypothesis with its status and confidence, and leaves its reason to the details', () => {
     renderNode({
       kind: 'hypothesis',
       index: 0,
+      rowIndex: 0,
       isWinner: true,
       hypothesis: {
         candidate: 'Mapping gap',
@@ -325,9 +388,9 @@ describe('HypothesisTreeNode', () => {
     });
 
     const node = screen.getByTestId('investigationHypothesisTreeNode-hypothesis');
-    expect(node).toHaveTextContent('Confirmed');
-    expect(node).toHaveTextContent('90% confidence');
-    expect(node.querySelector('code')).toHaveTextContent('user_id');
+    expect(node).toHaveTextContent('Confirmed · Confidence 90%');
+    expect(node).toHaveTextContent('Mapping gap');
+    expect(node).not.toHaveTextContent('user_id');
   });
 
   it.each([
@@ -339,6 +402,7 @@ describe('HypothesisTreeNode', () => {
       renderNode({
         kind: 'hypothesis',
         index: 0,
+        rowIndex: 0,
         isWinner: false,
         hypothesis: { candidate: 'Pool leak', confidence: 0.4, status: 'investigating' },
         ...flags,
@@ -352,25 +416,75 @@ describe('HypothesisTreeNode', () => {
     }
   );
 
-  it('counts the hypotheses by status', () => {
-    renderNode({
-      kind: 'hypotheses',
+  it('summarizes a hidden row by status under the chip', () => {
+    const chip = (isRowShown: boolean) => ({
+      kind: 'hypotheses' as const,
       total: 3,
       counts: { confirmed: 1, dismissed: 2, investigating: 0 },
+      isRowShown,
+      ...flags,
+    });
+    renderNode(chip(false));
+
+    const node = screen.getByTestId('investigationHypothesisTreeNode-hypotheses');
+    expect(node).toHaveTextContent('Hypotheses');
+    expect(screen.getByTestId('investigationHypothesisTreeStatusSummary')).toHaveTextContent(
+      '1 confirmed · 2 dismissed'
+    );
+    // The label replaces the visible text, so it carries the counts too.
+    expect(node).toHaveAttribute('aria-label', '3 hypotheses, 1 confirmed, 2 dismissed');
+
+    cleanup();
+    renderNode(chip(true));
+    expect(screen.queryByTestId('investigationHypothesisTreeStatusSummary')).toBeNull();
+    expect(screen.getByTestId('investigationHypothesisTreeNode-hypotheses')).toHaveAttribute(
+      'aria-label',
+      '3 hypotheses'
+    );
+  });
+
+  it('hides or shows the row from the chip', () => {
+    const actions = renderNode({
+      kind: 'hypotheses',
+      total: 8,
+      counts: { confirmed: 1, dismissed: 7, investigating: 0 },
+      isRowShown: true,
       ...flags,
     });
 
-    const node = screen.getByTestId('investigationHypothesisTreeNode-hypotheses');
-    expect(node).toHaveTextContent('3 hypotheses');
-    expect(node).toHaveTextContent('1 Confirmed');
-    expect(node).toHaveTextContent('2 Dismissed');
-    expect(node).not.toHaveTextContent('Investigating');
+    const chip = screen.getByTestId('investigationHypothesisTreeNode-hypotheses');
+    expect(chip).toHaveAttribute('aria-label', '8 hypotheses');
+    expect(chip).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(chip, { key: 'Enter' });
+    expect(actions.onToggleHypotheses).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the hidden hypotheses on the collapsed chip and expands from the keyboard', () => {
+    const actions = renderNode({ kind: 'moreHypotheses', hiddenCount: 5, ...flags });
+
+    const chip = screen.getByTestId('investigationHypothesisTreeNode-moreHypotheses');
+    expect(chip).toHaveTextContent('+5 more');
+    expect(chip).toHaveAttribute('aria-label', 'Show 5 more hypotheses');
+    expect(chip).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.keyDown(chip, { key: 'Enter' });
+    expect(actions.onExpandHypotheses).toHaveBeenCalledTimes(1);
+  });
+
+  it('heads the conclusion with the confidence of the winning hypothesis', () => {
+    renderNode({ kind: 'conclusion', conclusion: 'A bad deploy.', confidence: 0.87, ...flags });
+
+    expect(screen.getByTestId('investigationHypothesisTreeNode-conclusion')).toHaveTextContent(
+      'Conclusion · Confidence 87%'
+    );
   });
 
   it('lists every proposed action and selects one on click', () => {
     const actions = renderNode({
       kind: 'actions',
       proposals: [proposal('p-1', 'Roll back'), proposal('p-2', 'Scale up')],
+      shownCount: 2,
+      isCollapsible: false,
       ...flags,
     });
 
@@ -378,9 +492,72 @@ describe('HypothesisTreeNode', () => {
       'Roll back'
     );
     expect(screen.getByTestId('investigationHypothesisTreeAction-1')).toHaveTextContent('Scale up');
+    // Only the most confident action is recommended.
+    expect(screen.getByTestId('investigationHypothesisTreeAction-0')).toHaveTextContent(
+      'Recommended · High confidence'
+    );
+    expect(screen.getByTestId('investigationHypothesisTreeAction-1')).not.toHaveTextContent(
+      'Recommended'
+    );
 
     fireEvent.click(screen.getByTestId('investigationHypothesisTreeAction-1'));
     expect(actions.onSelectAction).toHaveBeenCalledWith(1);
+  });
+
+  it('folds a long list of proposed actions behind a button that reveals the next ones', () => {
+    const onParentClick = jest.fn();
+    const proposals = ['Roll back', 'Scale up', 'Restart', 'Page on-call', 'Open a ticket'].map(
+      (title, index) => proposal(`p-${index}`, title)
+    );
+    const actions = renderNode(
+      { kind: 'actions', proposals, shownCount: 3, isCollapsible: true, ...flags },
+      undefined,
+      undefined,
+      onParentClick
+    );
+
+    expect(screen.getByTestId('investigationHypothesisTreeAction-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('investigationHypothesisTreeAction-3')).not.toBeInTheDocument();
+    const button = screen.getByTestId('investigationHypothesisTreeMoreActions');
+    expect(button).toHaveTextContent('Show 2 more');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(button);
+    expect(actions.onShowMoreActions).toHaveBeenCalledTimes(1);
+    expect(onParentClick).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('investigationHypothesisTreeFewerActions')).toBeNull();
+  });
+
+  it('offers to fold an unfolded list of proposed actions again', () => {
+    const proposals = ['Roll back', 'Scale up', 'Restart', 'Page on-call', 'Open a ticket'].map(
+      (title, index) => proposal(`p-${index}`, title)
+    );
+    const actions = renderNode({
+      kind: 'actions',
+      proposals,
+      shownCount: 5,
+      isCollapsible: true,
+      ...flags,
+    });
+
+    expect(screen.getByTestId('investigationHypothesisTreeAction-4')).toBeInTheDocument();
+    expect(screen.queryByTestId('investigationHypothesisTreeMoreActions')).toBeNull();
+    const button = screen.getByTestId('investigationHypothesisTreeFewerActions');
+    expect(button).toHaveTextContent('Show less');
+    fireEvent.click(button);
+    expect(actions.onShowFewerActions).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers both to reveal more and to fold a partly unfolded list of proposed actions', () => {
+    const proposals = Array.from({ length: 7 }, (_, index) => proposal(`p-${index}`, `${index}`));
+    renderNode({ kind: 'actions', proposals, shownCount: 6, isCollapsible: true, ...flags });
+
+    expect(screen.getByTestId('investigationHypothesisTreeMoreActions')).toHaveTextContent(
+      'Show 1 more'
+    );
+    expect(screen.getByTestId('investigationHypothesisTreeFewerActions')).toHaveTextContent(
+      'Show less'
+    );
   });
 
   it("shows each proposed action's status", () => {
@@ -388,6 +565,8 @@ describe('HypothesisTreeNode', () => {
     renderNode({
       kind: 'actions',
       proposals: [proposal('p-1', 'Roll back'), proposal('p-2', 'Scale up')],
+      shownCount: 2,
+      isCollapsible: false,
       ...flags,
     });
 
@@ -398,7 +577,13 @@ describe('HypothesisTreeNode', () => {
   });
 
   it('shows a proposed action awaiting a decision as needing review', () => {
-    renderNode({ kind: 'actions', proposals: [proposal('p-2', 'Scale up')], ...flags });
+    renderNode({
+      kind: 'actions',
+      proposals: [proposal('p-2', 'Scale up')],
+      shownCount: 1,
+      isCollapsible: false,
+      ...flags,
+    });
 
     expect(
       screen.getByTestId('investigationHypothesisTreeActionStatus-pending')
@@ -441,11 +626,12 @@ describe('HypothesisTreeNode', () => {
     expect(actions.onSelectNode).not.toHaveBeenCalled();
   });
 
-  it('does not make the hypotheses chip a button', () => {
+  it('does not make the hypotheses chip a button without hypotheses', () => {
     renderNode({
       kind: 'hypotheses',
-      total: 1,
-      counts: { confirmed: 1, dismissed: 0, investigating: 0 },
+      total: 0,
+      counts: { confirmed: 0, dismissed: 0, investigating: 0 },
+      isRowShown: false,
       ...flags,
     });
 

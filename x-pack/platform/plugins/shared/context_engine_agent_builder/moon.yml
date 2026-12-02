@@ -37,6 +37,8 @@ dependsOn:
   - '@kbn/search-inference-endpoints'
   - '@kbn/scout'
   - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-http-browser'
+  - '@kbn/context-engine-common'
 tags:
   - plugin
   - prod

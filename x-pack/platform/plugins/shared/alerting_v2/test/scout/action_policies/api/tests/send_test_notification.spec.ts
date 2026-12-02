@@ -47,7 +47,7 @@ const PAYLOAD: ActionPolicyWorkflowPayloadInput = {
       alert_url: 'http://localhost:5601/app/observability/alerts/test-alert-1',
     },
   ],
-  rules: { 'test-rule-1': { name: 'Test rule 1' } },
+  rules: { 'test-rule-1': { name: 'Test rule 1', grouping_fields: [] } },
 };
 
 // Sending runs the workflow as the requesting user, who authenticates with an interactive session
@@ -257,9 +257,8 @@ apiTest.describe(
         expect(typeof send.body.results[0].workflow_execution_id).toBe('string');
 
         const [{ workflow_execution_id: executionId }] = send.body.results;
-        const execution = await apiServices.alertingV2.workflows.waitForCompletedExecution(
-          executionId
-        );
+        const execution =
+          await apiServices.alertingV2.workflows.waitForCompletedExecution(executionId);
         expect(execution).toMatchObject({ isTestRun: true, workflowId });
 
         const [alert] = payload.alerts;

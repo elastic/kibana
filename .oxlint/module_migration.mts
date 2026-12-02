@@ -24,7 +24,9 @@ const USES_ELASTIC_APM_AGENT = [
   /kbn-cli-dev-mode[\/\\]/,
   /kbn-docs-utils[\/\\]/,
   /src[\/\\]platform[\/\\]test[\/\\]/,
+  /src[\/\\]platform[\/\\]test_plugins[\/\\]/,
   /x-pack[\/\\]platform[\/\\]test[\/\\]/,
+  /x-pack[\/\\]platform[\/\\]test_plugins[\/\\]/,
 
   // Shared packages with APM tracing
   /kbn-langchain[\/\\]server[\/\\]tracers[\/\\]/,
@@ -144,7 +146,7 @@ export const moduleMigrationRule: DummyRule = [
     },
     {
       from: '@kbn/kibana-utils-plugin',
-      to: '@kbn/kibana-utils-plugin/common',
+      to: '@kbn/kibana-utils-common',
       exact: true,
     },
     {

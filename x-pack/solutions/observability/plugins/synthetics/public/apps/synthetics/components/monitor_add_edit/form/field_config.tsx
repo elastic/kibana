@@ -119,6 +119,14 @@ export const API_PRIVATE_LOCATIONS_ONLY = i18n.translate(
   }
 );
 
+const URL_REQUIRED_ERROR = i18n.translate('xpack.synthetics.monitorConfig.urls.requiredError', {
+  defaultMessage: 'URL is required',
+});
+
+const HOST_REQUIRED_ERROR = i18n.translate('xpack.synthetics.monitorConfig.hosts.requiredError', {
+  defaultMessage: 'Host is required',
+});
+
 export const KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY = i18n.translate(
   'xpack.synthetics.monitorConfig.locations.kerberosNtlmPrivateOnlyErrorMessage',
   {
@@ -337,6 +345,7 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   [`urls__single`]: {
     fieldKey: ConfigKey.URLS,
     required: true,
+    error: URL_REQUIRED_ERROR,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.urlsSingle.label', {
       defaultMessage: 'Website URL',
@@ -365,6 +374,7 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   [`urls__http`]: {
     fieldKey: ConfigKey.URLS,
     required: true,
+    error: URL_REQUIRED_ERROR,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.urls.label', {
       defaultMessage: 'URL',
@@ -393,6 +403,7 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   [`hosts__tcp`]: {
     fieldKey: ConfigKey.HOSTS,
     required: true,
+    error: HOST_REQUIRED_ERROR,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.hostsTCP.label', {
       defaultMessage: 'Host:Port',
@@ -416,6 +427,7 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   [`hosts__icmp`]: {
     fieldKey: ConfigKey.HOSTS,
     required: true,
+    error: HOST_REQUIRED_ERROR,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.hostsICMP.label', {
       defaultMessage: 'Host',
@@ -494,6 +506,9 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   [ConfigKey.LOCATIONS]: {
     fieldKey: ConfigKey.LOCATIONS,
     required: true,
+    error: i18n.translate('xpack.synthetics.monitorConfig.locations.requiredError', {
+      defaultMessage: 'At least one location is required',
+    }),
     controlled: true,
     component: LocationsComboBox,
     label: i18n.translate('xpack.synthetics.monitorConfig.locations.label', {
@@ -546,8 +561,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
             (isPrivateLocationsOnly && location.isServiceManaged)
               ? 'danger'
               : location.isServiceManaged
-              ? 'default'
-              : 'primary',
+                ? 'default'
+                : 'primary',
           label:
             (location.label || locations?.find((loc) => location.id === loc.id)?.label) ??
             location.id,
@@ -579,8 +594,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
                         'The attached agent policy for this location has been deleted.',
                     })
                   : disabledForApi
-                  ? API_PRIVATE_LOCATIONS_ONLY
-                  : ''
+                    ? API_PRIVATE_LOCATIONS_ONLY
+                    : ''
               }
             >
               <EuiFlexGroup gutterSize="s" alignItems="center">

@@ -10,12 +10,14 @@ import React from 'react';
 import { EuiIcon, EuiLink, EuiPanel, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
-export type OnboardingStepId = 'enable' | 'connect' | 'investigate' | 'automate';
+export type OnboardingStepId = 'enable' | 'addData' | 'connectSources' | 'investigate' | 'automate';
 
 export type OnboardingStepStatus = 'complete' | 'current' | 'disabled';
 
 export interface OnboardingStepState {
   status: OnboardingStepStatus;
+  /** Shows the check although the step is not behind the current one, e.g. its goal is already met. */
+  isComplete?: boolean;
   /** Makes the step title a link to that step. */
   onClick?: () => void;
   /** Short line under the step title. */
@@ -26,8 +28,11 @@ const STEP_TITLES: Record<OnboardingStepId, string> = {
   enable: i18n.translate('xpack.nightshift.onboarding.steps.enable', {
     defaultMessage: 'Enable Elastic nightshift',
   }),
-  connect: i18n.translate('xpack.nightshift.onboarding.steps.connect', {
+  addData: i18n.translate('xpack.nightshift.onboarding.steps.addData', {
     defaultMessage: 'Add data',
+  }),
+  connectSources: i18n.translate('xpack.nightshift.onboarding.steps.connectSources', {
+    defaultMessage: 'Connect other sources',
   }),
   investigate: i18n.translate('xpack.nightshift.onboarding.steps.investigate', {
     defaultMessage: 'Try first investigation',
@@ -37,7 +42,13 @@ const STEP_TITLES: Record<OnboardingStepId, string> = {
   }),
 };
 
-const STEP_IDS: OnboardingStepId[] = ['enable', 'connect', 'investigate', 'automate'];
+export const ONBOARDING_STEP_IDS: OnboardingStepId[] = [
+  'enable',
+  'addData',
+  'connectSources',
+  'investigate',
+  'automate',
+];
 
 /** The "Get started" card: a vertical stepper, then the current step's action. */
 export function OnboardingStepsCard({
@@ -52,14 +63,8 @@ export function OnboardingStepsCard({
 
   return (
     <EuiPanel hasBorder paddingSize="l" data-test-subj="nightshiftOnboardingSteps">
-      <EuiTitle size="xxs">
-        <h2
-          css={css`
-            font-size: 15px;
-            line-height: 20px;
-            font-weight: ${euiTheme.font.weight.bold};
-          `}
-        >
+      <EuiTitle size="xs">
+        <h2>
           {i18n.translate('xpack.nightshift.onboarding.getStartedTitle', {
             defaultMessage: 'Get started',
           })}
@@ -72,11 +77,11 @@ export function OnboardingStepsCard({
           padding: 0;
         `}
       >
-        {STEP_IDS.map((stepId, index) => {
-          const { status, onClick, hint } = steps[stepId];
-          const isComplete = status === 'complete';
+        {ONBOARDING_STEP_IDS.map((stepId, index) => {
+          const { status, isComplete: isGoalMet, onClick, hint } = steps[stepId];
+          const isComplete = status === 'complete' || isGoalMet === true;
           const isCurrent = status === 'current';
-          const isLast = index === STEP_IDS.length - 1;
+          const isLast = index === ONBOARDING_STEP_IDS.length - 1;
           const title = STEP_TITLES[stepId];
           return (
             <li
@@ -107,16 +112,20 @@ export function OnboardingStepsCard({
                     height: ${indicatorSize};
                     justify-content: center;
                     width: ${indicatorSize};
-                    background: ${isComplete
-                      ? euiTheme.colors.backgroundLightSuccess
-                      : isCurrent
-                      ? euiTheme.colors.backgroundLightPrimary
-                      : euiTheme.colors.backgroundBaseSubdued};
-                    color: ${isComplete
-                      ? euiTheme.colors.textSuccess
-                      : isCurrent
-                      ? euiTheme.colors.textPrimary
-                      : euiTheme.colors.textSubdued};
+                    background: ${
+                      isComplete
+                        ? euiTheme.colors.backgroundLightSuccess
+                        : isCurrent
+                          ? euiTheme.colors.backgroundLightPrimary
+                          : euiTheme.colors.backgroundBaseDisabled
+                    };
+                    color: ${
+                      isComplete
+                        ? euiTheme.colors.textSuccess
+                        : isCurrent
+                          ? euiTheme.colors.textPrimary
+                          : euiTheme.colors.textSubdued
+                    };
                   `}
                 >
                   {isComplete ? <EuiIcon type="check" size="m" aria-hidden={true} /> : index + 1}
@@ -128,7 +137,7 @@ export function OnboardingStepsCard({
                       flex-grow: 1;
                       min-height: ${euiTheme.size.m};
                       width: ${euiTheme.border.width.thin};
-                      background: ${euiTheme.colors.borderBaseSubdued};
+                      background: ${euiTheme.colors.borderBasePlain};
                     `}
                   />
                 )}
@@ -147,9 +156,9 @@ export function OnboardingStepsCard({
                   size="s"
                   color={isCurrent || isComplete ? 'default' : 'subdued'}
                   css={css`
-                    font-weight: ${isCurrent
-                      ? euiTheme.font.weight.semiBold
-                      : euiTheme.font.weight.regular};
+                    font-weight: ${
+                      isCurrent ? euiTheme.font.weight.semiBold : euiTheme.font.weight.regular
+                    };
                     ${hint ? '' : `line-height: ${indicatorSize};`}
                   `}
                 >

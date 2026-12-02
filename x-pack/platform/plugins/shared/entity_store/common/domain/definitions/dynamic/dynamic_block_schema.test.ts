@@ -8,18 +8,26 @@
 import {
   MAX_ATTRIBUTE_NAME_LENGTH,
   MAX_ATTRIBUTES_PER_SOURCE,
+  MAX_DEFAULT_COLUMNS,
+  MAX_DISPLAY_LABEL_LENGTH,
+  MAX_DISPLAY_LABELS,
   MAX_FIELD_PATH_LENGTH,
   MAX_FILTER_LENGTH,
   MAX_INDEX_PATTERN_LENGTH,
+  MAX_METRICS_PER_SOURCE,
   MAX_SOURCES,
+  MAX_SUGGESTED_FILTERS,
   MAX_VALUE_LABEL_LENGTH,
   MAX_VALUE_LABELS,
   dynamicAttributeSchema,
   dynamicBlockSchema,
+  dynamicMetricSchema,
   dynamicSourceSchema,
   isLiteralFieldPath,
   literalFieldPathSchema,
   type DynamicAttribute,
+  type DynamicDisplayLabel,
+  type DynamicMetric,
   type DynamicSource,
 } from './dynamic_block_schema';
 
@@ -29,10 +37,25 @@ const attribute = (overrides: Partial<DynamicAttribute> = {}): DynamicAttribute 
   ...overrides,
 });
 
+const metric = (overrides: Partial<DynamicMetric> = {}): DynamicMetric => ({
+  name: 'system.cpu.utilization',
+  field: 'system.cpu.utilization',
+  agg: 'last',
+  ...overrides,
+});
+
 const source = (overrides: Partial<DynamicSource> = {}): DynamicSource => ({
   indexPattern: 'metrics-system.*',
   ...overrides,
 });
+
+const displayLabel = (overrides: Partial<DynamicDisplayLabel> = {}): DynamicDisplayLabel => ({
+  name: 'k8s.cluster.name',
+  label: 'Cluster',
+  ...overrides,
+});
+
+const blockWithLabels = (displayLabels: unknown) => ({ sources: [source()], displayLabels });
 
 const attributes = (count: number): DynamicAttribute[] =>
   Array.from({ length: count }, (_, index) =>
@@ -89,6 +112,261 @@ describe('dynamicBlockSchema', () => {
     });
   });
 
+  describe('displayLabels', () => {
+    it('is optional', () => {
+      expect(dynamicBlockSchema.safeParse({ sources: [source()] }).success).toBe(true);
+    });
+
+    it('accepts a label for several names', () => {
+      const labels = [
+        displayLabel(),
+        displayLabel({ name: 'kubernetes.namespace', label: 'Namespace' }),
+      ];
+      expect(dynamicBlockSchema.safeParse(blockWithLabels(labels)).success).toBe(true);
+    });
+
+    it('rejects a duplicate name with a path to the duplicate', () => {
+      const result = dynamicBlockSchema.safeParse(
+        blockWithLabels([
+          displayLabel(),
+          displayLabel({ name: 'kubernetes.namespace', label: 'Namespace' }),
+          displayLabel({ label: 'Cluster name' }),
+        ])
+      );
+      expect(result.success).toBe(false);
+      expect(issuePaths(result)).toEqual([['displayLabels', 2, 'name']]);
+      expect(result.error?.issues[0].message).toMatch(/unique within a block/);
+    });
+
+    it('rejects a name that is not a field path', () => {
+      expect(
+        dynamicBlockSchema.safeParse(blockWithLabels([displayLabel({ name: 'k8s cluster' })]))
+          .success
+      ).toBe(false);
+    });
+
+    it(`accepts a name of ${MAX_FIELD_PATH_LENGTH} characters and rejects one more`, () => {
+      const name = 'a'.repeat(MAX_FIELD_PATH_LENGTH);
+      expect(dynamicBlockSchema.safeParse(blockWithLabels([displayLabel({ name })])).success).toBe(
+        true
+      );
+      expect(
+        dynamicBlockSchema.safeParse(blockWithLabels([displayLabel({ name: `${name}a` })])).success
+      ).toBe(false);
+    });
+
+    it('rejects an empty label', () => {
+      expect(
+        dynamicBlockSchema.safeParse(blockWithLabels([displayLabel({ label: '' })])).success
+      ).toBe(false);
+    });
+
+    it(`accepts a label of ${MAX_DISPLAY_LABEL_LENGTH} characters and rejects one more`, () => {
+      const label = 'a'.repeat(MAX_DISPLAY_LABEL_LENGTH);
+      expect(dynamicBlockSchema.safeParse(blockWithLabels([displayLabel({ label })])).success).toBe(
+        true
+      );
+      expect(
+        dynamicBlockSchema.safeParse(blockWithLabels([displayLabel({ label: `${label}a` })]))
+          .success
+      ).toBe(false);
+    });
+
+    it(`accepts ${MAX_DISPLAY_LABELS} labels and rejects one more`, () => {
+      const labels = (count: number) =>
+        Array.from({ length: count }, (_, index) => displayLabel({ name: `a${index}` }));
+      expect(
+        dynamicBlockSchema.safeParse(blockWithLabels(labels(MAX_DISPLAY_LABELS))).success
+      ).toBe(true);
+      expect(
+        dynamicBlockSchema.safeParse(blockWithLabels(labels(MAX_DISPLAY_LABELS + 1))).success
+      ).toBe(false);
+    });
+
+    it('rejects an unknown key on a label', () => {
+      expect(
+        dynamicBlockSchema.safeParse(
+          blockWithLabels([{ ...displayLabel(), description: 'The cluster' }])
+        ).success
+      ).toBe(false);
+    });
+  });
+
+  describe('suggestedFilters', () => {
+    it('keeps the names in the order given', () => {
+      const result = dynamicBlockSchema.safeParse({
+        sources: [
+          source({ attributes: [attribute({ name: 'os_name', field: 'host.os.name' })] }),
+          source({ attributes: [attribute({ name: 'arch', field: 'host.arch' })] }),
+        ],
+        suggestedFilters: ['arch', 'os_name'],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.suggestedFilters).toEqual(['arch', 'os_name']);
+    });
+
+    it('accepts an empty list', () => {
+      expect(
+        dynamicBlockSchema.safeParse({ sources: [source()], suggestedFilters: [] }).success
+      ).toBe(true);
+    });
+
+    it('rejects a name listed twice', () => {
+      const result = dynamicBlockSchema.safeParse({
+        sources: [source({ attributes: [attribute()] })],
+        suggestedFilters: ['os_name', 'os_name'],
+      });
+
+      expect(result.success).toBe(false);
+      expect(issuePaths(result)).toEqual([['suggestedFilters', 1]]);
+    });
+
+    it('rejects a name that is not a field path', () => {
+      const result = dynamicBlockSchema.safeParse({
+        sources: [source({ attributes: [attribute()] })],
+        suggestedFilters: ['os name'],
+      });
+
+      expect(result.success).toBe(false);
+    });
+
+    it(`accepts a name of ${MAX_FIELD_PATH_LENGTH} characters and rejects one more`, () => {
+      const suggested = (name: string) =>
+        dynamicBlockSchema.safeParse({ sources: [source()], suggestedFilters: [name] }).success;
+
+      expect(suggested('a'.repeat(MAX_FIELD_PATH_LENGTH))).toBe(true);
+      expect(suggested('a'.repeat(MAX_FIELD_PATH_LENGTH + 1))).toBe(false);
+    });
+
+    it(`accepts ${MAX_SUGGESTED_FILTERS} names`, () => {
+      const declared = attributes(MAX_SUGGESTED_FILTERS);
+      const result = dynamicBlockSchema.safeParse({
+        sources: [source({ attributes: declared })],
+        suggestedFilters: declared.map(({ name }) => name),
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it(`rejects ${MAX_SUGGESTED_FILTERS + 1} names`, () => {
+      const declared = attributes(MAX_SUGGESTED_FILTERS + 1);
+      const result = dynamicBlockSchema.safeParse({
+        sources: [source({ attributes: declared })],
+        suggestedFilters: declared.map(({ name }) => name),
+      });
+
+      expect(result.success).toBe(false);
+    });
+  });
+
+  describe('displayLabels and suggestedFilters together', () => {
+    const block = (overrides: Record<string, unknown> = {}) => ({
+      sources: [source({ attributes: [attribute()] })],
+      displayLabels: [displayLabel({ name: 'os_name', label: 'OS' })],
+      suggestedFilters: ['os_name'],
+      ...overrides,
+    });
+
+    it('accepts both, and a label and a filter of the same name are not duplicates', () => {
+      const result = dynamicBlockSchema.safeParse(block());
+
+      expect(result.success).toBe(true);
+      expect(result.data?.displayLabels).toEqual([{ name: 'os_name', label: 'OS' }]);
+      expect(result.data?.suggestedFilters).toEqual(['os_name']);
+    });
+
+    it('reports a duplicate label and a duplicate filter, each under its own path', () => {
+      const result = dynamicBlockSchema.safeParse(
+        block({
+          displayLabels: [
+            displayLabel({ name: 'os_name', label: 'OS' }),
+            displayLabel({ name: 'os_name', label: 'Operating system' }),
+          ],
+          suggestedFilters: ['os_name', 'os_name'],
+        })
+      );
+
+      expect(result.success).toBe(false);
+      expect(issuePaths(result)).toEqual([
+        ['displayLabels', 1, 'name'],
+        ['suggestedFilters', 1],
+      ]);
+    });
+  });
+
+  describe('defaultColumns', () => {
+    const withNames = (names: unknown) =>
+      dynamicBlockSchema.safeParse({ sources: [source()], defaultColumns: names });
+    const names = (count: number) => Array.from({ length: count }, (_, index) => `a${index}`);
+
+    it('is optional', () => {
+      expect(
+        dynamicBlockSchema.safeParse({ sources: [source()] }).data?.defaultColumns
+      ).toBeUndefined();
+    });
+
+    it('accepts an empty list', () => {
+      expect(withNames([]).success).toBe(true);
+    });
+
+    it('keeps the names in the order given, so the first column leads the row', () => {
+      expect(withNames(['host.name', 'host.hostname', 'host.id']).data?.defaultColumns).toEqual([
+        'host.name',
+        'host.hostname',
+        'host.id',
+      ]);
+    });
+
+    it('rejects a name listed twice, with a path to the duplicate', () => {
+      const result = withNames(['host.name', 'host.id', 'host.name']);
+
+      expect(result.success).toBe(false);
+      expect(issuePaths(result)).toEqual([['defaultColumns', 2]]);
+      expect(result.error?.issues[0].message).toMatch(/listed more than once/);
+    });
+
+    it('rejects a name that is not a field path', () => {
+      expect(withNames(['host name']).success).toBe(false);
+    });
+
+    it(`accepts a name of ${MAX_FIELD_PATH_LENGTH} characters and rejects one more`, () => {
+      expect(withNames(['a'.repeat(MAX_FIELD_PATH_LENGTH)]).success).toBe(true);
+      expect(withNames(['a'.repeat(MAX_FIELD_PATH_LENGTH + 1)]).success).toBe(false);
+    });
+
+    it(`accepts ${MAX_DEFAULT_COLUMNS} names and rejects one more`, () => {
+      expect(withNames(names(MAX_DEFAULT_COLUMNS)).success).toBe(true);
+      expect(withNames(names(MAX_DEFAULT_COLUMNS + 1)).success).toBe(false);
+    });
+  });
+
+  describe('suggestedFilters and defaultColumns together', () => {
+    it('reports a duplicate in each list under its own path, and a name may appear in both lists', () => {
+      const result = dynamicBlockSchema.safeParse({
+        sources: [source({ attributes: [attribute()] })],
+        suggestedFilters: ['os_name', 'os_name'],
+        defaultColumns: ['os_name', 'last_seen', 'os_name'],
+      });
+
+      expect(result.success).toBe(false);
+      expect(issuePaths(result)).toEqual([
+        ['suggestedFilters', 1],
+        ['defaultColumns', 2],
+      ]);
+    });
+
+    it('accepts the same name in both lists', () => {
+      const result = dynamicBlockSchema.safeParse({
+        sources: [source({ attributes: [attribute()] })],
+        suggestedFilters: ['os_name'],
+        defaultColumns: ['os_name', 'last_seen'],
+      });
+
+      expect(result.success).toBe(true);
+    });
+  });
+
   describe('unknown keys', () => {
     it('rejects an unknown key on the block', () => {
       expect(dynamicBlockSchema.safeParse({ sources: [source()], metrics: [] }).success).toBe(
@@ -103,6 +381,50 @@ describe('dynamicBlockSchema', () => {
     it('rejects an unknown key on an attribute', () => {
       expect(dynamicAttributeSchema.safeParse({ ...attribute(), label: 'OS' }).success).toBe(false);
     });
+
+    it('rejects a per-metric label', () => {
+      expect(dynamicMetricSchema.safeParse({ ...metric(), label: 'CPU' }).success).toBe(false);
+    });
+
+    it('rejects index_mode on a metric', () => {
+      expect(
+        dynamicMetricSchema.safeParse({ ...metric(), index_mode: 'time_series' }).success
+      ).toBe(false);
+    });
+  });
+
+  describe('metrics', () => {
+    it('accepts dual-source last for the same metric name', () => {
+      const result = dynamicBlockSchema.safeParse({
+        sources: [
+          source({
+            indexPattern: 'metrics-hostmetricsreceiver.otel-*',
+            metrics: [
+              metric({
+                filter: 'state == "idle"',
+                scale: -1,
+                offset: 1,
+                unit: 'percent',
+              }),
+            ],
+          }),
+          source({
+            filter: 'metricset.name == "cpu"',
+            metrics: [
+              metric({
+                field: 'system.cpu.total.norm.pct',
+                unit: 'percent',
+              }),
+            ],
+          }),
+        ],
+      });
+      expect(result.success).toBe(true);
+    });
+
+    it('treats empty metrics like absent metrics', () => {
+      expect(dynamicSourceSchema.safeParse(source({ metrics: [] })).success).toBe(true);
+    });
   });
 });
 
@@ -112,6 +434,14 @@ describe('dynamicSourceSchema', () => {
       expect(dynamicSourceSchema.safeParse(source({ indexPattern: 'metrics-*' })).success).toBe(
         true
       );
+    });
+
+    it('accepts a data stream name without a wildcard', () => {
+      expect(
+        dynamicSourceSchema.safeParse(
+          source({ indexPattern: 'metrics-hostmetricsreceiver.otel-default' })
+        ).success
+      ).toBe(true);
     });
 
     it('rejects a comma-separated list', () => {
@@ -185,6 +515,90 @@ describe('dynamicSourceSchema', () => {
       expect(issuePaths(result)).toEqual([['attributes', 2, 'name']]);
       expect(result.error?.issues[0].message).toMatch(/unique within a source/);
     });
+  });
+
+  describe('metrics', () => {
+    it(`accepts ${MAX_METRICS_PER_SOURCE} metrics`, () => {
+      const metrics = Array.from({ length: MAX_METRICS_PER_SOURCE }, (_, index) =>
+        metric({ name: `m${index}`, field: `f.${index}` })
+      );
+      expect(dynamicSourceSchema.safeParse(source({ metrics })).success).toBe(true);
+    });
+
+    it(`rejects ${MAX_METRICS_PER_SOURCE + 1} metrics`, () => {
+      const metrics = Array.from({ length: MAX_METRICS_PER_SOURCE + 1 }, (_, index) =>
+        metric({ name: `m${index}`, field: `f.${index}` })
+      );
+      expect(dynamicSourceSchema.safeParse(source({ metrics })).success).toBe(false);
+    });
+
+    it('rejects a duplicate metric name with a path to the duplicate', () => {
+      const result = dynamicSourceSchema.safeParse(
+        source({
+          metrics: [
+            metric({ name: 'cpu', field: 'a' }),
+            metric({ name: 'mem', field: 'b' }),
+            metric({ name: 'cpu', field: 'c' }),
+          ],
+        })
+      );
+      expect(result.success).toBe(false);
+
+      expect(issuePaths(result)).toEqual([['metrics', 2, 'name']]);
+    });
+
+    it('rejects a metric name that matches an attribute in the same source', () => {
+      const result = dynamicSourceSchema.safeParse(
+        source({
+          attributes: [attribute({ name: 'cpu', field: 'host.cpu' })],
+          metrics: [metric({ name: 'cpu', field: 'system.cpu.utilization' })],
+        })
+      );
+      expect(result.success).toBe(false);
+      expect(issuePaths(result)).toEqual([['metrics', 0, 'name']]);
+    });
+  });
+});
+
+describe('dynamicMetricSchema', () => {
+  it.each(['last', 'avg', 'sum_rate', 'count_distinct'] as const)('accepts agg %s', (agg) => {
+    expect(dynamicMetricSchema.safeParse(metric({ agg })).success).toBe(true);
+  });
+
+  it('rejects an unknown agg', () => {
+    expect(dynamicMetricSchema.safeParse(metric({ agg: 'percentile' as 'last' })).success).toBe(
+      false
+    );
+  });
+
+  it('rejects scale on count', () => {
+    expect(dynamicMetricSchema.safeParse(metric({ agg: 'count', scale: 2 })).success).toBe(false);
+  });
+
+  it('rejects offset on count_distinct', () => {
+    expect(
+      dynamicMetricSchema.safeParse(metric({ agg: 'count_distinct', offset: 1 })).success
+    ).toBe(false);
+  });
+
+  it('rejects offset on a rate but allows scale', () => {
+    expect(dynamicMetricSchema.safeParse(metric({ agg: 'sum_rate', scale: 8 })).success).toBe(true);
+    expect(dynamicMetricSchema.safeParse(metric({ agg: 'sum_rate', offset: 1 })).success).toBe(
+      false
+    );
+  });
+
+  it('rejects non-finite scale', () => {
+    expect(dynamicMetricSchema.safeParse(metric({ scale: Number.NaN })).success).toBe(false);
+    expect(dynamicMetricSchema.safeParse(metric({ scale: Number.POSITIVE_INFINITY })).success).toBe(
+      false
+    );
+  });
+
+  it('rejects a free-text unit outside the closed set', () => {
+    expect(dynamicMetricSchema.safeParse(metric({ unit: 'widgets' as 'count' })).success).toBe(
+      false
+    );
   });
 });
 

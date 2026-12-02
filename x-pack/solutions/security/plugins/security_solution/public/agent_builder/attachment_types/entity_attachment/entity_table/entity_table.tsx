@@ -24,8 +24,8 @@ import { i18n } from '@kbn/i18n';
 import { EntityType } from '../../../../../common/entity_analytics/types';
 import { AssetCriticalityBadge } from '../../../../entity_analytics/components/asset_criticality/asset_criticality_badge';
 import { RiskScoreCell } from '../../../../entity_analytics/components/home/entities_table/risk_score_cell';
-import { EntitySourceBadge } from '../../../../flyout/entity_details/shared/components/entity_source_badge';
-import { TruncatedBadgeList } from '../../../../flyout/entity_details/shared/components/entity_source_value';
+import { EntitySourceBadge } from '../../../../flyout_v2/entity/shared/components/entity_source_badge';
+import { TruncatedBadgeList } from '../../../../flyout_v2/entity/shared/components/entity_source_value';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { EntityIconByType } from '../../../../entity_analytics/components/entity_store/helpers';
 import { useEntityForAttachment } from '../use_entity_for_attachment';
@@ -131,7 +131,8 @@ const SOURCES_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   { defaultMessage: 'Additional data sources' }
 );
 
-const LAST_SEEN_TOOLTIP_FIELD_NAME = '@timestamp';
+const LAST_SEEN_TOOLTIP_FIELD_NAME = 'entity.lifecycle.last_seen';
+const WRITE_TIME_TOOLTIP_FIELD_NAME = '@timestamp';
 
 const OPEN_ENTITY_ANALYTICS_LABEL = i18n.translate(
   'xpack.securitySolution.agentBuilder.entityAttachment.table.openEntityAnalytics',
@@ -405,18 +406,22 @@ export const EntityTable: React.FC<EntityTableProps> = ({ entities }) => {
         width: '150px',
       },
       {
-        field: 'data.timestamp',
+        field: 'data.lastSeen',
         name: COLUMN_LABELS.lastSeen,
-        render: (_value: unknown, row: EntityRow) =>
-          row.data?.timestamp ? (
+        render: (_value: unknown, row: EntityRow) => {
+          const lastSeen = row.data?.lastSeen ?? row.data?.timestamp;
+          return lastSeen ? (
             <FormattedRelativePreferenceDate
-              value={row.data.timestamp}
+              value={lastSeen}
               relativeThresholdInHrs={Number.MAX_SAFE_INTEGER}
-              tooltipFieldName={LAST_SEEN_TOOLTIP_FIELD_NAME}
+              tooltipFieldName={
+                row.data?.lastSeen ? LAST_SEEN_TOOLTIP_FIELD_NAME : WRITE_TIME_TOOLTIP_FIELD_NAME
+              }
             />
           ) : (
             '—'
-          ),
+          );
+        },
         width: '140px',
       },
     ],

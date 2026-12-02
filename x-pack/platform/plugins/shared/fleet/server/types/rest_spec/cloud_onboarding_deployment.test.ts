@@ -10,6 +10,8 @@ import {
   CloudOnboardingDeploymentSchemaV5,
   CloudOnboardingDeploymentSchemaV6,
   CloudOnboardingDeploymentSchemaV7,
+  CloudOnboardingDeploymentSchemaV8,
+  CloudOnboardingDeploymentSchemaV9,
 } from '../models';
 
 import {
@@ -114,6 +116,40 @@ describe('instances are optional', () => {
   });
 });
 
+describe('ecfStacks namespace', () => {
+  const stack = { family: 'unified', stackName: 'edot-cloud-forwarder', templateVersion: '1.10.0' };
+  const validateStacks = (ecfStacks: unknown) =>
+    UpdateCloudOnboardingDeploymentRequestSchema.body.validate({ ecfStacks });
+
+  it('accepts a stack with a namespace', () => {
+    expect(validateStacks([{ ...stack, namespace: 'prod' }])).toEqual({
+      ecfStacks: [expect.objectContaining({ namespace: 'prod' })],
+    });
+  });
+
+  it('accepts a stack without a namespace', () => {
+    expect(() => validateStacks([stack])).not.toThrow();
+  });
+
+  it('rejects an empty namespace or one over 100 characters', () => {
+    expect(() => validateStacks([{ ...stack, namespace: '' }])).toThrow();
+    expect(() => validateStacks([{ ...stack, namespace: 'a'.repeat(101) }])).toThrow();
+  });
+
+  it('is stored by the saved object model', () => {
+    expect(
+      CloudOnboardingDeploymentSchemaV5.validate({
+        provider: 'aws',
+        mechanisms: ['ecf'],
+        services: ['cloudtrail'],
+        status: 'succeeded',
+        attemptCount: 1,
+        ecfStacks: [{ ...stack, namespace: 'prod' }],
+      })
+    ).toEqual(expect.objectContaining({ ecfStacks: [{ ...stack, namespace: 'prod' }] }));
+  });
+});
+
 describe('saved object model versions', () => {
   const record = {
     provider: 'aws',
@@ -182,6 +218,54 @@ describe('saved object model versions', () => {
     ).not.toThrow();
   });
 
+  it('V8 stores a package policy setting as long as a condition', () => {
+    const policySettings = { condition: 'x'.repeat(10000) };
+    expect(CloudOnboardingDeploymentSchemaV8.validate({ ...record, policySettings })).toEqual(
+      expect.objectContaining({ policySettings })
+    );
+    expect(() =>
+      CloudOnboardingDeploymentSchemaV8.validate({
+        ...record,
+        policySettings: { condition: 'x'.repeat(10001) },
+      })
+    ).toThrow();
+  });
+
+  it('V7 rejects a setting longer than 1024 characters, which is why the longer limit needs its own model version', () => {
+    expect(() =>
+      CloudOnboardingDeploymentSchemaV7.validate({
+        ...record,
+        policySettings: { condition: 'x'.repeat(1025) },
+      })
+    ).toThrow();
+  });
+
+  it('V8 keeps rejecting a list setting, which only V9 accepts', () => {
+    const policySettings = { additional_datastreams_permissions: ['logs-a-default'] };
+    expect(() =>
+      CloudOnboardingDeploymentSchemaV8.validate({ ...record, policySettings })
+    ).toThrow();
+    expect(CloudOnboardingDeploymentSchemaV9.validate({ ...record, policySettings })).toEqual(
+      expect.objectContaining({ policySettings })
+    );
+  });
+
+  it('V9 rejects lists that are too long or hold something other than short strings', () => {
+    for (const value of [
+      Array.from({ length: 101 }, (_, i) => `logs-a-${i}`),
+      ['x'.repeat(257)],
+      [1],
+      [['nested']],
+    ]) {
+      expect(() =>
+        CloudOnboardingDeploymentSchemaV9.validate({
+          ...record,
+          policySettings: { additional_datastreams_permissions: value },
+        })
+      ).toThrow();
+    }
+  });
+
   it('V6 does not know the package policy settings, which is why they need their own model version', () => {
     expect(() =>
       CloudOnboardingDeploymentSchemaV6.validate({
@@ -197,7 +281,12 @@ describe('policySettings in requests', () => {
     const tooMany = Object.fromEntries(
       Array.from({ length: 21 }, (_, i) => [`setting_${i}`, 'value'])
     );
-    for (const policySettings of [{ output_id: { nested: 'object' } }, { output_id: 1 }, tooMany]) {
+    for (const policySettings of [
+      { output_id: { nested: 'object' } },
+      { output_id: 1 },
+      { condition: 'x'.repeat(10001) },
+      tooMany,
+    ]) {
       expect(() =>
         CreateCloudOnboardingDeploymentRequestSchema.body.validate(createBody({ policySettings }))
       ).toThrow();
@@ -208,7 +297,11 @@ describe('policySettings in requests', () => {
   });
 
   it('accepts package policy settings on create and update', () => {
-    const policySettings = { output_id: 'logstash-1' };
+    const policySettings = {
+      output_id: 'logstash-1',
+      condition: 'x'.repeat(10000),
+      additional_datastreams_permissions: ['logs-a-default'],
+    };
     expect(
       CreateCloudOnboardingDeploymentRequestSchema.body.validate(createBody({ policySettings }))
     ).toEqual(expect.objectContaining({ policySettings }));

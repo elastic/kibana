@@ -11,10 +11,10 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test } from '../fixtures';
 import { ES_ARCHIVE_LOGSTASH_FUNCTIONAL } from '../fixtures/constants';
-import { mockNoEsData, unmockNoEsData } from '../fixtures/mocks';
+import { mockNoData, unmockNoData } from '../fixtures/mocks';
 
-// The "no ES data" state is simulated by stubbing the has-data route instead of deleting
-// cluster indices. Prompt rendering details are covered by empty_index_list_prompt.test.tsx.
+// The "no data" state is simulated by stubbing the has-data routes instead of deleting
+// cluster indices and data views. Prompt rendering details are covered by empty_index_list_prompt.test.tsx.
 
 test.describe('Data views empty state', { tag: tags.stateful.classic }, () => {
   test.beforeAll(async ({ esArchiver, kbnClient }) => {
@@ -34,16 +34,16 @@ test.describe('Data views empty state', { tag: tags.stateful.classic }, () => {
     pageObjects,
     page,
   }) => {
-    await test.step('stub the has-data check and verify the empty-state prompt', async () => {
-      await mockNoEsData(page);
+    await test.step('stub the has-data checks and verify the empty-state prompt', async () => {
+      await mockNoData(page);
       // goto() waits for createDataViewButton, which never renders in the no-data state.
       await page.gotoApp('management/kibana/dataViews');
       await expect(page.testSubj.locator('indexPatternEmptyState')).toBeVisible();
       await expect(page.testSubj.locator('createAnyway')).toBeVisible();
     });
 
-    await test.step('remove the stub, refresh, and verify the create button appears', async () => {
-      await unmockNoEsData(page);
+    await test.step('remove the stubs, refresh, and verify the create button appears', async () => {
+      await unmockNoData(page);
       await page.testSubj.click('refreshIndicesButton');
       await expect(pageObjects.dataViewsManagement.createButton).toBeVisible();
     });

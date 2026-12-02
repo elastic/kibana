@@ -75,11 +75,16 @@ const configSchema = schema.object({
   cname: schema.maybe(schema.string()),
   csp: schema.maybe(schema.string()),
   region: schema.maybe(schema.string()),
+  // YAML reads an unquoted `created_at: 2026` as a number; coerce it so parseCreatedAt can ignore it with a warning
+  // instead of failing validation.
+  created_at: schema.maybe(schema.string({ coerceFromNumber: true })),
   deployments_url: schema.string({ defaultValue: '/deployments' }),
   deployment_url: schema.maybe(schema.string()),
   create_deployment_url: schema.string({ defaultValue: '/deployments/create' }),
   id: schema.maybe(schema.string()),
   isSaasContainer: schema.maybe(schema.boolean()),
+  isFedrampHigh: schema.maybe(schema.boolean()),
+  isElasticCloudHosted: schema.maybe(schema.boolean()),
   organization_id: schema.maybe(schema.string()),
   billing_url: schema.maybe(schema.string()),
   performance_url: schema.maybe(schema.string()),
@@ -106,7 +111,7 @@ const configSchema = schema.object({
         project_type: schema.maybe(
           schema.oneOf(
             KIBANA_SOLUTIONS.map((solution) => schema.literal(solution)) as [
-              Type<KibanaSolution> // This cast is needed because it's different to Type<T>[] :sight:
+              Type<KibanaSolution>, // This cast is needed because it's different to Type<T>[] :sight:
             ]
           )
         ),
@@ -128,11 +133,14 @@ export const config: PluginConfigDescriptor<CloudConfigType> = {
     cname: true,
     csp: true,
     region: true,
+    created_at: true,
     deployments_url: true,
     deployment_url: true,
     create_deployment_url: true,
     id: true,
     isSaasContainer: true,
+    isFedrampHigh: true,
+    isElasticCloudHosted: true,
     organization_id: true,
     billing_url: true,
     users_and_roles_url: true,

@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/cases-plugin'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/config-schema'
   - '@kbn/es-query'
   - '@kbn/utility-types'
@@ -68,8 +67,11 @@ dependsOn:
   - '@kbn/openapi-bundler'
   - '@kbn/repo-info'
   - '@kbn/zod'
+  - '@kbn/workflows'
+  - '@kbn/workflows-extensions'
+  - '@kbn/crypto'
+  - '@kbn/test-es-server'
   - '@kbn/core-lifecycle-server'
-  - '@kbn/core-saved-objects-api-server-internal'
   - '@kbn/core-http-server-utils'
   - '@kbn/core-spaces-common'
   - '@kbn/core-http-server'
@@ -96,6 +98,10 @@ dependsOn:
   - '@kbn/cps'
   - '@kbn/core-chrome-browser-mocks'
   - '@kbn/app-menu'
+  - '@kbn/ui-callout'
+  - '@kbn/core-application-browser'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-server'
 tags:
   - plugin
   - prod
@@ -111,6 +117,7 @@ fileGroups:
     - scripts/**/*.json
     - server/**/*
     - test/scout/**/*
+    - test/scout_osquery_workflows/**/*
     - common/schemas/*/*.json
     - '!target/**/*'
 tasks: {}

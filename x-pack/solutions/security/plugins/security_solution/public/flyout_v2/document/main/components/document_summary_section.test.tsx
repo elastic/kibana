@@ -14,11 +14,13 @@ import {
 } from './document_summary_section';
 import { DOCUMENT_SUMMARY_OPTIONS_MENU_BUTTON_TEST_ID } from './document_summary_options_menu';
 import { HEADER_TEST_ID } from '../../../shared/components/expandable_section';
+import { useExpandSection } from '../../../shared/hooks/use_expand_section';
 import { useKibana as mockUseKibana } from '../../../../common/lib/kibana/__mocks__';
 
-jest.mock('../../../../common/hooks/use_ai_connectors', () => ({
-  useAIConnectors: jest.fn().mockReturnValue({
-    aiConnectors: [
+jest.mock('@kbn/inference-connectors', () => ({
+  ...jest.requireActual('@kbn/inference-connectors'),
+  useLoadConnectors: jest.fn().mockReturnValue({
+    data: [
       {
         id: 'test-connector-id',
         name: 'Test Connector',
@@ -26,7 +28,6 @@ jest.mock('../../../../common/hooks/use_ai_connectors', () => ({
       },
     ],
     isLoading: false,
-    error: null,
   }),
 }));
 
@@ -66,7 +67,30 @@ jest.mock('../../../../common/lib/kibana', () => {
   };
 });
 
+jest.mock('../../../shared/hooks/use_expand_section', () => ({
+  useExpandSection: jest.fn(),
+}));
+
 describe('DocumentSummarySection', () => {
+  const mockUseExpandSection = jest.mocked(useExpandSection);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUseExpandSection.mockReturnValue(true);
+  });
+
+  it('is collapsed by default when nothing is stored', () => {
+    render(
+      <TestProviders>
+        <DocumentSummarySection documentId="test-document-id" getPromptContext={jest.fn()} />
+      </TestProviders>
+    );
+
+    expect(mockUseExpandSection).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: false })
+    );
+  });
+
   it('should render the AI summary section with title, sparkles icon, and options menu', () => {
     const getPromptContext = jest.fn();
 
