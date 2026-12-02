@@ -94,7 +94,8 @@ export const getGridAttrs = async (
   abortController?: AbortController,
   esqlVariables: ESQLControlVariable[] = [],
   approximation?: boolean,
-  ignoreGlobalFilters = false
+  ignoreGlobalFilters = false,
+  projectRouting?: string
 ): Promise<ESQLDataGridAttrs> => {
   // The data view comes from the query, never from a persisted one: it is the dataset of this
   // query, with the time field it has (see createEsqlAdHocDataView).
@@ -103,6 +104,7 @@ export const getGridAttrs = async (
     query: query.esql,
     skipFetchFields: true,
     http,
+    projectRouting,
   });
 
   const filter = getDSLFilter(data.query, uiSettings, dataView.timeFieldName, ignoreGlobalFilters);
@@ -154,7 +156,8 @@ export const getSuggestions = async (
   esqlVariables: ESQLControlVariable[] = [],
   shouldUpdateAttrs = true,
   preferredVisAttributes?: TypedLensSerializedState['attributes'],
-  approximation?: boolean
+  approximation?: boolean,
+  projectRouting?: string
 ) => {
   try {
     const { dataView, columns, rows } = await getGridAttrs(
@@ -164,7 +167,9 @@ export const getSuggestions = async (
       uiSettings,
       abortController,
       esqlVariables,
-      approximation
+      approximation,
+      false,
+      projectRouting
     );
     const updatedWithVariablesColumns = esqlVariables.length
       ? mapVariableToColumn(query.esql, esqlVariables, columns)

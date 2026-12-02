@@ -81,7 +81,6 @@ const mockFetchData = jest.fn().mockResolvedValue({
 
 jest.mock('@kbn/esql-utils', () => {
   return {
-    ...jest.requireActual('@kbn/esql-utils'),
     formatESQLColumns: jest.fn().mockReturnValue(queryResponseColumns),
   };
 });
@@ -244,6 +243,31 @@ describe('Lens inline editing helpers', () => {
           preferredChartType: ChartType.Table,
           preferredVisAttributes: previousAttributes,
         })
+      );
+    });
+
+    it('resolves the time field with the given project routing', async () => {
+      mockCreateEsqlAdHocDataView.mockClear();
+
+      await getSuggestions(
+        query,
+        startDependencies.data,
+        httpMock,
+        uiSettingsMock,
+        mockDatasourceMap(),
+        mockVisualizationMap(),
+        undefined,
+        undefined,
+        undefined,
+        [],
+        false,
+        undefined,
+        undefined,
+        '_alias:project-a'
+      );
+
+      expect(mockCreateEsqlAdHocDataView).toHaveBeenCalledWith(
+        expect.objectContaining({ projectRouting: '_alias:project-a' })
       );
     });
 
@@ -1050,41 +1074,27 @@ describe('Lens inline editing helpers', () => {
       expect(dataViews.create).not.toHaveBeenCalled();
     });
 
-    it('gives each query of the same source the time field it resolves, not the one of a previous query', async () => {
-      // The real helper, with only the time field route and the data views service faked
-      const { createEsqlAdHocDataView: realCreateEsqlAdHocDataView } = jest.requireActual(
-        '../../../data_views_service/create_esql_ad_hoc_data_view'
-      );
-      mockCreateEsqlAdHocDataView.mockImplementation(realCreateEsqlAdHocDataView);
-      dataViews.create
-        .mockImplementationOnce(async (spec) => ({ ...spec }) as never)
-        .mockImplementationOnce(async (spec) => ({ ...spec }) as never);
-      // The route answers in the order of the calls: the query that uses the time range, then the plain one
-      jest
-        .mocked(startDependencies.http.post)
-        .mockResolvedValueOnce({ timeField: 'order_date' })
-        .mockResolvedValueOnce({});
+    it('resolves the time field with the given project routing', async () => {
       mockFetchData.mockImplementation(() => ({
         rawResponse: { columns: queryResponseColumns, values: [] },
       }));
-      const getDataView = async (esql: string) =>
-        (
-          await getGridAttrs(
-            { esql },
-            startDependencies.data,
-            startDependencies.http,
-            uiSettingsMock
-          )
-        ).dataView;
+      mockCreateEsqlAdHocDataView.mockClear();
 
-      const timedDataView = await getDataView(
-        'FROM adhoc-time-field-regression-* | WHERE order_date >= ?_tstart AND order_date <= ?_tend'
+      await getGridAttrs(
+        query,
+        startDependencies.data,
+        startDependencies.http,
+        uiSettingsMock,
+        undefined,
+        [],
+        undefined,
+        false,
+        '_alias:project-a'
       );
-      const plainDataView = await getDataView('FROM adhoc-time-field-regression-*');
 
-      expect(timedDataView.timeFieldName).toBe('order_date');
-      expect(plainDataView.timeFieldName).toBeUndefined();
-      expect(plainDataView.id).not.toBe(timedDataView.id);
+      expect(mockCreateEsqlAdHocDataView).toHaveBeenCalledWith(
+        expect.objectContaining({ projectRouting: '_alias:project-a' })
+      );
     });
   });
 });

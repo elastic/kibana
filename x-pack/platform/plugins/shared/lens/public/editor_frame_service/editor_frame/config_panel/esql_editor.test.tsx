@@ -162,6 +162,106 @@ describe('ESQLEditor', () => {
     useFetchContextMock.mockReturnValue(createMockFetchContext());
   });
 
+  describe('a plain query submitted after a timed one of the same source', () => {
+    // The data view of the timed query, persisted with the chart: it is what the editor found by
+    // the title of the source and reused, along with its time field
+    const persistedTimedSpec = {
+      id: 'persisted-timed-dataset',
+      title: 'adhoc-stale-spec-*',
+      type: 'esql',
+      timeFieldName: 'order_date',
+    };
+    const timedQuery = {
+      esql: 'FROM adhoc-stale-spec-* | WHERE order_date >= ?_tstart AND order_date <= ?_tend',
+    };
+    const timedLayerAttributes = {
+      ...attributes,
+      state: {
+        ...attributes.state,
+        adHocDataViews: { [persistedTimedSpec.id]: persistedTimedSpec },
+        datasourceStates: {
+          textBased: {
+            layers: {
+              layer1: {
+                index: persistedTimedSpec.id,
+                query: timedQuery,
+                columns: [],
+                timeField: 'order_date',
+              },
+            },
+          },
+        },
+      },
+    } as unknown as TypedLensSerializedState['attributes'];
+
+    it('gives the layer the data view of the plain query, which has no time field', async () => {
+      // The real helper, with only the services it calls faked
+      getGridAttrsMock.mockImplementation(
+        jest.requireActual('../../../app_plugin/shared/edit_on_the_fly/helpers').getGridAttrs
+      );
+      const data = mockDataPlugin();
+      Object.assign(data.search, {
+        esql: jest.fn().mockResolvedValue({ rawResponse: { columns: [], values: [] } }),
+      });
+      Object.assign(data, {
+        dataViews: { create: jest.fn(async (spec) => ({ ...spec, toSpec: () => spec })) },
+      });
+      // Only the query that uses the time range has a time field
+      (coreStart.http.post as jest.Mock).mockImplementation(
+        async (_route: string, options?: { body?: string }) =>
+          JSON.parse(options?.body ?? '{}').query?.includes('?_tstart')
+            ? { timeField: 'order_date' }
+            : {}
+      );
+      const onLayerQuerySubmit = jest.fn().mockResolvedValue(undefined);
+      renderEditor({ attributes: timedLayerAttributes, data, onLayerQuerySubmit });
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+
+      await act(() =>
+        capturedOnSubmit!({ esql: 'FROM adhoc-stale-spec-*' }, new AbortController())
+      );
+
+      expect(onLayerQuerySubmit).toHaveBeenCalledTimes(1);
+      // What the layer records for its dataset and time field
+      const [, , submittedDataView] = onLayerQuerySubmit.mock.calls[0];
+      const { id, timeFieldName } = submittedDataView.toSpec();
+      expect(timeFieldName).toBeUndefined();
+      expect(id).not.toBe(persistedTimedSpec.id);
+    });
+  });
+
+  describe('project routing', () => {
+    const routing = '_alias:project-a';
+    const renderWithRouting = (extraProps: Partial<ESQLEditorProps>) =>
+      renderWithReduxStore(buildEditor(makeProps(extraProps)), undefined, {
+        preloadedState: { projectRouting: routing },
+      });
+
+    it('resolves the time field of the layer query with the project routing of the Lens state', async () => {
+      renderWithRouting({ onLayerQuerySubmit: jest.fn().mockResolvedValue(undefined) });
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+
+      await act(() =>
+        capturedOnSubmit!({ esql: 'FROM index1 | STATS maxB = MAX(bytes)' }, new AbortController())
+      );
+
+      const [lastCall] = getGridAttrsMock.mock.calls.slice(-1);
+      expect(lastCall[8]).toBe(routing);
+    });
+
+    it('resolves the time field of the single-layer query with the project routing of the Lens state', async () => {
+      renderWithRouting({});
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+
+      await act(() =>
+        capturedOnSubmit!({ esql: 'FROM index1 | STATS maxB = MAX(bytes)' }, new AbortController())
+      );
+
+      const [lastCall] = getSuggestionsMock.mock.calls.slice(-1);
+      expect(lastCall[13]).toBe(routing);
+    });
+  });
+
   it('runs the same query again after the previous run was aborted', async () => {
     renderEditor();
     await waitFor(() => expect(capturedOnSubmit).toBeDefined());
@@ -282,7 +382,9 @@ describe('ESQLEditor', () => {
         expect.anything(),
         expect.any(AbortController),
         updatedVariables,
-        false
+        false,
+        false,
+        undefined
       );
       expect(onLayerQuerySubmit).not.toHaveBeenCalled();
     });

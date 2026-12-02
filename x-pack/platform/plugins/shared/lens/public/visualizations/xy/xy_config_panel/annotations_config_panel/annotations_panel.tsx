@@ -104,7 +104,9 @@ export const AnnotationsPanel = (
   ]);
 
   const queryInputServices = useKibana<LensAppServices>().services;
-  const { data, http, uiSettings } = queryInputServices;
+  const { data, http, uiSettings, cps } = queryInputServices;
+  // The routing the ES|QL search uses: the time field is resolved against the same projects
+  const projectRouting = cps?.cpsManager?.getProjectRouting();
   const { esqlVariables, isApproximate = false } = props;
   // Read through a ref: columns do not depend on the time range, so changing it must not
   // refetch. The range is only needed to bind ?_tstart/?_tend if the query uses them.
@@ -143,9 +145,10 @@ export const AnnotationsPanel = (
         abortController,
         esqlVariables,
         isApproximate,
-        ignoreGlobalFilters
+        ignoreGlobalFilters,
+        projectRouting
       ),
-    [data, http, uiSettings, esqlVariables, isApproximate, ignoreGlobalFilters]
+    [data, http, uiSettings, esqlVariables, isApproximate, ignoreGlobalFilters, projectRouting]
   );
 
   if (!currentAnnotation) {

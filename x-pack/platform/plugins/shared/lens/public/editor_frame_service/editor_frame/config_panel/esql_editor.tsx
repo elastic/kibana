@@ -28,7 +28,11 @@ import { EMPTY } from 'rxjs';
 import { useCurrentAttributes } from '../../../app_plugin/shared/edit_on_the_fly/use_current_attributes';
 import { useESQLEditorContext } from './esql_editor_context';
 import { getActiveDataFromDatatable } from '../../../state_management/shared_logic';
-import { useLensSelector, selectSearchSessionId } from '../../../state_management';
+import {
+  useLensSelector,
+  selectSearchSessionId,
+  selectProjectRouting,
+} from '../../../state_management';
 import type { ESQLDataGridAttrs } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
 import { getGridAttrs, getSuggestions } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
 import { addColumnsToCache } from '../../../datasources/text_based/fieldlist_cache';
@@ -123,6 +127,8 @@ export function ESQLEditor({
   // or when chart requests run under a new session). Used as an effect dependency to
   // re-fetch the ES|QL results grid for the last submitted query.
   const searchSessionId = useLensSelector(selectSearchSessionId);
+  // The routing the ES|QL search uses: the time field is resolved against the same projects
+  const projectRouting = useLensSelector(selectProjectRouting);
 
   const [errors, setErrors] = useState<Error[]>([]);
   const [submittedQuery, setSubmittedQuery] = useState<AggregateQuery | Query>(initialQuery);
@@ -194,7 +200,9 @@ export function ESQLEditor({
             uiSettings,
             abortController,
             esqlVariables,
-            isApproximate
+            isApproximate,
+            false,
+            projectRouting
           );
           const columns = mapVariableToColumn(q.esql, esqlVariables, gridAttrs.columns);
           // Commit the grid and fieldlist cache only after the layer accepted the
@@ -228,7 +236,8 @@ export function ESQLEditor({
         esqlVariables,
         shouldUpdateAttrs,
         currentAttributesRef.current,
-        isApproximate
+        isApproximate,
+        projectRouting
       );
       // An aborted run (e.g. the user clicked "Cancel", or a re-render tore
       // down the request) produced no result. Bail out *without* recording the
@@ -255,6 +264,7 @@ export function ESQLEditor({
       visualizationMap,
       esqlVariables,
       isApproximate,
+      projectRouting,
       setCurrentAttributes,
       updateSuggestion,
       onLayerQuerySubmit,
@@ -291,7 +301,9 @@ export function ESQLEditor({
       uiSettings,
       abortController,
       esqlVariables,
-      isApproximate
+      isApproximate,
+      false,
+      projectRouting
     )
       .then((gridAttrs) => {
         const columns = mapVariableToColumn(
@@ -313,7 +325,16 @@ export function ESQLEditor({
     return () => {
       abortController.abort();
     };
-  }, [onLayerQuerySubmit, dataGridAttrs, data, http, uiSettings, esqlVariables, isApproximate]);
+  }, [
+    onLayerQuerySubmit,
+    dataGridAttrs,
+    data,
+    http,
+    uiSettings,
+    esqlVariables,
+    isApproximate,
+    projectRouting,
+  ]);
 
   // Track and report query state to parent
   useEffect(() => {
@@ -348,7 +369,9 @@ export function ESQLEditor({
         uiSettings,
         abortController,
         esqlVariables,
-        isApproximate
+        isApproximate,
+        false,
+        projectRouting
       )
         .then((gridAttrs) => {
           const columns = mapVariableToColumn(
@@ -376,7 +399,8 @@ export function ESQLEditor({
         esqlVariables,
         false,
         currentAttributesRef.current,
-        isApproximate
+        isApproximate,
+        projectRouting
       ).catch(() => {
         // The chart itself will surface query errors via its own error handling path
       });
@@ -389,6 +413,7 @@ export function ESQLEditor({
     searchSessionId,
     esqlVariables,
     isApproximate,
+    projectRouting,
     data,
     http,
     uiSettings,
