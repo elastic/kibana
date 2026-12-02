@@ -75,3 +75,14 @@ export const PROPOSALS_RESUME_CHANNEL = 'proposals_api' as const;
  * query settles on the same cadence, rather than each hook inventing its own.
  */
 export const PROPOSAL_SETTLING_POLL_INTERVAL_MS = 3_000;
+
+/**
+ * The faster cadence for a settling proposal this browser tab approved, for
+ * `PROPOSAL_FAST_SETTLING_WINDOW_MS` after the server accepts the approval. The analyst who
+ * clicked is waiting on the result. Every other settling proposal keeps
+ * `PROPOSAL_SETTLING_POLL_INTERVAL_MS`.
+ */
+export const PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS = 1_000;
+
+/** How long after an approval in this tab its proposal keeps the faster cadence. */
+export const PROPOSAL_FAST_SETTLING_WINDOW_MS = 60_000;

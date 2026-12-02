@@ -6,6 +6,7 @@
  */
 
 import { createHash } from 'crypto';
+import { kiIdFromUri, kiUri } from '../../common/ki_uri';
 
 const MAX_SLUG_LENGTH = 96;
 const HASH_LENGTH = 16;
@@ -42,6 +43,17 @@ export const entityId = (type: string, name: string, audience?: string): string 
 export const factId = (executionId: string, batchKey: string, ref: string): string =>
   `fact-${shortHash(executionId, batchKey, ref)}`;
 
+/**
+ * The KI id of a new fact, from the run, its audience, type and title, so batches of one run that
+ * write the same fact at once write one KI.
+ */
+export const runFactId = (
+  executionId: string,
+  type: string,
+  title: string,
+  audience?: string
+): string => `fact-${shortHash(executionId, audience ?? '', type, identityOf(title))}`;
+
 /** A relationship's `memory.key`: `<from id>|<relationship type>|<to id>`. */
 export const relationshipKey = (from: string, relation: string, to: string): string =>
   `${from}|${relation}|${to}`;
@@ -52,14 +64,6 @@ export const relationshipId = (key: string): string => `relationship-${shortHash
 /** The key of a batch of memories. */
 export const batchKeyOf = (memoryIds: Iterable<string>): string =>
   shortHash(...[...memoryIds].sort());
-
-const KI_URI_PREFIX = 'ki://';
-
-/** The URI of a KI in the same AI index. */
-export const kiUri = (kiId: string): string => `${KI_URI_PREFIX}${kiId}`;
-
-export const kiIdFromUri = (uri: string): string | undefined =>
-  uri.startsWith(KI_URI_PREFIX) ? uri.slice(KI_URI_PREFIX.length) : undefined;
 
 /** Memory ids of session memories: the prefix, then the id the memory was saved under. */
 export const SESSION_MEMORY_ID_PREFIX = 'session-memory:';
