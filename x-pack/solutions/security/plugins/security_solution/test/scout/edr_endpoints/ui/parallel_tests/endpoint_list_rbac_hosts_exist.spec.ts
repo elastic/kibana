@@ -27,12 +27,24 @@ const POLICY_MANAGEMENT_READ_OR_ALL = ['read', 'all'] as const;
 // policy is a link, so the none/none and all/all corners cover both code paths.
 const FLEET_AND_INTEGRATIONS_CORNERS = ['none', 'all'] as const;
 
+const isPackagePoliciesBulkGet = (url: string): boolean =>
+  new URL(url).pathname.endsWith(PACKAGE_POLICY_API_ROUTES.BULK_GET_PATTERN);
+
 const waitForPackagePoliciesBulkGet = (page: ScoutPage): ReturnType<ScoutPage['waitForResponse']> =>
-  page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname.endsWith(PACKAGE_POLICY_API_ROUTES.BULK_GET_PATTERN),
-    { timeout: APP_LOAD_TIMEOUT_MS }
-  );
+  page.waitForResponse((response) => isPackagePoliciesBulkGet(response.url()), {
+    timeout: APP_LOAD_TIMEOUT_MS,
+  });
+
+/** Collects the URL of every `_bulk_get` request the page sends from now on. */
+const recordPackagePoliciesBulkGetRequests = (page: ScoutPage): string[] => {
+  const urls: string[] = [];
+  page.on('request', (request) => {
+    if (isPackagePoliciesBulkGet(request.url())) {
+      urls.push(request.url());
+    }
+  });
+  return urls;
+};
 
 spaceTest.describe(
   'Endpoint list RBAC with a host and its Defend policy',
@@ -144,17 +156,20 @@ spaceTest.describe(
 
     spaceTest(
       'hides the policy link with policy management none, fleet none and integrations none',
-      async ({ browserAuth, pageObjects }) => {
+      async ({ browserAuth, page, pageObjects }) => {
         const { hostname } = requireHost(seeded);
         const { endpointList } = pageObjects;
 
-        // Without policy management or Fleet and Integrations read, the page sends no `_bulk_get`.
         await browserAuth.loginWithCustomRole(
           getEndpointListRole({ fleet: 'none', integrations: 'none' })
         );
+        const bulkGetRequests = recordPackagePoliciesBulkGetRequests(page);
         await endpointList.goto();
 
         await expect(endpointList.policyNameFor(hostname)).toBeVisible();
+        // The page would send `_bulk_get` as soon as the list response arrives, before the row
+        // renders, and it swallows a failed one, so only the recorded requests show it was skipped.
+        expect(bulkGetRequests).toStrictEqual([]);
         await expect(endpointList.policyNotFoundMessageFor(hostname)).toBeHidden();
         await expect(endpointList.policyLinkFor(hostname)).toBeHidden();
       }

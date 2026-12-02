@@ -1,5 +1,5 @@
 {
-  "sha1": "b6536af3057816e69f89895e96fb5f1b4d91f75f",
+  "sha1": "eb6f5760806dc8ce3859ca6816542e215bbcb8ec",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -179,8 +179,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
-        "line": 70,
-        "column": 24
+        "line": 79,
+        "column": 36
       }
     },
     {
@@ -193,8 +193,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
-        "line": 70,
-        "column": 24
+        "line": 79,
+        "column": 36
       }
     },
     {
@@ -207,8 +207,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
-        "line": 70,
-        "column": 24
+        "line": 79,
+        "column": 36
       }
     },
     {
@@ -221,8 +221,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
-        "line": 70,
-        "column": 24
+        "line": 79,
+        "column": 36
       }
     },
     {
@@ -235,8 +235,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
-        "line": 96,
-        "column": 23
+        "line": 107,
+        "column": 22
       }
     },
     {
@@ -249,8 +249,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
-        "line": 119,
-        "column": 17
+        "line": 130,
+        "column": 32
       }
     }
   ]
