@@ -6,8 +6,12 @@
  */
 
 import { useCallback } from 'react';
+import { ATTACHMENT_KINDS } from '../components/conversations/conversation_input/message_editor/attachment_placeholder';
 
-const IMAGE_LINK_RE = /\[[^\]]*\]\(image:\/\/[^)]*\)/g;
+const ATTACHMENT_LINK_RE = new RegExp(
+  `\\[[^\\]]*\\]\\((?:${ATTACHMENT_KINDS.join('|')}):\\/\\/[^)]*\\)`,
+  'g'
+);
 
 const buildKey = (
   spaceId: string,
@@ -70,7 +74,7 @@ export const useInputDraft = ({
   const saveDraft = useCallback(
     (content: string) => {
       if (!key) return;
-      const stripped = content.replace(IMAGE_LINK_RE, '');
+      const stripped = content.replace(ATTACHMENT_LINK_RE, '');
       if (stripped.trim()) {
         writeToStorage(key, stripped);
       } else {
@@ -99,8 +103,8 @@ export const useInputDraft = ({
         target.conversationId
       );
       if (getFromStorage(targetKey)) return;
-      // The image data is not kept with the draft, so its link would restore a phantom placeholder.
-      writeToStorage(targetKey, content.replace(IMAGE_LINK_RE, ''));
+      // The attachment data is not kept with the draft, so its link would restore a phantom placeholder.
+      writeToStorage(targetKey, content.replace(ATTACHMENT_LINK_RE, ''));
     },
     [spaceId, sessionTag, username]
   );

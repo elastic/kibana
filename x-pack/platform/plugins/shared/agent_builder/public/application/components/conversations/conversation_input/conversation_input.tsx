@@ -33,6 +33,7 @@ import { labels } from '../../../utils/i18n';
 import { useInputDraft } from '../../../hooks/use_input_draft';
 import { useActiveSpaceId } from '../../../context/active_space_context';
 import { useSubmitMessage } from '../../../hooks/use_submit_message';
+import { useCreateConversation } from '../../../hooks/use_create_conversation';
 import { useSendUserMessage } from '../../../hooks/use_send_user_message';
 import { useSendSteer } from '../../../hooks/use_send_steer';
 import { ChatTriggerMode } from '../../../../../common/http_api/chat';
@@ -55,7 +56,7 @@ import { useToasts } from '../../../hooks/use_toasts';
 import { InputActions } from './input_actions';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { AttachmentPillsRow } from './attachment_pills_row';
-import { useImageUpload } from './use_image_upload';
+import { useAttachmentUploads } from './use_attachment_uploads';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -263,7 +264,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   onEditorFocus,
   onSubmitOverride,
 }) => {
-  const [hoveredImageName, setHoveredImageName] = useState<string | null>(null);
+  const [hoveredAttachmentName, setHoveredAttachmentName] = useState<string | null>(null);
 
   const { isResponseLoading, canCancel } = useConversationStream();
   const { isFetched } = useAgentBuilderAgents();
@@ -356,17 +357,33 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     resetInitialMessage,
   } = useConversationContext();
   const { submitMessage, isCreatingConversation } = useSubmitMessage();
+  // Its own call, so a PDF paste in a new chat does not lock the editor.
+  const { createConversation: createUploadConversation } = useCreateConversation();
   const { mutateAsync: sendUserMessage, isLoading: isSendingUserMessage } = useSendUserMessage();
   const { sendSteer, steerIfBusy, isUnansweredSteer, isSending: isSendingSteer } = useSendSteer();
   const canSteer = canCancel && Boolean(conversationId) && !isAwaitingPrompt;
   // Never mode posts to the team instead of steering, attachments included.
   const willSteer = canSteer && triggerMode !== ChatTriggerMode.Never;
 
-  const { uploadingNames, handlePasteFile, handleAfterInput, handleRemoveAttachment } =
-    useImageUpload({
-      addErrorToast,
-      messageEditorController,
-    });
+  const {
+    uploadingNames,
+    loadingFiles,
+    uploadingChipNames,
+    isUploading,
+    acceptedFileMimeTypes,
+    pendingConversationId,
+    handlePasteFile,
+    handleUnsupportedFile,
+    handleAfterInput,
+    handleRemoveAttachment,
+    handleRemoveLoadingFile,
+    handleSubmitted: handleUploadsSubmitted,
+  } = useAttachmentUploads({
+    addErrorToast,
+    messageEditorController,
+    createConversation: createUploadConversation,
+    isBinaryUploadEnabled: !onSubmitOverride,
+  });
   const refuseImagePaste = (): undefined => {
     addErrorToast(imagePasteWhileRunningMessage);
     return undefined;
@@ -406,7 +423,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isBoundAgentForbidden ||
     isAgentModelLoading ||
     isAwaitingPrompt ||
-    uploadingNames.size > 0;
+    isUploading;
 
   const placeholder = isAgentDeleted
     ? disabledPlaceholder(agentId)
@@ -544,6 +561,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       sendUserMessage(content)
         .then(() => {
           lastEditorContentRef.current = '';
+          handleUploadsSubmitted();
           clearDraft();
           messageEditorController.clear();
           markSent();
@@ -604,12 +622,14 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       return;
     }
     lastEditorContentRef.current = '';
+    handleUploadsSubmitted();
     if (onSubmitOverride) {
       onSubmitOverride(content);
     } else {
       // A send refused as busy is steered instead, unless it carries what a steer cannot.
       const steerable = steerRefusal === undefined && (attachments?.length ?? 0) === 0;
       submitMessage(content, {
+        conversationId: pendingConversationId,
         onRejected: steerIfBusy(content, { onUnsent: restoreUnsent, steerable }),
       });
     }
@@ -629,14 +649,16 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       isCollapsed={shouldCollapseInput}
       triggerMode={triggerMode}
     >
-      {(visibleAttachments.length > 0 || uploadingNames.size > 0) && (
+      {(visibleAttachments.length > 0 || isUploading) && (
         <EuiFlexItem grow={false}>
           <AttachmentPillsRow
             attachments={visibleAttachments}
             uploadingNames={uploadingNames}
+            loadingFiles={loadingFiles}
+            onRemoveLoadingFile={handleRemoveLoadingFile}
             removable
             onRemoveAttachment={handleRemoveAttachment}
-            hoveredImageName={hoveredImageName}
+            hoveredAttachmentName={hoveredAttachmentName}
           />
         </EuiFlexItem>
       )}
@@ -662,9 +684,11 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           onPasteFile={
             upsertAttachments ? (willSteer ? refuseImagePaste : handlePasteFile) : undefined
           }
+          onUnsupportedFile={upsertAttachments ? handleUnsupportedFile : undefined}
+          acceptedFileMimeTypes={acceptedFileMimeTypes}
           onAfterInput={handleAfterInput}
-          onHoveredPlaceholderChange={setHoveredImageName}
-          uploadingNames={uploadingNames}
+          onHoveredPlaceholderChange={setHoveredAttachmentName}
+          uploadingNames={uploadingChipNames}
         />
       </EuiFlexItem>
       {isMessageTooLong && (

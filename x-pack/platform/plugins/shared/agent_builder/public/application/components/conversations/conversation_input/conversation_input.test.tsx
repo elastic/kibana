@@ -28,9 +28,13 @@ import { useIsAwaitingPrompt } from '../../../hooks/use_is_awaiting_prompt';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useSubmitMessage } from '../../../hooks/use_submit_message';
+import { useCreateConversation } from '../../../hooks/use_create_conversation';
 import { useSendUserMessage } from '../../../hooks/use_send_user_message';
 import { useToasts } from '../../../hooks/use_toasts';
 import { useMessageEditor } from './message_editor';
+import { useBinaryUpload } from './use_binary_upload';
+import { useTextFileUpload } from './use_text_file_upload';
+import { useSupportedBinaryTypes } from '../../../hooks/use_supported_binary_types';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { ChatTriggerMode } from '../../../../../common/http_api/chat';
 import { useInputDraft } from '../../../hooks/use_input_draft';
@@ -75,6 +79,9 @@ jest.mock('../../../context/conversation/conversation_context', () => ({
 jest.mock('../../../hooks/use_submit_message', () => ({
   useSubmitMessage: jest.fn(),
 }));
+jest.mock('../../../hooks/use_create_conversation', () => ({
+  useCreateConversation: jest.fn(),
+}));
 const mockSendSteer = jest.fn();
 const mockSteerIfBusy = jest.fn();
 const mockIsUnansweredSteer = jest.fn();
@@ -94,37 +101,43 @@ jest.mock('../../../hooks/use_toasts', () => ({
 }));
 const steerIfBusyHandler = jest.fn();
 const mockOnEditorRender = jest.fn();
-const mockEditorProps: { onPasteFile?: (file: File) => string | undefined } = {};
-jest.mock('./message_editor', () => ({
-  useMessageEditor: jest.fn(),
-  MessageEditor: ({
-    onSubmit,
-    onPasteFile,
-  }: {
-    onSubmit: () => void;
-    onPasteFile?: (file: File) => string | undefined;
-  }) => {
-    mockOnEditorRender();
-    mockEditorProps.onPasteFile = onPasteFile;
-    return (
-      <button data-test-subj="mock-message-editor-submit" type="button" onClick={onSubmit}>
-        submit
-      </button>
-    );
-  },
-  CommandBadgeSerializationError: class extends Error {},
-}));
-const mockHandlePasteFile = jest.fn();
+const mockHandlePasteImage = jest.fn();
 jest.mock('./use_image_upload', () => {
   const actual = jest.requireActual('./use_image_upload');
   return {
     ...actual,
     useImageUpload: (params: unknown) => ({
       ...actual.useImageUpload(params),
-      handlePasteFile: mockHandlePasteFile,
+      handlePasteFile: mockHandlePasteImage,
     }),
   };
 });
+jest.mock('./use_binary_upload', () => ({ useBinaryUpload: jest.fn() }));
+jest.mock('./use_text_file_upload', () => ({ useTextFileUpload: jest.fn() }));
+jest.mock('../../../hooks/use_supported_binary_types', () => ({
+  useSupportedBinaryTypes: jest.fn(),
+}));
+let mockMessageEditorProps: {
+  onSubmit?: () => void;
+  onPasteFile?: (file: File) => string | undefined;
+  onUnsupportedFile?: (file: File) => void;
+  onAfterInput?: () => void;
+  acceptedFileMimeTypes?: readonly string[];
+  uploadingNames?: ReadonlySet<string>;
+} = {};
+jest.mock('./message_editor', () => ({
+  useMessageEditor: jest.fn(),
+  MessageEditor: (props: typeof mockMessageEditorProps) => {
+    mockMessageEditorProps = props;
+    mockOnEditorRender();
+    return (
+      <button data-test-subj="mock-message-editor-submit" type="button" onClick={props.onSubmit}>
+        submit
+      </button>
+    );
+  },
+  CommandBadgeSerializationError: class extends Error {},
+}));
 jest.mock('./input_actions/connector_selector', () => ({
   ConnectorSelector: () => <div data-test-subj="mockConnectorSelector" />,
 }));
@@ -234,8 +247,39 @@ const mockedUseToasts = jest.mocked(useToasts);
 const mockedUseMessageEditor = jest.mocked(useMessageEditor);
 const mockedUseAgentBuilderServices = jest.mocked(useAgentBuilderServices);
 const mockedUseInputDraft = jest.mocked(useInputDraft);
+const mockedUseBinaryUpload = jest.mocked(useBinaryUpload);
+const mockedUseTextFileUpload = jest.mocked(useTextFileUpload);
+const mockedUseSupportedBinaryTypes = jest.mocked(useSupportedBinaryTypes);
 
 const submitMessage = jest.fn();
+const createConversation = jest.fn();
+const handlePasteBinary = jest.fn();
+const handleAfterBinaryInput = jest.fn();
+const handleRemoveBinary = jest.fn();
+const handleBinarySubmitted = jest.fn();
+const binaryUploadState = (
+  overrides: Partial<ReturnType<typeof useBinaryUpload>> = {}
+): ReturnType<typeof useBinaryUpload> => ({
+  loadingBinaryNames: new Set(),
+  pendingConversationId: undefined,
+  handlePasteBinary,
+  handleAfterInput: handleAfterBinaryInput,
+  handleRemoveBinary,
+  handleSubmitted: handleBinarySubmitted,
+  ...overrides,
+});
+const handlePasteTextFile = jest.fn();
+const handleAfterTextFileInput = jest.fn();
+const handleRemoveTextFile = jest.fn();
+const textFileUploadState = (
+  overrides: Partial<ReturnType<typeof useTextFileUpload>> = {}
+): ReturnType<typeof useTextFileUpload> => ({
+  loadingTextFileNames: new Set(),
+  handlePasteTextFile,
+  handleAfterInput: handleAfterTextFileInput,
+  handleRemoveTextFile,
+  ...overrides,
+});
 const sendUserMessage = jest.fn();
 const addErrorToast = jest.fn();
 const mockKeepUnsentFor = jest.fn();
@@ -247,6 +291,7 @@ const editorController = {
   isEmpty: false,
   getPlaceholderNames: jest.fn((): string[] => []),
   removePlaceholderByName: jest.fn(),
+  setPlaceholderAttachmentId: jest.fn(),
   insertText: jest.fn(),
 };
 
@@ -301,7 +346,17 @@ describe('ConversationInput', () => {
         upload: jest.fn().mockResolvedValue(undefined),
       },
     } as never);
-    mockedUseSubmitMessage.mockReturnValue({ submitMessage, isCreatingConversation: false });
+    mockedUseSubmitMessage.mockReturnValue({
+      submitMessage,
+      isCreatingConversation: false,
+    });
+    jest.mocked(useCreateConversation).mockReturnValue({
+      createConversation,
+      isCreatingConversation: false,
+    } as never);
+    mockedUseSupportedBinaryTypes.mockReturnValue(['application/pdf']);
+    mockedUseBinaryUpload.mockReturnValue(binaryUploadState());
+    mockedUseTextFileUpload.mockReturnValue(textFileUploadState());
     sendUserMessage.mockResolvedValue({ id: 'conv-1' });
     mockSendSteer.mockResolvedValue(true);
     mockIsUnansweredSteer.mockReturnValue(false);
@@ -340,7 +395,10 @@ describe('ConversationInput', () => {
     fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
 
     expect(submitMessage).toHaveBeenCalledTimes(1);
-    expect(submitMessage).toHaveBeenCalledWith('hello agent', { onRejected: steerIfBusyHandler });
+    expect(submitMessage).toHaveBeenCalledWith('hello agent', {
+      conversationId: undefined,
+      onRejected: steerIfBusyHandler,
+    });
     expect(editorController.clear).toHaveBeenCalledTimes(1);
   });
 
@@ -553,7 +611,10 @@ describe('ConversationInput', () => {
 
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
 
-      expect(submitMessage).toHaveBeenCalledWith('hello agent', expect.anything());
+      expect(submitMessage).toHaveBeenCalledWith(
+        'hello agent',
+        expect.objectContaining({ conversationId: undefined })
+      );
       expect(sendUserMessage).not.toHaveBeenCalled();
     });
 
@@ -605,12 +666,37 @@ describe('ConversationInput', () => {
       expect(editorController.clear).not.toHaveBeenCalled();
     });
 
+    it('marks the pasted files as sent when talking to users, so they are not deleted later', async () => {
+      renderInput(<ConversationInput />);
+
+      selectTalkToUsers();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      await waitFor(() => expect(editorController.clear).toHaveBeenCalledTimes(1));
+      expect(handleBinarySubmitted).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the pasted files unsent when talking to users fails', async () => {
+      sendUserMessage.mockRejectedValue(new Error('boom'));
+
+      renderInput(<ConversationInput />);
+
+      selectTalkToUsers();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      await waitFor(() => expect(addErrorToast).toHaveBeenCalledWith({ title: 'boom' }));
+      expect(handleBinarySubmitted).not.toHaveBeenCalled();
+    });
+
     it('runs the agent when talking to agent and users', () => {
       renderInput(<ConversationInput />);
 
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
 
-      expect(submitMessage).toHaveBeenCalledWith('hello agent', expect.anything());
+      expect(submitMessage).toHaveBeenCalledWith(
+        'hello agent',
+        expect.objectContaining({ conversationId: undefined })
+      );
       expect(sendUserMessage).not.toHaveBeenCalled();
     });
 
@@ -672,13 +758,13 @@ describe('ConversationInput', () => {
       it('refuses an image paste instead of uploading it', () => {
         renderInput(<ConversationInput />);
 
-        const pasted = mockEditorProps.onPasteFile?.(
+        const pasted = mockMessageEditorProps.onPasteFile?.(
           new File([''], 'shot.png', { type: 'image/png' })
         );
 
         expect(pasted).toBeUndefined();
         expect(addErrorToast).toHaveBeenCalledTimes(1);
-        expect(mockHandlePasteFile).not.toHaveBeenCalled();
+        expect(mockHandlePasteImage).not.toHaveBeenCalled();
       });
 
       it('keeps the draft and refuses the steer when it holds a pasted image', () => {
@@ -693,15 +779,15 @@ describe('ConversationInput', () => {
       });
 
       it('still uploads a pasted image when skipping the agent', () => {
-        mockHandlePasteFile.mockReturnValue('shot.png');
+        mockHandlePasteImage.mockReturnValue('shot.png');
         renderInput(<ConversationInput />);
         selectTalkToUsers();
 
         const file = new File([''], 'shot.png', { type: 'image/png' });
-        const pasted = mockEditorProps.onPasteFile?.(file);
+        const pasted = mockMessageEditorProps.onPasteFile?.(file);
 
         expect(pasted).toBe('shot.png');
-        expect(mockHandlePasteFile).toHaveBeenCalledWith(file);
+        expect(mockHandlePasteImage).toHaveBeenCalledWith(file);
         expect(addErrorToast).not.toHaveBeenCalled();
       });
 
@@ -1082,6 +1168,340 @@ describe('ConversationInput', () => {
 
       // The shell paints the disabled background off this attribute; the editor is mocked here.
       expect(screen.getByTestId('agentBuilderConversationInputForm')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+  });
+
+  describe('file upload', () => {
+    const pdfFile = new File([new Uint8Array(4)], 'invoice.pdf', { type: 'application/pdf' });
+    const pngFile = new File([new Uint8Array(4)], 'photo.png', { type: 'image/png' });
+    const markdownFile = new File(['# Notes'], 'notes.md', { type: '' });
+    const binaryAttachment = {
+      id: 'pdf-1',
+      type: 'binary',
+      origin: 'file-1',
+      description: 'invoice.pdf',
+    };
+    const textFileAttachment = {
+      id: 'txt-1',
+      type: 'text',
+      data: { content: '# Notes', name: 'notes.md' },
+    };
+    const setAttachments = (attachments: unknown[], removeAttachment = jest.fn()) =>
+      mockedUseConversationContext.mockReturnValue({
+        attachments,
+        upsertAttachments: jest.fn(),
+        removeAttachment,
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+
+    it('gives a pasted PDF to the binary upload and a pasted image to the image upload', () => {
+      renderInput(<ConversationInput />);
+
+      expect(mockMessageEditorProps.onPasteFile?.(pdfFile)).toBe('invoice.pdf');
+      expect(handlePasteBinary).toHaveBeenCalledWith(pdfFile, 'invoice.pdf', 'application/pdf');
+      expect(handlePasteTextFile).not.toHaveBeenCalled();
+      expect(mockHandlePasteImage).not.toHaveBeenCalled();
+
+      mockMessageEditorProps.onPasteFile?.(pngFile);
+      expect(mockHandlePasteImage).toHaveBeenCalledWith(pngFile);
+      expect(handlePasteBinary).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives a pasted Markdown file with an empty type to the text file upload', () => {
+      renderInput(<ConversationInput />);
+
+      expect(mockMessageEditorProps.onPasteFile?.(markdownFile)).toBe('notes.md');
+
+      expect(handlePasteTextFile).toHaveBeenCalledWith(markdownFile, 'notes.md');
+      expect(handlePasteBinary).not.toHaveBeenCalled();
+      expect(mockHandlePasteImage).not.toHaveBeenCalled();
+    });
+
+    it('lets the editor accept the text types and the binary types the server supports', () => {
+      renderInput(<ConversationInput />);
+      expect(mockMessageEditorProps.acceptedFileMimeTypes).toEqual([
+        'text/markdown',
+        'text/plain',
+        'text/csv',
+        'application/pdf',
+      ]);
+
+      mockedUseSupportedBinaryTypes.mockReturnValue([]);
+      renderInput(<ConversationInput />);
+      expect(mockMessageEditorProps.acceptedFileMimeTypes).toEqual([
+        'text/markdown',
+        'text/plain',
+        'text/csv',
+      ]);
+    });
+
+    it('still reads a text file when the PDF type is not supported', () => {
+      mockedUseSupportedBinaryTypes.mockReturnValue([]);
+      renderInput(<ConversationInput />);
+
+      mockMessageEditorProps.onPasteFile?.(markdownFile);
+
+      expect(handlePasteTextFile).toHaveBeenCalledWith(markdownFile, 'notes.md');
+    });
+
+    it('leaves a file type that is not a PDF or text file to the image upload', () => {
+      renderInput(<ConversationInput />);
+      const docx = new File([new Uint8Array(4)], 'report.docx', { type: '' });
+
+      mockMessageEditorProps.onPasteFile?.(docx);
+
+      expect(mockHandlePasteImage).toHaveBeenCalledWith(docx);
+      expect(handlePasteTextFile).not.toHaveBeenCalled();
+      expect(handlePasteBinary).not.toHaveBeenCalled();
+    });
+
+    it('shows a toast when a pasted file type is not supported', () => {
+      renderInput(<ConversationInput />);
+
+      mockMessageEditorProps.onUnsupportedFile?.(
+        new File([new Uint8Array(4)], 'report.docx', { type: '' })
+      );
+
+      expect(addErrorToast).toHaveBeenCalledWith({
+        title: 'This file type is not supported.',
+        text: 'report.docx',
+      });
+    });
+
+    it('refuses a text file over 256 KB with a toast', () => {
+      renderInput(<ConversationInput />);
+      const bigFile = new File([new Uint8Array(257 * 1024)], 'big.txt', { type: 'text/plain' });
+
+      mockMessageEditorProps.onPasteFile?.(bigFile);
+
+      expect(addErrorToast).toHaveBeenCalledWith({
+        title: 'The text of the file is too long. Try a smaller file.',
+        text: 'big.txt',
+      });
+      expect(handlePasteTextFile).not.toHaveBeenCalled();
+    });
+
+    it('counts PDFs and text files together against the limit of 10 files', () => {
+      setAttachments([
+        binaryAttachment,
+        ...Array.from({ length: 9 }, (_, index) => ({
+          id: `t${index}`,
+          type: 'text',
+          data: { content: '', name: `note-${index}.md` },
+        })),
+      ]);
+      renderInput(<ConversationInput />);
+
+      expect(mockMessageEditorProps.onPasteFile?.(markdownFile)).toBeUndefined();
+
+      expect(addErrorToast).toHaveBeenCalledWith({
+        title: 'You can attach up to 10 files per message.',
+        text: 'notes.md',
+      });
+      expect(handlePasteTextFile).not.toHaveBeenCalled();
+    });
+
+    it('counts the files of one paste before the state shows them', () => {
+      renderInput(<ConversationInput />);
+      const files = Array.from(
+        { length: 11 },
+        (_, index) => new File(['x'], `note-${index}.md`, { type: '' })
+      );
+
+      const labels = files.map((file) => mockMessageEditorProps.onPasteFile?.(file));
+
+      expect(labels.filter(Boolean)).toHaveLength(10);
+      expect(labels[10]).toBeUndefined();
+      expect(handlePasteTextFile).toHaveBeenCalledTimes(10);
+    });
+
+    it('gives files with the same name in one paste unique names', () => {
+      renderInput(<ConversationInput />);
+
+      const first = mockMessageEditorProps.onPasteFile?.(markdownFile);
+      const second = mockMessageEditorProps.onPasteFile?.(markdownFile);
+
+      expect([first, second]).toEqual(['notes.md', 'notes 2.md']);
+    });
+
+    it('counts the files that are still loading', () => {
+      mockedUseBinaryUpload.mockReturnValue(
+        binaryUploadState({
+          loadingBinaryNames: new Set(Array.from({ length: 5 }, (_, i) => `a${i}.pdf`)),
+        })
+      );
+      mockedUseTextFileUpload.mockReturnValue(
+        textFileUploadState({
+          loadingTextFileNames: new Set(Array.from({ length: 5 }, (_, i) => `b${i}.md`)),
+        })
+      );
+      renderInput(<ConversationInput />);
+
+      expect(mockMessageEditorProps.onPasteFile?.(markdownFile)).toBeUndefined();
+
+      expect(handlePasteTextFile).not.toHaveBeenCalled();
+    });
+
+    it('gives a second file with the same name a unique name', () => {
+      setAttachments([textFileAttachment]);
+      renderInput(<ConversationInput />);
+
+      expect(mockMessageEditorProps.onPasteFile?.(markdownFile)).toBe('notes 2.md');
+
+      expect(handlePasteTextFile).toHaveBeenCalledWith(markdownFile, 'notes 2.md');
+    });
+
+    it('does not reuse the name of a file that is still loading', () => {
+      mockedUseTextFileUpload.mockReturnValue(
+        textFileUploadState({ loadingTextFileNames: new Set(['notes.md']) })
+      );
+      renderInput(<ConversationInput />);
+
+      expect(mockMessageEditorProps.onPasteFile?.(markdownFile)).toBe('notes 2.md');
+    });
+
+    it('syncs both file uploads after the text changes', () => {
+      renderInput(<ConversationInput />);
+
+      mockMessageEditorProps.onAfterInput?.();
+
+      expect(handleAfterBinaryInput).toHaveBeenCalledTimes(1);
+      expect(handleAfterTextFileInput).toHaveBeenCalledTimes(1);
+    });
+
+    it('passes the loading names of both uploads to the editor chips', () => {
+      mockedUseBinaryUpload.mockReturnValue(
+        binaryUploadState({ loadingBinaryNames: new Set(['invoice.pdf']) })
+      );
+      mockedUseTextFileUpload.mockReturnValue(
+        textFileUploadState({ loadingTextFileNames: new Set(['notes.md']) })
+      );
+
+      renderInput(<ConversationInput />);
+
+      expect(mockMessageEditorProps.uploadingNames).toEqual(new Set(['invoice.pdf', 'notes.md']));
+    });
+
+    it('holds the submit while a text file is read, and shows its pill', () => {
+      mockedUseTextFileUpload.mockReturnValue(
+        textFileUploadState({ loadingTextFileNames: new Set(['notes.md']) })
+      );
+
+      renderInput(<ConversationInput />);
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(submitMessage).not.toHaveBeenCalled();
+      expect(screen.getByTestId('mock-remove-attachment-notes.md')).toBeInTheDocument();
+    });
+
+    it('holds the submit while a PDF is loading, and shows its pill', () => {
+      mockedUseBinaryUpload.mockReturnValue(
+        binaryUploadState({ loadingBinaryNames: new Set(['invoice.pdf']) })
+      );
+
+      renderInput(<ConversationInput />);
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(submitMessage).not.toHaveBeenCalled();
+      expect(screen.getByTestId('mock-remove-attachment-invoice.pdf')).toBeInTheDocument();
+    });
+
+    it('cancels a loading PDF from its pill', () => {
+      mockedUseBinaryUpload.mockReturnValue(
+        binaryUploadState({ loadingBinaryNames: new Set(['invoice.pdf']) })
+      );
+
+      renderInput(<ConversationInput />);
+      fireEvent.click(screen.getByTestId('mock-remove-attachment-invoice.pdf'));
+
+      expect(handleRemoveBinary).toHaveBeenCalledWith('invoice.pdf');
+      expect(handleRemoveTextFile).not.toHaveBeenCalled();
+    });
+
+    it('cancels a loading text file from its pill', () => {
+      mockedUseTextFileUpload.mockReturnValue(
+        textFileUploadState({ loadingTextFileNames: new Set(['notes.md']) })
+      );
+
+      renderInput(<ConversationInput />);
+      fireEvent.click(screen.getByTestId('mock-remove-attachment-notes.md'));
+
+      expect(handleRemoveTextFile).toHaveBeenCalledWith('notes.md');
+      expect(handleRemoveBinary).not.toHaveBeenCalled();
+    });
+
+    it('removes an added PDF through the binary upload, not as a plain attachment', () => {
+      const removeAttachment = jest.fn();
+      setAttachments([binaryAttachment], removeAttachment);
+
+      renderInput(<ConversationInput />);
+      fireEvent.click(screen.getByTestId('mock-remove-attachment-pdf-1'));
+
+      expect(handleRemoveBinary).toHaveBeenCalledWith('invoice.pdf');
+      expect(removeAttachment).not.toHaveBeenCalled();
+    });
+
+    it('removes an added text file through the text file upload', () => {
+      const removeAttachment = jest.fn();
+      setAttachments([textFileAttachment], removeAttachment);
+
+      renderInput(<ConversationInput />);
+      fireEvent.click(screen.getByTestId('mock-remove-attachment-txt-1'));
+
+      expect(handleRemoveTextFile).toHaveBeenCalledWith('notes.md');
+      expect(removeAttachment).not.toHaveBeenCalled();
+    });
+
+    it('sends into the conversation made for the PDF, then tells the binary upload it was sent', () => {
+      mockedUseBinaryUpload.mockReturnValue(
+        binaryUploadState({ pendingConversationId: 'pending-conv' })
+      );
+
+      renderInput(<ConversationInput />);
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(submitMessage).toHaveBeenCalledWith('hello agent', {
+        conversationId: 'pending-conv',
+        onRejected: steerIfBusyHandler,
+      });
+      expect(handleBinarySubmitted).toHaveBeenCalledTimes(1);
+    });
+
+    it('tells the binary upload it was sent before the submit moves to the new conversation', () => {
+      mockedUseBinaryUpload.mockReturnValue(
+        binaryUploadState({ pendingConversationId: 'pending-conv' })
+      );
+
+      renderInput(<ConversationInput />);
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(handleBinarySubmitted.mock.invocationCallOrder[0]).toBeLessThan(
+        submitMessage.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('gives the binary upload its own create conversation call', () => {
+      renderInput(<ConversationInput />);
+
+      expect(mockedUseBinaryUpload).toHaveBeenCalledWith(
+        expect.objectContaining({ createConversation })
+      );
+    });
+
+    it('keeps the input enabled while the upload creates a conversation', () => {
+      jest.mocked(useCreateConversation).mockReturnValue({
+        createConversation,
+        isCreatingConversation: true,
+      } as never);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('agentBuilderConversationInputForm')).not.toHaveAttribute(
         'aria-disabled',
         'true'
       );

@@ -33,7 +33,8 @@ const TextInlineContent: React.FC<AttachmentRenderProps<TextAttachment>> = ({ at
  * UI definition for text attachments
  */
 export const textAttachmentDefinition: AttachmentUIDefinition<TextAttachment> = {
-  getLabel: ({ description }) =>
+  getLabel: ({ data, description }) =>
+    data?.name ||
     description ||
     i18n.translate('xpack.agentBuilderPlatform.attachments.text.label', {
       defaultMessage: 'Text',
