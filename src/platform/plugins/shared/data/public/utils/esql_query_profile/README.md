@@ -12,8 +12,9 @@ What it shows:
 - **By command:** the share of the time that belongs to each command of your query. **Show on query**
   marks each command in the query editor with its share, while the editor still has that query.
 - **JSON:** the profile of this run as Elasticsearch sent it, to read or to copy for a bug report. The
-  rows of the result are not part of it. The Requests view of the inspector shows the original request,
-  not this re-run, so this is the only place for it.
+  rows of the result are not part of it, but it can contain parts of your query (the source text of the
+  plan) and node names, so the tab tells the user to check it before sharing. The Requests view of the
+  inspector shows the original request, not this re-run, so this is the only place for it.
 - **Suggest a faster query:** asks the AI for a rewrite, and on request runs it and compares its
   time and its results with the original.
 

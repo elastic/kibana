@@ -580,6 +580,29 @@ describe('QueryProfileView', () => {
     });
   });
 
+  describe('the tabs and their panel', () => {
+    it('has one panel, named after the tab that is open, which every tab points at', async () => {
+      renderProfileOf(QUERY, search);
+      await screen.findByTestId('esqlQueryProfileDuration');
+
+      const panel = screen.getByRole('tabpanel', { name: 'Timeline' });
+      screen
+        .getAllByRole('tab')
+        .forEach((tab) => expect(tab).toHaveAttribute('aria-controls', panel.id));
+
+      await userEvent.click(screen.getByTestId('esqlQueryProfileByCommandTab'));
+      expect(await screen.findByRole('tabpanel', { name: 'By command' })).toHaveAttribute(
+        'id',
+        panel.id
+      );
+
+      await userEvent.click(screen.getByTestId('esqlQueryProfileJsonTab'));
+      expect(await screen.findByRole('tabpanel', { name: 'JSON' })).toContainElement(
+        screen.getByTestId('esqlQueryProfileJson')
+      );
+    });
+  });
+
   describe('json', () => {
     it('is the last tab, and shows the profile as Elasticsearch sent it once it is opened', async () => {
       renderProfileOf(QUERY, search);

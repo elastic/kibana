@@ -25,7 +25,7 @@ export const JsonTab = ({ profile }: { profile: unknown }) => {
         <p>
           <FormattedMessage
             id="data.inspector.queryProfile.jsonDescription"
-            defaultMessage="The profile of this run as Elasticsearch sent it. The rows of the result are not part of it."
+            defaultMessage="The profile of this run as Elasticsearch sent it. The rows of the result are not part of it, but it can contain parts of your query and node names, so check it before you share it."
           />
         </p>
       </EuiText>

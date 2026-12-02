@@ -33,9 +33,11 @@ describe('JsonTab', () => {
     expect(text.split('\n').length).toBeGreaterThan(5);
   });
 
-  it('says that the rows of the result are not part of it', () => {
+  it('says what it does not hold, and what it can, so that the user checks it before sharing', () => {
     renderTab({});
 
-    expect(screen.getByText(/rows of the result are not part of it/)).toBeInTheDocument();
+    const description = screen.getByText(/rows of the result are not part of it/);
+    expect(description).toHaveTextContent('parts of your query and node names');
+    expect(description).toHaveTextContent('check it before you share it');
   });
 });

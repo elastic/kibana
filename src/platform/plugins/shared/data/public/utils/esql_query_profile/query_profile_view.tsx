@@ -18,6 +18,7 @@ import {
   EuiTab,
   EuiTabs,
   EuiText,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import type { ApplicationStart, HttpStart } from '@kbn/core/public';
@@ -242,6 +243,10 @@ const ProfileDetails = ({
   editor?: EditorTarget;
   onTabChange: (tab: TabId) => void;
 }) => {
+  // The tabs share one panel, which shows the tab that is open and is named after it.
+  const panelId = useGeneratedHtmlId({ prefix: 'esqlQueryProfilePanel' });
+  const tabId = (tab: TabId) => `${panelId}-${tab}`;
+
   return (
     <>
       <EuiSpacer size="m" />
@@ -261,6 +266,8 @@ const ProfileDetails = ({
       <EuiTabs size="s" bottomBorder>
         {view.hasTimeline ? (
           <EuiTab
+            id={tabId('timeline')}
+            aria-controls={panelId}
             isSelected={activeTab === 'timeline'}
             onClick={() => onTabChange('timeline')}
             data-test-subj="esqlQueryProfileTimelineTab"
@@ -272,6 +279,8 @@ const ProfileDetails = ({
         ) : null}
         {showByCommand ? (
           <EuiTab
+            id={tabId('byCommand')}
+            aria-controls={panelId}
             isSelected={activeTab === 'byCommand'}
             onClick={() => onTabChange('byCommand')}
             data-test-subj="esqlQueryProfileByCommandTab"
@@ -282,6 +291,8 @@ const ProfileDetails = ({
           </EuiTab>
         ) : null}
         <EuiTab
+          id={tabId('json')}
+          aria-controls={panelId}
           isSelected={activeTab === 'json'}
           onClick={() => onTabChange('json')}
           data-test-subj="esqlQueryProfileJsonTab"
@@ -292,13 +303,15 @@ const ProfileDetails = ({
         </EuiTab>
       </EuiTabs>
       <EuiSpacer size="m" />
-      {activeTab === 'json' ? (
-        <JsonTab profile={view.rawProfile} />
-      ) : activeTab === 'byCommand' && heat ? (
-        <ByCommandTab heat={heat} editor={editor} />
-      ) : view.hasTimeline ? (
-        <TimelineTab key={requestId} view={view} />
-      ) : null}
+      <div role="tabpanel" id={panelId} aria-labelledby={tabId(activeTab)}>
+        {activeTab === 'json' ? (
+          <JsonTab profile={view.rawProfile} />
+        ) : activeTab === 'byCommand' && heat ? (
+          <ByCommandTab heat={heat} editor={editor} />
+        ) : view.hasTimeline ? (
+          <TimelineTab key={requestId} view={view} />
+        ) : null}
+      </div>
     </>
   );
 };
