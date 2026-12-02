@@ -6,10 +6,19 @@
  */
 
 import { isDefaultRule } from './rules';
+import type { BoostRule } from './types';
+
+const rule = (isBuiltin: boolean): BoostRule => ({
+  name: 'catalog',
+  index_pattern: 'catalog-*',
+  boost_profile: 'catalog-fast',
+  priority: 0,
+  is_builtin: isBuiltin,
+});
 
 describe('isDefaultRule', () => {
   it('recognizes builtin rules', () => {
-    expect(isDefaultRule({ is_builtin: true })).toBe(true);
-    expect(isDefaultRule({ is_builtin: false })).toBe(false);
+    expect(isDefaultRule(rule(true))).toBe(true);
+    expect(isDefaultRule(rule(false))).toBe(false);
   });
 });

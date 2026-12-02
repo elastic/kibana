@@ -9,8 +9,8 @@ import { isLabeledProfileName, isManagedProfile } from './profiles';
 
 describe('isManagedProfile', () => {
   it('recognizes builtin profiles', () => {
-    expect(isManagedProfile({ is_builtin: true })).toBe(true);
-    expect(isManagedProfile({ is_builtin: false })).toBe(false);
+    expect(isManagedProfile({ name: 'default_indices', is_builtin: true })).toBe(true);
+    expect(isManagedProfile({ name: 'catalog-fast', is_builtin: false })).toBe(false);
   });
 });
 

@@ -8,5 +8,4 @@
 import type { BoostRule } from './types';
 
 /** Whether the rule is one of the project defaults, which can't be deleted. */
-export const isDefaultRule = ({ is_builtin: isBuiltin }: Pick<BoostRule, 'is_builtin'>): boolean =>
-  isBuiltin;
+export const isDefaultRule = ({ is_builtin: isBuiltin }: BoostRule): boolean => isBuiltin;

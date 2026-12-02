@@ -45,6 +45,4 @@ export const isLabeledProfileName = (name: string): name is LabeledProfileName =
   ALL_LABELED_PROFILE_NAMES.includes(name);
 
 /** Whether Elastic manages the profile, so it can't be edited. */
-export const isManagedProfile = ({
-  is_builtin: isBuiltin,
-}: Pick<BoostProfileBase, 'is_builtin'>): boolean => isBuiltin;
+export const isManagedProfile = ({ is_builtin: isBuiltin }: BoostProfileBase): boolean => isBuiltin;
