@@ -15,7 +15,12 @@ import {
 } from '../../common/ki_lifecycle_status';
 import { DEFAULT_KI_LIST_SORT, type KiListSort } from '../../common/ki_list_sort';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
-import { KI_HISTOGRAM_DAYS, MAX_KI_TYPE_FILTER_LENGTH } from '../../common/constants';
+import {
+  KI_HISTOGRAM_DAYS,
+  MAX_KI_TYPE_COUNTS,
+  MAX_KI_TYPE_FILTER_LENGTH,
+} from '../../common/constants';
+import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../common/dreaming';
 import { MAX_KI_TYPE_FILTER_COUNT, takeTopKiTypeCounts } from '../../common/ki_type_counts';
 import type {
   KiGroup,
@@ -23,6 +28,7 @@ import type {
   KiHistogramResponse,
   KiListItem,
   ListKiGroupsResponse,
+  ListKiTypeCountsResponse,
   ListKisResponse,
 } from '../../common/http_api/knowledge_indicators';
 
@@ -55,6 +61,8 @@ export interface GetKisOptions {
   sort?: KiListSort;
   /** Leaves out KIs of these types. KIs without a type stay in. */
   excludeTypes?: string[];
+  /** When false, skip type-bucket aggregation; `counts_by_type` is []. */
+  includeSummary?: boolean;
 }
 
 export interface GetKiGroupsOptions {
@@ -75,6 +83,11 @@ export interface GetKiGroupsOptions {
 
 const EMPTY: ListKisResponse = { kis: [], total: 0, summary: { total: 0, counts_by_type: [] } };
 const EMPTY_GROUPS: ListKiGroupsResponse = { total: 0, total_other: 0, groups: [] };
+const EMPTY_TYPE_COUNTS: ListKiTypeCountsResponse = { types: [], truncated: false };
+
+export interface GetKiTypeCountsOptions {
+  dest: AiIndexDest;
+}
 
 const KEEP_FIELDS = [
   '_index',
@@ -400,7 +413,16 @@ const toKiListItems = (response: unknown): KiListItem[] =>
 
 export const getKis = async (
   esClient: ElasticsearchClient,
-  { dest, size, type, query, statuses, sort = DEFAULT_KI_LIST_SORT, excludeTypes }: GetKisOptions
+  {
+    dest,
+    size,
+    type,
+    query,
+    statuses,
+    sort = DEFAULT_KI_LIST_SORT,
+    excludeTypes,
+    includeSummary = true,
+  }: GetKisOptions
 ): Promise<ListKisResponse> => {
   const context = await prepareCurrentKis(esClient, dest, statuses, query);
   if (context === undefined) {
@@ -430,24 +452,56 @@ export const getKis = async (
   const [rows, totals, buckets] = await Promise.all([
     size > 0 ? esClient.esql.query({ query: rowsQuery, ...filterParams }) : undefined,
     esClient.esql.query({ query: totalsQuery, ...filterParams }),
-    esClient.esql.query({ query: bucketsQuery, ...bucketsParams }),
+    includeSummary
+      ? esClient.esql.query({ query: bucketsQuery, ...bucketsParams })
+      : Promise.resolve(undefined),
   ]);
 
   const [totalRow] = toRecords(totals as unknown as ESQLSearchResponse);
   const totalAll = Number(totalRow?.total ?? 0);
   const total = filter === undefined ? totalAll : Number(totalRow?.filtered ?? 0);
-  const countsByType = takeTopKiTypeCounts(
-    toRecords(buckets as unknown as ESQLSearchResponse).map((row) => ({
-      type: String(row.type),
-      count: Number(row.count),
-    }))
-  );
+  const countsByType = includeSummary
+    ? takeTopKiTypeCounts(
+        toRecords(buckets as unknown as ESQLSearchResponse).map((row) => ({
+          type: String(row.type),
+          count: Number(row.count),
+        }))
+      )
+    : [];
 
   return {
     kis: rows ? toKiListItems(rows) : [],
     total,
     summary: { total: totalAll, counts_by_type: countsByType },
   };
+};
+
+/** Counts of dreamed `fact.*` and `entity.*` types in the current KI set. */
+export const getKiTypeCounts = async (
+  esClient: ElasticsearchClient,
+  { dest }: GetKiTypeCountsOptions
+): Promise<ListKiTypeCountsResponse> => {
+  const context = await prepareCurrentKis(esClient, dest);
+  if (context === undefined) {
+    return EMPTY_TYPE_COUNTS;
+  }
+  const { base } = context;
+  const typeCountsQuery = [
+    base,
+    `WHERE ${GROUPABLE_TYPE_CONDITION}`,
+    `WHERE STARTS_WITH(type, "${FACT_TYPE_PREFIX}") OR STARTS_WITH(type, "${ENTITY_TYPE_PREFIX}")`,
+    'STATS count = COUNT(*) BY type',
+    'SORT count DESC, type ASC',
+    `LIMIT ${MAX_KI_TYPE_COUNTS + 1}`,
+  ].join('\n| ');
+  const response = await esClient.esql.query({ query: typeCountsQuery });
+  const rows = toRecords(response as unknown as ESQLSearchResponse);
+  const truncated = rows.length > MAX_KI_TYPE_COUNTS;
+  const types = rows.slice(0, MAX_KI_TYPE_COUNTS).map((row) => ({
+    type: String(row.type),
+    count: Number(row.count),
+  }));
+  return { types, truncated };
 };
 
 /**

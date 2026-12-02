@@ -446,6 +446,14 @@ export const listKisQuerySchema = schema.object({
   status: schema.maybe(kiListStatusesQuerySchema),
   sort: kiListSortQuerySchema,
   query: kiSearchQuerySchema,
+  include_summary: schema.maybe(
+    schema.boolean({
+      meta: {
+        description:
+          'When false, skip per-type bucket counts in the summary (`counts_by_type` is []). `summary.total` is still returned. Defaults to true when omitted.',
+      },
+    })
+  ),
 });
 
 export const listKiGroupsQuerySchema = schema.object({
