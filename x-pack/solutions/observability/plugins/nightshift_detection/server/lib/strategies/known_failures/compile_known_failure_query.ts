@@ -191,7 +191,13 @@ export function compileKnownFailureQuery({
       comment: `Its matches per minute over the last ${settings.window_minutes} minutes, empty minutes as 0.`,
       commands: [
         `WHERE @timestamp >= ${start} AND @timestamp < ${end}`,
-        `STATS count = COUNT(*) BY minute = BUCKET(@timestamp, ${settings.window_minutes}, ${start}, ${end}, {"include_empty_buckets": true})`,
+        ...countPerPeriod({
+          countColumn: 'count',
+          periodColumn: 'minute',
+          span: '1 minute',
+          from: start,
+          to: end,
+        }),
       ],
     },
     {
@@ -312,9 +318,13 @@ export function compileCountEvidenceQuery({
       ...filters,
       toTimeRange(range),
       // Empty periods as 0, so the quiet before a rise shows.
-      `STATS matches = COUNT(*) BY period = BUCKET(@timestamp, ${bucketMinutes} minutes, "${toIso(
-        range.from
-      )}", "${toIso(range.to)}", {"include_empty_buckets": true})`,
+      ...countPerPeriod({
+        countColumn: 'matches',
+        periodColumn: 'period',
+        span: `${bucketMinutes} minutes`,
+        from: `"${toIso(range.from)}"`,
+        to: `"${toIso(range.to)}"`,
+      }),
       'SORT period',
     ].join('\n| '),
     cpsEnabled: range.cpsEnabled,
@@ -344,6 +354,35 @@ export function compileDataStartQuery({
     ].join('\n| '),
     cpsEnabled,
   });
+}
+
+/**
+ * Counts the matched lines per period, with the periods that have none as 0. Counted first without
+ * empty periods, then filled by a second `STATS` over the counts: with `include_empty_buckets` on
+ * the `STATS` that reads the lines, a source on a remote cluster (a view over `cluster:index`)
+ * comes back with every period as 0. The second `STATS` runs on the local cluster only. Its `SUM`
+ * of an empty period is null, hence the `COALESCE`.
+ */
+function countPerPeriod({
+  countColumn,
+  periodColumn,
+  span,
+  from,
+  to,
+}: {
+  countColumn: string;
+  periodColumn: string;
+  /** The period length, as an ES|QL time span. */
+  span: string;
+  /** ES|QL expressions for the start (inclusive) and end (exclusive) of the periods filled in. */
+  from: string;
+  to: string;
+}): string[] {
+  return [
+    `STATS ${countColumn} = COUNT(*) BY ${periodColumn} = BUCKET(@timestamp, ${span})`,
+    `STATS ${countColumn} = SUM(${countColumn}) BY ${periodColumn} = BUCKET(${periodColumn}, ${span}, ${from}, ${to}, {"include_empty_buckets": true})`,
+    `EVAL ${countColumn} = COALESCE(${countColumn}, 0)`,
+  ];
 }
 
 function getCountableCommands(esql: string) {
