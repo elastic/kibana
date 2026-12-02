@@ -27,9 +27,14 @@ const HYPOTHESIS_TREE_NODE_WIDTH: Record<HypothesisTreeNodeKind, number | undefi
   actions: 320,
 };
 
-/** Several alerts have no single title to show, so their trigger is a header-only chip. */
+/**
+ * Several alerts have no single title to show, so their trigger is a header-only chip. A mix with
+ * other subjects keeps the card, so its "+N more" shows they are there.
+ */
 export const isHeaderOnlyTrigger = (data: HypothesisTreeNodeData): boolean =>
-  data.kind === 'trigger' && data.subjects.filter(({ type }) => type === 'alert').length > 1;
+  data.kind === 'trigger' &&
+  data.subjects.length > 1 &&
+  data.subjects.every(({ type }) => type === 'alert');
 
 /** A node's fixed width, or `undefined` for a chip that hugs its content. */
 export const getHypothesisTreeNodeWidth = (data: HypothesisTreeNodeData): number | undefined =>

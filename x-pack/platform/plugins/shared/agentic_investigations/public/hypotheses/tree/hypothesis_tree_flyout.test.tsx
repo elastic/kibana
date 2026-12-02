@@ -141,23 +141,54 @@ describe('HypothesisTreeFlyout', () => {
     expect(detail()).toBeInTheDocument();
   });
 
+  it('closes the details of a hypothesis that a live update ranks out of the folded row', () => {
+    const { rerender } = renderFlyout();
+    fireEvent.keyDown(hypothesisNode('Scheduling'), { key: 'Enter' });
+    expect(detail()).toBeInTheDocument();
+
+    rerender(
+      <EuiProvider>
+        <I18nProvider>
+          <HypothesisTreeFlyout
+            input={{
+              ...input,
+              hypotheses: input.hypotheses.map((hypothesis) =>
+                hypothesis.candidate === 'Scheduling'
+                  ? { ...hypothesis, confidence: 0 }
+                  : hypothesis
+              ),
+            }}
+            onClose={jest.fn()}
+          />
+        </I18nProvider>
+      </EuiProvider>
+    );
+    expect(detail()).not.toBeInTheDocument();
+    // Expanding the row shows the hypothesis again without reopening its details.
+    expandHypotheses();
+    expect(hypothesisNode('Scheduling')).toBeInTheDocument();
+    expect(detail()).not.toBeInTheDocument();
+  });
+
   it('unfolds the proposed actions and closes the details of one that folding hides', () => {
     renderFlyout();
-    const toggleActions = () =>
+    const showMoreActions = () =>
       fireEvent.click(screen.getByTestId('investigationHypothesisTreeMoreActions'));
+    const showFewerActions = () =>
+      fireEvent.click(screen.getByTestId('investigationHypothesisTreeFewerActions'));
 
-    toggleActions();
+    showMoreActions();
     fireEvent.click(screen.getByTestId('investigationHypothesisTreeAction-0'));
-    toggleActions();
+    showFewerActions();
     expect(screen.getByTestId('proposalDecisionStub')).toHaveTextContent('p-1');
 
-    toggleActions();
+    showMoreActions();
     fireEvent.click(screen.getByTestId('investigationHypothesisTreeAction-4'));
     expect(screen.getByTestId('proposalDecisionStub')).toHaveTextContent('p-5');
-    toggleActions();
+    showFewerActions();
     expect(detail()).not.toBeInTheDocument();
     expect(screen.queryByTestId('investigationHypothesisTreeAction-3')).not.toBeInTheDocument();
-    toggleActions();
+    showMoreActions();
     expect(detail()).not.toBeInTheDocument();
   });
 });

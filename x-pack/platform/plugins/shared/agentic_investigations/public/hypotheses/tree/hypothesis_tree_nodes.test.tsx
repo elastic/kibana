@@ -46,7 +46,8 @@ const renderNode = (
   actions = {
     onSelectAction: jest.fn(),
     onSelectNode: jest.fn(),
-    onToggleActions: jest.fn(),
+    onShowMoreActions: jest.fn(),
+    onShowFewerActions: jest.fn(),
     onToggleHypotheses: jest.fn(),
     onExpandHypotheses: jest.fn(),
     isHypothesesFocusTarget: jest.fn(() => false),
@@ -282,6 +283,24 @@ describe('HypothesisTreeNode', () => {
     });
   });
 
+  it('keeps the card for several alerts mixed with other subjects, so the others show', () => {
+    renderNode({
+      kind: 'trigger',
+      title: 'Checkout latency spike',
+      subjects: [
+        { type: 'alert', id: 'a-1', snapshot: { rule_name: 'Checkout p99 > 2s' }, created_at: 'x' },
+        { type: 'alert', id: 'a-2', created_at: 'x' },
+        { type: 'manual', id: 'q-1', summary: 'Why is checkout slow?', created_at: 'x' },
+      ],
+      ...flags,
+    });
+
+    const node = screen.getByTestId('investigationHypothesisTreeNode-trigger');
+    expect(node).not.toHaveTextContent('2 alerts');
+    expect(node).toHaveTextContent('Checkout p99 > 2s');
+    expect(node).toHaveTextContent('+2 more');
+  });
+
   it('links a Slack trigger to the thread in a new tab', () => {
     renderNode({
       kind: 'trigger',
@@ -385,10 +404,16 @@ describe('HypothesisTreeNode', () => {
     expect(screen.getByTestId('investigationHypothesisTreeStatusSummary')).toHaveTextContent(
       '1 confirmed · 2 dismissed'
     );
+    // The label replaces the visible text, so it carries the counts too.
+    expect(node).toHaveAttribute('aria-label', '3 hypotheses, 1 confirmed, 2 dismissed');
 
     cleanup();
     renderNode(chip(true));
     expect(screen.queryByTestId('investigationHypothesisTreeStatusSummary')).toBeNull();
+    expect(screen.getByTestId('investigationHypothesisTreeNode-hypotheses')).toHaveAttribute(
+      'aria-label',
+      '3 hypotheses'
+    );
   });
 
   it('hides or shows the row from the chip', () => {
@@ -471,20 +496,41 @@ describe('HypothesisTreeNode', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(button);
-    expect(actions.onToggleActions).toHaveBeenCalledTimes(1);
+    expect(actions.onShowMoreActions).toHaveBeenCalledTimes(1);
     expect(onParentClick).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('investigationHypothesisTreeFewerActions')).toBeNull();
   });
 
   it('offers to fold an unfolded list of proposed actions again', () => {
     const proposals = ['Roll back', 'Scale up', 'Restart', 'Page on-call', 'Open a ticket'].map(
       (title, index) => proposal(`p-${index}`, title)
     );
-    renderNode({ kind: 'actions', proposals, shownCount: 5, isCollapsible: true, ...flags });
+    const actions = renderNode({
+      kind: 'actions',
+      proposals,
+      shownCount: 5,
+      isCollapsible: true,
+      ...flags,
+    });
 
     expect(screen.getByTestId('investigationHypothesisTreeAction-4')).toBeInTheDocument();
-    const button = screen.getByTestId('investigationHypothesisTreeMoreActions');
+    expect(screen.queryByTestId('investigationHypothesisTreeMoreActions')).toBeNull();
+    const button = screen.getByTestId('investigationHypothesisTreeFewerActions');
     expect(button).toHaveTextContent('Show less');
-    expect(button).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(button);
+    expect(actions.onShowFewerActions).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers both to reveal more and to fold a partly unfolded list of proposed actions', () => {
+    const proposals = Array.from({ length: 7 }, (_, index) => proposal(`p-${index}`, `${index}`));
+    renderNode({ kind: 'actions', proposals, shownCount: 6, isCollapsible: true, ...flags });
+
+    expect(screen.getByTestId('investigationHypothesisTreeMoreActions')).toHaveTextContent(
+      'Show 1 more'
+    );
+    expect(screen.getByTestId('investigationHypothesisTreeFewerActions')).toHaveTextContent(
+      'Show less'
+    );
   });
 
   it("shows each proposed action's status", () => {

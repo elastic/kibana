@@ -39,6 +39,7 @@ import { subjectTriggerLabel } from '../../subjects/attachments/translations';
 import { HYPOTHESIS_STATUS_LABELS } from '../attachments/translations';
 import {
   ACTIONS_REVEAL_BATCH,
+  COLLAPSED_ACTIONS_LIMIT,
   type HypothesisStatusCounts,
   type HypothesisTreeNodeData,
   type HypothesisTreeNodeKind,
@@ -84,8 +85,10 @@ interface HypothesisTreeActionsContextValue {
   onSelectAction: (index: number) => void;
   /** Opens or closes a node's details, as a click on it does; used for keyboard activation. */
   onSelectNode: (nodeId: string) => void;
-  /** Reveals the next proposed actions, or folds the list again once all of them are shown. */
-  onToggleActions: () => void;
+  /** Reveals the next batch of proposed actions. */
+  onShowMoreActions: () => void;
+  /** Folds the proposed actions back to the first few. */
+  onShowFewerActions: () => void;
   /** Hides the hypothesis row, or shows it again. */
   onToggleHypotheses: () => void;
   /** Shows the hypotheses a long row leaves out. */
@@ -103,7 +106,8 @@ interface HypothesisTreeActionsContextValue {
 export const HypothesisTreeActionsContext = createContext<HypothesisTreeActionsContextValue>({
   onSelectAction: () => {},
   onSelectNode: () => {},
-  onToggleActions: () => {},
+  onShowMoreActions: () => {},
+  onShowFewerActions: () => {},
   onToggleHypotheses: () => {},
   onExpandHypotheses: () => {},
   isHypothesesFocusTarget: () => false,
@@ -665,7 +669,7 @@ const ActionsList = ({
     ))}
     {isCollapsible && (
       <EuiFlexItem grow={false}>
-        <ShowMoreActionsButton hiddenCount={proposals.length - shownCount} />
+        <ActionsFoldButtons shownCount={shownCount} hiddenCount={proposals.length - shownCount} />
       </EuiFlexItem>
     )}
   </EuiFlexGroup>
@@ -753,6 +757,11 @@ const STATUS_SUMMARY_ORDER: readonly HypothesisStatus[] = [
   'dismissed',
 ];
 
+const getStatusSummaryLabels = (counts: HypothesisStatusCounts, isRunning: boolean): string[] =>
+  STATUS_SUMMARY_ORDER.filter((status) => counts[status] > 0).map((status) =>
+    hypothesisStatusSummaryLabel(status, counts[status], isRunning)
+  );
+
 /** "1 confirmed · 4 dismissed", in the status colours, under the chip of a hidden row. */
 const HypothesesStatusSummary = ({
   counts,
@@ -793,36 +802,60 @@ const HypothesesStatusSummary = ({
   );
 };
 
-/** The button under a long list of proposed actions that reveals more, or folds it again. */
-const ShowMoreActionsButton = ({ hiddenCount }: { hiddenCount: number }): React.ReactElement => {
+/**
+ * The buttons under a long list of proposed actions: one reveals the next batch while some are
+ * hidden, the other folds the list once more than the first few are shown.
+ */
+const ActionsFoldButtons = ({
+  shownCount,
+  hiddenCount,
+}: {
+  shownCount: number;
+  hiddenCount: number;
+}): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
-  const { onToggleActions } = useContext(HypothesisTreeActionsContext);
-  const isExpanded = hiddenCount === 0;
+  const { onShowMoreActions, onShowFewerActions } = useContext(HypothesisTreeActionsContext);
   return (
     <EuiFlexGroup
       justifyContent="center"
+      gutterSize="s"
       responsive={false}
       css={css`
         padding-top: ${euiTheme.size.s};
       `}
     >
-      <EuiButtonEmpty
-        size="s"
-        color="primary"
-        iconType={isExpanded ? 'chevronSingleUp' : 'chevronSingleDown'}
-        iconSide="left"
-        aria-expanded={isExpanded}
-        onClick={(event: React.MouseEvent) => {
-          // The node's own click would select the first action instead.
-          event.stopPropagation();
-          onToggleActions();
-        }}
-        data-test-subj="investigationHypothesisTreeMoreActions"
-      >
-        {isExpanded
-          ? SHOW_LESS_LABEL
-          : showMoreActionsLabel(Math.min(hiddenCount, ACTIONS_REVEAL_BATCH))}
-      </EuiButtonEmpty>
+      {hiddenCount > 0 && (
+        <EuiButtonEmpty
+          size="s"
+          color="primary"
+          iconType="chevronSingleDown"
+          iconSide="left"
+          aria-expanded={false}
+          onClick={(event: React.MouseEvent) => {
+            // The node's own click would select the first action instead.
+            event.stopPropagation();
+            onShowMoreActions();
+          }}
+          data-test-subj="investigationHypothesisTreeMoreActions"
+        >
+          {showMoreActionsLabel(Math.min(hiddenCount, ACTIONS_REVEAL_BATCH))}
+        </EuiButtonEmpty>
+      )}
+      {shownCount > COLLAPSED_ACTIONS_LIMIT && (
+        <EuiButtonEmpty
+          size="s"
+          color="primary"
+          iconType="chevronSingleUp"
+          iconSide="left"
+          onClick={(event: React.MouseEvent) => {
+            event.stopPropagation();
+            onShowFewerActions();
+          }}
+          data-test-subj="investigationHypothesisTreeFewerActions"
+        >
+          {SHOW_LESS_LABEL}
+        </EuiButtonEmpty>
+      )}
     </EuiFlexGroup>
   );
 };
@@ -838,16 +871,17 @@ const HypothesisTreeNodeComponent = ({
   const focusRef = useHypothesesToggleFocus<HTMLDivElement>(id);
   const triggerSubjects = data.kind === 'trigger' ? data.subjects : NO_SUBJECTS;
   const triggerAlertCount = triggerSubjects.filter(({ type }) => type === 'alert').length;
+  const isAlertsTrigger = isHeaderOnlyTrigger(data);
   // Several alerts have no single page: the link opens the alerts list filtered to them.
-  const singleSubjectLink = useSubjectLink(triggerAlertCount > 1 ? undefined : triggerSubjects[0]);
-  const alertsListLink = useAlertsListLink(triggerAlertCount > 1 ? triggerSubjects : NO_SUBJECTS);
+  const singleSubjectLink = useSubjectLink(isAlertsTrigger ? undefined : triggerSubjects[0]);
+  const alertsListLink = useAlertsListLink(isAlertsTrigger ? triggerSubjects : NO_SUBJECTS);
   const shellProps = { width: getHypothesisTreeNodeWidth(data), isSelected, isDimmed };
   // The chips toggle the row, and the actions node's cards are buttons themselves.
   const selectableProps = { ...shellProps, onActivate: () => onSelectNode(id) };
 
   switch (data.kind) {
     case 'trigger': {
-      if (isHeaderOnlyTrigger(data)) {
+      if (isAlertsTrigger) {
         return (
           <NodeShell
             kind="trigger"
@@ -907,7 +941,11 @@ const HypothesisTreeNodeComponent = ({
           }}
           {...shellProps}
           {...(hasHypotheses && {
-            ariaLabel: hypothesesCountLabel(data.total),
+            // The label replaces the visible text, so a hidden row's counts are repeated in it.
+            ariaLabel: [
+              hypothesesCountLabel(data.total),
+              ...(data.isRowShown ? [] : getStatusSummaryLabels(data.counts, isRunning)),
+            ].join(', '),
             isExpanded: data.isRowShown,
             onActivate: onToggleHypotheses,
           })}

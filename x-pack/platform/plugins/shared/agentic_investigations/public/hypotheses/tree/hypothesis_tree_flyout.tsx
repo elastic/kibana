@@ -184,7 +184,7 @@ const NodeDetail = ({
 
 const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.ReactElement => {
   const { euiTheme, colorMode } = useEuiTheme();
-  const { fitView, getZoom, setCenter } = useReactFlow();
+  const { fitView, getViewport, getZoom, setCenter } = useReactFlow();
   const canvasWidth = useStore(selectCanvasWidth);
   const canvasHeight = useStore(selectCanvasHeight);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -211,6 +211,15 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     () => (selectedNode ? getPathToNode(graph.edges, selectedNode.id) : undefined),
     [graph.edges, selectedNode]
   );
+
+  // A live update can drop the open node, for example by ranking a hypothesis out of the folded
+  // row, so expanding the row again must not bring its details back.
+  useEffect(() => {
+    if (selectedNodeId !== null && selectedNode === undefined) {
+      setSelectedNodeId(null);
+      setSelectedActionIndex(null);
+    }
+  }, [selectedNode, selectedNodeId]);
 
   useEffect(() => {
     // Spread the previous node so React Flow keeps its measured size instead of re-measuring.
@@ -305,7 +314,10 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   const centreOnNode = useCallback(
     (
       nodeId: string,
-      { keepBottomInView = false }: { keepBottomInView?: boolean } = {}
+      {
+        keepBottomInView = false,
+        isBesidePanel = true,
+      }: { keepBottomInView?: boolean; isBesidePanel?: boolean } = {}
     ): boolean => {
       const node = positioned.find(({ id }) => id === nodeId);
       if (!node) {
@@ -317,7 +329,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       // the canvas is wide enough to leave one; otherwise centre on the whole canvas.
       const panelSpace = DETAIL_PANEL_WIDTH + DETAIL_PANEL_MARGIN;
       const hasFreeStrip = canvasWidth - panelSpace >= node.width * zoom + DETAIL_PANEL_MARGIN * 2;
-      const detailPanelOffset = hasFreeStrip ? panelSpace / 2 / zoom : 0;
+      const detailPanelOffset = isBesidePanel && hasFreeStrip ? panelSpace / 2 / zoom : 0;
       // A node taller than the canvas is aligned to its bottom, where its Show more button is.
       const bottomAlignedY =
         node.position.y + height + DETAIL_PANEL_MARGIN / zoom - canvasHeight / 2 / zoom;
@@ -334,11 +346,44 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   const centreOnNodeRef = useRef(centreOnNode);
   centreOnNodeRef.current = centreOnNode;
 
+  /** Whether the node is wholly inside the canvas; a node that is gone counts as in view. */
+  const isNodeInView = useCallback(
+    (nodeId: string): boolean => {
+      const node = positioned.find(({ id }) => id === nodeId);
+      if (!node) {
+        return true;
+      }
+      const { x, y, zoom } = getViewport();
+      const left = x + node.position.x * zoom;
+      const top = y + node.position.y * zoom;
+      return (
+        left >= 0 &&
+        top >= 0 &&
+        left + node.width * zoom <= canvasWidth &&
+        top + node.height * zoom <= canvasHeight
+      );
+    },
+    [canvasHeight, canvasWidth, getViewport, positioned]
+  );
+  const isNodeInViewRef = useRef(isNodeInView);
+  isNodeInViewRef.current = isNodeInView;
+
   /**
    * The fold toggled while the detail panel is open. Fitting the whole tree would put it
    * under the panel, so the canvas centres it beside the panel instead.
    */
   const toggledFoldIdRef = useRef<string | null>(null);
+  /**
+   * The node a toggle made the user's next stop while no panel is open: the hypothesis that took
+   * focus, or the actions whose toggles sit at their bottom. The canvas still fits the whole tree,
+   * then centres this node when the fit, held back by the minimum zoom, leaves it out of view.
+   */
+  const keepInViewIdRef = useRef<string | null>(null);
+
+  const keepNodeInView = useCallback((nodeId: string, isPanelOpen: boolean) => {
+    toggledFoldIdRef.current = isPanelOpen ? nodeId : null;
+    keepInViewIdRef.current = isPanelOpen ? null : nodeId;
+  }, []);
 
   useEffect(() => {
     // Waits for React Flow to measure the new nodes before fitting them. Also refits when the
@@ -354,12 +399,26 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     }
     // An update can remove the fold, for example when the row gets too short to fold.
     toggledFoldIdRef.current = null;
-    void fitView(FIT_VIEW_OPTIONS);
+    const keepInViewId = keepInViewIdRef.current;
+    void fitView(FIT_VIEW_OPTIONS).then(() => {
+      if (
+        keepInViewId === null ||
+        keepInViewIdRef.current !== keepInViewId ||
+        isNodeInViewRef.current(keepInViewId)
+      ) {
+        return;
+      }
+      centreOnNodeRef.current(keepInViewId, {
+        keepBottomInView: keepInViewId === HYPOTHESIS_TREE_NODE_IDS.actions,
+        isBesidePanel: false,
+      });
+    });
   }, [layoutKey, canvasWidth, canvasHeight, fitView]);
 
   // Selecting a node centres it beside the detail panel; closing the panel shows the whole tree again.
   const clearSelection = useCallback(() => {
     toggledFoldIdRef.current = null;
+    keepInViewIdRef.current = null;
     if (selectedNodeId === null) {
       return;
     }
@@ -402,14 +461,20 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       graph.nodes.some(({ id, data }) => id === selectedNodeId && data.kind === 'hypothesis');
     if (isHidingOpenHypothesis) {
       clearSelection();
-    } else if (selectedNodeId !== null) {
-      // Keep the chip in view beside the details panel.
-      toggledFoldIdRef.current = HYPOTHESIS_TREE_NODE_IDS.hypotheses;
+    } else {
+      keepNodeInView(HYPOTHESIS_TREE_NODE_IDS.hypotheses, selectedNodeId !== null);
     }
     clearHypothesesFocusTarget();
     setIsHypothesesHidden(!isHypothesesHidden);
     setIsHypothesesExpanded(false);
-  }, [clearHypothesesFocusTarget, clearSelection, graph.nodes, isHypothesesHidden, selectedNodeId]);
+  }, [
+    clearHypothesesFocusTarget,
+    clearSelection,
+    graph.nodes,
+    isHypothesesHidden,
+    keepNodeInView,
+    selectedNodeId,
+  ]);
 
   const expandHypotheses = useCallback(() => {
     const focusTargetId =
@@ -417,33 +482,34 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         ({ id, data }) =>
           data.kind === 'hypothesis' && !graph.nodes.some((shown) => shown.id === id)
       )?.id ?? null;
-    if (selectedNodeId !== null) {
-      // Keep the node that takes focus in view beside the details panel.
-      toggledFoldIdRef.current = focusTargetId ?? HYPOTHESIS_TREE_NODE_IDS.hypotheses;
-    }
+    // Keep the node that takes focus in view.
+    keepNodeInView(focusTargetId ?? HYPOTHESIS_TREE_NODE_IDS.hypotheses, selectedNodeId !== null);
     setHypothesesFocusTarget(focusTargetId);
     setIsHypothesesExpanded(true);
-  }, [graph.nodes, input, selectedNodeId, setHypothesesFocusTarget]);
+  }, [graph.nodes, input, keepNodeInView, selectedNodeId, setHypothesesFocusTarget]);
 
-  const toggleActions = useCallback(() => {
+  const showMoreActions = useCallback(() => {
     const actions = graph.nodes.find(({ data }) => data.kind === 'actions')?.data;
     if (actions?.kind !== 'actions') {
       return;
     }
-    const isFolding = actions.shownCount >= actions.proposals.length;
+    keepNodeInView(HYPOTHESIS_TREE_NODE_IDS.actions, selectedNodeId !== null);
+    setActionsShownCount(actions.shownCount + ACTIONS_REVEAL_BATCH);
+  }, [graph.nodes, keepNodeInView, selectedNodeId]);
+
+  const showFewerActions = useCallback(() => {
     const isFoldingOpenAction =
-      isFolding &&
       selectedNodeId === HYPOTHESIS_TREE_NODE_IDS.actions &&
       (selectedActionIndex ?? 0) >= COLLAPSED_ACTIONS_LIMIT;
     if (isFoldingOpenAction) {
       clearSelection();
-    } else if (selectedNodeId !== null) {
-      toggledFoldIdRef.current = HYPOTHESIS_TREE_NODE_IDS.actions;
     }
-    setActionsShownCount(
-      isFolding ? COLLAPSED_ACTIONS_LIMIT : actions.shownCount + ACTIONS_REVEAL_BATCH
+    keepNodeInView(
+      HYPOTHESIS_TREE_NODE_IDS.actions,
+      selectedNodeId !== null && !isFoldingOpenAction
     );
-  }, [clearSelection, graph.nodes, selectedActionIndex, selectedNodeId]);
+    setActionsShownCount(COLLAPSED_ACTIONS_LIMIT);
+  }, [clearSelection, keepNodeInView, selectedActionIndex, selectedNodeId]);
 
   const selectNode = useCallback(
     (id: string) => {
@@ -467,6 +533,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         return;
       }
       toggledFoldIdRef.current = null;
+      keepInViewIdRef.current = null;
       setSelectedNodeId(id);
       setSelectedActionIndex(node.data.kind === 'actions' ? 0 : null);
       centreOnNode(id);
@@ -489,12 +556,14 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         }
         if (selectedNodeId !== HYPOTHESIS_TREE_NODE_IDS.actions) {
           toggledFoldIdRef.current = null;
+          keepInViewIdRef.current = null;
           centreOnNode(HYPOTHESIS_TREE_NODE_IDS.actions);
         }
         setSelectedNodeId(HYPOTHESIS_TREE_NODE_IDS.actions);
         setSelectedActionIndex(index);
       },
-      onToggleActions: toggleActions,
+      onShowMoreActions: showMoreActions,
+      onShowFewerActions: showFewerActions,
       onToggleHypotheses: toggleHypotheses,
       onExpandHypotheses: expandHypotheses,
       isHypothesesFocusTarget,
@@ -509,7 +578,8 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       selectNode,
       selectedActionIndex,
       selectedNodeId,
-      toggleActions,
+      showFewerActions,
+      showMoreActions,
       toggleHypotheses,
     ]
   );
