@@ -21,9 +21,14 @@ export interface MobileSectionState<TResponse> {
   refresh: () => void;
 }
 
+/** A response the section shows as a message instead of its content, or none: its content does. */
+type MobileSectionEmptyState<TResponse> =
+  | { isEmpty: (response: TResponse) => boolean; emptyMessage: string }
+  | { isEmpty?: undefined; emptyMessage?: undefined };
+
 /**
  * A section of a mobile application's Overview, titled, with its own states: an error with a retry,
- * then a loading chart, then a message without data, then its content.
+ * then a loading chart, then a message without data unless its content shows one, then its content.
  */
 export function MobileSection<TResponse>({
   title,
@@ -35,11 +40,9 @@ export function MobileSection<TResponse>({
   'data-test-subj': dataTestSubj,
   testSubjPrefix,
   children,
-}: {
+}: MobileSectionEmptyState<TResponse> & {
   title: string;
   state: MobileSectionState<TResponse>;
-  isEmpty: (response: TResponse) => boolean;
-  emptyMessage: string;
   loadErrorTitle: string;
   loadingLabel: string;
   'data-test-subj': string;
@@ -64,13 +67,13 @@ export function MobileSection<TResponse>({
       );
     }
     const isPending = isLoading || !response;
-    if (isPending || isEmpty(response)) {
+    if (isPending || isEmpty?.(response)) {
       return (
         <ChartArea
           height={CHART_HEIGHT}
           isLoading={isPending}
           hasData={false}
-          emptyMessage={emptyMessage}
+          emptyMessage={emptyMessage ?? ''}
           loadingLabel={loadingLabel}
           data-test-subj={`${testSubjPrefix}${isPending ? 'Loading' : 'Empty'}`}
         >

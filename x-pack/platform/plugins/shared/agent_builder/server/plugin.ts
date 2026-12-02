@@ -436,6 +436,7 @@ export class AgentBuilderPlugin implements Plugin<
       }),
       deductiveRegister: this.config.deductive?.register ?? false,
       isomer,
+      contextEngine: startDeps.contextEngine,
       getSmlTypeDefinition: startDeps.agentBuilderSml.getTypeDefinition,
       cloud: this.cloudSetup,
       conversationEventBus: this.conversationEventBus,
