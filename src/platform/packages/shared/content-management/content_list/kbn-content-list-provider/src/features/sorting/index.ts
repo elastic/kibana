@@ -16,13 +16,6 @@ export {
 } from './types';
 export { useContentListSort } from './use_content_list_sort';
 export type { UseContentListSortReturn } from './use_content_list_sort';
-export type { SortDirectionsByField } from './allowed_sorts';
-export {
-  getAllowedSorts,
-  getInitialSort,
-  getSortKey,
-  isAllowedSort,
-  parseSortKey,
-  toSortDirectionsByField,
-} from './allowed_sorts';
+export type { AllowedSorts, SortDirectionsByField } from './allowed_sorts';
+export { getSortKey, isAllowedSort, parseSortKey } from './allowed_sorts';
 export { getPersistedSort } from './persist';
