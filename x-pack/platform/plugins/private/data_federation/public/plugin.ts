@@ -20,9 +20,12 @@ const LIST_BREADCRUMB = [
   },
 ];
 
-export class DataFederationPlugin
-  implements Plugin<void, DataFederationPluginStart, SetupDependencies, StartDependencies>
-{
+export class DataFederationPlugin implements Plugin<
+  void,
+  DataFederationPluginStart,
+  SetupDependencies,
+  StartDependencies
+> {
   private readonly enabled: boolean;
   private readonly enableGoogleCloudStorageDataSourceType: boolean;
   private readonly enableAzureDataSourceType: boolean;
@@ -78,7 +81,7 @@ export class DataFederationPlugin
       visibleIn: ['globalSearch', 'projectSideNav'],
       async mount(params: ManagementAppMountParams) {
         const { mountManagementSection } = await import('./mount_management_section');
-        const [nextCoreStart, { share, usageCollection }] = await core.getStartServices();
+        const [nextCoreStart, { data, share, usageCollection }] = await core.getStartServices();
 
         const { docTitle } = nextCoreStart.chrome;
         docTitle.change(PLUGIN_NAME);
@@ -88,6 +91,7 @@ export class DataFederationPlugin
 
         const unmountAppCallback = mountManagementSection(nextCoreStart, params, {
           cloudInfo,
+          data,
           share,
           usageCollection,
           featureFlags: {
