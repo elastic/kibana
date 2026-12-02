@@ -69,13 +69,16 @@ describe('createRunSummary', () => {
   });
 
   it.each([
-    [20, 20, []],
-    [25, 20, ['and 5 more not stored']],
-  ])('with %i notes, stores %i and counts the rest', (count, storedCount, counted) => {
+    [20, 0],
+    [25, 5],
+  ])('with %i notes, counts the %i earliest and keeps the newest 20', (count, counted) => {
     const notes = Array.from({ length: count }, (_, index) => `note ${index}`);
 
     const [{ notes: stored }] = summarize([{ ...createStrategyResult('a'), notes }]).strategies;
 
-    expect(stored).toEqual([...notes.slice(0, storedCount), ...counted]);
+    expect(stored).toEqual([
+      ...(counted > 0 ? [`${counted} earlier notes not stored`] : []),
+      ...notes.slice(counted),
+    ]);
   });
 });

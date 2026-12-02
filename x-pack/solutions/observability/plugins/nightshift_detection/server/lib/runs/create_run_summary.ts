@@ -14,7 +14,9 @@ export type SummarizedTickResult = Extract<TickResult, { status: 'completed' | '
 
 /**
  * The notes a summary keeps per strategy. Known failures writes one per unwatched knowledge
- * indicator, and health reads and returns them, so the rest are counted instead of stored.
+ * indicator, and health reads and returns them, so the earliest are counted instead of stored. The
+ * engine adds its own notes after the generator's, and those warn of a partly covered window or a
+ * signal that was lost, so the newest notes are the ones kept.
  */
 const MAX_SUMMARY_NOTES = 20;
 
@@ -22,8 +24,8 @@ const capNotes = (notes: string[]): string[] =>
   notes.length <= MAX_SUMMARY_NOTES
     ? notes
     : [
-        ...notes.slice(0, MAX_SUMMARY_NOTES),
-        `and ${notes.length - MAX_SUMMARY_NOTES} more not stored`,
+        `${notes.length - MAX_SUMMARY_NOTES} earlier notes not stored`,
+        ...notes.slice(-MAX_SUMMARY_NOTES),
       ];
 
 const getRunStatus = (result: SummarizedTickResult | undefined): RunStatus => {
