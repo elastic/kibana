@@ -121,20 +121,30 @@ describe('stored session change history', () => {
       );
     });
 
-    it('still saves when the history cannot be read or written', async () => {
+    it('persists no sequence and logs nothing when the history cannot be read', async () => {
       mockClient.getHistory.mockRejectedValue(new Error('es down'));
-      mockClient.log.mockRejectedValue(new Error('es down'));
       const created = createSavedObject();
       coreContext.savedObjects.client.create.mockResolvedValue(created);
 
       await expect(createStoredDiscoverSession(requestContext, stored, 'session-id')).resolves.toBe(
         created
       );
+
+      // A guessed sequence would repeat numbers that already exist for a recreated ID
       expect(coreContext.savedObjects.client.create).toHaveBeenCalledWith(
         SavedSearchType,
-        { ...attributes, historySequence: 1 },
+        attributes,
         expect.anything()
       );
+      expect(mockClient.log).not.toHaveBeenCalled();
+    });
+
+    it('still saves when the history cannot be written', async () => {
+      mockClient.log.mockRejectedValue(new Error('es down'));
+      const created = createSavedObject();
+      coreContext.savedObjects.client.create.mockResolvedValue(created);
+
+      await expect(createStoredDiscoverSession(requestContext, stored)).resolves.toBe(created);
     });
   });
 
@@ -212,6 +222,46 @@ describe('stored session change history', () => {
         SavedSearchType,
         'session-id',
         { ...changed.attributes, historySequence: 4 },
+        expect.anything()
+      );
+    });
+
+    it('persists no sequence and logs nothing when a legacy session history cannot be read', async () => {
+      mockClient.getHistory.mockRejectedValue(new Error('es down'));
+      const saved = createSavedObject({ attributes: changed.attributes });
+      coreContext.savedObjects.client.update.mockResolvedValue(saved);
+      coreContext.savedObjects.client.get.mockResolvedValue(saved);
+
+      await updateStoredDiscoverSession(requestContext, 'session-id', changed, createSavedObject());
+
+      expect(coreContext.savedObjects.client.update).toHaveBeenCalledWith(
+        SavedSearchType,
+        'session-id',
+        changed.attributes,
+        expect.anything()
+      );
+      expect(mockClient.log).not.toHaveBeenCalled();
+    });
+
+    it('logs what the write stored even if the follow-up read fails', async () => {
+      const existing = createSavedObject({ attributes: { ...attributes, historySequence: 4 } });
+      coreContext.savedObjects.client.update.mockResolvedValue(
+        createSavedObject({ updated_at: '2026-07-15T13:00:00.000Z' })
+      );
+      coreContext.savedObjects.client.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(SavedSearchType, 'session-id')
+      );
+
+      await expect(
+        updateStoredDiscoverSession(requestContext, 'session-id', changed, existing)
+      ).rejects.toThrow();
+
+      expect(mockClient.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sequence: 5,
+          snapshot: expect.objectContaining({ title: 'A new title' }),
+          timestamp: '2026-07-15T13:00:00.000Z',
+        }),
         expect.anything()
       );
     });

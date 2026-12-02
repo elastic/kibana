@@ -46,7 +46,10 @@ apiTest.describe('Discover session change history', { tag: tags.stateful.classic
   });
 
   apiTest.afterEach(async ({ kbnClient, esClient, config }) => {
-    await kbnClient.savedObjects.clean({ types: ['search'] });
+    // Only remove what this suite created; ignore sessions a test already deleted
+    await kbnClient.savedObjects
+      .bulkDelete({ objects: sessionIds.map((id) => ({ type: 'search', id })) })
+      .catch(() => undefined);
     await getDiscoverSessionHistoryService({ esClient, config }).cleanUp(sessionIds);
     sessionIds.length = 0;
   });
@@ -100,11 +103,16 @@ apiTest.describe('Discover session change history', { tag: tags.stateful.classic
       const headers = { ...COMMON_HEADERS, ...editorCredentials.apiKeyHeader };
       const url = `${DISCOVER_SESSION_API_BASE_PATH}/${id}`;
 
-      await apiClient.put(url, { headers, body: buildSession('Same'), responseType: 'json' });
-      await apiClient.put(url, { headers, body: buildSession('Same'), responseType: 'json' });
-      await apiClient.put(url, { headers, body: buildSession('Changed'), responseType: 'json' });
+      const put = (title: string) =>
+        apiClient.put(url, { headers, body: buildSession(title), responseType: 'json' });
+
+      expect(await put('Same')).toHaveStatusCode(201);
+      // Accepted, not rejected: a 409 here would also leave the sequence untouched
+      expect(await put('Same')).toHaveStatusCode(200);
+      expect(await put('Changed')).toHaveStatusCode(200);
 
       const events = await history.waitForAtLeast(id, 2);
+      expect(events[1].object.snapshot).toMatchObject({ title: 'Changed' });
 
       // The unchanged save in the middle logged nothing and kept the sequence, so there is no gap
       expect(events.map((event) => event.object.sequence)).toStrictEqual([1, 2]);
@@ -141,16 +149,23 @@ apiTest.describe('Discover session change history', { tag: tags.stateful.classic
 
   apiTest(
     'records history for writes through the internal routes',
-    async ({ apiClient, esClient, config }) => {
+    async ({ apiClient, esClient, config, samlAuth }) => {
       const history = getDiscoverSessionHistoryService({ esClient, config });
       const id = createId('history-internal');
       sessionIds.push(id);
-      const headers = {
-        ...BASE_HEADERS,
-        'elastic-api-version': '1',
-        ...editorCredentials.apiKeyHeader,
-      };
+      // Discover saves from signed-in users, so use a browser-style session instead of an API key
+      const { cookieHeader } = await samlAuth.asInteractiveUser({
+        elasticsearch: { cluster: [] },
+        kibana: [{ base: [], feature: { discover: ['all'] }, spaces: ['*'] }],
+      });
+      const headers = { ...BASE_HEADERS, 'elastic-api-version': '1', ...cookieHeader };
       const url = `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/${id}`;
+
+      const me = await apiClient.get('/internal/security/me', {
+        headers: { ...BASE_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(me).toHaveStatusCode(200);
 
       expect(
         await apiClient.put(url, { headers, body: buildSession('Internal'), responseType: 'json' })
@@ -166,6 +181,11 @@ apiTest.describe('Discover session change history', { tag: tags.stateful.classic
       const events = await history.waitForAtLeast(id, 2);
 
       expect(events.map((event) => event.object.sequence)).toStrictEqual([1, 2]);
+      // The events identify the signed-in user rather than an API key
+      expect(events.map((event) => event.user?.name)).toStrictEqual([
+        me.body.username,
+        me.body.username,
+      ]);
     }
   );
 });

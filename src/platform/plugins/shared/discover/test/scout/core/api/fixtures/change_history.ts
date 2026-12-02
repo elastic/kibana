@@ -110,6 +110,8 @@ export const getDiscoverSessionHistoryService = ({
   const cleanUp: DiscoverSessionHistoryService['cleanUp'] = async (sessionIds) => {
     if (sessionIds.length === 0) return;
     const client = await getClient();
+    // Events are logged without a refresh, so make them searchable before deleting by query
+    await client.indices.refresh({ index: CHANGE_HISTORY_DATA_STREAM, ignore_unavailable: true });
     await client.deleteByQuery({
       index: CHANGE_HISTORY_DATA_STREAM,
       query: { bool: { filter: [...baseFilter, { terms: { 'object.id': sessionIds } }] } },

@@ -8,8 +8,7 @@
  */
 
 import { diffLines } from 'diff';
-import equal from 'fast-deep-equal';
-import { omit } from 'lodash';
+import { isEqual, omit } from 'lodash';
 import type { ObjectChange } from '@kbn/change-history';
 import type { AuthenticatedUser, SavedObject } from '@kbn/core/server';
 import type { DiscoverSessionAttributes } from '@kbn/saved-search-plugin/server';
@@ -46,7 +45,8 @@ export const countChangedLineBlocks = (previous: object, current: object): numbe
 type ContentSource = Pick<SavedObject<DiscoverSessionAttributes>, 'attributes' | 'references'>;
 
 // Stored attributes have already been through JSON, which drops `undefined` values that the
-// transforms still carry, so both sides are normalized before comparing.
+// transforms still carry, so both sides are normalized before comparing. lodash `isEqual` treats
+// arbitrary keys (e.g. a column named `toString`) as data, unlike `fast-deep-equal`.
 const toStoredShape = ({ attributes, references }: ContentSource) => ({
   attributes: omit(JSON.parse(JSON.stringify(attributes)), 'historySequence'),
   references: JSON.parse(JSON.stringify(references)),
@@ -54,12 +54,14 @@ const toStoredShape = ({ attributes, references }: ContentSource) => ({
 
 /** Whether the stored content differs between two versions; the history sequence is bookkeeping. */
 export const hasContentChanged = (existing: ContentSource, next: ContentSource): boolean =>
-  !equal(toStoredShape(existing), toStoredShape(next));
+  !isEqual(toStoredShape(existing), toStoredShape(next));
 
 /**
  * Sequence for the next version of a session. A stored `historySequence` is continued; otherwise
  * (new or legacy sessions, or an ID recreated after a delete) it continues from the latest history
  * event, since history outlives the saved object.
+ * Returns `undefined` when the history can't be read: the sequence can't be verified, so callers
+ * must not persist or log one (a guessed value would repeat sequence numbers that already exist).
  */
 export const getNextHistorySequence = async ({
   spaceId,
@@ -69,7 +71,7 @@ export const getNextHistorySequence = async ({
   spaceId: string;
   sessionId: string;
   currentSequence: number | undefined;
-}): Promise<number> => {
+}): Promise<number | undefined> => {
   if (typeof currentSequence === 'number') return currentSequence + 1;
 
   try {
@@ -85,7 +87,7 @@ export const getNextHistorySequence = async ({
     getChangeHistoryLogger()?.warn(
       `Unable to read change history sequence for Discover session ${sessionId}: ${e.message}`
     );
-    return INITIAL_HISTORY_SEQUENCE;
+    return undefined;
   }
 };
 

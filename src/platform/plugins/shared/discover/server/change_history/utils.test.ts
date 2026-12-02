@@ -32,6 +32,23 @@ describe('hasContentChanged', () => {
     ).toBe(false);
   });
 
+  it('treats keys such as toString as data instead of calling them', () => {
+    const grid = (width: number) => withTab({ grid: { columns: { toString: { width } } } });
+
+    expect(
+      hasContentChanged(
+        { attributes: grid(100), references: [] },
+        { attributes: grid(100), references: [] }
+      )
+    ).toBe(false);
+    expect(
+      hasContentChanged(
+        { attributes: grid(100), references: [] },
+        { attributes: grid(200), references: [] }
+      )
+    ).toBe(true);
+  });
+
   it('detects changed attributes and references', () => {
     const base = { attributes: withTab({}), references: [] };
 

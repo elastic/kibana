@@ -36,6 +36,14 @@ import {
 } from './internal_schema';
 import { registerInternalRoutes } from './register_internal_routes';
 
+jest.mock('../change_history/change_history_service', () => ({
+  getChangeHistoryClient: jest.fn(async () => ({
+    getHistory: jest.fn().mockResolvedValue({ total: 0, items: [] }),
+    log: jest.fn().mockResolvedValue(undefined),
+  })),
+  getChangeHistoryLogger: jest.fn(),
+}));
+
 const SESSION_PATH = `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/{id}`;
 const FILTER_REFERENCE_NAME = 'tab_tab.kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index';
 

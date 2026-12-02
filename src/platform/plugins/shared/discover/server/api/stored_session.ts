@@ -21,11 +21,14 @@ import {
   hasContentChanged,
   INITIAL_HISTORY_SEQUENCE,
 } from '../change_history/utils';
-import { transformDiscoverSessionOut } from './transforms';
+import { transformInternalDiscoverSessionOut } from './transforms/transform_discover_session_out';
 
 const DEFAULT_SPACE_ID = 'default';
 
-/** Builds the history snapshot in the as-code shape. Undefined if it can't be built (history is best-effort). */
+/**
+ * Builds the history snapshot in the as-code shape, keeping inline data view IDs so a snapshot can
+ * round-trip the saved state. Undefined if it can't be built (history is best-effort).
+ */
 const getHistorySnapshot = ({
   attributes,
   references,
@@ -33,7 +36,7 @@ const getHistorySnapshot = ({
   | object
   | undefined => {
   try {
-    return transformDiscoverSessionOut(attributes, references).sessionState;
+    return transformInternalDiscoverSessionOut(attributes, references).sessionState;
   } catch {
     return undefined;
   }
@@ -99,19 +102,20 @@ export const createStoredDiscoverSession = async (
   const { core } = await requestContext.resolve(['core']);
   const spaceId = core.savedObjects.client.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
 
-  // A recreated ID may still have history from a deleted session, so continue from it
+  // A recreated ID may still have history from a deleted session, so continue from it. Undefined
+  // when the history can't be read: nothing is persisted or logged rather than guessing.
   const historySequence = id
     ? await getNextHistorySequence({ spaceId, sessionId: id, currentSequence: undefined })
     : INITIAL_HISTORY_SEQUENCE;
 
   const created = await core.savedObjects.client.create<DiscoverSessionAttributes>(
     SavedSearchType,
-    { ...attributes, historySequence },
+    { ...attributes, ...(historySequence !== undefined && { historySequence }) },
     { id, references }
   );
 
   const snapshot = getHistorySnapshot(created);
-  if (snapshot) {
+  if (snapshot && historySequence !== undefined) {
     await addToHistory({
       user: core.security.authc.getCurrentUser(),
       spaceId,
@@ -150,10 +154,14 @@ export const updateStoredDiscoverSession = async (
   // Attributes are fully replaced, so the stored sequence must be carried over
   const historySequence = newSequence ?? currentSequence;
 
+  const newAttributes = {
+    ...attributes,
+    ...(historySequence !== undefined && { historySequence }),
+  };
   const updated = await core.savedObjects.client.update<DiscoverSessionAttributes>(
     SavedSearchType,
     id,
-    { ...attributes, ...(historySequence !== undefined && { historySequence }) },
+    newAttributes,
     {
       references,
       mergeAttributes: false,
@@ -162,10 +170,9 @@ export const updateStoredDiscoverSession = async (
     }
   );
 
-  const saved = await core.savedObjects.client.get<DiscoverSessionAttributes>(SavedSearchType, id);
-
+  // The event records what this write stored, not a later read that another save may have changed
   if (newSequence !== undefined) {
-    const snapshot = getHistorySnapshot(saved);
+    const snapshot = getHistorySnapshot({ attributes: newAttributes, references });
     if (snapshot) {
       await addToHistory({
         user: core.security.authc.getCurrentUser(),
@@ -174,10 +181,12 @@ export const updateStoredDiscoverSession = async (
         snapshot,
         previousSnapshot: getHistorySnapshot(existing),
         sequence: newSequence,
-        timestamp: updated.updated_at ?? saved.updated_at ?? new Date().toISOString(),
+        timestamp: updated.updated_at ?? new Date().toISOString(),
       });
     }
   }
+
+  const saved = await core.savedObjects.client.get<DiscoverSessionAttributes>(SavedSearchType, id);
 
   return saved;
 };
@@ -201,13 +210,15 @@ export const deleteStoredDiscoverSession = async (
   const deletedAt = new Date().toISOString();
 
   const snapshot = getHistorySnapshot(savedObject);
-  if (snapshot) {
-    const spaceId = core.savedObjects.client.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
-    const sequence = await getNextHistorySequence({
-      spaceId,
-      sessionId: id,
-      currentSequence: savedObject.attributes.historySequence,
-    });
+  const spaceId = core.savedObjects.client.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
+  const sequence = snapshot
+    ? await getNextHistorySequence({
+        spaceId,
+        sessionId: id,
+        currentSequence: savedObject.attributes.historySequence,
+      })
+    : undefined;
+  if (snapshot && sequence !== undefined) {
     await addToHistory({
       user: core.security.authc.getCurrentUser(),
       spaceId,

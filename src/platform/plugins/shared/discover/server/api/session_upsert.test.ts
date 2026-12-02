@@ -19,6 +19,14 @@ import { transformDiscoverSessionIn } from './transforms';
 import { upsertDiscoverSession } from './session_upsert';
 import { assignStoredInlineDataViewIds } from './transforms/assign_stored_inline_data_view_ids';
 
+jest.mock('../change_history/change_history_service', () => ({
+  getChangeHistoryClient: jest.fn(async () => ({
+    getHistory: jest.fn().mockResolvedValue({ total: 0, items: [] }),
+    log: jest.fn().mockResolvedValue(undefined),
+  })),
+  getChangeHistoryLogger: jest.fn(),
+}));
+
 jest.mock('uuid', () => ({ v4: jest.fn(() => 'generated-inline-id') }));
 
 const { attributes: apiAttributes, references } =
