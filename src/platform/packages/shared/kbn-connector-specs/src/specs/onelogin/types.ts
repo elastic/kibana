@@ -37,6 +37,7 @@ const UserIdSchema = lazySchema(() =>
     .number()
     .int()
     .min(1)
+    .max(Number.MAX_SAFE_INTEGER)
     .describe('Numeric OneLogin user id, for example 12345678. Use listUsers to find it by email.')
 );
 
@@ -120,6 +121,7 @@ export const GetEventsInputSchema = lazySchema(() =>
         .number()
         .int()
         .min(1)
+        .max(Number.MAX_SAFE_INTEGER)
         .optional()
         .describe('Only events where this numeric user id was acted upon.'),
       eventTypeId: z
@@ -190,11 +192,18 @@ export const LockUserInputSchema = lazySchema(() =>
       .min(0)
       .max(MAX_LOCK_MINUTES)
       .describe(
-        "Minutes to lock the account, 0 to 525600. 0 uses the lock period of the user's OneLogin policy; with no policy period the account stays locked until an administrator unlocks it. A value below the policy's period is rejected."
+        "Minutes to lock the account, 0 to 525600. 0 uses the lock period of the user's OneLogin policy; with no policy period the account stays locked until it is unlocked with unlockUser. A value below the policy's period is rejected."
       ),
   })
 );
 export type LockUserInput = z.infer<typeof LockUserInputSchema>;
+
+export const UnlockUserInputSchema = lazySchema(() =>
+  z.object({
+    userId: UserIdSchema,
+  })
+);
+export type UnlockUserInput = z.infer<typeof UnlockUserInputSchema>;
 
 export const LogUserOutInputSchema = lazySchema(() =>
   z.object({
@@ -212,7 +221,7 @@ export const SetPasswordCleartextInputSchema = lazySchema(() =>
         .min(1)
         .max(MAX_PASSWORD_LENGTH)
         .describe(
-          "The new password. It must meet the user's OneLogin password policy. It is saved with the tool call, like every tool argument."
+          "The new password. It must meet the user's OneLogin password policy. It is saved with the workflow step or the API call, like every action input."
         ),
       passwordConfirmation: z
         .string()
