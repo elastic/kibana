@@ -202,12 +202,13 @@ export const createSourceKnowledgeStateClient = ({
             SOURCE_KNOWLEDGE_STATE_TYPE,
             sourceId,
             { lease },
-            { namespace: space, version: stored.version }
+            { namespace: space, version: stored.version, refresh: false }
           )
         : repository.create<SourceKnowledgeState>(SOURCE_KNOWLEDGE_STATE_TYPE, state, {
             id: sourceId,
             namespace: space,
             overwrite: false,
+            refresh: false,
           })
     ).catch(rethrowConflictAsLeaseHeld);
     let version = locked.version;
@@ -218,7 +219,7 @@ export const createSourceKnowledgeStateClient = ({
           SOURCE_KNOWLEDGE_STATE_TYPE,
           sourceId,
           patch,
-          { namespace: space, version }
+          { namespace: space, version, refresh: false }
         );
         state = { ...state, ...patch };
         version = updated.version;
