@@ -474,6 +474,35 @@ describe('ApplicationsListPage mobile applications', () => {
     ).toEqual(['shop-mobile', 'news-mobile']);
   });
 
+  it('sorts the apps without enough data for a crash-free share last, in both directions', async () => {
+    respondWith([
+      mobileApp('quiet-mobile'),
+      {
+        ...mobileApp('crashy-mobile'),
+        crashFreeSessions: { value: 0, previous: null, delta: null },
+      },
+      {
+        ...mobileApp('steady-mobile'),
+        crashFreeSessions: { value: 0.5, previous: null, delta: null },
+      },
+    ]);
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceMobileApplicationsTable');
+    const sortButton = within(
+      screen.getByRole('columnheader', { name: /Crash-free sessions/ })
+    ).getByTestId('tableHeaderSortButton');
+    const rowNames = () =>
+      screen
+        .getAllByTestId('digitalExperienceMobileApplicationLink')
+        .map((link) => link.textContent);
+
+    fireEvent.click(sortButton);
+    expect(rowNames()).toEqual(['crashy-mobile', 'steady-mobile', 'quiet-mobile']);
+    fireEvent.click(sortButton);
+    expect(rowNames()).toEqual(['steady-mobile', 'crashy-mobile', 'quiet-mobile']);
+  });
+
   it('explains the error rate, a ratio per session, in its column header', async () => {
     respondWith([mobileApp()]);
     renderPage();

@@ -182,8 +182,8 @@ export function MobileApplicationsTable({
         field: 'crashFreeSessions',
         name: columnNames.crashFree,
         nameTooltip: { content: MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION },
-        sortable: ({ crashFreeSessions }: MobileApplicationSummary) =>
-          crashFreeSessions.value ?? -1,
+        // `null` sorts last in both directions, so the worst-crashing apps lead an ascending sort.
+        sortable: ({ crashFreeSessions }: MobileApplicationSummary) => crashFreeSessions.value,
         ...metricColumnPreset<MobileApplicationSummary>(),
         render: renderCrashFree(formatters),
       },
