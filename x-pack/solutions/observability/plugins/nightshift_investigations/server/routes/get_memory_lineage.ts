@@ -7,6 +7,7 @@
 
 import { notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
+import { getMemoryNotEnabledMessage, getMemoryPageNotFoundMessage } from './error_messages';
 import { MAX_KEYWORD_LENGTH } from '../../common';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 
@@ -29,12 +30,12 @@ export const getMemoryLineageRoute = createNightshiftInvestigationsServerRoute({
     }),
   }),
   handler: async ({ request, params, getMemoryPageStore, isMemoryEnabled }) => {
-    if (!isMemoryEnabled()) throw notFound('Semantic Memory is not enabled');
+    if (!isMemoryEnabled()) throw notFound(getMemoryNotEnabledMessage());
 
     const store = getMemoryPageStore(request);
     const root = await store.get(params.path.id);
     if (!root) {
-      throw notFound(`Semantic Memory page ${params.path.id} was not found`);
+      throw notFound(getMemoryPageNotFoundMessage(params.path.id));
     }
 
     // An in-place rewrite lists itself in `merged_from`; it is not its own source.

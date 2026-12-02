@@ -130,7 +130,7 @@ const buildConnectorType = (id: string): ConnectorType =>
     id,
     name: `Type ${id}`,
     supportedFeatureIds: ['contextEngine'],
-  } as unknown as ConnectorType);
+  }) as unknown as ConnectorType;
 
 const aiIndexItem: AiIndexHttpItem = {
   id: 'customer_support',
@@ -215,7 +215,7 @@ describe('ai indices routes', () => {
           },
         },
       }),
-    } as unknown as Parameters<RequestHandler>[0]);
+    }) as unknown as Parameters<RequestHandler>[0];
 
   const getRoute = (method: string, path: string): RegisteredRoute => {
     const route = routes[`${method}:${path}`];
@@ -296,10 +296,11 @@ describe('ai indices routes', () => {
     dreamingScheduleService = {
       reconcile: jest.fn().mockResolvedValue(undefined),
       remove: jest.fn().mockResolvedValue(undefined),
+      installMissingBatchWorkflows: jest.fn().mockResolvedValue('installed'),
       getWorkflowIds: jest.fn().mockReturnValue([]),
       run: jest.fn(),
     };
-    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn() };
+    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn(), search: jest.fn() };
     readServiceParams = [];
 
     const createVersionedRoute = (method: string) => (config: RegisteredRoute['config']) => ({
