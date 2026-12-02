@@ -26,8 +26,8 @@ export interface TelemetrySavedObjectApiService {
   set: (attributes: TelemetrySavedObjectAttributes) => Promise<void>;
   /** Deletes the telemetry saved object if it exists. */
   delete: () => Promise<void>;
-  /** Puts back attributes read earlier with `get`, deleting the object when there were none. */
-  restore: (attributes: TelemetrySavedObjectAttributes | undefined) => Promise<void>;
+  /** Reads the current state and returns a function that puts it back, deleting the object when there was none. */
+  snapshot: () => Promise<() => Promise<void>>;
 }
 
 const SAVED_OBJECT_PATH = `/internal/ftr/kbn_client_so/${TELEMETRY_SAVED_OBJECT_TYPE}/${TELEMETRY_SAVED_OBJECT_ID}`;
@@ -54,16 +54,21 @@ export const getTelemetrySavedObjectApiService = ({
       await kbnClient.request({ method: 'DELETE', path: SAVED_OBJECT_PATH, ignoreErrors: [404] });
     });
 
+  const get: TelemetrySavedObjectApiService['get'] = async () =>
+    measurePerformanceAsync(log, 'telemetrySavedObject.get', async () => {
+      const { status, data } = await kbnClient.request<{
+        attributes: TelemetrySavedObjectAttributes;
+      }>({ method: 'GET', path: SAVED_OBJECT_PATH, ignoreErrors: [404] });
+      return status === 404 ? undefined : data.attributes;
+    });
+
   return {
-    get: async () =>
-      measurePerformanceAsync(log, 'telemetrySavedObject.get', async () => {
-        const { status, data } = await kbnClient.request<{
-          attributes: TelemetrySavedObjectAttributes;
-        }>({ method: 'GET', path: SAVED_OBJECT_PATH, ignoreErrors: [404] });
-        return status === 404 ? undefined : data.attributes;
-      }),
+    get,
     set,
     delete: deleteSavedObject,
-    restore: async (attributes) => (attributes ? set(attributes) : deleteSavedObject()),
+    snapshot: async () => {
+      const attributes = await get();
+      return async () => (attributes ? set(attributes) : deleteSavedObject());
+    },
   };
 };

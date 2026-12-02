@@ -8,24 +8,25 @@
  */
 
 import { expect } from '@kbn/scout/api';
-import { apiTest, testData, type TelemetrySavedObjectAttributes } from '../fixtures';
+import { apiTest, testData } from '../fixtures';
 
 const { INTERNAL_HEADERS, OPT_IN_PATH } = testData;
 
 apiTest.describe('Telemetry opt-in API', { tag: ['@local-stateful-classic'] }, () => {
   let headers: Record<string, string>;
   let kibanaVersion: string;
-  let originalAttributes: TelemetrySavedObjectAttributes | undefined;
+  let restoreSavedObject: (() => Promise<void>) | undefined;
 
   apiTest.beforeAll(async ({ apiServices, kbnClient, samlAuth }) => {
     const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
     headers = { ...INTERNAL_HEADERS, ...cookieHeader };
     kibanaVersion = await kbnClient.version.get();
-    originalAttributes = await apiServices.telemetrySavedObject.get();
+    restoreSavedObject = await apiServices.telemetrySavedObject.snapshot();
   });
 
-  apiTest.afterAll(async ({ apiServices }) => {
-    await apiServices.telemetrySavedObject.restore(originalAttributes);
+  apiTest.afterAll(async () => {
+    // Stays unset when `beforeAll` failed before the snapshot, so nothing is deleted by mistake.
+    await restoreSavedObject?.();
   });
 
   apiTest(
@@ -78,9 +79,10 @@ apiTest.describe('Telemetry opt-in API', { tag: ['@local-stateful-classic'] }, (
       });
 
       expect(response).toHaveStatusCode(400);
-      expect(await apiServices.telemetrySavedObject.get()).toStrictEqual({
-        allowChangingOptInStatus: false,
-      });
+      // The background telemetry fetcher may add its own fields, so only check what the route owns.
+      const attributes = await apiServices.telemetrySavedObject.get();
+      expect(attributes).toMatchObject({ allowChangingOptInStatus: false });
+      expect(attributes?.enabled).toBeUndefined();
     }
   );
 
@@ -96,13 +98,16 @@ apiTest.describe('Telemetry opt-in API', { tag: ['@local-stateful-classic'] }, (
       });
 
       expect(response).toHaveStatusCode(400);
-      expect(await apiServices.telemetrySavedObject.get()).toStrictEqual({
-        allowChangingOptInStatus: false,
-      });
+      // The background telemetry fetcher may add its own fields, so only check what the route owns.
+      const attributes = await apiServices.telemetrySavedObject.get();
+      expect(attributes).toMatchObject({ allowChangingOptInStatus: false });
+      expect(attributes?.enabled).toBeUndefined();
     }
   );
 
-  apiTest('rejects a null value', async ({ apiClient }) => {
+  apiTest('rejects a null value', async ({ apiClient, apiServices }) => {
+    await apiServices.telemetrySavedObject.set({ allowChangingOptInStatus: true });
+
     const response = await apiClient.post(OPT_IN_PATH, {
       headers,
       responseType: 'json',
@@ -110,10 +115,16 @@ apiTest.describe('Telemetry opt-in API', { tag: ['@local-stateful-classic'] }, (
     });
 
     expect(response).toHaveStatusCode(400);
-    expect(response.body).toMatchObject({ statusCode: 400, error: 'Bad Request' });
+    expect(response.body).toMatchObject({
+      statusCode: 400,
+      error: 'Bad Request',
+      message: expect.stringContaining('[request body.enabled]'),
+    });
   });
 
-  apiTest('rejects a non boolean value', async ({ apiClient }) => {
+  apiTest('rejects a non boolean value', async ({ apiClient, apiServices }) => {
+    await apiServices.telemetrySavedObject.set({ allowChangingOptInStatus: true });
+
     const response = await apiClient.post(OPT_IN_PATH, {
       headers,
       responseType: 'json',
@@ -121,6 +132,10 @@ apiTest.describe('Telemetry opt-in API', { tag: ['@local-stateful-classic'] }, (
     });
 
     expect(response).toHaveStatusCode(400);
-    expect(response.body).toMatchObject({ statusCode: 400, error: 'Bad Request' });
+    expect(response.body).toMatchObject({
+      statusCode: 400,
+      error: 'Bad Request',
+      message: expect.stringContaining('[request body.enabled]'),
+    });
   });
 });

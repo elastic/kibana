@@ -8,24 +8,25 @@
  */
 
 import { expect } from '@kbn/scout/api';
-import { apiTest, testData, type TelemetrySavedObjectAttributes } from '../fixtures';
+import { apiTest, testData } from '../fixtures';
 
 const { INTERNAL_HEADERS, USER_HAS_SEEN_NOTICE_PATH } = testData;
 
 apiTest.describe('Telemetry opt-in notice API', { tag: ['@local-stateful-classic'] }, () => {
   let headers: Record<string, string>;
   let kibanaVersion: string;
-  let originalAttributes: TelemetrySavedObjectAttributes | undefined;
+  let restoreSavedObject: (() => Promise<void>) | undefined;
 
   apiTest.beforeAll(async ({ apiServices, kbnClient, samlAuth }) => {
     const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
     headers = { ...INTERNAL_HEADERS, ...cookieHeader };
     kibanaVersion = await kbnClient.version.get();
-    originalAttributes = await apiServices.telemetrySavedObject.get();
+    restoreSavedObject = await apiServices.telemetrySavedObject.snapshot();
   });
 
-  apiTest.afterAll(async ({ apiServices }) => {
-    await apiServices.telemetrySavedObject.restore(originalAttributes);
+  apiTest.afterAll(async () => {
+    // Stays unset when `beforeAll` failed before the snapshot, so nothing is deleted by mistake.
+    await restoreSavedObject?.();
   });
 
   apiTest('PUT marks the notice as seen', async ({ apiClient, apiServices }) => {

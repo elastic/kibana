@@ -8,26 +8,28 @@
  */
 
 import { expect } from '@kbn/scout/api';
-import { apiTest, testData, type TelemetrySavedObjectAttributes } from '../fixtures';
+import { apiTest, testData } from '../fixtures';
 
 const { INTERNAL_HEADERS, LAST_REPORTED_PATH } = testData;
 
 apiTest.describe('Telemetry last reported API', { tag: ['@local-stateful-classic'] }, () => {
   let headers: Record<string, string>;
-  let originalAttributes: TelemetrySavedObjectAttributes | undefined;
+  let restoreSavedObject: (() => Promise<void>) | undefined;
 
   apiTest.beforeAll(async ({ apiServices, samlAuth }) => {
     const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
     headers = { ...INTERNAL_HEADERS, ...cookieHeader };
-    originalAttributes = await apiServices.telemetrySavedObject.get();
+    restoreSavedObject = await apiServices.telemetrySavedObject.snapshot();
   });
 
-  apiTest.afterAll(async ({ apiServices }) => {
-    await apiServices.telemetrySavedObject.restore(originalAttributes);
+  apiTest.afterAll(async () => {
+    // Stays unset when `beforeAll` failed before the snapshot, so nothing is deleted by mistake.
+    await restoreSavedObject?.();
   });
 
   apiTest('GET returns no lastReported when none is stored', async ({ apiClient, apiServices }) => {
-    await apiServices.telemetrySavedObject.delete();
+    // Opted out, so the background telemetry fetcher cannot store `lastReported` before the GET.
+    await apiServices.telemetrySavedObject.set({ enabled: false });
 
     const response = await apiClient.get(LAST_REPORTED_PATH, { headers, responseType: 'json' });
 

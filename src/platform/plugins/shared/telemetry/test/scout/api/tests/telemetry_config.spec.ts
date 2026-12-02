@@ -8,12 +8,7 @@
  */
 
 import { expect } from '@kbn/scout/api';
-import {
-  apiTest,
-  getPreviousMinorVersion,
-  testData,
-  type TelemetrySavedObjectAttributes,
-} from '../fixtures';
+import { apiTest, getPreviousMinorVersion, testData } from '../fixtures';
 
 const { INTERNAL_CONFIG_PATH, INTERNAL_HEADERS, PUBLIC_CONFIG_PATH, PUBLIC_HEADERS } = testData;
 
@@ -30,7 +25,7 @@ apiTest.describe('Telemetry config API', { tag: ['@local-stateful-classic'] }, (
   const headersByPath: Record<string, Record<string, string>> = {};
   let kibanaVersion: string;
   let previousMinorVersion: string;
-  let originalAttributes: TelemetrySavedObjectAttributes | undefined;
+  let restoreSavedObject: (() => Promise<void>) | undefined;
 
   apiTest.beforeAll(async ({ apiServices, kbnClient, requestAuth, samlAuth }) => {
     const { apiKeyHeader } = await requestAuth.getApiKey('viewer');
@@ -39,11 +34,12 @@ apiTest.describe('Telemetry config API', { tag: ['@local-stateful-classic'] }, (
     headersByPath[INTERNAL_CONFIG_PATH] = { ...INTERNAL_HEADERS, ...cookieHeader };
     kibanaVersion = await kbnClient.version.get();
     previousMinorVersion = getPreviousMinorVersion(kibanaVersion);
-    originalAttributes = await apiServices.telemetrySavedObject.get();
+    restoreSavedObject = await apiServices.telemetrySavedObject.snapshot();
   });
 
-  apiTest.afterAll(async ({ apiServices }) => {
-    await apiServices.telemetrySavedObject.restore(originalAttributes);
+  apiTest.afterAll(async () => {
+    // Stays unset when `beforeAll` failed before the snapshot, so nothing is deleted by mistake.
+    await restoreSavedObject?.();
   });
 
   for (const path of [PUBLIC_CONFIG_PATH, INTERNAL_CONFIG_PATH]) {

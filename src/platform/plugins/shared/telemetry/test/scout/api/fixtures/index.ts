@@ -35,4 +35,3 @@ export const apiTest = baseApiTest.extend<{}, { apiServices: ApiServicesFixture 
 
 export * as testData from './constants';
 export { getPreviousMinorVersion } from './versions';
-export type { TelemetrySavedObjectAttributes } from '../services/telemetry_saved_object_api_service';
