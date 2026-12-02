@@ -93,7 +93,6 @@ const eligibleStreamsRoute = createServerRoute({
     logger,
     workflowClients,
     maintenanceService,
-    logger,
   }): Promise<EligibleStreamsResponse> => {
     const { streamsKIsOnboardingClient } = workflowClients;
     if (!streamsKIsOnboardingClient) {
