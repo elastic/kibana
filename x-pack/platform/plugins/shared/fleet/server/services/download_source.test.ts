@@ -25,9 +25,15 @@ import {
   deleteDownloadSourceSecrets,
   deleteSecrets,
 } from './secrets';
+import { getAllSpaceIds, isSpaceAwarenessEnabled } from './spaces/helpers';
 
 jest.mock('./app_context');
 jest.mock('./agent_policy');
+jest.mock('./spaces/helpers', () => ({
+  ...jest.requireActual('./spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn(),
+  getAllSpaceIds: jest.fn(),
+}));
 jest.mock('./secrets');
 
 const mockedAppContextService = appContextService as jest.Mocked<typeof appContextService>;
@@ -1195,6 +1201,10 @@ describe('Download Service', () => {
       }
 
       beforeEach(() => {
+        jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+        jest
+          .mocked(getAllSpaceIds)
+          .mockResolvedValue({ spaceIds: new Set(['default']), truncated: false });
         mockAtSpaces.mockReset();
         mockedAgentPolicyService.getSpacesForPoliciesUsingDownloadSource.mockResolvedValue({
           spaceIds: new Set(['default']),
