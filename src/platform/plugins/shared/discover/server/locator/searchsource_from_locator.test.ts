@@ -895,3 +895,68 @@ describe('ad hoc data view (dataViewSpec)', () => {
     expect(dataViewsService.get).not.toHaveBeenCalled();
   });
 });
+
+describe('tabs of the Discover session', () => {
+  beforeEach(() => {
+    const [firstTab] = defaultSavedSearch.attributes.tabs;
+    mockSavedSearch = {
+      ...defaultSavedSearch,
+      attributes: {
+        ...defaultSavedSearch.attributes,
+        tabs: [
+          firstTab,
+          {
+            ...firstTab,
+            id: 'tab-2',
+            label: 'Tab 2',
+            attributes: { ...firstTab.attributes, columns: ['bytes', 'host'] },
+          },
+        ],
+      },
+    };
+  });
+
+  const toFields = (columns: string[]) =>
+    columns.map((field) => ({ field, include_unmapped: true }));
+
+  test('uses the first tab by default', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({ savedSearchId: mockSavedSearchId });
+
+    expect(searchSource.getSerializedFields().fields).toEqual(
+      toFields(['timestamp', 'response', 'url', 'clientip', 'machine.os', 'tags'])
+    );
+  });
+
+  test('uses the tab of the locator params', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({ savedSearchId: mockSavedSearchId, tab: { id: 'tab-2' } });
+
+    expect(searchSource.getSerializedFields().fields).toEqual(
+      toFields(['timestamp', 'bytes', 'host'])
+    );
+  });
+
+  test.each([
+    ['a tab that the session does not have', 'unsaved-tab'],
+    ['a new tab', 'new'],
+  ])('uses the first tab for %s', async (_description, tabId) => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({ savedSearchId: mockSavedSearchId, tab: { id: tabId } });
+
+    expect(searchSource.getSerializedFields().fields).toEqual(
+      toFields(['timestamp', 'response', 'url', 'clientip', 'machine.os', 'tags'])
+    );
+  });
+
+  test('the columns of the locator params take precedence over the ones of the tab', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({
+      savedSearchId: mockSavedSearchId,
+      tab: { id: 'tab-2' },
+      columns: ['url'],
+    });
+
+    expect(searchSource.getSerializedFields().fields).toEqual(toFields(['timestamp', 'url']));
+  });
+});

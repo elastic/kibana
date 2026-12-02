@@ -115,7 +115,9 @@ const withDataView = (
 /**
  * Resolves the saved search, data view and a base search source from DiscoverAppLocatorParams.
  *
- * - `savedSearchId`: the saved search provides the base search source and data view.
+ * - `savedSearchId`: the saved search provides the base search source and data view. It is the one of the tab
+ *   `tab.id` of the Discover session, or of the first tab if the session does not have it (for example, a tab
+ *   that has not been saved yet, for which the locator params have the full state of the search).
  * - `dataViewId`: the data view is loaded by id. When combined with `savedSearchId`, it takes
  *   precedence over the saved search's data view. This is expected: Discover sends both when the data
  *   view of a saved session was changed in the UI. Columns that don't exist in it are still requested
@@ -146,7 +148,12 @@ export const resolveLocatorSearch = async (
       : services.searchSourceStart;
 
     const savedSearch = savedSearchId
-      ? await getSavedSearch(savedSearchId, { ...services, searchSourceStart })
+      ? await getSavedSearch(
+          savedSearchId,
+          { ...services, searchSourceStart },
+          // the tab of the Discover session that is in the params, instead of the first one
+          { tabId: params.tab?.id }
+        )
       : undefined;
     const searchSource = savedSearch
       ? savedSearch.searchSource.createCopy()

@@ -599,6 +599,102 @@ export default ({ getService }: FtrProviderContext) => {
             expect(getGenders(csvFile)).to.eql(new Set(['FEMALE']));
           });
         });
+
+        describe('tabs of a Discover session', () => {
+          const sessionId = 'csv-v2-session-with-tabs';
+          const genderFilter = (gender: 'MALE' | 'FEMALE', tabId: string) => ({
+            meta: {
+              alias: null,
+              disabled: false,
+              negate: false,
+              key: 'customer_gender',
+              params: { query: gender },
+              type: 'phrase',
+              indexRefName: `tab_${tabId}.kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index`,
+            },
+            query: { match_phrase: { customer_gender: gender } },
+          });
+          const createTab = (id: string, columns: string[], gender: 'MALE' | 'FEMALE') => ({
+            id,
+            label: `Tab ${id}`,
+            attributes: {
+              columns,
+              sort: [['order_id', 'asc']],
+              kibanaSavedObjectMeta: {
+                searchSourceJSON: JSON.stringify({
+                  query: { query: '', language: 'kuery' },
+                  filter: [genderFilter(gender, id)],
+                  indexRefName: `tab_${id}.kibanaSavedObjectMeta.searchSourceJSON.index`,
+                }),
+              },
+            },
+          });
+          const tabReferences = ['tab-1', 'tab-2'].flatMap((id) =>
+            ['index', 'filter[0].meta.index'].map((name) => ({
+              id: ECOM_DATA_VIEW_ID,
+              name: `tab_${id}.kibanaSavedObjectMeta.searchSourceJSON.${name}`,
+              type: 'index-pattern',
+            }))
+          );
+
+          const getGenders = (csvFile: string) => {
+            const [header, ...rows] = csvFile.trim().split('\n');
+            const genderIndex = header.split(',').indexOf('customer_gender');
+            return new Set(rows.map((row) => row.split(',')[genderIndex]));
+          };
+          const getHeader = (csvFile: string) => csvFile.trim().split('\n')[0];
+
+          before(async () => {
+            await kibanaServer.savedObjects.create({
+              type: 'search',
+              id: sessionId,
+              overwrite: true,
+              attributes: {
+                title: 'Ecommerce with tabs',
+                description: '',
+                tabs: [
+                  createTab('tab-1', ['customer_gender', 'order_id'], 'MALE'),
+                  createTab('tab-2', ['customer_gender', 'category'], 'FEMALE'),
+                ],
+              },
+              references: tabReferences,
+            });
+          });
+
+          after(async () => {
+            await kibanaServer.savedObjects.delete({ type: 'search', id: sessionId });
+          });
+
+          it('uses the first tab by default', async () => {
+            const { csvFile } = await generateCsv({ savedSearchId: sessionId, timeRange });
+
+            expect(getHeader(csvFile)).to.eql('order_date,customer_gender,order_id');
+            expect(getGenders(csvFile)).to.eql(new Set(['MALE']));
+          });
+
+          it('uses the tab of the locator params', async () => {
+            const { csvFile } = await generateCsv({
+              savedSearchId: sessionId,
+              tab: { id: 'tab-2' },
+              timeRange,
+            });
+
+            // the columns and the filter of the second tab
+            expect(getHeader(csvFile)).to.eql('order_date,customer_gender,category');
+            expect(getGenders(csvFile)).to.eql(new Set(['FEMALE']));
+          });
+
+          it('uses the first tab if the session does not have the tab', async () => {
+            const { csvFile } = await generateCsv({
+              savedSearchId: sessionId,
+              tab: { id: 'a-tab-that-is-not-saved' },
+              timeRange,
+            });
+
+            expect(getHeader(csvFile)).to.eql('order_date,customer_gender,order_id');
+            expect(getGenders(csvFile)).to.eql(new Set(['MALE']));
+          });
+        });
       });
     });
   });
