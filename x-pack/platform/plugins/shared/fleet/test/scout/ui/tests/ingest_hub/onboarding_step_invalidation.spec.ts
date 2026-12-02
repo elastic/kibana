@@ -13,7 +13,10 @@ import {
   mockEcfOnlyServicePackages,
   mockEcfTemplateVersion,
 } from '../../fixtures/ingest_hub/ecf_only_services';
-import { expectOnboardingStepVisible } from '../../fixtures/ingest_hub/onboarding';
+import {
+  expectOnboardingStepVisible,
+  useOnboardingFeatureFlag,
+} from '../../fixtures/ingest_hub/onboarding';
 
 // Both services are in the "security_identity_compliance" category,
 // visible without switching signal filter or category.
@@ -47,35 +50,7 @@ async function seedSessionStorage(
 }
 
 test.describe('Onboarding — downstream step invalidation', { tag: tags.stateful.classic }, () => {
-  test.beforeAll(async ({ apiServices, config }) => {
-    // The /internal/core/_settings route is only registered when
-    // coreApp.allowDynamicConfigOverrides=true (Scout's local stateful base config).
-    // ECH deployments don't carry that override, so the PUT 404s. Skip on Cloud.
-    // eslint-disable-next-line playwright/no-skipped-test
-    test.skip(
-      config.isCloud === true,
-      `Core API returns 404 for 'ingestHub.onboardingEnabled' on ECH`
-    );
-    if (config.isCloud) {
-      return;
-    }
-    await apiServices.core.settings({
-      'feature_flags.overrides': {
-        'ingestHub.onboardingEnabled': 'true',
-      },
-    });
-  });
-
-  test.afterAll(async ({ apiServices, config }) => {
-    if (config.isCloud) {
-      return;
-    }
-    await apiServices.core.settings({
-      'feature_flags.overrides': {
-        'ingestHub.onboardingEnabled': 'false',
-      },
-    });
-  });
+  useOnboardingFeatureFlag();
 
   // Path 1: service-settings was completed in a previous pass. Changing the service
   // selection must immediately mark it incomplete so the stepper indicator can no
