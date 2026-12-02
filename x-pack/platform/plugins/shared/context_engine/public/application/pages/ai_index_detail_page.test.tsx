@@ -1763,6 +1763,21 @@ describe('AiIndexDetailPage', () => {
       expectOnlySetupOnOverview();
     });
 
+    it('shows the full Overview with empty sections once an agent is connected', async () => {
+      withEmptyKi();
+      mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult({ exists: true }));
+      const services = createServices();
+      services.http.get.mockResolvedValue({ ...aiIndex, sources: [], automations: [] });
+
+      renderWithProviders(services);
+
+      await waitForAiIndexDetailLoaded();
+
+      expect(screen.getByTestId('contextOverviewStatCards')).toBeInTheDocument();
+      expect(screen.getByTestId('contextAutomationsLocked')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+    });
+
     it('shows the AI index created callout above the onboarding panel', async () => {
       withEmptyKi();
       const services = createServices();

@@ -179,5 +179,40 @@ describe('useAiIndexOverviewSections', () => {
       expect(result.current.showNoDocsOverview).toBe(true);
       expect(result.current.showOnboardingPanel).toBe(false);
     });
+
+    it('shows the full Overview without the connect panel when an agent is connected and the AI index is empty', () => {
+      const { result } = renderHook(() =>
+        useAiIndexOverviewSections({
+          ...baseParams,
+          agentConnection: { status: 'connected', isNewlyConnected: false },
+        })
+      );
+
+      expect(result.current.showNoDocsOverview).toBe(false);
+      expect(result.current.showOnboardingPanel).toBe(false);
+    });
+
+    it('moves to the full Overview with the connected panel when the agent connects on an empty AI index', () => {
+      const { result } = renderHook(() =>
+        useAiIndexOverviewSections({
+          ...baseParams,
+          agentConnection: { status: 'connected', isNewlyConnected: true },
+        })
+      );
+
+      expect(result.current.showNoDocsOverview).toBe(false);
+      expect(result.current.showOnboardingPanel).toBe(true);
+    });
+
+    it('keeps the no docs Overview while the memory check loads on an empty AI index', () => {
+      const { result } = renderHook(() =>
+        useAiIndexOverviewSections({
+          ...baseParams,
+          agentConnection: { status: 'loading', isNewlyConnected: false },
+        })
+      );
+
+      expect(result.current.showNoDocsOverview).toBe(true);
+    });
   });
 });
