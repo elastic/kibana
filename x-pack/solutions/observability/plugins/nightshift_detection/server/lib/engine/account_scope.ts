@@ -29,9 +29,10 @@ const MAX_LISTED_SOURCES = 10_000;
 type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
 
 /**
- * Runs a tick or a rule reconciliation in its own scope: it forks the container, binds what is read
- * as the account behind a request, so the services resolved in it know no identity, and releases the
- * scope once the work is done.
+ * Runs work done as the space's account, such as a tick, a rule reconciliation or a read of its
+ * rules, in its own scope: it forks the container, binds what is read as the account behind a
+ * request, so the services resolved in it know no identity, and releases the scope once the work is
+ * done.
  */
 @injectable()
 export class AccountScope {
