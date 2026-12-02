@@ -44,14 +44,24 @@ const uniqueKeys = (observables: ObservableKey[]): ObservableKey[] => {
   return [...unique.values()];
 };
 
+/**
+ * The shared observables once each, in the source case's order, with their type labels. Types
+ * that are no longer configured are left out.
+ */
 const toSimilarities = (
   observables: ObservableKey[],
+  sourceOrder: Map<string, number>,
   availableObservableTypes: Map<string, ObservableType>
-): Similarity[] =>
-  uniqueKeys(observables).flatMap(({ typeKey, value }) => {
-    const type = availableObservableTypes.get(typeKey);
-    return type != null ? [{ typeKey, value, typeLabel: type.label }] : [];
-  });
+): Similarity[] => {
+  const position = (key: ObservableKey) => sourceOrder.get(observableKey(key)) ?? sourceOrder.size;
+
+  return uniqueKeys(observables)
+    .sort((a, b) => position(a) - position(b))
+    .flatMap(({ typeKey, value }) => {
+      const type = availableObservableTypes.get(typeKey);
+      return type != null ? [{ typeKey, value, typeLabel: type.label }] : [];
+    });
+};
 
 /**
  * Picks the source observables similar cases matches on, from how many other cases hold each. It
@@ -110,7 +120,7 @@ export const similar = async (
     const paramArgs = decodeWithExcessOrThrowZod(SimilarCasesSearchRequestSchema)(params);
     const retrievedCase = await caseService.getCase({ id: caseId });
     const { owner } = retrievedCase.attributes;
-    // Before anything else, so a user who cannot find cases is refused even without matches.
+    // Before any search, so a user who cannot find cases is refused even without matches.
     const authorizationFilter = await authorization.getAuthorizationFilter(Operations.findCases);
 
     const [availableObservableTypesMap, typeKeys] = await Promise.all([
@@ -166,7 +176,7 @@ export const similar = async (
     );
 
     const caseIds = cases.map(({ id }) => id);
-    const sourceKeySet = new Set(sourceKeys.map(observableKey));
+    const sourceOrder = new Map(sourceKeys.map((key, index) => [observableKey(key), index]));
 
     const [commentTotals, typeMatches, observablesPreviews] = await Promise.all([
       attachmentService.getter.getCaseAttatchmentStats({ caseIds }),
@@ -187,11 +197,12 @@ export const similar = async (
           events: 0,
         };
         const fieldMatches = uniqueKeys(theCase.observables).filter((observable) =>
-          sourceKeySet.has(observableKey(observable))
+          sourceOrder.has(observableKey(observable))
         );
         const typeMatch = typeMatches.get(theCase.id);
         const similarities = toSimilarities(
           [...fieldMatches, ...(typeMatch?.observables ?? [])],
+          sourceOrder,
           availableObservableTypesMap
         );
 
