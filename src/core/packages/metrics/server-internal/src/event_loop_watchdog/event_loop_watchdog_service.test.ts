@@ -606,6 +606,39 @@ describe('EventLoopWatchdogService', () => {
       );
     });
 
+    it("doesn't nest a retry inside the last one, however often the flag fails", async () => {
+      // Each nested retry adds frames to the call stack that delivers a value.
+      const { stackTraceLimit } = Error;
+      Error.stackTraceLimit = Infinity;
+      try {
+        freshSourcePerSubscription();
+        const depths: number[] = [];
+        await start({ profiling: { startAfter: '10s' } });
+        watchdog().setStartAfter.mockImplementation(() => {
+          depths.push(String(new Error().stack).split('\n').length);
+        });
+        const failThenApply = (value: number) => {
+          numberFlags[STARTING_START_AFTER_FLAG].error(new Error('boom'));
+          jest.advanceTimersByTime(FLAG_RETRY_MS);
+          numberFlags[STARTING_START_AFTER_FLAG].next(value);
+        };
+
+        failThenApply(5_000);
+        const depthAfterOneFailure = depths[depths.length - 1];
+        for (let failures = 2; failures <= 50; failures++) {
+          failThenApply(failures % 2 ? 5_000 : 3_000);
+        }
+
+        expect(watchdog().setStartAfter).toHaveBeenLastCalledWith({
+          starting: 3_000,
+          running: 10_000,
+        });
+        expect(depths[depths.length - 1]).toBeLessThanOrEqual(depthAfterOneFailure);
+      } finally {
+        Error.stackTraceLimit = stackTraceLimit;
+      }
+    });
+
     it('updates the watchdog live when a flag changes, once per change', async () => {
       await start({ profiling: { startAfter: '10s' } });
       setFlags(5_000, 3_000);

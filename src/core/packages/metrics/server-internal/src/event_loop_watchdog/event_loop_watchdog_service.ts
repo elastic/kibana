@@ -20,11 +20,12 @@ import {
   map,
   merge,
   of,
+  retry,
   skipWhile,
   startWith,
   Subscription,
-  switchMap,
   take,
+  throwError,
   timer,
   type Observable,
 } from 'rxjs';
@@ -289,14 +290,19 @@ export class EventLoopWatchdogService {
 
   /**
    * A failed flag stream has ended, so later values would never arrive. Emits `fallback`, then
-   * follows the flag again after a delay, which evaluates it again straight away.
+   * follows the flag again after a delay, which evaluates it again straight away. `retry` drops
+   * the failed subscription first, so repeated failures don't pile up.
    */
   private retryFailedFlag<T>(flag$: Observable<T>, fallback: T, message: string): Observable<T> {
     return flag$.pipe(
-      catchError((error, caught) => {
+      catchError((error) => {
         this.logFailure('error', message, error);
-        return concat(of(fallback), timer(FLAG_RETRY_MS).pipe(switchMap(() => caught)));
-      })
+        return concat(
+          of(fallback),
+          throwError(() => error)
+        );
+      }),
+      retry({ delay: FLAG_RETRY_MS })
     );
   }
 
