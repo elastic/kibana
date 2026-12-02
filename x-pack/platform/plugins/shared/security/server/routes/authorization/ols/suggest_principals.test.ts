@@ -216,6 +216,18 @@ describe('POST /internal/security/ols/{type}/_suggest_principals', () => {
     expect(userProfileService.suggest).not.toHaveBeenCalled();
   });
 
+  it('suggests only users who can log in to the current space', async () => {
+    expect((await suggest()).status).toBe(200);
+    expect(userProfileService.suggest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requiredPrivileges: {
+          spaceId: 'space-a',
+          privileges: { kibana: [mocks.routeParams.authz.actions.login] },
+        },
+      })
+    );
+  });
+
   it('suggests users with the access that their feature privileges allow', async () => {
     const response = await suggest();
 
@@ -224,6 +236,7 @@ describe('POST /internal/security/ols/{type}/_suggest_principals', () => {
       name: 'ali',
       size: 10,
       dataPath: 'avatar',
+      requiredPrivileges: { spaceId: 'space-a', privileges: { kibana: ['login:'] } },
     });
     expect(
       response.payload.users.map(
@@ -243,6 +256,41 @@ describe('POST /internal/security/ols/{type}/_suggest_principals', () => {
     expect(checkUserProfilesAtSpace).toHaveBeenCalledTimes(2);
     expect(checkUserProfilesAtSpace).toHaveBeenCalledWith('space-a', { kibana: ['level:view'] });
     expect(checkUserProfilesAtSpace).toHaveBeenCalledWith('space-a', { kibana: ['level:use'] });
+  });
+
+  it('checks the access in parallel and keeps the order of the entry access', async () => {
+    const pending = new Map<string, (hasPrivilegeUids: string[]) => void>();
+    checkUserProfilesAtSpace.mockImplementation(
+      (_, { kibana: [action] }: { kibana: string[] }) =>
+        new Promise((resolve) => {
+          pending.set(action, (hasPrivilegeUids) => resolve({ hasPrivilegeUids, errorUids: [] }));
+        })
+    );
+
+    const responsePromise = suggest();
+    for (let attempt = 0; attempt < 10 && pending.size < 2; attempt++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    // Both checks start before either one completes.
+    expect([...pending.keys()]).toEqual(['level:view', 'level:use']);
+    pending.get('level:use')?.(['u_user']);
+    pending.get('level:view')?.(['u_viewer', 'u_user']);
+
+    const response = await responsePromise;
+    expect(response.status).toBe(200);
+    expect(
+      response.payload.users.map(
+        ({ uid, eligible_access: access }: { uid: string; eligible_access: string[] }) => [
+          uid,
+          access,
+        ]
+      )
+    ).toEqual([
+      ['u_viewer', ['view']],
+      ['u_user', ['view', 'use']],
+      ['u_none', []],
+    ]);
   });
 
   it('returns only the public user fields', async () => {

@@ -15,10 +15,10 @@ import type { RouteDefinitionParams } from '../..';
 const MIN_NAME_LENGTH = 3;
 
 /**
- * Defines the route that suggests users for a new grant or a new owner. Users without feature
- * privileges are suggested too, with the access that they can use now, so that access managers
- * see why a grant has no effect yet. Service accounts are not suggested: the UI accepts a typed ID,
- * and the server validates it.
+ * Defines the route that suggests users for a new grant or a new owner. Only users with access to
+ * the current space are suggested. Users without feature privileges are suggested too, with the
+ * access that they can use now, so that access managers see why a grant has no effect yet. Service
+ * accounts are not suggested: the UI accepts a typed ID, and the server validates it.
  *
  * @param params The route definition parameters.
  */
@@ -64,16 +64,25 @@ export function defineSuggestPrincipalsRoute(params: RouteDefinitionParams) {
       }
 
       const { name, size } = request.body;
-      const profiles = await params
-        .getUserProfileService()
-        .suggest({ name, size, dataPath: 'avatar' });
+      const profiles = await params.getUserProfileService().suggest({
+        name,
+        size,
+        dataPath: 'avatar',
+        requiredPrivileges: { spaceId, privileges: { kibana: [params.authz.actions.login] } },
+      });
 
       const uids = new Set(profiles.map(({ uid }) => uid));
+      const accessChecks = await Promise.all(
+        (uids.size > 0 ? policy.entryAccess : []).map(async (access) => {
+          const { hasPrivilegeUids } = await params.authz
+            .checkUserProfilesPrivileges(uids)
+            .atSpace(spaceId, { kibana: olsService.getAccessPrivilegeActions(policy, access) });
+          return { access, hasPrivilegeUids };
+        })
+      );
+
       const eligibleAccess = new Map<string, EntryAccess[]>();
-      for (const access of uids.size > 0 ? policy.entryAccess : []) {
-        const { hasPrivilegeUids } = await params.authz
-          .checkUserProfilesPrivileges(uids)
-          .atSpace(spaceId, { kibana: olsService.getAccessPrivilegeActions(policy, access) });
+      for (const { access, hasPrivilegeUids } of accessChecks) {
         for (const uid of hasPrivilegeUids) {
           eligibleAccess.set(uid, [...(eligibleAccess.get(uid) ?? []), access]);
         }
