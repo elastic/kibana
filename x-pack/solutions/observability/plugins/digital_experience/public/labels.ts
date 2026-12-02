@@ -171,7 +171,7 @@ export const MOBILE_CRASH_RATE_DESCRIPTION = i18n.translate(
   'xpack.digitalExperience.mobile.crashRateDescription',
   {
     defaultMessage:
-      'Share of distinct sessions (session.id) with a crash reported by EDOT Android or EDOT iOS in the time range. ANRs, hangs and handled exceptions are not counted as crashes.',
+      'Share of distinct sessions (session.id) with a native crash reported by EDOT Android or EDOT iOS in the time range. ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes.',
   }
 );
 
@@ -180,7 +180,7 @@ export const MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION = i18n.translate(
   'xpack.digitalExperience.mobile.crashFreeSessionsDescription',
   {
     defaultMessage:
-      'Share of distinct sessions (session.id) without a crash reported by EDOT Android or EDOT iOS in the time range. ANRs, hangs and handled exceptions are not counted as crashes.',
+      'Share of distinct sessions (session.id) without a native crash reported by EDOT Android or EDOT iOS in the time range. ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes.',
   }
 );
 
@@ -189,7 +189,7 @@ export const MOBILE_CRASH_FREE_USERS_DESCRIPTION = i18n.translate(
   'xpack.digitalExperience.mobile.crashFreeUsersDescription',
   {
     defaultMessage:
-      'Share of distinct app installations (app.installation.id) without a crash reported by EDOT Android or EDOT iOS in the time range. Users are installations rather than signed-in accounts, so a reinstall or another device of the same person counts as a new one. ANRs, hangs and handled exceptions are not counted as crashes.',
+      'Share of distinct app installations (app.installation.id) without a native crash reported by EDOT Android or EDOT iOS in the time range. Users are installations rather than signed-in accounts, so a reinstall or another device of the same person counts as a new one. ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes.',
   }
 );
 

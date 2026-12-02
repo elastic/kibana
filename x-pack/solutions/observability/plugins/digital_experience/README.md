@@ -187,8 +187,11 @@ on serverless and stateful.
   Queries read `@timestamp` up to 24 hours past the range (`CRASH_DELAY_MS`), date crashes at
   `CRASH_TIME`, and attribute EDOT iOS PLCrashReporter reports to the `Version:` in the report
   (`reportRelease()`) before grouping or filtering by release, so delayed reports land in the
-  period and release that crashed rather than the relaunch that sent them. ANRs, hangs and handled
-  `exception` events are not crashes, which the tooltips state explicitly. Total sessions and users
+  period and release that crashed rather than the relaunch that sent them. ANRs, hangs, handled
+  `exception` events and fatal React Native JavaScript errors (`isJavascriptCrash()`: an
+  `exception.type` ending in `JavascriptException` or `elastic.exception.source: javascript`) are
+  not crashes, which the tooltips state explicitly; the Crashes tab still lists the JavaScript
+  ones. Total sessions and users
   come from all mobile documents (`COUNT_DISTINCT(TO_LOWER(session.id))`, matching uppercase EDOT
   iOS session UUIDs with lowercase spans, and `COUNT_DISTINCT(app.installation.id)`), without
   requiring `session.start`, so mid-session entry, span-only sessions and EDOT React Native work

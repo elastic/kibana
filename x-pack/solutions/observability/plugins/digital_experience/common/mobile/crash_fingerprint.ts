@@ -86,6 +86,15 @@ export const MAX_CRASH_TYPE_LENGTH = 1024;
 export const JAVASCRIPT_EXCEPTION_SUFFIX = 'JavascriptException';
 /** `elastic.exception.source` of the JavaScript errors EDOT React Native reports itself. */
 export const JAVASCRIPT_EXCEPTION_SOURCE = 'javascript';
+
+/**
+ * Whether a crash is a JavaScript error of React Native, reported through the native SDKs or by
+ * EDOT React Native itself. `NULL` when neither field is set.
+ */
+export const isJavascriptCrash = (): ESQLAstExpression =>
+  esql.exp`${mobileColumn('exceptionType')} LIKE ${`*${JAVASCRIPT_EXCEPTION_SUFFIX}`}
+    OR ${mobileColumn('exceptionSource')} == ${JAVASCRIPT_EXCEPTION_SOURCE}`;
+
 /**
  * The release in a PLCrashReporter report's `Version:` line, e.g. `8.4.0` of `8.4.0 (840)`, or an
  * empty string without one. EDOT iOS sends a crash on the next launch, with that launch's resource,
@@ -158,8 +167,7 @@ export const crashFrames = (): ESQLAstExpression => {
   return esql.exp`CASE(
     ${isJavascriptSource} AND ${javascriptStack} != "",
     ${javascriptStack},
-    ${mobileColumn('exceptionType')} LIKE ${`*${JAVASCRIPT_EXCEPTION_SUFFIX}`}
-      OR ${isJavascriptSource},
+    ${isJavascriptCrash()},
     ${withRules(mobileColumn('exceptionMessage'), 'javascript')},
     ${isIosReport()},
     ${withRules(mobileColumn('exceptionStacktrace'), 'ios')},

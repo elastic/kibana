@@ -9,7 +9,7 @@ import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLSingleAstItem } from '@elastic/esql/types';
 import { CRASH_EVENTS } from '../otel_data';
 import type { HistogramInterval } from '../types/applications';
-import { reportRelease } from './crash_fingerprint';
+import { isJavascriptCrash, reportRelease } from './crash_fingerprint';
 import { CRASH_TIME, SENT_LATE } from './crash_time';
 import type { RESULT_COLUMNS } from './fields';
 import {
@@ -33,6 +33,14 @@ export interface CrashEventsRange {
 /** Whether a document is an on-time crash reported by EDOT Android or EDOT iOS. */
 export const isCrashEvent = (): ESQLAstExpression =>
   esql.exp`${inValues('eventName', CRASH_EVENTS)} AND NOT COALESCE(${esql.exp(SENT_LATE)}, false)`;
+
+/**
+ * Whether a document is an on-time native crash, which the crash rates count. A fatal JavaScript
+ * error of React Native is an error rather than a crash (https://github.com/elastic/rum-dev/issues/64),
+ * though the Crashes tab still lists it.
+ */
+const isNativeCrashEvent = (): ESQLAstExpression =>
+  esql.exp`${isCrashEvent()} AND NOT COALESCE(${isJavascriptCrash()}, false)`;
 
 /**
  * Documents of `[start, end)` when run with a `mobileTimeFilter(start, end, ...)` window: non-crash
@@ -82,18 +90,18 @@ export const mobilePanelRangeQuery = (
   end: number
 ): ComposerQuery => withCrashEventsInRange(mobilePanelQuery(filters), { start, end, release });
 
-/** Distinct sessions (`session.id`, case-insensitive) with an on-time crash, as a `STATS` field. */
+/** Distinct sessions (`session.id`, case-insensitive) with an on-time native crash, as a `STATS` field. */
 export const crashedSessionsStat = (): ESQLSingleAstItem =>
   Builder.expression.where([
     esql.exp`${resultColumn('crashedSessions')} = COUNT_DISTINCT(${normalizedSessionId()})`,
-    isCrashEvent(),
+    isNativeCrashEvent(),
   ]);
 
-/** Distinct installations with an on-time crash, as a `STATS` field. */
+/** Distinct installations with an on-time native crash, as a `STATS` field. */
 export const crashedUsersStat = (): ESQLSingleAstItem =>
   Builder.expression.where([
     esql.exp`${resultColumn('crashedUsers')} = COUNT_DISTINCT(${mobileColumn('installationId')})`,
-    isCrashEvent(),
+    isNativeCrashEvent(),
   ]);
 
 /** Distinct sessions and crashed sessions, for a crash rate. */
