@@ -172,8 +172,11 @@ describe('use_rule_with_fallback', () => {
       return { promise, resolve };
     };
     const ruleResponse = (id: string) => ({ id, rule_id: id }) as unknown as RuleResponse;
+    let queryClient: QueryClient;
 
     beforeEach(() => {
+      // the hook does not set its own retryDelay, so this keeps retries fast
+      queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
       mockUseRule.mockImplementation(jest.requireActual('./use_rule').useRule);
       jest.mocked(useQueryAlerts).mockReturnValue({
         loading: false,
@@ -186,12 +189,13 @@ describe('use_rule_with_fallback', () => {
       mockFetchRuleById.mockReset();
       mockCanReadRules = true;
       focusManager.setFocused(undefined);
+      queryClient.clear();
     });
 
     const renderWithQueryClient = (id: string) =>
       renderHook(() => useRuleWithFallback(id), {
         wrapper: ({ children }: { children?: React.ReactNode }) =>
-          React.createElement(QueryClientProvider, { client: new QueryClient() }, children),
+          React.createElement(QueryClientProvider, { client: queryClient }, children),
       });
 
     // Otherwise the Prevalence panel of a non-alert event waits for the rule forever
@@ -221,9 +225,9 @@ describe('use_rule_with_fallback', () => {
 
       const { result } = renderWithQueryClient('rule-A');
 
-      // the retry pauses after the default retry delay, as the tab is not focused. Waiting for the hook itself to stop
-      // loading makes sure it has observed the pause before isSettled is checked.
-      await waitFor(() => expect(result.current.loading).toBe(false), { timeout: 3000 });
+      // the retry pauses, as the tab is not focused. Waiting for the hook itself to stop loading makes sure it has
+      // observed the pause before isSettled is checked.
+      await waitFor(() => expect(result.current.loading).toBe(false));
       expect(result.current.isSettled).toBe(false);
 
       act(() => focusManager.setFocused(true));
@@ -242,7 +246,6 @@ describe('use_rule_with_fallback', () => {
         .mockReturnValueOnce(fetchOfB.promise)
         .mockReturnValueOnce(secondFetchOfA.promise);
 
-      const queryClient = new QueryClient();
       const { result, rerender } = renderHook(({ id }) => useRuleWithFallback(id), {
         initialProps: { id: 'rule-A' },
         wrapper: ({ children }: { children?: React.ReactNode }) =>
