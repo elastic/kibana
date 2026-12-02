@@ -7,13 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
 
 const { INTERNAL_HEADERS, OPT_IN_PATH } = testData;
 
-apiTest.describe('Telemetry opt-in API', { tag: tags.stateful.classic }, () => {
+// Local only: a successful POST reports the opt-in choice to the telemetry service. The local Scout
+// server sends it to staging, but an Elastic Cloud deployment could send test events to production.
+apiTest.describe('Telemetry opt-in API', { tag: ['@local-stateful-classic'] }, () => {
   let headers: Record<string, string>;
   let kibanaVersion: string;
   let restoreSavedObject: (() => Promise<void>) | undefined;
