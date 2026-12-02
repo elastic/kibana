@@ -103,6 +103,12 @@ export interface ToolManager {
    */
   getToolIdMapping(): Map<string, string>;
 
+  /**
+   * The internal id behind a model-facing tool name: the natively bound tool mapped to it, else
+   * the dynamic tool whose sanitized id is the name, else the name as given (an internal id).
+   */
+  resolveToolId(toolName: string): string;
+
   getToolMeta(toolId: string): { origin: ToolOrigin | undefined; type: ToolType | undefined };
 
   /**

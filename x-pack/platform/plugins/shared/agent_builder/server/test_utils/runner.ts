@@ -207,6 +207,7 @@ export const createToolManagerMock = (): ToolManagerMock => {
     addTools: jest.fn(),
     list: jest.fn(),
     getToolIdMapping: jest.fn(),
+    resolveToolId: jest.fn((toolName: string) => toolName),
     getToolMeta: jest.fn(),
     getExecutable: jest.fn(),
     hasExecutableTool: jest.fn().mockReturnValue(false),

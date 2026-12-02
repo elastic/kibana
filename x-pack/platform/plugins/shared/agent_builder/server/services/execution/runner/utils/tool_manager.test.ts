@@ -1191,4 +1191,49 @@ describe('ToolManager', () => {
       );
     });
   });
+
+  describe('resolveToolId', () => {
+    // the mocked model-facing name of a natively bound tool is `langchain_<id>`
+    it('resolves the model-facing name of a natively bound tool', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('platform.search'),
+        logger: mockLogger,
+      });
+
+      expect(toolManager.resolveToolId('langchain_platform.search')).toBe('platform.search');
+      expect(toolManager.resolveToolId('platform.search')).toBe('platform.search');
+    });
+
+    it('resolves the sanitized id of a dynamic tool, which the native mapping lacks', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.dynamic,
+        source: 'skills',
+        tools: createMockExecutableTool('skill.my-tool'),
+      });
+
+      expect(toolManager.resolveToolId('skill_my-tool')).toBe('skill.my-tool');
+      expect(toolManager.resolveToolId('skill.my-tool')).toBe('skill.my-tool');
+    });
+
+    it('returns an unknown name as given', () => {
+      expect(toolManager.resolveToolId('skill_unknown')).toBe('skill_unknown');
+    });
+
+    it('lets a natively bound tool win over a dynamic tool whose sanitized id is its name', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('shared'),
+        logger: mockLogger,
+      });
+      // sanitizes to `langchain_shared`, the native tool's model-facing name
+      await toolManager.addTools({
+        type: ToolManagerToolType.dynamic,
+        source: 'skills',
+        tools: createMockExecutableTool('langchain.shared'),
+      });
+
+      expect(toolManager.resolveToolId('langchain_shared')).toBe('shared');
+    });
+  });
 });

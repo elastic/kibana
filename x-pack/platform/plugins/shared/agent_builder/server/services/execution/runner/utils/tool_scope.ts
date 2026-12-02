@@ -13,7 +13,7 @@ import type { ToolManager, ToolScope } from '@kbn/agent-builder-server/runner';
  * tools.
  */
 export const createToolScope = ({ toolManager }: { toolManager: ToolManager }): ToolScope => ({
-  resolveToolId: (toolName) => toolManager.getToolIdMapping().get(toolName) ?? toolName,
+  resolveToolId: (toolName) => toolManager.resolveToolId(toolName),
   getSchema: async (toolId) => {
     const tool = toolManager.getExecutable(toolId);
     if (!tool) {

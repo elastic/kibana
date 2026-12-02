@@ -151,6 +151,16 @@ export class ToolManager implements IToolManager {
     return this.toolIdMappings;
   }
 
+  public resolveToolId(toolName: string): string {
+    // The mapping covers the natively bound tools; a dynamic tool has no model-facing name, so its
+    // sanitized id is matched on the fly. A native tool wins on a clash, as it does in the registry.
+    return (
+      this.toolIdMappings.get(toolName) ??
+      this.dynamicToolRegistry.ids().find((toolId) => sanitizeToolId(toolId) === toolName) ??
+      toolName
+    );
+  }
+
   public getToolMeta(toolId: string): {
     origin: ToolOrigin | undefined;
     type: ToolType | undefined;
