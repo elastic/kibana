@@ -205,11 +205,11 @@ export const getApplyDreamRelationshipsStepDefinition = ({
       const rejected = [...resolved.rejected, ...refused];
 
       logger.debug(
-        `${
-          dryRun ? 'Dry run: dreaming' : 'Dreaming'
-        } in AI index '${aiIndexId}' created ${counts.created}, updated ${
-          counts.updated
-        } and deleted ${counts.deleted} relationships; rejected ${rejected.length}`
+        `${dryRun ? 'Dry run: dreaming' : 'Dreaming'} in AI index '${aiIndexId}' created ${
+          counts.created
+        }, updated ${counts.updated} and deleted ${counts.deleted} relationships; rejected ${
+          rejected.length
+        }`
       );
       const output: ApplyDreamRelationshipsOutput = {
         ...counts,

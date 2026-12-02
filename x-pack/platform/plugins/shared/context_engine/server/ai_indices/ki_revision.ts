@@ -285,9 +285,7 @@ export const putKiRevision = async ({
     .index(
       {
         index: existing?.index ?? dest.value,
-        ...(dest.type !== 'data_stream' && {
-          id: existing?.documentId ?? kiId,
-        }),
+        ...(dest.type !== 'data_stream' && { id: existing?.documentId ?? kiId }),
         document,
         ...writeOptions,
         ...(refresh && { refresh: 'wait_for' as const }),

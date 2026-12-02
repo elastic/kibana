@@ -36,14 +36,8 @@ const createResponseError = (name: string, statusCode: number) =>
     statusCode,
   });
 
-const dataStreamDest: AiIndexDest = {
-  type: 'data_stream',
-  value: 'ai-index-ds-my-ai-index',
-};
-const indexDest: AiIndexDest = {
-  type: 'index',
-  value: 'ai-index-idx-my-ai-index',
-};
+const dataStreamDest: AiIndexDest = { type: 'data_stream', value: 'ai-index-ds-my-ai-index' };
+const indexDest: AiIndexDest = { type: 'index', value: 'ai-index-idx-my-ai-index' };
 const aiIndexId = 'my-ai-index';
 const kiId = 'ki-1';
 const backingIndex = '.ds-ai-index-ds-my-ai-index-000001';

@@ -130,10 +130,7 @@ export const addReferences = (
 };
 
 const sourceReferences = (sourceMemoryIds: readonly string[]): DreamedKiReference[] =>
-  sourceMemoryIds.map((id) => ({
-    uri: memoryUri(id),
-    relation: 'derived_from',
-  }));
+  sourceMemoryIds.map((id) => ({ uri: memoryUri(id), relation: 'derived_from' }));
 
 /** Builds the KI to store; undefined when it would not change. */
 export type BuildDocument = (
@@ -197,10 +194,7 @@ const keepPersonEdits = (
   current: DreamedKi,
   document: Omit<DreamedKi, 'governance'>
 ): Omit<DreamedKi, 'governance'> | undefined => {
-  const attributes = {
-    ...current.attributes,
-    ...pick(document.attributes, SIGHTING_ATTRIBUTES),
-  };
+  const attributes = { ...current.attributes, ...pick(document.attributes, SIGHTING_ATTRIBUTES) };
   const { references } = document;
   if (isEqual(attributes, current.attributes) && isEqual(references, current.references)) {
     return undefined;
@@ -255,14 +249,7 @@ const planDocument = async (
   const previous = planned.get(kiId);
   const revision = previous
     ? undefined
-    : await findKiRevision({
-        esClient,
-        aiIndexId,
-        dest,
-        kiId,
-        includeSource: true,
-        abortSignal,
-      });
+    : await findKiRevision({ esClient, aiIndexId, dest, kiId, includeSource: true, abortSignal });
   if (hiddenFrom(context, revision)) {
     return 'skipped';
   }
@@ -395,9 +382,7 @@ const upsertEntity = (operation: UpsertEntityOperation): UpsertSpec => ({
     id: operation.id,
     type: `${ENTITY_TYPE_PREFIX}${operation.type}`,
     title: operation.title,
-    ...(operation.description !== undefined && {
-      description: operation.description,
-    }),
+    ...(operation.description !== undefined && { description: operation.description }),
     ...withAccessPatterns(current, operation.content, operation.accessPatterns, {
       ...current?.attributes,
       ...operation.attributes,
@@ -462,16 +447,8 @@ const upsertRelationship = (operation: UpsertRelationshipOperation): UpsertSpec 
         [RELATIONSHIP_KEY_ATTRIBUTE]: operation.key,
       },
       references: addReferences(current?.references, [
-        {
-          uri: kiUri(operation.from.id),
-          relation: 'relates_to',
-          description: 'from',
-        },
-        {
-          uri: kiUri(operation.to.id),
-          relation: 'relates_to',
-          description: 'to',
-        },
+        { uri: kiUri(operation.from.id), relation: 'relates_to', description: 'from' },
+        { uri: kiUri(operation.to.id), relation: 'relates_to', description: 'to' },
         ...sourceReferences(operation.sourceMemoryIds),
       ]),
     };

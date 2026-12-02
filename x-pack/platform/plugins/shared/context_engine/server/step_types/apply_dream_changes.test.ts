@@ -16,9 +16,7 @@ import { createMockStepContext, mockKiStepTelemetry, mockKiWriter } from './test
 const dreaming = {
   enabled: true,
   facts: [{ type: 'preference' }],
-  entities: {
-    nodes: [{ type: 'customer', attributes: ['tier'] }, { type: 'city' }],
-  },
+  entities: { nodes: [{ type: 'customer', attributes: ['tier'] }, { type: 'city' }] },
 };
 
 const dest = { type: 'index' as const, value: 'ai-index-idx-support' };
@@ -39,12 +37,7 @@ const changes = {
       content: 'Nova member in Montreal. Prefers early morning departures.',
       source_memory_ids: ['mem-2'],
     },
-    {
-      ref: 'new:1',
-      type: 'city',
-      title: 'Montreal',
-      source_memory_ids: ['mem-2'],
-    },
+    { ref: 'new:1', type: 'city', title: 'Montreal', source_memory_ids: ['mem-2'] },
   ],
   facts: [
     {
@@ -54,13 +47,7 @@ const changes = {
       content: 'Customer 825464 (Nova, Montreal) prefers early morning departures.',
       source_memory_ids: ['mem-2'],
     },
-    {
-      ref: 'new:3',
-      type: 'complaint',
-      title: 'X',
-      content: 'Y',
-      source_memory_ids: ['mem-2'],
-    },
+    { ref: 'new:3', type: 'complaint', title: 'X', content: 'Y', source_memory_ids: ['mem-2'] },
   ],
 };
 
@@ -69,9 +56,7 @@ const citing = (stored: Record<string, Record<string, unknown>>, uri: string) =>
     .filter(({ references }) =>
       (references as Array<{ uri: string }> | undefined)?.some((reference) => reference.uri === uri)
     )
-    .map((source) => ({
-      inner_hits: { latest: { hits: { hits: [{ _source: source }] } } },
-    }));
+    .map((source) => ({ inner_hits: { latest: { hits: { hits: [{ _source: source }] } } } }));
 
 const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
   search: jest.fn(async ({ query }: { query: { term?: { id?: string } } }) => {
@@ -84,15 +69,7 @@ const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
     return {
       hits: {
         hits: source
-          ? [
-              {
-                _index: dest.value,
-                _id: kiId,
-                _seq_no: 1,
-                _primary_term: 1,
-                _source: source,
-              },
-            ]
+          ? [{ _index: dest.value, _id: kiId, _seq_no: 1, _primary_term: 1, _source: source }]
           : [],
       },
     };
@@ -130,13 +107,9 @@ describe('getApplyDreamChangesStepDefinition', () => {
     });
 
   const aiIndexService = (overrides: Record<string, unknown> = {}) => ({
-    get: jest.fn().mockResolvedValue({
-      id: 'support',
-      dest,
-      managed: false,
-      dreaming,
-      ...overrides,
-    }),
+    get: jest
+      .fn()
+      .mockResolvedValue({ id: 'support', dest, managed: false, dreaming, ...overrides }),
   });
 
   it('applies the valid items, rejects the rest, and reports what it did', async () => {
@@ -148,11 +121,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
       input: {
         ai_index_id: 'support',
         memories: [
-          {
-            id: 'mem-2',
-            updated_at: '2026-11-02T18:40:12.000Z',
-            title: 'Prefers mornings',
-          },
+          { id: 'mem-2', updated_at: '2026-11-02T18:40:12.000Z', title: 'Prefers mornings' },
         ],
         changes,
       },
@@ -165,12 +134,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
       created: 2,
       updated: 1,
       deleted: 0,
-      rejected: [
-        {
-          item: 'fact new:3',
-          reason: "fact type 'complaint' is not configured",
-        },
-      ],
+      rejected: [{ item: 'fact new:3', reason: "fact type 'complaint' is not configured" }],
       dropped_access_patterns: 0,
       documents: Object.values(stored),
     });
@@ -201,24 +165,18 @@ describe('getApplyDreamChangesStepDefinition', () => {
     );
     const fact = Object.values(stored).find(({ type }) => type === 'fact.preference');
     expect(fact).toEqual(
-      expect.objectContaining({
-        references: [{ uri: 'ki://mem-2', relation: 'derived_from' }],
-      })
+      expect.objectContaining({ references: [{ uri: 'ki://mem-2', relation: 'derived_from' }] })
     );
   });
 
   it('keeps what it writes as restricted as the memories it came from, and ignores KIs this space cannot see', async () => {
     const permissions = {
-      kibana: {
-        privileges: [{ space: 'default', name: ['ai_index:support/read'], count: 1 }],
-      },
+      kibana: { privileges: [{ space: 'default', name: ['ai_index:support/read'], count: 1 }] },
     };
     const stored: Record<string, Record<string, unknown>> = {
       [existingCustomer.id]: {
         ...existingCustomer,
-        permissions: {
-          kibana: { privileges: [{ space: 'team-b', name: [], count: 0 }] },
-        },
+        permissions: { kibana: { privileges: [{ space: 'team-b', name: [], count: 0 }] } },
       },
     };
     const esClient = createEsClient(stored);
@@ -261,9 +219,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
             id: 'mem-2',
             updated_at: '2026-11-02T18:40:12.000Z',
             permissions: {
-              kibana: {
-                privileges: [{ space: 'default', name: ['ai_index:support/read'] }],
-              },
+              kibana: { privileges: [{ space: 'default', name: ['ai_index:support/read'] }] },
             },
           },
         ],
@@ -299,11 +255,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
       input: {
         ai_index_id: 'support',
         memories: [
-          {
-            id: 'mem-2',
-            updated_at: '2026-11-02T18:40:12.000Z',
-            title: 'Prefers mornings',
-          },
+          { id: 'mem-2', updated_at: '2026-11-02T18:40:12.000Z', title: 'Prefers mornings' },
         ],
         changes,
         dry_run: true,
@@ -320,12 +272,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
         created: 2,
         updated: 1,
         deleted: 0,
-        rejected: [
-          {
-            item: 'fact new:3',
-            reason: "fact type 'complaint' is not configured",
-          },
-        ],
+        rejected: [{ item: 'fact new:3', reason: "fact type 'complaint' is not configured" }],
       })
     );
     expect(output?.would_write).toEqual([
@@ -335,12 +282,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
         type: existingCustomer.type,
         title: existingCustomer.title,
       },
-      {
-        id: 'entity-city--montreal',
-        change: 'created',
-        type: 'entity.city',
-        title: 'Montreal',
-      },
+      { id: 'entity-city--montreal', change: 'created', type: 'entity.city', title: 'Montreal' },
       {
         id: expect.stringMatching(/^fact-/),
         change: 'created',
@@ -367,11 +309,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
         input: {
           ai_index_id: 'support',
           memories: [
-            {
-              id: 'mem-2',
-              updated_at: '2026-11-02T18:40:12.000Z',
-              title: 'Prefers mornings',
-            },
+            { id: 'mem-2', updated_at: '2026-11-02T18:40:12.000Z', title: 'Prefers mornings' },
           ],
           changes: { entities: [], facts: [changes.facts[0]] },
           run_id: runId,
@@ -413,13 +351,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
     const context = createMockStepContext({
       input: {
         ai_index_id: 'support',
-        memories: [
-          {
-            id: 'mem-2',
-            updated_at: '2026-11-02T18:40:12.000Z',
-            title: 'Montreal',
-          },
-        ],
+        memories: [{ id: 'mem-2', updated_at: '2026-11-02T18:40:12.000Z', title: 'Montreal' }],
         changes: {
           entities: [
             {
@@ -465,14 +397,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
           },
         ],
         changes: {
-          entities: [
-            {
-              ref: 'new:1',
-              type: 'city',
-              title: 'Lyon',
-              source_memory_ids: ['mem-9'],
-            },
-          ],
+          entities: [{ ref: 'new:1', type: 'city', title: 'Lyon', source_memory_ids: ['mem-9'] }],
         },
       },
       esClient: createEsClient(stored),
@@ -483,12 +408,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
     expect(output).toEqual(
       expect.objectContaining({
         created: 0,
-        rejected: [
-          {
-            item: 'entity new:1',
-            reason: 'cites memories it was not shown: mem-9',
-          },
-        ],
+        rejected: [{ item: 'entity new:1', reason: 'cites memories it was not shown: mem-9' }],
       })
     );
     expect(stored).toEqual({});
@@ -496,11 +416,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
 
   it('fails on a change set that does not match the schema', async () => {
     const context = createMockStepContext({
-      input: {
-        ai_index_id: 'support',
-        memories: [],
-        changes: { entities: 'nope' },
-      },
+      input: { ai_index_id: 'support', memories: [], changes: { entities: 'nope' } },
       esClient: createEsClient({}),
     });
 
@@ -522,13 +438,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
             title: 'B',
             permissions: {
               kibana: {
-                privileges: [
-                  {
-                    space: 'default',
-                    name: ['ai_index:support/read'],
-                    count: 1,
-                  },
-                ],
+                privileges: [{ space: 'default', name: ['ai_index:support/read'], count: 1 }],
               },
             },
           },
@@ -554,14 +464,11 @@ describe('getApplyDreamChangesStepDefinition', () => {
       definition(aiIndexService({ dreaming: undefined })).handler(context)
     ).rejects.toThrow("AI index 'support' has no dreaming config");
     await expect(
-      definition({
-        get: jest.fn().mockRejectedValue(new AiIndexNotFoundError('support')),
-      }).handler(context)
+      definition({ get: jest.fn().mockRejectedValue(new AiIndexNotFoundError('support')) }).handler(
+        context
+      )
     ).rejects.toThrow(
-      new ExecutionError({
-        type: 'NotFoundError',
-        message: "AI index 'support' not found",
-      })
+      new ExecutionError({ type: 'NotFoundError', message: "AI index 'support' not found" })
     );
   });
 

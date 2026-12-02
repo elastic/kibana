@@ -38,12 +38,7 @@ const context = (
 });
 
 const restrictedTo = (...groups: Array<{ space: string; name?: string[] }>) => ({
-  kibana: {
-    privileges: groups.map((group) => ({
-      ...group,
-      count: group.name?.length ?? 0,
-    })),
-  },
+  kibana: { privileges: groups.map((group) => ({ ...group, count: group.name?.length ?? 0 })) },
 });
 
 const revisionOf = (source: DreamedKi): KiRevision => ({
@@ -149,12 +144,7 @@ describe('applyOperations', () => {
       },
     ]);
 
-    expect(counts).toEqual({
-      created: 1,
-      updated: 0,
-      deleted: 0,
-      rejected: [],
-    });
+    expect(counts).toEqual({ created: 1, updated: 0, deleted: 0, rejected: [] });
     expect(esClient.bulk).toHaveBeenCalledWith(
       expect.objectContaining({ refresh: 'wait_for' }),
       expect.anything()
@@ -197,9 +187,7 @@ describe('applyOperations', () => {
         'memory.last_seen_at': '2026-11-03T00:00:00.000Z',
       },
       references: [{ uri: 'ki://m-1', relation: 'derived_from' }],
-      governance: {
-        provenance: { created_by: { uri: 'workflow://first', metadata: {} } },
-      },
+      governance: { provenance: { created_by: { uri: 'workflow://first', metadata: {} } } },
     });
 
     const counts = await applyOperations(context(), [
@@ -214,12 +202,7 @@ describe('applyOperations', () => {
       },
     ]);
 
-    expect(counts).toEqual({
-      created: 0,
-      updated: 1,
-      deleted: 0,
-      rejected: [],
-    });
+    expect(counts).toEqual({ created: 0, updated: 1, deleted: 0, rejected: [] });
     const [document] = written();
     expect(document.attributes).toEqual({
       role: 'SRE',
@@ -365,12 +348,7 @@ describe('applyOperations', () => {
 
       const counts = await applyOperations(context(), upsertOps('Ops'));
 
-      expect(counts).toEqual({
-        created: 0,
-        updated: 1,
-        deleted: 0,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 0, updated: 1, deleted: 0, rejected: [] });
       expect(esClient.bulk).toHaveBeenCalledTimes(2);
       expect(findKiRevision).toHaveBeenCalledTimes(2);
       const [first, second] = actions();
@@ -400,10 +378,7 @@ describe('applyOperations', () => {
         title: 'Ops',
         attributes: { 'memory.number_of_occurrences': 1 },
         references: [{ uri: 'ki://m-1', relation: 'derived_from' }],
-        permissions: restrictedTo({
-          space: 'team-a',
-          name: ['ai_index:a/read'],
-        }),
+        permissions: restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] }),
       });
 
       const counts = await applyOperations(context(), upsertOps('Ops'));
@@ -548,12 +523,7 @@ describe('applyOperations', () => {
         entity('Bob 3', ['m-2']),
       ]);
 
-      expect(counts).toEqual({
-        created: 0,
-        updated: 2,
-        deleted: 0,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 0, updated: 2, deleted: 0, rejected: [] });
       expect(findKiRevision).toHaveBeenCalledTimes(1);
       expect(written()).toHaveLength(1);
       expect(written()[0]).toMatchObject({
@@ -575,12 +545,7 @@ describe('applyOperations', () => {
         entity('Bob 2', ['m-1']),
       ]);
 
-      expect(counts).toEqual({
-        created: 1,
-        updated: 0,
-        deleted: 1,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 1, updated: 0, deleted: 1, rejected: [] });
       expect(actions()).toEqual([
         {
           index: {
@@ -606,12 +571,7 @@ describe('applyOperations', () => {
         { op: 'delete', id: bob.id },
       ]);
 
-      expect(counts).toEqual({
-        created: 1,
-        updated: 0,
-        deleted: 1,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 1, updated: 0, deleted: 1, rejected: [] });
       expect(esClient.bulk).not.toHaveBeenCalled();
       expect(collected.size).toBe(0);
     });
@@ -643,10 +603,7 @@ describe('applyOperations', () => {
     });
 
     it("is not deleted when its permissions differ from the batch's memories, on a dry run or not", async () => {
-      const restricted = restrictedTo({
-        space: 'team-a',
-        name: ['ai_index:a/read'],
-      });
+      const restricted = restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] });
       const memoryPermissions = new Map([
         ['m-1', restricted],
         ['m-2', undefined],
@@ -679,10 +636,7 @@ describe('applyOperations', () => {
   });
 
   describe('a KI a person edited', () => {
-    const person = {
-      uri: 'api://context_engine.ki.update',
-      metadata: { space_id: 'team-a' },
-    };
+    const person = { uri: 'api://context_engine.ki.update', metadata: { space_id: 'team-a' } };
 
     beforeEach(() => {
       stored.set('entity-person-bob', {
@@ -715,12 +669,7 @@ describe('applyOperations', () => {
         },
       ]);
 
-      expect(counts).toEqual({
-        created: 0,
-        updated: 1,
-        deleted: 0,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 0, updated: 1, deleted: 0, rejected: [] });
       expect(written()[0]).toEqual(
         expect.objectContaining({
           type: 'entity.person',
@@ -779,12 +728,7 @@ describe('applyOperations', () => {
         },
       ]);
 
-      expect(counts).toEqual({
-        created: 0,
-        updated: 0,
-        deleted: 0,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 0, updated: 0, deleted: 0, rejected: [] });
       expect(esClient.bulk).not.toHaveBeenCalled();
     });
 
@@ -829,10 +773,7 @@ describe('applyOperations', () => {
 
     const [restricted, open] = written();
     expect(restricted.permissions).toEqual(
-      restrictedTo({
-        space: 'team-a',
-        name: ['ai_index:a/read', 'ai_index:b/read'],
-      })
+      restrictedTo({ space: 'team-a', name: ['ai_index:a/read', 'ai_index:b/read'] })
     );
     expect(open).not.toHaveProperty('permissions');
   });
@@ -861,12 +802,7 @@ describe('applyOperations', () => {
   it('updates an existing KI only from memories with the same permissions', async () => {
     const teamA = restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] });
     const teamB = restrictedTo({ space: 'team-a', name: ['ai_index:b/read'] });
-    stored.set('fact-1', {
-      id: 'fact-1',
-      type: 'fact.note',
-      title: 'A',
-      permissions: teamA,
-    });
+    stored.set('fact-1', { id: 'fact-1', type: 'fact.note', title: 'A', permissions: teamA });
     stored.set('entity-person--bob', {
       id: 'entity-person--bob',
       type: 'entity.person',
@@ -946,12 +882,7 @@ describe('applyOperations', () => {
       fact('A3', ['m-old', 'm-new']),
     ]);
 
-    expect(counts).toEqual({
-      created: 0,
-      updated: 2,
-      deleted: 0,
-      rejected: [],
-    });
+    expect(counts).toEqual({ created: 0, updated: 2, deleted: 0, rejected: [] });
     expect(written().map(({ title, permissions }) => ({ title, permissions }))).toEqual([
       { title: 'A3', permissions: teamA },
     ]);
@@ -960,12 +891,7 @@ describe('applyOperations', () => {
   it("changes or deletes only KIs with the permissions of the batch's memories", async () => {
     const teamA = restrictedTo({ space: '*', name: ['ai_index:a/read'] });
     const teamB = restrictedTo({ space: '*', name: ['ai_index:b/read'] });
-    stored.set('fact-a', {
-      id: 'fact-a',
-      type: 'fact.note',
-      title: 'A',
-      permissions: teamA,
-    });
+    stored.set('fact-a', { id: 'fact-a', type: 'fact.note', title: 'A', permissions: teamA });
     stored.set('fact-b', {
       id: 'fact-b',
       type: 'fact.note',
@@ -998,10 +924,7 @@ describe('applyOperations', () => {
         updated: 0,
         deleted: 1,
         rejected: [
-          {
-            item: 'fact fact-b',
-            reason: 'it has different permissions than its memories',
-          },
+          { item: 'fact fact-b', reason: 'it has different permissions than its memories' },
           {
             item: 'delete fact-b',
             reason: "it has different permissions than this batch's memories",
@@ -1023,12 +946,7 @@ describe('applyOperations', () => {
       title: 'Ops',
       permissions: hidden,
     });
-    stored.set('fact-1', {
-      id: 'fact-1',
-      type: 'fact.note',
-      title: 'A',
-      permissions: hidden,
-    });
+    stored.set('fact-1', { id: 'fact-1', type: 'fact.note', title: 'A', permissions: hidden });
 
     for (const dryRun of [undefined, new Map()]) {
       const counts = await applyOperations({ ...context(), dryRun }, [
@@ -1043,12 +961,7 @@ describe('applyOperations', () => {
         { op: 'delete', id: 'fact-1' },
       ]);
 
-      expect(counts).toEqual({
-        created: 0,
-        updated: 0,
-        deleted: 0,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 0, updated: 0, deleted: 0, rejected: [] });
       expect(dryRun?.size ?? 0).toBe(0);
     }
     expect(esClient.bulk).not.toHaveBeenCalled();
@@ -1069,12 +982,7 @@ describe('applyOperations', () => {
     it('writes a relationship with its type, key, ends and memories', async () => {
       const counts = await applyOperations(context(), [relationship]);
 
-      expect(counts).toEqual({
-        created: 1,
-        updated: 0,
-        deleted: 0,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 1, updated: 0, deleted: 0, rejected: [] });
       expect(written()[0]).toEqual(
         expect.objectContaining({
           id: 'relationship-1',
@@ -1087,16 +995,8 @@ describe('applyOperations', () => {
             'memory.key': 'entity-person--bob|member_of|entity-team--ops',
           },
           references: [
-            {
-              uri: 'ki://entity-person--bob',
-              relation: 'relates_to',
-              description: 'from',
-            },
-            {
-              uri: 'ki://entity-team--ops',
-              relation: 'relates_to',
-              description: 'to',
-            },
+            { uri: 'ki://entity-person--bob', relation: 'relates_to', description: 'from' },
+            { uri: 'ki://entity-team--ops', relation: 'relates_to', description: 'to' },
             { uri: 'ki://m-1', relation: 'derived_from' },
           ],
         })
@@ -1110,38 +1010,18 @@ describe('applyOperations', () => {
 
       const unchanged = await applyOperations(context(), [relationship]);
       const updated = await applyOperations(context(), [
-        {
-          ...relationship,
-          description: 'Bob leads Ops.',
-          sourceMemoryIds: ['m-2'],
-        },
+        { ...relationship, description: 'Bob leads Ops.', sourceMemoryIds: ['m-2'] },
       ]);
 
-      expect(unchanged).toEqual({
-        created: 0,
-        updated: 0,
-        deleted: 0,
-        rejected: [],
-      });
-      expect(updated).toEqual({
-        created: 0,
-        updated: 1,
-        deleted: 0,
-        rejected: [],
-      });
+      expect(unchanged).toEqual({ created: 0, updated: 0, deleted: 0, rejected: [] });
+      expect(updated).toEqual({ created: 0, updated: 1, deleted: 0, rejected: [] });
       expect(written()).toHaveLength(1);
       expect(written()[0]).toMatchObject({
         description: 'Bob leads Ops.',
         content: 'Bob member of Ops.\nBob leads Ops.',
       });
-      expect(written()[0].references).toContainEqual({
-        uri: 'ki://m-1',
-        relation: 'derived_from',
-      });
-      expect(written()[0].references).toContainEqual({
-        uri: 'ki://m-2',
-        relation: 'derived_from',
-      });
+      expect(written()[0].references).toContainEqual({ uri: 'ki://m-1', relation: 'derived_from' });
+      expect(written()[0].references).toContainEqual({ uri: 'ki://m-2', relation: 'derived_from' });
     });
 
     it('rejects an update to a relationship with different permissions than its memories', async () => {
@@ -1149,10 +1029,7 @@ describe('applyOperations', () => {
         id: 'relationship-1',
         type: 'memory.relationship',
         title: 'Bob member of Ops',
-        permissions: restrictedTo({
-          space: 'team-a',
-          name: ['ai_index:a/read'],
-        }),
+        permissions: restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] }),
       });
 
       const counts = await applyOperations(context(), [relationship]);
@@ -1171,10 +1048,7 @@ describe('applyOperations', () => {
         id: 'relationship-1',
         type: 'memory.relationship',
         title: 'Bob member of Ops',
-        permissions: restrictedTo({
-          space: 'team-a',
-          name: ['ai_index:a/read'],
-        }),
+        permissions: restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] }),
       });
 
       const counts = await applyOperations(context(), [{ op: 'delete', id: 'relationship-1' }]);
@@ -1202,12 +1076,7 @@ describe('applyOperations', () => {
 
       const counts = await applyOperations(context(), [{ op: 'delete', id: 'relationship-1' }]);
 
-      expect(counts).toEqual({
-        created: 0,
-        updated: 0,
-        deleted: 1,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 0, updated: 0, deleted: 1, rejected: [] });
       expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
     });
 
@@ -1259,12 +1128,7 @@ describe('applyOperations', () => {
       it('tombstones them in a second request, after the KI and with its own refresh wait', async () => {
         const counts = await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
 
-        expect(counts).toEqual({
-          created: 0,
-          updated: 0,
-          deleted: 1,
-          rejected: [],
-        });
+        expect(counts).toEqual({ created: 0, updated: 0, deleted: 1, rejected: [] });
         expect(esClient.bulk).toHaveBeenCalledTimes(2);
         for (const [request] of esClient.bulk.mock.calls) {
           expect(request).toEqual(expect.objectContaining({ refresh: 'wait_for' }));
@@ -1328,6 +1192,49 @@ describe('applyOperations', () => {
         expect(counts.deleted).toBe(1);
         expect(esClient.bulk).toHaveBeenCalledTimes(1);
         expect(written().map(({ id }) => id)).toEqual(['relationship-1']);
+      });
+
+      it('tombstones them when the KI is deleted and then written again', async () => {
+        const counts = await applyOperations(context(), [
+          { op: 'delete', id: bob.id },
+          {
+            op: 'upsert_entity',
+            id: bob.id,
+            type: 'person',
+            title: 'Bob',
+            attributes: {},
+            sourceMemoryIds: ['m-1'],
+          },
+        ]);
+
+        expect(counts).toEqual({ created: 1, updated: 0, deleted: 1, rejected: [] });
+        const [owner, relationships] = bulkRequests();
+        expect(owner.map(({ document }) => document.governance?.lifecycle?.status)).toEqual([
+          'active',
+        ]);
+        expect(relationships.map(({ document }) => document.id)).toEqual(['relationship-1']);
+        expect(relationships[0].document.governance?.lifecycle?.status).toBe('deleted');
+      });
+
+      it('leaves them alone when a conflict retry finds the KI edited by a person', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(409) as never);
+        jest
+          .mocked(findKiRevision)
+          .mockImplementationOnce(async () => revisionOf(bob))
+          .mockImplementationOnce(async () =>
+            revisionOf({ ...bob, attributes: { 'memory.edited_by': 'api://x' } })
+          );
+
+        const counts = await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
+
+        expect(counts).toEqual({
+          created: 0,
+          updated: 0,
+          deleted: 0,
+          rejected: [{ item: `delete ${bob.id}`, reason: 'a person edited it' }],
+        });
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
       });
 
       it('leaves them alone when the KI is not deleted', async () => {
@@ -1403,12 +1310,7 @@ describe('applyOperations', () => {
       { op: 'delete', id: 'fact-3' },
     ]);
 
-    expect(counts).toEqual({
-      created: 0,
-      updated: 0,
-      deleted: 2,
-      rejected: [],
-    });
+    expect(counts).toEqual({ created: 0, updated: 0, deleted: 2, rejected: [] });
     expect(written()).toEqual([
       expect.objectContaining({
         id: 'fact-1',
@@ -1487,12 +1389,7 @@ describe('applyOperations', () => {
       const counts = await applyOperations({ ...context(), dryRun }, operations);
 
       expect(counts).toEqual(await applyOperations(context(), operations));
-      expect(counts).toEqual({
-        created: 2,
-        updated: 1,
-        deleted: 1,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 2, updated: 1, deleted: 1, rejected: [] });
       expect(esClient.bulk).toHaveBeenCalledTimes(1);
       expect(bulkRequests()[0]).toHaveLength(4);
     });
@@ -1523,10 +1420,7 @@ describe('applyOperations', () => {
       });
       expect(dryRun.get('fact-2')).toEqual({
         change: 'created',
-        ki: expect.objectContaining({
-          type: 'fact.note',
-          content: 'Ops is on call this week.',
-        }),
+        ki: expect.objectContaining({ type: 'fact.note', content: 'Ops is on call this week.' }),
       });
       expect(dryRun.get('entity-person-bob')).toEqual({
         change: 'updated',
@@ -1546,12 +1440,7 @@ describe('applyOperations', () => {
         operations[2],
       ]);
 
-      expect(counts).toEqual({
-        created: 1,
-        updated: 0,
-        deleted: 1,
-        rejected: [],
-      });
+      expect(counts).toEqual({ created: 1, updated: 0, deleted: 1, rejected: [] });
       expect(dryRun.get('entity-person-bob')).toEqual(
         expect.objectContaining({ change: 'created' })
       );
@@ -1573,28 +1462,14 @@ describe('addReferences', () => {
     const references = addReferences(citations(100), citations(1, 100));
 
     expect(references).toHaveLength(100);
-    expect(references).not.toContainEqual({
-      uri: 'ki://m-0',
-      relation: 'derived_from',
-    });
-    expect(references).toContainEqual({
-      uri: 'ki://m-100',
-      relation: 'derived_from',
-    });
+    expect(references).not.toContainEqual({ uri: 'ki://m-0', relation: 'derived_from' });
+    expect(references).toContainEqual({ uri: 'ki://m-100', relation: 'derived_from' });
   });
 
   it('keeps stored relates_to references to one target under different descriptions', () => {
     const relationships = [
-      {
-        uri: 'ki://entity-team--ops',
-        relation: 'relates_to' as const,
-        description: 'member_of',
-      },
-      {
-        uri: 'ki://entity-team--ops',
-        relation: 'relates_to' as const,
-        description: 'manages',
-      },
+      { uri: 'ki://entity-team--ops', relation: 'relates_to' as const, description: 'member_of' },
+      { uri: 'ki://entity-team--ops', relation: 'relates_to' as const, description: 'manages' },
     ];
 
     expect(addReferences(relationships, citations(1))).toEqual([...relationships, ...citations(1)]);
