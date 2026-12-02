@@ -499,6 +499,22 @@ describe('ConversationClient', () => {
       });
     });
 
+    it('generates the thread id when none is given, and stores the title', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      const thread = await client.createThread(
+        { parentId: PARENT_ID, title: 'Side question' },
+        { source: 'http_api' }
+      );
+
+      expect(thread.id).toEqual(expect.any(String));
+      expect(thread.id).not.toBe(THREAD_ID);
+      expect(indexedDocument(thread.id)?.title).toBe('Side question');
+      expect(indexedDocument(PARENT_ID)?.events?.at(-1)?.data).toMatchObject({
+        conversation_id: thread.id,
+      });
+    });
+
     it('keeps the parent read for its creator and unread for everyone else', async () => {
       serveParentAndIndexed(
         parentDocument({ readBy: [{ userId: 'user-1' }, { userId: 'user-2' }] })

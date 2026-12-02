@@ -102,17 +102,14 @@ apiTest.describe(
     apiTest(
       'creates an empty thread with the parent history, and records it on the parent',
       async ({ asAdmin }) => {
-        const threadId = uuidv4();
-
         const created = await asAdmin.post(THREAD_PATH(parentId), {
-          body: { conversation_id: threadId },
+          body: { title: 'Side question' },
           responseType: 'json',
         });
         expect(created).toHaveStatusCode(200);
-        track(threadId);
 
-        const { conversation } = created.body as CreateThreadResponse;
-        expect(conversation.id).toBe(threadId);
+        const { id: threadId } = created.body as CreateThreadResponse;
+        track(threadId);
 
         const thread = await asAdmin.get(CONVERSATION_PATH(threadId), { responseType: 'json' });
         expect(thread).toHaveStatusCode(200);
@@ -122,7 +119,7 @@ apiTest.describe(
           events,
           parent_conversation: parentLink,
         } = thread.body as GetConversationResponse;
-        expect(title).toBe('');
+        expect(title).toBe('Side question');
         expect(events?.[0].type).toBe(TimelineEventType.threadStarted);
         expect(events?.some(({ type }) => type === TimelineEventType.userMessage)).toBe(false);
         expect(parentLink).toStrictEqual({ id: parentId, relation: 'thread' });
@@ -167,8 +164,8 @@ apiTest.describe(
         expect(created).toHaveStatusCode(200);
         track(threadId);
 
-        const { conversation } = created.body as CreateThreadResponse;
-        expect(conversation.events?.map(({ type }) => type)).toStrictEqual([
+        const { events } = created.body as CreateThreadResponse;
+        expect(events?.map(({ type }) => type)).toStrictEqual([
           TimelineEventType.threadStarted,
         ]);
 

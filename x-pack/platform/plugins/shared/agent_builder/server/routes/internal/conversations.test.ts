@@ -631,7 +631,25 @@ describe('registerInternalConversationRoutes - threads', () => {
       { source: 'http_api' }
     );
     expect(executeAgent).not.toHaveBeenCalled();
-    expect(response.payload).toEqual({ conversation: thread });
+    expect(response.payload).toEqual(thread);
+  });
+
+  it('lets the server choose the id, and passes the title', async () => {
+    await routeHandler(
+      createMockContext() as any,
+      httpServerMock.createKibanaRequest({
+        method: 'post',
+        path: THREAD_PATH,
+        params: { parent_id: 'parent-1' },
+        body: { title: 'Side question' },
+      }),
+      kibanaResponseFactory
+    );
+
+    expect(createThread).toHaveBeenCalledWith(
+      { parentId: 'parent-1', title: 'Side question' },
+      { source: 'http_api' }
+    );
   });
 
   it('answers conflict on a resend', async () => {

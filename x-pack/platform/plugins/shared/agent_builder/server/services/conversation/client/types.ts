@@ -295,7 +295,7 @@ export interface ConversationWriteOptions {
 
 export interface CreateThreadRequest {
   parentId: string;
-  threadId: string;
-  /** Where the copy of the parent's history ends; see `cutIndexForThread`. */
+  threadId?: string;
   cutEventId?: string;
+  title?: string;
 }

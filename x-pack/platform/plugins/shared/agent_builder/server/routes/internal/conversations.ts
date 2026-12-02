@@ -384,12 +384,15 @@ export function registerInternalConversationRoutes({
           parent_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),
         }),
         body: schema.object({
-          conversation_id: schema.string({
-            minLength: 36,
-            maxLength: 36,
-            validate: (value) => (isUuid(value) ? undefined : 'must be a UUID'),
-          }),
+          conversation_id: schema.maybe(
+            schema.string({
+              minLength: 36,
+              maxLength: 36,
+              validate: (value) => (isUuid(value) ? undefined : 'must be a UUID'),
+            })
+          ),
           cut_event_id: schema.maybe(schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH })),
+          title: schema.maybe(schema.string({ maxLength: CONVERSATION_TITLE_MAX_LENGTH })),
         }),
       },
       options: { access: 'internal' },
@@ -401,15 +404,15 @@ export function registerInternalConversationRoutes({
       async (ctx, request, response) => {
         const { conversations: conversationsService } = getInternalServices();
         const { parent_id: parentId } = request.params;
-        const { conversation_id: threadId, cut_event_id: cutEventId } = request.body;
+        const { conversation_id: threadId, cut_event_id: cutEventId, title } = request.body;
 
         const client = await conversationsService.getScopedClient({ request });
         const thread = await client.createThread(
-          { parentId, threadId, cutEventId },
+          { parentId, threadId, cutEventId, title },
           { source: 'http_api' }
         );
 
-        return response.ok<CreateThreadResponse>({ body: { conversation: thread } });
+        return response.ok<CreateThreadResponse>({ body: thread });
       },
       { featureFlag: AGENT_BUILDER_THREADS_SETTING_ID }
     )

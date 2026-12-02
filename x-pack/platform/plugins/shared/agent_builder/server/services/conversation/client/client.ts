@@ -1207,7 +1207,7 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async createThread(
-    { parentId, threadId, cutEventId }: CreateThreadRequest,
+    { parentId, threadId, cutEventId, title }: CreateThreadRequest,
     { source }: ConversationWriteOptions
   ): Promise<ConversationWithPermissions> {
     const parent = fromEs(
@@ -1225,7 +1225,7 @@ class ConversationClientImpl implements ConversationClient {
       {
         id: threadId,
         agent_id: parent.agent_id,
-        title: '',
+        title: title ?? '',
         rounds: copy.rounds,
         events: copy.events,
         parent_conversation: { id: parentId, relation: ConversationParentRelation.thread },
@@ -1238,7 +1238,7 @@ class ConversationClientImpl implements ConversationClient {
 
     const threadCreated = threadCreatedEvent(
       {
-        conversation_id: threadId,
+        conversation_id: thread.id,
         ...(copy.cutEventId ? { cut_event_id: copy.cutEventId } : {}),
       },
       { created_at: thread.created_at, actor: currentUserActor(this.getUser()) }
@@ -1256,9 +1256,9 @@ class ConversationClientImpl implements ConversationClient {
         { source, access: 'converse', refresh: false }
       );
     } catch (error) {
-      await this.delete(threadId).catch((deleteError) => {
+      await this.delete(thread.id).catch((deleteError) => {
         this.logger.error(
-          `Failed to delete thread ${threadId} after it could not be recorded on conversation ${parentId}: ${deleteError}`
+          `Failed to delete thread ${thread.id} after it could not be recorded on conversation ${parentId}: ${deleteError}`
         );
       });
 
