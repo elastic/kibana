@@ -37,6 +37,8 @@ import {
   showHistoryLabel,
 } from './menu_i18n';
 
+type DocsFlyoutState = 'unmounted' | 'closed' | 'open';
+
 const LazyHelpPopover = React.lazy(async () => {
   const module = await import('./help_popover');
   return { default: module.HelpPopover };
@@ -91,16 +93,20 @@ export function ESQLMenu({
 
   const showVisor = isInline && !hideVisor;
 
-  const [isDocsFlyoutOpen, setIsDocsFlyoutOpen] = useState(false);
+  const [docsFlyoutState, setDocsFlyoutState] = useState<DocsFlyoutState>('unmounted');
+  const isDocsFlyoutOpen = docsFlyoutState === 'open';
   useEffect(() => {
     onESQLDocsFlyoutVisibilityChanged?.(isDocsFlyoutOpen);
   }, [isDocsFlyoutOpen, onESQLDocsFlyoutVisibilityChanged]);
+  const onDocsFlyoutVisibilityChange = useCallback((isOpen: boolean) => {
+    setDocsFlyoutState(isOpen ? 'open' : 'closed');
+  }, []);
   const openDocs = useCallback(() => {
     if (editorActions?.editorIsInline) {
       editorActions.toggleLanguageComponent();
       return;
     }
-    setIsDocsFlyoutOpen((isOpen) => !isOpen);
+    setDocsFlyoutState((state) => (state === 'open' ? 'closed' : 'open'));
   }, [editorActions]);
 
   const [showStardust, setShowStardust] = useState(false);
@@ -286,12 +292,12 @@ export function ESQLMenu({
           </EuiToolTip>
         </EuiFlexItem>
       )}
-      {isDocsFlyoutOpen && (
+      {docsFlyoutState !== 'unmounted' && (
         <LanguageDocumentationFlyout
           searchInDescription
           linkToDocumentation={docLinks?.links?.query?.queryESQL ?? ''}
           isHelpMenuOpen={isDocsFlyoutOpen}
-          onHelpMenuVisibilityChange={setIsDocsFlyoutOpen}
+          onHelpMenuVisibilityChange={onDocsFlyoutVisibilityChange}
           size={docsFlyoutSize}
         />
       )}

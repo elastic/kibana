@@ -375,6 +375,25 @@ describe('ESQLMenu', () => {
       expect(mockFlyoutRender).toHaveBeenCalled();
     });
 
+    it('keeps the search text when the flyout is closed and reopened', async () => {
+      await renderMenu();
+      const helpButton = screen.getByTestId('esql-help-popover-button');
+
+      fireEvent.click(helpButton);
+      fireEvent.change(await screen.findByTestId('language-documentation-navigation-search'), {
+        target: { value: 'stats' },
+      });
+      fireEvent.click(helpButton);
+      await waitFor(() =>
+        expect(screen.queryByTestId('esqlInlineDocumentationFlyout')).not.toBeInTheDocument()
+      );
+      fireEvent.click(helpButton);
+
+      expect(await screen.findByTestId('language-documentation-navigation-search')).toHaveValue(
+        'stats'
+      );
+    });
+
     it('stays open when the footer switches to the collapsed layout', async () => {
       await renderHarness();
       fireEvent.click(screen.getByTestId('esql-help-popover-button'));

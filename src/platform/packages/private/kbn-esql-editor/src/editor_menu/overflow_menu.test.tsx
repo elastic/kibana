@@ -100,12 +100,13 @@ describe('OverflowMenu', () => {
   it('tells assistive technology that the button opens a menu and whether it is open', async () => {
     await renderMenu();
     const button = screen.getByTestId('ESQLEditor-more-actions');
-    expect(button).toHaveAttribute('aria-haspopup', 'menu');
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog');
     expect(button).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(button);
     await screen.findByTestId('star-item');
     expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('dialog')).toBe(screen.getByTestId('ESQLEditor-more-actions-panel'));
 
     fireEvent.click(button);
     await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'));
