@@ -194,7 +194,7 @@ describe('ESQLEditor', () => {
       },
     } as unknown as TypedLensSerializedState['attributes'];
 
-    it('gives the layer the data view of the plain query, which has no time field', async () => {
+    it('gives the layer the time field of a timed query, and none for the plain one after it', async () => {
       // The real helper, with only the services it calls faked
       getGridAttrsMock.mockImplementation(
         jest.requireActual('../../../app_plugin/shared/edit_on_the_fly/helpers').getGridAttrs
@@ -216,17 +216,30 @@ describe('ESQLEditor', () => {
       const onLayerQuerySubmit = jest.fn().mockResolvedValue(undefined);
       renderEditor({ attributes: timedLayerAttributes, data, onLayerQuerySubmit });
       await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+      const specOfSubmission = (position: number) => {
+        // What the layer records for its dataset and time field
+        const [, , submittedDataView] = onLayerQuerySubmit.mock.calls[position];
+        return submittedDataView.toSpec();
+      };
+
+      // The timed query first: it has to resolve `order_date`, or the plain query below clearing it
+      // would prove nothing (a time field that is never resolved is never there to clear).
+      // Not the query the layer already has: the editor does not run an unchanged one again.
+      await act(() =>
+        capturedOnSubmit!({ esql: `${timedQuery.esql} | LIMIT 10` }, new AbortController())
+      );
+      expect(onLayerQuerySubmit).toHaveBeenCalledTimes(1);
+      const timed = specOfSubmission(0);
+      expect(timed.timeFieldName).toBe('order_date');
 
       await act(() =>
         capturedOnSubmit!({ esql: 'FROM adhoc-stale-spec-*' }, new AbortController())
       );
-
-      expect(onLayerQuerySubmit).toHaveBeenCalledTimes(1);
-      // What the layer records for its dataset and time field
-      const [, , submittedDataView] = onLayerQuerySubmit.mock.calls[0];
-      const { id, timeFieldName } = submittedDataView.toSpec();
-      expect(timeFieldName).toBeUndefined();
-      expect(id).not.toBe(persistedTimedSpec.id);
+      expect(onLayerQuerySubmit).toHaveBeenCalledTimes(2);
+      const plain = specOfSubmission(1);
+      expect(plain.timeFieldName).toBeUndefined();
+      // Another dataset: the id is made of the source and its time field
+      expect(plain.id).not.toBe(timed.id);
     });
   });
 

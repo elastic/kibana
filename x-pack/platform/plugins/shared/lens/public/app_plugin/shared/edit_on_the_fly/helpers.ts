@@ -123,6 +123,7 @@ export const getGridAttrs = async (
         timeRange: data.query.timefilter.timefilter.getAbsoluteTime(),
         esqlVariables,
       },
+      projectRouting,
     },
     { abortSignal: abortController?.signal }
   );

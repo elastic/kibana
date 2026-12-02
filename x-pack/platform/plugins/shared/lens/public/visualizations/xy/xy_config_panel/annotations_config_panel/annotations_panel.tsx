@@ -115,7 +115,7 @@ export const AnnotationsPanel = (
   const fetchColumns = useCallback(
     async (query: AggregateQuery, abortSignal: AbortSignal) => {
       // The time field is resolved first: TBUCKET queries fail to run without a time filter on it
-      const timeField = await getESQLTimeField({ query: query.esql, http });
+      const timeField = await getESQLTimeField({ query: query.esql, http, projectRouting });
       const columns = await getESQLQueryColumns({
         esqlQuery: query.esql,
         search: data.search.search,
@@ -131,7 +131,7 @@ export const AnnotationsPanel = (
       });
       return { columns, timeField };
     },
-    [data.search.search, http, uiSettings, esqlVariables]
+    [data.search.search, http, uiSettings, esqlVariables, projectRouting]
   );
 
   const ignoreGlobalFilters = Boolean(localLayer.ignoreGlobalFilters);

@@ -21,9 +21,17 @@ jest.mock('@kbn/esql-utils', () => ({
   getESQLTimeField: jest.fn().mockResolvedValue('@timestamp'),
 }));
 
+// What the project picker selects: the annotation reads it when it resolves its time field
+let mockProjectRouting: string | undefined;
+
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
   useKibana: () => ({
-    services: { data: { search: { search: jest.fn() } }, http: {}, uiSettings: {} },
+    services: {
+      data: { search: { search: jest.fn() } },
+      http: {},
+      uiSettings: {},
+      cps: { cpsManager: { getProjectRouting: () => mockProjectRouting } },
+    },
   }),
 }));
 
@@ -96,6 +104,7 @@ describe('AnnotationsPanel ES|QL annotations', () => {
     jest.mocked(getESQLQueryColumns).mockClear();
     jest.mocked(getESQLTimeField).mockClear();
     jest.mocked(EsqlAnnotationControls).mockClear();
+    mockProjectRouting = undefined;
   });
 
   it('passes the dashboard ES|QL control variables when loading result columns', async () => {
@@ -107,6 +116,17 @@ describe('AnnotationsPanel ES|QL annotations', () => {
       expect(getESQLQueryColumns).toHaveBeenCalledWith(
         expect.objectContaining({ esqlQuery: annotation.query.esql, variables: esqlVariables })
       )
+    );
+  });
+
+  it('resolves the time field with the selected project routing', async () => {
+    mockProjectRouting = '_alias:project-a';
+    renderPanel(undefined);
+
+    await getFetchColumns()(annotation.query, new AbortController().signal);
+
+    expect(getESQLTimeField).toHaveBeenCalledWith(
+      expect.objectContaining({ projectRouting: '_alias:project-a' })
     );
   });
 

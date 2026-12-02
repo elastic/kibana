@@ -1074,6 +1074,31 @@ describe('Lens inline editing helpers', () => {
       expect(dataViews.create).not.toHaveBeenCalled();
     });
 
+    it('runs the search with the same project routing as the time field', async () => {
+      mockFetchData.mockImplementation(() => ({
+        rawResponse: { columns: queryResponseColumns, values: [] },
+      }));
+      mockFetchData.mockClear();
+
+      await getGridAttrs(
+        query,
+        startDependencies.data,
+        startDependencies.http,
+        uiSettingsMock,
+        undefined,
+        [],
+        undefined,
+        false,
+        '_alias:project-a'
+      );
+
+      // Not left to the picker, which can change while the time field is being resolved
+      expect(mockFetchData).toHaveBeenCalledWith(
+        expect.objectContaining({ projectRouting: '_alias:project-a' }),
+        expect.anything()
+      );
+    });
+
     it('resolves the time field with the given project routing', async () => {
       mockFetchData.mockImplementation(() => ({
         rawResponse: { columns: queryResponseColumns, values: [] },
