@@ -61,11 +61,11 @@ describe('Fleet proxies service', () => {
     // Related objects still reference the proxy when re-read before detaching.
     mockedOutputService.get.mockReset();
     mockedOutputService.get.mockImplementation(
-      async (id) => ({ id, proxy_id: PROXY_IDS.RELATED_PRECONFIGURED } as any)
+      async (id) => ({ id, proxy_id: PROXY_IDS.RELATED_PRECONFIGURED }) as any
     );
     mockedFleetServerHostService.get.mockReset();
     mockedFleetServerHostService.get.mockImplementation(
-      async (id) => ({ id, proxy_id: PROXY_IDS.RELATED_PRECONFIGURED } as any)
+      async (id) => ({ id, proxy_id: PROXY_IDS.RELATED_PRECONFIGURED }) as any
     );
     mockedDownloadSourceService.listAllForProxyId.mockImplementation(async () => ({
       items: [],

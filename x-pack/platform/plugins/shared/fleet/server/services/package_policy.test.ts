@@ -15628,9 +15628,8 @@ describe('Package policy service', () => {
     it('maps a legacy package policy without namespaces to all spaces (*)', async () => {
       startWith([{ id: 'legacy-package-policy', namespaces: undefined }]);
 
-      const { spaceIds, truncated } = await packagePolicyService.getSpacesForPoliciesUsingOutput(
-        'output-id-123'
-      );
+      const { spaceIds, truncated } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
 
       expect(spaceIds).toEqual(new Set(['*']));
       expect(truncated).toBe(false);
@@ -15642,9 +15641,8 @@ describe('Package policy service', () => {
         { id: 'p2', namespaces: ['space-a'] },
       ]);
 
-      const { spaceIds } = await packagePolicyService.getSpacesForPoliciesUsingOutput(
-        'output-id-123'
-      );
+      const { spaceIds } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
 
       expect(spaceIds).toEqual(new Set(['default', 'space-a']));
     });
@@ -15652,9 +15650,8 @@ describe('Package policy service', () => {
     it('reports truncation when more policies match than were returned', async () => {
       startWith([{ id: 'p1', namespaces: ['default'] }], 2);
 
-      const { truncated } = await packagePolicyService.getSpacesForPoliciesUsingOutput(
-        'output-id-123'
-      );
+      const { truncated } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
 
       expect(truncated).toBe(true);
     });

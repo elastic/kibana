@@ -2329,9 +2329,8 @@ describe('Agent policy', () => {
         soClient
       );
 
-      const { spaceIds, truncated } = await agentPolicyService.getSpacesForPoliciesUsingOutput(
-        'output-id-123'
-      );
+      const { spaceIds, truncated } =
+        await agentPolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
 
       expect(soClient.find).toHaveBeenCalledWith(
         expect.objectContaining({ type: LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE })
@@ -2357,9 +2356,8 @@ describe('Agent policy', () => {
         soClient
       );
 
-      const { spaceIds } = await agentPolicyService.getSpacesForPoliciesUsingOutput(
-        'output-id-123'
-      );
+      const { spaceIds } =
+        await agentPolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
 
       expect(spaceIds).toEqual(new Set(['default', 'space-a']));
     });

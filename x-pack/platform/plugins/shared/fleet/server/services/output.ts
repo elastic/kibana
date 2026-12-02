@@ -1345,8 +1345,14 @@ class OutputService {
     const esClient = appContextService.getInternalUserESClient();
     const refs = refIds.length === 1 ? refIds[0] : refIds;
     const cleanup = { force: fromPreconfiguration };
-    await packagePolicyService.removeOutputFromAll(esClient, refs, { ...cleanup, validateOnly: true });
-    await agentPolicyService.removeOutputFromAll(esClient, refs, { ...cleanup, validateOnly: true });
+    await packagePolicyService.removeOutputFromAll(esClient, refs, {
+      ...cleanup,
+      validateOnly: true,
+    });
+    await agentPolicyService.removeOutputFromAll(esClient, refs, {
+      ...cleanup,
+      validateOnly: true,
+    });
     await packagePolicyService.removeOutputFromAll(esClient, refs, cleanup);
     await agentPolicyService.removeOutputFromAll(esClient, refs, cleanup);
 
@@ -1403,9 +1409,9 @@ class OutputService {
         'update',
         Boolean(
           originalOutput.is_default ||
-            originalOutput.is_default_monitoring ||
-            data.is_default ||
-            data.is_default_monitoring
+          originalOutput.is_default_monitoring ||
+          data.is_default ||
+          data.is_default_monitoring
         )
       );
     }
