@@ -405,14 +405,14 @@ importers:
         specifier: 8.8.1
         version: 8.8.1
       '@elastic/esql':
-        specifier: 4.44.0
-        version: 4.44.0
+        specifier: 4.45.0
+        version: 4.45.0
       '@elastic/esql-definitions':
         specifier: 4.45.0
         version: 4.45.0
       '@elastic/eui':
-        specifier: 124.0.0
-        version: 124.0.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
+        specifier: file:./eui_124.0.0_combobox_multiselect_prepend_01.tgz
+        version: file:eui_124.0.0_combobox_multiselect_prepend_01.tgz(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@elastic/eui-theme-common@10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
       '@elastic/eui-illustrations':
         specifier: 1.1.0
         version: 1.1.0
@@ -11324,8 +11324,8 @@ packages:
   '@elastic/esql-types@4.45.0':
     resolution: {integrity: sha512-Z5Y/modEnJ3h4a8q3SwqQDxeKF9aG9XZiydKNA4Sxs67kyuHNHss/n3sjYhcDrzpqqNAb6GDUpdXH3Hd9SWRPA==}
 
-  '@elastic/esql@4.44.0':
-    resolution: {integrity: sha512-eZ6a08FFsHMX31AYNXdSKLQ2Mf3s5f+JfuVHmmTNbmkYrjObZf1xd2cBisOQPlKpNtuBgYcb/bOuML0ytvDEZQ==}
+  '@elastic/esql@4.45.0':
+    resolution: {integrity: sha512-kS+PT6IxYoqAYUOtlkZiZ0WZDNkkkIQaXhQbRg/tXVt+fumXvoCuRaBubn4UVpc410T2IxPj3aAKEAuiPnUtUQ==}
 
   '@elastic/eui-illustrations@1.1.0':
     resolution: {integrity: sha512-xqOf5dcFmB0WylGy7w2aTJfHMIOjGxW1xops2WkxsfWEpqSFz4r0y4QCpGW+zEhRBVemWcB/lr3S+GoFqm+AFQ==}
@@ -11348,12 +11348,14 @@ packages:
       react: ^17.0 || ^18.0
       react-dom: ^17.0 || ^18.0
 
-  '@elastic/eui@124.0.0':
-    resolution: {integrity: sha512-H4xRlvqQuE/0ot9bEekfRwJw/tVjldiFTb9x43/CBqqSg12qsKj7/L8ylLcyzsopEbU9Xoh6QfM3nxzEaYRENg==}
+  '@elastic/eui@file:eui_124.0.0_combobox_multiselect_prepend_01.tgz':
+    resolution: {integrity: sha512-VgG55gOEqx+P1unoxgGgNB8S9JiqUOONr5abhhnx4rtSDfxTfR6bYadtA7efRzNmXsAAIFWNFwGa9NdBtBfbCg==, tarball: file:eui_124.0.0_combobox_multiselect_prepend_01.tgz}
+    version: 124.0.0
     engines: {node: 16.x || 18.x || >=20.x}
     peerDependencies:
       '@elastic/datemath': ^5.0.2
       '@elastic/eui-theme-borealis': 8.4.0
+      '@elastic/eui-theme-common': 10.3.0
       '@emotion/css': 11.x
       '@emotion/react': 11.x
       '@types/react': 18.2.79
@@ -27124,7 +27126,7 @@ snapshots:
 
   '@elastic/esql-types@4.45.0': {}
 
-  '@elastic/esql@4.44.0':
+  '@elastic/esql@4.45.0':
     dependencies:
       '@elastic/esql-ast': 4.45.0
       '@elastic/esql-definitions': 4.45.0
@@ -27162,7 +27164,7 @@ snapshots:
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
 
-  '@elastic/eui@124.0.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)':
+  '@elastic/eui@file:eui_124.0.0_combobox_multiselect_prepend_01.tgz(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@elastic/eui-theme-common@10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)':
     dependencies:
       '@elastic/datemath': 5.0.3(moment@2.31.0)
       '@elastic/eui-theme-borealis': 8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
