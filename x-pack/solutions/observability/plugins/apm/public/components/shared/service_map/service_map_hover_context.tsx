@@ -10,6 +10,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useState,
   useSyncExternalStore,
 } from 'react';
 
@@ -45,22 +46,31 @@ export const createServiceMapHoverStore = (): ServiceMapHoverStore => {
   };
 };
 
-const ServiceMapHoverContext = createContext<ServiceMapHoverStore>(createServiceMapHoverStore());
+const ServiceMapHoverContext = createContext<ServiceMapHoverStore | null>(null);
 
+/** Gives the map its own store, so the panels of a dashboard do not share the node the pointer is on. */
 export function ServiceMapHoverProvider({
   store,
   children,
 }: {
-  store: ServiceMapHoverStore;
+  /** Only for tests. It is read once, on mount: the provider keeps the store it started with. */
+  store?: ServiceMapHoverStore;
   children: React.ReactNode;
 }) {
+  const [hoverStore] = useState(() => store ?? createServiceMapHoverStore());
+
   return (
-    <ServiceMapHoverContext.Provider value={store}>{children}</ServiceMapHoverContext.Provider>
+    <ServiceMapHoverContext.Provider value={hoverStore}>{children}</ServiceMapHoverContext.Provider>
   );
 }
 
-export const useServiceMapHoverStore = (): ServiceMapHoverStore =>
-  useContext(ServiceMapHoverContext);
+export const useServiceMapHoverStore = (): ServiceMapHoverStore => {
+  const store = useContext(ServiceMapHoverContext);
+  if (!store) {
+    throw new Error('useServiceMapHoverStore must be used within a ServiceMapHoverProvider');
+  }
+  return store;
+};
 
 /**
  * A node that goes away under the pointer (its group closes, a filter hides it) never gets its
@@ -90,7 +100,7 @@ export const useIsServiceMapCallHovered = (
   target: string,
   isTracked: boolean = true
 ): boolean => {
-  const { getHoveredNodeId, subscribe } = useContext(ServiceMapHoverContext);
+  const { getHoveredNodeId, subscribe } = useServiceMapHoverStore();
   const getSnapshot = useCallback(() => {
     if (!isTracked) return false;
     const hoveredNodeId = getHoveredNodeId();

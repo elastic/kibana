@@ -213,4 +213,52 @@ describe('useServiceMapHoverStore', () => {
 
     expect(result.current).toBe(store);
   });
+
+  it('throws when it is used without a provider', () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(() => renderHook(() => useServiceMapHoverStore())).toThrow(
+      'useServiceMapHoverStore must be used within a ServiceMapHoverProvider'
+    );
+
+    consoleError.mockRestore();
+  });
+
+  it('gives each provider its own store when none is passed', () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <ServiceMapHoverProvider>{children}</ServiceMapHoverProvider>
+    );
+    const first = renderHook(() => useServiceMapHoverStore(), { wrapper });
+    const second = renderHook(() => useServiceMapHoverStore(), { wrapper });
+
+    expect(first.result.current).not.toBe(second.result.current);
+  });
+
+  it('keeps the same store when it renders again', () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <ServiceMapHoverProvider>{children}</ServiceMapHoverProvider>
+    );
+    const { result, rerender } = renderHook(() => useServiceMapHoverStore(), { wrapper });
+    const first = result.current;
+
+    rerender();
+
+    expect(result.current).toBe(first);
+  });
+
+  it('keeps the store it started with when the store prop changes', () => {
+    const first = createServiceMapHoverStore();
+    const second = createServiceMapHoverStore();
+    let storeProp = first;
+    const { result, rerender } = renderHook(() => useServiceMapHoverStore(), {
+      wrapper: ({ children }) => (
+        <ServiceMapHoverProvider store={storeProp}>{children}</ServiceMapHoverProvider>
+      ),
+    });
+
+    storeProp = second;
+    rerender();
+
+    expect(result.current).toBe(first);
+  });
 });

@@ -79,7 +79,6 @@ import { useServiceMapFilterState } from './use_service_map_filter_state';
 import { focusServiceMapFindInput } from './service_map_find_in_page';
 import { ServiceMapHighlightProvider } from '../../shared/service_map/service_map_search_context';
 import {
-  createServiceMapHoverStore,
   ServiceMapHoverProvider,
   useClearHoverOfGoneNode,
   useServiceMapHoverStore,
@@ -1211,12 +1210,9 @@ function GraphInner({
 }
 
 export function ServiceMapGraph(props: GraphProps) {
-  // One per map, so the panels of a dashboard do not share the node the pointer is on.
-  const hoverStore = useMemo(createServiceMapHoverStore, []);
-
   return (
     <ReactFlowProvider>
-      <ServiceMapHoverProvider store={hoverStore}>
+      <ServiceMapHoverProvider>
         <ServiceMapGroupActionsProvider closeGroup={props.onCloseGroup}>
           <GraphInner {...props} />
         </ServiceMapGroupActionsProvider>
