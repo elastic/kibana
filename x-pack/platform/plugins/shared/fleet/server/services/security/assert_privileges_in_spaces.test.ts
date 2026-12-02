@@ -323,11 +323,20 @@ describe('assertCanWriteSettingsObject', () => {
     expect(mockFns.atSpaces).not.toHaveBeenCalled();
   });
 
-  it('allows a truncated reference lookup for a caller with a global grant', async () => {
+  it('allows a truncated reference lookup on update for a caller with a global grant', async () => {
     getSpaces.mockResolvedValue({ spaceIds: new Set(['space-a']), truncated: true });
 
     await expect(assertCanWriteSettingsObject(params(true))).resolves.toBeUndefined();
     expect(mockFns.globally).toHaveBeenCalledWith({ kibana: ['api:fleet-agent-policies-all'] });
+  });
+
+  it('rejects a truncated reference lookup on delete even with a global grant', async () => {
+    getSpaces.mockResolvedValue({ spaceIds: new Set(['space-a']), truncated: true });
+
+    await expect(
+      assertCanWriteSettingsObject({ ...params(false), action: 'delete' })
+    ).rejects.toThrow(/too many agent policies/);
+    expect(mockFns.globally).not.toHaveBeenCalled();
   });
 
   it('skips lookups when RBAC is not active for the request', async () => {

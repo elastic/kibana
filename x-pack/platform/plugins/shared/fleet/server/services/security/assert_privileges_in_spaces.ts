@@ -142,7 +142,14 @@ export async function assertCanWriteSettingsObject({
   const results = await Promise.all(references.map(({ getSpaces }) => getSpaces()));
   const errorMessage = `Insufficient privileges to ${action} ${objectType} ${id}: it is used by agent policies in spaces you are not authorized to access`;
   if (results.some(({ truncated }) => truncated)) {
-    // A global grant covers every referencing policy, so it needs no enumeration.
+    const tooMany = new FleetUnauthorizedError(
+      `Unable to verify ${action} authorization for ${objectType} ${id}: too many agent policies to enumerate`
+    );
+    // Delete cleanup only handles the first page of references, so it must fail closed.
+    if (action === 'delete') {
+      throw tooMany;
+    }
+    // A global grant covers every referencing policy, so an update needs no enumeration.
     try {
       await assertPrivilegesInSpaces({
         request,
@@ -152,9 +159,7 @@ export async function assertCanWriteSettingsObject({
       });
       return;
     } catch {
-      throw new FleetUnauthorizedError(
-        `Unable to verify ${action} authorization for ${objectType} ${id}: too many agent policies to enumerate`
-      );
+      throw tooMany;
     }
   }
   for (const [i, { apiPrivileges }] of references.entries()) {
