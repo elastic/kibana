@@ -135,9 +135,10 @@ describe('createEstimatedCostEvaluator', () => {
     // Both rounds' usage: 2 * 7.5 + 0.2 * 42 = 23.4
     expect(result.score).toBeCloseTo(23.4);
     expect(result.label).toBeUndefined();
-    expect(queryMock().mock.calls[0][0].query).toContain(
-      `trace.id IN ("${firstRound}", "${VALID_TRACE_ID}")`
-    );
+    const costQuery = queryMock()
+      .mock.calls.map(([{ query }]: [{ query: string }]) => query)
+      .find((query: string) => query.includes('prompt_tier'));
+    expect(costQuery).toContain(`trace.id IN ("${firstRound}", "${VALID_TRACE_ID}")`);
   });
 
   it('prices cache reads at the cached input rate', async () => {

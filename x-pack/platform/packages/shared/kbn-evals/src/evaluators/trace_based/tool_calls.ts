@@ -23,6 +23,7 @@ export function createToolCallsEvaluator({
     config: {
       name: 'Tool Calls',
       direction: 'neutral',
+      coversEveryTrace: true,
       buildQuery: (_traceId, traceIds) => `FROM traces-*
 | WHERE ${traceIdFilter(traceIds)} AND attributes.elastic.inference.span.kind == "TOOL"
 | STATS 

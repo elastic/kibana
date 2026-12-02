@@ -28,6 +28,7 @@ export function createOutputTokensEvaluator({
     config: {
       name: 'Output Tokens',
       direction: 'minimize',
+      coversEveryTrace: true,
       // TO_LONG resolves union types (integer vs long across trace index generations).
       buildQuery: (_traceId, traceIds) => `FROM traces-*
         | WHERE ${traceIdFilter(traceIds)}
@@ -57,6 +58,7 @@ export function createInputTokensEvaluator({
     config: {
       name: 'Input Tokens',
       direction: 'minimize',
+      coversEveryTrace: true,
       // TO_LONG resolves union types (integer vs long across trace index generations).
       buildQuery: (_traceId, traceIds) => `FROM traces-*
         | WHERE ${traceIdFilter(traceIds)}
@@ -86,6 +88,7 @@ export function createCachedTokensEvaluator({
     config: {
       name: 'Cached Tokens',
       direction: 'neutral',
+      coversEveryTrace: true,
       // `input_tokens` is a liveness probe: providers that never report caching (most EIS models)
       // omit cache_read entirely, which otherwise looks like a trace that has not finished indexing.
       buildQuery: (_traceId, traceIds) => `FROM traces-*

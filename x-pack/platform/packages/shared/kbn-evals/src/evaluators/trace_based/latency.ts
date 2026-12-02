@@ -23,6 +23,7 @@ export function createLatencyEvaluator({
     config: {
       name: 'Latency',
       direction: 'minimize',
+      coversEveryTrace: true,
       // One trace's duration is its longest span; a multi-round run adds its traces' durations.
       buildQuery: (_traceId, traceIds) => `FROM traces-*
 | WHERE ${traceIdFilter(traceIds)}
@@ -65,6 +66,7 @@ export function createSpanLatencyEvaluator({
     config: {
       name: 'Latency',
       direction: 'minimize',
+      coversEveryTrace: true,
       buildQuery: (_traceId, traceIds) => `FROM traces-*
 | WHERE ${traceIdFilter(traceIds)} AND ${spanFilter}
 | STATS total_duration_ns = SUM(duration)

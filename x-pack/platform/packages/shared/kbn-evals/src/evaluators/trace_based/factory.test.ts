@@ -76,12 +76,13 @@ describe('createTraceBasedEvaluator', () => {
 
   describe('multi-round runs', () => {
     const OTHER_TRACE_ID = 'b7ad6b7169203331b7ad6b7169203331';
-    const evaluateAll = (traceIds: string[], traceId = traceIds.at(-1)) =>
+    const evaluateAll = (traceIds: string[], traceId = traceIds.at(-1), coversEveryTrace = true) =>
       createTraceBasedEvaluator({
         traceEsClient: mockEsClient,
         log: mockLog,
         config: {
           ...mockConfig,
+          coversEveryTrace,
           buildQuery: (_id, ids) => `FROM traces-* | WHERE ${traceIdFilter(ids)}`,
         },
       }).evaluate({ input: {}, output: { traceId, traceIds }, expected: {}, metadata: {} });
@@ -137,6 +138,60 @@ describe('createTraceBasedEvaluator', () => {
 
       expect(result.score).toBe(42);
       expect(result.label).toBe('potentially_incomplete');
+    });
+
+    it('counts the traces before reading the metric', async () => {
+      await evaluateAll([OTHER_TRACE_ID, VALID_TRACE_ID]);
+
+      const queries = (mockEsClient.esql.query as jest.Mock).mock.calls.map(([{ query }]) => query);
+      expect(queries.map(isTraceCount)).toEqual([true, false]);
+    });
+
+    it('counts a trace two rounds share once', async () => {
+      mockIndexedTraces(1);
+
+      const result = await evaluateAll([VALID_TRACE_ID, VALID_TRACE_ID]);
+
+      expect(result.score).toBe(42);
+      expect(result.label).toBeUndefined();
+    });
+
+    it('does not wait for other traces when the query reads only the last one', async () => {
+      mockIndexedTraces(1);
+
+      const result = await evaluateAll([OTHER_TRACE_ID, VALID_TRACE_ID], VALID_TRACE_ID, false);
+
+      expect(result.label).toBeUndefined();
+      expect(mockEsClient.esql.query as jest.Mock).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for every trace before scoring a metric as not reported', async () => {
+      mockIndexedTraces(1, 2);
+      const evaluator = createTraceBasedEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        config: {
+          ...mockConfig,
+          coversEveryTrace: true,
+          isNotReported: () => true,
+          buildQuery: (_id, ids) => `FROM traces-* | WHERE ${traceIdFilter(ids)}`,
+        },
+      });
+
+      const promise = evaluator.evaluate({
+        input: {},
+        output: { traceIds: [OTHER_TRACE_ID, VALID_TRACE_ID] },
+        expected: {},
+        metadata: {},
+      });
+      await exhaustRetries();
+      const result = await promise;
+
+      expect(result.label).toBe('unavailable');
+      const countQueries = (mockEsClient.esql.query as jest.Mock).mock.calls.filter(([{ query }]) =>
+        isTraceCount(query)
+      );
+      expect(countQueries).toHaveLength(2);
     });
 
     it('does not count traces for a single-trace run', async () => {

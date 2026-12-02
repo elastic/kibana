@@ -29,6 +29,7 @@ export function createChatCallsEvaluator({
     config: {
       name: 'Chat Calls',
       direction: 'neutral',
+      coversEveryTrace: true,
       buildQuery: (_traceId, traceIds) => `FROM traces-*
 | WHERE ${traceIdFilter(traceIds)} AND attributes.gen_ai.operation.name == "chat"
 | STATS 

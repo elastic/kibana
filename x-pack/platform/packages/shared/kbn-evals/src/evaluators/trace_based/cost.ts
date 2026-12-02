@@ -170,6 +170,7 @@ export function createEstimatedCostEvaluator({
     config: {
       name: ESTIMATED_COST_EVALUATOR_NAME,
       direction: 'minimize',
+      coversEveryTrace: true,
       emptyResponseIsIncomplete: true,
       // Every round of a multi-round run is priced, so its cost matches its summed token usage.
       buildQuery: async (_traceId, traceIds) =>
