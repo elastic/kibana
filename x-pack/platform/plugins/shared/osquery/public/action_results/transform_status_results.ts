@@ -38,7 +38,7 @@ function computeStatus(edge: ResultEdges[number], expired: boolean, error?: stri
         });
   }
 
-  if (getResponseErrorMessage(edge)) {
+  if (getResponseErrorMessage(edge) !== undefined) {
     return i18n.translate('xpack.osquery.liveQueryActionResults.table.errorStatusText', {
       defaultMessage: 'error',
     });

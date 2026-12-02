@@ -26,8 +26,8 @@ const createEdge = (
     'agent.id': [agentId],
     ...(overrides.completedAt ? { completed_at: [overrides.completedAt] } : {}),
     ...(overrides.errorKeyword ? { 'error.keyword': [overrides.errorKeyword] } : {}),
-    ...(overrides.errorValue ? { error: [overrides.errorValue] } : {}),
-    ...(overrides.errorMessage ? { 'error.message': [overrides.errorMessage] } : {}),
+    ...(overrides.errorValue !== undefined ? { error: [overrides.errorValue] } : {}),
+    ...(overrides.errorMessage !== undefined ? { 'error.message': [overrides.errorMessage] } : {}),
     ...(overrides.errorSkipped ? { 'error.skipped': [overrides.errorSkipped] } : {}),
   },
 });
@@ -49,6 +49,16 @@ describe('enrichEdgesWithErrors', () => {
 
   it('should return edges unchanged when they already have an ECS error.message field', () => {
     const edges = [createEdge('agent-1', { errorMessage: 'existing error' })];
+    const result = enrichEdgesWithErrors(edges, undefined, true);
+
+    expect(result).toEqual(edges);
+  });
+
+  it.each([
+    ['legacy error', { errorValue: '' }],
+    ['ECS error.message', { errorMessage: '' }],
+  ])('should return edges unchanged when %s is an empty string', (_, errorOverrides) => {
+    const edges = [createEdge('agent-1', errorOverrides)];
     const result = enrichEdgesWithErrors(edges, undefined, true);
 
     expect(result).toEqual(edges);

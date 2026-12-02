@@ -20,7 +20,7 @@ export function enrichEdgesWithErrors(
 ): ResultEdges {
   return edges.map((edge) => {
     if (
-      getResponseErrorMessage(edge) ||
+      getResponseErrorMessage(edge) !== undefined ||
       edge.fields?.['error.skipped'] ||
       edge.fields?.completed_at
     ) {

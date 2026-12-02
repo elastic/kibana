@@ -33,8 +33,8 @@ const createEdge = (
     'agent.id': [agentId],
     ...(overrides.completedAt ? { completed_at: [overrides.completedAt] } : {}),
     ...(overrides.errorKeyword ? { 'error.keyword': [overrides.errorKeyword] } : {}),
-    ...(overrides.errorValue ? { error: [overrides.errorValue] } : {}),
-    ...(overrides.errorMessage ? { 'error.message': [overrides.errorMessage] } : {}),
+    ...(overrides.errorValue !== undefined ? { error: [overrides.errorValue] } : {}),
+    ...(overrides.errorMessage !== undefined ? { 'error.message': [overrides.errorMessage] } : {}),
     ...(overrides.errorSkipped ? { 'error.skipped': [overrides.errorSkipped] } : {}),
     ...(overrides.agentName ? { 'agent.name': [overrides.agentName] } : {}),
     ...(overrides.hostName ? { 'host.name': [overrides.hostName] } : {}),
@@ -96,6 +96,41 @@ describe('transformStatusEdgesToRecords', () => {
 
     expect(records[0].flattened.status).toBe('error');
     expect(records[0].flattened.error).toBe('Query failed');
+  });
+
+  it.each([
+    ['legacy error', { errorValue: '' }],
+    ['ECS error.message', { errorMessage: '' }],
+  ])('should return "error" status when %s is an empty string', (_, errorOverrides) => {
+    const edges = [
+      createEdge('agent-1', { completedAt: '2025-01-20T00:00:00Z', ...errorOverrides }),
+    ];
+    const records = transformStatusEdgesToRecords({
+      edges,
+      agentNameMap,
+      expired: false,
+    });
+
+    expect(records[0].flattened.status).toBe('error');
+    expect(records[0].flattened.error).toBe('');
+  });
+
+  it('should prefer ECS error.message over the legacy error field', () => {
+    const edges = [
+      createEdge('agent-1', {
+        completedAt: '2025-01-20T00:00:00Z',
+        errorMessage: 'ECS message',
+        errorValue: 'legacy message',
+      }),
+    ];
+    const records = transformStatusEdgesToRecords({
+      edges,
+      agentNameMap,
+      expired: false,
+    });
+
+    expect(records[0].flattened.status).toBe('error');
+    expect(records[0].flattened.error).toBe('ECS message');
   });
 
   it('should return "pending" status when not completed and not expired', () => {
