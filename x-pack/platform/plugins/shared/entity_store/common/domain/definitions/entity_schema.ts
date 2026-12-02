@@ -104,6 +104,9 @@ const fieldSchema = lazySchema(() =>
 const euidFieldSchema = lazySchema(() =>
   z.object({
     field: z.string(),
+    // Lower-cases the value where the ID is built, so an ID and the email it comes from agree
+    // however the source spelt it. Omission leaves the value as it is.
+    lowercase: z.boolean().optional(),
   })
 );
 

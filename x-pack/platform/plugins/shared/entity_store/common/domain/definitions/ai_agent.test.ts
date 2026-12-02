@@ -45,6 +45,28 @@ describe('ai_agent entity definition', () => {
     ).toBe('ai_agent:claude_code@host-1@ec2-user@local');
   });
 
+  it('lower-cases the email, so one account is one agent however its address is spelt', () => {
+    const mixed = agentEvent({
+      name: 'claude_code',
+      is_descendant: false,
+      email: 'Chad.Rau@Example.ORG',
+    });
+    expect(getEuidFromObject(definition, mixed)).toBe('ai_agent:chad.rau@example.org@claude_code');
+    expect(
+      getEuidFromObject(definition, {
+        data_stream: { dataset: 'claude_code.events.otel' },
+        claude_code: { events: { session: { id: 's' } } },
+        user: { email: 'Chad.Rau@Example.ORG' },
+      })
+    ).toBe('ai_agent:chad.rau@example.org@claude_code');
+    expect(
+      getEuidFromObject(definition, {
+        event: { dataset: 'cursor.audit' },
+        user: { email: 'Chad.Rau@Example.ORG' },
+      })
+    ).toBe('ai_agent:chad.rau@example.org@cursor');
+  });
+
   it.each([
     ['boolean', false],
     ['string', 'false'],

@@ -14,6 +14,7 @@ import type {
   EuidRankingBranch,
   FieldEvaluation,
   EuidAttribute,
+  EuidField,
   FieldEvaluationWhenClauseFieldMappingThen,
 } from '../definitions/entity_schema';
 import {
@@ -151,6 +152,15 @@ function sourceToEsqlExpression(source: FieldEvaluation['sources'][number]): str
   )}"))`;
 }
 
+/** One identity field as it enters the ID: its present-or-null column, lower-cased when asked. */
+function fieldValueEsql(
+  attr: EuidField,
+  presentOrNullAliases: ReadonlyMap<string, string>
+): string {
+  const value = presentOrNullAliases.get(attr.field) ?? `TO_STRING(${attr.field})`;
+  return attr.lowercase ? `TO_LOWER(${value})` : value;
+}
+
 /**
  * Returns the entity-id expression for a ranking definition, referencing
  * pre-computed `<field>_present_or_null` columns.
@@ -174,7 +184,7 @@ export function buildRankingCaseEsql(
     }
     if (comp.length === 1 && isEuidField(firstAttr)) {
       // Single ranking, single field: bare _present_or_null ref (no COALESCE needed)
-      return presentOrNullAliases.get(firstAttr.field) ?? `TO_STRING(${firstAttr.field})`;
+      return fieldValueEsql(firstAttr, presentOrNullAliases);
     }
   }
 
@@ -187,15 +197,14 @@ export function buildRankingCaseEsql(
     }
 
     if (composedField.length === 1) {
-      const f = composedField[0] as { field: string };
-      return presentOrNullAliases.get(f.field) ?? `TO_STRING(${f.field})`;
+      return fieldValueEsql(composedField[0] as EuidField, presentOrNullAliases);
     }
 
     // Composed arm: CONCAT over _present_or_null refs — NULL when any component is absent.
     const parts = composedField
       .map((attr) =>
         isEuidField(attr)
-          ? presentOrNullAliases.get(attr.field) ?? `TO_STRING(${attr.field})`
+          ? fieldValueEsql(attr, presentOrNullAliases)
           : `"${escapeEsqlString(attr.sep)}"`
       )
       .join(', ');

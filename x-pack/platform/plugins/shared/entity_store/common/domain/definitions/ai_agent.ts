@@ -105,10 +105,15 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
     euidRanking: {
       branches: [
         {
-          // Takes the Defend documents that carry the email first. The ID reads <email>@<tool>.
+          // Takes the Defend documents that carry the email first. The ID reads <email>@<tool>. Every
+          // email is lower-cased where an ID is built, so it matches the account's user ID.
           when: defendAccountGate,
           ranking: [
-            [{ field: 'process.ai_agent.email' }, { sep: '@' }, { field: 'process.ai_agent.name' }],
+            [
+              { field: 'process.ai_agent.email', lowercase: true },
+              { sep: '@' },
+              { field: 'process.ai_agent.name' },
+            ],
           ],
         },
         {
@@ -133,15 +138,15 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
           // is kept as `user.id` on the row. The name is set on the row by the extraction below.
           when: claudeCodeTelemetryGate,
           ranking: [
-            [{ field: 'user.email' }, { sep: '@claude_code' }],
+            [{ field: 'user.email', lowercase: true }, { sep: '@claude_code' }],
             [{ field: 'user.id' }, { sep: '@claude_code' }],
           ],
         },
         {
           when: cursorGate,
           ranking: [
-            [{ field: 'cursor.user.email' }, { sep: '@cursor' }],
-            [{ field: 'user.email' }, { sep: '@cursor' }],
+            [{ field: 'cursor.user.email', lowercase: true }, { sep: '@cursor' }],
+            [{ field: 'user.email', lowercase: true }, { sep: '@cursor' }],
             [{ field: 'cursor.audit.service_account_id' }, { sep: '@cursor' }],
           ],
         },

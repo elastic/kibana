@@ -23,6 +23,7 @@ import {
   ENTITY_CONFIDENCE,
   LOCAL_NAMESPACE_EXCLUDED_USER_NAMES,
   USER_ENTITY_NAMESPACE,
+  VENDOR_ACCOUNT_NAMESPACES,
 } from './user_entity_constants';
 import { collectValues as collect, newestValue, oldestValue } from './field_retention_operations';
 
@@ -35,6 +36,17 @@ const entityIdExistsAfterLookup = { field: 'entity.id', exists: true } as const;
 
 /** Only asset events create IdP identities. */
 const idpGate: Condition = { field: 'event.kind', includes: 'asset' };
+
+/**
+ * The account an AI coding tool's vendor reports. Its row is made from the vendor's documents, which
+ * carry the account email, and not by an identity provider's snapshot.
+ */
+const vendorAccountGate: Condition = {
+  or: VENDOR_ACCOUNT_NAMESPACES.map((namespace) => ({
+    field: 'entity.namespace',
+    eq: namespace,
+  })),
+};
 
 /**
  * Cloud providers whose audit logs and asset discovery share the same `user.entity.id`
@@ -170,6 +182,21 @@ export function buildUserEntityDefinition(
             ],
           },
           {
+            // The email is lower-cased where the ID is built, because the store's email rule ignores
+            // case and an alert's ID has to match the row's however the vendor spelt the address.
+            // The branch names its namespaces, so no other namespace's ID changes, and the fallback
+            // is the ID those namespaces had before.
+            when: vendorAccountGate,
+            ranking: [
+              [
+                { field: 'user.email', lowercase: true },
+                { sep: '@' },
+                { field: 'entity.namespace' },
+              ],
+              [{ field: 'user.id' }, { sep: '@' }, { field: 'entity.namespace' }],
+            ],
+          },
+          {
             ranking: defaultEuidRanking,
           },
         ],
@@ -189,8 +216,23 @@ export function buildUserEntityDefinition(
 
           // It's IDP
           idpGate,
+
+          // It's an AI tool's vendor reporting the account. It needs the email: a document with
+          // only the vendor's user ID still gets an ID, and makes no row.
+          { and: [vendorAccountGate, isNotEmptyCondition('user.email')] },
         ],
       },
+
+      /**
+       * A vendor's document names the account by its email and has no user.name, so the row is named
+       * for the email, as the account is known by it.
+       */
+      whenConditionTrueSetFieldsPreAgg: [
+        {
+          condition: { and: [vendorAccountGate, { not: isNotEmptyCondition('user.name') }] },
+          fields: { 'user.name': { source: 'user.email' } },
+        },
+      ],
 
       /** High-signal user logs: authoritative identity snapshots from an IdP. */
       priorityExtractionGate: idpGate,

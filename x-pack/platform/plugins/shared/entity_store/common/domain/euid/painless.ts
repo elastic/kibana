@@ -9,6 +9,7 @@ import type { Condition } from '@kbn/streamlang';
 import type {
   EntityDefinitionWithoutId,
   EuidAttribute,
+  EuidField,
   FieldEvaluation,
   FieldEvaluationWhenClauseFieldMappingThen,
   SetFieldsByCondition,
@@ -480,12 +481,14 @@ function buildPainlessValueExprWithEvaluated(
   composedField: EuidAttribute[],
   fieldValueExpr: (field: string) => string
 ): string {
+  const read = (attr: EuidField) =>
+    attr.lowercase ? `${fieldValueExpr(attr.field)}.toLowerCase()` : fieldValueExpr(attr.field);
   if (composedField.length === 1 && isEuidField(composedField[0])) {
-    return fieldValueExpr(composedField[0].field);
+    return read(composedField[0]);
   }
   const parts = composedField.map((attr) => {
     if (isEuidField(attr)) {
-      return fieldValueExpr(attr.field);
+      return read(attr);
     }
     return `"${escapePainlessString(attr.sep)}"`;
   });
