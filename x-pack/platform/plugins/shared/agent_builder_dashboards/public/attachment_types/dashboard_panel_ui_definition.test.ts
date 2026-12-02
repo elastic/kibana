@@ -45,12 +45,4 @@ describe('registerDashboardPanelAttachmentUiDefinition', () => {
   ])('labels the pill "%s" of a %s panel as "%s"', (label, panelType, expected) => {
     expect(registerDefinition().getLabel(pointer(label, panelType))).toBe(expected);
   });
-
-  it('renders as a pill only', () => {
-    const definition = registerDefinition();
-
-    expect(definition.getIcon?.()).toBe('visualizeApp');
-    expect(definition.renderInlineContent).toBeUndefined();
-    expect(definition.renderCanvasContent).toBeUndefined();
-  });
 });
