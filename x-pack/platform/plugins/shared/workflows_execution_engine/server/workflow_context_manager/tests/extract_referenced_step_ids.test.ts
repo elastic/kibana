@@ -29,8 +29,13 @@ const blankForeach = (): ForeachReference => ({
   itemsSteps: new Set(),
 });
 
+const toSteps = (
+  steps: Record<string, StepReference> | null
+): ReadonlyMap<string, StepReference> | null =>
+  steps === null ? null : new Map(Object.entries(steps));
+
 const blankContext = (): ContextReferences => ({
-  steps: {},
+  steps: new Map(),
   contextPaths: new Set(),
   foreach: blankForeach(),
   while: { iteration: false },
@@ -83,7 +88,7 @@ const expected = (
   const base = blankContext();
   return {
     ...base,
-    steps,
+    steps: toSteps(steps),
     contextPaths: new Set(patch.contextPaths ?? []),
     foreach: { ...base.foreach, ...patch.foreach },
     while: patch.while ?? base.while,
@@ -411,6 +416,14 @@ describe('analyzeConditionString', () => {
         { foreach: { itemsSteps: new Set(['outer']) } }
       )
     );
+  });
+
+  it('records steps.__proto__ on the map and leaves Object.prototype alone', () => {
+    expect(analyzeConditionString('{{ steps.__proto__.output }}')).toEqual(
+      expected(outputSteps('__proto__'))
+    );
+    expect(Object.prototype).not.toHaveProperty('input');
+    expect(Object.prototype).not.toHaveProperty('output');
   });
 
   it('records while.iteration, a workflow field, and an open inputs record', () => {

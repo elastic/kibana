@@ -152,8 +152,9 @@ export interface ContextReferences {
    * A path that names the step and then stops sets every step flag: the field was not visible.
    * `steps.<id>.item` and `steps.<id>.items` are recorded on `foreach.itemSteps` and
    * `foreach.itemsSteps`. `index` and `total` are recorded on `foreach`.
+   * A `Map` so a template step name such as `__proto__` cannot touch `Object.prototype`.
    */
-  steps: Readonly<Record<string, StepReference>> | null;
+  steps: ReadonlyMap<string, StepReference> | null;
   /** Paths whose root is not a known context field. `null` when the scan threw. */
   contextPaths: ReadonlySet<string> | null;
   foreach: ForeachReference;
@@ -312,7 +313,7 @@ const UNKNOWN_REFERENCES: ContextReferences = {
 };
 
 interface ScanState {
-  steps: Record<string, StepReference>;
+  steps: Map<string, StepReference>;
   contextPaths: Set<string>;
   stepsAmbiguous: boolean;
   foreach: ForeachReference;
@@ -327,7 +328,7 @@ interface ScanState {
 }
 
 const blankScan = (): ScanState => ({
-  steps: {},
+  steps: new Map(),
   contextPaths: new Set(),
   stepsAmbiguous: false,
   foreach: blankForeach(),
@@ -421,11 +422,11 @@ function collectNodeVariables(node: GraphNodeUnion): string[] {
 
 /** Marks the side a path reads. A missing field marks every side. */
 function recordStepReference(
-  steps: Record<string, StepReference>,
+  steps: Map<string, StepReference>,
   stepId: string,
   field: string | undefined
 ): void {
-  const current = steps[stepId] ?? { input: false, output: false, error: false };
+  const current = steps.get(stepId) ?? { input: false, output: false, error: false };
   if (field === 'input' || field === undefined) {
     current.input = true;
   }
@@ -435,7 +436,7 @@ function recordStepReference(
   if (field === 'error' || field === undefined) {
     current.error = true;
   }
-  steps[stepId] = current;
+  steps.set(stepId, current);
 }
 
 const isBooleanRoot = (root: string): root is BooleanRoot =>

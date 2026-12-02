@@ -94,8 +94,8 @@ export function resolveRehydrationTargets(
     refs.set(executionIoId(type, exec.id), toStepIoRef(exec, type));
   };
 
-  const addSteps = (steps: Readonly<Record<string, StepReference>>): void => {
-    for (const [stepId, reference] of Object.entries(steps)) {
+  const addSteps = (steps: ReadonlyMap<string, StepReference>): void => {
+    for (const [stepId, reference] of steps) {
       const exec = state.getLatestStepExecution(stepId, stackFrames);
       if (reference.output) {
         addRef(exec, 'output');

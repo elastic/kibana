@@ -33,7 +33,7 @@ const blankForeach = (): ForeachReference => ({
 });
 
 const loopRead = (foreach: Partial<ForeachReference> = {}, unknown = false): LoopRead => ({
-  steps: unknown ? null : {},
+  steps: unknown ? null : new Map(),
   contextPaths: unknown ? null : new Set(),
   foreach: { ...blankForeach(), ...foreach },
 });
