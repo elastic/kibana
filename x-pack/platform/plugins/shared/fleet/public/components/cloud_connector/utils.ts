@@ -17,6 +17,7 @@ import type {
   CloudProvider,
 } from '../../../common/types';
 import { isCloudProvider } from '../../../common/types';
+import type { RenderIacTemplateIntegration } from '../../../common/types/rest_spec/iac_provisioner';
 import {
   getIacTemplateUrlFromVarGroupSelection,
   getAwsConsoleHostFromArn,
@@ -935,6 +936,21 @@ export const isStackArnInvalid = (stackArn: string | undefined): boolean => {
   const trimmed = stackArn?.trim() ?? '';
   return trimmed !== '' && !isCloudFormationStackArn(trimmed);
 };
+
+/** Whether every package, policy template and input enabled in `current` is also enabled in `saved`. */
+export const isIntegrationSetWithin = (
+  current: readonly RenderIacTemplateIntegration[],
+  saved: readonly RenderIacTemplateIntegration[]
+): boolean =>
+  current.every(({ name, policyTemplates }) => {
+    const savedIntegration = saved.find((integration) => integration.name === name);
+    return policyTemplates.every(({ name: templateName, enabledInputs }) => {
+      const savedTemplate = savedIntegration?.policyTemplates.find(
+        (template) => template.name === templateName
+      );
+      return enabledInputs.every((input) => savedTemplate?.enabledInputs.includes(input));
+    });
+  });
 
 export const INVALID_ROLE_ARN_MESSAGE = i18n.translate(
   'xpack.fleet.cloudConnector.aws.roleArnInvalid',
