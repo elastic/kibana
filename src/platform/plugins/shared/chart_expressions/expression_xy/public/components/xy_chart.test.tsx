@@ -83,6 +83,7 @@ import { getFieldFormatsRegistry } from '@kbn/field-formats-plugin/public/mocks'
 import type { CoreSetup } from '@kbn/core/public';
 import type { SerializedFieldFormat } from '@kbn/field-formats-plugin/common';
 import { NULL_LABEL } from '@kbn/field-formats-common';
+import * as colorMappingAccessor from '../helpers/color/color_mapping_accessor';
 
 const onClickValue = jest.fn();
 const onClickMultiValue = jest.fn();
@@ -210,6 +211,30 @@ describe('XYChart component', () => {
     expect(lineSeries).toHaveLength(2);
     expect(lineSeries.at(0).prop('yAccessors')).toEqual(['a']);
     expect(lineSeries.at(1).prop('yAccessors')).toEqual(['b']);
+  });
+
+  test('builds mapped colors once for a layer with multiple Y accessors', () => {
+    const getMappedColors = jest
+      .spyOn(colorMappingAccessor, 'getColorSeriesAccessorFn')
+      .mockReturnValue(() => 'red');
+    const { args } = sampleArgs();
+    const component = getRenderedComponent({
+      ...args,
+      layers: [
+        {
+          ...(args.layers[0] as DataLayerConfig),
+          colorMapping: '{}',
+          seriesType: 'line',
+          splitAccessors: ['d'],
+        },
+      ],
+    });
+
+    const lineSeries = component.find(DataLayers).dive().find(LineSeries);
+    expect(lineSeries).toHaveLength(2);
+    expect(getMappedColors).toHaveBeenCalledTimes(1);
+    expect(lineSeries.at(0).prop('color')).toBe(lineSeries.at(1).prop('color'));
+    getMappedColors.mockRestore();
   });
 
   describe('date range', () => {

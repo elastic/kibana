@@ -26,8 +26,6 @@ import type { Datatable } from '@kbn/expressions-plugin/common';
 import { getAccessorByDimension } from '@kbn/chart-expressions-common';
 import type { ExpressionValueVisDimension } from '@kbn/chart-expressions-common';
 import type { PaletteRegistry, SeriesLayer } from '@kbn/coloring';
-import { getColorCategories } from '@kbn/chart-expressions-common';
-import type { KbnPalettes } from '@kbn/palettes';
 import { MULTI_FIELD_KEY_SEPARATOR, type RawValue } from '@kbn/data-plugin/common';
 import { isDataLayer } from '../../common/utils/layer_types_guards';
 import type {
@@ -43,7 +41,6 @@ import type { ColorAssignments } from './color_assignment';
 import type { GroupsConfiguration } from './axes_configuration';
 import type { LayerAccessorsTitles, LayerFieldFormats, LayersFieldFormats } from './layers';
 import { getFormat } from './format';
-import { getColorSeriesAccessorFn } from './color/color_mapping_accessor';
 import type { AreaFillOption } from '../../common/types/expression_functions';
 
 type SeriesSpec = LineSeriesProps & BarSeriesProps & AreaSeriesProps;
@@ -56,9 +53,9 @@ type GetSeriesPropsFn = (config: {
   chartHasMoreThanOneBarSeries?: boolean;
   formatFactory: FormatFactory;
   colorAssignments: ColorAssignments;
+  mappedColorAccessor?: SeriesColorAccessorFn;
   columnToLabelMap: Record<string, string>;
   paletteService: PaletteRegistry;
-  palettes: KbnPalettes;
   yAxis?: GroupsConfiguration[number];
   xAxis?: GroupsConfiguration[number];
   syncColors: boolean;
@@ -73,7 +70,6 @@ type GetSeriesPropsFn = (config: {
   allYAccessors: Array<string | ExpressionValueVisDimension>;
   singleTable?: boolean;
   multipleLayersWithSplits: boolean;
-  isDarkMode: boolean;
   pointVisibility?: PointVisibility;
 }) => SeriesSpec;
 
@@ -422,10 +418,10 @@ export const getSeriesProps: GetSeriesPropsFn = ({
   accessor,
   chartHasMoreThanOneBarSeries,
   colorAssignments,
+  mappedColorAccessor,
   formatFactory,
   columnToLabelMap,
   paletteService,
-  palettes,
   syncColors,
   yAxis,
   xAxis,
@@ -440,7 +436,6 @@ export const getSeriesProps: GetSeriesPropsFn = ({
   allYAccessors,
   singleTable,
   multipleLayersWithSplits,
-  isDarkMode,
   pointVisibility,
 }): SeriesSpec => {
   const { table, isStacked, markSizeAccessor } = layer;
@@ -477,7 +472,7 @@ export const getSeriesProps: GetSeriesPropsFn = ({
     markSizeAccessor ? getFormat(table.columns, markSizeAccessor) : undefined
   );
 
-  const { table: formattedTable, formattedColumns, invertedRawValueMap } = formattedDatatableInfo;
+  const { table: formattedTable, formattedColumns } = formattedDatatableInfo;
 
   // For date histogram chart type, we're getting the rows that represent intervals without data.
   // To not display them in the legend, they need to be filtered out.
@@ -520,32 +515,20 @@ export const getSeriesProps: GetSeriesPropsFn = ({
   };
 
   const colorAccessorFn: SeriesColorAccessorFn =
-    // if colorMapping exist then we can apply it, if not let's use the legacy coloring method
-    layer.colorMapping && splitColumnIds.length > 0
-      ? getColorSeriesAccessorFn(
-          JSON.parse(layer.colorMapping), // the color mapping is at this point just a stringified JSON
-          invertedRawValueMap,
-          palettes,
-          isDarkMode,
-          {
-            type: 'categories',
-            categories: getColorCategories(table.rows, splitColumnIds),
-          },
-          splitColumnIds
-        )
-      : (series) =>
-          getColor(
-            series,
-            {
-              layer,
-              colorAssignments,
-              paletteService,
-              getSeriesNameFn,
-              syncColors,
-            },
-            uiState,
-            singleTable
-          );
+    mappedColorAccessor ??
+    ((series) =>
+      getColor(
+        series,
+        {
+          layer,
+          colorAssignments,
+          paletteService,
+          getSeriesNameFn,
+          syncColors,
+        },
+        uiState,
+        singleTable
+      ));
 
   const areaStyle: Partial<AreaSeriesStyle['area']> | undefined = (() => {
     const style: Partial<AreaSeriesStyle['area']> = {};
