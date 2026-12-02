@@ -933,7 +933,9 @@ describe('AiIndexService', () => {
       };
 
       it('reads the cursor of a source, and nothing before one is saved', async () => {
-        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { transcripts: cursor } }));
+        mockSearchHits(
+          storedHit({ ...aiIndexDocument, dreaming_cursors: { transcripts: cursor } })
+        );
 
         await expect(
           service.getDreamingCursor('customer_support', DEFAULT_SPACE, 'transcripts')
@@ -944,7 +946,9 @@ describe('AiIndexService', () => {
       });
 
       it('saves a cursor beside the one of the other source, leaving the rest untouched', async () => {
-        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { transcripts: cursor } }));
+        mockSearchHits(
+          storedHit({ ...aiIndexDocument, dreaming_cursors: { transcripts: cursor } })
+        );
 
         await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
           from: '2026-07-10T00:00:00.000Z',

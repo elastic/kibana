@@ -23,7 +23,9 @@ const MAX_CURSOR_AFTER_LENGTH = 512;
 const MAX_CURSOR_WINDOW_HOURS = 24 * 365;
 
 const sourceSchema = lazySchema(() =>
-  z.enum(DREAMING_CURSOR_SOURCES).describe('Whether the cursor is for memory or transcript dreaming')
+  z
+    .enum(DREAMING_CURSOR_SOURCES)
+    .describe('Whether the cursor is for memory or transcript dreaming')
 );
 
 export const getDreamingCursorInputSchema = lazySchema(() =>
