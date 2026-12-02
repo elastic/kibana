@@ -10,9 +10,9 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { EVIDENCE_MAX_CELL_LENGTH } from './evidence_types';
 import { runEvidence } from './run_evidence';
 
-/** A computed query: the shared shaping of a response is tested through it. */
+/** A query that aggregates: the shaping of a response is tested through it. */
 const QUERY = 'FROM logs | WHERE message : "timeout" | STATS count = COUNT(*) BY message';
-/** A document query: only `FROM`, `WHERE`, `LIMIT` and `KEEP`. */
+/** A query that has its own `LIMIT`, before the one that is appended. */
 const DOCUMENT_QUERY = 'FROM logs | WHERE message : "timeout" | LIMIT 100 | KEEP message';
 
 type TestClient = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
@@ -53,12 +53,10 @@ describe('runEvidence', () => {
 
       expect(await runEvidence({ esClient, query: QUERY })).toEqual({
         result: 'found',
-        kind: 'computed',
         rows: [{ message: 'timeout calling cart', count: 3 }],
         rows_read: 1,
         rows_truncated: false,
         cells_truncated: false,
-        series_skipped: 'no_date_column',
       });
     });
 
@@ -78,8 +76,8 @@ describe('runEvidence', () => {
 
       expect(await runEvidence({ esClient, query: DOCUMENT_QUERY })).toEqual({
         result: 'found',
-        kind: 'documents',
         rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }],
+        rows_read: 6,
         rows_truncated: true,
         cells_truncated: false,
       });
@@ -209,12 +207,10 @@ describe('runEvidence', () => {
 
       expect(await runEvidence({ esClient, query: QUERY })).toEqual({
         result: 'found',
-        kind: 'computed',
         rows: [{}, {}],
         rows_read: 2,
         rows_truncated: false,
         cells_truncated: false,
-        series_skipped: 'no_date_column',
       });
     });
 
@@ -272,9 +268,6 @@ describe('runEvidence', () => {
       const result = await runEvidence({ esClient, query: 'FROM logs | WHERE ((' });
 
       expect(result).toMatchObject({ result: 'error', reason: 'query_failed' });
-      expect(result.result === 'error' && result.message).toMatch(
-        /^the evidence query is not valid ES\|QL: /
-      );
       expect(esClient.esql.query).not.toHaveBeenCalled();
     });
 
@@ -423,29 +416,6 @@ describe('runEvidence', () => {
     });
   });
 
-  describe('documents', () => {
-    it('sends a document query as stored and reports its rows as documents', async () => {
-      const esClient = createClient();
-      respondWith(esClient, table(['message'], [['timeout calling cart']]));
-
-      expect(await runEvidence({ esClient, query: DOCUMENT_QUERY })).toEqual({
-        result: 'found',
-        kind: 'documents',
-        rows: [{ message: 'timeout calling cart' }],
-        rows_truncated: false,
-        cells_truncated: false,
-      });
-      expect(esClient.esql.query).toHaveBeenCalledWith(
-        {
-          query: `${DOCUMENT_QUERY} | LIMIT 6`,
-          allow_partial_results: false,
-          drop_null_columns: true,
-        },
-        { signal: expect.any(AbortSignal) }
-      );
-    });
-  });
-
   describe('computed', () => {
     const minutes = (count: number, valueAt: (minute: number) => number) =>
       Array.from({ length: count }, (_, minute): [string, number] => [
@@ -463,9 +433,8 @@ describe('runEvidence', () => {
 
       expect(result).toMatchObject({
         result: 'found',
-        kind: 'computed',
         rows_read: 137,
-        rows_truncated: false,
+        rows_truncated: true,
         from: series[0][0],
         to: series[136][0],
         nonzero_row_ranges: [
@@ -486,29 +455,31 @@ describe('runEvidence', () => {
         )
       );
 
-      expect(await runEvidence({ esClient, query: QUERY })).toMatchObject({
-        rows_read: 500,
-        rows_truncated: true,
-        series_skipped: 'series_over_cap',
-      });
+      const result = await runEvidence({ esClient, query: QUERY });
+
+      expect(result).toMatchObject({ rows_read: 500, rows_truncated: true });
+      expect(result).not.toHaveProperty('nonzero_row_ranges');
     });
   });
 
   describe('the call', () => {
-    it('limits a computed query to one row more than is read, refuses partial results, drops null columns and passes a signal', async () => {
-      const esClient = createClient();
-      respondWith(esClient, table(['message'], []));
+    it.each([QUERY, DOCUMENT_QUERY])(
+      'appends one limit of one row more than is read to %s, refuses partial results, drops null columns and passes a signal',
+      async (query) => {
+        const esClient = createClient();
+        respondWith(esClient, table(['message'], []));
 
-      await runEvidence({ esClient, query: QUERY });
+        await runEvidence({ esClient, query });
 
-      expect(esClient.esql.query).toHaveBeenCalledWith(
-        {
-          query: `${QUERY} | LIMIT 501`,
-          allow_partial_results: false,
-          drop_null_columns: true,
-        },
-        { signal: expect.any(AbortSignal) }
-      );
-    });
+        expect(esClient.esql.query).toHaveBeenCalledWith(
+          {
+            query: `${query} | LIMIT 501`,
+            allow_partial_results: false,
+            drop_null_columns: true,
+          },
+          { signal: expect.any(AbortSignal) }
+        );
+      }
+    );
   });
 });

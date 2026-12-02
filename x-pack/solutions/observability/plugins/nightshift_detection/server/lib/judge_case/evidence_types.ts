@@ -42,23 +42,6 @@ export type EvidenceCell = string | number | boolean | null;
  */
 export type EvidenceRow = Record<string, EvidenceCell>;
 
-/**
- * Why a `computed` item is not a series, so it keeps its first rows: the result has no date column,
- * no numeric column, several numeric columns or several date columns (no column is picked
- * silently), a negative value, two rows in one period, periods of unequal length, or the query
- * returned more rows than {@link COMPUTED_SERIES_MAX_ROWS} (a digest is never over a prefix of the
- * series).
- */
-export type SeriesSkipReason =
-  | 'no_date_column'
-  | 'no_numeric_column'
-  | 'several_numeric_columns'
-  | 'several_date_columns'
-  | 'repeated_periods'
-  | 'uneven_periods'
-  | 'negative_values'
-  | 'series_over_cap';
-
 /** One unbroken stretch of rows above zero, as the dates of the rows read. */
 export interface SeriesRange {
   /** The date of the first row of the range, in ISO 8601. */
@@ -71,10 +54,10 @@ export interface SeriesRange {
 }
 
 /**
- * What the rows of a `computed` result say as a series: a result with a date column and one
- * numeric column, over every row the query returned (at most {@link COMPUTED_SERIES_MAX_ROWS}),
- * sorted by the date column. The fields sit flat on the item. Each describes the rows read between
- * `from` and `to`, not the incident's onset.
+ * What the rows of a result say as a series: a date column and one numeric column, no negative
+ * value, equally spaced dates and no repeated date, over every row the query returned (at most
+ * {@link COMPUTED_SERIES_MAX_ROWS}), sorted by the date column. The fields sit flat on the item.
+ * Each describes the rows read between `from` and `to`, not the incident's onset.
  */
 export interface SeriesFields {
   /** The earliest date of the rows read, in ISO 8601. */
@@ -92,47 +75,30 @@ export interface SeriesFields {
   last_row_value: number;
 }
 
-/** The rows a query returned, whatever its kind. */
-interface FoundRows {
+/** What a result that is not a series has of the series fields: none. */
+interface NoSeries {
+  nonzero_row_ranges?: undefined;
+}
+
+/**
+ * The query returned rows. The reader holds the first {@link EVIDENCE_MAX_ROWS} of them, for the
+ * judge's tool; the judge's case lists them without their values. A result that is a series also
+ * has the {@link SeriesFields}.
+ */
+export type FoundEvidence = {
   result: 'found';
+  /** At most {@link EVIDENCE_MAX_ROWS} rows, the first ones the query returned. */
+  rows: EvidenceRow[];
+  /** The rows the query returned, up to {@link COMPUTED_SERIES_MAX_ROWS}; the series fields cover them. */
+  rows_read: number;
   /**
-   * The query returned more rows than the cap on the rows read ({@link EVIDENCE_MAX_ROWS} for
-   * `documents`, {@link COMPUTED_SERIES_MAX_ROWS} for `computed`). It is asked for one row more than
-   * the cap, so this says only that there were more, not how many: the counts are on the signal.
-   * It is not set by an item showing fewer rows than were read.
+   * The query returned more rows than `rows` holds. It is asked for {@link COMPUTED_SERIES_MAX_ROWS}
+   * and one more, so this says only that there were more, not how many.
    */
   rows_truncated: boolean;
   /** A cell of `rows` was cut at {@link EVIDENCE_MAX_CELL_LENGTH} code units, so a value in `rows` is clipped. */
   cells_truncated: boolean;
-}
-
-/** A query that only filters, sorts and limits documents returned rows: its rows are documents. */
-export interface FoundDocumentsEvidence extends FoundRows {
-  kind: 'documents';
-  /** At most {@link EVIDENCE_MAX_ROWS} rows, the first ones the query returned. */
-  rows: EvidenceRow[];
-}
-
-export interface FoundComputedBase extends FoundRows {
-  kind: 'computed';
-  /**
-   * At most {@link EVIDENCE_MAX_ROWS} rows, the first ones the query returned: what the reader
-   * holds, whether or not the result is a series.
-   */
-  rows: EvidenceRow[];
-  /** The rows the query returned, up to {@link COMPUTED_SERIES_MAX_ROWS}. */
-  rows_read?: number;
-}
-
-/**
- * Any other query returned rows: its rows are a measurement, not documents. When the result is a
- * series it has the {@link SeriesFields}; when it is not, `series_skipped` says why.
- */
-export type FoundComputedEvidence = FoundComputedBase &
-  (SeriesFields | { series_skipped?: SeriesSkipReason });
-
-/** The query returned rows; `kind` says whether they are documents or computed. */
-export type FoundEvidence = FoundDocumentsEvidence | FoundComputedEvidence;
+} & (SeriesFields | NoSeries);
 
 /**
  * The query ran and returned nothing to read: no rows, or one row whose every cell was null (an

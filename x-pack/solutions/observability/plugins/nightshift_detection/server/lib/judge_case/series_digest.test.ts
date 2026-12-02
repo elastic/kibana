@@ -22,8 +22,8 @@ const series = (values: Array<number | null>): EvidenceRow[] =>
 
 const digestOf = (rows: EvidenceRow[]) => {
   const outcome = digestSeries({ rows, overCap: false });
-  if ('skipped' in outcome) {
-    throw new Error(`no series: ${outcome.skipped}`);
+  if (outcome === undefined) {
+    throw new Error('no series');
   }
   return outcome;
 };
@@ -97,21 +97,11 @@ describe('digestSeries', () => {
   });
 
   it.each([
-    ['no date column', [{ message: 'a', matches: 3 }], false, 'no_date_column'],
-    ['no numeric column', [{ period: at(0), message: 'a' }], false, 'no_numeric_column'],
-    [
-      'several numeric columns',
-      [{ period: at(0), matches: 3, errors: 1 }],
-      false,
-      'several_numeric_columns',
-    ],
-    [
-      'several date columns',
-      [{ last_seen: at(9), period: at(0), matches: 3 }],
-      false,
-      'several_date_columns',
-    ],
-    ['a negative value', series([1, -1, 2]), false, 'negative_values'],
+    ['no date column', [{ message: 'a', matches: 3 }], false],
+    ['no numeric column', [{ period: at(0), message: 'a' }], false],
+    ['several numeric columns', [{ period: at(0), matches: 3, errors: 1 }], false],
+    ['several date columns', [{ last_seen: at(9), period: at(0), matches: 3 }], false],
+    ['a negative value', series([1, -1, 2]), false],
     [
       'two rows in one period',
       [
@@ -121,17 +111,11 @@ describe('digestSeries', () => {
         { period: at(1), service: 'b', matches: 2 },
       ],
       false,
-      'repeated_periods',
     ],
-    [
-      'a missing bucket',
-      series([1, 2, 3, 4]).filter((_row, minute) => minute !== 2),
-      false,
-      'uneven_periods',
-    ],
-    ['more rows than the cap', series([1, 2, 3]), true, 'series_over_cap'],
-  ])('is skipped for %s', (_title, rows, overCap, skipped) => {
-    expect(digestSeries({ rows, overCap })).toEqual({ skipped });
+    ['a missing bucket', series([1, 2, 3, 4]).filter((_row, minute) => minute !== 2), false],
+    ['more rows than the cap', series([1, 2, 3]), true],
+  ])('is no series for %s', (_title, rows, overCap) => {
+    expect(digestSeries({ rows, overCap })).toBeUndefined();
   });
 });
 

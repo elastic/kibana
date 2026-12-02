@@ -14,8 +14,8 @@ import { replayCases } from './replay_cases';
 
 const FOUND: ReadEvidenceResult = {
   result: 'found',
-  kind: 'computed',
   rows: [{ n: 1 }],
+  rows_read: 1,
   rows_truncated: false,
   cells_truncated: false,
 };
@@ -141,13 +141,13 @@ describe('replayCases', () => {
     ]);
   });
 
-  it('writes a documents item with its column names and no values, and counts it as found', async () => {
+  it('writes a found item with its column names and no values, and counts it as found', async () => {
     const [entry] = await replayCases({
       signals: [createSignal('checkout')],
       reader: createReader(async () => ({
         result: 'found',
-        kind: 'documents',
         rows: [{ '@timestamp': '2026-11-30T10:00:59.123Z', message: 'seeded message' }],
+        rows_read: 1,
         rows_truncated: false,
         cells_truncated: false,
       })),

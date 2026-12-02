@@ -21,15 +21,14 @@ import type {
   CaseSignalView,
   CaseSkippedEvidence,
   BuiltCase,
-  FoundComputedCaseEvidence,
-  FoundDocumentsCaseEvidence,
+  FoundRowsCaseEvidence,
+  FoundSeriesCaseEvidence,
 } from './judge_case_types';
 import { trimToBudget } from './trim_to_budget';
 
 const {
   max_candidates: MAX_CANDIDATES,
   members_per_event: MEMBERS_PER_EVENT,
-  member_computed_rows: MEMBER_COMPUTED_ROWS,
   max_reasons: MAX_REASONS,
   text_max_length: TEXT_MAX_LENGTH,
 } = JUDGE_CASE_SETTINGS;
@@ -41,14 +40,12 @@ interface PlannedItem {
   title?: string;
   query: string;
   earlierEpisode: boolean;
-  /** Evidence of an event's member, not of the signal itself. */
-  member: boolean;
 }
 
 /** A read result as an evidence item carries it. */
 type CaseReadResult =
-  | FoundDocumentsCaseEvidence
-  | FoundComputedCaseEvidence
+  | FoundRowsCaseEvidence
+  | FoundSeriesCaseEvidence
   | Exclude<ReadEvidenceResult, FoundEvidence>;
 
 /** An event as the case shows it, and what reading its members asks for. */
@@ -101,7 +98,6 @@ const planEvent = ({
     title: cutFreeText(member.title),
     query: member.evidence_esql,
     earlierEpisode,
-    member: true,
   }));
   const { members: _members, ...eventFields } = event;
   return {
@@ -120,62 +116,25 @@ const planEvent = ({
   };
 };
 
-/** Drops the columns that have no value in any of the rows, so they do not count against the budget. */
-const dropEmptyColumns = (rows: EvidenceRow[]): EvidenceRow[] => {
-  const withValue = new Set(
-    rows.flatMap((row) =>
-      Object.entries(row)
-        .filter(([, cell]) => cell !== null)
-        .map(([column]) => column)
-    )
-  );
-  return rows.map((row) =>
-    Object.fromEntries(Object.entries(row).filter(([column]) => withValue.has(column)))
-  );
-};
-
-const hasValue = (row: EvidenceRow): boolean => Object.values(row).some((cell) => cell !== null);
-
-/**
- * The first rows of a member's `computed` rows that have a value in some column, so an empty head
- * does not hide the rows that do. When no row has a value, the first rows stay: the query matched,
- * with empty cells.
- */
-const limitMemberRows = (rows: EvidenceRow[]): EvidenceRow[] => {
-  const withValue = rows.filter(hasValue).slice(0, MEMBER_COMPUTED_ROWS);
-  return withValue.length > 0 ? withValue : rows.slice(0, MEMBER_COMPUTED_ROWS);
-};
-
 /** The sorted names of the rows' columns: a row holds only columns with a value in some row. */
 const toColumns = (rows: EvidenceRow[]): string[] =>
   [...new Set(rows.flatMap((row) => Object.keys(row)))].sort();
 
 /**
- * A read result as the case shows it. A `documents` item lists the count and columns of the rows
- * the reader holds, uncut, never their values: the judge reads those same rows with a tool. A
- * `computed` item that is a series holds its series fields and no rows, a member's too: they are
- * small. Any other `computed` item holds its first rows, a member's cut to fewer than E1's.
- * `rows_truncated` and `rows_read` describe the rows the query returned, not the rows kept.
+ * A read result as the case shows it, never with row values: the judge reads the rows the reader
+ * holds with a tool. A series item holds `rows_read` and its series fields; any other item lists
+ * the count and columns of the rows the reader holds. `rows_truncated` and `rows_read` describe
+ * the rows the query returned, not the rows held.
  */
-const toCaseResult = (result: ReadEvidenceResult, member: boolean): CaseReadResult => {
+const toCaseResult = (result: ReadEvidenceResult): CaseReadResult => {
   if (result.result !== 'found') {
     return result;
   }
-  if (result.kind === 'documents') {
-    return {
-      result: 'found',
-      kind: 'documents',
-      row_count: result.rows.length,
-      rows_truncated: result.rows_truncated,
-      columns: toColumns(result.rows),
-    };
-  }
-  if ('nonzero_row_ranges' in result) {
+  if (result.nonzero_row_ranges !== undefined) {
     const { from, to, nonzero_row_ranges, ranges_omitted, last_row_value, rows_read } = result;
     return {
       result: 'found',
-      kind: 'computed',
-      rows_read: rows_read ?? result.rows.length,
+      rows_read,
       from,
       to,
       nonzero_row_ranges,
@@ -183,12 +142,11 @@ const toCaseResult = (result: ReadEvidenceResult, member: boolean): CaseReadResu
       last_row_value,
     };
   }
-  const rows = dropEmptyColumns(member ? limitMemberRows(result.rows) : result.rows);
   return {
-    ...result,
-    row_count: rows.length,
-    rows,
-    columns: toColumns(rows),
+    result: 'found',
+    row_count: result.rows.length,
+    rows_truncated: result.rows_truncated,
+    columns: toColumns(result.rows),
   };
 };
 
@@ -197,7 +155,7 @@ const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence
   ...(item.earlierEpisode ? { earlier_episode: true } : {}),
   ...(item.title === undefined ? {} : { title: item.title }),
   query: item.query,
-  ...toCaseResult(result, item.member),
+  ...toCaseResult(result),
 });
 
 /** How many items were not read, by why. */
@@ -281,7 +239,6 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
       id: SIGNAL_EVIDENCE_ID,
       query: signal.data.evidence_esql,
       earlierEpisode: false,
-      member: false,
     },
   ];
   const plannedQueries = new Set([signal.data.evidence_esql]);

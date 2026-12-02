@@ -14,9 +14,9 @@ const found = (id: string, extra: Partial<CaseEvidence> = {}): CaseEvidence =>
     title: `title ${id}`,
     query: `FROM ${id}`,
     result: 'found',
-    rows: [{ text: 'x'.repeat(100) }],
+    row_count: 1,
     rows_truncated: false,
-    cells_truncated: false,
+    columns: ['x'.repeat(100)],
     ...extra,
   }) as CaseEvidence;
 

@@ -7,13 +7,7 @@
 
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { EvidenceReader } from './evidence_reader';
-import type {
-  EmptyEvidence,
-  ErroredEvidence,
-  FoundComputedBase,
-  SeriesFields,
-  SeriesSkipReason,
-} from './evidence_types';
+import type { EmptyEvidence, ErroredEvidence, SeriesFields } from './evidence_types';
 
 /** The signal the judge decides on: a reading as stored, with its query in `data.evidence_esql`. */
 export type CaseSignal = DetectionSignal;
@@ -134,54 +128,36 @@ interface CaseEvidenceBase {
 }
 
 /**
- * A `documents` result as the case lists it: how many rows the reader holds and their columns,
- * never their values. The judge reads the rows with a tool, by the item's id, and gets the first
- * `row_count` rows the query returned.
+ * A result that is not a series as the case lists it: how many rows the reader holds and their
+ * columns, never their values. The judge reads the rows with a tool, by the item's id, and gets
+ * the first `row_count` rows the query returned.
  */
-export interface FoundDocumentsCaseEvidence {
+export interface FoundRowsCaseEvidence {
   result: 'found';
-  kind: 'documents';
+  /** The rows the reader holds, at most `EVIDENCE_MAX_ROWS`. */
   row_count: number;
+  /** The query returned more rows than the reader holds. */
   rows_truncated: boolean;
   /** The sorted names of the columns with a value in those rows. */
   columns: string[];
 }
 
 /**
- * A `computed` result that is a series, as the case shows it: `rows_read` and the flat series
- * fields over all the rows read, which describe those rows, not the incident's onset. It has no
- * rows, count or columns (the query names the columns), and no `rows_truncated`: a series is never
- * over the cap. The reader still holds the first rows, for a tool.
+ * A result that is a series as the case shows it: `rows_read` and the flat series fields over all
+ * the rows read, which describe those rows, not the incident's onset. It has no row count, columns
+ * or `rows_truncated`: the query names the columns, and a series is never over the cap. The
+ * reader still holds the first rows, for a tool.
  */
 export type FoundSeriesCaseEvidence = SeriesFields & {
   result: 'found';
-  kind: 'computed';
   rows_read: number;
 };
 
 /**
- * A `computed` result that is not a series (`series_skipped` says why), as the case shows it: its
- * first rows, which are the measurement itself.
- */
-export type FoundComputedRowsCaseEvidence = FoundComputedBase & {
-  series_skipped?: SeriesSkipReason;
-  row_count: number;
-  /** The sorted names of the columns with a value in `rows`. */
-  columns: string[];
-};
-
-export type FoundComputedCaseEvidence = FoundSeriesCaseEvidence | FoundComputedRowsCaseEvidence;
-
-/**
  * One evidence item, by status:
- * - `found`: the query returned rows. A `documents` item lists the count and columns of the first
- *   ones, and the judge reads them with a tool; a `computed` item is a series, with flat series fields
- *   and no rows, or holds its first rows. What a `found` item says about its rows:
- *   - `row_count`: the rows the item shows, at most `EVIDENCE_MAX_ROWS`; a series item shows none.
- *   - `rows_read` (`computed` only): the rows the query returned, up to `COMPUTED_SERIES_MAX_ROWS`,
- *     which the series fields cover.
- *   - `rows_truncated`: the query returned more rows than it is read up to; showing fewer rows than
- *     were read does not set it.
+ * - `found`: the query returned rows, and the case never holds their values: the judge reads them
+ *   with a tool. A series item has flat series fields and `rows_read`; any other item lists
+ *   `row_count`, `rows_truncated` and `columns`.
  * - `empty`: the query ran and returned nothing to read. No evidence, never a refutation.
  * - `error`: the query failed, timed out or was aborted. No evidence.
  * - `skipped`: the query was not read, for the run's query cap, or dropped for the case's size
@@ -191,8 +167,8 @@ export type FoundComputedCaseEvidence = FoundSeriesCaseEvidence | FoundComputedR
 export type CaseEvidence = CaseEvidenceBase &
   (
     | ({ query: string } & (
-        | FoundDocumentsCaseEvidence
-        | FoundComputedCaseEvidence
+        | FoundRowsCaseEvidence
+        | FoundSeriesCaseEvidence
         | EmptyEvidence
         | ErroredEvidence
       ))

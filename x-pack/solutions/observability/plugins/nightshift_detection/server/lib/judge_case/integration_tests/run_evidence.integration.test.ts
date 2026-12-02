@@ -28,8 +28,8 @@ const DOCUMENT_COUNT = 7;
 /** A knowledge indicator that keeps `service.name`, which is mapped but never set. */
 const KI_QUERY = `FROM ${INDEX} | WHERE log.level == "error" | KEEP message, log.level, service.name`;
 
-// Proves against a real Elasticsearch that Known failures' evidence queries run as stored and are
-// read as `documents` and `computed`.
+// Proves against a real Elasticsearch that Known failures' evidence queries run as stored, with
+// one limit appended, and are read as rows or as a series.
 describe('runEvidence against Elasticsearch', () => {
   jest.setTimeout(10 * 60 * 1000);
 
@@ -100,7 +100,7 @@ describe('runEvidence against Elasticsearch', () => {
   it('reads the unusual-minute query as documents, newest first, without all-null or id columns', async () => {
     const result = await runEvidence({ esClient, query: compileEvidenceQuery(range) });
 
-    expect(result).toMatchObject({ result: 'found', kind: 'documents', rows_truncated: true });
+    expect(result).toMatchObject({ result: 'found', rows_truncated: true });
     expect(result.result === 'found' && result.rows).toEqual(
       [6, 5, 4, 3, 2].map((n) => ({ message: `timeout calling cart ${n}`, 'log.level': 'error' }))
     );
@@ -114,7 +114,6 @@ describe('runEvidence against Elasticsearch', () => {
 
     expect(result).toMatchObject({
       result: 'found',
-      kind: 'computed',
       rows: [{ matches: DOCUMENT_COUNT }],
     });
   });
@@ -150,7 +149,6 @@ describe('runEvidence against Elasticsearch', () => {
     const minute = (n: number) => new Date(WINDOW_START + n * MINUTE_MS).toISOString();
     expect(evidence[0]).toMatchObject({
       result: 'found',
-      kind: 'computed',
       rows_read: SERIES.length,
       from: minute(0),
       to: minute(11),
@@ -160,7 +158,15 @@ describe('runEvidence against Elasticsearch', () => {
       ],
       last_row_value: 1,
     });
-    for (const field of ['rows', 'row_count', 'columns', 'rows_truncated', 'cells_truncated']) {
+    for (const field of [
+      'kind',
+      'rows',
+      'row_count',
+      'columns',
+      'rows_truncated',
+      'cells_truncated',
+      'series_skipped',
+    ]) {
       expect(evidence[0]).not.toHaveProperty(field);
     }
   });

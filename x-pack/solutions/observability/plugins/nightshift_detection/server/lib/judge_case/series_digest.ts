@@ -6,7 +6,7 @@
  */
 
 import { SERIES_MAX_RANGES } from './constants';
-import type { EvidenceRow, SeriesFields, SeriesRange, SeriesSkipReason } from './evidence_types';
+import type { EvidenceRow, SeriesFields, SeriesRange } from './evidence_types';
 
 /** A date as ES|QL serializes it. */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T/;
@@ -31,8 +31,6 @@ const toRange = ({ start, end, peak }: RangeInProgress): SeriesRange => ({
   peak_value: peak.value,
   peak_at: peak.period,
 });
-
-export type SeriesDigestOutcome = SeriesFields | { skipped: SeriesSkipReason };
 
 export interface DigestSeriesParams {
   /** The rows the query returned, up to the cap, in any order. */
@@ -60,35 +58,30 @@ const isNumericColumn = (rows: EvidenceRow[], column: string): boolean => {
 };
 
 /**
- * Reads the rows of a `computed` result as a series: the first date column orders them, the only
- * other numeric column is the measure. A row with no date or no value is skipped and does not break
- * a range; only a row at zero does. A range is an unbroken stretch of rows above zero; the
- * {@link SERIES_MAX_RANGES} most recent are kept, in time order. It skips a result that is not a
- * series: no date column or several, no or several numeric columns, a negative value (which a count
- * never has), two rows in one period, periods of unequal length, or more rows than the cap.
+ * Reads the rows of a result as a series: the first date column orders them, the only other
+ * numeric column is the measure. A row with no date or no value is skipped and does not break a
+ * range; only a row at zero does. A range is an unbroken stretch of rows above zero; the
+ * {@link SERIES_MAX_RANGES} most recent are kept, in time order. It returns `undefined` for a
+ * result that is not a series: no date column or several, no or several numeric columns, a
+ * negative value (which a count never has), two rows in one period, periods of unequal length, or
+ * more rows than the cap.
  */
-export const digestSeries = ({ rows, overCap }: DigestSeriesParams): SeriesDigestOutcome => {
+export const digestSeries = ({ rows, overCap }: DigestSeriesParams): SeriesFields | undefined => {
   // A digest over the start of a longer series would say the wrong peak and the wrong last bucket.
   if (overCap) {
-    return { skipped: 'series_over_cap' };
+    return undefined;
   }
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   const dateColumns = columns.filter((column) => isDateColumn(rows, column));
   const [dateColumn] = dateColumns;
   if (dateColumn === undefined) {
-    return { skipped: 'no_date_column' };
+    return undefined;
   }
   const numericColumns = columns.filter(
     (column) => column !== dateColumn && isNumericColumn(rows, column)
   );
-  if (numericColumns.length === 0) {
-    return { skipped: 'no_numeric_column' };
-  }
-  if (numericColumns.length > 1) {
-    return { skipped: 'several_numeric_columns' };
-  }
-  if (dateColumns.length > 1) {
-    return { skipped: 'several_date_columns' };
+  if (numericColumns.length !== 1 || dateColumns.length > 1) {
+    return undefined;
   }
   const [measure] = numericColumns;
 
@@ -102,18 +95,13 @@ export const digestSeries = ({ rows, overCap }: DigestSeriesParams): SeriesDiges
     })
     .sort((a, b) => a.time - b.time);
   // Dates and numbers exist, but never on the same row: nothing to measure.
-  if (points.length === 0) {
-    return { skipped: 'no_numeric_column' };
-  }
-  if (points.some(({ value }) => value < 0)) {
-    return { skipped: 'negative_values' };
+  if (points.length === 0 || points.some(({ value }) => value < 0)) {
+    return undefined;
   }
   const gaps = points.slice(1).map(({ time }, index) => time - points[index].time);
-  if (gaps.includes(0)) {
-    return { skipped: 'repeated_periods' };
-  }
-  if (gaps.some((gap) => gap !== gaps[0])) {
-    return { skipped: 'uneven_periods' };
+  // A repeated date is a gap of 0; unequal gaps are periods of unequal length.
+  if (gaps.includes(0) || gaps.some((gap) => gap !== gaps[0])) {
+    return undefined;
   }
 
   const ranges: RangeInProgress[] = [];

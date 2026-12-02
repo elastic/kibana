@@ -50,12 +50,12 @@ export type JudgeCaseReplayEntry = JudgeCaseReplaySignalRef &
         diagnostics: CaseDiagnostics;
         evidence_status: EvidenceStatusCounts;
         /**
-         * Characters of the case serialized as JSON, without the diagnostics. A `documents` item
-         * lists its columns and row count; its rows are read with a tool by the judge, so they are
-         * not in the case or this size. A `computed` series item holds flat series fields (`from`,
-         * `to`, the `nonzero_row_ranges` with each one's peak, and the newest row's value) over the
-         * rows read, which describe the rows read between `from` and `to`, not the incident, and no
-         * rows.
+         * Characters of the case serialized as JSON, without the diagnostics. No item holds row
+         * values: the judge reads them with a tool, so they are not in the case or this size. An
+         * item that is not a series lists its columns and row count. A series item holds flat series
+         * fields (`from`, `to`, the `nonzero_row_ranges` with each one's peak, and the newest row's
+         * value) over the rows read, which describe the rows read between `from` and `to`, not the
+         * incident.
          */
         size_chars: number;
       }
