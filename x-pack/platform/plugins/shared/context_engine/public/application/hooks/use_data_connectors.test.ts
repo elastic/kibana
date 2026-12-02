@@ -194,6 +194,28 @@ describe('useDataConnectors', () => {
     expect(result.current.connectors.map(({ id }) => id)).toEqual(['gh-on', 'gd-1']);
   });
 
+  it('keeps the name and type of a connector with outbound actions turned off', async () => {
+    const core = coreMock.createStart();
+    mockHttpGet(core, {
+      connectors: [
+        buildRawConnector({
+          id: 'gh-off',
+          name: 'GitHub off',
+          connector_type_id: '.github',
+          is_outbound_actions_enabled: false,
+        }),
+      ],
+    });
+    const { result } = renderDataConnectors(core);
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.connectors).toEqual([]);
+    expect(result.current.connectorNameById.get('gh-off')).toBe('GitHub off');
+    expect(result.current.connectorActionTypeById.get('gh-off')).toBe('.github');
+    expect(result.current.connectorTypeNameById.get('gh-off')).toBe(typeDisplayName('.github'));
+  });
+
   it('returns every type that the connector-types API reports as supported', async () => {
     const core = coreMock.createStart();
     const connectors = SUPPORTED_TYPE_IDS.map((connectorTypeId, index) =>
