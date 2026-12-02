@@ -591,6 +591,9 @@ export const GRAPH_FOCUS_LABELS = {
   proposalInProgress: i18n.translate('xpack.alertzero.trails.graph.focus.proposalInProgress', {
     defaultMessage: 'Proposal in progress',
   }),
+  proposalOpened: i18n.translate('xpack.alertzero.trails.graph.focus.proposalOpened', {
+    defaultMessage: "Opened proposal's pipeline",
+  }),
 } as const;
 
 export const GRAPH_SEVERITY_LABELS = {
@@ -860,3 +863,37 @@ export const FLYOUT_UNAVAILABLE_UNKNOWN = {
     defaultMessage: 'This trail could not be resolved.',
   }),
 } as const;
+
+/* Pin */
+
+export const getPinAlertLabel = (id: string): string =>
+  i18n.translate('xpack.alertzero.trails.pin.pinAlert', {
+    defaultMessage: 'Pin alert {id}',
+    values: { id },
+  });
+
+export const PIN_ALERT_TOOLTIP = i18n.translate('xpack.alertzero.trails.pin.pinTooltip', {
+  defaultMessage: 'Pin this alert to follow its path',
+});
+
+export const UNPIN_ALERT_TOOLTIP = i18n.translate('xpack.alertzero.trails.pin.unpinTooltip', {
+  defaultMessage: 'Unpin this alert',
+});
+
+/** The accessible name of the pin mark on the card of the pinned alert. */
+export const PIN_MARK_LABEL = i18n.translate('xpack.alertzero.trails.pin.mark', {
+  defaultMessage: 'Pinned alert',
+});
+
+/** The accessible name of the header chip that names the pinned alert. */
+export const PIN_CHIP_REGION_LABEL = i18n.translate('xpack.alertzero.trails.pin.chipRegion', {
+  defaultMessage: 'Pinned alert',
+});
+
+export const PIN_CHIP_UNPIN_LABEL = i18n.translate('xpack.alertzero.trails.pin.chipUnpin', {
+  defaultMessage: 'Unpin alert',
+});
+
+export const PIN_ONLY_PATH_LABEL = i18n.translate('xpack.alertzero.trails.pin.onlyPath', {
+  defaultMessage: "Show only this alert's path",
+});

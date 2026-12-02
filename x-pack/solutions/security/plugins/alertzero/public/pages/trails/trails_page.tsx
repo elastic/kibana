@@ -22,7 +22,12 @@ import { useTrails } from '../../hooks/use_trails_api';
 import { TrailFlyout } from './trail_flyout';
 import { TrailList } from './trail_list';
 import { TrailRangePanel } from './trail_range_panel';
-import { buildTrailUrlSearch, parseTrailUrlState } from './trail_url_state';
+import {
+  buildTrailUrlSearch,
+  getEffectivePin,
+  getPinUrlState,
+  parseTrailUrlState,
+} from './trail_url_state';
 import type { TrailUrlState, TrailView } from './trail_url_state';
 import {
   MISSING_PROPOSALS_PRIVILEGES_DESCRIPTION,
@@ -36,8 +41,16 @@ const TRAILS_PER_PAGE = 20;
 export interface TrailsFlyoutProps {
   batchExecutionId?: string;
   alertId?: string;
+  /** The proposal the trail was opened from: its `alert` is only the lookup key and pins nothing. */
+  openedFromProposalId?: string;
   view: TrailView;
   onViewChange: (view: TrailView) => void;
+  /** The alert the open trail is pinned to: `pin` of the URL, else `alert` (never from a proposal). */
+  pinnedAlertId?: string;
+  /** Pins an alert or unpins with `undefined`; `batchExecutionId` is the run the trail resolved to. */
+  onPinChange: (alertId: string | undefined, batchExecutionId: string) => void;
+  onlyPath: boolean;
+  onOnlyPathChange: (onlyPath: boolean) => void;
   onClose: () => void;
 }
 
@@ -79,14 +92,28 @@ const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
 
   const history = useHistory();
   const { pathname, search } = useLocation();
-  const { range, trail, alert, page, view } = useMemo(() => parseTrailUrlState(search), [search]);
+  const { range, trail, alert, proposal, pin, onlyPath, page, view } = useMemo(
+    () => parseTrailUrlState(search),
+    [search]
+  );
+  const pinnedAlertId = getEffectivePin({ pin, alert, proposal });
 
   const navigate = useCallback(
     (next: Partial<TrailUrlState>) => {
-      const nextSearch = buildTrailUrlSearch({ range, trail, alert, page, view, ...next });
+      const nextSearch = buildTrailUrlSearch({
+        range,
+        trail,
+        alert,
+        proposal,
+        pin,
+        onlyPath,
+        page,
+        view,
+        ...next,
+      });
       history.push({ pathname, search: nextSearch ? `?${nextSearch}` : '' });
     },
-    [alert, history, page, pathname, range, trail, view]
+    [alert, history, onlyPath, page, pathname, pin, proposal, range, trail, view]
   );
 
   const getTrailHref = useCallback(
@@ -104,14 +131,43 @@ const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
   );
   const onPageChange = useCallback((nextPage: number) => navigate({ page: nextPage }), [navigate]);
   const onSelect = useCallback(
-    (batchExecutionId: string) => navigate({ trail: batchExecutionId, alert: undefined }),
+    (batchExecutionId: string) =>
+      navigate({
+        trail: batchExecutionId,
+        alert: undefined,
+        proposal: undefined,
+        pin: undefined,
+        onlyPath: false,
+      }),
     [navigate]
   );
   const onViewChange = useCallback(
     (nextView: TrailView) => navigate({ view: nextView }),
     [navigate]
   );
-  const onClose = useCallback(() => navigate({ trail: undefined, alert: undefined }), [navigate]);
+  // Pinning navigates like the view tab: Back and Forward step through the pins, a reload keeps the view.
+  const onPinChange = useCallback(
+    (alertId: string | undefined, batchExecutionId: string) =>
+      navigate(
+        getPinUrlState({ trail, alert, proposal, pin, onlyPath }, batchExecutionId, alertId)
+      ),
+    [alert, navigate, onlyPath, pin, proposal, trail]
+  );
+  const onOnlyPathChange = useCallback(
+    (nextOnlyPath: boolean) => navigate({ onlyPath: nextOnlyPath }),
+    [navigate]
+  );
+  const onClose = useCallback(
+    () =>
+      navigate({
+        trail: undefined,
+        alert: undefined,
+        proposal: undefined,
+        pin: undefined,
+        onlyPath: false,
+      }),
+    [navigate]
+  );
 
   // `isPreviousData`: the rows of the previous range or page stay on screen while the next ones load.
   const { data, isLoading, isPreviousData, error } = useTrails({
@@ -153,15 +209,25 @@ const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
         ? (renderFlyout?.({
             batchExecutionId: trail,
             alertId: alert,
+            openedFromProposalId: proposal,
             view,
             onViewChange,
+            pinnedAlertId,
+            onPinChange,
+            onlyPath,
+            onOnlyPathChange,
             onClose,
           }) ?? (
             <TrailFlyout
               batchExecutionId={trail}
               alertId={alert}
+              openedFromProposalId={proposal}
               view={view}
               onViewChange={onViewChange}
+              pinnedAlertId={pinnedAlertId}
+              onPinChange={onPinChange}
+              onlyPath={onlyPath}
+              onOnlyPathChange={onOnlyPathChange}
               onClose={onClose}
             />
           ))

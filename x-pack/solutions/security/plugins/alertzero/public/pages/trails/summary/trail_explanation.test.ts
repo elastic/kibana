@@ -454,6 +454,138 @@ describe('buildTrailExplanation', () => {
       expect(groups.map(({ groupId }) => groupId)).toEqual(['fp-below', 'fp-candidate', 'tp']);
       expect(groups.map(({ isFocus }) => isFocus)).toEqual([true, false, false]);
     });
+
+    describe('with a pinned alert', () => {
+      it('lists the group of the pinned alert first, over the server focus alert', () => {
+        const { groups } = buildTrailExplanation(forkedTrail('a3'), NOW, { pinnedAlertId: 'a4' });
+
+        expect(groups.map(({ groupId }) => groupId)).toEqual(['tp', 'fp-candidate', 'fp-below']);
+        expect(groups.map(({ isFocus }) => isFocus)).toEqual([true, false, false]);
+      });
+
+      it('lists the pinned alert first when the trail has no server focus alert', () => {
+        const { groups } = buildTrailExplanation(forkedTrail(), NOW, { pinnedAlertId: 'a3' });
+
+        expect(groups.map(({ groupId }) => groupId)).toEqual(['fp-below', 'fp-candidate', 'tp']);
+      });
+
+      it('takes the rationale of the pinned alert, not of the server focus alert', () => {
+        const alerts = [
+          alertRef('a1', 'false_positive', { rationale: 'first', isFocus: true }),
+          alertRef('a2', 'false_positive', { rationale: 'second' }),
+        ];
+        const trail = candidateTrail({ alerts, focusAlertId: 'a1' });
+
+        const group = buildTrailExplanation(trail, NOW, { pinnedAlertId: 'a2' }).groups[0];
+
+        expect(group.rationale).toBe('second');
+        expect(group.rationaleAlertId).toBe('a2');
+      });
+
+      it('ignores a pinned alert that no group lists and keeps the server focus alert', () => {
+        const { groups } = buildTrailExplanation(forkedTrail('a3'), NOW, {
+          pinnedAlertId: 'unlisted',
+        });
+
+        expect(groups.map(({ groupId }) => groupId)).toEqual(['fp-below', 'fp-candidate', 'tp']);
+        expect(groups.map(({ isFocus }) => isFocus)).toEqual([true, false, false]);
+      });
+
+      it('is the same as no option when there is no pinned alert', () => {
+        const trail = forkedTrail('a3');
+
+        expect(buildTrailExplanation(trail, NOW, {})).toEqual(buildTrailExplanation(trail, NOW));
+        expect(buildTrailExplanation(trail, NOW, { pinnedAlertId: undefined })).toEqual(
+          buildTrailExplanation(trail, NOW)
+        );
+      });
+
+      it('does not change the trail it reads', () => {
+        const trail = forkedTrail('a3');
+        const before = JSON.stringify(trail);
+
+        buildTrailExplanation(trail, NOW, { pinnedAlertId: 'a4' });
+
+        expect(JSON.stringify(trail)).toBe(before);
+      });
+    });
+  });
+
+  describe('a trail opened from a proposal', () => {
+    it('lists the group of that proposal first, and marks nothing as the focus', () => {
+      const { groups } = buildTrailExplanation(twoCandidateTrail('a1'), NOW, {
+        proposalId: 'prop-2',
+      });
+
+      expect(groups.map(({ groupId }) => groupId)).toEqual(['cand-2', 'cand-1']);
+      expect(groups.map(({ isFocus }) => isFocus)).toEqual([false, false]);
+    });
+
+    it('puts it before the group of the server focus alert, which is only a lookup key', () => {
+      const { groups } = buildTrailExplanation(forkedTrail('a3'), NOW, { proposalId: 'prop-1' });
+
+      expect(groups.map(({ groupId }) => groupId)).toEqual(['fp-candidate', 'fp-below', 'tp']);
+      expect(groups.map(({ isFocus }) => isFocus)).toEqual([false, false, false]);
+    });
+
+    it('highlights no alert: the rationale is the first alert, not the focus alert', () => {
+      const alerts = [
+        alertRef('a1', 'false_positive', { rationale: 'first' }),
+        alertRef('a2', 'false_positive', { rationale: 'second', isFocus: true }),
+      ];
+      const trail = candidateTrail({ alerts, focusAlertId: 'a2' });
+      expect(buildTrailExplanation(trail, NOW).groups[0].rationaleAlertId).toBe('a2');
+
+      const group = buildTrailExplanation(trail, NOW, { proposalId: 'prop-1' }).groups[0];
+
+      expect(group.rationale).toBe('first');
+      expect(group.rationaleAlertId).toBe('a1');
+      expect(group.isFocus).toBe(false);
+    });
+
+    it('keeps the graph order, with nothing focused, for a proposal no group names', () => {
+      const { groups } = buildTrailExplanation(forkedTrail('a3'), NOW, { proposalId: 'ghost' });
+
+      expect(groups.map(({ groupId }) => groupId)).toEqual(['fp-candidate', 'fp-below', 'tp']);
+      expect(groups.map(({ isFocus }) => isFocus)).toEqual([false, false, false]);
+    });
+
+    it('does not match a group below the floor that carries a stale proposal tag', () => {
+      const trail = forkedTrail();
+      const tagged: Trail = {
+        ...trail,
+        nodes: trail.nodes.map((node) =>
+          node.type === 'triage_decision' && node.details.groupId === 'fp-below'
+            ? { ...node, details: { ...node.details, proposalId: 'prop-stale' } }
+            : node
+        ),
+      };
+
+      const { groups } = buildTrailExplanation(tagged, NOW, { proposalId: 'prop-stale' });
+
+      expect(groups.map(({ groupId }) => groupId)).toEqual(['fp-candidate', 'fp-below', 'tp']);
+    });
+
+    it('lets a pinned alert win: its group is first, as without a proposal', () => {
+      const { groups } = buildTrailExplanation(forkedTrail('a3'), NOW, {
+        pinnedAlertId: 'a4',
+        proposalId: 'prop-1',
+      });
+
+      expect(groups.map(({ groupId }) => groupId)).toEqual(['tp', 'fp-candidate', 'fp-below']);
+      expect(groups.map(({ isFocus }) => isFocus)).toEqual([true, false, false]);
+    });
+
+    it('is the same as no option without a proposal, and does not change the trail', () => {
+      const trail = forkedTrail('a3');
+      const before = JSON.stringify(trail);
+
+      expect(buildTrailExplanation(trail, NOW, { proposalId: undefined })).toEqual(
+        buildTrailExplanation(trail, NOW)
+      );
+      buildTrailExplanation(trail, NOW, { proposalId: 'prop-1' });
+      expect(JSON.stringify(trail)).toBe(before);
+    });
   });
 
   describe('missing data', () => {

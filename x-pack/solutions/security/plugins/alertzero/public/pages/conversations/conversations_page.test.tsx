@@ -48,16 +48,57 @@ jest.mock('./queue/use_drop_decided_proposal', () => ({
 jest.mock('../trails/trail_flyout', () => ({
   TrailFlyout: ({
     alertId,
+    batchExecutionId,
+    openedFromProposalId,
     view,
+    pinnedAlertId,
+    onlyPath,
     onViewChange,
+    onPinChange,
+    onOnlyPathChange,
     onClose,
   }: {
     alertId?: string;
+    batchExecutionId?: string;
+    openedFromProposalId?: string;
     view: string;
+    pinnedAlertId?: string;
+    onlyPath: boolean;
     onViewChange: (view: 'summary' | 'graph') => void;
+    onPinChange: (alertId: string | undefined, batchExecutionId: string) => void;
+    onOnlyPathChange: (onlyPath: boolean) => void;
     onClose: () => void;
   }) => (
-    <div data-test-subj="trailFlyoutStub" data-alert-id={alertId} data-view={view}>
+    <div
+      data-test-subj="trailFlyoutStub"
+      data-alert-id={alertId}
+      data-trail={batchExecutionId}
+      data-proposal={openedFromProposalId}
+      data-view={view}
+      data-pin={pinnedAlertId}
+      data-only={String(onlyPath)}
+    >
+      <button
+        type="button"
+        data-test-subj="trailFlyoutStubPin"
+        onClick={() => onPinChange('pinned-2', 'resolved-batch')}
+      >
+        pin
+      </button>
+      <button
+        type="button"
+        data-test-subj="trailFlyoutStubUnpin"
+        onClick={() => onPinChange(undefined, 'resolved-batch')}
+      >
+        unpin
+      </button>
+      <button
+        type="button"
+        data-test-subj="trailFlyoutStubOnly"
+        onClick={() => onOnlyPathChange(!onlyPath)}
+      >
+        only
+      </button>
       <button
         type="button"
         data-test-subj="trailFlyoutStubGraph"
@@ -1700,7 +1741,7 @@ describe('ConversationsPage View trail', () => {
     expect(flyout).toHaveAttribute('data-alert-id', 'alert-9');
     expect(flyout).toHaveAttribute('data-view', 'summary');
     expect(history.location.pathname).toBe('/');
-    expect(history.location.search).toBe('?alert=alert-9');
+    expect(history.location.search).toBe('?alert=alert-9&proposal=prop-1');
   });
 
   it('keeps the view the user picks in the URL, closes, and opens again on the Summary', () => {
@@ -1710,7 +1751,7 @@ describe('ConversationsPage View trail', () => {
     fireEvent.click(screen.getByText('View trail'));
     fireEvent.click(screen.getByTestId('trailFlyoutStubGraph'));
     expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-view', 'graph');
-    expect(history.location.search).toBe('?alert=alert-9&view=graph');
+    expect(history.location.search).toBe('?alert=alert-9&proposal=prop-1&view=graph');
 
     fireEvent.click(screen.getByTestId('trailFlyoutStubClose'));
     expect(screen.queryByTestId('trailFlyoutStub')).not.toBeInTheDocument();
@@ -1718,7 +1759,7 @@ describe('ConversationsPage View trail', () => {
 
     fireEvent.click(screen.getByText('View trail'));
     expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-view', 'summary');
-    expect(history.location.search).toBe('?alert=alert-9');
+    expect(history.location.search).toBe('?alert=alert-9&proposal=prop-1');
   });
 
   it('opens the trail from a link, on the view the link names', () => {
@@ -1735,5 +1776,123 @@ describe('ConversationsPage View trail', () => {
     renderPage('/?view=graph');
 
     expect(screen.queryByTestId('trailFlyoutStub')).not.toBeInTheDocument();
+  });
+
+  describe('opened from a proposal', () => {
+    it('writes the alert, the proposal and the view, and the flyout pins nothing', () => {
+      mockProposals({ investigate: [withAlert] });
+      const { history } = renderPage('/');
+
+      fireEvent.click(screen.getByText('View trail'));
+      fireEvent.click(screen.getByTestId('trailFlyoutStubGraph'));
+
+      expect(history.location.search).toBe('?alert=alert-9&proposal=prop-1&view=graph');
+      const flyout = screen.getByTestId('trailFlyoutStub');
+      expect(flyout).toHaveAttribute('data-alert-id', 'alert-9');
+      expect(flyout).toHaveAttribute('data-proposal', 'prop-1');
+      expect(flyout).not.toHaveAttribute('data-pin');
+      expect(flyout).toHaveAttribute('data-only', 'false');
+    });
+
+    it('opens from a link with the proposal, pinning nothing', () => {
+      mockProposals({ investigate: [withAlert] });
+      renderPage('/?alert=alert-9&proposal=prop-1&view=graph');
+
+      const flyout = screen.getByTestId('trailFlyoutStub');
+      expect(flyout).toHaveAttribute('data-proposal', 'prop-1');
+      expect(flyout).not.toHaveAttribute('data-pin');
+    });
+
+    it('pins an alert of the run it resolved to and leaves the proposal behind', () => {
+      mockProposals({ investigate: [withAlert] });
+      const { history } = renderPage('/?alert=alert-9&proposal=prop-1&view=graph');
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubPin'));
+
+      const flyout = screen.getByTestId('trailFlyoutStub');
+      expect(history.location.search).toBe('?view=graph&trail=resolved-batch&pin=pinned-2');
+      expect(flyout).toHaveAttribute('data-pin', 'pinned-2');
+      expect(flyout).not.toHaveAttribute('data-proposal');
+    });
+
+    it('clears the proposal when the trail closes', () => {
+      mockProposals({ investigate: [withAlert] });
+      const { history } = renderPage('/');
+
+      fireEvent.click(screen.getByText('View trail'));
+      fireEvent.click(screen.getByTestId('trailFlyoutStubClose'));
+
+      expect(history.location.search).toBe('');
+      expect(screen.queryByTestId('trailFlyoutStub')).not.toBeInTheDocument();
+    });
+
+    it('still pins when the trail is opened from an alert link, with no proposal', () => {
+      mockProposals({ investigate: [withAlert] });
+      renderPage('/?alert=alert-9&view=graph');
+
+      const flyout = screen.getByTestId('trailFlyoutStub');
+      expect(flyout).toHaveAttribute('data-pin', 'alert-9');
+      expect(flyout).not.toHaveAttribute('data-proposal');
+    });
+  });
+
+  describe('the pinned alert', () => {
+    it('pins the alert it was opened for, and the flyout is told so', () => {
+      mockProposals({ investigate: [withAlert] });
+      renderPage('/?alert=alert-9&view=graph');
+
+      const flyout = screen.getByTestId('trailFlyoutStub');
+      expect(flyout).toHaveAttribute('data-pin', 'alert-9');
+      expect(flyout).toHaveAttribute('data-only', 'false');
+    });
+
+    it('keeps the flyout open on the same run when another alert is pinned, in the URL', () => {
+      mockProposals({ investigate: [withAlert] });
+      const { history } = renderPage('/?alert=alert-9&view=graph');
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubPin'));
+
+      const flyout = screen.getByTestId('trailFlyoutStub');
+      expect(flyout).toHaveAttribute('data-trail', 'resolved-batch');
+      expect(flyout).toHaveAttribute('data-pin', 'pinned-2');
+      expect(flyout).toHaveAttribute('data-view', 'graph');
+      expect(history.location.search).toBe('?view=graph&trail=resolved-batch&pin=pinned-2');
+    });
+
+    it('unpins to the run the trail resolved to, and Back pins the alert again', () => {
+      mockProposals({ investigate: [withAlert] });
+      const { history } = renderPage('/?alert=alert-9&view=graph');
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubUnpin'));
+
+      const flyout = screen.getByTestId('trailFlyoutStub');
+      expect(flyout).toHaveAttribute('data-trail', 'resolved-batch');
+      expect(flyout).not.toHaveAttribute('data-pin');
+      expect(history.location.search).toBe('?view=graph&trail=resolved-batch');
+
+      act(() => history.goBack());
+      expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-pin', 'alert-9');
+    });
+
+    it('turns on the path only and closes the trail with all of it', () => {
+      mockProposals({ investigate: [withAlert] });
+      const { history } = renderPage('/?alert=alert-9');
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubOnly'));
+      expect(history.location.search).toBe('?alert=alert-9&only=1');
+      expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-only', 'true');
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubClose'));
+      expect(history.location.search).toBe('');
+    });
+
+    it('opens a trail named by its run, with a pin, from a link', () => {
+      mockProposals({ investigate: [withAlert] });
+      renderPage('/?trail=batch-1&pin=alert-10&view=graph');
+
+      const flyout = screen.getByTestId('trailFlyoutStub');
+      expect(flyout).toHaveAttribute('data-trail', 'batch-1');
+      expect(flyout).toHaveAttribute('data-pin', 'alert-10');
+    });
   });
 });

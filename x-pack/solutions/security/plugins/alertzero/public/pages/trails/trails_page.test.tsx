@@ -23,22 +23,44 @@ jest.mock('./trail_flyout', () => ({
   TrailFlyout: ({
     batchExecutionId,
     alertId,
+    openedFromProposalId,
     view,
+    pinnedAlertId,
+    onlyPath,
     onClose,
     onViewChange,
+    onPinChange,
+    onOnlyPathChange,
   }: {
     batchExecutionId?: string;
     alertId?: string;
+    openedFromProposalId?: string;
     view: 'summary' | 'graph';
+    pinnedAlertId?: string;
+    onlyPath: boolean;
     onClose: () => void;
     onViewChange: (next: 'summary' | 'graph') => void;
+    onPinChange: (alertId: string | undefined, batchExecutionId: string) => void;
+    onOnlyPathChange: (onlyPath: boolean) => void;
   }) => (
     <div
       data-test-subj="trailFlyoutStub"
       data-trail={batchExecutionId}
       data-alert={alertId}
+      data-proposal={openedFromProposalId}
       data-view={view}
+      data-pin={pinnedAlertId}
+      data-only={String(onlyPath)}
     >
+      <button
+        data-test-subj="trailFlyoutStubPin"
+        onClick={() => onPinChange('pinned-2', 'resolved-batch')}
+      />
+      <button
+        data-test-subj="trailFlyoutStubUnpin"
+        onClick={() => onPinChange(undefined, 'resolved-batch')}
+      />
+      <button data-test-subj="trailFlyoutStubOnly" onClick={() => onOnlyPathChange(!onlyPath)} />
       <button data-test-subj="trailFlyoutStubClose" onClick={onClose} />
       <button data-test-subj="trailFlyoutStubGraph" onClick={() => onViewChange('graph')} />
       <button data-test-subj="trailFlyoutStubSummary" onClick={() => onViewChange('summary')} />
@@ -366,5 +388,192 @@ describe('trails_page', () => {
 
     expect(history.location.search).toBe('?range=7d&page=2');
     expect(screen.queryByTestId('closeFlyout')).not.toBeInTheDocument();
+  });
+
+  describe('the pinned alert', () => {
+    const flyout = () => screen.getByTestId('trailFlyoutStub');
+
+    it('pins the alert of an alert trail by default, and lets pin override it', () => {
+      const first = renderPage('/trails?alert=alert-1');
+      expect(flyout()).toHaveAttribute('data-pin', 'alert-1');
+      act(() => first.history.push('/trails?alert=alert-1&pin=alert-2'));
+      expect(flyout()).toHaveAttribute('data-pin', 'alert-2');
+    });
+
+    it('is not pinned on a run trail without pin', () => {
+      renderPage('/trails?trail=exec-1');
+      expect(flyout()).not.toHaveAttribute('data-pin');
+      expect(flyout()).toHaveAttribute('data-only', 'false');
+    });
+
+    it('reads pin and only of a run trail, and drops them without an open trail', () => {
+      const first = renderPage('/trails?trail=exec-1&pin=alert-2&only=1');
+      expect(flyout()).toHaveAttribute('data-pin', 'alert-2');
+      expect(flyout()).toHaveAttribute('data-only', 'true');
+      act(() => first.history.push('/trails?pin=alert-2&only=1'));
+      expect(screen.queryByTestId('trailFlyoutStub')).not.toBeInTheDocument();
+    });
+
+    it('pushes pin to the URL of a run trail, keeping the rest, and Back and Forward step through it', () => {
+      const { history } = renderPage('/trails?range=7d&page=2&trail=exec-1&view=graph');
+      const lengthBefore = history.length;
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubPin'));
+
+      expect(history.location.search).toBe('?range=7d&page=2&trail=exec-1&pin=pinned-2&view=graph');
+      expect(history.length).toBe(lengthBefore + 1);
+      expect(flyout()).toHaveAttribute('data-pin', 'pinned-2');
+
+      act(() => history.goBack());
+      expect(flyout()).not.toHaveAttribute('data-pin');
+      expect(history.location.search).toBe('?range=7d&page=2&trail=exec-1&view=graph');
+
+      act(() => history.goForward());
+      expect(flyout()).toHaveAttribute('data-pin', 'pinned-2');
+    });
+
+    it('pins from an alert trail by switching to the run it resolved to', () => {
+      const { history } = renderPage('/trails?alert=alert-1&view=graph');
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubPin'));
+
+      expect(history.location.search).toBe('?trail=resolved-batch&pin=pinned-2&view=graph');
+      expect(flyout()).toHaveAttribute('data-trail', 'resolved-batch');
+      expect(flyout()).not.toHaveAttribute('data-alert');
+      expect(flyout()).toHaveAttribute('data-pin', 'pinned-2');
+    });
+
+    it('unpins an alert trail by opening the run it resolved to, keeping view, range and page', () => {
+      const { history } = renderPage('/trails?range=7d&page=2&alert=alert-1&only=1&view=graph');
+      const lengthBefore = history.length;
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubUnpin'));
+
+      expect(history.location.search).toBe('?range=7d&page=2&trail=resolved-batch&view=graph');
+      expect(history.length).toBe(lengthBefore + 1);
+      expect(flyout()).not.toHaveAttribute('data-pin');
+      expect(flyout()).toHaveAttribute('data-only', 'false');
+
+      act(() => history.goBack());
+      expect(flyout()).toHaveAttribute('data-pin', 'alert-1');
+      expect(flyout()).toHaveAttribute('data-only', 'true');
+    });
+
+    it('unpins a run trail by removing pin and only', () => {
+      const { history } = renderPage('/trails?trail=exec-1&pin=alert-2&only=1&view=graph');
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubUnpin'));
+
+      expect(history.location.search).toBe('?trail=exec-1&view=graph');
+    });
+
+    it('turns only on and off in the URL', () => {
+      const { history } = renderPage('/trails?trail=exec-1&pin=alert-2');
+      const lengthBefore = history.length;
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubOnly'));
+      expect(history.location.search).toBe('?trail=exec-1&pin=alert-2&only=1');
+      expect(history.length).toBe(lengthBefore + 1);
+      expect(flyout()).toHaveAttribute('data-only', 'true');
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubOnly'));
+      expect(history.location.search).toBe('?trail=exec-1&pin=alert-2');
+    });
+
+    it('drops pin and only when another trail is opened from the list or the flyout closes', () => {
+      const first = renderPage('/trails?trail=exec-0&pin=alert-2&only=1&view=graph');
+      fireEvent.click(screen.getByTestId('trailListRow-exec-1'));
+      expect(first.history.location.search).toBe('?trail=exec-1&view=graph');
+
+      act(() => first.history.push('/trails?trail=exec-0&pin=alert-2&only=1'));
+      fireEvent.click(screen.getByTestId('trailFlyoutStubClose'));
+      expect(first.history.location.search).toBe('');
+    });
+
+    it('passes the pin to an injected renderFlyout', () => {
+      const renderFlyout = jest.fn(() => <div data-test-subj="flyout" />);
+      renderPage('/trails?trail=exec-1&pin=alert-2&only=1', renderFlyout);
+
+      expect(renderFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pinnedAlertId: 'alert-2',
+          onlyPath: true,
+          onPinChange: expect.any(Function),
+          onOnlyPathChange: expect.any(Function),
+        })
+      );
+    });
+  });
+
+  describe('a trail opened from a proposal', () => {
+    const flyout = () => screen.getByTestId('trailFlyoutStub');
+    const FROM_PROPOSAL = '/trails?alert=alert-1&proposal=prop-1&view=graph';
+
+    it('gives the flyout the proposal and pins nothing: the alert is only the lookup key', () => {
+      renderPage(FROM_PROPOSAL);
+
+      expect(flyout()).toHaveAttribute('data-alert', 'alert-1');
+      expect(flyout()).toHaveAttribute('data-proposal', 'prop-1');
+      expect(flyout()).not.toHaveAttribute('data-pin');
+      expect(flyout()).toHaveAttribute('data-only', 'false');
+    });
+
+    it('still pins an explicit pin', () => {
+      renderPage('/trails?alert=alert-1&proposal=prop-1&pin=alert-2');
+
+      expect(flyout()).toHaveAttribute('data-pin', 'alert-2');
+    });
+
+    it('drops a proposal without an open trail', () => {
+      renderPage('/trails?proposal=prop-1');
+
+      expect(screen.queryByTestId('trailFlyoutStub')).not.toBeInTheDocument();
+    });
+
+    it('keeps the proposal when the view changes', () => {
+      const { history } = renderPage(FROM_PROPOSAL);
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubSummary'));
+
+      expect(history.location.search).toBe('?alert=alert-1&proposal=prop-1');
+      expect(flyout()).toHaveAttribute('data-proposal', 'prop-1');
+    });
+
+    it('pins from a row by switching to the run it resolved to, leaving the alert and the proposal', () => {
+      const { history } = renderPage(FROM_PROPOSAL);
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubPin'));
+
+      expect(history.location.search).toBe('?trail=resolved-batch&pin=pinned-2&view=graph');
+      expect(flyout()).not.toHaveAttribute('data-alert');
+      expect(flyout()).not.toHaveAttribute('data-proposal');
+      expect(flyout()).toHaveAttribute('data-pin', 'pinned-2');
+    });
+
+    it('drops the proposal when another trail is opened from the list or the flyout closes', () => {
+      const first = renderPage(FROM_PROPOSAL);
+      fireEvent.click(screen.getByTestId('trailListRow-exec-1'));
+      expect(first.history.location.search).toBe('?trail=exec-1&view=graph');
+
+      act(() => first.history.push(FROM_PROPOSAL));
+      fireEvent.click(screen.getByTestId('trailFlyoutStubClose'));
+      expect(first.history.location.search).toBe('');
+    });
+
+    it('passes the proposal to an injected renderFlyout', () => {
+      const renderFlyout = jest.fn(() => <div data-test-subj="flyout" />);
+      renderPage(FROM_PROPOSAL, renderFlyout);
+
+      expect(renderFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({ openedFromProposalId: 'prop-1', pinnedAlertId: undefined })
+      );
+    });
+
+    it('is pinned as before when the alert is opened without a proposal', () => {
+      renderPage('/trails?alert=alert-1&view=graph');
+
+      expect(flyout()).toHaveAttribute('data-pin', 'alert-1');
+      expect(flyout()).not.toHaveAttribute('data-proposal');
+    });
   });
 });

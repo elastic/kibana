@@ -22,6 +22,7 @@ import type { TrailNode, TrailNodeStatus } from '@kbn/alertzero-common';
 import {
   GRAPH_NODE_STATUS_LABELS,
   GRAPH_PANEL_CUE_TOOLTIP,
+  PIN_MARK_LABEL,
   getGraphPanelCueLabel,
   getGraphUnavailableReason,
   labelOrRaw,
@@ -131,6 +132,8 @@ interface TrailNodeFrameProps {
   notes?: readonly string[];
   /** Draws the ghost of a second card behind this one: the card stands for a group. */
   isStacked?: boolean;
+  /** Shows the pin mark in the header: the card holds the pinned alert alone. */
+  isPinned?: boolean;
   /** A note card: the status badge shows only when the node is unavailable. */
   compact?: boolean;
   children?: React.ReactNode;
@@ -151,6 +154,7 @@ export const TrailNodeFrame: React.FC<TrailNodeFrameProps> = ({
   details = [],
   notes = [],
   isStacked = false,
+  isPinned = false,
   compact = false,
   children,
 }) => {
@@ -271,6 +275,19 @@ export const TrailNodeFrame: React.FC<TrailNodeFrameProps> = ({
               </EuiText>
             ) : null}
           </div>
+          {isPinned ? (
+            <span
+              role="img"
+              aria-label={PIN_MARK_LABEL}
+              data-test-subj="trailNodePinMark"
+              css={css`
+                display: inline-flex;
+                flex-shrink: 0;
+              `}
+            >
+              <EuiIcon type="pinFill" size="m" color="primary" aria-hidden={true} />
+            </span>
+          ) : null}
           {compact && !isUnavailable ? null : (
             <div
               css={css`

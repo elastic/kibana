@@ -14,6 +14,7 @@ import React from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { TrailAlertRef, TrailNode } from '@kbn/alertzero-common';
 import { TrailAlertGroupCardContent } from './trail_alert_group_card';
+import { TrailPinContext } from './trail_pin_context';
 import { renderWithProviders } from './__fixtures__/render_with_providers';
 import { alertRef, classificationNode, decisionNode } from './__fixtures__/trail_fixtures';
 
@@ -211,5 +212,48 @@ describe('trail_alert_group_card', () => {
 
     expect(screen.getByTestId('trailNodeTitle')).toHaveTextContent('novel');
     expect(screen.getByTestId('trailAlertRow-a')).toHaveTextContent('odd');
+  });
+
+  describe('the pin mark', () => {
+    const renderPinned = (node: TrailNode, pinnedAlertId: string | undefined) =>
+      renderWithProviders(
+        <TrailPinContext.Provider value={{ pinnedAlertId, pin: jest.fn(), unpin: jest.fn() }}>
+          <TrailAlertGroupCardContent node={node} />
+        </TrailPinContext.Provider>
+      );
+
+    it('marks the header of a card that holds only the pinned alert', () => {
+      renderPinned(classificationNode(alerts(1)), 'alert-1');
+
+      const mark = screen.getByTestId('trailNodePinMark');
+      expect(screen.getByTestId('trailNodeHeader')).toContainElement(mark);
+      expect(mark).toHaveAttribute('aria-label', 'Pinned alert');
+    });
+
+    it('marks a decision card the same way', () => {
+      renderPinned(decisionNode('k', alerts(1), { mode: 'mint' }), 'alert-1');
+
+      expect(screen.getByTestId('trailNodePinMark')).toBeInTheDocument();
+    });
+
+    it('does not mark a card that lists the pinned alert with others', () => {
+      renderPinned(classificationNode(alerts(2)), 'alert-1');
+
+      expect(screen.queryByTestId('trailNodePinMark')).not.toBeInTheDocument();
+    });
+
+    it('does not mark a card of another alert, or any card without a pin', () => {
+      renderPinned(classificationNode(alerts(1)), 'alert-2');
+      expect(screen.queryByTestId('trailNodePinMark')).not.toBeInTheDocument();
+    });
+
+    it('does not mark a card without a pin or without a pin context', () => {
+      const { unmount } = renderPinned(classificationNode(alerts(1)), undefined);
+      expect(screen.queryByTestId('trailNodePinMark')).not.toBeInTheDocument();
+      unmount();
+
+      renderCard(classificationNode(alerts(1)));
+      expect(screen.queryByTestId('trailNodePinMark')).not.toBeInTheDocument();
+    });
   });
 });

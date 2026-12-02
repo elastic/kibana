@@ -22,6 +22,12 @@ import { TrailInlinePanel } from './trail_inline_panel';
 import { TRAIL_PANEL_TRIGGER_ATTRIBUTE } from './trail_node_frame';
 import { TrailOriginContext } from './trail_origin_context';
 import { TrailPanelContext, hasTrailPanel } from './trail_panel_context';
+import { getPinnedPath, keepOnlyPath, splitPinnedAlert } from './trail_pin';
+import { TrailPinChip } from './trail_pin_chip';
+import { TrailPinContext } from './trail_pin_context';
+import type { TrailPinContextValue } from './trail_pin_context';
+import { withFocusAlert, withoutFocusAlert } from './trail_pin_focus';
+import { useKeepPinFocus } from './use_keep_pin_focus';
 import type { TrailPanelContextValue } from './trail_panel_context';
 import { getFocusTargets } from './trail_focus_targets';
 import { TrailNodesContext } from './trail_nodes_context';
@@ -114,6 +120,19 @@ interface TrailGraphProps {
   trail: Trail;
   /** Switches the flyout to the Summary tab; the panel shows a "Read in Summary" link when it is set. */
   onShowSummary?: () => void;
+  /** The pinned alert: taken out of its group cards, its path highlighted. One that names no alert of the trail is ignored. */
+  pinnedAlertId?: string;
+  /**
+   * The proposal the trail was opened from. Without a pinned alert, the server's focus alert (the
+   * first alert of the proposal) is only the key the trail was found by: it is not highlighted and
+   * drives nothing, and the view opens on the pipeline of this proposal.
+   */
+  openedFromProposalId?: string;
+  /** Pins an alert (a row's pin button), or unpins with `undefined`; without it the rows have no pin button. */
+  onPinChange?: (alertId: string | undefined) => void;
+  /** Draws only the path of the pinned alert, hiding the other chains of the trail. */
+  onlyPath?: boolean;
+  onOnlyPathChange?: (onlyPath: boolean) => void;
 }
 
 /**
@@ -122,10 +141,62 @@ interface TrailGraphProps {
  * trail) at about 60% zoom; the toolbar button and the Space key jump to the next target, the fit control fits all.
  * A click on the evidence card or on an Investigation that recorded something, or on its details button, opens its panel
  * over the top left of the canvas, one panel at a time.
+ *
+ * Opened from a proposal with nothing pinned, the trail is first stripped of its focus alert
+ * (`withoutFocusAlert`) and the pipeline of the proposal is the first focus target; the whole trail
+ * is drawn, with no pin, no split and no path.
+ *
+ * With a pinned alert the trail is first split (the alert leaves its group cards) and the pinned
+ * alert becomes its focus alert; the edges of the path of the alert are drawn highlighted (nothing is
+ * dimmed), and with `onlyPath` the other chains are hidden. Everything below (the canvas, the focus targets, the panels) reads that derived trail.
  */
-export const TrailGraph: React.FC<TrailGraphProps> = ({ trail, onShowSummary }) => {
+export const TrailGraph: React.FC<TrailGraphProps> = ({
+  trail: loadedTrail,
+  onShowSummary,
+  pinnedAlertId,
+  openedFromProposalId,
+  onPinChange,
+  onlyPath = false,
+  onOnlyPathChange,
+}) => {
+  const { getAlertsHref } = useTrailLinks();
+  // A pin of the URL wins over the proposal: the analyst chose an alert.
+  const proposalId = pinnedAlertId === undefined ? openedFromProposalId : undefined;
+  const splitTrail = useMemo(
+    () =>
+      proposalId === undefined
+        ? withFocusAlert(splitPinnedAlert(loadedTrail, pinnedAlertId), pinnedAlertId)
+        : withoutFocusAlert(loadedTrail),
+    [loadedTrail, pinnedAlertId, proposalId]
+  );
+  const path = useMemo(() => getPinnedPath(splitTrail, pinnedAlertId), [splitTrail, pinnedAlertId]);
+  const trail = useMemo(
+    () => (onlyPath && path ? keepOnlyPath(splitTrail, path) : splitTrail),
+    [splitTrail, path, onlyPath]
+  );
+  // The edges of the path are drawn highlighted, with the rest of the trail or alone. The note's edge to
+  // its anchor (`context`) is a side note, not a step of the chain, and is never one of them.
+  const highlightedEdgeIds = useMemo(() => {
+    if (!path) return undefined;
+    const contextEdgeIds = new Set(
+      splitTrail.edges.filter(({ kind }) => kind === 'context').map(({ id }) => id)
+    );
+    return [...path.edgeIds].filter((id) => !contextEdgeIds.has(id));
+  }, [path, splitTrail]);
+  const pinContext = useMemo<TrailPinContextValue | undefined>(
+    () =>
+      onPinChange
+        ? {
+            pinnedAlertId,
+            pin: (alertId) => onPinChange(alertId),
+            unpin: () => onPinChange(undefined),
+          }
+        : undefined,
+    [onPinChange, pinnedAlertId]
+  );
+
   const { nodes, edges, highlightedNodeIds } = useMemo(() => toCanvas(trail), [trail]);
-  const focusTargets = useMemo(() => getFocusTargets(trail), [trail]);
+  const focusTargets = useMemo(() => getFocusTargets(trail, { proposalId }), [trail, proposalId]);
   // The same rule as `getInitialFitNodeIds`, from the targets that are computed anyway.
   const initialFitNodeIds = useMemo(
     () => focusTargets[0]?.nodeIds ?? getStartViewNodeIds(trail),
@@ -135,6 +206,8 @@ export const TrailGraph: React.FC<TrailGraphProps> = ({ trail, onShowSummary }) 
   const nodesById = useMemo(() => new Map(trail.nodes.map((node) => [node.id, node])), [trail]);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  // Pinning or unpinning moves the alert's row into another card: the focus follows its pin button.
+  const { onClickCapture } = useKeepPinFocus(containerRef, pinnedAlertId);
   const [openNodeId, setOpenNodeId] = useState<string | undefined>(undefined);
 
   const openNode = openNodeId === undefined ? undefined : nodesById.get(openNodeId);
@@ -172,36 +245,51 @@ export const TrailGraph: React.FC<TrailGraphProps> = ({ trail, onShowSummary }) 
       role="region"
       aria-label={GRAPH_REGION_LABEL}
       css={GRAPH_STYLE}
+      onClickCapture={onClickCapture}
     >
       <TrailOriginContext.Provider value={originIds}>
         <TrailNodesContext.Provider value={nodesById}>
           <TrailPanelContext.Provider value={panelContext}>
-            <GraphCanvas
-              nodes={nodes}
-              edges={edges}
-              nodeTypes={NODE_TYPES}
-              getNodeSize={getNodeSize}
-              direction="LR"
-              rankSeparation={TRAIL_RANK_SEPARATION}
-              interactive
-              showMinimap={false}
-              highlightedNodeIds={highlightedNodeIds}
-              initialFitNodeIds={initialFitNodeIds}
-              focusTargets={focusTargets}
-              initialMaxZoom={INITIAL_MAX_ZOOM}
-              onPaneClick={closePanel}
-            >
-              {panelNode ? (
-                <Panel position="top-left" css={PANEL_WRAPPER_STYLE}>
-                  <TrailNodePanel
-                    key={panelNode.id}
-                    node={panelNode}
-                    onClose={closePanelAndReturnFocus}
-                    onShowSummary={onShowSummary}
-                  />
-                </Panel>
-              ) : null}
-            </GraphCanvas>
+            <TrailPinContext.Provider value={pinContext}>
+              <GraphCanvas
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={NODE_TYPES}
+                getNodeSize={getNodeSize}
+                direction="LR"
+                rankSeparation={TRAIL_RANK_SEPARATION}
+                interactive
+                showMinimap={false}
+                highlightedNodeIds={highlightedNodeIds}
+                highlightedEdgeIds={highlightedEdgeIds}
+                initialFitNodeIds={initialFitNodeIds}
+                focusTargets={focusTargets}
+                initialMaxZoom={INITIAL_MAX_ZOOM}
+                onPaneClick={closePanel}
+              >
+                {path && pinnedAlertId !== undefined ? (
+                  <Panel position="top-right">
+                    <TrailPinChip
+                      alertId={pinnedAlertId}
+                      alertHref={getAlertsHref([pinnedAlertId])}
+                      onlyPath={onlyPath}
+                      onOnlyPathChange={onOnlyPathChange}
+                      onUnpin={onPinChange && (() => onPinChange(undefined))}
+                    />
+                  </Panel>
+                ) : null}
+                {panelNode ? (
+                  <Panel position="top-left" css={PANEL_WRAPPER_STYLE}>
+                    <TrailNodePanel
+                      key={panelNode.id}
+                      node={panelNode}
+                      onClose={closePanelAndReturnFocus}
+                      onShowSummary={onShowSummary}
+                    />
+                  </Panel>
+                ) : null}
+              </GraphCanvas>
+            </TrailPinContext.Provider>
           </TrailPanelContext.Provider>
         </TrailNodesContext.Provider>
       </TrailOriginContext.Provider>

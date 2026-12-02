@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useContext } from 'react';
 import { css } from '@emotion/react';
 import { EuiFlexGroup, EuiFlexItem, EuiLink, EuiText, useEuiTheme } from '@elastic/eui';
 import type { NodeProps } from '@xyflow/react';
@@ -14,6 +14,8 @@ import { isGroupNode } from '../trail_shared';
 import { GRAPH_GROUP_VIEW_ALERTS } from '../translations';
 import { AlertRow, AllAlertsPopover } from './trail_alert_rows';
 import { getNodeContent } from './trail_node_content';
+import { isPinnedPiece } from './trail_pin';
+import { TrailPinContext } from './trail_pin_context';
 import { TrailNodeFrame } from './trail_node_frame';
 import { GROUP_ACTIONS_HEIGHT, GROUP_BODY_PADDING, GROUP_TEXT_HEIGHT } from './trail_node_layout';
 import { getVisibleAlerts } from './trail_view_model';
@@ -24,6 +26,7 @@ import { useTrailLinks } from './use_trail_links';
 export const TrailAlertGroupCardContent: React.FC<{ node: TrailNode }> = ({ node }) => {
   const { euiTheme } = useEuiTheme();
   const { getNodeHref, getAlertsHref } = useTrailLinks();
+  const pinnedAlertId = useContext(TrailPinContext)?.pinnedAlertId;
   if (!isGroupNode(node)) return null;
 
   const { alerts, alertCount } = node.details;
@@ -44,6 +47,7 @@ export const TrailAlertGroupCardContent: React.FC<{ node: TrailNode }> = ({ node
       subtitleTestSubj="trailGroupCount"
       href={getNodeHref(node)}
       isStacked={alertCount > 1}
+      isPinned={isPinnedPiece(node, pinnedAlertId)}
     >
       <div
         data-test-subj="trailGroupBody"

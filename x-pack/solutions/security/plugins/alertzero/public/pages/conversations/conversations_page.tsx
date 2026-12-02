@@ -184,8 +184,14 @@ const ConversationsPageContent: React.FC = () => {
     selectConversation,
     clearSelectedConversation,
     trailAlertId,
+    trailBatchId,
+    trailProposalId,
     trailView,
+    trailPinnedAlertId,
+    trailOnlyPath,
     openTrail,
+    pinTrailAlert,
+    setTrailOnlyPath,
     setTrailView,
     closeTrail,
   } = useConversationsUrlParams();
@@ -415,11 +421,17 @@ const ConversationsPageContent: React.FC = () => {
         `,
       }}
     >
-      {trailAlertId ? (
+      {trailAlertId || trailBatchId ? (
         <TrailFlyout
+          batchExecutionId={trailBatchId}
           alertId={trailAlertId}
+          openedFromProposalId={trailProposalId}
           view={trailView}
           onViewChange={setTrailView}
+          pinnedAlertId={trailPinnedAlertId}
+          onPinChange={pinTrailAlert}
+          onlyPath={trailOnlyPath}
+          onOnlyPathChange={setTrailOnlyPath}
           onClose={closeTrail}
         />
       ) : null}

@@ -110,7 +110,15 @@ const FactRow: React.FC<{ testSubj: string; label: string; children: React.React
   </>
 );
 
-const AlertId: React.FC<{ alertId: string; href?: string }> = ({ alertId, href }) => {
+/**
+ * An alert id on one line cut with an ellipsis, as a link to the alert when it has a `href`, with a
+ * copy button. `testSubjPrefix` names its parts (`<prefix>AlertHeader|AlertId|AlertCopy-<id>`).
+ */
+export const AlertId: React.FC<{
+  alertId: string;
+  href?: string;
+  testSubjPrefix?: string;
+}> = ({ alertId, href, testSubjPrefix = 'evidenceFacts' }) => {
   const { euiTheme } = useEuiTheme();
   // One line cut with an ellipsis: the whole id stays in the text, the title and the link's name.
   const idCss = css`
@@ -128,7 +136,7 @@ const AlertId: React.FC<{ alertId: string; href?: string }> = ({ alertId, href }
       alignItems="center"
       responsive={false}
       wrap={false}
-      data-test-subj={`evidenceFactsAlertHeader-${alertId}`}
+      data-test-subj={`${testSubjPrefix}AlertHeader-${alertId}`}
     >
       <EuiFlexItem
         css={css`
@@ -143,13 +151,13 @@ const AlertId: React.FC<{ alertId: string; href?: string }> = ({ alertId, href }
             external={false}
             title={alertId}
             aria-label={getGraphOpenAlertLabel(alertId)}
-            data-test-subj={`evidenceFactsAlertId-${alertId}`}
+            data-test-subj={`${testSubjPrefix}AlertId-${alertId}`}
             css={idCss}
           >
             {alertId}
           </EuiLink>
         ) : (
-          <span title={alertId} data-test-subj={`evidenceFactsAlertId-${alertId}`} css={idCss}>
+          <span title={alertId} data-test-subj={`${testSubjPrefix}AlertId-${alertId}`} css={idCss}>
             {alertId}
           </span>
         )}
@@ -167,7 +175,7 @@ const AlertId: React.FC<{ alertId: string; href?: string }> = ({ alertId, href }
               color="text"
               aria-label={EVIDENCE_COPY_ALERT_ID_LABEL}
               onClick={copy}
-              data-test-subj={`evidenceFactsAlertCopy-${alertId}`}
+              data-test-subj={`${testSubjPrefix}AlertCopy-${alertId}`}
             />
           )}
         </EuiCopy>

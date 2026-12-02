@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   EuiEmptyPrompt,
   EuiFlyout,
@@ -22,6 +22,8 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { Trail, TrailResolution } from '@kbn/alertzero-common';
 import { useTrailByAlert, useTrailByBatch } from '../../hooks/use_trails_api';
 import { TrailGraph } from './graph/trail_graph';
+import { TrailPinContext } from './graph/trail_pin_context';
+import type { TrailPinContextValue } from './graph/trail_pin_context';
 import { TrailSummaryPanel } from './summary/trail_summary_panel';
 import type { TrailView } from './trail_url_state';
 import {
@@ -41,11 +43,29 @@ import {
   getFlyoutRuleTitle,
 } from './translations';
 
+/** The test subject of the flyout element: how code outside it (the opener's Escape handling) finds it. */
+export const TRAIL_FLYOUT_TEST_SUBJ = 'trailFlyout';
+
 interface TrailFlyoutProps {
   batchExecutionId?: string;
   alertId?: string;
+  /**
+   * The proposal the trail was opened from. `alertId` is then only the key the trail is found by:
+   * it pins nothing, and the graph and the Summary lead with the proposal's group.
+   */
+  openedFromProposalId?: string;
   view: TrailView;
   onViewChange: (view: TrailView) => void;
+  /** The alert the trail is pinned to (`pin` of the URL, else `alert`, never from a proposal). */
+  pinnedAlertId?: string;
+  /**
+   * Pins an alert, or unpins with `undefined`. `batchExecutionId` is the run the trail resolved to,
+   * so a trail opened by an alert can keep showing the same run once it leaves `alert=`.
+   */
+  onPinChange: (alertId: string | undefined, batchExecutionId: string) => void;
+  /** Draws only the path of the pinned alert. */
+  onlyPath: boolean;
+  onOnlyPathChange: (onlyPath: boolean) => void;
   onClose: () => void;
 }
 
@@ -85,7 +105,25 @@ const FlyoutContent: React.FC<{
   error: Error | null;
   onRetry: () => void;
   onShowSummary: () => void;
-}> = ({ resolution, isLoading, isBatch, view, error, onRetry, onShowSummary }) => {
+  pinnedAlertId?: string;
+  openedFromProposalId?: string;
+  onPinChange: (alertId: string | undefined) => void;
+  onlyPath: boolean;
+  onOnlyPathChange: (onlyPath: boolean) => void;
+}> = ({
+  resolution,
+  isLoading,
+  isBatch,
+  view,
+  error,
+  onRetry,
+  onShowSummary,
+  pinnedAlertId,
+  openedFromProposalId,
+  onPinChange,
+  onlyPath,
+  onOnlyPathChange,
+}) => {
   if (error) {
     return (
       <KbnDangerCallout
@@ -119,9 +157,21 @@ const FlyoutContent: React.FC<{
   }
 
   return view === 'graph' ? (
-    <TrailGraph trail={resolution.trail} onShowSummary={onShowSummary} />
+    <TrailGraph
+      trail={resolution.trail}
+      onShowSummary={onShowSummary}
+      pinnedAlertId={pinnedAlertId}
+      openedFromProposalId={openedFromProposalId}
+      onPinChange={onPinChange}
+      onlyPath={onlyPath}
+      onOnlyPathChange={onOnlyPathChange}
+    />
   ) : (
-    <TrailSummaryPanel trail={resolution.trail} />
+    <TrailSummaryPanel
+      trail={resolution.trail}
+      pinnedAlertId={pinnedAlertId}
+      openedFromProposalId={openedFromProposalId}
+    />
   );
 };
 
@@ -132,8 +182,13 @@ const FlyoutContent: React.FC<{
 export const TrailFlyout: React.FC<TrailFlyoutProps> = ({
   batchExecutionId,
   alertId,
+  openedFromProposalId,
   view,
   onViewChange,
+  pinnedAlertId,
+  onPinChange,
+  onlyPath,
+  onOnlyPathChange,
   onClose,
 }) => {
   const titleId = useGeneratedHtmlId();
@@ -145,6 +200,31 @@ export const TrailFlyout: React.FC<TrailFlyoutProps> = ({
   const { data, isLoading, error, refetch } = batchExecutionId ? byBatch : byAlert;
 
   const ruleName = data?.kind === 'trail' ? getRuleName(data.trail) : undefined;
+  const resolvedBatchId = data?.kind === 'trail' ? data.trail.batchExecutionId : undefined;
+  // Every alert row of both tabs pins through this; the run is the one the trail resolved to.
+  const pinContext = useMemo<TrailPinContextValue | undefined>(
+    () =>
+      resolvedBatchId === undefined
+        ? undefined
+        : {
+            pinnedAlertId,
+            pin: (pinnedId) => onPinChange(pinnedId, resolvedBatchId),
+            unpin: () => onPinChange(undefined, resolvedBatchId),
+          },
+    [onPinChange, pinnedAlertId, resolvedBatchId]
+  );
+  // Stable while their inputs are: they reach the graph's pin context, so a new function on every
+  // render (every poll) would render every alert row again.
+  const handleRetry = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+  const handleShowSummary = useCallback(() => onViewChange('summary'), [onViewChange]);
+  const handlePinChange = useCallback(
+    (nextPinnedId: string | undefined) => {
+      if (resolvedBatchId !== undefined) onPinChange(nextPinnedId, resolvedBatchId);
+    },
+    [onPinChange, resolvedBatchId]
+  );
   const references = [
     batchExecutionId ? getFlyoutBatchReference(batchExecutionId) : undefined,
     alertId ? getFlyoutAlertReference(alertId) : undefined,
@@ -156,7 +236,7 @@ export const TrailFlyout: React.FC<TrailFlyoutProps> = ({
       ownFocus={false}
       onClose={onClose}
       aria-labelledby={titleId}
-      data-test-subj="trailFlyout"
+      data-test-subj={TRAIL_FLYOUT_TEST_SUBJ}
     >
       <EuiFlyoutHeader hasBorder>
         <EuiTitle size="m">
@@ -195,17 +275,22 @@ export const TrailFlyout: React.FC<TrailFlyoutProps> = ({
           aria-labelledby={view === 'graph' ? graphTabId : summaryTabId}
           data-test-subj="trailFlyoutTabPanel"
         >
-          <FlyoutContent
-            resolution={data}
-            isLoading={isLoading}
-            isBatch={Boolean(batchExecutionId)}
-            view={view}
-            error={error}
-            onRetry={() => {
-              void refetch();
-            }}
-            onShowSummary={() => onViewChange('summary')}
-          />
+          <TrailPinContext.Provider value={pinContext}>
+            <FlyoutContent
+              resolution={data}
+              isLoading={isLoading}
+              isBatch={Boolean(batchExecutionId)}
+              view={view}
+              error={error}
+              onRetry={handleRetry}
+              onShowSummary={handleShowSummary}
+              pinnedAlertId={pinnedAlertId}
+              openedFromProposalId={openedFromProposalId}
+              onPinChange={handlePinChange}
+              onlyPath={onlyPath}
+              onOnlyPathChange={onOnlyPathChange}
+            />
+          </TrailPinContext.Provider>
         </div>
       </EuiFlyoutBody>
     </EuiFlyout>

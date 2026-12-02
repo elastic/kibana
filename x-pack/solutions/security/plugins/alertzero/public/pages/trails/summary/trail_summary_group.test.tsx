@@ -728,6 +728,17 @@ describe('TrailSummaryGroup', () => {
         expect(screen.getAllByTestId(alertRowIds)).toHaveLength(3);
       });
 
+      it('links each id to that alert on the Alerts page in a new tab', () => {
+        getAlertsHref.mockImplementation((ids: string[]) => `/app/security/alerts?ids=${ids}`);
+        renderGroup(severalAlerts, { run });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+
+        const link = within(screen.getByTestId('trailSummaryAlert-a2')).getByTestId('trailAlertId');
+        expect(link).toHaveAttribute('href', '/app/security/alerts?ids=a2');
+        expect(link).toHaveAttribute('target', '_blank');
+      });
+
       it('keeps them mounted when the details are closed again', () => {
         renderGroup(severalAlerts, { run });
         const button = screen.getByRole('button', { name: 'Details' });

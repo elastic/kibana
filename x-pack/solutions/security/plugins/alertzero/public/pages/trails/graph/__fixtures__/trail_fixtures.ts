@@ -501,3 +501,114 @@ export const creationTrail = (focusAlertId?: string): Trail => {
 
   return { batchExecutionId: 'batch-exec-1', focusAlertId, nodes, edges };
 };
+
+/** The ids of the real captured two-alert group trail that the pin tests use. */
+export const PIN_ALERT_A = '491dc2a52ab847b1e731f8d9bda9ce1cd609b1e6b859a7d1588978a923fdf4bc';
+export const PIN_ALERT_B = 'f95802e80768e51993e4dfb7a4a26e611f1d5c1d06a606cc9a1cee0ef0a1c6df';
+export const PIN_CLASSIFICATION_ID = 'class:false_positive';
+export const PIN_DECISION_KEY = 'false_positive|proposal_candidate|c62aae86|dfa9c463';
+export const PIN_DECISION_ID = `decision:${PIN_DECISION_KEY}`;
+
+/**
+ * The trail of a batch whose classification and decision each list two false positives (A at 0.96, B at
+ * 0.82 and the focus) on one shared Investigation, proposal, creation run and review, with the evidence
+ * note; every connector sits right after its target, as the server emits them.
+ */
+export const twoAlertGroupTrail = (): Trail => {
+  const alerts = [
+    alertRef(PIN_ALERT_A, 'false_positive', { confidence: 0.96 }),
+    alertRef(PIN_ALERT_B, 'false_positive', { confidence: 0.82, isFocus: true }),
+  ];
+  const nodes: TrailNode[] = [];
+  const edges: TrailEdge[] = [];
+  const add = (node: TrailNode) => nodes.push(node);
+  const link = (source: string, kind: TrailLinkKind, target: string) => {
+    const connector = connect(source, kind, target);
+    add(connector.node);
+    edges.push(...connector.edges);
+  };
+
+  add(ruleNode());
+  add(alertsNode());
+  link('rule', 'raised', 'alerts');
+  add(batchNode());
+  link('alerts', 'triaged_in', 'batch');
+  add(
+    classificationNode(alerts, {
+      details: {
+        verdict: 'false_positive',
+        alertCount: 2,
+        alerts,
+        confidenceMin: 0.82,
+        confidenceMax: 0.96,
+      },
+    })
+  );
+  link('batch', 'classified_as', PIN_CLASSIFICATION_ID);
+  add(
+    decisionNode(PIN_DECISION_KEY, alerts, {
+      mode: 'mint',
+      confidenceFloor: 0.5,
+      confidenceMin: 0.82,
+      proposalId: 'prop-1',
+    })
+  );
+  link(PIN_CLASSIFICATION_ID, 'evaluated', PIN_DECISION_ID);
+  add(investigationNode('inv-1', { alertCount: 2 }));
+  link(PIN_DECISION_ID, 'recorded_in', 'investigation:inv-1');
+  add(creationNode('creation-exec-1'));
+  add(proposalNode('prop-1'));
+  link('investigation:inv-1', 'opened', 'proposal:prop-1');
+  link('creation:creation-exec-1', 'created', 'proposal:prop-1');
+  add({ ...reviewNode('review-exec-1'), status: 'completed' });
+  link('proposal:prop-1', 'reviewed_by', 'review:review-exec-1');
+
+  return withEvidenceNote({
+    batchExecutionId: 'batch-exec-1',
+    focusAlertId: PIN_ALERT_B,
+    nodes,
+    edges,
+  });
+};
+
+/**
+ * One classification (`x`, `y`, `z`) that spans two decisions on two Investigations: `d1` holds `x` and
+ * `y`, `d2` holds `z`. Every connector sits right after its target.
+ */
+export const mixedDecisionTrail = (): Trail => {
+  const x = alertRef('x', 'false_positive', { confidence: 0.9, isFocus: true });
+  const y = alertRef('y', 'false_positive', { confidence: 0.7 });
+  const z = alertRef('z', 'false_positive', { confidence: 0.6 });
+  const nodes: TrailNode[] = [];
+  const edges: TrailEdge[] = [];
+  const add = (node: TrailNode) => nodes.push(node);
+  const link = (source: string, kind: TrailLinkKind, target: string) => {
+    const connector = connect(source, kind, target);
+    add(connector.node);
+    edges.push(...connector.edges);
+  };
+
+  add(batchNode());
+  add(
+    classificationNode([x, y, z], {
+      details: {
+        verdict: 'false_positive',
+        alertCount: 3,
+        alerts: [x, y, z],
+        confidenceMin: 0.6,
+        confidenceMax: 0.9,
+      },
+    })
+  );
+  link('batch', 'classified_as', 'class:false_positive');
+  add(decisionNode('d1', [x, y], { confidenceMin: 0.7 }));
+  link('class:false_positive', 'evaluated', 'decision:d1');
+  add(decisionNode('d2', [z], { confidenceMin: 0.6 }));
+  link('class:false_positive', 'evaluated', 'decision:d2');
+  add(investigationNode('inv-1', { alertCount: 2 }));
+  link('decision:d1', 'recorded_in', 'investigation:inv-1');
+  add(investigationNode('inv-2', { alertCount: 1 }));
+  link('decision:d2', 'recorded_in', 'investigation:inv-2');
+
+  return { batchExecutionId: 'batch-exec-1', focusAlertId: 'x', nodes, edges };
+};

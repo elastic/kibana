@@ -70,6 +70,31 @@ describe('TrailSummaryPanel', () => {
     expect(screen.queryByTestId('trailSummaryFocus-2')).not.toBeInTheDocument();
   });
 
+  it('leads with the group of the proposal it was opened from, and marks no group', () => {
+    // The server's focus alert (a4, the true positive) is only the lookup key of the trail.
+    renderWithProviders(
+      <TrailSummaryPanel trail={forkedTrail('a4')} openedFromProposalId="prop-1" />
+    );
+
+    const first = screen.getByTestId('trailSummaryGroup-0');
+    expect(within(first).getByTestId('trailSummaryHeadline-0')).toHaveTextContent('False positive');
+    expect(screen.queryByTestId(/^trailSummaryFocus-/)).not.toBeInTheDocument();
+  });
+
+  it('lets a pinned alert lead instead of the proposal it was opened from', () => {
+    renderWithProviders(
+      <TrailSummaryPanel
+        trail={forkedTrail('a1')}
+        pinnedAlertId="a4"
+        openedFromProposalId="prop-1"
+      />
+    );
+
+    const first = screen.getByTestId('trailSummaryGroup-0');
+    expect(within(first).getByTestId('trailSummaryHeadline-0')).toHaveTextContent('True positive');
+    expect(within(first).getByTestId('trailSummaryFocus-0')).toBeInTheDocument();
+  });
+
   it('marks no group when no group lists the focus alert', () => {
     renderWithProviders(<TrailSummaryPanel trail={forkedTrail('not-in-any-group')} />);
 

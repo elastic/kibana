@@ -53,4 +53,21 @@ describe('buildTrailPath', () => {
     // Form encoding, as `buildTrailUrlSearch` writes it: a space is `+`.
     expect(buildTrailPath('a b&c=d/é')).toBe('/trails?alert=a+b%26c%3Dd%2F%C3%A9');
   });
+
+  it('opens it for the proposal without pinning, in the order alert then proposal', () => {
+    expect(buildTrailPath('alert-1', { proposalId: 'prop-1' })).toBe(
+      '/trails?alert=alert-1&proposal=prop-1'
+    );
+  });
+
+  it('keeps the one-argument form', () => {
+    expect(buildTrailPath('alert-1', {})).toBe('/trails?alert=alert-1');
+    expect(buildTrailPath('alert-1', { proposalId: undefined })).toBe('/trails?alert=alert-1');
+  });
+
+  it('drops a proposal id over the bound, like every id', () => {
+    expect(buildTrailPath('alert-1', { proposalId: 'p'.repeat(MAX_TRAIL_URL_ID_LENGTH + 1) })).toBe(
+      '/trails?alert=alert-1'
+    );
+  });
 });

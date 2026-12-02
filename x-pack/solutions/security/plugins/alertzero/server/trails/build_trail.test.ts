@@ -543,6 +543,9 @@ describe('buildTrail', () => {
         status: 'unavailable',
         unavailableReason: 'no_proposal_recorded',
       });
+      // The trail view finds this placeholder by its id: `proposal:none:` plus the decision's groupId.
+      const decision = onlyNode(trail, 'triage_decision');
+      expect(onlyNode(trail, 'proposal').id).toBe(`proposal:none:${decision.details.groupId}`);
     });
 
     it.each(['proposals_truncated', 'proposals_unreadable'] as const)(

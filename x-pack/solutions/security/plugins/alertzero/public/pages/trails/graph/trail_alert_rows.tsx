@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiBadge,
   EuiButtonEmpty,
+  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
@@ -27,16 +28,59 @@ import {
   GRAPH_GROUP_POPOVER_TITLE,
   GRAPH_GROUP_RATIONALE_ARIA,
   GRAPH_VERDICT_LABELS,
+  PIN_ALERT_TOOLTIP,
+  UNPIN_ALERT_TOOLTIP,
   getGraphAlertConfidence,
   getGraphAlertIdTooltip,
   getGraphOpenAlertLabel,
   getGraphShowAllLabel,
+  getPinAlertLabel,
   labelOrRaw,
 } from '../translations';
 import { getVerdictBadgeColor } from '../trail_shared';
 import { formatConfidence } from './trail_node_content';
+import { TrailPinContext } from './trail_pin_context';
 import { GROUP_ALERT_ROW_HEIGHT } from './trail_node_layout';
 import { shortenAlertId } from './trail_view_model';
+
+/**
+ * The pin button of a row: a control of its own beside the id, shown only inside a `TrailPinContext`.
+ * Its click is not passed on, so it never also acts on the card or the canvas around the row.
+ */
+const AlertPinButton: React.FC<{ alertId: string }> = ({ alertId }) => {
+  const pinContext = useContext(TrailPinContext);
+  if (!pinContext) return null;
+
+  const { pinnedAlertId, pin, unpin } = pinContext;
+  const isPinned = pinnedAlertId === alertId;
+
+  return (
+    <EuiFlexItem grow={false}>
+      <EuiToolTip
+        content={isPinned ? UNPIN_ALERT_TOOLTIP : PIN_ALERT_TOOLTIP}
+        disableScreenReaderOutput
+      >
+        <EuiButtonIcon
+          iconType={isPinned ? 'pinFill' : 'pin'}
+          size="xs"
+          color={isPinned ? 'primary' : 'text'}
+          // A stable name: the pressed state tells whether the alert is pinned.
+          aria-label={getPinAlertLabel(alertId)}
+          aria-pressed={isPinned}
+          data-test-subj={`trailAlertPin-${alertId}`}
+          onClick={(event: React.MouseEvent) => {
+            event.stopPropagation();
+            if (isPinned) {
+              unpin();
+            } else {
+              pin(alertId);
+            }
+          }}
+        />
+      </EuiToolTip>
+    </EuiFlexItem>
+  );
+};
 
 /** The rows of the card have the height the layout reserves; the popover rows grow with their text. */
 const FIXED_ROW_CSS = css`
@@ -108,6 +152,7 @@ export const AlertRow: React.FC<AlertRowProps> = ({
             )}
           </EuiText>
         </EuiFlexItem>
+        <AlertPinButton alertId={id} />
         <EuiFlexItem grow={false}>
           <EuiBadge color={getVerdictBadgeColor(verdict)}>
             {labelOrRaw(GRAPH_VERDICT_LABELS, verdict)}

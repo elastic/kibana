@@ -26,6 +26,12 @@ export const getFirstAlertId = (actionInput: unknown): string | undefined => {
     : undefined;
 };
 
-/** The app-relative path of the Trails page with the trail of the given alert open. */
-export const buildTrailPath = (alertId: string): string =>
-  `/trails?${buildTrailUrlSearch({ alert: alertId })}`;
+/**
+ * The app-relative path of the Trails page with the trail of the given alert open. With
+ * `proposalId` the trail is opened from that proposal: the alert is only the lookup key and pins
+ * nothing, since a proposal covers several alerts.
+ */
+export const buildTrailPath = (
+  alertId: string,
+  { proposalId }: { proposalId?: string } = {}
+): string => `/trails?${buildTrailUrlSearch({ alert: alertId, proposal: proposalId })}`;

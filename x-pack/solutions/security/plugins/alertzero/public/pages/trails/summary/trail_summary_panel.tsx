@@ -30,12 +30,27 @@ import {
 
 interface TrailSummaryPanelProps {
   trail: Trail;
+  /** The pinned alert: its group is listed first, in place of the server's focus alert's. */
+  pinnedAlertId?: string;
+  /**
+   * The proposal the trail was opened from. Without a pinned alert its group is listed first and no
+   * alert is marked: the alert the trail was found through is only a lookup key.
+   */
+  openedFromProposalId?: string;
 }
 
 /** What the system concluded for each group of alerts of a trail, why, and what is waiting on a person. */
-export const TrailSummaryPanel: React.FC<TrailSummaryPanelProps> = ({ trail }) => {
+export const TrailSummaryPanel: React.FC<TrailSummaryPanelProps> = ({
+  trail,
+  pinnedAlertId,
+  openedFromProposalId,
+}) => {
   const { getNodeHref } = useTrailLinks();
-  const explanation = useMemo(() => buildTrailExplanation(trail), [trail]);
+  const explanation = useMemo(
+    () =>
+      buildTrailExplanation(trail, undefined, { pinnedAlertId, proposalId: openedFromProposalId }),
+    [trail, pinnedAlertId, openedFromProposalId]
+  );
   const {
     state,
     unavailable,

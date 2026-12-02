@@ -15,34 +15,45 @@ import { VIEW_TRAIL_LINK, getViewTrailLinkAriaLabel } from '../../trails/transla
 interface ViewTrailLinkProps {
   proposalId: string;
   proposalTitle: string;
-  /** The alert whose trail opens: the first alert of the proposal's action input. */
+  /**
+   * The proposal's root id, which is what a trail matches a proposal on; it differs from
+   * `proposalId` once the proposal has been revised. Defaults to `proposalId`.
+   */
+  rootProposalId?: string;
+  /** The alert the trail is looked up through: the first alert of the proposal's action input. */
   alertId: string;
-  /** Opens the trail where the user is, so a plain click leaves the page as it is. */
-  onViewTrail: (alertId: string) => void;
+  /**
+   * Opens the trail where the user is, so a plain click leaves the page as it is. It is opened from
+   * the proposal: the alert is only the lookup key and is not pinned.
+   */
+  onViewTrail: (alertId: string, proposalId: string) => void;
 }
 
 /**
- * Opens the trail of one alert in a flyout on the current page. The link still points at the Trails
- * page, so a modified click (a new tab or window) lands there with the same trail open.
+ * Opens the trail of a proposal in a flyout on the current page, looked up through one of its
+ * alerts. The link still points at the Trails page, so a modified click (a new tab or window) lands
+ * there with the same trail open.
  */
 export const ViewTrailLink = ({
   proposalId,
   proposalTitle,
+  rootProposalId,
   alertId,
   onViewTrail,
 }: ViewTrailLinkProps) => {
   const history = useHistory();
   const { euiTheme } = useEuiTheme();
-  const path = buildTrailPath(alertId);
+  const trailProposalId = rootProposalId ?? proposalId;
+  const path = buildTrailPath(alertId, { proposalId: trailProposalId });
 
   const onClick = useCallback(
     (event: React.MouseEvent) => {
       // Leave modified clicks to the browser: they open the href in a new tab or window.
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      onViewTrail(alertId);
+      onViewTrail(alertId, trailProposalId);
     },
-    [alertId, onViewTrail]
+    [alertId, onViewTrail, trailProposalId]
   );
 
   return (

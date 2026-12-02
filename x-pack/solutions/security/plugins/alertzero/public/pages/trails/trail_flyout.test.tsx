@@ -7,7 +7,7 @@
 
 import './graph/__fixtures__/react_flow_test_setup';
 import React from 'react';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { TrailResolution, TrailUnavailableReason } from '@kbn/alertzero-common';
 import { useTrailByAlert, useTrailByBatch } from '../../hooks/use_trails_api';
 import { TrailFlyout } from './trail_flyout';
@@ -31,10 +31,20 @@ beforeEach(() => {
 const renderFlyout = (props: Partial<React.ComponentProps<typeof TrailFlyout>> = {}) => {
   const onClose = jest.fn();
   const onViewChange = jest.fn();
+  const onPinChange = jest.fn();
+  const onOnlyPathChange = jest.fn();
   const utils = renderWithProviders(
-    <TrailFlyout onClose={onClose} view="summary" onViewChange={onViewChange} {...props} />
+    <TrailFlyout
+      onClose={onClose}
+      view="summary"
+      onViewChange={onViewChange}
+      onlyPath={false}
+      onPinChange={onPinChange}
+      onOnlyPathChange={onOnlyPathChange}
+      {...props}
+    />
   );
-  return { ...utils, onClose, onViewChange };
+  return { ...utils, onClose, onViewChange, onPinChange, onOnlyPathChange };
 };
 
 describe('trail_flyout', () => {
@@ -293,5 +303,139 @@ describe('trail_flyout', () => {
     fireEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
 
     expect(onClose).toHaveBeenCalled();
+  });
+
+  describe('the pinned alert', () => {
+    it('gives the graph the pin: the chip names it and the switch reports its changes', async () => {
+      mockUseTrailByBatch.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
+      const { onOnlyPathChange } = renderFlyout({
+        batchExecutionId: 'batch-exec-1',
+        view: 'graph',
+        pinnedAlertId: 'a3',
+      });
+
+      const chip = await screen.findByTestId('trailPinChip');
+      expect(within(chip).getByTestId('trailPinChipAlertId-a3')).toBeInTheDocument();
+      fireEvent.click(within(chip).getByTestId('trailPinOnlySwitch'));
+      expect(onOnlyPathChange).toHaveBeenCalledWith(true);
+    });
+
+    it('draws only the path of the pinned alert for onlyPath', async () => {
+      mockUseTrailByBatch.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
+      renderFlyout({
+        batchExecutionId: 'batch-exec-1',
+        view: 'graph',
+        pinnedAlertId: 'a4',
+        onlyPath: true,
+      });
+
+      await waitFor(() =>
+        expect(screen.getAllByTestId('trailNode-classification')).toHaveLength(1)
+      );
+      expect(screen.queryByTestId('trailAlertRow-a1')).not.toBeInTheDocument();
+      expect(screen.getAllByTestId('trailAlertRow-a4').length).toBeGreaterThan(0);
+    });
+
+    it('pins an alert from a row of the graph, with the run the trail resolved to', async () => {
+      mockUseTrailByAlert.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
+      const { onPinChange } = renderFlyout({ alertId: 'a1', view: 'graph', pinnedAlertId: 'a1' });
+
+      const [button] = await screen.findAllByTestId('trailAlertPin-a2');
+      fireEvent.click(button);
+
+      expect(onPinChange).toHaveBeenCalledTimes(1);
+      expect(onPinChange).toHaveBeenCalledWith('a2', 'batch-exec-1');
+    });
+
+    it('unpins from the chip and from the pinned row, with the run the trail resolved to', async () => {
+      mockUseTrailByAlert.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
+      const { onPinChange } = renderFlyout({ alertId: 'a1', view: 'graph', pinnedAlertId: 'a1' });
+
+      fireEvent.click(await screen.findByTestId('trailPinChipUnpin'));
+      expect(onPinChange).toHaveBeenLastCalledWith(undefined, 'batch-exec-1');
+
+      fireEvent.click(screen.getAllByTestId('trailAlertPin-a1')[0]);
+      expect(onPinChange).toHaveBeenCalledTimes(2);
+      expect(onPinChange).toHaveBeenLastCalledWith(undefined, 'batch-exec-1');
+    });
+
+    it('lists the group of the pinned alert first in the summary, and pins from its Details list', () => {
+      mockUseTrailByBatch.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
+      const { onPinChange } = renderFlyout({
+        batchExecutionId: 'batch-exec-1',
+        view: 'summary',
+        pinnedAlertId: 'a4',
+      });
+
+      const first = screen.getByTestId('trailSummaryGroup-0');
+      expect(within(first).getByTestId('trailSummaryFocus-0')).toBeInTheDocument();
+      fireEvent.click(within(first).getByRole('button', { name: 'Details' }));
+      expect(within(first).getByTestId('trailSummaryAlert-a4')).toBeInTheDocument();
+      const pinButton = within(first).getByTestId('trailAlertPin-a4');
+      expect(pinButton).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(pinButton);
+      expect(onPinChange).toHaveBeenCalledWith(undefined, 'batch-exec-1');
+    });
+
+    it('keeps the summary of the original trail: the pinned alert stays in its group', () => {
+      mockUseTrailByBatch.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
+      renderFlyout({ batchExecutionId: 'batch-exec-1', view: 'summary', pinnedAlertId: 'a1' });
+
+      expect(screen.getAllByTestId(/^trailSummaryGroup-\d+$/)).toHaveLength(3);
+    });
+
+    it('shows no pin control for a trail that is not available', () => {
+      mockUseTrailByAlert.mockReturnValue(loaded({ kind: 'unavailable', reason: 'not_triaged' }));
+      renderFlyout({ alertId: 'a1', pinnedAlertId: 'a1' });
+
+      expect(screen.queryAllByTestId(/^trailAlertPin-/)).toHaveLength(0);
+    });
+  });
+
+  describe('opened from a proposal', () => {
+    const openedFromProposal = {
+      alertId: 'a4',
+      openedFromProposalId: 'prop-1',
+    };
+
+    it('draws the whole trail on the graph: no chip, no split, no highlighted row', async () => {
+      mockUseTrailByAlert.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a4') }));
+      renderFlyout({ ...openedFromProposal, view: 'graph' });
+
+      await waitFor(() => expect(screen.getAllByTestId(/^trailNode-/).length).toBeGreaterThan(0));
+      expect(screen.queryByTestId('trailPinChip')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailNodePinMark')).not.toBeInTheDocument();
+      expect(screen.getAllByTestId('trailNode-classification')).toHaveLength(2);
+      expect(document.querySelectorAll('[data-focus="true"]')).toHaveLength(0);
+    });
+
+    it('lists the group of the proposal first in the summary and marks no group', () => {
+      // The server's focus alert a4 is the true positive, the last group of the graph.
+      mockUseTrailByAlert.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a4') }));
+      renderFlyout({ ...openedFromProposal, view: 'summary' });
+
+      const first = screen.getByTestId('trailSummaryGroup-0');
+      expect(within(first).getByTestId('trailSummaryHeadline-0')).toHaveTextContent(
+        'False positive'
+      );
+      expect(screen.queryByTestId(/^trailSummaryFocus-/)).not.toBeInTheDocument();
+    });
+
+    it('still pins an alert from a row, with the run the trail resolved to', async () => {
+      mockUseTrailByAlert.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a4') }));
+      const { onPinChange } = renderFlyout({ ...openedFromProposal, view: 'graph' });
+
+      const [button] = await screen.findAllByTestId('trailAlertPin-a2');
+      fireEvent.click(button);
+
+      expect(onPinChange).toHaveBeenCalledWith('a2', 'batch-exec-1');
+    });
+
+    it('is a pinned trail as before without a proposal', async () => {
+      mockUseTrailByAlert.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a4') }));
+      renderFlyout({ alertId: 'a4', pinnedAlertId: 'a4', view: 'graph' });
+
+      expect(await screen.findByTestId('trailPinChip')).toBeInTheDocument();
+    });
   });
 });

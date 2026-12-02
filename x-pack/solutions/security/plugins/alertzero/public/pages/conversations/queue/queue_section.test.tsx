@@ -81,12 +81,23 @@ describe.each([
   { id: 'respond' as const, label: 'an open row', status: 'pending' as const },
   { id: 'closed' as const, label: 'a closed row', status: 'succeeded' as const },
 ])('QueueSection View trail link on $label', ({ id, status }) => {
-  it('renders View trail for a proposal with an alert id and the link target is /trails?alert=<id>', () => {
+  it('renders View trail for a proposal with an alert id and the link target is /trails?alert=<id>&proposal=<proposal id>', () => {
     renderSection(id, [proposal({ status })]);
 
     const link = screen.getByRole('link', { name: 'View trail for Close the false positives' });
     expect(link).toHaveTextContent('View trail');
-    expect(link).toHaveAttribute('href', '/trails?alert=alert-1');
+    expect(link).toHaveAttribute('href', '/trails?alert=alert-1&proposal=prop-1');
+  });
+
+  it('names the root of a revised proposal, which is what the trail matches on', () => {
+    const { onViewTrail } = renderSection(id, [proposal({ status, rootProposalId: 'root-1' })]);
+
+    expect(screen.getByRole('link', { name: /View trail for/ })).toHaveAttribute(
+      'href',
+      '/trails?alert=alert-1&proposal=root-1'
+    );
+    fireEvent.click(screen.getByText('View trail'));
+    expect(onViewTrail).toHaveBeenCalledWith('alert-1', 'root-1');
   });
 
   it('renders no link when there is no alert id', () => {
@@ -108,7 +119,7 @@ describe.each([
     fireEvent.click(screen.getByText('View trail'));
 
     expect(onViewTrail).toHaveBeenCalledTimes(1);
-    expect(onViewTrail).toHaveBeenCalledWith('alert-1');
+    expect(onViewTrail).toHaveBeenCalledWith('alert-1', 'prop-1');
     expect(history.location.pathname).toBe('/');
     expect(onClickCard).not.toHaveBeenCalled();
   });

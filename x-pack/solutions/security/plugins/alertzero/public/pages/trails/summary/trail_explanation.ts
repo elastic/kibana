@@ -12,6 +12,7 @@ import {
 import type { Trail, TrailAlertRef, TrailNode, TrailOutcome } from '@kbn/alertzero-common';
 import { foldConnectors } from '../graph/trail_focus_path';
 import { isPastExpiry } from '../graph/trail_node_content';
+import { withFocusAlert, withoutFocusAlert } from '../graph/trail_pin_focus';
 
 /** `unavailable` and `skipped` are a run whose batch could not be read or did not run: it has no groups. */
 export type ExplanationState = 'in_progress' | 'failed' | 'unavailable' | 'skipped' | 'ready';
@@ -117,7 +118,7 @@ export interface TrailExplanation {
   unavailable?: { reason: string; detail?: string };
   /** Read from the evidence node of the run; every group shows its own alerts of it. */
   evidence?: ExplanationEvidence;
-  /** The group of the focus alert first, then the others in graph order. */
+  /** The group of the opened proposal, else of the focus alert, first; then the others in graph order. */
   groups: ExplanationGroup[];
 }
 
@@ -225,9 +226,25 @@ const toBatchUnavailable = (batch: NodeOf<'triage_batch'>) => {
  * Turns a trail into plain data for the Summary: one group per triage decision (plus one per
  * outcome that has no decision, the alerts that got no verdict), read from the same nodes and links
  * the graph draws. It holds no copy; the UI words each `meaning.kind`.
+ * The group of the focus alert is listed first: the pinned alert when `options.pinnedAlertId` names an
+ * alert of the trail (it replaces the server's focus alert), else the server's.
+ * With `options.proposalId` and no pinned alert the trail was opened from that proposal: its alert is
+ * only a lookup key, so the server's focus alert is dropped (no group is a focus group, no alert is
+ * highlighted) and the group of the proposal is listed first instead.
  */
-export const buildTrailExplanation = (trail: Trail, now: number = Date.now()): TrailExplanation => {
-  const { nodes, focusAlertId } = trail;
+export const buildTrailExplanation = (
+  trail: Trail,
+  now: number = Date.now(),
+  {
+    pinnedAlertId,
+    proposalId: openedFromProposalId,
+  }: { pinnedAlertId?: string; proposalId?: string } = {}
+): TrailExplanation => {
+  const openedProposalId = pinnedAlertId === undefined ? openedFromProposalId : undefined;
+  const { nodes, focusAlertId } =
+    openedProposalId === undefined
+      ? withFocusAlert(trail, pinnedAlertId)
+      : withoutFocusAlert(trail);
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
   const links = foldConnectors(trail);
   const targetsOf = (sourceId: string, kind: string): TrailNode[] =>
@@ -395,9 +412,14 @@ export const buildTrailExplanation = (trail: Trail, now: number = Date.now()): T
   const orderOf = (node: TrailNode | undefined): number => (node ? nodes.indexOf(node) : -1);
   const outcomeByGroupId = new Map(outcomes.map((node) => [node.details.groupId, node]));
   const decidedGroupIds = new Set(decisions.map(({ details }) => details.groupId));
-  const groups = [
+  const entries = [
     ...decisions.map((decision) => ({
       order: orderOf(decision),
+      // Only a candidate is the group of a proposal, as for the proposal node of the group.
+      isOpened:
+        openedProposalId !== undefined &&
+        decision.details.outcome === 'proposal_candidate' &&
+        decision.details.proposalId === openedProposalId,
       group: buildGroup(decision, outcomeByGroupId.get(decision.details.groupId)),
     })),
     // Alerts with no verdict have no decision, only an outcome node.
@@ -405,11 +427,12 @@ export const buildTrailExplanation = (trail: Trail, now: number = Date.now()): T
       .filter(({ details }) => !decidedGroupIds.has(details.groupId))
       .map((outcomeNode) => ({
         order: orderOf(outcomeNode),
+        isOpened: false,
         group: buildGroup(undefined, outcomeNode),
       })),
-  ]
-    .sort((a, b) => a.order - b.order)
-    .map(({ group }) => group);
+  ].sort((a, b) => a.order - b.order);
+  const groups = entries.map(({ group }) => group);
+  const openedGroups = entries.filter(({ isOpened }) => isOpened).map(({ group }) => group);
 
   const batchUnavailable = state === 'unavailable' && batch ? toBatchUnavailable(batch) : undefined;
 
@@ -426,10 +449,12 @@ export const buildTrailExplanation = (trail: Trail, now: number = Date.now()): T
     durationMs: batch?.details.durationMs,
     earlierAttempts: alertsOrigin?.details.earlierAttempts,
     evidence: evidenceNode && toEvidence(evidenceNode),
-    // A stable sort: the groups of the focus alert come first, the others keep the graph order.
+    // A stable order: the groups of the opened proposal, then of the focus alert, come first, the
+    // others keep the graph order.
     groups: [
-      ...groups.filter(({ isFocus }) => isFocus),
-      ...groups.filter(({ isFocus }) => !isFocus),
+      ...openedGroups,
+      ...groups.filter((group) => !openedGroups.includes(group) && group.isFocus),
+      ...groups.filter((group) => !openedGroups.includes(group) && !group.isFocus),
     ],
   };
 };

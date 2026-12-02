@@ -29,8 +29,8 @@ export interface QueueSectionProps {
   selectedProposalId?: string;
   onClickAction: BaseActionsProps['onClickAction'];
   onClickCard: (id: Investigation['id']) => void;
-  /** Opens the trail of an alert in a flyout on this page. */
-  onViewTrail: (alertId: string) => void;
+  /** Opens the trail of a proposal, looked up through one of its alerts, in a flyout on this page. */
+  onViewTrail: (alertId: string, proposalId: string) => void;
   onOpenChat: (id: Investigation['id']) => void;
   canOpenInvestigationDetails?: boolean;
   getChatHref: (id: Investigation['id']) => string | undefined;
@@ -98,6 +98,7 @@ export const QueueSection = ({
         <ViewTrailLink
           proposalId={proposal.id}
           proposalTitle={proposal.title}
+          rootProposalId={proposal.rootProposalId}
           alertId={alertId}
           onViewTrail={onViewTrail}
         />

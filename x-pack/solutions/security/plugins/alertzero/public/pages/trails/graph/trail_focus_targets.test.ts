@@ -184,6 +184,129 @@ describe('getFocusTargets', () => {
     });
   });
 
+  describe('a proposal the trail was opened from', () => {
+    const bothInProgress = (focusAlertId?: string): Trail =>
+      withProposalStatus(
+        withProposalStatus(twoCandidateTrail(focusAlertId), 'prop-1', 'in_progress'),
+        'prop-2',
+        'in_progress'
+      );
+    const opened = (trail: Trail, proposalId: string | undefined) =>
+      getFocusTargets(trail, { proposalId });
+
+    it('puts the pipeline of that proposal first, before the first proposal in progress', () => {
+      const targets = opened(bothInProgress(), 'prop-2');
+
+      expect(targets.map(({ id }) => id)).toEqual([
+        'proposal:proposal:prop-2',
+        'proposal:proposal:prop-1',
+        'origin',
+      ]);
+      expect(targets[0]).toEqual({
+        id: 'proposal:proposal:prop-2',
+        kind: 'proposal',
+        label: GRAPH_FOCUS_LABELS.proposalPending,
+        nodeIds: ['investigation:inv-1', 'proposal:prop-2', 'review:review-2'],
+      });
+    });
+
+    it('lists it once, and keeps the order of the other targets', () => {
+      const trail = bothInProgress('a2');
+      expect(ids(trail)).toEqual([
+        'proposal:proposal:prop-2',
+        'alert_group',
+        'proposal:proposal:prop-1',
+        'origin',
+      ]);
+
+      expect(opened(trail, 'prop-1').map(({ id }) => id)).toEqual([
+        'proposal:proposal:prop-1',
+        'proposal:proposal:prop-2',
+        'alert_group',
+        'origin',
+      ]);
+      expect(opened(trail, 'prop-2').map(({ id }) => id)).toEqual(ids(trail));
+    });
+
+    it('builds the pipeline of a proposal that is not in progress, with its creation run', () => {
+      const trail = withProposalStatus(creationTrail(), 'prop-1', 'completed');
+      expect(ids(trail)).toEqual(['origin']);
+
+      const [first, ...rest] = opened(trail, 'prop-1');
+
+      expect(first).toEqual({
+        id: 'proposal:proposal:prop-1',
+        kind: 'proposal',
+        label: GRAPH_FOCUS_LABELS.proposalOpened,
+        nodeIds: [
+          'investigation:inv-1',
+          'creation:creation-exec-1',
+          'proposal:prop-1',
+          'review:review-exec-1',
+        ],
+      });
+      expect(rest.map(({ kind }) => kind)).toEqual(['origin']);
+    });
+
+    it.each(['completed', 'failed', 'skipped', 'unavailable', 'pending_creation'] as const)(
+      'also puts a proposal with the status %s first',
+      (status) => {
+        const trail = withProposalStatus(twoCandidateTrail(), 'prop-2', status);
+
+        expect(opened(trail, 'prop-2')[0].id).toBe('proposal:proposal:prop-2');
+      }
+    );
+
+    it('keeps the label of a proposal in progress', () => {
+      expect(opened(bothInProgress(), 'prop-2')[0].label).toBe(GRAPH_FOCUS_LABELS.proposalPending);
+    });
+
+    it('matches the root id of a revised proposal, not the id of its latest revision', () => {
+      const trail = withNodes(twoCandidateTrail(), (node) =>
+        node.type === 'proposal' && node.id === 'proposal:prop-2'
+          ? { ...node, details: { ...node.details, proposalId: 'rev-2', rootProposalId: 'prop-2' } }
+          : node
+      );
+
+      expect(opened(trail, 'prop-2')[0].id).toBe('proposal:proposal:prop-2');
+      expect(opened(trail, 'rev-2').map(({ id }) => id)).toEqual(ids(trail));
+    });
+
+    it('ignores an id that names no proposal of the trail', () => {
+      const trail = bothInProgress('a1');
+
+      expect(opened(trail, 'ghost')).toEqual(getFocusTargets(trail));
+      expect(opened(trail, undefined)).toEqual(getFocusTargets(trail));
+      expect(getFocusTargets(trail, {})).toEqual(getFocusTargets(trail));
+    });
+
+    it('leaves the other targets as they are, whether the proposal is in progress or not', () => {
+      const trail = withProposalStatus(forkedTrail('a1'), 'prop-1', 'completed');
+      const without = getFocusTargets(trail);
+
+      expect(without.map(({ kind }) => kind)).toEqual(['alert_group', 'origin']);
+      expect(opened(trail, 'prop-1').slice(1)).toEqual(without);
+    });
+
+    it('takes the initial fit of the view model: its nodes', () => {
+      expect(opened(bothInProgress(), 'prop-2')[0].nodeIds).toEqual([
+        'investigation:inv-1',
+        'proposal:prop-2',
+        'review:review-2',
+      ]);
+    });
+
+    it('does not repeat the start of the trail when the pipeline holds exactly its nodes', () => {
+      const trail: Trail = {
+        batchExecutionId: 'batch',
+        nodes: [{ ...proposalNode('solo'), status: 'completed' }],
+        edges: [],
+      };
+
+      expect(opened(trail, 'solo').map(({ id }) => id)).toEqual(['proposal:proposal:solo']);
+    });
+  });
+
   describe('the labels', () => {
     const labelOf = (proposalStatus: string | undefined) => {
       const trail = withNodes(creationTrail('a1'), (node) =>
