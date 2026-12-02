@@ -45,6 +45,13 @@ describe('ObservableTypePathsTable', () => {
     ).not.toBeChecked();
   });
 
+  it('labels each switch with the state of extraction', () => {
+    renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+    expect(screen.getByText('On')).toBeInTheDocument();
+    expect(screen.getByText('Off')).toBeInTheDocument();
+  });
+
   it('turns a field off and keeps the other fields as they are', async () => {
     renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 

@@ -46,12 +46,42 @@ describe('ObservableTypesTable', () => {
     expect(screen.getByTestId('observable-type-employee-id')).toBeInTheDocument();
   });
 
-  it('shows how many fields of a type are extracted', () => {
+  it('says that extraction runs for all fields of a type', () => {
     renderWithTestingProviders(<ObservableTypesTable {...props} />);
 
     expect(
       screen.getByTestId(`observable-type-fields-count-${OBSERVABLE_TYPE_AGENT_ID.key}`)
-    ).toHaveTextContent('1 of 1 extracted');
+    ).toHaveTextContent('Extracting from 1 field');
+  });
+
+  it('says that a type has no fields to extract from', () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    expect(
+      screen.getByTestId('observable-type-fields-count-observable-type-url')
+    ).toHaveTextContent('No fields to extract from');
+  });
+
+  it('says that extraction is off or runs for some fields', () => {
+    const rows = props.rows.map((row) =>
+      row.key === 'employee-id'
+        ? {
+            ...row,
+            paths: [
+              { path: 'user.employee_id', enabled: true },
+              { path: 'user.badge', enabled: false },
+            ],
+          }
+        : { ...row, paths: row.paths.map((path) => ({ ...path, enabled: false })) }
+    );
+    renderWithTestingProviders(<ObservableTypesTable {...props} rows={rows} />);
+
+    expect(screen.getByTestId('observable-type-fields-count-employee-id')).toHaveTextContent(
+      'Extracting from 1 of 2 fields'
+    );
+    expect(
+      screen.getByTestId(`observable-type-fields-count-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+    ).toHaveTextContent('Extraction is off');
   });
 
   it('shows the fields of a type when the user expands the row', async () => {

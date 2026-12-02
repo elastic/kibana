@@ -77,7 +77,7 @@ export const FIELDS_COLUMN = i18n.translate('xpack.cases.observableTypes.fieldsC
 });
 
 export const EXTRACT_COLUMN = i18n.translate('xpack.cases.observableTypes.extractColumn', {
-  defaultMessage: 'Extract',
+  defaultMessage: 'Extraction',
 });
 
 export const NO_FIELDS = i18n.translate('xpack.cases.observableTypes.noFields', {
@@ -97,11 +97,50 @@ export const EXTRACT_FROM_FIELD = (fieldName: string) =>
     defaultMessage: 'Extract values from {fieldName}',
   });
 
-export const EXTRACTED_FIELDS_COUNT = (extracted: number, total: number) =>
-  i18n.translate('xpack.cases.observableTypes.extractedFieldsCount', {
-    values: { extracted, total },
-    defaultMessage: '{extracted} of {total} extracted',
+export const EXTRACTION_ON = i18n.translate('xpack.cases.observableTypes.extractionOn', {
+  defaultMessage: 'On',
+});
+
+export const EXTRACTION_OFF = i18n.translate('xpack.cases.observableTypes.extractionOff', {
+  defaultMessage: 'Off',
+});
+
+export const EXTRACTION_STATUS = (enabled: number, total: number): string => {
+  if (total === 0) {
+    return i18n.translate('xpack.cases.observableTypes.extractionStatusNoFields', {
+      defaultMessage: 'No fields to extract from',
+    });
+  }
+  if (enabled === 0) {
+    return i18n.translate('xpack.cases.observableTypes.extractionStatusOff', {
+      defaultMessage: 'Extraction is off',
+    });
+  }
+  if (enabled === total) {
+    return i18n.translate('xpack.cases.observableTypes.extractionStatusAll', {
+      values: { total },
+      defaultMessage: 'Extracting from {total, plural, one {# field} other {# fields}}',
+    });
+  }
+  return i18n.translate('xpack.cases.observableTypes.extractionStatusSome', {
+    values: { enabled, total },
+    defaultMessage: 'Extracting from {enabled} of {total} fields',
   });
+};
+
+export const FIELDS_OF_TYPE = (typeLabel: string) =>
+  i18n.translate('xpack.cases.observableTypes.fieldsOfType', {
+    values: { typeLabel },
+    defaultMessage: 'Fields of {typeLabel}',
+  });
+
+export const ADD_FIELD_LABEL = i18n.translate('xpack.cases.observableTypes.addFieldLabel', {
+  defaultMessage: 'Add a field',
+});
+
+export const ADD_FIELD_HELP = i18n.translate('xpack.cases.observableTypes.addFieldHelp', {
+  defaultMessage: 'Enter the name of an alert field, for example user.id.',
+});
 
 export const SHOW_FIELDS = (typeLabel: string) =>
   i18n.translate('xpack.cases.observableTypes.showFields', {
@@ -123,7 +162,7 @@ export const FIELD_NAME_PLACEHOLDER = i18n.translate(
 );
 
 export const ADD_FIELD = i18n.translate('xpack.cases.observableTypes.addField', {
-  defaultMessage: 'Add field',
+  defaultMessage: 'Add',
 });
 
 export const REMOVE_FIELD = (fieldName: string) =>

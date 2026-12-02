@@ -17,6 +17,7 @@ import {
   EuiFlexItem,
   EuiScreenReaderOnly,
   EuiSpacer,
+  EuiTitle,
   useGeneratedHtmlId,
   EuiToolTip,
 } from '@elastic/eui';
@@ -126,7 +127,7 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
         name: i18n.FIELDS_COLUMN,
         render: (row: ObservableTypeRow) => (
           <span data-test-subj={`observable-type-fields-count-${row.key}`}>
-            {i18n.EXTRACTED_FIELDS_COUNT(
+            {i18n.EXTRACTION_STATUS(
               row.paths.filter(({ enabled }) => enabled).length,
               row.paths.length
             )}
@@ -178,6 +179,32 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
         if (expandedKeys.has(row.key)) {
           expandedRows[row.key] = (
             <div>
+              <EuiFlexGroup
+                alignItems="center"
+                justifyContent="spaceBetween"
+                gutterSize="s"
+                responsive={false}
+              >
+                <EuiFlexItem grow={false}>
+                  <EuiTitle size="xxs">
+                    <h4>{i18n.FIELDS_OF_TYPE(row.label)}</h4>
+                  </EuiTitle>
+                </EuiFlexItem>
+                {row.isBuiltin && toObservableTypeSettings([row]).length > 0 ? (
+                  <EuiFlexItem grow={false}>
+                    <EuiButtonEmpty
+                      size="s"
+                      iconType="refresh"
+                      isDisabled={disabled}
+                      onClick={() => setTypeToReset(row)}
+                      data-test-subj={`observable-type-reset-${row.key}`}
+                    >
+                      {i18n.RESET_TO_DEFAULTS}
+                    </EuiButtonEmpty>
+                  </EuiFlexItem>
+                ) : null}
+              </EuiFlexGroup>
+              <EuiSpacer size="xs" />
               <ObservableTypePathsTable
                 typeKey={row.key}
                 paths={row.paths}
@@ -185,20 +212,6 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
                 disabled={disabled}
                 onChange={(paths) => onChangePaths(row.key, paths)}
               />
-              {row.isBuiltin && toObservableTypeSettings([row]).length > 0 ? (
-                <>
-                  <EuiSpacer size="s" />
-                  <EuiButtonEmpty
-                    size="s"
-                    iconType="refresh"
-                    isDisabled={disabled}
-                    onClick={() => setTypeToReset(row)}
-                    data-test-subj={`observable-type-reset-${row.key}`}
-                  >
-                    {i18n.RESET_TO_DEFAULTS}
-                  </EuiButtonEmpty>
-                </>
-              ) : null}
             </div>
           );
         }
