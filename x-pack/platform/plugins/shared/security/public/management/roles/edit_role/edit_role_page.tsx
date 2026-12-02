@@ -630,7 +630,13 @@ export const EditRolePage: FunctionComponent<Props> = ({
               {...validator.validateRoleName(role)}
               {...(nameCheckError ? { error: nameCheckError, isInvalid: true } : {})}
               {...(creatingRoleAlreadyExists
-                ? { error: 'A role with this name already exists.', isInvalid: true }
+                ? {
+                    error: i18n.translate(
+                      'xpack.security.management.editRole.roleNameAlreadyExistsErrorMessage',
+                      { defaultMessage: 'A role with this name already exists.' }
+                    ),
+                    isInvalid: true,
+                  }
                 : {})}
             >
               <EuiFieldText
@@ -805,7 +811,7 @@ export const EditRolePage: FunctionComponent<Props> = ({
         fill
         onClick={saveRole}
         isLoading={isSaving}
-        disabled={isRoleReserved || creatingRoleAlreadyExists || !!nameCheckError || isSaving}
+        disabled={isRoleReserved || creatingRoleAlreadyExists || isSaving}
       >
         {saveText}
       </EuiButton>
@@ -834,6 +840,9 @@ export const EditRolePage: FunctionComponent<Props> = ({
       setFormError(result);
     } else {
       setFormError(null);
+      // The save request checks name availability itself, so drop any pending or failed lookup.
+      nameCheckRequest.current++;
+      setNameCheckError(undefined);
       saveInProgress.current = true;
       setIsSaving(true);
 

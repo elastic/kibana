@@ -416,10 +416,52 @@ describe('<EditRolePage />', () => {
     fireEvent.change(name, { target: { value: 'new-role' } });
     fireEvent.blur(name);
     await screen.findByText('Unable to check whether this role name is available. Try again.');
-    expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
+    expect(screen.getByTestId('roleFormSaveButton')).toBeEnabled();
     fireEvent.blur(name);
-    await waitFor(() => expect(screen.getByTestId('roleFormSaveButton')).toBeEnabled());
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Unable to check whether this role name is available. Try again.')
+      ).not.toBeInTheDocument()
+    );
     expect(props.rolesAPIClient.getRole).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows saving after a lookup failure and clears the lookup error', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.getRole.mockRejectedValueOnce({ body: { statusCode: 500 } });
+    props.rolesAPIClient.saveRole.mockRejectedValueOnce(new Error('unavailable'));
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'new-role' } });
+    fireEvent.blur(name);
+    await screen.findByText('Unable to check whether this role name is available. Try again.');
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    await waitFor(() => expect(props.notifications.toasts.addDanger).toHaveBeenCalledTimes(1));
+    expect(props.rolesAPIClient.saveRole).toHaveBeenCalledWith(
+      expect.objectContaining({ createOnly: true })
+    );
+    expect(
+      screen.queryByText('Unable to check whether this role name is available. Try again.')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('roleFormSaveButton')).toBeEnabled();
+  });
+
+  it('shows the existing name error when saving after a lookup failure conflicts', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.getRole.mockRejectedValueOnce({ body: { statusCode: 500 } });
+    props.rolesAPIClient.saveRole.mockRejectedValueOnce({ body: { statusCode: 409 } });
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'existing-role' } });
+    fireEvent.blur(name);
+    await screen.findByText('Unable to check whether this role name is available. Try again.');
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    await screen.findByText('A role with this name already exists.');
+    expect(
+      screen.queryByText('Unable to check whether this role name is available. Try again.')
+    ).not.toBeInTheDocument();
+    expect(props.notifications.toasts.addDanger).not.toHaveBeenCalled();
+    expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
   });
 
   describe('with spaces enabled', () => {
