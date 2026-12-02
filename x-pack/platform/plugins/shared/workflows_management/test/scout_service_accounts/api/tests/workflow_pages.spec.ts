@@ -581,13 +581,19 @@ steps:
               id = page.id;
               const wrong = page.path.replace(/\/k\/.+$/, '/k/wrong-secret');
               const wrongStatuses: number[] = [];
-              for (let attempt = 1; attempt <= 10; attempt++) {
-                const miss = await apiClient.get(wrong, { responseType: 'text' });
-                wrongStatuses.push(miss.statusCode);
-                missBody = miss.body as string;
+              // The first miss is an ordinary 404: the budget is not spent yet.
+              const firstMiss = await apiClient.get(wrong, { responseType: 'text' });
+              wrongStatuses.push(firstMiss.statusCode);
+              missBody = firstMiss.body as string;
+              for (let attempt = 2; attempt <= 10; attempt++) {
+                wrongStatuses.push(
+                  (await apiClient.get(wrong, { responseType: 'text' })).statusCode
+                );
               }
               locked = await apiClient.get(page.path, { responseType: 'text' });
-              lockedSubmit = await submit(apiClient, page.path, 'summary=Login+fails');
+              // An invalid form: an admitted submit answers 400 and starts no run, so a retried
+              // attempt cannot leave a run behind.
+              lockedSubmit = await submit(apiClient, page.path, 'summary=x');
               return [...new Set(wrongStatuses), locked.statusCode, lockedSubmit.statusCode];
             },
             { intervals: [0], timeout: LOCKOUT_POLL_TIMEOUT_MS }
