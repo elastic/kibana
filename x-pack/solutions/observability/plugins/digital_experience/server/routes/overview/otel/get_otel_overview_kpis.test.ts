@@ -10,7 +10,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { getOtelOverviewKpis, summariesCover } from './get_otel_overview_kpis';
+import { getOtelOverviewKpis, getOtelPeriodKpis, summariesCover } from './get_otel_overview_kpis';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -28,28 +28,58 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const CURRENT_ROW = {
+/** The load time and the latency, which sampling doesn't skew. */
+const CURRENT_ROW = { load_time: 1800, load_time_samples: 100, request_duration: 250_000_000 };
+const PREVIOUS_ROW = { load_time: 2000, load_time_samples: 90, request_duration: 200_000_000 };
+
+/** The counts of the sessions recorded in full, one row per session rate. */
+const CURRENT_COUNTS = {
+  session_rate: 1,
   page_loads: 120,
-  load_time: 1800,
-  load_time_samples: 100,
   js_errors: 6,
   http_requests: 50,
   failed_http_requests: 5,
-  request_duration: 250_000_000,
   sessions: 40,
   sessions_with_errors: 4,
 };
 
-const PREVIOUS_ROW = {
+const PREVIOUS_COUNTS = {
+  session_rate: 1,
   page_loads: 100,
-  load_time: 2000,
-  load_time_samples: 90,
   js_errors: 3,
   http_requests: 40,
   failed_http_requests: 2,
-  request_duration: 200_000_000,
   sessions: 32,
   sessions_with_errors: 2,
+};
+
+interface EsqlRequest {
+  query: string;
+  filter: unknown;
+}
+
+/**
+ * Answers each of the route's four queries (the load time and the counts per session rate, over
+ * the current and the previous period) with its own rows, whatever the order they run in.
+ */
+const mockKpis = (
+  client: ReturnType<typeof createTracedEsClientMock>['client'],
+  rows: {
+    current?: Record<string, unknown>[];
+    previous?: Record<string, unknown>[];
+    currentCounts?: Record<string, unknown>[];
+    previousCounts?: Record<string, unknown>[];
+  }
+) => {
+  client.esql.query.mockImplementation(((request: EsqlRequest) => {
+    const isCounts = request.query.includes('BY session_rate');
+    const isPrevious = JSON.stringify(request.filter).includes(`"gte":${HOUR}`);
+    const answers = isCounts
+      ? { current: rows.currentCounts, previous: rows.previousCounts }
+      : { current: rows.current, previous: rows.previous };
+    const answer = isPrevious ? answers.previous : answers.current;
+    return Promise.resolve(esqlResponse(answer ?? []));
+  }) as never);
 };
 
 const sessionsResponse = (sessions: number, aggregations: Record<string, unknown> = {}): never =>
@@ -80,9 +110,12 @@ const setup = () => {
 describe('getOtelOverviewKpis', () => {
   it('compares each KPI with the period of equal length before', async () => {
     const { client, esClient } = setup();
-    client.esql.query
-      .mockResolvedValueOnce(esqlResponse([CURRENT_ROW]))
-      .mockResolvedValueOnce(esqlResponse([PREVIOUS_ROW]));
+    mockKpis(client, {
+      current: [CURRENT_ROW],
+      previous: [PREVIOUS_ROW],
+      currentCounts: [CURRENT_COUNTS],
+      previousCounts: [PREVIOUS_COUNTS],
+    });
 
     const kpis = await getOtelOverviewKpis({
       esClient,
@@ -113,7 +146,7 @@ describe('getOtelOverviewKpis', () => {
 
   it('returns the Discover query of each tile, with the environment, filters and KQL query', async () => {
     const { client, esClient } = setup();
-    client.esql.query.mockResolvedValue(esqlResponse([CURRENT_ROW]));
+    mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
 
     const { discover } = await getOtelOverviewKpis({
       esClient,
@@ -141,9 +174,93 @@ describe('getOtelOverviewKpis', () => {
     expect(discover.pageLoads).toContain('KQL(');
   });
 
-  it('reads the previous period with the same query, application and environment', async () => {
+  it('counts every session each sampled one stands for, and leaves the load time as it is', async () => {
     const { client, esClient } = setup();
-    client.esql.query.mockResolvedValue(esqlResponse([CURRENT_ROW]));
+    mockKpis(client, {
+      current: [CURRENT_ROW],
+      currentCounts: [
+        // 10% of the sessions recorded: 4 sessions and 12 page loads stand for 10 times as many.
+        {
+          ...CURRENT_COUNTS,
+          session_rate: 0.1,
+          page_loads: 12,
+          js_errors: 1,
+          sessions: 4,
+          sessions_with_errors: 1,
+          http_requests: 5,
+          failed_http_requests: 1,
+        },
+        // The sessions of a release that records half of them.
+        {
+          ...CURRENT_COUNTS,
+          session_rate: 0.5,
+          page_loads: 10,
+          js_errors: 2,
+          sessions: 3,
+          sessions_with_errors: 1,
+          http_requests: 4,
+          failed_http_requests: 0,
+        },
+        // And those of an SDK that reports no rate, recorded in full.
+        {
+          ...CURRENT_COUNTS,
+          session_rate: 1,
+          page_loads: 5,
+          js_errors: 0,
+          sessions: 2,
+          sessions_with_errors: 0,
+          http_requests: 1,
+          failed_http_requests: 0,
+        },
+      ],
+    });
+
+    const kpis = await getOtelOverviewKpis({
+      esClient,
+      serviceName: 'storefront-web',
+      start: 2 * HOUR,
+      end: 3 * HOUR,
+      summaries: reach(3 * HOUR),
+    });
+
+    // 4 / 0.1 + 3 / 0.5 + 2
+    expect(kpis.sessions.value).toBe(48);
+    expect(kpis.pageLoads.value).toBe(12 / 0.1 + 10 / 0.5 + 5);
+    expect(kpis.jsErrors.value).toBe(1 / 0.1 + 2 / 0.5);
+    // The share of the sessions without an error is over the extrapolated sessions: 1 - 18 / 48.
+    expect(kpis.errorFreeSessions.value).toBeCloseTo(1 - (1 / 0.1 + 1 / 0.5) / 48);
+    expect(kpis.counts.sessionsWithErrors).toBe(12);
+    expect(kpis.counts.httpRequests).toBe(5 / 0.1 + 4 / 0.5 + 1);
+    // Samples of a percentile are not sessions: they stay as many as were measured.
+    expect(kpis.counts.loadTimeSamples).toBe(100);
+    expect(kpis.loadTime.value).toBe(1800);
+  });
+
+  it('leaves the session replay records out of every count', async () => {
+    const { client, esClient } = setup();
+    mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
+
+    await getOtelOverviewKpis({
+      esClient,
+      serviceName: 'storefront-web',
+      start: 2 * HOUR,
+      end: 3 * HOUR,
+      summaries: reach(3 * HOUR),
+    });
+
+    const queries = client.esql.query.mock.calls.map(
+      ([request]) => (request as unknown as EsqlRequest).query
+    );
+    // They carry the session's id but not its sampling rate, so they would count it once more.
+    expect(queries).toHaveLength(4);
+    queries.forEach((query) => {
+      expect(query).toContain('FROM logs-*.otel-*, -logs-rum.replay.otel-*, traces-*.otel-*');
+    });
+  });
+
+  it('reads the previous period with the same queries, application and environment', async () => {
+    const { client, esClient } = setup();
+    mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
 
     await getOtelOverviewKpis({
       esClient,
@@ -157,14 +274,28 @@ describe('getOtelOverviewKpis', () => {
       kuery: { term: { 'user.id': 'u-1' } },
     });
 
-    const [[current], [previous]] = client.esql.query.mock.calls;
-    expect(current.query).toBe(previous.query);
-    expect(current.query).toContain(
+    const calls = client.esql.query.mock.calls.map(
+      ([request]) => request as unknown as EsqlRequest
+    );
+    const [load, loadPrevious, counts, countsPrevious] = [
+      calls.find(({ query }) => !query.includes('BY session_rate')),
+      calls.filter(({ query }) => !query.includes('BY session_rate'))[1],
+      calls.find(({ query }) => query.includes('BY session_rate')),
+      calls.filter(({ query }) => query.includes('BY session_rate'))[1],
+    ];
+    if (!load || !loadPrevious || !counts || !countsPrevious) {
+      throw new Error('Expected both queries over both periods');
+    }
+    expect(load.query).toBe(loadPrevious.query);
+    expect(counts.query).toBe(countsPrevious.query);
+    expect(load.query).toContain(
       'PERCENTILE(attributes.browser.navigation_timing.load_event_end, 95)'
     );
-    expect(current.query).toContain('WHERE filter_browser IN ("Chrome")');
+    for (const { query } of [load, counts]) {
+      expect(query).toContain('WHERE filter_browser IN ("Chrome")');
+    }
 
-    const ranges = [current, previous].map(({ filter }) =>
+    const ranges = [load, loadPrevious, counts, countsPrevious].map(({ filter }) =>
       JSON.stringify(filter)
         .match(/"gte":(\d+),"lt":(\d+)/)
         ?.slice(1)
@@ -173,8 +304,10 @@ describe('getOtelOverviewKpis', () => {
     expect(ranges).toEqual([
       [2 * HOUR, 3 * HOUR],
       [HOUR, 2 * HOUR],
+      [2 * HOUR, 3 * HOUR],
+      [HOUR, 2 * HOUR],
     ]);
-    [current, previous].forEach(({ filter }) => {
+    calls.forEach(({ filter }) => {
       const text = JSON.stringify(filter);
       expect(text).toContain('storefront-web');
       expect(text).toContain('production');
@@ -182,10 +315,38 @@ describe('getOtelOverviewKpis', () => {
     });
   });
 
+  it('gives the KPIs of one period alone, with the counts of its session rates added up', async () => {
+    const { client, esClient } = setup();
+    mockKpis(client, {
+      current: [CURRENT_ROW],
+      currentCounts: [
+        { ...CURRENT_COUNTS, session_rate: 0.5, page_loads: 10, sessions: 4, js_errors: 1 },
+        { ...CURRENT_COUNTS, session_rate: 1, page_loads: 5, sessions: 2, js_errors: 0 },
+      ],
+    });
+
+    const kpis = await getOtelPeriodKpis({
+      esClient,
+      serviceName: 'storefront-web',
+      start: 2 * HOUR,
+      end: 3 * HOUR,
+      operationName: 'get_baseline_kpis',
+    });
+
+    expect(kpis).toMatchObject({ sessions: 10, pageLoads: 25, jsErrors: 2, loadTime: 1800 });
+    // Both queries run over the period, named after the search.
+    expect(client.esql.query).toHaveBeenCalledTimes(2);
+  });
+
   it('has no ratio or duration without the data, and zero counts', async () => {
     const { client, esClient } = setup();
     // Columns every document has null for are left out of the response.
-    client.esql.query.mockResolvedValue(esqlResponse([{ page_loads: 0, sessions: 0 }]));
+    mockKpis(client, {
+      current: [{}],
+      previous: [{}],
+      currentCounts: [{ session_rate: 1, page_loads: 0, sessions: 0 }],
+      previousCounts: [{ session_rate: 1, page_loads: 0, sessions: 0 }],
+    });
 
     const kpis = await getOtelOverviewKpis({
       esClient,
@@ -205,16 +366,17 @@ describe('getOtelOverviewKpis', () => {
   it('keeps error-free sessions within 0 and 100% when the estimates overlap', async () => {
     const { client, esClient } = setup();
     // COUNT_DISTINCT estimates: more sessions with errors than sessions in all.
-    client.esql.query.mockResolvedValue(
-      esqlResponse([{ ...CURRENT_ROW, sessions: 5000, sessions_with_errors: 5012 }])
-    );
+    mockKpis(client, {
+      current: [CURRENT_ROW],
+      currentCounts: [{ ...CURRENT_COUNTS, sessions: 5000, sessions_with_errors: 5012 }],
+    });
 
     const kpis = await getOtelOverviewKpis({
       esClient,
       serviceName: 'storefront-web',
-      start: HOUR,
-      end: 2 * HOUR,
-      summaries: reach(2 * HOUR),
+      start: 2 * HOUR,
+      end: 3 * HOUR,
+      summaries: reach(3 * HOUR),
     });
 
     expect(kpis.errorFreeSessions.value).toBe(0);
@@ -335,7 +497,6 @@ describe('getOtelOverviewKpis', () => {
       expect(query).toContain('PERCENTILE(');
       expect(query).not.toContain('AVG(');
       expect(query).not.toContain('COUNT_DISTINCT');
-      expect(query).not.toContain('is_http_request');
       // Elasticsearch reads only the page loads.
       const filterText = JSON.stringify(filter);
       expect(filterText).toContain('{"term":{"event_name":"browser.navigation_timing"}}');
@@ -402,7 +563,7 @@ describe('getOtelOverviewKpis', () => {
       ['a URL text filter', { filters: { pageContains: [{ value: 'cart', exclude: false }] } }],
     ])('reads every KPI from the events with %s', async (_name, narrowing) => {
       const { client, esClient } = setup();
-      client.esql.query.mockResolvedValue(esqlResponse([CURRENT_ROW]));
+      mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
 
       const kpis = await getOtelOverviewKpis({
         esClient,
@@ -415,7 +576,8 @@ describe('getOtelOverviewKpis', () => {
 
       expect(client.search).not.toHaveBeenCalled();
       expect(kpis.sessions.value).toBe(40);
-      expect(client.esql.query.mock.calls[0][0].query).toContain('COUNT_DISTINCT');
+      // Both periods' timings and counts.
+      expect(client.esql.query).toHaveBeenCalledTimes(4);
     });
 
     it('reads every KPI from the events when the user cannot read the summaries', async () => {
@@ -429,7 +591,7 @@ describe('getOtelOverviewKpis', () => {
           meta: {} as never,
         })
       );
-      client.esql.query.mockResolvedValue(esqlResponse([CURRENT_ROW]));
+      mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
 
       const kpis = await getOtelOverviewKpis({
         esClient,
@@ -440,7 +602,8 @@ describe('getOtelOverviewKpis', () => {
       });
 
       expect(kpis.sessions.value).toBe(40);
-      expect(client.esql.query.mock.calls[0][0].query).toContain('COUNT_DISTINCT');
+      // Both periods' timings and counts.
+      expect(client.esql.query).toHaveBeenCalledTimes(4);
     });
 
     it('does not hide another failure of the summaries behind the events', async () => {
@@ -491,7 +654,7 @@ describe('getOtelOverviewKpis', () => {
       'reads every KPI from the events when the summaries %s',
       async (_name, start, end, summaries) => {
         const { client, esClient } = setup();
-        client.esql.query.mockResolvedValue(esqlResponse([CURRENT_ROW]));
+        mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
 
         const kpis = await getOtelOverviewKpis({
           esClient,
@@ -503,7 +666,8 @@ describe('getOtelOverviewKpis', () => {
 
         expect(client.search).not.toHaveBeenCalled();
         expect(kpis.sessions.value).toBe(40);
-        expect(client.esql.query.mock.calls[0][0].query).toContain('COUNT_DISTINCT');
+        // Both periods' timings and counts.
+        expect(client.esql.query).toHaveBeenCalledTimes(4);
       }
     );
 

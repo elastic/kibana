@@ -18,7 +18,7 @@ import {
 } from '../../../lib/helpers/aggregations';
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { OVERVIEW_SESSIONS_KPIS_SPAN_NAME } from '../constants';
-import type { OverviewKpisRow } from './kpis_query';
+import type { OverviewKpiCountsRow, OverviewKpisRow } from './kpis_query';
 import { summaryFilterClauses } from './summary_filters';
 
 export interface SessionsKpisParams {
@@ -108,18 +108,22 @@ interface SessionsKpisAggregations {
   histogramLoadTimes: { value: number | null };
 }
 
-/** The columns of `OverviewKpisRow` that the summaries have, and the request latency. */
-export type SessionsKpisRow = Omit<OverviewKpisRow, 'request_duration'> & {
-  /**
-   * The page loads with a load time in the summaries' histograms: none where the summaries
-   * predate them, while `load_time_samples` has some.
-   */
-  histogram_load_times: number;
-  /** The HTTP requests that report a duration, which the latency averages over. */
-  timed_http_requests: number;
-  /** The average duration of those requests, `null` without any. */
-  request_latency_ms: number | null;
-};
+/**
+ * The columns of `OverviewKpisRow` and `OverviewKpiCountsRow` that the summaries have, and the
+ * request latency.
+ */
+export type SessionsKpisRow = Omit<OverviewKpisRow, 'request_duration'> &
+  Required<Omit<OverviewKpiCountsRow, 'session_rate'>> & {
+    /**
+     * The page loads with a load time in the summaries' histograms: none where the summaries
+     * predate them, while `load_time_samples` has some.
+     */
+    histogram_load_times: number;
+    /** The HTTP requests that report a duration, which the latency averages over. */
+    timed_http_requests: number;
+    /** The average duration of those requests, `null` without any. */
+    request_latency_ms: number | null;
+  };
 
 const toRow = (response: estypes.SearchResponse<unknown>): SessionsKpisRow => {
   const aggregations = response.aggregations as unknown as SessionsKpisAggregations | undefined;

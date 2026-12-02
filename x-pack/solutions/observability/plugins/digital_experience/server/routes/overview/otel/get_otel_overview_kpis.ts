@@ -21,10 +21,13 @@ import { runEsql, timeFilter } from '../../../lib/esql';
 import { serviceDocuments } from '../../../lib/otel/queries';
 import type { SummariesReach } from '../../../services/sessions/summaries_reach';
 import type { ApplicationSearch } from '../../application_tab_route';
+import { extrapolatedCount } from '../../../../common/session_sampling';
 import { overviewDiscoverQueries } from './discover_queries';
 import {
+  overviewKpiCountsQuery,
   overviewKpisQuery,
   overviewTimingsQuery,
+  type OverviewKpiCountsRow,
   type OverviewKpisRow,
   type OverviewTimingsRow,
   type TimingsOptions,
@@ -77,15 +80,39 @@ const ratioOf = (count: number, total: number): number | null => (total > 0 ? co
 const errorFreeShareOf = (sessions: number, sessionsWithErrors: number): number =>
   1 - Math.min(sessionsWithErrors, sessions) / sessions;
 
+/** The counts of one period, over every session. */
+type KpiCounts = Required<Omit<OverviewKpiCountsRow, 'session_rate'>>;
+
+/** The counts of the events per session rate, extrapolated to all sessions. */
+const extrapolatedCounts = (countRows: readonly OverviewKpiCountsRow[]): KpiCounts => {
+  const countOf = (column: keyof KpiCounts) =>
+    extrapolatedCount(countRows, (countRow) => countRow[column]);
+  return {
+    sessions: countOf('sessions'),
+    sessions_with_errors: countOf('sessions_with_errors'),
+    page_loads: countOf('page_loads'),
+    js_errors: countOf('js_errors'),
+    http_requests: countOf('http_requests'),
+    failed_http_requests: countOf('failed_http_requests'),
+  };
+};
+
 /**
- * The KPIs of one period's row; a missing row or column has no data. `request_latency_ms`, from
- * the session summaries, replaces the events' `request_duration` when set.
+ * The KPIs of one period: the row of the load time and the latency, and the counts. A missing row
+ * or column has no data. `request_latency_ms`, from the session summaries, replaces the events'
+ * `request_duration` when set.
  */
-const toKpis = (row: (OverviewKpisRow & { request_latency_ms?: number | null }) | undefined) => {
-  const sessions = row?.sessions ?? 0;
-  const sessionsWithErrors = row?.sessions_with_errors ?? 0;
-  const httpRequests = row?.http_requests ?? 0;
-  const failedHttpRequests = row?.failed_http_requests ?? 0;
+const toKpis = (
+  row: (OverviewKpisRow & { request_latency_ms?: number | null }) | undefined,
+  {
+    sessions,
+    sessions_with_errors: sessionsWithErrors,
+    page_loads: pageLoads,
+    js_errors: jsErrors,
+    http_requests: httpRequests,
+    failed_http_requests: failedHttpRequests,
+  }: KpiCounts
+) => {
   const requestDuration = row?.request_duration ?? null;
   const eventsLatency =
     requestDuration === null ? null : requestDuration / NANOSECONDS_PER_MILLISECOND;
@@ -93,10 +120,10 @@ const toKpis = (row: (OverviewKpisRow & { request_latency_ms?: number | null }) 
     sessions,
     sessionsWithErrors,
     errorFreeSessions: sessions > 0 ? errorFreeShareOf(sessions, sessionsWithErrors) : null,
-    pageLoads: row?.page_loads ?? 0,
+    pageLoads,
     loadTime: row?.load_time ?? null,
     loadTimeSamples: row?.load_time_samples ?? 0,
-    jsErrors: row?.js_errors ?? 0,
+    jsErrors,
     httpRequests,
     failedHttpRequests,
     failedHttpRatio: ratioOf(failedHttpRequests, httpRequests),
@@ -145,13 +172,22 @@ export const getOtelPeriodKpis = async ({
   /** Names the search's span. */
   operationName: string;
 }): Promise<PeriodKpis> => {
-  const [row] = await runEsql<OverviewKpisRow>(
-    esClient,
-    operationName,
-    overviewKpisQuery(filters, percentile),
-    periodFilter(application, start, end)
-  );
-  return toKpis(row);
+  const filter = periodFilter(application, start, end);
+  const [[row], countRows] = await Promise.all([
+    runEsql<OverviewKpisRow>(
+      esClient,
+      operationName,
+      overviewKpisQuery(filters, percentile),
+      filter
+    ),
+    runEsql<OverviewKpiCountsRow>(
+      esClient,
+      `${operationName}_counts`,
+      overviewKpiCountsQuery(filters),
+      filter
+    ),
+  ]);
+  return toKpis(row, extrapolatedCounts(countRows));
 };
 
 /**
@@ -180,21 +216,24 @@ const getEventsKpis = async ({
   previousPeriod,
 }: KpisSearch) => {
   const query = overviewKpisQuery(filters, percentile);
-  const [[currentRow], [previousRow]] = await Promise.all([
-    runEsql<OverviewKpisRow>(
+  const countsQuery = overviewKpiCountsQuery(filters);
+  const currentFilter = periodFilter(application, start, end);
+  const previousFilter = periodFilter(application, previousPeriod.start, previousPeriod.end);
+  const [[currentRow], [previousRow], currentCounts, previousCounts] = await Promise.all([
+    runEsql<OverviewKpisRow>(esClient, 'get_overview_kpis', query, currentFilter),
+    runEsql<OverviewKpisRow>(esClient, 'get_overview_kpis_previous', query, previousFilter),
+    runEsql<OverviewKpiCountsRow>(esClient, 'get_overview_kpi_counts', countsQuery, currentFilter),
+    runEsql<OverviewKpiCountsRow>(
       esClient,
-      'get_overview_kpis',
-      query,
-      periodFilter(application, start, end)
-    ),
-    runEsql<OverviewKpisRow>(
-      esClient,
-      'get_overview_kpis_previous',
-      query,
-      periodFilter(application, previousPeriod.start, previousPeriod.end)
+      'get_overview_kpi_counts_previous',
+      countsQuery,
+      previousFilter
     ),
   ]);
-  return { current: toKpis(currentRow), previous: toKpis(previousRow) };
+  return {
+    current: toKpis(currentRow, extrapolatedCounts(currentCounts)),
+    previous: toKpis(previousRow, extrapolatedCounts(previousCounts)),
+  };
 };
 
 /**
@@ -274,16 +313,37 @@ const getSummariesKpis = async (search: KpisSearch) => {
     withLatency: periods.some(lacksRequestDurations),
   };
   const [currentTimings, previousTimings] = await getEventsTimings(search, options);
+  // The summaries' counts are of the sessions recorded, unscaled by any sampling rate.
   const toPeriodKpis = (
-    { request_latency_ms: requestLatencyMs, load_time: loadTime, ...counts }: SessionsKpisRow,
+    {
+      request_latency_ms: requestLatencyMs,
+      load_time: loadTime,
+      load_time_samples: loadTimeSamples,
+      sessions: sessionCount,
+      sessions_with_errors: sessionsWithErrors,
+      page_loads: pageLoads,
+      js_errors: jsErrors,
+      http_requests: httpRequests,
+      failed_http_requests: failedHttpRequests,
+    }: SessionsKpisRow,
     timings: OverviewTimingsRow | undefined
   ) =>
-    toKpis({
-      ...counts,
-      load_time: options.withLoadTime ? timings?.load_time : loadTime,
-      request_duration: timings?.request_duration,
-      ...(options.withLatency ? {} : { request_latency_ms: requestLatencyMs }),
-    });
+    toKpis(
+      {
+        load_time: options.withLoadTime ? timings?.load_time : loadTime,
+        load_time_samples: loadTimeSamples,
+        request_duration: timings?.request_duration,
+        ...(options.withLatency ? {} : { request_latency_ms: requestLatencyMs }),
+      },
+      {
+        sessions: sessionCount,
+        sessions_with_errors: sessionsWithErrors,
+        page_loads: pageLoads,
+        js_errors: jsErrors,
+        http_requests: httpRequests,
+        failed_http_requests: failedHttpRequests,
+      }
+    );
   return {
     current: toPeriodKpis(sessions.current, currentTimings),
     previous: toPeriodKpis(sessions.previous, previousTimings),

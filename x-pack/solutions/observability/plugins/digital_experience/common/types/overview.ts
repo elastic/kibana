@@ -125,6 +125,6 @@ export interface EntryPage {
  * summaries have too (browser, OS, device, country and app version), from the most sessions.
  */
 export interface ApplicationEntryPagesResponse {
-  /** Up to ten, with the most sessions first. */
+  /** Up to `PAGE_LIST_ROWS`, with the most sessions first. */
   entryPages: EntryPage[];
 }

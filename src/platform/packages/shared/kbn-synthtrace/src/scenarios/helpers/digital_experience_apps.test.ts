@@ -88,6 +88,15 @@ describe('digital experience apps', () => {
       });
     });
 
+    it('accepts the day-long session length, and names it among the lengths it rejects others for', () => {
+      expect(parseDigitalExperienceScenarioOpts({ sessionLength: 'day' }, FROM).sessionLength).toBe(
+        'day'
+      );
+      expect(() => parseDigitalExperienceScenarioOpts({ sessionLength: 'week' }, FROM)).toThrow(
+        /typical, long, marathon, day/
+      );
+    });
+
     it('accepts typed values', () => {
       expect(
         parseDigitalExperienceScenarioOpts(

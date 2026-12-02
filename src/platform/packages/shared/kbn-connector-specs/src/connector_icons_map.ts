@@ -517,4 +517,20 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+
+  [
+    '.crowdstrike2',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconcrowdstrike2" */ './specs/crowdstrike2/icon')
+    ),
+  ],
+  [
+    '.cisco_duo',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoDuo" */ './specs/cisco_duo/icon')),
+  ],
+
+  [
+    '.pingone',
+    lazy(() => import(/* webpackChunkName: "connectorIconpingone" */ './specs/pingone/icon')),
+  ],
 ]);

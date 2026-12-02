@@ -9,13 +9,14 @@ import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import { PAGE_LIST_ROWS } from '../../../../common/top_rows';
 import type { ApplicationEntryPagesResponse } from '../../../../common/types/overview';
 import type { CountedTermsAggregation } from '../../../lib/helpers/aggregations';
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { summaryFilterClauses } from './summary_filters';
 
-/** How many entry pages the Overview lists. */
-export const ENTRY_PAGES_SIZE = 10;
+/** How many entry pages the Overview holds, which its table pages through. */
+export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS;
 
 interface EntryPageBucket {
   key: string | number;
