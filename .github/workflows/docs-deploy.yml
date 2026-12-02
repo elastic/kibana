@@ -31,9 +31,10 @@ jobs:
           fi
           if [ "$count" -gt 0 ]; then
             echo "artifact=api-preview-specs" >> "$GITHUB_OUTPUT"
-            # Link the API pages only when the PR changes the specs. Without a PR number, or if the lookup fails, link them anyway.
+            # Link the API pages only when the PR changes the specs. Without a PR number, if the lookup fails, or if it hits
+            # GitHub's 3,000-file cap on the list, link them anyway.
             if [ -n "$PR_NUMBER" ] && files=$(gh api --paginate "repos/${{ github.repository }}/pulls/$PR_NUMBER/files" --jq '.[].filename') \
-              && ! grep -q '^oas_docs/output/' <<< "$files"; then
+              && [ "$(wc -l <<< "$files")" -lt 3000 ] && ! grep -q '^oas_docs/output/' <<< "$files"; then
               exit 0
             fi
             printf 'links<<EOF\napi/kibana\napi/kibana-serverless\nEOF\n' >> "$GITHUB_OUTPUT"
