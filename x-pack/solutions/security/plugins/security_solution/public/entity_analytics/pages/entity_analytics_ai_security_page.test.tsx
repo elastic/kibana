@@ -9,6 +9,7 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TestProviders } from '../../common/mock';
+import { useApprovedLists } from '../components/ai_security/hooks/use_approved_lists';
 import { useAgentInventory } from '../components/ai_security/hooks/use_agent_inventory';
 import {
   mockInventoryRow as row,
@@ -33,6 +34,9 @@ jest.mock('@elastic/charts', () => ({
   CurveType: { CURVE_STEP: 'curveStep' },
 }));
 jest.mock('../../common/hooks/use_space_id', () => ({ useSpaceId: () => 'gen-demo' }));
+jest.mock('../components/ai_security/hooks/use_approved_lists', () => ({
+  useApprovedLists: jest.fn(),
+}));
 jest.mock('../components/ai_security/hooks/use_agent_inventory', () => ({
   useAgentInventory: jest.fn(),
 }));
@@ -171,6 +175,15 @@ const mockInventory = (overrides: Record<string, unknown>) =>
     ...overrides,
   });
 
+const mockApproved = (lists: { tools: Set<string>; domains: Set<string> } | undefined) =>
+  (useApprovedLists as jest.Mock).mockReturnValue({
+    lists,
+    isLoading: false,
+    setUp: { mutate: jest.fn(), isLoading: false },
+    setTool: { mutate: jest.fn() },
+    setDomain: { mutate: jest.fn() },
+  });
+
 const shownRowIds = () =>
   screen
     .getAllByTestId(/^aiAgentsTableRow-/)
@@ -179,6 +192,7 @@ const shownRowIds = () =>
 describe('EntityAnalyticsAiSecurityPage', () => {
   beforeEach(() => {
     mockInventory({});
+    mockApproved(undefined);
     (useSessionsEnabled as jest.Mock).mockReturnValue(true);
     (useSessionRecords as jest.Mock).mockReturnValue({
       data: { missing: false, data: [sessionRecord] },
@@ -340,6 +354,44 @@ describe('EntityAnalyticsAiSecurityPage', () => {
     const averyRow = screen.getByTestId('aiAgentsTableRow-avery-install');
     expect(within(averyRow).getByTestId('aiAgentsTableSessions')).toHaveTextContent(/^4$/);
     expect(within(averyRow).getByTestId('aiAgentsTableMachines')).toHaveTextContent(/^1$/);
+  });
+
+  it('says Approved tools not set, and shows no approved status, until the lists are set up', () => {
+    renderPage();
+    expect(screen.getByTestId('aiSecurityApprovedToolsNotSet')).toHaveTextContent(
+      'Approved tools not set'
+    );
+    expect(screen.queryByTestId('aiAgentsTableNotApprovedBadge')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('aiAgentsTablePersonalAccountBadge')).not.toBeInTheDocument();
+  });
+
+  it('badges the agents outside the approved lists, and the Unsanctioned tile counts them, with no store', () => {
+    mockInventory({
+      storeInstalled: false,
+      rows: [
+        row({ entityId: 'a1', agentName: 'claude_code', accountEmails: ['avery@example.org'] }),
+        row({ entityId: 'a2', agentName: 'cursor', accountEmails: ['kim@example.org'] }),
+        row({ entityId: 'a3', agentName: 'claude_code', accountEmails: ['sam@example.net'] }),
+        row({ entityId: 'a4', agentName: 'claude_code', accountEmails: [] }),
+      ],
+    });
+    mockApproved({ tools: new Set(['claude_code']), domains: new Set(['example.org']) });
+    renderPage();
+    expect(
+      within(screen.getByTestId('aiAgentsTableRow-a2')).getByTestId('aiAgentsTableNotApprovedBadge')
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('aiAgentsTableRow-a3')).getByTestId(
+        'aiAgentsTablePersonalAccountBadge'
+      )
+    ).toBeInTheDocument();
+    const noEmail = within(screen.getByTestId('aiAgentsTableRow-a4'));
+    expect(noEmail.queryByTestId('aiAgentsTablePersonalAccountBadge')).not.toBeInTheDocument();
+    expect(noEmail.queryByTestId('aiAgentsTableNotApprovedBadge')).not.toBeInTheDocument();
+    const tile = screen.getByTestId('eaFaceliftSignalCard-unsanctioned');
+    expect(tile).toHaveTextContent('2');
+    fireEvent.click(tile);
+    expect(shownRowIds()).toEqual(['aiAgentsTableRow-a2', 'aiAgentsTableRow-a3']);
   });
 
   it('says why Agents is empty', () => {

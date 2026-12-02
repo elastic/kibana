@@ -30,6 +30,7 @@ import type { AgentInventoryRow, AgentSessionStats, SignedInAccount } from '../t
 import { getAccountEmails, getAccountLabel, getAgentDisplayName, getMachines } from '../utils';
 import {
   getAgentRiskSortValue,
+  getRowApproval,
   getSessionsSortValue,
   hasSuspiciousActivity,
   isUnsanctioned,
@@ -68,7 +69,14 @@ import { TopDetectionBadge } from './detection_badge';
 import { EmptyReason, getNoMachinesReason } from './empty_reason';
 import type { TopDetection } from '../sessions/build_detections';
 import { SeenByCell } from './seen_by_cell';
-import { SuspiciousActivityBadge, UnattendedBadge, UnsanctionedBadge } from './agent_status_badges';
+import {
+  NotApprovedBadge,
+  PersonalAccountBadge,
+  SuspiciousActivityBadge,
+  UnattendedBadge,
+  UnsanctionedBadge,
+} from './agent_status_badges';
+import type { ApprovedLists } from '../../../../../common/entity_analytics/ai_security/approved/approval';
 
 export const AI_AGENTS_TABLE_TEST_ID = 'aiAgentsTable';
 
@@ -182,6 +190,8 @@ export interface AiAgentsTableProps {
    * to show, so they are left out rather than shown empty.
    */
   readonly storeInstalled?: boolean;
+  /** The approved lists, once set up. They give the Not approved and Personal account badges, and replace the watchlist's. */
+  readonly approvedLists?: ApprovedLists;
   readonly onOpenAgent: (row: AgentInventoryRow) => void;
   readonly initialPageSize?: number;
   readonly 'data-test-subj'?: string;
@@ -197,6 +207,7 @@ export const AiAgentsTable = memo(
     alertsUnavailable,
     unsanctionedWatchlistId,
     storeInstalled = true,
+    approvedLists,
     onOpenAgent,
     initialPageSize = 25,
     'data-test-subj': dataTestSubj = AI_AGENTS_TABLE_TEST_ID,
@@ -242,7 +253,19 @@ export const AiAgentsTable = memo(
                   data-test-subj="aiAgentsTableSuspiciousActivityBadge"
                 />
               ),
-              isUnsanctioned(row, unsanctionedWatchlistId) && (
+              approvedLists && getRowApproval(row, approvedLists).notApproved && (
+                <NotApprovedBadge
+                  key="notApproved"
+                  data-test-subj="aiAgentsTableNotApprovedBadge"
+                />
+              ),
+              approvedLists && getRowApproval(row, approvedLists).personalAccount && (
+                <PersonalAccountBadge
+                  key="personalAccount"
+                  data-test-subj="aiAgentsTablePersonalAccountBadge"
+                />
+              ),
+              !approvedLists && isUnsanctioned(row, unsanctionedWatchlistId) && (
                 <UnsanctionedBadge
                   key="unsanctioned"
                   data-test-subj="aiAgentsTableUnsanctionedBadge"
@@ -425,6 +448,7 @@ export const AiAgentsTable = memo(
           );
     }, [
       alertsUnavailable,
+      approvedLists,
       onOpenAgent,
       sessionsState,
       storeInstalled,

@@ -6,6 +6,11 @@
  */
 
 import type { WatchlistLookup } from '../hooks/use_watchlist_lookup';
+import {
+  getApproval,
+  hasApprovalFlag,
+  type ApprovedLists,
+} from '../../../../../common/entity_analytics/ai_security/approved/approval';
 import type { AgentInventoryRow } from '../types';
 import { getAccountEmails, getAccountLabel } from '../utils';
 
@@ -18,7 +23,15 @@ export type AiAgentTileId = (typeof AI_AGENT_TILE_IDS)[number];
 
 export interface TileContext {
   readonly unsanctionedWatchlistId: string;
+  /** The approved lists, once set up. They replace the watchlist as what "Unsanctioned" counts. */
+  readonly approvedLists?: ApprovedLists;
 }
+
+/** What the approved lists say about an agent: its tool, and the domain of its account. */
+export const getRowApproval = (
+  { agentName, accountEmails }: Pick<AgentInventoryRow, 'agentName' | 'accountEmails'>,
+  approvedLists: ApprovedLists | undefined
+) => getApproval({ tool: agentName, email: accountEmails[0] }, approvedLists);
 
 export const isUnsanctioned = (
   { watchlistIds }: Pick<AgentInventoryRow, 'watchlistIds'>,
@@ -39,13 +52,15 @@ export const runsUnattended = ({
 export const matchesTile = (
   tileId: AiAgentTileId,
   row: AgentInventoryRow,
-  { unsanctionedWatchlistId }: TileContext
+  { unsanctionedWatchlistId, approvedLists }: TileContext
 ): boolean => {
   switch (tileId) {
     case 'suspiciousActivity':
       return hasSuspiciousActivity(row);
     case 'unsanctioned':
-      return isUnsanctioned(row, unsanctionedWatchlistId);
+      return approvedLists
+        ? hasApprovalFlag(getRowApproval(row, approvedLists))
+        : isUnsanctioned(row, unsanctionedWatchlistId);
     case 'personWatchlists':
       return (row.storeContext?.personWatchlistIds.length ?? 0) > 0;
   }

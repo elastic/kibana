@@ -12,6 +12,10 @@ import {
   SUSPICIOUS_ACTIVITY_BADGE_TOOLTIP,
   UNATTENDED_BADGE,
   UNATTENDED_BADGE_TOOLTIP,
+  NOT_APPROVED_BADGE,
+  NOT_APPROVED_BADGE_TOOLTIP,
+  PERSONAL_ACCOUNT_BADGE,
+  PERSONAL_ACCOUNT_BADGE_TOOLTIP,
   UNSANCTIONED_BADGE,
   UNSANCTIONED_BADGE_TOOLTIP,
 } from '../translations';
@@ -39,6 +43,20 @@ const AgentStatusBadge = ({
 /** The install is on the Unsanctioned AI agents watchlist. */
 export const UnsanctionedBadge = (props: StatusBadgeProps) => (
   <AgentStatusBadge label={UNSANCTIONED_BADGE} tooltip={UNSANCTIONED_BADGE_TOOLTIP} {...props} />
+);
+
+/** The tool is not on the approved tools list. */
+export const NotApprovedBadge = (props: StatusBadgeProps) => (
+  <AgentStatusBadge label={NOT_APPROVED_BADGE} tooltip={NOT_APPROVED_BADGE_TOOLTIP} {...props} />
+);
+
+/** The account's email domain is not on the approved domains list. */
+export const PersonalAccountBadge = (props: StatusBadgeProps) => (
+  <AgentStatusBadge
+    label={PERSONAL_ACCOUNT_BADGE}
+    tooltip={PERSONAL_ACCOUNT_BADGE_TOOLTIP}
+    {...props}
+  />
 );
 
 /** The agent has open high or critical alerts from the last 7 days. */

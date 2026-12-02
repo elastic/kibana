@@ -18,6 +18,7 @@ import {
   type TileContext,
 } from './agent_filters';
 import {
+  TILE_APPROVAL_DESCRIPTION,
   TILE_PERSON_WATCHLISTS_DESCRIPTION,
   TILE_PERSON_WATCHLISTS_TITLE,
   TILE_SUSPICIOUS_ACTIVITY_DESCRIPTION,
@@ -70,7 +71,11 @@ export const AiAgentTiles = ({
     () =>
       tileIds.map((tileId): { tileId: AiAgentTileId; card: SignalCardData<AiAgentTileId> } => {
         const { title } = TILE_TEXT[tileId];
-        const description = descriptions?.[tileId] ?? TILE_TEXT[tileId].description;
+        const description =
+          descriptions?.[tileId] ??
+          (tileId === 'unsanctioned' && context.approvedLists
+            ? TILE_APPROVAL_DESCRIPTION
+            : TILE_TEXT[tileId].description);
         return {
           tileId,
           card: {

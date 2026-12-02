@@ -30,6 +30,9 @@ import { useSpaceId } from '../../common/hooks/use_space_id';
 import { ENTITY_ANALYTICS } from '../../app/translations';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
 import { getUnsanctionedAiAgentsWatchlistSavedObjectId } from '../../../common/entity_analytics/watchlists/constants';
+import { useApprovedLists } from '../components/ai_security/hooks/use_approved_lists';
+import { ApprovedToolsControl } from '../components/ai_security/components/approved_tools_control';
+import { getEmailDomain } from '../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { useAgentInventory } from '../components/ai_security/hooks/use_agent_inventory';
 import { useWatchlistLookup } from '../components/ai_security/hooks/use_watchlist_lookup';
 import { AiAgentsTable } from '../components/ai_security/components/ai_agents_table';
@@ -105,6 +108,7 @@ const STORE_FREE_TILES: readonly AiAgentTileId[] = ['suspiciousActivity'];
 export const EntityAnalyticsAiSecurityPage = () => {
   const spaceId = useSpaceId();
   const inventory = useAgentInventory();
+  const approved = useApprovedLists();
   const { rows, isLoading, isError, storeInstalled, storeOnlyCount } = inventory;
   const { openAiAgentFlyout } = useFlyoutApi();
   const watchlistLookup = useWatchlistLookup();
@@ -145,8 +149,20 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [unsanctionedDescription]
   );
   const tileContext = useMemo(
-    (): TileContext => ({ unsanctionedWatchlistId }),
-    [unsanctionedWatchlistId]
+    (): TileContext => ({ unsanctionedWatchlistId, approvedLists: approved.lists }),
+    [unsanctionedWatchlistId, approved.lists]
+  );
+  // The tools and account domains the summaries show, for the switches.
+  const toolsSeen = useMemo(
+    () => [...new Set(rows.map(({ agentName }) => agentName))].sort(),
+    [rows]
+  );
+  const domainsSeen = useMemo(
+    () =>
+      [
+        ...new Set(rows.flatMap(({ accountEmails }) => getEmailDomain(accountEmails[0]) ?? [])),
+      ].sort(),
+    [rows]
   );
   const shownRows = useMemo(() => {
     const tileRows = activeTile
@@ -327,7 +343,13 @@ export const EntityAnalyticsAiSecurityPage = () => {
           </EuiTitle>
           <EuiSpacer size="s" />
           <AiAgentTiles
-            tileIds={storeInstalled ? undefined : STORE_FREE_TILES}
+            tileIds={
+              storeInstalled
+                ? undefined
+                : approved.lists
+                ? [...STORE_FREE_TILES, 'unsanctioned']
+                : STORE_FREE_TILES
+            }
             rows={rows}
             isLoading={isLoading}
             context={tileContext}
@@ -356,7 +378,22 @@ export const EntityAnalyticsAiSecurityPage = () => {
               <EuiSpacer size="m" />
             </>
           )}
-          {storeInstalled && !isLoading && (
+          <ApprovedToolsControl
+            lists={approved.lists}
+            toolsSeen={toolsSeen}
+            domainsSeen={domainsSeen}
+            isLoading={approved.isLoading}
+            isSettingUp={approved.setUp.isLoading}
+            onSetUp={() => approved.setUp.mutate()}
+            onToggleTool={(value, isApproved) =>
+              approved.setTool.mutate({ value, approved: isApproved })
+            }
+            onToggleDomain={(value, isApproved) =>
+              approved.setDomain.mutate({ value, approved: isApproved })
+            }
+          />
+          <EuiSpacer size="m" />
+          {storeInstalled && !approved.lists && !isLoading && (
             <UnsanctionedSetupCallout
               watchlistId={unsanctionedWatchlistId}
               hasMemberRows={hasUnsanctionedRows}
@@ -395,6 +432,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
               alertsUnavailable={inventory.alertsUnavailable}
               sessionsState={statsState}
               storeInstalled={storeInstalled}
+              approvedLists={approved.lists}
               unsanctionedWatchlistId={unsanctionedWatchlistId}
               onOpenAgent={onOpenAgent}
             />

@@ -62,6 +62,26 @@ export const TILE_UNSANCTIONED_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.unsanctioned.title',
   { defaultMessage: 'Unsanctioned' }
 );
+export const TILE_APPROVAL_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.unsanctioned.approvalDescription',
+  { defaultMessage: 'A tool or an account that is not on the approved lists' }
+);
+export const NOT_APPROVED_BADGE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.badges.notApproved',
+  { defaultMessage: 'Not approved' }
+);
+export const NOT_APPROVED_BADGE_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.badges.notApprovedTooltip',
+  { defaultMessage: 'This tool is not on the approved tools list' }
+);
+export const PERSONAL_ACCOUNT_BADGE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.badges.personalAccount',
+  { defaultMessage: 'Personal account' }
+);
+export const PERSONAL_ACCOUNT_BADGE_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.badges.personalAccountTooltip',
+  { defaultMessage: 'The account\u2019s email domain is not on the approved domains list' }
+);
 export const TILE_UNSANCTIONED_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.unsanctioned.description',
   { defaultMessage: 'On the Unsanctioned AI agents watchlist' }
