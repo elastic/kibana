@@ -296,10 +296,11 @@ describe('ai indices routes', () => {
     dreamingScheduleService = {
       reconcile: jest.fn().mockResolvedValue(undefined),
       remove: jest.fn().mockResolvedValue(undefined),
+      installMissingBatchWorkflows: jest.fn().mockResolvedValue('installed'),
       getWorkflowIds: jest.fn().mockReturnValue([]),
       run: jest.fn(),
     };
-    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn() };
+    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn(), search: jest.fn() };
     readServiceParams = [];
 
     const createVersionedRoute = (method: string) => (config: RegisteredRoute['config']) => ({

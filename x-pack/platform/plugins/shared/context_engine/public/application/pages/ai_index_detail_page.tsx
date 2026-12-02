@@ -158,14 +158,15 @@ export const AiIndexDetailPage = () => {
   const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
-  const { hideEditControls, showOnboardingPanel, showAutomationsPanel } =
-    useAiIndexOverviewSections({
+  const { hideEditControls, showNoDocsOverview, showAutomationsPanel } = useAiIndexOverviewSections(
+    {
       aiIndex,
       isLoading,
       hasKnowledgeIndicators,
       // A failed count does not mean the AI index is empty.
       isKnowledgeIndicatorsLoading: isKiSummaryPending || kiSummaryError !== undefined,
-    });
+    }
+  );
   const pageTitle = aiIndex?.id ?? id ?? '';
   const backHref = createContextEngineUrl(CONTEXT_ENGINE_PATHS.landing);
   const sources = useMemo(() => aiIndex?.sources ?? [], [aiIndex?.sources]);
@@ -204,7 +205,7 @@ export const AiIndexDetailPage = () => {
 
   const { kibanaUrl } = useKibanaUrl();
   const onboardingPrompt = useMemo(() => {
-    if (!showOnboardingPanel) {
+    if (!showNoDocsOverview) {
       return '';
     }
     return buildAiIndexOnboardingPrompt({
@@ -212,7 +213,7 @@ export const AiIndexDetailPage = () => {
       aiIndexDest: aiIndex?.dest.value ?? '',
       kibanaUrl,
     });
-  }, [aiIndex?.dest.value, kibanaUrl, resolvedAiIndexId, showOnboardingPanel]);
+  }, [aiIndex?.dest.value, kibanaUrl, resolvedAiIndexId, showNoDocsOverview]);
 
   useContextEngineBreadcrumbs(pageTitle ? [{ text: pageTitle }] : []);
 
@@ -323,14 +324,27 @@ export const AiIndexDetailPage = () => {
     />
   );
 
+  const createdCallout = showCreatedCallout && (
+    <AiIndexCreatedCallout
+      onDismiss={() => setShowCreatedCallout(false)}
+      showMemory={isMemoryEnabled}
+    />
+  );
+
+  // Shows the connect agent panel instead of empty widgets.
+  const noDocsOverviewTabContent = (
+    <>
+      {createdCallout}
+      {aiIndex && (
+        <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
+      )}
+      <ConnectAgentPanel prompt={onboardingPrompt} />
+    </>
+  );
+
   const overviewTabContent = (
     <>
-      {showCreatedCallout && (
-        <AiIndexCreatedCallout
-          onDismiss={() => setShowCreatedCallout(false)}
-          showMemory={isMemoryEnabled}
-        />
-      )}
+      {createdCallout}
       {/* Sections render with skeletons right away, so nothing is pushed down while they load. */}
       <OverviewStatCards
         aiIndexId={resolvedAiIndexId}
@@ -357,14 +371,9 @@ export const AiIndexDetailPage = () => {
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="l" />
-      {/* Below the sections that are always there, so it does not push them down when it shows. */}
-      {showOnboardingPanel && (
-        <>
-          <ConnectAgentPanel prompt={onboardingPrompt} />
-          <EuiSpacer size="l" />
-        </>
+      {aiIndex && !isManaged && (
+        <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
       )}
-      {aiIndex && !isManaged && <FailedAutomationRunsCallout workflowIds={visibleWorkflowIds} />}
       <AutomationsSection
         isLoading={isLoading}
         aiIndex={aiIndex}
@@ -416,7 +425,7 @@ export const AiIndexDetailPage = () => {
         />
       );
     }
-    return overviewTabContent;
+    return showNoDocsOverview ? noDocsOverviewTabContent : overviewTabContent;
   })();
 
   const pageContent = error ? (

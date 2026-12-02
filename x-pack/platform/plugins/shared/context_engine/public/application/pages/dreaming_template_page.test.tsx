@@ -99,10 +99,12 @@ const continuedToAiIndex = {
   state: AI_INDEX_CREATED_LOCATION_STATE,
 };
 
-const pickedExample = async () =>
-  waitFor(() =>
+const pickExample = async () => {
+  fireEvent.click(await screen.findByTestId('contextDreamingTemplateOption-customer_support'));
+  await waitFor(() =>
     expect(screen.getByTestId('contextDreamingConfigFact-solution')).toBeInTheDocument()
   );
+};
 
 const putBody = (services: ReturnType<typeof renderPage>) =>
   JSON.parse(((services.http.put.mock.calls[0] as unknown[])[1] as { body: string }).body);
@@ -121,7 +123,7 @@ describe('DreamingTemplatePage', () => {
     expect(services.http.get).not.toHaveBeenCalled();
   });
 
-  it('lists the examples and Custom, starting from the first, with its facts and entities off', async () => {
+  it('lists the examples and Custom with nothing picked, then shows the picked example with entities off', async () => {
     const services = renderPage();
 
     expect(
@@ -129,10 +131,17 @@ describe('DreamingTemplatePage', () => {
     ).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('contextDreamingTemplateOption-customer_support')).toHaveAttribute(
       'aria-pressed',
-      'true'
+      'false'
     );
     expect(screen.getByTestId('contextDreamingTemplateOption-custom')).toBeInTheDocument();
-    await pickedExample();
+    expect(screen.queryByTestId('contextDreamingTemplateSummary')).toBeNull();
+    expect(screen.getByTestId('contextDreamingTemplateSave')).toBeDisabled();
+
+    await pickExample();
+    expect(screen.getByTestId('contextDreamingTemplateOption-customer_support')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
     expect(screen.getByTestId('contextDreamingTemplateSummary')).toHaveValue(
       'Customer support knowledge base.'
     );
@@ -152,7 +161,7 @@ describe('DreamingTemplatePage', () => {
 
   it('keeps an edited description until another example is picked', async () => {
     renderPage();
-    await pickedExample();
+    await pickExample();
 
     fireEvent.change(screen.getByTestId('contextDreamingTemplateSummary'), {
       target: { value: 'Acme support.' },
@@ -168,7 +177,7 @@ describe('DreamingTemplatePage', () => {
 
   it('turns dreaming on with the facts only while entities are off', async () => {
     const services = renderPage();
-    await pickedExample();
+    await pickExample();
 
     fireEvent.change(screen.getByTestId('contextDreamingTemplateSummary'), {
       target: { value: 'Acme customer support knowledge base.' },
@@ -196,7 +205,7 @@ describe('DreamingTemplatePage', () => {
 
   it('suggests the example’s entities when they are turned on, and saves them', async () => {
     const services = renderPage();
-    await pickedExample();
+    await pickExample();
 
     fireEvent.click(screen.getByTestId('contextDreamingConfigEntitiesSwitch'));
     expect(screen.getByTestId('contextDreamingConfigEntity-issue')).toHaveTextContent('severity');
@@ -208,7 +217,7 @@ describe('DreamingTemplatePage', () => {
 
   it('starts Custom empty, and turns dreaming on once a fact type is added', async () => {
     const services = renderPage();
-    await pickedExample();
+    await pickExample();
 
     fireEvent.click(screen.getByTestId('contextDreamingTemplateOption-custom'));
     expect(screen.getByTestId('contextDreamingTemplateSummary')).toHaveValue('');
@@ -239,7 +248,7 @@ describe('DreamingTemplatePage', () => {
   it('stays on the page when saving fails', async () => {
     const services = renderPage();
     services.http.put.mockRejectedValue(new Error('Forbidden'));
-    await pickedExample();
+    await pickExample();
 
     fireEvent.click(screen.getByTestId('contextDreamingTemplateSave'));
 
