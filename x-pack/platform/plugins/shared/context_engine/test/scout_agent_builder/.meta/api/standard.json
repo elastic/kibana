@@ -1,5 +1,5 @@
 {
-  "sha1": "c84d58916ffa3f8bacf13d5e228b2dee23779ea7",
+  "sha1": "3006a84af90982c282d68a57cc8da104b6c2dd6e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1192,6 +1192,20 @@
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_write_api.spec.ts",
         "line": 212,
         "column": 11
+      }
+    },
+    {
+      "id": "0cfd712a73e3619-88555584c247482",
+      "title": "context engine memory: remember, dream, recall remembers a fact, dreams it into the AI index and recalls it with a citation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts",
+        "line": 336,
+        "column": 7
       }
     },
     {

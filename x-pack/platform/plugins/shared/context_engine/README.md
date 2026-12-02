@@ -542,6 +542,28 @@ indices in the space, and the memories they return are visible to the space, not
 who saved them. A fact or entity cites the memories it came from as `session-memory://<id>`
 and `session://<session id>/<turn id>`.
 
+## Memory smoke tests
+
+Two runs of one scenario check the whole memory path: `_remember` stores a unique project fact under one session, dreaming promotes it into an AI index, and a fresh `_recall` that names no session returns it.
+
+- **CI**: the Scout API spec `test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts`. The LLM proxy scripts only the dreaming model. Kibana runs the real remember, dreaming, knowledge indicator write and recall code. The spec checks the stored session memory, the dreaming prompt, the recalled fact and the citation from the dreamed knowledge indicator back to the remembered memory.
+
+  ```sh
+  node scripts/scout.js run-tests --arch stateful --domain classic --testFiles x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts
+  ```
+
+- **Local, with a real model**: `node scripts/context_engine_memory_smoke.js` runs the scenario against a stack that is already running, with an Elastic Inference Service (EIS) connector as the dreaming model. Start Elasticsearch with `pnpm es snapshot --eis` (which sets the trial license, the EIS URL and the Cloud Connected Mode key) and Kibana with `pnpm start --eis` first, so Kibana has a chat-capable EIS connector. It passes or fails only on the `_recall` response and exits 0 or 1.
+
+  | Flag | Meaning |
+  |---|---|
+  | `--kibana-url`, `--es-url` | Where the stack runs. Default: `config/kibana.dev.yml`. |
+  | `--es-username`, `--es-password` | Credentials. Default: `elastic` / `changeme`. |
+  | `--connector-id` | The dreaming connector. Default: the first chat-capable EIS connector. |
+  | `--space` | The Kibana space. Default: `default`. |
+  | `--timeout` | Seconds to wait for recall. Default: 180. |
+
+  The script turns on `contextEngine:enabled` and `contextEngine:memoryEnabled`, creates a temporary AI index, memory and API key, and removes them and restores the settings when it ends, including on Ctrl-C. Where the connecting user cannot delete from `.context-engine-session-memory`, it warns and lists the leftovers instead. Installing dreaming schedules a run straight away, so both modes first wait for that run to finish before they remember the fact. This is a readiness wait only: it does not retry anything, and in the local script a failed or inconclusive wait logs a warning and never changes the verdict. It is not part of any CI pipeline.
+
 ## Improvements
 
 An **improvement** is a proposed change to one AI Index's KI pipeline, derived

@@ -1,0 +1,104 @@
+requestBody:
+  content:
+    application/json:
+      examples:
+        recallRequestExample:
+          summary: "Recall from an AI index"
+          description: "Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile"
+          value:
+            query: What caused the checkout-service latency alert?
+            user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+            include:
+              - ai_index:ops-memory
+        recallAllAiIndicesRequestExample:
+          summary: "Recall from every AI index"
+          description: "Example request that searches all AI indices the caller can read"
+          value:
+            query: What caused the checkout-service latency alert?
+            user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+            include:
+              - ai_index:*
+responses:
+  200:
+    content:
+      application/json:
+        examples:
+          recallResponseExample:
+            summary: "Recalled results"
+            description: "Knowledge Indicators from the AI index, most relevant first. Each result names the AI index it came from"
+            value:
+              results:
+                - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                  source: ai_index:ops-memory
+                  date: "2026-12-01T09:42:17.000Z"
+                  content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                  attributes:
+                    memory.number_of_occurrences: 2
+              took_ms: 48
+          noResultsExample:
+            summary: "No results"
+            description: "Nothing in the searched AI indices matched the question, or the caller cannot read their backing indices"
+            value:
+              results: []
+              took_ms: 12
+  403:
+    content:
+      application/json:
+        examples:
+          manageMemoryRequiredExample:
+            summary: "Missing manage memory privilege"
+            description: "`user_id` names another user and the caller lacks `contextEngine:manage_memory`"
+            value:
+              statusCode: 403
+              error: Forbidden
+              message: "Acting on the memory of another user requires the [contextEngine:manage_memory] privilege."
+  404:
+    content:
+      application/json:
+        examples:
+          contextEngineDisabledExample:
+            summary: "Context Engine turned off"
+            description: "Context Engine is turned off in this space"
+            value:
+              statusCode: 404
+              error: Not Found
+              message: Not Found
+          memoryDisabledExample:
+            summary: "Memory turned off"
+            description: "Context Engine memory is turned off and `include` names `session_events` or `session_memory`"
+            value:
+              statusCode: 404
+              error: Not Found
+              message: Context Engine memory is turned off.
+  429:
+    content:
+      application/json:
+        examples:
+          overloadedExample:
+            summary: "Elasticsearch overloaded"
+            description: "Elasticsearch rejected the search because it is overloaded. Retry with backoff"
+            value:
+              statusCode: 429
+              error: Too Many Requests
+              message: "Elasticsearch rejected the request: too_many_requests"
+x-codeSamples:
+  - lang: curl
+    source: |
+      curl \
+        -X POST "${KIBANA_URL}/api/context_engine/_recall" \
+        -H "Authorization: ApiKey ${API_KEY}" \
+        -H "Content-Type: application/json" \
+        -H "kbn-xsrf: true" \
+        -d '{
+          "query": "What caused the checkout-service latency alert?",
+          "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
+          "include": ["ai_index:ops-memory"]
+        }'
+  - lang: Console
+    source: |
+      POST kbn:/api/context_engine/_recall
+      {
+        "query": "What caused the checkout-service latency alert?",
+        "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
+        "include": ["ai_index:ops-memory"]
+      }
