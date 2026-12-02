@@ -16,11 +16,13 @@ import { initMVTRoutes } from './mvt/mvt_routes';
 import { initIndexingRoutes } from './data_indexing/indexing_routes';
 import type { StartDeps } from './types';
 import { registerReadRoute } from './api/read';
+import { registerDeleteRoute } from './api/delete';
 
 export function initRoutes(coreSetup: CoreSetup<StartDeps>, logger: Logger) {
   const router: IRouter<DataRequestHandlerContext> = coreSetup.http.createRouter();
 
   registerReadRoute(coreSetup.http.createRouter(), logger);
+  registerDeleteRoute(coreSetup.http.createRouter(), logger);
 
   router.versioned
     .get({

@@ -7,11 +7,31 @@
 
 import { MAX_DREAMING_STEP_MEMORIES } from '../../common/dreaming';
 import type { DreamingMemory } from '../../common/step_types/dreaming_memory';
+import type { SessionTurnRef } from '../../common/step_types/load_session_transcripts';
 
 const CHARS_PER_TOKEN = 4;
 
-export const estimateTokens = ({ title, content }: Pick<DreamingMemory, 'title' | 'content'>) =>
-  Math.ceil((title.length + content.length) / CHARS_PER_TOKEN);
+/**
+ * Estimates the tokens a transcript takes in the model prompt, which carries it as JSON: characters
+ * count as they are escaped there, a quarter token each, and a non-ASCII character counts as a
+ * whole token, as scripts such as CJK and emoji tokenize far denser than English text.
+ */
+export const estimateTokens = (round: Pick<DreamingMemory, 'title' | 'content'>) =>
+  Math.ceil(estimateExactTokens(round));
+
+const estimateExactTokens = ({ title, content }: Pick<DreamingMemory, 'title' | 'content'>) => {
+  const escaped = JSON.stringify(title + content);
+  let ascii = 0;
+  let wide = 0;
+  for (let i = 1; i < escaped.length - 1; i++) {
+    if (escaped.charCodeAt(i) < 128) {
+      ascii++;
+    } else {
+      wide++;
+    }
+  }
+  return ascii / CHARS_PER_TOKEN + wide;
+};
 
 const groupInOrder = <T>(items: T[], keyOf: (item: T) => string): T[][] => {
   const groups = new Map<string, T[]>();
@@ -33,7 +53,11 @@ export const splitRound = (round: DreamingMemory, batchTokens: number): Dreaming
   if (estimateTokens(round) <= batchTokens) {
     return [round];
   }
-  const budget = batchTokens * CHARS_PER_TOKEN - round.title.length;
+  const charsPerToken = Math.min(
+    CHARS_PER_TOKEN,
+    (round.title.length + round.content.length) / estimateExactTokens(round)
+  );
+  const budget = Math.floor(batchTokens * charsPerToken) - round.title.length;
   const lines = round.content.split('\n');
   const opening = lines[0].slice(0, Math.min(PART_OPENING_CHARS, Math.floor(budget / 4)));
   const partChars = Math.max(1, budget - opening.length - PART_HEADER_CHARS);
@@ -77,18 +101,17 @@ const conversationOf = (round: DreamingMemory): string => {
   return typeof conversationId === 'string' ? conversationId : round.id;
 };
 
-/**
- * Batches rounds that share permissions for the dreaming model, packing whole conversations in
- * order up to `batchTokens` and `MAX_DREAMING_STEP_MEMORIES` rounds, and splitting larger ones
- * between rounds or into parts.
- */
-export const batchByConversation = (
-  rounds: DreamingMemory[],
-  batchTokens: number
-): DreamingMemory[][] => {
-  const batches: DreamingMemory[][] = [];
+interface RoundPart {
+  memory: DreamingMemory;
+  /** Which part of its round this is, from 0, and how many parts the round has. */
+  index: number;
+  of: number;
+}
+
+const packBatches = (rounds: DreamingMemory[], batchTokens: number): RoundPart[][] => {
+  const batches: RoundPart[][] = [];
   for (const audience of groupInOrder(rounds, ({ permissions }) => JSON.stringify(permissions))) {
-    let batch: DreamingMemory[] = [];
+    let batch: RoundPart[] = [];
     let tokens = 0;
     const flush = () => {
       if (batch.length > 0) {
@@ -98,9 +121,15 @@ export const batchByConversation = (
       tokens = 0;
     };
     for (const conversationRounds of groupInOrder(audience, conversationOf)) {
-      const conversation = conversationRounds.flatMap((round) => splitRound(round, batchTokens));
+      const conversation = conversationRounds.flatMap((round) =>
+        splitRound(round, batchTokens).map((memory, index, parts) => ({
+          memory,
+          index,
+          of: parts.length,
+        }))
+      );
       const conversationTokens = conversation.reduce(
-        (sum, round) => sum + estimateTokens(round),
+        (sum, { memory }) => sum + estimateTokens(memory),
         0
       );
       if (
@@ -112,15 +141,15 @@ export const batchByConversation = (
         continue;
       }
       flush();
-      for (const round of conversation) {
-        const roundTokens = estimateTokens(round);
+      for (const part of conversation) {
+        const roundTokens = estimateTokens(part.memory);
         if (
           batch.length > 0 &&
           (tokens + roundTokens > batchTokens || batch.length >= MAX_DREAMING_STEP_MEMORIES)
         ) {
           flush();
         }
-        batch.push(round);
+        batch.push(part);
         tokens += roundTokens;
       }
     }
@@ -128,3 +157,48 @@ export const batchByConversation = (
   }
   return batches;
 };
+
+/**
+ * Batches rounds that share permissions for the dreaming model, packing whole conversations in
+ * order up to `batchTokens` and `MAX_DREAMING_STEP_MEMORIES` rounds, and splitting larger ones
+ * between rounds or into parts.
+ */
+export const batchByConversation = (
+  rounds: DreamingMemory[],
+  batchTokens: number
+): DreamingMemory[][] =>
+  packBatches(rounds, batchTokens).map((batch) => batch.map(({ memory }) => memory));
+
+const refOf = (
+  { memory, index, of }: RoundPart,
+  parts?: SessionTurnRef['parts']
+): SessionTurnRef => ({
+  session_id: String(memory.attributes?.['session.id']),
+  turn_id: String(memory.attributes?.['session.turn_id']),
+  ...(of > 1 && { parts: parts ?? { from: index, to: index + 1 } }),
+});
+
+/**
+ * The batches of {@link batchByConversation} as references to their turns, which a batch loads
+ * with `loadSessionTranscripts`. The parts of a long turn that one batch holds are one reference.
+ */
+export const batchRefsByConversation = (
+  rounds: DreamingMemory[],
+  batchTokens: number
+): SessionTurnRef[][] =>
+  packBatches(rounds, batchTokens).map((batch) => {
+    const refs: SessionTurnRef[] = [];
+    for (const part of batch) {
+      const last = refs[refs.length - 1];
+      if (
+        last?.parts &&
+        last.session_id === String(part.memory.attributes?.['session.id']) &&
+        last.turn_id === String(part.memory.attributes?.['session.turn_id'])
+      ) {
+        last.parts = { from: last.parts.from, to: part.index + 1 };
+      } else {
+        refs.push(refOf(part));
+      }
+    }
+    return refs;
+  });
