@@ -53,10 +53,10 @@ describe('getAlertEventsResourceDefinition', () => {
     expect(getAlertEventsResourceDefinition().manageLifecycle).toBe(true);
   });
 
-  it('maps the rendered reason as a keyword with a match_only_text sub-field', () => {
+  it('maps the rendered reason as a keyword with a text sub-field', () => {
     expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toMatchObject({
       type: 'keyword',
-      fields: { text: { type: 'match_only_text' } },
+      fields: { text: { type: 'text' } },
     });
   });
 

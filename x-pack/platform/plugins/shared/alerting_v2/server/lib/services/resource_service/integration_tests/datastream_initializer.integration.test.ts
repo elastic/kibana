@@ -131,7 +131,7 @@ describe('DatastreamInitializer .rule-events (integration)', () => {
       reason: {
         type: 'keyword',
         ignore_above: MAX_REASON_TEMPLATE_LENGTH,
-        fields: { text: { type: 'match_only_text' } },
+        fields: { text: { type: 'text' } },
       },
     });
   };
