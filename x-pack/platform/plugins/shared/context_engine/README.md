@@ -561,17 +561,20 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
   the cursor is read again after a failure, and a finished run leaves the next one to re-read at
   most that window. Transcript dreaming, when the read was not capped, saves the end of the read
   window, which stops short of the events too recent to read, so the next run picks those up.
-  A timeout or failure before that step leaves the cursor where it was, so the next run reads
-  the page that was in progress again, and nothing is skipped. For memory dreaming that is at
-  most one page when the memories of the pages are older than 30 seconds at the time they are
-  read. The 30 seconds is a time limit, not a page limit: when recent memories span several capped
-  pages that finish within 30 seconds of one another's reads, the cursor lags behind all of them,
-  and a failure can read again every page that ends within 30 seconds of the read time of the
-  last checkpoint saved.
+  A timeout or failure before that step leaves the cursor where it was, so the next run starts
+  from the last saved cursor: it reads again the page that was in progress, and a failure never
+  skips a memory that was read and not written. For memory dreaming the saved cursor of a capped
+  page is the earlier of the page's last memory and the read time minus 30 seconds (the latter
+  with no tie-breaker), and that of an uncapped page is the read time minus 30 seconds. So a
+  retry reads again the memories with a timestamp after that cursor: the page in progress, and
+  the memories of the last saved page that were written in the 30 seconds before it was read.
+- The 30 seconds only covers the end of the read. A memory that becomes searchable after a read
+  but sorts before the end of that page, by any lag, is not read by the next page, and once a
+  later checkpoint passes it a retry does not recover it.
 - A page read again goes to the model again. The check that skips memories a fact already cites
   keeps an existing item from counting a source twice, but it does not stop a replay from
-  creating another fact, so a retried page, or several in the case above, repeats the model calls
-  and can write duplicates.
+  creating another fact, so a retry repeats the model calls for what it reads again and can write
+  duplicates.
 - `setDreamingCursor` never moves a cursor back: a cursor behind the saved one is not written, and
   the saved one is returned. It rejects a time more than 5 minutes in the future, and does not save
   during a test run, as `workflow.getLastRun` ignores test runs too.
