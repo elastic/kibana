@@ -11,9 +11,12 @@ import { i18n } from '@kbn/i18n';
 import { FREEZE_KINDS } from '../../../../../common/mobile/fields';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { MobileSectionBody, MobileSectionFrame } from '../mobile_section';
+import { AnrRateChart } from './anr_rate_chart';
 import { CrashRateChart } from './crash_rate_chart';
+import { FreezeRates } from './freeze_rates';
 import { FreezesChart } from './freezes_chart';
 import type { MobileCrashRateState } from './use_mobile_crash_rate';
+import type { MobileFreezeRatesState } from './use_mobile_freeze_rates';
 import type { MobileFreezesState } from './use_mobile_freezes';
 
 const TITLE = i18n.translate('xpack.digitalExperience.mobile.stability.title', {
@@ -39,16 +42,29 @@ const FREEZES_LOADING_LABEL = i18n.translate('xpack.digitalExperience.mobile.sta
   defaultMessage: 'Loading the ANRs and hangs',
 });
 
+const FREEZE_RATES_LOAD_ERROR_TITLE = i18n.translate(
+  'xpack.digitalExperience.mobile.stability.freezeRatesLoadError',
+  { defaultMessage: 'Could not load the freeze rates' }
+);
+
+const FREEZE_RATES_LOADING_LABEL = i18n.translate(
+  'xpack.digitalExperience.mobile.stability.freezeRatesLoading',
+  { defaultMessage: 'Loading the freeze rates' }
+);
+
 /**
- * The application's stability: its crash rate over time, then its ANRs and its hangs side by side.
- * Each panel loads and fails on its own; without data, it says so, keeping its header and tooltip.
+ * The application's stability: its crash rate over time, its ANRs and its hangs side by side, then
+ * the freeze rates of the platforms with users. Each panel loads and fails on its own; without
+ * data, it says so, keeping its header and tooltip.
  */
 export function Stability({
   crashRateState: { crashRate, ...crashRateStatus },
   freezesState: { freezes, ...freezesStatus },
+  freezeRatesState: { freezeRates, ...freezeRatesStatus },
 }: {
   crashRateState: MobileCrashRateState;
   freezesState: MobileFreezesState;
+  freezeRatesState: MobileFreezeRatesState;
 }) {
   const { setTimeRange } = useTimeRange();
 
@@ -86,6 +102,27 @@ export function Stability({
             ))}
           </EuiFlexGrid>
         )}
+      </MobileSectionBody>
+      <EuiSpacer size="m" />
+      <MobileSectionBody
+        state={{ response: freezeRates, ...freezeRatesStatus }}
+        loadErrorTitle={FREEZE_RATES_LOAD_ERROR_TITLE}
+        loadingLabel={FREEZE_RATES_LOADING_LABEL}
+        testSubjPrefix="digitalExperienceMobileFreezeRates"
+      >
+        {({ anr }) =>
+          anr.rate === null ? null : (
+            <>
+              <FreezeRates anr={anr} />
+              <EuiSpacer size="m" />
+              <EuiFlexGrid columns={2} gutterSize="m">
+                <EuiFlexItem>
+                  <AnrRateChart anr={anr} />
+                </EuiFlexItem>
+              </EuiFlexGrid>
+            </>
+          )
+        }
       </MobileSectionBody>
     </MobileSectionFrame>
   );

@@ -69,6 +69,8 @@ export const MOBILE_FIELDS = {
   exceptionFingerprint: attributeField('elastic.error.grouping_key'),
   /** `anr` on an EDOT Android ANR, `hang` on an EDOT iOS hang; see `FREEZE_KINDS`. */
   errorKind: attributeField('elastic.error.kind'),
+  /** Of an ANR: false when the user couldn't see it, e.g. in a broadcast receiver. Proposed. */
+  errorUserPerceived: attributeField('elastic.error.user_perceived'),
   eventName: OTEL_EVENT_NAME,
   osVersion: resourceAttributeField('os.version'),
   /** EDOT iOS sends the marketing name, EDOT Android only the identifier, e.g. `Pixel 8`. */
@@ -170,6 +172,8 @@ export const RESULT_COLUMNS = {
   warmStarts: 'warm_starts',
   freezes: 'freezes',
   kind: 'kind',
+  anrUser: 'anr_user',
+  anrUsers: 'anr_users',
 } as const;
 
 /** The `elastic.error.kind` values of a freeze: an ANR on Android, a hang on iOS. */

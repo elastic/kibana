@@ -74,6 +74,8 @@ interface MobileDocument {
   appStart?: { type?: string; durationMs?: number };
   /** A freeze, an ERROR log with its exception and `elastic.error.kind`, and no event name. */
   freeze?: 'anr' | 'hang';
+  /** Of an ANR, `elastic.error.user_perceived`; none unless set. */
+  userPerceived?: boolean;
   /** A span in the traces index; a log event otherwise. */
   isSpan?: boolean;
   /** `TIMESTAMP` unless set. */
@@ -177,8 +179,9 @@ export const FREEZE_ENVIRONMENT = 'staging';
 
 /**
  * The freezes of `MOBILE_APPS.freezesMobile`: an ANR on Android and a hang on iOS at `TIMESTAMP`,
- * a second ANR 20 seconds later in the same bucket, and an ANR at `LATER_TIMESTAMP` on
- * `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`. A handled exception of the same app is no freeze.
+ * a second ANR 20 seconds later in the same bucket, in the background, and an ANR the user saw at
+ * `LATER_TIMESTAMP` on `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`. The first ANR doesn't say
+ * whether the user saw it. A handled exception of the same app is no freeze.
  */
 const FREEZES: Array<{
   freeze: 'anr' | 'hang';
@@ -186,9 +189,15 @@ const FREEZES: Array<{
   timestamp?: string;
   version?: string;
   environment?: string;
+  userPerceived?: boolean;
 }> = [
   { freeze: 'anr', sessionId: 'freeze-a-1' },
-  { freeze: 'anr', sessionId: 'freeze-a-2', timestamp: SECOND_ANR_TIMESTAMP },
+  {
+    freeze: 'anr',
+    sessionId: 'freeze-a-2',
+    timestamp: SECOND_ANR_TIMESTAMP,
+    userPerceived: false,
+  },
   { freeze: 'hang', sessionId: 'FREEZE-I-1' },
   {
     freeze: 'anr',
@@ -196,6 +205,7 @@ const FREEZES: Array<{
     timestamp: LATER_TIMESTAMP,
     version: FREEZE_LATER_RELEASE,
     environment: FREEZE_ENVIRONMENT,
+    userPerceived: true,
   },
 ];
 
@@ -493,6 +503,9 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
         ? {
             'exception.type': FREEZE_EXCEPTION_TYPES[doc.freeze],
             'elastic.error.kind': doc.freeze,
+            ...(doc.userPerceived !== undefined
+              ? { 'elastic.error.user_perceived': doc.userPerceived }
+              : {}),
           }
         : {}),
       ...(doc.appStart

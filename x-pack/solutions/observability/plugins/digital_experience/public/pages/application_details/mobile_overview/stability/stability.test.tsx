@@ -11,13 +11,17 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type {
   MobileCrashRateResponse,
+  MobileFreezeRatesResponse,
   MobileFreezesResponse,
 } from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
+import { AnrRateChart } from './anr_rate_chart';
 import { CrashRateChart } from './crash_rate_chart';
+import { FreezeRates } from './freeze_rates';
 import { FreezesChart } from './freezes_chart';
 import { Stability } from './stability';
 import type { MobileCrashRateState } from './use_mobile_crash_rate';
+import type { MobileFreezeRatesState } from './use_mobile_freeze_rates';
 import type { MobileFreezesState } from './use_mobile_freezes';
 
 jest.mock('./crash_rate_chart', () => ({
@@ -25,6 +29,12 @@ jest.mock('./crash_rate_chart', () => ({
 }));
 jest.mock('./freezes_chart', () => ({
   FreezesChart: jest.fn(() => <div data-test-subj="freezesChart" />),
+}));
+jest.mock('./freeze_rates', () => ({
+  FreezeRates: jest.fn(() => <div data-test-subj="digitalExperienceMobileFreezeRates" />),
+}));
+jest.mock('./anr_rate_chart', () => ({
+  AnrRateChart: jest.fn(() => <div data-test-subj="digitalExperienceMobileAnrRateChart" />),
 }));
 jest.mock('../../../../hooks/use_time_range');
 
@@ -41,12 +51,23 @@ const FREEZES: MobileFreezesResponse = {
   totals: { anr: 2, hang: 1 },
 };
 
+const FREEZE_RATES: MobileFreezeRatesResponse = {
+  anr: {
+    isDaily: true,
+    histogram: { interval: { value: 1, unit: 'd' }, start: 0, end: 3 * 86_400_000 },
+    points: [{ timestamp: 0, users: 1000, anrUsers: 2, rate: 0.002 }],
+    rate: 0.002,
+  },
+};
+
 const renderSection = ({
   crashRateState,
   freezesState,
+  freezeRatesState,
 }: {
   crashRateState?: Partial<MobileCrashRateState>;
   freezesState?: Partial<MobileFreezesState>;
+  freezeRatesState?: Partial<MobileFreezeRatesState>;
 }) =>
   render(
     <Stability
@@ -63,6 +84,13 @@ const renderSection = ({
         error: undefined,
         refresh: jest.fn(),
         ...freezesState,
+      }}
+      freezeRatesState={{
+        freezeRates: FREEZE_RATES,
+        isLoading: false,
+        error: undefined,
+        refresh: jest.fn(),
+        ...freezeRatesState,
       }}
     />,
     {
@@ -157,6 +185,53 @@ describe('Stability', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceMobileStabilityRetry'));
     expect(freezesRefresh).toHaveBeenCalledTimes(1);
     expect(crashRateRefresh).not.toHaveBeenCalled();
+  });
+
+  it("shows Android's ANR rate and its daily chart", () => {
+    renderSection({});
+
+    expect(jest.mocked(FreezeRates).mock.calls[0][0]).toEqual({ anr: FREEZE_RATES.anr });
+    expect(jest.mocked(AnrRateChart).mock.calls[0][0]).toEqual({ anr: FREEZE_RATES.anr });
+  });
+
+  it('leaves out the freeze rates without Android users', () => {
+    renderSection({
+      freezeRatesState: { freezeRates: { anr: { ...FREEZE_RATES.anr, points: [], rate: null } } },
+    });
+
+    expect(FreezeRates).not.toHaveBeenCalled();
+    expect(AnrRateChart).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('digitalExperienceMobileFreezeRatesEmpty')).toBeNull();
+  });
+
+  it('shows the freeze rates loading in their panel, keeping the other charts', () => {
+    renderSection({ freezeRatesState: { freezeRates: undefined, isLoading: true } });
+
+    expect(screen.getByTestId('digitalExperienceMobileFreezeRatesLoading')).toBeInTheDocument();
+    expect(FreezeRates).not.toHaveBeenCalled();
+    expect(screen.getByTestId('digitalExperienceMobileCrashRateChart')).toBeInTheDocument();
+    expect(screen.getAllByTestId('freezesChart')).toHaveLength(2);
+  });
+
+  it('shows the freeze rates error in their panel, retrying only the freeze rates', () => {
+    const freezesRefresh = jest.fn();
+    const freezeRatesRefresh = jest.fn();
+    renderSection({
+      freezesState: { refresh: freezesRefresh },
+      freezeRatesState: {
+        freezeRates: undefined,
+        error: new Error('boom'),
+        refresh: freezeRatesRefresh,
+      },
+    });
+
+    expect(screen.getByTestId('digitalExperienceMobileFreezeRatesError')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileStabilityError')).toBeNull();
+    expect(screen.getAllByTestId('freezesChart')).toHaveLength(2);
+
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileFreezeRatesRetry'));
+    expect(freezeRatesRefresh).toHaveBeenCalledTimes(1);
+    expect(freezesRefresh).not.toHaveBeenCalled();
   });
 
   it('leaves saying there was no data to the panels, so they keep their header', () => {

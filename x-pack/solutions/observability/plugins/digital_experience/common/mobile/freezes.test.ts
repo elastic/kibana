@@ -6,7 +6,7 @@
  */
 
 import { mobilePanelQuery } from './filters';
-import { withFreezeSeries } from './freezes';
+import { withAnrRates, withFreezeSeries } from './freezes';
 
 const normalized = (text: string) => text.replace(/\s+/g, ' ');
 
@@ -35,5 +35,34 @@ describe('withFreezeSeries', () => {
 
   it("doesn't read the crash events: a freeze isn't a crash", () => {
     expect(printed()).not.toContain('app.crash');
+  });
+});
+
+describe('withAnrRates', () => {
+  const printedAnrRates = (daily: boolean) =>
+    normalized(withAnrRates(mobilePanelQuery({ serviceName: 'shop-mobile' }), daily).print('basic'));
+
+  it('counts the Android users, and those with an ANR the user could see', () => {
+    const query = printedAnrRates(false);
+
+    expect(query).toContain('| WHERE platform == "android" |');
+    // An ANR without `user_perceived`, from an SDK that doesn't tell, counts
+    expect(query).toContain(
+      'TO_STRING(`attributes.elastic.error.kind`) == "anr" AND COALESCE(TO_BOOLEAN(`attributes.elastic.error.user_perceived`), TRUE)'
+    );
+    expect(query).toMatch(/\| STATS users = COUNT_DISTINCT\(.+\), anr_users = COUNT_DISTINCT\(anr_user\)$/);
+  });
+
+  it('only counts non-empty installation ids', () => {
+    expect(printedAnrRates(false)).toContain(
+      'COUNT_DISTINCT(CASE(`resource.attributes.app.installation.id` != "", `resource.attributes.app.installation.id`, NULL))'
+    );
+  });
+
+  it('groups per day when daily, sorted and capped', () => {
+    expect(printedAnrRates(true)).toContain(
+      'BY bucket = BUCKET(@timestamp, 1 day) | SORT bucket ASC | LIMIT 10000'
+    );
+    expect(printedAnrRates(false)).not.toContain('BUCKET(');
   });
 });

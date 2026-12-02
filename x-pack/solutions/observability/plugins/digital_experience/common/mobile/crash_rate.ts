@@ -131,9 +131,13 @@ export interface CrashRateSeriesRow {
   [RESULT_COLUMNS.crashedSessions]?: number;
 }
 
+/** `part` over `total`, clamped to [0, 1] for `COUNT_DISTINCT` estimates; `null` without a total. */
+export const shareOf = (total: number, part: number): number | null =>
+  total > 0 ? Math.min(Math.max(0, part), total) / total : null;
+
 /** Share of sessions with a crash, clamped to [0, 1] for `COUNT_DISTINCT` estimates; `null` without sessions. */
 export const crashRateOf = (sessions: number, crashedSessions: number): number | null =>
-  sessions > 0 ? Math.min(Math.max(0, crashedSessions), sessions) / sessions : null;
+  shareOf(sessions, crashedSessions);
 
 /** Share without a crash, clamped to [0, 1] for `COUNT_DISTINCT` estimates; `null` without a denominator. */
 export const crashFreeShareOf = (total: number, crashed: number): number | null => {

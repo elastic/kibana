@@ -1,0 +1,24 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { i18n } from '@kbn/i18n';
+import { ANR_RATE_THRESHOLD } from '../../../../../common/mobile/freezes';
+
+const percent = (share: number): string => `${Number((share * 100).toFixed(2))}%`;
+
+export const ANR_RATE_TITLE = i18n.translate('xpack.digitalExperience.mobile.freezeRates.anrRate', {
+  defaultMessage: 'User-perceived ANR rate',
+});
+
+export const ANR_RATE_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.freezeRates.anrRateDescription',
+  {
+    defaultMessage:
+      "Share of the daily Android users with at least one user-perceived ANR, averaged over the days of the time range; over the whole range when it's shorter than two days. Google Play's bad behavior threshold is {threshold}. ANRs the user couldn't see, in a broadcast receiver or a service, aren't counted. Google Play computes its rate from every user of the app, so this one, from the users EDOT Android reports, won't match it exactly.",
+    values: { threshold: percent(ANR_RATE_THRESHOLD) },
+  }
+);

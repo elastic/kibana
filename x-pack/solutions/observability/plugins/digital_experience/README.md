@@ -258,9 +258,17 @@ on serverless and stateful.
   every bucket of the range and the totals. The empty-buckets search starts with the freezes'
   query but is awaited only when there are freezes: without any, the route returns no points
   without waiting for it, nor failing with it. No EDOT SDK reports freezes yet, so only synthtrace
-  (`digital_experience_mobile_native`) shows them today. Rates per user or session, the Android
-  0.47% and 8% reference lines, hang durations and grouping by stack trace are rum-dev#67's
-  milestone 2.
+  (`digital_experience_mobile_native`) shows them today. Below them, the **freeze rates**, from
+  `GET .../mobile_applications/{serviceName}/freeze_rates` (the same params), with their own
+  loading and error state. For Android, the **user-perceived ANR rate**: the share of Android
+  users (non-empty `app.installation.id`) with an ANR the user could see, which leaves out those
+  with `attributes.elastic.error.user_perceived: false` (proposed, e.g. a broadcast receiver's),
+  and counts those without it. As Google Play's, it's per day in the user's time zone, averaged
+  over the days with users, for ranges of two days or more; shorter ranges get one rate over the
+  range, and the daily chart says so. The tile turns red above Google Play's 0.47% threshold, which
+  the chart draws as a dashed line. Without Android users, there's no ANR rate. The 8% line per
+  device model, the iOS hang shares and durations, and grouping by stack trace are still to come
+  in rum-dev#67's milestone 2.
 
 ## Pages
 

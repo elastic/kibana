@@ -115,6 +115,30 @@ export interface MobileFreezesResponse {
   totals: { anr: number; hang: number };
 }
 
+/** A day's Android users and those with a user-perceived ANR. */
+export interface MobileAnrRatePoint {
+  /** Start of the day, in epoch milliseconds. */
+  timestamp: number;
+  users: number;
+  anrUsers: number;
+  /** `anrUsers` over `users`, null without users. */
+  rate: number | null;
+}
+
+/** The freeze rates of a mobile application over the time range, each platform on its own. */
+export interface MobileFreezeRatesResponse {
+  /** The Android user-perceived ANR rate, as Google Play computes it. */
+  anr: {
+    /** Per day, as Google Play's rate, for ranges of at least `MIN_DAILY_ANR_RANGE_MS`. */
+    isDaily: boolean;
+    histogram: HistogramBuckets;
+    /** One per day with users; none for a range under `MIN_DAILY_ANR_RANGE_MS`. */
+    points: MobileAnrRatePoint[];
+    /** The average of the daily rates, or the range's when not daily; null without users. */
+    rate: number | null;
+  };
+}
+
 /** The KPI row of a mobile application's page, each value against the previous period. */
 export interface MobileKpisResponse {
   /** Whether the application has mobile data in the time range and filters. */

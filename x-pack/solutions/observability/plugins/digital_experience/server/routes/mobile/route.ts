@@ -18,6 +18,7 @@ import {
 } from '../create_digital_experience_server_route';
 import { getMobileAppStarts } from './get_mobile_app_starts';
 import { getMobileCrashRate } from './get_mobile_crash_rate';
+import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileReleases } from './get_mobile_releases';
@@ -38,6 +39,9 @@ export const MOBILE_APP_STARTS_ENDPOINT =
 
 export const MOBILE_FREEZES_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/freezes';
+
+export const MOBILE_FREEZE_RATES_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/freeze_rates';
 
 type MobileSeriesHandlerResources = DigitalExperienceRouteHandlerResources & {
   params: z.infer<ReturnType<typeof mobileSeriesParams>>;
@@ -93,6 +97,11 @@ const freezesRoute = createDigitalExperienceServerRoute({
   ...mobileSeriesRoute(getMobileFreezes),
 });
 
+const freezeRatesRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_FREEZE_RATES_ENDPOINT,
+  ...mobileSeriesRoute(getMobileFreezeRates),
+});
+
 /** The KPI row of the mobile application page. */
 const kpisRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_KPIS_ENDPOINT,
@@ -127,4 +136,5 @@ export const mobileRouteRepository = {
   ...crashRateRoute,
   ...appStartsRoute,
   ...freezesRoute,
+  ...freezeRatesRoute,
 };
