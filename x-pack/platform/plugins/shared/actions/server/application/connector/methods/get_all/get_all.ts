@@ -194,7 +194,8 @@ async function getAllHelper({
       connectors,
       connectorIdsWithIdentity,
       connectorIdsWithEventsEnabled,
-    })
+    }),
+    new Map(inMemoryConnectors.map((connector) => [connector.id, connector.config]))
   );
 }
 

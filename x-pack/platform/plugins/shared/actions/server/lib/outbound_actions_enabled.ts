@@ -102,12 +102,15 @@ export const readOutboundActionsEnabled = ({
   config,
 }: {
   actionTypeId: string;
-  config?: Record<string, unknown>;
+  config?: object | null;
 }): boolean | undefined => {
   if (!connectorTypeIsDual(actionTypeId)) {
     return undefined;
   }
-  return config?.[OUTBOUND_ENABLED_CONFIG_KEY] !== false;
+  if (config === undefined || config === null) {
+    return true;
+  }
+  return !(OUTBOUND_ENABLED_CONFIG_KEY in config && config[OUTBOUND_ENABLED_CONFIG_KEY] === false);
 };
 
 /**
@@ -137,26 +140,31 @@ export const dropEmptySelectedActions = (
 };
 
 /**
- * Sets the top-level outbound state on dual connectors. Preconfigured and system connectors are
- * always on, because their config cannot turn outbound off.
+ * Sets the top-level outbound state on dual connectors, read from their config. The config of a
+ * preconfigured or system connector can be hidden in the result, so it is read from the raw
+ * in-memory connector with the same id instead.
  */
 export const attachOutboundActionsEnabled = <
   T extends {
+    id: string;
     actionTypeId: string;
     isPreconfigured?: boolean;
     isSystemAction?: boolean;
-    config?: Record<string, unknown>;
+    config?: object;
   }
 >(
-  connectors: T[]
+  connectors: T[],
+  inMemoryConfigById: ReadonlyMap<string, object | undefined>
 ): Array<T & { isOutboundActionsEnabled?: boolean }> =>
   connectors.map((connector) => {
-    if (!connectorTypeIsDual(connector.actionTypeId)) {
-      return connector;
-    }
     const isInMemory = connector.isPreconfigured === true || connector.isSystemAction === true;
-    const isEnabled = isInMemory || connector.config?.[OUTBOUND_ENABLED_CONFIG_KEY] !== false;
-    return { ...connector, isOutboundActionsEnabled: isEnabled };
+    const isEnabled = readOutboundActionsEnabled({
+      actionTypeId: connector.actionTypeId,
+      config: isInMemory ? inMemoryConfigById.get(connector.id) : connector.config,
+    });
+    return isEnabled === undefined
+      ? connector
+      : { ...connector, isOutboundActionsEnabled: isEnabled };
   });
 
 /** True when the request sent no secrets at all. An empty object counts as omitted. */

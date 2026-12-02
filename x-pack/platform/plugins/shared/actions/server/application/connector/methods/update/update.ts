@@ -147,20 +147,29 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
     requestedEnabled: requestedInboundEventsEnabled,
     previouslyEnabled: previouslyInboundEnabled,
   });
+  const previouslyOutboundEnabled =
+    readOutboundActionsEnabled({
+      actionTypeId,
+      config: attributes.config,
+    }) ?? true;
   const isOutboundActionsEnabled = resolveUpdateOutboundActionsEnabled({
     actionTypeId,
     requestedEnabled: requestedOutboundActionsEnabled,
-    previouslyEnabled:
-      readOutboundActionsEnabled({
-        actionTypeId,
-        config: attributes.config,
-      }) ?? true,
+    previouslyEnabled: previouslyOutboundEnabled,
   });
-  assertInboundOrOutboundEnabled({
-    actionTypeId,
-    isInboundEventsEnabled,
-    isOutboundActionsEnabled,
-  });
+  // A connector that is already off in both directions, for example after an import, can still
+  // be updated. Only saving a connector into that state is rejected.
+  const wasOffInBothDirections =
+    connectorTypeIsDual(actionTypeId) &&
+    previouslyInboundEnabled === false &&
+    !previouslyOutboundEnabled;
+  if (!wasOffInBothDirections) {
+    assertInboundOrOutboundEnabled({
+      actionTypeId,
+      isInboundEventsEnabled,
+      isOutboundActionsEnabled,
+    });
+  }
 
   // Outbound off with no secrets sent: the saved auth type is kept, so it is not checked.
   const isOutboundOffWithoutSecrets = !isOutboundActionsEnabled && areSecretsOmitted(secrets);

@@ -122,9 +122,7 @@ export async function get({
   // An in-memory connector can hide its config, so the state is read from the raw config.
   const isOutboundActionsEnabled = readOutboundActionsEnabled({
     actionTypeId: connector.actionTypeId,
-    config: (foundInMemoryConnector?.config ?? connector.config) as
-      | Record<string, unknown>
-      | undefined,
+    config: foundInMemoryConnector?.config ?? connector.config,
   });
   if (isOutboundActionsEnabled !== undefined) {
     connector.isOutboundActionsEnabled = isOutboundActionsEnabled;

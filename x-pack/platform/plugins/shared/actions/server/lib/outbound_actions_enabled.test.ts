@@ -207,26 +207,50 @@ describe('applyOutboundEnabledToConfig', () => {
 });
 
 describe('attachOutboundActionsEnabled', () => {
+  const noInMemoryConfigs = new Map<string, object | undefined>();
+
   it('sets the value on dual connectors from the config', () => {
-    const result = attachOutboundActionsEnabled([
-      { actionTypeId: '.dual', config: {} },
-      { actionTypeId: '.dual', config: { outboundEnabled: false } },
-    ]);
+    const result = attachOutboundActionsEnabled(
+      [
+        { id: 'on', actionTypeId: '.dual', config: {} },
+        { id: 'off', actionTypeId: '.dual', config: { outboundEnabled: false } },
+      ],
+      noInMemoryConfigs
+    );
     expect(result.map((c) => c.isOutboundActionsEnabled)).toEqual([true, false]);
   });
 
   it('leaves connectors that are not dual unchanged', () => {
-    const connector = { actionTypeId: '.slack', config: { outboundEnabled: false } };
-    const [result] = attachOutboundActionsEnabled([connector]);
+    const connector = { id: 'a', actionTypeId: '.slack', config: { outboundEnabled: false } };
+    const [result] = attachOutboundActionsEnabled([connector], noInMemoryConfigs);
     expect(result).toBe(connector);
   });
 
-  it('always reports preconfigured and system connectors as on', () => {
-    const result = attachOutboundActionsEnabled([
-      { actionTypeId: '.dual', isPreconfigured: true, config: { outboundEnabled: false } },
-      { actionTypeId: '.dual', isSystemAction: true },
-    ]);
-    expect(result.map((c) => c.isOutboundActionsEnabled)).toEqual([true, true]);
+  it('reads a preconfigured or system connector from its raw in-memory config', () => {
+    const result = attachOutboundActionsEnabled(
+      [
+        { id: 'pre-off', actionTypeId: '.dual', isPreconfigured: true },
+        { id: 'pre-on', actionTypeId: '.dual', isPreconfigured: true },
+        { id: 'sys-off', actionTypeId: '.dual', isSystemAction: true },
+      ],
+      new Map<string, object | undefined>([
+        ['pre-off', { outboundEnabled: false }],
+        ['pre-on', {}],
+        ['sys-off', { outboundEnabled: false }],
+      ])
+    );
+    expect(result.map((c) => c.isOutboundActionsEnabled)).toEqual([false, true, false]);
+  });
+
+  it('does not copy an in-memory state onto a saved connector with the same id', () => {
+    const result = attachOutboundActionsEnabled(
+      [
+        { id: 'shared', actionTypeId: '.dual', isPreconfigured: true },
+        { id: 'shared', actionTypeId: '.dual', isPreconfigured: false, config: {} },
+      ],
+      new Map<string, object | undefined>([['shared', { outboundEnabled: false }]])
+    );
+    expect(result.map((c) => c.isOutboundActionsEnabled)).toEqual([false, true]);
   });
 });
 

@@ -2043,6 +2043,21 @@ describe('update()', () => {
       expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
     });
 
+    test('still updates a connector that is already off in both directions', async () => {
+      // For example after an import, which clears the inbound identity and keeps the config.
+      arrangeExisting(buildExisting({ outboundEnabled: false, hasInboundEventIdentity: false }));
+
+      const result = await update({
+        context: dualContext,
+        id: 'connector-id',
+        action: { name: 'renamed', config: {}, secrets: {} },
+      });
+
+      expect(result.isInboundEventsEnabled).toBe(false);
+      expect(result.isOutboundActionsEnabled).toBe(false);
+      expect(savedAction().config).toEqual({ outboundEnabled: false, selectedActions: [] });
+    });
+
     test('allows both switches in one request when one stays on', async () => {
       arrangeExisting(buildExisting({ hasInboundEventIdentity: true }));
 

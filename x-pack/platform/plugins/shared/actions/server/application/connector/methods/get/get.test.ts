@@ -244,6 +244,38 @@ describe('get()', () => {
   });
 
   describe('in-memory connectors', () => {
+    test('reports a preconfigured dual connector as off from its raw config', async () => {
+      const inMemoryConnector: InMemoryConnector = {
+        id: 'preconfigured-off',
+        actionTypeId: '.slack2',
+        name: 'Preconfigured Slack',
+        isPreconfigured: true,
+        isSystemAction: false,
+        isDeprecated: false,
+        isConnectorTypeDeprecated: false,
+        config: { outboundEnabled: false },
+        secrets: {},
+      };
+
+      // The config of an in-memory connector can be hidden in the result.
+      connectorFromInMemoryConnectorMock.mockReturnValueOnce({
+        id: 'preconfigured-off',
+        actionTypeId: '.slack2',
+        name: 'Preconfigured Slack',
+        isPreconfigured: true,
+        isSystemAction: false,
+        isDeprecated: false,
+        isConnectorTypeDeprecated: false,
+      });
+
+      const result = await get({
+        context: { ...mockContext, inMemoryConnectors: [inMemoryConnector] },
+        id: 'preconfigured-off',
+      });
+
+      expect(result.isOutboundActionsEnabled).toBe(false);
+    });
+
     test('gets a preconfigured connector successfully', async () => {
       const inMemoryConnector: InMemoryConnector = {
         id: 'preconfigured-1',

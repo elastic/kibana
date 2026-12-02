@@ -1030,7 +1030,7 @@ describe('getAll()', () => {
           // @ts-expect-error not full search response
           {
             aggregations: Object.fromEntries(
-              ['a', 'b', 'c', 'pre-off'].map((id) => [id, { doc_count: 0 }])
+              ['a', 'b', 'c', 'pre-off', 'pre-on'].map((id) => [id, { doc_count: 0 }])
             ),
           }
         );
@@ -1055,28 +1055,36 @@ describe('getAll()', () => {
         expect(result.find((c) => c.id === 'c')?.isOutboundActionsEnabled).toBeUndefined();
       });
 
-      test('always reports a preconfigured connector as on', async () => {
+      test('reads the state of a preconfigured connector from its raw config', async () => {
         unsecuredSavedObjectsClient.find.mockResolvedValueOnce({
           total: 0,
           per_page: 10,
           page: 1,
           saved_objects: [],
         });
-
         testInMemoryConnectors.push(
           createMockInMemoryConnector({
             id: 'pre-off',
             actionTypeId: '.slack2',
-            name: 'Slack preconfigured',
+            name: 'Slack off',
             isPreconfigured: true,
             isDynamic: true,
             config: { outboundEnabled: false },
+          }),
+          createMockInMemoryConnector({
+            id: 'pre-on',
+            actionTypeId: '.slack2',
+            name: 'Slack on',
+            isPreconfigured: true,
+            isDynamic: true,
+            config: {},
           })
         );
 
         const result = await actionsClient.getAll();
 
-        expect(result.find((c) => c.id === 'pre-off')?.isOutboundActionsEnabled).toBe(true);
+        expect(result.find((c) => c.id === 'pre-off')?.isOutboundActionsEnabled).toBe(false);
+        expect(result.find((c) => c.id === 'pre-on')?.isOutboundActionsEnabled).toBe(true);
       });
     });
 
