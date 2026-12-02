@@ -31,6 +31,7 @@ import {
   TAG_PREFIX_PATTERN,
   TAG_PREFIX_VALIDATION_MESSAGE,
 } from '../common/workflows/alert_analysis_workflow';
+import { AI_AGENT_SESSIONS_SETTING } from '../common/entity_analytics/ai_security/sessions/session_document';
 import { DefaultClosingReasonSchema } from '../common/types';
 import {
   APP_ID,
@@ -79,6 +80,29 @@ import type { ExperimentalFeatures } from '../common/experimental_features';
 import { LogLevelSetting } from '../common/api/detection_engine/rule_monitoring';
 
 type SettingsConfig = Record<string, UiSettingsParams<unknown>>;
+
+/**
+ * Per-space `securitySolution:enableAiAgentSessions`. When on, the AI agent session maintainer
+ * writes one document per session into the space's session index, and the AI security page reads
+ * them. Off by default, so no space writes anything until someone turns it on.
+ */
+export const aiAgentSessionsSetting: UiSettingsParams<boolean> = {
+  name: i18n.translate('xpack.securitySolution.uiSettings.enableAiAgentSessions.name', {
+    defaultMessage: 'AI agent sessions',
+  }),
+  description: i18n.translate(
+    'xpack.securitySolution.uiSettings.enableAiAgentSessions.description',
+    {
+      defaultMessage:
+        'Keep a document for each AI agent session in this space, built from Elastic Defend and the vendor telemetry. The AI security page lists them.',
+    }
+  ),
+  type: 'boolean',
+  value: false,
+  category: [APP_ID],
+  requiresPageReload: false,
+  schema: schema.boolean(),
+};
 
 /**
  * Definition for the per-space `securitySolution:enableAttackDiscoveryWorkflows`
@@ -270,6 +294,7 @@ export const initUiSettings = (
     // position: the Advanced Settings UI displays settings in server registration order,
     // not by the `order` field.
     [ENABLE_ATTACK_DISCOVERY_WORKFLOWS_SETTING]: attackDiscoveryWorkflowsSetting,
+    [AI_AGENT_SESSIONS_SETTING]: aiAgentSessionsSetting,
     [ENABLE_ASSET_INVENTORY_SETTING]: {
       name: i18n.translate('xpack.securitySolution.uiSettings.enableAssetInventoryLabel', {
         defaultMessage: 'Enable Security Asset Inventory',

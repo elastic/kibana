@@ -1,0 +1,182 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ProcessRecord } from '../activity/types';
+import { claudeCodeAdapter, cursorAdapter, type TelemetryEvent } from './adapters';
+import { computeInstallSessions, computeTelemetrySessions } from './compute_sessions';
+
+const proc = (overrides: Partial<ProcessRecord> & { entityId: string }): ProcessRecord => ({
+  timestamp: '2026-12-01T10:00:00.000Z',
+  ancestry: [],
+  unorderedArgs: [],
+  isDescendant: false,
+  hasExec: true,
+  ...overrides,
+});
+
+const window = { from: '2026-11-01T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z' };
+const host = { id: 'host-1', name: 'ci-build-01' };
+const now = Date.parse('2026-12-01T12:00:00.000Z');
+
+const telemetry = (events: Array<Partial<TelemetryEvent> & { timestamp: string }>) =>
+  new Map<string, TelemetryEvent[]>([
+    ['s1', events.map((event) => ({ sessionId: 's1', email: 'avery@example.org', ...event }))],
+  ]);
+
+describe('computeInstallSessions', () => {
+  const ownEvents = [
+    proc({
+      entityId: 'root',
+      sessionId: 's1',
+      email: 'avery@example.org',
+      name: 'claude',
+      args: ['claude', '-p', 'fix it', '--dangerously-skip-permissions'],
+      commandLine: 'claude -p fix it --dangerously-skip-permissions',
+      workingDirectory: '/srv/app',
+      entryMetaType: 'sshd',
+      interactive: false,
+    }),
+  ];
+  const descendantEvents = [
+    proc({
+      entityId: 'sh',
+      parentEntityId: 'root',
+      name: 'bash',
+      isDescendant: true,
+      timestamp: '2026-12-01T10:00:02.000Z',
+    }),
+    proc({
+      entityId: 'env',
+      parentEntityId: 'sh',
+      ancestry: ['sh', 'root'],
+      name: 'env',
+      isDescendant: true,
+      timestamp: '2026-12-01T10:00:03.000Z',
+    }),
+    proc({
+      entityId: 'aws',
+      parentEntityId: 'sh',
+      ancestry: ['sh', 'root'],
+      name: 'aws',
+      isDescendant: true,
+      timestamp: '2026-12-01T10:00:04.000Z',
+    }),
+    proc({
+      entityId: 'git',
+      parentEntityId: 'sh',
+      ancestry: ['sh', 'root'],
+      name: 'git',
+      isDescendant: true,
+      timestamp: '2026-12-01T10:00:05.000Z',
+    }),
+  ];
+  const base = {
+    adapter: claudeCodeAdapter,
+    window,
+    now,
+    ownEvents,
+    descendantEvents,
+    endTimes: new Map([['root', '2026-12-01T10:05:00.000Z']]),
+    host,
+    userName: 'ec2-user',
+  };
+
+  it('writes one document per launch, keyed by the vendor session ID, with the person as the agent', () => {
+    const [doc] = computeInstallSessions({ ...base, telemetry: new Map() });
+    expect(doc).toMatchObject({
+      entity: { id: 's1', type: 'session', source: ['endpoint'] },
+      event: { start: '2026-12-01T10:00:00.000Z', end: '2026-12-01T10:05:00.000Z' },
+      gen_ai: { agent: { id: 'ai_agent:avery@example.org@claude_code', name: 'claude_code' } },
+      host,
+      user: { name: 'ec2-user' },
+      process: {
+        entity_id: 'root',
+        working_directory: '/srv/app',
+        interactive: false,
+        entry_leader: { entry_meta: { type: 'sshd' } },
+      },
+      ai_agent_session: { headless: true, permission_prompts_off: true },
+    });
+  });
+
+  it('counts the commands Defend saw without start-up noise or shells, then the telemetry where it has the session', () => {
+    const [defend] = computeInstallSessions({ ...base, telemetry: new Map() });
+    expect(defend.ai_agent_session).toMatchObject({
+      commands: 2,
+      command_names: expect.arrayContaining(['aws', 'git']),
+    });
+    const [joined] = computeInstallSessions({
+      ...base,
+      telemetry: telemetry([
+        { timestamp: '2026-12-01T10:00:01.000Z', eventName: 'user_prompt' },
+        {
+          timestamp: '2026-12-01T10:00:03.000Z',
+          eventName: 'tool_result',
+          toolName: 'Bash',
+          commandLine: 'aws s3 ls',
+        },
+        { timestamp: '2026-12-01T10:00:04.000Z', eventName: 'tool_result', toolName: 'Read' },
+      ]),
+    });
+    expect(joined.entity.source).toEqual(['endpoint', 'claude_code']);
+    expect(joined.ai_agent_session).toMatchObject({
+      prompts: 1,
+      tool_calls: 2,
+      commands: 1,
+      command_names: ['aws'],
+    });
+  });
+
+  it('gives the same documents when run again on the same events', () => {
+    const input = {
+      ...base,
+      telemetry: telemetry([{ timestamp: '2026-12-01T10:00:01.000Z', eventName: 'user_prompt' }]),
+    };
+    expect(computeInstallSessions(input)).toEqual(computeInstallSessions(input));
+  });
+
+  it('keys a launch of a tool with no session ID by its root process, and falls back to the install for an agent with no account', () => {
+    const [doc] = computeInstallSessions({
+      ...base,
+      adapter: cursorAdapter,
+      ownEvents: [
+        proc({ entityId: 'cursor-root', name: 'cursor-agent', args: ['cursor-agent', '--force'] }),
+      ],
+      descendantEvents: [],
+      endTimes: undefined,
+      telemetry: new Map(),
+    });
+    expect(doc.entity.id).toBe('cursor-root');
+    expect(doc.gen_ai.agent.id).toBe('ai_agent:cursor@host-1@ec2-user@local');
+    expect(doc.ai_agent_session.permission_prompts_off).toBe(true);
+    expect(doc.event.end).toBeUndefined();
+  });
+});
+
+describe('computeTelemetrySessions', () => {
+  it('makes a session from telemetry alone, with no host and the person as the agent', () => {
+    const [doc] = computeTelemetrySessions(
+      claudeCodeAdapter,
+      ['s1'],
+      telemetry([
+        { timestamp: '2026-12-01T10:00:00.000Z', eventName: 'user_prompt' },
+        {
+          timestamp: '2026-12-01T10:00:09.000Z',
+          eventName: 'permission_mode_changed',
+          toMode: 'bypassPermissions',
+        },
+      ])
+    );
+    expect(doc).toMatchObject({
+      entity: { id: 's1', source: ['claude_code'] },
+      event: { start: '2026-12-01T10:00:00.000Z', end: '2026-12-01T10:00:09.000Z' },
+      gen_ai: { agent: { id: 'ai_agent:avery@example.org@claude_code' } },
+      ai_agent_session: { prompts: 1, permission_prompts_off: true },
+    });
+    expect(doc.host).toBeUndefined();
+  });
+});

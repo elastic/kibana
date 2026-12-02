@@ -7,6 +7,7 @@
 
 import type { AgentIdentity } from '../types';
 import { firstString, isMockRow, toNumber, toStringArray } from '../utils';
+import { isSetupProcess } from '../../../../../common/entity_analytics/ai_security/sessions/adapters';
 import { mergeProcessEvents } from '../../../../../common/entity_analytics/ai_security/activity/process_records';
 import {
   getLaunchMode,
@@ -41,6 +42,12 @@ export {
   toRunAlert,
 } from '../../../../../common/entity_analytics/ai_security/activity/process_records';
 export {
+  isSetupProcess,
+  SETUP_ARG_MARKER,
+  SETUP_COMMAND_MARKERS,
+  SETUP_PROCESS_NAMES,
+} from '../../../../../common/entity_analytics/ai_security/sessions/adapters';
+export {
   getLaunchMode,
   getOwnRootResolver,
   getRunAlertIds,
@@ -50,34 +57,6 @@ export {
   RUN_END_MARGIN_MS,
   RUNNING_CAP_MS,
 } from '../../../../../common/entity_analytics/ai_security/activity/session_rules';
-
-/**
- * Commands the agents run for themselves at start-up and before each Bash tool call (lab, plan.md).
- * Markers only match start-up scripts, never the `eval '<command>'` wrapper a Bash tool call runs
- * in, because a setup process hides its whole subtree.
- */
-export const SETUP_PROCESS_NAMES: ReadonlySet<string> = new Set([
-  'env',
-  'uname',
-  'awk',
-  'id',
-  'hostnamectl',
-  'locale',
-  'dirname',
-  'which',
-  'tr',
-]);
-/** The agent's own git calls pass this as one argument. */
-export const SETUP_ARG_MARKER = 'core.hooksPath=/dev/null';
-export const SETUP_COMMAND_MARKERS: readonly string[] = [
-  SETUP_ARG_MARKER,
-  'SNAPSHOT_FILE=',
-  '/usr/libexec/grepconf.sh',
-  'GREP_COLORS',
-  'grep -E "code|cursor',
-  'grep -E code|cursor',
-  '/etc/debuginfod',
-];
 
 /**
  * The agent's own state and service traffic, ignored on the agent's own process only. A command
@@ -213,13 +192,6 @@ export const buildRunReach = (
     filesOutside: [...files].sort(),
     destinations: [...destinations].sort(),
   };
-};
-
-export const isSetupProcess = (process: ProcessRecord): boolean => {
-  if (!process.isDescendant) return false;
-  if (process.name && SETUP_PROCESS_NAMES.has(process.name)) return true;
-  const text = process.commandLine ?? process.unorderedArgs.join(' ');
-  return text !== '' && SETUP_COMMAND_MARKERS.some((marker) => text.includes(marker));
 };
 
 const addMs = (timestamp: string, ms: number): string =>

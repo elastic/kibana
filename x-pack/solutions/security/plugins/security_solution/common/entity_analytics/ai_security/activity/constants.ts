@@ -15,5 +15,13 @@ export const ACTIVITY_MAX_PROCESS_EVENTS = 5000;
  * Defend process events for one namespace. The PoC treats the space ID as the namespace, so a
  * space reads only its own events.
  */
+/**
+ * `logs-endpoint*` also matches `logs-endpointspike.*`, where the demo spaces keep their Defend
+ * documents so the prebuilt Defend rules in other spaces never read them.
+ */
 export const getEndpointProcessIndex = (namespace: string): string =>
-  `logs-endpoint.events.process-${namespace}`;
+  `logs-endpoint*.events.process-${namespace}`;
+
+/** The dataset is `claude_code.events` or `claude_code.events.otel`, depending on the collector. */
+export const getClaudeCodeOtelIndex = (namespace: string): string =>
+  `logs-claude_code.events*-${namespace}`;

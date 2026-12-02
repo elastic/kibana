@@ -1,8 +1,6 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
-exports[
-  `getLatestIndexMappingProperties please bump 'LATEST_INDEX_MAPPINGS_VERSION' when the latest index mappings change 1`
-] = `
+exports[`getLatestIndexMappingProperties please bump 'LATEST_INDEX_MAPPINGS_VERSION' when the latest index mappings change 1`] = `
 Object {
   "properties": Object {
     "@timestamp": Object {
@@ -85,21 +83,6 @@ Object {
     },
     "entity.EngineMetadata.UntypedId": Object {
       "type": "keyword",
-    },
-    "entity.attributes.ai_agent_activity.active_days": Object {
-      "type": "long",
-    },
-    "entity.attributes.ai_agent_activity.computed_at": Object {
-      "type": "date",
-    },
-    "entity.attributes.ai_agent_activity.permission_bypass_sessions": Object {
-      "type": "long",
-    },
-    "entity.attributes.ai_agent_activity.sessions": Object {
-      "type": "long",
-    },
-    "entity.attributes.ai_agent_activity.unattended_sessions": Object {
-      "type": "long",
     },
     "entity.attributes.ai_agent_context.computed_at": Object {
       "type": "date",

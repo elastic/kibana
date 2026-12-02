@@ -6,7 +6,7 @@
  */
 
 import { ACTIVITY_MAX_PROCESS_EVENTS } from '../../../../../common/entity_analytics/ai_security/activity/constants';
-import { groupOwnEventsByAgent, toAgentIdentity } from './read_activity_events';
+import { groupOwnEventsByAgent } from './read_process_events';
 
 const agentA = {
   entityId: 'ai_agent:claude_code@h1@ec2-user',
@@ -30,20 +30,7 @@ const row = (entityId: string, userName: string, timestamp: string) => ({
   'user.name': userName,
 });
 
-describe('read_activity_events', () => {
-  it('reads an agent identity from the fields API and skips incomplete rows', () => {
-    expect(
-      toAgentIdentity({
-        'entity.id': [agentA.entityId],
-        'process.ai_agent.name': ['claude_code'],
-        'host.id': ['h1'],
-        'user.name': ['ec2-user'],
-      })
-    ).toEqual(agentA);
-    expect(toAgentIdentity({ 'entity.id': [agentA.entityId] })).toBeUndefined();
-    expect(toAgentIdentity(undefined)).toBeUndefined();
-  });
-
+describe('read_process_events', () => {
   it('splits a batched read by agent, newest first, with an empty list for an idle agent', () => {
     const idle = { ...agentB, entityId: 'ai_agent:cursor@h1@root', agentName: 'cursor' };
     const events = groupOwnEventsByAgent(

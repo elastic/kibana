@@ -20,14 +20,12 @@ export const AI_AGENT_ID_PREFIX = 'ai_agent:';
  * reads only its own events, as the Entity Store and alerts reads already do.
  */
 export const getEndpointProcessIndex = (namespace: string): string =>
-  `logs-endpoint.events.process-${namespace}`;
+  `logs-endpoint*.events.process-${namespace}`;
 export const getEndpointFileIndex = (namespace: string): string =>
-  `logs-endpoint.events.file-${namespace}`;
+  `logs-endpoint*.events.file-${namespace}`;
 export const getEndpointNetworkIndex = (namespace: string): string =>
-  `logs-endpoint.events.network-${namespace}`;
-/** The dataset is `claude_code.events` or `claude_code.events.otel`, depending on the collector. */
-export const getClaudeCodeOtelIndex = (namespace: string): string =>
-  `logs-claude_code.events*-${namespace}`;
+  `logs-endpoint*.events.network-${namespace}`;
+export { getClaudeCodeOtelIndex } from '../../../../common/entity_analytics/ai_security/activity/constants';
 
 export const POC_MOCK_TAG = 'poc-mock';
 
