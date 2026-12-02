@@ -702,7 +702,8 @@ const bulkWithRetries = async <T extends { kiId: string }>(
   context: ApplyContext,
   items: T[],
   toWrite: (item: T) => KiBulkWrite,
-  rebuild: (item: T) => Promise<T | undefined>
+  rebuild: (item: T) => Promise<T | undefined>,
+  committed?: Set<string>
 ): Promise<void> => {
   const { esClient, aiIndexId, dest, abortSignal } = context;
   let pending = items;
@@ -713,6 +714,11 @@ const bulkWithRetries = async <T extends { kiId: string }>(
       writes: pending.map(toWrite),
       abortSignal,
     });
+    for (const result of results) {
+      if (result.status === 'written') {
+        committed?.add(result.kiId);
+      }
+    }
     const failed = results.find((result) => result.status === 'failed');
     if (failed?.status === 'failed') {
       throw writeFailure(failed.kiId, failed.error);
@@ -734,14 +740,20 @@ const bulkWithRetries = async <T extends { kiId: string }>(
   }
 };
 
+interface DerivedTombstone {
+  kiId: string;
+  /** The deleted KIs that the relationship links. */
+  owners: string[];
+  revision: KiRevision;
+}
+
 /** The tombstones of the relationships that link the KIs this batch deleted. */
 const derivedTombstones = async (
   context: ApplyContext,
   owners: readonly string[]
-): Promise<Array<{ kiId: string; owner: string; revision: KiRevision }>> => {
+): Promise<DerivedTombstone[]> => {
   const { esClient, aiIndexId, dest, abortSignal } = context;
-  const derived: Array<{ kiId: string; owner: string; revision: KiRevision }> = [];
-  const seen = new Set<string>();
+  const ownersOf = new Map<string, string[]>();
   for (const owner of owners) {
     for (const kiId of await findLinkingRelationshipIds({
       esClient,
@@ -749,30 +761,30 @@ const derivedTombstones = async (
       kiId: owner,
       abortSignal,
     })) {
-      if (seen.has(kiId)) {
-        continue;
-      }
-      seen.add(kiId);
-      const revision = await findKiRevision({
-        esClient,
-        aiIndexId,
-        dest,
-        kiId,
-        includeSource: true,
-        abortSignal,
-      });
-      if (revision) {
-        derived.push({ kiId, owner, revision });
-      }
+      ownersOf.set(kiId, [...(ownersOf.get(kiId) ?? []), owner]);
     }
   }
-  return derived.filter(({ revision }) => !isKiDeleted(revision.source));
+  const derived: DerivedTombstone[] = [];
+  for (const [kiId, linked] of ownersOf) {
+    const revision = await findKiRevision({
+      esClient,
+      aiIndexId,
+      dest,
+      kiId,
+      includeSource: true,
+      abortSignal,
+    });
+    if (revision && !isKiDeleted(revision.source)) {
+      derived.push({ kiId, owners: linked, revision });
+    }
+  }
+  return derived;
 };
 
-const stillLinksOwner = (revision: KiRevision, owner: string): boolean =>
+const stillLinksAnOwner = (revision: KiRevision, owners: readonly string[]): boolean =>
   !isKiDeleted(revision.source) &&
-  ((revision.source.references as DreamedKiReference[] | undefined) ?? []).some(
-    ({ uri }) => uri === kiUri(owner)
+  ((revision.source.references as DreamedKiReference[] | undefined) ?? []).some(({ uri }) =>
+    owners.some((owner) => uri === kiUri(owner))
   );
 
 const rejectionOf = (
@@ -864,36 +876,67 @@ export const applyOperations = async (
       return hasWrite(plan) ? plan : undefined;
     };
     const writes = [...plans.values()].filter(hasWrite);
-    await bulkWithRetries(context, writes, bulkWriteOf, rebuild);
+    const committed = new Set<string>();
+    let failure: unknown;
+    try {
+      await bulkWithRetries(context, writes, bulkWriteOf, rebuild, committed);
+    } catch (error) {
+      failure = error;
+    }
     for (const plan of plans.values()) {
-      if (plan.changed && plan.state && !isKiDeleted(plan.state) && hasWrite(plan)) {
+      if (
+        plan.changed &&
+        plan.state &&
+        !isKiDeleted(plan.state) &&
+        hasWrite(plan) &&
+        (failure === undefined || committed.has(plan.kiId))
+      ) {
         written?.set(plan.kiId, plan.state);
       }
     }
 
-    const derived = await derivedTombstones(context, deletedOwners());
-    await bulkWithRetries(
-      context,
-      derived,
-      ({ kiId, revision }) => ({
-        kiId,
-        document: tombstoneOf(revision.source, kiId, context.writer, context.dest),
-        existing: revision,
-      }),
-      async (item) => {
-        const revision = await findKiRevision({
-          esClient: context.esClient,
-          aiIndexId: context.aiIndexId,
-          dest: context.dest,
-          kiId: item.kiId,
-          includeSource: true,
-          abortSignal: context.abortSignal,
-        });
-        return revision && stillLinksOwner(revision, item.owner)
-          ? { ...item, revision }
-          : undefined;
-      }
+    const owners = deletedOwners().filter(
+      (owner) => failure === undefined || !hasWrite(plans.get(owner)!) || committed.has(owner)
     );
+    let cascadeFailure: unknown;
+    try {
+      const derived = await derivedTombstones(context, owners);
+      await bulkWithRetries(
+        context,
+        derived,
+        ({ kiId, revision }) => ({
+          kiId,
+          document: tombstoneOf(revision.source, kiId, context.writer, context.dest),
+          existing: revision,
+        }),
+        async (item) => {
+          const revision = await findKiRevision({
+            esClient: context.esClient,
+            aiIndexId: context.aiIndexId,
+            dest: context.dest,
+            kiId: item.kiId,
+            includeSource: true,
+            abortSignal: context.abortSignal,
+          });
+          return revision && stillLinksAnOwner(revision, item.owners)
+            ? { ...item, revision }
+            : undefined;
+        }
+      );
+    } catch (error) {
+      cascadeFailure = error;
+    }
+    if (failure !== undefined && cascadeFailure !== undefined) {
+      throw new AggregateError(
+        [failure, cascadeFailure],
+        `${(failure as Error).message}; the cleanup of the linked relationships also failed: ${
+          (cascadeFailure as Error).message
+        }`
+      );
+    }
+    if (failure !== undefined || cascadeFailure !== undefined) {
+      throw failure ?? cascadeFailure;
+    }
   }
 
   const result: ApplyResult = {

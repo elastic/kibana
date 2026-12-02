@@ -1279,6 +1279,84 @@ describe('applyOperations', () => {
         expect(esClient.bulk).toHaveBeenCalledTimes(3);
       });
 
+      it('still tombstones the relationships of KIs that were deleted when another write in the first request fails', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(200, 500) as never);
+
+        await expect(
+          applyOperations(context(), [
+            { op: 'delete', id: bob.id },
+            {
+              op: 'upsert_fact',
+              id: 'fact-2',
+              type: 'note',
+              title: 'A',
+              content: 'A.',
+              sourceMemoryIds: ['m-1'],
+            },
+          ])
+        ).rejects.toThrow("Could not write the KI 'fact-2'");
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(2);
+        expect(bulkRequests()[1].map(({ document }) => document.id)).toEqual(['relationship-1']);
+      });
+
+      it('keeps both errors when the cleanup fails too', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(200, 500) as never);
+        esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
+
+        await expect(
+          applyOperations(context(), [
+            { op: 'delete', id: bob.id },
+            {
+              op: 'upsert_fact',
+              id: 'fact-2',
+              type: 'note',
+              title: 'A',
+              content: 'A.',
+              sourceMemoryIds: ['m-1'],
+            },
+          ])
+        ).rejects.toThrow(/fact-2.*cleanup.*relationship-1/s);
+      });
+
+      it('does not tombstone the relationships of a KI whose delete did not commit', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
+
+        await expect(applyOperations(context(), [{ op: 'delete', id: bob.id }])).rejects.toThrow(
+          `Could not write the KI '${bob.id}'`
+        );
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      });
+
+      it('resends a tombstone when another deleted KI is still linked after the first one was unlinked', async () => {
+        const carol: DreamedKi = { ...bob, id: 'entity-person--carol', title: 'Carol' };
+        const linksBoth: DreamedKi = {
+          ...linking('relationship-1'),
+          references: [
+            { uri: `ki://${bob.id}`, relation: 'relates_to', description: 'from' },
+            { uri: `ki://${carol.id}`, relation: 'relates_to', description: 'to' },
+          ],
+        };
+        const linksCarol: DreamedKi = { ...linksBoth, references: linksBoth.references?.slice(1) };
+        esClient.bulk.mockResolvedValueOnce(bulkResult(200, 200) as never);
+        esClient.bulk.mockResolvedValueOnce(bulkResult(409) as never);
+        jest
+          .mocked(findKiRevision)
+          .mockImplementationOnce(async () => revisionOf(bob))
+          .mockImplementationOnce(async () => revisionOf(carol))
+          .mockImplementationOnce(async () => revisionOf(linksBoth))
+          .mockImplementationOnce(async () => revisionOf(linksCarol));
+
+        await applyOperations(context(), [
+          { op: 'delete', id: bob.id },
+          { op: 'delete', id: carol.id },
+        ]);
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(3);
+        expect(bulkRequests()[2].map(({ document }) => document.id)).toEqual(['relationship-1']);
+      });
+
       it('fails the step when a tombstone fails for another reason', async () => {
         esClient.bulk.mockResolvedValueOnce(bulkResult(200) as never);
         esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
