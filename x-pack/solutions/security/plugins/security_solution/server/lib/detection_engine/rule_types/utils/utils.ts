@@ -491,33 +491,13 @@ export interface UncoveredGap {
 }
 
 /**
- * Builds the gap to record for this execution.
+ * Builds the single gap to record for this run: the execution slices of the tuples whose search
+ * failed, merged with the drift gap detected between runs.
  *
- * The catch-up anchor (`previousStartedAt`) advances whenever a run completes, even when the
- * search for one of its range tuples failed (shard, cluster block or cache errors), so the
- * window of such a tuple would otherwise be silently skipped. Each uncovered tuple contributes
- * the execution slice it was scheduled for: one interval ending at the time the tuple was (or
- * would have been) executed, `[executedAt - interval, executedAt]`, rather than its query
- * window. Gap fill schedules one run per interval from the start of the gap and each run
- * re-derives its query window from its scheduled time, so a slice aligned to the execution
- * boundary is replayed with the original `from` and `to` (including a `to` behind `now`), which
- * keeps threshold and sequence matches that straddle the look-back intact. The slice is not
- * trimmed to the query window: a shorter range would make the replay run late by the difference
- * when the interval is longer than the window.
- *
- * The tuple's `to` is `executedAt` minus the rule's `to` offset (`to: now-2m` searches up to two
- * minutes before the run), so `executedAt` is recovered by adding the offset of this run back.
- *
- * The framework records a single gap per run, so the uncovered slices are merged with the drift
- * gap detected between runs into one bounding range that keeps the drift gap's reason. Gap fill
- * runs at the start of the gap plus whole intervals, so the start of the merged range is moved
- * back to the slices' execution grid (by less than one interval, over time the previous run had
- * already searched) to keep every replay on the schedule the failed slices were executed on.
- * Range tuples are consecutive intervals adjacent to the drift gap, so the bounding range only
- * over-reports when non-adjacent catch-up tuples fail. When the drift gap is attributed to the
- * rule having been disabled, the merged gap keeps `rule_disabled`, which auto fill excludes by
- * default: the failed slices then wait for a manual fill, but the disabled period is not lost,
- * and the period the operator chose to stop the rule is not auto filled.
+ * Gap fill replays a gap by running the rule at `gap.gte + n * interval` until it passes
+ * `gap.lte`, with each replay deriving its query window from its own run time. So a failed
+ * tuple is recorded as the interval that ended when it was executed, and the merged range is
+ * aligned to that schedule, so that every replay searches the same window the failed run did.
  */
 export const getUncoveredGap = ({
   driftGap,
@@ -534,11 +514,21 @@ export const getUncoveredGap = ({
   startedAt: Date;
   originalTo: moment.Moment;
 }): UncoveredGap | undefined => {
+  // Every search completed: the drift gap, if any, is the only gap of this run.
   if (uncoveredTuples.length === 0) {
     return driftGap ? { range: driftGap, reason: driftGapReason } : undefined;
   }
 
+  // Step 1: find when each failed tuple was executed. A tuple's `to` is its execution time minus
+  // the rule's `to` offset (`to: now-2m` searches up to two minutes before the run), and the
+  // offset is the same for every tuple of this run, so adding it back gives the execution time.
+  // For the first tuple that is `startedAt`; catch-up tuples ran one interval apart before it.
   const toOffsetMs = startedAt.getTime() - originalTo.valueOf();
+
+  // Step 2: each failed tuple becomes the interval ending at its execution time. The slice is a
+  // whole interval, not the query window: the replay is scheduled one interval after the gap
+  // start, so a shorter slice would run it late. An unparsable interval (which gap fill cannot
+  // schedule anyway) falls back to the length of the query window.
   const intervalMs =
     intervalDuration != null && intervalDuration.asMilliseconds() > 0
       ? intervalDuration.asMilliseconds()
@@ -547,14 +537,23 @@ export const getUncoveredGap = ({
     const executedAt = tuple.to.valueOf() + toOffsetMs;
     return { gte: executedAt - (intervalMs ?? tuple.to.diff(tuple.from)), lte: executedAt };
   });
-  const latestSliceEnd = Math.max(...slices.map((slice) => slice.lte));
+
+  // Step 3: merge the slices with the drift gap into one bounding range, since the framework
+  // records one gap per run. A `rule_disabled` drift gap is merged too and keeps its reason, so
+  // the disabled period is not lost; auto fill skips that reason, so the failed slices in that
+  // case wait for a manual fill.
   const ranges = [
     ...slices,
     ...(driftGap != null ? [{ gte: Date.parse(driftGap.gte), lte: Date.parse(driftGap.lte) }] : []),
   ];
-
   let gte = Math.min(...ranges.map((range) => range.gte));
   const lte = Math.max(...ranges.map((range) => range.lte));
+
+  // Step 4: the drift gap starts at `previousStartedAt`, which is off the failed tuples' schedule
+  // by however much the rule drifted. Replays run at `gte + n * interval`, so move the start
+  // back to the nearest point on that schedule (less than one interval, over time the previous
+  // run already searched) so that the replays land on the failed tuples' execution times.
+  const latestSliceEnd = Math.max(...slices.map((slice) => slice.lte));
   if (driftGap != null && intervalMs != null) {
     gte = latestSliceEnd - Math.ceil((latestSliceEnd - gte) / intervalMs) * intervalMs;
   }
