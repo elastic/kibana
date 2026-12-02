@@ -82,8 +82,9 @@ export class DispatcherPipeline implements DispatcherPipelineContract {
           completed: false,
           haltReason: output.reason,
           // A step that stops cooperatively on the tick signal was still in flight when it fired.
-          ...(output.reason === 'aborted' ? { abortedStep: step.name } : {}),
-          ...(output.progressed !== undefined ? { progressed: output.progressed } : {}),
+          ...(output.reason === 'aborted'
+            ? { abortedStep: step.name, progressed: output.progressed }
+            : {}),
           finalState: pipelineState,
         };
       }

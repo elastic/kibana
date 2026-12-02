@@ -200,40 +200,24 @@ describe('DispatcherPipeline', () => {
       expect(step3.execute).not.toHaveBeenCalled();
     });
 
-    it('reports the halting step as abortedStep when a step halts as aborted on its own', async () => {
-      const step1 = createMockDispatcherStep('step1', async () => ({ type: 'continue' }));
-      const step2 = createMockDispatcherStep('step2', async () => ({
-        type: 'halt',
-        reason: 'aborted',
-      }));
-
-      const pipeline = new DispatcherPipeline([step1, step2]);
-      const result = await pipeline.execute(
-        createDispatcherPipelineInput(),
-        createLoggerService().loggerService
-      );
-
-      expect(result.haltReason).toBe('aborted');
-      expect(result.abortedStep).toBe('step2');
-      expect(result.progressed).toBeUndefined();
-    });
-
-    it.each([true, false])(
-      'passes the halting step progressed flag (%s) through to the result',
+    it.each([undefined, true, false])(
+      'reports the halting step as abortedStep and forwards progressed (%s) when a step halts as aborted',
       async (progressed) => {
-        const step1 = createMockDispatcherStep('step1', async () => ({
+        const step1 = createMockDispatcherStep('step1', async () => ({ type: 'continue' }));
+        const step2 = createMockDispatcherStep('step2', async () => ({
           type: 'halt',
           reason: 'aborted',
           progressed,
         }));
 
-        const pipeline = new DispatcherPipeline([step1]);
+        const pipeline = new DispatcherPipeline([step1, step2]);
         const result = await pipeline.execute(
           createDispatcherPipelineInput(),
           createLoggerService().loggerService
         );
 
         expect(result.haltReason).toBe('aborted');
+        expect(result.abortedStep).toBe('step2');
         expect(result.progressed).toBe(progressed);
       }
     );

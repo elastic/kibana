@@ -77,7 +77,7 @@ export const MAX_STALENESS_HORIZON_MS = MAX_STALENESS_HORIZON_HOURS * 60 * 60_00
 export const TICK_BACKOFF_BASE_MS = 5_000;
 export const TICK_BACKOFF_MAX_MS = 60_000;
 
-/** Computes the post-tick backoff delay in ms for consecutive transient halts without progress (`0` when healthy). */
+/** Computes the post-tick backoff delay in ms for consecutive transient halts (`0` when healthy). */
 export const getTickBackoffMs = (backoffTicks: number): number =>
   Number.isNaN(backoffTicks) || backoffTicks <= 0
     ? 0

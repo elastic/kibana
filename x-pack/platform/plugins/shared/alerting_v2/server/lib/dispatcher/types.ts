@@ -83,7 +83,7 @@ export interface DispatcherExecutionResult {
   nextWatermark: Date;
   /** Updated stuck-tick counter (reset to 0 on advance, incremented on non-transient stalls, held on transient halts). */
   nextStuckTicks: number;
-  /** Updated transient-halt backoff counter (incremented on `commit_failed` or an `aborted` halt without progress, reset to 0 otherwise). */
+  /** Updated transient-halt backoff counter (incremented on transient halts without progress, reset to 0 otherwise). */
   nextBackoffTicks: number;
   /** Updated window shrink level (incremented on an alert scan timeout, decremented when the scan completes, held otherwise). */
   nextWindowShrinkLevel: number;
@@ -249,10 +249,11 @@ export type DispatcherStepOutput =
   | { type: 'continue'; data?: Partial<Omit<DispatcherPipelineState, 'input'>> }
   | {
       type: 'halt';
-      reason: DispatcherHaltReason;
-      /** On an `aborted` halt: whether the step concluded some of its work before stopping. */
+      reason: 'aborted';
+      /** Whether the step concluded some of its work before stopping. */
       progressed?: boolean;
-    };
+    }
+  | { type: 'halt'; reason: Exclude<DispatcherHaltReason, 'aborted'> };
 
 export interface DispatcherStep {
   readonly name: string;

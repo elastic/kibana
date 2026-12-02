@@ -1663,27 +1663,6 @@ describe('DispatcherService', () => {
       expect(escapeMockEsClient.bulk).not.toHaveBeenCalled();
     });
 
-    it.each<[DispatcherHaltReason, boolean]>([
-      ['aborted', false],
-      ['commit_failed', true],
-    ])(
-      'increments nextBackoffTicks on %s halt with progressed=%s',
-      async (haltReason, progressed) => {
-        const { storageService: noopStorage } = createStorageService();
-        const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
-        const service = new DispatcherService(
-          buildHaltedPipeline([], haltReason, progressed),
-          noopStorage,
-          createLoggerService().loggerService,
-          createDispatcherConfigService()
-        );
-
-        const result = await service.run({ eventWatermark, backoffTicks: 2, taskId: 'task-1' });
-
-        expect(result.nextBackoffTicks).toBe(3);
-      }
-    );
-
     it('resets both nextStuckTicks and nextBackoffTicks to 0 when watermark advances', async () => {
       const { storageService: noopStorage } = createStorageService();
       const eventWatermark = new Date('2026-01-22T07:30:00.000Z');

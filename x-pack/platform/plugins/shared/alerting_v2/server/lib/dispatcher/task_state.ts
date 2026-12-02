@@ -51,9 +51,8 @@ export const stateSchemaByVersion = {
     }),
   },
   3: {
-    // Adds backoffTicks: counts consecutive transient halts without progress
-    // (`commit_failed`, or `aborted` before any group concluded) independently of
-    // `stuckTicks` to drive `runAt` backoff.
+    // Adds backoffTicks: counts consecutive transient halts (`aborted` or
+    // `commit_failed`) independently of `stuckTicks` to drive `runAt` backoff.
     // Adds windowShrinkLevel: how many times alert scan timeouts halved the scan window.
     up: (state: Record<string, unknown>) => ({
       eventWatermark: sanitizeWatermark(state.eventWatermark),
