@@ -41,8 +41,6 @@ const digestOf = (rows: EvidenceRow[]) => {
 describe('digestSeries', () => {
   it('reads one long run as one range with its peak, from the series first row', () => {
     expect(digestOf(series([4, 5, 9, 6, 5]))).toEqual({
-      from: at(0),
-      to: at(4),
       nonzero_row_ranges: [{ from: at(0), to: at(4), peak_value: 9, peak_at: at(2) }],
       last_row_value: 5,
     });
@@ -50,8 +48,6 @@ describe('digestSeries', () => {
 
   it('splits two runs at one zero row, with no tolerance for a gap, and keeps the first peak when tied', () => {
     expect(digestOf(series([0, 3, 3, 0, 7, 1, 0]))).toEqual({
-      from: at(0),
-      to: at(6),
       nonzero_row_ranges: [
         { from: at(1), to: at(2), peak_value: 3, peak_at: at(1) },
         { from: at(4), to: at(5), peak_value: 7, peak_at: at(4) },
@@ -69,8 +65,6 @@ describe('digestSeries', () => {
 
   it('ends a range at a row with no value, and keeps the row in the series', () => {
     expect(digestOf(series([1, null, 1, 1]))).toMatchObject({
-      from: at(0),
-      to: at(3),
       nonzero_row_ranges: [
         { from: at(0), to: at(0), peak_value: 1, peak_at: at(0) },
         { from: at(2), to: at(3), peak_value: 1, peak_at: at(2) },
@@ -80,7 +74,7 @@ describe('digestSeries', () => {
   });
 
   it('reports no value when the newest row has none', () => {
-    expect(digestOf(series([1, 2, null]))).toMatchObject({ to: at(2), last_row_value: null });
+    expect(digestOf(series([1, 2, null]))).toMatchObject({ last_row_value: null });
   });
 
   it('is no series when no row has a value', () => {
@@ -89,8 +83,7 @@ describe('digestSeries', () => {
 
   it('skips a row with no date', () => {
     expect(digestOf([...series([1, 1]), { period: null, matches: 99 }])).toMatchObject({
-      from: at(0),
-      to: at(1),
+      nonzero_row_ranges: [{ from: at(0), to: at(1), peak_value: 1, peak_at: at(0) }],
       last_row_value: 1,
     });
   });
@@ -107,8 +100,6 @@ describe('digestSeries', () => {
 
   it('lists no range for a series of zeros', () => {
     expect(digestOf(series([0, 0, 0]))).toEqual({
-      from: at(0),
-      to: at(2),
       nonzero_row_ranges: [],
       last_row_value: 0,
     });

@@ -529,8 +529,6 @@ describe('buildCase', () => {
 
   describe('a series item', () => {
     const SERIES = {
-      from: '2026-12-01T10:00:00.000Z',
-      to: '2026-12-01T12:16:00.000Z',
       nonzero_row_ranges: [
         {
           from: '2026-12-01T11:00:00.000Z',

@@ -139,8 +139,6 @@ export const digestSeries = ({
   const last = points[points.length - 1];
 
   return {
-    from: points[0].period,
-    to: last.period,
     nonzero_row_ranges: ranges.slice(omitted).map(toRange),
     ...(omitted > 0 ? { ranges_omitted: omitted } : {}),
     last_row_value: last.value,

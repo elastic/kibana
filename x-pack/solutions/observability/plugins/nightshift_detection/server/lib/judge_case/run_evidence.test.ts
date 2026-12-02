@@ -442,8 +442,6 @@ describe('runEvidence', () => {
         result: 'found',
         rows_read: 137,
         rows_truncated: true,
-        from: series[0][0],
-        to: series[136][0],
         nonzero_row_ranges: [
           { from: series[60][0], to: series[136][0], peak_value: 4_587, peak_at: series[100][0] },
         ],

@@ -57,13 +57,9 @@ export interface SeriesRange {
  * What the rows of a result say as a series: a date column and one numeric column, no negative
  * value, equally spaced dates and no repeated date, over every row the query returned (at most
  * {@link COMPUTED_SERIES_MAX_ROWS}), sorted by the date column. The fields sit flat on the item.
- * Each describes the rows read between `from` and `to`, not the incident's onset.
+ * Each describes the rows read, not the incident's onset; the span they cover is the query's.
  */
 export interface SeriesFields {
-  /** The earliest date of the rows read, in ISO 8601. */
-  from: string;
-  /** The latest date of the rows read, in ISO 8601. */
-  to: string;
   /**
    * The unbroken stretches of rows above zero, in time order; `[]` when no row is above zero. At
    * most `SERIES_MAX_RANGES`: the most recent when there are more.

@@ -131,6 +131,7 @@ describe('runEvidence against Elasticsearch', () => {
       status: 'breached',
       data: {
         entity: { type: 'service', name: 'checkout' },
+        bucket_start: WINDOW_START - MINUTE_MS,
         bucket_end: WINDOW_START,
         details: {},
         title: 'series',
@@ -148,8 +149,6 @@ describe('runEvidence against Elasticsearch', () => {
 
     const minute = (n: number) => new Date(WINDOW_START + n * MINUTE_MS).toISOString();
     expect(evidence[0]).toMatchObject({
-      from: minute(0),
-      to: minute(11),
       nonzero_row_ranges: [
         { from: minute(6), to: minute(9), peak_value: 9, peak_at: minute(7) },
         { from: minute(11), to: minute(11), peak_value: 1, peak_at: minute(11) },
