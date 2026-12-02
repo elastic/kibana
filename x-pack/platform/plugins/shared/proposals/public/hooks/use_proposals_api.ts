@@ -272,8 +272,8 @@ export const CONVERSATION_POLL_INTERVAL_MS = 15_000;
 
 const hasChangedState = (cached: ProposalWithMetadata, listed: ProposalWithMetadata): boolean =>
   cached.status !== listed.status ||
-  (cached.decision ?? null) !== (listed.decision ?? null) ||
-  (cached.supersededBy ?? null) !== (listed.supersededBy ?? null);
+  cached.decision !== listed.decision ||
+  cached.supersededBy !== listed.supersededBy;
 
 /**
  * Refreshes the cached details that differ from the list. A detail read at or after the start of

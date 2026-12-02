@@ -1124,12 +1124,8 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
         if (listFailure.error) {
           throw listFailure.error;
         }
-        // The list API sends `null` where the detail API leaves the key out.
-        const proposals = Object.values(server).map((row) => ({
-          ...row,
-          decision: row.decision ?? null,
-          supersededBy: row.supersededBy ?? null,
-        }));
+        // A response carries its own objects, so a comparison reads the fields, not the identity.
+        const proposals = Object.values(server).map((row) => ({ ...row }));
         if (listLatency.ms > 0) {
           await new Promise<void>((resolve) => setTimeout(resolve, listLatency.ms));
         }
