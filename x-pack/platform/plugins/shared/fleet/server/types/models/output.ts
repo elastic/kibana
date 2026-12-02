@@ -966,26 +966,32 @@ const OtlpAuthResponseSchema = schema.discriminatedUnion('type', [
 // a reference is the id of the secret document, bounded as Elasticsearch bounds document ids
 const SECRET_REFERENCE_MAX_LENGTH = 512;
 
-const otlpAuthSecretTypes = () =>
-  [
-    schema.object({
-      id: schema.string({ minLength: 1, maxLength: SECRET_REFERENCE_MAX_LENGTH }),
-      hash: schema.maybe(schema.string({ maxLength: SECRET_REFERENCE_MAX_LENGTH })),
-    }),
-    schema.string({ minLength: 1, maxLength: OTLP_AUTH_CREDENTIAL_MAX_LENGTH }),
-  ] as const;
+const OtlpAuthSecretReferenceSchema = schema.object({
+  id: schema.string({ minLength: 1, maxLength: SECRET_REFERENCE_MAX_LENGTH }),
+  hash: schema.maybe(schema.string({ maxLength: SECRET_REFERENCE_MAX_LENGTH })),
+});
+const OtlpAuthSecretValueSchema = schema.string({
+  minLength: 1,
+  maxLength: OTLP_AUTH_CREDENTIAL_MAX_LENGTH,
+});
 
-const OtlpAuthCredentialSchema = schema.oneOf(otlpAuthSecretTypes());
+const OtlpAuthCredentialSchema = schema.oneOf([
+  OtlpAuthSecretReferenceSchema,
+  OtlpAuthSecretValueSchema,
+]);
 
 const OTLP_AZURE_CLIENT_SECRET_DESCRIPTION =
   'The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.';
 
-const OtlpAzureClientSecretSchema = schema.oneOf(otlpAuthSecretTypes(), {
-  meta: {
-    description: OTLP_AZURE_CLIENT_SECRET_DESCRIPTION,
-    availability: OTLP_AZURE_AUTH_AVAILABILITY,
-  },
-});
+const OtlpAzureClientSecretSchema = schema.oneOf(
+  [OtlpAuthSecretReferenceSchema, OtlpAuthSecretValueSchema],
+  {
+    meta: {
+      description: OTLP_AZURE_CLIENT_SECRET_DESCRIPTION,
+      availability: OTLP_AZURE_AUTH_AVAILABILITY,
+    },
+  }
+);
 
 const OtlpSecretsSchema = schema.maybe(
   schema.object({
@@ -1019,12 +1025,15 @@ const OtlpUpdateSecretsSchema = schema.maybe(
       schema.object({
         credential: schema.maybe(schema.oneOf([schema.literal(null), OtlpAuthCredentialSchema])),
         azure_client_secret: schema.maybe(
-          schema.oneOf([schema.literal(null), ...otlpAuthSecretTypes()], {
-            meta: {
-              description: `${OTLP_AZURE_CLIENT_SECRET_DESCRIPTION} On update, \`null\` removes the stored secret.`,
-              availability: OTLP_AZURE_AUTH_AVAILABILITY,
-            },
-          })
+          schema.oneOf(
+            [schema.literal(null), OtlpAuthSecretReferenceSchema, OtlpAuthSecretValueSchema],
+            {
+              meta: {
+                description: `${OTLP_AZURE_CLIENT_SECRET_DESCRIPTION} On update, \`null\` removes the stored secret.`,
+                availability: OTLP_AZURE_AUTH_AVAILABILITY,
+              },
+            }
+          )
         ),
       })
     ),
