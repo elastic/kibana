@@ -267,10 +267,15 @@ export interface InferenceServerStart {
    *
    * @param id - The unique identifier of the connector to retrieve
    * @param request - The Kibana request to scope the operation to
+   * @param filter - Looks the ID up among the inference endpoints of another task type instead of chat models
    * @returns A promise that resolves to the requested inference connector
    * @throws Error if the connector with the specified ID does not exist
    */
-  getConnectorById: (id: string, request: KibanaRequest) => Promise<InferenceConnector>;
+  getConnectorById: (
+    id: string,
+    request: KibanaRequest,
+    filter?: GetConnectorListFilter
+  ) => Promise<InferenceConnector>;
 
   /**
    * Creates an {@link InferenceClient} using pre-scoped services instead of a

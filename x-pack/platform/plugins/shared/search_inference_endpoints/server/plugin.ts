@@ -17,8 +17,7 @@ import type {
 } from '@kbn/core/server';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import { ApiPrivileges } from '@kbn/core-security-server';
-import { createInferenceRequestError, type InferenceConnector } from '@kbn/inference-common';
-import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import { createInferenceRequestError } from '@kbn/inference-common';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
 
 import { defineRoutes } from './routes';
@@ -35,7 +34,6 @@ import type {
   SearchInferenceEndpointsPluginStartDependencies,
 } from './types';
 import {
-  CHAT_COMPLETION_TASK_TYPE,
   ELASTIC_INFERENCE_SERVICE_APP_ID,
   INFERENCE_ENDPOINTS_APP_ID,
   INFERENCE_SETTINGS_SO_TYPE,
@@ -57,27 +55,6 @@ const getInferenceSettingsClient = (
   });
   const namespace = savedObjects.getScopedClient(request).getCurrentNamespace();
   return namespace ? internalClient.asScopedToNamespace(namespace) : internalClient;
-};
-
-/** Finds a model by id among the models of the given task type; throws a 404 when it is missing. */
-export const getConnectorByIdAndTaskType = async (
-  inference: Pick<InferenceServerStart, 'getConnectorList' | 'getConnectorById'>,
-  id: string,
-  request: KibanaRequest,
-  taskType: InferenceTaskType = CHAT_COMPLETION_TASK_TYPE
-): Promise<InferenceConnector> => {
-  if (taskType === CHAT_COMPLETION_TASK_TYPE) {
-    return inference.getConnectorById(id, request);
-  }
-
-  const connectors = await inference.getConnectorList(request, { taskType });
-  const connector = connectors.find(({ connectorId }) => connectorId === id);
-
-  if (!connector) {
-    throw createInferenceRequestError(`No "${taskType}" inference endpoint with id "${id}"`, 404);
-  }
-
-  return connector;
 };
 
 export class SearchInferenceEndpointsPlugin implements Plugin<
@@ -113,7 +90,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
       const soClient = getInferenceSettingsClient(coreStart.savedObjects, request);
       const taskType = featureRegistry.get(featureId)?.taskType;
       const getConnectorById = (id: string) =>
-        getConnectorByIdAndTaskType(pluginsStart.inference, id, request, taskType);
+        pluginsStart.inference.getConnectorById(id, request, { taskType });
       return getForFeatureFn(featureRegistry, soClient, getConnectorById, featureId, this.logger);
     };
 
@@ -128,7 +105,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
       taskType?: InferenceTaskType
     ) => {
       const [, pluginsStart] = await core.getStartServices();
-      return getConnectorByIdAndTaskType(pluginsStart.inference, id, request, taskType);
+      return pluginsStart.inference.getConnectorById(id, request, { taskType });
     };
 
     const getInferenceClient = async (request: KibanaRequest) => {
@@ -268,7 +245,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
           const soClient = getInferenceSettingsClient(core.savedObjects, request);
           const feature = featureRegistry.get(featureId);
           const getConnectorById = (id: string) =>
-            getConnectorByIdAndTaskType(plugins.inference, id, request, feature?.taskType);
+            plugins.inference.getConnectorById(id, request, { taskType: feature?.taskType });
           const uiSettingsClient = core.uiSettings.asScopedToClient(
             core.savedObjects.getScopedClient(request)
           );

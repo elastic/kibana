@@ -438,7 +438,11 @@ export class InferencePlugin implements Plugin<
           logger: this.logger,
         });
       },
-      getConnectorById: async (id: string, request: KibanaRequest) => {
+      getConnectorById: async (
+        id: string,
+        request: KibanaRequest,
+        filter?: GetConnectorListFilter
+      ) => {
         const esClient = core.elasticsearch.client.asInternalUser;
         return getConnectorById({
           connectorId: id,
@@ -446,6 +450,7 @@ export class InferencePlugin implements Plugin<
           request,
           esClient,
           logger: this.logger,
+          taskType: filter?.taskType,
         });
       },
       getClientWithoutRequest: (actionsClient, esClient) => {

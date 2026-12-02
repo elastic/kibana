@@ -16,7 +16,7 @@ import {
   type InferenceConnector,
 } from '@kbn/inference-common';
 import type { ActionsClientProvider } from '../types';
-import { getConnectorList } from './get_connector_list';
+import { getConnectorList, type GetConnectorListFilter } from './get_connector_list';
 
 type GetActionsClient = () => Promise<PublicMethodsOf<ActionsClient>>;
 
@@ -87,6 +87,14 @@ const findConnectorById = async ({
   return undefined;
 };
 
+interface GetConnectorByIdOptions extends GetConnectorListFilter {
+  actions: ActionsClientProvider;
+  request: KibanaRequest;
+  connectorId: string;
+  esClient: ElasticsearchClient;
+  logger: Logger;
+}
+
 /**
  * Retrieves a connector or inference endpoint given the provided `connectorId`.
  *
@@ -100,14 +108,9 @@ export const getConnectorById = async ({
   request,
   esClient,
   logger,
-}: {
-  actions: ActionsClientProvider;
-  request: KibanaRequest;
-  connectorId: string;
-  esClient: ElasticsearchClient;
-  logger: Logger;
-}): Promise<InferenceConnector> => {
-  const connectors = await getConnectorList({ actions, request, esClient, logger });
+  taskType,
+}: GetConnectorByIdOptions): Promise<InferenceConnector> => {
+  const connectors = await getConnectorList({ actions, request, esClient, logger, taskType });
 
   const result = await findConnectorById({
     connectorId,
