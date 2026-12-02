@@ -18,6 +18,7 @@ import { ChangeHistoryModalContext } from '@kbn/change-history-ui';
 import type { AppMenuConfig, AppMenuItemType } from '@kbn/core-chrome-app-menu-components';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
+import { getPageTriggerId, isPageTrigger } from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import { WorkflowAccessControlModal } from './workflow_access_control_modal';
 import { PLUGIN_ID, WORKFLOWS_DOCUMENTATION_URL } from '../../../../common';
@@ -32,6 +33,11 @@ import {
 } from '../../../entities/workflows/store/workflow_detail/selectors';
 import { useDisableWorkflowsConfirmation } from '../../../features/linked_rules/model/use_disable_workflows_confirmation';
 import { useSaveYamlWithConfirmation } from '../../../features/linked_rules/model/use_save_yaml_with_confirmation';
+import {
+  getPageShareStatusView,
+  useWorkflowPage,
+  WorkflowPageShareModal,
+} from '../../../features/share_page';
 import { useWorkflowDependentsContext } from '../../../features/workflow_dependents/model/workflow_dependents_context';
 import {
   getCalledWorkflowsBadge,
@@ -46,6 +52,7 @@ import {
   navigateToWorkflowsList,
   type WorkflowDetailRouteState,
 } from '../../../shared/utils/workflow_navigation';
+import { triggerSchemas } from '../../../trigger_schemas';
 
 const executionsTabReadExecutionDisabledTooltip = i18n.translate(
   'workflows.workflowDetailHeader.executionsTabReadExecutionDisabledTooltip',
@@ -123,12 +130,14 @@ export const WorkflowDetailHeader = React.memo(
     const back = useWorkflowDetailHeaderBack();
     const styles = useMemoCss(componentStyles);
     const [isAccessOpen, setIsAccessOpen] = useState(false);
+    const [isPageShareOpen, setIsPageShareOpen] = useState(false);
     const {
       canCreateWorkflow,
       canUpdateWorkflow: hasUpdatePrivilege,
       canReadWorkflow,
       canReadWorkflowExecution,
       canReadManagedWorkflowExecution,
+      canExecuteWorkflow,
     } = useWorkflowsCapabilities();
 
     const { activeTab, isViewingExecution, setActiveTab } = useWorkflowUrlState();
@@ -137,6 +146,8 @@ export const WorkflowDetailHeader = React.memo(
     const workflow = useSelector(selectWorkflow);
     const canUpdateWorkflow = hasUpdatePrivilege && workflow?.permissions?.edit !== false;
     const canManageAccess = hasUpdatePrivilege && workflow?.permissions?.manage === true;
+    // The page API checks this workflow's ACL, like Run and Test do.
+    const canSharePage = canExecuteWorkflow && workflow?.permissions?.execute !== false;
     const isManagedWorkflow = workflow?.managed === true;
     const canReadVisibleWorkflowExecution =
       canReadWorkflowExecution && (!isManagedWorkflow || canReadManagedWorkflowExecution);
@@ -303,6 +314,39 @@ export const WorkflowDetailHeader = React.memo(
       };
     }, [showHistoryButton, openHistoryModal]);
 
+    // The page serves the saved definition, so the button follows the saved page trigger.
+    const savedPageTrigger = useMemo(
+      () =>
+        triggerSchemas.getTriggerSchemaOptions().includePageTrigger
+          ? workflow?.definition?.triggers?.find(isPageTrigger)
+          : undefined,
+      [workflow?.definition?.triggers]
+    );
+    const pageId = savedPageTrigger ? getPageTriggerId(savedPageTrigger) : undefined;
+    const { data: sharedPage } = useWorkflowPage(workflowId, pageId, { enabled: canSharePage });
+    const pageShareStatus = useMemo(
+      () => (sharedPage ? getPageShareStatusView(sharedPage, 'header') : undefined),
+      [sharedPage]
+    );
+
+    const sharePageItem = useMemo<AppMenuItemType | undefined>(() => {
+      if (!workflowId || !savedPageTrigger || !canSharePage || isViewingExecution) {
+        return undefined;
+      }
+      return {
+        id: 'sharePage',
+        // Before History: for a workflow with a page, sharing it is the main thing to do here.
+        order: 1,
+        label: i18n.translate('workflows.workflowDetailHeader.sharePageButton', {
+          defaultMessage: 'Share page',
+        }),
+        iconType: 'link',
+        tooltipContent: pageShareStatus?.tooltip,
+        run: () => setIsPageShareOpen(true),
+        testId: 'workflowDetailSharePageButton',
+      };
+    }, [workflowId, savedPageTrigger, canSharePage, isViewingExecution, pageShareStatus]);
+
     const enabledSwitchConfig = useMemo<NonNullable<AppMenuConfig['switch']> | undefined>(() => {
       if (!workflowId) {
         return undefined;
@@ -344,6 +388,20 @@ export const WorkflowDetailHeader = React.memo(
 
     const badges = useMemo<AppHeaderBadge[]>(() => {
       const result: AppHeaderBadge[] = [];
+
+      if (pageShareStatus) {
+        result.push({
+          label: pageShareStatus.label,
+          color: pageShareStatus.color,
+          tooltip: pageShareStatus.tooltip,
+          onClick: () => setIsPageShareOpen(true),
+          onClickAriaLabel: i18n.translate('workflows.workflowDetailHeader.sharePageStatusBadge', {
+            defaultMessage: 'Share page, {status}',
+            values: { status: pageShareStatus.label },
+          }),
+          'data-test-subj': 'workflowDetailPageStatusBadge',
+        });
+      }
 
       if (isManagedWorkflow) {
         result.push({
@@ -402,6 +460,7 @@ export const WorkflowDetailHeader = React.memo(
 
       return result;
     }, [
+      pageShareStatus,
       isManagedWorkflow,
       hasUnsavedChanges,
       workflowId,
@@ -421,6 +480,9 @@ export const WorkflowDetailHeader = React.memo(
       }
       if (historyItem) {
         items.push(historyItem);
+      }
+      if (sharePageItem) {
+        items.push(sharePageItem);
       }
       if (addConnectorsMenuItem) {
         items.push(addConnectorsMenuItem);
@@ -454,6 +516,7 @@ export const WorkflowDetailHeader = React.memo(
       workflowId,
       executionsToggleItem,
       historyItem,
+      sharePageItem,
       addConnectorsMenuItem,
       enabledSwitchConfig,
       handleSaveWorkflow,
@@ -503,6 +566,14 @@ export const WorkflowDetailHeader = React.memo(
         </EuiPageTemplate>
         {isAccessOpen && workflow && (
           <WorkflowAccessControlModal workflow={workflow} onClose={() => setIsAccessOpen(false)} />
+        )}
+        {isPageShareOpen && workflowId && savedPageTrigger && (
+          <WorkflowPageShareModal
+            workflowId={workflowId}
+            pageId={getPageTriggerId(savedPageTrigger)}
+            serviceAccountId={workflow?.definition?.settings?.run_as}
+            onClose={() => setIsPageShareOpen(false)}
+          />
         )}
         {disableConfirmModal}
       </>
