@@ -56,6 +56,7 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     clients.rulesClient.getGapAutoFillScheduler.mockRejectedValue(Boom.notFound('missing'));
     clients.rulesClient.createGapAutoFillScheduler.mockResolvedValue(getGapAutoFillSchedulerMock());
     clients.rulesClient.updateGapAutoFillScheduler.mockResolvedValue(getGapAutoFillSchedulerMock());
+    clients.rulesClient.findBackfill.mockResolvedValue({ page: 1, perPage: 1, total: 0, data: [] });
     taskManager = taskManagerMock.createStart();
     taskManager.get.mockRejectedValue(
       SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'missing')
@@ -157,10 +158,32 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
   });
 
-  it('re-runs the disable through alerting even when the state matches, so a failed cleanup is retried', async () => {
+  it('leaves a disabled scheduler untouched when the state matches, its task is gone and no backfills remain', async () => {
+    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
+      getGapAutoFillSchedulerMock({ enabled: false, updatedAt: '2026-02-02T00:00:00.000Z' })
+    );
+
+    const response = await server.inject(
+      getRequest({ enabled: false }),
+      requestContextMock.convertContext(context)
+    );
+
+    expect(response.status).toEqual(200);
+    expect(response.body.updated_at).toEqual('2026-02-02T00:00:00.000Z');
+    expect(clients.rulesClient.findBackfill).toHaveBeenCalledWith({
+      page: 1,
+      perPage: 1,
+      initiator: 'system',
+      initiatorId: 'security-solution-gap-auto-fill-scheduler-default',
+    });
+    expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
+  });
+
+  it('re-runs the disable through alerting when backfills it initiated remain, so a failed cleanup is retried', async () => {
     clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
       getGapAutoFillSchedulerMock({ enabled: false })
     );
+    clients.rulesClient.findBackfill.mockResolvedValue({ page: 1, perPage: 1, total: 1, data: [] });
 
     const response = await server.inject(
       getRequest({ enabled: false }),
@@ -171,6 +194,37 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: false })
     );
+  });
+
+  it('accepts a stored interval or range outside the new bounds when the request does not change it', async () => {
+    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
+      getGapAutoFillSchedulerMock({ schedule: { interval: '91d' }, gapFillRange: 'now+1d' })
+    );
+    taskManager.get.mockResolvedValue(schedulerTask('default', '91d'));
+
+    const response = await server.inject(
+      getRequest({ enabled: false, schedule: { interval: '91d' }, gap_fill_range: 'now+1d' }),
+      requestContextMock.convertContext(context)
+    );
+
+    expect(response.status).toEqual(200);
+    expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: false, schedule: { interval: '91d' } })
+    );
+  });
+
+  it('rejects an out-of-bounds value when the request changes it on an existing scheduler', async () => {
+    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
+      getGapAutoFillSchedulerMock({ schedule: { interval: '91d' } })
+    );
+
+    const response = await server.inject(
+      getRequest({ enabled: false, schedule: { interval: '92d' } }),
+      requestContextMock.convertContext(context)
+    );
+
+    expect(response.status).toEqual(400);
+    expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
   });
 
   it('reschedules an enabled scheduler whose task runs on a stale interval even when the state matches', async () => {

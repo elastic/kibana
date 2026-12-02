@@ -8,6 +8,7 @@ import React, { useState, useEffect } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiCallOut,
   EuiCheckbox,
   EuiFormRow,
   EuiModal,
@@ -51,7 +52,9 @@ const buildExcludedReasons = <T extends string>(
   current: readonly T[] | undefined,
   includeDisabledGaps: boolean
 ): Array<T | typeof gapReasonType.RULE_DISABLED> => {
-  const otherReasons = (current ?? []).filter((reason) => reason !== gapReasonType.RULE_DISABLED);
+  const otherReasons = Array.from(
+    new Set((current ?? []).filter((reason) => reason !== gapReasonType.RULE_DISABLED))
+  );
   return includeDisabledGaps ? otherReasons : [...otherReasons, gapReasonType.RULE_DISABLED];
 };
 
@@ -203,6 +206,20 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
                   <h3>{i18n.GAP_AUTO_FILL_HEADER}</h3>
                 </EuiTitle>
                 <EuiSpacer size="s" />
+                {hasSchedulerFetchError && (
+                  <>
+                    <EuiCallOut
+                      announceOnMount
+                      size="s"
+                      color="warning"
+                      title={i18n.GAP_AUTO_FILL_UNAVAILABLE_TITLE}
+                      data-test-subj="rule-settings-scheduler-unavailable"
+                    >
+                      <p>{i18n.GAP_AUTO_FILL_UNAVAILABLE_DESCRIPTION}</p>
+                    </EuiCallOut>
+                    <EuiSpacer size="s" />
+                  </>
+                )}
                 <EuiFormRow>
                   <EuiSwitch
                     data-test-subj="rule-settings-enable-switch"

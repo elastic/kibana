@@ -335,3 +335,18 @@ export const RULE_BACKFILLS_TABLE_CAPTION = i18n.translate(
     defaultMessage: 'Rule backfills',
   }
 );
+
+export const GAP_AUTO_FILL_UNAVAILABLE_TITLE = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleSettings.gapAutoFillUnavailableTitle',
+  {
+    defaultMessage: 'Automatic gap filling settings could not be loaded',
+  }
+);
+
+export const GAP_AUTO_FILL_UNAVAILABLE_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleSettings.gapAutoFillUnavailableDescription',
+  {
+    defaultMessage:
+      'Changes to automatic gap filling are not saved while its settings cannot be loaded. Gap detection scope changes apply to rule monitoring only until the settings load again.',
+  }
+);

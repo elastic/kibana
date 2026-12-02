@@ -614,9 +614,12 @@ paths:
           description: The deployment does not meet the license or product tier
             requirement, or the user lacks the required privilege.
         '409':
-          description: The scheduler task of the current Kibana space is owned by a gap
-            auto fill scheduler created in another space. Retrying does not help
-            until that scheduler is deleted.
+          description: The scheduler cannot be written because of another gap auto fill
+            scheduler. Either a scheduler created through the internal alerting
+            API in the current space already covers one of the Security Solution
+            rule types, or the scheduler task of the current space is owned by a
+            scheduler created in another space. Retrying does not help until
+            that scheduler is deleted.
       summary: Create or update the gap auto fill scheduler
       tags:
         - Security Detections API

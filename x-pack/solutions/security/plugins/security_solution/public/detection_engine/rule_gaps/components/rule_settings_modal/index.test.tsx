@@ -128,7 +128,11 @@ describe('RuleSettingsModal', () => {
       hasEnterpriseLicense: true,
       scheduler: {
         ...scheduler,
-        excludedReasons: [gapReasonType.RULE_DID_NOT_RUN, gapReasonType.RULE_DISABLED],
+        excludedReasons: [
+          gapReasonType.RULE_DID_NOT_RUN,
+          gapReasonType.RULE_DID_NOT_RUN,
+          gapReasonType.RULE_DISABLED,
+        ],
       },
       isSchedulerLoading: false,
       isSchedulerFetching: false,
@@ -141,7 +145,7 @@ describe('RuleSettingsModal', () => {
 
     render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
 
-    // Include gaps from disabled rules: only rule_disabled is removed
+    // Include gaps from disabled rules: only rule_disabled is removed, duplicates are collapsed
     fireEvent.click(screen.getByTestId('include-disabled-gaps-checkbox'));
     fireEvent.click(screen.getByTestId('rule-settings-save'));
 
@@ -172,6 +176,7 @@ describe('RuleSettingsModal', () => {
     render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
 
     expect(screen.getByTestId('rule-settings-enable-switch')).toBeDisabled();
+    expect(screen.getByTestId('rule-settings-scheduler-unavailable')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('rule-settings-save'));
 
     await waitFor(() => {
