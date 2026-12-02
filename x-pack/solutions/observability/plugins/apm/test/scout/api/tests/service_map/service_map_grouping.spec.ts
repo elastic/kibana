@@ -26,6 +26,8 @@ import {
   SERVICE_MAP_GROUPING_ENVIRONMENTS,
   SERVICE_MAP_GROUPING_GATEWAY,
   SERVICE_MAP_GROUPING_GATEWAY_KUBERNETES_NAMESPACE,
+  SERVICE_MAP_GROUPING_IDLE,
+  SERVICE_MAP_GROUPING_ISOLATED,
   SERVICE_MAP_GROUPING_NOT_CONNECTED,
   SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT,
   SERVICE_MAP_GROUPING_PLATFORM,
@@ -302,6 +304,41 @@ apiTest.describe(
         }
       );
     }
+
+    apiTest(
+      'groups every service by the prefix of its name, splitting a prefix every service shares',
+      async ({ apiClient }) => {
+        const response = await getServiceMap(apiClient, {
+          spaceId: SPACE_ID,
+          headers,
+          query: GROUPING_QUERY,
+        });
+
+        expect(response).toHaveStatusCode(200);
+        const membersByGroupId = getMembersByGroupId(
+          getServiceGrouping(response.body),
+          'namePrefix'
+        );
+
+        // every service starts with grouping-, too many for one group, so it splits into its
+        // branches of at least 2 services, and the services left over keep grouping- itself
+        expect(membersByGroupId).toStrictEqual({
+          ...Object.fromEntries(
+            SERVICE_MAP_GROUPING_TEAMS.map((members, team) => [
+              `namePrefix:grouping-t${team}-`,
+              sorted(members),
+            ])
+          ),
+          'namePrefix:grouping-platform-': sorted(SERVICE_MAP_GROUPING_PLATFORM),
+          'namePrefix:grouping-isolated-': sorted(SERVICE_MAP_GROUPING_ISOLATED),
+          'namePrefix:grouping-idle-': sorted(SERVICE_MAP_GROUPING_IDLE),
+          'namePrefix:grouping-': sorted([
+            SERVICE_MAP_GROUPING_GATEWAY,
+            SERVICE_MAP_GROUPING_ELSEWHERE,
+          ]),
+        });
+      }
+    );
 
     apiTest(
       'puts each service in the smallest saved group it matches, and the rest in one group',
