@@ -254,7 +254,7 @@ describe('composeSourceStatus', () => {
         logger,
         sourceStatus: { hasMetricIndices: timeout() },
         requestContext,
-          sourceId,
+        sourceId,
         metricAlias,
       });
       return logger.warn.mock.calls[0][0] as string;
@@ -285,7 +285,7 @@ describe('composeSourceStatus', () => {
     });
 
     const [message] = logger.warn.mock.calls[0];
-    // eslint-disable-next-line no-control-regex
+
     expect(message).not.toMatch(/[\u0000-\u001f\u007f]/);
     expect(message).toContain('default\\u0008\\u0008\\u0008\\u0008error');
   });
