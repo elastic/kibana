@@ -34,7 +34,8 @@ export const BOUNDARY_TIMESTAMPS = {
  * still sends `telemetry.sdk.name: android` without the distribution, an Android app with sessions
  * on the edges of the periods, an Android app without numeric releases, one whose releases all
  * showed up at once, an iOS app on two-part releases, an Android app with enough sessions in one
- * minute for the release health's error rates, a React Native app with ANRs and hangs, and two
+ * minute for the release health's error rates, an Android app whose releases beyond the top five
+ * have enough sessions together for theirs, a React Native app with ANRs and hangs, and two
  * services that must never show up as mobile: a backend Java service, and EDOT Browser on an
  * iPhone, which is the Elastic distribution on `os.name: iOS` too.
  */
@@ -47,6 +48,7 @@ export const MOBILE_APPS = {
   tiedAndroid: 'scout-tied-android',
   shortVersionIos: 'scout-short-version-ios',
   busyAndroid: 'scout-busy-android',
+  tailAndroid: 'scout-tail-android',
   freezesMobile: 'scout-freezes-mobile',
   backendJava: 'scout-backend-java',
   browserOnIphone: 'scout-browser-on-iphone',
@@ -64,6 +66,7 @@ interface MobileDocument {
   buildId?: string;
   installationId?: string;
   sessionId: string;
+  crash?: boolean;
   exception?: boolean;
   /** The resource `deployment.environment.name`; none unless set. */
   environment?: string;
@@ -79,9 +82,45 @@ interface MobileDocument {
 
 const EDOT_MOBILE = { distroName: 'elastic', version: '1.0.0' };
 
-/** The sessions and release of `MOBILE_APPS.busyAndroid`. */
+/** The sessions, crashes and release of `MOBILE_APPS.busyAndroid`. */
 export const BUSY_SESSIONS = 120;
+export const BUSY_CRASHED_SESSIONS = 3;
+export const BUSY_CRASH_RATE = BUSY_CRASHED_SESSIONS / BUSY_SESSIONS;
 export const BUSY_RELEASE = '4.0.0';
+
+/**
+ * The releases of `MOBILE_APPS.tailAndroid`: five named ones with more sessions each than any of
+ * those left for "Other", which are each below the release health's floors and together above
+ * them.
+ */
+export const TAIL_NAMED_RELEASES = ['2.1.0', '2.2.0', '2.3.0', '2.4.0', '2.5.0'] as const;
+export const TAIL_NAMED_RELEASE_SESSIONS = 18;
+/**
+ * Sizes apart, so only the rate of all their sessions together is `TAIL_CRASHED_SESSIONS` over
+ * `TAIL_OTHER_SESSIONS`, not an average of each release's rate.
+ */
+const TAIL_OTHER_RELEASES = [
+  { version: '1.1.0', sessions: 2 },
+  { version: '1.2.0', sessions: 5 },
+  { version: '1.3.0', sessions: 9 },
+  ...['1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'].map((version) => ({ version, sessions: 17 })),
+];
+export const TAIL_OTHER_SESSIONS = TAIL_OTHER_RELEASES.reduce(
+  (total, { sessions }) => total + sessions,
+  0
+);
+/** Sessions of the "Other" releases with a crash, one each in the three smallest. */
+export const TAIL_CRASHED_SESSIONS = 3;
+
+const TAIL_SESSIONS = [
+  ...TAIL_NAMED_RELEASES.map((version) => ({ version, sessions: TAIL_NAMED_RELEASE_SESSIONS })),
+  ...TAIL_OTHER_RELEASES,
+].flatMap(({ version, sessions }) =>
+  Array.from({ length: sessions }, (_, index) => ({
+    version,
+    sessionId: `tail-${version}-${index}`,
+  }))
+);
 
 /** The environment of the busy app's warm starts; its other documents have none. */
 export const BUSY_WARM_START_ENVIRONMENT = 'production';
@@ -352,6 +391,38 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     installationId: 'installation-busy-1',
     sessionId: 'busy-1',
   },
+  // On-time crashes in three existing sessions, so the busy release and its bucket have a nonzero crash rate.
+  ...Array.from({ length: BUSY_CRASHED_SESSIONS }, (_, index) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.busyAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version: BUSY_RELEASE,
+    installationId: `installation-busy-${index}`,
+    sessionId: `busy-${index}`,
+    crash: true,
+  })),
+  // More releases than the release health names, all in the same minute, and on-time crashes in
+  // three sessions of the "Other" releases.
+  ...TAIL_SESSIONS.map(({ version, sessionId }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.tailAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version,
+    installationId: `installation-${sessionId}`,
+    sessionId,
+  })),
+  ...TAIL_OTHER_RELEASES.slice(0, TAIL_CRASHED_SESSIONS).map(({ version }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.tailAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version,
+    installationId: `installation-tail-${version}-0`,
+    sessionId: `tail-${version}-0`,
+    crash: true,
+  })),
   {
     serviceName: MOBILE_APPS.backendJava,
     sdkLanguage: 'java',
@@ -380,10 +451,13 @@ const toSpanFields = (index: number) => {
   };
 };
 
-/** Events the EDOT mobile SDKs send: an app start, an exception, or an app lifecycle change. */
-const eventNameOf = ({ appStart, exception }: MobileDocument): string => {
+/** Events the EDOT mobile SDKs send: an app start, a crash, an exception, or an app lifecycle change. */
+const eventNameOf = ({ appStart, crash, exception }: MobileDocument): string => {
   if (appStart) {
     return 'elastic.app.start';
+  }
+  if (crash) {
+    return 'app.crash';
   }
   return exception ? 'exception' : 'device.app.lifecycle';
 };
@@ -441,6 +515,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: BUSY_RELEASE,
     sessions: { count: BUSY_SESSIONS },
     users: { count: BUSY_SESSIONS },
+    crashFreeSessions: { value: 1 - BUSY_CRASH_RATE, previous: null, delta: null },
     errorRate: 0.1,
   },
   {
@@ -450,6 +525,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: '1.0.0',
     sessions: { count: 4 },
     users: { count: 3 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0.25,
   },
   {
@@ -459,6 +535,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: '2.10.0',
     sessions: { count: 3 },
     users: { count: 3 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0,
   },
   {
@@ -468,6 +545,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: '0.9.0',
     sessions: { count: 1 },
     users: { count: 1 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0,
   },
   {
@@ -477,6 +555,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: '1.0.0',
     sessions: { count: 1 },
     users: { count: 1 },
+    crashFreeSessions: { value: 1, previous: 1, delta: 0 },
     errorRate: 0,
   },
   {
@@ -486,6 +565,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: 'build-a',
     sessions: { count: 1 },
     users: { count: 1 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0,
   },
   {
@@ -495,6 +575,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: 'build-z',
     sessions: { count: 1 },
     users: { count: 1 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0,
   },
   {
@@ -504,6 +585,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: '1.10',
     sessions: { count: 1 },
     users: { count: 1 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0,
   },
 ] as const;
