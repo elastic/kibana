@@ -12,7 +12,7 @@ import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { NightshiftInvestigationsPublicStart } from '@kbn/nightshift-investigations-plugin/public';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { getNightshiftAutomationRunPath } from '../../../common/url_params';
 import {
@@ -38,13 +38,13 @@ export const SlackDeliveryFailureCallout = ({
   }
 
   return (
-    <KbnDangerCallout
+    <KbnWarningCallout
       data-test-subj="nightshiftSlackDeliveryFailureCallout"
       css={{ marginBlockEnd: euiTheme.size.m }}
       size="s"
       heading="h3"
       title={i18n.translate('xpack.nightshift.slackDelivery.findingsFailureTitle', {
-        defaultMessage: 'Investigation results could not be posted to all Slack destinations',
+        defaultMessage: 'Something went wrong sending results to Slack',
       })}
       actionProps={
         failure.run && {
