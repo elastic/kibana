@@ -6,4 +6,9 @@
  */
 
 /** The text on one line, so a line-based log collector keeps it with the rest of the message. */
-export const toSingleLine = (text: string): string => text.replace(/\s*\n\s*/g, ' ');
+export const toSingleLine = (text: string): string =>
+  text
+    .split(/[\r\n]+/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join(' ');
