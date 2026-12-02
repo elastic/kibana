@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { esql, type ComposerQuery } from '@elastic/esql';
+import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLSingleAstItem } from '@elastic/esql/types';
 import { CRASH_EVENTS } from '../otel_data';
 import type { HistogramInterval } from '../types/applications';
@@ -20,15 +20,17 @@ export const isCrashEvent = (): ESQLAstExpression =>
 
 /** Distinct sessions with an on-time crash, as a `STATS` field. */
 export const crashedSessionsStat = (): ESQLSingleAstItem =>
-  esql.exp`${resultColumn('crashedSessions')} = COUNT_DISTINCT(CASE(${isCrashEvent()}, ${mobileColumn(
-    'sessionId'
-  )}, null))`;
+  Builder.expression.where([
+    esql.exp`${resultColumn('crashedSessions')} = COUNT_DISTINCT(${mobileColumn('sessionId')})`,
+    isCrashEvent(),
+  ]);
 
 /** Distinct installations with an on-time crash, as a `STATS` field. */
 export const crashedUsersStat = (): ESQLSingleAstItem =>
-  esql.exp`${resultColumn('crashedUsers')} = COUNT_DISTINCT(CASE(${isCrashEvent()}, ${mobileColumn(
-    'installationId'
-  )}, null))`;
+  Builder.expression.where([
+    esql.exp`${resultColumn('crashedUsers')} = COUNT_DISTINCT(${mobileColumn('installationId')})`,
+    isCrashEvent(),
+  ]);
 
 /** Distinct sessions and crashed sessions, for a crash rate. */
 export const crashRateStats = (): ESQLSingleAstItem[] => [

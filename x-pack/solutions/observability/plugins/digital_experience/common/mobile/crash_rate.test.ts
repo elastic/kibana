@@ -37,9 +37,12 @@ describe('crash rate queries', () => {
 
     expect(query).toContain('event_name IN ("app.crash", "crash")');
     expect(query).toContain('NOT COALESCE(TO_DATETIME(observed_timestamp) + 24 hours < @timestamp');
-    expect(query).toContain('crashed_sessions = COUNT_DISTINCT(CASE(');
-    expect(query).toContain('crashed_users = COUNT_DISTINCT(CASE(');
-    expect(query).toContain('`resource.attributes.app.installation.id`');
+    expect(query).toContain(
+      'crashed_sessions = COUNT_DISTINCT(`attributes.session.id`) WHERE (event_name IN ("app.crash", "crash"))'
+    );
+    expect(query).toContain(
+      'crashed_users = COUNT_DISTINCT(`resource.attributes.app.installation.id`) WHERE (event_name IN ("app.crash", "crash"))'
+    );
     expect(query).not.toContain('elastic.error.kind');
   });
 });

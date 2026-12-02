@@ -28,10 +28,10 @@ describe('withKpiStats', () => {
     const printed = withKpiStats(mobileDocuments()).print('basic');
 
     expect(printed).toContain(
-      '| STATS docs = COUNT(*), sessions = COUNT_DISTINCT(`attributes.session.id`), users = COUNT_DISTINCT(`resource.attributes.app.installation.id`), exceptions = COUNT(`attributes.exception.type`), crashed_sessions = COUNT_DISTINCT(CASE((event_name IN ("app.crash", "crash"))'
+      '| STATS docs = COUNT(*), sessions = COUNT_DISTINCT(`attributes.session.id`), users = COUNT_DISTINCT(`resource.attributes.app.installation.id`), exceptions = COUNT(`attributes.exception.type`), crashed_sessions = COUNT_DISTINCT(`attributes.session.id`) WHERE (event_name IN ("app.crash", "crash"))'
     );
     expect(printed).toContain(
-      'crashed_users = COUNT_DISTINCT(CASE((event_name IN ("app.crash", "crash"))'
+      'crashed_users = COUNT_DISTINCT(`resource.attributes.app.installation.id`) WHERE (event_name IN ("app.crash", "crash"))'
     );
     expect(printed).not.toContain('session.start');
   });
