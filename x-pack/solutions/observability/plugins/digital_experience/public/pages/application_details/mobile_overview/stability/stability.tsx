@@ -68,7 +68,10 @@ export function Stability({
       data-test-subj="digitalExperienceMobileStability"
       testSubjPrefix="digitalExperienceMobileStability"
     >
-      {({ crashRate: { points: crashRatePoints, histogram: crashRateHistogram }, freezes: { points, totals, histogram } }) => (
+      {({
+        crashRate: { points: crashRatePoints, histogram: crashRateHistogram },
+        freezes: { points, totals, histogram },
+      }) => (
         <>
           <CrashRateChart
             points={crashRatePoints}
