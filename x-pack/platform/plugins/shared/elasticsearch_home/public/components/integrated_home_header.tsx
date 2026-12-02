@@ -6,6 +6,7 @@
  */
 
 import React, { useState } from 'react';
+import { css } from '@emotion/react';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -18,6 +19,7 @@ import {
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
+
 import { i18n } from '@kbn/i18n';
 import { AnthropicIcon, CursorIcon, OpenAIIcon } from './prompt_agent_icons';
 import { useHomeConfig, useHomeServices, useTelemetryId } from '../context';
@@ -62,7 +64,7 @@ export const IntegratedHomeHeader = () => {
     <EuiPanel paddingSize="none" data-test-subj="elasticsearchHomeHeader" hasShadow={true} hasBorder={false}>
       <EuiFlexGroup alignItems="center" gutterSize="xl" responsive={false}>
         <EuiFlexItem grow={2}>
-          <EuiPanel color="transparent" hasBorder={false} paddingSize="l">
+          <EuiPanel color="transparent" hasBorder={false} paddingSize="l" css={css`margin-inline-start: ${theme.euiTheme.size.l};`}>
             <EuiTitle size="m">
               <h1>
                 {isServerless
