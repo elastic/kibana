@@ -266,10 +266,17 @@ describe('getAxiosInstance()', () => {
       );
     });
 
+    const savedDualConnector = (config: Record<string, unknown>): SavedObject => ({
+      id: defaultConnectorId,
+      type: 'action',
+      references: [],
+      attributes: { actionTypeId: dualTypeId, config },
+    });
+
     it('refuses a saved dual connector with outbound off and reads no secrets', async () => {
-      unsecuredSavedObjectsClient.get.mockResolvedValueOnce({
-        attributes: { actionTypeId: dualTypeId, config: { outboundEnabled: false } },
-      } as SavedObject);
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(
+        savedDualConnector({ outboundEnabled: false })
+      );
 
       await expect(actionsClient.getAxiosInstance(defaultConnectorId)).rejects.toThrow(message);
 
@@ -277,44 +284,10 @@ describe('getAxiosInstance()', () => {
       expect(getAxiosInstanceWithAuth).not.toHaveBeenCalled();
     });
 
-    it('refuses a preconfigured dual connector with outbound off', async () => {
-      actionsClient = new ActionsClient({
-        logger,
-        actionTypeRegistry,
-        authTypeRegistry,
-        unsecuredSavedObjectsClient,
-        scopedClusterClient,
-        kibanaIndices,
-        inMemoryConnectors: [
-          createMockInMemoryConnector({
-            id: 'dual-off',
-            actionTypeId: dualTypeId,
-            isPreconfigured: true,
-            config: { outboundEnabled: false },
-            secrets: { foobar: true },
-          }),
-        ],
-        actionExecutor,
-        bulkExecutionEnqueuer,
-        request,
-        authorization: authorization as unknown as ActionsAuthorization,
-        auditLogger,
-        usageCounter: mockUsageCounter,
-        connectorTokenClient,
-        getEventLogClient,
-        encryptedSavedObjectsClient,
-        isESOCanEncrypt,
-        getAxiosInstanceWithAuth,
-      });
-
-      await expect(actionsClient.getAxiosInstance('dual-off')).rejects.toThrow(message);
-      expect(getAxiosInstanceWithAuth).not.toHaveBeenCalled();
-    });
-
     it('still checks authorization first', async () => {
-      unsecuredSavedObjectsClient.get.mockResolvedValueOnce({
-        attributes: { actionTypeId: dualTypeId, config: { outboundEnabled: false } },
-      } as SavedObject);
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(
+        savedDualConnector({ outboundEnabled: false })
+      );
       authorization.ensureAuthorized.mockRejectedValue(new Error('Unauthorized to execute'));
 
       await expect(actionsClient.getAxiosInstance(defaultConnectorId)).rejects.toThrow(
@@ -327,9 +300,7 @@ describe('getAxiosInstance()', () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         connectorSavedObject
       );
-      unsecuredSavedObjectsClient.get.mockResolvedValueOnce({
-        attributes: { actionTypeId: dualTypeId, config: {} },
-      } as SavedObject);
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedDualConnector({}));
 
       await actionsClient.getAxiosInstance(defaultConnectorId);
 

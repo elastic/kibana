@@ -25,7 +25,11 @@ import {
   getErrorSource as getTaskManagerErrorSource,
   isRetryableError,
 } from '@kbn/task-manager-plugin/server/task_running';
-import { EARS_AUTH_ID, isConnectorAuthorizationError } from '@kbn/connector-specs';
+import {
+  EARS_AUTH_ID,
+  isConnectorAuthorizationError,
+  isConnectorOutboundActionsEnabled,
+} from '@kbn/connector-specs';
 import { IN_MEMORY_CONNECTOR_REVISION } from './single_file_connectors/build_client_lease_key';
 import { GEN_AI_TOKEN_COUNT_EVENT } from './event_based_telemetry';
 import { logEarsEvent } from './ears/log_ears_event';
@@ -70,10 +74,7 @@ import type { ActionExecutionSource, ActionExecutionSourceType } from './action_
 import type { RelatedSavedObjects } from './related_saved_objects';
 import { createActionEventLogRecordObject } from './create_action_event_log_record_object';
 import { ActionExecutionError, ActionExecutionErrorReason } from './errors/action_execution_error';
-import {
-  OUTBOUND_ACTIONS_DISABLED_MESSAGE,
-  isOutboundActionsDisabledInConfig,
-} from './outbound_actions_enabled';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
 import type { ActionsAuthorization } from '../authorization/actions_authorization';
 import type { ConnectorRateLimiter } from './connector_rate_limiter';
 
@@ -940,7 +941,7 @@ function ensureOutboundActionsEnabled({
   actionTypeId: string;
   config: Record<string, unknown>;
 }): void {
-  if (!isOutboundActionsDisabledInConfig({ actionTypeId, config })) {
+  if (isConnectorOutboundActionsEnabled({ actionTypeId, config })) {
     return;
   }
   throw new ActionExecutionError(

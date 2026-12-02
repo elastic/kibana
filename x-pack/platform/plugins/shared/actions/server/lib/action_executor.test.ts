@@ -3166,10 +3166,10 @@ describe('execute() - outbound actions off', () => {
   });
 
   test('ignores the key on a connector that is not dual', async () => {
-    (connectorType.executor as jest.Mock).mockResolvedValue({
-      actionId: CONNECTOR_ID,
-      status: 'ok',
-    });
+    const nonDualType: jest.Mocked<ConnectorType> & { executor: jest.Mock } = {
+      ...connectorType,
+      executor: jest.fn().mockResolvedValue({ actionId: CONNECTOR_ID, status: 'ok' }),
+    };
     encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
       ...connectorSavedObject,
       attributes: {
@@ -3177,11 +3177,11 @@ describe('execute() - outbound actions off', () => {
         config: { bar: true, outboundEnabled: false },
       },
     });
-    connectorTypeRegistry.get.mockReturnValueOnce(connectorType);
+    connectorTypeRegistry.get.mockReturnValueOnce(nonDualType);
 
     const result = await actionExecutor.execute(executeParams);
 
     expect(result.status).toBe('ok');
-    expect(connectorType.executor).toHaveBeenCalled();
+    expect(nonDualType.executor).toHaveBeenCalled();
   });
 });

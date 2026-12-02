@@ -245,12 +245,16 @@ describe('getSandboxCredentials()', () => {
     });
 
     it('refuses a saved dual connector with outbound off and reads no secrets', async () => {
-      unsecuredSavedObjectsClient.get.mockResolvedValueOnce({
+      const savedDualConnector: SavedObject = {
+        id: defaultConnectorId,
+        type: 'action',
+        references: [],
         attributes: {
           actionTypeId: dualTypeId,
           config: { apiUrl: 'https://example.com', outboundEnabled: false },
         },
-      } as SavedObject);
+      };
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedDualConnector);
 
       await expect(actionsClient.getSandboxCredentials({ id: defaultConnectorId })).rejects.toThrow(
         message
