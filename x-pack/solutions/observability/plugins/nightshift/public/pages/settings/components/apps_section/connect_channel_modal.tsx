@@ -70,6 +70,11 @@ const bindFailureActions = ({
   };
 };
 
+// EuiModal sizes to its content, and the help text and the error wrap differently. A fixed
+// width and one two-line slot for either message keep the dialog still while typing.
+const modalStyles = { width: 768 };
+const messageStyles = { display: 'block', minHeight: '2lh' };
+
 interface ConnectChannelModalProps {
   onClose: () => void;
   onConnected: () => void;
@@ -121,6 +126,7 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
     <EuiModal
       onClose={onClose}
       aria-labelledby={titleId}
+      css={modalStyles}
       data-test-subj="streamsSlackAppConnectChannelModal"
     >
       <EuiModalHeader>
@@ -137,20 +143,28 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
             defaultMessage: 'Channel',
           })}
           isInvalid={hasUnparsableInput}
-          error={i18n.translate('xpack.nightshift.settings.apps.slackChannelInputInvalid', {
-            defaultMessage:
-              'Enter a channel ID such as C0123456789, or a link copied from the channel in Slack.',
-          })}
+          error={
+            <span css={messageStyles}>
+              {i18n.translate('xpack.nightshift.settings.apps.slackChannelInputInvalid', {
+                defaultMessage:
+                  'Enter a channel ID such as C0123456789, or a link copied from the channel in Slack.',
+              })}
+            </span>
+          }
           helpText={
-            isTruncated
-              ? i18n.translate('xpack.nightshift.settings.apps.slackChannelTruncatedHelp', {
-                  defaultMessage:
-                    'Not seeing your channel? Enter its channel ID or a link copied from Slack.',
-                })
-              : i18n.translate('xpack.nightshift.settings.apps.slackChannelInputHelp', {
-                  defaultMessage:
-                    'Lists public channels @Elastic has been invited to. For a private channel, invite @Elastic in Slack, then enter its channel ID or a link.',
-                })
+            hasUnparsableInput ? undefined : (
+              <span css={messageStyles}>
+                {isTruncated
+                  ? i18n.translate('xpack.nightshift.settings.apps.slackChannelTruncatedHelp', {
+                      defaultMessage:
+                        'Not seeing your channel? Enter its channel ID or a link copied from Slack.',
+                    })
+                  : i18n.translate('xpack.nightshift.settings.apps.slackChannelInputHelp', {
+                      defaultMessage:
+                        'Lists public channels @Elastic has been invited to. For a private channel, invite @Elastic in Slack, then enter its channel ID or a link.',
+                    })}
+              </span>
+            )
           }
           data-test-subj="streamsSlackAppChannelInputHelp"
         >
