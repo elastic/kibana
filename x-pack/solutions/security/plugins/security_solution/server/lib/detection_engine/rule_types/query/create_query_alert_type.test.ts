@@ -264,6 +264,16 @@ describe('Custom Query Alerts', () => {
       });
     };
 
+    const expectMergedGapStart = (
+      range: { gte: string; lte: string },
+      previousStartedAt: Date
+    ) => {
+      const gte = Date.parse(range.gte);
+      expect(gte).toBeLessThanOrEqual(previousStartedAt.getTime());
+      expect(previousStartedAt.getTime() - gte).toBeLessThan(5 * 60 * 1000);
+      expect((Date.parse(range.lte) - gte) % (5 * 60 * 1000)).toEqual(0);
+    };
+
     const shardFailure = {
       shard: 0,
       index: 'auditbeat-1',
@@ -420,12 +430,15 @@ describe('Custom Query Alerts', () => {
       services.scopedClusterClient.asCurrentUser.search.mockRejectedValue(
         new Error('cluster_block_exception')
       );
-      const previousStartedAt = new Date(Date.now() - 60 * 60 * 1000);
+      // Off the 5-minute grid of this run on purpose, so the merged start has to move.
+      const previousStartedAt = new Date(Date.now() - 60 * 60 * 1000 - 90 * 1000);
 
       await registerAndRun({ previousStartedAt });
 
+      // The merged gap reaches back to `previousStartedAt`, moved back to the failed run's
+      // 5-minute grid so that gap fill replays the failed slice at the time it was executed.
       const gapMetrics = getLastLoggedGap();
-      expect(gapMetrics.gap_range.gte).toEqual(previousStartedAt.toISOString());
+      expectMergedGapStart(gapMetrics.gap_range, previousStartedAt);
       expect(Math.abs(Date.now() - Date.parse(gapMetrics.gap_range.lte))).toBeLessThan(10 * 1000);
       expect(gapMetrics.gap_reason).toEqual({ type: 'rule_did_not_run' });
     });
@@ -438,13 +451,13 @@ describe('Custom Query Alerts', () => {
       // having been disabled. The framework records one gap per run, so the failed searches are
       // folded into that gap rather than replacing it: the disabled period stays visible and
       // fillable, and auto fill keeps excluding it by default.
-      const previousStartedAt = new Date(Date.now() - 60 * 60 * 1000);
+      const previousStartedAt = new Date(Date.now() - 60 * 60 * 1000 - 90 * 1000);
       const lastEnabledAt = new Date(Date.now() - 60 * 1000);
 
       await registerAndRun({ previousStartedAt, rule: { lastEnabledAt } });
 
       const gapMetrics = getLastLoggedGap();
-      expect(gapMetrics.gap_range.gte).toEqual(previousStartedAt.toISOString());
+      expectMergedGapStart(gapMetrics.gap_range, previousStartedAt);
       expect(Math.abs(Date.now() - Date.parse(gapMetrics.gap_range.lte))).toBeLessThan(10 * 1000);
       expect(gapMetrics.gap_reason).toEqual({ type: 'rule_disabled' });
     });

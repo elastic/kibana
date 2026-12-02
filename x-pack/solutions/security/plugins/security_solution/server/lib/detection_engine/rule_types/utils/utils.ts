@@ -509,8 +509,11 @@ export interface UncoveredGap {
  * minutes before the run), so `executedAt` is recovered by adding the offset of this run back.
  *
  * The framework records a single gap per run, so the uncovered slices are merged with the drift
- * gap detected between runs into one bounding range that keeps the drift gap's reason. Range
- * tuples are consecutive intervals adjacent to the drift gap, so the bounding range only
+ * gap detected between runs into one bounding range that keeps the drift gap's reason. Gap fill
+ * runs at the start of the gap plus whole intervals, so the start of the merged range is moved
+ * back to the slices' execution grid (by less than one interval, over time the previous run had
+ * already searched) to keep every replay on the schedule the failed slices were executed on.
+ * Range tuples are consecutive intervals adjacent to the drift gap, so the bounding range only
  * over-reports when non-adjacent catch-up tuples fail. When the drift gap is attributed to the
  * rule having been disabled, the merged gap keeps `rule_disabled`, which auto fill excludes by
  * default: the failed slices then wait for a manual fill, but the disabled period is not lost,
@@ -536,26 +539,28 @@ export const getUncoveredGap = ({
   }
 
   const toOffsetMs = startedAt.getTime() - originalTo.valueOf();
-  const ranges: GapRange[] = uncoveredTuples.map((tuple) => {
-    const executedAt = tuple.to.clone().add(toOffsetMs, 'milliseconds');
-    const sliceMs =
-      intervalDuration != null && intervalDuration.asMilliseconds() > 0
-        ? intervalDuration.asMilliseconds()
-        : tuple.to.diff(tuple.from);
-    return {
-      gte: executedAt.clone().subtract(sliceMs, 'milliseconds').toISOString(),
-      lte: executedAt.toISOString(),
-    };
+  const intervalMs =
+    intervalDuration != null && intervalDuration.asMilliseconds() > 0
+      ? intervalDuration.asMilliseconds()
+      : undefined;
+  const slices = uncoveredTuples.map((tuple) => {
+    const executedAt = tuple.to.valueOf() + toOffsetMs;
+    return { gte: executedAt - (intervalMs ?? tuple.to.diff(tuple.from)), lte: executedAt };
   });
-  if (driftGap != null) {
-    ranges.push(driftGap);
+  const latestSliceEnd = Math.max(...slices.map((slice) => slice.lte));
+  const ranges = [
+    ...slices,
+    ...(driftGap != null ? [{ gte: Date.parse(driftGap.gte), lte: Date.parse(driftGap.lte) }] : []),
+  ];
+
+  let gte = Math.min(...ranges.map((range) => range.gte));
+  const lte = Math.max(...ranges.map((range) => range.lte));
+  if (driftGap != null && intervalMs != null) {
+    gte = latestSliceEnd - Math.ceil((latestSliceEnd - gte) / intervalMs) * intervalMs;
   }
 
   return {
-    range: {
-      gte: new Date(Math.min(...ranges.map((range) => Date.parse(range.gte)))).toISOString(),
-      lte: new Date(Math.max(...ranges.map((range) => Date.parse(range.lte)))).toISOString(),
-    },
+    range: { gte: new Date(gte).toISOString(), lte: new Date(lte).toISOString() },
     reason: driftGapReason ?? { type: gapReasonType.RULE_DID_NOT_RUN },
   };
 };

@@ -444,6 +444,9 @@ describe('utils', () => {
     });
 
     test('merges the drift gap with the slices of the tuples that were not covered', () => {
+      // The drift gap starts at 00:00 and the failed slices end at 00:11 and 00:16. Gap fill runs
+      // at the gap start plus whole intervals, so the start moves back to 23:56 and the replays
+      // land at 00:01, 00:06, 00:11 and 00:16: on the schedule the failed slices were run on.
       expect(
         getUncoveredGap({
           driftGap: { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:10:00.000Z' },
@@ -457,9 +460,26 @@ describe('utils', () => {
           originalTo,
         })
       ).toEqual({
-        range: { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:16:00.000Z' },
+        range: { gte: '2023-12-31T23:56:00.000Z', lte: '2024-01-01T00:16:00.000Z' },
         reason: didNotRun,
       });
+    });
+
+    test('keeps the replay of a failed slice on its original schedule when merged with a drift gap', () => {
+      // The previous run started at 00:00 and the run at 00:58 failed its search. Replays from
+      // 00:00 would land at 00:55 and 01:00 and neither could match a sequence that only fits
+      // in the 00:52-00:58 window, so the merged gap starts at 23:58 and replays at 00:58.
+      const range = getUncoveredGap({
+        driftGap: { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:32:00.000Z' },
+        driftGapReason: didNotRun,
+        uncoveredTuples: [tuple('2024-01-01T00:52:00.000Z', '2024-01-01T00:58:00.000Z')],
+        intervalDuration: fiveMinutes,
+        startedAt: new Date('2024-01-01T00:58:00.000Z'),
+        originalTo: moment('2024-01-01T00:58:00.000Z'),
+      })?.range;
+
+      expect(range).toEqual({ gte: '2023-12-31T23:58:00.000Z', lte: '2024-01-01T00:58:00.000Z' });
+      expect((Date.parse(range!.lte) - Date.parse(range!.gte)) % fiveMinutes.asMilliseconds()).toEqual(0);
     });
 
     test('keeps a `rule_disabled` drift gap and its reason when a tuple also failed', () => {
@@ -475,7 +495,7 @@ describe('utils', () => {
           originalTo,
         })
       ).toEqual({
-        range: { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:16:00.000Z' },
+        range: { gte: '2023-12-31T23:56:00.000Z', lte: '2024-01-01T00:16:00.000Z' },
         reason: { type: gapReasonType.RULE_DISABLED },
       });
     });
