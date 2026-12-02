@@ -86,10 +86,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // A new connector type must reach Production-NonCanary before it can declare
-    // more user-facing features. Ship ['agentBuilder'] first; other feature ids
-    // follow in a separate PR.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {

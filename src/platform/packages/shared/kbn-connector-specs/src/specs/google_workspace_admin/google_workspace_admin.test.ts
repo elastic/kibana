@@ -47,9 +47,12 @@ describe('GoogleWorkspaceAdmin', () => {
   });
 
   describe('metadata and auth', () => {
-    it('ships for Agent Builder only, with an enterprise license, as a technical preview', () => {
+    it('ships for Agent Builder and Workflows as an enterprise technical preview', () => {
       expect(GoogleWorkspaceAdmin.metadata.id).toBe('.google_workspace_admin');
-      expect(GoogleWorkspaceAdmin.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+      expect(GoogleWorkspaceAdmin.metadata.supportedFeatureIds).toEqual([
+        'agentBuilder',
+        'workflows',
+      ]);
       expect(GoogleWorkspaceAdmin.metadata.minimumLicense).toBe('enterprise');
       expect(GoogleWorkspaceAdmin.metadata.isTechnicalPreview).toBe(true);
       expect(GoogleWorkspaceAdmin.events).toBeUndefined();

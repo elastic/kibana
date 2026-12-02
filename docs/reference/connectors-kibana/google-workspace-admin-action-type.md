@@ -1,7 +1,7 @@
 ---
 navigation_title: "Google Workspace Admin"
 type: reference
-description: "Use the Google Workspace Admin connector in Agent Builder to search audit logs, look up users and OAuth grants, and review groups, admin roles, and devices."
+description: "Use the Google Workspace Admin connector in Agent Builder and Workflows to search audit logs, look up users and OAuth grants, and review groups, admin roles, and devices."
 applies_to:
   stack: preview 9.7
   serverless: preview
@@ -17,9 +17,7 @@ The Google Workspace Admin connector lets AI agents in **Agent Builder** query t
 
 The connector calls the Admin SDK as a Google Workspace administrator, who authorizes it through Quick Connect OAuth 2.0 or your own OAuth 2.0 client.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**. Agents can call only the read actions. The actions that change an account, such as suspending a user, revoking an OAuth grant, or removing a group member, are available as workflow steps.
 
 ## Prerequisites [google-workspace-admin-prerequisites]
 
@@ -54,7 +52,21 @@ No setup is required. Select **Quick Connect OAuth 2.0** when you create the con
 
 #### Bearer token [google-workspace-admin-bearer]
 
-The bearer token option is a legacy authentication type. It isn't offered when you create a connector in {{kib}}, and it stays available for existing connectors. For a short test, you can create the connector with the [Create a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id) API, with `authType` set to `bearer` and `token` set to an OAuth 2.0 access token of a Workspace administrator. You can get a token, for example, in the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) for the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). The token expires after about one hour.
+The bearer token option is a legacy authentication type. It isn't offered when you create a connector in {{kib}}, and it stays available for existing connectors. For a short test, you can create the connector with the [Create a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id) API. Put `authType` and `token` in the request's `secrets` object, with `token` set to an OAuth 2.0 access token of a Workspace administrator:
+
+```console
+POST kbn:/api/actions/connector
+{
+  "name": "Google Workspace Admin",
+  "connector_type_id": ".google_workspace_admin",
+  "secrets": {
+    "authType": "bearer",
+    "token": "<OAuth 2.0 access token>"
+  }
+}
+```
+
+You can get a token, for example, in the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) for the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). The token expires after about one hour.
 
 ### Connector configuration [google-workspace-admin-connector-configuration]
 
@@ -97,7 +109,11 @@ A missing scope or privilege makes the action fail with HTTP 403.
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-If you restrict `xpack.actions.allowedHosts`, allow `admin.googleapis.com` for the actions, and `accounts.google.com` and `oauth2.googleapis.com` for the OAuth authorization and token exchange. Quick Connect OAuth 2.0 is available only when {{kib}} is configured with Elastic's authorization service (`xpack.actions.auth.ears.url`). With Quick Connect OAuth 2.0, also allow the host of that service.
+If you restrict `xpack.actions.allowedHosts`, allow `admin.googleapis.com` for the actions, and the hosts of the authentication type you use:
+
+- **Quick Connect OAuth 2.0**: the host of Elastic's authorization service (`xpack.actions.auth.ears.url`). Quick Connect OAuth 2.0 is available only when {{kib}} is configured with that service.
+- **OAuth 2.0 authorization code**: `accounts.google.com` and `oauth2.googleapis.com`, for the authorization and the token exchange.
+- **Bearer token**: no other host.
 
 ### Test connectors [google-workspace-admin-action-configuration]
 
@@ -139,19 +155,19 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
     - `projection` (optional): `basic` (default) or `full`. `full` adds custom schema fields.
     - `viewType` (optional): `admin_view` (default) or `domain_public`.
 
-`suspendUser` _(API only)_
+`suspendUser`
 :   Suspend a user account so it can no longer sign in. A user who is already suspended stays suspended, and the call succeeds. Returns `id`, `primaryEmail`, `suspended`, and `suspensionReason`.
     - `userKey` (required): The user.
 
-`unsuspendUser` _(API only)_
+`unsuspendUser`
 :   Restore a suspended user account so it can sign in again. A user who isn't suspended stays active, and the call succeeds. Returns `id`, `primaryEmail`, and `suspended`.
     - `userKey` (required): The user.
 
-`signOutUser` _(API only)_
+`signOutUser`
 :   Sign a user out of all web and device sessions. The account stays active, so the user can sign in again. To block that, suspend the account. The call also succeeds when the user has no active session. Returns `userKey` and `signedOut: true`.
     - `userKey` (required): The user.
 
-`updateUser` _(API only)_
+`updateUser`
 :   Update selected fields of a user. Only the fields you set change. Set at least one. Returns `id`, `primaryEmail`, `orgUnitPath`, `changePasswordAtNextLogin`, `recoveryEmail`, `recoveryPhone`, and `updatedFields`. A field that is empty or that Google's response leaves out is `null`. `updatedFields` lists the fields the connector sent.
     - `userKey` (required): The user.
     - `orgUnitPath` (optional): The full organizational unit path, starting with `/`, for example `/Quarantine`.
@@ -165,7 +181,7 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
 :   List the third-party apps a user granted OAuth access to. Returns `items`, each including `clientId`, `displayText`, and `scopes`.
     - `userKey` (required): The user.
 
-`revokeUserToken` _(API only)_
+`revokeUserToken`
 :   Revoke a user's OAuth grant for one app, cutting that app's access to the account. Returns `userKey`, `clientId`, and `status: revoked`. Google also accepts a client ID that the user never granted, so `revoked` doesn't prove that a grant existed. To check, call `listUserTokens` before revoking.
     - `userKey` (required): The user.
     - `clientId` (required): The app's OAuth client ID, from `listUserTokens`.
@@ -174,7 +190,7 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
 :   List a user's app passwords. Returns `items`, each including `codeId`, `name`, `creationTime`, and `lastTimeUsed`.
     - `userKey` (required): The user.
 
-`revokeAppPasswords` _(API only)_
+`revokeAppPasswords`
 :   Delete one app password, so apps that use it can no longer sign in. Returns `userKey`, `codeId`, and `status: revoked`. Google rejects a code ID that the user doesn't have with HTTP 400.
     - `userKey` (required): The user.
     - `codeId` (required): The app password's code ID, from `listAppPasswords`.
@@ -183,7 +199,7 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
 :   Count the 2-Step Verification backup codes that are valid for a user. Returns `count` and one entry with `userId` per code. The action never returns the code values.
     - `userKey` (required): The user.
 
-`invalidateVerificationCodes` _(API only)_
+`invalidateVerificationCodes`
 :   Invalidate all current 2-Step Verification backup codes of a user, for example when they might be exposed. The user needs new codes afterward. Returns `userKey`, `invalidated: true`, and `status: invalidated`. Google rejects the call with HTTP 400 when the user has no valid codes left, for example on a repeat call.
     - `userKey` (required): The user.
 
@@ -206,13 +222,13 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
     - `maxResults` (optional): Page size, 1–200. Defaults to 100.
     - `pageToken` (optional): `nextPageToken` from the previous page.
 
-`addGroupMember` _(API only)_
+`addGroupMember`
 :   Add a user or group to a group. Returns `groupKey`, `email`, `role`, `requestedRole`, `id`, `type`, and `status`: `added`, or `alreadyMember` when the email is already a member. An existing member keeps their role, so `requestedRole` isn't applied, and `id`, `role`, and `type` are then `null`. To read the current role, use `listGroupMembers`.
     - `groupKey` (required): The group.
     - `email` (required): The email of the user or group to add.
     - `role` (optional): `MEMBER` (default), `MANAGER`, or `OWNER`.
 
-`removeGroupMember` _(API only)_
+`removeGroupMember`
 :   Remove a user or group from a group. Returns `groupKey`, `memberKey`, and `status: removed`.
     - `groupKey` (required): The group.
     - `memberKey` (required): The email, alias, or ID of the member to remove.
@@ -245,7 +261,7 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
     - `maxResults` (optional): Page size, 1–100. Defaults to 100.
     - `pageToken` (optional): `nextPageToken` from the previous page.
 
-`actionMobileDevice` _(API only)_
+`actionMobileDevice`
 :   Apply an action to a managed mobile device. A wipe can't be undone. To unblock a blocked device, approve it in the Google Admin console. Returns `resourceId`, `action`, and `status: requested`. Google answers a `resourceId` that isn't a managed device of the account with HTTP 500. In that case, check the `resourceId` with `listMobileDevices`.
     - `customerId` (optional): The customer ID, or `my_customer` (default).
     - `resourceId` (required): The device's `resourceId`, from `listMobileDevices`.
