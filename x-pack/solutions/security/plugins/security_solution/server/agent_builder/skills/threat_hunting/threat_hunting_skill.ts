@@ -70,7 +70,7 @@ Use this skill when:
 
 The following embedded query templates provide common hunting patterns (available as referenced content):
 - lateral-movement: Detect lateral movement via remote service creation and suspicious logon types
-- c2-beaconing: Identify C2 beaconing through periodic network connection analysis
+- c2-beaconing: Find possible C2 beaconing through high-volume external connections and DNS queries to rare domains
 - brute-force: Detect brute force and credential spraying attempts
 - rare-process-execution: Find statistically rare process executions on hosts
 
@@ -117,7 +117,7 @@ FROM winlogbeat-*, logs-system.security-*
       name: 'c2-beaconing',
       content: `# C2 Beaconing Detection
 
-## Periodic Connection Analysis
+## High-Volume External Connections
 \`\`\`esql
 FROM logs-endpoint.events.network-*, packetbeat-*
 | WHERE @timestamp >= NOW() - 7 DAYS

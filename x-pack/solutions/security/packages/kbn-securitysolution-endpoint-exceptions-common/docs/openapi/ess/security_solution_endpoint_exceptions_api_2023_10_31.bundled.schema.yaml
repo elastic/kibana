@@ -397,7 +397,7 @@ paths:
                   $ref: '#/components/schemas/ExceptionListItemOsTypeArray'
                   default: []
                 tags:
-                  $ref: '#/components/schemas/ExceptionListItemTags'
+                  $ref: '#/components/schemas/EndpointListItemTags'
                   default: []
                 type:
                   $ref: '#/components/schemas/ExceptionListItemType'
@@ -560,7 +560,7 @@ paths:
                   $ref: '#/components/schemas/ExceptionListItemOsTypeArray'
                   default: []
                 tags:
-                  $ref: '#/components/schemas/ExceptionListItemTags'
+                  $ref: '#/components/schemas/EndpointListItemTags'
                 type:
                   $ref: '#/components/schemas/ExceptionListItemType'
               required:
@@ -854,6 +854,28 @@ components:
           type: object
     EndpointListItem:
       $ref: '#/components/schemas/ExceptionListItem'
+    EndpointListItemTags:
+      description: >
+        Words and phrases that help categorize the exception item. Two kinds of
+        tags also set which Elastic Defend integration policies the exception
+        applies to:
+
+        * `policy:all`: The exception applies to all Elastic Defend integration
+        policies.
+
+        * `policy:<policy_id>`: The exception applies only to the Elastic Defend
+        integration policy with this ID. Add one tag for each policy.
+
+
+        Policy tags take effect only when per-policy Endpoint exceptions are
+        turned on. New deployments have them on. Deployments upgraded from an
+        earlier version must opt in first. Until then, every Endpoint exception
+        applies to all policies.
+      items:
+        format: nonempty
+        minLength: 1
+        type: string
+      type: array
     ExceptionList:
       type: object
       properties:

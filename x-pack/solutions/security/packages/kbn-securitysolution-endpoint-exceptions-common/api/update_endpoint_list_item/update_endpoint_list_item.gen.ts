@@ -23,12 +23,11 @@ import {
   ExceptionListItemName,
   ExceptionListItemDescription,
   ExceptionListItemOsTypeArray,
-  ExceptionListItemTags,
   ExceptionListItemMeta,
   ExceptionListItemCommentArray,
 } from '@kbn/securitysolution-exceptions-common/api/model/exception_list_common.gen';
 import { ExceptionListItemEntryArray } from '@kbn/securitysolution-exceptions-common/api/model/exception_list_item_entry.gen';
-import { EndpointListItem } from '../model/endpoint_list_common.gen';
+import { EndpointListItemTags, EndpointListItem } from '../model/endpoint_list_common.gen';
 
 export const UpdateEndpointListItemRequestBody = lazySchema(() =>
   z.object({
@@ -47,7 +46,7 @@ export const UpdateEndpointListItemRequestBody = lazySchema(() =>
     description: ExceptionListItemDescription,
     entries: ExceptionListItemEntryArray,
     os_types: ExceptionListItemOsTypeArray.optional().default([]),
-    tags: ExceptionListItemTags.optional(),
+    tags: EndpointListItemTags.optional(),
     meta: ExceptionListItemMeta.optional(),
     comments: ExceptionListItemCommentArray.optional().default([]),
     /**

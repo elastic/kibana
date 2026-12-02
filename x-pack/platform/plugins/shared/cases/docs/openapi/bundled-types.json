@@ -5899,7 +5899,12 @@
                   "$ref": "#/components/schemas/case_status"
                 },
                 "tags": {
-                  "$ref": "#/components/schemas/case_tags"
+                  "description": "The words and phrases that help categorize the case. The array replaces all of the case's existing tags. To add a tag, send the current tags with the new one. To keep the current tags, omit this property.\n",
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/case_tags"
+                    }
+                  ]
                 },
                 "title": {
                   "$ref": "#/components/schemas/case_title"

@@ -14,3 +14,16 @@ components:
 
     EndpointListItem:
       $ref: '../../../kbn-securitysolution-exceptions-common/api/model/exception_list_common.schema.yaml#/components/schemas/ExceptionListItem'
+
+    EndpointListItemTags:
+      type: array
+      items:
+        type: string
+        minLength: 1
+        format: nonempty
+      description: |
+        Words and phrases that help categorize the exception item. Two kinds of tags also set which Elastic Defend integration policies the exception applies to:
+        * `policy:all`: The exception applies to all Elastic Defend integration policies.
+        * `policy:<policy_id>`: The exception applies only to the Elastic Defend integration policy with this ID. Add one tag for each policy.
+
+        Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must opt in first. Until then, every Endpoint exception applies to all policies.
