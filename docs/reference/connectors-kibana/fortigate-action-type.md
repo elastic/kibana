@@ -64,7 +64,7 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 
 ## Connector actions [fortigate-connector-actions]
 
-The connector has the following actions. The policy actions (`createFirewallPolicy`, `updateFirewallPolicy`, `moveFirewallPolicy`, and `deleteFirewallPolicy`) are not available to agents in Agent Builder, because a policy change affects all traffic through the firewall. You can use them as workflow steps or through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector.
+The connector has the following actions. The policy actions (`createFirewallPolicy`, `updateFirewallPolicy`, `moveFirewallPolicy`, and `deleteFirewallPolicy`) and the actions that remove enforcement (`unblockIp`, `unbanIp`, `updateFirewallAddressGroup`, and `deleteFirewallAddress`) are not available to agents in Agent Builder, because a policy change affects all traffic through the firewall and removing a block or a ban needs a person's decision. You can use them as workflow steps or through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector.
 
 `testConnectivity`
 :   Check that the unit is reachable and the token works. Returns the FortiOS version, build, serial number, and virtual domain.
@@ -82,7 +82,7 @@ The connector has the following actions. The policy actions (`createFirewallPoli
 :   List firewall policies in evaluation order, or read one by ID.
 
 `listBannedIps`
-:   List the quarantine ban entries of a virtual domain. The action returns entries exactly as the unit reports them. Returns at most `count` entries (default 100, at most 1,000), the total as `matchedCount`, and `limitReached` set to `true` when entries were left out.
+:   List the quarantine ban entries of a virtual domain. The action returns entries exactly as the unit reports them. Returns at most `count` entries (default 100, at most 1,000) from `start`, the total as `matchedCount`, `limitReached` set to `true` when entries were left out, and `nextStart` when more entries remain.
 
 `listUrlFilterEntries`
 :   List web filter URL filter tables with their entries, or read one table with `urlFilterId`, the same input name `blockUrl` uses.
@@ -97,7 +97,7 @@ The connector has the following actions. The policy actions (`createFirewallPoli
 :   Remove the address from the blocklist group, read the group back, and delete the address object when its name starts with `kbn-block-` and nothing else references it. If the address is not a member, the action reports that there is nothing to remove. To clear a quarantine ban made with `banIp`, use `unbanIp`.
 
 `updateFirewallAddressGroup`
-:   Add or remove members of an address group one at a time. Returns which names were added, which were already present, which were removed, and which are listed under `notFound` because they were not members. Removing a name that is not a member still succeeds.
+:   Add or remove members of an address group one at a time. Returns which names were added, which were already present, which were removed, and which are listed under `notFound` because they were not members. If the call only removes names and none of them is a member, the action fails and names them.
 
 `createFirewallAddress`
 :   Create a firewall address object of type `ipmask`, `iprange`, `fqdn`, or `geography`. If the name already exists, the action reports it as a duplicate and overwrites nothing. Returns the object name with `created` set to `true`, or `alreadyExists` set to `true` when an object with that name was already there.
@@ -135,4 +135,4 @@ The connector has the following actions. The policy actions (`createFirewallPoli
 * **Quarantine bans are volatile.** Ban entries live in the unit's memory and are lost on a reboot or upgrade unless `banned-ip-persistency` is enabled on the unit. An address-group block is configuration and survives a restart.
 * **Repeating a block or a ban is safe.** Blocking an address, domain, or URL that is already blocked, unblocking an address that is not a member, and banning an address that is already banned all change nothing and report what they found. This does not hold for `createFirewallPolicy`, which creates another policy every time it is called, or for `moveFirewallPolicy`, which moves the policy again.
 * **A delete that found nothing returns `null` fields.** When `deleteFirewallAddress` or `deleteFirewallPolicy` reports that the object did not exist, or that the unit kept it because something still references it, the `status`, `vdom`, `version`, and `build` fields are `null`. FortiGate's response to a failed delete does not include them, and the connector does not fill them in.
-* **An existing URL entry counts as blocked only when it blocks.** `blockUrl` treats an existing entry as already blocked only when its action is `block` and its status is `enable`. An entry for the same URL that allows, exempts, or monitors it, or that is disabled, is reported as a conflict naming its entry ID, and is never changed.
+* **An existing URL entry counts as blocked only when it blocks.** `blockUrl` treats an existing entry as already blocked only when its match type is the requested `matchType`, its action is `block`, and its status is `enable`. An entry for the same URL with another match type, or that allows, exempts, or monitors it, or that is disabled, is reported as a conflict naming its entry ID, and is never changed.

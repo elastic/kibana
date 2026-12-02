@@ -102,15 +102,29 @@ const readTable = async (
 const findEntry = (entries: UrlFilterEntry[], url: string): UrlFilterEntry | undefined =>
   entries.find((entry) => typeof entry.url === 'string' && entry.url === url);
 
-/** Only an enabled block entry blocks: an allow, exempt, monitor or disabled entry does not. */
-const entryBlocks = (entry: UrlFilterEntry): boolean =>
+/**
+ * Only an enabled block entry of the requested match type blocks what was asked: an allow,
+ * exempt, monitor or disabled entry does not, and a simple, regex or wildcard entry with the
+ * same text matches different traffic.
+ */
+const entryBlocks = (entry: UrlFilterEntry, matchType: string): boolean =>
+  (entry as { type?: unknown }).type === matchType &&
   (entry as { action?: unknown }).action === 'block' &&
   (entry as { status?: unknown }).status === 'enable';
 
 const describeEntry = (entry: UrlFilterEntry): string =>
-  `action "${String((entry as { action?: unknown }).action ?? 'unset')}" and status "${String(
-    (entry as { status?: unknown }).status ?? 'unset'
-  )}"`;
+  `type "${String((entry as { type?: unknown }).type ?? 'unset')}", action "${String(
+    (entry as { action?: unknown }).action ?? 'unset'
+  )}" and status "${String((entry as { status?: unknown }).status ?? 'unset')}"`;
+
+const conflictError = (tableId: number, url: string, entry: UrlFilterEntry): Error =>
+  new Error(
+    `URL filter table ${tableId} already holds an entry for "${url}" (entry id ${
+      typeof entry.id === 'number' ? entry.id : 'unknown'
+    }) with ${describeEntry(
+      entry
+    )}. Only an enabled block entry of the requested match type counts as blocked, and the connector never changes an existing entry: correct or remove that entry on the unit, then run this action again.`
+  );
 
 export const urlFilterActions: ConnectorSpec['actions'] = {
   blockUrl: {
@@ -127,16 +141,11 @@ export const urlFilterActions: ConnectorSpec['actions'] = {
         input.urlFilterId ??
         (await resolveTableFromProfile(ctx, input.profileName as string, input.vdom));
 
+      const matchType = input.matchType ?? 'simple';
       const before = await readTable(ctx, tableId, input.vdom);
       const existing = findEntry(before.entries, url);
-      if (existing && !entryBlocks(existing)) {
-        throw new Error(
-          `URL filter table ${tableId} already holds an entry for "${url}" (entry id ${
-            typeof existing.id === 'number' ? existing.id : 'unknown'
-          }) with ${describeEntry(
-            existing
-          )}. Only an enabled block entry counts as blocked, and the connector never changes an existing entry: correct or remove that entry on the unit, then run this action again.`
-        );
+      if (existing && !entryBlocks(existing, matchType)) {
+        throw conflictError(tableId, url, existing);
       }
       if (existing) {
         return {
@@ -158,7 +167,7 @@ export const urlFilterActions: ConnectorSpec['actions'] = {
           path: `/cmdb/webfilter/urlfilter/${encodeSegment(String(tableId))}/entries`,
           body: {
             url,
-            type: input.matchType ?? 'simple',
+            type: matchType,
             action: 'block',
             status: 'enable',
           },
@@ -171,12 +180,17 @@ export const urlFilterActions: ConnectorSpec['actions'] = {
 
       const after = await readTable(ctx, tableId, input.vdom);
       const entry = findEntry(after.entries, url);
+      // A duplicate answer means another writer added an entry for the URL meanwhile; it counts
+      // as blocked only under the same rule as the check before the write.
+      if (alreadyBlocked && entry && !entryBlocks(entry, matchType)) {
+        throw conflictError(tableId, url, entry);
+      }
       return {
         urlFilterId: tableId,
         url,
         entryId: typeof entry?.id === 'number' ? entry.id : null,
         alreadyBlocked,
-        verified: entry !== undefined && entryBlocks(entry),
+        verified: entry !== undefined && entryBlocks(entry, matchType),
         entryCount: after.entries.length,
         ...toEnvelope(after.body),
       };

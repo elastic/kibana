@@ -162,13 +162,14 @@ export const ListBannedIpsInputSchema = lazySchema(() =>
   z
     .object({
       vdom: vdomField(),
+      start: startField(),
       count: z
         .int()
         .min(1)
         .max(MAX_PAGE_SIZE)
         .optional()
         .describe(
-          `Largest number of ban entries to return (1 to ${MAX_PAGE_SIZE}). Defaults to ${DEFAULT_LIST_COUNT}. The unit sends its whole ban list; entries past this number are left out and limitReached is true.`
+          `Largest number of ban entries to return (1 to ${MAX_PAGE_SIZE}). Defaults to ${DEFAULT_LIST_COUNT}. The unit sends its whole ban list; when more entries remain, limitReached is true and nextStart gives the start of the next page.`
         ),
     })
     .strict()

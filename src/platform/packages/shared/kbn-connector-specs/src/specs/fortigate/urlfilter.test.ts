@@ -9,6 +9,7 @@
 
 import {
   BASE,
+  cliError,
   expectInputs,
   mockCtx,
   okResponse,
@@ -21,7 +22,7 @@ import {
 const URL_VALUE = 'bad.example.com/x';
 const table = (entries: Array<Record<string, unknown>>) =>
   okResponse({ results: [{ id: 4, entries }] });
-const blockEntry = { id: 1, url: URL_VALUE, action: 'block', status: 'enable' };
+const blockEntry = { id: 1, url: URL_VALUE, type: 'simple', action: 'block', status: 'enable' };
 
 describe('blockUrl', () => {
   it('adds one block entry to the table bound to the profile and reads it back', async () => {
@@ -32,7 +33,7 @@ describe('blockUrl', () => {
       )
       .mockResolvedValueOnce(table([]))
       .mockResolvedValueOnce(okResponse({ mkey: 1 }))
-      .mockResolvedValueOnce(table([blockEntry]));
+      .mockResolvedValueOnce(table([{ ...blockEntry, type: 'wildcard' }]));
     const ctx = mockCtx({ request });
     const result = await runAction('blockUrl', ctx, {
       url: URL_VALUE,
@@ -78,6 +79,36 @@ describe('blockUrl', () => {
       expect(writesOf(ctx)).toHaveLength(0);
     }
   );
+
+  it('refuses an enabled block entry of another match type as a conflict and changes nothing', async () => {
+    const ctx = mockCtx({
+      request: jest.fn().mockResolvedValue(table([{ ...blockEntry, id: 7, type: 'regex' }])),
+    });
+    await expect(runAction('blockUrl', ctx, { url: URL_VALUE, urlFilterId: 4 })).rejects.toThrow(
+      /entry id 7[\s\S]*type "regex"/
+    );
+    expect(writesOf(ctx)).toHaveLength(0);
+  });
+
+  it('reports a conflict when a duplicate answer reads back an entry that does not match', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(table([]))
+      .mockRejectedValueOnce(cliError(-5))
+      .mockResolvedValueOnce(table([{ ...blockEntry, id: 8, action: 'allow' }]));
+    await expect(
+      runAction('blockUrl', mockCtx({ request }), { url: URL_VALUE, urlFilterId: 4 })
+    ).rejects.toThrow(/entry id 8[\s\S]*action "allow"/);
+
+    const same = jest
+      .fn()
+      .mockResolvedValueOnce(table([]))
+      .mockRejectedValueOnce(cliError(-5))
+      .mockResolvedValueOnce(table([{ ...blockEntry, id: 8 }]));
+    expect(
+      await runAction('blockUrl', mockCtx({ request: same }), { url: URL_VALUE, urlFilterId: 4 })
+    ).toMatchObject({ entryId: 8, alreadyBlocked: true, verified: true });
+  });
 
   it('does not claim verified when the written entry comes back without the block action', async () => {
     const request = jest

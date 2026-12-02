@@ -110,7 +110,7 @@ export const UpdateFirewallAddressGroupInputSchema = lazySchema(() =>
         `Names of existing address objects to add, at most ${MAX_MEMBER_BATCH}. Each name is added with its own request; a name already in the group is reported as already present.`
       ),
       removeMembers: memberListField(
-        `Names of address objects to remove, at most ${MAX_MEMBER_BATCH}. Each name must be a non-empty string: a blank name stops the action before any request is built. Names that are not members are reported and ignored.`
+        `Names of address objects to remove, at most ${MAX_MEMBER_BATCH}. Each name must be a non-empty string: a blank name stops the action before any request is built. Names that are not members are listed under notFound; a call that only removes names fails, naming them, when none of them is a member.`
       ),
       vdom: vdomField(),
     })

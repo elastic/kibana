@@ -107,12 +107,36 @@ describe('listBannedIps', () => {
     expect(request.mock.calls.every(([req]) => req.params?.count === undefined)).toBe(true);
   });
 
+  it('pages past the first entries with start and nextStart', async () => {
+    const entries = Array.from({ length: 150 }, (_, i) => ({ ip: `198.51.100.${i}` }));
+    const request = jest.fn().mockResolvedValue(okResponse({ results: entries }));
+    const first = await runAction('listBannedIps', mockCtx({ request }), {});
+    expect(first).toMatchObject({ count: 100, nextStart: 100, limitReached: true });
+    const second = await runAction('listBannedIps', mockCtx({ request }), {
+      start: first.nextStart as number,
+    });
+    expect(second).toMatchObject({
+      results: entries.slice(100),
+      count: 50,
+      matchedCount: 150,
+      limitReached: false,
+      nextStart: null,
+    });
+    const past = await runAction('listBannedIps', mockCtx({ request }), { start: 150 });
+    expect(past).toMatchObject({ results: [], count: 0, limitReached: false, nextStart: null });
+    // The unit sends its whole list; start is applied by the connector, never sent.
+    expect(request.mock.calls.every(([req]) => req.params?.start === undefined)).toBe(true);
+  });
+
   it('checks the inputs', () => {
     expectInputs('listBannedIps', [
       [{}, true],
       [{ count: 1000 }, true],
       [{ count: 1001 }, false],
       [{ count: 0 }, false],
+      [{ start: 0 }, true],
+      [{ start: -1 }, false],
+      [{ start: 1.5 }, false],
       [{ vdom: 'x'.repeat(32) }, false],
     ]);
   });

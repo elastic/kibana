@@ -24,6 +24,9 @@ import {
 const GROUP = 'kbn-soar-blocklist';
 const IP = '203.0.113.10';
 const IP_OBJECT = `kbn-block-${IP}`;
+/** A read of the managed address object, as FortiOS answers GET /cmdb/firewall/address/{name}. */
+const ipObject = (subnet = `${IP} 255.255.255.255`, type = 'ipmask') =>
+  okResponse({ results: [{ name: IP_OBJECT, type, subnet }] });
 
 describe('blockIp and blockDomain', () => {
   it('creates the managed address object and adds one member to the group', async () => {
@@ -80,7 +83,10 @@ describe('blockIp and blockDomain', () => {
 
   it('reads members reported as plain names as well', async () => {
     const ctx = mockCtx({
-      request: jest.fn().mockResolvedValue(okResponse({ results: [{ member: [IP_OBJECT] }] })),
+      request: jest
+        .fn()
+        .mockResolvedValueOnce(okResponse({ results: [{ member: [IP_OBJECT] }] }))
+        .mockResolvedValueOnce(ipObject()),
     });
     expect(await runAction('blockIp', ctx, { groupName: GROUP, ip: IP })).toMatchObject({
       alreadyBlocked: true,
@@ -89,10 +95,61 @@ describe('blockIp and blockDomain', () => {
   });
 
   it('writes nothing for an address that is already a member', async () => {
-    const ctx = mockCtx({ request: jest.fn().mockResolvedValue(group([IP_OBJECT])) });
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(group([IP_OBJECT]))
+      .mockResolvedValueOnce(ipObject());
+    const ctx = mockCtx({ request });
     const result = await runAction('blockIp', ctx, { groupName: GROUP, ip: IP });
-    expect(result).toMatchObject({ alreadyBlocked: true, objectCreated: false });
+    expect(result).toMatchObject({ alreadyBlocked: true, objectCreated: false, verified: true });
+    expect(sentRequests(ctx)[1].url).toBe(`${BASE}/cmdb/firewall/address/${IP_OBJECT}`);
     expect(writesOf(ctx)).toHaveLength(0);
+  });
+
+  it('refuses a member whose address object holds another value, and writes nothing', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(group([IP_OBJECT]))
+      .mockResolvedValueOnce(ipObject('198.51.100.1 255.255.255.255'));
+    const ctx = mockCtx({ request });
+    await expect(runAction('blockIp', ctx, { groupName: GROUP, ip: IP })).rejects.toThrow(
+      `Address object "${IP_OBJECT}" already exists with subnet "198.51.100.1 255.255.255.255", not "${IP} 255.255.255.255".`
+    );
+    expect(writesOf(ctx)).toHaveLength(0);
+  });
+
+  it('checks the object another caller created after a duplicate answer before adding it', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(group([]))
+      .mockRejectedValueOnce(readNotFound(IP_OBJECT))
+      .mockRejectedValueOnce(cliError(-5))
+      .mockResolvedValueOnce(ipObject(`${IP} 255.255.255.255`, 'fqdn'));
+    const ctx = mockCtx({ request });
+    await expect(runAction('blockIp', ctx, { groupName: GROUP, ip: IP })).rejects.toThrow(
+      `Address object "${IP_OBJECT}" already exists as type "fqdn", not "ipmask".`
+    );
+    // Only the refused create was sent: the unchecked object never reaches the group.
+    expect(writesOf(ctx).map((req) => req.url)).toEqual([`${BASE}/cmdb/firewall/address`]);
+
+    const reuse = jest
+      .fn()
+      .mockResolvedValueOnce(group([]))
+      .mockRejectedValueOnce(readNotFound(IP_OBJECT))
+      .mockRejectedValueOnce(cliError(-5))
+      .mockResolvedValueOnce(ipObject())
+      .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(group([IP_OBJECT]));
+    const reuseCtx = mockCtx({ request: reuse });
+    expect(await runAction('blockIp', reuseCtx, { groupName: GROUP, ip: IP })).toMatchObject({
+      objectCreated: false,
+      alreadyBlocked: false,
+      verified: true,
+    });
+    expect(sentRequests(reuseCtx)[4]).toMatchObject({
+      method: 'POST',
+      url: `${BASE}/cmdb/firewall/addrgrp/${GROUP}/member`,
+    });
   });
 
   it('fails and writes nothing when the blocklist group does not exist', async () => {
@@ -210,6 +267,18 @@ describe('updateFirewallAddressGroup', () => {
     ).rejects.toThrow(
       `None of the names given in removeMembers are members of address group "${GROUP}": nope. Nothing was changed.`
     );
+  });
+
+  it('names a missing group as missing when the call only removes names', async () => {
+    const request = jest
+      .fn()
+      .mockRejectedValueOnce(readNotFound('nope'))
+      .mockRejectedValueOnce(readNotFound(GROUP));
+    const ctx = mockCtx({ request });
+    await expect(
+      runAction('updateFirewallAddressGroup', ctx, { name: GROUP, removeMembers: ['nope'] })
+    ).rejects.toThrow(`Address group "${GROUP}" does not exist in the default virtual domain.`);
+    expect(sentRequests(ctx).map((req) => req.method)).toEqual(['DELETE', 'GET']);
   });
 
   // Live: a member DELETE without a member name answered 200 and emptied the whole group.

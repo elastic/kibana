@@ -21,7 +21,6 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
-import { UISchemas } from '../../connector_spec';
 import { addressActions } from './address_actions';
 import { FORTIGATE_CONNECTOR_TYPE_ID } from './constants';
 import { policyActions } from './policy_actions';
@@ -56,7 +55,7 @@ export const Fortigate: ConnectorSpec = {
               }),
               helpText: i18n.translate('connectorSpecs.fortigate.auth.token.helpText', {
                 defaultMessage:
-                  'Token of a FortiGate REST API administrator (System > Administrators > Create New > REST API Admin). FortiOS shows the token once. Paste the token only: the connector sends the Authorization header itself. The administrator profile needs read and write on Firewall address and Firewall policy, read and write on Web filter, read and write on Monitor > User, and read on System > VDOM, in the virtual domains you use. The Kibana address must be in the trusted hosts of that administrator.',
+                  'Token of a FortiGate REST API administrator (System > Administrators > Create New > REST API Admin). FortiOS shows the token once. Paste the token only: the connector sends the Authorization header itself. Give the administrator profile only the permissions of the actions you use, in the virtual domains you use: read on Firewall address, Firewall policy, Web filter and Monitor > User for the list actions and the connector test, write on Firewall address for the address and address group actions, write on Firewall policy for the policy actions, write on Web filter for URL blocks, write on Monitor > User for quarantine bans, and read on System > VDOM to list virtual domains. The Kibana address must be in the trusted hosts of that administrator.',
               }),
             },
           },
@@ -68,9 +67,14 @@ export const Fortigate: ConnectorSpec = {
   schema: lazySchema(() =>
     z
       .object({
-        apiUrl: UISchemas.url('https://fortigate.example.com')
+        apiUrl: z
+          .url({ protocol: /^https$/ })
+          .max(2048)
           .describe('FortiGate management address')
           .meta({
+            widget: 'text',
+            placeholder: 'https://fortigate.example.com',
+            validate: { allowedHosts: true },
             label: i18n.translate('connectorSpecs.fortigate.config.apiUrl.label', {
               defaultMessage: 'FortiGate URL',
             }),
@@ -103,15 +107,22 @@ export const Fortigate: ConnectorSpec = {
     '- `listAddressGroups` shows the groups and their members; `listFirewallPolicies` shows which policy uses a group and in what order policies are evaluated.',
     '',
     '### Containment',
-    '- Durable: `blockIp` or `blockDomain` with the group name, then `listAddressGroups` with that name to see the member. `unblockIp` reverses it.',
-    '- Immediate but volatile: `banIp` quarantines an address straight away and `unbanIp` clears it; `listBannedIps` shows the entries. These bans live in the unit memory and are lost on a reboot unless banned-ip-persistency is enabled.',
+    '- Durable: `blockIp` or `blockDomain` with the group name, then `listAddressGroups` with that name to see the member.',
+    '- Immediate but volatile: `banIp` quarantines an address straight away; `listBannedIps` shows the entries. These bans live in the unit memory and are lost on a reboot unless banned-ip-persistency is enabled.',
     '- Web: `listUrlFilterEntries` gives the table id, then `blockUrl`. A profile with no URL filter table bound to it cannot be used; the action says what the administrator has to create.',
+    '',
+    '### Reversing a containment',
+    'You cannot reverse a block or a ban yourself: removing enforcement runs from a workflow or is done by a person. Tell the user what has to be reversed, with the group name and the value:',
+    '- IP block: the address object kbn-block-<ip> is removed from the blocklist group, and deleted when nothing else references it.',
+    '- Domain block: the address object kbn-block-<domain> is removed from the blocklist group and then deleted. The IP unblock takes IPv4 addresses only, so it cannot reverse a domain block.',
+    '- Quarantine ban: the ban is cleared for the addresses named, or it ends on its own when its expiry passes.',
+    '- Afterwards `listAddressGroups` and `listBannedIps` confirm the result.',
     '',
     '### Gotchas',
     '- Virtual domain names are case-sensitive: `root` works, `ROOT` is refused like an unknown domain. `listVdoms` gives valid values.',
     '- Lists return one page per call. For the next page send `nextStart` from the result as `start`; `nextIdx` is a table index, not a cursor.',
     '- Nothing is retried. A failed call is reported with the FortiGate message; three failed token logins lock the Kibana address out for a doubling period.',
-    '- Repeating a block or an unblock is safe: an address that is already blocked is reported as already blocked and nothing is written.',
+    '- Repeating a block is safe: an address that is already blocked is reported as already blocked and nothing is written.',
   ].join('\n'),
 
   test: {

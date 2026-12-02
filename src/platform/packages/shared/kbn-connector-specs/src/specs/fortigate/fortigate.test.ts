@@ -24,6 +24,10 @@ const API_ONLY = [
   'updateFirewallPolicy',
   'moveFirewallPolicy',
   'deleteFirewallPolicy',
+  'updateFirewallAddressGroup',
+  'unblockIp',
+  'unbanIp',
+  'deleteFirewallAddress',
 ];
 const htmlPage = { status: 200, data: '<html><body>Please sign in</body></html>' };
 
@@ -39,13 +43,16 @@ describe('FortiGate connector spec', () => {
     expect(String(Fortigate.metadata.description).length).toBeLessThanOrEqual(140);
   });
 
-  it('exposes the twenty actions, hides only the four policy actions from agents', () => {
+  it('exposes the twenty actions, hides the policy actions and every action that removes enforcement from agents', () => {
     const actions = Fortigate.actions ?? {};
     expect(Object.keys(actions)).toHaveLength(20);
     const hidden = Object.entries(actions)
       .filter(([, a]) => !a.isTool)
       .map(([n]) => n);
     expect(hidden.sort()).toEqual([...API_ONLY].sort());
+    // The skill is read by agents, so it never tells them to run an action they cannot call.
+    const named = API_ONLY.filter((name) => String(Fortigate.skill).includes(`\`${name}\``));
+    expect(named).toEqual([]);
   });
 
   it('classifies reads as read, creations as write and changes as destroy', () => {
@@ -79,9 +86,22 @@ describe('FortiGate connector spec', () => {
   it('takes a bearer token and an https management address, and rejects an unknown key', () => {
     expect((Fortigate.auth?.types[0] as { type: string }).type).toBe('bearer');
     expect(Fortigate.schema?.safeParse({ apiUrl: 'https://fw.example.com' }).success).toBe(true);
+    const atLimit = `https://fw.example.com/${'a'.repeat(2025)}`;
+    expect(Fortigate.schema?.safeParse({ apiUrl: atLimit }).success).toBe(true);
     expect(Fortigate.schema?.safeParse({ apiUrl: 'https://fw.example.com', x: 1 }).success).toBe(
       false
     );
+    // Refused at save time: a non-https address and an address longer than 2048 characters.
+    for (const apiUrl of ['http://fw.example.com', `${atLimit}a`]) {
+      expect({ apiUrl, accepted: Fortigate.schema?.safeParse({ apiUrl }).success }).toEqual({
+        apiUrl,
+        accepted: false,
+      });
+    }
+    expect(Fortigate.schema?.shape.apiUrl.meta()).toMatchObject({
+      widget: 'text',
+      validate: { allowedHosts: true },
+    });
     for (const apiUrl of ['http://fw.example.com', 'http://localhost:8443']) {
       expect(() => getUnitOrigin(mockCtx({ config: { apiUrl } }))).toThrow(
         'FortiGate management address must use https.'

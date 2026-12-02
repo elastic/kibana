@@ -201,13 +201,17 @@ export const readActions: ConnectorSpec['actions'] = {
       });
       // The field names inside a ban entry are not documented by Fortinet, so every entry is
       // passed through exactly as the unit sent it and no key is read by the connector.
+      // The unit sends its whole list in one answer, so the page is cut here.
       const all = Array.isArray(body.results) ? body.results : [];
-      const results = all.slice(0, input.count ?? DEFAULT_LIST_COUNT);
+      const start = input.start ?? 0;
+      const results = all.slice(start, start + (input.count ?? DEFAULT_LIST_COUNT));
+      const end = start + results.length;
       return {
         results,
         count: results.length,
         matchedCount: all.length,
-        limitReached: results.length < all.length,
+        limitReached: end < all.length,
+        nextStart: end < all.length ? end : null,
         ...toEnvelope(body),
       };
     },

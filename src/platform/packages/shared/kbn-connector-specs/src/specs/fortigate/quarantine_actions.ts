@@ -50,7 +50,7 @@ export const quarantineActions: ConnectorSpec['actions'] = {
   },
 
   unbanIp: {
-    isTool: true,
+    isTool: false,
     scope: 'destroy',
     description: ACTION_DESCRIPTIONS.unbanIp,
     input: UnbanIpInputSchema,

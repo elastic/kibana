@@ -25,7 +25,7 @@ export const ACTION_DESCRIPTIONS = {
     'List firewall policies in evaluation order, or read one by id. Returns id, name, action, status, interfaces, source and destination addresses, service and schedule. The order of the ids is the order the unit evaluates them in.',
 
   listBannedIps:
-    'List the quarantine ban entries of a virtual domain, as an audit view after a ban or an unban. Entries are returned exactly as the unit reports them, with every field kept, because FortiOS does not document their field names. Returns at most count entries (default 100), the total matchedCount, and limitReached when entries were left out.',
+    'List the quarantine ban entries of a virtual domain, as an audit view after a ban or an unban. Entries are returned exactly as the unit reports them, with every field kept, because FortiOS does not document their field names. Returns at most count entries (default 100) from start, the total matchedCount, limitReached when entries were left out, and nextStart when more entries remain.',
 
   listUrlFilterEntries:
     'List web filter URL filter tables with their entries, or read one table with urlFilterId, the same input name blockUrl uses. Use it to find the table id that blockUrl needs and to confirm that a URL block landed.',
@@ -40,7 +40,7 @@ export const ACTION_DESCRIPTIONS = {
     'Reverse a block: remove the address from the blocklist group you name, read the group back to confirm, and then delete the address object when its name starts with kbn-block- and nothing else references it. An address that is not a member is reported as nothing to remove, and the action still succeeds. To clear a quarantine ban made with banIp, use unbanIp.',
 
   updateFirewallAddressGroup:
-    'Add or remove members of an address group one at a time, for cases the block and unblock actions do not cover. Each name is added or removed with its own request, so a change never overwrites another change, and the group is read back at the end. Returns which names were added, which were already present, which were removed and which were notFound because they were not members.',
+    'Add or remove members of an address group one at a time, for cases the block and unblock actions do not cover. Each name is added or removed with its own request, so a change never overwrites another change, and the group is read back at the end. Returns which names were added, which were already present, which were removed and which were notFound because they were not members. A call that only removes names fails, naming them, when none of them is a member.',
 
   createFirewallAddress:
     'Create a firewall address object: a subnet (ipmask), an address range (iprange), a domain name (fqdn) or a country (geography). Fill in exactly the value for the chosen type. An object with that name already existing is reported as a duplicate and nothing is overwritten. The type cannot be changed afterwards. Returns the object name with created true, or alreadyExists true when an object with that name was already there.',

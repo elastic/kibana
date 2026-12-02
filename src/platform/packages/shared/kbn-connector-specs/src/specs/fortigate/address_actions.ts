@@ -59,9 +59,38 @@ interface BlockPlan {
 }
 
 /**
+ * An object of the managed name is reused only when it holds exactly what this call would
+ * write. A different type, or an expected field that is absent or holds another value, means
+ * the name belongs to something else and is never silently blocked in its place.
+ */
+const assertSameObject = (
+  existing: Record<string, unknown>,
+  plan: BlockPlan,
+  addressName: string
+): void => {
+  const expectedType = (plan.objectBody as { type?: unknown }).type;
+  if (existing.type !== expectedType) {
+    throw new Error(
+      `Address object "${addressName}" already exists as type "${String(
+        existing.type ?? 'unset'
+      )}", not "${String(expectedType)}". Remove or rename the object, or block the value it holds.`
+    );
+  }
+  const actual = existing[plan.expect.field];
+  if (actual !== plan.expect.value) {
+    throw new Error(
+      `Address object "${addressName}" already exists with ${plan.expect.field} ${
+        typeof actual === 'string' ? `"${actual}"` : 'not set'
+      }, not "${plan.expect.value}". Remove or rename the object, or block the value it holds.`
+    );
+  }
+};
+
+/**
  * Shared flow of blockIp and blockDomain: confirm the group, reuse or create the managed
  * address object, add it to the group with one member request, then read the group back.
- * Nothing is written when the address is already a member.
+ * Nothing is written when the address is already a member. Every path that reuses an object
+ * (already a member, already existing, created by another caller a moment earlier) checks it.
  */
 const runBlock = async (ctx: ActionContext, plan: BlockPlan) => {
   const groupName = requireObjectName(plan.groupName, 'Address group name');
@@ -69,6 +98,8 @@ const runBlock = async (ctx: ActionContext, plan: BlockPlan) => {
 
   const before = await readAddressGroup(ctx, plan.action, groupName, plan.vdom);
   if (memberNames(before.entry).includes(addressName)) {
+    const member = await readAddressObject(ctx, plan.action, addressName, plan.vdom);
+    if (member) assertSameObject(member, plan, addressName);
     return {
       addressName,
       groupName,
@@ -83,27 +114,7 @@ const runBlock = async (ctx: ActionContext, plan: BlockPlan) => {
   const existing = await readAddressObject(ctx, plan.action, addressName, plan.vdom);
   let objectCreated = false;
   if (existing) {
-    // An object of the right name is reused only when it holds exactly what this call would
-    // write. A different type, or an expected field that is absent or holds another value,
-    // means the name belongs to something else and is never silently blocked in its place.
-    const expectedType = (plan.objectBody as { type?: unknown }).type;
-    if (existing.type !== expectedType) {
-      throw new Error(
-        `Address object "${addressName}" already exists as type "${String(
-          existing.type ?? 'unset'
-        )}", not "${String(
-          expectedType
-        )}". Remove or rename the object, or block the value it holds.`
-      );
-    }
-    const actual = existing[plan.expect.field];
-    if (actual !== plan.expect.value) {
-      throw new Error(
-        `Address object "${addressName}" already exists with ${plan.expect.field} ${
-          typeof actual === 'string' ? `"${actual}"` : 'not set'
-        }, not "${plan.expect.value}". Remove or rename the object, or block the value it holds.`
-      );
-    }
+    assertSameObject(existing, plan, addressName);
   } else {
     try {
       await fgRequest(ctx, {
@@ -115,8 +126,11 @@ const runBlock = async (ctx: ActionContext, plan: BlockPlan) => {
       });
       objectCreated = true;
     } catch (error) {
-      // Another caller created the same object a moment earlier; it is reused.
+      // Another caller created the same object a moment earlier; it is reused only when it
+      // holds what this call would have written.
       if (!isDuplicateError(error)) throw error;
+      const raced = await readAddressObject(ctx, plan.action, addressName, plan.vdom);
+      if (raced) assertSameObject(raced, plan, addressName);
     }
   }
 
@@ -196,7 +210,7 @@ export const addressActions: ConnectorSpec['actions'] = {
   },
 
   unblockIp: {
-    isTool: true,
+    isTool: false,
     scope: 'destroy',
     description: ACTION_DESCRIPTIONS.unblockIp,
     input: UnblockIpInputSchema,
@@ -259,7 +273,7 @@ export const addressActions: ConnectorSpec['actions'] = {
   },
 
   updateFirewallAddressGroup: {
-    isTool: true,
+    isTool: false,
     scope: 'destroy',
     description: ACTION_DESCRIPTIONS.updateFirewallAddressGroup,
     input: UpdateFirewallAddressGroupInputSchema,
@@ -296,6 +310,16 @@ export const addressActions: ConnectorSpec['actions'] = {
         (result === 'removed' ? removed : notFound).push(member);
       }
 
+      // The group is read before the outcome is judged: a member DELETE answers 404 both for a
+      // name that is not a member and for a group that does not exist, and only this read tells
+      // them apart (a missing group fails here with its own error).
+      const after = await readAddressGroup(
+        ctx,
+        'updateFirewallAddressGroup',
+        groupName,
+        input.vdom
+      );
+
       // Removing only names that are not in the group changes nothing: that is reported as a
       // failure naming them, not as a successful update.
       if (toAdd.length === 0 && removed.length === 0 && notFound.length > 0) {
@@ -306,12 +330,6 @@ export const addressActions: ConnectorSpec['actions'] = {
         );
       }
 
-      const after = await readAddressGroup(
-        ctx,
-        'updateFirewallAddressGroup',
-        groupName,
-        input.vdom
-      );
       const members = memberNames(after.entry);
       return {
         groupName,
@@ -380,7 +398,7 @@ export const addressActions: ConnectorSpec['actions'] = {
   },
 
   deleteFirewallAddress: {
-    isTool: true,
+    isTool: false,
     scope: 'destroy',
     description: ACTION_DESCRIPTIONS.deleteFirewallAddress,
     input: DeleteFirewallAddressInputSchema,
