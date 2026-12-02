@@ -78,18 +78,16 @@ export function DestinationNodeStats({ destinationId, hasSavedSource }: Destinat
         <>
           <EuiText
             size="xs"
-            color="subdued"
             css={getStatNumberStyles(euiTheme)}
             data-test-subj="streamsCanvasDestinationRate"
           >
             {formatEventsRate(eventsRate)}
           </EuiText>
-          <EuiText size="xs" color="subdued" aria-hidden={true}>
+          <EuiText size="xs" css={getStatNumberStyles(euiTheme)} aria-hidden={true}>
             ·
           </EuiText>
           <EuiText
             size="xs"
-            color="subdued"
             css={getStatNumberStyles(euiTheme)}
             data-test-subj="streamsCanvasDestinationLatency"
           >
