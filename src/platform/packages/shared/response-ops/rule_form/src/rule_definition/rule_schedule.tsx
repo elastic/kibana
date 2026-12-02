@@ -9,6 +9,7 @@
 
 import React, { useMemo, useCallback } from 'react';
 import { EuiFlexItem, EuiFormRow, EuiFlexGroup, EuiSelect, EuiFieldNumber } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import {
   parseDuration,
   formatDuration,
@@ -140,6 +141,9 @@ export const RuleSchedule = () => {
             value={intervalUnit}
             options={getTimeOptions(intervalNumber ?? 1)}
             onChange={onIntervalUnitChange}
+            aria-label={i18n.translate('responseOpsRuleForm.ruleSchedule.intervalUnitAriaLabel', {
+              defaultMessage: 'Check interval unit',
+            })}
             data-test-subj="ruleScheduleUnitInput"
           />
         </EuiFlexItem>

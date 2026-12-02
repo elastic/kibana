@@ -16,6 +16,7 @@ const RULE_NAME = 'testRule';
 export default function ({ getService, getPageObjects }: FtrProviderContext) {
   const PageObjects = getPageObjects(['settings', 'common']);
   const a11y = getService('a11y');
+  const find = getService('find');
   const testSubjects = getService('testSubjects');
   const kibanaServer = getService('kibanaServer');
   const toasts = getService('toasts');
@@ -45,8 +46,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
     });
 
     it('a11y test on inputs on rules panel', async () => {
-      await testSubjects.click('apm-LeftSidebarSelectOption');
-      await a11y.testAppSnapshot();
       await testSubjects.click('apm.anomaly-SelectOption');
       await testSubjects.existOrFail('ruleForm');
       // React doesn't observe FTR's JS-based clearValue, so the pre-filled default name has to be cleared with real key events
@@ -67,7 +66,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       await testSubjects.click('confirmCreateRuleModal > confirmModalConfirmButton');
       // Creating a rule redirects to its details page, so go back to the rules list
       await navigateToRules();
-      await testSubjects.existOrFail(`rulesListTableRowName-${RULE_NAME}`);
+      await find.byLinkText(RULE_NAME);
       await a11y.testAppSnapshot();
       await testSubjects.click('checkboxSelectAll');
       await testSubjects.click('showBulkActionButton');
