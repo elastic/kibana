@@ -101,14 +101,17 @@ export const attachComparisons = (
   newestFirstVersions: readonly VersionInsight[],
   definitions: readonly MetricDefinition[]
 ): readonly VersionInsight[] => {
+  const result = [...newestFirstVersions];
   let baseline: VersionInsight | undefined;
-  const oldestFirst = [...newestFirstVersions].reverse().map((version) => {
+  for (let index = result.length - 1; index >= 0; index--) {
+    const version = result[index];
     if (version.window.state !== 'active') {
-      return version;
+      continue;
     }
-    const compared = baseline ? compareVersion(version, baseline, definitions) : version;
+    if (baseline) {
+      result[index] = compareVersion(version, baseline, definitions);
+    }
     baseline = version;
-    return compared;
-  });
-  return oldestFirst.reverse();
+  }
+  return result;
 };
