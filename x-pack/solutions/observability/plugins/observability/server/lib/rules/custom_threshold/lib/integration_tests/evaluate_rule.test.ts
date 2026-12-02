@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { createTestServers, type TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { loggerMock } from '@kbn/logging-mocks';
@@ -14,14 +15,25 @@ import type {
   SearchConfigurationType,
 } from '../../../../../../common/custom_threshold_rule/types';
 import { Aggregators } from '../../../../../../common/custom_threshold_rule/types';
+import { createTimerange } from '../create_timerange';
 import { evaluateRule } from '../evaluate_rule';
+import { getElasticsearchMetricQuery } from '../metric_query';
 
 const METRIC_FIELD = 'system.filesystem.used.pct';
 const TIME_FIELD = '@timestamp';
+const GROUP_BY = 'host.name';
+const WINDOW_MS = 5 * 60 * 1000;
+const SCHEDULE_MS = 60 * 1000;
+const LAST_VALUE_ERROR =
+  'buckets_path must reference either a number value or a single value numeric metric aggregation';
 
 // A 5 minute window and a 1 minute schedule: the current window is 00:01:30-00:06:30 and the previous one 00:00:30-00:05:30
 const RUN_END = Date.parse('2026-01-01T00:06:30.000Z');
 const LAST_PERIOD_END = Date.parse('2026-01-01T00:05:30.000Z');
+const TIMEFRAME = {
+  start: new Date(RUN_END - WINDOW_MS).toISOString(),
+  end: new Date(RUN_END).toISOString(),
+};
 const IN_CURRENT_WINDOW = ['00:03:00', '00:04:00', '00:05:00', '00:06:00'];
 const IN_PREVIOUS_WINDOW_ONLY = '00:01:00';
 
@@ -44,6 +56,19 @@ const lastValueCriterion: CustomMetricExpressionParams = {
   comparator: COMPARATORS.GREATER_THAN,
 };
 
+// The parts of the rule's search response these tests check
+interface GroupAggregations {
+  currentPeriod: { buckets: { all?: { aggregatedValue?: { value: number | null } } } };
+  currentPeriodDocs?: { doc_count: number };
+  lastPeriod?: { doc_count: number };
+  missingGroup?: { value: number };
+  shouldTrigger?: { value: number };
+}
+interface SearchAggregations {
+  groupings?: { buckets: Array<GroupAggregations & { key: Record<string, string> }> };
+  all?: { buckets: { all?: GroupAggregations } };
+}
+
 const timestamp = (time: string) => `2026-01-01T${time}.000Z`;
 
 const withValue = (host: string, times: string[]) =>
@@ -56,7 +81,7 @@ const withValue = (host: string, times: string[]) =>
 const withoutValue = (host: string, times: string[]) =>
   times.map((time) => ({ [TIME_FIELD]: timestamp(time), host: { name: host } }));
 
-describe('Custom threshold evaluateRule against Elasticsearch', () => {
+describe('Custom threshold last_value queries against Elasticsearch', () => {
   jest.setTimeout(10 * 60 * 1000);
 
   let esServer: TestElasticsearchUtils;
@@ -83,6 +108,35 @@ describe('Custom threshold evaluateRule against Elasticsearch', () => {
     });
   };
 
+  // The same request getData sends for the first page
+  const buildSearchRequest = (
+    index: string,
+    { groupBy, lastPeriodEnd }: { groupBy?: string; lastPeriodEnd?: number } = {}
+  ) => ({
+    index,
+    ...getElasticsearchMetricQuery(
+      lastValueCriterion,
+      createTimerange(WINDOW_MS, TIMEFRAME, lastPeriodEnd, false, SCHEDULE_MS),
+      TIME_FIELD,
+      100,
+      true,
+      searchConfiguration,
+      undefined,
+      esQueryConfig,
+      undefined,
+      lastPeriodEnd,
+      groupBy
+    ),
+  });
+
+  const search = async (request: ReturnType<typeof buildSearchRequest>) => {
+    const { aggregations } = await esClient.search<undefined, SearchAggregations>(request);
+    return aggregations;
+  };
+
+  const getGroup = (aggregations: SearchAggregations | undefined, host: string) =>
+    aggregations?.groupings?.buckets.find(({ key }) => key.groupBy0 === host);
+
   const evaluate = (
     index: string,
     {
@@ -100,15 +154,12 @@ describe('Custom threshold evaluateRule against Elasticsearch', () => {
       100,
       true,
       loggerMock.create(),
-      {
-        start: new Date(RUN_END - 5 * 60 * 1000).toISOString(),
-        end: new Date(RUN_END).toISOString(),
-      },
+      TIMEFRAME,
       esQueryConfig,
       undefined,
       lastPeriodEnd,
       [],
-      60 * 1000
+      SCHEDULE_MS
     );
 
   beforeAll(async () => {
@@ -134,9 +185,40 @@ describe('Custom threshold evaluateRule against Elasticsearch', () => {
       ])
     );
 
+    it('Elasticsearch rejects the search when the selector is removed', async () => {
+      const request = buildSearchRequest(index, {
+        groupBy: GROUP_BY,
+        lastPeriodEnd: LAST_PERIOD_END,
+      });
+      delete request.aggs.groupings.aggs.currentPeriod.aggs._aggregatedValue_A_has_value;
+
+      const error = await esClient.search(request).then(
+        () => undefined,
+        (rejection: errors.ResponseError) => rejection
+      );
+
+      expect(JSON.stringify(error?.meta.body)).toContain(LAST_VALUE_ERROR);
+    });
+
+    it('the search succeeds and returns the other groups with their values', async () => {
+      const aggregations = await search(
+        buildSearchRequest(index, { groupBy: GROUP_BY, lastPeriodEnd: LAST_PERIOD_END })
+      );
+
+      expect(aggregations?.groupings?.buckets.map(({ key }) => key.groupBy0)).toEqual([
+        'host-a',
+        'host-b',
+      ]);
+      expect(getGroup(aggregations, 'host-a')).toMatchObject({
+        currentPeriod: { buckets: { all: { aggregatedValue: { value: 0.56 } } } },
+        currentPeriodDocs: { doc_count: 4 },
+        shouldTrigger: { value: 1 },
+      });
+    });
+
     it('keeps the values of the other groups', async () => {
       const [{ evaluations }] = await evaluate(index, {
-        groupBy: 'host.name',
+        groupBy: GROUP_BY,
         lastPeriodEnd: LAST_PERIOD_END,
       });
 
@@ -147,9 +229,9 @@ describe('Custom threshold evaluateRule against Elasticsearch', () => {
 
     it('treats the group without the field the same way as an average does', async () => {
       const [[lastValue], [average]] = await Promise.all([
-        evaluate(index, { groupBy: 'host.name', lastPeriodEnd: LAST_PERIOD_END }),
+        evaluate(index, { groupBy: GROUP_BY, lastPeriodEnd: LAST_PERIOD_END }),
         evaluate(index, {
-          groupBy: 'host.name',
+          groupBy: GROUP_BY,
           lastPeriodEnd: LAST_PERIOD_END,
           criterion: {
             ...lastValueCriterion,
@@ -178,9 +260,27 @@ describe('Custom threshold evaluateRule against Elasticsearch', () => {
       ])
     );
 
+    it('the search removes the current window bucket of that group and flags it missing from the separate count', async () => {
+      const aggregations = await search(
+        buildSearchRequest(index, { groupBy: GROUP_BY, lastPeriodEnd: LAST_PERIOD_END })
+      );
+      const hostC = getGroup(aggregations, 'host-c');
+
+      expect(hostC?.currentPeriod.buckets).toEqual({});
+      expect(hostC).toMatchObject({
+        lastPeriod: { doc_count: 1 },
+        currentPeriodDocs: { doc_count: 0 },
+        missingGroup: { value: 1 },
+      });
+      expect(getGroup(aggregations, 'host-a')).toMatchObject({
+        currentPeriod: { buckets: { all: { aggregatedValue: { value: 0.56 } } } },
+        missingGroup: { value: 0 },
+      });
+    });
+
     it('keeps the values of the other groups and reports that group as missing', async () => {
       const [{ evaluations }] = await evaluate(index, {
-        groupBy: 'host.name',
+        groupBy: GROUP_BY,
         lastPeriodEnd: LAST_PERIOD_END,
       });
 
@@ -195,6 +295,12 @@ describe('Custom threshold evaluateRule against Elasticsearch', () => {
     const index = 'last-value-ungrouped-without-field';
 
     beforeAll(() => indexDocuments(index, withoutValue('host-e', IN_CURRENT_WINDOW)));
+
+    it('the search succeeds without a current window bucket', async () => {
+      const aggregations = await search(buildSearchRequest(index));
+
+      expect(aggregations?.all?.buckets.all?.currentPeriod.buckets).toEqual({});
+    });
 
     it('reports no data for the whole rule', async () => {
       const [{ evaluations }] = await evaluate(index);
