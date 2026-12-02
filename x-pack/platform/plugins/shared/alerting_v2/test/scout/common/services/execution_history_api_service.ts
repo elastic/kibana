@@ -42,7 +42,7 @@ export const getExecutionHistoryApiService = ({
         const response = await kbnClient.request<ListPolicyExecutionHistoryResponse>({
           method: 'GET',
           path: getListExecutionHistoryUrl({
-            search: policyId,
+            rule_ids: [ruleId],
             outcomes: [outcome],
             per_page: 100,
           }),
