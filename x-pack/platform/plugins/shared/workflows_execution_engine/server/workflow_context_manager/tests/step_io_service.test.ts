@@ -516,6 +516,35 @@ describe('StepIoService flush', () => {
     ]);
   });
 
+  it('reads a payload that left pending for the in-flight create', async () => {
+    let resolveCreate: ((value: { items: []; errors: false }) => void) | undefined;
+    const service = new StepIoService({
+      ioClient: {
+        getByIds: jest.fn(),
+        bulkCreate: jest.fn(
+          () =>
+            new Promise<{ items: []; errors: false }>((resolve) => {
+              resolveCreate = resolve;
+            })
+        ),
+      } as unknown as ExecutionsIoClient,
+      logger: loggerMock.create(),
+    });
+
+    write(service, 'first');
+    const flushPromise = service.flush();
+    await Promise.resolve();
+
+    expect(
+      (await service.readBatch([ref('first', 'first', 'output')])).get(
+        executionIoId('output', 'first')
+      )
+    ).toEqual({ id: 'first' });
+
+    resolveCreate!({ items: [], errors: false });
+    await flushPromise;
+  });
+
   it('does not retry a create that failed', async () => {
     let calls = 0;
     const service = new StepIoService({

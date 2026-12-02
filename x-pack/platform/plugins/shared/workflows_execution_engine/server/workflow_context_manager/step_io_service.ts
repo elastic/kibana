@@ -97,6 +97,8 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
   private readonly cache: StepIoCache;
   /** Payloads waiting for the executions IO stream. The step record is flushed separately. */
   private pendingIo = new Map<string, EsExecutionIo>();
+  /** Batch currently in `bulkCreate`. Kept for reads until the create settles. */
+  private inFlightIo = new Map<string, EsExecutionIo>();
   private readonly maxBytes: number;
   private readonly maxEntryBytes: number;
   private readonly logger: Logger;
@@ -134,7 +136,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     // Live before cache so an unflushed write wins over a stamped LRU entry.
     for (const { executionId, contextId, type } of uniqueRefs) {
       const ioId = executionIoId(type, executionId);
-      const live = this.pendingIo.get(ioId);
+      const live = this.liveIo(ioId);
       if (live !== undefined) {
         result.set(ioId, live.value);
       } else {
@@ -169,7 +171,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
 
     for (const { executionId, contextId, type } of missing) {
       const ioId = executionIoId(type, executionId);
-      const live = this.pendingIo.get(ioId);
+      const live = this.liveIo(ioId);
       if (live !== undefined) {
         result.set(ioId, live.value);
       } else {
@@ -197,18 +199,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
    */
   public async flush(): Promise<void> {
     while (this.pendingIo.size > 0) {
-      const batch: EsExecutionIo[] = [];
-      let batchBytes = 0;
-
-      for (const entry of this.pendingIo.values()) {
-        const entryBytes = entry.size ?? 0;
-        // A single document larger than the budget is sent alone.
-        if (batch.length > 0 && batchBytes + entryBytes > MAX_BULK_BYTES) {
-          break;
-        }
-        batch.push(entry);
-        batchBytes += entryBytes;
-      }
+      const batch = this.takeFlushBatch();
 
       try {
         const response = await this.ioClient.bulkCreate({
@@ -217,11 +208,11 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         if (response.errors) {
           throw new Error(ioStoreFailureMessage(response.items));
         }
-        this.removeAttemptedEntries(batch);
+        this.clearInFlight(batch);
       } catch (err) {
         // Drop the failed batch so a later flush does not send it again.
         // A newer write of the same id, and documents not in this batch, stay queued.
-        this.removeAttemptedEntries(batch);
+        this.clearInFlight(batch);
         const error = err instanceof Error ? err : new Error(String(err));
         this.logger.error('Failed to flush pending IO', { error });
         throw error;
@@ -229,13 +220,39 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     }
   }
 
-  /** Drops documents that were sent, unless a newer write replaced them during the create. */
-  private removeAttemptedEntries(entries: readonly EsExecutionIo[]): void {
+  /** Moves the next create budget from `pendingIo` into `inFlightIo`. */
+  private takeFlushBatch(): EsExecutionIo[] {
+    const batch: EsExecutionIo[] = [];
+    let batchBytes = 0;
+
+    for (const entry of this.pendingIo.values()) {
+      const entryBytes = entry.size ?? 0;
+      // A single document larger than the budget is sent alone.
+      if (batch.length > 0 && batchBytes + entryBytes > MAX_BULK_BYTES) {
+        break;
+      }
+      batch.push(entry);
+      batchBytes += entryBytes;
+    }
+
+    for (const entry of batch) {
+      this.pendingIo.delete(entry.id);
+      this.inFlightIo.set(entry.id, entry);
+    }
+    return batch;
+  }
+
+  private clearInFlight(entries: readonly EsExecutionIo[]): void {
     for (const entry of entries) {
-      if (this.pendingIo.get(entry.id) === entry) {
-        this.pendingIo.delete(entry.id);
+      if (this.inFlightIo.get(entry.id) === entry) {
+        this.inFlightIo.delete(entry.id);
       }
     }
+  }
+
+  /** Unflushed write first, then the document currently in `bulkCreate`. */
+  private liveIo(ioId: string): EsExecutionIo | undefined {
+    return this.pendingIo.get(ioId) ?? this.inFlightIo.get(ioId);
   }
 
   public write({ executionId, contextId, type, value, sizeBytes }: StepIoWriteArgs): EsExecutionIo {
