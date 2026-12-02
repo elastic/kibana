@@ -248,6 +248,20 @@ describe('pipelineTargetEnvironment', () => {
       })
     ).toBe('Local deployment (Elasticsearch 9.x)');
   });
+
+  it('names the Kibana branch an Elasticsearch version was tested with', () => {
+    const scoped = { ...local, pipeline: esForward, scope: 'es-forward-compatibility-9.7' };
+    expect(pipelineTargetEnvironment({ ...scoped, branch: '8.19' })).toBe(
+      'Local deployment (Kibana 8.19 with Elasticsearch 9.7)'
+    );
+    expect(
+      pipelineTargetEnvironment({ ...scoped, scope: 'es-forward-compatibility', branch: '8.19' })
+    ).toBe('Local deployment (Kibana 8.19 with Elasticsearch 9.x)');
+    // the branch tells nothing more about a FIPS run
+    expect(pipelineTargetEnvironment({ ...local, pipeline: 'kibana-fips', branch: 'main' })).toBe(
+      'Local deployment (FIPS enabled)'
+    );
+  });
 });
 
 describe('formatFullFailureMessage', () => {

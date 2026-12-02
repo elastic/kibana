@@ -1255,39 +1255,49 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
     );
   });
 
-  it('gives each run scope of such a pipeline its own row, an Elasticsearch version each', () => {
-    const esForward = {
-      ...localTarget,
-      pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
-      builds: 7,
+  describe('with a run scope per Elasticsearch version', () => {
+    const esForwardPipeline = 'kibana-es-forward-compatibility-testing-9-dot-x';
+    const esForward = { ...localTarget, pipeline: esForwardPipeline, builds: 7 };
+    const byTarget = [
+      {
+        ...esForward,
+        scope: 'es-forward-compatibility-9.7',
+        failedBuilds: 3,
+        buildFailRate: 3 / 7,
+      },
+      { ...esForward, scope: 'es-forward-compatibility-9.6', failedBuilds: 0, buildFailRate: 0 },
+    ];
+    const onBranch = (branch: string) => ({
+      ...pooled,
+      branch,
+      pipeline: esForwardPipeline,
+      builds: 14,
+      failedBuilds: 3,
+      buildFailRate: 3 / 14,
+    });
+    const bodyOf = (byBranch: Array<ReturnType<typeof onBranch>>): string => {
+      const scoped = flakyReport([flakyTest({ byBranch: [pooled, ...byBranch], byTarget })]);
+      const [scopedSuite] = groupIntoSuites(scoped.flaky, scoped.files);
+      return renderFlakySuiteIssueBody(scopedSuite, { report: scoped });
     };
-    const scoped = flakyReport([
-      flakyTest({
-        byTarget: [
-          {
-            ...esForward,
-            scope: 'es-forward-compatibility-9.7',
-            failedBuilds: 3,
-            buildFailRate: 3 / 7,
-          },
-          {
-            ...esForward,
-            scope: 'es-forward-compatibility-9.6',
-            failedBuilds: 0,
-            buildFailRate: 0,
-          },
-        ],
-      }),
-    ]);
-    const [scopedSuite] = groupIntoSuites(scoped.flaky, scoped.files);
-    const body = renderFlakySuiteIssueBody(scopedSuite, { report: scoped });
 
-    expect(body).toContain(
-      '| 🔴 **Failures**: Local deployment (Elasticsearch 9.7) | `stateful-classic` | **43%**&nbsp;(3&nbsp;/&nbsp;7) |'
-    );
-    expect(body).toContain(
-      '| ✅ **No failures**: Local deployment (Elasticsearch 9.6) | `stateful-classic` | 0&nbsp;/&nbsp;7 |'
-    );
+    it('gives each run scope its own row, with the Kibana branch and the Elasticsearch version', () => {
+      const body = bodyOf([onBranch('8.19')]);
+
+      expect(body).toContain(
+        '| 🔴 **Failures**: Local deployment (Kibana 8.19 with Elasticsearch 9.7) | `stateful-classic` | **43%**&nbsp;(3&nbsp;/&nbsp;7) |'
+      );
+      expect(body).toContain(
+        '| ✅ **No failures**: Local deployment (Kibana 8.19 with Elasticsearch 9.6) | `stateful-classic` | 0&nbsp;/&nbsp;7 |'
+      );
+    });
+
+    it('leaves the Kibana branch out when the pipeline ran the suite on several', () => {
+      const body = bodyOf([onBranch('8.19'), onBranch('8.18')]);
+
+      expect(body).toContain('| 🔴 **Failures**: Local deployment (Elasticsearch 9.7) |');
+      expect(body).toContain('| ✅ **No failures**: Local deployment (Elasticsearch 9.6) |');
+    });
   });
 
   it('says where it is still flaky in its comments', () => {

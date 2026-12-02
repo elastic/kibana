@@ -595,6 +595,26 @@ const statusByBranch = (suite: FlakySuite, { thresholds }: FlakyTestReport): str
 /** What frameworks without a Scout target (Jest, FTR, Cypress) record as the target mode. */
 const UNKNOWN_TARGET_MODE = 'unknown';
 
+/** The branch each pipeline judged on its own ran the suite on, when it is a single one. */
+const singleBranchByPipeline = (suite: FlakySuite): Map<string, string> => {
+  const branchesByPipeline = new Map<string, Set<string>>();
+  for (const test of suite.tests) {
+    for (const { branch, pipeline } of test.byBranch) {
+      if (pipeline !== undefined) {
+        branchesByPipeline.set(
+          pipeline,
+          (branchesByPipeline.get(pipeline) ?? new Set<string>()).add(branch)
+        );
+      }
+    }
+  }
+  return new Map(
+    [...branchesByPipeline]
+      .filter(([, branches]) => branches.size === 1)
+      .map(([pipeline, [branch]]) => [pipeline, branch])
+  );
+};
+
 /**
  * Which Scout targets the suite fails on and which it does not, with where each ran (local
  * deployment or serverless simulation, ECH, MKI). Runs that recorded no target are left out, so
@@ -610,13 +630,18 @@ const statusByTarget = (suite: FlakySuite): string | undefined => {
   if (targets.length === 0) {
     return undefined;
   }
-  const rows = targets.map((row) => [
-    `${
-      row.worst.failedBuilds > 0 ? '🔴 **Failures**' : '✅ **No failures**'
-    }: ${pipelineTargetEnvironment(row.worst)}`,
-    inlineCode(row.worst.mode),
-    ...failuresCells(row),
-  ]);
+  const branches = singleBranchByPipeline(suite);
+  const rows = targets.map((row) => {
+    const { failedBuilds, mode, pipeline } = row.worst;
+    const branch = pipeline === undefined ? undefined : branches.get(pipeline);
+    return [
+      `${
+        failedBuilds > 0 ? '🔴 **Failures**' : '✅ **No failures**'
+      }: ${pipelineTargetEnvironment({ ...row.worst, branch })}`,
+      inlineCode(mode),
+      ...failuresCells(row),
+    ];
+  });
   return [
     '#### Status by Target',
     '',
