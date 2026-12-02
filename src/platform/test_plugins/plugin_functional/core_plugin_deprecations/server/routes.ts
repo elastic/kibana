@@ -26,7 +26,7 @@ export function registerRoutes(http: HttpServiceSetup) {
           mockFail: schema.maybe(schema.boolean()),
           keyId: schema.maybe(schema.boundedString({ maxLength: 256 })),
           deprecationDetails: schema.object({
-            domainId: schema.boundedString({ maxLength: 256 }),
+            domainId: schema.boundedString({ maxLength: 64 }),
           }),
         }),
       },
