@@ -17,6 +17,7 @@ import { CREATE_DATASET_PATH, getEditDatasetPath } from './app_paths';
 import { DatasetRowActions } from './dataset_row_actions';
 import { getDataSourceTypeVerbose } from './get_data_source_type_label';
 import { getDatasetEsqlQuery } from './get_dataset_esql_query';
+import { HealthCell } from './health_cell';
 import { mainTranslations } from './main_i18n';
 import type { DataFederationKibanaServices } from './types';
 
@@ -56,6 +57,14 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         'data-test-subj': 'dataSetsSetsColName',
       },
       {
+        name: mainTranslations.columns.health.name,
+        width: '10%',
+        render: ({ name, enabled }: DataSetListRow) => (
+          <HealthCell name={name} itemType="dataset" disabled={enabled === false} />
+        ),
+        'data-test-subj': 'dataSetsSetsColHealth',
+      },
+      {
         field: 'data_source',
         name: mainTranslations.columns.dataSets.dataSourceId,
         sortable: true,
@@ -89,7 +98,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
           </EuiTextBlockTruncate>
         ),
         sortable: true,
-        width: '30%',
+        width: '20%',
         'data-test-subj': 'dataSetsSetsColDescription',
       },
       {

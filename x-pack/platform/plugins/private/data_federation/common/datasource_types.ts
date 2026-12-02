@@ -15,6 +15,8 @@ export interface DataSourceCommon<T extends DataSourceType, S extends {}> {
   description: string;
   name: string;
   settings: S;
+  /** Treated as enabled when omitted. */
+  enabled?: boolean;
 }
 
 export type DataSource = S3DataSource | GCSDataSource | AzureDataSource;

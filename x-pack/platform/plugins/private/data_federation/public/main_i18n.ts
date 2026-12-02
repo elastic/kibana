@@ -135,6 +135,23 @@ export const mainTranslations = {
         defaultMessage: 'Add dataset',
       }),
     },
+    health: {
+      name: i18n.translate('xpack.dataFederation.table.columnHealth', {
+        defaultMessage: 'Health',
+      }),
+      loading: i18n.translate('xpack.dataFederation.health.loading', {
+        defaultMessage: 'Loading health',
+      }),
+      working: i18n.translate('xpack.dataFederation.health.working', {
+        defaultMessage: 'Working',
+      }),
+      error: i18n.translate('xpack.dataFederation.health.error', {
+        defaultMessage: 'Error',
+      }),
+      disabled: i18n.translate('xpack.dataFederation.health.disabled', {
+        defaultMessage: 'Disabled',
+      }),
+    },
   },
 
   tabs: {

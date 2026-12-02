@@ -13,6 +13,12 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { DataSource } from '../common';
 import { DataSourcesTable } from './data_sources_table';
 import { docLinksMock } from './doc_links_mock';
+import { loadHealthStatus } from './health_status';
+
+jest.mock('./health_status', () => ({
+  ...jest.requireActual('./health_status'),
+  loadHealthStatus: jest.fn(() => new Promise(() => {})),
+}));
 
 const createDataSource = (name: string, type: DataSource['type'] | string): DataSource =>
   ({
@@ -33,6 +39,34 @@ describe('DataSourcesTable', () => {
 
   afterAll(() => {
     consoleWarnSpy.mockRestore();
+  });
+
+  it('renders the loaded health status in the health column', async () => {
+    jest.mocked(loadHealthStatus).mockResolvedValueOnce('disabled');
+
+    const { getByRole, findByTestId } = render(
+      <EuiProvider>
+        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+          <DataSourcesTable
+            dataSources={[{ ...createDataSource('ds1', 's3'), enabled: false }]}
+            selectedDataSources={[]}
+            dataSetsCountByDataSource={new Map()}
+            onSelectionChange={jest.fn()}
+            onCreate={jest.fn()}
+            onEdit={jest.fn()}
+            onDelete={jest.fn()}
+            onDeleteSelected={jest.fn()}
+          />
+        </KibanaContextProvider>
+      </EuiProvider>
+    );
+
+    expect(getByRole('columnheader', { name: 'Health' })).toBeInTheDocument();
+    expect(await findByTestId('dataFederationHealth-disabled')).toHaveTextContent('Disabled');
+    expect(loadHealthStatus).toHaveBeenLastCalledWith(
+      { name: 'ds1', itemType: 'data_source', disabled: true },
+      expect.any(AbortSignal)
+    );
   });
 
   it('calls onCreate when the add button is clicked', async () => {

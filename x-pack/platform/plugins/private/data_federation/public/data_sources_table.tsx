@@ -20,6 +20,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import { ALL_DATA_SOURCE_TYPES, type DataSource } from '../common';
 import { getDataSourceTypeVerbose } from './get_data_source_type_label';
+import { HealthCell } from './health_cell';
 import { mainTranslations } from './main_i18n';
 import type { DataFederationKibanaServices } from './types';
 
@@ -67,6 +68,14 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
         sortable: true,
         width: '22%',
         'data-test-subj': 'dataSetsColName',
+      },
+      {
+        name: mainTranslations.columns.health.name,
+        width: '10%',
+        render: ({ name, enabled }: DataSource) => (
+          <HealthCell name={name} itemType="data_source" disabled={enabled === false} />
+        ),
+        'data-test-subj': 'dataSetsColHealth',
       },
       {
         name: mainTranslations.columns.dataSources.dataSetsCount,
