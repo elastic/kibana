@@ -80,10 +80,15 @@ const MODE_OPTIONS: Array<{ value: MaintenanceMode; text: string }> = [
 interface MaintenanceSettingsProps {
   maintenance: ResolvedMaintenanceConfig;
   onChange: (maintenance: ResolvedMaintenanceConfig) => void;
+  isDisabled: boolean;
 }
 
 /** Whether, how and how often maintenance tidies the AI index's memory. */
-export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettingsProps) => {
+export const MaintenanceSettings = ({
+  maintenance,
+  onChange,
+  isDisabled,
+}: MaintenanceSettingsProps) => {
   const advancedId = useGeneratedHtmlId({ prefix: 'contextAiIndexMaintenanceAdvanced' });
   const errors = maintenanceErrorsOf(maintenance);
   const update = (changes: Partial<ResolvedMaintenanceConfig>) =>
@@ -98,6 +103,7 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
         )}
         checked={maintenance.enabled}
         onChange={(event) => update({ enabled: event.target.checked })}
+        disabled={isDisabled}
         data-test-subj="contextAiIndexMaintenanceEnabled"
       />
       {maintenance.enabled && (
@@ -115,6 +121,7 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
                   options={MODE_OPTIONS}
                   value={maintenance.mode}
                   onChange={(event) => update({ mode: event.target.value as MaintenanceMode })}
+                  disabled={isDisabled}
                   data-test-subj="contextAiIndexMaintenanceMode"
                 />
               </EuiFormRow>
@@ -132,6 +139,7 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
                   value={maintenance.schedule.interval}
                   isInvalid={errors.interval !== undefined}
                   onChange={(event) => update({ schedule: { interval: event.target.value } })}
+                  disabled={isDisabled}
                   data-test-subj="contextAiIndexMaintenanceInterval"
                 />
               </EuiFormRow>
@@ -163,6 +171,7 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
                     value={fieldValue(maintenance.neighbors)}
                     isInvalid={errors.neighbors !== undefined}
                     onChange={(event) => update({ neighbors: event.target.valueAsNumber })}
+                    disabled={isDisabled}
                     data-test-subj="contextAiIndexMaintenanceNeighbors"
                   />
                 </EuiFormRow>
@@ -182,6 +191,7 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
                     value={fieldValue(maintenance.sweep_size)}
                     isInvalid={errors.sweep_size !== undefined}
                     onChange={(event) => update({ sweep_size: event.target.valueAsNumber })}
+                    disabled={isDisabled}
                     data-test-subj="contextAiIndexMaintenanceSweepSize"
                   />
                 </EuiFormRow>

@@ -8,10 +8,11 @@
 import { coreMock } from '@kbn/core/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { contextEngineQueryKeys } from './query_keys';
 import { useApplyDreamingTemplate } from './use_apply_dreaming_template';
+import { useSaveDreamingConfig } from './use_save_dreaming_config';
 
 describe('useApplyDreamingTemplate', () => {
   const config = { facts: [{ type: 'preference' }] };
@@ -21,7 +22,7 @@ describe('useApplyDreamingTemplate', () => {
     core.http.put.mockResolvedValue({ dreaming: { enabled: true, ...config } });
     const queryClient = new QueryClient();
     jest.spyOn(queryClient, 'invalidateQueries');
-    const { result } = renderHook(() => useApplyDreamingTemplate(), {
+    const { result } = renderHook(() => useApplyDreamingTemplate('support'), {
       wrapper: ({ children }) => (
         <QueryClientProvider client={queryClient}>
           <KibanaContextProvider services={core}>{children}</KibanaContextProvider>
@@ -30,7 +31,7 @@ describe('useApplyDreamingTemplate', () => {
     });
 
     await act(async () => {
-      await result.current.applyTemplate({ aiIndexId: 'support', config });
+      await result.current.applyTemplate(config);
     });
 
     const [, { body }] = core.http.put.mock.calls[0] as unknown as [string, { body: string }];
@@ -43,9 +44,37 @@ describe('useApplyDreamingTemplate', () => {
     });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: contextEngineQueryKeys.aiIndex.detail('support'),
+      exact: true,
     });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: contextEngineQueryKeys.aiIndex.list(),
     });
+  });
+
+  it('does not count as a save of the set-up config, so its editor shows no running save', async () => {
+    const core = coreMock.createStart();
+    core.http.put.mockImplementation(() => new Promise(() => {}));
+    const queryClient = new QueryClient();
+    const { result } = renderHook(
+      () => ({
+        applying: useApplyDreamingTemplate('support'),
+        // The editor that mounts once the applied config is cached.
+        editor: useSaveDreamingConfig('support'),
+      }),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={queryClient}>
+            <KibanaContextProvider services={core}>{children}</KibanaContextProvider>
+          </QueryClientProvider>
+        ),
+      }
+    );
+
+    act(() => {
+      result.current.applying.applyTemplate(config);
+    });
+
+    await waitFor(() => expect(result.current.applying.isSaving).toBe(true));
+    expect(result.current.editor.isSaving).toBe(false);
   });
 });

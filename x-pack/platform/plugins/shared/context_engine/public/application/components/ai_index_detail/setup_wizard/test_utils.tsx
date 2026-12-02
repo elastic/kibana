@@ -9,6 +9,7 @@ import { EuiProvider } from '@elastic/eui';
 import { coreMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import React, { createRef } from 'react';
@@ -72,14 +73,20 @@ export const createTestLayoutControls = (
   ...overrides,
 });
 
-export const renderWithServices = (ui: ReactElement) => {
+/** Pass the same `queryClient` to a second render to see a save started before a remount. */
+export const renderWithServices = (
+  ui: ReactElement,
+  { queryClient = new QueryClient() }: { queryClient?: QueryClient } = {}
+) => {
   const services = coreMock.createStart();
-  render(
+  const { unmount } = render(
     <I18nProvider>
       <EuiProvider>
-        <KibanaContextProvider services={services}>{ui}</KibanaContextProvider>
+        <KibanaContextProvider services={services}>
+          <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+        </KibanaContextProvider>
       </EuiProvider>
     </I18nProvider>
   );
-  return services;
+  return { services, queryClient, unmount };
 };

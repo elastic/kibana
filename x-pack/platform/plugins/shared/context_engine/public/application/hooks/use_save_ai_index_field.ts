@@ -6,7 +6,8 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { useMutation, useQueryClient } from '@kbn/react-query';
+import type { MutationKey } from '@kbn/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@kbn/react-query';
 import { useCallback } from 'react';
 import type {
   AiIndexProperties,
@@ -44,6 +45,8 @@ const describeWarnings = (warnings: AiIndexSaveWarning[]): string => {
 };
 
 interface UseSaveAiIndexFieldOptions<TValue> {
+  /** One of `contextEngineMutationKeys.aiIndex`, so any screen can tell this save is running. */
+  mutationKey: MutationKey;
   errorTitle: string;
   /** Titles the warning toast shown when the save went through but part of what it sets off did not. */
   warningTitle?: string;
@@ -73,6 +76,7 @@ export const toProperties = ({
  * to carry over every unchanged field and only replace the targeted one.
  */
 export const useSaveAiIndexField = <TValue>({
+  mutationKey,
   errorTitle,
   warningTitle,
   buildProperties,
@@ -82,18 +86,24 @@ export const useSaveAiIndexField = <TValue>({
   } = useKibana();
   const queryClient = useQueryClient();
 
-  const { mutateAsync, isLoading } = useMutation<
+  const { mutateAsync } = useMutation<
     PutAiIndexResponse,
     Error,
     { aiIndex: GetAiIndexResponse; value: TValue }
   >({
+    mutationKey,
     mutationFn: ({ aiIndex, value }) =>
       putAiIndex(http, { aiIndexId: aiIndex.id, properties: buildProperties(aiIndex, value) }),
-    onSuccess: ({ warnings }) => {
+    // Returns the reload, so the save counts as running until the AI index shows the change.
+    onSuccess: ({ warnings }, { aiIndex }) => {
       queryClient.invalidateQueries({ queryKey: contextEngineQueryKeys.aiIndex.list() });
       if (warningTitle && warnings && warnings.length > 0) {
         notifications.toasts.addWarning({ title: warningTitle, text: describeWarnings(warnings) });
       }
+      return queryClient.invalidateQueries({
+        queryKey: contextEngineQueryKeys.aiIndex.detail(aiIndex.id),
+        exact: true,
+      });
     },
     onError: (error) => {
       const toastMessage = getErrorMessage(error);
@@ -117,5 +127,8 @@ export const useSaveAiIndexField = <TValue>({
     [mutateAsync]
   );
 
-  return { save, isSaving: isLoading };
+  // Read from the cache, not the hook: a save started before a remount is still shown.
+  const isSaving = useIsMutating({ mutationKey }) > 0;
+
+  return { save, isSaving };
 };

@@ -8,7 +8,7 @@
 import { EuiFlexGrid, EuiFlexItem, EuiSkeletonText, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
 import { useCanReadConnectors } from '../../../hooks/use_can_read_connectors';
 import { useDataConnectors } from '../../../hooks/use_data_connectors';
@@ -28,15 +28,9 @@ type SourcesAddingKind = 'elasticsearch' | 'connector';
 interface SourcesPanelProps {
   isLoading: boolean;
   aiIndex: GetAiIndexResponse | undefined;
-  onSaved: () => void | Promise<unknown>;
   isManaged: boolean;
   /** False where the page already explains sources, e.g. the setup wizard. Defaults to true. */
   showDescription?: boolean;
-  /**
-   * Tells the parent while a change is saving and the AI index reloads, so the parent can hold its
-   * own saves: each save sends the whole AI index, and a stale one would drop the new sources.
-   */
-  onSavingChange?: (isSaving: boolean) => void;
   /** Gets the sources picked in an add panel but not added yet. */
   onPendingChange?: (sources: SelectedSource[]) => void;
 }
@@ -44,22 +38,12 @@ interface SourcesPanelProps {
 export const SourcesPanel = ({
   isLoading,
   aiIndex,
-  onSaved,
   isManaged,
   showDescription = true,
-  onSavingChange,
   onPendingChange,
 }: SourcesPanelProps) => {
-  const { saveSources, isSaving: isSavingRequest } = useSaveAiIndexSources();
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  // Controls stay disabled until the refetch lands, so the next edit never builds from a stale list.
-  const isSaving = isSavingRequest || isRefreshing;
-
-  useEffect(() => {
-    onSavingChange?.(isSaving);
-  }, [isSaving, onSavingChange]);
-  // Unmounted mid-save: don't leave the parent waiting.
-  useEffect(() => () => onSavingChange?.(false), [onSavingChange]);
+  // Counts until the AI index has reloaded, so the next edit never builds from a stale list.
+  const { saveSources, isSaving } = useSaveAiIndexSources(aiIndex?.id);
   const [addingKind, setAddingKind] = useState<SourcesAddingKind | undefined>();
 
   const savedSources = useMemo(() => toSelectedSources(aiIndex?.sources ?? []), [aiIndex?.sources]);
@@ -82,19 +66,9 @@ export const SourcesPanel = ({
       if (!aiIndex) {
         return false;
       }
-      const saved = await saveSources(aiIndex, next);
-      if (!saved) {
-        return false;
-      }
-      setIsRefreshing(true);
-      try {
-        await onSaved();
-      } finally {
-        setIsRefreshing(false);
-      }
-      return true;
+      return saveSources(aiIndex, next);
     },
-    [aiIndex, onSaved, saveSources]
+    [aiIndex, saveSources]
   );
 
   const addSources = useCallback(

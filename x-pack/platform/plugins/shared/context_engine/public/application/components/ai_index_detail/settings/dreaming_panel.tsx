@@ -197,6 +197,7 @@ const DreamingEditor = ({
                   label={enabledLabel}
                   checked={enabled}
                   onChange={(event) => setEnabled(event.target.checked)}
+                  disabled={isSaving}
                   data-test-subj="contextAiIndexDreamingEnabled"
                 />
               </EuiFlexItem>
@@ -221,6 +222,7 @@ const DreamingEditor = ({
                       value={interval}
                       isInvalid={intervalError !== undefined}
                       onChange={(event) => setScheduleInterval(event.target.value)}
+                      disabled={isSaving}
                       data-test-subj="contextAiIndexDreamingInterval"
                     />
                   </EuiFormRow>
@@ -246,11 +248,17 @@ const DreamingEditor = ({
         </div>
       </SettingsRow>
       <EuiHorizontalRule margin="m" />
-      <DreamingInstructionsRow value={instructions} onChange={setInstructions} />
+      {/* Changes made during the save would not be saved. */}
+      <DreamingInstructionsRow
+        value={instructions}
+        onChange={setInstructions}
+        isDisabled={isSaving}
+      />
       <EuiHorizontalRule margin="m" />
       <DreamingLearnsRows
         draft={draft}
         onChange={setDraft}
+        isDisabled={isSaving}
         {...(suggestedEntities && { suggestedEntities })}
       />
       <EuiHorizontalRule margin="m" />
@@ -263,9 +271,14 @@ const DreamingEditor = ({
             'Merges duplicates, settles contradictions and removes items whose memories are gone. Items a person edited are never changed.',
         })}
       >
-        <MaintenanceSettings maintenance={maintenance} onChange={setMaintenance} />
+        <MaintenanceSettings
+          maintenance={maintenance}
+          onChange={setMaintenance}
+          isDisabled={isSaving}
+        />
       </SettingsRow>
-      {isDirty && (
+      {/* A save clears the edits, so the bar stays while it runs, also after leaving the tab. */}
+      {(isDirty || isSaving) && (
         <>
           <EuiSpacer size="l" />
           <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
@@ -307,7 +320,7 @@ interface DreamingPanelProps {
 export const DreamingPanel = ({ aiIndex }: DreamingPanelProps) => {
   const [isJsonOpen, setIsJsonOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
-  const { applyTemplate, isSaving: isApplying } = useApplyDreamingTemplate();
+  const { applyTemplate, isSaving: isApplying } = useApplyDreamingTemplate(aiIndex.id);
   const {
     dreaming: savedDreaming,
     workflowIds,
@@ -360,7 +373,7 @@ export const DreamingPanel = ({ aiIndex }: DreamingPanelProps) => {
             <EuiHorizontalRule margin="m" />
             <DreamingSetupForm
               isSaving={isApplying}
-              onApply={(config) => applyTemplate({ aiIndexId: aiIndex.id, config })}
+              onApply={applyTemplate}
               onDiscard={() => setIsCreating(false)}
             />
           </>

@@ -28,11 +28,10 @@ import { SettingsRow } from './settings_row';
 interface GeneralSectionProps {
   isLoading: boolean;
   aiIndex: GetAiIndexResponse | undefined;
-  onSaved: () => Promise<unknown>;
 }
 
-export const GeneralSection = ({ isLoading, aiIndex, onSaved }: GeneralSectionProps) => {
-  const { saveDescription, isSaving } = useSaveAiIndexDescription();
+export const GeneralSection = ({ isLoading, aiIndex }: GeneralSectionProps) => {
+  const { saveDescription, isSaving } = useSaveAiIndexDescription(aiIndex?.id);
   const [edited, setEdited] = useState<string>();
   const isManaged = aiIndex?.managed === true;
   const saved = aiIndex?.description ?? '';
@@ -48,10 +47,9 @@ export const GeneralSection = ({ isLoading, aiIndex, onSaved }: GeneralSectionPr
     if (!aiIndex || !validation.valid) {
       return;
     }
-    const submitted = description;
+    // The field stays disabled until the AI index has reloaded, so nothing was typed meanwhile.
     if (await saveDescription(aiIndex, trimmedDescription)) {
-      await onSaved();
-      setEdited((current) => (current === submitted ? undefined : current));
+      setEdited(undefined);
     }
   };
 
@@ -92,7 +90,8 @@ export const GeneralSection = ({ isLoading, aiIndex, onSaved }: GeneralSectionPr
             data-test-subj="contextDescriptionTextArea"
           />
         )}
-        {isDirty && (
+        {/* The save clears the edit, so the buttons stay while it runs, also after leaving the tab. */}
+        {(isDirty || isSaving) && (
           <>
             <EuiSpacer size="m" />
             <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>

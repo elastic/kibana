@@ -135,6 +135,14 @@ describe('SetupWizardStepLayout', () => {
     );
   });
 
+  it('shows a running save on Continue, also on an untouched step that is not done', () => {
+    // E.g. the step opened again while its first save still runs.
+    renderLayout({ controls: { isBusy: true } });
+
+    expect(screen.queryByTestId('contextSetupWizardSkip')).toBeNull();
+    expect(screen.getByTestId('contextSetupWizardContinue')).toBeDisabled();
+  });
+
   it('lets the step decide when Continue works', () => {
     renderLayout({ controls: { isDone: true }, canContinue: false });
 

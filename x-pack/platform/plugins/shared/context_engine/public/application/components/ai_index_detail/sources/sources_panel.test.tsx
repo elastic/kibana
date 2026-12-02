@@ -12,10 +12,11 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { triggersActionsUiMock } from '@kbn/triggers-actions-ui-plugin/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { I18nProvider } from '@kbn/i18n-react';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useQuery } from '@kbn/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
+import { contextEngineQueryKeys } from '../../../hooks/query_keys';
 import { createConnectorHttpGetMock, expectConnectorQueriesLoaded } from './connector_test_helpers';
 import { SourcesPanel } from './sources_panel';
 
@@ -130,9 +131,7 @@ describe('SourcesPanel', () => {
   });
 
   it('shows the loading skeleton while loading and no rows', () => {
-    renderWithProviders(
-      <SourcesPanel isLoading aiIndex={undefined} onSaved={jest.fn()} isManaged={false} />
-    );
+    renderWithProviders(<SourcesPanel isLoading aiIndex={undefined} isManaged={false} />);
 
     expect(screen.getByTestId('contextAiIndexSourcesLoading')).toBeInTheDocument();
     expect(screen.queryByTestId('contextSelectedSource-esql-0')).not.toBeInTheDocument();
@@ -141,12 +140,7 @@ describe('SourcesPanel', () => {
 
   it('shows type panels, empty copy, and add cards when not loading with no sources', () => {
     renderWithProviders(
-      <SourcesPanel
-        isLoading={false}
-        aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={jest.fn()}
-        isManaged={false}
-      />
+      <SourcesPanel isLoading={false} aiIndex={{ ...baseAiIndex, sources: [] }} isManaged={false} />
     );
 
     expect(screen.getByTestId('contextSourcesPanel')).toBeInTheDocument();
@@ -166,7 +160,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={jest.fn()}
         isManaged={false}
         showDescription={false}
       />
@@ -183,7 +176,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [], managed: true }}
-        onSaved={jest.fn()}
         isManaged
       />
     );
@@ -203,12 +195,7 @@ describe('SourcesPanel', () => {
     ];
 
     renderWithProviders(
-      <SourcesPanel
-        isLoading={false}
-        aiIndex={{ ...baseAiIndex, sources }}
-        onSaved={jest.fn()}
-        isManaged={false}
-      />
+      <SourcesPanel isLoading={false} aiIndex={{ ...baseAiIndex, sources }} isManaged={false} />
     );
 
     expect(screen.getAllByTestId(/^contextSelectedSource-esql-/)).toHaveLength(sources.length);
@@ -227,7 +214,6 @@ describe('SourcesPanel', () => {
             { type: 'connector', value: 'connector-gdrive' },
           ],
         }}
-        onSaved={jest.fn()}
         isManaged
       />
     );
@@ -242,7 +228,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [{ type: 'esql', value: 'FROM a' }] }}
-        onSaved={jest.fn()}
         isManaged={false}
       />
     );
@@ -258,7 +243,6 @@ describe('SourcesPanel', () => {
           ...baseAiIndex,
           sources: [{ type: 'connector', value: 'connector-gdrive' }],
         }}
-        onSaved={jest.fn()}
         isManaged={false}
       />
     );
@@ -287,7 +271,6 @@ describe('SourcesPanel', () => {
           ...baseAiIndex,
           sources: [{ type: 'connector', value: 'connector-gdrive' }],
         }}
-        onSaved={jest.fn()}
         isManaged={false}
       />,
       createServices({ canReadConnectors: false })
@@ -298,12 +281,7 @@ describe('SourcesPanel', () => {
 
   it('hides the Elasticsearch add card while its add panel is open and keeps the connectors add card', () => {
     renderWithProviders(
-      <SourcesPanel
-        isLoading={false}
-        aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={jest.fn()}
-        isManaged={false}
-      />
+      <SourcesPanel isLoading={false} aiIndex={{ ...baseAiIndex, sources: [] }} isManaged={false} />
     );
 
     openElasticsearchAddPanel();
@@ -314,12 +292,7 @@ describe('SourcesPanel', () => {
 
   it('hides the connectors add card while its add panel is open and keeps the Elasticsearch add card', async () => {
     const { queryClient } = renderWithProviders(
-      <SourcesPanel
-        isLoading={false}
-        aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={jest.fn()}
-        isManaged={false}
-      />
+      <SourcesPanel isLoading={false} aiIndex={{ ...baseAiIndex, sources: [] }} isManaged={false} />
     );
 
     openConnectorsAddPanel();
@@ -331,12 +304,7 @@ describe('SourcesPanel', () => {
 
   it('opens the Elasticsearch add panel and disables confirm until a source is pending', async () => {
     renderWithProviders(
-      <SourcesPanel
-        isLoading={false}
-        aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={jest.fn()}
-        isManaged={false}
-      />
+      <SourcesPanel isLoading={false} aiIndex={{ ...baseAiIndex, sources: [] }} isManaged={false} />
     );
 
     openElasticsearchAddPanel();
@@ -349,7 +317,6 @@ describe('SourcesPanel', () => {
   });
 
   it('adds index sources on confirm via save', async () => {
-    const onSaved = jest.fn();
     const testServices = createServices();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -357,7 +324,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -375,44 +341,8 @@ describe('SourcesPanel', () => {
         })
       );
     });
-    expect(onSaved).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('contextAddElasticsearchDataPanel')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextAddElasticsearchDataCard')).toBeInTheDocument();
-  });
-
-  it('tells the parent while a source saves and the AI index reloads', async () => {
-    let finishReload: () => void = () => {};
-    const onSaved = jest.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishReload = resolve;
-        })
-    );
-    const onSavingChange = jest.fn();
-    const testServices = createServices();
-    testServices.http.put.mockResolvedValue({ status: 'updated' });
-
-    renderWithProviders(
-      <SourcesPanel
-        isLoading={false}
-        aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={onSaved}
-        isManaged={false}
-        onSavingChange={onSavingChange}
-      />,
-      testServices
-    );
-    expect(onSavingChange).toHaveBeenLastCalledWith(false);
-
-    openElasticsearchAddPanel();
-    await clickIndexOption('logs-*');
-    fireEvent.click(screen.getByTestId('contextAddSourcesConfirmButton'));
-
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(onSavingChange).toHaveBeenLastCalledWith(true);
-
-    finishReload();
-    await waitFor(() => expect(onSavingChange).toHaveBeenLastCalledWith(false));
   });
 
   it('hides saved simple index sources from the index picker', async () => {
@@ -420,7 +350,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [{ type: 'esql', value: 'FROM logs-*' }] }}
-        onSaved={jest.fn()}
         isManaged={false}
       />
     );
@@ -431,7 +360,6 @@ describe('SourcesPanel', () => {
   });
 
   it('adds multiple index sources on confirm and shows the plural confirm label', async () => {
-    const onSaved = jest.fn();
     const testServices = createServices();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -439,7 +367,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -462,11 +389,9 @@ describe('SourcesPanel', () => {
         })
       );
     });
-    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   it('adds an ES|QL query source after switching modes and confirming', async () => {
-    const onSaved = jest.fn();
     const testServices = createServices();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -474,7 +399,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -497,7 +421,6 @@ describe('SourcesPanel', () => {
         })
       );
     });
-    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   it('closes the add panel without saving when Cancel is clicked', async () => {
@@ -507,7 +430,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={jest.fn()}
         isManaged={false}
       />,
       testServices
@@ -523,7 +445,6 @@ describe('SourcesPanel', () => {
   });
 
   it('adds connector sources from the connectors add panel', async () => {
-    const onSaved = jest.fn();
     const testServices = createServices();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -531,7 +452,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -553,13 +473,11 @@ describe('SourcesPanel', () => {
         })
       );
     });
-    expect(onSaved).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('contextAddConnectorsPanel')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextAddConnectorsCard')).toBeInTheDocument();
   });
 
   it('adds multiple connector sources on confirm and shows the plural confirm label', async () => {
-    const onSaved = jest.fn();
     const testServices = createServices();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -567,7 +485,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -591,7 +508,6 @@ describe('SourcesPanel', () => {
         })
       );
     });
-    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   it('shows a privilege callout and disables confirm in the connectors add panel without Actions read', async () => {
@@ -599,7 +515,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={jest.fn()}
         isManaged={false}
       />,
       createServices({ canReadConnectors: false })
@@ -611,7 +526,6 @@ describe('SourcesPanel', () => {
   });
 
   it('removes a saved source via save', async () => {
-    const onSaved = jest.fn();
     const testServices = createServices();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -625,7 +539,6 @@ describe('SourcesPanel', () => {
             { type: 'esql', value: 'FROM b' },
           ],
         }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -642,11 +555,9 @@ describe('SourcesPanel', () => {
         })
       );
     });
-    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   it('removes a saved connector source via save', async () => {
-    const onSaved = jest.fn();
     const testServices = createServices();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -660,7 +571,6 @@ describe('SourcesPanel', () => {
             { type: 'connector', value: 'connector-github' },
           ],
         }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -678,7 +588,6 @@ describe('SourcesPanel', () => {
         })
       );
     });
-    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   it('shows confirm loading while sources are saving', async () => {
@@ -689,7 +598,6 @@ describe('SourcesPanel', () => {
       <SourcesPanel
         isLoading={false}
         aiIndex={{ ...baseAiIndex, sources: [] }}
-        onSaved={jest.fn()}
         isManaged={false}
       />,
       testServices
@@ -708,53 +616,53 @@ describe('SourcesPanel', () => {
     });
   });
 
-  it('keeps remaining remove buttons disabled until onSaved resolves after a remove', async () => {
+  it('keeps the remove buttons disabled until the AI index has reloaded after a remove', async () => {
     const testServices = createServices();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
+    const savedAiIndex: GetAiIndexResponse = {
+      ...baseAiIndex,
+      sources: [
+        { type: 'esql', value: 'FROM a' },
+        { type: 'esql', value: 'FROM b' },
+        { type: 'esql', value: 'FROM c' },
+      ],
+    };
+    let finishReload: () => void = () => {};
+    const getAiIndex = jest
+      .fn()
+      .mockResolvedValueOnce(savedAiIndex)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishReload = () =>
+              resolve({ ...savedAiIndex, sources: savedAiIndex.sources.slice(1) });
+          })
+      );
 
-    let resolveOnSaved: (() => void) | undefined;
-    const onSaved = jest.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveOnSaved = resolve;
-        })
-    );
-
-    renderWithProviders(
-      <SourcesPanel
-        isLoading={false}
-        aiIndex={{
-          ...baseAiIndex,
-          sources: [
-            { type: 'esql', value: 'FROM a' },
-            { type: 'esql', value: 'FROM b' },
-            { type: 'esql', value: 'FROM c' },
-          ],
-        }}
-        onSaved={onSaved}
-        isManaged={false}
-      />,
-      testServices
-    );
-
-    const firstRow = screen.getByTestId('contextSelectedSource-esql-0');
-    fireEvent.click(within(firstRow).getByTestId('contextRemoveSourceButton'));
-
-    await waitFor(() => {
-      expect(testServices.http.put).toHaveBeenCalled();
-      expect(onSaved).toHaveBeenCalledTimes(1);
-    });
-
-    const assertRemoveButtonsDisabled = () => {
-      screen.getAllByTestId('contextRemoveSourceButton').forEach((button) => {
-        expect(button).toBeDisabled();
+    // The page reads the AI index from the same query the save reloads.
+    const PageHarness = () => {
+      const { data } = useQuery({
+        queryKey: contextEngineQueryKeys.aiIndex.detail(baseAiIndex.id),
+        queryFn: getAiIndex,
       });
+      return <SourcesPanel isLoading={data === undefined} aiIndex={data} isManaged={false} />;
     };
 
-    await waitFor(assertRemoveButtonsDisabled);
+    renderWithProviders(<PageHarness />, testServices);
 
-    resolveOnSaved?.();
+    const firstRow = await screen.findByTestId('contextSelectedSource-esql-0');
+    fireEvent.click(within(firstRow).getByTestId('contextRemoveSourceButton'));
+
+    await waitFor(() => expect(getAiIndex).toHaveBeenCalledTimes(2));
+    screen.getAllByTestId('contextRemoveSourceButton').forEach((button) => {
+      expect(button).toBeDisabled();
+    });
+
+    await act(async () => {
+      finishReload();
+    });
     await waitFor(() => {
+      expect(screen.getAllByTestId('contextRemoveSourceButton')).toHaveLength(2);
       screen.getAllByTestId('contextRemoveSourceButton').forEach((button) => {
         expect(button).toBeEnabled();
       });

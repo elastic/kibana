@@ -33,14 +33,9 @@ const aiIndex: GetAiIndexResponse = {
 const renderEditor = (
   { index }: { index: GetAiIndexResponse | undefined } = { index: aiIndex }
 ) => {
-  const onSaved = jest.fn();
-  const view = renderHook(
-    ({ aiIndex: current }) => useTracesEditor({ aiIndex: current, onSaved }),
-    {
-      initialProps: { aiIndex: index },
-    }
-  );
-  return { ...view, onSaved };
+  return renderHook(({ aiIndex: current }) => useTracesEditor({ aiIndex: current }), {
+    initialProps: { aiIndex: index },
+  });
 };
 
 describe('useTracesEditor', () => {
@@ -125,8 +120,8 @@ describe('useTracesEditor', () => {
     expect(result.current.editing?.draft).toEqual({ type: 'elastic_agent', value: 'agent-1' });
   });
 
-  it('persists the draft, leaves edit mode, and notifies on save', async () => {
-    const { result, onSaved } = renderEditor();
+  it('persists the draft and leaves edit mode', async () => {
+    const { result } = renderEditor();
 
     act(() => result.current.startEditing());
     act(() => result.current.editing?.setDraft({ type: 'index', value: 'logs-genai-default' }));
@@ -139,12 +134,11 @@ describe('useTracesEditor', () => {
       value: 'logs-genai-default',
     });
     expect(result.current.editing).toBeUndefined();
-    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   it('keeps editing when save fails', async () => {
     mockSaveTraces.mockResolvedValue(false);
-    const { result, onSaved } = renderEditor();
+    const { result } = renderEditor();
 
     act(() => result.current.startEditing());
     act(() => result.current.editing?.setDraft({ type: 'index', value: 'logs-genai-default' }));
@@ -153,7 +147,6 @@ describe('useTracesEditor', () => {
     });
 
     expect(result.current.editing?.draft).toEqual({ type: 'index', value: 'logs-genai-default' });
-    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it('reflects newly persisted traces while idle', () => {

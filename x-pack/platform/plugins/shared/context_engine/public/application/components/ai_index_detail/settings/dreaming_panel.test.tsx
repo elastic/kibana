@@ -192,13 +192,12 @@ describe('DreamingPanel', () => {
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetupSave'));
 
     await waitFor(() =>
-      expect(applyTemplate).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({
+      expect(applyTemplate).toHaveBeenCalledWith(
+        expect.objectContaining({
           facts: [{ type: 'solution' }],
           instructions: 'Support.',
-        }),
-      })
+        })
+      )
     );
   });
 
@@ -243,16 +242,13 @@ describe('DreamingPanel', () => {
 
     await waitFor(() =>
       expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: {
-          enabled: true,
-          schedule: { interval: '24h' },
-          instructions: 'Record fixes.',
-          connector_id: 'my-connector',
-          facts: [{ type: 'solution' }],
-          entities: null,
-          relationships: [],
-        },
+        enabled: true,
+        schedule: { interval: '24h' },
+        instructions: 'Record fixes.',
+        connector_id: 'my-connector',
+        facts: [{ type: 'solution' }],
+        entities: null,
+        relationships: [],
       })
     );
   });
@@ -265,10 +261,9 @@ describe('DreamingPanel', () => {
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
 
     await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({ entities: SUPPORT_ENTITIES }),
-      })
+      expect(saveConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ entities: SUPPORT_ENTITIES })
+      )
     );
   });
 
@@ -281,10 +276,9 @@ describe('DreamingPanel', () => {
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
 
     await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({ instructions: 'Record confirmed fixes only.' }),
-      })
+      expect(saveConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ instructions: 'Record confirmed fixes only.' })
+      )
     );
   });
 
@@ -300,10 +294,9 @@ describe('DreamingPanel', () => {
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
 
     await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({ enabled: false, schedule: { interval: '6h' } }),
-      })
+      expect(saveConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ enabled: false, schedule: { interval: '6h' } })
+      )
     );
   });
 
@@ -336,9 +329,8 @@ describe('DreamingPanel', () => {
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
 
     await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({
+      expect(saveConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
           maintenance: {
             enabled: true,
             mode: 'report',
@@ -346,8 +338,8 @@ describe('DreamingPanel', () => {
             neighbors: 5,
             sweep_size: 200,
           },
-        }),
-      })
+        })
+      )
     );
   });
 
@@ -363,15 +355,14 @@ describe('DreamingPanel', () => {
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
 
     await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({
+      expect(saveConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
           maintenance: expect.objectContaining({
             mode: 'apply',
             schedule: { interval: '12h' },
           }),
-        }),
-      })
+        })
+      )
     );
   });
 
@@ -396,12 +387,11 @@ describe('DreamingPanel', () => {
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
 
     await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({
+      expect(saveConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
           maintenance: expect.objectContaining({ enabled: false, neighbors: 5 }),
-        }),
-      })
+        })
+      )
     );
   });
 
@@ -415,13 +405,17 @@ describe('DreamingPanel', () => {
     expect(screen.queryByTestId('contextAiIndexDreamingSave')).not.toBeInTheDocument();
   });
 
-  it('disables discard while saving', () => {
+  it('shows a running save and locks the fields, also with no edits after leaving the tab', () => {
+    // The save clears the edits, and a panel opened again during a save has none.
     jest.mocked(useSaveDreamingConfig).mockReturnValue({ saveConfig, isSaving: true });
     renderPanel(aiIndexWith(factsOnly));
 
-    fireEvent.click(screen.getByTestId('contextDreamingConfigFact-policy-delete'));
-
+    expect(screen.getByTestId('contextAiIndexDreamingSave')).toBeDisabled();
     expect(screen.getByTestId('contextAiIndexDreamingDiscard')).toBeDisabled();
+    expect(screen.getByTestId('contextAiIndexDreamingInstructions')).toBeDisabled();
+    expect(screen.getByTestId('contextAiIndexDreamingEnabled')).toBeDisabled();
+    expect(screen.getByTestId('contextAiIndexDreamingInterval')).toBeDisabled();
+    expect(screen.getByTestId('contextAiIndexMaintenanceEnabled')).toBeDisabled();
   });
 
   it('shows the runs section when dreaming is set up', () => {

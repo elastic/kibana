@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { act, fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import React, { useState } from 'react';
 import type { AiIndexDreamingConfig } from '../../../../../../common/dreaming';
 import type { LoadedDreamingTemplate } from '../../../../../../common/dreaming_templates';
@@ -60,9 +60,7 @@ const mockSaveConfig = jest.fn();
 const renderStep = ({ isDone = false, isBusy = false, isLastStep = false } = {}) => {
   const layout = createTestLayoutControls(dreamingStep, { isDone, isBusy, isLastStep });
   const { Content } = dreamingStep;
-  renderWithServices(
-    <Content aiIndex={testAiIndex} onSaved={jest.fn()} onBusyChange={jest.fn()} layout={layout} />
-  );
+  renderWithServices(<Content aiIndex={testAiIndex} layout={layout} />);
   return layout;
 };
 
@@ -76,7 +74,7 @@ const ChangingLayoutStep = ({ onContinue }: { onContinue: jest.Mock }) => {
     <>
       <button onClick={() => setIsDone(true)}>mark done</button>
       <button onClick={() => setIsBusy(true)}>mark busy</button>
-      <Content aiIndex={testAiIndex} onSaved={jest.fn()} onBusyChange={jest.fn()} layout={layout} />
+      <Content aiIndex={testAiIndex} layout={layout} />
     </>
   );
 };
@@ -201,14 +199,12 @@ describe('dreamingStep', () => {
 
     const [save] = jest.mocked(onContinue).mock.calls[0];
     expect(await save?.()).toBe(true);
+    expect(useApplyDreamingTemplate).toHaveBeenCalledWith(testAiIndex.id);
     expect(mockApplyTemplate).toHaveBeenCalledWith({
-      aiIndexId: testAiIndex.id,
-      config: {
-        instructions: 'Acme support.\n\nRecord confirmed fixes.',
-        facts: SUPPORT.dreaming.facts,
-        entities: null,
-        relationships: [],
-      },
+      instructions: 'Acme support.\n\nRecord confirmed fixes.',
+      facts: SUPPORT.dreaming.facts,
+      entities: null,
+      relationships: [],
     });
   });
 
@@ -269,12 +265,9 @@ describe('dreamingStep', () => {
     const [save] = jest.mocked(onContinue).mock.calls[0];
     expect(await save?.()).toBe(true);
     expect(mockApplyTemplate).toHaveBeenCalledWith({
-      aiIndexId: testAiIndex.id,
-      config: {
-        facts: [{ type: 'incident_cause' }],
-        entities: null,
-        relationships: [],
-      },
+      facts: [{ type: 'incident_cause' }],
+      entities: null,
+      relationships: [],
     });
   });
 
@@ -313,30 +306,20 @@ describe('dreamingStep', () => {
 
       const [save] = jest.mocked(onContinue).mock.calls[0];
       expect(await save?.()).toBe(true);
+      expect(useSaveDreamingConfig).toHaveBeenCalledWith(testAiIndex.id);
       expect(mockSaveConfig).toHaveBeenCalledWith({
-        aiIndexId: testAiIndex.id,
-        config: {
-          enabled: true,
-          schedule: { interval: '6h' },
-          instructions: 'Record every fix.',
-          facts: SAVED_DREAMING.facts,
-          entities: null,
-          relationships: [],
-        },
+        enabled: true,
+        schedule: { interval: '6h' },
+        instructions: 'Record every fix.',
+        facts: SAVED_DREAMING.facts,
+        entities: null,
+        relationships: [],
       });
     });
 
-    it('keeps the Save and continue label after the save, while the wizard moves on', async () => {
-      const { onContinue } = renderStep({ isDone: true });
-
-      fireEvent.change(screen.getByTestId('contextAiIndexDreamingInstructions'), {
-        target: { value: 'Record every fix.' },
-      });
-      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
-      const [save] = jest.mocked(onContinue).mock.calls[0];
-      await act(async () => {
-        await save?.();
-      });
+    it('says Save and continue while a save runs, also with no edits left', () => {
+      // A save clears the edits, and a step opened again during a save has none.
+      renderStep({ isDone: true, isBusy: true });
 
       expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent(
         'Save and continue'

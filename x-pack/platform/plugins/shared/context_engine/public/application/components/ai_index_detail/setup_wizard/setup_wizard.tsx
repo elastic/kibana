@@ -10,9 +10,11 @@ import type { EuiStepsHorizontalProps, UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import React, { useEffect, useRef, useState } from 'react';
+import { useIsMutating } from '@kbn/react-query';
+import React, { useEffect, useRef } from 'react';
 import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../common/telemetry';
+import { contextEngineMutationKeys } from '../../../hooks/query_keys';
 import { useKibana } from '../../../hooks/use_kibana';
 import type { SetupWizardStep } from './types';
 
@@ -60,7 +62,6 @@ interface SetupWizardProps {
   doneStepIds: ReadonlySet<string>;
   onStepChange: (stepId: string) => void;
   onClose: () => void;
-  onSaved: () => Promise<unknown>;
 }
 
 /** First-run setup of an AI index, shown on its Overview tab until setup is done or closed. */
@@ -71,15 +72,14 @@ export const SetupWizard = ({
   doneStepIds,
   onStepChange,
   onClose,
-  onSaved,
 }: SetupWizardProps) => {
   const {
     services: { notifications },
   } = useKibana();
-  // Covers a step's save and the reload after it, so Continue can't be clicked twice.
-  const [isContinuing, setIsContinuing] = useState(false);
-  // A step that saves on its own (Sources) holds the wizard: navigating now would lose the save.
-  const [isStepBusy, setIsStepBusy] = useState(false);
+  // Any save of this AI index holds the wizard, also one started before the wizard remounted.
+  // A save counts until the AI index has reloaded, so Continue can't be clicked twice.
+  const isBusy =
+    useIsMutating({ mutationKey: contextEngineMutationKeys.aiIndex.save(aiIndex.id) }) > 0;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const shownStepId = useRef(currentStepId);
 
@@ -101,7 +101,6 @@ export const SetupWizard = ({
   const previousStep: SetupWizardStep | undefined = steps[currentIndex - 1];
   // Skip and Continue jump over steps that are already done. With none left, they finish setup.
   const nextOpenStep = steps.slice(currentIndex + 1).find(({ id }) => !doneStepIds.has(id));
-  const isBusy = isContinuing || isStepBusy;
 
   const finish = () => {
     onClose();
@@ -129,14 +128,10 @@ export const SetupWizard = ({
     onStepChange(stepId);
   };
 
-  /** Never rejects, so a failed save can't leave the wizard stuck in its busy state. */
-  const saveAndReload = async (save: () => Promise<boolean>): Promise<boolean> => {
+  /** Never rejects. The save reloads the AI index itself before it resolves. */
+  const runSave = async (save: () => Promise<boolean>): Promise<boolean> => {
     try {
-      if (!(await save())) {
-        return false;
-      }
-      await onSaved();
-      return true;
+      return await save();
     } catch (error) {
       // A step's save shows its own errors, so this only catches what slipped past it.
       notifications.toasts.addError(error instanceof Error ? error : new Error(String(error)), {
@@ -151,10 +146,8 @@ export const SetupWizard = ({
       goToNextOpenStep();
       return;
     }
-    setIsContinuing(true);
-    const isSaved = await saveAndReload(save);
-    setIsContinuing(false);
-    if (isSaved) {
+    // Keeps going after the user left the wizard: "Save and continue" still ends on the next step.
+    if (await runSave(save)) {
       goToNextOpenStep();
     }
   };
@@ -193,8 +186,6 @@ export const SetupWizard = ({
         // A new step starts with its own fresh draft.
         key={currentStep.id}
         aiIndex={aiIndex}
-        onSaved={onSaved}
-        onBusyChange={setIsStepBusy}
         layout={{
           step: currentStep,
           headingRef,

@@ -99,7 +99,7 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
     canApply,
     buildConfig,
   } = useDreamingSetupDraft();
-  const { applyTemplate, isSaving } = useApplyDreamingTemplate();
+  const { applyTemplate, isSaving } = useApplyDreamingTemplate(aiIndexId);
   const detailPath = getAiIndexDetailPath(aiIndexId);
 
   useContextEngineBreadcrumbs([{ text: aiIndexId, path: detailPath }, { text: pageTitle }]);
@@ -112,7 +112,7 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
     if (!config) {
       return;
     }
-    if (await applyTemplate({ aiIndexId, config })) {
+    if (await applyTemplate(config)) {
       continueToAiIndex();
     }
   };

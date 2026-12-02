@@ -9,10 +9,11 @@ import { EuiProvider } from '@elastic/eui';
 import { coreMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@kbn/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import React, { useState } from 'react';
+import React from 'react';
 import type { GetAiIndexResponse } from '../../../../common/http_api/ai_indices';
+import { contextEngineQueryKeys } from '../../hooks/query_keys';
 import { TracesPanel } from './traces_panel';
 
 const mockUseAgentBuilderAgents = jest.fn();
@@ -74,9 +75,7 @@ describe('TracesPanel', () => {
   });
 
   it('renders the empty fallback when no trace is configured', () => {
-    renderWithProviders(
-      <TracesPanel isLoading={false} aiIndex={aiIndex} onSaved={jest.fn()} isManaged={false} />
-    );
+    renderWithProviders(<TracesPanel isLoading={false} aiIndex={aiIndex} isManaged={false} />);
 
     expect(screen.getByTestId('contextAiIndexTracesEmpty')).toBeInTheDocument();
     expect(screen.getByText(EMPTY_PROMPT)).toBeInTheDocument();
@@ -86,9 +85,7 @@ describe('TracesPanel', () => {
   });
 
   it('renders read-only empty fallback for managed AI indexes', () => {
-    renderWithProviders(
-      <TracesPanel isLoading={false} aiIndex={aiIndex} onSaved={jest.fn()} isManaged />
-    );
+    renderWithProviders(<TracesPanel isLoading={false} aiIndex={aiIndex} isManaged />);
 
     expect(screen.getByTestId('contextAiIndexTracesEmpty')).toBeInTheDocument();
     expect(screen.getByText(EMPTY_PROMPT)).toBeInTheDocument();
@@ -103,7 +100,6 @@ describe('TracesPanel', () => {
           ...aiIndex,
           traces: [{ type: 'elastic_agent', value: 'agent-1', query: 'FROM traces' }],
         }}
-        onSaved={jest.fn()}
         isManaged={false}
       />
     );
@@ -123,7 +119,6 @@ describe('TracesPanel', () => {
           ...aiIndex,
           traces: [{ type: 'index', value: 'logs-genai-default', query: 'FROM logs' }],
         }}
-        onSaved={jest.fn()}
         isManaged={false}
       />
     );
@@ -135,9 +130,7 @@ describe('TracesPanel', () => {
   });
 
   it('does not render the edit button while loading', () => {
-    renderWithProviders(
-      <TracesPanel isLoading aiIndex={aiIndex} onSaved={jest.fn()} isManaged={false} />
-    );
+    renderWithProviders(<TracesPanel isLoading aiIndex={aiIndex} isManaged={false} />);
 
     expect(screen.queryByTestId('contextEditTracesButton')).not.toBeInTheDocument();
   });
@@ -150,7 +143,6 @@ describe('TracesPanel', () => {
           ...aiIndex,
           traces: [{ type: 'elastic_agent', value: 'agent-1', query: 'FROM traces' }],
         }}
-        onSaved={jest.fn()}
         isManaged={false}
       />
     );
@@ -160,15 +152,12 @@ describe('TracesPanel', () => {
   });
 
   it('hides the edit button for managed AI indexes', () => {
-    renderWithProviders(
-      <TracesPanel isLoading={false} aiIndex={aiIndex} onSaved={jest.fn()} isManaged />
-    );
+    renderWithProviders(<TracesPanel isLoading={false} aiIndex={aiIndex} isManaged />);
 
     expect(screen.queryByTestId('contextEditTracesButton')).not.toBeInTheDocument();
   });
 
   it('treats an esql trace as empty, shows Add traces, and replaces it on save', async () => {
-    const onSaved = jest.fn();
     const testServices = coreMock.createStart();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -179,7 +168,6 @@ describe('TracesPanel', () => {
           ...aiIndex,
           traces: [{ type: 'esql', value: 'FROM traces | LIMIT 10', query: 'FROM traces' }],
         }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -216,13 +204,12 @@ describe('TracesPanel', () => {
     });
   });
 
-  it('saves the edited trace, exits edit mode, and calls onSaved', async () => {
-    const onSaved = jest.fn();
+  it('saves the edited trace and exits edit mode', async () => {
     const testServices = coreMock.createStart();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
     renderWithProviders(
-      <TracesPanel isLoading={false} aiIndex={aiIndex} onSaved={onSaved} isManaged={false} />,
+      <TracesPanel isLoading={false} aiIndex={aiIndex} isManaged={false} />,
       testServices
     );
 
@@ -253,12 +240,12 @@ describe('TracesPanel', () => {
       );
     });
 
-    expect(screen.queryByTestId('contextTraceAgentComboBox')).not.toBeInTheDocument();
-    expect(onSaved).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByTestId('contextTraceAgentComboBox')).not.toBeInTheDocument();
+    });
   });
 
   it('drops additional traces beyond the first when saving', async () => {
-    const onSaved = jest.fn();
     const testServices = coreMock.createStart();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -272,7 +259,6 @@ describe('TracesPanel', () => {
             { type: 'index', value: 'logs-second', query: 'FROM logs-second' },
           ],
         }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -307,8 +293,7 @@ describe('TracesPanel', () => {
     });
   });
 
-  it('keeps the editor open and does not call onSaved when the save fails', async () => {
-    const onSaved = jest.fn();
+  it('keeps the editor open when the save fails', async () => {
     const testServices = coreMock.createStart();
     testServices.http.put.mockRejectedValue(new Error('save failed'));
 
@@ -319,7 +304,6 @@ describe('TracesPanel', () => {
           ...aiIndex,
           traces: [{ type: 'elastic_agent', value: 'agent-1', query: 'FROM traces' }],
         }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -345,7 +329,6 @@ describe('TracesPanel', () => {
     });
 
     expect(screen.getByTestId('contextTraceAgentComboBox')).toBeInTheDocument();
-    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it('discards draft changes when editing is cancelled', async () => {
@@ -358,7 +341,6 @@ describe('TracesPanel', () => {
           ...aiIndex,
           traces: [{ type: 'elastic_agent', value: 'agent-1', query: 'FROM traces' }],
         }}
-        onSaved={jest.fn()}
         isManaged={false}
       />,
       testServices
@@ -386,7 +368,6 @@ describe('TracesPanel', () => {
           ...aiIndex,
           traces: [{ type: 'elastic_agent', value: 'agent-1', query: 'FROM traces' }],
         }}
-        onSaved={jest.fn()}
         isManaged={false}
       />,
       testServices
@@ -413,7 +394,6 @@ describe('TracesPanel', () => {
           ...aiIndex,
           traces: [{ type: 'elastic_agent', value: 'agent-1', query: 'FROM traces' }],
         }}
-        onSaved={jest.fn()}
         isManaged={false}
       />,
       testServices
@@ -431,7 +411,6 @@ describe('TracesPanel', () => {
   });
 
   it('clears the trace when saving an empty draft', async () => {
-    const onSaved = jest.fn();
     const testServices = coreMock.createStart();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -442,7 +421,6 @@ describe('TracesPanel', () => {
           ...aiIndex,
           traces: [{ type: 'elastic_agent', value: 'agent-1', query: 'FROM traces' }],
         }}
-        onSaved={onSaved}
         isManaged={false}
       />,
       testServices
@@ -468,9 +446,7 @@ describe('TracesPanel', () => {
   });
 
   it('enables Save immediately when opening the editor with no traces', () => {
-    renderWithProviders(
-      <TracesPanel isLoading={false} aiIndex={aiIndex} onSaved={jest.fn()} isManaged={false} />
-    );
+    renderWithProviders(<TracesPanel isLoading={false} aiIndex={aiIndex} isManaged={false} />);
 
     fireEvent.click(screen.getByTestId('contextAddTracesButton'));
 
@@ -481,26 +457,26 @@ describe('TracesPanel', () => {
     const testServices = coreMock.createStart();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
+    const getAiIndex = jest
+      .fn()
+      .mockResolvedValueOnce(aiIndex)
+      .mockResolvedValueOnce({
+        ...aiIndex,
+        traces: [{ type: 'elastic_agent', value: 'agent-1', query: 'FROM traces' }],
+      });
+
+    // The page reads the AI index from the same query the save reloads.
     const PanelWithRefetch = () => {
-      const [currentAiIndex, setCurrentAiIndex] = useState(aiIndex);
-      return (
-        <TracesPanel
-          isLoading={false}
-          aiIndex={currentAiIndex}
-          onSaved={() => {
-            setCurrentAiIndex({
-              ...aiIndex,
-              traces: [{ type: 'elastic_agent', value: 'agent-1', query: 'FROM traces' }],
-            });
-          }}
-          isManaged={false}
-        />
-      );
+      const { data } = useQuery({
+        queryKey: contextEngineQueryKeys.aiIndex.detail(aiIndex.id),
+        queryFn: getAiIndex,
+      });
+      return <TracesPanel isLoading={data === undefined} aiIndex={data} isManaged={false} />;
     };
 
     renderWithProviders(<PanelWithRefetch />, testServices);
 
-    fireEvent.click(screen.getByTestId('contextAddTracesButton'));
+    fireEvent.click(await screen.findByTestId('contextAddTracesButton'));
 
     fireEvent.change(screen.getByTestId('contextTraceAgentComboBox').querySelector('input')!, {
       target: { value: 'Loyalty' },

@@ -29,15 +29,11 @@ import { TraceSelector } from '../trace_selector';
 interface TracesPanelProps {
   isLoading: boolean;
   aiIndex: GetAiIndexResponse | undefined;
-  onSaved: () => void;
   isManaged: boolean;
 }
 
-export const TracesPanel = ({ isLoading, aiIndex, onSaved, isManaged }: TracesPanelProps) => {
-  const { currentTrace, startEditing, editing } = useTracesEditor({
-    aiIndex,
-    onSaved,
-  });
+export const TracesPanel = ({ isLoading, aiIndex, isManaged }: TracesPanelProps) => {
+  const { currentTrace, startEditing, editing } = useTracesEditor({ aiIndex });
   const isEditingActive = editing !== undefined && !editing.isSaving;
   const hasTrace = currentTrace !== undefined;
   const isSaving = editing?.isSaving ?? false;

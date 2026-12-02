@@ -43,14 +43,9 @@ const aiIndex: GetAiIndexResponse = {
 const renderEditor = (
   { index }: { index: GetAiIndexResponse | undefined } = { index: aiIndex }
 ) => {
-  const onSaved = jest.fn();
-  const view = renderHook(
-    ({ aiIndex: current }) => useAutomationsEditor({ aiIndex: current, onSaved }),
-    {
-      initialProps: { aiIndex: index },
-    }
-  );
-  return { ...view, onSaved };
+  return renderHook(({ aiIndex: current }) => useAutomationsEditor({ aiIndex: current }), {
+    initialProps: { aiIndex: index },
+  });
 };
 
 describe('useAutomationsEditor', () => {
@@ -87,8 +82,8 @@ describe('useAutomationsEditor', () => {
     expect(result.current.workflowIds).toEqual(['wf-other']);
   });
 
-  it('deletes an automation and notifies on save', async () => {
-    const { result, onSaved } = renderEditor();
+  it('deletes an automation', async () => {
+    const { result } = renderEditor();
 
     let deleted: boolean | undefined;
     await act(async () => {
@@ -97,12 +92,11 @@ describe('useAutomationsEditor', () => {
 
     expect(deleted).toBe(true);
     expect(mockSaveAutomations).toHaveBeenCalledWith(aiIndex, []);
-    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
-  it('does not notify when deleting fails to save', async () => {
+  it('resolves false when deleting fails to save', async () => {
     mockSaveAutomations.mockResolvedValueOnce(false);
-    const { result, onSaved } = renderEditor();
+    const { result } = renderEditor();
 
     let deleted: boolean | undefined;
     await act(async () => {
@@ -110,7 +104,6 @@ describe('useAutomationsEditor', () => {
     });
 
     expect(deleted).toBe(false);
-    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it('does not delete when the AI index has not loaded yet', async () => {
@@ -126,7 +119,7 @@ describe('useAutomationsEditor', () => {
   });
 
   it('creates a workflow, attaches it, and resolves with its id', async () => {
-    const { result, onSaved } = renderEditor();
+    const { result } = renderEditor();
 
     let created: string | undefined;
     await act(async () => {
@@ -139,7 +132,6 @@ describe('useAutomationsEditor', () => {
       { type: 'workflow', value: 'wf-created' },
     ]);
     expect(created).toBe('wf-created');
-    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   it('does not persist anything when creating the workflow fails', async () => {

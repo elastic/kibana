@@ -9,6 +9,7 @@ import { i18n } from '@kbn/i18n';
 import type { AiIndexProperties, GetAiIndexResponse } from '../../../common/http_api/ai_indices';
 import type { SelectedSource } from '../components/ai_index_detail/sources/types';
 import { toAiIndexSources } from '../utils/sources';
+import { contextEngineMutationKeys } from './query_keys';
 import { toProperties, useSaveAiIndexField } from './use_save_ai_index_field';
 
 const buildProperties = (
@@ -19,11 +20,14 @@ const buildProperties = (
   sources: toAiIndexSources(selectedSources),
 });
 
-export const useSaveAiIndexSources = (): {
+export const useSaveAiIndexSources = (
+  aiIndexId: string | undefined
+): {
   saveSources: (aiIndex: GetAiIndexResponse, sources: SelectedSource[]) => Promise<boolean>;
   isSaving: boolean;
 } => {
   const { save, isSaving } = useSaveAiIndexField<SelectedSource[]>({
+    mutationKey: contextEngineMutationKeys.aiIndex.saveSources(aiIndexId),
     errorTitle: i18n.translate('xpack.contextEngine.saveAiIndexSources.errorTitle', {
       defaultMessage: 'Unable to update sources',
     }),

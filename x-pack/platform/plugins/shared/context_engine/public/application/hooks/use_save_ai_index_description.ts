@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import type { AiIndexProperties, GetAiIndexResponse } from '../../../common/http_api/ai_indices';
+import { contextEngineMutationKeys } from './query_keys';
 import { toProperties, useSaveAiIndexField } from './use_save_ai_index_field';
 
 const buildProperties = (aiIndex: GetAiIndexResponse, description: string): AiIndexProperties => ({
@@ -14,8 +15,9 @@ const buildProperties = (aiIndex: GetAiIndexResponse, description: string): AiIn
   description: description.trim() || undefined,
 });
 
-export const useSaveAiIndexDescription = () => {
+export const useSaveAiIndexDescription = (aiIndexId: string | undefined) => {
   const { save, isSaving } = useSaveAiIndexField<string>({
+    mutationKey: contextEngineMutationKeys.aiIndex.saveDescription(aiIndexId),
     errorTitle: i18n.translate('xpack.contextEngine.saveAiIndexDescription.errorTitle', {
       defaultMessage: 'Unable to update description',
     }),

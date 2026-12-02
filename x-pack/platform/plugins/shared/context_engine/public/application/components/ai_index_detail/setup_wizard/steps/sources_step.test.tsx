@@ -31,14 +31,10 @@ const savedSource: SelectedSource = { type: 'esql', value: 'FROM logs-*' };
 const pendingSource: SelectedSource = { type: 'connector', value: 'my-connector' };
 
 const renderStep = ({ aiIndex = testAiIndex, isDone = false } = {}) => {
-  const onSaved = jest.fn();
-  const onBusyChange = jest.fn();
   const layout = createTestLayoutControls(sourcesStep, { isDone });
   const { Content } = sourcesStep;
-  renderWithServices(
-    <Content aiIndex={aiIndex} onSaved={onSaved} onBusyChange={onBusyChange} layout={layout} />
-  );
-  return { onSaved, onBusyChange, layout };
+  renderWithServices(<Content aiIndex={aiIndex} layout={layout} />);
+  return { layout };
 };
 
 /** Picks sources in the mocked add panel, the way a click on a checkbox does. */
@@ -72,17 +68,15 @@ describe('sourcesStep', () => {
     ).toBe(true);
   });
 
-  it('shows the Sources tab editor without its description, and reports its saving', () => {
-    const { onSaved, onBusyChange } = renderStep();
+  it('shows the Sources tab editor without its description', () => {
+    renderStep();
 
     expect(screen.getByTestId('mockSourcesPanel')).toBeInTheDocument();
     expect(mockSourcesPanel).toHaveBeenCalledWith(
       expect.objectContaining({
         aiIndex: testAiIndex,
-        onSaved,
         isManaged: false,
         showDescription: false,
-        onSavingChange: onBusyChange,
       })
     );
   });

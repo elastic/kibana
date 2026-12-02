@@ -22,9 +22,7 @@ const mockSaveDescription = jest.fn();
 const renderStep = ({ aiIndex = testAiIndex, isDone = false, isBusy = false } = {}) => {
   const layout = createTestLayoutControls(describeStep, { isDone, isBusy });
   const { Content } = describeStep;
-  renderWithServices(
-    <Content aiIndex={aiIndex} onSaved={jest.fn()} onBusyChange={jest.fn()} layout={layout} />
-  );
+  renderWithServices(<Content aiIndex={aiIndex} layout={layout} />);
   return layout;
 };
 

@@ -78,7 +78,7 @@ export const AutomationsPanel = ({
     services: { application },
   } = useKibana();
   const { automations, isCreating, isBusy, deleteAutomation, createAndAttach } =
-    useAutomationsEditor({ aiIndex, onSaved });
+    useAutomationsEditor({ aiIndex });
   const isMemoryEnabled = useMemoryEnabled();
   const visibleAutomations = useMemo(
     () => getVisibleAutomations(automations, isMemoryEnabled),

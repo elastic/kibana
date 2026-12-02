@@ -126,27 +126,17 @@ const DreamingSavedForm = ({ aiIndexId, dreaming, layout }: DreamingSavedFormPro
     canSave,
     save,
   } = useDreamingEditor(aiIndexId, dreaming);
-  // A save clears the edits, so this keeps the save label while the wizard reloads and moves on.
-  const [isSaveStarted, setIsSaveStarted] = useState(false);
   const saveLabel = layout.isLastStep ? saveAndFinishLabel : saveAndContinueLabel;
-
-  const saveEdits = async (): Promise<boolean> => {
-    setIsSaveStarted(true);
-    const isSaved = await save();
-    if (!isSaved) {
-      setIsSaveStarted(false);
-    }
-    return isSaved;
-  };
 
   return (
     <SetupWizardStepLayout
       {...layout}
       hasChanges={isDirty}
       canContinue={!isDirty || canSave}
-      onSave={saveEdits}
+      onSave={save}
       description={<DreamingSetUpDescription aiIndexId={aiIndexId} />}
-      {...((isDirty || isSaveStarted) && { continueLabel: saveLabel })}
+      // A save clears the edits, so the busy state keeps the label until the wizard moves on.
+      {...((isDirty || layout.isBusy) && { continueLabel: saveLabel })}
     >
       {/* Changes made during the save would not be saved. */}
       <DreamingInstructionsRow
@@ -167,7 +157,7 @@ const DreamingSavedForm = ({ aiIndexId, dreaming, layout }: DreamingSavedFormPro
 };
 
 const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps) => {
-  const { applyTemplate } = useApplyDreamingTemplate();
+  const { applyTemplate } = useApplyDreamingTemplate(aiIndex.id);
   const {
     templates,
     isLoading,
@@ -186,7 +176,7 @@ const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps)
 
   const save = async (): Promise<boolean> => {
     const config = buildConfig();
-    return config !== undefined && applyTemplate({ aiIndexId: aiIndex.id, config });
+    return config !== undefined && applyTemplate(config);
   };
 
   const layoutProps = {

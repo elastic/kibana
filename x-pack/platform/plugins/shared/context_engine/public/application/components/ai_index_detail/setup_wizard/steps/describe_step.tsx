@@ -19,7 +19,7 @@ const blankDescriptionError = i18n.translate('xpack.contextEngine.setupWizard.de
 });
 
 const DescribeStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps) => {
-  const { saveDescription } = useSaveAiIndexDescription();
+  const { saveDescription } = useSaveAiIndexDescription(aiIndex.id);
   const savedDescription = aiIndex.description ?? '';
   const [description, setDescription] = useState(savedDescription);
 

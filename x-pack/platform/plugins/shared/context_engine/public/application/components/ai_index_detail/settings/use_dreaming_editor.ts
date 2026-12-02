@@ -63,7 +63,7 @@ export const useDreamingEditor = (
   const [editedEnabled, setEnabled] = useState<boolean>();
   const [editedInterval, setScheduleInterval] = useState<string>();
   const [editedMaintenance, setMaintenance] = useState<ResolvedMaintenanceConfig>();
-  const { saveConfig, isSaving } = useSaveDreamingConfig();
+  const { saveConfig, isSaving } = useSaveDreamingConfig(aiIndexId);
   const { templates } = useDreamingTemplates();
 
   const draft = edited ?? saved;
@@ -118,7 +118,7 @@ export const useDreamingEditor = (
           : { ...savedMaintenance, enabled: false },
       }),
     };
-    const isSaved = await saveConfig({ aiIndexId, config });
+    const isSaved = await saveConfig(config);
     if (isSaved) {
       discard();
     }

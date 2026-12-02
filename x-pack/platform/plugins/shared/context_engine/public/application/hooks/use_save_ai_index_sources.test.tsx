@@ -62,7 +62,7 @@ const renderUseSaveAiIndexSources = (core: CoreStart) => {
     </I18nProvider>
   );
 
-  return { ...renderHook(() => useSaveAiIndexSources(), { wrapper }), queryClient, core };
+  return { ...renderHook(() => useSaveAiIndexSources(aiIndex.id), { wrapper }), queryClient, core };
 };
 
 describe('useSaveAiIndexSources', () => {

@@ -103,7 +103,8 @@ export const SetupWizardStepLayout = ({
   } = useKibana();
   const { id, texts, isOptional } = step;
   // One primary button: Skip while the step is untouched and not done, else Continue.
-  const isSkipping = !isDone && !hasChanges;
+  // A running save shows on Continue, also when the step opened again during it with no changes.
+  const isSkipping = !isDone && !hasChanges && !isBusy;
 
   return (
     <EuiPanel hasBorder paddingSize="none" data-test-subj={`contextSetupWizardPanel-${id}`}>
@@ -176,7 +177,6 @@ export const SetupWizardStepLayout = ({
               <EuiButton
                 fill
                 onClick={onSkip}
-                isDisabled={isBusy}
                 data-test-subj="contextSetupWizardSkip"
                 {...getEbtProps({
                   element: ebtElement,

@@ -315,12 +315,7 @@ export const AiIndexDetailPage = () => {
   ]);
 
   const sourcesPanel = (
-    <SourcesPanel
-      isLoading={isLoading}
-      aiIndex={aiIndex}
-      onSaved={refetch}
-      isManaged={hideEditControls}
-    />
+    <SourcesPanel isLoading={isLoading} aiIndex={aiIndex} isManaged={hideEditControls} />
   );
 
   const overviewTabContent = (
@@ -412,7 +407,6 @@ export const AiIndexDetailPage = () => {
           doneStepIds={setupWizard.doneStepIds}
           onStepChange={setupWizard.goToStep}
           onClose={setupWizard.close}
-          onSaved={refetch}
         />
       );
     }

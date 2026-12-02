@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { AiIndexAutomation, GetAiIndexResponse } from '../../../common/http_api/ai_indices';
 import { buildStarterWorkflowYaml } from '../utils/starter_workflow_yaml';
 import { useCreateWorkflow } from './use_create_workflow';
@@ -13,7 +13,6 @@ import { useSaveAiIndexAutomations } from './use_save_ai_index_automations';
 
 interface UseAutomationsEditorParams {
   aiIndex: GetAiIndexResponse | undefined;
-  onSaved: () => void | Promise<void>;
 }
 
 export interface UseAutomationsEditorResult {
@@ -29,11 +28,10 @@ export interface UseAutomationsEditorResult {
 
 export const useAutomationsEditor = ({
   aiIndex,
-  onSaved,
 }: UseAutomationsEditorParams): UseAutomationsEditorResult => {
-  const { saveAutomations, isSaving } = useSaveAiIndexAutomations();
+  // The save resolves after the AI index reloads, so navigating to Workflows does not abort it.
+  const { saveAutomations, isSaving } = useSaveAiIndexAutomations(aiIndex?.id);
   const { createWorkflow, isCreating } = useCreateWorkflow();
-  const [isPersisting, setIsPersisting] = useState(false);
 
   const automations = useMemo(() => aiIndex?.automations ?? [], [aiIndex?.automations]);
   const workflowIds = useMemo(
@@ -49,19 +47,9 @@ export const useAutomationsEditor = ({
       if (!aiIndex) {
         return false;
       }
-      setIsPersisting(true);
-      try {
-        const saved = await saveAutomations(aiIndex, next);
-        if (saved) {
-          // Wait for the AI index refetch so navigation to Workflows does not abort it.
-          await onSaved();
-        }
-        return saved;
-      } finally {
-        setIsPersisting(false);
-      }
+      return saveAutomations(aiIndex, next);
     },
-    [aiIndex, onSaved, saveAutomations]
+    [aiIndex, saveAutomations]
   );
 
   const deleteAutomation = useCallback(
@@ -89,7 +77,7 @@ export const useAutomationsEditor = ({
     workflowIds,
     isSaving,
     isCreating,
-    isBusy: isSaving || isCreating || isPersisting,
+    isBusy: isSaving || isCreating,
     deleteAutomation,
     createAndAttach,
   };

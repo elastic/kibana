@@ -5,8 +5,10 @@
  * 2.0.
  */
 
+import { QueryClient, useMutation } from '@kbn/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import React, { useState } from 'react';
+import { contextEngineMutationKeys } from '../../../hooks/query_keys';
 import { SetupWizard } from './setup_wizard';
 import { SetupWizardStepLayout } from './setup_wizard_step_layout';
 import { createTestStep, renderWithServices, testAiIndex } from './test_utils';
@@ -14,29 +16,52 @@ import type { SetupWizardStep } from './types';
 
 const mockSave = jest.fn<Promise<boolean>, []>();
 
+/** Saves the way the real save hooks do: a mutation under the AI index's save key. */
+const useTestSave = (aiIndexId: string) => {
+  const { mutateAsync } = useMutation({
+    mutationKey: [...contextEngineMutationKeys.aiIndex.save(aiIndexId), 'test'],
+    mutationFn: () => mockSave(),
+  });
+  return mutateAsync;
+};
+
 // A step with changes, so Continue saves them.
 const savingStep = createTestStep({
   id: 'saving',
-  Content: ({ layout }) => (
-    <SetupWizardStepLayout {...layout} canContinue hasChanges onSave={mockSave}>
-      <div />
-    </SetupWizardStepLayout>
-  ),
-});
-
-// A step that saves on its own, like Sources.
-let reportBusy: (isBusy: boolean) => void = () => {};
-const busyStep = createTestStep({
-  id: 'busy',
-  Content: ({ layout, onBusyChange }) => {
-    reportBusy = onBusyChange;
+  Content: ({ aiIndex, layout }) => {
+    const save = useTestSave(aiIndex.id);
     return (
-      <SetupWizardStepLayout {...layout}>
+      <SetupWizardStepLayout {...layout} canContinue hasChanges onSave={save}>
         <div />
       </SetupWizardStepLayout>
     );
   },
 });
+
+// A step that saves on its own, like Sources.
+const autoSavingStep = createTestStep({
+  id: 'autoSaving',
+  Content: ({ aiIndex, layout }) => {
+    const save = useTestSave(aiIndex.id);
+    return (
+      <SetupWizardStepLayout {...layout}>
+        <button onClick={() => save()}>Save on its own</button>
+      </SetupWizardStepLayout>
+    );
+  },
+});
+
+/** A save that runs until `finish` is called. */
+const holdSave = () => {
+  let finish: (isSaved: boolean) => void = () => {};
+  mockSave.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  return { finish: (isSaved = true) => act(async () => finish(isSaved)) };
+};
 
 const DraftStepContent: SetupWizardStep['Content'] = ({ layout }) => {
   const [draft, setDraft] = useState('');
@@ -73,15 +98,16 @@ const ControlledWizard = ({ currentStepId: startStepId, onStepChange, ...props }
 const renderWizard = ({
   initialStepId = 'a',
   doneStepIds = [],
+  queryClient,
   ...props
 }: Partial<Omit<WizardProps, 'currentStepId' | 'doneStepIds'>> & {
   initialStepId?: string;
   doneStepIds?: string[];
+  queryClient?: QueryClient;
 } = {}) => {
   const onStepChange = jest.fn();
   const onClose = jest.fn();
-  const onSaved = jest.fn().mockResolvedValue(undefined);
-  const services = renderWithServices(
+  const rendered = renderWithServices(
     <ControlledWizard
       aiIndex={testAiIndex}
       steps={steps}
@@ -89,11 +115,11 @@ const renderWizard = ({
       doneStepIds={new Set(doneStepIds)}
       onStepChange={onStepChange}
       onClose={onClose}
-      onSaved={onSaved}
       {...props}
-    />
+    />,
+    { queryClient }
   );
-  return { onStepChange, onClose, onSaved, services };
+  return { onStepChange, onClose, ...rendered };
 };
 
 const boom = new Error('boom');
@@ -241,8 +267,8 @@ describe('SetupWizard', () => {
   });
 
   describe('a step that saves on Continue', () => {
-    it('saves, reloads the AI index, then opens the next step instead of finishing', async () => {
-      const { onClose, onSaved, onStepChange } = renderWizard({
+    it('saves, then opens the next step instead of finishing', async () => {
+      const { onClose, onStepChange } = renderWizard({
         steps: [savingStep, ...steps],
         initialStepId: 'saving',
       });
@@ -251,7 +277,6 @@ describe('SetupWizard', () => {
 
       await waitFor(() => expect(onStepChange).toHaveBeenCalledWith('a'));
       expect(mockSave).toHaveBeenCalledTimes(1);
-      expect(onSaved).toHaveBeenCalled();
       expect(onClose).not.toHaveBeenCalled();
     });
 
@@ -267,58 +292,73 @@ describe('SetupWizard', () => {
       expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith(finishedToast);
     });
 
-    it('holds every button until the AI index is reloaded, so it cannot run twice', async () => {
-      let resolveSaved: () => void = () => {};
-      const onSaved = jest.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveSaved = resolve;
-          })
-      );
+    it('holds every button until the save is done, so it cannot run twice', async () => {
+      const { finish } = holdSave();
       const { onClose } = renderWizard({
         steps: [...steps, savingStep],
         initialStepId: 'saving',
-        onSaved,
       });
 
       fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
 
-      await waitFor(() => expect(onSaved).toHaveBeenCalled());
-      expect(screen.getByTestId('contextSetupWizardContinue')).toBeDisabled();
+      await waitFor(() => expect(screen.getByTestId('contextSetupWizardContinue')).toBeDisabled());
       expect(screen.getByTestId('contextSetupWizardBack')).toBeDisabled();
       expect(screen.getByTestId('contextSetupWizardExit')).toBeDisabled();
       expect(onClose).not.toHaveBeenCalled();
 
-      await act(async () => resolveSaved());
-      expect(onClose).toHaveBeenCalledTimes(1);
+      await finish();
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
       expect(mockSave).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds every button for a save started before the wizard remounted, then moves on', async () => {
+      const { finish } = holdSave();
+      const queryClient = new QueryClient();
+      const first = renderWizard({
+        steps: [savingStep, ...steps],
+        initialStepId: 'saving',
+        queryClient,
+      });
+      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+      await waitFor(() => expect(screen.getByTestId('contextSetupWizardContinue')).toBeDisabled());
+
+      // The user opens another tab and comes back while the save runs.
+      first.unmount();
+      renderWizard({ steps: [savingStep, ...steps], initialStepId: 'saving', queryClient });
+
+      expect(screen.getByTestId('contextSetupWizardContinue')).toBeDisabled();
+      expect(screen.getByTestId('contextSetupWizardExit')).toBeDisabled();
+      expect(screen.getByTestId('contextSetupWizardStep-a')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+
+      await finish();
+      await waitFor(() => expect(screen.getByTestId('contextSetupWizardContinue')).toBeEnabled());
+      // "Save and continue" still ends on the next step.
+      expect(first.onStepChange).toHaveBeenCalledWith('a');
     });
 
     it('stays on the step when saving fails', async () => {
       mockSave.mockResolvedValue(false);
-      const { onClose, onSaved, onStepChange } = renderWizard({
+      const { onClose, onStepChange } = renderWizard({
         steps: [savingStep, ...steps],
         initialStepId: 'saving',
       });
 
       fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
 
+      await waitFor(() => expect(mockSave).toHaveBeenCalled());
       await waitFor(() => expect(screen.getByTestId('contextSetupWizardContinue')).toBeEnabled());
-      expect(mockSave).toHaveBeenCalled();
-      expect(onSaved).not.toHaveBeenCalled();
       expect(onStepChange).not.toHaveBeenCalled();
       expect(onClose).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ['the save', { save: () => Promise.reject(boom), reload: () => Promise.resolve() }],
-      ['the reload', { save: () => Promise.resolve(true), reload: () => Promise.reject(boom) }],
-    ])('shows an error and frees the buttons when %s throws', async (_label, { save, reload }) => {
-      mockSave.mockImplementation(save);
+    it('shows an error and frees the buttons when the save throws', async () => {
+      mockSave.mockRejectedValue(boom);
       const { onClose, onStepChange, services } = renderWizard({
         steps: [savingStep, ...steps],
         initialStepId: 'saving',
-        onSaved: jest.fn(reload),
       });
 
       fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
@@ -328,25 +368,28 @@ describe('SetupWizard', () => {
           title: 'Unable to save this step',
         })
       );
-      expect(screen.getByTestId('contextSetupWizardContinue')).toBeEnabled();
+      await waitFor(() => expect(screen.getByTestId('contextSetupWizardContinue')).toBeEnabled());
       expect(onStepChange).not.toHaveBeenCalled();
       expect(onClose).not.toHaveBeenCalled();
     });
   });
 
-  it('while a step saves on its own, every button is held and the steps bar ignores clicks', () => {
+  it('while a step saves on its own, every button is held and the steps bar ignores clicks', async () => {
+    const { finish } = holdSave();
     const { onStepChange } = renderWizard({
-      steps: [...steps, busyStep],
-      initialStepId: 'busy',
+      steps: [...steps, autoSavingStep],
+      initialStepId: 'autoSaving',
       doneStepIds: ['b'],
     });
 
-    act(() => reportBusy(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Save on its own' }));
 
-    expect(screen.getByTestId('contextSetupWizardSkip')).toBeDisabled();
+    // The save shows on a loading Continue, not on Skip.
+    await waitFor(() => expect(screen.getByTestId('contextSetupWizardContinue')).toBeDisabled());
+    expect(screen.queryByTestId('contextSetupWizardSkip')).toBeNull();
     expect(screen.getByTestId('contextSetupWizardBack')).toBeDisabled();
     expect(screen.getByTestId('contextSetupWizardExit')).toBeDisabled();
-    expect(screen.getByTestId('contextSetupWizardStep-busy')).toHaveAttribute(
+    expect(screen.getByTestId('contextSetupWizardStep-autoSaving')).toHaveAttribute(
       'data-step-status',
       'current'
     );
@@ -359,10 +402,12 @@ describe('SetupWizard', () => {
     fireEvent.click(screen.getByTestId('contextSetupWizardStep-a'));
     expect(onStepChange).not.toHaveBeenCalled();
 
-    act(() => reportBusy(false));
-    expect(screen.getByTestId('contextSetupWizardStep-a')).toHaveAttribute(
-      'aria-disabled',
-      'false'
+    await finish();
+    await waitFor(() =>
+      expect(screen.getByTestId('contextSetupWizardStep-a')).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      )
     );
     fireEvent.click(screen.getByTestId('contextSetupWizardStep-a'));
 

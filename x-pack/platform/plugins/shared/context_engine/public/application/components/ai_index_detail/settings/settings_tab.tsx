@@ -39,7 +39,7 @@ export const SettingsTab = ({
 
   return (
     <div data-test-subj="contextAiIndexSettingsTab">
-      <GeneralSection isLoading={isLoading} aiIndex={aiIndex} onSaved={onSaved} />
+      <GeneralSection isLoading={isLoading} aiIndex={aiIndex} />
       {isMemoryEnabled && aiIndex && (
         <>
           <EuiSpacer size="xl" />

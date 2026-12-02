@@ -15,13 +15,8 @@ import { SetupWizardStepLayout } from '../setup_wizard_step_layout';
 import type { SetupWizardStep, SetupWizardStepContentProps } from '../types';
 
 // The Sources tab's editor: each change saves right away, then the AI index reloads.
-const SourcesStepContent = ({
-  aiIndex,
-  onSaved,
-  onBusyChange,
-  layout,
-}: SetupWizardStepContentProps) => {
-  const { saveSources } = useSaveAiIndexSources();
+const SourcesStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps) => {
+  const { saveSources } = useSaveAiIndexSources(aiIndex.id);
   // Picked in an add panel but not added yet. Continue adds them, so they are not lost.
   const [pendingSources, setPendingSources] = useState<SelectedSource[]>([]);
 
@@ -36,10 +31,8 @@ const SourcesStepContent = ({
       <SourcesPanel
         isLoading={false}
         aiIndex={aiIndex}
-        onSaved={onSaved}
         isManaged={false}
         showDescription={false}
-        onSavingChange={onBusyChange}
         onPendingChange={setPendingSources}
       />
     </SetupWizardStepLayout>

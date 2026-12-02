@@ -22,7 +22,6 @@ const toEditableTrace = (aiIndex: GetAiIndexResponse | undefined): Draft => {
 
 interface UseTracesEditorParams {
   aiIndex: GetAiIndexResponse | undefined;
-  onSaved: () => void;
 }
 
 export interface TracesEditorEditingControls {
@@ -39,12 +38,9 @@ export interface UseTracesEditorResult {
   editing: TracesEditorEditingControls | undefined;
 }
 
-export const useTracesEditor = ({
-  aiIndex,
-  onSaved,
-}: UseTracesEditorParams): UseTracesEditorResult => {
+export const useTracesEditor = ({ aiIndex }: UseTracesEditorParams): UseTracesEditorResult => {
   const [session, setSession] = useState<{ draft: Draft }>();
-  const { saveTraces, isSaving } = useSaveAiIndexTraces();
+  const { saveTraces, isSaving } = useSaveAiIndexTraces(aiIndex?.id);
   const currentTrace = toEditableTrace(aiIndex);
 
   const startEditing = () => setSession({ draft: currentTrace });
@@ -60,7 +56,6 @@ export const useTracesEditor = ({
     const saved = await saveTraces(aiIndex, session.draft);
     if (saved) {
       setSession(undefined);
-      onSaved();
     }
   };
 

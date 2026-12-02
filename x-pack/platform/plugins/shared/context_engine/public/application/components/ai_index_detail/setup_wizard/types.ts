@@ -45,9 +45,5 @@ export interface SetupWizardStepLayoutControls {
 
 export interface SetupWizardStepContentProps {
   readonly aiIndex: GetAiIndexResponse;
-  /** Reloads the AI index after a step saved something. */
-  readonly onSaved: () => Promise<unknown>;
-  /** For a step that saves on its own, so the shell holds every button meanwhile. */
-  readonly onBusyChange: (isBusy: boolean) => void;
   readonly layout: SetupWizardStepLayoutControls;
 }

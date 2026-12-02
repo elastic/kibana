@@ -21,8 +21,7 @@ interface UseAiIndexResult {
 
 /**
  * Fetches a single AI index by id (`GET /api/context_engine/ai_index/{id}`).
- * Re-fetches whenever the id changes; `refetch` forces a fresh fetch, e.g.
- * after the sources are edited.
+ * Re-fetches whenever the id changes; `refetch` forces a fresh fetch.
  */
 export const useAiIndex = (id: string): UseAiIndexResult => {
   const {

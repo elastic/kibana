@@ -9,11 +9,12 @@ import { EuiProvider } from '@elastic/eui';
 import { coreMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@kbn/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import React, { useState } from 'react';
+import React from 'react';
 import { MAX_AI_INDEX_DESCRIPTION_LENGTH } from '../../../../../common/constants';
 import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
+import { contextEngineQueryKeys } from '../../../hooks/query_keys';
 import { GeneralSection } from './general_section';
 
 let services: ReturnType<typeof coreMock.createStart>;
@@ -31,10 +32,10 @@ const aiIndex: GetAiIndexResponse = {
 
 const renderWithProviders = (
   ui: React.ReactElement,
-  coreServices: ReturnType<typeof coreMock.createStart> = coreMock.createStart()
+  coreServices: ReturnType<typeof coreMock.createStart> = coreMock.createStart(),
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 ) => {
   services = coreServices;
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <I18nProvider>
       <EuiProvider>
@@ -56,7 +57,6 @@ describe('GeneralSection', () => {
       <GeneralSection
         isLoading={false}
         aiIndex={{ ...aiIndex, description: 'My custom description' }}
-        onSaved={jest.fn()}
       />
     );
 
@@ -66,7 +66,7 @@ describe('GeneralSection', () => {
   });
 
   it('uses the shared description field, without its help text (the row already explains it)', () => {
-    renderWithProviders(<GeneralSection isLoading={false} aiIndex={aiIndex} onSaved={jest.fn()} />);
+    renderWithProviders(<GeneralSection isLoading={false} aiIndex={aiIndex} />);
 
     expect(screen.getByTestId('contextDescriptionTextArea')).toHaveAttribute(
       'placeholder',
@@ -80,7 +80,6 @@ describe('GeneralSection', () => {
       <GeneralSection
         isLoading={false}
         aiIndex={{ ...aiIndex, description: 'My custom description' }}
-        onSaved={jest.fn()}
       />
     );
 
@@ -97,7 +96,6 @@ describe('GeneralSection', () => {
       <GeneralSection
         isLoading={false}
         aiIndex={{ ...aiIndex, description: 'My custom description' }}
-        onSaved={jest.fn()}
       />
     );
 
@@ -110,7 +108,6 @@ describe('GeneralSection', () => {
       <GeneralSection
         isLoading={false}
         aiIndex={{ ...aiIndex, description: 'My custom description' }}
-        onSaved={jest.fn()}
       />
     );
 
@@ -127,7 +124,6 @@ describe('GeneralSection', () => {
       <GeneralSection
         isLoading={false}
         aiIndex={{ ...aiIndex, description: 'My custom description' }}
-        onSaved={jest.fn()}
       />
     );
 
@@ -144,7 +140,6 @@ describe('GeneralSection', () => {
       <GeneralSection
         isLoading={false}
         aiIndex={{ ...aiIndex, description: 'My custom description' }}
-        onSaved={jest.fn()}
       />
     );
 
@@ -157,8 +152,7 @@ describe('GeneralSection', () => {
     expect(screen.queryByTestId('contextDescriptionSaveButton')).not.toBeInTheDocument();
   });
 
-  it('saves via PUT and calls onSaved', async () => {
-    const onSaved = jest.fn();
+  it('saves via PUT', async () => {
     const testServices = coreMock.createStart();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
 
@@ -166,7 +160,6 @@ describe('GeneralSection', () => {
       <GeneralSection
         isLoading={false}
         aiIndex={{ ...aiIndex, description: 'My custom description' }}
-        onSaved={onSaved}
       />,
       testServices
     );
@@ -192,77 +185,81 @@ describe('GeneralSection', () => {
     });
 
     await waitFor(() => {
-      expect(onSaved).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('contextDescriptionSaveButton')).not.toBeInTheDocument();
     });
-    expect(screen.queryByTestId('contextDescriptionSaveButton')).not.toBeInTheDocument();
   });
 
-  it('shows the refetched description after onSaved resolves', async () => {
+  it('holds the field until the AI index has reloaded, then shows the reloaded description', async () => {
     const testServices = coreMock.createStart();
     testServices.http.put.mockResolvedValue({ status: 'updated' });
-
-    const SaveWithRefetchHarness = () => {
-      const [description, setDescription] = useState('My custom description');
-      const onSaved = async () => {
-        setDescription('Refetched description');
-      };
-      return (
-        <GeneralSection isLoading={false} aiIndex={{ ...aiIndex, description }} onSaved={onSaved} />
+    let finishReload: () => void = () => {};
+    const getAiIndex = jest
+      .fn()
+      .mockResolvedValueOnce({ ...aiIndex, description: 'My custom description' })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishReload = () => resolve({ ...aiIndex, description: 'Reloaded description' });
+          })
       );
+
+    // The page reads the AI index from the same query the save reloads.
+    const PageHarness = () => {
+      const { data } = useQuery({
+        queryKey: contextEngineQueryKeys.aiIndex.detail(aiIndex.id),
+        queryFn: getAiIndex,
+      });
+      return <GeneralSection isLoading={data === undefined} aiIndex={data} />;
     };
 
-    renderWithProviders(<SaveWithRefetchHarness />, testServices);
+    renderWithProviders(<PageHarness />, testServices);
+    await waitFor(() =>
+      expect(screen.getByTestId('contextDescriptionTextArea')).toHaveValue('My custom description')
+    );
 
     fireEvent.change(screen.getByTestId('contextDescriptionTextArea'), {
       target: { value: 'Updated description' },
     });
     fireEvent.click(screen.getByTestId('contextDescriptionSaveButton'));
+    await waitFor(() => expect(getAiIndex).toHaveBeenCalledTimes(2));
 
-    await waitFor(() => {
-      expect(screen.getByTestId('contextDescriptionTextArea')).toHaveValue('Refetched description');
+    expect(screen.getByTestId('contextDescriptionTextArea')).toBeDisabled();
+
+    await act(async () => {
+      finishReload();
     });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('contextDescriptionTextArea')).toHaveValue('Reloaded description')
+    );
+    expect(screen.getByTestId('contextDescriptionTextArea')).toBeEnabled();
     expect(screen.queryByTestId('contextDescriptionSaveButton')).not.toBeInTheDocument();
   });
 
-  it('keeps text typed while onSaved is still refetching', async () => {
+  it('shows a save that is still running after the section opened again', async () => {
     const testServices = coreMock.createStart();
-    testServices.http.put.mockResolvedValue({ status: 'updated' });
-    let finishRefetch: () => void = () => {};
-    const onSaved = jest.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishRefetch = resolve;
-        })
-    );
+    testServices.http.put.mockImplementation(() => new Promise(() => {}));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const section = <GeneralSection isLoading={false} aiIndex={aiIndex} />;
 
-    renderWithProviders(
-      <GeneralSection
-        isLoading={false}
-        aiIndex={{ ...aiIndex, description: 'My custom description' }}
-        onSaved={onSaved}
-      />,
-      testServices
-    );
-
+    const { unmount } = renderWithProviders(section, testServices, queryClient);
     fireEvent.change(screen.getByTestId('contextDescriptionTextArea'), {
       target: { value: 'Updated description' },
     });
     fireEvent.click(screen.getByTestId('contextDescriptionSaveButton'));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByTestId('contextDescriptionTextArea')).toBeEnabled());
+    await waitFor(() => expect(testServices.http.put).toHaveBeenCalled());
 
-    fireEvent.change(screen.getByTestId('contextDescriptionTextArea'), {
-      target: { value: 'Typed during refetch' },
-    });
-    await act(async () => {
-      finishRefetch();
-    });
+    // The user opens another tab and comes back while the save runs.
+    unmount();
+    renderWithProviders(section, testServices, queryClient);
 
-    expect(screen.getByTestId('contextDescriptionTextArea')).toHaveValue('Typed during refetch');
+    expect(screen.getByTestId('contextDescriptionTextArea')).toBeDisabled();
+    expect(screen.getByTestId('contextDescriptionSaveButton')).toBeDisabled();
+    expect(screen.getByTestId('contextDescriptionCancelButton')).toBeDisabled();
   });
 
   it('disables Save and shows an error when over MAX_AI_INDEX_DESCRIPTION_LENGTH', () => {
-    renderWithProviders(<GeneralSection isLoading={false} aiIndex={aiIndex} onSaved={jest.fn()} />);
+    renderWithProviders(<GeneralSection isLoading={false} aiIndex={aiIndex} />);
 
     fireEvent.change(screen.getByTestId('contextDescriptionTextArea'), {
       target: { value: 'a'.repeat(MAX_AI_INDEX_DESCRIPTION_LENGTH + 1) },
@@ -280,7 +277,6 @@ describe('GeneralSection', () => {
       <GeneralSection
         isLoading={false}
         aiIndex={{ ...aiIndex, managed: true, description: 'Managed description' }}
-        onSaved={jest.fn()}
       />
     );
 
@@ -289,11 +285,7 @@ describe('GeneralSection', () => {
 
   it('shows a skeleton instead of the textarea while loading', () => {
     renderWithProviders(
-      <GeneralSection
-        isLoading
-        aiIndex={{ ...aiIndex, description: 'My custom description' }}
-        onSaved={jest.fn()}
-      />
+      <GeneralSection isLoading aiIndex={{ ...aiIndex, description: 'My custom description' }} />
     );
 
     expect(screen.getByTestId('contextAiIndexSettingsGeneral')).toBeInTheDocument();

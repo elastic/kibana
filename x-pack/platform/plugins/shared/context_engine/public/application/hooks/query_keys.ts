@@ -103,3 +103,28 @@ export const contextEngineQueryKeys = {
       ['context_engine', 'signals', 'by_tag', tag, from, size] as const,
   },
 };
+
+/**
+ * Keys of the saves that change one AI index. `useIsMutating` reads them to show a running save.
+ * The id is undefined only while the AI index loads, when nothing can be saved yet.
+ */
+export const contextEngineMutationKeys = {
+  aiIndex: {
+    /** Prefix of every save of the AI index. */
+    save: (aiIndexId: string | undefined) =>
+      ['context_engine', 'ai_index', aiIndexId, 'save'] as const,
+    saveDescription: (aiIndexId: string | undefined) =>
+      ['context_engine', 'ai_index', aiIndexId, 'save', 'description'] as const,
+    saveSources: (aiIndexId: string | undefined) =>
+      ['context_engine', 'ai_index', aiIndexId, 'save', 'sources'] as const,
+    saveTraces: (aiIndexId: string | undefined) =>
+      ['context_engine', 'ai_index', aiIndexId, 'save', 'traces'] as const,
+    saveAutomations: (aiIndexId: string | undefined) =>
+      ['context_engine', 'ai_index', aiIndexId, 'save', 'automations'] as const,
+    saveDreaming: (aiIndexId: string | undefined) =>
+      ['context_engine', 'ai_index', aiIndexId, 'save', 'dreaming'] as const,
+    // Its own kind: the editor of a set-up config shows only its own saves, not the first setup.
+    applyDreamingTemplate: (aiIndexId: string | undefined) =>
+      ['context_engine', 'ai_index', aiIndexId, 'save', 'dreaming_template'] as const,
+  },
+};
