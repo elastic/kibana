@@ -49,7 +49,7 @@ describe('runWatchdogWorker', () => {
   let startReply: Promise<void> | undefined;
   let stopReply: Promise<void> | undefined;
 
-  const setSlot = (slot: number, us: number) => Atomics.store(shared, slot, BigInt(us));
+  const setSlot = (slot: number, value: number) => Atomics.store(shared, slot, BigInt(value));
   const beat = () => setSlot(Slot.heartbeat, nowUs);
   /** Moves the clock forward in poll-sized steps without a heartbeat. */
   const stall = (ms: number) => {
@@ -212,12 +212,12 @@ describe('runWatchdogWorker', () => {
     start({ profiling: profilingData });
     setSlot(Slot.profiling, 1);
   };
-  /** A block whose capture is requested `startsAfterMs` in, with `Profiler.start` resolving then. */
-  const profiledBlock = async (ms: number, startsAfterMs = profilingData.startAfterMs.starting) => {
+  /** A block whose capture is requested `startAfterMs` in, with `Profiler.start` resolving then. */
+  const profiledBlock = async (ms: number, startAfterMs = profilingData.startAfterMs.starting) => {
     beat();
-    stall(startsAfterMs);
+    stall(startAfterMs);
     await settle();
-    stall(ms - startsAfterMs);
+    stall(ms - startAfterMs);
     resume();
     await settle();
   };
@@ -441,7 +441,7 @@ describe('runWatchdogWorker', () => {
       expect(sessions).toHaveLength(0);
 
       setSlot(Slot.runningSince, nowUs);
-      await profiledBlock(1_500);
+      await profiledBlock(1_500, 1_000);
       expect(sessions).toHaveLength(1);
       expect(profileMeta()).toMatchObject({ phase: 'running' });
     });

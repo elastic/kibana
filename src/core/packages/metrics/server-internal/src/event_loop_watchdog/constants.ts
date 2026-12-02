@@ -38,7 +38,7 @@ export const RUNNING_FALLBACK_MS = 5 * 60_000;
 
 /**
  * Slots of the BigInt64Array shared by the main thread and the worker. Times are process-wide
- * monotonic microseconds (`process.hrtime`).
+ * monotonic microseconds (`process.hrtime`); the `startAfter` slots hold milliseconds.
  */
 export const Slot = {
   /** Stamped by the main thread every heartbeat interval. */

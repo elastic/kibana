@@ -541,7 +541,7 @@ describe('EventLoopWatchdogService', () => {
       await start();
       setFlags(1, 1_000);
       numberFlags[STARTING_START_AFTER_FLAG].next(1);
-      expect(logger.get().warn).toHaveBeenCalledTimes(1);
+      expect(messages('warn')).toHaveLength(1);
     });
 
     it('warns once for NaN evaluated again, and names it NaN', async () => {

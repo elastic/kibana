@@ -76,8 +76,9 @@ const configSchema = schema.object({
     enabled: schema.boolean({ defaultValue: false }),
     // Minimum block length to detect in the `running` phase.
     blockThreshold: schema.duration({ defaultValue: '200ms', ...blockThresholdBounds }),
-    // CPU profiling settings for long blocks that begin after startup. A role-specific feature
-    // flag enables profiling.
+    // CPU profiling settings for long blocks. `startAfter` and `dir` apply to both phases; the
+    // others apply to the `running` phase and are the defaults for `startup.profiling`. A
+    // role-specific feature flag enables profiling.
     profiling: schema.object({
       // Start a profile when a block reaches this duration, or the block threshold if that's
       // longer: a block is only detected once it reaches the block threshold. Applies to both

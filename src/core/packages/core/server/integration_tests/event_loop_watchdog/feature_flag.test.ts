@@ -24,10 +24,11 @@ import { ServiceStatusLevels } from '@kbn/core-status-common';
 const STARTED = /^Event loop watchdog started/;
 
 /**
- * Resolves the flag through Core's real FeatureFlagsService, where `feature_flags.overrides` wins
- * over the fallback, `ops.eventLoopWatchdog.enabled`.
+ * Resolves the flags through Core's real FeatureFlagsService, where `feature_flags.overrides` wins
+ * over the fallbacks: `ops.eventLoopWatchdog.enabled` and
+ * `ops.eventLoopWatchdog.profiling.startAfter`.
  */
-describe('event loop watchdog feature flag', () => {
+describe('event loop watchdog feature flags', () => {
   let featureFlagsConfig$: BehaviorSubject<{ overrides: Record<string, unknown> }>;
   let featureFlags: FeatureFlagsService;
   let watchdog: EventLoopWatchdogService;

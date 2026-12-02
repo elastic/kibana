@@ -13,7 +13,7 @@ import { START_AFTER_BOUNDS_MS } from '../ops_config';
  * The `startAfter` flags' value for "no value": the config value applies. It's also the flags'
  * fallback, so a missing flag, or one that isn't loaded yet, uses the config value too.
  */
-export const START_AFTER_UNSET = -1;
+export const START_AFTER_UNSET: number = -1;
 
 export interface ResolvedStartAfter {
   ms: number;

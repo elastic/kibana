@@ -252,7 +252,7 @@ export class EventLoopWatchdogService {
           const resolved = resolveStartAfter(value, this.configStartAfterMs);
           if ('invalidFlagValue' in resolved) {
             const { invalidFlagValue } = resolved;
-            // `JSON.stringify` shows `NaN` as `null`; strings keep their quotes.
+            // `JSON.stringify` shows non-finite numbers as `null`; strings keep their quotes.
             const shown =
               typeof invalidFlagValue === 'number'
                 ? String(invalidFlagValue)
