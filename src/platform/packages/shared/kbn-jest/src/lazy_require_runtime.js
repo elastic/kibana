@@ -16,6 +16,10 @@
  *    created, to detect creation inside a render) as hooks of the component being rendered.
  *  - When a test has replaced the filesystem with mock-fs, modules are resolved and read from the
  *    real filesystem.
+ *  - Kibana code that imports `@elastic/eui-theme-common` gets EUI's default theme loaded first.
+ *    The palette helpers there throw until a theme package has registered its colors, which
+ *    `@elastic/eui` does when it loads; Kibana always loads EUI first, but lazily required code may
+ *    reach the helpers before anything has loaded EUI.
  *
  * Plain JavaScript because Jest requires it in its workers without a transform.
  */
@@ -26,9 +30,19 @@ const REACT_PATH = require.resolve('react');
 // mock-fs replaces the filesystem by setting `_mockedBinding` on the process-wide fs binding,
 // which Jest's own module loading uses too.
 const fsBinding = process.binding('fs');
+const EUI_THEME_COMMON = '@elastic/eui-theme-common';
+const EUI_DEFAULT_THEME = '@elastic/eui-theme-borealis';
+const NODE_MODULES = /[\\/]node_modules[\\/]/;
 
 class LazyRequireRuntime extends Runtime {
   requireModuleOrMock(from, moduleName) {
+    if (moduleName === EUI_THEME_COMMON && !NODE_MODULES.test(from)) {
+      this.#requireModuleOrMock(from, EUI_DEFAULT_THEME);
+    }
+    return this.#requireModuleOrMock(from, moduleName);
+  }
+
+  #requireModuleOrMock(from, moduleName) {
     const mockedBinding = fsBinding._mockedBinding;
     if (!mockedBinding) {
       return super.requireModuleOrMock(from, moduleName);
