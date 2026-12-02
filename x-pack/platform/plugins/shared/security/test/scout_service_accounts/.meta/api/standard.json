@@ -1,9 +1,48 @@
 {
-  "sha1": "e2b0a65009b77cf36c17b0c4bf7f1f9b89073d30",
+  "sha1": "20a06ed29407429d4dc77b1d0771a90be6dad5ed",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "0b7abb3917a2dfb-c650d42226c5a04",
+      "title": "Bulk update Elasticsearch service account workload bindings binds, rebinds and unbinds several workloads, each of which runs as its account",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/bulk_update_workload_bindings.spec.ts",
+        "line": 108,
+        "column": 7
+      }
+    },
+    {
+      "id": "0b7abb3917a2dfb-1b3b5363fb3ccc3",
+      "title": "Bulk update Elasticsearch service account workload bindings refuses every change of a caller without manage_security, and audits each refusal",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/bulk_update_workload_bindings.spec.ts",
+        "line": 195,
+        "column": 23
+      }
+    },
+    {
+      "id": "0b7abb3917a2dfb-dfb93814de247b3",
+      "title": "Bulk update Elasticsearch service account workload bindings changes nothing when two changes name the same workload",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/bulk_update_workload_bindings.spec.ts",
+        "line": 272,
+        "column": 9
+      }
+    },
     {
       "id": "9c74fe5c346746e-5cff0607f7ce78a",
       "title": "Create Elasticsearch service accounts creates the account with the requested roles, mints its token, and reports the id, name and roles",
