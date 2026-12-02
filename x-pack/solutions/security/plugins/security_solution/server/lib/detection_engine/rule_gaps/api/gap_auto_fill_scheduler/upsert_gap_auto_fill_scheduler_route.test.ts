@@ -71,16 +71,14 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     );
     upsertGapAutoFillSchedulerRoute(
       server.router,
-      jest
-        .fn()
-        .mockResolvedValue([
-          {
-            savedObjects: {
-              getScopedClient: jest.fn().mockReturnValue(backfillSavedObjectsClient),
-            },
+      jest.fn().mockResolvedValue([
+        {
+          savedObjects: {
+            getScopedClient: jest.fn().mockReturnValue(backfillSavedObjectsClient),
           },
-          { taskManager },
-        ])
+        },
+        { taskManager },
+      ])
     );
   });
 
