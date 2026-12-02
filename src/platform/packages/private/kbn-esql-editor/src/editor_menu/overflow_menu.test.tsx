@@ -97,6 +97,20 @@ describe('OverflowMenu', () => {
     expect(await screen.findByTestId('star-item')).toBeInTheDocument();
   });
 
+  it('tells assistive technology that the button opens a menu and whether it is open', async () => {
+    await renderMenu();
+    const button = screen.getByTestId('ESQLEditor-more-actions');
+    expect(button).toHaveAttribute('aria-haspopup', 'menu');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(button);
+    await screen.findByTestId('star-item');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'));
+  });
+
   it('runs an item handler and closes the menu', async () => {
     await renderMenu();
     openMenu();

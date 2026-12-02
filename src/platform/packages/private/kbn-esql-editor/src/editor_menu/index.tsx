@@ -286,7 +286,7 @@ export function ESQLMenu({
           </EuiToolTip>
         </EuiFlexItem>
       )}
-      {!isInline && (
+      {isDocsFlyoutOpen && (
         <LanguageDocumentationFlyout
           searchInDescription
           linkToDocumentation={docLinks?.links?.query?.queryESQL ?? ''}

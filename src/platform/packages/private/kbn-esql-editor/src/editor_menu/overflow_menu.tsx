@@ -74,6 +74,7 @@ export const OverflowMenu = ({
       panelProps={{ 'data-test-subj': 'ESQLEditor-more-actions-panel' }}
       button={
         <MoreActionsButton
+          isExpanded={menuState !== 'closed'}
           onClick={() => (menuState === 'closed' ? setMenuState('open') : closeMenu())}
         />
       }

@@ -13,9 +13,11 @@ import { moreActionsLabel } from './menu_i18n';
 export const MoreActionsButton = ({
   onClick,
   isDisabled,
+  isExpanded,
 }: {
   onClick?: () => void;
   isDisabled?: boolean;
+  isExpanded?: boolean;
 }) => (
   <EuiToolTip position="top" content={moreActionsLabel} disableScreenReaderOutput>
     <EuiButtonIcon
@@ -23,6 +25,8 @@ export const MoreActionsButton = ({
       size="xs"
       color="text"
       aria-label={moreActionsLabel}
+      aria-haspopup="menu"
+      aria-expanded={isExpanded}
       data-test-subj="ESQLEditor-more-actions"
       onClick={onClick}
       isDisabled={isDisabled}

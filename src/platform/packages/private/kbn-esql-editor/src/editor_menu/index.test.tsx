@@ -39,6 +39,19 @@ jest.mock('./help_popover', () => {
   };
 });
 
+const mockFlyoutRender = jest.fn();
+
+jest.mock('@kbn/language-documentation', () => {
+  const actual = jest.requireActual('@kbn/language-documentation');
+  return {
+    ...actual,
+    LanguageDocumentationFlyout: (props: object) => {
+      mockFlyoutRender();
+      return <actual.LanguageDocumentationFlyout {...props} />;
+    },
+  };
+});
+
 const startMock = coreMock.createStart();
 startMock.chrome.getActiveSolutionNavId$.mockReturnValue(new BehaviorSubject('oblt'));
 startMock.http.get = jest.fn().mockResolvedValue({ recommendedQueries: [] });
@@ -341,6 +354,26 @@ describe('ESQLMenu', () => {
           </KibanaContextProvider>
         );
       });
+
+    it.each([
+      ['standalone', {}],
+      ['inline', { editorIsInline: true }],
+    ])('does not mount the flyout until the docs are requested (%s editor)', async (_, actions) => {
+      mockFlyoutRender.mockClear();
+      await renderMenu({}, actions);
+
+      expect(mockFlyoutRender).not.toHaveBeenCalled();
+    });
+
+    it('mounts the flyout once the docs are requested', async () => {
+      mockFlyoutRender.mockClear();
+      await renderMenu();
+
+      fireEvent.click(screen.getByTestId('esql-help-popover-button'));
+
+      expect(await screen.findByTestId('esqlInlineDocumentationFlyout')).toBeInTheDocument();
+      expect(mockFlyoutRender).toHaveBeenCalled();
+    });
 
     it('stays open when the footer switches to the collapsed layout', async () => {
       await renderHarness();
