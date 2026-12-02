@@ -55,7 +55,7 @@ const packagePolicy = (cloudConnectorId?: string): NewPackagePolicy =>
     policy_ids: [],
     inputs: guardDutyInputs,
     cloud_connector_id: cloudConnectorId,
-  } as unknown as NewPackagePolicy);
+  }) as unknown as NewPackagePolicy;
 
 type Params = Parameters<typeof useIdentityFederationSaveGate>[0];
 const baseParams: Params = {
@@ -108,7 +108,10 @@ describe('useIdentityFederationSaveGate', () => {
     it.each([
       ['not agentless', { isAgentless: false }],
       ['the define step is replaced', { isDefineStepReplaced: true }],
-      ['another option is selected', { varGroupSelections: { credential_type: 'direct_access_key' } }],
+      [
+        'another option is selected',
+        { varGroupSelections: { credential_type: 'direct_access_key' } },
+      ],
     ])('is undefined when %s, on create and edit', (_, overrides) => {
       for (const isEditPage of [false, true]) {
         const { result } = renderHook(() =>

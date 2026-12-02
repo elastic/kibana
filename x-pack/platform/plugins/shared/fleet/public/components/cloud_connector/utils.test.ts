@@ -1970,7 +1970,12 @@ describe('isIntegrationSetWithin', () => {
   it('is false for another package', () => {
     expect(
       isIntegrationSetWithin(
-        [{ name: 'aws_logs', policyTemplates: [{ name: 'cloudtrail', enabledInputs: ['aws-s3'] }] }],
+        [
+          {
+            name: 'aws_logs',
+            policyTemplates: [{ name: 'cloudtrail', enabledInputs: ['aws-s3'] }],
+          },
+        ],
         saved
       )
     ).toBe(false);

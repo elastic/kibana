@@ -26,7 +26,11 @@ export const getIdentityFederationIntegrations = (
 export type RecordedIacTemplate = GuardedCloudConnectorIac;
 
 export const toRecordedIacTemplate = (
-  { iac_key: iacKey, iac_blueprint_id: blueprintId, iac_blueprint_version: version }: IacRenderedTemplate,
+  {
+    iac_key: iacKey,
+    iac_blueprint_id: blueprintId,
+    iac_blueprint_version: version,
+  }: IacRenderedTemplate,
   { cloudConnectorId, integrations }: IacTemplateLaunchedFor
 ): RecordedIacTemplate => ({
   iac: { iac_key: iacKey, iac_blueprint_id: blueprintId, iac_blueprint_version: version },
