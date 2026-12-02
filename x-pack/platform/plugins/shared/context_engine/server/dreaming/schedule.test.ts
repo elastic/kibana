@@ -828,5 +828,17 @@ describe('createDreamingScheduleService', () => {
         createService(workflowsManagement).installMissingBatchWorkflows()
       ).rejects.toThrow('boom');
     });
+
+    it('rejects when an install resolves without storing the batch workflow', async () => {
+      client.listInstalledWorkflowStates.mockResolvedValue([
+        state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, { instanceKey: suffix }),
+      ]);
+      client.getInstalledWorkflowState.mockResolvedValue(null);
+
+      await expect(
+        createService(workflowsManagement).installMissingBatchWorkflows()
+      ).rejects.toThrow('was not stored');
+      expect(client.install).toHaveBeenCalledTimes(1);
+    });
   });
 });

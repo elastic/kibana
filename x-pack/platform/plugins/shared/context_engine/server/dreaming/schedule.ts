@@ -100,9 +100,9 @@ export interface DreamingScheduleService {
   }): Promise<void>;
   /**
    * Installs the dreaming and relationships batch workflows that an installed workflow lacks, from
-   * the values it was installed with. A batch workflow that is already installed is left as it is.
-   * Rejects when an install fails, so a caller can hold back the upgrade of the workflows that run
-   * them.
+   * the values it was installed with, and confirms each is stored. A batch workflow that is already
+   * installed is left as it is. Rejects when an install fails or does not store the workflow, so a
+   * caller can hold back the upgrade of the workflows that run them.
    */
   installMissingBatchWorkflows(): Promise<void>;
   /** Removes the dreaming and maintenance workflows of an AI index. */
@@ -520,6 +520,9 @@ export const createDreamingScheduleService = ({
           workflowIdSuffix: values.instanceKey,
           values,
         });
+        if (!(await client.getInstalledWorkflowState(batchWorkflowId, spaceId))) {
+          throw new Error(`The batch workflow '${batchWorkflowId}' was not stored`);
+        }
       }
     },
 
