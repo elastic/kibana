@@ -163,6 +163,74 @@ export const investigationNode = (
   details: { conversationId: id, alertCount: 2, investigationStatus: 'open', ...overrides },
 });
 
+/**
+ * What the trail reads of the real captured Investigation conversation (`b5f5fbcd`, the closure
+ * proposal of the `gcp processes` run): the stored summary, its two affected entities and the four
+ * events it records (the creation, the hidden impact attachment and the metadata update are not events).
+ */
+export const capturedInvestigationDetails = (): Pick<
+  NodeOf<'investigation'>['details'],
+  'summary' | 'updatedAt' | 'entities' | 'activity'
+> => ({
+  summary:
+    'The `gcp processes` alerts matched a routine health check by the liveness-probe account: `/bin/sh -c cat /healthz`. Triage classified the alerts as false positives and proposed closing two alerts. A human decision is required.',
+  updatedAt: '2026-11-30T15:29:39.384Z',
+  entities: [
+    {
+      id: 'host:gke-prod-cluster-billing-api-7f3a',
+      name: 'gke-prod-cluster-billing-api-7f3a',
+      type: 'host',
+    },
+    {
+      id: 'user:liveness-probe@prod-billing-project.iam.gserviceaccount.com',
+      name: 'liveness-probe@prod-billing-project.iam.gserviceaccount.com',
+      type: 'user',
+    },
+  ],
+  activity: {
+    eventCount: 4,
+    events: [
+      {
+        id: '6492a5e0-8643-4599-a33f-2c76dc3319ba',
+        kind: 'attachment',
+        time: '2026-11-30T15:29:05.755Z',
+        attachmentType: 'security.alerts',
+        text: 'Alerts in this Investigation',
+      },
+      {
+        id: 'e683ab30-ee51-4094-b97f-938428bdc266',
+        kind: 'message',
+        time: '2026-11-30T15:29:06.378Z',
+        author: 'Alert Triage worker',
+        text: 'Proposing to close **2 alerts** out of 4 analyzed from rule **gcp processes** as false positives.',
+      },
+      {
+        id: '68a0b6a2-526b-44c9-ad1f-6759146f2943',
+        kind: 'message',
+        time: '2026-11-30T15:29:11.711Z',
+        author: 'Alert Triage worker',
+        text: 'Closure of 2 alerts classified as false positive at or above the 0.5 confidence floor was handed to the closure review. Autonomy level: manual. A human decision is required. This Investigation is clo…',
+      },
+      {
+        id: '1fda1f32-c1f5-4366-8794-6ea5c6798b94',
+        kind: 'attachment',
+        time: '2026-11-30T15:29:20.271Z',
+        attachmentType: 'platform.proposal',
+      },
+    ],
+  },
+});
+
+/** An Investigation that recorded something: `capturedInvestigationDetails`, unless `details` replaces them. */
+export const recordedInvestigationNode = (
+  id: string,
+  details: Partial<NodeOf<'investigation'>['details']> = {},
+  overrides: Partial<NodeOf<'investigation'>> = {}
+): NodeOf<'investigation'> => ({
+  ...investigationNode(id, { ...capturedInvestigationDetails(), ...details }),
+  ...overrides,
+});
+
 export const proposalNode = (
   id: string,
   overrides: Partial<NodeOf<'proposal'>> = {}

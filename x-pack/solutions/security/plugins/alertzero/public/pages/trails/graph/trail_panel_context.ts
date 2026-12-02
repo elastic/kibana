@@ -22,8 +22,20 @@ export interface TrailPanelContextValue {
 export const TrailPanelContext = createContext<TrailPanelContextValue | undefined>(undefined);
 
 /**
- * True for a node that has a panel to open: the evidence of a run, unless it is unavailable (it has no
- * content to show, and its card already says why).
+ * True for a node that has something to show in a panel, the one rule for it: the evidence of a run;
+ * an Investigation with a stored summary, entities or recorded events. An unavailable node never has
+ * one (its card already says why).
  */
-export const hasTrailPanel = (node: TrailNode): boolean =>
-  node.type === 'evidence' && node.status !== 'unavailable';
+export const hasTrailPanel = (node: TrailNode): boolean => {
+  if (node.status === 'unavailable') return false;
+  switch (node.type) {
+    case 'evidence':
+      return true;
+    case 'investigation': {
+      const { summary, entities, activity } = node.details;
+      return Boolean(summary) || (entities?.length ?? 0) > 0 || (activity?.eventCount ?? 0) > 0;
+    }
+    default:
+      return false;
+  }
+};

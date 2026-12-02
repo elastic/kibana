@@ -20,6 +20,7 @@ import {
   investigationNode,
   outcomeNode,
   proposalNode,
+  recordedInvestigationNode,
   reviewNode,
   ruleNode,
 } from './__fixtures__/trail_fixtures';
@@ -318,6 +319,103 @@ describe('getNodeContent details', () => {
   });
 });
 
+describe('the investigation card', () => {
+  const withActivity = (eventCount: number) => ({
+    activity: { eventCount, events: [] },
+  });
+  const entitiesOf = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({ id: `entity-${index}` }));
+
+  it('keeps its grid and has one info line with the entities and the events of the real conversation', () => {
+    const node = recordedInvestigationNode('b5f5fbcd');
+    const content = getNodeContent(node);
+
+    expect(content.title).toBe('Investigation');
+    expect(content.notes).toEqual(['2 entities, 4 events']);
+    expect(content.details.map(({ key, value }) => [key, value])).toEqual([
+      ['status', 'open'],
+      ['alerts', '2 alerts'],
+    ]);
+    expect(getNodeNoteCount(node)).toBe(1);
+  });
+
+  it.each<[string, number, number, string]>([
+    ['one of each, in the singular', 1, 1, '1 entity, 1 event'],
+    ['several of each, in the plural', 3, 20, '3 entities, 20 events'],
+    ['one entity and several events', 1, 2, '1 entity, 2 events'],
+    ['several entities and one event', 2, 1, '2 entities, 1 event'],
+  ])('words %s', (_name, entities, events, line) => {
+    const node = investigationNode('i', {
+      entities: entitiesOf(entities),
+      ...withActivity(events),
+    });
+
+    expect(getNodeContent(node).notes).toEqual([line]);
+  });
+
+  it('leaves the entities out when there are none, and the events out when there are none', () => {
+    expect(
+      getNodeContent(investigationNode('i', { entities: [], ...withActivity(3) })).notes
+    ).toEqual(['3 events']);
+    expect(
+      getNodeContent(investigationNode('i', { entities: entitiesOf(2), ...withActivity(0) })).notes
+    ).toEqual(['2 entities']);
+    expect(getNodeContent(investigationNode('i', { entities: entitiesOf(2) })).notes).toEqual([
+      '2 entities',
+    ]);
+    expect(getNodeContent(investigationNode('i', withActivity(1))).notes).toEqual(['1 event']);
+  });
+
+  it('has no note, and reserves no line, when it recorded neither entities nor events', () => {
+    [
+      investigationNode('i'),
+      investigationNode('i', { entities: [], ...withActivity(0) }),
+      // A summary alone is for the panel: the line counts entities and events only.
+      investigationNode('i', { summary: 'Only a summary.' }),
+    ].forEach((node) => {
+      expect(getNodeContent(node).notes).toEqual([]);
+      expect(getNodeNoteCount(node)).toBe(0);
+    });
+  });
+
+  it('has no note when its details could not be read: the panel and the Summary say why', () => {
+    const node = investigationNode('i', {
+      summary: 'Stored summary.',
+      detailsUnavailableReason: 'investigation_details_unreadable',
+    });
+
+    expect(getNodeContent(node).notes).toEqual([]);
+    expect(getNodeNoteCount(node)).toBe(0);
+  });
+
+  it('has no note when the record is unavailable, whatever the node carries', () => {
+    const node = recordedInvestigationNode(
+      'i',
+      {},
+      { status: 'unavailable', unavailableReason: 'investigation_unreadable' }
+    );
+
+    expect(getNodeContent(node).notes).toEqual([]);
+    expect(getNodeNoteCount(node)).toBe(0);
+  });
+
+  it('never has more notes than the layout reserves', () => {
+    const node = recordedInvestigationNode('i');
+
+    expect(getNodeContent(node).notes.length).toBeLessThanOrEqual(getNodeNoteCount(node));
+  });
+
+  it('reads counts of another shape as none', () => {
+    const node = investigationNode('i', {
+      entities: undefined,
+      activity: { eventCount: Number.NaN, events: [] },
+    });
+
+    expect(getNodeContent(node).notes).toEqual([]);
+    expect(getNodeNoteCount(node)).toBe(0);
+  });
+});
+
 describe('getNodeContent notes', () => {
   const proposal = (
     details: Partial<Extract<TrailNode, { type: 'proposal' }>['details']>,
@@ -380,7 +478,7 @@ describe('getNodeContent notes', () => {
     );
   });
 
-  it('has no notes on any other node type, but the evidence card, which has its prevalence', () => {
+  it('has no notes on any other node type, but the evidence card (its prevalence) and a recording Investigation', () => {
     NODES.filter(([type]) => type !== 'proposal' && type !== 'evidence').forEach(([, node]) => {
       expect(getNodeContent(node).notes).toEqual([]);
       expect(getNodeNoteCount(node)).toBe(0);

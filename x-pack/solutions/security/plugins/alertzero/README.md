@@ -255,7 +255,8 @@ Types are in `@kbn/alertzero-common` (`trails/trail_types.ts`). Every node has a
 `in_progress`, `failed`, `skipped`, `pending_creation`, `unavailable`); a hop that cannot be read becomes an
 `unavailable` node and the rest of the trail still renders. The node's `unavailableReason` is a code, never prose
 (`TRAIL_NODE_UNAVAILABLE_REASONS`, such as `investigation_unreadable`, `review_not_loaded`, `creation_not_found` or
-`evidence_unreadable`), with an optional short
+`evidence_unreadable`, or `investigation_details_unreadable` and `investigation_details_not_loaded` on the details of an
+Investigation), with an optional short
 `unavailableDetail` (the raw status text of an `unrecognized_*` code). The UI maps each code to a translated sentence
 and shows a code it does not know as it is.
 
@@ -269,7 +270,7 @@ The table lists the logical flow. Each link in it (`kind`) is drawn as a `connec
 | `evidence` | What the alert analysis gathered before it classified the alerts (see [The evidence of a run](#the-evidence-of-a-run)); id `evidence`; emitted for a completed batch only, always (`unavailable` with a reason when it cannot be read); a side note of the batch, not a step | `context` from the batch (one edge, no connector) |
 | `classification` | One verdict group (`true_positive`, `false_positive`, `inconclusive`, `no_verdict`) | `classified_as` from the batch |
 | `triage_decision` | The floor decision for a group (`proposal_candidate`, `below_floor`, `not_a_false_positive`, `failed`), `mint` or `join` | `evaluated` from the classification |
-| `investigation` | The Investigation conversation that holds the proposal | `recorded_in` from the decision |
+| `investigation` | The Investigation conversation that holds the proposal, with what it recorded: the stored summary, the affected entities and the activity (see [What an Investigation recorded](#what-an-investigation-recorded)) | `recorded_in` from the decision |
 | `proposal` | The proposal (latest revision, `rootProposalId`, status, expiry) | `opened` from the Investigation |
 | `proposal_creation` | The run of the workflow that created the proposal (`system-create-alertzero-proposal`): `executionId`, `workflowId`, `executionStatus`, `triggeredBy`, `durationMs`; id `creation:<executionId>`; emitted right before the proposal, only when the proposal's review run names it | `created` from this node into the proposal (a source: nothing links into it) |
 | `review` | The proposal's own run (its `workflowExecutionId`; a `system-create-proposal` execution): `executionId`, `executionStatus` and `workflowId`, the workflow id of its execution document (cut to 128 characters, absent when the document has none) | `reviewed_by` from the proposal |
@@ -350,6 +351,41 @@ never-recorded hop, listed neutrally in the Summary and never a "could not be re
 classify run has no step records left (retention); `evidence_unreadable`: the read
 failed, a 403 included. An alert with no document in the alerts index gets no fields.
 
+#### What an Investigation recorded
+
+The `investigation` node carries, besides its conversation id, alert count and status, what its conversation recorded, so
+an analyst can read it without leaving the trail. Nothing is generated and nothing is written: it is read-only, with no
+model call. All the fields are optional, and an absent field is absent (the UI never shows "none" or 0 for it):
+
+- `summary` and `updatedAt`: the summary stored on the conversation (`metadata.summary`) and the conversation's last
+  update (`updated_at`, ISO). They come from the conversations `bulkGet` the trail already does for every Investigation,
+  so they cost no extra read. The summary exists only once a proposal exists, and it is the **only model-written text**
+  of a trail: the UI always shows it under the fixed label "Written by a model and updated as notes are added", with
+  "Conversation last updated <date and time>". It can change while a trail is open; the trail shows what it read.
+- `entities`: the affected entities (`id`, `name`, `type`), from the current version of the hidden
+  `investigation_impact` attachment of the conversation.
+- `activity`: `eventCount` (all the recorded events) and `events` (the latest ones, oldest first). An event is
+  `{ id, kind, time, author?, text?, tools?, attachmentType? }` with `kind` `message` (a user or agent message, `author` the
+  display name), `agent_round` (a finished round of the agent: the first line of its response and the names of the tools
+  it called) or `attachment` (a non-hidden attachment that was added: its type and description). Anything else in the
+  timeline, and hidden attachments, are not events.
+- `detailsUnavailableReason`: why `entities` and `activity` are absent when the conversation could not be read in full.
+  `investigation_details_unreadable`: the `get` failed or was refused; `investigation_details_not_loaded`: the
+  Investigation is beyond the read cap below. The node stays `completed` with its status and `summary`: a failed details
+  read is not a failed hop, so the Summary does not count it as a part of the trail that could not be read.
+
+The entities and events need `ConversationPublicClient.get`, which requires converse access and can be refused where
+`bulkGet` worked. It is read once per Investigation (an Investigation shared by several groups, or joined from an earlier
+batch, is read once and is one node), in parallel, for **at most 10 Investigations per trail**, with the caller's own
+request-scoped conversations client, and it fails soft. A viewer without converse access gets the card with its status and
+stored summary, and no entities or activity.
+
+Bounds (`TRAIL_INVESTIGATION_BOUNDS` in `@kbn/alertzero-common`; the server cuts to them on every path, a test pins each
+value): summary 600 characters, 10 entities, 20 events carried, event text 200 characters (the first line of the
+recorded text), 5 tool names per agent round and 10 Investigations read per trail. A cut value ends with a single "…", its total
+length within the cap. All of it is text from conversations (written by people, agents and models): it is only ever
+rendered as text nodes, never as markdown, HTML or a link.
+
 Decision and outcome nodes carry the group's `groupId`; decisions also carry `proposalId`, proposal nodes
 `rootProposalId`. The UI uses those ids, not node ids, to find the group of the focus alert for the initial view.
 
@@ -386,7 +422,15 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   noise, close history and entities, then per alert of the group its curated fields and related-alert count; the
   per-alert list is mounted only after the first open. Everything in it is plain text. When the evidence node is
   `unavailable` the block is one line with the reason (the same sentence as the graph card, with a warning icon
-  except for a never-recorded run), and the group count never changes with the node.
+  except for a never-recorded run), and the group count never changes with the node. Next to the Investigation link,
+  a group whose Investigation recorded something has a collapsed **What the investigation recorded** block
+  (`summary/investigation_facts.tsx`, shared with the graph panel; mounted on the first open): the stored summary under
+  its label with the update time, the affected entities, how many events were recorded (a count only, no list), the
+  line with the reason when the details could not be read (neutral for `investigation_details_not_loaded`, with a
+  warning icon for `investigation_details_unreadable`) and an "Open in chat" link. A group with no Investigation, or
+  one that recorded nothing, has no block; when the only thing to say is the reason, that one line stands on its own,
+  not collapsed. The explanation reads the fields from the node (`ExplanationGroup.investigation`: `summary`,
+  `updatedAt`, `entityCount`, `eventCount`, `detailsUnavailableReason`).
 - **Full trail**: the trail graph (`@kbn/alertzero-graph`). Group cards list their alerts and a
   below-floor group shows the compared confidence and floor. Nodes link to the batch run, Investigation and
   review run where the id is known and the user can open it. Execution links (batch and review) appear only when
@@ -411,14 +455,35 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   when the note is unavailable, which shows the badge and its reason and states no fact. A click anywhere on the card
   opens the **inline panel** over the top left of the canvas (a `Panel` of the canvas supplied by `TrailGraph`): a heading with the title, a 1 px border, a scrolling plain-text body (`EvidenceFacts` of the
   node) and an x button named "Close" at the top right, 400 px wide, with the shell of the entity graph's Display panel
-  (single column). The card's title is the one control of the card (a button with `aria-haspopup="dialog"`, so
-  Enter and Space open the panel, and no interactive element is nested in another); the card-level click ignores clicks on
-  a link or button of the card, such as a title link, which keep their own behaviour. The x, Escape and a click on the
+  (single column). The card-level click ignores clicks on a link or button of the card, such as a title link or the
+  details button (below), which keep their own behaviour. The x, Escape and a click on the
   canvas background close it (a drag of the canvas does not); the x and Escape return the focus to the card, and
   opening moves the focus into the panel. One panel is open at a time: opening another replaces it. An `unavailable`
   evidence node has no panel (its card already says why), and when the trail is loaded again and the open node is gone
   or unavailable, the panel closes and does not reopen by itself. The panel has a "Read in Summary" button when
   `TrailGraph` is given `onShowSummary`, which the flyout sets to switch to the Summary tab.
+- **Investigation card and panel**: the card keeps its status and alerts cells and its title link to the chat, and adds
+  one info line, "N entities, M events" (ICU plurals; a part is left out when it is zero or unknown, and there is no line
+  when neither exists; `graph/trail_investigation_headline.ts`, which the layout reads too, so the card height follows
+  through the note-line mechanism). A card whose record is unavailable has no line, and a `detailsUnavailableReason`
+  adds no card text: the panel and the Summary say it. An Investigation that has something to read (the rule of
+  `hasTrailPanel`: a summary, entities or events) has the details button and opens the same inline panel as the
+  evidence note, titled "Investigation": the stored summary under its label with the update time, "Affected
+  entities" (name, else id, with the type), an **Activity** accordion titled "Activity (N events)", collapsed and
+  mounted on the first open, with per event its time, author, kind ("Message", "Agent round", "Attachment"), text, tools
+  ("Tools: a, b") and attachment type, and a line "+N earlier" when `eventCount` exceeds the carried events; the reason
+  line for details that could not be read; and the "Open in chat" link. A section with nothing to show is left out.
+  One panel is open at a time across the evidence note and the Investigations; a trail loaded again that removes the
+  open node, or leaves it without content, closes the panel, which does not reopen by itself.
+- **Details button (the cue of a clickable card)**: a card that opens a panel shows an always-visible icon button
+  (`inspect`, tooltip "Show details", accessible name "Show details of <title>") at the right of its header, after the
+  status badge when there is one; the header keeps its height and the title and subtitle still truncate. It has
+  `aria-haspopup="dialog"` and `aria-expanded` while its own panel is open, and it is the keyboard route to the panel
+  (Tab to it, Enter or Space): the title is no longer a panel trigger (the Investigation title stays the link to its
+  chat). Escape and the x of the panel return the focus to it. `hasTrailPanel` (`graph/trail_panel_context.ts`) is the
+  one rule for which nodes have a panel (the evidence note, not unavailable; an Investigation, not unavailable, with a
+  summary, entities or recorded events); it decides where the button is drawn and which panel the graph opens.
+  Unavailable cards, cards of other node types and cards with nothing to show have no button and are not clickable.
 - **Connectors**: a pill as in the entity graph: a 220x72 layout box holding a 26 px pill with a kind icon (`play`,
   `shield`, `folderOpen`, `checkCircleFill`, `bell` for execution, verdict, record, outcome, detection) and the label.
   A skipped connector has a dashed border; the pill still pulses a `pending` connector (static under reduced motion),
@@ -470,7 +535,7 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   run does not count. Cycling: a flag button in the controls (tooltip: the next target, "label, N of M (Space)")
   and the Space key jump to the next target and wrap around; the button exists only with two or more targets. Space
   works only while the canvas itself has focus (click the canvas background first, or Tab to it): on a card or a
-  button it keeps its own meaning (it opens the evidence panel, presses a button). A polite live region announces
+  button it keeps its own meaning (it opens the evidence panel from its details button, presses a button). A polite live region announces
   each jump ("Focused: label, N of M"). A trail whose only target is the start of the trail has neither the button
   nor the canvas tab stop. The cycle starts over when the targets change or the view is fitted to the initial
   target again. The zoom controls are unchanged: "Fit view" fits every node and "Center on highlighted nodes"
@@ -504,8 +569,11 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
 
 ### Known approximations
 
-- The Summary has no model-written text and no "decided by": the recorded trail does not carry the decider, so an
-  audit of who approved a proposal needs a later change to what the outcome node records.
+- The Summary has no "decided by": the recorded trail does not carry the decider, so an audit of who approved a
+  proposal needs a later change to what the outcome node records. Its only model-written text is the Investigation's
+  stored summary, shown as read and labelled as written by a model and updated as notes are added.
+- The Investigation's entities and activity are read for the first 10 Investigations of a trail only, and need converse
+  access: the others show the stored summary (if any) and the reason the details are absent.
 - A re-triaged alert's older batch trail shows the newest tagged Investigation and proposal chain: only the latest
   chain of each alert is read. The alert route picks the latest batch, so it is right there; opening an older batch
   directly (`?trail=`) can mix the older verdict with the newer chain.

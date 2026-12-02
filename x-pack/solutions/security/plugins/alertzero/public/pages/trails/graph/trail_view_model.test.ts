@@ -33,6 +33,7 @@ import {
   investigationNode,
   outcomeNode,
   proposalNode,
+  recordedInvestigationNode,
   reviewNode,
   ruleNode,
   twoCandidateTrail,
@@ -414,6 +415,34 @@ describe('getTrailNodeSize of a card', () => {
     ['outcome (1 cell, 1 row)', outcomeNode('k', 'no_action'), 60 + 2 + 1 + 60],
   ])('the %s card is 300 wide and its height follows from its structure', (_name, node, height) => {
     expect(sizeOf(node)).toEqual({ width: 300, height });
+  });
+
+  describe('the investigation card', () => {
+    // The grid (1 border + 1 row of 60) and, with an info line, a note (1 border + 24).
+    it('is as tall as its grid alone when it recorded no entities and no events', () => {
+      expect(sizeOf(investigationNode('i'))).toEqual({ width: 300, height: 60 + 2 + 1 + 60 });
+    });
+
+    it('is taller by one note line when it has an info line', () => {
+      expect(sizeOf(recordedInvestigationNode('i'))).toEqual({
+        width: 300,
+        height: 60 + 2 + 1 + 60 + 1 + 24,
+      });
+    });
+
+    it('does not grow for a summary alone, for unreadable details, or when unavailable', () => {
+      const base = sizeOf(investigationNode('i')).height;
+
+      expect(sizeOf(investigationNode('i', { summary: 'A summary.' })).height).toBe(base);
+      expect(
+        sizeOf(
+          investigationNode('i', { detailsUnavailableReason: 'investigation_details_unreadable' })
+        ).height
+      ).toBe(base);
+      expect(sizeOf(recordedInvestigationNode('i', {}, { status: 'unavailable' })).height).toBe(
+        base
+      );
+    });
   });
 
   describe('the evidence note', () => {

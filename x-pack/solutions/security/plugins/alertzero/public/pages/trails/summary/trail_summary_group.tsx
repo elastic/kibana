@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiAccordion,
@@ -25,7 +25,6 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { TrailNode } from '@kbn/alertzero-common';
-import { useKibanaTimeZone } from '../../../hooks/use_kibana_time_zone';
 import { AlertRow } from '../graph/trail_alert_rows';
 import { shortenAlertId } from '../graph/trail_view_model';
 import { useTrailLinks } from '../graph/use_trail_links';
@@ -41,7 +40,10 @@ import {
 import { getVerdictBadgeColor } from '../trail_shared';
 import { EvidenceFacts } from './evidence_facts';
 import { EVIDENCE_TITLE } from './evidence_translations';
+import { InvestigationFacts } from './investigation_facts';
+import { INVESTIGATION_RECORDED_TITLE } from './investigation_translations';
 import { isNotRecordedReason } from './trail_explanation';
+import { useFormatDateTime } from './use_format_date_time';
 import type { ExplanationEvidence, ExplanationGroup, TrailExplanation } from './trail_explanation';
 import {
   SUMMARY_DETAILS_ALERTS_TITLE,
@@ -121,30 +123,6 @@ const getHeadline = ({
 /** A count grouped by the locale, like `1,234`. */
 const formatCount = (value: number): string =>
   new Intl.NumberFormat(i18n.getLocale()).format(value);
-
-const useFormatDateTime = (): ((value: string) => string) => {
-  const timeZone = useKibanaTimeZone();
-
-  return useCallback(
-    (value: string): string => {
-      const time = Date.parse(value);
-      if (Number.isNaN(time)) return value;
-      try {
-        return new Intl.DateTimeFormat(i18n.getLocale(), {
-          year: 'numeric',
-          month: 'short',
-          day: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-          timeZone,
-        }).format(time);
-      } catch {
-        return value;
-      }
-    },
-    [timeZone]
-  );
-};
 
 const getMeaningText = (
   { meaning, confidenceMin, floor, proposal }: ExplanationGroup,
@@ -316,6 +294,56 @@ const EvidenceConsidered: React.FC<{
   );
 };
 
+type InvestigationNode = Extract<TrailNode, { type: 'investigation' }>;
+
+/**
+ * What the Investigation of the group recorded, collapsed. Its facts mount on the first opening. When the
+ * only thing to say is why the details could not be read, that one line stands on its own (a warning for
+ * a failed read, a neutral line for details that were not loaded): a failure is not hidden in a closed
+ * accordion. There is no block for an investigation that recorded nothing.
+ */
+const InvestigationRecorded: React.FC<{
+  record: NonNullable<ExplanationGroup['investigation']>;
+  node: InvestigationNode;
+  chatHref?: string;
+  index: number;
+}> = ({
+  record: { summary, entityCount, eventCount, detailsUnavailableReason },
+  node,
+  chatHref,
+  index,
+}) => {
+  const accordionId = useGeneratedHtmlId({ prefix: 'trailSummaryInvestigation' });
+  const [hasOpened, setHasOpened] = useState(false);
+  const hasFacts = Boolean(summary) || (entityCount ?? 0) > 0 || (eventCount ?? 0) > 0;
+
+  if (!hasFacts) {
+    return detailsUnavailableReason ? (
+      <div data-test-subj={`trailSummaryInvestigationUnavailable-${index}`}>
+        <EuiText size="s">
+          <strong>{INVESTIGATION_RECORDED_TITLE}</strong>
+        </EuiText>
+        <InvestigationFacts details={node.details} />
+      </div>
+    ) : null;
+  }
+
+  return (
+    <EuiAccordion
+      id={accordionId}
+      buttonContent={INVESTIGATION_RECORDED_TITLE}
+      initialIsOpen={false}
+      onToggle={(isOpen) => {
+        if (isOpen) setHasOpened(true);
+      }}
+      paddingSize="s"
+      data-test-subj={`trailSummaryInvestigationRecorded-${index}`}
+    >
+      {hasOpened ? <InvestigationFacts details={node.details} chatHref={chatHref} /> : null}
+    </EuiAccordion>
+  );
+};
+
 /** One block of the Summary: what the system concluded for a group of alerts, why, and what is next. */
 export const TrailSummaryGroup: React.FC<TrailSummaryGroupProps> = ({
   group,
@@ -346,6 +374,11 @@ export const TrailSummaryGroup: React.FC<TrailSummaryGroupProps> = ({
 
   const alertsHref = getAlertsHref(alerts.map(({ id }) => id));
   const investigationHref = investigationNode ? getNodeHref(investigationNode) : undefined;
+  // The block reads the node of an investigation that could be read; an unavailable one has nothing recorded.
+  const recordedNode =
+    investigationNode?.type === 'investigation' && investigationNode.status !== 'unavailable'
+      ? investigationNode
+      : undefined;
   // The floor of the run, or else the one the group was compared to; a confidence is only shown next to one.
   const shownFloor = floor ?? group.floor;
   // The mint/join line belongs to a decision that is still awaited; a decided group has moved on.
@@ -506,6 +539,17 @@ export const TrailSummaryGroup: React.FC<TrailSummaryGroupProps> = ({
                 </EuiFlexItem>
               ) : null}
             </EuiFlexGroup>
+          </EuiFlexItem>
+        ) : null}
+
+        {group.investigation && recordedNode ? (
+          <EuiFlexItem>
+            <InvestigationRecorded
+              record={group.investigation}
+              node={recordedNode}
+              chatHref={investigationHref}
+              index={index}
+            />
           </EuiFlexItem>
         ) : null}
 

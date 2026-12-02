@@ -21,6 +21,7 @@ import {
   investigationNode,
   outcomeNode,
   proposalNode,
+  recordedInvestigationNode,
   reviewNode,
   twoCandidateTrail,
 } from '../graph/__fixtures__/trail_fixtures';
@@ -1056,6 +1057,102 @@ describe('buildTrailExplanation', () => {
 
       expect(withNode.groups).toEqual(without.groups);
       expect(withNode.state).toBe(without.state);
+    });
+  });
+
+  describe('what the investigation recorded', () => {
+    const withInvestigation = (node: TrailNode): Trail => {
+      const trail = candidateTrail();
+      return { ...trail, nodes: trail.nodes.map((n) => (n.id === node.id ? node : n)) };
+    };
+    const investigationOf = (node: TrailNode) =>
+      buildTrailExplanation(withInvestigation(node), NOW).groups[0].investigation;
+
+    it('reads the summary, the update time and the counts from the node', () => {
+      expect(investigationOf(recordedInvestigationNode('inv-1'))).toStrictEqual({
+        nodeId: 'investigation:inv-1',
+        conversationId: 'inv-1',
+        status: 'open',
+        summary: recordedInvestigationNode('inv-1').details.summary,
+        updatedAt: '2026-11-30T15:29:39.384Z',
+        entityCount: 2,
+        eventCount: 4,
+      });
+    });
+
+    it('leaves out what the node does not have: absent fields stay absent', () => {
+      const investigation = investigationOf(investigationNode('inv-1'));
+
+      expect(investigation).toStrictEqual({
+        nodeId: 'investigation:inv-1',
+        conversationId: 'inv-1',
+        status: 'open',
+      });
+      expect(Object.keys(investigation ?? {})).not.toContain('summary');
+      expect(Object.keys(investigation ?? {})).not.toContain('eventCount');
+    });
+
+    it('carries the reason the details could not be read, with the summary that was', () => {
+      const investigation = investigationOf(
+        investigationNode('inv-1', {
+          summary: 'Stored.',
+          detailsUnavailableReason: 'investigation_details_unreadable',
+        })
+      );
+
+      expect(investigation).toStrictEqual({
+        nodeId: 'investigation:inv-1',
+        conversationId: 'inv-1',
+        status: 'open',
+        summary: 'Stored.',
+        detailsUnavailableReason: 'investigation_details_unreadable',
+      });
+    });
+
+    it('reads the counts of the node, zero included', () => {
+      const investigation = investigationOf(
+        investigationNode('inv-1', { entities: [], activity: { eventCount: 0, events: [] } })
+      );
+
+      expect(investigation).toMatchObject({ entityCount: 0, eventCount: 0 });
+    });
+
+    it('reads fields of another shape as absent', () => {
+      const investigation = investigationOf(
+        investigationNode('inv-1', {
+          summary: 42 as never,
+          updatedAt: {} as never,
+          entities: 'x' as never,
+          activity: { eventCount: 'many' as never, events: [] },
+        })
+      );
+
+      expect(investigation).toStrictEqual({
+        nodeId: 'investigation:inv-1',
+        conversationId: 'inv-1',
+        status: 'open',
+      });
+    });
+
+    it('has none for an unavailable investigation, which has nothing recorded', () => {
+      const node = recordedInvestigationNode(
+        'inv-1',
+        {},
+        { status: 'unavailable', unavailableReason: 'investigation_unreadable' }
+      );
+
+      expect(investigationOf(node)).toBeUndefined();
+    });
+
+    it('does not change the hops that could not be read: a failed details read is not a failed hop', () => {
+      const node = investigationNode('inv-1', {
+        summary: 'Stored.',
+        detailsUnavailableReason: 'investigation_details_unreadable',
+      });
+      const group = buildTrailExplanation(withInvestigation(node), NOW).groups[0];
+
+      expect(group.unavailable).toEqual([]);
+      expect(group.notRecorded).toEqual([]);
     });
   });
 });

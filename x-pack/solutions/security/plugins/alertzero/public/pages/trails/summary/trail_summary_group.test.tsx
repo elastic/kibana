@@ -7,7 +7,12 @@
 
 import React from 'react';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { alertRef, evidenceNode, investigationNode } from '../graph/__fixtures__/trail_fixtures';
+import {
+  alertRef,
+  evidenceNode,
+  investigationNode,
+  recordedInvestigationNode,
+} from '../graph/__fixtures__/trail_fixtures';
 import { renderWithProviders } from '../graph/__fixtures__/render_with_providers';
 import { useTrailLinks } from '../graph/use_trail_links';
 import type { ExplanationGroup } from './trail_explanation';
@@ -934,6 +939,247 @@ describe('TrailSummaryGroup', () => {
       renderGroup(makeGroup(), { evidence: unavailableEvidence('evidence_unreadable') });
 
       expect(screen.queryByTestId('trailSummaryUnavailableNotice-0')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('what the investigation recorded', () => {
+    const recordedNode = () => recordedInvestigationNode('inv-1');
+    const recordedGroup = (
+      overrides: Partial<NonNullable<ExplanationGroup['investigation']>> = {}
+    ) =>
+      makeGroup({
+        investigation: {
+          nodeId: 'investigation:inv-1',
+          conversationId: 'inv-1',
+          status: 'open',
+          summary: recordedNode().details.summary,
+          updatedAt: '2026-11-30T15:29:39.384Z',
+          entityCount: 2,
+          eventCount: 4,
+          ...overrides,
+        },
+      });
+    const getButton = () =>
+      within(screen.getByTestId('trailSummaryInvestigationRecorded-0')).getByRole('button', {
+        name: 'What the investigation recorded',
+      });
+
+    it('is a collapsed accordion next to the investigation link', () => {
+      getNodeHref.mockReturnValue('/app/chat/inv-1');
+      renderGroup(recordedGroup(), { investigationNode: recordedNode() });
+
+      expect(getButton()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByTestId('trailSummaryInvestigationLink-0')).toBeInTheDocument();
+    });
+
+    it('mounts the facts only after the first opening, and keeps them when closed again', () => {
+      renderGroup(recordedGroup(), { investigationNode: recordedNode() });
+      expect(screen.queryByTestId('investigationFacts')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('investigationFactsSummaryText')).not.toBeInTheDocument();
+
+      fireEvent.click(getButton());
+      expect(screen.getByTestId('investigationFacts')).toBeInTheDocument();
+
+      fireEvent.click(getButton());
+      expect(getButton()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByTestId('investigationFacts')).toBeInTheDocument();
+    });
+
+    it('shows the labelled summary, the entities, how many events and the chat link, but no event list', () => {
+      getNodeHref.mockReturnValue('/app/chat/inv-1');
+      renderGroup(recordedGroup(), { investigationNode: recordedNode() });
+
+      fireEvent.click(getButton());
+
+      expect(screen.getByTestId('investigationFactsSummaryLabel')).toHaveTextContent(
+        'Written by a model and updated as notes are added'
+      );
+      expect(screen.getByTestId('investigationFactsSummaryText')).toHaveTextContent(
+        'The `gcp processes` alerts matched a routine health check'
+      );
+      expect(screen.getByTestId('investigationFactsUpdatedAt')).toHaveTextContent(
+        /Conversation last updated/
+      );
+      expect(screen.getAllByTestId('investigationFactsEntities')).toHaveLength(1);
+      expect(
+        within(screen.getByTestId('investigationFactsEntities')).getAllByRole('listitem')
+      ).toHaveLength(2);
+      expect(screen.getByTestId('investigationFactsEventCount')).toHaveTextContent('4 events');
+      expect(screen.queryByTestId('investigationFactsActivity')).not.toBeInTheDocument();
+      expect(screen.queryByTestId(/^investigationFactsEvent-/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('investigationFactsChatLink')).toHaveAttribute(
+        'href',
+        '/app/chat/inv-1'
+      );
+    });
+
+    it('has no chat link in the block when the trail cannot build one', () => {
+      renderGroup(recordedGroup(), { investigationNode: recordedNode() });
+
+      fireEvent.click(getButton());
+
+      expect(screen.queryByTestId('investigationFactsChatLink')).not.toBeInTheDocument();
+    });
+
+    it('is left out for a group with no investigation', () => {
+      renderGroup(makeGroup({ investigation: undefined }), { investigationNode: undefined });
+
+      expect(screen.queryByTestId('trailSummaryInvestigationRecorded-0')).not.toBeInTheDocument();
+      expect(screen.queryByText('What the investigation recorded')).not.toBeInTheDocument();
+    });
+
+    it('is left out for an investigation that recorded nothing', () => {
+      renderGroup(
+        makeGroup({
+          investigation: {
+            nodeId: 'investigation:inv-1',
+            conversationId: 'inv-1',
+            status: 'open',
+            entityCount: 0,
+            eventCount: 0,
+          },
+        })
+      );
+
+      expect(screen.queryByTestId('trailSummaryInvestigationRecorded-0')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('trailSummaryInvestigationUnavailable-0')
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('What the investigation recorded')).not.toBeInTheDocument();
+    });
+
+    it.each<[string, Partial<NonNullable<ExplanationGroup['investigation']>>]>([
+      ['a summary', { summary: 'Only a summary.', entityCount: undefined, eventCount: undefined }],
+      ['entities', { summary: undefined, entityCount: 1, eventCount: undefined }],
+      ['events', { summary: undefined, entityCount: undefined, eventCount: 1 }],
+    ])('is shown for an investigation that recorded only %s', (_name, overrides) => {
+      renderGroup(recordedGroup(overrides), { investigationNode: recordedNode() });
+
+      expect(screen.getByTestId('trailSummaryInvestigationRecorded-0')).toBeInTheDocument();
+    });
+
+    describe('when the details could not be read in full', () => {
+      it('says so as a warning, with the stored summary that was read, when the read failed', () => {
+        renderGroup(
+          recordedGroup({
+            entityCount: undefined,
+            eventCount: undefined,
+            detailsUnavailableReason: 'investigation_details_unreadable',
+          }),
+          {
+            investigationNode: investigationNode('inv-1', {
+              summary: 'Stored summary.',
+              detailsUnavailableReason: 'investigation_details_unreadable',
+            }),
+          }
+        );
+
+        fireEvent.click(getButton());
+
+        expect(screen.getByTestId('investigationFactsSummaryText')).toHaveTextContent(
+          'Stored summary.'
+        );
+        expect(screen.getByTestId('investigationFactsUnavailable')).toHaveTextContent(
+          "The investigation's details could not be read."
+        );
+        expect(screen.getByTestId('investigationFactsUnavailableWarning')).toBeInTheDocument();
+      });
+
+      it('says so neutrally when only the first investigations of a trail were read', () => {
+        renderGroup(
+          recordedGroup({
+            entityCount: undefined,
+            eventCount: undefined,
+            detailsUnavailableReason: 'investigation_details_not_loaded',
+          }),
+          {
+            investigationNode: investigationNode('inv-1', {
+              summary: 'Stored summary.',
+              detailsUnavailableReason: 'investigation_details_not_loaded',
+            }),
+          }
+        );
+
+        fireEvent.click(getButton());
+
+        expect(screen.getByTestId('investigationFactsUnavailable')).toHaveTextContent(
+          'only the first investigations of a trail are read'
+        );
+        expect(
+          screen.queryByTestId('investigationFactsUnavailableWarning')
+        ).not.toBeInTheDocument();
+      });
+
+      it('shows the line on its own, not collapsed, when there is nothing else to show', () => {
+        renderGroup(
+          makeGroup({
+            investigation: {
+              nodeId: 'investigation:inv-1',
+              conversationId: 'inv-1',
+              status: 'open',
+              detailsUnavailableReason: 'investigation_details_unreadable',
+            },
+          }),
+          {
+            investigationNode: investigationNode('inv-1', {
+              detailsUnavailableReason: 'investigation_details_unreadable',
+            }),
+          }
+        );
+
+        const line = screen.getByTestId('trailSummaryInvestigationUnavailable-0');
+        expect(line).toHaveTextContent("The investigation's details could not be read.");
+        expect(screen.queryByTestId('trailSummaryInvestigationRecorded-0')).not.toBeInTheDocument();
+      });
+
+      it('words a details line that was not loaded neutrally when it stands alone', () => {
+        renderGroup(
+          makeGroup({
+            investigation: {
+              nodeId: 'investigation:inv-1',
+              conversationId: 'inv-1',
+              status: 'open',
+              detailsUnavailableReason: 'investigation_details_not_loaded',
+            },
+          }),
+          {
+            investigationNode: investigationNode('inv-1', {
+              detailsUnavailableReason: 'investigation_details_not_loaded',
+            }),
+          }
+        );
+
+        expect(screen.getByTestId('trailSummaryInvestigationUnavailable-0')).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('investigationFactsUnavailableWarning')
+        ).not.toBeInTheDocument();
+      });
+
+      it('does not raise the notice that a step of the group could not be read', () => {
+        renderGroup(
+          recordedGroup({ detailsUnavailableReason: 'investigation_details_unreadable' }),
+          { investigationNode: recordedNode() }
+        );
+
+        expect(screen.queryByTestId('trailSummaryUnavailableNotice-0')).not.toBeInTheDocument();
+      });
+    });
+
+    it('shows hostile text from the conversation literally', () => {
+      const hostile = '<img src=x onerror=alert(1)> [click me](https://evil.example/phish)';
+      const { container } = renderGroup(recordedGroup({ summary: hostile }), {
+        investigationNode: investigationNode('inv-1', {
+          summary: hostile,
+          entities: [{ id: 'e1', name: hostile, type: 'host' }],
+          activity: { eventCount: 1, events: [] },
+        }),
+      });
+
+      fireEvent.click(getButton());
+
+      expect(screen.getByTestId('investigationFactsSummaryText')).toHaveTextContent(hostile);
+      expect(container.querySelector('img')).toBeNull();
+      expect(container.querySelector('a[href*="evil.example"]')).toBeNull();
     });
   });
 });

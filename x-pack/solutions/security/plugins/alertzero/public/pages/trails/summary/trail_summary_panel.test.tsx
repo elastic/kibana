@@ -8,7 +8,11 @@
 import React from 'react';
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { Trail } from '@kbn/alertzero-common';
-import { evidenceNode, forkedTrail } from '../graph/__fixtures__/trail_fixtures';
+import {
+  evidenceNode,
+  forkedTrail,
+  recordedInvestigationNode,
+} from '../graph/__fixtures__/trail_fixtures';
 import { renderWithProviders } from '../graph/__fixtures__/render_with_providers';
 import { useTrailLinks } from '../graph/use_trail_links';
 import { TrailSummaryPanel } from './trail_summary_panel';
@@ -281,6 +285,93 @@ describe('TrailSummaryPanel', () => {
         expect(screen.getByTestId(`trailSummaryEvidenceUnavailable-${index}`)).toHaveTextContent(
           'No evidence is recorded for this run'
         )
+      );
+    });
+  });
+
+  describe('what the investigations recorded', () => {
+    const withInvestigations = (replacements: Array<Trail['nodes'][number]>): Trail => {
+      const trail = forkedTrail();
+      return {
+        ...trail,
+        nodes: trail.nodes.map((node) => replacements.find(({ id }) => id === node.id) ?? node),
+      };
+    };
+    const openBlock = (index: number) =>
+      fireEvent.click(
+        within(screen.getByTestId(`trailSummaryInvestigationRecorded-${index}`)).getByRole(
+          'button',
+          { name: 'What the investigation recorded' }
+        )
+      );
+
+    it('gives each group the block of its own investigation', () => {
+      renderWithProviders(
+        <TrailSummaryPanel
+          trail={withInvestigations([
+            recordedInvestigationNode('inv-1'),
+            recordedInvestigationNode('inv-2', { summary: 'The second one.', entities: [] }),
+          ])}
+        />
+      );
+
+      // forkedTrail: groups 0 and 1 record into inv-1, group 2 into inv-2.
+      [0, 1, 2].forEach((index) =>
+        expect(screen.getByTestId(`trailSummaryInvestigationRecorded-${index}`)).toBeInTheDocument()
+      );
+      openBlock(2);
+      expect(screen.getByTestId('investigationFactsSummaryText')).toHaveTextContent(
+        'The second one.'
+      );
+    });
+
+    it('gives a group no block when its investigation recorded nothing', () => {
+      renderWithProviders(
+        <TrailSummaryPanel trail={withInvestigations([recordedInvestigationNode('inv-1')])} />
+      );
+
+      expect(screen.getByTestId('trailSummaryInvestigationRecorded-0')).toBeInTheDocument();
+      expect(screen.getByTestId('trailSummaryInvestigationRecorded-1')).toBeInTheDocument();
+      expect(screen.queryByTestId('trailSummaryInvestigationRecorded-2')).not.toBeInTheDocument();
+    });
+
+    it('gives no group a block when the trail recorded nothing', () => {
+      renderWithProviders(<TrailSummaryPanel trail={forkedTrail()} />);
+
+      expect(screen.queryByTestId(/^trailSummaryInvestigationRecorded/)).not.toBeInTheDocument();
+    });
+
+    it('gives no block for an investigation that is unavailable', () => {
+      renderWithProviders(
+        <TrailSummaryPanel
+          trail={withInvestigations([
+            recordedInvestigationNode(
+              'inv-1',
+              {},
+              { status: 'unavailable', unavailableReason: 'investigation_unreadable' }
+            ),
+          ])}
+        />
+      );
+
+      expect(screen.queryByTestId('trailSummaryInvestigationRecorded-0')).not.toBeInTheDocument();
+    });
+
+    it('links the block to the chat of the investigation', () => {
+      getNodeHref.mockImplementation(({ type, details }: { type: string; details: object }) =>
+        type === 'investigation'
+          ? `/app/chat/${(details as { conversationId: string }).conversationId}`
+          : undefined
+      );
+      renderWithProviders(
+        <TrailSummaryPanel trail={withInvestigations([recordedInvestigationNode('inv-1')])} />
+      );
+
+      openBlock(0);
+
+      expect(screen.getByTestId('investigationFactsChatLink')).toHaveAttribute(
+        'href',
+        '/app/chat/inv-1'
       );
     });
   });

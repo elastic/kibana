@@ -17,6 +17,7 @@ import { TrailConnectorNode } from './trail_connector_node';
 import { TrailNodeCard } from './trail_node_card';
 import { GRAPH_NODE_TITLES, GRAPH_REGION_LABEL } from '../translations';
 import { EvidenceFacts } from '../summary/evidence_facts';
+import { InvestigationFacts } from '../summary/investigation_facts';
 import { TrailInlinePanel } from './trail_inline_panel';
 import { TRAIL_PANEL_TRIGGER_ATTRIBUTE } from './trail_node_frame';
 import { TrailOriginContext } from './trail_origin_context';
@@ -78,17 +79,35 @@ const TrailNodePanel: React.FC<{
   onClose: () => void;
   onShowSummary?: () => void;
 }> = ({ node, onClose, onShowSummary }) => {
-  const { getAlertsHref } = useTrailLinks();
+  const { getAlertsHref, getNodeHref } = useTrailLinks();
 
-  return node.type === 'evidence' ? (
-    <TrailInlinePanel
-      title={GRAPH_NODE_TITLES.evidence}
-      onClose={onClose}
-      onShowSummary={onShowSummary}
-    >
-      <EvidenceFacts details={node.details} getAlertHref={(alertId) => getAlertsHref([alertId])} />
-    </TrailInlinePanel>
-  ) : null;
+  switch (node.type) {
+    case 'evidence':
+      return (
+        <TrailInlinePanel
+          title={GRAPH_NODE_TITLES.evidence}
+          onClose={onClose}
+          onShowSummary={onShowSummary}
+        >
+          <EvidenceFacts
+            details={node.details}
+            getAlertHref={(alertId) => getAlertsHref([alertId])}
+          />
+        </TrailInlinePanel>
+      );
+    case 'investigation':
+      return (
+        <TrailInlinePanel
+          title={GRAPH_NODE_TITLES.investigation}
+          onClose={onClose}
+          onShowSummary={onShowSummary}
+        >
+          <InvestigationFacts details={node.details} showActivity chatHref={getNodeHref(node)} />
+        </TrailInlinePanel>
+      );
+    default:
+      return null;
+  }
 };
 
 interface TrailGraphProps {
@@ -101,7 +120,8 @@ interface TrailGraphProps {
  * Draws a trail left to right; as in the entity graph only the origin (the alerts node) is highlighted. It opens centered on the
  * first focus target (the pipeline of a proposal in progress, or the focus alert's group; else on the first nodes of the
  * trail) at about 60% zoom; the toolbar button and the Space key jump to the next target, the fit control fits all.
- * A click on the evidence card opens its panel over the top left of the canvas, one panel at a time.
+ * A click on the evidence card or on an Investigation that recorded something, or on its details button, opens its panel
+ * over the top left of the canvas, one panel at a time.
  */
 export const TrailGraph: React.FC<TrailGraphProps> = ({ trail, onShowSummary }) => {
   const { nodes, edges, highlightedNodeIds } = useMemo(() => toCanvas(trail), [trail]);

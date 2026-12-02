@@ -21,6 +21,8 @@ import {
   creationTrail,
   evidenceNode,
   forkedTrail,
+  investigationNode,
+  recordedInvestigationNode,
   withEvidenceNote,
 } from './__fixtures__/trail_fixtures';
 
@@ -261,7 +263,7 @@ describe('trail_graph', () => {
     };
     const getCards = () => screen.getAllByTestId('trailNode-evidence');
     const getPanel = () => screen.queryByRole('dialog');
-    const getTriggers = () => screen.getAllByRole('button', { name: 'Evidence' });
+    const getTriggers = () => screen.getAllByRole('button', { name: 'Show details of Evidence' });
 
     it('opens at the top left of the canvas with a click anywhere on the evidence card, not before', async () => {
       await renderGraph(withEvidence(evidenceNode()));
@@ -329,6 +331,20 @@ describe('trail_graph', () => {
       expect(screen.getByTestId('trailNodeUnavailableReason')).toHaveTextContent(
         'The evidence could not be read'
       );
+    });
+
+    it('shows a cue on the evidence card only, and it opens the panel and says it is expanded', async () => {
+      await renderGraph(withEvidence(evidenceNode()));
+
+      expect(screen.getAllByTestId('trailNodePanelCue')).toHaveLength(1);
+      expect(getCards()[0]).toContainElement(getTriggers()[0]);
+      expect(getTriggers()[0]).toHaveAttribute('aria-expanded', 'false');
+
+      // `fireEvent`: a pointer sequence reaches React Flow's drag handler, which a jsdom window cannot serve.
+      fireEvent.click(getTriggers()[0]);
+
+      expect(await screen.findAllByRole('dialog')).toHaveLength(1);
+      expect(getTriggers()[0]).toHaveAttribute('aria-expanded', 'true');
     });
 
     it('shows one panel at a time: opening another replaces the first', async () => {
@@ -506,6 +522,319 @@ describe('trail_graph', () => {
         await waitFor(() => expect(getCards().length).toBeGreaterThan(0));
 
         expect(getPanel()).not.toBeInTheDocument();
+      });
+    });
+
+    describe('the Investigation', () => {
+      const withInvestigations = (
+        first: ReturnType<typeof investigationNode>,
+        second?: ReturnType<typeof investigationNode>,
+        evidence = false
+      ): Trail => {
+        const trail = forkedTrail('a1');
+        const replaced: Trail = {
+          ...trail,
+          nodes: trail.nodes.map((node) => {
+            if (node.id === first.id) return first;
+            if (second && node.id === second.id) return second;
+            return node;
+          }),
+        };
+        return evidence ? withEvidenceNote(replaced) : replaced;
+      };
+      const recorded = () => recordedInvestigationNode('inv-1', {}, { id: 'investigation:inv-1' });
+      const getInvestigationCards = () => screen.getAllByTestId('trailNode-investigation');
+      const getInvestigationCue = () =>
+        screen.getByRole('button', { name: 'Show details of Investigation' });
+      const renderInvestigations = async (trail: Trail, onShowSummary?: () => void) => {
+        const utils = renderWithProviders(
+          <TrailGraph trail={trail} onShowSummary={onShowSummary} />
+        );
+        await waitFor(() => expect(getInvestigationCards()).toHaveLength(2));
+        return utils;
+      };
+
+      it('shows its info line and one cue on the card that recorded something, not on the other', async () => {
+        await renderInvestigations(withInvestigations(recorded()));
+
+        const [first, second] = getInvestigationCards();
+        expect(within(first).getByTestId('trailNodeNote')).toHaveTextContent(
+          '2 entities, 4 events'
+        );
+        expect(within(first).getByTestId('trailNodePanelCue')).toBeInTheDocument();
+        expect(within(second).queryByTestId('trailNodeNote')).not.toBeInTheDocument();
+        expect(within(second).queryByTestId('trailNodePanelCue')).not.toBeInTheDocument();
+        expect(screen.getAllByTestId('trailNodePanelCue')).toHaveLength(1);
+      });
+
+      it('opens from the cue, titled Investigation, with the summary, entities and activity', async () => {
+        await renderInvestigations(withInvestigations(recorded()));
+        expect(getPanel()).not.toBeInTheDocument();
+        expect(getInvestigationCue()).toHaveAttribute('aria-expanded', 'false');
+
+        fireEvent.click(getInvestigationCue());
+
+        const panel = await screen.findByRole('dialog', { name: 'Investigation' });
+        expect(panel.closest('.react-flow__panel')).toHaveClass('top', 'left');
+        expect(within(panel).getByRole('heading', { name: 'Investigation' })).toBeInTheDocument();
+        expect(within(panel).getByTestId('investigationFactsSummaryLabel')).toHaveTextContent(
+          'Written by a model and updated as notes are added'
+        );
+        expect(within(panel).getByTestId('investigationFactsSummaryText')).toHaveTextContent(
+          'The `gcp processes` alerts matched a routine health check'
+        );
+        expect(within(panel).getAllByRole('listitem')).toHaveLength(2);
+        expect(
+          within(panel).getByRole('button', { name: 'Activity (4 events)' })
+        ).toBeInTheDocument();
+        expect(getInvestigationCue()).toHaveAttribute('aria-expanded', 'true');
+      });
+
+      it('opens from a click anywhere on the card', async () => {
+        await renderInvestigations(withInvestigations(recorded()));
+
+        fireEvent.click(within(getInvestigationCards()[0]).getByTestId('trailNodeNotes'));
+
+        expect(await screen.findByRole('dialog', { name: 'Investigation' })).toBeInTheDocument();
+      });
+
+      it('opens the activity list only when asked, and says how many events are not in it', async () => {
+        await renderInvestigations(
+          withInvestigations(
+            recordedInvestigationNode('inv-1', {
+              activity: {
+                eventCount: 21,
+                events: Array.from({ length: 20 }, (_, index) => ({
+                  id: `e${index}`,
+                  kind: 'message' as const,
+                  time: '2026-11-30T15:29:06.378Z',
+                  text: `line ${index}`,
+                })),
+              },
+            })
+          )
+        );
+        fireEvent.click(getInvestigationCue());
+        const panel = await screen.findByRole('dialog');
+        expect(within(panel).queryByTestId('investigationFactsEvents')).not.toBeInTheDocument();
+
+        fireEvent.click(within(panel).getByRole('button', { name: 'Activity (21 events)' }));
+
+        expect(within(panel).getAllByTestId(/^investigationFactsEvent-e/)).toHaveLength(20);
+        expect(within(panel).getByTestId('investigationFactsEarlier')).toHaveTextContent(
+          '+1 earlier'
+        );
+      });
+
+      it('links to the chat of the conversation with "Open in chat"', async () => {
+        await renderInvestigations(withInvestigations(recorded()));
+        fireEvent.click(getInvestigationCue());
+
+        const panel = await screen.findByRole('dialog');
+        const link = within(panel).getByRole('link', { name: /Open in chat/ });
+        expect(link).toHaveAttribute('href', expect.stringContaining('inv-1'));
+        expect(link).toHaveAttribute('target', '_blank');
+      });
+
+      it('leads to the Summary with the Read in Summary link', async () => {
+        const onShowSummary = jest.fn();
+        await renderInvestigations(withInvestigations(recorded()), onShowSummary);
+        fireEvent.click(getInvestigationCue());
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Read in Summary' }));
+
+        expect(onShowSummary).toHaveBeenCalledTimes(1);
+      });
+
+      it('shows one panel at a time across the Evidence note and the Investigation', async () => {
+        await renderInvestigations(withInvestigations(recorded(), undefined, true));
+        expect(screen.getAllByTestId('trailNodePanelCue')).toHaveLength(2);
+
+        fireEvent.click(getTriggers()[0]);
+        expect(await screen.findByTestId('evidenceFacts')).toBeInTheDocument();
+        expect(screen.getAllByRole('dialog')).toHaveLength(1);
+
+        fireEvent.click(getInvestigationCue());
+
+        await waitFor(() => expect(screen.getByTestId('investigationFacts')).toBeInTheDocument());
+        expect(screen.queryByTestId('evidenceFacts')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('dialog')).toHaveLength(1);
+        expect(screen.getByRole('dialog', { name: 'Investigation' })).toBeInTheDocument();
+
+        fireEvent.click(getTriggers()[0]);
+
+        await waitFor(() => expect(screen.getByTestId('evidenceFacts')).toBeInTheDocument());
+        expect(screen.queryByTestId('investigationFacts')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      });
+
+      it('shows one panel at a time across two Investigations', async () => {
+        await renderInvestigations(
+          withInvestigations(
+            recorded(),
+            recordedInvestigationNode('inv-2', { summary: 'The second one.' })
+          )
+        );
+        const cues = screen.getAllByTestId('trailNodePanelCue');
+        expect(cues).toHaveLength(2);
+
+        fireEvent.click(cues[0]);
+        await screen.findByRole('dialog');
+        fireEvent.click(cues[1]);
+
+        await waitFor(() =>
+          expect(screen.getByTestId('investigationFactsSummaryText')).toHaveTextContent(
+            'The second one.'
+          )
+        );
+        expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      });
+
+      it('returns the focus to the cue with Escape', async () => {
+        await renderInvestigations(withInvestigations(recorded()));
+        const cue = getInvestigationCue();
+        cue.focus();
+        await userEvent.keyboard('{Enter}');
+        await screen.findByRole('dialog', { name: 'Investigation' });
+
+        await userEvent.keyboard('{Escape}');
+
+        expect(getPanel()).not.toBeInTheDocument();
+        expect(cue).toHaveFocus();
+      });
+
+      it('does not open for an Investigation that recorded nothing, or is unavailable', async () => {
+        await renderInvestigations(
+          withInvestigations(
+            investigationNode('inv-1'),
+            recordedInvestigationNode('inv-2', {}, { status: 'unavailable' })
+          )
+        );
+
+        getInvestigationCards().forEach((card) => fireEvent.click(card));
+
+        expect(getPanel()).not.toBeInTheDocument();
+        expect(screen.queryByTestId('trailNodePanelCue')).not.toBeInTheDocument();
+      });
+
+      it('says why when the details could not be read, next to the summary that was', async () => {
+        await renderInvestigations(
+          withInvestigations(
+            investigationNode('inv-1', {
+              summary: 'Only the stored summary.',
+              updatedAt: '2026-11-30T15:29:39.384Z',
+              detailsUnavailableReason: 'investigation_details_unreadable',
+            })
+          )
+        );
+
+        // No entities or events: no info line on the card, and the cue is there for the summary.
+        expect(screen.queryByTestId('trailNodeNote')).not.toBeInTheDocument();
+        fireEvent.click(getInvestigationCue());
+
+        const panel = await screen.findByRole('dialog');
+        expect(within(panel).getByTestId('investigationFactsSummaryText')).toHaveTextContent(
+          'Only the stored summary.'
+        );
+        expect(within(panel).getByTestId('investigationFactsUnavailable')).toHaveTextContent(
+          "The investigation's details could not be read."
+        );
+      });
+
+      describe('when the trail is loaded again', () => {
+        const openFirst = async (trail: Trail) => {
+          const utils = await renderInvestigations(trail);
+          fireEvent.click(getInvestigationCue());
+          await screen.findByRole('dialog', { name: 'Investigation' });
+          return utils;
+        };
+        const rerenderWith = (
+          utils: Awaited<ReturnType<typeof renderInvestigations>>,
+          trail: Trail
+        ) => utils.rerender(<TrailGraph trail={trail} />);
+
+        it('closes the panel when the node loses its content', async () => {
+          const utils = await openFirst(withInvestigations(recorded()));
+
+          rerenderWith(utils, withInvestigations(investigationNode('inv-1')));
+
+          await waitFor(() => expect(getPanel()).not.toBeInTheDocument());
+        });
+
+        it('closes the panel when the node became unavailable', async () => {
+          const utils = await openFirst(withInvestigations(recorded()));
+
+          rerenderWith(
+            utils,
+            withInvestigations(recordedInvestigationNode('inv-1', {}, { status: 'unavailable' }))
+          );
+
+          await waitFor(() => expect(getPanel()).not.toBeInTheDocument());
+        });
+
+        it('closes the panel when the node is gone, and does not open it again when it comes back', async () => {
+          const utils = await openFirst(withInvestigations(recorded()));
+          rerenderWith(utils, forkedTrail('a1'));
+          await waitFor(() => expect(getPanel()).not.toBeInTheDocument());
+
+          rerenderWith(utils, withInvestigations(recorded()));
+          await waitFor(() => expect(getInvestigationCards()).toHaveLength(2));
+
+          expect(getPanel()).not.toBeInTheDocument();
+        });
+
+        it('keeps the panel with what was read this time while the node still has content', async () => {
+          const utils = await openFirst(withInvestigations(recorded()));
+
+          rerenderWith(
+            utils,
+            withInvestigations(recordedInvestigationNode('inv-1', { summary: 'A newer summary.' }))
+          );
+
+          await waitFor(() =>
+            expect(screen.getByTestId('investigationFactsSummaryText')).toHaveTextContent(
+              'A newer summary.'
+            )
+          );
+          expect(getPanel()).toBeInTheDocument();
+        });
+      });
+
+      it('shows text from the conversation literally in the panel', async () => {
+        const { container } = await renderInvestigations(
+          withInvestigations(
+            recordedInvestigationNode('inv-1', {
+              summary: `${HOSTILE_HTML} ${MARKDOWN_LINK}`,
+              entities: [{ id: 'e1', name: MARKDOWN_LINK, type: HOSTILE_HTML }],
+              activity: {
+                eventCount: 1,
+                events: [
+                  {
+                    id: 'e1',
+                    kind: 'agent_round',
+                    time: '2026-11-30T15:29:06.378Z',
+                    author: HOSTILE_HTML,
+                    text: MARKDOWN_LINK,
+                    tools: [HOSTILE_HTML],
+                  },
+                ],
+              },
+            })
+          )
+        );
+        fireEvent.click(getInvestigationCue());
+        const panel = await screen.findByRole('dialog');
+        fireEvent.click(within(panel).getByRole('button', { name: /^Activity/ }));
+
+        expect(panel.textContent).toContain(HOSTILE_HTML);
+        expect(panel.textContent).toContain(MARKDOWN_LINK);
+        expect(container.querySelector('img')).toBeNull();
+        // The only link is the chat link, built by the application's helpers.
+        expect(within(panel).getAllByRole('link')).toHaveLength(1);
+        expect(within(panel).getByRole('link')).toHaveAttribute(
+          'data-test-subj',
+          'investigationFactsChatLink'
+        );
       });
     });
 

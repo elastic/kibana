@@ -74,7 +74,20 @@ export interface ExplanationGroup {
     action: 'close_alerts_as_false_positive' | 'unknown';
     alertCount: number;
   };
-  investigation?: { nodeId: string; conversationId: string; status?: string };
+  /**
+   * What the Investigation of the group recorded, read from its node; a field the node does not have is
+   * absent. `detailsUnavailableReason` says why the entities and events could not be read.
+   */
+  investigation?: {
+    nodeId: string;
+    conversationId: string;
+    status?: string;
+    summary?: string;
+    updatedAt?: string;
+    entityCount?: number;
+    eventCount?: number;
+    detailsUnavailableReason?: string;
+  };
   /** The ids of the group's alerts, to pick its own alerts from the evidence node. */
   evidenceAlertIds: string[];
   /** The hops of the group that could not be read (a lookup failed, or a status was not recognised). */
@@ -174,6 +187,29 @@ const toEvidence = (node: NodeOf<'evidence'>): ExplanationEvidence => {
   const { reason, detail } = toUnavailable(node);
   return { status: 'unavailable', reason, detail };
 };
+
+const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
+
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/** The fields of an Investigation node's details that the Summary shows; each is left out when absent or of another shape. */
+const toInvestigationRecord = ({
+  summary,
+  updatedAt,
+  entities,
+  activity,
+  detailsUnavailableReason,
+}: NodeOf<'investigation'>['details']): Pick<
+  NonNullable<ExplanationGroup['investigation']>,
+  'summary' | 'updatedAt' | 'entityCount' | 'eventCount' | 'detailsUnavailableReason'
+> => ({
+  ...(isText(summary) ? { summary } : {}),
+  ...(isText(updatedAt) ? { updatedAt } : {}),
+  ...(Array.isArray(entities) ? { entityCount: entities.length } : {}),
+  ...(isCount(activity?.eventCount) ? { eventCount: activity?.eventCount } : {}),
+  ...(isText(detailsUnavailableReason) ? { detailsUnavailableReason } : {}),
+});
 
 /** Why the batch cannot be read: its own reason, else the raw status when it is not `unavailable`. */
 const toBatchUnavailable = (batch: NodeOf<'triage_batch'>) => {
@@ -347,6 +383,7 @@ export const buildTrailExplanation = (trail: Trail, now: number = Date.now()): T
               nodeId: investigationNode.id,
               conversationId: investigationNode.details.conversationId,
               status: investigationNode.details.investigationStatus,
+              ...toInvestigationRecord(investigationNode.details),
             }
           : undefined,
       evidenceAlertIds: alerts.map(({ id }) => id),

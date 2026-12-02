@@ -7,6 +7,7 @@
 
 import type { TrailNode } from '@kbn/alertzero-common';
 import { getEvidencePrevalenceLine } from './trail_evidence_headline';
+import { getInvestigationCardLine } from './trail_investigation_headline';
 
 /*
  * Geometry of a trail node card. The card is drawn at exactly the height the layout reserves for it
@@ -75,6 +76,8 @@ export const getNodeDetailCount = (node: TrailNode): number =>
 export const getNodeNoteCount = (node: TrailNode): number => {
   // The headline of the evidence note: its prevalence, one line, only when the node states it.
   if (node.type === 'evidence') return getEvidencePrevalenceLine(node) === undefined ? 0 : 1;
+  // The info line of an Investigation: its entities and events, one line, only when it recorded some.
+  if (node.type === 'investigation') return getInvestigationCardLine(node) === undefined ? 0 : 1;
   if (node.type !== 'proposal') return 0;
   const { openedByEarlierBatch, otherAlertCount } = node.details;
   return [

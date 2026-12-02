@@ -33,6 +33,7 @@ import {
   labelOrRaw,
 } from '../translations';
 import { getEvidencePrevalenceLine } from './trail_evidence_headline';
+import { getInvestigationCardLine } from './trail_investigation_headline';
 import { shortenAlertId } from './trail_view_model';
 
 /** One cell of the details grid: a label over a value, an em dash on the card when it is undefined. */
@@ -228,7 +229,9 @@ export const getNodeContent = (node: TrailNode, now: number = Date.now()): Trail
           cell('status', investigationStatus),
           cell('alerts', getGraphAlertCountLabel(alertCount)),
         ],
-        notes: [],
+        // What the conversation recorded; the stored summary and the reason of a failed read are in the
+        // panel and the Summary, not on the card.
+        notes: compact([getInvestigationCardLine(node)]),
       };
     }
     case 'proposal': {

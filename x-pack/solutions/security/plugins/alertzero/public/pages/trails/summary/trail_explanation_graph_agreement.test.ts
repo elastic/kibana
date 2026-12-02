@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import type { Trail, TrailNode } from '@kbn/alertzero-common';
 import {
   alertRef,
@@ -23,6 +23,7 @@ import {
   investigationNode,
   outcomeNode,
   proposalNode,
+  recordedInvestigationNode,
   reviewNode,
   twoCandidateTrail,
   withEvidenceNote,
@@ -341,6 +342,102 @@ describe('the Summary agrees with the graph', () => {
 
       expect(buildTrailExplanation(trail, NOW).evidence?.status).toBe('ok');
       expect(node.status).toBe('completed');
+    });
+  });
+
+  describe('what the investigation recorded', () => {
+    const withInvestigation = (node: NodeOf<'investigation'>): Trail => {
+      const trail = forkedTrail();
+      return { ...trail, nodes: trail.nodes.map((n) => (n.id === node.id ? node : n)) };
+    };
+    const firstInvestigationNode = (trail: Trail) =>
+      trail.nodes.find(
+        (node): node is NodeOf<'investigation'> => node.id === 'investigation:inv-1'
+      ) as NodeOf<'investigation'>;
+
+    it('counts the entities and events as the card says, in the Summary and in its block', () => {
+      const trail = withInvestigation(recordedInvestigationNode('inv-1'));
+      const node = firstInvestigationNode(trail);
+      const { investigation } = buildTrailExplanation(trail, NOW).groups[0];
+
+      expectAgreement(trail);
+      // The explanation counts what the card counts.
+      expect(investigation?.entityCount).toBe(2);
+      expect(investigation?.eventCount).toBe(4);
+      expect(getNodeContent(node, NOW).notes).toEqual(['2 entities, 4 events']);
+
+      // The Summary's block says the same numbers: its entities list and its event count line.
+      renderWithProviders(React.createElement(TrailSummaryPanel, { trail }));
+      fireEvent.click(
+        screen.getAllByRole('button', { name: 'What the investigation recorded' })[0]
+      );
+      expect(screen.getByTestId('investigationFactsEventCount')).toHaveTextContent('4 events');
+      expect(
+        within(screen.getByTestId('investigationFactsEntities')).getAllByRole('listitem')
+      ).toHaveLength(2);
+    });
+
+    it('carries the same summary and update time on the node, the explanation and the block', () => {
+      const trail = withInvestigation(recordedInvestigationNode('inv-1'));
+      const node = firstInvestigationNode(trail);
+      const { investigation } = buildTrailExplanation(trail, NOW).groups[0];
+
+      expect(investigation?.summary).toBe(node.details.summary);
+      expect(investigation?.updatedAt).toBe(node.details.updatedAt);
+    });
+
+    it('reads details that could not be read the same way in the Summary and on the card', () => {
+      const node = investigationNode('inv-1', {
+        summary: 'Stored summary.',
+        detailsUnavailableReason: 'investigation_details_unreadable',
+      });
+      const trail = withInvestigation(node);
+      const { investigation, unavailable, notRecorded } = buildTrailExplanation(trail, NOW)
+        .groups[0];
+      const reasonCopy = getGraphUnavailableReason('investigation_details_unreadable');
+
+      expectAgreement(trail);
+      // Neither the graph nor the Summary count the step as failed: the node is completed.
+      expect(node.status).toBe('completed');
+      expect(unavailable).toEqual([]);
+      expect(notRecorded).toEqual([]);
+      expect(investigation?.detailsUnavailableReason).toBe('investigation_details_unreadable');
+
+      // The card says nothing more than it does for a node with no entities or events.
+      expect(getNodeContent(node, NOW).notes).toEqual([]);
+      const { unmount } = renderWithProviders(React.createElement(TrailNodeCardContent, { node }));
+      expect(screen.queryByTestId('trailNodeUnavailableReason')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailNodeNote')).not.toBeInTheDocument();
+      unmount();
+
+      // The Summary's block says it with the existing reason copy.
+      renderWithProviders(React.createElement(TrailSummaryPanel, { trail }));
+      fireEvent.click(
+        screen.getAllByRole('button', { name: 'What the investigation recorded' })[0]
+      );
+      expect(screen.getByTestId('investigationFactsUnavailable')).toHaveTextContent(reasonCopy);
+    });
+
+    it('says nothing for an investigation that recorded nothing, on the card and in the Summary', () => {
+      const trail = withInvestigation(investigationNode('inv-1'));
+      const node = firstInvestigationNode(trail);
+
+      expect(getNodeContent(node, NOW).notes).toEqual([]);
+      renderWithProviders(React.createElement(TrailSummaryPanel, { trail }));
+      expect(screen.queryByTestId(/^trailSummaryInvestigationRecorded/)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(/^trailSummaryInvestigationUnavailable/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the groups with and without what the investigations recorded', () => {
+      const without = forkedTrail();
+      const withNode = withInvestigation(recordedInvestigationNode('inv-1'));
+      const strip = (trail: Trail) =>
+        buildTrailExplanation(trail, NOW).groups.map(({ investigation, ...group }) => ({
+          ...group,
+          investigationNodeId: investigation?.nodeId,
+        }));
+
+      expect(strip(withNode)).toEqual(strip(without));
     });
   });
 });
