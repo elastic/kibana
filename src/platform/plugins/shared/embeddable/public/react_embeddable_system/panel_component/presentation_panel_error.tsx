@@ -29,6 +29,10 @@ import { useErrorTextStyle } from '@kbn/react-hooks';
 import { renderSearchError } from '@kbn/search-errors';
 import { Markdown } from '@kbn/shared-ux-markdown';
 import type { ActionExecutionMeta } from '@kbn/ui-actions-plugin/public';
+import {
+  PanelMessage,
+  PresentationPanelError as PresentationPanelMessageError,
+} from '@kbn/presentation-panel-message';
 
 import { ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { triggers } from '@kbn/ui-actions-plugin/public';
@@ -38,7 +42,7 @@ import { executeEditPanelAction } from '../../ui_actions/edit_panel_action/execu
 import type { DefaultPresentationPanelApi } from './types';
 
 export interface PresentationPanelErrorProps {
-  error: ErrorLike;
+  error: Error;
   api?: DefaultPresentationPanelApi;
 }
 
@@ -171,6 +175,8 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     >
       {isNarrow ? (
         <NarrowError error={error} />
+      ) : error instanceof PresentationPanelMessageError ? (
+        <PanelMessage {...error.panelMessage} />
       ) : (
         <EuiFlexGroup direction="column" gutterSize="l" css={styles.innerWrapperStyles}>
           <EuiFlexItem grow={false}>

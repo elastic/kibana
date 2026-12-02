@@ -44,6 +44,7 @@ import { initializeLabelManager, defaultControlLabelComparators } from '../contr
 import { getESQLSingleColumnValues } from '../../../common/options_list';
 import { getControlsTimezone } from '../utils';
 import { getDataViewIdFromESQLQuery } from '../utils/get_data_view_id_from_esql_query';
+import { MissingDataViewError } from '@kbn/presentation-panel-message';
 
 export const defaultDataControlComparators: StateComparators<DataControlState> = {
   ...defaultControlLabelComparators,
@@ -143,7 +144,8 @@ export const initializeDataControlManager = async <EditorState extends object = 
           dataSource = await dataViewsService.get(currentDataViewId ?? '');
           return { dataSource };
         } catch (error) {
-          return { error };
+          console.log({ error });
+          return { error: new MissingDataViewError(currentDataViewId ?? '') };
         }
       })
     )
