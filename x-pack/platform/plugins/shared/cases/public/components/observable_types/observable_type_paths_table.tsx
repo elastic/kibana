@@ -5,16 +5,33 @@
  * 2.0.
  */
 
-import React, { memo, useMemo } from 'react';
+import React, { memo, useCallback, useMemo, useState } from 'react';
 import { css } from '@emotion/react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
-import { EuiBasicTable, EuiSwitch } from '@elastic/eui';
+import {
+  EuiBasicTable,
+  EuiButtonEmpty,
+  EuiButtonIcon,
+  EuiFieldText,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiFormRow,
+  EuiSpacer,
+  EuiSwitch,
+  EuiToolTip,
+} from '@elastic/eui';
+import {
+  MAX_OBSERVABLE_TYPE_PATHS,
+  MAX_OBSERVABLE_TYPE_PATH_LENGTH,
+} from '../../../common/constants';
 import type { ObservableTypePath } from '../../../common/observables/default_observable_types';
 import * as i18n from './translations';
 
 export interface ObservableTypePathsTableProps {
   typeKey: string;
   paths: readonly ObservableTypePath[];
+  /** The fields that the user cannot delete, because they are the defaults of a built-in type. */
+  defaultPaths?: ReadonlySet<string>;
   disabled: boolean;
   onChange: (paths: ObservableTypePath[]) => void;
 }
@@ -26,9 +43,25 @@ const fullWidthCss = css`
 const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps> = ({
   typeKey,
   paths,
+  defaultPaths,
   disabled,
   onChange,
 }) => {
+  const [newPath, setNewPath] = useState('');
+
+  const trimmedNewPath = newPath.trim();
+  const isDuplicate = paths.some(({ path }) => path === trimmedNewPath);
+  const isLimitReached = paths.length >= MAX_OBSERVABLE_TYPE_PATHS;
+  const canAddPath = trimmedNewPath.length > 0 && !isDuplicate && !isLimitReached;
+
+  const addPath = useCallback(() => {
+    if (!canAddPath) {
+      return;
+    }
+    onChange([...paths, { path: trimmedNewPath, enabled: true }]);
+    setNewPath('');
+  }, [canAddPath, onChange, paths, trimmedNewPath]);
+
   const columns: Array<EuiBasicTableColumn<ObservableTypePath>> = useMemo(
     () => [
       {
@@ -57,8 +90,25 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
           />
         ),
       },
+      {
+        name: '',
+        width: '48px',
+        render: ({ path }: ObservableTypePath) =>
+          defaultPaths?.has(path) ? null : (
+            <EuiToolTip content={i18n.REMOVE_FIELD(path)} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType="trash"
+                color="danger"
+                aria-label={i18n.REMOVE_FIELD(path)}
+                isDisabled={disabled}
+                onClick={() => onChange(paths.filter((entry) => entry.path !== path))}
+                data-test-subj={`observable-type-path-remove-${typeKey}-${path}`}
+              />
+            </EuiToolTip>
+          ),
+      },
     ],
-    [disabled, onChange, paths, typeKey]
+    [defaultPaths, disabled, onChange, paths, typeKey]
   );
 
   return (
@@ -72,6 +122,46 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
         compressed
         data-test-subj={`observable-type-paths-${typeKey}`}
       />
+      <EuiSpacer size="s" />
+      <EuiFormRow
+        fullWidth
+        isInvalid={isDuplicate && trimmedNewPath.length > 0}
+        error={i18n.DUPLICATE_FIELD}
+        helpText={isLimitReached ? i18n.MAX_FIELDS_LIMIT(MAX_OBSERVABLE_TYPE_PATHS) : undefined}
+      >
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+          <EuiFlexItem>
+            <EuiFieldText
+              value={newPath}
+              placeholder={i18n.FIELD_NAME_PLACEHOLDER}
+              aria-label={i18n.FIELD_NAME_ARIA_LABEL}
+              maxLength={MAX_OBSERVABLE_TYPE_PATH_LENGTH}
+              disabled={disabled || isLimitReached}
+              isInvalid={isDuplicate && trimmedNewPath.length > 0}
+              compressed
+              onChange={(event) => setNewPath(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  addPath();
+                }
+              }}
+              data-test-subj={`observable-type-path-input-${typeKey}`}
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              size="s"
+              iconType="plusCircle"
+              isDisabled={disabled || !canAddPath}
+              onClick={addPath}
+              data-test-subj={`observable-type-add-path-${typeKey}`}
+            >
+              {i18n.ADD_FIELD}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiFormRow>
     </div>
   );
 };

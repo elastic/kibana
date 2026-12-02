@@ -114,3 +114,30 @@ export const HIDE_FIELDS = (typeLabel: string) =>
     values: { typeLabel },
     defaultMessage: 'Hide fields for {typeLabel}',
   });
+
+export const FIELD_NAME_PLACEHOLDER = i18n.translate(
+  'xpack.cases.observableTypes.fieldNamePlaceholder',
+  {
+    defaultMessage: 'For example, user.id',
+  }
+);
+
+export const ADD_FIELD = i18n.translate('xpack.cases.observableTypes.addField', {
+  defaultMessage: 'Add field',
+});
+
+export const REMOVE_FIELD = (fieldName: string) =>
+  i18n.translate('xpack.cases.observableTypes.removeField', {
+    values: { fieldName },
+    defaultMessage: 'Remove {fieldName}',
+  });
+
+export const DUPLICATE_FIELD = i18n.translate('xpack.cases.observableTypes.duplicateField', {
+  defaultMessage: 'This field is already in the list.',
+});
+
+export const MAX_FIELDS_LIMIT = (maxFields: number) =>
+  i18n.translate('xpack.cases.observableTypes.maxFieldsLimit', {
+    values: { maxFields },
+    defaultMessage: 'Maximum number of {maxFields} fields reached.',
+  });

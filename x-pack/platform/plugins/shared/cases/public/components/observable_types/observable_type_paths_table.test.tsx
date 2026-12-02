@@ -9,6 +9,7 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { MAX_OBSERVABLE_TYPE_PATHS } from '../../../common/constants';
 import { renderWithTestingProviders } from '../../common/mock';
 import type { ObservableTypePathsTableProps } from './observable_type_paths_table';
 import { ObservableTypePathsTable } from './observable_type_paths_table';
@@ -79,5 +80,110 @@ describe('ObservableTypePathsTable', () => {
     renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={[]} />);
 
     expect(screen.getByText('No fields')).toBeInTheDocument();
+  });
+
+  describe('add a field', () => {
+    const getInput = () => screen.getByTestId('observable-type-path-input-observable-type-ipv4');
+    const getAddButton = () => screen.getByTestId('observable-type-add-path-observable-type-ipv4');
+
+    it('adds a field that is on and has no excluded values', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client.ip');
+      await userEvent.click(getAddButton());
+
+      expect(props.onChange).toHaveBeenCalledWith([
+        ...props.paths,
+        { path: 'client.ip', enabled: true },
+      ]);
+      expect(getInput()).toHaveValue('');
+    });
+
+    it('adds a field when the user presses Enter', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client.ip{Enter}');
+
+      expect(props.onChange).toHaveBeenCalledWith([
+        ...props.paths,
+        { path: 'client.ip', enabled: true },
+      ]);
+    });
+
+    it('trims the name of the new field', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), '  client.ip  ');
+      await userEvent.click(getAddButton());
+
+      expect(props.onChange).toHaveBeenCalledWith([
+        ...props.paths,
+        { path: 'client.ip', enabled: true },
+      ]);
+    });
+
+    it('does not add an empty name', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), '   ');
+
+      expect(getAddButton()).toBeDisabled();
+    });
+
+    it('does not add a field that the type already has', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'source.ip');
+
+      expect(getAddButton()).toBeDisabled();
+      expect(screen.getByText('This field is already in the list.')).toBeInTheDocument();
+
+      await userEvent.type(getInput(), '{Enter}');
+
+      expect(props.onChange).not.toHaveBeenCalled();
+    });
+
+    it('does not add a field when the type has the maximum number of fields', () => {
+      const paths = Array.from({ length: MAX_OBSERVABLE_TYPE_PATHS }, (_, index) => ({
+        path: `field.${index}`,
+        enabled: true,
+      }));
+
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
+
+      expect(getInput()).toBeDisabled();
+      expect(getAddButton()).toBeDisabled();
+    });
+  });
+
+  describe('delete a field', () => {
+    it('shows no delete button for a default field and one for an added field', () => {
+      renderWithTestingProviders(
+        <ObservableTypePathsTable
+          {...props}
+          paths={[...props.paths, { path: 'client.ip', enabled: true }]}
+          defaultPaths={new Set(['source.ip', 'destination.ip'])}
+        />
+      );
+
+      expect(
+        screen.queryByTestId('observable-type-path-remove-observable-type-ipv4-source.ip')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId('observable-type-path-remove-observable-type-ipv4-client.ip')
+      ).toBeInTheDocument();
+    });
+
+    it('removes the field and keeps the others', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.click(
+        screen.getByTestId('observable-type-path-remove-observable-type-ipv4-source.ip')
+      );
+
+      expect(props.onChange).toHaveBeenCalledWith([
+        { path: 'destination.ip', enabled: false, excludedValues: ['127.0.0.1'] },
+      ]);
+    });
   });
 });
