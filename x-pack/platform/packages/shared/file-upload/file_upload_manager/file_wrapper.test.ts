@@ -8,7 +8,7 @@
 import { FileWrapper } from './file_wrapper';
 import type { MappingTypeMapping, IngestPipeline } from '@elastic/elasticsearch/lib/api/types';
 import { OCR_INFERENCE_ID, type OcrModel } from '@kbn/file-upload-common';
-import { analyzeTikaFile, createAttachmentProcessor } from './tika_analyzer';
+import { analyzeTikaFile, createAttachmentProcessor, toOcrResults } from './tika_analyzer';
 import { isTikaType } from './tika_utils';
 import { readFile, isSupportedFormat, processResults } from '../src/utils';
 
@@ -561,15 +561,18 @@ describe('FileWrapper', () => {
       { inferenceId: OTHER_OCR_ID, name: 'Another OCR model' },
       { inferenceId: OCR_INFERENCE_ID, name: 'Jina OCR v1' },
     ];
-    const attachmentProcessor = jest
-      .requireActual('./tika_analyzer')
-      .createAttachmentProcessor();
+    const attachmentProcessor = jest.requireActual('./tika_analyzer').createAttachmentProcessor();
     const setProcessor = { set: { field: 'content', copy_from: 'attachment.content' } };
+    const attachmentMappings = {
+      properties: { attachment: { properties: { content: { type: 'text' } } } },
+    };
 
     beforeEach(() => {
+      const actualTikaAnalyzer = jest.requireActual('./tika_analyzer');
       jest
         .mocked(createAttachmentProcessor)
-        .mockImplementation(jest.requireActual('./tika_analyzer').createAttachmentProcessor);
+        .mockImplementation(actualTikaAnalyzer.createAttachmentProcessor);
+      jest.mocked(toOcrResults).mockImplementation(actualTikaAnalyzer.toOcrResults);
     });
 
     /** Analyzes a Tika file and resolves once analysis, including the OCR defaults, is done. */
@@ -588,7 +591,8 @@ describe('FileWrapper', () => {
           results: {
             format: 'tika',
             explanation: [],
-            field_stats: {},
+            field_stats: { 'attachment.content': {} },
+            mappings: attachmentMappings,
             ingest_pipeline: { processors: [createAttachmentProcessor(), setProcessor] },
           },
         },
@@ -658,6 +662,21 @@ describe('FileWrapper', () => {
       fileWrapper.setTextExtraction({ method: 'attachment', ocrInferenceId: OTHER_OCR_ID });
       fileWrapper.setTextExtraction({ method: 'attachment', ocrInferenceId: OTHER_OCR_ID });
       expect(fileWrapper.getPipeline()?.processors).toEqual([attachmentProcessor, setProcessor]);
+    });
+
+    it('maps OCR text to a single content field and restores the attachment mappings', async () => {
+      const pdf = new File(['%PDF'], 'scan.pdf', { type: 'application/pdf' });
+      const { wrapper } = await analyzeTika(pdf, ocrModels);
+
+      expect(wrapper.getMappings()).toEqual({ properties: { content: { type: 'text' } } });
+      expect(Object.keys(wrapper.getStatus().results?.field_stats ?? {})).toEqual(['content']);
+
+      wrapper.setTextExtraction({ method: 'attachment', ocrInferenceId: OCR_INFERENCE_ID });
+      expect(wrapper.getMappings()).toEqual(attachmentMappings);
+      expect(Object.keys(wrapper.getStatus().results?.field_stats ?? {})).toEqual([
+        'attachment.content',
+      ]);
+      wrapper.destroy();
     });
 
     it('passes the OCR model to the importer only when OCR is chosen', async () => {

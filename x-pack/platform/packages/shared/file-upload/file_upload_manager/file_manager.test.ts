@@ -6,7 +6,9 @@
  */
 
 import { FileUploadManager, type Dependencies } from './file_manager';
+import type { BehaviorSubject } from 'rxjs';
 import { DocCountService } from './doc_count_service';
+import type { FileAnalysis } from './file_wrapper';
 
 const calls: string[] = [];
 const mockFileUsesOcr = { value: false };
@@ -39,13 +41,17 @@ jest.mock('./file_wrapper', () => {
         supportedFormat: true,
         results: { format: 'tika', mappings: { properties: {} } },
       };
+      let pipeline: { processors: object[] } = { processors: [] };
       return {
         fileStatus$: new BehaviorSubject(status),
         pipelineObvs$: new BehaviorSubject(undefined),
         getStatus: () => status,
         getMappings: () => status.results.mappings,
         getFormat: () => status.results.format,
-        getPipeline: () => ({ processors: [] }),
+        getPipeline: () => pipeline,
+        setPipeline: (newPipeline: { processors: object[] }) => {
+          pipeline = newPipeline;
+        },
         getFileName: () => status.fileName,
         getSizeInBytes: () => 4,
         isPipelineValid: () => true,
@@ -60,7 +66,7 @@ jest.mock('./file_wrapper', () => {
   };
 });
 
-const createFileManager = () => {
+const createFileManager = (autoAddInferenceEndpointName: string | null = null) => {
   const importer = {
     initializeImport: jest.fn().mockResolvedValue({ index: 'my-index', pipelineIds: ['p1'] }),
     getTimeField: jest.fn(),
@@ -76,7 +82,7 @@ const createFileManager = () => {
   } as unknown as Dependencies;
 
   // no data view and no pipeline removal, to keep the import to the steps under test
-  return new FileUploadManager(dependencies, null, false, false);
+  return new FileUploadManager(dependencies, autoAddInferenceEndpointName, false, false);
 };
 
 describe('FileUploadManager.import', () => {
@@ -111,6 +117,39 @@ describe('FileUploadManager.import', () => {
       'fileImport',
       'startIndexSearchableCheck',
       'startAllDocsSearchableCheck',
+    ]);
+    fileManager.destroy();
+  });
+});
+
+describe('FileUploadManager auto-added semantic text field', () => {
+  it('copies the attachment text into a content semantic text field', async () => {
+    mockFileUsesOcr.value = false;
+    const fileManager = createFileManager('my-elser');
+    await fileManager.addFile(new File(['%PDF'], 'scan.pdf'));
+
+    expect(fileManager.getMappings().json.properties).toEqual({
+      content: { type: 'semantic_text', inference_id: 'my-elser' },
+    });
+    expect(fileManager.getFiles()[0].getPipeline()?.processors).toEqual([
+      { set: { field: 'content', copy_from: 'attachment.content' } },
+    ]);
+    fileManager.destroy();
+  });
+
+  it('copies OCR text into a content_semantic_text field, adding the set processor once', async () => {
+    mockFileUsesOcr.value = true;
+    const fileManager = createFileManager('my-elser');
+    await fileManager.addFile(new File(['%PDF'], 'scan.pdf'));
+    // a later change to the file's analysis rebuilds the mappings and pipelines
+    const [file] = fileManager.getFiles();
+    (file.fileStatus$ as BehaviorSubject<FileAnalysis>).next({ ...file.getStatus() });
+
+    expect(fileManager.getMappings().json.properties).toEqual({
+      content_semantic_text: { type: 'semantic_text', inference_id: 'my-elser' },
+    });
+    expect(file.getPipeline()?.processors).toEqual([
+      { set: { field: 'content_semantic_text', copy_from: 'content' } },
     ]);
     fileManager.destroy();
   });

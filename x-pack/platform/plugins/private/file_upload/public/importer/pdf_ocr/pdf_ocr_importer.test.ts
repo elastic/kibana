@@ -118,10 +118,8 @@ describe('PdfOcrImporter', () => {
 
     await runImport(createImporter(pdf, ocrPage));
 
-    const [{ attachment }] = getImportedDoc() as ReturnType<typeof createOcrDoc>[];
-    expect(attachment.content).toBe(
-      createOcrDoc([imageForPage(1), imageForPage(2), imageForPage(3)]).attachment.content
-    );
+    const [{ content }] = getImportedDoc() as ReturnType<typeof createOcrDoc>[];
+    expect(content).toBe(createOcrDoc([imageForPage(1), imageForPage(2), imageForPage(3)]).content);
   });
 
   it('retries a failed OCR request', async () => {
@@ -155,8 +153,8 @@ describe('PdfOcrImporter', () => {
     expect(result.success).toBe(true);
     expect(ocrPage).toHaveBeenCalledTimes(2);
     expect(importer.getPageFailures()).toEqual([{ pageNumber: 2, error }]);
-    const [{ attachment }] = getImportedDoc() as ReturnType<typeof createOcrDoc>[];
-    expect(attachment.content).toContain('[page 2: OCR failed]');
+    const [{ content }] = getImportedDoc() as ReturnType<typeof createOcrDoc>[];
+    expect(content).toContain('[page 2: OCR failed]');
   });
 
   it('fails without importing when every OCR request fails', async () => {

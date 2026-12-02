@@ -37,10 +37,5 @@ export interface OcrPageFailure {
 }
 
 export interface OcrImportDoc {
-  attachment: {
-    content: string;
-    content_length: number;
-    content_type: string;
-    format: string;
-  };
+  content: string;
 }

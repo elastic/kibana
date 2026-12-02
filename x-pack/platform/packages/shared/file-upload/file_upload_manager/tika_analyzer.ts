@@ -5,9 +5,24 @@
  * 2.0.
  */
 
+import { ES_FIELD_TYPES } from '@kbn/data-plugin/public';
 import { FILE_FORMATS } from '@kbn/file-upload-common';
-import type { AnalysisResult, PreviewTikaResponse } from '@kbn/file-upload-common';
+import type {
+  AnalysisResult,
+  FindFileStructureResponse,
+  PreviewTikaResponse,
+} from '@kbn/file-upload-common';
 import type { FileUploadPluginStartApi } from '@kbn/file-upload-plugin/public/api';
+
+/** The field that holds a document's OCR text. */
+export const OCR_CONTENT_FIELD = 'content';
+
+/** Returns the analysis results for a document whose text comes from OCR: a single text field. */
+export const toOcrResults = (results: FindFileStructureResponse): FindFileStructureResponse => ({
+  ...results,
+  field_stats: { [OCR_CONTENT_FIELD]: { count: 1, cardinality: 1, top_hits: [] } },
+  mappings: { properties: { [OCR_CONTENT_FIELD]: { type: ES_FIELD_TYPES.TEXT } } },
+});
 
 /** The ingest processor that extracts text from the base64 file in the `data` field. */
 export const createAttachmentProcessor = () => ({

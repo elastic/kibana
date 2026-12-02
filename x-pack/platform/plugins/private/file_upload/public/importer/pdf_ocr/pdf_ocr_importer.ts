@@ -62,18 +62,10 @@ const failedPagePlaceholder = (pageNumber: number): string =>
     values: { pageNumber },
   });
 
-/** Joins the page texts into one document shaped like a Tika import. */
-export const createOcrDoc = (pages: string[]): OcrImportDoc => {
-  const content = pages.map((text, i) => `<!-- page ${i + 1} -->\n${text.trim()}`).join('\n\n');
-  return {
-    attachment: {
-      content,
-      content_length: content.length,
-      content_type: 'application/pdf',
-      format: 'markdown',
-    },
-  };
-};
+/** Joins the page texts into one document with a single `content` field. */
+export const createOcrDoc = (pages: string[]): OcrImportDoc => ({
+  content: pages.map((text, i) => `<!-- page ${i + 1} -->\n${text.trim()}`).join('\n\n'),
+});
 
 /**
  * Imports a PDF as one document whose text comes from OCR. Every page is rendered to a PNG

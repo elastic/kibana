@@ -26,7 +26,7 @@ import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import { isTikaType } from './tika_utils';
 
 import { STATUS } from './file_manager';
-import { analyzeTikaFile, createAttachmentProcessor } from './tika_analyzer';
+import { analyzeTikaFile, createAttachmentProcessor, toOcrResults } from './tika_analyzer';
 import { FileSizeChecker } from './file_size_check';
 import { processResults, readFile, isSupportedFormat } from '../src/utils';
 import { getSampleDocs } from './doc_count_service';
@@ -108,6 +108,8 @@ export class FileWrapper {
   });
 
   private fileId: string;
+  /** The attachment processor's analysis results, kept so OCR can be switched off again. */
+  private attachmentResults: FindFileStructureResponse | null = null;
 
   private pipeline$ = new BehaviorSubject<IngestPipeline | undefined>(undefined);
   public readonly pipelineObvs$ = this.pipeline$.asObservable();
@@ -178,6 +180,7 @@ export class FileWrapper {
         analysisResults = await this.analyzeStandardFile(fileContents, overrides);
       }
       const supportedFormat = isSupportedFormat(analysisResults.results?.format ?? '');
+      this.attachmentResults = isTikaType(this.file.type) ? analysisResults.results : null;
 
       this.setStatus({
         ...analysisResults,
@@ -389,25 +392,34 @@ export class FileWrapper {
   }
 
   /**
-   * Sets how text is extracted from the file and updates its pipeline to match:
-   * OCR supplies the text itself, so the attachment processor is removed; otherwise it is restored.
+   * Sets how text is extracted from the file and updates its pipeline and mappings to match:
+   * OCR supplies the text itself as a single `content` field, so the attachment processor is removed;
+   * otherwise the processor and its `attachment.*` mappings are restored.
    * @param textExtraction - The extraction method and, for OCR, the model to use
    */
   public setTextExtraction(textExtraction: TextExtraction) {
-    this.setStatus({ textExtraction });
-
     const pipeline = this.getPipeline();
-    if (pipeline?.processors === undefined) {
+    if (pipeline?.processors !== undefined) {
+      const processors = pipeline.processors.filter(
+        (processor) => processor.attachment === undefined
+      );
+      if (textExtraction.method === 'attachment') {
+        processors.unshift(createAttachmentProcessor());
+      }
+      this.setPipeline({ ...pipeline, processors });
+    }
+
+    // set the status last, as it causes the manager to rebuild the index mappings
+    const { attachmentResults } = this;
+    if (attachmentResults === null) {
+      this.setStatus({ textExtraction });
       return;
     }
-
-    const processors = pipeline.processors.filter(
-      (processor) => processor.attachment === undefined
-    );
-    if (textExtraction.method === 'attachment') {
-      processors.unshift(createAttachmentProcessor());
-    }
-    this.setPipeline({ ...pipeline, processors });
+    this.setStatus({
+      textExtraction,
+      results:
+        textExtraction.method === 'ocr' ? toOcrResults(attachmentResults) : attachmentResults,
+    });
   }
 
   /**
