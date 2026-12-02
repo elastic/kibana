@@ -82,23 +82,55 @@ const mockKpis = (
   }) as never);
 };
 
-const sessionsResponse = (sessions: number, aggregations: Record<string, unknown> = {}): never =>
-  ({
-    hits: { total: { value: sessions, relation: 'eq' }, hits: [] },
+/** The aggregations the summaries split by sampling rate. */
+const RATE_AGGREGATIONS = [
+  'sessionsWithErrors',
+  'pageLoads',
+  'jsErrors',
+  'httpRequests',
+  'failedHttpRequests',
+];
+
+/** A bucket of the summaries' counts, of the sessions recorded at `rate`. */
+const rateBucket = (
+  rate: number,
+  sessions: number,
+  aggregations: Record<string, unknown> = {}
+) => ({
+  key: rate,
+  doc_count: sessions,
+  sessionsWithErrors: { doc_count: 0 },
+  pageLoads: { value: 0 },
+  jsErrors: { value: 0 },
+  httpRequests: { value: 0 },
+  failedHttpRequests: { value: 0 },
+  ...aggregations,
+});
+
+/**
+ * A search of the summaries with `sessions` recorded in full: the counts of `aggregations` go to
+ * their bucket, `byRate` replaces it, and the rest are over every session.
+ */
+const sessionsResponse = (sessions: number, aggregations: Record<string, unknown> = {}): never => {
+  const inBucket = Object.fromEntries(
+    Object.entries(aggregations).filter(([name]) => RATE_AGGREGATIONS.includes(name))
+  );
+  const overall = Object.fromEntries(
+    Object.entries(aggregations).filter(([name]) => !RATE_AGGREGATIONS.includes(name))
+  );
+  return {
+    hits: { total: { value: 0, relation: 'gte' }, hits: [] },
     aggregations: {
-      sessionsWithErrors: { doc_count: 0 },
-      pageLoads: { value: 0 },
+      byRate: { buckets: sessions > 0 ? [rateBucket(1, sessions, inBucket)] : [] },
       loadTimeSamples: { value: 0 },
-      jsErrors: { value: 0 },
-      httpRequests: { value: 0 },
-      failedHttpRequests: { value: 0 },
       requestDurationMs: { value: 0 },
       timedHttpRequests: { value: 0 },
       loadTime: { values: [{ key: 75, value: null }] },
       histogramLoadTimes: { value: 0 },
-      ...aggregations,
+      ...overall,
     },
-  }) as never;
+  } as never;
+};
 
 // Without sessions the summaries can't answer, so the events do, as when sessions are not enabled.
 const setup = () => {
@@ -458,6 +490,66 @@ describe('getOtelOverviewKpis', () => {
       const [[request]] = client.search.mock.calls;
       expect(JSON.stringify(request)).toContain(
         '"percentiles":{"field":"load_time.histogram","percents":[95]'
+      );
+    });
+
+    it('counts every session each sampled one stands for, as the events do', async () => {
+      const { client, esClient } = setup();
+      const sampled = (response: never) =>
+        ({
+          ...(response as object),
+          aggregations: {
+            ...(response as { aggregations: object }).aggregations,
+            byRate: {
+              buckets: [
+                // 10% of the sessions recorded: each stands for 10.
+                rateBucket(0.1, 4, {
+                  sessionsWithErrors: { doc_count: 1 },
+                  pageLoads: { value: 12 },
+                  jsErrors: { value: 1 },
+                  httpRequests: { value: 5 },
+                  failedHttpRequests: { value: 1 },
+                }),
+                // And those of an SDK that reports no rate, or summaries written before the rate.
+                rateBucket(1, 2, { pageLoads: { value: 5 }, httpRequests: { value: 1 } }),
+              ],
+            },
+            loadTime: { values: [{ key: 75, value: 1800 }] },
+            loadTimeSamples: { value: 17 },
+            histogramLoadTimes: { value: 17 },
+            timedHttpRequests: { value: 6 },
+            requestDurationMs: { value: 1200 },
+          },
+        }) as never;
+      client.search.mockResolvedValueOnce(sampled(CURRENT_SESSIONS)).mockResolvedValueOnce(
+        sessionsResponse(32, {
+          loadTime: { values: [{ key: 75, value: 2000 }] },
+          loadTimeSamples: { value: 90 },
+          histogramLoadTimes: { value: 90 },
+        })
+      );
+
+      const kpis = await getOtelOverviewKpis({
+        esClient,
+        serviceName: 'storefront-web',
+        start: 2 * HOUR,
+        end: 3 * HOUR,
+        summaries: reach(3 * HOUR),
+      });
+
+      expect(kpis.sessions.value).toBe(4 / 0.1 + 2);
+      expect(kpis.pageLoads.value).toBe(12 / 0.1 + 5);
+      expect(kpis.jsErrors.value).toBe(1 / 0.1);
+      expect(kpis.errorFreeSessions.value).toBeCloseTo(1 - 10 / 42);
+      expect(kpis.counts.httpRequests).toBe(5 / 0.1 + 1);
+      expect(kpis.counts.failedHttpRequests).toBe(1 / 0.1);
+      // Samples and timings are of the recorded sessions as they are.
+      expect(kpis.counts.loadTimeSamples).toBe(17);
+      expect(kpis.loadTime.value).toBe(1800);
+      expect(kpis.requestLatency.value).toBe(200);
+      const [[request]] = client.search.mock.calls;
+      expect(JSON.stringify(request)).toContain(
+        '"terms":{"field":"session.sampling_rate","missing":1,"value_type":"double","size":100}'
       );
     });
 

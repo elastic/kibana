@@ -44,7 +44,16 @@ export interface WebVitalSamples {
 
 /** One session's summary, as the summaries task writes it. */
 export interface SessionDocument {
-  session: { id: string };
+  session: {
+    id: string;
+    /**
+     * The share of sessions EDOT Browser records (`session.sampling_rate`), 1 when it reports none:
+     * each recorded session stands for `1 / sampling_rate` sessions in the counts over sessions.
+     * Mapped without a `SESSIONS_VERSION` bump: readers take a summary without it as recorded in
+     * full.
+     */
+    sampling_rate?: number;
+  };
   /** The application, and the version its latest event reports. */
   service: { name: string; version?: string | null };
   start_time: string;
@@ -151,7 +160,7 @@ const frustrationMappings = {
 export const sessionsIndexMappings = {
   dynamic: false,
   properties: {
-    session: { properties: { id: keyword } },
+    session: { properties: { id: keyword, sampling_rate: { type: 'double' } } },
     service: { properties: { name: keyword, version: keyword } },
     start_time: { type: 'date' },
     end_time: { type: 'date' },

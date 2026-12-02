@@ -240,10 +240,8 @@ const getEventsKpis = async ({
  * A summary written before the summaries kept the request durations has requests but none timed;
  * the events then give the latency.
  */
-const lacksRequestDurations = ({
-  http_requests: requests,
-  timed_http_requests: timed,
-}: SessionsKpisRow) => (requests ?? 0) > 0 && timed === 0;
+const lacksRequestDurations = ({ counts, timed_http_requests: timed }: SessionsKpisRow) =>
+  timed === 0 && counts.some(({ http_requests: requests }) => (requests ?? 0) > 0);
 
 /**
  * A summary written before the summaries kept the load times' histogram has load times but none in
@@ -313,18 +311,12 @@ const getSummariesKpis = async (search: KpisSearch) => {
     withLatency: periods.some(lacksRequestDurations),
   };
   const [currentTimings, previousTimings] = await getEventsTimings(search, options);
-  // The summaries' counts are of the sessions recorded, unscaled by any sampling rate.
   const toPeriodKpis = (
     {
+      counts,
       request_latency_ms: requestLatencyMs,
       load_time: loadTime,
       load_time_samples: loadTimeSamples,
-      sessions: sessionCount,
-      sessions_with_errors: sessionsWithErrors,
-      page_loads: pageLoads,
-      js_errors: jsErrors,
-      http_requests: httpRequests,
-      failed_http_requests: failedHttpRequests,
     }: SessionsKpisRow,
     timings: OverviewTimingsRow | undefined
   ) =>
@@ -335,14 +327,8 @@ const getSummariesKpis = async (search: KpisSearch) => {
         request_duration: timings?.request_duration,
         ...(options.withLatency ? {} : { request_latency_ms: requestLatencyMs }),
       },
-      {
-        sessions: sessionCount,
-        sessions_with_errors: sessionsWithErrors,
-        page_loads: pageLoads,
-        js_errors: jsErrors,
-        http_requests: httpRequests,
-        failed_http_requests: failedHttpRequests,
-      }
+      // Each sampled session stands for `1 / rate` sessions, as in the events' counts.
+      extrapolatedCounts(counts)
     );
   return {
     current: toPeriodKpis(sessions.current, currentTimings),

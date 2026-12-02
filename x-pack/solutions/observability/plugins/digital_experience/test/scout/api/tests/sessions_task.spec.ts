@@ -332,7 +332,8 @@ apiTest.describe(
           const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
           const noSamples = { count: 0, good: 0, needs_improvement: 0, poor: 0 };
           expect(await getSummary(esClient, SESSION)).toStrictEqual({
-            session: { id: SESSION },
+            // The test events report no sampling rate: the session counts as recorded in full.
+            session: { id: SESSION, sampling_rate: 1 },
             service: { name: APP, version: null },
             start_time: at(0),
             end_time: at(30 * SECOND_MS),

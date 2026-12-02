@@ -33,6 +33,13 @@ export interface SessionsKpisParams {
 }
 
 const LOAD_TIME_HISTOGRAM = 'load_time.histogram';
+const SAMPLING_RATE = 'session.sampling_rate';
+
+/**
+ * The most sampling rates the counts are split by. A rate is EDOT Browser configuration, so an
+ * application has a few, one per release that changed it at most.
+ */
+const MAX_SAMPLING_RATES = 100;
 
 const atLeastOne = (field: string): estypes.QueryDslQueryContainer => ({
   range: { [field]: { gte: 1 } },
@@ -41,7 +48,9 @@ const atLeastOne = (field: string): estypes.QueryDslQueryContainer => ({
 /**
  * The KPIs the session summaries hold, of the sessions that overlap the period, as the
  * Applications list reads them: a session counts with all its events, also those outside the
- * period. A session without a JS error or a failed HTTP request has none of the two counts.
+ * period. A session without a JS error or a failed HTTP request has none of the two counts. The
+ * counts are per sampling rate, which the caller scales up as the events' (`extrapolatedCount`);
+ * the timings are of the recorded sessions as they are.
  */
 export const sessionsKpisSearch = ({
   serviceName,
@@ -53,7 +62,7 @@ export const sessionsKpisSearch = ({
 }: SessionsKpisParams) => ({
   index: SESSIONS_INDEX_PATTERN,
   size: 0,
-  track_total_hits: true,
+  track_total_hits: false,
   // Before sessions are set up there is no index, and no sessions.
   ignore_unavailable: true,
   allow_no_indices: true,
@@ -73,19 +82,27 @@ export const sessionsKpisSearch = ({
     },
   },
   aggs: {
-    sessionsWithErrors: {
-      filter: {
-        bool: {
-          should: [atLeastOne('js_error_count'), atLeastOne('http_failed_request_count')],
-          minimum_should_match: 1,
+    // A summary written before it kept the rate is of a session recorded in full. An index
+    // created before doesn't map the rate: `value_type` keeps its rate a number, which merges with
+    // the other indices' instead of failing the search.
+    byRate: {
+      terms: { field: SAMPLING_RATE, missing: 1, value_type: 'double', size: MAX_SAMPLING_RATES },
+      aggs: {
+        sessionsWithErrors: {
+          filter: {
+            bool: {
+              should: [atLeastOne('js_error_count'), atLeastOne('http_failed_request_count')],
+              minimum_should_match: 1,
+            },
+          },
         },
+        pageLoads: sumOf('page_load_count'),
+        jsErrors: sumOf('js_error_count'),
+        httpRequests: sumOf('http_request_count'),
+        failedHttpRequests: sumOf('http_failed_request_count'),
       },
     },
-    pageLoads: sumOf('page_load_count'),
     loadTimeSamples: sumOf('load_time.count'),
-    jsErrors: sumOf('js_error_count'),
-    httpRequests: sumOf('http_request_count'),
-    failedHttpRequests: sumOf('http_failed_request_count'),
     requestDurationMs: sumOf('http_request_duration.sum_ms'),
     timedHttpRequests: sumOf('http_request_duration.count'),
     // The load times of every session as one distribution, which a summary's own p75 can't give.
@@ -95,13 +112,21 @@ export const sessionsKpisSearch = ({
   },
 });
 
-interface SessionsKpisAggregations {
+interface RateBucket {
+  /** The sampling rate. */
+  key: number;
+  /** The sessions recorded at it. */
+  doc_count: number;
   sessionsWithErrors: { doc_count: number };
   pageLoads: { value: number | null };
-  loadTimeSamples: { value: number | null };
   jsErrors: { value: number | null };
   httpRequests: { value: number | null };
   failedHttpRequests: { value: number | null };
+}
+
+interface SessionsKpisAggregations {
+  byRate: { buckets: RateBucket[] };
+  loadTimeSamples: { value: number | null };
   requestDurationMs: { value: number | null };
   timedHttpRequests: { value: number | null };
   loadTime: PercentilesAggregation;
@@ -109,36 +134,38 @@ interface SessionsKpisAggregations {
 }
 
 /**
- * The columns of `OverviewKpisRow` and `OverviewKpiCountsRow` that the summaries have, and the
- * request latency.
+ * The columns of `OverviewKpisRow` that the summaries have, their counts and the request latency.
  */
-export type SessionsKpisRow = Omit<OverviewKpisRow, 'request_duration'> &
-  Required<Omit<OverviewKpiCountsRow, 'session_rate'>> & {
-    /**
-     * The page loads with a load time in the summaries' histograms: none where the summaries
-     * predate them, while `load_time_samples` has some.
-     */
-    histogram_load_times: number;
-    /** The HTTP requests that report a duration, which the latency averages over. */
-    timed_http_requests: number;
-    /** The average duration of those requests, `null` without any. */
-    request_latency_ms: number | null;
-  };
+export type SessionsKpisRow = Omit<OverviewKpisRow, 'request_duration'> & {
+  /** The counts of the sessions of each sampling rate, as the events' `overviewKpiCountsQuery`. */
+  counts: OverviewKpiCountsRow[];
+  /**
+   * The page loads with a load time in the summaries' histograms: none where the summaries
+   * predate them, while `load_time_samples` has some.
+   */
+  histogram_load_times: number;
+  /** The HTTP requests that report a duration, which the latency averages over. */
+  timed_http_requests: number;
+  /** The average duration of those requests, `null` without any. */
+  request_latency_ms: number | null;
+};
 
 const toRow = (response: estypes.SearchResponse<unknown>): SessionsKpisRow => {
   const aggregations = response.aggregations as unknown as SessionsKpisAggregations | undefined;
-  const { total } = response.hits;
   const timedHttpRequests = aggregations?.timedHttpRequests.value ?? 0;
   return {
-    sessions: typeof total === 'number' ? total : (total?.value ?? 0),
-    sessions_with_errors: aggregations?.sessionsWithErrors.doc_count ?? 0,
-    page_loads: aggregations?.pageLoads.value ?? 0,
+    counts: (aggregations?.byRate.buckets ?? []).map((bucket) => ({
+      session_rate: bucket.key,
+      sessions: bucket.doc_count,
+      sessions_with_errors: bucket.sessionsWithErrors.doc_count,
+      page_loads: bucket.pageLoads.value ?? 0,
+      js_errors: bucket.jsErrors.value ?? 0,
+      http_requests: bucket.httpRequests.value ?? 0,
+      failed_http_requests: bucket.failedHttpRequests.value ?? 0,
+    })),
     load_time_samples: aggregations?.loadTimeSamples.value ?? 0,
     load_time: aggregations ? getPercentile(aggregations.loadTime) : null,
     histogram_load_times: aggregations?.histogramLoadTimes.value ?? 0,
-    js_errors: aggregations?.jsErrors.value ?? 0,
-    http_requests: aggregations?.httpRequests.value ?? 0,
-    failed_http_requests: aggregations?.failedHttpRequests.value ?? 0,
     timed_http_requests: timedHttpRequests,
     request_latency_ms:
       timedHttpRequests > 0
@@ -163,7 +190,10 @@ export const getSessionsKpis = async (
         toRow(await esClient.search(OVERVIEW_SESSIONS_KPIS_SPAN_NAME, sessionsKpisSearch(period)))
       )
     );
-    return current.sessions === 0 && previous.sessions === 0 ? undefined : { current, previous };
+    // A rate has a bucket only with sessions.
+    return current.counts.length === 0 && previous.counts.length === 0
+      ? undefined
+      : { current, previous };
   } catch (error) {
     // The KPI route asks for the Overview's privileges, not the read of the summaries.
     if (isResponseError(error) && error.statusCode === 403) {

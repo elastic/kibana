@@ -741,6 +741,15 @@ Summaries being rebuilt for another version read the events too. The scorecard a
 events: its baseline reaches back further than the summaries are kept, and its periods compare
 only on the same source.
 
+**Sampling.** A summary keeps the share of sessions EDOT Browser records (`session.sampling_rate`,
+1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no
+rate and read as 1. The Overview KPIs split the summaries' counts by rate and scale them up with
+`extrapolatedCount`, as the events' counts are, so that both sources count every session a sampled
+one stands for. Percentiles, sample counts and the latency stay those of the recorded sessions. The
+rate was mapped without a `SESSIONS_VERSION` bump: a summary without it counts as recorded in full,
+and the search reads the rate as a `double` (`value_type`) so that an index created before, which
+doesn't map it, merges with the others.
+
 **Histograms.** A percentile across sessions can't come from each session's own p75: on the
 synthtrace data the p75 of p75s was 3% to 5% higher than the p75 of the samples for LCP, INP, FCP
 and TTFB, and 9% to 14% for CLS. Each summary keeps its latest 50 load times and samples of each

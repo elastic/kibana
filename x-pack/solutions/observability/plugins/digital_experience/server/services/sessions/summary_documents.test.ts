@@ -34,6 +34,7 @@ const summaryRow = (overrides: EsqlRow = {}): EsqlRow => ({
   // Nanoseconds, as the spans store them.
   http_request_duration_sum: 1_250_000_000,
   http_timed_request_count: 5,
+  sampling_rate: 0.25,
   attribute_environment: 'production',
   attribute_user: 'Ana@Example.com',
   attribute_browser: 'Chrome',
@@ -89,7 +90,7 @@ describe('toSessionDocuments', () => {
     const [document] = toSessionDocuments([summaryRow(JOURNEY)]);
 
     expect(document).toEqual({
-      session: { id: 'Session-A' },
+      session: { id: 'Session-A', sampling_rate: 0.25 },
       service: { name: 'storefront-web', version: '2.4.0' },
       start_time: '2026-11-10T10:00:00.000Z',
       end_time: '2026-11-10T10:05:00.000Z',
@@ -162,6 +163,14 @@ describe('toSessionDocuments', () => {
 
     expect(one.has_replay).toBe(true);
     expect(several.has_replay).toBe(true);
+  });
+
+  it('keeps the sampling rate of the session, and 1 for one recorded in full', () => {
+    const [sampled] = toSessionDocuments([summaryRow({ sampling_rate: 0.1 })]);
+    const [full] = toSessionDocuments([summaryRow({ sampling_rate: null })]);
+
+    expect(sampled.session.sampling_rate).toBe(0.1);
+    expect(full.session.sampling_rate).toBe(1);
   });
 
   it('has no replay without a replay start record, as a value rather than a missing one', () => {

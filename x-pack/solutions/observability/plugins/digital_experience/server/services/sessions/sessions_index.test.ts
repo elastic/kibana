@@ -42,7 +42,7 @@ const samples = { count: 4, good: 2, needs_improvement: 1, poor: 1 };
 const histogram = { values: [1817], counts: [1] };
 
 const fullDocument: SessionDocument = {
-  session: { id: 'session-a' },
+  session: { id: 'session-a', sampling_rate: 0.5 },
   service: { name: 'storefront-web', version: '2.4.0' },
   start_time: '2026-10-27T10:00:00.000Z',
   end_time: '2026-10-27T10:05:00.000Z',

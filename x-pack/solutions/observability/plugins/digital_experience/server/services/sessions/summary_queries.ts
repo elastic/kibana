@@ -50,6 +50,7 @@ import {
   SESSION_ATTRIBUTE_FIELDS,
   type SessionAttribute,
 } from '../../../common/session_attribute_fields';
+import { SESSION_RATE_COLUMN, sessionRateEval } from '../../../common/session_sampling';
 import {
   NULLIFY_UNMAPPED_FIELDS,
   SOURCE_CSS_SELECTOR_FIELD,
@@ -327,6 +328,9 @@ const SESSION_STATS: Stat[] = [
   // Overview's average request latency adds these up over sessions.
   ['http_request_duration_sum', `SUM(${DURATION}) WHERE is_http_request`],
   ['http_timed_request_count', `COUNT(${DURATION}) WHERE is_http_request`],
+  // The share of sessions EDOT Browser records, which the session keeps. Its events without one,
+  // such as the replay records, read as 1, so the lowest is the session's.
+  ['sampling_rate', `MIN(${SESSION_RATE_COLUMN})`],
   ...ATTRIBUTE_STATS,
 ];
 
@@ -406,6 +410,7 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
        is_click = event IN (${texts(CLICK_EVENTS)}) OR span IN (${texts(CLICK_EVENTS)}),
        is_frustration = event IN (${texts(FRUSTRATION_EVENTS)}),
        ${HTTP_REQUEST_EVALS},
+       ${sessionRateEval()},
        ${SEEN_EVALS.join(',\n       ')}
 | FORK (STATS ${renderStats(SESSION_STATS, '              ')}
           BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})

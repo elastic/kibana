@@ -229,6 +229,16 @@ describe('sessionSummaryQuery', () => {
     expect(query).toContain('http_timed_request_count = MAX(http_timed_request_count)');
   });
 
+  it('keeps the sampling rate of the session, which its events without one read as 1', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain(
+      'session_rate = CASE(TO_DOUBLE(attributes.session.sampling_rate) > 0 AND TO_DOUBLE(attributes.session.sampling_rate) <= 1, TO_DOUBLE(attributes.session.sampling_rate), 1.0)'
+    );
+    expect(query).toContain('sampling_rate = MIN(session_rate)');
+    expect(query).toContain('sampling_rate = MAX(sampling_rate)');
+  });
+
   it('keeps the latest load times and web vital samples of a session, whole, for its histograms', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
 

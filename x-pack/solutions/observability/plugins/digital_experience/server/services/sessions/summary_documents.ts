@@ -162,7 +162,7 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
 
     return [
       {
-        session: { id: sessionId },
+        session: { id: sessionId, sampling_rate: numberOr(row.sampling_rate, 1) },
         service: { name: serviceName, version: attributeOf(row, 'appVersion') },
         start_time: startTime,
         end_time: endTime,
