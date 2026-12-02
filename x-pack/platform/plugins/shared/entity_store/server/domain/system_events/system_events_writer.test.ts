@@ -10,7 +10,7 @@ import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { SystemEventsWriter, buildLifecycleDoc, buildRunDoc } from './system_events_writer';
 import { resetEnsuredSystemEventsNamespaces } from './ensure_system_events_streams';
-import { SYSTEM_EVENT_ACTION } from './types';
+import { LIFECYCLE_ACTION, SYSTEM_EVENT_ACTION } from './types';
 
 const EXTRACTION_RUNS = '.entities.v2.system.extraction_runs.default';
 const EVENTS = '.entities.v2.system.events.default';
@@ -89,6 +89,25 @@ describe('SystemEventsWriter', () => {
 
     expect(esClient.indices.createDataStream).not.toHaveBeenCalled();
     expect(esClient.index).not.toHaveBeenCalled();
+  });
+
+  it('records an install failure before the latest index exists', async () => {
+    esClient.indices.exists.mockResolvedValue(false);
+
+    await writer.writeLifecycle(
+      {
+        action: LIFECYCLE_ACTION.install,
+        outcome: 'failure',
+        trigger: 'user',
+        entityType: 'host',
+        error: new Error('pipeline failed'),
+      },
+      { duringInstall: true }
+    );
+
+    expect(esClient.index).toHaveBeenCalledWith(
+      expect.objectContaining({ index: '.entities.v2.system.events.default' })
+    );
   });
 
   it('ensures the streams once per namespace', async () => {

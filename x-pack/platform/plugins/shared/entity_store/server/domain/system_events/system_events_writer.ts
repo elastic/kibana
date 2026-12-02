@@ -77,7 +77,9 @@ export const buildLifecycleDoc = (
     outcome: input.outcome,
     ...(input.reason ? { reason: input.reason } : {}),
   },
-  ...(input.error !== undefined ? { error: { message: toViewerSafeErrorMessage(input.error) } } : {}),
+  ...(input.error !== undefined
+    ? { error: { message: toViewerSafeErrorMessage(input.error) } }
+    : {}),
   entity_store: {
     namespace,
     trigger: input.trigger,
@@ -121,9 +123,22 @@ export class SystemEventsWriter {
     await this.write(dataStream, buildRunDoc(this.namespace, input));
   }
 
-  /** Writes one lifecycle doc to the events stream. */
-  public async writeLifecycle(input: LifecycleEventInput): Promise<void> {
-    await this.writeEvent(buildLifecycleDoc(this.namespace, input));
+  /**
+   * Writes one lifecycle doc to the events stream. `duringInstall` writes even before the latest
+   * entities index exists, so an install that fails early is recorded.
+   */
+  public async writeLifecycle(
+    input: LifecycleEventInput,
+    { duringInstall = false }: { duringInstall?: boolean } = {}
+  ): Promise<void> {
+    await this.write(
+      getSystemEventsDataStreamName(this.namespace),
+      buildLifecycleDoc(this.namespace, input),
+      undefined,
+      {
+        duringInstall,
+      }
+    );
   }
 
   /**
@@ -134,9 +149,18 @@ export class SystemEventsWriter {
     return this.write(getSystemEventsDataStreamName(this.namespace), doc, id);
   }
 
-  private async write(dataStream: string, doc: SystemEventDoc, id?: string): Promise<boolean> {
+  private async write(
+    dataStream: string,
+    doc: SystemEventDoc,
+    id?: string,
+    { duringInstall = false }: { duringInstall?: boolean } = {}
+  ): Promise<boolean> {
     try {
-      if (!(await ensureSystemEventsStreamsOnce(this.esClient, this.namespace, this.logger))) {
+      if (
+        !(await ensureSystemEventsStreamsOnce(this.esClient, this.namespace, this.logger, {
+          duringInstall,
+        }))
+      ) {
         return false;
       }
       await this.esClient.index({

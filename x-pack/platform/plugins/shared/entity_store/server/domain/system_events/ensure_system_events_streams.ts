@@ -88,21 +88,25 @@ const ensuredNamespaces = new Set<string>();
 /**
  * Installs the streams at most once per namespace per process, and only while Entity Store is
  * installed: a run that ends after uninstall must not recreate the streams. Returns false when
- * the streams may be missing, so the caller can skip the write.
+ * the streams may be missing, so the caller can skip the write. `duringInstall` skips the
+ * installed check, so an install that fails before it creates the latest index is recorded.
  */
 export const ensureSystemEventsStreamsOnce = async (
   esClient: ElasticsearchClient,
   namespace: string,
-  logger: Logger
+  logger: Logger,
+  { duringInstall = false }: { duringInstall?: boolean } = {}
 ): Promise<boolean> => {
   if (ensuredNamespaces.has(namespace)) {
     return true;
   }
   try {
-    const latestIndex = await resolveLatestEntitiesIndexName(esClient, namespace);
-    if (!(await esClient.indices.exists({ index: latestIndex }))) {
-      logger.debug(`Entity store is not installed in "${namespace}"; skipping system events`);
-      return false;
+    if (!duringInstall) {
+      const latestIndex = await resolveLatestEntitiesIndexName(esClient, namespace);
+      if (!(await esClient.indices.exists({ index: latestIndex }))) {
+        logger.debug(`Entity store is not installed in "${namespace}"; skipping system events`);
+        return false;
+      }
     }
     await installSystemEventsStreams(esClient, namespace);
     ensuredNamespaces.add(namespace);
