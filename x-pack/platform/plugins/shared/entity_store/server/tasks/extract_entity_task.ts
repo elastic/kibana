@@ -125,6 +125,8 @@ async function bootstrapNonPriorityTask({
   dualProcessEnabled: boolean;
   logger: Logger;
 }): Promise<void> {
+  // Set while the non-priority process is not bootstrapped yet, so a failed bootstrap is recorded.
+  let recordBootstrapFailure: ((error: unknown) => Promise<void>) | undefined;
   try {
     const [coreStart, pluginsStart] = await core.getStartServices();
 
@@ -158,6 +160,23 @@ async function bootstrapNonPriorityTask({
       return;
     }
 
+    const writer = new SystemEventsWriter({
+      esClient: coreStart.elasticsearch.client.asInternalUser,
+      logger,
+      namespace,
+    });
+    const bootstrapEvent = {
+      action: LIFECYCLE_ACTION.nonPriorityToggled,
+      trigger: 'system',
+      reason: SYSTEM_EVENT_REASON.initialized,
+      entityType,
+      mode: EXTRACTION_MODE.nonPriority,
+    } as const;
+    if (descriptor.nonPriorityStatus === null || descriptor.nonPriorityStatus === undefined) {
+      recordBootstrapFailure = (error) =>
+        writer.writeLifecycle({ ...bootstrapEvent, outcome: 'failure', error });
+    }
+
     const { frequency } = getMergedConfig(
       entityType,
       globalOverrides,
@@ -181,18 +200,7 @@ async function bootstrapNonPriorityTask({
       await engineDescriptorClient.update(entityType, {
         nonPriorityStatus: dualProcessEnabled ? ENGINE_STATUS.STARTED : ENGINE_STATUS.STOPPED,
       });
-      await new SystemEventsWriter({
-        esClient: coreStart.elasticsearch.client.asInternalUser,
-        logger,
-        namespace,
-      }).writeLifecycle({
-        action: LIFECYCLE_ACTION.nonPriorityToggled,
-        outcome: 'success',
-        trigger: 'system',
-        reason: SYSTEM_EVENT_REASON.initialized,
-        entityType,
-        mode: EXTRACTION_MODE.nonPriority,
-      });
+      await writer.writeLifecycle({ ...bootstrapEvent, outcome: 'success' });
     }
   } catch (err) {
     logger.warn(
@@ -200,6 +208,7 @@ async function bootstrapNonPriorityTask({
         (err as Error).message
       }`
     );
+    await recordBootstrapFailure?.(err);
   }
 }
 
