@@ -167,6 +167,7 @@ export class Plugin implements PluginType<
           core,
           logger: this.logger,
           taskManager,
+          configuredConcurrency: this.config.sessions.concurrency,
           getSettings: getSessionsSettings,
         })
       );

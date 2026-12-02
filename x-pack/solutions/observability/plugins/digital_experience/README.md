@@ -961,11 +961,11 @@ xpack.digital_experience.sessions:
   while a run is busy. At about 300,000 changed sessions a minute on two 32 vCPU nodes, 4 instead
   of 2 cut a run from about 106 to 77 seconds, for an ES|QL request breaker peak of 352 MB and a
   worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
-  budgets a node's capacity by a task type's cost, fixed when Kibana starts, while the concurrency
-  can change from the app without a restart, so each task always costs `ExtraLarge`, which Task
-  Manager budgets about 250 MB for: enough for the most it can run, four queries of about 50 MB.
-  `Large` (about 100 MB) would cover the default two, but not a higher value saved in the app.
-  Four is the most `ExtraLarge` covers, so it is the maximum.
+  budgets a node's capacity by a task type's cost, set from kibana.yml's concurrency when Kibana
+  starts: `Normal` for one, `Large` for the default two and `ExtraLarge` for three or four, which
+  Task Manager budgets about 50, 100 and 250 MB for. A value saved in the app leaves the cost as it
+  is, so one higher than kibana.yml's runs over the task's budget. Four is the most `ExtraLarge`
+  covers, so it is the maximum.
 
 #### Session summaries settings
 

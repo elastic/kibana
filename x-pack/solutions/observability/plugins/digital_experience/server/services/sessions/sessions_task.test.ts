@@ -548,7 +548,14 @@ describe('registerSessionsTask', () => {
     const logger = loggingSystemMock.createLogger();
     const taskManager = taskManagerMock.createSetup();
     const getSettings = jest.fn().mockResolvedValue({ frequency: '1m', concurrency: 2 });
-    registerSessionsTask({ platform, core, logger, taskManager, getSettings });
+    registerSessionsTask({
+      platform,
+      core,
+      logger,
+      taskManager,
+      configuredConcurrency: 2,
+      getSettings,
+    });
     const definitions: TaskDefinitionRegistry =
       taskManager.registerTaskDefinitions.mock.calls[0][0];
     return { core, getSettings, definition: definitions[platform.taskType] };
@@ -566,11 +573,8 @@ describe('registerSessionsTask', () => {
   it('registers a task that a stuck query cannot hold for long', () => {
     const { definition } = setup();
 
-    // Its settings run 2 queries at once, but the app can raise that to 4 without a restart, about
-    // 200 MB of queries, so it always claims an extra large share.
-    expect(definition).toEqual(
-      expect.objectContaining({ timeout: '5m', cost: TaskCost.ExtraLarge })
-    );
+    // kibana.yml runs 2 queries at once, about 100 MB of queries, so it claims a large share.
+    expect(definition).toEqual(expect.objectContaining({ timeout: '5m', cost: TaskCost.Large }));
     expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
   });
 

@@ -17,7 +17,6 @@ import type {
 import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES,
-  SESSIONS_MAX_CONCURRENCY,
   type SessionsSettings,
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
@@ -377,7 +376,8 @@ const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
 /**
  * What a run costs Task Manager, which budgets a node's capacity by it: the cheapest cost whose
  * memory covers the summary queries in flight, so one is an ordinary task, the default of two a
- * large one, and up to the maximum of four an extra large one.
+ * large one, and up to the maximum of four an extra large one. A task type's cost is fixed at
+ * registration, so it follows kibana.yml's concurrency rather than one saved in the app.
  */
 export const taskCostOf = (concurrency: number): TaskCost => {
   const mb = concurrency * MB_PER_SUMMARY_QUERY;
@@ -396,12 +396,15 @@ export const registerSessionsTask = ({
   core,
   logger,
   taskManager,
+  configuredConcurrency,
   getSettings,
 }: {
   platform: SessionsPlatform;
   core: CoreSetup;
   logger: Logger;
   taskManager: TaskManagerSetupContract;
+  /** kibana.yml's concurrency, which sets the task's cost. */
+  configuredConcurrency: number;
   /** The settings saved in the app over kibana.yml's; never fails. */
   getSettings: () => Promise<SessionsSettings>;
 }): void => {
@@ -413,9 +416,7 @@ export const registerSessionsTask = ({
       // A run starts no window after 45s and stops one after 4m; this only stops one stuck on a
       // query.
       timeout: '5m',
-      // The concurrency can change from the app without a restart, while a task type's cost is
-      // fixed here, so it budgets for the most the settings allow.
-      cost: taskCostOf(SESSIONS_MAX_CONCURRENCY),
+      cost: taskCostOf(configuredConcurrency),
       stateSchemaByVersion: { 1: { schema: stateSchema, up: (state) => state } },
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {

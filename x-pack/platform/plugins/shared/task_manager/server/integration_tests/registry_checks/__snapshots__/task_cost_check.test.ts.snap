@@ -155,11 +155,11 @@ Array [
     "taskType": "alerting_v2:alert_actions_cleanup",
   },
   Object {
-    "cost": 10,
+    "cost": 4,
     "taskType": "digital_experience:mobile-sessions-summaries",
   },
   Object {
-    "cost": 10,
+    "cost": 4,
     "taskType": "digital_experience:sessions-summaries",
   },
   Object {
