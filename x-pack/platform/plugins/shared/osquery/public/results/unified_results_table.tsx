@@ -18,10 +18,11 @@ import { i18n } from '@kbn/i18n';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { pagePathGetters } from '@kbn/fleet-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type {
   UnifiedDataTableSettings,
   UnifiedDataTableRestorableState,
+  SortOrder,
 } from '@kbn/unified-data-table';
 import { UnifiedDataTable, DataLoadingState, DataGridDensity } from '@kbn/unified-data-table';
 import { CellActionsProvider } from '@kbn/cell-actions';
@@ -182,6 +183,10 @@ const UnifiedResultsTableComponent: React.FC<ResultsTableComponentProps> = ({
   const [sortingColumns, setSortingColumns] = useState<
     Array<{ id: string; direction: 'asc' | 'desc' }>
   >([{ id: 'agent.name', direction: Direction.asc }]);
+  const gridSort = useMemo<SortOrder[]>(
+    () => sortingColumns.map((col) => [col.id, col.direction]),
+    [sortingColumns]
+  );
 
   const ecsMappingColumns = useMemo(() => keys(ecsMapping || {}), [ecsMapping]);
 
@@ -215,8 +220,8 @@ const UnifiedResultsTableComponent: React.FC<ResultsTableComponentProps> = ({
         mapping && typeof mapping === 'object' && 'name' in mapping
           ? (mapping as { name: string }).name
           : typeof mapping === 'string'
-          ? mapping
-          : undefined;
+            ? mapping
+            : undefined;
 
       if (fieldName) {
         handleFilter({ name: fieldName } as DataViewField, value, mode);
@@ -625,7 +630,7 @@ const UnifiedResultsTableComponent: React.FC<ResultsTableComponentProps> = ({
                   setExpandedDoc={setExpandedDoc}
                   renderDocumentView={renderDocumentView}
                   externalCustomRenderers={externalCustomRenderers}
-                  sort={sortingColumns.map((col) => [col.id, col.direction])}
+                  sort={gridSort}
                   onSort={handleSort}
                   onSetColumns={handleSetColumns}
                   onResize={handleResize}

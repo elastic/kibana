@@ -31,7 +31,6 @@ dependsOn:
   - '@kbn/kibana-react-plugin'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/logs-shared-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/unified-search-plugin'
   - '@kbn/storybook'
   - '@kbn/share-plugin'
@@ -120,7 +119,7 @@ dependsOn:
   - '@kbn/core-spaces-common'
   - '@kbn/setup-node-env'
   - '@kbn/react-query'
-  - '@kbn/fs'
+  - '@kbn/content-sanitization'
   - '@kbn/kql'
   - '@kbn/scout'
   - '@kbn/es'
@@ -139,6 +138,8 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/core-http-browser'
   - '@kbn/core-feature-flags-server'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

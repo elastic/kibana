@@ -6,6 +6,7 @@
  */
 
 import type { ReactNode } from 'react';
+import type { Observable } from 'rxjs';
 import type { EuiButtonColor, IconType } from '@elastic/eui';
 import type {
   UnknownAttachment,
@@ -23,7 +24,6 @@ import type {
 export enum ActionButtonType {
   PRIMARY = 'primary',
   SECONDARY = 'secondary',
-  OVERFLOW = 'overflow',
 }
 
 export type AttachmentPreviewState = 'none' | 'preview_available' | 'previewing';
@@ -43,7 +43,7 @@ export interface AttachmentRenderProps<TAttachment extends UnknownAttachment = U
 
 /** Props passed to attachment renderers in the conversation details flyout. */
 export interface ConversationDetailsRenderProps<
-  TAttachment extends UnknownAttachment = UnknownAttachment
+  TAttachment extends UnknownAttachment = UnknownAttachment,
 > {
   /** The attachment to render, with version data selected by the consumer. */
   attachment: TAttachment;
@@ -94,11 +94,6 @@ export interface GetActionButtonsParams<TAttachment extends UnknownAttachment = 
   closeCanvas?: () => void;
   /** Callback to open the agent builder sidebar with the current conversation loaded. */
   openSidebarConversation?: () => void;
-  /**
-   * Optional callback for externally-controlled inline preview state.
-   * Use to mark an attachment as currently previewed outside canvas.
-   */
-  setPreviewBadgeState?: (previewBadgeState: AttachmentPreviewState) => void;
 }
 
 /**
@@ -142,7 +137,7 @@ export interface ActionButton {
  * Parameters passed to attachment lifecycle hooks.
  */
 export interface AttachmentLifecycleParams<
-  TAttachment extends UnknownAttachment = UnknownAttachment
+  TAttachment extends UnknownAttachment = UnknownAttachment,
 > {
   /** Returns the current attachment state */
   getAttachment: () => TAttachment;
@@ -269,6 +264,8 @@ export interface AttachmentUIDefinition<TAttachment extends UnknownAttachment = 
    * Buttons will appear alongside or below the rendered content.
    */
   getActionButtons?: (params: GetActionButtonsParams<TAttachment>) => ActionButton[];
+  /** Optional preview state of the inline card, e.g. `previewing` while the app shows it. */
+  getPreviewState$?: (attachment: TAttachment) => Observable<AttachmentPreviewState>;
   /**
    * Optional max-width (in px) for the inline attachment panel.
    * When provided, the outer panel will not exceed this width.

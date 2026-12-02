@@ -14,19 +14,24 @@ import {
   EuiIcon,
   EuiLink,
   EuiLoadingSpinner,
-  EuiMarkdownFormat,
   EuiPanel,
   EuiText,
   useEuiTheme,
   type IconType,
 } from '@elastic/eui';
+import { TimeAwareMarkdown } from '@kbn/agentic-investigations-common';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { HypothesisStatus } from '../../../common/hypotheses/hypotheses';
 import type { InvestigationProposalSummary } from '../../../common/investigations/investigation';
 import type { InvestigationSubjectType } from '../../../common/subjects/subject';
-import { getSubjectTitle } from '../../subjects/attachments/subject_title';
-import { useAlertsListLink, useSubjectLink } from '../../subjects/attachments/subject_link';
+import { getSubjectDisplayType, getSubjectTitle } from '../../subjects/attachments/subject_title';
+import {
+  useAlertsListLink,
+  useSubjectLink,
+  type SubjectLink,
+} from '../../subjects/attachments/subject_link';
 import type { SubjectRowData } from '../../subjects/attachments/subject_title';
+import { useSubjectFlyout } from '../../subjects/attachments/use_subject_flyout';
 import { SUBJECT_TYPE_LABELS } from '../../subjects/attachments/translations';
 import { HYPOTHESIS_STATUS_LABELS, confidenceLabel } from '../attachments/translations';
 import type { HypothesisTreeNodeData, HypothesisTreeNodeKind } from './build_hypothesis_graph';
@@ -216,7 +221,8 @@ const NodeShell = ({
         box-shadow: ${isSelected ? `0 0 0 2px ${roleColors.strongBorder}` : 'none'};
         cursor: pointer;
         opacity: ${isDimmed ? DIMMED_OPACITY : 1};
-        transition: opacity ${euiTheme.animation.normal} ease,
+        transition:
+          opacity ${euiTheme.animation.normal} ease,
           border-color ${euiTheme.animation.fast} ease;
 
         &:hover {
@@ -228,12 +234,14 @@ const NodeShell = ({
           outline-offset: ${euiTheme.focus.width};
         }
 
-        ${revealIndex !== undefined &&
-        css`
-          /* Fill backwards only: keeping the last frame's opacity would override the dimming. */
-          animation: ${nodeReveal} ${euiTheme.animation.slow} ease-out backwards;
-          animation-delay: ${revealIndex * 60}ms;
-        `}
+        ${
+          revealIndex !== undefined &&
+          css`
+            /* Fill backwards only: keeping the last frame's opacity would override the dimming. */
+            animation: ${nodeReveal} ${euiTheme.animation.slow} ease-out backwards;
+            animation-delay: ${revealIndex * 60}ms;
+          `
+        }
 
         @media (prefers-reduced-motion: reduce) {
           animation: none;
@@ -335,9 +343,9 @@ const ClampedMarkdown = ({
       ${clampLines(lines)}
     `}
   >
-    <EuiMarkdownFormat textSize="s" color={color}>
+    <TimeAwareMarkdown textSize="s" color={color}>
       {text}
-    </EuiMarkdownFormat>
+    </TimeAwareMarkdown>
   </div>
 );
 
@@ -423,9 +431,9 @@ const ActionCard = ({
         position: relative;
         width: 100%;
         text-align: left;
-        border-color: ${isSelected
-          ? euiTheme.colors.borderStrongPrimary
-          : euiTheme.colors.borderBaseSubdued};
+        border-color: ${
+          isSelected ? euiTheme.colors.borderStrongPrimary : euiTheme.colors.borderBaseSubdued
+        };
         box-shadow: ${isSelected ? `0 0 0 1px ${euiTheme.colors.borderStrongPrimary}` : 'none'};
 
         &:hover {
@@ -485,6 +493,63 @@ const STATUS_COUNT_BADGES: ReadonlyArray<{
   { status: 'investigating', color: 'hollow' },
 ];
 
+/**
+ * A click inside a flyout bubbles through its portal to the node, which would select it; this keeps
+ * the click inside the flyout.
+ */
+const FlyoutClickBoundary = ({ children }: { children: React.ReactNode }) => (
+  <div role="presentation" onClick={(event) => event.stopPropagation()}>
+    {children}
+  </div>
+);
+
+/**
+ * The trigger's link. A single alert whose source has a registered flyout opens it here, so the
+ * user stays on the investigation; every other trigger keeps following its link.
+ */
+const TriggerLink = ({
+  link,
+  subject,
+  alertCount,
+}: {
+  link: SubjectLink;
+  subject?: SubjectRowData;
+  alertCount: number;
+}) => {
+  const { href, onClick: onLinkClick, isExternal: isSlack } = link;
+  const { onClick: onTriggerLinkClick, flyout } = useSubjectFlyout(subject, href, {
+    onlyRegistered: true,
+    onLinkClick,
+  });
+  if (!href) {
+    return null;
+  }
+  return (
+    <>
+      <EuiText size="xs">
+        <EuiLink
+          href={href}
+          external={isSlack}
+          target={isSlack ? '_blank' : undefined}
+          data-test-subj="investigationHypothesisTreeTriggerLink"
+          // Following the link should not also select the node.
+          onClick={(event: React.MouseEvent) => {
+            event.stopPropagation();
+            onTriggerLinkClick?.(event);
+          }}
+        >
+          {isSlack
+            ? OPEN_SLACK_THREAD_LABEL
+            : alertCount > 1
+              ? viewAlertsLabel(alertCount)
+              : VIEW_ALERT_LABEL}
+        </EuiLink>
+      </EuiText>
+      {flyout && <FlyoutClickBoundary>{flyout}</FlyoutClickBoundary>}
+    </>
+  );
+};
+
 const HypothesisTreeNodeComponent = ({
   id,
   data,
@@ -504,13 +569,12 @@ const HypothesisTreeNodeComponent = ({
   switch (data.kind) {
     case 'trigger': {
       const [first, ...rest] = data.subjects;
-      const { href, onClick: onTriggerLinkClick, isExternal: isSlack } = triggerLink;
       return (
         <NodeShell kind="trigger" label={NODE_LABELS.trigger} {...selectableProps}>
           <EuiFlexGroup alignItems="flexStart" gutterSize="s" responsive={false}>
             <EuiFlexItem grow={false}>
               <EuiIcon
-                type={first ? TRIGGER_ICONS[first.type] : 'magnifyExclamation'}
+                type={first ? TRIGGER_ICONS[getSubjectDisplayType(first)] : 'magnifyExclamation'}
                 size="m"
                 aria-hidden={true}
               />
@@ -521,31 +585,15 @@ const HypothesisTreeNodeComponent = ({
               </BodyText>
               {first && (
                 <EuiText size="xs" color="subdued">
-                  {SUBJECT_TYPE_LABELS[first.type]}
+                  {SUBJECT_TYPE_LABELS[getSubjectDisplayType(first)]}
                   {rest.length > 0 && ` · ${moreSubjectsLabel(rest.length)}`}
                 </EuiText>
               )}
-              {href && (
-                <EuiText size="xs">
-                  <EuiLink
-                    href={href}
-                    external={isSlack}
-                    target={isSlack ? '_blank' : undefined}
-                    data-test-subj="investigationHypothesisTreeTriggerLink"
-                    // Following the link should not also select the node.
-                    onClick={(event: React.MouseEvent) => {
-                      event.stopPropagation();
-                      onTriggerLinkClick?.(event);
-                    }}
-                  >
-                    {isSlack
-                      ? OPEN_SLACK_THREAD_LABEL
-                      : triggerAlertCount > 1
-                      ? viewAlertsLabel(triggerAlertCount)
-                      : VIEW_ALERT_LABEL}
-                  </EuiLink>
-                </EuiText>
-              )}
+              <TriggerLink
+                link={triggerLink}
+                subject={triggerAlertCount > 1 ? undefined : triggerSubjects[0]}
+                alertCount={triggerAlertCount}
+              />
             </EuiFlexItem>
           </EuiFlexGroup>
         </NodeShell>

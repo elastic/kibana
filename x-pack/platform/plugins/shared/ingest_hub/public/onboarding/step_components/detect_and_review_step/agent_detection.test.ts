@@ -26,7 +26,7 @@ import {
 } from './agent_detection';
 
 const makeAgent = (id: string, status: Agent['status'], policyId = 'policy-1'): Agent =>
-  ({ id, status, policy_id: policyId } as Agent);
+  ({ id, status, policy_id: policyId }) as Agent;
 
 describe('getAgentHealthState', () => {
   it.each([
@@ -329,6 +329,28 @@ describe('deriveInstanceChipState', () => {
     isTimedOut: false,
   };
 
+  it('reports a running agent as unverified when its data goes outside the local cluster', () => {
+    expect(deriveInstanceChipState({ ...base, isDataVerifiable: false, hasLiveAgent: true })).toBe(
+      'unverified'
+    );
+  });
+
+  it('does not report unverified before an agent is running, or when the data can be checked', () => {
+    expect(deriveInstanceChipState({ ...base, isDataVerifiable: false })).toBe('detecting');
+    expect(deriveInstanceChipState({ ...base, hasLiveAgent: true })).toBe('detecting');
+  });
+
+  it('lets an unhealthy agent win over unverified', () => {
+    expect(
+      deriveInstanceChipState({
+        ...base,
+        agentHealth: 'unhealthy',
+        isDataVerifiable: false,
+        hasLiveAgent: true,
+      })
+    ).toBe('error');
+  });
+
   it('stays detecting while a healthy agent has not produced data', () => {
     expect(deriveInstanceChipState(base)).toBe('detecting');
   });
@@ -396,6 +418,11 @@ describe('aggregateInstanceChipStates', () => {
     [['receiving', 'detecting'], 'detecting'],
     [['receiving', 'instantiating'], 'instantiating'],
     [['detecting', 'instantiating'], 'detecting'],
+    [['unverified'], 'unverified'],
+    [['receiving', 'unverified'], 'unverified'],
+    [['unverified', 'detecting'], 'detecting'],
+    [['unverified', 'timeout'], 'timeout'],
+    [['unverified', 'error'], 'error'],
     [['receiving', 'timeout'], 'timeout'],
     [['timeout', 'detecting'], 'timeout'],
     [['receiving', 'error'], 'error'],
@@ -465,7 +492,7 @@ describe('assessAgent', () => {
       local_metadata: { elastic: { agent: { version } } },
       components: [{ id: 'system-metrics' }],
       ...overrides,
-    } as unknown as Agent);
+    }) as unknown as Agent;
   const LIVE = { total: 3, stopped: 0 };
 
   const assess = (agent: Agent, overrides: Record<string, unknown> = {}) =>
@@ -922,7 +949,7 @@ describe('liveAgentIds', () => {
 });
 
 describe('findAgentPolicyForAgent', () => {
-  const policy = (id: string) => ({ id } as unknown as AgentPolicy);
+  const policy = (id: string) => ({ id }) as unknown as AgentPolicy;
   const policies = [policy('ap-a'), policy('ap-b')];
 
   it('finds the policy an agent is enrolled in', () => {

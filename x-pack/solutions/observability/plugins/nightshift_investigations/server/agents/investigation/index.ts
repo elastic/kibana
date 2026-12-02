@@ -11,6 +11,8 @@ import type {
   AgentConfigContext,
   AgentTypeDefinition,
 } from '@kbn/agent-builder-server/agents';
+import { platformSignificantEventsTools } from '@kbn/agent-builder-common';
+import type { AgentCapabilities } from '@kbn/agent-builder-common';
 import type { Logger } from '@kbn/core/server';
 import {
   SET_HYPOTHESES_TOOL_ID,
@@ -25,9 +27,11 @@ import { PROPOSALS_CREATE_TOOL_ID } from '@kbn/proposals-common';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../../common';
 import instructions from './instructions/investigator.md.text';
 import decisionTreesSection from './instructions/decision_trees.text';
+// The reply rules live in their own file so a change to them runs the writeup eval on the PR.
+import responseStyleSection from './instructions/response_style.md.text';
 import { TIME_CONVERTER_TOOL_ID } from '../../tools/time_converter/tool';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
-import knowledgeCortexSection from './instructions/knowledge_cortex.text';
+import knowledgeWikiSection from './instructions/knowledge_wiki.text';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
 import { SANDBOX_STR_REPLACE_TOOL_ID } from '../../tools/sandbox_bash/str_replace_tool';
@@ -43,18 +47,30 @@ export const SANDBOX_TOOL_IDS = [
   SANDBOX_WRITE_FILE_TOOL_ID,
 ] as const;
 
+/**
+ * Built-in Agent Builder features every Nightshift agent type turns off. The agents reach data
+ * through the sandbox and their own tools, so the API tools (`describe_api`, `describe_api_type`,
+ * `execute_api` and `discover_apis`) only add tool definitions. Agent Builder's `bash` runs in its
+ * virtual filesystem, whose `/workspace` is not the sandbox's, so sandbox files read through it
+ * come back as missing.
+ */
+export const NIGHTSHIFT_AGENT_CAPABILITIES: AgentCapabilities = {
+  api_tools: { enabled: false },
+  bash_tool: { enabled: false },
+};
+
 /** The agentic investigations tools earlier versions of the agent recorded findings with. */
 export const INVESTIGATION_TOOL_IDS = [SET_IMPACT_TOOL_ID, SET_HYPOTHESES_TOOL_ID] as const;
 
 export const INVESTIGATION_AGENT_NAME = 'Nightshift Investigator';
 export const INVESTIGATION_AGENT_DESCRIPTION =
   'Answers an arbitrary investigation question by reasoning from cluster telemetry it queries ' +
-  'inside a sandbox and, when Cortex is enabled, records what it learns in the Nightshift Cortex wiki.';
+  'inside a sandbox and, when Wiki is enabled, records what it learns in the nightshift Wiki.';
 
 const SEMANTIC_MEMORY_SECTION = `
 **USING MEMORIES**
 Memories are observations from past tasks — they help steer your investigation but reflect a point in time and may no longer be current.
-- Inspect this turn's Semantic Memory paths from <system_update>, or \`/workspace/memories/.index.json\` when present.
+- Inspect this turn's Semantic Memory paths from <system_update>, or \`/workspace/memories/.index.json\` when present. Read them with \`nightshift_sandbox_view_file\`, and search or list \`/workspace/memories/\` with \`grep\` or \`ls\` through \`nightshift_sandbox_bash\`.
 - Independently verify memory claims against live connector APIs before including them in your reply.
 - Use them to guide where you look, but confirm the details are still accurate.
 - When you cannot confirm a memory claim, note it as a past observation (e.g. 'previously observed that…') so the user knows it needs confirmation.
@@ -62,18 +78,19 @@ Memories are observations from past tasks — they help steer your investigation
 `;
 
 const fillContextInstructions = ({
-  includeCortex,
+  includeWiki,
   includeDecisionTrees,
   includeMemory,
 }: {
-  includeCortex: boolean;
+  includeWiki: boolean;
   includeDecisionTrees: boolean;
   includeMemory: boolean;
 }): string =>
   instructions
+    .replace('{{response_style_section}}', responseStyleSection.trimEnd())
     .replace(
-      '{{knowledge_cortex_section}}',
-      includeCortex ? `\n${knowledgeCortexSection.trimEnd()}\n` : ''
+      '{{knowledge_wiki_section}}',
+      includeWiki ? `\n${knowledgeWikiSection.trimEnd()}\n` : ''
     )
     .replace('{{semantic_memory_section}}', includeMemory ? SEMANTIC_MEMORY_SECTION : '')
     .replace(
@@ -83,9 +100,11 @@ const fillContextInstructions = ({
 
 export interface InvestigationAgentTypeOptions {
   sandboxEnabled: boolean;
-  cortexEnabled: boolean;
+  wikiEnabled: boolean;
   memoryEnabled?: boolean;
   decisionTreesEnabled?: boolean;
+  /** Runs the post-execution optimize hook, so a round can change what later rounds read. */
+  learningEnabled?: boolean;
   /** The agentic investigations plugin is enabled, so its tools are registered. */
   investigationToolsEnabled?: boolean;
   /** The proposals plugin is enabled, so `proposals.create` is registered. */
@@ -167,16 +186,20 @@ export type NightshiftAgentTypeOptions = Omit<
 >;
 
 /**
- * Builds the configuration every Nightshift agent type shares: tools, connectors, the Cortex and
+ * Builds the configuration every Nightshift agent type shares: tools, connectors, the Wiki and
  * Memory hooks and the space's custom context. Only the instructions differ between types.
- * With `standalone`, the agent lists only its own tools and the Slack read tool.
- * Agent Builder's own prompt and internal tools still apply to it.
+ * With `standalone`, the agent lists only its own tools, the significant event search tool and
+ * the Slack read tool.
+ * Agent Builder's own prompt and internal tools still apply to it, except the API tools and the
+ * virtual filesystem `bash` tool, which `NIGHTSHIFT_AGENT_CAPABILITIES` turns off.
  */
 export const buildNightshiftAgentConfiguration = ({
   instructions: agentInstructions,
   sandboxEnabled,
-  cortexEnabled,
+  wikiEnabled,
   memoryEnabled = false,
+  decisionTreesEnabled = false,
+  learningEnabled = true,
   investigationToolsEnabled,
   proposalsEnabled,
   standalone = false,
@@ -186,7 +209,11 @@ export const buildNightshiftAgentConfiguration = ({
 }: NightshiftAgentTypeOptions & {
   instructions: string;
   standalone?: boolean;
+  /** Only the investigator passes this; the other agent types never hydrate or reinforce trees. */
+  decisionTreesEnabled?: boolean;
 }): AgentTypeDefinition['baseConfiguration'] => {
+  // Trees do not require Wiki or Memory, so any one of the three attaches the combined workflows.
+  const contextWorkflows = wikiEnabled || memoryEnabled || decisionTreesEnabled;
   const configurationFor = ({
     materializeWorkflowId,
     optimizeWorkflowId,
@@ -198,7 +225,11 @@ export const buildNightshiftAgentConfiguration = ({
         {
           tool_ids: [
             ...(standalone
-              ? [...(sandboxEnabled ? [...SANDBOX_TOOL_IDS] : []), TIME_CONVERTER_TOOL_ID]
+              ? [
+                  ...(sandboxEnabled ? [...SANDBOX_TOOL_IDS] : []),
+                  TIME_CONVERTER_TOOL_ID,
+                  platformSignificantEventsTools.searchEvent,
+                ]
               : [
                   ...(investigationToolsEnabled ? [...INVESTIGATION_TOOL_IDS] : []),
                   ...(proposalsEnabled ? [PROPOSALS_CREATE_TOOL_ID] : []),
@@ -211,24 +242,24 @@ export const buildNightshiftAgentConfiguration = ({
         },
       ],
       enable_elastic_capabilities: false,
+      capabilities: NIGHTSHIFT_AGENT_CAPABILITIES,
       connector_ids: [],
       ...(() => {
         // Decision trees are no longer a separate before-agent hook: they hydrate as a third
         // parallel branch of the combined materialize workflow, which already carries the
         // sandbox_id they need. The reinforcement agent keeps its own hydrate workflow because
-        // it runs in a different conversation. `decisionTreesEnabled` implies `cortexEnabled`,
-        // so it adds nothing to either gate below.
+        // it runs in a different conversation.
         const beforeAgentWorkflowIds =
-          sandboxEnabled && (cortexEnabled || memoryEnabled) ? [materializeWorkflowId] : [];
+          sandboxEnabled && contextWorkflows ? [materializeWorkflowId] : [];
         return beforeAgentWorkflowIds.length ? { workflow_ids: beforeAgentWorkflowIds } : {};
       })(),
       // One post-hook. Decision-tree reinforcement is the tail phase of the combined optimize
       // workflow, so listing the reinforce workflow here as well would reinforce every round
       // twice — two ai.agent runs, up to 900s each, writing the same trees.
-      ...(cortexEnabled || memoryEnabled
+      ...(contextWorkflows && learningEnabled
         ? { post_execution_workflow_ids: [optimizeWorkflowId] }
         : {}),
-    } satisfies AgentBaseConfiguration);
+    }) satisfies AgentBaseConfiguration;
 
   // The hooks are per space, so the configuration always resolves per request.
   return async (ctx) => {
@@ -261,8 +292,9 @@ export const buildNightshiftAgentConfiguration = ({
 
 /**
  * Builds the Nightshift investigation agent type. It works from the sandbox, so it carries a
- * standalone prompt and no Elastic tools. Telemetry is reached through an Elasticsearch connector the
- * user assigned, as described in `/workspace/.connector-docs/elastic.md`.
+ * standalone prompt and no Elastic data tools beyond the read-only significant event search.
+ * Telemetry is reached through an Elasticsearch connector the user assigned, as described in
+ * `/workspace/.connector-docs/elastic.md`.
  */
 export const getInvestigationAgentType = ({
   decisionTreesEnabled = false,
@@ -274,9 +306,10 @@ export const getInvestigationAgentType = ({
   avatar_icon: 'logoElastic',
   baseConfiguration: buildNightshiftAgentConfiguration({
     ...options,
+    decisionTreesEnabled,
     standalone: true,
     instructions: fillContextInstructions({
-      includeCortex: options.sandboxEnabled && options.cortexEnabled,
+      includeWiki: options.sandboxEnabled && options.wikiEnabled,
       includeDecisionTrees: options.sandboxEnabled && decisionTreesEnabled,
       includeMemory: options.sandboxEnabled && (options.memoryEnabled ?? false),
     }),
@@ -285,29 +318,7 @@ export const getInvestigationAgentType = ({
 
 export const registerInvestigationAgentType = (
   agentBuilder: AgentBuilderPluginSetup,
-  {
-    sandboxEnabled,
-    cortexEnabled,
-    memoryEnabled = false,
-    decisionTreesEnabled = false,
-    investigationToolsEnabled,
-    proposalsEnabled,
-    getCustomContextInstructions,
-    getInheritedConnectorIds,
-    logger,
-  }: InvestigationAgentTypeOptions
+  options: InvestigationAgentTypeOptions
 ): void => {
-  agentBuilder.agents.registerType(
-    getInvestigationAgentType({
-      sandboxEnabled,
-      cortexEnabled,
-      memoryEnabled,
-      decisionTreesEnabled,
-      investigationToolsEnabled,
-      proposalsEnabled,
-      getCustomContextInstructions,
-      getInheritedConnectorIds,
-      logger,
-    })
-  );
+  agentBuilder.agents.registerType(getInvestigationAgentType(options));
 };

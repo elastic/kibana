@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { RECALL_AI_INDEX_PREFIX } from '@kbn/context-engine-common';
 import type { AiIndexType } from './http_api/ai_indices';
 
 export const PUBLIC_API_PATH = '/api/context_engine';
@@ -15,11 +16,49 @@ export const AI_INDEX_BY_ID_PATH = `${AI_INDEX_PATH}/{aiIndexId}`;
 /** Id-less; ids cannot start with `_` (`AI_INDEX_ID_PATTERN`), so this never collides with `{aiIndexId}`. */
 export const AI_INDEX_QUERY_PATH = `${AI_INDEX_PATH}/_query`;
 export const AI_INDEX_DESCRIBE_PATH = `${AI_INDEX_BY_ID_PATH}/_describe`;
+export const AI_INDEX_DREAMING_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/dreaming`;
+export const DREAMING_TEMPLATES_PATH = `${INTERNAL_API_PATH}/dreaming_templates`;
+export const AI_INDEX_DREAMING_RUN_PATH = `${AI_INDEX_DREAMING_PATH}/run`;
 export const AI_INDEX_KI_SUMMARY_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/ki_summary`;
 export const AI_INDEX_FEEDBACK_ANALYSIS_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/feedback_analysis`;
 export const AI_INDEX_KI_LIST_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/kis`;
 export const AI_INDEX_KI_BY_ID_PATH = `${AI_INDEX_KI_LIST_PATH}/{kiId}`;
+export const AI_INDEX_SUGGEST_AUTOMATION_CONTEXT_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/_suggest_automation_context`;
+
+/** Version of the internal suggest-automation-context API, shared between route registration and the browser client. */
+export const SUGGEST_AUTOMATION_CONTEXT_INTERNAL_API_VERSION = '1';
+
 export const AI_INDEX_KI_RESTORE_PATH = `${AI_INDEX_KI_BY_ID_PATH}/_restore`;
+export const AI_INDEX_SPEND_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/spend`;
+export const SPACE_SPEND_PATH = `${INTERNAL_API_PATH}/spend`;
+/**
+ * A static segment wins over `{kiId}`, so `GET` can't read a KI whose id is exactly `_groups`.
+ * `PATCH`, `DELETE` and `_restore` still reach it.
+ */
+export const AI_INDEX_KI_GROUPS_PATH = `${AI_INDEX_KI_LIST_PATH}/_groups`;
+/** A static segment wins over `{kiId}`, so `GET` can't read a KI whose id is exactly `_histogram`. */
+export const AI_INDEX_KI_HISTOGRAM_PATH = `${AI_INDEX_KI_LIST_PATH}/_histogram`;
+export const KI_HISTOGRAM_DAYS = 30;
+export const SESSION_EVENTS_SAVE_PATH = `${PUBLIC_API_PATH}/memory/_save_event`;
+export const SESSION_MEMORY_FORGET_PATH = `${PUBLIC_API_PATH}/memory/_forget`;
+export const SESSION_MEMORY_REMEMBER_PATH = `${PUBLIC_API_PATH}/memory/_remember`;
+export const AI_INDEX_SESSION_MEMORY_EXISTS_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/session_memory/_exists`;
+export const RECALL_PATH = `${PUBLIC_API_PATH}/_recall`;
+
+/** Shared bounds for session memory and session events HTTP routes. */
+export const MAX_MEMORY_USER_ID_LENGTH = 1024;
+export const MAX_MEMORY_AI_INDEX_IDS = 100;
+
+export const MAX_SESSION_EVENTS_BODY_BYTES = 10 * 1024 * 1024;
+export const MAX_SESSION_EVENTS_PER_REQUEST = 1000;
+export const MAX_SESSION_EVENTS_SEARCH_SIZE = 1000;
+export const MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES = 20 * 1024 * 1024;
+export const MAX_SESSION_EVENT_TOOL_NAME_LENGTH = 256;
+export const MAX_SESSION_EVENT_TOOL_CALLS = 128;
+export const MAX_SESSION_EVENT_TIMESTAMP_LENGTH = 64;
+export const MAX_SESSION_EVENT_TEXT_LENGTH = 1024 * 1024;
+
+export const MAX_SESSION_MEMORY_SEARCH_SIZE = 1000;
 
 /** Default and maximum page size when listing Knowledge Indicators for an AI index. */
 export const DEFAULT_KI_PAGE_SIZE = 25;
@@ -27,10 +66,18 @@ export const MAX_KI_PAGE_SIZE = 100;
 /** Page size for summary-only KI list requests, no rows. */
 export const KI_SUMMARY_PAGE_SIZE = 0;
 
+/** Default and maximum number of type groups in a KI groups response. */
+export const DEFAULT_KI_GROUPS = 5;
+export const MAX_KI_GROUPS = 10;
+/** The most types an `exclude_types` filter takes: the tile types plus the "Other" groups. */
+export const MAX_KI_EXCLUDE_TYPES = DEFAULT_KI_GROUPS + MAX_KI_GROUPS;
+/** Default and maximum number of preview rows per KI type group. */
+export const DEFAULT_KI_GROUP_PREVIEW_SIZE = 3;
+export const MAX_KI_GROUP_PREVIEW_SIZE = 50;
+
+/** Also the longest type that can form a group, since the client must be able to send it back. */
 export const MAX_KI_TYPE_FILTER_LENGTH = 256;
 export const MAX_KI_SEARCH_QUERY_LENGTH = 256;
-/** Max length of a Knowledge Indicator `content` field (bytes). */
-export const MAX_KI_CONTENT_LENGTH = 65536;
 
 /** Read-only Signals routes (internal): a preaggregated grouped list and a per-group fetch. */
 export const SIGNAL_GROUPS_PATH = `${INTERNAL_API_PATH}/signals/groups`;
@@ -100,6 +147,7 @@ export const MAX_AI_INDEX_QUERY_LENGTH = 10000;
 export const MAX_AI_INDEX_QUERY_PARAMS = 100;
 export const MAX_AI_INDEX_QUERY_PARAM_KEY_LENGTH = 256;
 export const MAX_AI_INDEX_QUERY_PARAM_VALUE_LENGTH = 4096;
+export const MAX_AI_INDEX_USER_ID_LENGTH = 256;
 
 /** Row limit the server always enforces; a larger trailing `LIMIT` in the query is capped to it. */
 export const DEFAULT_AI_INDEX_QUERY_LIMIT = 100;
@@ -112,6 +160,11 @@ export const MAX_AI_INDEX_DESCRIBE_FIELDS = 500;
 export const MAX_AI_INDEX_DESCRIBE_METADATA_BYTES = 20 * 1024 * 1024;
 export const MAX_AI_INDEX_DESCRIBE_TYPE_COUNTS = 20;
 export const MAX_AI_INDEX_DESCRIBE_TAG_COUNTS = 20;
+
+export const MAX_RECALL_SESSION_IDS = 100;
+export const MAX_RECALL_INCLUDE_ITEMS = MAX_MEMORY_AI_INDEX_IDS + 2;
+export const MAX_RECALL_INCLUDE_ENTRY_LENGTH =
+  RECALL_AI_INDEX_PREFIX.length + MAX_AI_INDEX_ID_LENGTH;
 
 export const MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH = 16;
 export const MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH = 64;
@@ -139,6 +192,9 @@ export const MAX_IMPROVEMENT_RATIONALE_LENGTH = 4096;
 
 /** Advanced setting that gates the Context Engine feedback loop. */
 export const CONTEXT_ENGINE_FEEDBACK_LOOP_ENABLED_SETTING_ID = 'contextEngine:feedbackLoopEnabled';
+
+/** Temporary advanced setting that shows the AI index setup wizard while its steps are built. */
+export const CONTEXT_ENGINE_SETUP_WIZARD_ENABLED_SETTING_ID = 'contextEngine:setupWizardEnabled';
 
 /** Task Manager type, id, and schedule for the global signal-generation task. */
 export const SIGNAL_GENERATOR_TASK_TYPE = 'contextEngine:signalGenerator';

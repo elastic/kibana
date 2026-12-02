@@ -9,9 +9,11 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { queryKeys as platformQueryKeys } from '@kbn/proposals-plugin/public';
 import type { Conversation } from '@kbn/agent-builder-common';
 import { createFlyoutGroupedAttachmentsRegistry } from '@kbn/agentic-investigations-common';
-import type { Investigation } from '../../../../../common';
+import type { Investigation, InvestigationProposalSummary } from '../../../../../common';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { InvestigationOverview } from './overview_tab';
 
@@ -67,17 +69,24 @@ const emptyInvestigation: Investigation = {
   hypotheses: undefined,
 };
 
-const renderOverview = (overviewConversation: Conversation = conversation) =>
-  render(
-    <EuiProvider>
-      <I18nProvider>
+const overviewElement = (overviewConversation: Conversation, queryClient: QueryClient) => (
+  <EuiProvider>
+    <I18nProvider>
+      <QueryClientProvider client={queryClient}>
         <InvestigationOverview
           conversation={overviewConversation}
           groupedAttachments={groupedAttachments}
+          proposedActionsContent={<div>Proposed rows</div>}
         />
-      </I18nProvider>
-    </EuiProvider>
-  );
+      </QueryClientProvider>
+    </I18nProvider>
+  </EuiProvider>
+);
+
+const renderOverview = (
+  overviewConversation: Conversation = conversation,
+  queryClient: QueryClient = new QueryClient()
+) => render(overviewElement(overviewConversation, queryClient));
 
 describe('InvestigationOverview', () => {
   it('renders the subjects, what happened, impact, conclusion, and hypothesis tree from the query API', () => {
@@ -94,6 +103,38 @@ describe('InvestigationOverview', () => {
     expect(screen.getByTestId('investigationHypothesisTreeButton')).toHaveTextContent(
       '1 hypothesis analyzed'
     );
+  });
+
+  it('shows what a subject came through as a "via" line under the trigger', () => {
+    mockUseInvestigation.mockReturnValue({
+      data: {
+        ...investigation,
+        subjects: [
+          {
+            type: 'alert',
+            id: 'alert-1',
+            via: { label: 'Payments alerts' },
+            created_at: 'x',
+          },
+        ],
+      },
+    });
+
+    renderOverview();
+
+    expect(screen.getByTestId('investigationSubjectList')).toContainElement(
+      screen.getByTestId('investigationSubjectVia')
+    );
+    expect(screen.getByTestId('investigationSubjectVia')).toHaveTextContent('via Payments alerts');
+    expect(screen.queryByText('Started by')).not.toBeInTheDocument();
+  });
+
+  it('shows no "via" line for subjects without one', () => {
+    mockUseInvestigation.mockReturnValue({ data: investigation });
+
+    renderOverview();
+
+    expect(screen.queryByTestId('investigationSubjectVia')).not.toBeInTheDocument();
   });
 
   it('leaves the hypothesis tree out without hypotheses', () => {
@@ -120,6 +161,38 @@ describe('InvestigationOverview', () => {
     renderOverview({ ...conversation, metadata: { status: 'open' } });
 
     expect(screen.getByTestId('investigationOverviewLoadingSection')).toBeInTheDocument();
+  });
+
+  it('keeps the loading skeleton once only the trigger is known, with what happened as a skeleton and no proposed actions', () => {
+    mockUseInvestigation.mockReturnValue({
+      data: { ...emptyInvestigation, subjects: investigation.subjects },
+    });
+
+    renderOverview({ ...conversation, metadata: { status: 'open' } });
+
+    expect(screen.getByTestId('investigationOverviewLoadingSection')).toBeInTheDocument();
+    expect(screen.getByText("What's happened")).toBeInTheDocument();
+    expect(screen.getByTestId('investigationOverviewSummarySkeleton')).toBeInTheDocument();
+    expect(screen.getByText('Why is checkout slow?')).toBeInTheDocument();
+    expect(screen.queryByText('Proposed actions')).not.toBeInTheDocument();
+    expect(screen.queryByText('Proposed rows')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a summary', { metadata: { status: 'open', summary: 'Checkout p99 tripled.' } }],
+    ['an impact', { impact: investigation.impact }],
+    ['a conclusion', { metadata: { status: 'open', verdict: 'A bad deploy.' } }],
+    ['hypotheses', { hypotheses: investigation.hypotheses }],
+  ])('drops the loading skeleton and shows proposed actions once there is %s', (_, findings) => {
+    mockUseInvestigation.mockReturnValue({
+      data: { ...emptyInvestigation, subjects: investigation.subjects, ...findings },
+    });
+
+    renderOverview({ ...conversation, metadata: { status: 'open' } });
+
+    expect(screen.queryByTestId('investigationOverviewLoadingSection')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigationOverviewSummarySkeleton')).not.toBeInTheDocument();
+    expect(screen.getByText('Proposed actions')).toBeInTheDocument();
   });
 
   it('renders no loading skeleton while an agent works on an investigation that has findings', () => {
@@ -159,5 +232,93 @@ describe('InvestigationOverview', () => {
     renderOverview();
 
     expect(screen.queryByTestId('investigationOverviewLoadingSection')).not.toBeInTheDocument();
+    expect(screen.getByText('Proposed actions')).toBeInTheDocument();
+  });
+
+  it('keeps the proposed actions list when an agent resumes after a proposed action is decided', () => {
+    mockUseInvestigation.mockReturnValue({
+      data: {
+        ...emptyInvestigation,
+        proposals: [
+          {
+            id: 'proposal-1',
+            title: 'Roll back the deploy',
+            comment: 'The deploy matches the start of the spike.',
+            status: 'succeeded',
+            impact: 'medium',
+            confidence: 'high',
+            created_at: 'x',
+          },
+        ],
+      },
+    });
+
+    renderOverview({ ...conversation, metadata: { status: 'open' } });
+
+    expect(screen.getByText('Proposed rows')).toBeInTheDocument();
+  });
+
+  describe('proposed actions refresh', () => {
+    const proposal: InvestigationProposalSummary = {
+      id: 'proposal-1',
+      title: 'Review the rule by hand',
+      comment: 'No safe exception was found.',
+      status: 'pending',
+      impact: 'low',
+      confidence: 'high',
+      created_at: 'x',
+    };
+
+    const withProposals = (proposals?: InvestigationProposalSummary[]) => ({
+      data: proposals && { ...investigation, hypotheses: undefined, proposals },
+    });
+
+    const renderAndPoll = (initial?: InvestigationProposalSummary[]) => {
+      const queryClient = new QueryClient();
+      const invalidateQueries = jest.spyOn(queryClient, 'invalidateQueries');
+      mockUseInvestigation.mockReturnValue(withProposals(initial));
+      const { rerender } = renderOverview(conversation, queryClient);
+      const poll = (next?: InvestigationProposalSummary[]) => {
+        mockUseInvestigation.mockReturnValue(withProposals(next));
+        rerender(overviewElement(conversation, queryClient));
+      };
+      return { invalidateQueries, poll };
+    };
+
+    it('should refetch the proposed actions list when the investigation shows a new proposal', () => {
+      const { invalidateQueries, poll } = renderAndPoll([]);
+
+      poll([proposal]);
+
+      expect(invalidateQueries).toHaveBeenCalledTimes(1);
+      expect(invalidateQueries).toHaveBeenCalledWith(
+        { queryKey: platformQueryKeys.proposals.forConversation('conv-1') },
+        { cancelRefetch: false }
+      );
+    });
+
+    it('should refetch the proposed actions list when a proposal changes status', () => {
+      const { invalidateQueries, poll } = renderAndPoll([proposal]);
+
+      poll([{ ...proposal, status: 'no_action' }]);
+
+      expect(invalidateQueries).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not refetch the proposed actions list when the proposals are unchanged', () => {
+      const { invalidateQueries, poll } = renderAndPoll([proposal]);
+
+      poll([{ ...proposal }]);
+
+      expect(invalidateQueries).not.toHaveBeenCalled();
+    });
+
+    it('should not refetch the proposed actions list when the first investigation read arrives', () => {
+      const { invalidateQueries, poll } = renderAndPoll(undefined);
+
+      poll([proposal]);
+
+      expect(invalidateQueries).not.toHaveBeenCalled();
+    });
   });
 });
