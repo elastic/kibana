@@ -147,18 +147,24 @@ const averageJsonDocumentBytes = async ({
   sourceEsql,
   window,
   docCount,
+  isCountIncomplete,
   signal,
 }: {
   esClient: ElasticsearchClient;
   sourceEsql: string;
   window: MeasurementWindow;
   docCount: number;
+  isCountIncomplete: boolean;
   signal: AbortSignal;
 }): Promise<number | undefined> => {
-  const { values } = await esClient.esql.query(
+  const { values, is_partial: isPartial = false } = await esClient.esql.query(
     { query: buildJsonSizeQuery({ sourceEsql, window, docCount }), format: 'json' },
     { signal, requestTimeout: QUERY_TIMEOUT_MS }
   );
+  // A complete count times the average of only some of its documents would pass as status ok.
+  if (isPartial && !isCountIncomplete) {
+    return undefined;
+  }
   const average = values[0]?.[0];
   return typeof average === 'number' ? average : undefined;
 };
@@ -280,7 +286,14 @@ export const measureSourceVolume = async ({
   }
 
   const [averageJsonBytes, averageStoredBytes] = await Promise.all([
-    averageJsonDocumentBytes({ esClient, sourceEsql, window, docCount, signal }).catch((error) => {
+    averageJsonDocumentBytes({
+      esClient,
+      sourceEsql,
+      window,
+      docCount,
+      isCountIncomplete: isIncomplete,
+      signal,
+    }).catch((error) => {
       logger.warn(`Could not sample the document size of a source: ${error.message}`);
       return undefined;
     }),
@@ -296,10 +309,10 @@ export const measureSourceVolume = async ({
         })
       : undefined,
   ]);
-  if (averageJsonBytes) {
+  if (averageJsonBytes !== undefined) {
     volume.json_bytes_estimated = Math.round(averageJsonBytes * docCount);
   }
-  if (averageStoredBytes) {
+  if (averageStoredBytes !== undefined) {
     volume[storedBytesField] = Math.round(averageStoredBytes * docCount);
   }
   return volume;

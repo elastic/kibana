@@ -247,14 +247,18 @@ unrepresentative indices. `JSON_EXTRACT` on `_source` needs 9.4+ on the executin
 logsdb and other synthetic-source indices the size is of the rebuilt JSON; on indices that store
 `_source` it is of the bytes as they were sent, whitespace included. A source whose JSON size
 query fails (a remote cluster older than that) or whose `_source` cannot be read (a source over
-a view) gets no `json_bytes_estimated`.
+a view) gets no `json_bytes_estimated`. Neither does a source whose count was complete but whose
+JSON size query was not (a cluster or shard that answered the count and not the sample): the
+average of the documents that answered would be applied to all of them under `status: ok`.
 
 The stored size is `doc_count` times the average stored document size of the local indices behind
 the query. The two deployment types read different quantities, so each fills its own field and
 never the other:
 
-- `disk_bytes_estimated`, stateful only: the on-disk size, from `indices.stats`
-  (`total_data_set_size_in_bytes`). The JSON size is several times larger.
+- `disk_bytes_estimated`, stateful only: the stored size of the primary shards, from
+  `indices.stats` (`total_data_set_size_in_bytes`). For partially mounted searchable snapshots
+  that is the full size held in the snapshot repository, not the part cached on local disk
+  (`size_in_bytes` reports those shards as 0). The JSON size is several times larger.
 - `metered_bytes_estimated`, serverless only: the metered size, from `_metering/stats`. On
   Observability projects that API does not return a disk size but the size of the documents'
   field values, without field names or JSON structure and without the root fields metering
@@ -275,9 +279,10 @@ double count. Disabled sources are still measured and marked with `enabled: fals
 covers every configured source. A source whose query fails is reported with `status: error` (or
 `timeout`) and the Elasticsearch error type, without blocking the others. A query that runs but
 is incomplete (a skipped remote cluster or linked project, `is_partial`) is reported with
-`status: partial`: `doc_count` is then a lower bound, as are the byte estimates extrapolated from
-it (the JSON size sample comes from the clusters that answered), and
-`clusters_total` / `clusters_unsuccessful` say how many clusters did not answer (every cluster
+`status: partial`: `doc_count` is then a lower bound, and the byte estimates, which multiply it
+by an average document size (for the JSON size, the average of the clusters that answered), come
+out lower than a complete count would give; they remain estimates, not lower bounds on the true
+size. `clusters_total` / `clusters_unsuccessful` say how many clusters did not answer (every cluster
 skipped gives `partial` with `doc_count: 0` and no byte estimates, not an empty window). Nothing
 is sent when no source is configured, or when Task Manager aborts the run. The event carries no title, slug, view name
 or query text.

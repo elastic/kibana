@@ -75,7 +75,7 @@ export const sourceVolumeEventType: EventTypeOpts<SourceVolumePayload> = {
             type: 'keyword',
             _meta: {
               description:
-                'ok, partial, error or timeout. partial: the query ran but some clusters or shards did not answer, so doc_count and the byte estimates extrapolated from it are lower bounds. doc_count and the byte estimates are set when ok or partial',
+                'ok, partial, error or timeout. partial: the query ran but some clusters or shards did not answer, so doc_count is a lower bound and the byte estimates, which multiply it by an average document size, come out lower than a complete count would give; they remain estimates, not lower bounds on the true size. doc_count and the byte estimates are set when ok or partial',
             },
           },
           has_remote: {
@@ -105,7 +105,7 @@ export const sourceVolumeEventType: EventTypeOpts<SourceVolumePayload> = {
             _meta: {
               optional: true,
               description:
-                'Estimate of the JSON size of the documents: doc_count times the average _source size of a random sample of about 10000 documents the source query matched within the window, local or remote. On synthetic-source indices the size is of the rebuilt JSON. Absent when _source could not be sampled, for instance a source over a view',
+                'Estimate of the JSON size of the documents: doc_count times the average _source size of a random sample of about 10000 documents the source query matched within the window, local or remote. On synthetic-source indices the size is of the rebuilt JSON. Absent when _source could not be sampled, for instance a source over a view, or when the sample missed clusters or shards that the count covered',
             },
           },
           disk_bytes_estimated: {
@@ -113,7 +113,7 @@ export const sourceVolumeEventType: EventTypeOpts<SourceVolumePayload> = {
             _meta: {
               optional: true,
               description:
-                'Stateful only. Estimate of the on-disk size: doc_count times the average on-disk document size of the local indices the source reads, taken over every document of those indices, not only the ones the query matched in the window; that average is extrapolated to remote documents, whose size cannot be read. Absent on serverless, when no local index exists (a remote-only source) or when its size could not be read',
+                'Stateful only. Estimate of the stored size: doc_count times the average stored document size of the local indices the source reads, taken over every document of those indices, not only the ones the query matched in the window; that average is extrapolated to remote documents, whose size cannot be read. The stored size is the data set size of the primary shards, which for partially mounted searchable snapshots is the full size held in the snapshot repository rather than the part cached on local disk. Absent on serverless, when no local index exists (a remote-only source) or when its size could not be read',
             },
           },
           metered_bytes_estimated: {

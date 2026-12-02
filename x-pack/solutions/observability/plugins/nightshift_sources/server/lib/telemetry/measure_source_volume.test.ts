@@ -290,6 +290,26 @@ describe('measureSourceVolume', () => {
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 
+  it('reports a zero metered size', async () => {
+    const { esClient, meteringEsClient, measure } = setup({ isServerless: true });
+    esClient.esql.query.mockResolvedValueOnce(countOf(42)).mockResolvedValue(jsonAverageOf(2000));
+    meteringEsClient.transport.request.mockResolvedValue({
+      indices: [{ num_docs: 10, size_in_bytes: 0 }],
+    });
+
+    await expect(measure()).resolves.toMatchObject({ metered_bytes_estimated: 0 });
+  });
+
+  it('drops the JSON estimate when only the sample is incomplete', async () => {
+    const { esClient, measure } = setup();
+    esClient.esql.query
+      .mockResolvedValueOnce(countOf(42))
+      .mockResolvedValue({ ...jsonAverageOf(2000), is_partial: true });
+    esClient.indices.stats.mockResolvedValue(statefulStats(1000, 500_000));
+
+    await expect(measure()).resolves.not.toHaveProperty('json_bytes_estimated');
+  });
+
   it('skips the size reads for an empty window', async () => {
     const local = setup();
     local.esClient.esql.query.mockResolvedValue(countOf(0));
@@ -316,7 +336,7 @@ describe('measureSourceVolume', () => {
     const { esClient, measure } = setup({ esql: 'FROM logs-*,remote:logs-*' });
     esClient.esql.query
       .mockResolvedValueOnce(crossCluster(100, { total: 62, skipped: 1 }, true))
-      .mockResolvedValue(jsonAverageOf(2000));
+      .mockResolvedValue({ ...jsonAverageOf(2000), is_partial: true });
     esClient.indices.stats.mockResolvedValue(statefulStats(1000, 500_000));
 
     await expect(measure()).resolves.toEqual({
