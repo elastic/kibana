@@ -1820,11 +1820,32 @@ describe('withoutUnconnectedWiring', () => {
       expect(canConnectLine(unhooked, source('traces-in'), pipelineTarget('main'))).toBe(false);
       const swapped = connectLine(unhooked, source('mixed-in'), pipelineTarget('main'));
 
-      expect(swapped.unit.pipelines[0]?.supported_telemetry).toEqual(['metrics', 'traces']);
+      expect(swapped.unit.pipelines[0]?.supported_telemetry).toEqual(['logs', 'metrics', 'traces']);
       expect(getPipelineRoutingSignals(swapped, 'main')).toEqual({
         current: ['metrics', 'traces'],
         available: ['metrics', 'traces'],
       });
+    });
+
+    it('restores both inputs in either order after both were unhooked', () => {
+      const bare = disconnectLine(
+        disconnectLine(splitRouter(), source('logs-in'), pipelineTarget('main')),
+        source('metrics-in'),
+        pipelineTarget('main')
+      );
+      const metricsBack = connectLine(bare, source('metrics-in'), pipelineTarget('main'));
+
+      expect(getPipelineRoutingSignals(metricsBack, 'main')).toEqual({
+        current: ['metrics'],
+        available: ['metrics'],
+      });
+      expect(canConnectLine(metricsBack, source('logs-in'), pipelineTarget('main'))).toBe(true);
+      expect(
+        getPipelineRoutingSignals(
+          connectLine(metricsBack, source('logs-in'), pipelineTarget('main')),
+          'main'
+        )
+      ).toEqual({ current: ['logs', 'metrics'], available: ['logs', 'metrics'] });
     });
 
     it('reports an unscoped rule destination nothing reaches any more and drops it from the published copy', () => {
@@ -2315,59 +2336,4 @@ describe('writePipelineRoutes', () => {
     ]);
     expect(next.unit.processors?.map(({ id }) => id)).toEqual(['tag']);
   });
-});
-
-describe('refreshing delegated signals on a source link', () => {
-  /** `main` delegates to `shared` directly (copy) and through `middle`; the rule order is swappable. */
-  const diamond = (directFirst: boolean): Unit => {
-    const direct = {
-      action: 'copy' as const,
-      telemetry: ['metrics' as const],
-      pipelines: ['shared'],
-    };
-    const viaMiddle = { pipelines: ['middle'] };
-    const unit = unitWith([
-      {
-        id: 'main',
-        supported_telemetry: ['logs', 'metrics'],
-        config: [
-          { name: 'routes', value: directFirst ? [direct, viaMiddle] : [viaMiddle, direct] },
-        ],
-      },
-      {
-        id: 'middle',
-        supported_telemetry: ['traces'],
-        config: [{ name: 'routes', value: [{ pipelines: ['shared'] }] }],
-      },
-      {
-        id: 'shared',
-        supported_telemetry: ['traces'],
-        config: [{ name: 'routes', value: [{ destinations: ['es-all'] }] }],
-      },
-    ]);
-    unit.unit.sources = [
-      { id: 'otlp-input', type: 'otlp', supported_telemetry: ['logs', 'metrics'] },
-    ];
-    unit.unit.destinations = [
-      { id: 'es-all', type: 'elasticsearch', supported_telemetry: ['logs', 'metrics', 'traces'] },
-    ];
-    return unit;
-  };
-
-  const signalsOf = (unit: Unit, id: string) =>
-    unit.unit.pipelines.find((pipeline) => pipeline.id === id)?.supported_telemetry;
-
-  it.each([true, false])(
-    'refreshes a shared child after all its parents, whatever the rule order (direct rule first: %s)',
-    (directFirst) => {
-      const linked = connectLine(
-        diamond(directFirst),
-        source('otlp-input'),
-        pipelineTarget('main')
-      );
-
-      expect(signalsOf(linked, 'middle')).toEqual(['logs', 'metrics']);
-      expect(signalsOf(linked, 'shared')).toEqual(['logs', 'metrics']);
-    }
-  );
 });

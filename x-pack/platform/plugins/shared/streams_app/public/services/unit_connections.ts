@@ -989,86 +989,6 @@ const canConnectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: st
   );
 };
 
-/**
- * Orders `ids` so each pipeline comes after every pipeline in `ids` that
- * delegates to it, since a child's signals depend on its refreshed parents.
- */
-const parentsFirst = (pipelines: readonly UnitPipeline[], pipelineId: string): string[] => {
-  const ids = new Set([pipelineId, ...delegatedFrom(pipelines, [pipelineId])]);
-  const idList = [...ids];
-
-  const pendingParents = new Map(
-    idList.map((id) => [
-      id,
-      new Set(
-        delegatingRules(pipelines, id)
-          .map(({ pipeline }) => pipeline.id)
-          .filter((parentId) => parentId !== id && ids.has(parentId))
-      ),
-    ])
-  );
-
-  const ordered: string[] = [];
-  let ready = idList.filter((id) => pendingParents.get(id)!.size === 0);
-
-  while (ready.length > 0) {
-    const next: string[] = [];
-
-    for (const id of ready) {
-      ordered.push(id);
-      pendingParents.delete(id);
-      pendingParents.forEach((parents) => {
-        parents.delete(id);
-      });
-    }
-
-    pendingParents.forEach((parents, id) => {
-      if (parents.size === 0) {
-        next.push(id);
-      }
-    });
-
-    ready = next;
-  }
-
-  return [...ordered, ...pendingParents.keys()];
-};
-
-/**
- * Re-derives the signals of a routing pipeline and of the pipelines it
- * delegates to, after a source is linked.
- */
-const withRefreshedRoutingSignals = (unit: Unit, pipelineId: string): Unit => {
-  const affected = parentsFirst(unit.unit.pipelines, pipelineId);
-
-  let current = unit;
-
-  for (const id of affected) {
-    const pipeline = findPipeline(current, id);
-
-    if (!pipeline || (!pipelineUsesRoutes(pipeline.config) && id === pipelineId)) {
-      continue;
-    }
-
-    const arriving = upstreamSignals(current, id);
-    const kept = intersectSignals(pipeline.supported_telemetry, arriving);
-    const next = orderSignals(kept.length > 0 ? kept : arriving);
-
-    if (next.length === 0 || isEqual(next, pipeline.supported_telemetry)) {
-      continue;
-    }
-
-    current = replacePipelines(
-      current,
-      current.unit.pipelines.map((candidate) =>
-        candidate.id === id ? { ...candidate, supported_telemetry: next } : candidate
-      )
-    );
-  }
-
-  return current;
-};
-
 const connectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: string): Unit => {
   if (!canConnectSourceToPipeline(unit, sourceId, pipelineId)) {
     return unit;
@@ -1082,7 +1002,9 @@ const connectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: strin
   const telemetry = source
     ? unionSignals(pipeline.supported_telemetry, source.supported_telemetry)
     : pipeline.supported_telemetry;
-  const connected = replacePipelineConfig(
+  // The stored signals only widen here, since they gate which sources can link;
+  // the routing flyout shows them narrowed to what arrives.
+  return replacePipelineConfig(
     unit,
     pipelineIndex,
     withIdentifiers(pipeline.config, PIPELINE_ENTRY.sources, [
@@ -1091,9 +1013,6 @@ const connectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: strin
     ]),
     telemetry
   );
-  return pipelineUsesRoutes(pipeline.config)
-    ? withRefreshedRoutingSignals(connected, pipelineId)
-    : connected;
 };
 
 /** Removes a source from a pipeline's `sources`. The pipeline's nodes stay; a bare pipeline left without sources goes. */
