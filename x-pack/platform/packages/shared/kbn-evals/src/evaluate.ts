@@ -324,8 +324,10 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
       // a baseline pin is not: the count is published to Buildkite metadata so the pin
       // step can refuse to bless a partially exported run.
       let scoreIngestFailures = 0;
-      // Scores are only read back once the run is over, so each write skips the index refresh
-      // wait (5s per request) and the final flush waits once for all of them.
+      // Each score write skips the index refresh wait (5s per request). Flushing at the end of
+      // each experiment waits once for all of them, so scores are searchable when
+      // `runExperiment` resolves. One refresh-waiting write covers every earlier one only
+      // because the scores data stream has a single primary shard.
       const scoreWriter = createDeferredRefreshWriter<{
         exampleId: string;
         ingestRequests: IngestScoresRequestBodyInput[];
@@ -346,11 +348,22 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               );
             }
           }
+          return results.some(({ ingested }) => ingested > 0);
         } catch (error) {
           scoreIngestFailures += 1;
           log.warning(`Score ingest failed for example ${exampleId}: ${error}`);
+          return false;
         }
       });
+      const flushScores = async (): Promise<void> => {
+        const searchable = await scoreWriter.flush();
+        if (!searchable) {
+          log.warning(
+            'The last score write indexed nothing, so it waited for no index refresh. ' +
+              'Scores written in the last few seconds may be missing from the summary.'
+          );
+        }
+      };
 
       const executorClient = new KibanaEvalsClient({
         log,
@@ -369,6 +382,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
             examples: dataset.examples.map(toDatasetRouteExample),
           }),
         getDatasetByName: (datasetName: string) => evalsClient.getDatasetByName(datasetName),
+        onExperimentComplete: flushScores,
         onExperimentStart: async ({ experimentId }) => {
           workerExperimentId.current = experimentId;
         },
@@ -393,7 +407,9 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
       });
 
       await use(executorClient);
-      await scoreWriter.flush();
+      // Experiments flush as they end. This catches anything written after that, such as
+      // by an experiment the test did not await.
+      await flushScores();
 
       const datasetRunResults = await executorClient.getDatasetRunResults();
       if (datasetRunResults.length > 0 && executionId) {

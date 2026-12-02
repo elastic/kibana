@@ -27,6 +27,7 @@ type StoredEvaluator = GetEvaluationExperimentScoresResponse['scores'][number]['
 export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
   const roleScopedSupertest = getService('roleScopedSupertest');
   const es = getService('es');
+  const retry = getService('retry');
 
   let adminClient: SupertestWithRoleScopeType;
   let viewerClient: SupertestWithRoleScopeType;
@@ -107,6 +108,47 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       });
 
       await viewerClient.post(EVALS_SCORES_URL).send(body).expect(403);
+    });
+
+    it('ingests scores without waiting for a refresh when refresh=false', async () => {
+      const noRefreshExperimentId = `${experimentId}-no-refresh`;
+      const body = buildScoresRequestBody({
+        experimentId: noRefreshExperimentId,
+        suiteId,
+        scores: [
+          buildScore({ exampleId: 'example-1', exampleIndex: 0, datasetId, datasetName, score: 1 }),
+        ],
+      });
+
+      const { body: result } = await adminClient
+        .post(EVALS_SCORES_URL)
+        .query({ refresh: 'false' })
+        .send(body)
+        .expect(200);
+
+      expect((result as IngestScoresResponse).ingested).to.eql(1);
+
+      // Searchable after the next periodic refresh rather than when the response returns.
+      const path = EVALS_EXPERIMENT_SCORES_URL.replace(
+        '{experimentId}',
+        encodeURIComponent(noRefreshExperimentId)
+      );
+      await retry.tryForTime(30_000, async () => {
+        const { body: scoresBody } = await adminClient.get(path).expect(200);
+        expect((scoresBody as GetEvaluationExperimentScoresResponse).scores).to.have.length(1);
+      });
+    });
+
+    it('rejects refresh values other than wait_for and false', async () => {
+      const body = buildScoresRequestBody({
+        experimentId: `${experimentId}-invalid-refresh`,
+        suiteId,
+        scores: [
+          buildScore({ exampleId: 'example-1', exampleIndex: 0, datasetId, datasetName, score: 1 }),
+        ],
+      });
+
+      await adminClient.post(EVALS_SCORES_URL).query({ refresh: 'true' }).send(body).expect(400);
     });
 
     it('surfaces the ingested experiment in the experiments listing (end-to-end)', async () => {

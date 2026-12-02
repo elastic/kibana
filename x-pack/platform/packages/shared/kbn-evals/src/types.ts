@@ -225,6 +225,16 @@ export interface ExperimentStartEvent {
 export type OnExperimentStart = (event: ExperimentStartEvent) => Promise<void>;
 
 /**
+ * Emitted by the executor client once every job of an experiment has settled and its
+ * evaluations have all been reported, before `runExperiment` resolves or rejects.
+ */
+export interface ExperimentCompleteEvent {
+  experimentId: string;
+}
+
+export type OnExperimentComplete = (event: ExperimentCompleteEvent) => Promise<void>;
+
+/**
  * Emitted by the executor client after each evaluator completes for a single
  * example+repetition. Consumers (e.g. the Playwright fixture) can use this to
  * incrementally export score documents to Elasticsearch so that results survive

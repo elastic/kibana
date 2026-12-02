@@ -288,6 +288,82 @@ describe('KibanaEvalsClient', () => {
     expect(task).not.toHaveBeenCalled();
   });
 
+  describe('onExperimentComplete', () => {
+    const evaluator: Evaluator = {
+      name: 'placeholder',
+      kind: 'CODE',
+      direction: 'neutral',
+      evaluate: async () => ({ score: 1 }),
+    };
+    const dataset: EvaluationDataset = {
+      name: 'ds',
+      description: 'desc',
+      examples: [0, 1, 2].map((q) => ({ input: { q } })),
+    };
+
+    it('runs after every evaluation is reported and before runExperiment resolves', async () => {
+      const events: string[] = [];
+      const client = createClient({
+        onEvaluationComplete: async ({ exampleId }) => {
+          events.push(`evaluation:${exampleId}`);
+        },
+        onExperimentComplete: async () => {
+          events.push('complete');
+        },
+      });
+
+      await client.runExperiment({ datasets: [dataset], task: async () => ({}) }, [evaluator]);
+      events.push('resolved');
+
+      expect(events.slice(0, 3).sort()).toEqual(['evaluation:0', 'evaluation:1', 'evaluation:2']);
+      expect(events.slice(3)).toEqual(['complete', 'resolved']);
+    });
+
+    it('waits for the remaining jobs when one fails, then rejects with its error', async () => {
+      const events: string[] = [];
+      const client = createClient({
+        concurrency: 3,
+        onEvaluationComplete: async ({ exampleId }) => {
+          events.push(`evaluation:${exampleId}`);
+        },
+        onExperimentComplete: async () => {
+          events.push('complete');
+        },
+      });
+
+      await expect(
+        client.runExperiment(
+          {
+            datasets: [dataset],
+            task: async ({ input }) => {
+              if (input?.q === 0) {
+                throw new Error('task failed');
+              }
+              await new Promise((resolve) => setTimeout(resolve, 10));
+              return {};
+            },
+          },
+          [evaluator]
+        )
+      ).rejects.toThrow('task failed');
+
+      expect(events).toEqual(['evaluation:1', 'evaluation:2', 'complete']);
+    });
+
+    it('still settles the experiment when the hook throws', async () => {
+      const client = createClient({
+        onExperimentComplete: async () => {
+          throw new Error('hook failed');
+        },
+      });
+
+      await expect(
+        client.runExperiment({ datasets: [dataset], task: async () => ({}) }, [evaluator])
+      ).resolves.toHaveLength(1);
+      expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('hook failed'));
+    });
+  });
+
   it('gives slices of one execution their own experiments over the same stored examples', async () => {
     const upsertDataset = jest.fn().mockResolvedValue('stored-dataset-id');
     const onEvaluationComplete = jest.fn();

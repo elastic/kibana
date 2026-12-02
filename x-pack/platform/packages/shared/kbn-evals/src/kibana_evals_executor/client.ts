@@ -20,6 +20,7 @@ import type {
   ExperimentTask,
   OnEvaluationComplete,
   OnExperimentStart,
+  OnExperimentComplete,
   DatasetRunResult,
   TaskOutput,
 } from '../types';
@@ -65,6 +66,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       ) => Promise<EvaluationDataset | EvaluationDatasetWithId | null>;
       onEvaluationComplete?: OnEvaluationComplete;
       onExperimentStart?: OnExperimentStart;
+      onExperimentComplete?: OnExperimentComplete;
     }
   ) {}
 
@@ -358,7 +360,27 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
         });
       }
 
-      await Promise.all(runJobs);
+      // Every job settles before the experiment ends, so no evaluation is still being reported
+      // when `onExperimentComplete` runs, even if a job failed.
+      const settledJobs = await Promise.allSettled(runJobs);
+
+      if (this.options.onExperimentComplete) {
+        try {
+          await this.options.onExperimentComplete({ experimentId });
+        } catch (err) {
+          this.options.log.warning(
+            `Experiment completion hook failed for experiment "${experimentName}": ${err}`
+          );
+        }
+      }
+
+      const failedJob = settledJobs.find(
+        (job): job is PromiseRejectedResult => job.status === 'rejected'
+      );
+      if (failedJob) {
+        throw failedJob.reason;
+      }
+
       this.options.log.info(`✅ Experiment ${experimentId} completed`);
 
       const result: DatasetRunResult = {
