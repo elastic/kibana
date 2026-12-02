@@ -11,6 +11,7 @@ import {
   RRULE_STRING_DESCRIPTION,
   RRULE_STRING_MAX_LENGTH,
 } from '@kbn/response-ops-schedule-schema';
+import { MAX_DURATION_STRING_LENGTH } from '../../../../../constants';
 import { validateDurationV1 } from '../../../validation';
 
 const INTERVAL_DESCRIPTION = 'The interval is specified in seconds, minutes, hours, or days.';
@@ -21,6 +22,7 @@ export const ruleScheduleRequestSchema = schema.oneOf(
   [
     schema.object({
       interval: schema.string({
+        maxLength: MAX_DURATION_STRING_LENGTH,
         validate: validateDurationV1,
         meta: { description: INTERVAL_DESCRIPTION },
       }),

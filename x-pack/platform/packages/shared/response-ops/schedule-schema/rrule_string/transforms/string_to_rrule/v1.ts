@@ -10,7 +10,7 @@ import { Frequency } from '@kbn/rrule';
 import type { Rrule } from '@kbn/response-ops-scheduling-types';
 import {
   RRULE_STRING_FREQUENCIES,
-  RRULE_STRING_PLACEHOLDER_DTSTART,
+  getRruleStringPlaceholderDtstart,
   type RruleStringFrequency,
 } from '../../constants';
 
@@ -20,18 +20,22 @@ export type ParseRruleStringResult =
 
 // Only used to know whether to store the dtstart, rrule-temporal parses the line itself
 const DTSTART_LINE_REGEX = /^\s*DTSTART[:;]/im;
+// rrule-temporal ignores a TZID in the RRULE line. Rules without a DTSTART are serialized with one,
+// so read it to keep their timezone.
+const RRULE_TZID_REGEX = /^\s*RRULE:.*[:;]TZID=([^;\s]+)/im;
 
 class RruleStringError extends Error {}
 
 const isRruleStringFrequency = (value: string): value is RruleStringFrequency =>
   value in RRULE_STRING_FREQUENCIES;
 
-const parseWithLibrary = (value: string): RRuleTemporal => {
+const parseWithLibrary = (value: string, hasDtstart: boolean): RRuleTemporal => {
+  const tzid = hasDtstart ? undefined : value.match(RRULE_TZID_REGEX)?.[1];
   try {
     // A DTSTART in the string takes precedence over the placeholder
     return new RRuleTemporal({
       rruleString: value,
-      dtstart: RRULE_STRING_PLACEHOLDER_DTSTART,
+      dtstart: getRruleStringPlaceholderDtstart(tzid),
       strict: true,
     });
   } catch (error) {
@@ -89,8 +93,10 @@ const toTaskManagerRrule = (
   }
 };
 
-const parse = (value: string): Rrule =>
-  toTaskManagerRrule(parseWithLibrary(value).options(), DTSTART_LINE_REGEX.test(value));
+const parse = (value: string): Rrule => {
+  const hasDtstart = DTSTART_LINE_REGEX.test(value);
+  return toTaskManagerRrule(parseWithLibrary(value, hasDtstart).options(), hasDtstart);
+};
 
 /**
  * Parses an RFC 5545 style rrule string (optional DTSTART line plus an RRULE line) into a rule schedule rrule.

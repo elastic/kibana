@@ -9,7 +9,7 @@ import { RRuleTemporal, type TemporalZonedDateTimeInput } from 'rrule-temporal';
 import { Frequency } from '@kbn/rrule';
 import type { Rrule } from '@kbn/response-ops-scheduling-types';
 import {
-  RRULE_STRING_PLACEHOLDER_DTSTART,
+  getRruleStringPlaceholderDtstart,
   RRULE_STRING_UTC_TZID,
   type RruleStringFrequency,
 } from '../../constants';
@@ -41,7 +41,7 @@ export const transformRruleToRruleString = (rrule: Rrule): string => {
     byHour: nonEmpty(byhour),
     byMinute: nonEmpty(byminute),
     byMonthDay: nonEmpty(bymonthday),
-    dtstart: dtstart ? toZonedDateTime(dtstart, tzid) : RRULE_STRING_PLACEHOLDER_DTSTART,
+    dtstart: dtstart ? toZonedDateTime(dtstart, tzid) : getRruleStringPlaceholderDtstart(),
   }).toString();
 
   if (dtstart) {
@@ -50,6 +50,7 @@ export const transformRruleToRruleString = (rrule: Rrule): string => {
 
   // Drop the placeholder DTSTART line
   const rruleLine = ruleString.split('\n').find((line) => line.startsWith('RRULE:')) ?? '';
-  // Rules saved without a dtstart can still have a timezone, which only fits in the RRULE line
+  // Rules saved without a dtstart can still have a timezone, which only fits in the RRULE line.
+  // The parser reads it back from there.
   return tzid === RRULE_STRING_UTC_TZID ? rruleLine : `${rruleLine};TZID=${tzid}`;
 };
