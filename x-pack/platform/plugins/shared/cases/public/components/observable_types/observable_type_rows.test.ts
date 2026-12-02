@@ -14,6 +14,7 @@ import {
   toObservableTypeRows,
   toObservableTypes,
   toObservableTypeSettings,
+  withObservableTypeFormValue,
 } from './observable_type_rows';
 
 const customType = { key: 'employee-id', label: 'Employee ID' };
@@ -167,5 +168,62 @@ describe('observable_type_rows', () => {
 
       expect(toObservableTypeSettings(rows)).toEqual([]);
     });
+  });
+});
+
+describe('withObservableTypeFormValue', () => {
+  const rows = toObservableTypeRows({
+    observableTypes: [{ key: 'employee-id', label: 'Employee ID' }],
+    observableTypeSettings: [
+      { key: 'employee-id', paths: [{ path: 'user.employee_id', enabled: true }] },
+    ],
+  });
+
+  it('adds a new custom type with no fields', () => {
+    const result = withObservableTypeFormValue(rows, {
+      key: 'badge',
+      label: 'Badge',
+      valuePattern: '^B\\d+$',
+    });
+
+    expect(result[result.length - 1]).toEqual({
+      key: 'badge',
+      label: 'Badge',
+      isBuiltin: false,
+      paths: [],
+      valuePattern: '^B\\d+$',
+    });
+  });
+
+  it('keeps the fields of an edited custom type and sets the pattern', () => {
+    const result = withObservableTypeFormValue(rows, {
+      key: 'employee-id',
+      label: 'Employee number',
+      valuePattern: '^E\\d{6}$',
+    });
+
+    expect(result.find(({ key }) => key === 'employee-id')).toEqual({
+      key: 'employee-id',
+      label: 'Employee number',
+      isBuiltin: false,
+      paths: [{ path: 'user.employee_id', enabled: true }],
+      valuePattern: '^E\\d{6}$',
+    });
+    expect(result).toHaveLength(rows.length);
+  });
+
+  it('removes the pattern when the value is empty', () => {
+    const withPattern = withObservableTypeFormValue(rows, {
+      key: 'employee-id',
+      label: 'Employee ID',
+      valuePattern: '^E$',
+    });
+    const result = withObservableTypeFormValue(withPattern, {
+      key: 'employee-id',
+      label: 'Employee ID',
+      valuePattern: '  ',
+    });
+
+    expect(result.find(({ key }) => key === 'employee-id')).not.toHaveProperty('valuePattern');
   });
 });
