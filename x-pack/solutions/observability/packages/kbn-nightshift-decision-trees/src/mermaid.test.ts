@@ -160,12 +160,12 @@ describe('parseMermaidDecisionTree', () => {
   });
 
   it('parses long node lines in linear time', () => {
-    // At these sizes the node-shape and visit-counter regexes this replaced ran past 60 s, 23 s
-    // and 60 s; the scanners take milliseconds, so the loose bound cannot flake.
-    const label = `x${' '.repeat(400_000)}y`;
+    // Sized so the node-shape and visit-counter regexes this replaced take 40-50 s each: well over
+    // the bound, well under the CI job timeout. The scanners take milliseconds.
+    const label = `x${' '.repeat(200_000)}y`;
     const lines: Array<[string, Array<[string, string]>]> = [
-      ['a'.repeat(400_000), []],
-      ['a(['.repeat(200_000), []],
+      ['a'.repeat(160_000), []],
+      ['a(['.repeat(280_000), []],
       [`A[${label}]`, [['A', label]]],
     ];
 
@@ -273,15 +273,15 @@ describe('splitEdgeLine', () => {
   });
 
   it('splits long whitespace runs in linear time', () => {
-    // Inputs CodeQL reported for the regex this replaced. It took 4.4 s, hours (cubic), 8.8 s and
-    // 2 s at 50k repetitions and grows at least quadratically, so each runs for minutes at 500k;
-    // the scanner takes milliseconds.
-    const lines = [
-      ['a', '\t\t'],
-      ['a--', '\t'],
-      ['a--!', '\t\t'],
-      ['a-->', '\t'],
-    ].map(([prefix, repeated]) => prefix + repeated.repeat(500_000));
+    // Inputs CodeQL reported for the regex this replaced, sized so it takes 40-50 s on each: well
+    // over the bound, well under the CI job timeout. The scanner takes milliseconds.
+    const cases: ReadonlyArray<[string, string, number]> = [
+      ['a', '\t\t', 150_000],
+      ['a--', '\t', 6_000],
+      ['a--!', '\t\t', 110_000],
+      ['a-->', '\t', 220_000],
+    ];
+    const lines = cases.map(([prefix, repeated, times]) => prefix + repeated.repeat(times));
 
     for (const line of lines) {
       const markdown = `flowchart TD\n  ${line}\u2705`;
@@ -290,7 +290,7 @@ describe('splitEdgeLine', () => {
       const groups = splitEdgeLine(`${line}\n`);
       const { nodes, edges } = parseMermaidDecisionTree(markdown);
       const stripped = stripCheckmarks(markdown);
-      // Loose, so a paused CI worker does not fail it; the old regex took minutes or more.
+      // Loose, so a paused CI worker does not fail it.
       expect(performance.now() - started).toBeLessThan(5_000);
       expect(groups).toBeUndefined();
       expect(nodes).toEqual([]);
