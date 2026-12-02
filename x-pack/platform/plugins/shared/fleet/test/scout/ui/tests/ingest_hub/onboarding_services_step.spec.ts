@@ -7,13 +7,13 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
-import { mockEcfOnlyServicePackages } from '../helpers/ecf_only_services';
+import { test } from '../../fixtures';
+import { mockEcfOnlyServicePackages } from '../../fixtures/ingest_hub/ecf_only_services';
 import {
   expectOnboardingStepVisible,
   navigateToOnboardingStep,
   useOnboardingFeatureFlag,
-} from '../helpers/onboarding';
+} from '../../fixtures/ingest_hub/onboarding';
 
 // Services are shown in one flat list, sorted by name.
 // No services are selected by default — the user must pick them.

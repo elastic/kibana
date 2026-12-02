@@ -7,7 +7,7 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
+import { test } from '../../fixtures';
 
 test.describe('Onboarding app — FF disabled (default)', { tag: tags.stateful.classic }, () => {
   test('redirects away when onboarding feature flag is disabled', async ({ browserAuth, page }) => {

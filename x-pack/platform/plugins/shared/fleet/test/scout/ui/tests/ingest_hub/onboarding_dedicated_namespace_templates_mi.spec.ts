@@ -8,19 +8,19 @@
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import type { ScoutPage } from '@kbn/scout';
-import { test } from '../fixtures';
+import { test } from '../../fixtures';
 import {
   navigateToOnboardingStep,
   selectStaticKeysAuth,
   useOnboardingFeatureFlag,
-} from '../helpers/onboarding';
+} from '../../fixtures/ingest_hub/onboarding';
 import {
   backToServiceSettings,
   continueToDeploy,
   expectDeployDone,
   mockInstalledAwsPackage,
   mockManagedIntegrations,
-} from '../helpers/policy_updates';
+} from '../../fixtures/ingest_hub/policy_updates';
 
 const SWITCH = 'sharedSettingsDedicatedNamespaceTemplates';
 

@@ -7,10 +7,10 @@
 
 import type { BrowserAuthFixture, ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import type { ServiceVars } from '../../../../public/ingest_hub/onboarding/step_components/service_settings_step/use_service_settings';
-import type { PersistedEcfLaunchStep } from '../../../../public/ingest_hub/onboarding/step_components/ecf_deployment_section';
-import { INGEST_HUB_ONBOARDING_ENABLED_FLAG } from '../../../../common/ingest_hub/core/constants';
-import { test } from '../fixtures';
+import type { ServiceVars } from '../../../../../public/ingest_hub/onboarding/step_components/service_settings_step/use_service_settings';
+import type { PersistedEcfLaunchStep } from '../../../../../public/ingest_hub/onboarding/step_components/ecf_deployment_section';
+import { INGEST_HUB_ONBOARDING_ENABLED_FLAG } from '../../../../../common/ingest_hub/core/constants';
+import { test } from '..';
 
 export const SERVICES_STEP_SESSION_KEY = 'onboarding.aws.servicesStep';
 export const SERVICE_SETTINGS_SESSION_KEY = 'onboarding.aws.serviceSettingsStep';

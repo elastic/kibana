@@ -8,14 +8,17 @@
 import { tags } from '@kbn/scout';
 import type { ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
-import { mockEcfOnlyServicePackages, mockEcfTemplateVersion } from '../helpers/ecf_only_services';
+import { test } from '../../fixtures';
+import {
+  mockEcfOnlyServicePackages,
+  mockEcfTemplateVersion,
+} from '../../fixtures/ingest_hub/ecf_only_services';
 import {
   SERVICES_STEP_SESSION_KEY,
   mockAwsPackage,
   navigateToOnboardingStep,
   useOnboardingFeatureFlag,
-} from '../helpers/onboarding';
+} from '../../fixtures/ingest_hub/onboarding';
 
 // elb (DS: elb_logs, managed_integration): dual-transport S3+CloudWatch.
 // Used because agentless.enabled → managed_integration preferred → ManagedIntegrationsSection renders.

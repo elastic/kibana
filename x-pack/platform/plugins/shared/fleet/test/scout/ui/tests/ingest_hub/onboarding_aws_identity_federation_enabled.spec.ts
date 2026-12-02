@@ -7,14 +7,14 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../../common';
-import { test } from '../fixtures';
+import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../../../common';
+import { test } from '../../fixtures';
 import {
   MOCK_AWS_PACKAGE_IDENTITY_FEDERATION_SUPPORTED,
   mockAwsPackage,
   navigateToOnboardingStep,
   useOnboardingFeatureFlag,
-} from '../helpers/onboarding';
+} from '../../fixtures/ingest_hub/onboarding';
 
 const SERVICE_VARS = {
   elb: {
@@ -29,29 +29,31 @@ const SERVICE_VARS = {
 };
 
 test.describe(
-  'Onboarding Authenticate and Deploy step — AWS identity federation flag OFF',
+  'Onboarding Authenticate and Deploy step — AWS identity federation flag ON',
   { tag: tags.stateful.classic },
   () => {
-    useOnboardingFeatureFlag({ [AWS_IDENTITY_FEDERATION_ENABLED_FLAG]: false });
+    useOnboardingFeatureFlag({ [AWS_IDENTITY_FEDERATION_ENABLED_FLAG]: true });
 
     test.beforeEach(async ({ page }) => {
       await mockAwsPackage(page, MOCK_AWS_PACKAGE_IDENTITY_FEDERATION_SUPPORTED);
     });
 
-    test('offers only access keys as an authentication method', async ({ browserAuth, page }) => {
+    test('offers identity federation as an authentication method', async ({
+      browserAuth,
+      page,
+    }) => {
       await navigateToOnboardingStep(browserAuth, page, 'authenticate-and-deploy', {
         selectedServiceIds: ['elb'],
         serviceVars: SERVICE_VARS,
       });
 
       await expect(page.testSubj.locator('managedIntegrationsSection')).toBeVisible();
-      const description = page.testSubj.locator('managedIntegrationsSection-description');
-      await expect(description).toContainText('Utilize AWS Access Keys to set up');
-      await expect(description).not.toContainText('Federated Identity');
-      await expect(page.testSubj.locator('awsStaticKeysForm-accessKeyId')).toBeVisible();
+      await expect(page.testSubj.locator('managedIntegrationsSection-description')).toContainText(
+        'Utilize AWS Access Keys or Federated Identity'
+      );
       await expect(
         page.testSubj.locator('managedIntegrationsSection-preferredMethodRadio')
-      ).toHaveCount(0);
+      ).toBeVisible();
     });
   }
 );

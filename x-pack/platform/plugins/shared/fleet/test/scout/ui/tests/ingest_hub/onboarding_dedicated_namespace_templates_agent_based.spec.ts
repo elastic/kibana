@@ -8,7 +8,7 @@
 import { tags } from '@kbn/scout';
 import type { ScoutPage, BrowserAuthFixture } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
+import { test } from '../../fixtures';
 import {
   useOnboardingFeatureFlag,
   expectOnboardingStepVisible,
@@ -16,7 +16,7 @@ import {
   SERVICE_SETTINGS_SESSION_KEY,
   AUTHENTICATE_AND_DEPLOY_SESSION_KEY,
   DETECT_AND_REVIEW_SESSION_KEY,
-} from '../helpers/onboarding';
+} from '../../fixtures/ingest_hub/onboarding';
 import {
   ACCESS_KEY_REF,
   SECRET_KEY_REF,
@@ -26,13 +26,13 @@ import {
   mockDeploymentSo,
   seedSession,
   soItem,
-} from '../helpers/stored_secrets';
+} from '../../fixtures/ingest_hub/stored_secrets';
 import {
   TWO_SERVICE_AWS_PACKAGE,
   backToServiceSettings,
   continueToDeploy,
   mockInstalledAwsPackage,
-} from '../helpers/policy_updates';
+} from '../../fixtures/ingest_hub/policy_updates';
 
 const DEP_ID = 'dep-dedicated-templates-ab-001';
 const AGENT_POLICY_ID = 'mock-agent-policy-id';

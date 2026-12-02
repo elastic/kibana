@@ -164,6 +164,5 @@ fileGroups:
     - test/scout_fi_agentless/**/*
     - test/scout_iac_provisioner/**/*
     - test/scout_fleet_real_agent/**/*
-    - test/scout_ingest_hub/**/*
     - '!target/**/*'
 tasks: {}

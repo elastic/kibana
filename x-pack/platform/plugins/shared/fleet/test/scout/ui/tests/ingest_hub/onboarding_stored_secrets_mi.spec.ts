@@ -8,12 +8,12 @@
 import { tags } from '@kbn/scout';
 import type { ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
+import { test } from '../../fixtures';
 import {
   useOnboardingFeatureFlag,
   SERVICE_SETTINGS_SESSION_KEY,
   DETECT_AND_REVIEW_SESSION_KEY,
-} from '../helpers/onboarding';
+} from '../../fixtures/ingest_hub/onboarding';
 import {
   ACCESS_KEY_REF,
   SECRET_KEY_REF,
@@ -25,7 +25,7 @@ import {
   mockDeploymentSo,
   seedSession,
   soItem,
-} from '../helpers/stored_secrets';
+} from '../../fixtures/ingest_hub/stored_secrets';
 
 // Packages the service matrix fetches next to `aws`. Their manifests change the matrix, which
 // reruns the drift check, so the tests answer them immediately and wait for every one.

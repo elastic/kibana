@@ -6,91 +6,64 @@
  */
 
 import { tags } from '@kbn/scout';
+import type { ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
+import { test } from '../../fixtures';
 import {
   useOnboardingFeatureFlag,
-  expectOnboardingStepVisible,
-  mockAwsPackage,
   SERVICE_SETTINGS_SESSION_KEY,
   AUTHENTICATE_AND_DEPLOY_SESSION_KEY,
   DETECT_AND_REVIEW_SESSION_KEY,
-} from '../helpers/onboarding';
+} from '../../fixtures/ingest_hub/onboarding';
 import {
   ACCESS_KEY_REF,
   SECRET_KEY_REF,
   AB_POLICY_ID,
   ELB_INSTANCE,
   fulfillJson,
+  mockCommonRoutes,
   mockDeploymentSo,
   seedSession,
   soItem,
-} from '../helpers/stored_secrets';
-import {
-  TWO_SERVICE_AWS_PACKAGE,
-  backToServiceSettings,
-  continueToDeploy,
-} from '../helpers/policy_updates';
+} from '../../fixtures/ingest_hub/stored_secrets';
 
 test.describe(
-  'Onboarding — agent-based add a service to the existing package policy',
+  'Onboarding resume with stored secrets — agent-based, static keys',
   { tag: tags.stateful.classic },
   () => {
     useOnboardingFeatureFlag();
 
-    const DEP_ID = 'dep-policy-updates-ab-001';
-    const AGENT_POLICY_ID = 'mock-agent-policy-id';
+    const DEP_ID = 'dep-stored-secrets-ab-001';
 
-    test('the added service goes into the first package policy with a PUT, not a new POST', async ({
-      browserAuth,
-      page,
-    }) => {
-      await mockAwsPackage(page, TWO_SERVICE_AWS_PACKAGE);
-      await page.route(
-        (url) => /\/api\/fleet\/cloud_connectors/.test(url.pathname),
-        (route) => route.fulfill(fulfillJson({ items: [] }))
-      );
+    test.beforeEach(async ({ page }) => {
+      await mockCommonRoutes(page);
       await mockDeploymentSo(
         page,
         DEP_ID,
         soItem(DEP_ID, {
           mechanisms: ['agent_based'],
           policyIdsByInstance: { elb: AB_POLICY_ID },
-          agentPolicyIds: [AGENT_POLICY_ID],
+          agentPolicyIds: ['mock-agent-policy-id'],
         })
       );
+      // Keep the existing agent policy selectable so the seeded selection is preserved.
       await page.route(
         (url) => /\/api\/fleet\/agent_policies/.test(url.pathname),
         (route) =>
           route.fulfill(
             fulfillJson({
-              items: [{ id: AGENT_POLICY_ID, name: 'Mock Agent Policy' }],
+              items: [{ id: 'mock-agent-policy-id', name: 'Mock Agent Policy' }],
               total: 1,
               page: 1,
               perPage: 20,
             })
           )
       );
-
-      const created: Array<Record<string, any>> = [];
-      const updated: Array<Record<string, any>> = [];
-      await page.route(
-        (url) => /\/api\/fleet\/package_policies$/.test(url.pathname),
-        async (route) => {
-          if (route.request().method() === 'POST') {
-            created.push(JSON.parse(route.request().postData() ?? '{}'));
-            await route.fulfill(fulfillJson({ item: { id: 'unexpected-new-policy' } }));
-          } else {
-            await route.fallback();
-          }
-        }
-      );
       // The deployed package policy holds both keys as secret refs (full package policy shape).
       await page.route(
         (url) => new RegExp(`/api/fleet/package_policies/${AB_POLICY_ID}$`).test(url.pathname),
         async (route) => {
           if (route.request().method() === 'PUT') {
-            updated.push(JSON.parse(route.request().postData() ?? '{}'));
             await route.fulfill(fulfillJson({ item: { id: AB_POLICY_ID } }));
             return;
           }
@@ -100,7 +73,7 @@ test.describe(
                 name: 'mock-ab-pkg-policy-name',
                 namespace: 'default',
                 package: { name: 'aws', version: '7.1.1' },
-                policy_ids: [AGENT_POLICY_ID],
+                policy_ids: ['mock-agent-policy-id'],
                 vars: {
                   access_key_id: { value: ACCESS_KEY_REF },
                   secret_access_key: { value: SECRET_KEY_REF },
@@ -110,7 +83,9 @@ test.describe(
           );
         }
       );
+    });
 
+    async function resume(browserAuth: { loginAsAdmin: () => Promise<void> }, page: ScoutPage) {
       await browserAuth.loginAsAdmin();
       await seedSession(page, [
         {
@@ -132,7 +107,7 @@ test.describe(
           value: {
             deploymentMethod: 'agent_based',
             agentHostsMode: 'existing',
-            selectedAgentPolicyIds: [AGENT_POLICY_ID],
+            selectedAgentPolicyIds: ['mock-agent-policy-id'],
             agentCredentialMethod: 'static_keys',
             authMethod: 'static_keys',
           },
@@ -143,26 +118,48 @@ test.describe(
         hash: 'authenticate-and-deploy',
       });
       await expect(page.testSubj.locator('onboardingStep-authenticate-and-deploy')).toBeVisible();
+    }
 
-      // Add a second service of the same package, then continue with the stored keys.
-      await backToServiceSettings(page, ['guardduty']);
-      await continueToDeploy(page);
+    test('shows the stored keys and does not ask to re-enter credentials', async ({
+      browserAuth,
+      page,
+    }) => {
+      await resume(browserAuth, page);
+
       await expect(page.testSubj.locator('awsStaticKeysForm-accessKeyId-stored')).toBeVisible();
+      await expect(page.testSubj.locator('awsStaticKeysForm-secretAccessKey-stored')).toBeVisible();
+      await expect(
+        page.testSubj.locator('agentBasedSection-resumeCredentialsCallout')
+      ).toBeHidden();
+    });
+
+    test('replacing the stored keys makes Next redeploy with the new values', async ({
+      browserAuth,
+      page,
+    }) => {
+      await resume(browserAuth, page);
+
+      await page.testSubj.locator('awsStaticKeysForm-secretAccessKey-replace').click();
+      await page.testSubj.locator('awsStaticKeysForm-secretAccessKey').fill('NEW-SECRET-VALUE');
+      await page.testSubj.locator('awsStaticKeysForm-accessKeyId').fill('NEW-ACCESS-KEY');
+      // Nothing else changed, so only the replaced keys can make the step redeploy.
+      await expect(page.testSubj.locator('authenticateAndDeployStep-driftCallout')).toBeVisible();
+
+      const policyPut = page.waitForRequest(
+        (req) =>
+          req.method() === 'PUT' &&
+          new RegExp(`/api/fleet/package_policies/${AB_POLICY_ID}$`).test(
+            new URL(req.url()).pathname
+          )
+      );
+
       const nextButton = page.testSubj.locator('authenticateAndDeployStep-nextButton');
       await expect(nextButton).toBeEnabled();
       await nextButton.click();
 
-      // The wizard moves on only once the deploy has finished; assert the requests after that.
-      await expectOnboardingStepVisible(page, 'detect-and-review');
-      expect(updated).toHaveLength(1);
-      expect(created).toHaveLength(0);
-      expect(updated[0].vars.access_key_id).toStrictEqual(ACCESS_KEY_REF);
-      expect(updated[0].vars.secret_access_key).toStrictEqual(SECRET_KEY_REF);
-      // Both services are enabled in the one policy; a disabled stub would not be a deployed service.
-      expect(updated[0].inputs['elb-aws-s3'].enabled).toBe(true);
-      expect(updated[0].inputs['guardduty-aws-s3'].enabled).toBe(true);
-      // The agent policy the package policy runs on is kept.
-      expect(updated[0].policy_ids).toStrictEqual([AGENT_POLICY_ID]);
+      const body = JSON.parse((await policyPut).postData() ?? '{}');
+      expect(body.vars.access_key_id).toBe('NEW-ACCESS-KEY');
+      expect(body.vars.secret_access_key).toBe('NEW-SECRET-VALUE');
     });
   }
 );

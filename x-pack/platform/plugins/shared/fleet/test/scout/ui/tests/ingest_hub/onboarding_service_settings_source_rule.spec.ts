@@ -8,12 +8,12 @@
 import { tags } from '@kbn/scout';
 import type { ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
+import { test } from '../../fixtures';
 import {
   mockAwsPackage,
   navigateToOnboardingStep,
   useOnboardingFeatureFlag,
-} from '../helpers/onboarding';
+} from '../../fixtures/ingest_hub/onboarding';
 
 // The "at least one source" rule for services without an ECF route (managed integration view).
 // The package marks every source var optional, so the flyout has to enforce it:

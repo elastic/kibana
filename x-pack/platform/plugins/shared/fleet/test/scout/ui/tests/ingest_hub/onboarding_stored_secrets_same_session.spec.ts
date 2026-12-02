@@ -7,14 +7,18 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
+import { test } from '../../fixtures';
 import {
   mockAwsPackage,
   navigateToOnboardingStep,
   selectStaticKeysAuth,
   useOnboardingFeatureFlag,
-} from '../helpers/onboarding';
-import { ACCESS_KEY_REF, SECRET_KEY_REF, fulfillJson } from '../helpers/stored_secrets';
+} from '../../fixtures/ingest_hub/onboarding';
+import {
+  ACCESS_KEY_REF,
+  SECRET_KEY_REF,
+  fulfillJson,
+} from '../../fixtures/ingest_hub/stored_secrets';
 
 // Two services of the aws package; no required vars so the settings step passes untouched.
 const template = (name: string) => ({

@@ -7,13 +7,13 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
+import { test } from '../../fixtures';
 import {
   mockAwsPackage,
   useOnboardingFeatureFlag,
   SERVICE_SETTINGS_SESSION_KEY,
   DETECT_AND_REVIEW_SESSION_KEY,
-} from '../helpers/onboarding';
+} from '../../fixtures/ingest_hub/onboarding';
 
 // ELB with identity federation enabled (no hide_in_var_group_options).
 // bucket_arn is a required text var used to simulate service-var drift.

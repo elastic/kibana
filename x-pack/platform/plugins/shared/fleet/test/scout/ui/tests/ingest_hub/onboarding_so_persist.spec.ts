@@ -7,12 +7,12 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
+import { test } from '../../fixtures';
 import {
   mockAwsPackage,
   navigateToOnboardingStep,
   useOnboardingFeatureFlag,
-} from '../helpers/onboarding';
+} from '../../fixtures/ingest_hub/onboarding';
 
 // Minimal aws manifest with elb (managed_integration). Identity federation is supported
 // (no hide_in_var_group_options) so LazyAwsIdentityFederationSetup renders and immediately

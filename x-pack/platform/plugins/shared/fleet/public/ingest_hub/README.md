@@ -2,7 +2,7 @@
 
 Cross-solution onboarding page for adding data sources and integrations. Gated behind the `ingestHub.enabled` feature flag.
 
-Ingest Hub is part of the Fleet plugin. Its code lives in `public/ingest_hub`, `common/ingest_hub` and `server/ingest_hub`, and its Scout suites in `test/scout_ingest_hub`. Fleet registers the `ingestHub` (`/app/ingest-hub`) and `onboarding` (`/app/onboarding`) apps during `setup`.
+Ingest Hub is part of the Fleet plugin. Its code lives in `public/ingest_hub`, `common/ingest_hub` and `server/ingest_hub`, and its Scout suites in `test/scout/ui/tests/ingest_hub` (helpers in `test/scout/ui/fixtures/ingest_hub`). Fleet registers the `ingestHub` (`/app/ingest-hub`) and `onboarding` (`/app/onboarding`) apps during `setup`.
 
 Other plugins register ingest flows during `start` via `fleet.ingestHub.registerIngestFlow`, which renders onboarding tiles grouped by category. `fleet.ingestHub.navigationAvailable$` reports whether the Ingest Hub navigation entry should be shown.
 

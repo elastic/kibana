@@ -8,18 +8,18 @@
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import type { ScoutPage } from '@kbn/scout';
-import { test } from '../fixtures';
+import { test } from '../../fixtures';
 import {
   mockPackage,
   navigateToOnboardingStep,
   useOnboardingFeatureFlag,
-} from '../helpers/onboarding';
-import { MOCK_AWS_CLOUDWATCH_INPUT_OTEL_PACKAGE } from '../helpers/ecf_only_services';
+} from '../../fixtures/ingest_hub/onboarding';
+import { MOCK_AWS_CLOUDWATCH_INPUT_OTEL_PACKAGE } from '../../fixtures/ingest_hub/ecf_only_services';
 import {
   continueToDeploy,
   expectDeployDone,
   mockManagedIntegrations,
-} from '../helpers/policy_updates';
+} from '../../fixtures/ingest_hub/policy_updates';
 
 const SWITCH = 'serviceSettingsFlyout-createDatasetTemplatesSwitch';
 

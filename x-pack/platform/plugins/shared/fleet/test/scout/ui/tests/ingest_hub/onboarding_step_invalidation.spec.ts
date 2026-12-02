@@ -8,9 +8,12 @@
 import { tags } from '@kbn/scout';
 import type { ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
-import { mockEcfOnlyServicePackages, mockEcfTemplateVersion } from '../helpers/ecf_only_services';
-import { expectOnboardingStepVisible } from '../helpers/onboarding';
+import { test } from '../../fixtures';
+import {
+  mockEcfOnlyServicePackages,
+  mockEcfTemplateVersion,
+} from '../../fixtures/ingest_hub/ecf_only_services';
+import { expectOnboardingStepVisible } from '../../fixtures/ingest_hub/onboarding';
 
 // Both services are in the "security_identity_compliance" category,
 // visible without switching signal filter or category.

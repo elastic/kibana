@@ -7,8 +7,8 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
-import { expectOnboardingStepVisible } from '../helpers/onboarding';
+import { test } from '../../fixtures';
+import { expectOnboardingStepVisible } from '../../fixtures/ingest_hub/onboarding';
 
 test.describe('Onboarding app — FF enabled', { tag: tags.stateful.classic }, () => {
   test.beforeAll(async ({ apiServices, config }) => {

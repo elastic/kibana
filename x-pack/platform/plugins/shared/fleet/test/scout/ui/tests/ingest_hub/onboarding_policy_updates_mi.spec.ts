@@ -7,16 +7,16 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { test } from '../fixtures';
-import { useOnboardingFeatureFlag } from '../helpers/onboarding';
-import { ACCESS_KEY_REF, SECRET_KEY_REF } from '../helpers/stored_secrets';
+import { test } from '../../fixtures';
+import { useOnboardingFeatureFlag } from '../../fixtures/ingest_hub/onboarding';
+import { ACCESS_KEY_REF, SECRET_KEY_REF } from '../../fixtures/ingest_hub/stored_secrets';
 import {
   backToServiceSettings,
   continueToDeploy,
   deployElbWithTypedKeys,
   expectDeployDone,
   mockManagedIntegrations,
-} from '../helpers/policy_updates';
+} from '../../fixtures/ingest_hub/policy_updates';
 
 test.describe(
   'Onboarding — managed integrations add a service to the existing package policy',
