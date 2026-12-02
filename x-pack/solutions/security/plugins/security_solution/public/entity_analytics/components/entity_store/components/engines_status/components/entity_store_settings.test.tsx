@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
-import { TestProviders } from '@kbn/timelines-plugin/public/mock';
+import { TestProviders } from '../../../../../../common/mock';
 import type { GetEntityStoreStatusResponse } from '@kbn/entity-store/common';
 import { EntityType } from '../../../../../../../common/entity_analytics/types';
 import {
