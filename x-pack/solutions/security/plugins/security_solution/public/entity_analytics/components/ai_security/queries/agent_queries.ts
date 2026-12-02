@@ -11,10 +11,6 @@ import {
   AI_AGENT_CONTEXT_FIELD_TYPES,
 } from '@kbn/entity-store/common/domain/definitions/ai_agent_context';
 import {
-  AI_AGENT_ACTIVITY_FIELD,
-  AI_AGENT_ACTIVITY_FIELD_TYPES,
-} from '@kbn/entity-store/common/domain/definitions/ai_agent_activity';
-import {
   getAlertsIndex,
   getEntityAlias,
   SET_UNMAPPED_NULLIFY,
@@ -44,7 +40,6 @@ export const ENTITY_ROW_COLUMNS = [
   'entity.risk.calculated_score_norm',
   'asset.criticality',
   'entity.attributes.watchlists',
-  'entity.relationships.resolution.resolved_to',
   'entity.relationships.acts_on_behalf_of.raw_identifiers.user.email',
   'entity.relationships.acts_on_behalf_of.ids',
   'entity.relationships.depends_on.ids',
@@ -58,7 +53,6 @@ export const ENTITY_ROW_COLUMNS = [
   'user.full_name',
   'entity.attributes.mfa_enabled',
   ...Object.keys(AI_AGENT_CONTEXT_FIELD_TYPES).map((key) => `${AI_AGENT_CONTEXT_FIELD}.${key}`),
-  ...Object.keys(AI_AGENT_ACTIVITY_FIELD_TYPES).map((key) => `${AI_AGENT_ACTIVITY_FIELD}.${key}`),
 ] as const;
 
 const ACCOUNT_EMAILS_FIELD = 'entity.relationships.acts_on_behalf_of.raw_identifiers.user.email';
@@ -83,10 +77,10 @@ export const buildAgentInventoryQuery = (spaceId: string): string =>
   ].join('\n');
 
 /** Open alerts per agent, read from the agent IDs detection appends to `kibana.alert.entity.id`. */
-/** How far back an open critical alert counts as suspicious activity. */
+/** How far back an open high or critical alert counts as suspicious activity. */
 export const SUSPICIOUS_ACTIVITY_WINDOW_DAYS = 7;
 
-/** Open alerts per agent, and how many of them are critical and from the last 7 days. */
+/** Open alerts per agent, and how many of them are high or critical and from the last 7 days. */
 export const buildAgentAlertCountsQuery = (spaceId: string): string =>
   [
     SET_UNMAPPED_NULLIFY,
@@ -94,8 +88,8 @@ export const buildAgentAlertCountsQuery = (spaceId: string): string =>
     `| WHERE ${ALERT_OPEN_STATUS_FILTER}`,
     '| MV_EXPAND kibana.alert.entity.id',
     `| WHERE STARTS_WITH(kibana.alert.entity.id, "${AI_AGENT_ID_PREFIX}")`,
-    `| EVAL is_recent_critical = CASE(kibana.alert.severity == "critical" AND @timestamp >= NOW() - ${SUSPICIOUS_ACTIVITY_WINDOW_DAYS} days, 1, 0)`,
-    '| STATS alert_count = COUNT(*), recent_critical_count = SUM(is_recent_critical) BY kibana.alert.entity.id',
+    `| EVAL is_recent_severe = CASE(kibana.alert.severity IN ("high", "critical") AND @timestamp >= NOW() - ${SUSPICIOUS_ACTIVITY_WINDOW_DAYS} days, 1, 0)`,
+    '| STATS alert_count = COUNT(*), recent_severe_count = SUM(is_recent_severe) BY kibana.alert.entity.id',
     `| LIMIT ${AI_AGENTS_MAX_ROWS}`,
   ].join('\n');
 

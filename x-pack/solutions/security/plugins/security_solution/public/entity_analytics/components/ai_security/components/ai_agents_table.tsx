@@ -20,20 +20,20 @@ import {
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
-import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { RiskScoreCell } from '../../home/entities_table/risk_score_cell';
 import { getCriticalityLevelColor } from '../../asset_criticality/asset_criticality_badge';
 import { CRITICALITY_LEVEL_TITLE } from '../../asset_criticality/translations';
 import { TruncatedBadgeList } from '../../../../flyout_v2/entity/shared/components/entity_source_value';
 import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
 import { useWatchlistLookup } from '../hooks/use_watchlist_lookup';
-import type { AgentActivityProfile, AgentInventoryRow, SignedInAccount } from '../types';
-import { getAccountEmails, getAccountLabel, getAgentDisplayName } from '../utils';
+import type { AgentInventoryRow, AgentSessionSummary, SignedInAccount } from '../types';
+import { getAccountEmails, getAccountLabel, getAgentDisplayName, getMachines } from '../utils';
 import {
   getAgentRiskSortValue,
   getSessionsSortValue,
   hasSuspiciousActivity,
   isUnsanctioned,
+  runsUnattended,
 } from './agent_filters';
 import { getAgentIconType } from './agent_logo';
 import {
@@ -41,37 +41,52 @@ import {
   COLUMN_AGENT_RISK,
   COLUMN_AGENT_RISK_TOOLTIP,
   COLUMN_ALERTS,
-  COLUMN_HOST,
+  COLUMN_MACHINES,
+  COLUMN_SEEN_BY,
   COLUMN_LAST_SEEN,
-  COLUMN_RUNS_AS,
   COLUMN_SESSIONS,
   COLUMN_SESSIONS_TOOLTIP,
-  COLUMN_SIGNED_IN_AS,
+  ALERTS_UNREADABLE_REASON,
+  NO_ACCOUNT_REASON,
+  NO_LAST_SEEN_REASON,
+  SESSIONS_OFF_REASON,
+  SESSIONS_TOOLTIP,
+  NO_RISK_REASON,
+  NO_SESSIONS_REASON,
+  NO_WATCHLISTS_REASON,
   COLUMN_WATCHLISTS,
   HOST_CRITICALITY_TOOLTIP,
   OPEN_FLYOUT,
-  SESSIONS_ACTIVE_DAYS,
   WATCHLISTS_OVERFLOW_TITLE,
 } from '../translations';
-import { SuspiciousActivityBadge, UnsanctionedBadge } from './agent_status_badges';
-
-/** The Agent column for no status badges, one, or two. */
-const AGENT_COLUMN_WIDTHS = ['144px', '312px', '440px'] as const;
+import { TopDetectionBadge } from './detection_badge';
+import { EmptyReason, getNoMachinesReason } from './empty_reason';
+import type { TopDetection } from '../sessions/build_detections';
+import { SeenByCell } from './seen_by_cell';
+import { SuspiciousActivityBadge, UnattendedBadge, UnsanctionedBadge } from './agent_status_badges';
 
 export const AI_AGENTS_TABLE_TEST_ID = 'aiAgentsTable';
 
 const LAST_SEEN_RELATIVE_HOURS = 24 * 7;
+
+/** The newest event seen on the row, or the newest session of the agent. */
+const getLastSeen = (row: AgentInventoryRow): string | undefined =>
+  [row.lastSeen, row.sessionSummary?.lastSessionAt]
+    .filter((value): value is string => !!value)
+    .sort()
+    .pop();
 
 const accountTooltip = (account: SignedInAccount): string => {
   const emails = getAccountEmails(account).join(', ');
   return account.person && emails ? `${account.person.name} (${emails})` : emails;
 };
 
-const SignedInAsCell = ({ accounts }: { accounts: readonly SignedInAccount[] }) => {
+/** Who the agent belongs to: the first account, and a count of the rest. Part of the Agent cell. */
+const PersonText = ({ accounts }: { accounts: readonly SignedInAccount[] }) => {
   const [first, ...rest] = accounts;
-  if (first == null) return getEmptyTagValue();
+  if (first == null) return <EmptyReason text={NO_ACCOUNT_REASON} />;
   return (
-    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+    <>
       <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
         <EuiToolTip content={accountTooltip(first)} display="block">
           <EuiText
@@ -91,7 +106,7 @@ const SignedInAsCell = ({ accounts }: { accounts: readonly SignedInAccount[] }) 
           </EuiToolTip>
         </EuiFlexItem>
       )}
-    </EuiFlexGroup>
+    </>
   );
 };
 
@@ -111,19 +126,23 @@ const CriticalityDot = ({ level }: { level: CriticalityLevelWithUnassigned }) =>
   );
 };
 
-/** Sessions in the last 30 days, with active days in a tooltip. Empty until the maintainer runs. */
-const SessionsCell = ({ profile }: { profile?: AgentActivityProfile }) => {
-  if (profile?.activeDays == null) {
+/**
+ * Sessions in the last 30 days, from the agent's session documents. Where there are none the cell
+ * says why: the maintainer is off for the space, or the agent had no session in the window.
+ */
+const SessionsCell = ({ row, sessionsOff }: { row: AgentInventoryRow; sessionsOff: boolean }) => {
+  const summary = row.sessionSummary;
+  if (!summary) {
     return (
       <span data-test-subj="aiAgentsTableSessions">
-        {profile ? profile.sessions : getEmptyTagValue()}
+        <EmptyReason text={sessionsOff ? SESSIONS_OFF_REASON : NO_SESSIONS_REASON} />
       </span>
     );
   }
   return (
-    <EuiToolTip content={SESSIONS_ACTIVE_DAYS(profile.activeDays)}>
+    <EuiToolTip content={SESSIONS_TOOLTIP(summary.unattendedSessions)}>
       <span tabIndex={0} data-test-subj="aiAgentsTableSessions">
-        {profile.sessions}
+        {summary.sessions}
       </span>
     </EuiToolTip>
   );
@@ -131,8 +150,12 @@ const SessionsCell = ({ profile }: { profile?: AgentActivityProfile }) => {
 
 export interface AiAgentsTableProps {
   readonly rows: readonly AgentInventoryRow[];
+  /** The most severe open detection of each row, by row ID. */
+  readonly topDetections?: ReadonlyMap<string, TopDetection>;
   readonly loading: boolean;
   readonly alertsUnavailable: boolean;
+  /** The session documents couldn't be read, because the maintainer is off for the space. */
+  readonly sessionsOff?: boolean;
   readonly unsanctionedWatchlistId: string;
   readonly onOpenAgent: (row: AgentInventoryRow) => void;
   readonly initialPageSize?: number;
@@ -143,6 +166,8 @@ export interface AiAgentsTableProps {
 export const AiAgentsTable = memo(
   ({
     rows,
+    topDetections,
+    sessionsOff = false,
     loading,
     alertsUnavailable,
     unsanctionedWatchlistId,
@@ -151,18 +176,6 @@ export const AiAgentsTable = memo(
     'data-test-subj': dataTestSubj = AI_AGENTS_TABLE_TEST_ID,
   }: AiAgentsTableProps) => {
     const watchlistLookup = useWatchlistLookup();
-    // Wide enough for the name and the most status badges any row has.
-    const agentColumnWidth = useMemo(() => {
-      const mostBadges = Math.max(
-        0,
-        ...rows.map(
-          (row) =>
-            Number(isUnsanctioned(row, unsanctionedWatchlistId)) +
-            Number(hasSuspiciousActivity(row))
-        )
-      );
-      return AGENT_COLUMN_WIDTHS[Math.min(mostBadges, AGENT_COLUMN_WIDTHS.length - 1)];
-    }, [rows, unsanctionedWatchlistId]);
     const columns = useMemo<Array<EuiBasicTableColumn<AgentInventoryRow>>>(
       () => [
         {
@@ -186,50 +199,93 @@ export const AiAgentsTable = memo(
           field: 'agentName',
           name: COLUMN_AGENT,
           sortable: true,
-          width: agentColumnWidth,
-          render: (agentName: string, row: AgentInventoryRow) => (
-            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
-              <EuiFlexItem grow={false}>
-                <EuiIcon type={getAgentIconType(agentName)} aria-hidden={true} />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false} className="eui-textNoWrap">
-                <strong>{getAgentDisplayName(agentName)}</strong>
-              </EuiFlexItem>
-              {hasSuspiciousActivity(row) && (
+          render: (agentName: string, row: AgentInventoryRow) => {
+            const badges = [
+              topDetections?.get(row.entityId) && (
+                <TopDetectionBadge
+                  key="detection"
+                  {...(topDetections.get(row.entityId) as TopDetection)}
+                />
+              ),
+              !topDetections?.get(row.entityId) && hasSuspiciousActivity(row) && (
+                <SuspiciousActivityBadge
+                  key="suspicious"
+                  count={row.recentSevereAlertCount}
+                  data-test-subj="aiAgentsTableSuspiciousActivityBadge"
+                />
+              ),
+              isUnsanctioned(row, unsanctionedWatchlistId) && (
+                <UnsanctionedBadge
+                  key="unsanctioned"
+                  data-test-subj="aiAgentsTableUnsanctionedBadge"
+                />
+              ),
+              runsUnattended(row) && (
+                <UnattendedBadge key="unattended" data-test-subj="aiAgentsTableUnattendedBadge" />
+              ),
+            ].filter(Boolean);
+            return (
+              <EuiFlexGroup
+                direction="column"
+                gutterSize="xs"
+                responsive={false}
+                css={{ minWidth: 0, padding: '4px 0' }}
+              >
                 <EuiFlexItem grow={false}>
-                  <SuspiciousActivityBadge
-                    count={row.recentCriticalAlertCount}
-                    data-test-subj="aiAgentsTableSuspiciousActivityBadge"
-                  />
+                  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+                    <EuiFlexItem grow={false}>
+                      <EuiIcon type={getAgentIconType(agentName)} aria-hidden={true} />
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={false} className="eui-textNoWrap">
+                      <strong>{getAgentDisplayName(agentName)}</strong>
+                    </EuiFlexItem>
+                    <PersonText accounts={row.accounts} />
+                  </EuiFlexGroup>
                 </EuiFlexItem>
-              )}
-              {isUnsanctioned(row, unsanctionedWatchlistId) && (
-                <EuiFlexItem grow={false}>
-                  <UnsanctionedBadge data-test-subj="aiAgentsTableUnsanctionedBadge" />
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
-          ),
+                {badges.length > 0 && (
+                  <EuiFlexItem grow={false}>
+                    <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+                      {badges.map((badge, index) => (
+                        <EuiFlexItem key={index} grow={false}>
+                          {badge}
+                        </EuiFlexItem>
+                      ))}
+                    </EuiFlexGroup>
+                  </EuiFlexItem>
+                )}
+              </EuiFlexGroup>
+            );
+          },
         },
         {
-          field: 'accounts',
-          name: COLUMN_SIGNED_IN_AS,
-          truncateText: true,
-          render: (accounts: readonly SignedInAccount[]) => <SignedInAsCell accounts={accounts} />,
+          name: COLUMN_SEEN_BY,
+          width: '170px',
+          render: (row: AgentInventoryRow) => <SeenByCell row={row} />,
         },
         {
-          field: 'hostName',
-          name: COLUMN_HOST,
-          sortable: true,
-          truncateText: true,
-          render: (hostName: string | undefined, row: AgentInventoryRow) => {
-            const criticality = row.storeContext?.hostCriticality;
+          name: COLUMN_MACHINES,
+          sortable: (row: AgentInventoryRow) => getMachines(row).length,
+          width: '120px',
+          render: (row: AgentInventoryRow) => {
+            const machines = getMachines(row);
+            if (machines.length === 0) {
+              return (
+                <EmptyReason
+                  text={getNoMachinesReason(row)}
+                  data-test-subj="aiAgentsTableNoMachines"
+                />
+              );
+            }
+            const criticality =
+              machines.length === 1 ? row.storeContext?.hostCriticality : undefined;
             return (
               <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
-                <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
-                  <EuiText size="s" className="eui-textTruncate" title={hostName ?? row.hostId}>
-                    {hostName ?? row.hostId}
-                  </EuiText>
+                <EuiFlexItem grow={false}>
+                  <EuiToolTip content={machines.map((m) => m.hostName ?? m.hostId).join(', ')}>
+                    <EuiText size="s" tabIndex={0} data-test-subj="aiAgentsTableMachines">
+                      {machines.length}
+                    </EuiText>
+                  </EuiToolTip>
                 </EuiFlexItem>
                 {criticality && criticality !== 'unassigned' && (
                   <EuiFlexItem grow={false}>
@@ -241,21 +297,13 @@ export const AiAgentsTable = memo(
           },
         },
         {
-          field: 'userName',
-          name: COLUMN_RUNS_AS,
-          sortable: true,
-          truncateText: true,
-          width: '120px',
-          render: (userName: string) =>
-            userName === 'root' ? <EuiBadge color="danger">{userName}</EuiBadge> : userName,
-        },
-        {
           field: 'lastSeen',
           name: COLUMN_LAST_SEEN,
           sortable: true,
-          width: '128px',
-          render: (value: string | undefined) =>
-            value ? (
+          width: '104px',
+          render: (_value: string | undefined, row: AgentInventoryRow) => {
+            const value = getLastSeen(row);
+            return value ? (
               <span className="eui-textNoWrap">
                 <FormattedRelativePreferenceDate
                   value={value}
@@ -263,25 +311,28 @@ export const AiAgentsTable = memo(
                 />
               </span>
             ) : (
-              getEmptyTagValue()
-            ),
+              <EmptyReason text={NO_LAST_SEEN_REASON} />
+            );
+          },
         },
         {
-          field: 'activityProfile',
+          field: 'sessionSummary',
           name: COLUMN_SESSIONS,
           nameTooltip: { content: COLUMN_SESSIONS_TOOLTIP },
           sortable: getSessionsSortValue,
-          width: '152px',
-          render: (profile: AgentActivityProfile | undefined) => <SessionsCell profile={profile} />,
+          width: '96px',
+          render: (_summary: AgentSessionSummary | undefined, row: AgentInventoryRow) => (
+            <SessionsCell row={row} sessionsOff={sessionsOff} />
+          ),
         },
         {
           field: 'alertCount',
           name: COLUMN_ALERTS,
           sortable: true,
-          width: '104px',
+          width: '80px',
           render: (count: number) =>
             alertsUnavailable ? (
-              getEmptyTagValue()
+              <EmptyReason text={ALERTS_UNREADABLE_REASON} />
             ) : count > 0 ? (
               <EuiBadge color="danger">{count}</EuiBadge>
             ) : (
@@ -291,27 +342,42 @@ export const AiAgentsTable = memo(
         {
           field: 'watchlistIds',
           name: COLUMN_WATCHLISTS,
-          width: '16%',
-          render: (watchlistIds: readonly string[]) => (
-            <TruncatedBadgeList
-              values={watchlistLookup(watchlistIds).map(({ name }) => name)}
-              overflowTooltipTitle={WATCHLISTS_OVERFLOW_TITLE}
-              showValueTooltip
-              textSize="xs"
-              data-test-subj="aiAgentsTableWatchlists"
-            />
-          ),
+          width: '10%',
+          render: (watchlistIds: readonly string[]) =>
+            watchlistIds.length === 0 ? (
+              <EmptyReason text={NO_WATCHLISTS_REASON} />
+            ) : (
+              <TruncatedBadgeList
+                values={watchlistLookup(watchlistIds).map(({ name }) => name)}
+                overflowTooltipTitle={WATCHLISTS_OVERFLOW_TITLE}
+                showValueTooltip
+                textSize="xs"
+                data-test-subj="aiAgentsTableWatchlists"
+              />
+            ),
         },
         {
           field: 'riskScore',
           name: COLUMN_AGENT_RISK,
           nameTooltip: { content: COLUMN_AGENT_RISK_TOOLTIP },
           sortable: getAgentRiskSortValue,
-          width: '116px',
-          render: (score: number | undefined) => <RiskScoreCell riskScore={score} />,
+          width: '124px',
+          render: (score: number | undefined) =>
+            score == null ? (
+              <EmptyReason text={NO_RISK_REASON} />
+            ) : (
+              <RiskScoreCell riskScore={score} />
+            ),
         },
       ],
-      [agentColumnWidth, alertsUnavailable, onOpenAgent, unsanctionedWatchlistId, watchlistLookup]
+      [
+        alertsUnavailable,
+        onOpenAgent,
+        sessionsOff,
+        topDetections,
+        unsanctionedWatchlistId,
+        watchlistLookup,
+      ]
     );
 
     const items = useMemo(() => [...rows], [rows]);

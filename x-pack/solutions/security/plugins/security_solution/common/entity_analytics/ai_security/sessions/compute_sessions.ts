@@ -121,15 +121,20 @@ export const computeInstallSessions = ({
   // noise and its subtree are left out, and so are shells and runtimes, which aren't commands.
   const kept = new Set<string>();
   const commandsByRoot = new Map<string, string[]>();
+  // The launch's own start events can predate the session ID, but what it ran carries it.
+  const sessionIdByRoot = new Map<string, string>();
   [...mergeProcessEvents(descendantEvents).values()]
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
     .forEach((process) => {
       const parent = process.parentEntityId;
+      const ownAncestor = [parent, ...process.ancestry].find((id) => !!id && own.has(id));
+      const rootId = ownAncestor && rootOf(ownAncestor);
+      if (rootId && process.sessionId && !sessionIdByRoot.has(rootId)) {
+        sessionIdByRoot.set(rootId, process.sessionId);
+      }
       if (!parent || !(own.has(parent) || kept.has(parent)) || adapter.isStartupNoise(process))
         return;
       kept.add(process.entityId);
-      const ownAncestor = [parent, ...process.ancestry].find((id) => !!id && own.has(id));
-      const rootId = ownAncestor && rootOf(ownAncestor);
       if (rootId && process.name && !adapter.isWrapper(process)) {
         commandsByRoot.set(rootId, [...(commandsByRoot.get(rootId) ?? []), process.name]);
       }
@@ -138,7 +143,7 @@ export const computeInstallSessions = ({
   return sessions.map((session) => {
     const members = membersByRoot.get(session.id) ?? [session.root];
     const vendorSessionId = adapter.hasDefendSessionId
-      ? first(members.map(({ sessionId }) => sessionId))
+      ? first(members.map(({ sessionId }) => sessionId)) ?? sessionIdByRoot.get(session.id)
       : undefined;
     const key = vendorSessionId ?? session.id;
     const events = (vendorSessionId && telemetry.get(vendorSessionId)) || [];

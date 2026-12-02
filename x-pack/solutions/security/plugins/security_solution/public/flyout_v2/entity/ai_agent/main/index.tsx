@@ -20,11 +20,15 @@ import {
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useAiAgentContext } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agents';
 import { useAiAgentSessions } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
-import { parseAgentId } from '../../../../entity_analytics/components/ai_security/utils';
+import {
+  isAccountRowId,
+  parseAgentId,
+} from '../../../../entity_analytics/components/ai_security/utils';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { EntitySummaryGrid } from '../../shared/components/entity_summary_grid';
+import { AccountAgent } from './account_agent';
 import { AiAgentHeader, isUnsanctionedAgent } from './header';
 import { Footer } from './footer';
 import { AttributionSection } from './components/attribution_section';
@@ -46,6 +50,8 @@ export interface AiAgentProps {
   entityName?: string;
   /** Scope id for downstream flyouts and cell actions. */
   scopeId: string;
+  /** Opens an install on its Agent activity tab, with this session in focus. */
+  sessionId?: string;
 }
 
 type TabId = 'overview' | 'activity' | 'graph';
@@ -56,8 +62,13 @@ type TabId = 'overview' | 'activity' | 'graph';
  * summary, alerts worst first, related agents and install details. Agent activity and the
  * relationships graph have their own tabs. Agent criticality is read only.
  */
-export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({ entityId, entityName, scopeId }) {
-  const [selectedTab, setSelectedTab] = useState<TabId>('overview');
+const InstallAgent: FC<AiAgentProps> = memo(function InstallAgent({
+  entityId,
+  entityName,
+  scopeId,
+  sessionId: initialSessionId,
+}) {
+  const [selectedTab, setSelectedTab] = useState<TabId>(initialSessionId ? 'activity' : 'overview');
   const [isRelatedAgentsOpen, setIsRelatedAgentsOpen] = useState(false);
   const relatedAgentsRef = useRef<HTMLDivElement>(null);
   const { data, isLoading, isError } = useAiAgentContext(entityId);
@@ -92,7 +103,7 @@ export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({ entityId, entit
 
   const onShowGraph = useCallback(() => setSelectedTab('graph'), []);
 
-  const [focusedSessionId, setFocusedSessionId] = useState<string | undefined>();
+  const [focusedSessionId, setFocusedSessionId] = useState<string | undefined>(initialSessionId);
   const onOpenSession = useCallback((sessionId: string) => {
     setFocusedSessionId(sessionId);
     setSelectedTab('activity');
@@ -196,4 +207,9 @@ export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({ entityId, entit
       </EuiFlyoutFooter>
     </>
   );
+});
+
+/** An account row (one tool, one account) has its own flyout. Anything else is an install. */
+export const AiAgent: FC<AiAgentProps> = memo(function AiAgent(props) {
+  return isAccountRowId(props.entityId) ? <AccountAgent {...props} /> : <InstallAgent {...props} />;
 });

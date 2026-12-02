@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AgentActivityProfile, AgentInventoryRow, InventoryPerson } from '../types';
+import type { AgentInventoryRow, AgentSessionSummary, InventoryPerson } from '../types';
 
 export const mockPerson = (
   overrides: Partial<InventoryPerson> & { entityId: string }
@@ -16,14 +16,12 @@ export const mockPerson = (
   ...overrides,
 });
 
-export const mockActivityProfile = (
-  overrides: Partial<AgentActivityProfile> = {}
-): AgentActivityProfile => ({
+export const mockSessionSummary = (
+  overrides: Partial<AgentSessionSummary> = {}
+): AgentSessionSummary => ({
   sessions: 0,
-  activeDays: 0,
   unattendedSessions: 0,
-  permissionBypassSessions: 0,
-  computedAt: '2026-11-27T00:00:00.000Z',
+  machines: [],
   ...overrides,
 });
 
@@ -43,7 +41,7 @@ export const mockInventoryRow = (
   dependsOnIds: [],
   dataSources: [],
   alertCount: 0,
-  recentCriticalAlertCount: 0,
+  recentSevereAlertCount: 0,
   accounts: [],
   ...overrides,
 });

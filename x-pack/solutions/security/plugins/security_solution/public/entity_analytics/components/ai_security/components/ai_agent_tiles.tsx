@@ -18,14 +18,8 @@ import {
   type TileContext,
 } from './agent_filters';
 import {
-  TILE_HIGH_IMPACT_HOSTS_DESCRIPTION,
-  TILE_HIGH_IMPACT_HOSTS_TITLE,
-  TILE_NEW_INSTALLS_DESCRIPTION,
-  TILE_NEW_INSTALLS_TITLE,
   TILE_PERSON_WATCHLISTS_DESCRIPTION,
   TILE_PERSON_WATCHLISTS_TITLE,
-  TILE_RUNS_UNATTENDED_DESCRIPTION,
-  TILE_RUNS_UNATTENDED_TITLE,
   TILE_SUSPICIOUS_ACTIVITY_DESCRIPTION,
   TILE_SUSPICIOUS_ACTIVITY_TITLE,
   TILE_UNSANCTIONED_DESCRIPTION,
@@ -44,15 +38,13 @@ const TILE_TEXT: Readonly<Record<AiAgentTileId, { title: string; description: st
     title: TILE_PERSON_WATCHLISTS_TITLE,
     description: TILE_PERSON_WATCHLISTS_DESCRIPTION,
   },
-  highImpactHosts: {
-    title: TILE_HIGH_IMPACT_HOSTS_TITLE,
-    description: TILE_HIGH_IMPACT_HOSTS_DESCRIPTION,
-  },
-  newInstalls: { title: TILE_NEW_INSTALLS_TITLE, description: TILE_NEW_INSTALLS_DESCRIPTION },
-  runsUnattended: {
-    title: TILE_RUNS_UNATTENDED_TITLE,
-    description: TILE_RUNS_UNATTENDED_DESCRIPTION,
-  },
+};
+
+/** What a count above zero means: danger for suspicious activity, a warning for the rest. */
+const TILE_TONE: Readonly<Record<AiAgentTileId, 'danger' | 'warning'>> = {
+  suspiciousActivity: 'danger',
+  unsanctioned: 'warning',
+  personWatchlists: 'warning',
 };
 
 export interface AiAgentTilesProps {
@@ -65,7 +57,7 @@ export interface AiAgentTilesProps {
   readonly descriptions?: Partial<Record<AiAgentTileId, string>>;
 }
 
-/** The analyst's jobs as signal cards: each counts installs and toggles the table filter. */
+/** The analyst's jobs as signal cards: each counts agents and toggles the table filter. */
 export const AiAgentTiles = ({
   rows,
   isLoading,
@@ -107,16 +99,46 @@ export const AiAgentTiles = ({
         grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
       `}
     >
-      {cards.map(({ tileId, card }) => (
-        <div key={tileId} css={{ minInlineSize: 0 }}>
-          <SignalCard
-            card={card}
-            selected={activeTile === tileId}
-            timeRange="7d"
-            onToggle={() => onToggleTile(tileId)}
-          />
-        </div>
-      ))}
+      {cards.map(({ tileId, card }) => {
+        const tone = TILE_TONE[tileId];
+        const hasRisk = card.hasCount && card.value > 0;
+        const tinted =
+          tone === 'danger'
+            ? {
+                background: euiTheme.colors.backgroundLightDanger,
+                text: euiTheme.colors.textDanger,
+                edge: euiTheme.colors.danger,
+              }
+            : {
+                background: euiTheme.colors.backgroundLightWarning,
+                text: euiTheme.colors.textWarning,
+                edge: euiTheme.colors.warning,
+              };
+        return (
+          <div
+            key={tileId}
+            css={[
+              { minInlineSize: 0 },
+              hasRisk && {
+                borderRadius: euiTheme.border.radius.medium,
+                boxShadow: `inset 0 ${euiTheme.size.xs} 0 ${tinted.edge}`,
+                [`[data-test-subj="eaFaceliftSignalCard-${tileId}"]`]: {
+                  backgroundColor: tinted.background,
+                },
+                '[data-test-subj="eaFaceliftSignalCardValue"]': { color: tinted.text },
+              },
+            ]}
+            data-tone={hasRisk ? tone : 'none'}
+          >
+            <SignalCard
+              card={card}
+              selected={activeTile === tileId}
+              timeRange="7d"
+              onToggle={() => onToggleTile(tileId)}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 };

@@ -7,7 +7,7 @@
 
 import { getBuiltInEntityDefinition } from './registry';
 import { getEuidFromObject } from '../euid/memory';
-import beforeIds from './ai_agent_ids_before.fixture.json';
+import { aiAgentIdsBefore as beforeIds } from './ai_agent_ids_before.fixture';
 
 const definition = getBuiltInEntityDefinition('ai_agent');
 

@@ -38,12 +38,6 @@ const LOG_PREFIX = `[${AI_AGENT_SESSION_MAINTAINER_ID}]`;
 /** A late event can still land in a session this long after the last run. */
 const OVERLAP_MS = 5 * 60_000;
 
-interface SessionMaintainerState {
-  [key: string]: unknown;
-  /** When the last complete run began, in milliseconds. */
-  lastRunAt?: number;
-}
-
 /**
  * One document per session of an AI agent, in an index per space. Each run finds the sessions with
  * an event since the last run, in Defend and in the vendor's telemetry, reads those sessions whole
@@ -76,12 +70,14 @@ export const createAiAgentSessionMaintainer = ({
     }
 
     const runStartedAt = Date.now();
-    const state = status.state as SessionMaintainerState;
+    // When the last complete run began, in milliseconds.
+    const lastRunAt =
+      typeof status.state.lastRunAt === 'number' ? status.state.lastRunAt : undefined;
     const window = getSessionsWindow(runStartedAt);
-    const since = state.lastRunAt
-      ? new Date(state.lastRunAt - OVERLAP_MS).toISOString()
-      : window.from;
-    await ensureSessionIndex(esClient, namespace);
+    // A new or emptied index has to be filled from the whole window, whatever the last run says.
+    const created = await ensureSessionIndex(esClient, namespace);
+    const since =
+      lastRunAt && !created ? new Date(lastRunAt - OVERLAP_MS).toISOString() : window.from;
 
     // Telemetry first: a session it saw since the last run may have a stored Defend side on a host that
     // was quiet, and that host's launch has to be read again so the document stays whole.
@@ -171,6 +167,6 @@ export const createAiAgentSessionMaintainer = ({
     logger.info(
       `${LOG_PREFIX} Completed run for ${namespace}: ${installs.length} installs, ${active.length} Defend sessions, ${telemetryOnly.length} telemetry only sessions, ${written} written, ${failed} failed`
     );
-    return { ...status.state, lastRunAt: runStartedAt } as SessionMaintainerState;
+    return { ...status.state, lastRunAt: runStartedAt };
   },
 });

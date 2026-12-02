@@ -11,6 +11,8 @@ import { css } from '@emotion/react';
 import {
   SUSPICIOUS_ACTIVITY_BADGE,
   SUSPICIOUS_ACTIVITY_BADGE_TOOLTIP,
+  UNATTENDED_BADGE,
+  UNATTENDED_BADGE_TOOLTIP,
   UNSANCTIONED_BADGE,
   UNSANCTIONED_BADGE_TOOLTIP,
 } from '../translations';
@@ -53,7 +55,7 @@ export const UnsanctionedBadge = (props: StatusBadgeProps) => (
   <AgentStatusBadge label={UNSANCTIONED_BADGE} tooltip={UNSANCTIONED_BADGE_TOOLTIP} {...props} />
 );
 
-/** The install has open critical alerts from the last 7 days. */
+/** The agent has open high or critical alerts from the last 7 days. */
 export const SuspiciousActivityBadge = ({
   count,
   ...props
@@ -63,4 +65,9 @@ export const SuspiciousActivityBadge = ({
     tooltip={SUSPICIOUS_ACTIVITY_BADGE_TOOLTIP(count)}
     {...props}
   />
+);
+
+/** The agent has scheduled or scripted sessions, so nobody may be watching it run. */
+export const UnattendedBadge = (props: StatusBadgeProps) => (
+  <AgentStatusBadge label={UNATTENDED_BADGE} tooltip={UNATTENDED_BADGE_TOOLTIP} {...props} />
 );

@@ -61,7 +61,7 @@ export const esqlRecords = async (
   esqlResponseToRecords<EsqlRecord>(await runEsqlQuery(search, query, `ai_agents_${id}`, signal));
 
 /** A space with no alerts yet has no alerts alias, which ES|QL reports as an unknown index. */
-const isMissingIndexError = (error: unknown): boolean => {
+export const isMissingIndexError = (error: unknown): boolean => {
   const message = error instanceof Error ? error.message : '';
   const attributes =
     typeof error === 'object' && error !== null && 'attributes' in error
@@ -156,17 +156,20 @@ export const useAiAgentsInventory = () => {
           firstString(row['kibana.alert.entity.id']) ?? '',
           {
             open: toNumber(row.alert_count) ?? 0,
-            recentCritical: toNumber(row.recent_critical_count) ?? 0,
+            recentCritical: toNumber(row.recent_severe_count) ?? 0,
           },
         ])
       );
       return {
-        rows: agents.map((row) => ({
-          ...row,
-          alertCount: alertCounts.get(row.entityId)?.open ?? 0,
-          recentCriticalAlertCount: alertCounts.get(row.entityId)?.recentCritical ?? 0,
-          accounts: getSignedInAccounts(row, peopleById),
-        })),
+        rows: agents.map((agent) => {
+          const counts = alertCounts.get(agent.entityId);
+          const row = {
+            ...agent,
+            alertCount: counts?.open ?? 0,
+            recentSevereAlertCount: counts?.recentCritical ?? 0,
+          };
+          return { ...row, accounts: getSignedInAccounts(row, peopleById) };
+        }),
         alertsUnavailable: alerts.failed,
       };
     },

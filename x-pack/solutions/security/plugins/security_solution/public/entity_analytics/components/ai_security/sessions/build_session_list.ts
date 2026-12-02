@@ -1,0 +1,104 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { RunAlertRecord } from '../activity/types';
+import { rankSessionAlerts } from '../activity/notable_session';
+import type { SessionRecord } from './session_records';
+
+const SEVERITY_ORDER: Readonly<Record<string, number>> = {
+  low: 1,
+  medium: 2,
+  high: 3,
+  critical: 4,
+};
+export const severityRank = (severity: string | undefined): number =>
+  (severity && SEVERITY_ORDER[severity.toLowerCase()]) || 0;
+
+/** An alert stamped to an agent, with the places its source says which session it is in. */
+export interface ReviewAlert extends RunAlertRecord {
+  readonly agentIds: readonly string[];
+  /** The source documents of the alert (`kibana.alert.ancestors.id`). */
+  readonly sourceIds: readonly string[];
+  /** What matched, from the alert's source event or process. */
+  readonly evidence?: string;
+  /** The session ID in the alert's source, from telemetry or from Defend. */
+  readonly sessionId?: string;
+}
+
+/** The riskiest alert that fired in a session. */
+export interface SessionDetection {
+  readonly rule: string;
+  readonly severity?: string;
+  readonly evidence?: string;
+  readonly riskScore?: number;
+  /** Alerts that fired in the session, open or not. */
+  readonly alertCount: number;
+  readonly openAlerts: number;
+}
+
+export interface SessionListRow {
+  readonly session: SessionRecord;
+  readonly detection?: SessionDetection;
+}
+
+const isOpen = ({ workflowStatus }: RunAlertRecord): boolean => workflowStatus !== 'closed';
+
+/**
+ * Every session, with the ones an alert fired in first. An alert reaches its session by the session
+ * ID in its source, or, where the session has none, by the launch process in its ancestry.
+ */
+export const buildSessionList = (
+  sessions: readonly SessionRecord[],
+  alerts: readonly ReviewAlert[]
+): SessionListRow[] => {
+  const byId = new Map(sessions.map((session) => [session.id, session]));
+  const byProcess = new Map(
+    sessions.flatMap(
+      (session): Array<[string, SessionRecord]> =>
+        session.processEntityId ? [[session.processEntityId, session]] : []
+    )
+  );
+  const alertsBySession = new Map<string, ReviewAlert[]>();
+  alerts.forEach((alert) => {
+    const session =
+      (alert.sessionId && byId.get(alert.sessionId)) ||
+      [alert.processEntityId, alert.parentEntityId, ...alert.ancestry]
+        .map((id) => (id ? byProcess.get(id) : undefined))
+        .find((found) => !!found);
+    if (session) {
+      alertsBySession.set(session.id, [...(alertsBySession.get(session.id) ?? []), alert]);
+    }
+  });
+
+  const rows = sessions.map((session): SessionListRow => {
+    const found = alertsBySession.get(session.id) ?? [];
+    const ranked = rankSessionAlerts(
+      found.map(({ id }) => id),
+      found
+    ).alerts;
+    const open = ranked.filter(isOpen);
+    const top = (open.length > 0 ? open : ranked)[0];
+    return {
+      session,
+      detection: top && {
+        rule: top.ruleName ?? '',
+        severity: top.severity,
+        evidence: found.find(({ id }) => id === top.id)?.evidence,
+        riskScore: top.riskScore,
+        alertCount: ranked.length,
+        openAlerts: open.length,
+      },
+    };
+  });
+
+  return rows.sort(
+    (a, b) =>
+      Number((b.detection?.openAlerts ?? 0) > 0) - Number((a.detection?.openAlerts ?? 0) > 0) ||
+      severityRank(b.detection?.severity) - severityRank(a.detection?.severity) ||
+      b.session.start.localeCompare(a.session.start)
+  );
+};

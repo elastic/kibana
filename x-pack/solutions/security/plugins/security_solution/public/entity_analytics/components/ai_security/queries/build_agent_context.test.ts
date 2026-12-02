@@ -272,16 +272,16 @@ describe('queries', () => {
     const from = '2026-11-26T00:00:00.000Z';
     const sources = (query: string) => query.split('\n').find((line) => line.startsWith('FROM '));
     expect(sources(buildOwnProcessesQuery('gen-demo', identity, from))).toBe(
-      'FROM logs-endpoint.events.process-gen-demo METADATA _id, _index'
+      'FROM logs-endpoint*.events.process-gen-demo METADATA _id, _index'
     );
     expect(sources(buildDescendantProcessesQuery('gen-demo', identity, from))).toBe(
-      'FROM logs-endpoint.events.process-gen-demo METADATA _id, _index'
+      'FROM logs-endpoint*.events.process-gen-demo METADATA _id, _index'
     );
     expect(sources(buildProcessSideEffectsQuery('gen-demo', identity, from))).toBe(
-      'FROM logs-endpoint.events.file-gen-demo, logs-endpoint.events.network-gen-demo'
+      'FROM logs-endpoint*.events.file-gen-demo, logs-endpoint*.events.network-gen-demo'
     );
     expect(sources(buildSignedInAsQuery('gen-demo', identity))).toBe(
-      'FROM logs-endpoint.events.process-gen-demo'
+      'FROM logs-endpoint*.events.process-gen-demo'
     );
     expect(sources(buildOtelEventsQuery('gen-demo', { sessionIds: ['s1'] }))).toBe(
       'FROM logs-claude_code.events*-gen-demo'

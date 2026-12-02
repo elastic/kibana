@@ -8,21 +8,22 @@
 import type { WatchlistLookup } from '../hooks/use_watchlist_lookup';
 import type { AgentStoreContext } from '../types';
 import {
+  AI_AGENT_TILE_IDS,
   filterBySearch,
   getAgentRiskSortValue,
   getSessionsSortValue,
   matchesTile,
+  runsUnattended,
   type TileContext,
 } from './agent_filters';
 import {
-  mockActivityProfile as activityProfile,
+  mockSessionSummary as sessionSummary,
   mockInventoryRow as row,
   mockPerson,
 } from './test_utils';
 
 const context: TileContext = {
   unsanctionedWatchlistId: 'unsanctioned-ai-agents-watchlist-id-gen-demo',
-  now: new Date('2026-11-27T12:00:00.000Z').getTime(),
 };
 
 const storeContext = (overrides: Partial<AgentStoreContext>): AgentStoreContext => ({
@@ -35,18 +36,14 @@ const lookup: WatchlistLookup = (ids) =>
   ids.map((id) => ({ id, name: id === 'departing' ? 'Departing employees' : id }));
 
 describe('matchesTile', () => {
-  it('finds installs with open critical alerts from the last 7 days', () => {
+  it('finds installs with open high or critical alerts from the last 7 days', () => {
     expect(
-      matchesTile(
-        'suspiciousActivity',
-        row({ entityId: 'a', recentCriticalAlertCount: 1 }),
-        context
-      )
+      matchesTile('suspiciousActivity', row({ entityId: 'a', recentSevereAlertCount: 1 }), context)
     ).toBe(true);
     expect(
       matchesTile(
         'suspiciousActivity',
-        row({ entityId: 'b', alertCount: 5, recentCriticalAlertCount: 0 }),
+        row({ entityId: 'b', alertCount: 5, recentSevereAlertCount: 0 }),
         context
       )
     ).toBe(false);
@@ -80,61 +77,33 @@ describe('matchesTile', () => {
     expect(matchesTile('personWatchlists', row({ entityId: 'b' }), context)).toBe(false);
   });
 
-  it('finds installs on high or extreme impact hosts', () => {
-    const onHost = (hostCriticality: AgentStoreContext['hostCriticality']) =>
-      matchesTile(
-        'highImpactHosts',
-        row({ entityId: 'a', storeContext: storeContext({ hostCriticality }) }),
-        context
-      );
-    expect(onHost('high_impact')).toBe(true);
-    expect(onHost('extreme_impact')).toBe(true);
-    expect(onHost('medium_impact')).toBe(false);
-    expect(onHost(undefined)).toBe(false);
-  });
-
-  it('finds installs first seen in the last 7 days', () => {
+  it('has no tile for hosts, new installs or unattended runs, and the badge reads the profile', () => {
+    expect(AI_AGENT_TILE_IDS).toEqual(['suspiciousActivity', 'unsanctioned', 'personWatchlists']);
     expect(
-      matchesTile(
-        'newInstalls',
-        row({ entityId: 'a', firstSeen: '2026-11-21T12:00:00.000Z' }),
-        context
+      runsUnattended(
+        row({
+          entityId: 'a',
+          sessionSummary: sessionSummary({ sessions: 30, unattendedSessions: 30 }),
+        })
       )
     ).toBe(true);
     expect(
-      matchesTile(
-        'newInstalls',
-        row({ entityId: 'b', firstSeen: '2026-11-19T12:00:00.000Z' }),
-        context
+      runsUnattended(
+        row({
+          entityId: 'b',
+          sessionSummary: sessionSummary({ sessions: 5, unattendedSessions: 0 }),
+        })
       )
     ).toBe(false);
-    expect(matchesTile('newInstalls', row({ entityId: 'c', firstSeen: undefined }), context)).toBe(
-      false
-    );
-  });
-
-  it('finds installs with a scheduled or scripted session, and not those the maintainer missed', () => {
-    const unattended = (unattendedSessions: number | undefined, sessions = 5) =>
-      matchesTile(
-        'runsUnattended',
-        row({ entityId: 'a', activityProfile: activityProfile({ sessions, unattendedSessions }) }),
-        context
-      );
-    expect(unattended(30, 30)).toBe(true);
-    expect(unattended(1)).toBe(true);
-    expect(unattended(0)).toBe(false);
-    expect(unattended(undefined)).toBe(false);
-    expect(matchesTile('runsUnattended', row({ entityId: 'b', userName: 'root' }), context)).toBe(
-      false
-    );
+    expect(runsUnattended(row({ entityId: 'c' }))).toBe(false);
   });
 });
 
 describe('getSessionsSortValue', () => {
   it('sorts an idle install above one the activity maintainer has not reached', () => {
-    expect(getSessionsSortValue({ activityProfile: activityProfile({ sessions: 12 }) })).toBe(12);
-    expect(getSessionsSortValue({ activityProfile: activityProfile({ sessions: 0 }) })).toBe(0);
-    expect(getSessionsSortValue({ activityProfile: undefined })).toBe(-1);
+    expect(getSessionsSortValue({ sessionSummary: sessionSummary({ sessions: 12 }) })).toBe(12);
+    expect(getSessionsSortValue({ sessionSummary: sessionSummary({ sessions: 0 }) })).toBe(0);
+    expect(getSessionsSortValue({ sessionSummary: undefined })).toBe(-1);
   });
 });
 

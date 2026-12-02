@@ -15,22 +15,27 @@ import {
 
 const WRITE_CHUNK_SIZE = 1_000;
 
-/** Creates the space's session index on first use. It is hidden, and only the maintainer writes it. */
+/**
+ * Creates the space's session index on first use. It is hidden, and only the maintainer writes it.
+ * Returns whether it made the index, which means every session in the window has to be read.
+ */
 export const ensureSessionIndex = async (
   esClient: ElasticsearchClient,
   namespace: string
-): Promise<void> => {
+): Promise<boolean> => {
   const index = getAiAgentSessionIndex(namespace);
-  if (await esClient.indices.exists({ index })) return;
+  if (await esClient.indices.exists({ index })) return false;
   try {
     await esClient.indices.create({
       index,
       settings: { hidden: true, number_of_shards: 1, auto_expand_replicas: '0-1' },
       mappings: AI_AGENT_SESSION_MAPPINGS as never,
     });
+    return true;
   } catch (error) {
     // A parallel run made it first.
     if (!/resource_already_exists/.test((error as Error).message)) throw error;
+    return false;
   }
 };
 

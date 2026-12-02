@@ -6,9 +6,7 @@
  */
 
 import { getAiAgentContextFieldPath } from '@kbn/entity-store/common/domain/definitions/ai_agent_context';
-import { getAiAgentActivityFieldPath } from '@kbn/entity-store/common/domain/definitions/ai_agent_activity';
 import type {
-  AgentActivityProfile,
   AgentAlert,
   AgentRow,
   AgentStoreContext,
@@ -18,6 +16,7 @@ import type {
 import {
   firstString,
   isMockRow,
+  isAccountRowId,
   parseAgentId,
   parseAgentVersion,
   toBoolean,
@@ -74,22 +73,6 @@ export const toAgentStoreContext = (row: EsqlRecord): AgentStoreContext | undefi
   };
 };
 
-/** The sessions the AI agent activity maintainer counted, or undefined before its first run. */
-export const toAgentActivityProfile = (row: EsqlRecord): AgentActivityProfile | undefined => {
-  const computedAt = firstString(row[getAiAgentActivityFieldPath('computed_at')]);
-  const sessions = toNumber(row[getAiAgentActivityFieldPath('sessions')]);
-  if (!computedAt || sessions === undefined) return undefined;
-  return {
-    sessions,
-    activeDays: toNumber(row[getAiAgentActivityFieldPath('active_days')]),
-    unattendedSessions: toNumber(row[getAiAgentActivityFieldPath('unattended_sessions')]),
-    permissionBypassSessions: toNumber(
-      row[getAiAgentActivityFieldPath('permission_bypass_sessions')]
-    ),
-    computedAt,
-  };
-};
-
 /**
  * Reads an agent row. The identity comes from the row's fields, falling back to the install ID, so
  * a row written before a field was retained still shows.
@@ -101,13 +84,15 @@ export const toAgentRow = (row: EsqlRecord): AgentRow | undefined => {
   const agentName = firstString(row['process.ai_agent.name']) ?? parsed?.agentName;
   const hostId = firstString(row['host.id']) ?? parsed?.hostId;
   const userName = firstString(row['user.name']) ?? parsed?.userName;
-  if (!agentName || !hostId || !userName) return undefined;
+  const isAccountRow = isAccountRowId(entityId);
+  if (!agentName || (!isAccountRow && (!hostId || !userName))) return undefined;
   const executable = firstString(row['process.executable']);
   return {
     entityId,
     agentName,
-    hostId,
-    userName,
+    hostId: hostId ?? '',
+    userName: userName ?? '',
+    isAccountRow: isAccountRow || undefined,
     entityName: firstString(row['entity.name']),
     hostName: firstString(row['host.name']),
     executable,
@@ -125,7 +110,6 @@ export const toAgentRow = (row: EsqlRecord): AgentRow | undefined => {
     dependsOnIds: toStringArray(row['entity.relationships.depends_on.ids']),
     dataSources: toStringArray(row['entity.source']),
     storeContext: toAgentStoreContext(row),
-    activityProfile: toAgentActivityProfile(row),
   };
 };
 

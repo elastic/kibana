@@ -15,8 +15,7 @@ export const PAGE_TITLE = i18n.translate(
 export const PAGE_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.pageDescription',
   {
-    defaultMessage:
-      'AI coding agents running on your hosts, and the people they act for. Select one to investigate.',
+    defaultMessage: 'The AI coding tools your people use, and what they did with them.',
   }
 );
 
@@ -36,7 +35,7 @@ export const NAV_LINK_LABEL = i18n.translate(
 
 export const TILES_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.title',
-  { defaultMessage: 'Installs that need your attention' }
+  { defaultMessage: 'Agents that need your attention' }
 );
 export const TILE_SUSPICIOUS_ACTIVITY_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.suspiciousActivity.title',
@@ -44,7 +43,7 @@ export const TILE_SUSPICIOUS_ACTIVITY_TITLE = i18n.translate(
 );
 export const TILE_SUSPICIOUS_ACTIVITY_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.suspiciousActivity.description',
-  { defaultMessage: 'Open critical alerts in the last 7 days' }
+  { defaultMessage: 'Open high or critical alerts in the last 7 days' }
 );
 export const SUSPICIOUS_ACTIVITY_BADGE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.suspiciousActivityBadge',
@@ -55,7 +54,7 @@ export const SUSPICIOUS_ACTIVITY_BADGE_TOOLTIP = (count: number) =>
     'xpack.securitySolution.entityAnalytics.aiSecurity.suspiciousActivityBadgeTooltip',
     {
       defaultMessage:
-        '{count, plural, one {# open critical alert} other {# open critical alerts}} in the last 7 days',
+        '{count, plural, one {# open high or critical alert} other {# open high or critical alerts}} in the last 7 days',
       values: { count },
     }
   );
@@ -80,34 +79,10 @@ export const TILE_PERSON_WATCHLISTS_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.personWatchlists.description',
   { defaultMessage: 'Signed in as someone on a watchlist' }
 );
-export const TILE_HIGH_IMPACT_HOSTS_TITLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.highImpactHosts.title',
-  { defaultMessage: 'On high-impact hosts' }
-);
-export const TILE_HIGH_IMPACT_HOSTS_DESCRIPTION = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.highImpactHosts.description',
-  { defaultMessage: 'Host criticality is high or extreme impact' }
-);
-export const TILE_NEW_INSTALLS_TITLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.newInstalls.title',
-  { defaultMessage: 'New in the last 7 days' }
-);
-export const TILE_NEW_INSTALLS_DESCRIPTION = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.newInstalls.description',
-  { defaultMessage: 'Installs first seen this week' }
-);
-export const TILE_RUNS_UNATTENDED_TITLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.runsUnattended.title',
-  { defaultMessage: 'Runs unattended' }
-);
-export const TILE_RUNS_UNATTENDED_DESCRIPTION = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.runsUnattended.description',
-  { defaultMessage: 'Scheduled or scripted sessions in the last 30 days' }
-);
 
-export const INSTALLS_SHOWN = (shown: number, total: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.installsShown', {
-    defaultMessage: 'Showing {shown} of {total} {total, plural, one {install} other {installs}}',
+export const AGENTS_SHOWN = (shown: number, total: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.agentsShown', {
+    defaultMessage: 'Showing {shown} of {total} {total, plural, one {agent} other {agents}}',
     values: { shown, total },
   });
 
@@ -118,6 +93,14 @@ export const UNSANCTIONED_BADGE = i18n.translate(
 export const UNSANCTIONED_BADGE_TOOLTIP = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.unsanctionedBadgeTooltip',
   { defaultMessage: 'On the Unsanctioned AI agents watchlist' }
+);
+export const UNATTENDED_BADGE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.unattendedBadge',
+  { defaultMessage: 'Runs unattended' }
+);
+export const UNATTENDED_BADGE_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.unattendedBadgeTooltip',
+  { defaultMessage: 'Scheduled or scripted sessions in the last 30 days' }
 );
 export const HOST_CRITICALITY_TOOLTIP = (level: string) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.hostCriticalityTooltip', {
@@ -141,18 +124,6 @@ export const SETUP_CALLOUT_LINK = i18n.translate(
   { defaultMessage: 'Set up the watchlist' }
 );
 
-export const GROUP_BY_TITLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.groupBy.title',
-  { defaultMessage: 'Group by' }
-);
-export const GROUP_BY_PERSON = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.groupBy.person',
-  { defaultMessage: 'Person' }
-);
-export const GROUP_BY_HOST = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.groupBy.host',
-  { defaultMessage: 'Host' }
-);
 export const GROUP_NO_MATCHING_PERSON = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.group.noMatchingPerson',
   { defaultMessage: 'No matching person' }
@@ -160,10 +131,6 @@ export const GROUP_NO_MATCHING_PERSON = i18n.translate(
 export const GROUP_NO_ACCOUNT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.group.noAccount',
   { defaultMessage: 'No signed-in account' }
-);
-export const GROUP_STAT_INSTALLS = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.group.stat.installs',
-  { defaultMessage: 'Installs:' }
 );
 export const GROUP_STAT_HOSTS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.group.stat.hosts',
@@ -195,22 +162,27 @@ export const COLUMN_AGENT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.agent',
   { defaultMessage: 'Agent' }
 );
-export const COLUMN_HOST = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.host',
-  { defaultMessage: 'Host' }
+export const COLUMN_SEEN_BY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.seenBy',
+  { defaultMessage: 'Seen by' }
 );
-export const COLUMN_RUNS_AS = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.runsAs',
-  {
-    defaultMessage: 'Runs as',
-  }
+export const SEEN_BY_DEFEND = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.defend',
+  { defaultMessage: 'Elastic Defend' }
 );
-export const COLUMN_SIGNED_IN_AS = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.signedInAs',
-  {
-    defaultMessage: 'Signed in as',
-  }
+export const SEEN_BY_OSQUERY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.osquery',
+  { defaultMessage: 'osquery' }
 );
+export const SEEN_BY_CLAUDE_CODE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.claudeCode',
+  { defaultMessage: 'Claude Code telemetry' }
+);
+export const MACHINE_COUNT = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.machineCount', {
+    defaultMessage: '{count, plural, one {# machine} other {# machines}}',
+    values: { count },
+  });
 export const COLUMN_LAST_SEEN = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.lastSeen',
   {
@@ -229,15 +201,17 @@ export const COLUMN_SESSIONS = i18n.translate(
 );
 export const COLUMN_SESSIONS_TOOLTIP = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.sessionsTooltip',
-  {
-    defaultMessage:
-      'Times the agent was launched in the last 30 days, updated hourly. 0 means installed but idle.',
-  }
+  { defaultMessage: 'Sessions of this agent in the last 30 days, from the session documents.' }
 );
-export const SESSIONS_ACTIVE_DAYS = (activeDays: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessionsActiveDays', {
-    defaultMessage: 'Active on {activeDays} of 30 days',
-    values: { activeDays },
+export const SESSIONS_OFF_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessionsOffReason',
+  { defaultMessage: 'Turn on AI agent sessions' }
+);
+export const SESSIONS_TOOLTIP = (unattended: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessionsTooltip', {
+    defaultMessage:
+      '{unattended, plural, =0 {None ran unattended} one {# ran unattended} other {# ran unattended}}',
+    values: { unattended },
   });
 export const COLUMN_AGENT_RISK = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.agentRisk',
@@ -245,7 +219,7 @@ export const COLUMN_AGENT_RISK = i18n.translate(
 );
 export const COLUMN_AGENT_RISK_TOOLTIP = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.agentRiskTooltip',
-  { defaultMessage: 'Risk score of this install, from alerts on it and its watchlists.' }
+  { defaultMessage: 'Risk score of this agent, from alerts on it and its watchlists.' }
 );
 export const COLUMN_WATCHLISTS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.watchlists',
@@ -265,7 +239,7 @@ export const ALERTS_UNAVAILABLE = i18n.translate(
 export const SEARCH_PLACEHOLDER = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.searchPlaceholder',
   {
-    defaultMessage: 'Search agent, host, OS user, person, account or watchlist',
+    defaultMessage: 'Search agent, machine, person, account or watchlist',
   }
 );
 export const OPEN_FLYOUT = i18n.translate(
@@ -274,22 +248,172 @@ export const OPEN_FLYOUT = i18n.translate(
     defaultMessage: 'Open agent details',
   }
 );
-export const EMPTY_TITLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.emptyTitle',
-  {
-    defaultMessage: 'No AI agents in the Entity Store',
-  }
-);
-export const EMPTY_BODY = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.emptyBody',
-  {
-    defaultMessage:
-      'Agents appear once Elastic Defend reports process.ai_agent fields and the Entity Store extracts them.',
-  }
-);
 export const LOAD_ERROR = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.loadError',
   {
     defaultMessage: 'AI agents could not be loaded',
   }
+);
+
+export const AGENTS_EMPTY_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.agentsEmptyTitle',
+  { defaultMessage: 'No AI agents seen on your machines' }
+);
+export const AGENTS_EMPTY_BODY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.agentsEmptyBody',
+  {
+    defaultMessage:
+      'Agents come from Elastic Defend on your machines, and it has reported none in this space.',
+  }
+);
+
+export const TAB_SESSIONS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.tabs.sessions',
+  { defaultMessage: 'Sessions' }
+);
+export const TAB_AGENTS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.tabs.agents',
+  { defaultMessage: 'Agents' }
+);
+export const SESSIONS_EMPTY_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.emptyTitle',
+  { defaultMessage: 'No sessions' }
+);
+export const SESSIONS_OFF_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.offTitle',
+  { defaultMessage: 'AI agent sessions are off' }
+);
+export const SESSIONS_OFF_BODY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.offBody',
+  {
+    defaultMessage:
+      'Turn on AI agent sessions in Advanced Settings to list each session of your agents, from Elastic Defend and the vendor telemetry.',
+  }
+);
+export const SESSIONS_EMPTY_BODY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.emptyBody',
+  { defaultMessage: 'No AI agent ran a session in the last 30 days.' }
+);
+export const SESSIONS_LOAD_ERROR = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.loadError',
+  { defaultMessage: 'Sessions could not be loaded' }
+);
+export const SESSIONS_SHOWN = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessions.shown', {
+    defaultMessage: '{count, plural, one {# session} other {# sessions}} with alerts',
+    values: { count },
+  });
+export const COLUMN_STARTED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.columns.started',
+  { defaultMessage: 'Started' }
+);
+export const COLUMN_DETECTION = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.columns.detection',
+  { defaultMessage: 'Detection' }
+);
+export const COLUMN_COMMANDS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.columns.commands',
+  { defaultMessage: 'Commands' }
+);
+export const COLUMN_MACHINE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.columns.machine',
+  { defaultMessage: 'Machine' }
+);
+export const WHY_MORE_ALERTS = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessions.whyMoreAlerts', {
+    defaultMessage: '+{count} more',
+    values: { count },
+  });
+export const WHY_CLOSED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.whyClosed',
+  { defaultMessage: 'closed' }
+);
+export const OPEN_SESSION = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.open',
+  { defaultMessage: 'Open the agent on this session' }
+);
+
+export const COLUMN_MACHINES = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.machines',
+  { defaultMessage: 'Machines' }
+);
+export const NO_MACHINES_CLAUDE_CODE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.noMachinesClaudeCode',
+  { defaultMessage: 'Not sent by Claude Code telemetry' }
+);
+export const NO_MACHINES_CURSOR = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.noMachinesCursor',
+  { defaultMessage: 'Not sent by Cursor' }
+);
+export const NO_ACCOUNT_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.noAccountReason',
+  { defaultMessage: 'No signed-in account reported' }
+);
+export const NO_SESSIONS_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.noSessionsReason',
+  { defaultMessage: 'No sessions in 30 days' }
+);
+export const NO_LAST_SEEN_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.noLastSeenReason',
+  { defaultMessage: 'Not recorded on this row' }
+);
+export const NO_RISK_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.noRiskReason',
+  { defaultMessage: 'No alerts to score' }
+);
+export const NO_WATCHLISTS_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.noWatchlistsReason',
+  { defaultMessage: 'On no watchlist' }
+);
+export const ALERTS_UNREADABLE_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.alertsUnreadableReason',
+  { defaultMessage: 'Alerts could not be read' }
+);
+export const SESSIONS_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.description',
+  { defaultMessage: 'Every session in the last 30 days. Those an alert fired in come first.' }
+);
+export const DETECTION_BADGE_TOOLTIP = (rule: string, severity: string, alerts: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.detectionBadgeTooltip', {
+    defaultMessage:
+      '{severity} detection: {rule}. {alerts, plural, one {# open alert} other {# open alerts}} in the last 7 days.',
+    values: { rule, severity, alerts },
+  });
+export const DETECTIONS_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.detections.title',
+  { defaultMessage: 'Detections in the last 7 days' }
+);
+export const DETECTION_COUNTS = (alerts: number, agents: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.detections.counts', {
+    defaultMessage:
+      '{alerts, plural, one {# alert} other {# alerts}} on {agents, plural, one {# agent} other {# agents}}',
+    values: { alerts, agents },
+  });
+export const COLUMN_PROMPTS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.columns.prompts',
+  { defaultMessage: 'Prompts' }
+);
+export const NO_ALERT_IN_SESSION = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.noAlert',
+  { defaultMessage: 'No alert fired in this session' }
+);
+export const NO_HOST_FOR_SESSION = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.noHost',
+  { defaultMessage: 'Not sent by Claude Code telemetry' }
+);
+export const SESSION_RUNNING = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.running',
+  { defaultMessage: 'Running now' }
+);
+export const SESSION_PROMPTS_OFF_BADGE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.promptsOffBadge',
+  { defaultMessage: 'Permission prompts off' }
+);
+export const SESSION_HEADLESS_BADGE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.headlessBadge',
+  { defaultMessage: 'Headless' }
+);
+export const SESSION_UNATTENDED_BADGE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.unattendedBadge',
+  { defaultMessage: 'Unattended' }
 );

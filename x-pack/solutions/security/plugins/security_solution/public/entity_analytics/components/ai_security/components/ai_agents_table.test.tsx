@@ -11,7 +11,7 @@ import { TestProviders } from '../../../../common/mock';
 import type { AgentInventoryRow } from '../types';
 import { AiAgentsTable, AI_AGENTS_TABLE_TEST_ID } from './ai_agents_table';
 import {
-  mockActivityProfile as activityProfile,
+  mockSessionSummary as sessionSummary,
   mockInventoryRow as row,
   mockPerson,
 } from './test_utils';
@@ -41,7 +41,7 @@ const rows: AgentInventoryRow[] = [
   row({
     entityId: 'ai_agent:claude_code@host-1@ec2-user',
     alertCount: 3,
-    recentCriticalAlertCount: 2,
+    recentSevereAlertCount: 2,
     riskLevel: 'High',
     riskScore: 72,
     watchlistIds: ['agents-for-departing-employees', UNSANCTIONED_ID],
@@ -92,18 +92,60 @@ const rowIds = () =>
     .map((element) => element.getAttribute('data-test-subj'));
 
 describe('AiAgentsTable', () => {
-  it('labels the OS user "Runs as", names the risk column "Agent risk" and shows an install', () => {
+  it('names the Machines and Agent risk columns, with the person in the Agent cell', () => {
     renderTable();
     const table = screen.getByTestId(AI_AGENTS_TABLE_TEST_ID);
-    expect(within(table).getAllByText('Runs as').length).toBeGreaterThan(0);
-    expect(within(table).getAllByText('Signed in as').length).toBeGreaterThan(0);
+    expect(within(table).getAllByText('Machines').length).toBeGreaterThan(0);
+    expect(within(table).queryByText('Runs as')).not.toBeInTheDocument();
+    expect(within(table).queryByText('Host')).not.toBeInTheDocument();
+    expect(within(table).queryByText('Signed in as')).not.toBeInTheDocument();
     expect(within(table).getAllByText('Agent risk').length).toBeGreaterThan(0);
     expect(within(table).queryByText('Owner')).not.toBeInTheDocument();
     const claudeRow = screen.getByTestId('aiAgentsTableRow-ai_agent:claude_code@host-1@ec2-user');
     expect(claudeRow).toHaveTextContent('Claude Code');
-    expect(claudeRow).toHaveTextContent('build-01');
+    expect(within(claudeRow).getByTestId('aiAgentsTableMachines')).toHaveTextContent('1');
     expect(claudeRow).toHaveTextContent('3');
     expect(claudeRow).toHaveTextContent('72');
+  });
+
+  it('shows the sessions of the agent from its session summary, with the unattended count in the tooltip', async () => {
+    renderTable([
+      row({
+        entityId: 'busy',
+        sessionSummary: sessionSummary({ sessions: 12, unattendedSessions: 3 }),
+      }),
+    ]);
+    const cell = within(screen.getByTestId('aiAgentsTableRow-busy')).getByTestId(
+      'aiAgentsTableSessions'
+    );
+    expect(cell).toHaveTextContent(/^12$/);
+    fireEvent.mouseOver(cell);
+    expect(await screen.findByText('3 ran unattended')).toBeInTheDocument();
+  });
+
+  it('says why an agent has no sessions when it was idle', () => {
+    renderTable([row({ entityId: 'quiet' })]);
+    expect(
+      within(screen.getByTestId('aiAgentsTableRow-quiet')).getByTestId('aiAgentsTableSessions')
+    ).toHaveTextContent('No sessions in 30 days');
+  });
+
+  it('says why an agent has no sessions when the maintainer is off', () => {
+    render(
+      <TestProviders>
+        <AiAgentsTable
+          rows={[row({ entityId: 'quiet' })]}
+          loading={false}
+          alertsUnavailable={false}
+          sessionsOff
+          unsanctionedWatchlistId={UNSANCTIONED_ID}
+          onOpenAgent={jest.fn()}
+        />
+      </TestProviders>
+    );
+    expect(
+      within(screen.getByTestId('aiAgentsTableRow-quiet')).getByTestId('aiAgentsTableSessions')
+    ).toHaveTextContent('Turn on AI agent sessions');
   });
 
   it('sorts by agent risk, then open alerts, then last seen', () => {
@@ -134,38 +176,26 @@ describe('AiAgentsTable', () => {
     expect(rowIds()).toEqual(['aiAgentsTableRow-newer', 'aiAgentsTableRow-older']);
   });
 
-  it('shows sessions in the last 30 days, 0 for an idle install and empty before the maintainer runs', () => {
+  it('keeps Sessions sortable, with agents that have no session summary below an idle one', () => {
     renderTable([
-      row({
-        entityId: 'busy',
-        activityProfile: activityProfile({ sessions: 30, activeDays: 29 }),
-      }),
-      row({ entityId: 'idle', activityProfile: activityProfile({ sessions: 0 }) }),
-      row({ entityId: 'not-computed' }),
+      row({ entityId: 'idle', sessionSummary: sessionSummary({ sessions: 0 }) }),
+      row({ entityId: 'none', riskScore: 90 }),
+      row({ entityId: 'busy', sessionSummary: sessionSummary({ sessions: 30 }) }),
     ]);
-    expect(screen.getAllByText('Sessions (30d)').length).toBeGreaterThan(0);
-    const sessions = (entityId: string) =>
-      within(screen.getByTestId(`aiAgentsTableRow-${entityId}`)).queryByTestId(
-        'aiAgentsTableSessions'
-      );
-    expect(sessions('busy')).toHaveTextContent(/^30$/);
-    expect(sessions('idle')).toHaveTextContent(/^0$/);
-    expect(sessions('not-computed')).toHaveTextContent(/^—$/);
-  });
-
-  it('shows active days out of 30 in the sessions tooltip', async () => {
-    renderTable([
-      row({ entityId: 'busy', activityProfile: activityProfile({ sessions: 30, activeDays: 29 }) }),
+    fireEvent.click(screen.getByRole('button', { name: /Sessions \(30d\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Sessions \(30d\)/ }));
+    expect(rowIds()).toEqual([
+      'aiAgentsTableRow-busy',
+      'aiAgentsTableRow-idle',
+      'aiAgentsTableRow-none',
     ]);
-    fireEvent.mouseOver(screen.getByTestId('aiAgentsTableSessions'));
-    expect(await screen.findByText('Active on 29 of 30 days')).toBeInTheDocument();
   });
 
   it('sorts by sessions, with installs the maintainer has not reached below idle ones', () => {
     renderTable([
-      row({ entityId: 'idle', activityProfile: activityProfile({ sessions: 0 }) }),
+      row({ entityId: 'idle', sessionSummary: sessionSummary({ sessions: 0 }) }),
       row({ entityId: 'not-computed', riskScore: 90 }),
-      row({ entityId: 'busy', activityProfile: activityProfile({ sessions: 30 }) }),
+      row({ entityId: 'busy', sessionSummary: sessionSummary({ sessions: 30 }) }),
     ]);
     fireEvent.click(screen.getByRole('button', { name: /Sessions \(30d\)/ }));
     expect(rowIds()).toEqual([
@@ -228,7 +258,7 @@ describe('AiAgentsTable', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('marks an install with open critical alerts from the last 7 days as suspicious activity', () => {
+  it('marks an install with open high or critical alerts from the last 7 days as suspicious activity', () => {
     renderTable();
     const claudeRow = screen.getByTestId('aiAgentsTableRow-ai_agent:claude_code@host-1@ec2-user');
     expect(within(claudeRow).getByTestId('aiAgentsTableSuspiciousActivityBadge')).toHaveTextContent(
@@ -259,8 +289,31 @@ describe('AiAgentsTable', () => {
   it('copes with sparse rows: no host name, no account and no score', () => {
     renderTable();
     const cursorRow = screen.getByTestId('aiAgentsTableRow-ai_agent:cursor@host-2@jenkins');
-    expect(cursorRow).toHaveTextContent('host-2');
+    expect(within(cursorRow).getByTestId('aiAgentsTableMachines')).toHaveTextContent('1');
     expect(within(cursorRow).queryByTestId('aiAgentsTableWatchlists')).not.toBeInTheDocument();
+  });
+
+  it('says why an agent has no machine, for each vendor', () => {
+    renderTable([
+      row({ entityId: 'claude-account', hostId: '', hostName: undefined, isAccountRow: true }),
+      row({
+        entityId: 'cursor-account',
+        agentName: 'cursor',
+        hostId: '',
+        hostName: undefined,
+        isAccountRow: true,
+      }),
+    ]);
+    expect(
+      within(screen.getByTestId('aiAgentsTableRow-claude-account')).getByTestId(
+        'aiAgentsTableNoMachines'
+      )
+    ).toHaveTextContent('Not sent by Claude Code telemetry');
+    expect(
+      within(screen.getByTestId('aiAgentsTableRow-cursor-account')).getByTestId(
+        'aiAgentsTableNoMachines'
+      )
+    ).toHaveTextContent('Not sent by Cursor');
   });
 
   it('opens the agent flyout from a row', () => {

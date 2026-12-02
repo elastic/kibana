@@ -36,20 +36,19 @@ export interface AgentRow extends AgentIdentity {
   readonly dataSources: readonly string[];
   /** Facts the AI agent context maintainer copies onto the row. Absent until it has run. */
   readonly storeContext?: AgentStoreContext;
-  /** Sessions in the last 30 days, from the AI agent activity maintainer. Absent until it has run. */
-  readonly activityProfile?: AgentActivityProfile;
+  /** True for the row of one tool and one account, like Mark's Claude. It has no host and no OS user. */
+  readonly isAccountRow?: boolean;
 }
 
 /** `entity.attributes.ai_agent_activity`: the agent's sessions over the last 30 days. */
-export interface AgentActivityProfile {
-  /** Launches of the agent, the same unit the flyout's Agent activity tab counts. 0 means idle. */
+/** What the agent's session documents say about the last 30 days. Set by the page from one read. */
+export interface AgentSessionSummary {
   readonly sessions: number;
-  /** UTC days with at least one session start. */
-  readonly activeDays?: number;
-  /** Sessions launched by a schedule or a script. */
-  readonly unattendedSessions?: number;
-  readonly permissionBypassSessions?: number;
-  readonly computedAt: string;
+  /** Sessions started by a schedule or a script, with nobody at the keyboard. */
+  readonly unattendedSessions: number;
+  readonly lastSessionAt?: string;
+  /** The hosts the agent's sessions ran on. A session only telemetry saw names none. */
+  readonly machines: ReadonlyArray<{ readonly hostId: string; readonly hostName?: string }>;
 }
 
 /** `entity.attributes.ai_agent_context`: facts about related entities, kept on the agent row. */
@@ -83,8 +82,10 @@ export interface SignedInAccount {
 
 export interface AgentInventoryRow extends AgentRow {
   readonly alertCount: number;
-  /** Open critical alerts from the last 7 days: the "Suspicious activity" signal. */
-  readonly recentCriticalAlertCount: number;
+  /** Open high or critical alerts from the last 7 days: the "Suspicious activity" signal. */
+  readonly recentSevereAlertCount: number;
+  /** From the agent's session documents. Absent when the session maintainer is off for the space. */
+  readonly sessionSummary?: AgentSessionSummary;
   /** Resolved people first, then emails no person row claims. */
   readonly accounts: readonly SignedInAccount[];
 }

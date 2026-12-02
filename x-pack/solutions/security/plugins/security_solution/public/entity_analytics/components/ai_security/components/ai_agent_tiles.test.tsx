@@ -10,7 +10,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { TestProviders } from '../../../../common/mock';
 import { AiAgentTiles } from './ai_agent_tiles';
 import type { AiAgentTileId, TileContext } from './agent_filters';
-import { mockActivityProfile as activityProfile, mockInventoryRow as row } from './test_utils';
+import { mockSessionSummary as sessionSummary, mockInventoryRow as row } from './test_utils';
 
 jest.mock('@kbn/charts-theme', () => ({ useElasticChartsTheme: () => ({}) }));
 jest.mock('@elastic/charts', () => ({
@@ -25,7 +25,6 @@ jest.mock('@elastic/charts', () => ({
 
 const context: TileContext = {
   unsanctionedWatchlistId: 'unsanctioned-ai-agents-watchlist-id-gen-demo',
-  now: new Date('2026-11-27T12:00:00.000Z').getTime(),
 };
 
 const rows = [
@@ -33,12 +32,12 @@ const rows = [
   row({
     entityId: 'b',
     watchlistIds: [context.unsanctionedWatchlistId],
-    activityProfile: activityProfile({ sessions: 30, unattendedSessions: 30 }),
+    sessionSummary: sessionSummary({ sessions: 30, unattendedSessions: 30 }),
   }),
   row({
     entityId: 'c',
     firstSeen: '2026-11-25T00:00:00.000Z',
-    activityProfile: activityProfile({ sessions: 4 }),
+    sessionSummary: sessionSummary({ sessions: 4 }),
   }),
 ];
 
@@ -68,9 +67,10 @@ describe('AiAgentTiles', () => {
     renderTiles(null);
     expect(tileValue('unsanctioned')).toHaveTextContent('2');
     expect(tileValue('personWatchlists')).toHaveTextContent('0');
-    expect(tileValue('highImpactHosts')).toHaveTextContent('0');
-    expect(tileValue('newInstalls')).toHaveTextContent('1');
-    expect(tileValue('runsUnattended')).toHaveTextContent('1');
+    expect(tileValue('suspiciousActivity')).toBeInTheDocument();
+    expect(screen.queryByTestId('eaFaceliftSignalCard-highImpactHosts')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('eaFaceliftSignalCard-newInstalls')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('eaFaceliftSignalCard-runsUnattended')).not.toBeInTheDocument();
     expect(screen.queryByText('Running as root')).not.toBeInTheDocument();
     expect(screen.queryByText('Installs with open alerts')).not.toBeInTheDocument();
   });
@@ -83,17 +83,9 @@ describe('AiAgentTiles', () => {
     expect(onToggleTile).toHaveBeenCalledWith('unsanctioned');
   });
 
-  it('filters the table to installs that run unattended', () => {
-    const onToggleTile = renderTiles(null);
-    const tile = screen.getByTestId('eaFaceliftSignalCard-runsUnattended');
-    expect(tile).toHaveTextContent('Runs unattended');
-    fireEvent.click(tile);
-    expect(onToggleTile).toHaveBeenCalledWith('runsUnattended');
-  });
-
   it('does not filter on a tile with nothing in it', () => {
     const onToggleTile = renderTiles(null);
-    fireEvent.click(screen.getByTestId('eaFaceliftSignalCard-highImpactHosts'));
+    fireEvent.click(screen.getByTestId('eaFaceliftSignalCard-personWatchlists'));
     expect(onToggleTile).not.toHaveBeenCalled();
   });
 });

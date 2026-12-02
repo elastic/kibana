@@ -65,9 +65,42 @@ export const toCriticality = (value: unknown): CriticalityLevelWithUnassigned | 
  * Splits an install ID into its fields. The agent name and host ID never hold `@`, so anything
  * after the second `@` is the OS user name.
  */
+/**
+ * `ai_agent:{account email}@{tool}`: one tool for one account, like Mark's Claude. An install ID
+ * starts with the tool, so the tool in front rules it out.
+ */
+const LOCAL_SUFFIX = '@local';
+
+export const isAccountRowId = (entityId: string): boolean => {
+  if (!entityId.startsWith(AI_AGENT_ID_PREFIX)) return false;
+  const rest = entityId.slice(AI_AGENT_ID_PREFIX.length);
+  return /@(claude_code|cursor)$/.test(rest) && !/^(claude_code|cursor)@/.test(rest);
+};
+
+/**
+ * The hosts the agent's sessions ran on. Without session documents an install row has its own host
+ * and an account row has none.
+ */
+export const getMachines = (row: {
+  readonly hostId: string;
+  readonly hostName?: string;
+  readonly sessionSummary?: {
+    readonly machines: ReadonlyArray<{ hostId: string; hostName?: string }>;
+  };
+}): Array<{ hostId: string; hostName?: string }> =>
+  row.sessionSummary
+    ? [...row.sessionSummary.machines]
+    : row.hostId
+    ? [{ hostId: row.hostId, hostName: row.hostName }]
+    : [];
+
 export const parseAgentId = (entityId: string): AgentIdentity | undefined => {
-  if (!entityId.startsWith(AI_AGENT_ID_PREFIX)) return undefined;
-  const [agentName, hostId, ...userParts] = entityId.slice(AI_AGENT_ID_PREFIX.length).split('@');
+  if (!entityId.startsWith(AI_AGENT_ID_PREFIX) || isAccountRowId(entityId)) return undefined;
+  // `ai_agent:{name}@{host.id}@{user.name}@local`. The namespace on the end is not part of the user.
+  const rest = entityId.slice(AI_AGENT_ID_PREFIX.length);
+  const [agentName, hostId, ...userParts] = (
+    rest.endsWith(LOCAL_SUFFIX) ? rest.slice(0, -LOCAL_SUFFIX.length) : rest
+  ).split('@');
   const userName = userParts.join('@');
   if (!agentName || !hostId || !userName) return undefined;
   return { entityId, agentName, hostId, userName };

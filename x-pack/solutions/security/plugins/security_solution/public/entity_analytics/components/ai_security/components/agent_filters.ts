@@ -13,19 +13,11 @@ export const AI_AGENT_TILE_IDS = [
   'suspiciousActivity',
   'unsanctioned',
   'personWatchlists',
-  'highImpactHosts',
-  'newInstalls',
-  'runsUnattended',
 ] as const;
 export type AiAgentTileId = (typeof AI_AGENT_TILE_IDS)[number];
 
-export const NEW_INSTALL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-
-const HIGH_IMPACT_LEVELS: readonly string[] = ['high_impact', 'extreme_impact'];
-
 export interface TileContext {
   readonly unsanctionedWatchlistId: string;
-  readonly now: number;
 }
 
 export const isUnsanctioned = (
@@ -33,16 +25,22 @@ export const isUnsanctioned = (
   unsanctionedWatchlistId: string
 ): boolean => watchlistIds.includes(unsanctionedWatchlistId);
 
-/** An open critical alert from the last 7 days. */
+/** An open high or critical alert from the last 7 days. */
 export const hasSuspiciousActivity = ({
-  recentCriticalAlertCount,
-}: Pick<AgentInventoryRow, 'recentCriticalAlertCount'>): boolean => recentCriticalAlertCount > 0;
+  recentSevereAlertCount,
+}: Pick<AgentInventoryRow, 'recentSevereAlertCount'>): boolean => recentSevereAlertCount > 0;
 
-/** Whether an install is one of the tile's: the tile's count and its table filter. */
+/** A scheduled or scripted session in the last 30 days. Shown as a badge on the row. */
+export const runsUnattended = ({
+  sessionSummary,
+}: Pick<AgentInventoryRow, 'sessionSummary'>): boolean =>
+  (sessionSummary?.unattendedSessions ?? 0) > 0;
+
+/** Whether an agent is one of the tile's: the tile's count and its table filter. */
 export const matchesTile = (
   tileId: AiAgentTileId,
   row: AgentInventoryRow,
-  { unsanctionedWatchlistId, now }: TileContext
+  { unsanctionedWatchlistId }: TileContext
 ): boolean => {
   switch (tileId) {
     case 'suspiciousActivity':
@@ -51,21 +49,13 @@ export const matchesTile = (
       return isUnsanctioned(row, unsanctionedWatchlistId);
     case 'personWatchlists':
       return (row.storeContext?.personWatchlistIds.length ?? 0) > 0;
-    case 'highImpactHosts':
-      return HIGH_IMPACT_LEVELS.includes(row.storeContext?.hostCriticality ?? '');
-    case 'newInstalls': {
-      const firstSeen = row.firstSeen ? new Date(row.firstSeen).getTime() : NaN;
-      return Number.isFinite(firstSeen) && now - firstSeen <= NEW_INSTALL_WINDOW_MS;
-    }
-    case 'runsUnattended':
-      return (row.activityProfile?.unattendedSessions ?? 0) > 0;
   }
 };
 
-/** Sort value for "Sessions (30d)": rows the activity maintainer hasn't reached sort below 0. */
+/** Sort value for "Sessions (30d)": agents with no session documents sort below 0. */
 export const getSessionsSortValue = ({
-  activityProfile,
-}: Pick<AgentInventoryRow, 'activityProfile'>): number => activityProfile?.sessions ?? -1;
+  sessionSummary,
+}: Pick<AgentInventoryRow, 'sessionSummary'>): number => sessionSummary?.sessions ?? -1;
 
 const pad = (value: number, length: number): string =>
   String(Math.max(0, Math.round(value))).padStart(length, '0');

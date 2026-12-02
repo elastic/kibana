@@ -131,6 +131,16 @@ describe('computeInstallSessions', () => {
     });
   });
 
+  it('takes the session ID from what the launch ran when its own start events predate it', () => {
+    const [doc] = computeInstallSessions({
+      ...base,
+      ownEvents: [{ ...ownEvents[0], sessionId: undefined }],
+      descendantEvents: descendantEvents.map((event) => ({ ...event, sessionId: 's1' })),
+      telemetry: new Map(),
+    });
+    expect(doc.entity.id).toBe('s1');
+  });
+
   it('gives the same documents when run again on the same events', () => {
     const input = {
       ...base,

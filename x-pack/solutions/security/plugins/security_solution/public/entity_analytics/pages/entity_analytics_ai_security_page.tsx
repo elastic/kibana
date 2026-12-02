@@ -11,12 +11,14 @@ import {
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiNotificationBadge,
   EuiPanel,
   EuiSpacer,
+  EuiTab,
+  EuiTabs,
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
-import { GroupSelector } from '@kbn/grouping/src/components/group_selector';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { SecurityPageName } from '../../app/types';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
@@ -29,8 +31,9 @@ import { getUnsanctionedAiAgentsWatchlistSavedObjectId } from '../../../common/e
 import { useAiAgentsInventory } from '../components/ai_security/hooks/use_ai_agents';
 import { useWatchlistLookup } from '../components/ai_security/hooks/use_watchlist_lookup';
 import { AiAgentsTable } from '../components/ai_security/components/ai_agents_table';
-import { AiAgentsGroups } from '../components/ai_security/components/ai_agents_groups';
 import { AiAgentTiles } from '../components/ai_security/components/ai_agent_tiles';
+import { DetectionsStrip } from '../components/ai_security/components/detections_strip';
+import { useDetections } from '../components/ai_security/hooks/use_detections';
 import { HuntAiAgentsButton } from '../components/ai_security/components/hunt_ai_agents_button';
 import { UnsanctionedSetupCallout } from '../components/ai_security/components/unsanctioned_setup_callout';
 import { useUnsanctionedSourcesDescription } from '../components/ai_security/hooks/use_unsanctioned_watchlist_setup';
@@ -41,60 +44,80 @@ import {
   type AiAgentTileId,
   type TileContext,
 } from '../components/ai_security/components/agent_filters';
+import { SessionsTable } from '../components/ai_security/sessions/sessions_table';
+import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
 import {
-  AGENT_GROUP_BY_OPTIONS,
-  type AgentGroupByOption,
-} from '../components/ai_security/components/agent_groups';
+  buildSessionList,
+  type SessionListRow,
+} from '../components/ai_security/sessions/build_session_list';
+import {
+  useSessionRecords,
+  useSessionSummaries,
+} from '../components/ai_security/hooks/use_session_documents';
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
 import type { AgentInventoryRow } from '../components/ai_security/types';
-import { getAgentTitle } from '../components/ai_security/utils';
+import { getAgentDisplayName, getAgentTitle } from '../components/ai_security/utils';
 import {
+  AGENTS_EMPTY_BODY,
+  AGENTS_EMPTY_TITLE,
   ALERTS_UNAVAILABLE,
-  EMPTY_BODY,
-  EMPTY_TITLE,
-  GROUP_BY_HOST,
-  GROUP_BY_PERSON,
-  GROUP_BY_TITLE,
-  INSTALLS_SHOWN,
+  AGENTS_SHOWN,
   LOAD_ERROR,
   PAGE_DESCRIPTION,
   PAGE_TITLE,
   POC_BADGE,
   SEARCH_PLACEHOLDER,
+  SESSIONS_DESCRIPTION,
+  SESSIONS_EMPTY_BODY,
+  SESSIONS_OFF_BODY,
+  SESSIONS_OFF_TITLE,
+  SESSIONS_EMPTY_TITLE,
+  SESSIONS_LOAD_ERROR,
+  SESSIONS_SHOWN,
+  TAB_AGENTS,
+  TAB_SESSIONS,
   TILES_TITLE,
 } from '../components/ai_security/translations';
 
 export const AI_SECURITY_PAGE_TEST_ID = 'entityAnalyticsAiSecurityPage';
 
-type GroupBy = 'none' | AgentGroupByOption;
+type PageTab = 'sessions' | 'agents';
 
-const GROUP_BY_LABELS: Readonly<Record<AgentGroupByOption, string>> = {
-  person: GROUP_BY_PERSON,
-  host: GROUP_BY_HOST,
-};
-const GROUP_BY_OPTIONS = AGENT_GROUP_BY_OPTIONS.map((key) => ({
-  key,
-  label: GROUP_BY_LABELS[key],
-}));
-const GROUP_BY_SETTINGS = { hideCustomFieldOption: true };
-
-const isGroupByOption = (key: string): key is AgentGroupByOption =>
-  AGENT_GROUP_BY_OPTIONS.some((option) => option === key);
-
-/** AI security page (proof of concept): one row per install from the Entity Store. */
+/**
+ * AI security page (proof of concept). Sessions lists the sessions an alert fired in, and Agents
+ * is one row per agent from the Entity Store.
+ */
 export const EntityAnalyticsAiSecurityPage = () => {
   const spaceId = useSpaceId();
-  const { data, isLoading, isError, dataUpdatedAt } = useAiAgentsInventory();
+  const { data, isLoading, isError } = useAiAgentsInventory();
   const { openAiAgentFlyout } = useFlyoutApi();
   const watchlistLookup = useWatchlistLookup();
-  const rows = useMemo(() => data?.rows ?? [], [data]);
+  const summaries = useSessionSummaries();
+  const sessionsOff = summaries.data?.off ?? false;
+  const rows = useMemo(
+    () =>
+      (data?.rows ?? []).map((row) => {
+        const sessionSummary = summaries.data?.data.get(row.entityId);
+        return sessionSummary ? { ...row, sessionSummary } : row;
+      }),
+    [data, summaries.data]
+  );
+  const agentsById = useMemo(() => new Map(rows.map((row) => [row.entityId, row])), [rows]);
+  const sessionRecords = useSessionRecords();
+  const sessionAlerts = useSessionAlerts();
+  const sessionRows = useMemo(
+    () => buildSessionList(sessionRecords.data?.data ?? [], sessionAlerts.data ?? []),
+    [sessionRecords.data, sessionAlerts.data]
+  );
   const unsanctionedWatchlistId = getUnsanctionedAiAgentsWatchlistSavedObjectId(
     spaceId ?? 'default'
   );
 
   const [activeTile, setActiveTile] = useState<AiAgentTileId | null>(null);
   const [search, setSearch] = useState('');
-  const [groupBy, setGroupBy] = useState<GroupBy>('none');
+  const [tab, setTab] = useState<PageTab>('agents');
+  const [activeDetection, setActiveDetection] = useState<string | null>(null);
+  const detections = useDetections(rows);
 
   const unsanctionedDescription = useUnsanctionedSourcesDescription(unsanctionedWatchlistId);
   const tileDescriptions = useMemo(
@@ -102,15 +125,21 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [unsanctionedDescription]
   );
   const tileContext = useMemo(
-    (): TileContext => ({ unsanctionedWatchlistId, now: dataUpdatedAt || Date.now() }),
-    [unsanctionedWatchlistId, dataUpdatedAt]
+    (): TileContext => ({ unsanctionedWatchlistId }),
+    [unsanctionedWatchlistId]
   );
   const shownRows = useMemo(() => {
     const tileRows = activeTile
       ? rows.filter((row) => matchesTile(activeTile, row, tileContext))
       : rows;
-    return filterBySearch(tileRows, search, watchlistLookup);
-  }, [rows, activeTile, tileContext, search, watchlistLookup]);
+    const detectionRowIds = activeDetection
+      ? new Set(detections.strip.find(({ rule }) => rule === activeDetection)?.rowIds)
+      : undefined;
+    const detectionRows = detectionRowIds
+      ? tileRows.filter(({ entityId }) => detectionRowIds.has(entityId))
+      : tileRows;
+    return filterBySearch(detectionRows, search, watchlistLookup);
+  }, [rows, activeTile, activeDetection, detections.strip, tileContext, search, watchlistLookup]);
   const hasUnsanctionedRows = useMemo(
     () => rows.some((row) => isUnsanctioned(row, unsanctionedWatchlistId)),
     [rows, unsanctionedWatchlistId]
@@ -120,9 +149,8 @@ export const EntityAnalyticsAiSecurityPage = () => {
     (tileId: AiAgentTileId) => setActiveTile((current) => (current === tileId ? null : tileId)),
     []
   );
-  const onGroupChange = useCallback(
-    (key: string) =>
-      setGroupBy((current) => (isGroupByOption(key) && key !== current ? key : 'none')),
+  const onToggleDetection = useCallback(
+    (rule: string) => setActiveDetection((current) => (current === rule ? null : rule)),
     []
   );
 
@@ -136,6 +164,29 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [openAiAgentFlyout]
   );
 
+  const onOpenSession = useCallback(
+    ({ session }: SessionListRow) => {
+      const title = getAgentDisplayName(session.agentName);
+      // A session Defend saw opens the install's activity view on that launch. One only telemetry
+      // saw has no machine, so it opens the agent.
+      if (session.hostId && session.userName && session.processEntityId) {
+        openAiAgentFlyout({
+          entityId: `ai_agent:${session.agentName}@${session.hostId}@${session.userName}@local`,
+          entityName: title,
+          scopeId: AI_SECURITY_SCOPE_ID,
+          sessionId: session.processEntityId,
+        });
+      } else {
+        openAiAgentFlyout({
+          entityId: session.agentId,
+          entityName: title,
+          scopeId: AI_SECURITY_SCOPE_ID,
+        });
+      }
+    },
+    [openAiAgentFlyout]
+  );
+
   return (
     <SecuritySolutionPageWrapper data-test-subj={AI_SECURITY_PAGE_TEST_ID}>
       <HeaderPage
@@ -145,13 +196,75 @@ export const EntityAnalyticsAiSecurityPage = () => {
         backOptions={{ pageId: SecurityPageName.entityAnalyticsHomePage, text: ENTITY_ANALYTICS }}
         rightSideItems={[<HuntAiAgentsButton key="huntWithAi" />]}
       />
-      {isError ? (
+      <EuiTabs data-test-subj="aiSecurityTabs">
+        <EuiTab
+          isSelected={tab === 'agents'}
+          onClick={() => setTab('agents')}
+          append={
+            isLoading || isError ? undefined : (
+              <EuiNotificationBadge color="subdued">{rows.length}</EuiNotificationBadge>
+            )
+          }
+          data-test-subj="aiSecurityTab-agents"
+        >
+          {TAB_AGENTS}
+        </EuiTab>
+        <EuiTab
+          isSelected={tab === 'sessions'}
+          onClick={() => setTab('sessions')}
+          append={
+            sessionRecords.isSuccess && !sessionRecords.data.off ? (
+              <EuiNotificationBadge color="subdued">{sessionRows.length}</EuiNotificationBadge>
+            ) : undefined
+          }
+          data-test-subj="aiSecurityTab-sessions"
+        >
+          {TAB_SESSIONS}
+        </EuiTab>
+      </EuiTabs>
+      <EuiSpacer size="m" />
+      {tab === 'sessions' ? (
+        isError || sessionRecords.isError ? (
+          <KbnDangerCallout announceOnMount title={SESSIONS_LOAD_ERROR} />
+        ) : sessionRecords.data?.off ? (
+          <EuiEmptyPrompt
+            iconType="sparkles"
+            title={<h2>{SESSIONS_OFF_TITLE}</h2>}
+            body={<p>{SESSIONS_OFF_BODY}</p>}
+            data-test-subj="aiSecuritySessionsOff"
+          />
+        ) : !sessionRecords.isLoading && sessionRows.length === 0 ? (
+          <EuiEmptyPrompt
+            iconType="sparkles"
+            title={<h2>{SESSIONS_EMPTY_TITLE}</h2>}
+            body={<p>{SESSIONS_EMPTY_BODY}</p>}
+            data-test-subj="aiSecuritySessionsEmpty"
+          />
+        ) : (
+          <EuiPanel hasBorder>
+            <EuiText size="s" color="subdued" data-test-subj="aiSecuritySessionsDescription">
+              {SESSIONS_DESCRIPTION}
+            </EuiText>
+            <EuiText size="xs" color="subdued" data-test-subj="aiSecuritySessionsShown">
+              {SESSIONS_SHOWN(sessionRows.length)}
+            </EuiText>
+            <EuiSpacer size="s" />
+            <SessionsTable
+              rows={sessionRows}
+              agentsById={agentsById}
+              loading={sessionRecords.isLoading}
+              onOpenSession={onOpenSession}
+            />
+          </EuiPanel>
+        )
+      ) : isError ? (
         <KbnDangerCallout announceOnMount title={LOAD_ERROR} />
       ) : !isLoading && rows.length === 0 ? (
         <EuiEmptyPrompt
           iconType="sparkles"
-          title={<h2>{EMPTY_TITLE}</h2>}
-          body={<p>{EMPTY_BODY}</p>}
+          title={<h2>{AGENTS_EMPTY_TITLE}</h2>}
+          body={<p>{AGENTS_EMPTY_BODY}</p>}
+          data-test-subj="aiSecurityAgentsEmpty"
         />
       ) : (
         <>
@@ -168,6 +281,12 @@ export const EntityAnalyticsAiSecurityPage = () => {
             descriptions={tileDescriptions}
           />
           <EuiSpacer size="l" />
+          <DetectionsStrip
+            detections={detections.strip}
+            activeRule={activeDetection}
+            onToggleRule={onToggleDetection}
+          />
+          {detections.strip.length > 0 && <EuiSpacer size="l" />}
           {!isLoading && (
             <UnsanctionedSetupCallout
               watchlistId={unsanctionedWatchlistId}
@@ -194,41 +313,21 @@ export const EntityAnalyticsAiSecurityPage = () => {
                 />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
-                <EuiText size="xs" color="subdued" data-test-subj="aiSecurityInstallsShown">
-                  {INSTALLS_SHOWN(shownRows.length, rows.length)}
+                <EuiText size="xs" color="subdued" data-test-subj="aiSecurityAgentsShown">
+                  {AGENTS_SHOWN(shownRows.length, rows.length)}
                 </EuiText>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <GroupSelector
-                  groupingId="ai-security-group-by"
-                  groupsSelected={[groupBy]}
-                  onGroupChange={onGroupChange}
-                  options={GROUP_BY_OPTIONS}
-                  fields={[]}
-                  title={GROUP_BY_TITLE}
-                  maxGroupingLevels={1}
-                  settings={GROUP_BY_SETTINGS}
-                />
               </EuiFlexItem>
             </EuiFlexGroup>
             <EuiSpacer size="m" />
-            {groupBy === 'none' ? (
-              <AiAgentsTable
-                rows={shownRows}
-                loading={isLoading}
-                alertsUnavailable={!!data?.alertsUnavailable}
-                unsanctionedWatchlistId={unsanctionedWatchlistId}
-                onOpenAgent={onOpenAgent}
-              />
-            ) : (
-              <AiAgentsGroups
-                groupBy={groupBy}
-                rows={shownRows}
-                alertsUnavailable={!!data?.alertsUnavailable}
-                unsanctionedWatchlistId={unsanctionedWatchlistId}
-                onOpenAgent={onOpenAgent}
-              />
-            )}
+            <AiAgentsTable
+              rows={shownRows}
+              topDetections={detections.topByRow}
+              loading={isLoading}
+              alertsUnavailable={!!data?.alertsUnavailable}
+              sessionsOff={sessionsOff}
+              unsanctionedWatchlistId={unsanctionedWatchlistId}
+              onOpenAgent={onOpenAgent}
+            />
           </EuiPanel>
         </>
       )}

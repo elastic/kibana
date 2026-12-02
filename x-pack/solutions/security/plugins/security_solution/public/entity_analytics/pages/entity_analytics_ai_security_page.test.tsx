@@ -14,6 +14,11 @@ import {
   mockInventoryRow as row,
   mockPerson,
 } from '../components/ai_security/components/test_utils';
+import {
+  useSessionRecords,
+  useSessionSummaries,
+} from '../components/ai_security/hooks/use_session_documents';
+import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
 import { EntityAnalyticsAiSecurityPage } from './entity_analytics_ai_security_page';
 
 jest.mock('@kbn/charts-theme', () => ({ useElasticChartsTheme: () => ({}) }));
@@ -29,6 +34,31 @@ jest.mock('@elastic/charts', () => ({
 jest.mock('../../common/hooks/use_space_id', () => ({ useSpaceId: () => 'gen-demo' }));
 jest.mock('../components/ai_security/hooks/use_ai_agents', () => ({
   useAiAgentsInventory: jest.fn(),
+}));
+jest.mock('../components/ai_security/hooks/use_detections', () => ({
+  useDetections: () => ({
+    strip: [
+      {
+        rule: 'Claude Code Telemetry: Destructive AWS CLI Command',
+        severity: 'high',
+        alerts: 3,
+        rowIds: ['avery-install'],
+      },
+    ],
+    topByRow: new Map([
+      [
+        'avery-install',
+        { rule: 'Claude Code Telemetry: Destructive AWS CLI Command', severity: 'high', alerts: 3 },
+      ],
+    ]),
+  }),
+}));
+jest.mock('../components/ai_security/hooks/use_session_documents', () => ({
+  useSessionRecords: jest.fn(),
+  useSessionSummaries: jest.fn(),
+}));
+jest.mock('../components/ai_security/sessions/use_session_alerts', () => ({
+  useSessionAlerts: jest.fn(),
 }));
 jest.mock('../../flyout_v2/use_flyout_api', () => ({
   useFlyoutApi: () => ({ openAiAgentFlyout: jest.fn() }),
@@ -64,14 +94,49 @@ const rows = [
   }),
 ];
 
-const renderPage = () =>
-  render(
+const renderPage = ({ tab }: { tab: 'agents' | 'sessions' } = { tab: 'agents' }) => {
+  const result = render(
     <TestProviders>
       <MemoryRouter>
         <EntityAnalyticsAiSecurityPage />
       </MemoryRouter>
     </TestProviders>
   );
+  if (tab === 'sessions') fireEvent.click(screen.getByTestId('aiSecurityTab-sessions'));
+  return result;
+};
+
+const sessionRecord = {
+  id: 's1',
+  sources: ['endpoint', 'claude_code'],
+  start: '2026-11-27T10:00:00.000Z',
+  end: '2026-11-27T10:05:00.000Z',
+  agentId: 'avery-install',
+  agentName: 'claude_code',
+  hostId: 'runner',
+  hostName: 'ci-build-01',
+  userName: 'ec2-user',
+  processEntityId: 'root-1',
+  headless: true,
+  permissionPromptsOff: true,
+  prompts: 2,
+  toolCalls: 5,
+  commands: 3,
+  commandNames: ['aws'],
+};
+const sessionAlert = {
+  id: 'alert-1',
+  timestamp: '2026-11-27T10:01:00.000Z',
+  ancestry: [],
+  agentIds: ['avery-install'],
+  sourceIds: [],
+  sessionId: 's1',
+  workflowStatus: 'open',
+  severity: 'medium',
+  riskScore: 47,
+  ruleName: 'Claude Code Telemetry: Permission Mode Changed to Bypass',
+  evidence: 'default → bypassPermissions',
+};
 
 const shownRowIds = () =>
   screen
@@ -86,6 +151,28 @@ describe('EntityAnalyticsAiSecurityPage', () => {
       isError: false,
       dataUpdatedAt: new Date('2026-11-27T12:00:00.000Z').getTime(),
     });
+    (useSessionSummaries as jest.Mock).mockReturnValue({
+      data: {
+        off: false,
+        data: new Map([
+          [
+            'avery-install',
+            {
+              sessions: 4,
+              unattendedSessions: 1,
+              machines: [{ hostId: 'runner', hostName: 'ci-build-01' }],
+            },
+          ],
+        ]),
+      },
+    });
+    (useSessionRecords as jest.Mock).mockReturnValue({
+      data: { off: false, data: [sessionRecord] },
+      isLoading: false,
+      isError: false,
+      isSuccess: true,
+    });
+    (useSessionAlerts as jest.Mock).mockReturnValue({ data: [sessionAlert] });
   });
 
   it('filters the table from a tile, and clears the filter on a second click', () => {
@@ -94,7 +181,7 @@ describe('EntityAnalyticsAiSecurityPage', () => {
     const tile = screen.getByTestId('eaFaceliftSignalCard-unsanctioned');
     fireEvent.click(tile);
     expect(shownRowIds()).toEqual(['aiAgentsTableRow-unsanctioned-install']);
-    expect(screen.getByTestId('aiSecurityInstallsShown')).toHaveTextContent('Showing 1 of 2');
+    expect(screen.getByTestId('aiSecurityAgentsShown')).toHaveTextContent('Showing 1 of 2 agents');
     fireEvent.click(tile);
     expect(shownRowIds()).toHaveLength(2);
   });
@@ -105,16 +192,97 @@ describe('EntityAnalyticsAiSecurityPage', () => {
     expect(shownRowIds()).toEqual(['aiAgentsTableRow-avery-install']);
   });
 
-  it('groups the installs by person from the Group by selector', () => {
+  it('lists the detections of the last 7 days, and a click filters the table to their agents', () => {
     renderPage();
-    fireEvent.click(screen.getByTestId('group-selector-dropdown'));
-    fireEvent.click(screen.getByTestId('panel-person'));
-    const groups = screen.getByTestId('aiAgentsGroups');
-    expect(within(groups).getByTestId('aiAgentsGroup-person:user:avery@okta')).toHaveTextContent(
-      'Avery Quinn'
+    const strip = screen.getByTestId('aiSecurityDetectionsStrip');
+    expect(strip).toHaveTextContent('Destructive AWS CLI Command');
+    expect(strip).toHaveTextContent('3 alerts on 1 agent');
+    expect(shownRowIds()).toHaveLength(2);
+    fireEvent.click(
+      screen.getByTestId('aiSecurityDetection-Claude Code Telemetry: Destructive AWS CLI Command')
     );
-    expect(
-      within(groups).getByTestId('aiAgentsGroup-email:kim@personal.example')
-    ).toHaveTextContent('No matching person');
+    expect(shownRowIds()).toEqual(['aiAgentsTableRow-avery-install']);
+    expect(screen.getByTestId('aiAgentsTableTopDetection')).toHaveTextContent(
+      'Destructive AWS CLI Command'
+    );
+  });
+
+  it('has no Group by control on Agents', () => {
+    renderPage();
+    expect(screen.queryByTestId('group-selector-dropdown')).not.toBeInTheDocument();
+    expect(screen.getByTestId('aiSecuritySearch')).toHaveAttribute(
+      'placeholder',
+      'Search agent, machine, person, account or watchlist'
+    );
+  });
+
+  it('opens on Agents, with Sessions second', () => {
+    renderPage();
+    const tabs = screen.getByTestId('aiSecurityTabs').querySelectorAll('[role="tab"]');
+    expect(tabs[0]).toHaveAttribute('data-test-subj', 'aiSecurityTab-agents');
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(tabs[1]).toHaveAttribute('data-test-subj', 'aiSecurityTab-sessions');
+  });
+
+  it('lists every session, with the detection that fired and what matched, and marks the prompts off', () => {
+    renderPage({ tab: 'sessions' });
+    expect(screen.getByTestId('aiSecurityTab-sessions')).toHaveTextContent('Sessions1');
+    expect(screen.getByTestId('aiSecuritySessionsDescription')).toHaveTextContent(
+      'Every session in the last 30 days'
+    );
+    expect(screen.getByTestId('aiSecuritySessionsWhy')).toHaveTextContent(
+      'Permission Mode Changed to Bypass'
+    );
+    expect(screen.getByTestId('aiSecuritySessionsWhy')).toHaveAttribute(
+      'title',
+      'Claude Code Telemetry: Permission Mode Changed to Bypass'
+    );
+    expect(screen.getByTestId('aiSecuritySessionsEvidence')).toHaveTextContent(
+      'default → bypassPermissions'
+    );
+    expect(screen.getByTestId('aiSecurityDetectionSeverity')).toHaveTextContent('Medium');
+    expect(screen.getByTestId('aiSecuritySessionPromptsOff')).toBeInTheDocument();
+    expect(screen.getByTestId(`aiSecuritySessionsRow-s1`)).toHaveTextContent('ci-build-01');
+  });
+
+  it('lists a session no alert fired in, and says so', () => {
+    (useSessionAlerts as jest.Mock).mockReturnValue({ data: [] });
+    renderPage({ tab: 'sessions' });
+    expect(screen.getByTestId('aiSecuritySessionsRow-s1')).toHaveTextContent(
+      'No alert fired in this session'
+    );
+  });
+
+  it('says why no session is listed, whether the maintainer is off or nothing ran', () => {
+    (useSessionRecords as jest.Mock).mockReturnValue({
+      data: { off: true, data: [] },
+      isLoading: false,
+      isError: false,
+      isSuccess: true,
+    });
+    renderPage({ tab: 'sessions' });
+    expect(screen.getByTestId('aiSecuritySessionsOff')).toHaveTextContent(
+      'AI agent sessions are off'
+    );
+  });
+
+  it('shows Sessions (30d) and Machines on an agent from its session summary', () => {
+    renderPage();
+    const averyRow = screen.getByTestId('aiAgentsTableRow-avery-install');
+    expect(within(averyRow).getByTestId('aiAgentsTableSessions')).toHaveTextContent(/^4$/);
+    expect(within(averyRow).getByTestId('aiAgentsTableMachines')).toHaveTextContent(/^1$/);
+  });
+
+  it('says why Agents is empty', () => {
+    (useAiAgentsInventory as jest.Mock).mockReturnValue({
+      data: { rows: [], alertsUnavailable: false },
+      isLoading: false,
+      isError: false,
+      dataUpdatedAt: 0,
+    });
+    renderPage();
+    expect(screen.getByTestId('aiSecurityAgentsEmpty')).toHaveTextContent(
+      'Agents come from Elastic Defend on your machines'
+    );
   });
 });

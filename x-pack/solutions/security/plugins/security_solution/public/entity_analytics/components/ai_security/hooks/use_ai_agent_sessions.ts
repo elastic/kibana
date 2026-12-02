@@ -36,7 +36,46 @@ import type { AgentSession, AgentSessionDetail, AgentSessions, OtelMatch } from 
 import { summariseSessionCommands, type SessionCommands } from '../activity/session_commands';
 import type { AgentIdentity, AgentRow } from '../types';
 import { isClaudeCode } from '../utils';
-import { fetchOrderedArgs, optionalRecords, recordsIfIndexExists } from './use_ai_agents';
+import {
+  fetchOrderedArgs,
+  optionalRecords,
+  recordsIfIndexExists,
+  type SearchService,
+} from './use_ai_agents';
+
+const fetchAgentSessions = async (
+  search: SearchService,
+  space: string,
+  agent: AgentRow | AgentIdentity,
+  signal: AbortSignal | undefined
+): Promise<AgentSessions> => {
+  const now = Date.now();
+  const window = getSessionsWindow(now);
+  const [ownRecords, endRecords, alertRecords] = await Promise.all([
+    recordsIfIndexExists(
+      search,
+      buildOwnProcessesQuery(space, agent, window.from, window.to),
+      'own',
+      signal
+    ),
+    optionalRecords(search, buildOwnProcessEndsQuery(space, agent, window.from), 'ends', signal),
+    optionalRecords(
+      search,
+      buildRunAlertsQuery(space, agent.entityId, window.from),
+      'run_alerts',
+      signal
+    ),
+  ]);
+  return buildAgentSessions({
+    identity: agent,
+    window,
+    ownEvents: ownRecords.map(toProcessEvent).filter(isDefined),
+    endTimes: endRecords.failed ? undefined : toProcessEndTimes(endRecords.records),
+    alerts: alertRecords.records.map(toRunAlert).filter(isDefined),
+    now,
+    truncated: ownRecords.length >= ACTIVITY_MAX_PROCESS_EVENTS,
+  });
+};
 
 /**
  * The agent's sessions in the last 30 days, newest first: the first of the tab's two reads. It
@@ -49,41 +88,8 @@ export const useAiAgentSessions = (agent: AgentRow | AgentIdentity | undefined) 
   return useQuery({
     queryKey: [AI_AGENTS_QUERY_KEYS.sessions, spaceId, agent?.entityId],
     enabled: !!agent && !!spaceId,
-    queryFn: async ({ signal }): Promise<AgentSessions | undefined> => {
-      if (!agent) return undefined;
-      const space = spaceId ?? 'default';
-      const now = Date.now();
-      const window = getSessionsWindow(now);
-      const [ownRecords, endRecords, alertRecords] = await Promise.all([
-        recordsIfIndexExists(
-          data.search,
-          buildOwnProcessesQuery(space, agent, window.from, window.to),
-          'own',
-          signal
-        ),
-        optionalRecords(
-          data.search,
-          buildOwnProcessEndsQuery(space, agent, window.from),
-          'ends',
-          signal
-        ),
-        optionalRecords(
-          data.search,
-          buildRunAlertsQuery(space, agent.entityId, window.from),
-          'run_alerts',
-          signal
-        ),
-      ]);
-      return buildAgentSessions({
-        identity: agent,
-        window,
-        ownEvents: ownRecords.map(toProcessEvent).filter(isDefined),
-        endTimes: endRecords.failed ? undefined : toProcessEndTimes(endRecords.records),
-        alerts: alertRecords.records.map(toRunAlert).filter(isDefined),
-        now,
-        truncated: ownRecords.length >= ACTIVITY_MAX_PROCESS_EVENTS,
-      });
-    },
+    queryFn: async ({ signal }): Promise<AgentSessions | undefined> =>
+      agent ? fetchAgentSessions(data.search, spaceId ?? 'default', agent, signal) : undefined,
   });
 };
 
