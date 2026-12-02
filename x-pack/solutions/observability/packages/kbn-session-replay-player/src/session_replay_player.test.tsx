@@ -37,6 +37,7 @@ const setup = ({
   pageSize = 100,
   latencyMs = 0,
   failOnRequests,
+  holdRequests,
   recording,
   props = {},
   sizeThresholdEvents,
@@ -47,6 +48,8 @@ const setup = ({
   pageSize?: number;
   latencyMs?: number;
   failOnRequests?: number[];
+  /** Requests that wait until `loader.release()` is called. */
+  holdRequests?: number[];
   recording?: ReplayRecording;
   props?: Partial<React.ComponentProps<typeof SessionReplayPlayerForTests>>;
   sizeThresholdEvents?: number;
@@ -56,7 +59,12 @@ const setup = ({
   withMeta?: boolean;
 } = {}) => {
   const { factory, sessions } = createFakeSessionFactory();
-  const loader = createInMemoryLoader(events, { pageSize, latencyMs, failOnRequests });
+  const loader = createInMemoryLoader(events, {
+    pageSize,
+    latencyMs,
+    failOnRequests,
+    holdRequests,
+  });
   const onTimeUpdate = jest.fn();
   const ref = createRef<SessionReplayPlayerHandle>();
   const available: ReplayRecording = {
@@ -552,7 +560,7 @@ describe('SessionReplayPlayer', () => {
 
   describe('reaching the end of what has loaded', () => {
     it('waits for more instead of ending while pages are still arriving', async () => {
-      const { sessions } = setup({ pageSize: 4, latencyMs: 100, withMeta: true });
+      const { sessions, loader } = setup({ pageSize: 4, holdRequests: [1], withMeta: true });
       await untilReady();
       const session = () => sessions.filter((s) => !s.destroyed())[0];
 
@@ -560,6 +568,7 @@ describe('SessionReplayPlayer', () => {
       act(() => session().finish());
 
       expect(await screen.findByTestId('sessionReplayBuffering')).toBeInTheDocument();
+      loader.release();
       await waitFor(() => expect(session().calls).toContain('play:8001'));
     });
   });
