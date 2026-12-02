@@ -479,7 +479,9 @@ describe('utils', () => {
       })?.range;
 
       expect(range).toEqual({ gte: '2023-12-31T23:58:00.000Z', lte: '2024-01-01T00:58:00.000Z' });
-      expect((Date.parse(range!.lte) - Date.parse(range!.gte)) % fiveMinutes.asMilliseconds()).toEqual(0);
+      expect(
+        (Date.parse(range!.lte) - Date.parse(range!.gte)) % fiveMinutes.asMilliseconds()
+      ).toEqual(0);
     });
 
     test('keeps a `rule_disabled` drift gap and its reason when a tuple also failed', () => {

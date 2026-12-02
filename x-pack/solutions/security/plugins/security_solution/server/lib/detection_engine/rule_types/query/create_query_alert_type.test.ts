@@ -264,10 +264,7 @@ describe('Custom Query Alerts', () => {
       });
     };
 
-    const expectMergedGapStart = (
-      range: { gte: string; lte: string },
-      previousStartedAt: Date
-    ) => {
+    const expectMergedGapStart = (range: { gte: string; lte: string }, previousStartedAt: Date) => {
       const gte = Date.parse(range.gte);
       expect(gte).toBeLessThanOrEqual(previousStartedAt.getTime());
       expect(previousStartedAt.getTime() - gte).toBeLessThan(5 * 60 * 1000);
