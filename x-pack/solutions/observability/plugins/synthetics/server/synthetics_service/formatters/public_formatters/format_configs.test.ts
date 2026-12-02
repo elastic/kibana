@@ -869,4 +869,31 @@ describe('formatSavedMonitors', () => {
   it('formats nothing when there are no monitors', () => {
     expect(format([])).toEqual([]);
   });
+
+  it('merges params across all spaces of a multi-space monitor regardless of namespace order', () => {
+    const paramsBySpace = {
+      default: { host: 'default.example.com' },
+      space1: { port: '9090' },
+      space2: { port: '9999' },
+    };
+
+    const [defFirst] = format([savedMonitor({ namespaces: ['default', 'space1'] })], paramsBySpace);
+    const [spaceFirst] = format(
+      [savedMonitor({ namespaces: ['space1', 'default'] })],
+      paramsBySpace
+    );
+
+    expect(defFirst.urls).toBe('https://default.example.com:9090');
+    expect(spaceFirst.urls).toBe('https://default.example.com:9090');
+  });
+
+  it('isolates an all-spaces (*) monitor to globally-shared params only', () => {
+    const [formatted] = format([savedMonitor({ namespaces: ['*'] })], {
+      default: { host: 'private-default.example.com' },
+      space1: { port: '9090' },
+      '*': { host: 'global.example.com', port: '443' },
+    });
+
+    expect(formatted.urls).toBe('https://global.example.com:443');
+  });
 });

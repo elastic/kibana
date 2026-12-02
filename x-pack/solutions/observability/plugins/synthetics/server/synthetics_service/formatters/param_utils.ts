@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import {
   type ConfigKey,
@@ -16,24 +17,47 @@ import { PARAMS_REFERENCE_SCAN_SKIP } from './common';
 export const SHELL_PARAMS_REGEX = /\$\{[a-zA-Z_][a-zA-Z0-9\._\-?:]*\}/g;
 
 /**
+ * Returns the effective global params for a monitor living in `spaceIds`.
+ *
+ * A multi-space monitor resolves params from every space it belongs to plus
+ * params shared across all spaces (`ALL_SPACES_ID`). An all-spaces (`*`)
+ * monitor only receives `ALL_SPACES_ID` params so private-space secrets never
+ * leak into it.
+ *
+ * Merge order is deterministic regardless of `spaceIds` order (later wins):
+ * `DEFAULT_SPACE_ID`, other concrete spaces sorted lexicographically, then `*`.
+ */
+export const getParamsForSpaces = (
+  paramsBySpace: Record<string, Record<string, string>>,
+  spaceIds?: readonly string[]
+): Record<string, string> => {
+  const uniqueSpaces = [...new Set((spaceIds ?? []).filter(Boolean))];
+  if (uniqueSpaces.length === 0 || uniqueSpaces.includes(ALL_SPACES_ID)) {
+    return { ...(paramsBySpace[ALL_SPACES_ID] ?? {}) };
+  }
+
+  const orderedConcreteSpaces = uniqueSpaces.sort((a, b) => {
+    if (a === DEFAULT_SPACE_ID) return -1;
+    if (b === DEFAULT_SPACE_ID) return 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+
+  const merged: Record<string, string> = {};
+  for (const spaceId of orderedConcreteSpaces) {
+    Object.assign(merged, paramsBySpace[spaceId]);
+  }
+  Object.assign(merged, paramsBySpace[ALL_SPACES_ID]);
+  return merged;
+};
+
+/**
  * Returns the effective params for a monitor living in `spaceId`, always folding in
  * params that are shared across all spaces (`ALL_SPACES_ID`).
- *
- * `getSyntheticsParams` buckets params by their own `namespaces`, so a param shared
- * across all spaces only ever lands in the `'*'` bucket. When that method is called
- * with `spaceId: '*'` (the global-params sync path), it never materializes a bucket
- * for a concrete space that has no space-specific params, so a direct
- * `paramsBySpace[spaceId]` lookup returns `undefined` and silently drops the shared
- * params. Callers that inject params into private-location configs must go through
- * this helper (or the equivalent spread) so shared params are never lost.
  */
 export const getParamsForSpace = (
   paramsBySpace: Record<string, Record<string, string>>,
   spaceId: string
-): Record<string, string> => ({
-  ...(paramsBySpace[spaceId] ?? {}),
-  ...(paramsBySpace[ALL_SPACES_ID] ?? {}),
-});
+): Record<string, string> => getParamsForSpaces(paramsBySpace, [spaceId]);
 
 export const hasNoParams = (strVal: string) => {
   return strVal.match(SHELL_PARAMS_REGEX) === null;

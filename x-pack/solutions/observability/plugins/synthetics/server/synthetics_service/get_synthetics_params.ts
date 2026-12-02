@@ -15,9 +15,10 @@ export const getSyntheticsParams = async (
   server: SyntheticsServerSetup,
   {
     spaceId,
+    spaceIds,
     hideParams = false,
     canSave = true,
-  }: { spaceId?: string; canSave?: boolean; hideParams?: boolean } = {}
+  }: { spaceId?: string; spaceIds?: string[]; canSave?: boolean; hideParams?: boolean } = {}
 ): Promise<Record<string, Record<string, string>>> => {
   if (!canSave) {
     return Object.create(null);
@@ -26,15 +27,28 @@ export const getSyntheticsParams = async (
 
   const paramsBySpace: Record<string, Record<string, string>> = Object.create(null);
 
+  const uniqueSpaceIds = [...new Set((spaceIds ?? []).filter(Boolean))];
+  const requestedNamespaces =
+    uniqueSpaceIds.length > 0
+      ? uniqueSpaceIds.includes(ALL_SPACES_ID)
+        ? [ALL_SPACES_ID]
+        : uniqueSpaceIds
+      : spaceId
+        ? [spaceId]
+        : [ALL_SPACES_ID];
+
   const finder =
     await encryptedClient.createPointInTimeFinderDecryptedAsInternalUser<SyntheticsParams>({
       type: syntheticsParamType,
       perPage: 1000,
-      namespaces: spaceId ? [spaceId] : [ALL_SPACES_ID],
+      namespaces: requestedNamespaces,
     });
 
   for await (const response of finder.find()) {
     response.saved_objects.forEach((param) => {
+      if (param.error || !param.attributes) {
+        return;
+      }
       param.namespaces?.forEach((namespace) => {
         if (!paramsBySpace[namespace]) {
           paramsBySpace[namespace] = Object.create(null);
@@ -58,12 +72,14 @@ export const getSyntheticsParams = async (
         };
       }
     });
-    if (spaceId) {
-      paramsBySpace[spaceId] = {
-        ...(paramsBySpace?.[spaceId] ?? {}),
-        ...(paramsBySpace?.[ALL_SPACES_ID] ?? {}),
-      };
-    }
+    requestedNamespaces.forEach((requestedSpace) => {
+      if (requestedSpace !== ALL_SPACES_ID) {
+        paramsBySpace[requestedSpace] = {
+          ...(paramsBySpace?.[requestedSpace] ?? {}),
+          ...(paramsBySpace?.[ALL_SPACES_ID] ?? {}),
+        };
+      }
+    });
   }
 
   return paramsBySpace;

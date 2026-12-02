@@ -34,7 +34,9 @@ interface PackagePolicyWithAgentPolicyIds {
 }
 
 const getSpaceSoClientFor = (server: SyntheticsServerSetup, spaceId: string) =>
-  server.coreStart.savedObjects.getUnsafeInternalClient().asScopedToNamespace(spaceId);
+  server.coreStart.savedObjects
+    .getUnsafeInternalClient()
+    .asScopedToNamespace(spaceId === ALL_SPACES_ID ? DEFAULT_SPACE_ID : spaceId);
 
 const getInternalEsClientFor = (server: SyntheticsServerSetup) =>
   server.coreStart.elasticsearch.client.asInternalUser;
@@ -544,11 +546,12 @@ export class PackagePolicyService {
     }[]
   > {
     const agentPolicyIds = new Set(policies.flatMap((pkgPolicy) => pkgPolicy.policy_ids ?? []));
+    const effectiveSpaceId = spaceId === ALL_SPACES_ID ? DEFAULT_SPACE_ID : spaceId;
     const defaultSpaceSoClient = this.getSpaceSoClient(DEFAULT_SPACE_ID);
-    const spaceSoClient = this.getSpaceSoClient(spaceId);
+    const spaceSoClient = this.getSpaceSoClient(effectiveSpaceId);
     const clients = [spaceSoClient];
 
-    if (spaceId === DEFAULT_SPACE_ID) {
+    if (effectiveSpaceId === DEFAULT_SPACE_ID) {
       return [{ client: defaultSpaceSoClient, policies }];
     } else {
       clients.push(defaultSpaceSoClient);

@@ -23,28 +23,23 @@ describe('asyncGlobalParamsPropagation', () => {
     jest.restoreAllMocks();
   });
 
-  test('schedules a task for each provided space', async () => {
+  test('schedules a single consolidated task with deduplicated spaces', async () => {
     const ensureScheduled = jest.fn().mockResolvedValue(undefined);
     const server = { pluginsStart: { taskManager: { ensureScheduled } } } as any;
-    const spaces = ['space-a', 'space-b'];
+    const spaces = ['space-a', 'space-b', 'space-a'];
 
     await asyncGlobalParamsPropagation({ server, paramsSpacesToSync: spaces });
 
-    expect(ensureScheduled).toHaveBeenCalledTimes(spaces.length);
+    expect(ensureScheduled).toHaveBeenCalledTimes(1);
 
     const expectedRunAt = new Date(FIXED_NOW + 3 * 1000).getTime();
-    const calls = ensureScheduled.mock.calls.map((c) => c[0]);
-
-    for (let i = 0; i < spaces.length; i++) {
-      const scheduled = calls[i];
-      expect(scheduled.taskType).toBe('Synthetics:Sync-Global-Params-Private-Locations');
-      expect(scheduled.params).toEqual({});
-      expect(scheduled.state).toEqual({ paramsSpaceToSync: spaces[i] });
-      expect(scheduled.id).toMatch(/^Synthetics:Sync-Global-Params-Private-Locations:/);
-      expect(scheduled.runAt).toBeInstanceOf(Date);
-      // small allowance for Date object creation
-      expect(Math.abs(scheduled.runAt.getTime() - expectedRunAt)).toBeLessThan(50);
-    }
+    const scheduled = ensureScheduled.mock.calls[0][0];
+    expect(scheduled.taskType).toBe('Synthetics:Sync-Global-Params-Private-Locations');
+    expect(scheduled.params).toEqual({});
+    expect(scheduled.state).toEqual({ paramsSpacesToSync: ['space-a', 'space-b'] });
+    expect(scheduled.id).toMatch(/^Synthetics:Sync-Global-Params-Private-Locations:/);
+    expect(scheduled.runAt).toBeInstanceOf(Date);
+    expect(Math.abs(scheduled.runAt.getTime() - expectedRunAt)).toBeLessThan(50);
   });
 
   test('when ALL_SPACES_ID present only schedules for ALL_SPACES_ID', async () => {
@@ -56,8 +51,17 @@ describe('asyncGlobalParamsPropagation', () => {
 
     expect(ensureScheduled).toHaveBeenCalledTimes(1);
     const scheduled = ensureScheduled.mock.calls[0][0];
-    expect(scheduled.state).toEqual({ paramsSpaceToSync: ALL_SPACES_ID });
+    expect(scheduled.state).toEqual({ paramsSpacesToSync: [ALL_SPACES_ID] });
     expect(scheduled.taskType).toBe('Synthetics:Sync-Global-Params-Private-Locations');
+  });
+
+  test('does not schedule a task when paramsSpacesToSync is empty', async () => {
+    const ensureScheduled = jest.fn().mockResolvedValue(undefined);
+    const server = { pluginsStart: { taskManager: { ensureScheduled } } } as any;
+
+    await asyncGlobalParamsPropagation({ server, paramsSpacesToSync: [] });
+
+    expect(ensureScheduled).not.toHaveBeenCalled();
   });
 });
 
@@ -116,5 +120,29 @@ describe('SyncGlobalParamsPrivateLocationsTask.runTask', () => {
     const result = await task.runTask({ taskInstance });
 
     expect(result?.error).toBeDefined();
+  });
+
+  test('syncs multiple spaces from paramsSpacesToSync in a single pass', async () => {
+    const editMonitors = jest.fn().mockResolvedValue({ failedUpdates: [], failedCreates: [] });
+    const { task } = buildTask({ editMonitors });
+    const syncSpy = jest
+      .spyOn(task.deployPackagePolicies, 'syncAllPackagePolicies')
+      .mockResolvedValue({ failedCreatesBySpace: [] });
+
+    await task.runTask({
+      taskInstance: {
+        state: {
+          paramsSpacesToSync: ['default', 'space1'],
+          modifiedParamKeys: ['shared_secret'],
+        },
+      } as any,
+    });
+
+    expect(syncSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        spaceIdsToSync: ['default', 'space1'],
+        modifiedParamKeys: ['shared_secret'],
+      })
+    );
   });
 });

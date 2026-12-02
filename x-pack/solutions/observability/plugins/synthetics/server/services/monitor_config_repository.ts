@@ -23,6 +23,7 @@ import {
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
 import { withApmSpan } from '@kbn/apm-data-access-plugin/server/utils/with_apm_span';
 import { isEmpty, isEqual } from 'lodash';
+import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import type { Logger } from '@kbn/logging';
 import { isSavedObjectErrorResult, SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { MONITOR_SEARCH_FIELDS } from '../routes/common';
@@ -236,10 +237,10 @@ export class MonitorConfigRepository {
     references?: SavedObjectReference[]
   ) {
     const soType = decryptedPreviousMonitor.type;
-    const prevSpaces = (decryptedPreviousMonitor.namespaces || []).sort();
+    const prevSpaces = [...(decryptedPreviousMonitor.namespaces || [])].sort();
     const next = withScheduleInterval(data);
 
-    const spaces = (data.spaces || []).sort();
+    const spaces = [...(data.spaces || [])].sort();
     // If the spaces have changed, we need to delete the saved object and recreate it
     if (isEqual(prevSpaces, spaces)) {
       // `mergeAttributes: false` fully replaces the attributes. The default deep-merge
@@ -290,8 +291,8 @@ export class MonitorConfigRepository {
     for (const monitor of monitors) {
       const { id, previousMonitor, references } = monitor;
       const attributes = withScheduleInterval(monitor.attributes);
-      const prevSpaces = (previousMonitor.namespaces || []).sort();
-      const spaces = (attributes.spaces || []).sort();
+      const prevSpaces = [...(previousMonitor.namespaces || [])].sort();
+      const spaces = [...(attributes.spaces || [])].sort();
       if (!isEqual(prevSpaces, spaces) && !isEmpty(spaces)) {
         toRecreate.push({ id, attributes, previousMonitor, references });
         continue;
@@ -400,7 +401,23 @@ export class MonitorConfigRepository {
     return existingName;
   }
 
-  async findDecryptedMonitors({ spaceId, filter }: { spaceId: string; filter?: string }) {
+  async findDecryptedMonitors({
+    spaceId,
+    spaceIds,
+    filter,
+  }: {
+    spaceId?: string;
+    spaceIds?: string[];
+    filter?: string;
+  }) {
+    const uniqueSpaces = [...new Set((spaceIds ?? []).filter(Boolean))];
+    const namespaces =
+      uniqueSpaces.length > 0
+        ? uniqueSpaces.includes(ALL_SPACES_ID)
+          ? [ALL_SPACES_ID]
+          : uniqueSpaces
+        : [spaceId ?? ALL_SPACES_ID];
+
     const getDecrypted = async (soType: string) => {
       // Handle legacy filter if the type is legacy
       const legacyFilter =
@@ -411,7 +428,7 @@ export class MonitorConfigRepository {
             filter: legacyFilter,
             type: soType,
             perPage: 500,
-            namespaces: [spaceId],
+            namespaces,
           }
         );
 

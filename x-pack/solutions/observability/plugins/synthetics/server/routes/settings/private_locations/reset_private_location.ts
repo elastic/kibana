@@ -90,7 +90,7 @@ export const resetPrivateLocationRoute: SyntheticsRestApiRouteFactory<
     // A monitor that failed to decrypt has stripped secrets; recreating its policy would
     // deploy it without credentials and hide it from later resets.
     const failed: ResetPrivateLocationResponse['failed'] = [];
-    const monitors: Array<{ id: string; monitor: MonitorFields }> = [];
+    const monitors: Array<{ id: string; monitor: MonitorFields; namespaces?: string[] }> = [];
     for (const decrypted of decryptedMonitors) {
       if (decrypted.error) {
         failed.push({ id: decrypted.id, error: decrypted.error.message });
@@ -98,6 +98,7 @@ export const resetPrivateLocationRoute: SyntheticsRestApiRouteFactory<
         monitors.push({
           id: decrypted.id,
           monitor: normalizeSecrets(decrypted).attributes as MonitorFields,
+          namespaces: decrypted.namespaces,
         });
       }
     }

@@ -26,34 +26,48 @@ export const mockEncryptedSO = ({
       getDecryptedAsInternalUser: jest.fn().mockResolvedValue(monitors),
       createPointInTimeFinderDecryptedAsInternalUser: jest
         .fn()
-        .mockImplementation(({ perPage, type: soType }) => ({
+        .mockImplementation(({ perPage, type: soType, namespaces }) => ({
           close: jest.fn(async () => {}),
           find: jest.fn().mockReturnValue({
             async *[Symbol.asyncIterator]() {
+              const matchesNamespaces = (obj: { namespaces?: string[] }) => {
+                if (!namespaces || namespaces.includes('*')) {
+                  return true;
+                }
+                if (!obj.namespaces) {
+                  return true;
+                }
+                return (
+                  obj.namespaces.includes('*') ||
+                  obj.namespaces.some((ns) => namespaces.includes(ns))
+                );
+              };
+
               if (soType === syntheticsParamType) {
                 yield {
-                  saved_objects: mockParams,
-                };
-                return;
-              }
-              if (!perPage) {
-                yield {
-                  saved_objects: result,
+                  saved_objects: mockParams.filter(matchesNamespaces),
                 };
                 return;
               }
               if (monitors === null) {
                 return;
               }
+              const matchingMonitors = result.filter(matchesNamespaces);
+              if (!perPage) {
+                yield {
+                  saved_objects: matchingMonitors,
+                };
+                return;
+              }
               do {
-                const currentPage = result.splice(0, perPage);
+                const currentPage = matchingMonitors.splice(0, perPage);
                 if (currentPage.length === 0) {
                   return;
                 }
                 yield {
                   saved_objects: currentPage,
                 };
-              } while (result.length > 0);
+              } while (matchingMonitors.length > 0);
             },
           }),
         })),

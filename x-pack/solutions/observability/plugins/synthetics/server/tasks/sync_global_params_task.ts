@@ -22,7 +22,9 @@ import type { SyntheticsServerSetup } from '../types';
 const TASK_TYPE = 'Synthetics:Sync-Global-Params-Private-Locations';
 
 interface TaskState extends Record<string, unknown> {
-  paramsSpaceToSync: string;
+  paramsSpacesToSync?: string[];
+  // Legacy single-space state kept for in-flight tasks across rolling upgrades.
+  paramsSpaceToSync?: string;
   modifiedParamKeys?: string[];
 }
 
@@ -73,9 +75,13 @@ export class SyncGlobalParamsPrivateLocationsTask {
       logger,
     } = this.serverSetup;
 
-    const paramsSpaceToSync = taskInstance.state.paramsSpaceToSync;
+    const paramsSpacesToSync = taskInstance.state.paramsSpacesToSync?.length
+      ? taskInstance.state.paramsSpacesToSync
+      : taskInstance.state.paramsSpaceToSync
+        ? [taskInstance.state.paramsSpaceToSync]
+        : [];
     const modifiedParamKeys = taskInstance.state.modifiedParamKeys;
-    if (paramsSpaceToSync) {
+    if (paramsSpacesToSync.length > 0) {
       try {
         this.debugLog(`current task state is ${JSON.stringify(taskInstance.state)}`);
         const soClient = savedObjects.createInternalRepository();
@@ -86,17 +92,19 @@ export class SyncGlobalParamsPrivateLocationsTask {
             allPrivateLocations,
             soClient,
             encryptedSavedObjects,
-            spaceIdToSync: paramsSpaceToSync,
+            spaceIdsToSync: paramsSpacesToSync,
             modifiedParamKeys,
           });
-          this.debugLog(`Sync of global params succeeded for space  ${paramsSpaceToSync}`);
+          this.debugLog(
+            `Sync of global params succeeded for spaces ${paramsSpacesToSync.join(', ')}`
+          );
         }
       } catch (error) {
         logger.error(`Sync of global params failed: ${error.message}`);
         return {
           error,
           state: {
-            paramsSpaceToSync,
+            paramsSpacesToSync,
             modifiedParamKeys,
           },
         };
@@ -121,19 +129,19 @@ export const asyncGlobalParamsPropagation = async ({
   const {
     pluginsStart: { taskManager },
   } = server;
-  const spacesToUpdate = paramsSpacesToSync.includes(ALL_SPACES_ID)
-    ? [ALL_SPACES_ID]
-    : paramsSpacesToSync;
+  const uniqueSpaces = [...new Set(paramsSpacesToSync.filter(Boolean))];
+  if (uniqueSpaces.length === 0) {
+    return;
+  }
+  const spacesToUpdate = uniqueSpaces.includes(ALL_SPACES_ID) ? [ALL_SPACES_ID] : uniqueSpaces;
 
-  await Promise.all(
-    spacesToUpdate.map(async (spaceId) => {
-      await taskManager.ensureScheduled({
-        id: `${TASK_TYPE}:${uuidv4()}`,
-        params: {},
-        taskType: TASK_TYPE,
-        runAt: new Date(Date.now() + 3 * 1000),
-        state: { paramsSpaceToSync: spaceId, modifiedParamKeys },
-      });
-    })
-  );
+  // Consolidate into one task so multi-space param edits/deletes do not race
+  // against each other updating the same shared monitor's Fleet policy.
+  await taskManager.ensureScheduled({
+    id: `${TASK_TYPE}:${uuidv4()}`,
+    params: {},
+    taskType: TASK_TYPE,
+    runAt: new Date(Date.now() + 3 * 1000),
+    state: { paramsSpacesToSync: spacesToUpdate, modifiedParamKeys },
+  });
 };

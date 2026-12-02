@@ -12,8 +12,18 @@ import {
   mergeSyntheticsApiHeaders,
   SYNTHETICS_MONITOR_SO_TYPES,
 } from '../../../common/fixtures';
-import { addMonitor, deleteMonitors, listMonitors } from '../../../common/fixtures/monitors';
-import { bulkDeleteParams, createParam, getParams } from '../../../common/fixtures/params';
+import {
+  addMonitor,
+  deleteMonitors,
+  editMonitor,
+  listMonitors,
+} from '../../../common/fixtures/monitors';
+import {
+  bulkDeleteParams,
+  createParam,
+  getParams,
+  updateParam,
+} from '../../../common/fixtures/params';
 import {
   deleteAllSyntheticsPackagePolicies,
   getBrowserCompiledStream,
@@ -48,6 +58,7 @@ apiTest.describe(
     let editorHeaders: Record<string, string>;
     let adminHeaders: Record<string, string>;
     let spaceId: string;
+    let secondSpaceId: string;
 
     apiTest.beforeAll(async ({ requestAuth, apiClient, kbnClient }) => {
       const { apiKeyHeader: editorKey } = await requestAuth.getApiKey('editor');
@@ -61,7 +72,12 @@ apiTest.describe(
       await deleteAllSyntheticsPackagePolicies(apiClient, adminHeaders);
 
       spaceId = `test-space-${uuidv4()}`;
+      secondSpaceId = `test-space-2-${uuidv4()}`;
       await kbnClient.spaces.create({ id: spaceId, name: `test-space-name ${uuidv4()}` });
+      await kbnClient.spaces.create({
+        id: secondSpaceId,
+        name: `test-space-2-name ${uuidv4()}`,
+      });
     });
 
     apiTest.afterAll(async ({ apiClient, apiServices, kbnClient }) => {
@@ -72,6 +88,9 @@ apiTest.describe(
       await apiServices.syntheticsPrivateLocations.cleanUpPrivateLocationsAndPolicies();
       if (spaceId) {
         await kbnClient.spaces.delete(spaceId).catch(() => {});
+      }
+      if (secondSpaceId) {
+        await kbnClient.spaces.delete(secondSpaceId).catch(() => {});
       }
     });
 
@@ -181,6 +200,134 @@ apiTest.describe(
 
         await deleteMonitors(apiClient, editorHeaders, [spaceMonitorId], { spaceId });
         await deleteMonitors(apiClient, editorHeaders, [defaultMonitorId]);
+      }
+    );
+
+    apiTest(
+      'preserves space-scoped params across multi-space monitors sharing default and distinct spaces',
+      async ({ apiClient, apiServices }) => {
+        const sharedLocation = await apiServices.syntheticsPrivateLocations.addTestPrivateLocation([
+          'default',
+          spaceId,
+          secondSpaceId,
+        ]);
+
+        // List `default` first so `namespaces[0]` is `default`, not the custom space.
+        const monitorARes = await addMonitor(apiClient, editorHeaders, {
+          ...browserMonitorFixture,
+          name: `Multi-space monitor A ${uuidv4()}`,
+          locations: [sharedLocation],
+          spaces: ['default', spaceId],
+        });
+        const monitorAId = (monitorARes.body as { id: string }).id;
+
+        const monitorBRes = await addMonitor(apiClient, editorHeaders, {
+          ...browserMonitorFixture,
+          name: `Multi-space monitor B ${uuidv4()}`,
+          locations: [sharedLocation],
+          spaces: ['default', secondSpaceId],
+        });
+        const monitorBId = (monitorBRes.body as { id: string }).id;
+
+        const space1ParamRes = await createParam(
+          apiClient,
+          editorHeaders,
+          { key: 'space1_secret', value: 'secret-one' },
+          { spaceId }
+        );
+        const space1ParamId = (space1ParamRes.body as { id: string }).id;
+
+        await createParam(
+          apiClient,
+          editorHeaders,
+          { key: 'space2_secret', value: 'secret-two' },
+          { spaceId: secondSpaceId }
+        );
+        // Triggering a param sync in `default` matches both monitors and must
+        // preserve each monitor's space-scoped secret rather than wiping it.
+        await createParam(apiClient, editorHeaders, {
+          key: 'default_param',
+          value: 'from-default',
+        });
+
+        await tryForTime(60_000, async () => {
+          const policyA = await getPackagePolicyForMonitor(
+            apiClient,
+            adminHeaders,
+            monitorAId,
+            sharedLocation.id
+          );
+          const policyB = await getPackagePolicyForMonitor(
+            apiClient,
+            adminHeaders,
+            monitorBId,
+            sharedLocation.id
+          );
+          expect(getBrowserCompiledStream(policyA)?.params).toStrictEqual({
+            default_param: 'from-default',
+            space1_secret: 'secret-one',
+          });
+          expect(getBrowserCompiledStream(policyB)?.params).toStrictEqual({
+            default_param: 'from-default',
+            space2_secret: 'secret-two',
+          });
+        });
+
+        // Editing space1's secret must propagate to Monitor A without dropping
+        // default_param or affecting Monitor B's space2_secret.
+        await updateParam(
+          apiClient,
+          editorHeaders,
+          space1ParamId,
+          { value: 'secret-one-updated' },
+          { spaceId }
+        );
+
+        await tryForTime(60_000, async () => {
+          const policyA = await getPackagePolicyForMonitor(
+            apiClient,
+            adminHeaders,
+            monitorAId,
+            sharedLocation.id
+          );
+          const policyB = await getPackagePolicyForMonitor(
+            apiClient,
+            adminHeaders,
+            monitorBId,
+            sharedLocation.id
+          );
+          expect(getBrowserCompiledStream(policyA)?.params).toStrictEqual({
+            default_param: 'from-default',
+            space1_secret: 'secret-one-updated',
+          });
+          expect(getBrowserCompiledStream(policyB)?.params).toStrictEqual({
+            default_param: 'from-default',
+            space2_secret: 'secret-two',
+          });
+        });
+
+        // Editing Monitor A from `default` must also keep space1_secret intact.
+        await editMonitor(apiClient, editorHeaders, monitorAId, {
+          ...browserMonitorFixture,
+          name: `Multi-space monitor A updated ${uuidv4()}`,
+          locations: [sharedLocation],
+          spaces: ['default', spaceId],
+        });
+
+        await tryForTime(60_000, async () => {
+          const policyA = await getPackagePolicyForMonitor(
+            apiClient,
+            adminHeaders,
+            monitorAId,
+            sharedLocation.id
+          );
+          expect(getBrowserCompiledStream(policyA)?.params).toStrictEqual({
+            default_param: 'from-default',
+            space1_secret: 'secret-one-updated',
+          });
+        });
+
+        await deleteMonitors(apiClient, editorHeaders, [monitorAId, monitorBId]);
       }
     );
   }

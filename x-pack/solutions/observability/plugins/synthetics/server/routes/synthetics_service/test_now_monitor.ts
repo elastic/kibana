@@ -64,7 +64,10 @@ export const triggerTestNow = async (
   } = routeContext;
 
   try {
-    const { normalizedMonitor } = await monitorConfigRepository.getDecrypted(monitorId, spaceId);
+    const { normalizedMonitor, decryptedMonitor } = await monitorConfigRepository.getDecrypted(
+      monitorId,
+      spaceId
+    );
 
     // Running on Elastic managed locations requires the same privilege as creating or editing
     // a monitor there, so `monitor-run-manually` alone cannot bypass it.
@@ -87,6 +90,7 @@ export const triggerTestNow = async (
         monitor: normalizedMonitor.attributes as MonitorFields,
         id: monitorId,
         testRunId,
+        namespaces: decryptedMonitor.namespaces,
       },
       privateLocations,
       spaceId
