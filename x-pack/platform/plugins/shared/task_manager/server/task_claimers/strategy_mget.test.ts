@@ -2449,6 +2449,36 @@ describe('TaskClaiming', () => {
             "filter": Array [
               Object {
                 "bool": Object {
+                  "must_not": Array [
+                    Object {
+                      "bool": Object {
+                        "minimum_should_match": 1,
+                        "must": Object {
+                          "range": Object {
+                            "task.retryAt": Object {
+                              "gt": "now",
+                            },
+                          },
+                        },
+                        "should": Array [
+                          Object {
+                            "term": Object {
+                              "task.status": "running",
+                            },
+                          },
+                          Object {
+                            "term": Object {
+                              "task.status": "claiming",
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+              Object {
+                "bool": Object {
                   "should": Array [
                     Object {
                       "terms": Object {
