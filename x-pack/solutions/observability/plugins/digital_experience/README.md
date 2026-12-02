@@ -190,7 +190,9 @@ on serverless and stateful.
   (`reportRelease()`) before grouping or filtering by release, so delayed reports land in the
   period and release that crashed rather than the relaunch that sent them. The KPIs, crash rate
   and release health queries and the applications list do (`withCrashEventsInRange`), the latest
-  release and the 30-day release-marker lookback included. ANRs, hangs, handled
+  release and the 30-day release-marker lookback included. A report without a `Version:` counts on
+  its resource's release in the rates, but on no release for the latest release and the lookback
+  (`releaseSightings`, `sightedRelease()`), as that release may not have run. ANRs, hangs, handled
   `exception` events and fatal React Native JavaScript errors (`isJavascriptCrash()`: an
   `exception.type` ending in `JavascriptException` or `elastic.exception.source: javascript`) are
   not crashes, which the tooltips state explicitly; the Crashes tab still lists the JavaScript

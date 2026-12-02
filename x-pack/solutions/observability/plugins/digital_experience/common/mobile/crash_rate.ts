@@ -9,7 +9,7 @@ import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLSingleAstItem } from '@elastic/esql/types';
 import { CRASH_EVENTS } from '../otel_data';
 import type { HistogramInterval } from '../types/applications';
-import { isJavascriptCrash, reportRelease } from './crash_fingerprint';
+import { isJavascriptCrash, reportRelease, sightedRelease } from './crash_fingerprint';
 import { CRASH_TIME, SENT_LATE } from './crash_time';
 import type { RESULT_COLUMNS } from './fields';
 import {
@@ -42,6 +42,11 @@ export const isCrashEvent = (): ESQLAstExpression =>
 const isNativeCrashEvent = (): ESQLAstExpression =>
   esql.exp`${isCrashEvent()} AND NOT COALESCE(${isJavascriptCrash()}, false)`;
 
+export interface CrashEventsInRangeOptions {
+  /** For which releases ran: an EDOT iOS report without a `Version:` line counts on no release. */
+  releaseSightings?: boolean;
+}
+
 /**
  * Documents of `[start, end)` when run with a `mobileTimeFilter(start, end, ...)` window: non-crash
  * events keep `@timestamp` and `service.version`, while on-time crashes are dated at `CRASH_TIME`
@@ -49,19 +54,22 @@ const isNativeCrashEvent = (): ESQLAstExpression =>
  */
 export const withCrashEventsInRange = (
   query: ComposerQuery,
-  { start, end, release }: CrashEventsRange
+  { start, end, release }: CrashEventsRange,
+  { releaseSightings = false }: CrashEventsInRangeOptions = {}
 ): ComposerQuery => {
   const serviceVersion = mobileColumn('serviceVersion');
   const crashRelease = resultColumn('crashRelease');
   const isCrash = resultColumn('isCrash');
+  const ranRelease = releaseSightings
+    ? sightedRelease(crashRelease, esql.exp`TO_STRING(${serviceVersion})`)
+    : esql.exp`COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${serviceVersion}))`;
   const inRange = query.pipe`EVAL ${isCrash} = COALESCE(${inValues('eventName', CRASH_EVENTS)}, false)`
     .pipe`WHERE NOT COALESCE(${isCrash} AND ${esql.exp(SENT_LATE)}, false)`
     .pipe`EVAL @timestamp = CASE(${isCrash}, ${esql.exp(CRASH_TIME)}, TO_DATETIME(@timestamp))`
     .pipe`WHERE @timestamp >= TO_DATETIME(${{ range_start: new Date(start).toISOString() }})
       AND @timestamp < TO_DATETIME(${{ range_end: new Date(end).toISOString() }})`
     .pipe`EVAL ${crashRelease} = CASE(${isCrash}, ${reportRelease()}, NULL)`
-    .pipe`EVAL ${serviceVersion} = COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${serviceVersion}))`
-    .pipe`DROP ${isCrash}, ${crashRelease}`;
+    .pipe`EVAL ${serviceVersion} = ${ranRelease}`.pipe`DROP ${isCrash}, ${crashRelease}`;
 
   return release ? inRange.pipe`WHERE ${serviceVersion} == ${{ release }}` : inRange;
 };
@@ -70,8 +78,10 @@ export const withCrashEventsInRange = (
 export const mobilePanelRangeQuery = (
   { release, ...filters }: MobilePanelFilters,
   start: number,
-  end: number
-): ComposerQuery => withCrashEventsInRange(mobilePanelQuery(filters), { start, end, release });
+  end: number,
+  options?: CrashEventsInRangeOptions
+): ComposerQuery =>
+  withCrashEventsInRange(mobilePanelQuery(filters), { start, end, release }, options);
 
 /** Distinct sessions (`session.id`, case-insensitive) with an on-time native crash, as a `STATS` field. */
 export const crashedSessionsStat = (): ESQLSingleAstItem =>

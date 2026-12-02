@@ -16,6 +16,7 @@ import {
   isIosReport,
   reportOsVersion,
   reportRelease,
+  sightedRelease,
 } from './crash_fingerprint';
 import {
   CRASH_DELAY_MS,
@@ -143,11 +144,7 @@ export const withReleaseSightings = (query: ComposerQuery, end: number): Compose
         | EVAL ${crashTime} = ${crashTimeOf()}
         | WHERE ${crashTime} < ${releaseEnd}
         | EVAL ${crashRelease} = ${reportRelease()}
-        | EVAL ${serviceVersion} = CASE(
-            ${crashRelease} IS NULL,
-            ${serviceVersion},
-            ${nonEmpty(crashRelease)}
-          ),
+        | EVAL ${serviceVersion} = ${sightedRelease(crashRelease, serviceVersion)},
           ${releaseSeenAt} = ${crashTime})`;
 };
 

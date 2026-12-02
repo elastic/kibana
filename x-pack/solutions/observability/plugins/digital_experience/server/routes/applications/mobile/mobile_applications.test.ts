@@ -65,6 +65,14 @@ describe('latestReleasesQuery', () => {
     ]);
   });
 
+  it('counts an iOS report without a release on no release, as its resource is the next launch', () => {
+    const { query } = latestReleasesQuery(range).toRequest();
+
+    expect(query).toContain(
+      '| EVAL `service.version` = CASE(crash_release IS NULL, TO_STRING(`service.version`), CASE(crash_release != "", crash_release, NULL))'
+    );
+  });
+
   it('names no application, which the filter narrows to, so the query text never changes', () => {
     const { query } = latestReleasesQuery(range).toRequest();
 

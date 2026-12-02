@@ -46,7 +46,7 @@ export const applicationsQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>
 export const latestReleasesQuery = (
   range: Pick<CrashEventsRange, 'start' | 'end'>
 ): ComposerQuery =>
-  withLatestReleases(withCrashEventsInRange(mobileDocuments(), range))
+  withLatestReleases(withCrashEventsInRange(mobileDocuments(), range, { releaseSightings: true }))
     .pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;
 
 /** Every environment of the mobile applications, for the picker. */

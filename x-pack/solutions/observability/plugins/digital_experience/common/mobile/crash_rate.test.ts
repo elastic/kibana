@@ -92,6 +92,26 @@ describe('crash rate queries', () => {
     ]);
   });
 
+  it("counts an iOS report without a release on its resource's release for the rates", () => {
+    const { query } = mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END).toRequest();
+
+    expect(query).toContain(
+      '| EVAL `service.version` = COALESCE(CASE(crash_release != "", crash_release, NULL), TO_STRING(`service.version`)) |'
+    );
+    expect(query).not.toContain('crash_release IS NULL');
+  });
+
+  it('counts an iOS report without a release on no release for the release sightings', () => {
+    const { query } = mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END, {
+      releaseSightings: true,
+    }).toRequest();
+
+    expect(query).toContain(
+      '| EVAL `service.version` = CASE(crash_release IS NULL, TO_STRING(`service.version`), CASE(crash_release != "", crash_release, NULL)) | DROP is_crash, crash_release'
+    );
+    expect(query).not.toContain('COALESCE(CASE(crash_release != ""');
+  });
+
   it('keeps every release without a release filter', () => {
     const { query, params } = mobilePanelRangeQuery(
       { serviceName: 'shop-mobile' },

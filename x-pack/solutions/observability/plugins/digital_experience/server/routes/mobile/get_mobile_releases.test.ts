@@ -395,8 +395,27 @@ describe('getMobileReleases', () => {
     // Only before the range, which the stats query already covers, with crashes dated and
     // attributed as in the range: a crash sent in the range by a release seen before it.
     const [seenRequest] = requests('seen');
-    expect(seenRequest.filter).toEqual(mobileTimeFilter(START - 30 * DAY, START, 'production'));
+    expect(seenRequest.filter).toEqual({
+      bool: {
+        filter: [
+          mobileTimeFilter(START - 30 * DAY, START, 'production'),
+          // The releases' documents, and every crash: an EDOT iOS report has its release in its text
+          {
+            bool: {
+              should: [
+                { terms: { 'service.version': ['1', '2', '3'] } },
+                { terms: { event_name: ['app.crash', 'crash'] } },
+              ],
+              minimum_should_match: 1,
+            },
+          },
+        ],
+      },
+    });
     expect(seenRequest.query).toContain('LIKE "Incident Identifier:*"');
+    // An iOS report without a release is a sighting of none, while the rates count it on its resource's
+    expect(seenRequest.query).toContain('CASE(crash_release IS NULL');
+    expect(requests('stats')[0].query).not.toContain('crash_release IS NULL');
     expect(seenRequest.params).toEqual([
       { service_name: 'shop-mobile' },
       { range_start: new Date(START - 30 * DAY).toISOString() },

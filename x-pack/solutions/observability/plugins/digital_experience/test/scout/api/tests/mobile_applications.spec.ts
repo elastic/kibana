@@ -28,11 +28,13 @@ import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
 const {
   APPLICATIONS_IN_TIME_RANGE_PATH,
+  APPLICATIONS_PATH,
   COMMON_HEADERS,
   DIGITAL_EXPERIENCE_ONLY_ROLE,
   TIME_RANGE,
   mobileCrashRatePath,
   mobileKpisPath,
+  withQuery,
 } = testData;
 
 apiTest.describe(
@@ -82,6 +84,26 @@ apiTest.describe(
           .map(({ serviceName }) => serviceName);
         expect(mobileNames).not.toContain(MOBILE_APPS.backendJava);
         expect(mobileNames).not.toContain(MOBILE_APPS.browserOnIphone);
+      }
+    );
+
+    apiTest(
+      'lists a mobile application whose only crash in the range was sent after it, on the release of its report',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        // After its on-time crash at 12:30: only the report 9.0.0 sent at 13:20 from 12:50 is left.
+        const start = new Date(Date.parse(TIME_RANGE.rangeTo) - 15 * 60 * 1000).toISOString();
+
+        const response = await apiClient.get(
+          withQuery(APPLICATIONS_PATH, { start, end: TIME_RANGE.rangeTo }),
+          { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+        );
+
+        expect(response).toHaveStatusCode(200);
+        const { applications } = response.body as ApplicationsResponse;
+        expect(findMobileApplication(applications, CRASH_APPS.iosRelease)?.latestRelease).toBe(
+          '8.5.0'
+        );
       }
     );
 
