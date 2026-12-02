@@ -11,3 +11,4 @@ export { deleteKiStepDefinition } from './delete_ki';
 export { gatherMaintenanceStepDefinition } from './gather_maintenance';
 export { applyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
 export { recordMaintenanceRunStepDefinition } from './record_maintenance_run';
+export { loadSessionTranscriptsStepDefinition } from './load_session_transcripts';

@@ -25,7 +25,6 @@ export enum AppMenuActionId {
   switchLanguageMode = 'switchLanguageMode',
   createRule = 'createRule',
   backgroundsearch = 'backgroundSearch',
-  manageRulesAndConnectors = 'manageRulesAndConnectors',
 }
 
 /**
