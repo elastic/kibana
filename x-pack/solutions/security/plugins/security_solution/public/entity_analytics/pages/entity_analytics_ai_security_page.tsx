@@ -44,6 +44,7 @@ import {
   type AiAgentTileId,
   type TileContext,
 } from '../components/ai_security/components/agent_filters';
+import { getSessionsState } from '../components/ai_security/sessions/sessions_state';
 import { SessionsTable } from '../components/ai_security/sessions/sessions_table';
 import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
 import {
@@ -52,6 +53,7 @@ import {
 } from '../components/ai_security/sessions/build_session_list';
 import {
   useSessionRecords,
+  useSessionsEnabled,
   useAgentSessionStats,
 } from '../components/ai_security/hooks/use_session_summaries';
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
@@ -69,6 +71,9 @@ import {
   SEARCH_PLACEHOLDER,
   SESSIONS_DESCRIPTION,
   SESSIONS_EMPTY_BODY,
+  SESSIONS_ERROR_BODY,
+  SESSIONS_MISSING_BODY,
+  SESSIONS_MISSING_TITLE,
   SESSIONS_OFF_BODY,
   SESSIONS_OFF_TITLE,
   SESSIONS_EMPTY_TITLE,
@@ -93,7 +98,13 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const { openAiAgentFlyout } = useFlyoutApi();
   const watchlistLookup = useWatchlistLookup();
   const summaries = useAgentSessionStats();
-  const sessionsOff = summaries.data?.off ?? false;
+  const sessionsEnabled = useSessionsEnabled();
+  const statsState = getSessionsState({
+    enabled: sessionsEnabled,
+    isLoading: summaries.isLoading,
+    isError: summaries.isError,
+    missing: summaries.data?.missing,
+  });
   const rows = useMemo(
     () =>
       (data?.rows ?? []).map((row) => {
@@ -105,6 +116,12 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const agentsById = useMemo(() => new Map(rows.map((row) => [row.entityId, row])), [rows]);
   const sessionRecords = useSessionRecords();
   const sessionAlerts = useSessionAlerts();
+  const listState = getSessionsState({
+    enabled: sessionsEnabled,
+    isLoading: sessionRecords.isLoading,
+    isError: sessionRecords.isError,
+    missing: sessionRecords.data?.missing,
+  });
   const sessionRows = useMemo(
     () => buildSessionList(sessionRecords.data?.data ?? [], sessionAlerts.data ?? []),
     [sessionRecords.data, sessionAlerts.data]
@@ -213,7 +230,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
           isSelected={tab === 'sessions'}
           onClick={() => setTab('sessions')}
           append={
-            sessionRecords.isSuccess && !sessionRecords.data.off ? (
+            listState === 'ready' ? (
               <EuiNotificationBadge color="subdued">{sessionRows.length}</EuiNotificationBadge>
             ) : undefined
           }
@@ -224,16 +241,25 @@ export const EntityAnalyticsAiSecurityPage = () => {
       </EuiTabs>
       <EuiSpacer size="m" />
       {tab === 'sessions' ? (
-        isError || sessionRecords.isError ? (
-          <KbnDangerCallout announceOnMount title={SESSIONS_LOAD_ERROR} />
-        ) : sessionRecords.data?.off ? (
+        isError || listState === 'error' ? (
+          <KbnDangerCallout announceOnMount title={SESSIONS_LOAD_ERROR}>
+            <p>{SESSIONS_ERROR_BODY}</p>
+          </KbnDangerCallout>
+        ) : listState === 'off' ? (
           <EuiEmptyPrompt
             iconType="sparkles"
             title={<h2>{SESSIONS_OFF_TITLE}</h2>}
             body={<p>{SESSIONS_OFF_BODY}</p>}
             data-test-subj="aiSecuritySessionsOff"
           />
-        ) : !sessionRecords.isLoading && sessionRows.length === 0 ? (
+        ) : listState === 'missing' ? (
+          <EuiEmptyPrompt
+            iconType="sparkles"
+            title={<h2>{SESSIONS_MISSING_TITLE}</h2>}
+            body={<p>{SESSIONS_MISSING_BODY}</p>}
+            data-test-subj="aiSecuritySessionsMissing"
+          />
+        ) : listState === 'ready' && sessionRows.length === 0 ? (
           <EuiEmptyPrompt
             iconType="sparkles"
             title={<h2>{SESSIONS_EMPTY_TITLE}</h2>}
@@ -255,7 +281,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
             <SessionsTable
               rows={sessionRows}
               agentsById={agentsById}
-              loading={sessionRecords.isLoading}
+              loading={listState === 'loading'}
               onOpenSession={onOpenSession}
             />
           </EuiPanel>
@@ -327,7 +353,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
               topDetections={detections.topByRow}
               loading={isLoading}
               alertsUnavailable={!!data?.alertsUnavailable}
-              sessionsOff={sessionsOff}
+              sessionsState={statsState}
               unsanctionedWatchlistId={unsanctionedWatchlistId}
               onOpenAgent={onOpenAgent}
             />

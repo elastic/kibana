@@ -49,6 +49,9 @@ import {
   ALERTS_UNREADABLE_REASON,
   NO_ACCOUNT_REASON,
   NO_LAST_SEEN_REASON,
+  SESSIONS_ERROR_REASON,
+  SESSIONS_LOADING_REASON,
+  SESSIONS_MISSING_REASON,
   SESSIONS_OFF_REASON,
   SESSIONS_TOOLTIP,
   NO_RISK_REASON,
@@ -59,6 +62,7 @@ import {
   OPEN_FLYOUT,
   WATCHLISTS_OVERFLOW_TITLE,
 } from '../translations';
+import type { SessionsState } from '../sessions/sessions_state';
 import { TopDetectionBadge } from './detection_badge';
 import { EmptyReason, getNoMachinesReason } from './empty_reason';
 import type { TopDetection } from '../sessions/build_detections';
@@ -130,12 +134,26 @@ const CriticalityDot = ({ level }: { level: CriticalityLevelWithUnassigned }) =>
  * Sessions in the last 30 days, from the agent's session summaries. Where there are none the cell
  * says why: the maintainer is off for the space, or the agent had no session in the window.
  */
-const SessionsCell = ({ row, sessionsOff }: { row: AgentInventoryRow; sessionsOff: boolean }) => {
+const SESSIONS_REASONS: Record<SessionsState, string> = {
+  off: SESSIONS_OFF_REASON,
+  loading: SESSIONS_LOADING_REASON,
+  missing: SESSIONS_MISSING_REASON,
+  error: SESSIONS_ERROR_REASON,
+  ready: NO_SESSIONS_REASON,
+};
+
+const SessionsCell = ({
+  row,
+  sessionsState,
+}: {
+  row: AgentInventoryRow;
+  sessionsState: SessionsState;
+}) => {
   const summary = row.sessionStats;
   if (!summary) {
     return (
       <span data-test-subj="aiAgentsTableSessions">
-        <EmptyReason text={sessionsOff ? SESSIONS_OFF_REASON : NO_SESSIONS_REASON} />
+        <EmptyReason text={SESSIONS_REASONS[sessionsState]} />
       </span>
     );
   }
@@ -155,7 +173,7 @@ export interface AiAgentsTableProps {
   readonly loading: boolean;
   readonly alertsUnavailable: boolean;
   /** The session summaries couldn't be read, because the maintainer is off for the space. */
-  readonly sessionsOff?: boolean;
+  readonly sessionsState?: SessionsState;
   readonly unsanctionedWatchlistId: string;
   readonly onOpenAgent: (row: AgentInventoryRow) => void;
   readonly initialPageSize?: number;
@@ -167,7 +185,7 @@ export const AiAgentsTable = memo(
   ({
     rows,
     topDetections,
-    sessionsOff = false,
+    sessionsState = 'ready',
     loading,
     alertsUnavailable,
     unsanctionedWatchlistId,
@@ -322,7 +340,7 @@ export const AiAgentsTable = memo(
           sortable: getSessionsSortValue,
           width: '96px',
           render: (_summary: AgentSessionStats | undefined, row: AgentInventoryRow) => (
-            <SessionsCell row={row} sessionsOff={sessionsOff} />
+            <SessionsCell row={row} sessionsState={sessionsState} />
           ),
         },
         {
@@ -373,7 +391,7 @@ export const AiAgentsTable = memo(
       [
         alertsUnavailable,
         onOpenAgent,
-        sessionsOff,
+        sessionsState,
         topDetections,
         unsanctionedWatchlistId,
         watchlistLookup,

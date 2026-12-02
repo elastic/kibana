@@ -6,7 +6,8 @@
  */
 
 import { useQuery } from '@kbn/react-query';
-import { useKibana } from '../../../../common/lib/kibana';
+import { useKibana, useUiSetting$ } from '../../../../common/lib/kibana';
+import { AI_AGENT_SESSIONS_SETTING } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { AI_AGENTS_QUERY_KEYS } from '../constants';
 import { getSessionsWindow } from '../activity/build_agent_sessions';
@@ -23,8 +24,8 @@ import { esqlRecords, isMissingIndexError, type SearchService } from './use_ai_a
 
 export interface SessionRead<T> {
   readonly data: T;
-  /** The space has no session index yet: the maintainer is off, or hasn't run. */
-  readonly off: boolean;
+  /** The space has no session index yet, so the maintainer hasn't written anything. */
+  readonly missing: boolean;
 }
 
 const readSessions = async (
@@ -34,24 +35,31 @@ const readSessions = async (
   signal?: AbortSignal
 ): Promise<SessionRead<Array<Record<string, unknown>>>> => {
   try {
-    return { data: await esqlRecords(search, query, id, signal), off: false };
+    return { data: await esqlRecords(search, query, id, signal), missing: false };
   } catch (error) {
     if (signal?.aborted) throw error;
-    if (isMissingIndexError(error)) return { data: [], off: true };
+    if (isMissingIndexError(error)) return { data: [], missing: true };
     throw error;
   }
+};
+
+/** Whether the space's advanced setting has the session maintainer on. */
+export const useSessionsEnabled = (): boolean => {
+  const [enabled] = useUiSetting$<boolean>(AI_AGENT_SESSIONS_SETTING);
+  return enabled === true;
 };
 
 /** Per agent, from its session summaries: the sessions in 30 days, the unattended ones, where they ran. */
 export const useAgentSessionStats = () => {
   const { data } = useKibana().services;
   const spaceId = useSpaceId();
+  const enabled = useSessionsEnabled();
   return useQuery({
     queryKey: [AI_AGENTS_QUERY_KEYS.agentSessionStats, spaceId],
-    enabled: !!spaceId,
+    enabled: enabled && !!spaceId,
     queryFn: async ({ signal }): Promise<SessionRead<ReadonlyMap<string, AgentSessionStats>>> => {
       const { from } = getSessionsWindow(Date.now());
-      const { data: rows, off } = await readSessions(
+      const { data: rows, missing } = await readSessions(
         data.search,
         buildAgentSessionStatsQuery(spaceId ?? 'default', from),
         'session_summaries',
@@ -73,7 +81,7 @@ export const useAgentSessionStats = () => {
             : known?.machines ?? [],
         });
       });
-      return { data: summaries, off };
+      return { data: summaries, missing };
     },
   });
 };
@@ -82,18 +90,19 @@ export const useAgentSessionStats = () => {
 export const useSessionRecords = () => {
   const { data } = useKibana().services;
   const spaceId = useSpaceId();
+  const enabled = useSessionsEnabled();
   return useQuery({
     queryKey: [AI_AGENTS_QUERY_KEYS.sessionList, spaceId],
-    enabled: !!spaceId,
+    enabled: enabled && !!spaceId,
     queryFn: async ({ signal }): Promise<SessionRead<SessionRecord[]>> => {
       const { from } = getSessionsWindow(Date.now());
-      const { data: rows, off } = await readSessions(
+      const { data: rows, missing } = await readSessions(
         data.search,
         buildSessionListQuery(spaceId ?? 'default', from),
         'session_list',
         signal
       );
-      return { data: rows.map(toSessionRecord).filter(isDefined), off };
+      return { data: rows.map(toSessionRecord).filter(isDefined), missing };
     },
   });
 };
@@ -102,18 +111,19 @@ export const useSessionRecords = () => {
 export const useAgentSessionRecords = (agentId: string) => {
   const { data } = useKibana().services;
   const spaceId = useSpaceId();
+  const enabled = useSessionsEnabled();
   return useQuery({
     queryKey: [AI_AGENTS_QUERY_KEYS.agentSessionList, spaceId, agentId],
-    enabled: !!spaceId,
+    enabled: enabled && !!spaceId,
     queryFn: async ({ signal }): Promise<SessionRead<SessionRecord[]>> => {
       const { from } = getSessionsWindow(Date.now());
-      const { data: rows, off } = await readSessions(
+      const { data: rows, missing } = await readSessions(
         data.search,
         buildAgentSessionsQuery(spaceId ?? 'default', agentId, from),
         'agent_sessions',
         signal
       );
-      return { data: rows.map(toSessionRecord).filter(isDefined), off };
+      return { data: rows.map(toSessionRecord).filter(isDefined), missing };
     },
   });
 };

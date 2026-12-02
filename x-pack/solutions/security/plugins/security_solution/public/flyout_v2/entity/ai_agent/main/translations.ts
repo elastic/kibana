@@ -174,10 +174,21 @@ export const ACCOUNT_NO_SESSIONS = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAgent.account.noSessions',
   { defaultMessage: 'No sessions in the last 30 days.' }
 );
-export const ACCOUNT_SESSIONS_OFF = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.sessionsOff',
-  { defaultMessage: 'AI agent sessions are off for this space. Turn them on in Advanced Settings.' }
-);
+export const ACCOUNT_SESSIONS_STATE = {
+  off: i18n.translate('xpack.securitySolution.flyout.entity.aiAgent.account.sessionsOff', {
+    defaultMessage: 'AI agent sessions are off for this space. Turn them on in Advanced Settings.',
+  }),
+  loading: i18n.translate('xpack.securitySolution.flyout.entity.aiAgent.account.sessionsLoading', {
+    defaultMessage: 'Reading sessions.',
+  }),
+  missing: i18n.translate('xpack.securitySolution.flyout.entity.aiAgent.account.sessionsMissing', {
+    defaultMessage: 'No sessions written yet. The maintainer runs every 10 minutes.',
+  }),
+  error: i18n.translate('xpack.securitySolution.flyout.entity.aiAgent.account.sessionsError', {
+    defaultMessage: "The sessions couldn't be read.",
+  }),
+  ready: '',
+} as const;
 export const ACCOUNT_COLUMN_MACHINE = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAgent.account.columnMachine',
   { defaultMessage: 'Machine' }

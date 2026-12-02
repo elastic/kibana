@@ -16,6 +16,7 @@ import {
 } from '../components/ai_security/components/test_utils';
 import {
   useSessionRecords,
+  useSessionsEnabled,
   useAgentSessionStats,
 } from '../components/ai_security/hooks/use_session_summaries';
 import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
@@ -55,6 +56,7 @@ jest.mock('../components/ai_security/hooks/use_detections', () => ({
 }));
 jest.mock('../components/ai_security/hooks/use_session_summaries', () => ({
   useSessionRecords: jest.fn(),
+  useSessionsEnabled: jest.fn(),
   useAgentSessionStats: jest.fn(),
 }));
 jest.mock('../components/ai_security/sessions/use_session_alerts', () => ({
@@ -152,9 +154,12 @@ describe('EntityAnalyticsAiSecurityPage', () => {
       isError: false,
       dataUpdatedAt: new Date('2026-11-27T12:00:00.000Z').getTime(),
     });
+    (useSessionsEnabled as jest.Mock).mockReturnValue(true);
     (useAgentSessionStats as jest.Mock).mockReturnValue({
+      isLoading: false,
+      isError: false,
       data: {
-        off: false,
+        missing: false,
         data: new Map([
           [
             'avery-install',
@@ -168,7 +173,7 @@ describe('EntityAnalyticsAiSecurityPage', () => {
       },
     });
     (useSessionRecords as jest.Mock).mockReturnValue({
-      data: { off: false, data: [sessionRecord] },
+      data: { missing: false, data: [sessionRecord] },
       isLoading: false,
       isError: false,
       isSuccess: true,
@@ -260,17 +265,35 @@ describe('EntityAnalyticsAiSecurityPage', () => {
     );
   });
 
-  it('says why no session is listed, whether the maintainer is off or nothing ran', () => {
-    (useSessionRecords as jest.Mock).mockReturnValue({
-      data: { off: true, data: [] },
-      isLoading: false,
-      isError: false,
-      isSuccess: true,
-    });
-    renderPage({ tab: 'sessions' });
+  it('says sessions are off only when the setting is off, and not when a read fails or the index is missing', () => {
+    (useSessionsEnabled as jest.Mock).mockReturnValue(false);
+    const { unmount } = renderPage({ tab: 'sessions' });
     expect(screen.getByTestId('aiSecuritySessionsOff')).toHaveTextContent(
       'AI agent sessions are off'
     );
+    unmount();
+
+    (useSessionsEnabled as jest.Mock).mockReturnValue(true);
+    (useSessionRecords as jest.Mock).mockReturnValue({
+      data: { missing: true, data: [] },
+      isLoading: false,
+      isError: false,
+    });
+    const second = renderPage({ tab: 'sessions' });
+    expect(screen.queryByTestId('aiSecuritySessionsOff')).not.toBeInTheDocument();
+    expect(screen.getByTestId('aiSecuritySessionsMissing')).toHaveTextContent(
+      'No sessions written yet'
+    );
+    second.unmount();
+
+    (useSessionRecords as jest.Mock).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+    });
+    renderPage({ tab: 'sessions' });
+    expect(screen.queryByTestId('aiSecuritySessionsOff')).not.toBeInTheDocument();
+    expect(screen.getByText('Sessions could not be loaded')).toBeInTheDocument();
   });
 
   it('shows Sessions (30d) and Machines on an agent from its session summary', () => {

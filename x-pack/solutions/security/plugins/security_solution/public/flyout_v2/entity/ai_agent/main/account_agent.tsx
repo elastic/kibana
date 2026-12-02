@@ -21,7 +21,11 @@ import {
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { useAiAgentsInventory } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agents';
-import { useAgentSessionRecords } from '../../../../entity_analytics/components/ai_security/hooks/use_session_summaries';
+import {
+  useAgentSessionRecords,
+  useSessionsEnabled,
+} from '../../../../entity_analytics/components/ai_security/hooks/use_session_summaries';
+import { getSessionsState } from '../../../../entity_analytics/components/ai_security/sessions/sessions_state';
 import type { SessionRecord } from '../../../../entity_analytics/components/ai_security/sessions/session_records';
 import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
 import { useFlyoutApi } from '../../../use_flyout_api';
@@ -65,6 +69,12 @@ export const AccountAgent: FC<{ entityId: string; entityName?: string; scopeId: 
   function AccountAgent({ entityId, scopeId }) {
     const { data, isLoading } = useAiAgentsInventory();
     const sessionsRead = useAgentSessionRecords(entityId);
+    const sessionsState = getSessionsState({
+      enabled: useSessionsEnabled(),
+      isLoading: sessionsRead.isLoading,
+      isError: sessionsRead.isError,
+      missing: sessionsRead.data?.missing,
+    });
     const { openAiAgentFlyoutAsChild } = useFlyoutApi();
     const row = data?.rows.find((candidate) => candidate.entityId === entityId);
     const sessions = useMemo(() => sessionsRead.data?.data ?? [], [sessionsRead.data]);
@@ -182,8 +192,10 @@ export const AccountAgent: FC<{ entityId: string; entityName?: string; scopeId: 
           <EuiTitle size="xs">
             <h3>{i18n.ACCOUNT_SESSIONS_TITLE}</h3>
           </EuiTitle>
-          {sessionsRead.data?.off ? (
-            <EuiText size="s">{i18n.ACCOUNT_SESSIONS_OFF}</EuiText>
+          {sessionsState !== 'ready' ? (
+            <EuiText size="s" data-test-subj="aiAccountSessionsState">
+              {i18n.ACCOUNT_SESSIONS_STATE[sessionsState]}
+            </EuiText>
           ) : sessions.length === 0 ? (
             <EuiText size="s">{i18n.ACCOUNT_NO_SESSIONS}</EuiText>
           ) : (

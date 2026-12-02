@@ -418,3 +418,33 @@ export const SESSION_UNATTENDED_BADGE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.unattendedBadge',
   { defaultMessage: 'Unattended' }
 );
+export const SESSIONS_LOADING_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessionsLoadingReason',
+  { defaultMessage: 'Reading sessions' }
+);
+export const SESSIONS_MISSING_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessionsMissingReason',
+  { defaultMessage: 'Waiting for the first run' }
+);
+export const SESSIONS_ERROR_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessionsErrorReason',
+  { defaultMessage: "Couldn't read sessions" }
+);
+export const SESSIONS_MISSING_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.missingTitle',
+  { defaultMessage: 'No sessions written yet' }
+);
+export const SESSIONS_MISSING_BODY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.missingBody',
+  {
+    defaultMessage:
+      'AI agent sessions are on for this space, and the maintainer has not written any yet. It runs every 10 minutes.',
+  }
+);
+export const SESSIONS_ERROR_BODY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.errorBody',
+  {
+    defaultMessage:
+      'The session index could not be read. If you can read alerts but not sessions, your role needs read access to the .ai-agent-sessions-* indices.',
+  }
+);

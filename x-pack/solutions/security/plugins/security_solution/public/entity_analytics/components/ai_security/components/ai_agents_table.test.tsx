@@ -137,7 +137,7 @@ describe('AiAgentsTable', () => {
           rows={[row({ entityId: 'quiet' })]}
           loading={false}
           alertsUnavailable={false}
-          sessionsOff
+          sessionsState="off"
           unsanctionedWatchlistId={UNSANCTIONED_ID}
           onOpenAgent={jest.fn()}
         />
