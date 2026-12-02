@@ -216,10 +216,11 @@ steps:
 
           - name: late_page
             type: if
-            condition: '${{ variables.resume_after_id != blank and variables.resume_from_s >= variables.read_boundary }}'
+            condition: '${{ variables.resume_after_id == blank or variables.resume_from_s > variables.read_boundary }}'
             steps:
-              # With no tie-breaker a read starts after everything saved at the time, so the
-              # cursor goes to a time the page has passed, not the page's last memory.
+              # A page that read everything visible, or ended within the delay of its read, leaves
+              # the cursor at the read time minus the delay. With no tie-breaker a read starts after
+              # everything saved at that time, so it is a time the page has passed, not its last memory.
               - name: save_boundary
                 type: context-engine.setDreamingCursor
                 with:
@@ -229,14 +230,14 @@ steps:
 
           - name: settled_page
             type: if
-            condition: '${{ variables.resume_after_id == blank or variables.resume_from_s < variables.read_boundary }}'
+            condition: '${{ variables.resume_after_id != blank and variables.resume_from_s <= variables.read_boundary }}'
             steps:
               - name: save_cursor
                 type: context-engine.setDreamingCursor
                 with:
                   ai_index_id: '{{ consts.ai_index_id }}'
                   source: memories
-                  from: '{% if variables.resume_from != blank %}{{ variables.resume_from }}{% else %}{{ execution.startedAt | date: "%Y-%m-%dT%H:%M:%S.%LZ", "UTC" }}{% endif %}'
+                  from: '{{ variables.resume_from }}'
                   after: '{{ variables.resume_after_id }}'
 
       - name: clock

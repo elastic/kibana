@@ -265,39 +265,41 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       expect(Number(evaluate(''))).not.toBeGreaterThan(readBoundary);
     });
 
-    it('saves where a capped page stopped when that is before the boundary', () => {
-      const scope = { variables: variables('2026-11-09T12:10:00.000Z', 'm-9') };
+    it('saves where a capped page stopped when that is at or before the boundary', () => {
       const save = findStep(inner('settled_page').steps ?? [], 'save_cursor');
 
-      expect(holds(inner('late_page').condition, scope)).toBe(false);
-      expect(holds(inner('settled_page').condition, scope)).toBe(true);
       expect(save.type).toBe('context-engine.setDreamingCursor');
       expect(save.with?.source).toBe('memories');
-      expect(renderWith(save.with?.from, scope)).toBe('2026-11-09T12:10:00.000Z');
-      expect(renderWith(save.with?.after, scope)).toBe('m-9');
+      // A page that ended in the boundary second keeps its tie-breaker, so nothing at that time is skipped.
+      for (const resumeFrom of ['2026-11-09T12:10:00.000Z', '2026-11-09T12:30:00.000Z']) {
+        const scope = { variables: variables(resumeFrom, 'm-9') };
+        expect(holds(inner('late_page').condition, scope)).toBe(false);
+        expect(holds(inner('settled_page').condition, scope)).toBe(true);
+        expect(renderWith(save.with?.from, scope)).toBe(resumeFrom);
+        expect(renderWith(save.with?.after, scope)).toBe('m-9');
+      }
     });
 
-    it('saves the boundary, with no tie-breaker, when a capped page ended within the delay of the read', () => {
+    it('saves the boundary, with no tie-breaker, when a capped page ended after it', () => {
       const late = inner('late_page');
       const save = findStep(late.steps ?? [], 'save_boundary');
+      const scope = { variables: variables('2026-11-09T12:30:20.000Z', 'm-9') };
 
-      for (const resumeFrom of ['2026-11-09T12:30:00.000Z', '2026-11-09T12:30:20.000Z']) {
-        const scope = { variables: variables(resumeFrom, 'm-9') };
-        expect(holds(late.condition, scope)).toBe(true);
-        expect(holds(inner('settled_page').condition, scope)).toBe(false);
-        expect(renderWith(save.with?.from, scope)).toBe('2026-11-09T12:30:00.000Z');
-      }
+      expect(holds(late.condition, scope)).toBe(true);
+      expect(holds(inner('settled_page').condition, scope)).toBe(false);
+      expect(renderWith(save.with?.from, scope)).toBe('2026-11-09T12:30:00.000Z');
       expect(save.with).not.toHaveProperty('after');
     });
 
-    it('saves the run start when the read was not capped', () => {
+    it('saves the boundary, not the run start, when the read was not capped', () => {
+      const late = inner('late_page');
+      const save = findStep(late.steps ?? [], 'save_boundary');
       const scope = { variables: variables('', '') };
-      const save = findStep(inner('settled_page').steps ?? [], 'save_cursor');
 
-      expect(holds(inner('late_page').condition, scope)).toBe(false);
-      expect(holds(inner('settled_page').condition, scope)).toBe(true);
-      expect(renderWith(save.with?.from, scope)).toBe('2026-11-09T12:00:00.000Z');
-      expect(renderWith(save.with?.after, scope)).toBe('');
+      expect(holds(late.condition, scope)).toBe(true);
+      expect(holds(inner('settled_page').condition, scope)).toBe(false);
+      expect(renderWith(save.with?.from, scope)).toBe('2026-11-09T12:30:00.000Z');
+      expect(JSON.stringify(checkpoint())).not.toContain('startedAt');
     });
   });
 

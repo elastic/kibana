@@ -554,13 +554,14 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
   save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
   window. A cursor older than `max_hours` (720) moves forward to that age.
 - Each pass of the loop saves the cursor with `context-engine.setDreamingCursor` in its
-  `checkpoint` step, once the page is written. The cursor is where a capped page stopped, except that
-  memory dreaming, when a capped page ended within 30 seconds of the time it was read (a memory
-  written just before may not be searchable yet), saves the read time minus 30 seconds with no
-  tie-breaker, so a memory that turns up late behind the cursor is read again after a failure. When the
-  read was not capped, memory dreaming saves the start time of the run, and transcript dreaming
-  saves the end of the read window, which stops short of the events too recent to read, so the
-  next run picks those up. A timeout or failure before that step leaves the cursor where it was,
+  `checkpoint` step, once the page is written. The cursor is where a capped page stopped. Memory dreaming
+  keeps it behind the read time by 30 seconds, since a memory written just before a read may not
+  be searchable yet: when a capped page ended after that point, or the read was not capped, it
+  saves the read time minus 30 seconds with no tie-breaker, so a memory that turns up late behind
+  the cursor is read again after a failure, and a finished run leaves the next one to re-read at
+  most that window. Transcript dreaming, when the read was not capped, saves the end of the read
+  window, which stops short of the events too recent to read, so the next run picks those up.
+  A timeout or failure before that step leaves the cursor where it was,
   so the next run reads the same page again and loses at most the page in progress.
 - A page read again goes to the model again. The check that skips memories a fact already cites
   keeps an existing item from counting a source twice, but it does not stop a replay from
