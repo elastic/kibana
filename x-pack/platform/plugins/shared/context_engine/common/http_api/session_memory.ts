@@ -16,3 +16,7 @@ export interface ForgetSessionMemoriesResponse {
 export interface RememberSessionMemoryResponse {
   id: string;
 }
+
+export interface SessionMemoryExistsResponse {
+  exists: boolean;
+}

@@ -50,6 +50,7 @@ import { useLookupIndexCommand } from './lookup_join';
 import { useCommentToEsql, useGhostLineHint, useVisorNlToEsql } from './comment_to_esql';
 import { useSuggestFix } from './suggest_fix/use_suggest_fix';
 import { useEditorAiStyle } from './editor_ai.styles';
+import { useQueryHeat, useQueryHeatStyle } from './query_heat/use_query_heat';
 import { useFieldsBrowser } from './resource_browser/use_fields_browser';
 import { EditorFooter } from './editor_footer';
 import { QuickSearchVisor } from './editor_visor';
@@ -147,6 +148,7 @@ const ESQLEditorInternal = function ESQLEditor({
   hideQuickSearch,
   hasExternalVisor,
   queryStats,
+  commandHeat,
   enableResourceBrowser = false,
   enableCreateView = false,
   showNoTimeFieldWarning = false,
@@ -162,7 +164,8 @@ const ESQLEditorInternal = function ESQLEditor({
   // (comment-to-ES|QL, Fix with AI, visor) is pending; populated below by those hooks.
   const pendingReviewRef = useRef<PendingReviewActions>({
     accept: () => false,
-    discard: () => {},
+    dismiss: () => {},
+    cancel: () => {},
   });
   useImperativeHandle(
     editorApiRef,
@@ -232,6 +235,9 @@ const ESQLEditorInternal = function ESQLEditor({
     () => fixESQLQueryWithVariables(query.esql, esqlVariables),
     [esqlVariables, query.esql]
   );
+
+  // True while a generated preview is inserted in the model and must not be saved.
+  const previewPendingRef = useRef(false);
 
   const esqlService = kibana.services?.esql;
   const variablesService = esqlService?.variablesService;
@@ -328,6 +334,25 @@ const ESQLEditorInternal = function ESQLEditor({
       onTextLangQueryChange({ esql: value } as AggregateQuery);
     },
     [onTextLangQueryChange]
+  );
+
+  // The editor reports a query replaced from outside, such as a tab switch, as a model change
+  // too. That text is already the committed query, so it must not be echoed back as an edit.
+  const publishEditedQuery = useCallback(
+    (value: string) => {
+      if (value !== fixedQueryRef.current) onQueryUpdate(value);
+    },
+    [onQueryUpdate]
+  );
+
+  const dismissAllReviews = useCallback(() => pendingReviewRef.current.dismiss(), []);
+
+  const onEditorModelChange = useCallback(
+    (value: string) => {
+      if (previewPendingRef.current) return;
+      onQueryUpdate(value);
+    },
+    [onQueryUpdate]
   );
 
   const { onSuggestionsReady, resetSuggestionsTracking } = useSuggestionsLatencyTracking({
@@ -640,6 +665,7 @@ const ESQLEditorInternal = function ESQLEditor({
   const clearGhostHintRef = useRef<() => void>(() => {});
 
   const editorAiStyle = useEditorAiStyle();
+  const queryHeatStyle = useQueryHeatStyle();
 
   // Accepting an AI review is the user's own run, so both flows below report it as manual.
   const runAcceptedQuery = useCallback(
@@ -652,7 +678,8 @@ const ESQLEditorInternal = function ESQLEditor({
     isReviewActiveRef,
     isGeneratingRef,
     acceptReview: acceptCommentReview,
-    discardReview: discardCommentReview,
+    dismissReview: dismissCommentReview,
+    cancelGeneration: cancelCommentGeneration,
   } = useCommentToEsql({
     editorRef,
     editorModel,
@@ -663,6 +690,9 @@ const ESQLEditorInternal = function ESQLEditor({
     clearGhostHintRef,
     telemetryService,
     onAfterInsert: expandToFitContent,
+    previewPendingRef,
+    publishQuery: publishEditedQuery,
+    dismissAllReviews,
   });
 
   const onGenerateFromCommentRef = useRef(onGenerateFromComment);
@@ -717,7 +747,7 @@ const ESQLEditorInternal = function ESQLEditor({
       },
     });
 
-  const { acceptReview: acceptFixReview, discardReview: discardFixReview } = useSuggestFix({
+  const { acceptReview: acceptFixReview, dismissReview: dismissFixReview } = useSuggestFix({
     editorRef,
     editorModel,
     http: core.http,
@@ -726,6 +756,9 @@ const ESQLEditorInternal = function ESQLEditor({
     onSubmit: runAcceptedQuery,
     telemetryService,
     onAfterInsert: expandToFitContent,
+    previewPendingRef,
+    publishQuery: publishEditedQuery,
+    dismissAllReviews,
   });
 
   const allWarnings = useMemo(
@@ -735,6 +768,8 @@ const ESQLEditorInternal = function ESQLEditor({
         : editorMessages.warnings,
     [editorMessages.warnings, showNoTimeFieldWarning]
   );
+
+  const showHeatOnEditor = useQueryHeat(commandHeat);
 
   const focusEditor = useCallback(() => editorRef.current?.focus(), []);
 
@@ -746,22 +781,26 @@ const ESQLEditorInternal = function ESQLEditor({
   const {
     showVisorReview,
     acceptReview: acceptVisorReview,
-    discardReview: discardVisorReview,
+    dismissReview: dismissVisorReview,
   } = useVisorNlToEsql({
     editorRef,
     editorModel,
     onSubmit: visorNlOnSubmit,
     onAfterInsert: expandToFitContent,
     telemetryService,
+    previewPendingRef,
+    publishQuery: publishEditedQuery,
+    dismissAllReviews,
   });
 
   // The first review that reports it was pending wins; accepting submits the query itself.
   pendingReviewRef.current = {
     accept: () => acceptCommentReview() || acceptFixReview() || acceptVisorReview(),
-    discard: () => {
-      discardCommentReview();
-      discardFixReview();
-      discardVisorReview();
+    cancel: cancelCommentGeneration,
+    dismiss: () => {
+      dismissCommentReview();
+      dismissFixReview();
+      dismissVisorReview();
     },
   };
 
@@ -820,6 +859,7 @@ const ESQLEditorInternal = function ESQLEditor({
           ${sourcesBadgeStyle}
           ${ghostLineHintStyle}
           ${editorAiStyle}
+          ${queryHeatStyle}
         `}
       />
       {showRunButton ? (
@@ -885,12 +925,13 @@ const ESQLEditorInternal = function ESQLEditor({
                   inlineCompletionsProvider={inlineCompletionsProvider}
                   documentHighlightProvider={documentHighlightProvider}
                   codeActions={codeActionsProvider}
-                  onChange={onQueryUpdate}
+                  onChange={onEditorModelChange}
                   editorDidMount={async (editor) => {
                     // Track editor init time once per mount
                     reportInitLatency();
 
                     editorRef.current = editor;
+                    showHeatOnEditor(editor);
                     const model = editor.getModel();
                     if (model) {
                       editorModel.current = model;

@@ -53,7 +53,7 @@ const callHandler = async (
     embeddable_id?: string;
     prompt?: string;
     removeAllQueries?: boolean;
-    dataQueries?: Array<{ description?: string; esql?: string; index?: string }>;
+    dataQueries?: Array<{ description?: string; esql?: string; index?: string; remove?: true }>;
   },
   attachmentData?: Record<string, unknown>
 ) => {
@@ -280,6 +280,18 @@ describe('createUpdateCustomContentTool handler', () => {
       );
 
       expect(mockBuild).toHaveBeenCalled();
+    });
+
+    it('hands a removal past the current queries to the builder instead of asking for a prompt', async () => {
+      const { results } = await callHandler(
+        { embeddable_id: 'p1', dataQueries: [{}, {}, { remove: true }] },
+        { ...existing, additional_esql_queries: ['FROM metrics'] }
+      );
+
+      expect(JSON.stringify(results)).not.toContain('needs a "prompt"');
+      expect(mockBuild).toHaveBeenCalledWith(
+        expect.objectContaining({ nlQuery: undefined, dataQueries: [{}, {}, { remove: true }] })
+      );
     });
 
     it('forwards removeAllQueries, which removes the queries, and stores none', async () => {

@@ -290,7 +290,8 @@ evaluations cluster changes nothing until the entry is updated. Scores are attri
 dataset name, so each cut is its own series in the dashboards.
 
 Golden cuts must carry the `customer0` tag (`requiredTags`), which applies the Customer-0 custom
-context and the retrospective guardrail. A dataset without it fails the run before any
+context, the retrospective guardrail and the [sandbox egress rules](#sandbox-egress) for cloning
+Elastic's repositories. A dataset without it fails the run before any
 investigation starts.
 
 ### Running a new golden cut in CI
@@ -298,7 +299,8 @@ investigation starts.
 1. Check the cut on the evaluations cluster: its name, its `customer0` tag, and that its examples
    are investigation questions with distinct `metadata.case_id` values.
 2. Change the `golden` entry's `name` in
-   [`src/datasets/stored_datasets.ts`](src/datasets/stored_datasets.ts), and the table above.
+   [`src/datasets/stored_datasets.ts`](src/datasets/stored_datasets.ts), the table above, and
+   `regressionGate.dataset` in `evals.suites.json` (a test keeps the two in sync).
 3. Run it locally the way CI does. `NIGHTSHIFT_DATASETS` takes the entry's id, so this loads the
    new name and checks its tag:
 
@@ -308,8 +310,9 @@ investigation starts.
      --model eis-anthropic-claude-5-5-sonnet --judge eis-openai-gpt-6-sol
    ```
 
-4. Open a PR with the `evals:nightshift-investigations` and
-   `models:eis/anthropic-claude-5.5-sonnet` labels, so CI scores the new cut on the PR too.
+4. Open a PR with the `evals:nightshift-investigations` label, so CI scores the new cut on the PR
+   too. `main` has no baseline for the new cut yet, so the [regression gate](#pr-evals-gate) reports
+   that PR as inconclusive and doesn't block it.
 5. After the merge, the next daily and weekly builds run the new cut. Its scores start a new
    series, so compare runs within one cut, not across cuts.
 
@@ -397,6 +400,42 @@ NIGHTSHIFT_DATASETS=recovery-production \
   --model eis-anthropic-claude-5-5-sonnet --judge eis-openai-gpt-6-sol
 ```
 
+## PR evals gate
+
+PRs that change the investigation harness get a failing `evals gate` check until they have one of
+these labels ([how the gate works](../../../../platform/packages/shared/kbn-evals/README.md#requiring-an-evals-decision-on-prs)):
+
+- `evals:nightshift-investigations` runs the suite on Sonnet 5.5.
+- `evals:skip` skips it.
+
+A run fails the check only if `goal_pass` on the golden cut drops by 0.10 or more with p < 0.05
+against `main`. Fix it, or add `evals:accept-regression`. Infra problems and stale baselines never
+fail it. The check is advisory until the gate is calibrated, so it doesn't stop a merge on its own.
+
+The gated paths are `requireDecisionOnPaths` in
+[`evals.suites.json`](../../../../../.buildkite/pipelines/evals/evals.suites.json): all of the
+Nightshift plugin's `server` and `common` folders, minus plumbing such as routes, telemetry and
+saved objects, plus the agent-facing parts of `agentic_investigations`. New folders are gated by
+default. Only exclude a folder that holds no prompts or agent logic; a config test fails if an
+exclude hides a prompt file.
+
+<details>
+<summary>Calibrating the gate</summary>
+
+The golden cut has 15 examples, so the thresholds are unverified until the gate is backtested on
+consecutive daily runs. Compare newer run first, with a large baseline age, since age is measured
+against today:
+
+```bash
+# EVAL_KBN_URL and EVAL_KBN_API_KEY point at the evaluations cluster.
+node scripts/evals compare <newer-daily-run-id> <older-daily-run-id> \
+  --suite nightshift-investigations \
+  --gate-dataset ns-investigation-golden-2710 --gate-evaluator goal_pass \
+  --gate-min-drop 0.1 --gate-alpha 0.05 --gate-max-baseline-age-days 365
+```
+
+</details>
+
 ## Connector sets
 
 Evals start the investigator the way production does: with a set of saved connectors, listed for
@@ -460,6 +499,34 @@ completed investigation or placeholder score alone does not prove connectivity.
 Leave the Elasticsearch settings unset for the bundled synthetic examples; they need no connector. The
 former `remote` selection and `NIGHTSHIFT_REMOTE_EXAMPLES_FILE` are replaced by this shared file
 workflow.
+
+### Sandbox egress
+
+The sandbox reaches only its connectors' hosts and the space's sandbox egress rules (Nightshift
+settings, `PUT /internal/nightshift/sandbox_allowlist`). Space setup adds `GET,POST` prefix rules
+for the three repositories below (#304625). They also open those repositories' issue and pull
+request pages, and connector probes and the other evals run with them. Investigation datasets
+replace them, next to their custom context, with the rules the dataset needs
+([`sandbox_allowlist.ts`](evals/investigation/sandbox_allowlist.ts)): git smart HTTP to the
+repositories that context points at, `elastic/kibana` and `elastic/elasticsearch` for Customer-0
+and recovery cases and `open-telemetry/opentelemetry-demo` for ORCA. Only `git clone` and
+`git fetch` get through, so the rest of github.com, including issues and pull requests, stays
+blocked. Other investigation datasets run with no rules. Investigation runs and live reinforcement
+runs snapshot the space's custom context and rules before setup and restore both when they end, so
+a run on an existing stack leaves them as it found them; a failed restore fails the run. The
+reinforcement replay and trace-file modes don't restore, so they leave setup's prefix rules in
+place.
+
+ORCA checks out the demo's pinned commit. The Customer-0 and recovery guardrails have the agent
+check out main's last commit before the alert or the recovery and drop every newer ref and reflog
+entry, so `git log --all` can't reach code fixed after the incident. An agent that fetches again
+can still see later commits; the guardrail rules out using them.
+
+Every investigation records `sandbox_egress_denied`, the number of sandbox commands the firewall
+refused: `CONNECT tunnel failed, response 403`, a `sandbox_egress_denied` response, or a 403 from
+github.com, whose rules are checked per request (git's `The requested URL returned error: 403` for
+a github.com URL, or curl's from a command that requests one). Above zero, the agent needed a host
+or path the rules leave out.
 
 ## Reinforcement micro-eval
 
@@ -994,7 +1061,9 @@ one custom context snippet (`ORCA_CUSTOM_CONTEXT` in
 `github.com/open-telemetry/opentelemetry-demo` at commit `fc77a6cbc0bf36ff52f21e4d59fa7b8a0f5d6733`,
 the commit the paper's environment is built on. The paper's agents find that checkout at
 `/app/opentelemetry-demo`; ours clone it in the sandbox, as the customer0 space points at Elastic's
-repositories. The Golden release `nightshift/orca-ech-full-20261019` is an alert-triggered eval
+repositories. The space's [sandbox egress rules](#sandbox-egress) allow that clone. ORCA runs before
+12 November 2026 had no source code: every clone was refused until #304625 allowed the repository.
+The Golden release `nightshift/orca-ech-full-20261019` is an alert-triggered eval
 of 42 questions and is not this ORCA benchmark; CI does not run it. Quote that 42-question set
 as a benchmark result again only after its windows end at detection time.
 

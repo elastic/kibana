@@ -10,7 +10,7 @@ import assert from 'assert';
 import sinon from 'sinon';
 import { buildMonitoredClusters } from './build_monitored_clusters';
 
-describe(__filename, () => {
+describe('build_monitored_clusters', () => {
   describe('buildMonitoringClusters', () => {
     test('it should build a representation of the monitoring state', () => {
       const clustersBuckets = [
