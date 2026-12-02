@@ -1517,6 +1517,43 @@ describe('AwsIdentityFederationSetup', () => {
     await waitFor(() => expect(lastIacKeyCheckProps()?.telemetrySurface).toBe('classic_editor'));
   });
 
+  describe('onCallbackWaitingChange', () => {
+    const callbackWith = (status: 'idle' | 'pending' | 'receiving' | 'received') =>
+      mockUseProvisioningCallback.mockReturnValue({
+        available: true,
+        isChecking: false,
+        status,
+        created: undefined,
+        start: mockCallbackStart,
+        cancel: mockCallbackCancel,
+      });
+
+    it.each([
+      ['idle', false],
+      ['pending', true],
+      ['receiving', true],
+      ['received', false],
+    ] as const)('reports %s as waiting=%s', async (status, waiting) => {
+      callbackWith(status);
+      const onCallbackWaitingChange = jest.fn();
+
+      renderSetup({ cloud, integrations, onCallbackWaitingChange });
+
+      await waitFor(() => expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(waiting));
+    });
+
+    it('reports the wait over when it unmounts while waiting', async () => {
+      callbackWith('pending');
+      const onCallbackWaitingChange = jest.fn();
+
+      const { unmount } = renderSetup({ cloud, integrations, onCallbackWaitingChange });
+      await waitFor(() => expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(true));
+      unmount();
+
+      expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(false);
+    });
+  });
+
   describe('savedSelection (edit page)', () => {
     const savedSelection = { connectorId: 'connector-1', integrations };
     const widerIntegrations: RenderIacTemplateIntegration[] = [

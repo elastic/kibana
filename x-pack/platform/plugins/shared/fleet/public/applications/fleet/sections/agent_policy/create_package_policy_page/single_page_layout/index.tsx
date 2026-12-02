@@ -244,6 +244,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     identityFederationProvider,
     onIdentityFederationReadyChange,
     onIacTemplateRecorded,
+    onIdentityFederationCallbackWaitingChange,
+    isInputToggleLocked,
     isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,
@@ -680,6 +682,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
                 provider: identityFederationProvider,
                 onReadyChange: onIdentityFederationReadyChange,
                 onIacTemplateRecorded,
+                onCallbackWaitingChange: onIdentityFederationCallbackWaitingChange,
               }
             }
           />
@@ -695,6 +698,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
               submitAttempted={submitAttempted}
               isAgentlessSelected={isAgentlessSelected}
               varGroupSelections={packageVarGroups.selections}
+              isInputToggleLocked={isInputToggleLocked}
               bottomExtension={
                 createBottomExtensionView && packagePolicy.package?.name ? (
                   <ExtensionWrapper>
@@ -737,6 +741,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       identityFederationProvider,
       onIdentityFederationReadyChange,
       onIacTemplateRecorded,
+      onIdentityFederationCallbackWaitingChange,
+      isInputToggleLocked,
       setupTechnologySelector,
       useCheckableCardsForSetupTechnologySelector,
       createDatasetTemplates,

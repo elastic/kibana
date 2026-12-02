@@ -32,7 +32,7 @@ describe('StepConfigurePackage', () => {
 
   let testRenderer: TestRenderer;
   let renderResult: ReturnType<typeof testRenderer.render>;
-  const render = (isAgentlessSelected = false) => {
+  const render = (isAgentlessSelected = false, isInputToggleLocked = false) => {
     const validationResults = validatePackagePolicy(packagePolicy, packageInfo, deps);
 
     renderResult = testRenderer.render(
@@ -43,6 +43,7 @@ describe('StepConfigurePackage', () => {
         validationResults={validationResults}
         submitAttempted={false}
         isAgentlessSelected={isAgentlessSelected}
+        isInputToggleLocked={isInputToggleLocked}
       />
     );
   };
@@ -190,6 +191,31 @@ describe('StepConfigurePackage', () => {
       fireEvent.click(renderResult.getByRole('switch'));
     });
     expect(mockUpdatePackagePolicy.mock.calls[0][0].inputs[0].enabled).toEqual(false);
+  });
+
+  it('locks every input and stream switch, and says why, while a stack is being created', async () => {
+    mockUpdatePackagePolicy.mockClear();
+    render(false, true);
+
+    expect(
+      await renderResult.findByText('Inputs are locked while the CloudFormation stack is created')
+    ).toBeInTheDocument();
+    const switches = renderResult.getAllByRole('switch');
+    expect(switches.length).toBeGreaterThan(0);
+    switches.forEach((toggle) => expect(toggle).toBeDisabled());
+    act(() => {
+      fireEvent.click(switches[0]);
+    });
+    expect(mockUpdatePackagePolicy).not.toHaveBeenCalled();
+  });
+
+  it('shows no lock callout when the inputs are not locked', async () => {
+    render();
+
+    await renderResult.findByText('Collect logs from Nginx instances');
+    expect(
+      renderResult.queryByText('Inputs are locked while the CloudFormation stack is created')
+    ).not.toBeInTheDocument();
   });
 
   it('should render without data streams or vars', async () => {

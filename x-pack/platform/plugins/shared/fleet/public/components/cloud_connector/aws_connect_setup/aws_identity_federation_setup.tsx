@@ -109,6 +109,11 @@ export interface AwsIdentityFederationSetupProps {
   savedSelection?: { connectorId: string; integrations: RenderIacTemplateIntegration[] };
   /** The UI surface the coverage check reports in telemetry; 'onboarding' when omitted. */
   telemetrySurface?: IacKeySurface;
+  /**
+   * Fired with true while the form waits on a launched stack (its template grants the inputs
+   * enabled at Launch), and with false when the wait ends or the setup unmounts.
+   */
+  onCallbackWaitingChange?: (isWaiting: boolean) => void;
 }
 
 export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProps> = ({
@@ -128,6 +133,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   onNewIdentityTabChange,
   savedSelection,
   telemetrySurface,
+  onCallbackWaitingChange,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const isAwsIdentityFederationEnabled =
@@ -202,6 +208,12 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   // The ARN fields only show values while the form waits, and afterwards, when they hold what
   // the stack reported and the identity already exists.
   const isManualEntryLocked = isWaiting || callbackStatus === 'received';
+  const onCallbackWaitingChangeRef = useRef(onCallbackWaitingChange);
+  onCallbackWaitingChangeRef.current = onCallbackWaitingChange;
+  useEffect(() => {
+    onCallbackWaitingChangeRef.current?.(isWaiting);
+  }, [isWaiting]);
+  useEffect(() => () => onCallbackWaitingChangeRef.current?.(false), []);
 
   // The initial tab is decided once, from the list as first loaded. Deciding again whenever the
   // list turns non-empty would move the user to Existing Identity the moment the stack creates

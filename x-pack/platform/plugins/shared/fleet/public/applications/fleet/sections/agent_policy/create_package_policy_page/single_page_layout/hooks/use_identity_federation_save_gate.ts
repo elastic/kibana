@@ -99,9 +99,16 @@ export const useIdentityFederationSaveGate = ({
     },
     []
   );
+  // True while the setup waits on a launched stack: its template covers the inputs enabled at
+  // Launch, so the host keeps the input and stream switches locked until the wait ends.
+  const [isCallbackWaiting, onCallbackWaitingChange] = useState(false);
   useEffect(() => {
-    if (!identityFederationProvider) onIdentityFederationReadyChange(false);
+    if (!identityFederationProvider) {
+      onIdentityFederationReadyChange(false);
+      onCallbackWaitingChange(false);
+    }
   }, [identityFederationProvider]);
+  const isInputToggleLocked = !!identityFederationProvider && isCallbackWaiting;
   // Save waits until the shared setup reports an identity ready (created, or selected with a
   // template covering the enabled inputs) and that identity is on the policy.
   const isIdentityFederationSaveBlocked =
@@ -127,6 +134,7 @@ export const useIdentityFederationSaveGate = ({
         provider: identityFederationProvider,
         onReadyChange: onIdentityFederationReadyChange,
         onIacTemplateRecorded,
+        onCallbackWaitingChange,
         savedSelection,
       },
     [identityFederationProvider, onIacTemplateRecorded, savedSelection]
@@ -141,5 +149,7 @@ export const useIdentityFederationSaveGate = ({
     persistRecordedIacTemplateAfterSave,
     /** A launched stack update for the current identity and inputs waits for the save. */
     hasRecordedIacTemplate: recordedIacTemplate !== undefined,
+    onCallbackWaitingChange,
+    isInputToggleLocked,
   };
 };

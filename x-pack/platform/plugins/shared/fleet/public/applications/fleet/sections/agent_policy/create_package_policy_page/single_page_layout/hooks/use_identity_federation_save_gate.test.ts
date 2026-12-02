@@ -133,6 +133,7 @@ describe('useIdentityFederationSaveGate', () => {
         provider: 'aws',
         onReadyChange: result.current.onIdentityFederationReadyChange,
         onIacTemplateRecorded: result.current.onIacTemplateRecorded,
+        onCallbackWaitingChange: result.current.onCallbackWaitingChange,
         savedSelection,
       });
     });
@@ -172,6 +173,30 @@ describe('useIdentityFederationSaveGate', () => {
       );
 
       expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
+    });
+  });
+
+  describe('input toggle lock', () => {
+    it('locks the inputs while the setup waits on the stack, and unlocks after', () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
+      expect(result.current.isInputToggleLocked).toBe(false);
+
+      act(() => result.current.identityFederation?.onCallbackWaitingChange?.(true));
+      expect(result.current.isInputToggleLocked).toBe(true);
+
+      act(() => result.current.identityFederation?.onCallbackWaitingChange?.(false));
+      expect(result.current.isInputToggleLocked).toBe(false);
+    });
+
+    it('unlocks when the identity federation setup goes away', () => {
+      const { result, rerender } = renderHook((params) => useIdentityFederationSaveGate(params), {
+        initialProps: baseParams,
+      });
+      act(() => result.current.identityFederation?.onCallbackWaitingChange?.(true));
+
+      rerender({ ...baseParams, isAgentless: false });
+
+      expect(result.current.isInputToggleLocked).toBe(false);
     });
   });
 
