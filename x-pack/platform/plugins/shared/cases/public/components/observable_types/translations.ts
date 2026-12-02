@@ -191,3 +191,23 @@ export const INVALID_VALUE_PATTERN = i18n.translate(
       'The value pattern is not a valid regular expression. Lookaheads, lookbehinds and backreferences are not supported.',
   }
 );
+
+export const EXCLUDED_VALUES_COLUMN = i18n.translate(
+  'xpack.cases.observableTypes.excludedValuesColumn',
+  {
+    defaultMessage: 'Excluded values',
+  }
+);
+
+export const EXCLUDED_VALUES_PLACEHOLDER = i18n.translate(
+  'xpack.cases.observableTypes.excludedValuesPlaceholder',
+  {
+    defaultMessage: 'Type a value and press Enter',
+  }
+);
+
+export const EXCLUDED_VALUES_FOR_FIELD = (fieldName: string) =>
+  i18n.translate('xpack.cases.observableTypes.excludedValuesForField', {
+    values: { fieldName },
+    defaultMessage: 'Excluded values for {fieldName}',
+  });
