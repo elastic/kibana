@@ -267,8 +267,8 @@ And no enterprise entity should be present in any bucket
 
 Given the index contains only enterprise entities
 When the entities API is called with framework=atlas
-Then the response status should be 200
-And the tactics, techniques, and subtechniques buckets should all be empty
+Then the response status should be 503
+And a background repopulation should be triggered
 ```
 
 #### **Scenario: `framework=ics` returns only ICS entities**
@@ -285,8 +285,8 @@ And no enterprise or atlas entity should be present in any bucket
 
 Given the index contains only enterprise entities
 When the entities API is called with framework=ics
-Then the response status should be 200
-And the tactics, techniques, and subtechniques buckets should all be empty
+Then the response status should be 503
+And a background repopulation should be triggered
 ```
 
 #### **Scenario: `framework_version` omitted resolves to the latest version**
