@@ -47,13 +47,13 @@ const REQUEST_TIMEOUT_ERROR_FROM_RULE_TYPE_WRAPPER = 'TimeoutError: Request time
 describe('createRuleExecutionLogClientForExecutors', () => {
   let ruleResultService: ReturnType<typeof publicRuleResultServiceMock.create>;
 
-  const createClient = () => {
+  const createClient = (contextOverrides: Partial<RuleExecutionContext> = {}) => {
     ruleResultService = publicRuleResultServiceMock.create();
     return createRuleExecutionLogClientForExecutors(
       { extendedLogging: { isEnabled: false, minLevel: LogLevelSetting.off } },
       createEventLogWriterMock(),
       loggingSystemMock.createLogger(),
-      context,
+      { ...context, ...contextOverrides },
       ruleMonitoringServiceMock.create(),
       ruleResultService
     );
@@ -177,6 +177,65 @@ describe('createRuleExecutionLogClientForExecutors', () => {
 
       expect(ruleResultService.addLastRunError).not.toHaveBeenCalled();
       expect(ruleResultService.addLastRunWarning).toHaveBeenCalledWith('Some warning');
+    });
+
+    describe('authentication failures', () => {
+      // What the Elasticsearch client puts in the message of a 401 response: the exception type,
+      // then each root cause as `<type>: <reason>`.
+      const AUTHENTICATION_FAILURE =
+        'security_exception\n\tRoot causes:\n\t\tsecurity_exception: unable to authenticate with provided credentials and anonymous access is not allowed for this request';
+      const AUTHENTICATION_FAILURE_FROM_ESQL_REQUEST = `Error while performing ES|QL search: ${AUTHENTICATION_FAILURE}`;
+
+      it('reports a run that failed to authenticate as a user error when the API key was created by the user', async () => {
+        const client = createClient({ apiKeyCreatedByUser: true });
+
+        client.error(AUTHENTICATION_FAILURE);
+        await client.close();
+
+        expect(ruleResultService.addLastRunError).toHaveBeenCalledWith(
+          AUTHENTICATION_FAILURE,
+          true
+        );
+      });
+
+      it('does not report a run that failed to authenticate as a user error when the API key was created by Kibana', async () => {
+        const client = createClient({ apiKeyCreatedByUser: false });
+
+        client.error(AUTHENTICATION_FAILURE);
+        await client.close();
+
+        expect(ruleResultService.addLastRunError).toHaveBeenCalledWith(
+          AUTHENTICATION_FAILURE,
+          false
+        );
+      });
+
+      it('does not report a run that failed to authenticate as a user error when the API key owner is unknown', async () => {
+        const client = createClient();
+
+        client.error(AUTHENTICATION_FAILURE);
+        await client.close();
+
+        expect(ruleResultService.addLastRunError).toHaveBeenCalledWith(
+          AUTHENTICATION_FAILURE,
+          false
+        );
+      });
+
+      it('classifies the entry performEsqlRequest logs before the executor classifies the error', async () => {
+        const client = createClient({ apiKeyCreatedByUser: true });
+
+        // performEsqlRequest logs the message with its prefix and no classification, then the rule
+        // type wrapper logs the message returned by the executor with the executor's classification.
+        client.error(AUTHENTICATION_FAILURE_FROM_ESQL_REQUEST);
+        client.error(AUTHENTICATION_FAILURE, { userError: true });
+        await client.close();
+
+        expect(ruleResultService.addLastRunError).toHaveBeenCalledWith(
+          [AUTHENTICATION_FAILURE_FROM_ESQL_REQUEST, AUTHENTICATION_FAILURE].join(', '),
+          true
+        );
+      });
     });
   });
 });

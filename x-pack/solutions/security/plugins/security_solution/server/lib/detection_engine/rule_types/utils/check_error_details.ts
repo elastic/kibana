@@ -66,10 +66,6 @@ const isUserErrorReason = (errorString: string): boolean =>
   USER_ERROR_REASON_SUBSTRINGS.some((reason) => errorString.includes(reason)) ||
   isFielddataUserError(errorString);
 
-// Reason Elasticsearch returns with a 401 security_exception when the credentials on the request
-// are rejected, e.g. the rule's API key has expired or was invalidated.
-const AUTHENTICATION_FAILURE_REASON = 'unable to authenticate';
-
 export interface CheckErrorDetailsOptions {
   /**
    * Whether the rule runs with an API key the user supplied rather than one Kibana provisioned.
@@ -80,10 +76,13 @@ export interface CheckErrorDetailsOptions {
   apiKeyCreatedByUser?: boolean | null;
 }
 
-interface EsErrorBody {
+interface EsErrorCause {
   type?: unknown;
   reason?: unknown;
-  root_cause?: Array<{ reason?: unknown }>;
+}
+
+interface EsErrorBody extends EsErrorCause {
+  root_cause?: EsErrorCause[];
 }
 
 interface SearchErrorWithBody {
@@ -96,32 +95,46 @@ interface SearchErrorWithBody {
 const isSearchErrorWithBody = (error: unknown): error is SearchErrorWithBody =>
   (error as SearchErrorWithBody)?.errBody?.error != null;
 
-const getErrorText = (error: unknown): string => {
-  if (isSearchErrorWithBody(error)) {
-    const esError = error.errBody.error;
-    return [
-      esError.type,
-      esError.reason,
-      ...(esError.root_cause ?? []).map((cause) => cause.reason),
-    ]
-      .filter((part): part is string => typeof part === 'string')
-      .join(' ');
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return typeof error === 'string' ? error : '';
-};
+// Reason Elasticsearch returns with a 401 security_exception when the credentials on the request
+// are rejected, e.g. the rule's API key has expired or was invalidated.
+const AUTHENTICATION_FAILURE_REASON = 'unable to authenticate';
+
+// How the failure reads in an error message, as a type and reason pair rather than two words found
+// anywhere, so a reason that merely quotes them, e.g. an unknown column name in an ES|QL
+// verification_exception, is not taken for an authentication failure. The Elasticsearch client
+// renders each cause of a response error as `<type>: <reason>`, in the message head and in its
+// "Root causes" lines, and KbnServerError keeps that message. createErrorsFromShard renders a shard
+// failure as `reason: "<reason>" type: "<type>"`, or `caused by reason: ... caused by type: ...`.
+const AUTHENTICATION_FAILURE_MESSAGE_PATTERNS = [
+  new RegExp(`security_exception: ${AUTHENTICATION_FAILURE_REASON}`),
+  new RegExp(
+    `reason: "${AUTHENTICATION_FAILURE_REASON}[^"]*" (?:caused by )?type: "security_exception"`
+  ),
+];
+
+const isAuthenticationFailureMessage = (message: string): boolean =>
+  AUTHENTICATION_FAILURE_MESSAGE_PATTERNS.some((pattern) => pattern.test(message));
+
+const isAuthenticationFailureCause = ({ type, reason }: EsErrorCause): boolean =>
+  type === 'security_exception' &&
+  typeof reason === 'string' &&
+  reason.includes(AUTHENTICATION_FAILURE_REASON);
 
 /**
  * Returns true when Elasticsearch rejected the credentials on the request, as opposed to a
- * security_exception for an action the authenticated user is not authorized to perform.
+ * security_exception for an action the authenticated user is not authorized to perform. A
+ * structured body is checked at its top level and in each root cause, so the failure is still
+ * found when another exception type, e.g. search_phase_execution_exception, wraps it.
  */
 export const isAuthenticationFailure = (error: unknown): boolean => {
-  const errorText = getErrorText(error);
-  return (
-    errorText.includes('security_exception') && errorText.includes(AUTHENTICATION_FAILURE_REASON)
-  );
+  if (isSearchErrorWithBody(error)) {
+    const esError = error.errBody.error;
+    return [esError, ...(esError.root_cause ?? [])].some(isAuthenticationFailureCause);
+  }
+  if (error instanceof Error) {
+    return isAuthenticationFailureMessage(error.message);
+  }
+  return typeof error === 'string' && isAuthenticationFailureMessage(error);
 };
 
 /**

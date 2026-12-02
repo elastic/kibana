@@ -336,6 +336,82 @@ Error: ResponseError: search_phase_execution_exception
         expect(isAuthenticationFailure(undefined)).toBe(false);
         expect(isAuthenticationFailure({ errBody: { error: {} } })).toBe(false);
       });
+
+      it('should detect the failure in a shard failure rendered by createErrorsFromShard', () => {
+        expect(
+          isAuthenticationFailure(
+            `index: "logs-a-000001" reason: "${authenticationFailureReason}" type: "security_exception"`
+          )
+        ).toBe(true);
+        expect(
+          isAuthenticationFailure(
+            `index: "logs-a-000001" reason: "all shards failed" type: "search_phase_execution_exception" caused by reason: "${authenticationFailureReason}" caused by type: "security_exception"`
+          )
+        ).toBe(true);
+        expect(
+          isAuthenticationFailure(
+            `index: "logs-a-000001" reason: "${authenticationFailureReason}" type: "illegal_argument_exception"`
+          )
+        ).toBe(false);
+      });
+
+      it('should detect the failure in a root cause wrapped by another exception type', () => {
+        const wrappedResponse = {
+          errBody: {
+            error: {
+              root_cause: [{ type: 'security_exception', reason: authenticationFailureReason }],
+              type: 'search_phase_execution_exception',
+              reason: 'all shards failed',
+            },
+          },
+        };
+
+        expect(isAuthenticationFailure(wrappedResponse)).toBe(true);
+        expect(checkErrorDetails(wrappedResponse, { apiKeyCreatedByUser: true })).toEqual({
+          isUserError: true,
+        });
+        expect(checkErrorDetails(wrappedResponse, { apiKeyCreatedByUser: false })).toEqual({
+          isUserError: false,
+        });
+      });
+
+      it('should not detect a reason that only quotes the authentication failure text', () => {
+        const verificationError = new Error(
+          'verification_exception: Found 1 problem\nline 1:20: Unknown column [security_exception unable to authenticate]'
+        );
+        const verificationResponse = {
+          errBody: {
+            error: {
+              root_cause: [{ type: 'verification_exception', reason: verificationError.message }],
+              type: 'verification_exception',
+              reason: verificationError.message,
+            },
+          },
+        };
+
+        expect(isAuthenticationFailure(verificationError)).toBe(false);
+        expect(isAuthenticationFailure(verificationResponse)).toBe(false);
+        // Still a user error, through the verification_exception entry rather than the key owner.
+        expect(checkErrorDetails(verificationError, { apiKeyCreatedByUser: false })).toEqual({
+          isUserError: true,
+        });
+        expect(checkErrorDetails(verificationResponse, { apiKeyCreatedByUser: false })).toEqual({
+          isUserError: true,
+        });
+      });
+
+      it('should not detect a security_exception body whose reason is an authorization failure', () => {
+        expect(
+          isAuthenticationFailure({
+            errBody: {
+              error: {
+                type: 'security_exception',
+                reason: 'action [indices:data/read/search] is unauthorized for user [analyst]',
+              },
+            },
+          })
+        ).toBe(false);
+      });
     });
   });
 
