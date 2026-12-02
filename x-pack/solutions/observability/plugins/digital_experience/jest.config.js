@@ -10,5 +10,5 @@ const path = require('path');
 module.exports = {
   preset: '@kbn/jest',
   rootDir: path.resolve(__dirname, '../../../../..'),
-  roots: ['<rootDir>/x-pack/solutions/observability/plugins/digital_experience'],
+  roots: ['<rootDir>/x-pack/solutions/observability/plugins/digital_experience/public'],
 };

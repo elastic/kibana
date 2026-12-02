@@ -83,7 +83,7 @@ const createFakes = ({
       per_page: 10,
       total: ids?.length ?? 0,
     }),
-    create: async (attrs: Partial<MonitoringEntitySource>) => {
+    create: async (_savedObjectId: string, attrs: Partial<MonitoringEntitySource>) => {
       const created = { ...attrs, id: `new-${state.nextId++}` } as MonitoringEntitySource;
       state.sources.set(created.id, created);
       return created;

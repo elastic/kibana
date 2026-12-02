@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { isAttachmentEvent } from '@kbn/agent-builder-common';
+import { isAttachmentEvent, isThreadEvent } from '@kbn/agent-builder-common';
 import { generateXmlTree } from '@kbn/agent-builder-genai-utils/tools/utils';
 import { formatDate } from '../prompts/utils/helpers';
 import { formatAttachmentEvent } from './attachment_event_presentation';
 import type { ProcessedStandaloneEvent } from './context_timeline';
+import { formatThreadEvent } from './thread_event_presentation';
 
 /**
  * Renders a custom conversation event for the LLM as a `<conversation_event>` block.
@@ -19,11 +20,18 @@ import type { ProcessedStandaloneEvent } from './context_timeline';
  * Kibana-internal identifier no tool consumes. An attachment event is rendered from its data by
  * `formatAttachmentEvent`, which emits the complete block unescaped: its representation is ignored.
  */
-export const formatConversationEvent = (event: ProcessedStandaloneEvent): string =>
-  isAttachmentEvent(event)
-    ? formatAttachmentEvent(event)
-    : generateXmlTree({
-        tagName: 'conversation_event',
-        attributes: { type: event.type, timestamp: formatDate(event.created_at) },
-        children: [event.representation.value],
-      });
+export const formatConversationEvent = (event: ProcessedStandaloneEvent): string => {
+  if (isAttachmentEvent(event)) {
+    return formatAttachmentEvent(event);
+  }
+
+  if (isThreadEvent(event)) {
+    return formatThreadEvent(event);
+  }
+
+  return generateXmlTree({
+    tagName: 'conversation_event',
+    attributes: { type: event.type, timestamp: formatDate(event.created_at) },
+    children: [event.representation.value],
+  });
+};

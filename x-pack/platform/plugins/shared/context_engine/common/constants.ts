@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { RECALL_AI_INDEX_PREFIX } from '@kbn/context-engine-common';
 import type { AiIndexType } from './http_api/ai_indices';
 
 export const PUBLIC_API_PATH = '/api/context_engine';
@@ -45,22 +46,19 @@ export const AI_INDEX_SESSION_MEMORY_EXISTS_PATH = `${INTERNAL_API_PATH}/ai_inde
 export const RECALL_PATH = `${PUBLIC_API_PATH}/_recall`;
 
 /** Shared bounds for session memory and session events HTTP routes. */
-export const MAX_MEMORY_ID_LENGTH = 256;
 export const MAX_MEMORY_USER_ID_LENGTH = 1024;
 export const MAX_MEMORY_AI_INDEX_IDS = 100;
 
 export const MAX_SESSION_EVENTS_BODY_BYTES = 10 * 1024 * 1024;
 export const MAX_SESSION_EVENTS_PER_REQUEST = 1000;
+export const MAX_SESSION_EVENTS_SEARCH_SIZE = 1000;
+export const MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES = 20 * 1024 * 1024;
 export const MAX_SESSION_EVENT_TOOL_NAME_LENGTH = 256;
 export const MAX_SESSION_EVENT_TOOL_CALLS = 128;
 export const MAX_SESSION_EVENT_TIMESTAMP_LENGTH = 64;
 export const MAX_SESSION_EVENT_TEXT_LENGTH = 1024 * 1024;
 
-/** The most unique memory ids one forget call takes, which keeps its search under the result window. */
-export const MAX_SESSION_MEMORY_FORGET_IDS = 100;
-export const MAX_SESSION_MEMORY_ATTRIBUTES = 50;
-export const MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH = 256;
-export const MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH = 1024;
+export const MAX_SESSION_MEMORY_SEARCH_SIZE = 1000;
 
 /** Default and maximum page size when listing Knowledge Indicators for an AI index. */
 export const DEFAULT_KI_PAGE_SIZE = 25;
@@ -80,8 +78,6 @@ export const MAX_KI_GROUP_PREVIEW_SIZE = 50;
 /** Also the longest type that can form a group, since the client must be able to send it back. */
 export const MAX_KI_TYPE_FILTER_LENGTH = 256;
 export const MAX_KI_SEARCH_QUERY_LENGTH = 256;
-/** Max length of a Knowledge Indicator `content` field (bytes). */
-export const MAX_KI_CONTENT_LENGTH = 65536;
 
 /** Read-only Signals routes (internal): a preaggregated grouped list and a per-group fetch. */
 export const SIGNAL_GROUPS_PATH = `${INTERNAL_API_PATH}/signals/groups`;
@@ -165,14 +161,10 @@ export const MAX_AI_INDEX_DESCRIBE_METADATA_BYTES = 20 * 1024 * 1024;
 export const MAX_AI_INDEX_DESCRIBE_TYPE_COUNTS = 20;
 export const MAX_AI_INDEX_DESCRIBE_TAG_COUNTS = 20;
 
-export const RECALL_AI_INDEX_PREFIX = 'ai_index:';
-export const MAX_RECALL_QUERY_LENGTH = 4096;
 export const MAX_RECALL_SESSION_IDS = 100;
 export const MAX_RECALL_INCLUDE_ITEMS = MAX_MEMORY_AI_INDEX_IDS + 2;
 export const MAX_RECALL_INCLUDE_ENTRY_LENGTH =
   RECALL_AI_INDEX_PREFIX.length + MAX_AI_INDEX_ID_LENGTH;
-export const MIN_RECALL_TOKEN_BUDGET = 1000;
-export const MAX_RECALL_TOKEN_BUDGET = 25000;
 
 export const MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH = 16;
 export const MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH = 64;

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createScopedRunnerDepsMock } from '../../../../test_utils';
+import { createScopedRunnerDepsMock, createToolScopeMock } from '../../../../test_utils';
 import { RunnerManager } from '../runner';
 import { createFilesystemServices } from './filesystem';
 
@@ -34,7 +34,9 @@ describe('createFilesystemServices', () => {
     if (!bashService) {
       throw new Error('BashService was not created');
     }
-    const result = await bashService.exec('echo hello > /workspace/note.txt');
+    const result = await bashService.exec('echo hello > /workspace/note.txt', {
+      toolScope: createToolScopeMock(),
+    });
     expect(result.exit_code).toBe(0);
     expect(await filesystemService.getFilesystem().readFile('/workspace/note.txt')).toBe('hello\n');
   });
