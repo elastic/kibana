@@ -96,6 +96,45 @@ describe('getOverallHealth', () => {
     ]);
   });
 
+  it('reports the non-priority process error even when its task succeeds', () => {
+    const user = engine({
+      type: 'user',
+      nonPriority: { status: 'error', error: { message: 'search_phase_execution_exception' } },
+    });
+
+    expect(getEngineProblems(user)).toEqual([
+      {
+        entityType: 'user',
+        source: 'Log extraction (non-priority)',
+        message: 'search_phase_execution_exception',
+      },
+    ]);
+  });
+
+  it('does not report the missing extraction task of a stopped process', () => {
+    const missingTask = (kind: string) => ({
+      id: `entity_store:v2:${kind}:user:default`,
+      installed: false,
+      resource: 'task' as const,
+    });
+    const stopped = engine({
+      type: 'user',
+      status: 'stopped',
+      components: [
+        missingTask('extract_entity_task'),
+        missingTask('extract_entity_non_priority_task'),
+      ],
+    });
+    const nonPriorityStopped = engine({
+      type: 'user',
+      nonPriority: { status: 'stopped', error: null },
+      components: [missingTask('extract_entity_non_priority_task')],
+    });
+
+    expect(getOverallHealth([stopped])).toEqual({ health: 'stopped', problems: [] });
+    expect(getEngineProblems(nonPriorityStopped)).toEqual([]);
+  });
+
   it('is in progress while an engine installs, and stopped when all are stopped', () => {
     expect(getOverallHealth([engine({ status: 'installing' })]).health).toBe('in_progress');
     expect(getOverallHealth([engine({ status: 'stopped' })]).health).toBe('stopped');

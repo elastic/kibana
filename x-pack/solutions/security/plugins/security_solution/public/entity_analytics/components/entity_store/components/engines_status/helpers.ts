@@ -48,6 +48,21 @@ export type OverallHealth = 'healthy' | 'problems' | 'in_progress' | 'stopped';
 const sourceOf = ({ resource, id }: EngineComponentStatus) =>
   resource === 'task' ? formatTaskName(id) : id;
 
+/** A stopped process has no extraction task by design, so its missing task is not a problem. */
+const isStoppedExtractionTask = (engine: Engine, { resource, id }: EngineComponentStatus) => {
+  if (resource !== 'task') {
+    return false;
+  }
+  const [, , kind] = id.split(':');
+  if (kind === 'extract_entity_task') {
+    return engine.status === 'stopped';
+  }
+  if (kind === 'extract_entity_non_priority_task') {
+    return engine.status === 'stopped' || engine.nonPriority?.status === 'stopped';
+  }
+  return false;
+};
+
 /** The reasons an engine needs attention: its own error, failing tasks, and missing resources. */
 export const getEngineProblems = (engine: Engine): EngineProblem[] => {
   const entityType = engine.type;
@@ -63,8 +78,22 @@ export const getEngineProblems = (engine: Engine): EngineProblem[] => {
         },
       ]
     : [];
+  // The non-priority task can report success while the extraction it runs fails, so its process
+  // error is checked on its own.
+  const nonPriorityError = engine.nonPriority?.error?.message
+    ? [
+        {
+          entityType,
+          source: formatTaskName('entity_store:v2:extract_entity_non_priority_task'),
+          message: engine.nonPriority.error.message,
+        },
+      ]
+    : [];
 
   const componentProblems = (engine.components ?? []).flatMap((component) => {
+    if (!component.installed && isStoppedExtractionTask(engine, component)) {
+      return [];
+    }
     if (!component.installed) {
       return [
         {
@@ -95,7 +124,7 @@ export const getEngineProblems = (engine: Engine): EngineProblem[] => {
     ];
   });
 
-  return [...engineError, ...componentProblems];
+  return [...engineError, ...nonPriorityError, ...componentProblems];
 };
 
 /** One answer to "is the Entity Store working?" from every engine's status and components. */

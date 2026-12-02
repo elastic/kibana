@@ -39,6 +39,52 @@ interface EngineRow {
 
 const header = (name: string, description: string) => ({ name, description });
 
+const PRIORITY_LABEL = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.entityStore.engines.priorityProcess',
+  { defaultMessage: 'Priority' }
+);
+const NON_PRIORITY_LABEL = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.entityStore.engines.nonPriorityProcess',
+  { defaultMessage: 'Non-priority' }
+);
+
+/**
+ * A dual-process engine runs two extraction processes with their own status and schedule, so its
+ * row shows one labelled line per process. Other engines show the value alone.
+ */
+const perProcess = (
+  engine: Engine | undefined,
+  render: (process: { status?: Engine['status']; frequency?: string }) => React.ReactNode
+) => {
+  const nonPriority = engine?.nonPriority;
+  if (!nonPriority) {
+    return render({ status: engine?.status, frequency: engine?.frequency });
+  }
+  return (
+    <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+      {[
+        { label: PRIORITY_LABEL, status: engine.status, frequency: engine.frequency },
+        {
+          label: NON_PRIORITY_LABEL,
+          status: nonPriority.status ?? undefined,
+          frequency: nonPriority.frequency,
+        },
+      ].map(({ label, ...process }) => (
+        <EuiFlexItem key={label}>
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued">
+                {label}
+              </EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>{render(process)}</EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiFlexItem>
+      ))}
+    </EuiFlexGroup>
+  );
+};
+
 const columns: Array<EuiBasicTableColumn<EngineRow>> = [
   {
     ...header(
@@ -67,7 +113,8 @@ const columns: Array<EuiBasicTableColumn<EngineRow>> = [
         defaultMessage: 'Whether the engine is extracting entities.',
       })
     ),
-    render: ({ engine }: EngineRow) => <EngineStatusBadge status={engine?.status} />,
+    render: ({ engine }: EngineRow) =>
+      perProcess(engine, ({ status }) => <EngineStatusBadge status={status} />),
   },
   {
     ...header(
@@ -79,7 +126,8 @@ const columns: Array<EuiBasicTableColumn<EngineRow>> = [
       })
     ),
     width: '11em',
-    render: ({ engine }: EngineRow) => formatFrequency(engine?.frequency),
+    render: ({ engine }: EngineRow) =>
+      perProcess(engine, ({ frequency }) => formatFrequency(frequency)),
   },
   {
     ...header(

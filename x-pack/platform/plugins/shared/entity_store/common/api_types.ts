@@ -25,6 +25,15 @@ export interface EngineDescriptor {
   maxLogsPerPage?: number;
   maxTimeWindowSize?: string;
   error?: { message: string; action: 'init' };
+  /**
+   * The non-priority extraction process, for types that run one. The top-level status and
+   * settings describe the priority process.
+   */
+  nonPriority?: {
+    status: EngineStatus | null;
+    error: { message: string } | null;
+    frequency?: string;
+  } | null;
 }
 
 export type EngineComponentResource =
