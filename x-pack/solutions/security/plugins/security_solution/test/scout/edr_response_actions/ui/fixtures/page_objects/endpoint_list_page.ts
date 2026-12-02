@@ -107,7 +107,6 @@ export class EndpointListPage {
     return this.rowFor(hostname).getByTestId('policyNameCellLink-link');
   }
 
-  /** The "Policy no longer available!" message in the row for `hostname`. */
   policyNotFoundMessageFor(hostname: string): Locator {
     return this.rowFor(hostname).getByTestId('policyNameCellLink-policyNotFoundMsg');
   }

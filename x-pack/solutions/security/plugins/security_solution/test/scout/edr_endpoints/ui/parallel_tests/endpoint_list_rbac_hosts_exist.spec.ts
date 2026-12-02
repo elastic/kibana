@@ -27,7 +27,6 @@ const POLICY_MANAGEMENT_READ_OR_ALL = ['read', 'all'] as const;
 // policy is a link, so the none/none and all/all corners cover both code paths.
 const FLEET_AND_INTEGRATIONS_CORNERS = ['none', 'all'] as const;
 
-/** Waits for the Fleet `_bulk_get` the list sends to find which host policies still exist. */
 const waitForPackagePoliciesBulkGet = (page: ScoutPage): ReturnType<ScoutPage['waitForResponse']> =>
   page.waitForResponse(
     (response) =>
@@ -86,8 +85,9 @@ spaceTest.describe(
             );
 
             await spaceTest.step('Fleet _bulk_get returns the host policy', async () => {
-              // The link renders before `_bulk_get` answers, so it only proves the policy
-              // exists once the response has been applied.
+              // The list sends `_bulk_get` to find which host policies still exist. The link
+              // renders before it answers, so it only proves the policy exists once the
+              // response has been applied.
               const [bulkGet] = await Promise.all([
                 waitForPackagePoliciesBulkGet(page),
                 endpointList.goto(),
@@ -115,20 +115,23 @@ spaceTest.describe(
       'hides the policy link with policy management none, fleet all and integrations all',
       async ({ browserAuth, page, pageObjects }) => {
         const { hostname } = requireHost(seeded);
+        const seededPolicyId = requirePolicyId();
         const { endpointList } = pageObjects;
 
         await browserAuth.loginWithCustomRole(
           getEndpointListRole({ fleet: 'all', integrations: 'all' })
         );
 
-        await spaceTest.step('Fleet _bulk_get answers 200', async () => {
+        await spaceTest.step('Fleet _bulk_get returns the host policy', async () => {
           // Fleet and Integrations read let the page check the policy. The page ignores a
-          // failed check, so only the status shows it.
+          // failed check, so only the response shows it.
           const [bulkGet] = await Promise.all([
             waitForPackagePoliciesBulkGet(page),
             endpointList.goto(),
           ]);
           expect(bulkGet.status()).toBe(200);
+          const { items }: BulkGetPackagePoliciesResponse = await bulkGet.json();
+          expect(items.map(({ id }) => id)).toContain(seededPolicyId);
         });
 
         await spaceTest.step('the policy name is plain text', async () => {
