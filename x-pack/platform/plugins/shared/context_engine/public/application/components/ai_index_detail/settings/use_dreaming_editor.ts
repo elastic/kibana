@@ -87,7 +87,9 @@ export const useDreamingEditor = (
     !isEqual(maintenance, savedMaintenance);
   const canSave = draftBuildsAnything(draft) && intervalError === undefined && maintenanceIsValid;
   const suggestedId = matchingTemplateId(dreaming, templates);
-  const suggestedEntities = templates.find(({ id }) => id === suggestedId)?.dreaming.entities;
+  // An example with `entities: null` learns no entities, so it has nothing to suggest.
+  const suggestedEntities =
+    templates.find(({ id }) => id === suggestedId)?.dreaming.entities ?? undefined;
 
   const discard = () => {
     setDraft(undefined);
