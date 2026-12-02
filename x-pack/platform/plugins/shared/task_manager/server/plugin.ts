@@ -64,7 +64,11 @@ import {
   registerTaskManagerUsageCollector,
   scheduleEventLogTelemetryTask,
 } from './usage';
-import { TASK_MANAGER_CLAIM_NUDGE_INDEX, TASK_MANAGER_INDEX } from './constants';
+import {
+  EnsureScheduledStartupGraceSecs,
+  TASK_MANAGER_CLAIM_NUDGE_INDEX,
+  TASK_MANAGER_INDEX,
+} from './constants';
 import { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
 import { AdHocTaskCounter } from './lib/adhoc_task_counter';
 import { setupIntervalLogging } from './lib/log_health_metrics';
@@ -79,6 +83,8 @@ import {
   scheduleMarkRemovedTasksAsUnrecognizedDefinition,
 } from './removed_tasks/mark_removed_tasks_as_unrecognized';
 import { getElasticsearchAndSOAvailability } from './lib/get_es_and_so_availability';
+import type { StartupWindow } from './lib/startup_window';
+import { createStartupWindow } from './lib/startup_window';
 import { LicenseSubscriber } from './license_subscriber';
 import type {
   ApiKeyInvalidationFn,
@@ -141,15 +147,12 @@ export interface TaskManagerPluginsSetup {
 
 const LogHealthForBackgroundTasksOnlyMinutes = 60;
 
-export class TaskManagerPlugin
-  implements
-    Plugin<
-      TaskManagerSetupContract,
-      TaskManagerStartContract,
-      TaskManagerPluginsSetup,
-      TaskManagerPluginsStart
-    >
-{
+export class TaskManagerPlugin implements Plugin<
+  TaskManagerSetupContract,
+  TaskManagerStartContract,
+  TaskManagerPluginsSetup,
+  TaskManagerPluginsStart
+> {
   private taskPollingLifecycle?: TaskPollingLifecycle;
   private taskManagerId?: string;
   private usageCounter?: UsageCounter;
@@ -178,6 +181,7 @@ export class TaskManagerPlugin
   private startContract?: TaskManagerStartContract;
   private enrichFakeRequest?: FakeRequestEnricher;
   private claimNudgeService?: TaskManagerClaimNudgeService;
+  private startupWindow: StartupWindow;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.initContext = initContext;
@@ -188,6 +192,7 @@ export class TaskManagerPlugin
     this.shouldRunBackgroundTasks = this.nodeRoles.backgroundTasks;
     this.adHocTaskCounter = new AdHocTaskCounter();
     this.canEncryptSavedObjects = false;
+    this.startupWindow = createStartupWindow(this.logger);
   }
 
   isNodeBackgroundTasksOnly() {
@@ -533,6 +538,7 @@ export class TaskManagerPlugin
       definitions: this.definitions,
       taskPollingLifecycle: this.taskPollingLifecycle,
       claimNudgeService: this.claimNudgeService,
+      isStartupWindowOpen: () => this.startupWindow.isOpen(),
     });
 
     scheduleEventLogTelemetryTask(this.logger, taskScheduling).catch(() => {});
@@ -579,9 +585,14 @@ export class TaskManagerPlugin
     return this.startContract;
   }
 
+  public async initialize() {
+    this.startupWindow.closeAfter(EnsureScheduledStartupGraceSecs * 1000);
+  }
+
   public async stop() {
     this.licenseSubscriber?.cleanup();
     this.claimNudgeService?.stop();
+    this.startupWindow.stop();
 
     // Stop polling for tasks
     if (this.taskPollingLifecycle) {

@@ -12,6 +12,48 @@ import type {
   FleetServerAgentComponentStatus,
   FleetServerAgentComponentUnit,
 } from '../../../../../../../../common/types/models/agent';
+
+const getStatusDescription = (status?: FleetServerAgentComponentStatus): string => {
+  switch (status) {
+    case 'STARTING':
+      return i18n.translate(
+        'xpack.fleet.agentDetailsIntegrations.inputStatusDescription.starting',
+        {
+          defaultMessage: 'Starting',
+        }
+      );
+    case 'CONFIGURING':
+      return i18n.translate(
+        'xpack.fleet.agentDetailsIntegrations.inputStatusDescription.configuring',
+        { defaultMessage: 'Configuring' }
+      );
+    case 'HEALTHY':
+      return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.healthy', {
+        defaultMessage: 'Healthy',
+      });
+    case 'STOPPING':
+      return i18n.translate(
+        'xpack.fleet.agentDetailsIntegrations.inputStatusDescription.stopping',
+        {
+          defaultMessage: 'Stopping',
+        }
+      );
+    case 'STOPPED':
+      return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.stopped', {
+        defaultMessage: 'Stopped',
+      });
+    default:
+      return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDefaultDescription', {
+        defaultMessage: 'Not available',
+      });
+  }
+};
+
+const getNoErrorDetailsDescription = (): string =>
+  i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.noErrorDetails', {
+    defaultMessage: 'The agent did not report any error details.',
+  });
+
 export class InputStatusFormatter {
   public status?: FleetServerAgentComponentStatus;
   public description?: string;
@@ -19,12 +61,12 @@ export class InputStatusFormatter {
 
   constructor(status?: FleetServerAgentComponentStatus, message?: string) {
     this.status = status;
-    this.description =
-      message ||
-      i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDefaultDescription', {
-        defaultMessage: 'Not available',
-      });
     this.hasError = status === 'FAILED' || status === 'DEGRADED';
+    // An empty message is valid (e.g. beats receivers report healthy units with message: ""),
+    // so fall back to the reported status; "Not available" only when no status was reported.
+    // Error callouts already show the status as their title, so say no details were reported instead.
+    this.description =
+      message || (this.hasError ? getNoErrorDetailsDescription() : getStatusDescription(status));
   }
 
   getErrorTitleFromStatus(): string | undefined {

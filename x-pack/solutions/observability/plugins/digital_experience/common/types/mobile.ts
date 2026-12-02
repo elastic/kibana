@@ -16,6 +16,9 @@ export interface MobileReleaseRow {
   users: number;
   /** Exceptions per session; `null` below the session floor. */
   errorRate: number | null;
+  /** Average cold start in milliseconds; `null` without cold starts. */
+  coldStart: number | null;
+  coldStarts: number;
 }
 
 export interface MobileReleasePoint {
@@ -48,6 +51,50 @@ export interface MobileReleasesResponse {
   markers: MobileReleaseMarker[];
 }
 
+/** The average duration of one start type and the starts it averages. */
+export interface AppStartValue {
+  /** Milliseconds; `null` without starts. */
+  avg: number | null;
+  count: number;
+}
+
+/** An average app start in milliseconds against the previous period, with the starts of each. */
+export interface ComparedAppStart extends ComparedValue {
+  count: number;
+  previousCount: number;
+}
+
+export interface MobileAppStartPoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  cold: AppStartValue;
+  warm: AppStartValue;
+}
+
+/** The cold and warm starts of a mobile application over the time range. */
+export interface MobileAppStartsResponse {
+  histogram: HistogramBuckets;
+  /** One per bucket, with a `null` average where the bucket has no starts of that type. */
+  points: MobileAppStartPoint[];
+}
+
+/** The freezes of one bucket, by kind: ANRs come from EDOT Android, hangs from EDOT iOS. */
+export interface MobileFreezesPoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  anr: number;
+  hang: number;
+}
+
+/** The ANRs and hangs of a mobile application over the time range. */
+export interface MobileFreezesResponse {
+  histogram: HistogramBuckets;
+  /** One per bucket, empty buckets included; none without freezes. */
+  points: MobileFreezesPoint[];
+  /** The freezes of the whole range, the sum of the points. */
+  totals: { anr: number; hang: number };
+}
+
 /** The KPI row of a mobile application's page, each value against the previous period. */
 export interface MobileKpisResponse {
   /** Whether the application has mobile data in the time range and filters. */
@@ -58,6 +105,8 @@ export interface MobileKpisResponse {
   users: ComparedValue;
   /** Exceptions per session. */
   errorRate: ComparedValue;
+  coldStart: ComparedAppStart;
+  warmStart: ComparedAppStart;
   /** Releases in the time range and OS, whatever the release filter, most sessions first. */
   releases: FacetBucket[];
   /**
@@ -104,6 +153,10 @@ export interface MobileCrashGroupsResponse {
    * Crashes tab's release picker, which filters on the release that crashed.
    */
   releases: FacetBucket[];
+  /** The OS names that crashed in the range, whatever the OS and release filters, with their crashes. */
+  osNames: FacetBucket[];
+  /** The environments that crashed in the range, whatever the environment filter. */
+  environments: string[];
   /**
    * Whether the user can't read every OTel logs and traces index, so crashes may be missing and
    * the newest release, which marks groups new, may be wrong.

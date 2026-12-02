@@ -17,7 +17,10 @@
  *   installation's previous session), `session.end`, `elastic.app.start` (`start.type` cold or
  *   warm, `elastic.app.start.duration` in ms), `app.screen.click`, `app.widget.click`, `app.crash`
  *   (reported on the next launch, with the crash time), WARN `exception` events of handled errors,
- *   and ERROR logs of ANRs (`elastic.error.kind: anr`, Android) and hangs (`hang`, iOS)
+ *   and ERROR logs of ANRs (`elastic.error.kind: anr`, Android) and hangs (`hang`, iOS), with
+ *   `elastic.error.duration` and `elastic.error.threshold` in ms, `elastic.error.fatal`, and on
+ *   Android `elastic.error.user_perceived`; their stack traces show where the app blocked the main
+ *   thread
  * - `traces-generic.otel-default`: `elastic.app.screen.load` spans with `app.screen.name`, which
  *   parent the HTTP CLIENT spans of the screen, and the SERVER spans of the backends that answer
  * - every span and log written while a screen is shown carries its `app.screen.name`
@@ -25,12 +28,16 @@
  * Sessions start at their time, from the run's `from` on, and are written as they go; those still
  * running at the run's `to` are cut off there.
  *
- * Apps (`service.name`), each with three versions where the newest crashes more and starts slower.
- * The newest version rolls out over the first hours of the run, to 80% of the installations, so its
- * share grows over time while the older versions keep a tail:
+ * Apps (`service.name`), each with three versions where the newest crashes and freezes more, in a
+ * new place, and starts slower. The newest version rolls out over the first hours of the run, to 80%
+ * of the installations, so its share grows over time while the older versions keep a tail:
  * - trailmap-android: Android only
- * - ride-ios: iOS only
+ * - ride-ios: iOS only, reporting hangs from 250 ms instead of 2 seconds
  * - transit-companion: both platforms
+ *
+ * ANRs are rare, as Google Play's 0.47% threshold of daily users expects, except on the Galaxy A14,
+ * which has 50 times as many and crosses Google Play's 8% threshold for a device. The iPhone 12
+ * hangs 1.5 times as often as the other devices.
  *
  * Scenario options:
  * - platform (android | ios | both, default: both): generates sessions of one platform only

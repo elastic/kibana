@@ -39,7 +39,7 @@ import type {
   InferenceSetupDependencies,
   InferenceStartDependencies,
 } from './types';
-import { getConnectorList } from './util/get_connector_list';
+import { getConnectorList, type GetConnectorListFilter } from './util/get_connector_list';
 import { loadDefaultConnector } from './util/load_default_connector';
 import { getConnectorById, getConnectorByIdWithoutClientRequest } from './util/get_connector_by_id';
 import { getInferenceEndpointById } from './util/get_inference_endpoint_by_id';
@@ -118,15 +118,12 @@ export const createInferenceStreamingResolver = ({
     });
 };
 
-export class InferencePlugin
-  implements
-    Plugin<
-      InferenceServerSetup,
-      InferenceServerStart,
-      InferenceSetupDependencies,
-      InferenceStartDependencies
-    >
-{
+export class InferencePlugin implements Plugin<
+  InferenceServerSetup,
+  InferenceServerStart,
+  InferenceSetupDependencies,
+  InferenceStartDependencies
+> {
   private logger: Logger;
   private config: InferenceConfig;
   private regexWorker?: RegexWorkerService;
@@ -419,13 +416,14 @@ export class InferencePlugin
         });
       },
 
-      getConnectorList: async (request: KibanaRequest) => {
+      getConnectorList: async (request: KibanaRequest, filter?: GetConnectorListFilter) => {
         const esClient = core.elasticsearch.client.asInternalUser;
         return getConnectorList({
           actions: pluginsStart.actions,
           request,
           esClient,
           logger: this.logger,
+          taskType: filter?.taskType,
         });
       },
       getDefaultConnector: async (request: KibanaRequest) => {
@@ -440,7 +438,11 @@ export class InferencePlugin
           logger: this.logger,
         });
       },
-      getConnectorById: async (id: string, request: KibanaRequest) => {
+      getConnectorById: async (
+        id: string,
+        request: KibanaRequest,
+        filter?: GetConnectorListFilter
+      ) => {
         const esClient = core.elasticsearch.client.asInternalUser;
         return getConnectorById({
           connectorId: id,
@@ -448,6 +450,7 @@ export class InferencePlugin
           request,
           esClient,
           logger: this.logger,
+          taskType: filter?.taskType,
         });
       },
       getClientWithoutRequest: (actionsClient, esClient) => {

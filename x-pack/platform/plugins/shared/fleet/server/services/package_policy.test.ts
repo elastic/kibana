@@ -6046,7 +6046,7 @@ describe('Package policy service', () => {
               references: [],
               version: '2',
               attributes: attrs,
-            } as any)
+            }) as any
         );
         soClient.get.mockResolvedValue({
           id: policy.id,
@@ -11910,7 +11910,7 @@ describe('Package policy service', () => {
             },
           ],
           assets: {},
-        } as unknown as PackageInfo);
+        }) as unknown as PackageInfo;
 
       const makeCelInputsOverride = (extraProps?: Record<string, unknown>): InputsOverride[] => [
         {
@@ -12304,7 +12304,7 @@ describe('Package policy service', () => {
               },
             ],
             assets: {},
-          } as unknown as PackageInfo);
+          }) as unknown as PackageInfo;
 
         const makeCelOverrideWithDefaults = (): InputsOverride[] => [
           {
@@ -13324,7 +13324,7 @@ describe('Package policy service', () => {
             },
           ],
           assets: {},
-        } as unknown as PackageInfo);
+        }) as unknown as PackageInfo;
 
       // The cel InputsOverride with 3 streams: 2 new (migrating from httpjson) + 1 existing
       const makePartialMigrationOverride = (): InputsOverride[] => [
@@ -14390,7 +14390,7 @@ describe('Package policy service', () => {
             },
           ],
           assets: {},
-        } as unknown as PackageInfo);
+        }) as unknown as PackageInfo;
 
       const makeRenameOverridePathA = (): InputsOverride[] => [
         {
@@ -14801,7 +14801,7 @@ describe('Package policy service', () => {
             },
           ],
           assets: {},
-        } as unknown as PackageInfo);
+        }) as unknown as PackageInfo;
 
       const makeOverride = (
         inputVars: PackagePolicyConfigRecord,
@@ -15610,6 +15610,40 @@ describe('Package policy service', () => {
       const findFields = soClient.find.mock.calls[0][0].fields as string[];
       expect(findFields).toContain('vars');
       expect(findFields).toContain('package');
+    });
+  });
+
+  describe('getSpacesForPoliciesUsingOutput', () => {
+    function startWith(savedObjects: any[], total = savedObjects.length) {
+      const soClient = createSavedObjectClientMock();
+      soClient.find.mockResolvedValue({ saved_objects: savedObjects, total } as any);
+      appContextService.start(
+        createAppContextStartContractMock(undefined, false, {
+          internal: soClient,
+          withoutSpaceExtensions: soClient,
+        })
+      );
+    }
+
+    it('collects the namespaces of space-aware package policies', async () => {
+      startWith([
+        { id: 'p1', namespaces: ['default'] },
+        { id: 'p2', namespaces: ['space-a'] },
+      ]);
+
+      const { spaceIds } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
+
+      expect(spaceIds).toEqual(new Set(['default', 'space-a']));
+    });
+
+    it('reports truncation when more policies match than were returned', async () => {
+      startWith([{ id: 'p1', namespaces: ['default'] }], 2);
+
+      const { truncated } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
+
+      expect(truncated).toBe(true);
     });
   });
 

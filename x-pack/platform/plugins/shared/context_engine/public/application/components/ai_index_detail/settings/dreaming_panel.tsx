@@ -23,7 +23,6 @@ import {
   EuiSpacer,
   EuiSwitch,
   EuiText,
-  EuiTextArea,
   useEuiTheme,
   useGeneratedHtmlId,
   useIsWithinMaxBreakpoint,
@@ -31,41 +30,26 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
-import { isEqual } from 'lodash';
-import React, { useCallback, useMemo, useState } from 'react';
-import {
-  DEFAULT_DREAMING_INTERVAL,
-  DREAMING_DISABLED,
-  maintenanceConfigOf,
-  type AiIndexDreamingConfig,
-  type ResolvedMaintenanceConfig,
-} from '../../../../../common/dreaming';
-import { matchingTemplateId } from '../../../../../common/dreaming_templates';
+import React, { useCallback, useState } from 'react';
+import { DREAMING_DISABLED, type AiIndexDreamingConfig } from '../../../../../common/dreaming';
 import type { AiIndexHttpItem } from '../../../../../common/http_api/ai_indices';
-import { validateDreamingInterval } from '../../../../../common/validation';
 import { useAiIndexDreaming } from '../../../hooks/use_ai_index_dreaming';
 import {
   useLatestWorkflowExecution,
   type LatestWorkflowExecution,
 } from '../../../hooks/use_latest_workflow_execution';
 import { useApplyDreamingTemplate } from '../../../hooks/use_apply_dreaming_template';
-import { useDreamingTemplates } from '../../../hooks/use_dreaming_templates';
-import { useSaveDreamingConfig } from '../../../hooks/use_save_dreaming_config';
-import {
-  draftBuildsAnything,
-  draftOf,
-  isDreamingSetUp,
-  typesOfDraft,
-  type DreamingConfigDraft,
-} from '../../dreaming_config/dreaming_config_editor';
+import { isDreamingSetUp } from '../../dreaming_config/dreaming_config_editor';
 import { discardChangesLabel, saveChangesLabel } from '../../dreaming_setup/translations';
+import { DreamingInstructionsRow } from './dreaming_instructions_row';
 import { DreamingLastRunStatus } from './dreaming_last_run_status';
 import { DreamingLearnsRows } from './dreaming_learns_rows';
 import { DreamingSetupForm } from './dreaming_setup_form';
 import { DreamingRunsSection } from './dreaming_runs_section';
-import { MaintenanceSettings, maintenanceErrorsOf } from './maintenance_settings';
+import { MaintenanceSettings } from './maintenance_settings';
 import { SettingsPanel } from './settings_panel';
 import { SettingsRow } from './settings_row';
+import { useDreamingEditor } from './use_dreaming_editor';
 
 /** Maximum height of the dreaming config JSON, in pixels, before it scrolls. */
 export const DREAMING_JSON_MAX_HEIGHT = 480;
@@ -86,7 +70,10 @@ const notSetUpDescription = i18n.translate(
 );
 const scheduleDescription = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.dreaming.scheduleDescription',
-  { defaultMessage: 'How often dreaming runs.' }
+  {
+    defaultMessage:
+      'How often dreaming runs when it is caught up. While memories are waiting, the next run is queued as soon as the previous one ends, and runs after any other dreaming workflow already queued for this AI index.',
+  }
 );
 const intervalPrependLabel = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.dreaming.intervalLabel',
@@ -98,9 +85,6 @@ const intervalAriaLabel = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.dreaming.intervalAriaLabel',
   { defaultMessage: 'Dreaming interval' }
 );
-
-const sameTypes = (a: DreamingConfigDraft, b: DreamingConfigDraft): boolean =>
-  JSON.stringify(typesOfDraft(a)) === JSON.stringify(typesOfDraft(b));
 
 const DreamingJsonModal = ({
   dreaming,
@@ -162,73 +146,28 @@ const DreamingEditor = ({
   latestExecution,
   onStarted,
 }: DreamingEditorProps) => {
-  const saved = useMemo(() => draftOf(dreaming), [dreaming]);
-  const [edited, setEdited] = useState<DreamingConfigDraft>();
-  const [editedInstructions, setEditedInstructions] = useState<string>();
-  const [editedEnabled, setEditedEnabled] = useState<boolean>();
-  const [editedInterval, setEditedInterval] = useState<string>();
-  const [editedMaintenance, setEditedMaintenance] = useState<ResolvedMaintenanceConfig>();
-  const { saveConfig, isSaving } = useSaveDreamingConfig();
-  const { templates } = useDreamingTemplates();
+  const {
+    draft,
+    setDraft,
+    suggestedEntities,
+    instructions,
+    setInstructions,
+    enabled,
+    setEnabled,
+    interval,
+    setScheduleInterval,
+    intervalError,
+    maintenance,
+    setMaintenance,
+    isDirty,
+    canSave,
+    isSaving,
+    save,
+    discard,
+  } = useDreamingEditor(aiIndexId, dreaming);
   const { euiTheme } = useEuiTheme();
   const isCompact = useIsWithinMaxBreakpoint('l');
   const enabledSwitchId = useGeneratedHtmlId({ prefix: 'contextAiIndexDreamingEnabled' });
-
-  const draft = edited ?? saved;
-  const savedInstructions = dreaming.instructions ?? '';
-  const instructions = editedInstructions ?? savedInstructions;
-  const enabled = editedEnabled ?? dreaming.enabled;
-  const savedInterval = dreaming.schedule?.interval ?? DEFAULT_DREAMING_INTERVAL;
-  const interval = editedInterval ?? savedInterval;
-  const intervalError = enabled ? validateDreamingInterval(interval.trim()) : undefined;
-  const savedMaintenance = useMemo(
-    () => maintenanceConfigOf(dreaming.maintenance),
-    [dreaming.maintenance]
-  );
-  const maintenance = editedMaintenance ?? savedMaintenance;
-  const maintenanceIsValid = Object.keys(maintenanceErrorsOf(maintenance)).length === 0;
-  const isDirty =
-    (edited !== undefined && !sameTypes(edited, saved)) ||
-    instructions !== savedInstructions ||
-    enabled !== dreaming.enabled ||
-    interval.trim() !== savedInterval ||
-    !isEqual(maintenance, savedMaintenance);
-  const suggestedId = matchingTemplateId(dreaming, templates);
-  const suggestedEntities = templates.find(({ id }) => id === suggestedId)?.dreaming.entities;
-
-  const discard = () => {
-    setEdited(undefined);
-    setEditedInstructions(undefined);
-    setEditedEnabled(undefined);
-    setEditedInterval(undefined);
-    setEditedMaintenance(undefined);
-  };
-
-  const save = async () => {
-    const { instructions: _, schedule: __, ...rest } = dreaming;
-    const trimmed = instructions.trim();
-    const trimmedInterval = interval.trim();
-    const isIntervalValid = validateDreamingInterval(trimmedInterval) === undefined;
-    // Invalid interval while schedule is off: intervalError is undefined, so keep the saved value.
-    const config: AiIndexDreamingConfig = {
-      ...rest,
-      enabled,
-      schedule: { interval: isIntervalValid ? trimmedInterval : savedInterval },
-      ...(trimmed && { instructions: trimmed }),
-      ...typesOfDraft(draft),
-      ...(editedMaintenance && {
-        maintenance: editedMaintenance.enabled
-          ? {
-              ...editedMaintenance,
-              schedule: { interval: editedMaintenance.schedule.interval.trim() },
-            }
-          : { ...savedMaintenance, enabled: false },
-      }),
-    };
-    if (await saveConfig({ aiIndexId, config })) {
-      discard();
-    }
-  };
 
   return (
     <>
@@ -260,7 +199,7 @@ const DreamingEditor = ({
                   showLabel={false}
                   label={enabledLabel}
                   checked={enabled}
-                  onChange={(event) => setEditedEnabled(event.target.checked)}
+                  onChange={(event) => setEnabled(event.target.checked)}
                   data-test-subj="contextAiIndexDreamingEnabled"
                 />
               </EuiFlexItem>
@@ -284,7 +223,7 @@ const DreamingEditor = ({
                       aria-label={intervalAriaLabel}
                       value={interval}
                       isInvalid={intervalError !== undefined}
-                      onChange={(event) => setEditedInterval(event.target.value)}
+                      onChange={(event) => setScheduleInterval(event.target.value)}
                       data-test-subj="contextAiIndexDreamingInterval"
                     />
                   </EuiFormRow>
@@ -310,31 +249,11 @@ const DreamingEditor = ({
         </div>
       </SettingsRow>
       <EuiHorizontalRule margin="m" />
-      <SettingsRow
-        title={i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.instructionsLabel', {
-          defaultMessage: 'Instructions',
-        })}
-        description={i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.instructionsHelp', {
-          defaultMessage:
-            'What dreaming is told about this AI index: what it holds, who uses it, and what to record or skip.',
-        })}
-      >
-        <EuiTextArea
-          fullWidth
-          rows={6}
-          value={instructions}
-          onChange={(event) => setEditedInstructions(event.target.value)}
-          aria-label={i18n.translate(
-            'xpack.contextEngine.aiIndexDetail.dreaming.instructionsAriaLabel',
-            { defaultMessage: 'Dreaming instructions' }
-          )}
-          data-test-subj="contextAiIndexDreamingInstructions"
-        />
-      </SettingsRow>
+      <DreamingInstructionsRow value={instructions} onChange={setInstructions} />
       <EuiHorizontalRule margin="m" />
       <DreamingLearnsRows
         draft={draft}
-        onChange={setEdited}
+        onChange={setDraft}
         {...(suggestedEntities && { suggestedEntities })}
       />
       <EuiHorizontalRule margin="m" />
@@ -347,7 +266,7 @@ const DreamingEditor = ({
             'Merges duplicates, settles contradictions and removes items whose memories are gone. Items a person edited are never changed.',
         })}
       >
-        <MaintenanceSettings maintenance={maintenance} onChange={setEditedMaintenance} />
+        <MaintenanceSettings maintenance={maintenance} onChange={setMaintenance} />
       </SettingsRow>
       {isDirty && (
         <>
@@ -367,9 +286,7 @@ const DreamingEditor = ({
                 fill
                 onClick={save}
                 isLoading={isSaving}
-                isDisabled={
-                  !draftBuildsAnything(draft) || intervalError !== undefined || !maintenanceIsValid
-                }
+                isDisabled={!canSave}
                 data-test-subj="contextAiIndexDreamingSave"
               >
                 {saveChangesLabel}

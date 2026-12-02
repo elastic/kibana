@@ -20,6 +20,7 @@ import { EdotLog } from '../edot_shared/edot_log';
 import { EdotSpan } from '../edot_shared/edot_span';
 import { asFloat } from '../edot_shared/as_float';
 import type { EdotBrowserSpan, EdotBrowserSpanDocument } from './edot_browser_span';
+import type { EdotBrowserGeo } from './geo_profiles';
 import { getWebVitalRating, type WebVitalName } from './health_profiles';
 
 const SCOPE_PREFIX = '@opentelemetry/browser-instrumentation';
@@ -57,6 +58,11 @@ export interface EdotBrowserClientOptions {
    * isn't tied to the session, so a tab whose session expired keeps it.
    */
   user?: EdotBrowserUser;
+  /**
+   * Written as `attributes.client.geo.*` on every log and span, like the GeoIP ingest processor does
+   * from the client address. Leave it out for a visitor whose address has no location.
+   */
+  geo?: EdotBrowserGeo;
   /**
    * Writes the web-vitals attribution as a JSON string body on `browser.web_vital` events, like the
    * experimental `includeRawAttribution` option of the web-vitals instrumentation. Off by default.
@@ -170,9 +176,12 @@ export class EdotBrowserClient {
     return new EdotBrowserClient(this.resourceAttributes, { ...this.options, user });
   }
 
-  /** What EDOT Browser's span and log processors add to every record: the session and the user. */
-  private get processorAttributes(): Record<string, string> {
-    const { sessionId, previousSessionId, tabId, user } = this.options;
+  /**
+   * What EDOT Browser's span and log processors add to every record, the session and the user, and
+   * the location that the GeoIP processor adds on ingest.
+   */
+  private get processorAttributes(): Record<string, unknown> {
+    const { sessionId, previousSessionId, tabId, user, geo } = this.options;
     return {
       ...(sessionId ? { 'session.id': sessionId } : {}),
       ...(sessionId && previousSessionId ? { 'session.previous_id': previousSessionId } : {}),
@@ -183,6 +192,19 @@ export class EdotBrowserClient {
             ...(user.email ? { 'user.email': user.email } : {}),
             ...(user.fullName ? { 'user.full_name': user.fullName } : {}),
             ...(user.account ? { 'elastic.user.account': user.account } : {}),
+          }
+        : {}),
+      ...(geo
+        ? {
+            'client.geo.country_iso_code': geo.countryIsoCode,
+            'client.geo.country_name': geo.countryName,
+            'client.geo.continent_code': geo.continentCode,
+            'client.geo.continent_name': geo.continentName,
+            'client.geo.region_iso_code': geo.regionIsoCode,
+            'client.geo.region_name': geo.regionName,
+            'client.geo.city_name': geo.cityName,
+            'client.geo.timezone': geo.timezone,
+            'client.geo.location': geo.location,
           }
         : {}),
     };
