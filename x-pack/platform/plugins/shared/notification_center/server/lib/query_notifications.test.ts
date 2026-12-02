@@ -8,7 +8,7 @@
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { READ_ALL_BEFORE_DEFAULT } from '../storage/user_storage';
-import { queryNotifications, NOTIFICATION_QUERY_RESULT_LIMIT } from './query_notifications';
+import { NotificationQueryService, NOTIFICATION_QUERY_RESULT_LIMIT } from './query_notifications';
 import type { NotificationVisibility } from './visibility';
 
 const visibility: NotificationVisibility = {
@@ -33,15 +33,16 @@ const setup = (docs: Array<Record<string, unknown>> = []) => {
     hits: { hits: docs.map((source, i) => ({ _id: `doc-${i}`, _source: source })) },
   } as never);
 
-  const deps = { esClient, logger: loggingSystemMock.createLogger() };
-  return { deps, search: esClient.search };
+  const logger = loggingSystemMock.createLogger();
+  const service = new NotificationQueryService(esClient, logger);
+  return { service, logger, search: esClient.search };
 };
 
-describe('queryNotifications', () => {
+describe('NotificationQueryService', () => {
   it('collapses on notification_id sorted by latest, capped at the group limit', async () => {
-    const { deps, search } = setup();
+    const { service, search } = setup();
 
-    await queryNotifications(deps, visibility);
+    await service.query({}, visibility);
 
     expect(search).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -54,14 +55,17 @@ describe('queryNotifications', () => {
   });
 
   it('composes namespace, type, and time-range filters', async () => {
-    const { deps, search } = setup();
+    const { service, search } = setup();
 
-    await queryNotifications(deps, visibility, {
-      namespace: 'inference',
-      type: 'modelStatus',
-      from: '2026-07-01T00:00:00.000Z',
-      to: '2026-07-20T00:00:00.000Z',
-    });
+    await service.query(
+      {
+        namespace: 'inference',
+        type: 'modelStatus',
+        from: '2026-07-01T00:00:00.000Z',
+        to: '2026-07-20T00:00:00.000Z',
+      },
+      visibility
+    );
 
     const [request] = search.mock.calls[0];
     expect(request?.query?.bool?.filter).toEqual(
@@ -77,23 +81,10 @@ describe('queryNotifications', () => {
     );
   });
 
-  it('excludes namespaces the user turned off', async () => {
-    const { deps, search } = setup();
-
-    await queryNotifications(deps, visibility, {}, undefined, ['agents', 'workflows']);
-
-    const [request] = search.mock.calls[0];
-    expect(request?.query?.bool?.filter).toEqual(
-      expect.arrayContaining([
-        { bool: { must_not: { terms: { namespace: ['agents', 'workflows'] } } } },
-      ])
-    );
-  });
-
   it('limits the query to the caller space and profile before any attribute filters', async () => {
-    const { deps, search } = setup();
+    const { service, search } = setup();
 
-    await queryNotifications(deps, visibility);
+    await service.query({}, visibility);
 
     const [request] = search.mock.calls[0];
     expect(request?.query?.bool?.filter).toEqual([
@@ -110,10 +101,23 @@ describe('queryNotifications', () => {
     ]);
   });
 
-  it('includes system notifications only when the caller holds the All privilege', async () => {
-    const { deps, search } = setup();
+  it('excludes namespaces the user turned off', async () => {
+    const { service, search } = setup();
 
-    await queryNotifications(deps, { ...visibility, includeSystem: true });
+    await service.query({}, visibility, undefined, ['agents', 'workflows']);
+
+    const [request] = search.mock.calls[0];
+    expect(request?.query?.bool?.filter).toEqual(
+      expect.arrayContaining([
+        { bool: { must_not: { terms: { namespace: ['agents', 'workflows'] } } } },
+      ])
+    );
+  });
+
+  it('includes system notifications only when the caller holds the All privilege', async () => {
+    const { service, search } = setup();
+
+    await service.query({}, { ...visibility, includeSystem: true });
 
     const [request] = search.mock.calls[0];
     const filters = request?.query?.bool?.filter;
@@ -130,9 +134,9 @@ describe('queryNotifications', () => {
   });
 
   it('matches nothing when the caller has no profile and no system access', async () => {
-    const { deps, search } = setup();
+    const { service, search } = setup();
 
-    await queryNotifications(deps, { spaceId: 'default', includeSystem: false });
+    await service.query({}, { spaceId: 'default', includeSystem: false });
 
     const [request] = search.mock.calls[0];
     const filters = request?.query?.bool?.filter;
@@ -140,77 +144,80 @@ describe('queryNotifications', () => {
   });
 
   it('returns the full collapsed set for the client to paginate', async () => {
-    const { deps } = setup(
+    const { service } = setup(
       ['a', 'b', 'c', 'd', 'e'].map((id, i) => doc(id, `2026-07-1${i}T00:00:00.000Z`))
     );
 
-    const result = await queryNotifications(deps, visibility);
+    const result = await service.query({}, visibility);
 
     expect(result.items.map(({ notification_id: id }) => id)).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(result.truncated).toBe(false);
   });
 
   it('does not flag truncated when exactly the group limit is returned', async () => {
-    const { deps } = setup(
+    const { service } = setup(
       Array.from({ length: NOTIFICATION_QUERY_RESULT_LIMIT }, (_, i) =>
         doc(`id-${i}`, '2026-07-15T00:00:00.000Z')
       )
     );
 
-    const result = await queryNotifications(deps, visibility);
+    const result = await service.query({}, visibility);
 
     expect(result.items).toHaveLength(NOTIFICATION_QUERY_RESULT_LIMIT);
     expect(result.truncated).toBe(false);
   });
 
   it('flags truncated and caps items when the fetch overflows the group limit', async () => {
-    const { deps } = setup(
+    const { service } = setup(
       Array.from({ length: NOTIFICATION_QUERY_RESULT_LIMIT + 1 }, (_, i) =>
         doc(`id-${i}`, '2026-07-15T00:00:00.000Z')
       )
     );
 
-    const result = await queryNotifications(deps, visibility);
+    const result = await service.query({}, visibility);
 
     expect(result.items).toHaveLength(NOTIFICATION_QUERY_RESULT_LIMIT);
     expect(result.truncated).toBe(true);
   });
 
   it('rejects params that fail schema validation before querying', async () => {
-    const { deps, search } = setup();
+    const { service, search } = setup();
 
-    await expect(queryNotifications(deps, visibility, { from: 'not-a-date' })).rejects.toThrow();
+    await expect(service.query({ from: 'not-a-date' }, visibility)).rejects.toThrow();
     expect(search).not.toHaveBeenCalled();
   });
 
   it('drops malformed docs instead of failing the response', async () => {
-    const { deps } = setup([doc('good', '2026-07-15T00:00:00.000Z'), { notification_id: 'bad' }]);
+    const { service, logger } = setup([
+      doc('good', '2026-07-15T00:00:00.000Z'),
+      { notification_id: 'bad' },
+    ]);
 
-    const result = await queryNotifications(deps, visibility);
+    const result = await service.query({}, visibility);
 
     expect(result.items.map(({ notification_id: id }) => id)).toEqual(['good']);
-    expect(deps.logger.debug).toHaveBeenCalledTimes(1);
+    expect(logger.debug).toHaveBeenCalledTimes(1);
   });
 
   it('drops a legacy description instead of returning it', async () => {
-    const { deps } = setup([
+    const { service } = setup([
       doc('legacy', '2026-07-15T00:00:00.000Z', {
         description: 'Written before description was removed.',
       }),
     ]);
 
-    const result = await queryNotifications(deps, visibility);
+    const result = await service.query({}, visibility);
 
     expect(result.items[0]).not.toHaveProperty('description');
     expect(result.items[0].title).toBe('Model deprecated');
   });
 
   it('normalizes an unknown severity tier to info on read', async () => {
-    const { deps } = setup([
+    const { service } = setup([
       doc('future', '2026-07-15T00:00:00.000Z', { severity: 'catastrophic' }),
     ]);
 
-    const result = await queryNotifications(deps, visibility);
+    const result = await service.query({}, visibility);
 
     expect(result.items[0].severity).toBe('info');
   });
@@ -218,15 +225,14 @@ describe('queryNotifications', () => {
     const readOverride = (markedAt: string) => ({ read: true, markedAt });
 
     it('marks an id read from its own override', async () => {
-      const { deps } = setup([
+      const { service } = setup([
         doc('a', '2026-07-15T00:00:00.000Z'),
         doc('b', '2026-07-14T00:00:00.000Z'),
       ]);
 
-      const result = await queryNotifications(
-        deps,
-        visibility,
+      const result = await service.query(
         {},
+        visibility,
         {
           overrides: { a: readOverride('2026-07-16T00:00:00.000Z') },
           readAllBefore: READ_ALL_BEFORE_DEFAULT,
@@ -242,15 +248,14 @@ describe('queryNotifications', () => {
     it('resurfaces a re-push after readAllBefore as unread', async () => {
       // The annotation anchors on the representative (the newest copy), so a copy pushed
       // after a mark-all-read is new activity and comes back unread.
-      const { deps } = setup([
+      const { service } = setup([
         doc('re-pushed', '2026-07-20T00:00:00.000Z'),
         doc('quiet', '2026-07-10T00:00:00.000Z'),
       ]);
 
-      const result = await queryNotifications(
-        deps,
-        visibility,
+      const result = await service.query(
         {},
+        visibility,
         { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' }
       );
 
@@ -263,12 +268,11 @@ describe('queryNotifications', () => {
     it('resurfaces a re-push after an individual mark-read as unread', async () => {
       // A read override is a timestamped acknowledgement of the copy in hand, not a mute:
       // a newer copy escapes it the same way it escapes the bulk marker.
-      const { deps } = setup([doc('acknowledged', '2026-07-20T00:00:00.000Z')]);
+      const { service } = setup([doc('acknowledged', '2026-07-20T00:00:00.000Z')]);
 
-      const result = await queryNotifications(
-        deps,
-        visibility,
+      const result = await service.query(
         {},
+        visibility,
         {
           overrides: { acknowledged: readOverride('2026-07-18T00:00:00.000Z') },
           readAllBefore: '2026-07-19T00:00:00.000Z',
@@ -282,17 +286,16 @@ describe('queryNotifications', () => {
     it('orders by recency regardless of read state', async () => {
       // The server reports `isRead` but never orders by it, so the sequence is identical
       // for every caller and a client tracking read state locally has nothing to reconcile.
-      const { deps } = setup([
+      const { service } = setup([
         doc('read-new', '2026-07-20T00:00:00.000Z'),
         doc('unread-new', '2026-07-15T00:00:00.000Z'),
         doc('read-old', '2026-07-10T00:00:00.000Z'),
         doc('unread-old', '2026-07-05T00:00:00.000Z'),
       ]);
 
-      const result = await queryNotifications(
-        deps,
-        visibility,
+      const result = await service.query(
         {},
+        visibility,
         {
           overrides: {
             'read-new': readOverride('2026-07-21T00:00:00.000Z'),
@@ -311,12 +314,11 @@ describe('queryNotifications', () => {
     });
 
     it('accepts read state as a promise resolved alongside the search', async () => {
-      const { deps } = setup([doc('a', '2026-07-15T00:00:00.000Z')]);
+      const { service } = setup([doc('a', '2026-07-15T00:00:00.000Z')]);
 
-      const result = await queryNotifications(
-        deps,
-        visibility,
+      const result = await service.query(
         {},
+        visibility,
         Promise.resolve({
           overrides: { a: readOverride('2026-07-16T00:00:00.000Z') },
           readAllBefore: READ_ALL_BEFORE_DEFAULT,
@@ -327,9 +329,9 @@ describe('queryNotifications', () => {
     });
 
     it('returns an unannotated list when the read-state promise resolves to undefined', async () => {
-      const { deps } = setup([doc('a', '2026-07-15T00:00:00.000Z')]);
+      const { service } = setup([doc('a', '2026-07-15T00:00:00.000Z')]);
 
-      const result = await queryNotifications(deps, visibility, {}, Promise.resolve(undefined));
+      const result = await service.query({}, visibility, Promise.resolve(undefined));
 
       expect(result.items[0]).not.toHaveProperty('isRead');
     });
@@ -337,9 +339,9 @@ describe('queryNotifications', () => {
     // Locked decision on search-team#14979: listing stays open to API-key/headless
     // callers, which have no profile — they get the list without read state, not a 403.
     it('omits isRead entirely when no read state is provided', async () => {
-      const { deps } = setup([doc('a', '2026-07-15T00:00:00.000Z')]);
+      const { service } = setup([doc('a', '2026-07-15T00:00:00.000Z')]);
 
-      const result = await queryNotifications(deps, visibility);
+      const result = await service.query({}, visibility);
 
       expect(result.items[0]).not.toHaveProperty('isRead');
     });

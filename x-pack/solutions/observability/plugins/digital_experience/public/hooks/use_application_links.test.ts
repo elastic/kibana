@@ -7,7 +7,8 @@
 
 import { renderHook } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
-import { digitalExperienceRouter } from '../routes';
+import { encodeOverviewFilters } from '../../common/overview_filters_param';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../route_definitions';
 import { useApplicationLinks } from './use_application_links';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useDigitalExperienceRouter } from './use_digital_experience_router';
@@ -69,6 +70,9 @@ describe('useApplicationLinks', () => {
     expect(result.current.overviewHref).toBe(
       '/app/digital_experience/shop-mobile?applicationType=mobile&osName=iOS&rangeFrom=now-15m&rangeTo=now&release=2.0.0&source=otel'
     );
+    expect(result.current.crashesHref).toBe(
+      '/app/digital_experience/shop-mobile/crashes?applicationType=mobile&osName=iOS&rangeFrom=now-15m&rangeTo=now&release=2.0.0&source=otel'
+    );
   });
 
   it("keeps a mobile application's Compare, so its breadcrumb and tab lead back to it", () => {
@@ -115,5 +119,69 @@ describe('useApplicationLinks', () => {
 
     expect(result.current.errorsHref).not.toContain('compare=');
     expect(result.current.overviewHref).not.toContain('compare=');
+  });
+
+  describe('frustrationHref', () => {
+    const frustrationHrefFor = (listQuery: ReturnType<typeof useListQuery>) => {
+      jest.mocked(useListQuery).mockReturnValue(listQuery);
+      mockSearch('?source=otel');
+      return renderHook(() => useApplicationLinks('my app', 'otel')).result.current.frustrationHref;
+    };
+
+    it('links the frustration page of the application with the time range and environment', () => {
+      expect(
+        frustrationHrefFor({ rangeFrom: 'now-7d', rangeTo: 'now', environment: 'production' })
+      ).toBe(
+        '/app/digital_experience/my%20app/frustration?environment=production&rangeFrom=now-7d&rangeTo=now&source=otel'
+      );
+    });
+
+    it('has no environment when all are selected', () => {
+      expect(frustrationHrefFor({ rangeFrom: 'now-15m', rangeTo: 'now' })).toBe(
+        '/app/digital_experience/my%20app/frustration?rangeFrom=now-15m&rangeTo=now&source=otel'
+      );
+    });
+
+    it('keeps the applications list filter, so the breadcrumb leads back to the same list', () => {
+      expect(
+        frustrationHrefFor({ rangeFrom: 'now-15m', rangeTo: 'now', sourceFilter: 'otel' })
+      ).toContain('sourceFilter=otel');
+    });
+
+    it("keeps the Overview's filters and KQL query, so its back link restores them", () => {
+      const filters = encodeOverviewFilters({ browser: [{ value: 'Chrome', exclude: false }] });
+      mockRouteQuery({ ...(filters ? { filters } : {}), kuery: 'url.full : *checkout*' });
+
+      const href = new URL(
+        frustrationHrefFor({ rangeFrom: 'now-15m', rangeTo: 'now' }),
+        'http://localhost'
+      );
+
+      expect(href.searchParams.get('filters')).toBe(filters);
+      expect(href.searchParams.get('kuery')).toBe('url.full : *checkout*');
+    });
+  });
+
+  it("leaves the Overview's filters and query out of the report links, which cover the whole application", () => {
+    mockSearch('?source=otel&kuery=host.name%3Aa');
+    mockRouteQuery({ source: 'otel', kuery: 'host.name:a' });
+
+    const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+
+    expect(result.current.errorsHref).toContain('kuery=');
+    expect(result.current.reportsHref).not.toContain('kuery=');
+    expect(result.current.scorecardReportHref).not.toContain('kuery=');
+  });
+
+  it('opens the scorecard at the last week, not the range the picker holds', () => {
+    mockSearch('?source=otel&rangeFrom=now-15m&rangeTo=now');
+    mockRouteQuery({ source: 'otel' });
+
+    const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+
+    const href = new URL(result.current.scorecardReportHref, 'http://localhost');
+    expect(href.searchParams.get('rangeFrom')).toBe('now-7d/d');
+    expect(href.searchParams.get('rangeTo')).toBe('now-1d/d');
+    expect(result.current.reportsHref).not.toContain('now-7d');
   });
 });

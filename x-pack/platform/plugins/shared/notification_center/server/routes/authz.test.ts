@@ -5,52 +5,16 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { httpServiceMock } from '@kbn/core/server/mocks';
 import { apiPrivileges } from '../api_privileges';
-import {
-  GET_NOTIFICATIONS_PATH,
-  GET_UNREAD_STATUS_PATH,
-  MARK_ALL_READ_PATH,
-  MARK_READ_PATH,
-} from '../../common/routes';
-import { registerNotificationRoutes } from '.';
-import type { NotificationRouteDeps } from './route_deps';
-
-interface RegisteredRoute {
-  config: {
-    path: string;
-    security?: {
-      authz?: { requiredPrivileges?: string[]; extendedPrivileges?: string[] };
-    };
-  };
-}
+import { GetNotificationsRoute } from './get_notifications';
+import { GetUnreadStatusRoute } from './get_unread_status';
+import { MarkAllReadRoute } from './mark_all_read';
+import { MarkReadRoute } from './mark_read';
 
 describe('notification route authorization', () => {
-  const register = () => {
-    const router = httpServiceMock.createRouter();
-
-    registerNotificationRoutes({
-      router,
-      core: { getStartServices: jest.fn() },
-      logger: loggingSystemMock.createLogger(),
-    } as unknown as NotificationRouteDeps);
-
-    const gets: RegisteredRoute[] = (router.get as jest.Mock).mock.calls.map(([config]) => ({
-      config,
-    }));
-    const posts: RegisteredRoute[] = (router.post as jest.Mock).mock.calls.map(([config]) => ({
-      config,
-    }));
-
-    return { gets, posts };
-  };
-
   it('requires read on the list and unread routes, and reports the update privilege', () => {
-    const { gets } = register();
-
-    for (const path of [GET_NOTIFICATIONS_PATH, GET_UNREAD_STATUS_PATH]) {
-      expect(gets.find((route) => route.config.path === path)?.config.security?.authz).toEqual({
+    for (const route of [GetNotificationsRoute, GetUnreadStatusRoute]) {
+      expect(route.security.authz).toEqual({
         requiredPrivileges: [apiPrivileges.readNotifications],
         extendedPrivileges: [apiPrivileges.updateNotifications],
       });
@@ -58,10 +22,8 @@ describe('notification route authorization', () => {
   });
 
   it('requires the update privilege on mark routes so a read role cannot post', () => {
-    const { posts } = register();
-
-    for (const path of [MARK_READ_PATH, MARK_ALL_READ_PATH]) {
-      expect(posts.find((route) => route.config.path === path)?.config.security?.authz).toEqual({
+    for (const route of [MarkReadRoute, MarkAllReadRoute]) {
+      expect(route.security.authz).toEqual({
         requiredPrivileges: [apiPrivileges.updateNotifications],
       });
     }

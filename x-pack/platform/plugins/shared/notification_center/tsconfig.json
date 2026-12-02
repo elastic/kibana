@@ -1,7 +1,6 @@
 {
   "extends": "@kbn/tsconfig-base/tsconfig.json",
   "compilerOptions": {
-    "experimentalDecorators": true,
     "outDir": "target/types"
   },
   "include": ["common/**/*", "scripts/**/*", "server/**/*"],
@@ -11,9 +10,9 @@
     "@kbn/core",
     "@kbn/core-di",
     "@kbn/core-di-server",
+    "@kbn/core-di-mocks",
     "@kbn/core-security-server",
     "@kbn/features-plugin",
-    "@kbn/spaces-plugin",
     "@kbn/i18n",
     "@kbn/core-elasticsearch-server-mocks",
     "@kbn/dev-cli-errors",

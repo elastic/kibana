@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { ToolScope } from './tool_scope';
+
 export interface BashExecResult {
   stdout: string;
   stderr: string;
@@ -12,11 +14,19 @@ export interface BashExecResult {
   truncated?: boolean;
 }
 
+export interface BashExecOptions {
+  toolScope: ToolScope;
+}
+
 /**
  * Public contract for the bash runtime.
  */
 export interface IBashService {
-  exec(command: string): Promise<BashExecResult>;
+  /**
+   * Runs a command. `exec_tool` calls in the command run the tools of `toolScope`, the scope of
+   * the tool call running the command.
+   */
+  exec(command: string, options: BashExecOptions): Promise<BashExecResult>;
   getOrCreateWorkspaceId(): string;
   getWorkspaceId(): string | undefined;
 }

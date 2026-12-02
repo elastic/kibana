@@ -9,20 +9,19 @@ import { inject, injectable } from 'inversify';
 import { Logger } from '@kbn/core-di';
 import { CoreStart, Request, Response } from '@kbn/core-di-server';
 import type {
-  ElasticsearchServiceStart,
   KibanaRequest,
   KibanaResponseFactory,
   Logger as ILogger,
   SecurityServiceStart,
 } from '@kbn/core/server';
-import type { UserStorageServiceStart } from '@kbn/core-user-storage-server';
+import type { IUserStorageClient } from '@kbn/core-user-storage-common';
 import { GET_UNREAD_STATUS_PATH } from '../../common/routes';
+import { NOTIFICATION_READ_AUTHZ } from '../constants';
 import { getDisabledNamespaces } from '../lib/disabled_namespaces';
-import { queryUnreadStatus } from '../lib/query_unread_status';
-import { getReadState } from '../lib/read_state';
+import { UnreadStatusService } from '../lib/query_unread_status';
+import { ReadStateService } from '../lib/read_state';
 import { resolveNotificationVisibility } from '../lib/visibility';
-import { NOTIFICATION_READ_AUTHZ, type NotificationRouteDeps } from './route_deps';
-import { registerNotificationRoute } from './register_route';
+import { ScopedUserStorage } from '../tokens';
 
 /**
  * `GET /internal/notification_center/notifications/_unread_status`
@@ -32,32 +31,31 @@ import { registerNotificationRoute } from './register_route';
 export class GetUnreadStatusRoute {
   static method = 'get' as const;
   static path = GET_UNREAD_STATUS_PATH;
-  static options = { access: 'internal' as const };
+  static options = { access: 'internal' } as const;
   static security = NOTIFICATION_READ_AUTHZ;
   static validate = false as const;
 
   constructor(
-    @inject(CoreStart('elasticsearch'))
-    private readonly elasticsearch: ElasticsearchServiceStart,
-    @inject(Logger) private readonly logger: ILogger,
-    @inject(CoreStart('userStorage')) private readonly userStorage: UserStorageServiceStart,
+    @inject(UnreadStatusService) private readonly unreadStatus: UnreadStatusService,
+    @inject(ReadStateService) private readonly readState: ReadStateService,
     @inject(CoreStart('security')) private readonly security: SecurityServiceStart,
+    @inject(ScopedUserStorage) private readonly userStorage: IUserStorageClient | null,
+    @inject(Logger) private readonly logger: ILogger,
     @inject(Request) private readonly request: KibanaRequest,
     @inject(Response) private readonly response: KibanaResponseFactory
   ) {}
 
   async handle() {
-    const visibility = resolveNotificationVisibility(this.request, this.security);
-    const client = this.userStorage.asScoped(this.request);
-    if (!client) {
+    if (!this.readState.hasUserProfile || !this.userStorage) {
       return this.response.forbidden({
         body: { message: 'A user profile is required to check unread status.' },
       });
     }
 
+    const visibility = resolveNotificationVisibility(this.request, this.security);
     const [readState, disabledNamespaces] = await Promise.all([
-      getReadState(client, this.logger),
-      getDisabledNamespaces(client, this.logger),
+      this.readState.get(),
+      getDisabledNamespaces(this.userStorage, this.logger),
     ]);
     if (!readState) {
       return this.response.customError({
@@ -66,31 +64,7 @@ export class GetUnreadStatusRoute {
       });
     }
 
-    const result = await queryUnreadStatus(
-      { esClient: this.elasticsearch.client.asInternalUser, logger: this.logger },
-      visibility,
-      readState,
-      disabledNamespaces
-    );
+    const result = await this.unreadStatus.query(readState, visibility, disabledNamespaces);
     return this.response.ok({ body: result });
   }
 }
-
-/** Register the unread-status endpoint for callers with profile-scoped read state. */
-export const registerGetUnreadStatusRoute = ({
-  router,
-  core,
-  logger,
-}: NotificationRouteDeps): void => {
-  registerNotificationRoute(router, GetUnreadStatusRoute, async (_context, request, response) => {
-    const [{ elasticsearch, userStorage, security }] = await core.getStartServices();
-    return new GetUnreadStatusRoute(
-      elasticsearch,
-      logger,
-      userStorage,
-      security,
-      request,
-      response
-    ).handle();
-  });
-};

@@ -8,11 +8,13 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import pRetry from 'p-retry';
 import {
+  CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
   CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
+  CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID,
+  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import type {
   ContextEngineDreamingWorkflowTemplateValues,
@@ -42,6 +44,10 @@ import type { WorkflowEnablementApi } from '../feedback_analysis/schedule';
 import { DreamingNotSetUpError } from './dreaming_not_set_up_error';
 import { DreamingRunNothingStartedError } from './dreaming_run_nothing_started_error';
 import { managedWorkflowIdSuffixFor } from '../utils/managed_workflow_suffix';
+
+type DreamingBatchDefinitionId =
+  | typeof CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID
+  | typeof CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID;
 
 /** Params for listing workflow runs during a manual dreaming trigger. */
 export interface DreamingWorkflowExecutionsQuery {
@@ -84,7 +90,7 @@ const isRunInProgressError = (error: unknown): boolean =>
 
 export interface DreamingScheduleService {
   /**
-   * Installs and enables the dreaming and trace dreaming workflows of an AI index that dreams,
+   * Installs and enables the dreaming and transcript dreaming workflows of an AI index that dreams,
    * and its maintenance workflow while maintenance is on, and removes them otherwise.
    */
   reconcile(params: {
@@ -92,6 +98,14 @@ export interface DreamingScheduleService {
     spaceId: string;
     request: KibanaRequest;
   }): Promise<void>;
+  /**
+   * Installs the dreaming and relationships batch workflows that an installed workflow lacks, from
+   * the values it was installed with, and confirms each is stored. A batch workflow that is already
+   * installed is left as it is. Rejects when an install fails or does not store the workflow, so a
+   * caller can hold back the upgrade of the workflows that run them. Resolves `skipped` and does
+   * nothing when Workflows is not available.
+   */
+  installMissingBatchWorkflows(): Promise<'installed' | 'skipped'>;
   /** Removes the dreaming and maintenance workflows of an AI index. */
   remove(params: { aiIndexId: string; spaceId: string; request: KibanaRequest }): Promise<void>;
   /** Ids of attached dreaming workflows, or empty when dreaming is off. */
@@ -108,13 +122,27 @@ export interface DreamingScheduleService {
 export const dreamingWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
   `${CONTEXT_ENGINE_DREAMING_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(aiIndexId, spaceId)}`;
 
-/** The id of the trace dreaming workflow of an AI index. */
-export const traceDreamingWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
-  `${CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(aiIndexId, spaceId)}`;
+/** The id of the transcript dreaming workflow of an AI index. */
+export const transcriptDreamingWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
+  `${CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(
+    aiIndexId,
+    spaceId
+  )}`;
 
-/** The id of the workflow trace dreaming runs each batch of an AI index with. */
-export const traceDreamingBatchWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
-  `${CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(
+/** The id of the workflow dreaming runs each batch of an AI index with. */
+export const dreamingBatchWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
+  `${CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(aiIndexId, spaceId)}`;
+
+/** The id of the workflow relationships runs each batch of an AI index with. */
+export const relationshipsBatchWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
+  `${CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(
+    aiIndexId,
+    spaceId
+  )}`;
+
+/** The id of the workflow transcript dreaming runs each batch of an AI index with. */
+export const transcriptDreamingBatchWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
+  `${CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(
     aiIndexId,
     spaceId
   )}`;
@@ -161,7 +189,26 @@ export const dreamingTemplateValuesFor = (
   };
 };
 
+const BATCH_DEFINITION_ID_BY_PARENT: ReadonlyMap<string, DreamingBatchDefinitionId> = new Map([
+  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID],
+  [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID],
+]);
+
+const WORKFLOWS_UNAVAILABLE_MESSAGE = 'Workflows is not available in this environment';
+
+const isWorkflowsUnavailableError = (error: unknown): boolean =>
+  error instanceof Error && error.message === WORKFLOWS_UNAVAILABLE_MESSAGE;
+
+const LISTING_RETRIES = 5;
+const LISTING_RETRY_MS = 2000;
+
 const DREAMING_WORKFLOWS = [
+  {
+    definitionId: CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
+    label: 'the dreaming batch workflow',
+    workflowIdFor: dreamingBatchWorkflowIdFor,
+    attach: false,
+  },
   {
     definitionId: CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
     label: 'dreaming',
@@ -169,16 +216,22 @@ const DREAMING_WORKFLOWS = [
     attach: true,
   },
   {
-    definitionId: CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID,
-    label: 'the trace dreaming batch workflow',
-    workflowIdFor: traceDreamingBatchWorkflowIdFor,
+    definitionId: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+    label: 'the transcript dreaming batch workflow',
+    workflowIdFor: transcriptDreamingBatchWorkflowIdFor,
     attach: false,
   },
   {
-    definitionId: CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID,
-    label: 'trace dreaming',
-    workflowIdFor: traceDreamingWorkflowIdFor,
+    definitionId: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+    label: 'transcript dreaming',
+    workflowIdFor: transcriptDreamingWorkflowIdFor,
     attach: true,
+  },
+  {
+    definitionId: CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
+    label: 'the relationships batch workflow',
+    workflowIdFor: relationshipsBatchWorkflowIdFor,
+    attach: false,
   },
   {
     definitionId: CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
@@ -254,7 +307,7 @@ export const createDreamingScheduleService = ({
   };
 
   const automationFor = (workflow: DreamingWorkflow, aiIndexId: string, spaceId: string) =>
-    ({ type: 'workflow', value: workflow.workflowIdFor(aiIndexId, spaceId) } as const);
+    ({ type: 'workflow', value: workflow.workflowIdFor(aiIndexId, spaceId) }) as const;
 
   const attachedWorkflows = DREAMING_WORKFLOWS.filter(
     (workflow): workflow is AttachedDreamingWorkflow => workflow.attach
@@ -448,6 +501,50 @@ export const createDreamingScheduleService = ({
       if (!maintain) {
         await detach(MAINTENANCE_WORKFLOW, aiIndex, spaceId, request);
       }
+    },
+
+    async installMissingBatchWorkflows() {
+      const client = await getManagedWorkflowsClient();
+      let states: Awaited<ReturnType<typeof client.listInstalledWorkflowStates>>;
+      try {
+        states = await pRetry(() => client.listInstalledWorkflowStates(), {
+          retries: LISTING_RETRIES,
+          minTimeout: LISTING_RETRY_MS,
+          onFailedAttempt: (error) => {
+            if (isWorkflowsUnavailableError(error)) {
+              throw error;
+            }
+          },
+        });
+      } catch (error) {
+        if (isWorkflowsUnavailableError(error)) {
+          log.debug(() => 'Workflows is not available, so there are no batch workflows to install');
+          return 'skipped';
+        }
+        throw error;
+      }
+      for (const { definitionId, spaceId, templateValues } of states) {
+        const batchDefinitionId = definitionId
+          ? BATCH_DEFINITION_ID_BY_PARENT.get(definitionId)
+          : undefined;
+        if (!batchDefinitionId || !templateValues) {
+          continue;
+        }
+        const values = templateValues as unknown as ContextEngineDreamingWorkflowTemplateValues;
+        const batchWorkflowId = `${batchDefinitionId}-${values.instanceKey}`;
+        if (await client.getInstalledWorkflowState(batchWorkflowId, spaceId)) {
+          continue;
+        }
+        await client.install(batchDefinitionId, {
+          spaceId,
+          workflowIdSuffix: values.instanceKey,
+          values,
+        });
+        if (!(await client.getInstalledWorkflowState(batchWorkflowId, spaceId))) {
+          throw new Error(`The batch workflow '${batchWorkflowId}' was not stored`);
+        }
+      }
+      return 'installed';
     },
 
     async remove({ aiIndexId, spaceId, request }) {

@@ -8,7 +8,7 @@
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { NOTIFICATION_DATA_STREAM_NAME } from '../storage/notification_data_stream';
-import { UNREAD_COUNT_CAP, queryUnreadStatus } from './query_unread_status';
+import { UNREAD_COUNT_CAP, UnreadStatusService } from './query_unread_status';
 import type { NotificationVisibility } from './visibility';
 
 const visibility: NotificationVisibility = {
@@ -23,45 +23,52 @@ const setup = (documents: Array<{ notification_id: string; '@timestamp': string 
     hits: { hits: documents.map((source, index) => ({ _id: `doc-${index}`, _source: source })) },
   } as never);
 
+  const logger = loggingSystemMock.createLogger();
   return {
-    deps: { esClient, logger: loggingSystemMock.createLogger() },
+    service: new UnreadStatusService(esClient, logger),
+    logger,
     search: esClient.search,
   };
 };
 
-describe('queryUnreadStatus', () => {
+describe('UnreadStatusService', () => {
   it('reports unread for a representative newer than the read horizon', async () => {
-    const { deps } = setup([{ notification_id: 'new', '@timestamp': '2026-07-20T00:00:00.000Z' }]);
+    const { service } = setup([
+      { notification_id: 'new', '@timestamp': '2026-07-20T00:00:00.000Z' },
+    ]);
 
-    const result = await queryUnreadStatus(deps, visibility, {
-      overrides: {},
-      readAllBefore: '2026-07-15T00:00:00.000Z',
-    });
+    const result = await service.query(
+      { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' },
+      visibility
+    );
 
     expect(result).toEqual({ hasUnread: true, unreadCount: 1, capped: false });
   });
 
   it('reports no unread when the horizon covers everything returned', async () => {
-    const { deps } = setup([]);
+    const { service } = setup([]);
 
-    const result = await queryUnreadStatus(deps, visibility, {
-      overrides: {},
-      readAllBefore: '2026-07-15T00:00:00.000Z',
-    });
+    const result = await service.query(
+      { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' },
+      visibility
+    );
 
     expect(result).toEqual({ hasUnread: false, unreadCount: 0, capped: false });
   });
 
   it('prunes to the read horizon and asks for the count cap past the overrides', async () => {
-    const { deps, search } = setup([]);
+    const { service, search } = setup([]);
 
-    await queryUnreadStatus(deps, visibility, {
-      overrides: {
-        a: { read: true, markedAt: '2026-07-16T00:00:00.000Z' },
-        b: { read: true, markedAt: '2026-07-16T00:00:00.000Z' },
+    await service.query(
+      {
+        overrides: {
+          a: { read: true, markedAt: '2026-07-16T00:00:00.000Z' },
+          b: { read: true, markedAt: '2026-07-16T00:00:00.000Z' },
+        },
+        readAllBefore: '2026-07-15T00:00:00.000Z',
       },
-      readAllBefore: '2026-07-15T00:00:00.000Z',
-    });
+      visibility
+    );
 
     expect(search).toHaveBeenCalledWith({
       index: NOTIFICATION_DATA_STREAM_NAME,
@@ -100,26 +107,26 @@ describe('queryUnreadStatus', () => {
   });
 
   it('asks for the count cap plus one when the user has no overrides', async () => {
-    const { deps, search } = setup([]);
+    const { service, search } = setup([]);
 
-    await queryUnreadStatus(deps, visibility, {
-      overrides: {},
-      readAllBefore: '2026-07-15T00:00:00.000Z',
-    });
+    await service.query({ overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' }, visibility);
 
     expect(search).toHaveBeenCalledWith(expect.objectContaining({ size: UNREAD_COUNT_CAP + 1 }));
   });
 
   it('looks past the newest representatives when overrides suppress them', async () => {
-    const { deps } = setup([
+    const { service } = setup([
       { notification_id: 'acknowledged', '@timestamp': '2026-07-18T00:00:00.000Z' },
       { notification_id: 'still-unread', '@timestamp': '2026-07-16T00:00:00.000Z' },
     ]);
 
-    const result = await queryUnreadStatus(deps, visibility, {
-      overrides: { acknowledged: { read: true, markedAt: '2026-07-19T00:00:00.000Z' } },
-      readAllBefore: '2026-07-15T00:00:00.000Z',
-    });
+    const result = await service.query(
+      {
+        overrides: { acknowledged: { read: true, markedAt: '2026-07-19T00:00:00.000Z' } },
+        readAllBefore: '2026-07-15T00:00:00.000Z',
+      },
+      visibility
+    );
 
     expect(result).toEqual({ hasUnread: true, unreadCount: 1, capped: false });
   });
@@ -129,60 +136,65 @@ describe('queryUnreadStatus', () => {
       notification_id: `unread-${index}`,
       '@timestamp': '2026-07-20T00:00:00.000Z',
     }));
-    const { deps } = setup(documents);
+    const { service } = setup(documents);
 
-    const result = await queryUnreadStatus(deps, visibility, {
-      overrides: {},
-      readAllBefore: '2026-07-15T00:00:00.000Z',
-    });
+    const result = await service.query(
+      { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' },
+      visibility
+    );
 
     expect(result).toEqual({ hasUnread: true, unreadCount: UNREAD_COUNT_CAP, capped: true });
   });
 
   it('treats a re-push after its override as unread again', async () => {
-    const { deps } = setup([
+    const { service } = setup([
       { notification_id: 're-pushed', '@timestamp': '2026-07-20T00:00:00.000Z' },
     ]);
 
-    const result = await queryUnreadStatus(deps, visibility, {
-      overrides: { 're-pushed': { read: true, markedAt: '2026-07-17T00:00:00.000Z' } },
-      readAllBefore: '2026-07-15T00:00:00.000Z',
-    });
+    const result = await service.query(
+      {
+        overrides: { 're-pushed': { read: true, markedAt: '2026-07-17T00:00:00.000Z' } },
+        readAllBefore: '2026-07-15T00:00:00.000Z',
+      },
+      visibility
+    );
 
     expect(result).toEqual({ hasUnread: true, unreadCount: 1, capped: false });
   });
 
   it('reports no unread when every returned representative is overridden as read', async () => {
-    const { deps } = setup([
+    const { service } = setup([
       { notification_id: 'acknowledged', '@timestamp': '2026-07-16T00:00:00.000Z' },
     ]);
 
-    const result = await queryUnreadStatus(deps, visibility, {
-      overrides: { acknowledged: { read: true, markedAt: '2026-07-17T00:00:00.000Z' } },
-      readAllBefore: '2026-07-15T00:00:00.000Z',
-    });
+    const result = await service.query(
+      {
+        overrides: { acknowledged: { read: true, markedAt: '2026-07-17T00:00:00.000Z' } },
+        readAllBefore: '2026-07-15T00:00:00.000Z',
+      },
+      visibility
+    );
 
     expect(result).toEqual({ hasUnread: false, unreadCount: 0, capped: false });
   });
 
   it('treats a malformed document as unread rather than hiding the badge', async () => {
-    const { deps } = setup([{ '@timestamp': '2026-07-20T00:00:00.000Z' } as never]);
+    const { service } = setup([{ '@timestamp': '2026-07-20T00:00:00.000Z' } as never]);
 
-    const result = await queryUnreadStatus(deps, visibility, {
-      overrides: {},
-      readAllBefore: '2026-07-15T00:00:00.000Z',
-    });
+    const result = await service.query(
+      { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' },
+      visibility
+    );
 
     expect(result).toEqual({ hasUnread: true, unreadCount: 1, capped: false });
   });
 
   it('excludes namespaces the user turned off', async () => {
-    const { deps, search } = setup([]);
+    const { service, search } = setup([]);
 
-    await queryUnreadStatus(
-      deps,
-      visibility,
+    await service.query(
       { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' },
+      visibility,
       ['alerts']
     );
 

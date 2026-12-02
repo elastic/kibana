@@ -51,6 +51,7 @@ import {
   AI_INDEX_FEEDBACK_ANALYSIS_PATH,
   AI_INDEX_KI_BY_ID_PATH,
   AI_INDEX_KI_GROUPS_PATH,
+  AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_RESTORE_PATH,
   AI_INDEX_KI_LIST_PATH,
   AI_INDEX_PATH,
@@ -129,7 +130,7 @@ const buildConnectorType = (id: string): ConnectorType =>
     id,
     name: `Type ${id}`,
     supportedFeatureIds: ['contextEngine'],
-  } as unknown as ConnectorType);
+  }) as unknown as ConnectorType;
 
 const aiIndexItem: AiIndexHttpItem = {
   id: 'customer_support',
@@ -214,7 +215,7 @@ describe('ai indices routes', () => {
           },
         },
       }),
-    } as unknown as Parameters<RequestHandler>[0]);
+    }) as unknown as Parameters<RequestHandler>[0];
 
   const getRoute = (method: string, path: string): RegisteredRoute => {
     const route = routes[`${method}:${path}`];
@@ -295,10 +296,11 @@ describe('ai indices routes', () => {
     dreamingScheduleService = {
       reconcile: jest.fn().mockResolvedValue(undefined),
       remove: jest.fn().mockResolvedValue(undefined),
+      installMissingBatchWorkflows: jest.fn().mockResolvedValue('installed'),
       getWorkflowIds: jest.fn().mockReturnValue([]),
       run: jest.fn(),
     };
-    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn() };
+    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn(), search: jest.fn() };
     readServiceParams = [];
 
     const createVersionedRoute = (method: string) => (config: RegisteredRoute['config']) => ({
@@ -382,6 +384,7 @@ describe('ai indices routes', () => {
     await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_LIST_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_GROUPS_PATH, { params: { aiIndexId: 'a' } });
+    await callRoute('GET', AI_INDEX_KI_HISTOGRAM_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
       params: { aiIndexId: 'a', kiId: 'ki-1' },
       query: { index: kiBackingIndex },
@@ -406,7 +409,7 @@ describe('ai indices routes', () => {
     });
 
     expect(response.notFound.mock.calls).toEqual(
-      Array(14).fill([{ body: { message: 'Not Found' } }])
+      Array(15).fill([{ body: { message: 'Not Found' } }])
     );
     expect(aiIndexService.create).not.toHaveBeenCalled();
     expect(aiIndexService.put).not.toHaveBeenCalled();
@@ -436,6 +439,10 @@ describe('ai indices routes', () => {
       security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
     });
     expect(getRoute('GET', AI_INDEX_KI_GROUPS_PATH).config).toMatchObject({
+      access: 'internal',
+      security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
+    });
+    expect(getRoute('GET', AI_INDEX_KI_HISTOGRAM_PATH).config).toMatchObject({
       access: 'internal',
       security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
     });
@@ -527,19 +534,6 @@ describe('ai indices routes', () => {
           dreaming: { enabled: true, facts: [{ type: 'preference' }] },
         })
       ).toThrow("'dreaming' was unexpected");
-    });
-
-    it('accepts the deprecated memory_enabled from older clients and ignores it', async () => {
-      aiIndexService.create.mockResolvedValue(undefined);
-
-      await callRoute('POST', AI_INDEX_PATH, { body: { ...postBody, memory_enabled: true } });
-
-      const { id, ...properties } = postBody;
-      expect(aiIndexService.create).toHaveBeenCalledWith(
-        'customer_support',
-        defaultSpaceId,
-        properties
-      );
     });
 
     it('returns 409 when the id already exists', async () => {
@@ -738,21 +732,6 @@ describe('ai indices routes', () => {
           dreaming: { enabled: true },
         })
       ).toThrow("'dreaming' was unexpected");
-    });
-
-    it('accepts the deprecated memory_enabled from older clients and ignores it', async () => {
-      aiIndexService.put.mockResolvedValue('updated');
-
-      await callRoute('PUT', AI_INDEX_BY_ID_PATH, {
-        ...putRequest,
-        body: { ...putRequest.body, memory_enabled: false },
-      });
-
-      expect(aiIndexService.put).toHaveBeenCalledWith(
-        'customer_support',
-        defaultSpaceId,
-        putRequest.body
-      );
     });
 
     it('returns 400 when the dest is invalid', async () => {
@@ -1626,6 +1605,52 @@ describe('ai indices routes', () => {
       aiIndexService.get.mockRejectedValue(new AiIndexNotFoundError('missing'));
 
       await callRoute('GET', AI_INDEX_KI_GROUPS_PATH, { params: { aiIndexId: 'missing' } });
+
+      expect(response.notFound).toHaveBeenCalled();
+      expect(esEsqlQuery).not.toHaveBeenCalled();
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
+        })
+      );
+    });
+  });
+
+  describe('GET /internal/context_engine/ai_index/{aiIndexId}/kis/_histogram', () => {
+    const probe = {
+      columns: ['id', '@timestamp', 'updated_at', 'type', 'title'].map((name) => ({ name })),
+      values: [],
+    };
+
+    it('returns 30 daily buckets for the AI Index dest and audits the read', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery.mockResolvedValueOnce(probe).mockResolvedValueOnce({
+        columns: [{ name: 'count' }, { name: 'day' }],
+        values: [],
+      });
+
+      await callRoute('GET', AI_INDEX_KI_HISTOGRAM_PATH, {
+        params: { aiIndexId: 'customer_support' },
+      });
+
+      expect(aiIndexService.get).toHaveBeenCalledWith('customer_support', 'default');
+      expect(esEsqlQuery.mock.calls[1][0].query).toContain(
+        'FROM "ai-index-ds-customer_support" METADATA _id, _index'
+      );
+      expect(response.ok).toHaveBeenCalledWith({
+        body: { buckets: expect.objectContaining({ length: 30 }) },
+      });
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'success' }),
+        })
+      );
+    });
+
+    it('returns 404 and audits the failure when the AI Index does not exist', async () => {
+      aiIndexService.get.mockRejectedValue(new AiIndexNotFoundError('missing'));
+
+      await callRoute('GET', AI_INDEX_KI_HISTOGRAM_PATH, { params: { aiIndexId: 'missing' } });
 
       expect(response.notFound).toHaveBeenCalled();
       expect(esEsqlQuery).not.toHaveBeenCalled();
@@ -3059,9 +3084,9 @@ describe('ai indices routes', () => {
       });
     });
 
-    it('leaves the config and memory_enabled out of the public AI index', async () => {
-      aiIndexService.get.mockResolvedValue({ ...aiIndexItem, dreaming, memory_enabled: false });
-      readService.list.mockResolvedValue([{ ...aiIndexItem, dreaming, memory_enabled: false }]);
+    it('leaves the config out of the public AI index', async () => {
+      aiIndexService.get.mockResolvedValue({ ...aiIndexItem, dreaming });
+      readService.list.mockResolvedValue([{ ...aiIndexItem, dreaming }]);
 
       await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
       await callRoute('GET', AI_INDEX_PATH, {});
@@ -3433,14 +3458,10 @@ describe('ai indices routes', () => {
       expect(() => validateBody(validBody)).not.toThrow();
     });
 
-    it('leaves memory_enabled unset for the service default', () => {
-      expect(validateBody(validBody)).not.toHaveProperty('memory_enabled');
-    });
-
-    it('still accepts the deprecated memory_enabled', () => {
-      expect(validateBody({ ...validBody, memory_enabled: true })).toMatchObject({
-        memory_enabled: true,
-      });
+    it('rejects memory_enabled', () => {
+      expect(() => validateBody({ ...validBody, memory_enabled: true })).toThrow(
+        "'memory_enabled' was unexpected"
+      );
     });
 
     it('rejects a missing id', () => {
@@ -3581,14 +3602,10 @@ describe('ai indices routes', () => {
       expect(() => validateBody(validBody)).not.toThrow();
     });
 
-    it('leaves memory_enabled unset for the service default', () => {
-      expect(validateBody(validBody)).not.toHaveProperty('memory_enabled');
-    });
-
-    it('still accepts the deprecated memory_enabled', () => {
-      expect(validateBody({ ...validBody, memory_enabled: true })).toMatchObject({
-        memory_enabled: true,
-      });
+    it('rejects memory_enabled', () => {
+      expect(() => validateBody({ ...validBody, memory_enabled: true })).toThrow(
+        "'memory_enabled' was unexpected"
+      );
     });
 
     it('accepts empty automations and sources arrays', () => {

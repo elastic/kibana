@@ -8,14 +8,12 @@
 import { inject, injectable } from 'inversify';
 import { z } from '@kbn/zod';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
-import { CoreStart, Request, Response } from '@kbn/core-di-server';
+import { Request, Response } from '@kbn/core-di-server';
 import type { KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
-import type { UserStorageServiceStart } from '@kbn/core-user-storage-server';
 import { notificationIdSchema } from '../../common/notification_schema';
 import { MARK_READ_PATH } from '../../common/routes';
-import { markRead } from '../lib/read_state';
-import { NOTIFICATION_MARK_AUTHZ, type NotificationRouteDeps } from './route_deps';
-import { registerNotificationRoute } from './register_route';
+import { NOTIFICATION_MARK_AUTHZ } from '../constants';
+import { ReadStateService } from '../lib/read_state';
 
 const markReadBodySchema = z.object({ notification_id: notificationIdSchema }).strict();
 
@@ -30,35 +28,27 @@ type MarkReadBody = z.infer<typeof markReadBodySchema>;
 export class MarkReadRoute {
   static method = 'post' as const;
   static path = MARK_READ_PATH;
-  static options = { access: 'internal' as const };
+  static options = { access: 'internal' } as const;
   static security = NOTIFICATION_MARK_AUTHZ;
   static validate = {
     body: buildRouteValidationWithZod(markReadBodySchema),
   };
 
   constructor(
-    @inject(CoreStart('userStorage')) private readonly userStorage: UserStorageServiceStart,
-    @inject(Request) private readonly request: KibanaRequest<unknown, unknown, MarkReadBody>,
+    @inject(ReadStateService) private readonly readState: ReadStateService,
+    @inject(Request) private readonly request: KibanaRequest<never, never, MarkReadBody>,
     @inject(Response) private readonly response: KibanaResponseFactory
   ) {}
 
   async handle() {
-    const client = this.userStorage.asScoped(this.request);
-    if (!client) {
+    if (!this.readState.hasUserProfile) {
       return this.response.forbidden({
         body: { message: 'A user profile is required to modify read state.' },
       });
     }
+
     const { notification_id: notificationId } = this.request.body;
-    await markRead(client, notificationId);
+    await this.readState.markRead(notificationId);
     return this.response.ok({ body: { success: true } });
   }
 }
-
-/** Register the mark-read route. */
-export const registerMarkReadRoute = ({ router, core }: NotificationRouteDeps): void => {
-  registerNotificationRoute(router, MarkReadRoute, async (_context, request, response) => {
-    const [{ userStorage }] = await core.getStartServices();
-    return new MarkReadRoute(userStorage, request, response).handle();
-  });
-};
