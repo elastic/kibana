@@ -6,6 +6,8 @@
  */
 
 import { omit, mean } from 'lodash';
+import { Frequency } from '@kbn/rrule';
+import type { Rrule } from '@kbn/response-ops-scheduling-types';
 import { RulesClient } from '../rules_client';
 import { eventLogClientMock } from '@kbn/event-log-plugin/server/mocks';
 import type { QueryEventsBySavedObjectResult } from '@kbn/event-log-plugin/server';
@@ -237,6 +239,34 @@ describe('getAlertSummary()', () => {
     expect(endMillis - startMillis).toBeGreaterThan(expectedDuration - 2);
     expect(endMillis - startMillis).toBeLessThan(expectedDuration + 2);
   });
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const rruleCases: Array<[string, Rrule, number]> = [
+    ['hourly', { freq: Frequency.HOURLY, interval: 2, tzid: 'UTC' }, DAY_MS / 12],
+    ['daily', { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [9] }, DAY_MS],
+    [
+      'daily on some weekdays',
+      { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byweekday: ['MO'] },
+      7 * DAY_MS,
+    ],
+    ['weekly', { freq: Frequency.WEEKLY, interval: 1, tzid: 'UTC' }, 7 * DAY_MS],
+    ['monthly', { freq: Frequency.MONTHLY, interval: 1, tzid: 'UTC' }, 31 * DAY_MS],
+  ];
+
+  test.each(rruleCases)(
+    'looks back one rrule period per execution for a %s rrule schedule',
+    async (_, rrule, periodMs) => {
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(
+        getRuleSavedObject({ schedule: { rrule } })
+      );
+      eventLogClient.findEventsBySavedObjectIds.mockResolvedValueOnce(AlertSummaryFindEventsResult);
+
+      await rulesClient.getAlertSummary({ id: '1', numberOfExecutions: 10 });
+
+      const { start, end } = eventLogClient.findEventsBySavedObjectIds.mock.calls[0][2]!;
+      expect(Date.parse(end!) - Date.parse(start!)).toBe(10 * periodMs);
+    }
+  );
 
   test('calls event log client with legacy ids param', async () => {
     unsecuredSavedObjectsClient.get.mockResolvedValueOnce(

@@ -30,6 +30,7 @@ import { ensureDeprecatedFieldsAreCorrected } from './lib/correct_deprecated_fie
 import { retryableBulkUpdate } from './lib/retryable_bulk_update';
 import type { ErrorOutput } from './lib/bulk_operation_buffer';
 import { calculateNextRunAtFromSchedule } from './lib/get_next_run_at';
+import { getFirstRunAtFromSchedule } from './lib/get_first_run_at';
 import { TaskAlreadyRunningError } from './lib/errors';
 import type { TaskPollingLifecycle } from './polling_lifecycle';
 import type { TaskTypeDictionary } from './task_type_dictionary';
@@ -297,6 +298,11 @@ export class TaskScheduling {
       filter: (task) => !task.enabled,
       map: (task, i, arr) => {
         if (runSoon) {
+          // An rrule with a fixed time waits for its next occurrence, like a newly scheduled task
+          if (task.schedule?.rrule) {
+            const runAt = this.getRruleFirstRunAt(task);
+            return { ...task, enabled: true, runAt, scheduledAt: runAt };
+          }
           // Run now if there is only a single task.
           // Otherwise add jitter to avoid them firing together.
           return arr.length === 1
@@ -308,6 +314,15 @@ export class TaskScheduling {
       validate: false,
       options,
     });
+  }
+
+  private getRruleFirstRunAt(task: ConcreteTaskInstance): Date {
+    try {
+      return getFirstRunAtFromSchedule(task.schedule);
+    } catch (e) {
+      this.logger.error(`runAt for the rrule of task ${task.id} could not be calculated: ${e}`);
+      return new Date();
+    }
   }
 
   public async bulkUpdateState(

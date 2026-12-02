@@ -1039,6 +1039,34 @@ describe('TaskScheduling', () => {
       ]);
     });
 
+    test('should set runAt and scheduledAt to the next occurrence of an rrule with a fixed time', async () => {
+      const task = taskManagerMock.createTask({
+        id,
+        enabled: false,
+        schedule: { rrule: { freq: 3, interval: 1, tzid: 'UTC', byhour: [9], byminute: [0] } },
+        runAt: new Date('1969-09-13T21:33:58.285Z'),
+        scheduledAt: new Date('1969-09-10T21:33:58.285Z'),
+      });
+      mockTaskStore.bulkUpdate.mockImplementation(() =>
+        Promise.resolve([{ tag: 'ok', value: task }])
+      );
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
+
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      await taskScheduling.bulkEnable([id]);
+
+      const bulkUpdatePayload = mockTaskStore.bulkUpdate.mock.calls[0][0];
+
+      expect(bulkUpdatePayload).toEqual([
+        {
+          ...task,
+          enabled: true,
+          runAt: new Date('1970-01-01T09:00:00.000Z'),
+          scheduledAt: new Date('1970-01-01T09:00:00.000Z'),
+        },
+      ]);
+    });
+
     test('should not set runAt and scheduledAt if runSoon is false', async () => {
       const task = taskManagerMock.createTask({
         id,

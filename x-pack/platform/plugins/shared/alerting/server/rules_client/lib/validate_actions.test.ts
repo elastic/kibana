@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Frequency } from '@kbn/rrule';
 import type { ValidateActionsData } from './validate_actions';
 import { validateActions } from './validate_actions';
 import type { UntypedNormalizedRuleType } from '../../rule_type_registry';
@@ -202,6 +203,47 @@ describe('validateActions', () => {
       )
     ).rejects.toThrowErrorMatchingInlineSnapshot(
       '"Failed to validate actions due to the following error: Action frequency cannot be shorter than the schedule interval of 1m: default (1s)"'
+    );
+  });
+
+  it('should not compare the action throttle with an rrule schedule', async () => {
+    await expect(
+      validateActions(
+        context as unknown as RulesClientContext,
+        ruleType,
+        {
+          ...data,
+          schedule: { rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [9] } },
+          actions: [
+            {
+              ...data.actions[0],
+              frequency: { summary: false, notifyWhen: 'onThrottleInterval', throttle: '1s' },
+            } as RuleAction,
+          ],
+        },
+        false
+      )
+    ).resolves.toBeUndefined();
+  });
+
+  it('should return error message if a throttled action has no throttle', async () => {
+    await expect(
+      validateActions(
+        context as unknown as RulesClientContext,
+        ruleType,
+        {
+          ...data,
+          actions: [
+            {
+              ...data.actions[0],
+              frequency: { summary: false, notifyWhen: 'onThrottleInterval', throttle: null },
+            } as RuleAction,
+          ],
+        },
+        false
+      )
+    ).rejects.toThrowErrorMatchingInlineSnapshot(
+      `"Failed to validate actions due to the following error: Actions with a throttled frequency are missing the throttle: default"`
     );
   });
 

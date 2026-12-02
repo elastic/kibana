@@ -170,6 +170,7 @@ export async function validateActions(
   // throttle check below only runs for interval schedules.
   const scheduleInterval = isIntervalSchedule(data.schedule) ? data.schedule.interval : undefined;
   const scheduleIntervalMs = scheduleInterval ? parseDuration(scheduleInterval) : undefined;
+  const actionsWithoutThrottle = [];
   const actionsWithInvalidThrottles = [];
   const actionWithoutQueryAndTimeframe = [];
   const actionWithInvalidTimeframe = [];
@@ -180,14 +181,14 @@ export async function validateActions(
   for (const action of actions) {
     const { alertsFilter } = action;
 
-    // check for actions throttled shorter than the rule schedule
-    if (
-      scheduleIntervalMs != null &&
-      action.frequency?.notifyWhen === RuleNotifyWhen.THROTTLE &&
-      action.frequency.throttle != null &&
-      parseDuration(action.frequency.throttle) < scheduleIntervalMs
-    ) {
-      actionsWithInvalidThrottles.push(action);
+    if (action.frequency?.notifyWhen === RuleNotifyWhen.THROTTLE) {
+      const { throttle: actionThrottle } = action.frequency;
+      if (actionThrottle == null) {
+        actionsWithoutThrottle.push(action);
+      } else if (scheduleIntervalMs != null && parseDuration(actionThrottle) < scheduleIntervalMs) {
+        // check for actions throttled shorter than the rule schedule
+        actionsWithInvalidThrottles.push(action);
+      }
     }
 
     if (alertsFilter) {
@@ -224,6 +225,17 @@ export async function validateActions(
         }
       }
     }
+  }
+
+  if (actionsWithoutThrottle.length > 0) {
+    errors.push(
+      i18n.translate('xpack.alerting.rulesClient.validateActions.actionsWithoutThrottle', {
+        defaultMessage: 'Actions with a throttled frequency are missing the throttle: {groups}',
+        values: {
+          groups: actionsWithoutThrottle.map((a) => a.group).join(', '),
+        },
+      })
+    );
   }
 
   if (actionsWithInvalidThrottles.length > 0) {

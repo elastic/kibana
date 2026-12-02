@@ -188,12 +188,13 @@ async function runBatch<Params extends RuleParams>({
   const updatedInterval: string[] = [];
   for (const { item, original } of toPrepare) {
     const { enabled, schedule } = original.attributes;
-    if (
-      enabled &&
-      isIntervalSchedule(schedule) &&
-      isIntervalSchedule(item.data.schedule) &&
-      schedule.interval !== item.data.schedule.interval
-    ) {
+    if (!enabled || !isIntervalSchedule(item.data.schedule)) {
+      continue;
+    }
+    // An rrule schedule is not counted yet, so moving from rrule to interval only adds load
+    if (!isIntervalSchedule(schedule)) {
+      updatedInterval.push(item.data.schedule.interval);
+    } else if (schedule.interval !== item.data.schedule.interval) {
       prevInterval.push(schedule.interval);
       updatedInterval.push(item.data.schedule.interval);
     }
