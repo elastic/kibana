@@ -75,9 +75,7 @@ export const fillDetectionMetadata = async <TItem extends WithInputSignals>({
   const rejections: ItemPreparationRejection[] = [];
   items.forEach((item, itemIndex) => {
     const signals: SignalEntry[] = [];
-    for (let index = 0; index < (item.signals ?? []).length; index++) {
-      const signal = item.signals?.[index];
-      if (signal === undefined) continue;
+    for (const [index, signal] of (item.signals ?? []).entries()) {
       const detection = stored.get(signal.metadata.detection_id);
       if (detection && detection.rule_uuid !== signal.metadata.rule_uuid) {
         rejections.push({

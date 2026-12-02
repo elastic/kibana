@@ -409,9 +409,10 @@ export function createEventsWriteTool({
       already-completed object once. Retry a populated payload rejected with
       \`tool_validation_error\` once, correcting only the listed fields. That name is the schema
       check, before this tool runs. A \`validation_error\` from this tool is a different failure:
-      do not retry it. An item returned with reason \`rejected_item\` was refused on its own and
-      the other items were written; do not resend the batch, and leave that item's rules
-      unprocessed. Do not retry any other rejection. If a completed item returns \`unknown_event_id\`,
+      do not retry it. An item returned with reason \`rejected_item\` was refused on its own; the
+      other items keep their own results. Do not resend the rejected item: the same input is refused
+      again. Leave that item's rules unprocessed, and handle every other item as its own result
+      says. Do not retry any other rejection. If a completed item returns \`unknown_event_id\`,
       do not retry that item in this run. Do not rerun routing, choose another event, reuse the
       rejected ID, or omit the ID to turn it into a new event. Discovery must leave its rules
       unprocessed so the next cycle routes them again from fresh search results.
