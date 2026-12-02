@@ -30,9 +30,10 @@ describe('release queries', () => {
     expect(esql).toContain('WHERE `service.version` == ?release');
     expect(esql).toContain('`service.version` IS NOT NULL');
     expect(esql).toContain('STATS sessions = COUNT_DISTINCT(');
-    // An EDOT iOS report without a `Version:` line is no sighting of the release it counts on.
+    // An EDOT iOS crash report without a `Version:` line is no sighting of the release it counts
+    // on; any other document is, whatever its stack trace.
     expect(esql).toContain(
-      'first_seen = MIN(@timestamp) WHERE COALESCE(CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*"'
+      'first_seen = MIN(@timestamp) WHERE COALESCE(CASE(COALESCE(event_name IN ("app.crash", "crash"), FALSE), CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*"'
     );
     expect(esql).toContain('!= "", TRUE) BY release = `service.version`');
     expect(esql).toContain('SORT sessions DESC, release DESC | LIMIT 6');

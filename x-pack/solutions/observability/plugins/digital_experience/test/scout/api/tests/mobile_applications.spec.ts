@@ -198,15 +198,20 @@ apiTest.describe(
         });
 
         expect(response).toHaveStatusCode(200);
-        const { points } = response.body as MobileCrashRateResponse;
-        // Every session in the bucket of `TIMESTAMP`, with empty buckets before and after it
-        const populated = Date.parse(TIMESTAMP);
-        const populatedIndex = points.findIndex(({ timestamp }) => timestamp === populated);
-        expect(populatedIndex).toBeGreaterThan(0);
-        expect(populatedIndex).toBeLessThan(points.length - 1);
+        const { points, histogram } = response.body as MobileCrashRateResponse;
+        const start = Date.parse(TIME_RANGE.rangeFrom);
+        const end = Date.parse(TIME_RANGE.rangeTo);
+        expect(histogram).toMatchObject({ start, end });
+        // Every bucket of the range in order, every session in the bucket of `TIMESTAMP`, the
+        // others empty and without a rate
+        expect(histogram.interval.unit).toBe('s');
+        const intervalMs = histogram.interval.value * 1000;
         expect(points).toStrictEqual(
-          points.map(({ timestamp }) =>
-            timestamp === populated
+          Array.from(
+            { length: (end - start) / intervalMs },
+            (_, index) => start + index * intervalMs
+          ).map((timestamp) =>
+            timestamp === Date.parse(TIMESTAMP)
               ? {
                   timestamp,
                   sessions: BUSY_SESSIONS,

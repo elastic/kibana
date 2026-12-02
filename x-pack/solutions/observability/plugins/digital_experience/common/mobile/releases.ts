@@ -10,7 +10,7 @@ import type { HistogramInterval } from '../types/applications';
 import type { RESULT_COLUMNS } from './fields';
 import { inValues, mobileColumn, resultColumn } from './fields';
 import { appStartStats, withAppStartDurations, type AppStartStats } from './app_starts';
-import { isReleaseSighting } from './crash_fingerprint';
+import { isReleaseSighting } from './crash_rate';
 import { kpiStats, releaseSeriesStats } from './kpis';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 

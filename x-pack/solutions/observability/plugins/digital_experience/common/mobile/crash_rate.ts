@@ -42,6 +42,17 @@ export const isCrashEvent = (): ESQLAstExpression =>
 const isNativeCrashEvent = (): ESQLAstExpression =>
   esql.exp`${isCrashEvent()} AND NOT COALESCE(${isJavascriptCrash()}, false)`;
 
+const isCrashEventName = (): ESQLAstExpression =>
+  esql.exp`COALESCE(${inValues('eventName', CRASH_EVENTS)}, false)`;
+
+/** The release in a crash's EDOT iOS report: `NULL` for any other document, empty without one. */
+const crashReportRelease = (isCrash: ESQLAstExpression = isCrashEventName()): ESQLAstExpression =>
+  esql.exp`CASE(${isCrash}, ${reportRelease()}, NULL)`;
+
+/** Whether a document shows its release ran: all but an EDOT iOS crash report without a `Version:` line. */
+export const isReleaseSighting = (): ESQLAstExpression =>
+  esql.exp`COALESCE(${crashReportRelease()} != "", true)`;
+
 export interface CrashEventsInRangeOptions {
   /** For which releases ran: an EDOT iOS report without a `Version:` line counts on no release. */
   releaseSightings?: boolean;
@@ -63,12 +74,12 @@ export const withCrashEventsInRange = (
   const ranRelease = releaseSightings
     ? sightedRelease(crashRelease, esql.exp`TO_STRING(${serviceVersion})`)
     : esql.exp`COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${serviceVersion}))`;
-  const inRange = query.pipe`EVAL ${isCrash} = COALESCE(${inValues('eventName', CRASH_EVENTS)}, false)`
+  const inRange = query.pipe`EVAL ${isCrash} = ${isCrashEventName()}`
     .pipe`WHERE NOT COALESCE(${isCrash} AND ${esql.exp(SENT_LATE)}, false)`
     .pipe`EVAL @timestamp = CASE(${isCrash}, ${esql.exp(CRASH_TIME)}, TO_DATETIME(@timestamp))`
     .pipe`WHERE @timestamp >= TO_DATETIME(${{ range_start: new Date(start).toISOString() }})
       AND @timestamp < TO_DATETIME(${{ range_end: new Date(end).toISOString() }})`
-    .pipe`EVAL ${crashRelease} = CASE(${isCrash}, ${reportRelease()}, NULL)`
+    .pipe`EVAL ${crashRelease} = ${crashReportRelease(isCrash)}`
     .pipe`EVAL ${serviceVersion} = ${ranRelease}`.pipe`DROP ${isCrash}, ${crashRelease}`;
 
   return release ? inRange.pipe`WHERE ${serviceVersion} == ${{ release }}` : inRange;

@@ -134,7 +134,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
   );
 
   apiTest(
-    'gives no marker to the release that sent an iOS report without a release',
+    'counts an iOS report without a release on the release that sent it, with no marker',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
@@ -144,8 +144,13 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
       });
 
       expect(response).toHaveStatusCode(200);
-      // 9.1.0 only sent, after the range, a report of a crash in it without a `Version:` line
-      const { markers } = response.body as MobileReleasesResponse;
+      // 9.1.0 only sent, after the range, a sessionless report of a crash in it without a
+      // `Version:` line: its device still counts, but it's no sighting of 9.1.0
+      const { releases, markers } = response.body as MobileReleasesResponse;
+      expect(releases.find(({ release }) => release === '9.1.0')).toMatchObject({
+        sessions: 0,
+        users: 1,
+      });
       expect(markers.map(({ release }) => release)).not.toContain('9.1.0');
     }
   );
@@ -223,7 +228,8 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
       expect(
         new Set(releases.filter(({ isOther }) => !isOther).map(({ release }) => release))
       ).toStrictEqual(new Set(TAIL_NAMED_RELEASES));
-      // Each release of the tail is below the floors, all of them together above
+      // Each release of the tail is below the floors, all of them together above; the rate is of
+      // all their sessions, not an average of each release's
       const otherCrashRate = TAIL_CRASHED_SESSIONS / TAIL_OTHER_SESSIONS;
       const other = releases.find(({ isOther }) => isOther);
       expect(other?.sessions).toBe(TAIL_OTHER_SESSIONS);

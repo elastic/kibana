@@ -90,20 +90,31 @@ export const BUSY_RELEASE = '4.0.0';
 
 /**
  * The releases of `MOBILE_APPS.tailAndroid`: five named ones with more sessions each than any of
- * the six left for "Other", which are each below the release health's floors and together above
+ * those left for "Other", which are each below the release health's floors and together above
  * them.
  */
 export const TAIL_NAMED_RELEASES = ['2.1.0', '2.2.0', '2.3.0', '2.4.0', '2.5.0'] as const;
 export const TAIL_NAMED_RELEASE_SESSIONS = 18;
-export const TAIL_OTHER_RELEASES = ['1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'] as const;
-export const TAIL_OTHER_RELEASE_SESSIONS = 17;
-export const TAIL_OTHER_SESSIONS = TAIL_OTHER_RELEASES.length * TAIL_OTHER_RELEASE_SESSIONS;
-/** Sessions of the "Other" releases with a crash, one each in the first three. */
+/**
+ * Sizes apart, so only the rate of all their sessions together is `TAIL_CRASHED_SESSIONS` over
+ * `TAIL_OTHER_SESSIONS`, not an average of each release's rate.
+ */
+const TAIL_OTHER_RELEASES = [
+  { version: '1.1.0', sessions: 2 },
+  { version: '1.2.0', sessions: 5 },
+  { version: '1.3.0', sessions: 9 },
+  ...['1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'].map((version) => ({ version, sessions: 17 })),
+];
+export const TAIL_OTHER_SESSIONS = TAIL_OTHER_RELEASES.reduce(
+  (total, { sessions }) => total + sessions,
+  0
+);
+/** Sessions of the "Other" releases with a crash, one each in the three smallest. */
 export const TAIL_CRASHED_SESSIONS = 3;
 
 const TAIL_SESSIONS = [
   ...TAIL_NAMED_RELEASES.map((version) => ({ version, sessions: TAIL_NAMED_RELEASE_SESSIONS })),
-  ...TAIL_OTHER_RELEASES.map((version) => ({ version, sessions: TAIL_OTHER_RELEASE_SESSIONS })),
+  ...TAIL_OTHER_RELEASES,
 ].flatMap(({ version, sessions }) =>
   Array.from({ length: sessions }, (_, index) => ({
     version,
@@ -402,7 +413,7 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     installationId: `installation-${sessionId}`,
     sessionId,
   })),
-  ...TAIL_OTHER_RELEASES.slice(0, TAIL_CRASHED_SESSIONS).map((version) => ({
+  ...TAIL_OTHER_RELEASES.slice(0, TAIL_CRASHED_SESSIONS).map(({ version }) => ({
     ...EDOT_MOBILE,
     serviceName: MOBILE_APPS.tailAndroid,
     sdkLanguage: 'java',

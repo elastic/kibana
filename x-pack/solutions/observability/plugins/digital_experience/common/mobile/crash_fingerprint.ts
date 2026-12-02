@@ -160,11 +160,6 @@ export const sightedRelease = (
   serviceVersion: ESQLAstExpression = mobileColumn('serviceVersion')
 ): ESQLAstExpression =>
   esql.exp`CASE(${crashRelease} IS NULL, ${serviceVersion}, ${nonEmpty(crashRelease)})`;
-
-/** Whether a document shows its release ran: all but an EDOT iOS report without a `Version:` line. */
-export const isReleaseSighting = (): ESQLAstExpression =>
-  esql.exp`COALESCE(${reportRelease()} != "", true)`;
-
 /** The OS version in an EDOT iOS report's `OS Version:` line, as `reportRelease` reads its release. */
 export const reportOsVersion = (): ESQLAstExpression => fromIosReport(IOS_REPORT_OS_VERSION_RULE);
 
