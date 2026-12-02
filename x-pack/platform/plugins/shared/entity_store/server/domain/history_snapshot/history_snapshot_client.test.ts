@@ -515,7 +515,11 @@ describe('HistorySnapshotClient', () => {
 
         const result = await client.runHistorySnapshot({ deadline: Date.now() + 1000 });
 
-        expect(result).toEqual({ ok: false, error: expect.any(Error) });
+        expect(result).toEqual({
+          ok: false,
+          error: expect.any(Error),
+          cause: new Error('delete failed'),
+        });
       });
 
       it('does not start a missing task again and deletes its partial copy', async () => {
