@@ -62,7 +62,7 @@ import {
   isIntegrationSetWithin,
   isStackArnInvalid,
 } from '../utils';
-import type { IacKeySurface } from '../../../../common/telemetry/iac_provisioner_events';
+import type { IacKeyCheckActionSurface } from '../../../../common/telemetry/iac_provisioner_events';
 import { TABS } from '../constants';
 
 export interface AwsIdentityFederationSetupProps {
@@ -108,7 +108,7 @@ export interface AwsIdentityFederationSetupProps {
    */
   savedSelection?: { connectorId: string; integrations: RenderIacTemplateIntegration[] };
   /** The UI surface the coverage check reports in telemetry; 'onboarding' when omitted. */
-  telemetrySurface?: IacKeySurface;
+  telemetrySurface?: IacKeyCheckActionSurface;
   /**
    * Fired with true while the form waits on a launched stack (its template grants the inputs
    * enabled at Launch), and with false when the wait ends or the setup unmounts.

@@ -14,7 +14,7 @@ import { CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS } from '../../../../common/serv
 import {
   IAC_PROVISIONER_KEY_CHECK_ACTION_EVENT,
   type IacKeyCheckAction,
-  type IacKeySurface,
+  type IacKeyCheckActionSurface,
 } from '../../../../common/telemetry/iac_provisioner_events';
 import type { RenderIacTemplateIntegration } from '../../../../common/types/rest_spec/iac_provisioner';
 import type { AccountType } from '../../../types';
@@ -67,7 +67,7 @@ export interface IacKeyCheckProps {
   /** False when the host does not block on the verdict; the callout then reads as a notice. */
   blocking?: boolean;
   /** The UI surface reported with the check's telemetry events. */
-  telemetrySurface?: IacKeySurface;
+  telemetrySurface?: IacKeyCheckActionSurface;
 }
 
 /**
