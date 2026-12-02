@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { CaseResponseProperties as CaseResponsePropertiesSchema } from '../../bundled-types.gen';
@@ -21,9 +21,12 @@ const SimilaritySchema = z.object({
 });
 
 const SimilarCaseSchema = CaseResponsePropertiesSchema.extend({
-  similarities: z.object({
-    observables: z.array(SimilaritySchema),
-  }),
+  similarities: lazySchema(() =>
+    z.object({
+      observables: z.array(SimilaritySchema),
+      total_observables: z.number().int().optional(),
+    })
+  ),
 });
 
 const InputSchema = z.object({
