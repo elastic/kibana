@@ -125,6 +125,7 @@ export const readSessionTranscriptsStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: readSessionTranscriptsInputSchema,
   outputSchema: readSessionTranscriptsOutputSchema,
   documentation: {

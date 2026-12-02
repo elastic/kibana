@@ -59,6 +59,7 @@ export const feedbackContextStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: feedbackContextInputSchema,
   outputSchema: feedbackContextOutputSchema,
   documentation: {

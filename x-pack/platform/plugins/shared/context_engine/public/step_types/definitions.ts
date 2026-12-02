@@ -5,9 +5,34 @@
  * 2.0.
  */
 
+import type { PublicStepDefinition } from '@kbn/workflows-extensions/public';
+import { VerifyKiStepDefinition } from './verify_ki_step';
+import { gatherMaintenanceStepDefinition } from './gather_maintenance';
+import { applyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
+import { recordMaintenanceRunStepDefinition } from './record_maintenance_run';
+import { feedbackContextStepDefinition } from './feedback_context';
+import { recordImprovementsStepDefinition } from './record_improvements';
+import { getDreamingStatusStepDefinition } from './get_dreaming_status';
+import { readSessionMemoriesStepDefinition } from './read_session_memories';
+import { readSessionTranscriptsStepDefinition } from './read_session_transcripts';
+import { applyDreamChangesStepDefinition } from './apply_dream_changes';
+import { applyDreamRelationshipsStepDefinition } from './apply_dream_relationships';
+
 export { createKiStepDefinition } from './create_ki';
 export { updateKiStepDefinition } from './update_ki';
 export { deleteKiStepDefinition } from './delete_ki';
-export { gatherMaintenanceStepDefinition } from './gather_maintenance';
-export { applyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
-export { recordMaintenanceRunStepDefinition } from './record_maintenance_run';
+
+/** The steps registered whatever the Context Engine setting, like on the server. */
+export const ungatedStepDefinitions: readonly PublicStepDefinition[] = [
+  VerifyKiStepDefinition,
+  gatherMaintenanceStepDefinition,
+  applyMaintenanceChangesStepDefinition,
+  recordMaintenanceRunStepDefinition,
+  feedbackContextStepDefinition,
+  recordImprovementsStepDefinition,
+  getDreamingStatusStepDefinition,
+  readSessionMemoriesStepDefinition,
+  readSessionTranscriptsStepDefinition,
+  applyDreamChangesStepDefinition,
+  applyDreamRelationshipsStepDefinition,
+];

@@ -76,6 +76,7 @@ export const recordImprovementsStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: recordImprovementsInputSchema,
   outputSchema: recordImprovementsOutputSchema,
   documentation: {

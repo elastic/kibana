@@ -11,7 +11,7 @@ import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extens
  * Registers the KI workflow steps when the Context Engine setting is on;
  * enabling it later requires a page reload.
  */
-export const registerStepDefinitions = ({
+export const registerKiStepDefinitions = ({
   workflowsExtensions,
   isContextEngineEnabled,
 }: {
@@ -35,17 +35,11 @@ export const registerStepDefinitions = ({
   );
 };
 
-/** Registers the steps of the managed maintenance workflow, which the server registers whatever the setting. */
-export const registerMaintenanceStepDefinitions = (
+/** Registers the other steps, which the server registers whatever the setting, with one dynamic import. */
+export const registerUngatedStepDefinitions = (
   workflowsExtensions: WorkflowsExtensionsPublicPluginSetup
 ): void => {
-  workflowsExtensions.registerStepDefinition(
-    async () => (await import('./definitions')).gatherMaintenanceStepDefinition
-  );
-  workflowsExtensions.registerStepDefinition(
-    async () => (await import('./definitions')).applyMaintenanceChangesStepDefinition
-  );
-  workflowsExtensions.registerStepDefinition(
-    async () => (await import('./definitions')).recordMaintenanceRunStepDefinition
+  workflowsExtensions.registerStepDefinitions(() =>
+    import('./definitions').then(({ ungatedStepDefinitions }) => ungatedStepDefinitions)
   );
 };

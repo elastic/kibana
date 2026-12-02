@@ -47,6 +47,7 @@ export const getDreamingStatusStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: getDreamingStatusInputSchema,
   outputSchema: getDreamingStatusOutputSchema,
   documentation: {

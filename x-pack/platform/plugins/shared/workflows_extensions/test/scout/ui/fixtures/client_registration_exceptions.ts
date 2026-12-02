@@ -40,14 +40,9 @@ export const CLIENT_REGISTRATION_EXCEPTIONS: readonly string[] = [
   'significantEvents.resolveModel',
 
   // @elastic/context-eng — context_engine
-  'context-engine.applyDreamChanges',
-  'context-engine.applyDreamRelationships',
+  // The client registers these only when the `contextEngine:enabled` advanced setting is on,
+  // while the server registers them whatever the setting.
   'context-engine.createKi',
   'context-engine.deleteKi',
-  'context-engine.getDreamingStatus',
-  'context-engine.getFeedbackContext',
-  'context-engine.readSessionMemories',
-  'context-engine.readSessionTranscripts',
-  'context-engine.recordImprovements',
   'context-engine.updateKi',
 ];
