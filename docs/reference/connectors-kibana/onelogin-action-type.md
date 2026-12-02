@@ -9,9 +9,9 @@ applies_to:
 
 # OneLogin connector [onelogin-action-type]
 
-OneLogin is a cloud identity and access management (IAM) service from One Identity that provides single sign-on (SSO) to an organization's apps, so one compromised OneLogin account can expose every app assigned to that user. The OneLogin connector uses the [OneLogin API](https://developers.onelogin.com/api-docs/2/getting-started/dev-overview) to respond to an identity incident, such as a suspicious sign-in or a stolen password. Investigate the user first, then lock the account, end the user's OneLogin session, or set a new password when the evidence shows the account is compromised.
+Use the OneLogin connector to respond to an identity incident in OneLogin, such as a suspicious sign-in or a stolen password. Look up a user, the user's apps, roles, and activity events, then lock the account, end the user's OneLogin session, or set a new password when the evidence shows the account is compromised. OneLogin is the cloud identity and access management (IAM) service from One Identity, and the connector works through the [OneLogin API](https://developers.onelogin.com/api-docs/2/getting-started/dev-overview).
 
-You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change data in OneLogin aren't offered to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change data in OneLogin (`lockUser`, `unlockUser`, `logUserOut`, `setPasswordCleartext`, and `deleteUser`) aren't offered to agents. Run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the API credential's scope allows them. A workflow can also run them, including a workflow that an agent starts. To keep these actions from running, enable only the read actions on the connector, and for a connector that only agents should use, give its API credential the **Read users** or **Read All** scope.
@@ -53,11 +53,11 @@ Client ID
 :   The client ID of the OneLogin API credential.
 
 Client secret
-:   The client secret of the same API credential. The connector sends the client ID and secret in the body of the token request and requests no scope: the API credential's scope decides what it may do.
+:   The client secret of the same API credential.
 
 ### Connector networking configuration [onelogin-connector-networking-configuration]
 
-Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations. The host `<subdomain>.onelogin.com` must be in the {{kib}} allowed hosts list (`xpack.actions.allowedHosts`).
+Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations. If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add `<subdomain>.onelogin.com` to it.
 
 ### Test connectors [onelogin-action-configuration]
 

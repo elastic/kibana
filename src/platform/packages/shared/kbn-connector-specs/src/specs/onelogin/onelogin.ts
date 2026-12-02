@@ -114,7 +114,7 @@ export const OneLogin: ConnectorSpec = {
     displayName: 'OneLogin',
     description: i18n.translate('connectorSpecs.onelogin.metadata.description', {
       defaultMessage:
-        'Investigate OneLogin users, apps, roles and events, and lock, sign out or set a new password for a compromised user',
+        'Investigate OneLogin users, apps, roles and events, and contain compromised accounts.',
     }),
     // New third party connectors default to an enterprise license by policy. The floor
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
