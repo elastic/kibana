@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { DynamicMetricAgg } from '@kbn/entity-store/common';
 import { ENTITY_ID_COLUMN } from '../generator';
 import type { OutputColumn } from '../generator';
 import type { ESQLValue, InventoryRow } from '../../../common';
@@ -23,8 +22,6 @@ interface EntityState {
   attributeSeen: Map<string, number | null>;
 }
 
-const COUNT_AGGS: ReadonlySet<DynamicMetricAgg> = new Set(['count', 'count_distinct']);
-
 const mergeInto = (
   state: EntityState,
   row: InventoryRow,
@@ -32,7 +29,7 @@ const mergeInto = (
   indexPattern: string
 ): void => {
   const rowSeen = lastSeenInstant(row);
-  columns.forEach(({ name, kind, agg }) => {
+  columns.forEach(({ name, kind }) => {
     const value = Object.hasOwn(row, name) ? row[name] : undefined;
     if (!hasValue(value)) {
       return;
@@ -55,17 +52,10 @@ const mergeInto = (
       }
       return;
     }
-    // Metrics, id, and identity: first non-null in plan order; null never clobbers. A count of 0
-    // yields to a later non-zero count: a source can miss things that exist, but cannot count
-    // things that do not. Only a metric records the index pattern of its plan in provenance.
+    // Metrics, id, and identity: first non-null in plan order; null never clobbers. Only a metric
+    // records the index pattern of its plan in provenance.
     if (kind === 'metric' || kind === 'id' || kind === 'identity') {
-      const zeroCountYields =
-        kind === 'metric' &&
-        agg !== undefined &&
-        COUNT_AGGS.has(agg) &&
-        current === 0 &&
-        value !== 0;
-      if (!hasValue(current) || zeroCountYields) {
+      if (!hasValue(current)) {
         state.row.set(name, value);
         if (kind === 'metric') {
           state.provenance.set(name, indexPattern);
@@ -77,10 +67,10 @@ const mergeInto = (
 
 /**
  * Merges every plan's rows by `entity.id` in plan order: attributes from the row with the newest
- * `last_seen`, metrics / `entity.id` / identity first non-null in plan order (for `count` and
- * `count_distinct`, first non-zero, else 0), `last_seen` newest; a null never replaces a value.
- * Provenance maps each attribute and metric column to the index pattern of the plan whose row
- * supplied the value; `entity.id`, identity fields and `last_seen` have none.
+ * `last_seen`, metrics / `entity.id` / identity first non-null in plan order, `last_seen` newest;
+ * a null never replaces a value. Provenance maps each attribute and metric column to the index
+ * pattern of the plan whose row supplied the value; `entity.id`, identity fields and `last_seen`
+ * have none.
  */
 export const mergeRows = (results: PlanResult[], columns: OutputColumn[]): MergeResult => {
   const orderedPlans = [...results].sort((a, b) => a.plan.index - b.plan.index);

@@ -143,50 +143,20 @@ describe('mergeRows', () => {
     expect(provenance.a.cpu).toBe('pattern-0');
   });
 
-  describe('a count metric', () => {
-    const countColumns: OutputColumn[] = [
-      { name: 'entity.id', kind: 'id' },
-      { name: 'cpu', kind: 'metric', fieldByPlan: { 0: 'cpu', 1: 'cpu' }, agg: 'avg' },
-      { name: 'restarts', kind: 'metric', fieldByPlan: { 0: 'r', 1: 'r' }, agg: 'count' },
-      { name: 'pods', kind: 'metric', fieldByPlan: { 0: 'p', 1: 'p' }, agg: 'count_distinct' },
-      { name: 'last_seen', kind: 'last_seen' },
-    ];
-
-    // `undefined` leaves the entity out of that plan; a number or null is its value there.
-    const mergeCount = (
-      column: 'cpu' | 'restarts' | 'pods',
-      first: number | null | undefined,
-      second: number | null | undefined
-    ) =>
-      mergeRows(
-        [first, second].map((value, index) =>
-          result(index, value === undefined ? [] : [{ 'entity.id': 'a', [column]: value }])
-        ),
-        countColumns
-      );
-
-    it.each([
-      ['restarts', 0, 3, 3, 'pattern-1'],
-      ['restarts', 0, 0, 0, 'pattern-0'],
-      ['restarts', 0, undefined, 0, 'pattern-0'],
-      ['restarts', undefined, 0, 0, 'pattern-1'],
-      ['restarts', 5, 3, 5, 'pattern-0'],
-      ['restarts', null, 3, 3, 'pattern-1'],
-      ['pods', 0, 2, 2, 'pattern-1'],
-    ] as const)(
-      'merges %s %p then %p to %p from %s',
-      (column, first, second, expected, pattern) => {
-        const { rows, provenance } = mergeCount(column, first, second);
-        expect(rows[0][column]).toBe(expected);
-        expect(provenance.a[column]).toBe(pattern);
-      }
+  it('keeps an earlier plan zero count over a later plan non-zero count', () => {
+    const { rows, provenance } = mergeRows(
+      [
+        result(0, [{ 'entity.id': 'a', pods: 0, last_seen: '2026-01-01T00:00:00.000Z' }]),
+        result(1, [{ 'entity.id': 'a', pods: 3, last_seen: '2026-01-02T00:00:00.000Z' }]),
+      ],
+      [
+        { name: 'entity.id', kind: 'id' },
+        { name: 'pods', kind: 'metric', fieldByPlan: { 0: 'pod', 1: 'pod' }, agg: 'count' },
+        { name: 'last_seen', kind: 'last_seen' },
+      ]
     );
-
-    it('keeps the first zero of a metric that is not a count', () => {
-      const { rows, provenance } = mergeCount('cpu', 0, 0.5);
-      expect(rows[0].cpu).toBe(0);
-      expect(provenance.a.cpu).toBe('pattern-0');
-    });
+    expect(rows[0].pods).toBe(0);
+    expect(provenance.a.pods).toBe('pattern-0');
   });
 
   it('records metric provenance as the pattern of the plan that supplied the value, apart from the attributes', () => {
