@@ -167,6 +167,15 @@ export type ResolvedUsersResponse = UiamResolvedUsersResponse;
  */
 const RESOLVE_USERS_BATCH_SIZE = 100;
 
+/**
+ * The codes UIAM answers a read of an unknown service account with: a 403 when the account is
+ * gone before authorization, and a 404 when it disappears between authorization and the read.
+ */
+const SERVICE_ACCOUNT_NOT_FOUND_CODES = new Set<string>([
+  UIAM_ERROR_CODES.ORGANIZATION_SERVICE_ACCOUNT_NOT_FOUND,
+  UIAM_ERROR_CODES.SA_NOT_FOUND,
+]);
+
 type UiamAuthorizationDecision = 'permit' | 'deny';
 
 /**
@@ -381,8 +390,8 @@ export interface UiamServicePublic {
   /**
    * Fetches one service account via the UIAM service. Only returns the account when its
    * `assumable_by` policy names this Kibana's project. Resolves `null` when UIAM does not know the
-   * account, whether it says so with a 404 or with the 403 it sends for an unknown account. A 404
-   * without a UIAM error code rejects, because it may not come from UIAM.
+   * account, which it says with one of two error codes, on a 403 or a 404. Any other 404 rejects,
+   * because it may be about something else or may not come from UIAM at all.
    * `signal` aborts the request.
    */
   getServiceAccount(
@@ -1086,14 +1095,12 @@ export class UiamService implements UiamServicePublic {
       this.#logger.debug(`Successfully got service account [${serviceAccountId}].`);
       return response;
     } catch (err) {
-      // An unknown account is an answer rather than a failure, so it resolves rather than throws. A
-      // 404 counts only when it carries a UIAM error code: one from a gateway in front of UIAM
-      // says nothing about the account, and callers remove bindings when an account is gone.
+      // An unknown account is an answer rather than a failure, so it resolves rather than throws.
+      // Only the codes UIAM uses for an unknown account count, whatever the status. A 404 for any
+      // other reason, or from a gateway in front of UIAM, says nothing about the account, and
+      // callers remove bindings when an account is gone.
       const errorCode = UiamService.#getErrorCode(err);
-      if (
-        errorCode === UIAM_ERROR_CODES.ORGANIZATION_SERVICE_ACCOUNT_NOT_FOUND ||
-        (Boom.isBoom(err) && err.output.statusCode === 404 && errorCode !== undefined)
-      ) {
+      if (errorCode !== undefined && SERVICE_ACCOUNT_NOT_FOUND_CODES.has(errorCode)) {
         this.#logger.debug(`Service account [${serviceAccountId}] was not found.`);
         return null;
       }

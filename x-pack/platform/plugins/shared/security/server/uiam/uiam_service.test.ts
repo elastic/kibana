@@ -2200,7 +2200,28 @@ describe('UiamService', () => {
       );
     });
 
-    it('resolves `null` for a 404, logging it at debug only', async () => {
+    it('resolves `null` for the 404 UIAM sends when the account disappears before the read, logging it at debug only', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 404,
+        headers: new Headers(),
+        json: async () => ({
+          error: {
+            code: UIAM_ERROR_CODES.SA_NOT_FOUND,
+            type: 'DATA',
+            message: 'Service account [missing] not found',
+          },
+        }),
+      });
+
+      await expect(uiamService.getServiceAccount('missing')).resolves.toBeNull();
+      expect(uiamServiceLogger.error).not.toHaveBeenCalled();
+      expect(uiamServiceLogger.debug).toHaveBeenCalledWith(
+        'Service account [missing] was not found.'
+      );
+    });
+
+    it('rejects a 404 that carries any other UIAM error code', async () => {
       fetchSpy.mockResolvedValue({
         ok: false,
         status: 404,
@@ -2214,11 +2235,10 @@ describe('UiamService', () => {
         }),
       });
 
-      await expect(uiamService.getServiceAccount('missing')).resolves.toBeNull();
-      expect(uiamServiceLogger.error).not.toHaveBeenCalled();
-      expect(uiamServiceLogger.debug).toHaveBeenCalledWith(
-        'Service account [missing] was not found.'
-      );
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+      expect(uiamServiceLogger.error).toHaveBeenCalled();
     });
 
     it('rejects a 404 that carries no UIAM error code, which may come from a gateway', async () => {
