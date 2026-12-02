@@ -31,8 +31,8 @@ export interface ResolvedConnectorsForFeature {
  * Resolves the full, ordered model list for a feature.
  *
  * The priority resolution is:
- *   - If `taskType` is not chat completion, the default only setting does not apply: the default is a chat model.
- *   - If the default only setting is enabled, return just the default connector without feature-declared parameters (or nothing if not set).
+ *   - If the default only setting is enabled, return just the default connector without feature-declared parameters
+ *     (or nothing if not set, or if `taskType` is not chat completion: the default is a chat model).
  *   - If `opts.onlyReturnConfigured` is true, return only the explicitly configured endpoints
  *     (SO override or recommendedEndpoints) without prepending the global default or the full
  *     connector catalog. An empty list signals "nothing explicitly configured".
@@ -94,8 +94,12 @@ export const resolveModelsForFeature = async ({
       return { endpoints: [], warnings: [], soEntryFound: false };
     });
 
-  if (defaultConnectorOnly && taskType === CHAT_COMPLETION_TASK_TYPE) {
-    if (!defaultConnectorId || defaultConnectorId === NO_DEFAULT_CONNECTOR) {
+  if (defaultConnectorOnly) {
+    if (
+      taskType !== CHAT_COMPLETION_TASK_TYPE ||
+      !defaultConnectorId ||
+      defaultConnectorId === NO_DEFAULT_CONNECTOR
+    ) {
       return { connectors: [], warnings: [], soEntryFound: false };
     }
     const connector = await fetchConnectorById(defaultConnectorId);

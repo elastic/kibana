@@ -56,7 +56,7 @@ export const AddModelPopover: React.FC<AddModelPopoverProps> = ({
   panelWidth,
   allowTemplateRequiredModels = false,
 }) => {
-  const { data: connectors = [] } = useConnectors(taskType);
+  const { data: connectors = [], isLoading, isError } = useConnectors(taskType);
   const [isOpen, setIsOpen] = useState(false);
 
   const options: EuiSelectableOption[] = useMemo(() => {
@@ -156,6 +156,14 @@ export const AddModelPopover: React.FC<AddModelPopoverProps> = ({
         singleSelection
         searchable
         data-test-subj="add-model-selectable"
+        isLoading={isLoading}
+        errorMessage={
+          isError
+            ? i18n.translate('xpack.searchInferenceEndpoints.settings.addModel.loadError', {
+                defaultMessage: 'Unable to load models',
+              })
+            : undefined
+        }
         searchProps={{
           placeholder: i18n.translate('xpack.searchInferenceEndpoints.settings.addModel.search', {
             defaultMessage: 'Search models...',

@@ -65,12 +65,11 @@ export const ModelSettings: React.FC = () => {
   const { enableAi, featureSpecificModels } = defaultModelState;
   const defaultModelValidation = useDefaultModelValidation(defaultModelState);
   const { data: connectors, isLoading: connectorsLoading } = useConnectors();
-  const hasDecisionFeature = sections.some(({ children }) =>
-    children.some(({ taskType }) => taskType === DECISION_TASK_TYPE)
+  const { data: decisionConnectors } = useConnectors(DECISION_TASK_TYPE);
+  const allConnectors = useMemo(
+    () => [...(connectors ?? []), ...(decisionConnectors ?? [])],
+    [connectors, decisionConnectors]
   );
-  const { data: decisionConnectors } = useConnectors(DECISION_TASK_TYPE, {
-    enabled: hasDecisionFeature,
-  });
   const {
     services: { application, http },
   } = useKibana();
@@ -78,7 +77,7 @@ export const ModelSettings: React.FC = () => {
   const usageTracker = useUsageTracker();
   const deprecatedEndpointsMap: Map<string, EndpointDeprecationInfo> = useMemo(() => {
     return new Map(
-      [...(connectors ?? []), ...(decisionConnectors ?? [])]
+      allConnectors
         .filter((connector) => isModelDeprecated(connector.metadata))
         .map((connector) => [
           connector.connectorId,
@@ -89,7 +88,7 @@ export const ModelSettings: React.FC = () => {
           },
         ])
     );
-  }, [connectors, decisionConnectors]);
+  }, [allConnectors]);
   const [deprecatedAssignedModels, eolAssignedModels] = useMemo(() => {
     const eolModels = new Set<string>();
     const deprecatedModels = new Set<string>();

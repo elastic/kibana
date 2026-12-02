@@ -21,10 +21,6 @@ import { getInferenceEndpoints } from './get_inference_endpoints';
 const OCR_ONLY_PROPERTY = 'ocr-only';
 
 export interface GetConnectorListFilter {
-  /**
-   * The task type of the inference endpoints to list, `chat_completion` by default. Any other task
-   * type lists only inference endpoints: stack connectors are chat models.
-   */
   taskType?: InferenceTaskType;
 }
 

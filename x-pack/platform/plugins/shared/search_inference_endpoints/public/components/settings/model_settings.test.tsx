@@ -583,7 +583,7 @@ describe('ModelSettings', () => {
         </Wrapper>
       );
 
-      expect(mockUseConnectors).toHaveBeenCalledWith('decision', { enabled: true });
+      expect(mockUseConnectors).toHaveBeenCalledWith('decision');
       expect(screen.getByTestId('deprecatedModelsCallout')).toHaveTextContent('Deprecated Model');
     });
 

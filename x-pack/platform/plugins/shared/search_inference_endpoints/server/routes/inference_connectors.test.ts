@@ -237,11 +237,11 @@ describe('GET /internal/search_inference_endpoints/connectors', () => {
     });
   });
 
-  it('lists the models of the feature task type and skips the default only setting for a non-chat feature', async () => {
+  it('lists the models of the feature task type for a non-chat feature', async () => {
     const decisionModel = inferenceConnector('decision-1');
     getForFeature.mockResolvedValue({ endpoints: [], warnings: [], soEntryFound: false });
     getConnectorList.mockResolvedValue([decisionModel]);
-    registerRoute({ defaultConnectorId: 'default-id', defaultConnectorOnly: true }, {
+    registerRoute({ defaultConnectorId: 'default-id' }, {
       get: jest.fn(() => ({
         featureId: 'decision_feature',
         taskType: 'decision',
