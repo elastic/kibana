@@ -20,9 +20,11 @@ const mockCanvasModuleLoaded = jest.fn();
 jest.mock('./workflow_graph_canvas', () => {
   mockCanvasModuleLoaded();
   return {
-    WorkflowGraphCanvasWithoutProvider: ({ selectedStepId }: { selectedStepId?: string }) => (
-      <div data-test-subj="loadedCanvas">{selectedStepId}</div>
-    ),
+    WorkflowGraphCanvasWithoutProvider: ({ selectedStepId }: { selectedStepId?: string }) => {
+      // Stands for a canvas hook that throws while rendering, outside the canvas' own boundary.
+      if (selectedStepId === 'boom') throw new Error('Canvas hook failed');
+      return <div data-test-subj="loadedCanvas">{selectedStepId}</div>;
+    },
   };
 });
 
@@ -55,5 +57,36 @@ describe('lazy WorkflowGraphCanvasWithoutProvider', () => {
     await preloadWorkflowGraphCanvas();
 
     expect(mockCanvasModuleLoaded).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a canvas that throws, and shows the canvas again once the workflow changes', async () => {
+    // React logs the error the boundary catches; it is expected here.
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const onLayoutFailed = jest.fn();
+    const { rerender } = render(
+      <WorkflowGraphCanvasWithoutProvider
+        {...canvasProps({ selectedStepId: 'boom', onLayoutFailed })}
+      />
+    );
+
+    expect(await screen.findByText('Canvas hook failed')).toBeInTheDocument();
+    expect(onLayoutFailed).toHaveBeenCalledWith('Canvas hook failed');
+
+    // The user fixes the YAML: the callout must not stay for the rest of the page's life.
+    const fixedWorkflow = {
+      version: '1' as const,
+      name: 'fixed',
+      enabled: true,
+      triggers: [{ type: 'manual' as const }],
+      steps: [],
+    };
+    rerender(
+      <WorkflowGraphCanvasWithoutProvider
+        {...canvasProps({ selectedStepId: 'step_2', workflow: fixedWorkflow, onLayoutFailed })}
+      />
+    );
+
+    expect(await screen.findByTestId('loadedCanvas')).toHaveTextContent('step_2');
+    consoleError.mockRestore();
   });
 });

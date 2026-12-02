@@ -204,13 +204,17 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     onReady,
     defaultViewport,
     onViewportChange,
-    edit,
+    edit: editProp,
     nodeConfigWarnings,
     flashNodeId,
     pendingInsert,
     suppressInsertionControls,
     emptyState,
   } = props;
+  // While the YAML is invalid the graph shows the last valid one, so an edit made on it would be
+  // applied to YAML that no longer matches. The dimmed wrapper does not stop that: React Flow
+  // nodes and the wire controls set `pointer-events` themselves, and shortcuts ignore CSS.
+  const edit = isYamlValid ? editProp : undefined;
 
   const defaultEdgeOptions = useMemo(
     () => ({
@@ -306,7 +310,11 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
   }, [selectedStepId, onStepSelect]);
 
   const handleMoveEnd = useCallback(
-    (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => onViewportChange?.(viewport),
+    (event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+      // React Flow passes null for programmatic viewport changes (initial framing,
+      // setCenter, setViewport). Only persist viewports the user initiated.
+      if (event) onViewportChange?.(viewport);
+    },
     [onViewportChange]
   );
 

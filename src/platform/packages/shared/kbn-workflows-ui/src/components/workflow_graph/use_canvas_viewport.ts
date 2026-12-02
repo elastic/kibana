@@ -107,6 +107,14 @@ export const useCanvasViewport = ({
   // click, so gating on it fired the centering then, over the zoom and position the user chose.)
   const measuredWidth = useStore((s) => s.width);
   const measuredHeight = useStore((s) => s.height);
+  // React Flow writes `width || 500` into its store, so a non-zero store size only proves its
+  // ResizeObserver ran, not that the container is laid out (a 0×0 container reports 500×500).
+  // Framing against that fallback would use up the one-time initial frame, so also require the
+  // wrapper's own box. The wrapper is attached before any effect runs; only a bare hook has none.
+  const isContainerLaidOut = useCallback((): boolean => {
+    const container = wrapperRef.current;
+    return !container || (container.clientWidth > 0 && container.clientHeight > 0);
+  }, []);
   const hasCenteredInitialViewRef = useRef(false);
   const readySignalledRef = useRef(false);
   const signalReady = useCallback(() => {
@@ -246,7 +254,7 @@ export const useCanvasViewport = ({
     if (!instance || nodes.length === 0) {
       return;
     }
-    if (measuredWidth <= 0 || measuredHeight <= 0) {
+    if (measuredWidth <= 0 || measuredHeight <= 0 || !isContainerLaidOut()) {
       return;
     }
 
@@ -261,6 +269,7 @@ export const useCanvasViewport = ({
     nodes.length,
     selectedNodePanelInset,
     applyCenteredViewport,
+    isContainerLaidOut,
     signalReady,
   ]);
 
@@ -272,10 +281,16 @@ export const useCanvasViewport = ({
     if (!instanceReady || nodes.length === 0 || measuredWidth <= 0 || measuredHeight <= 0) {
       return undefined;
     }
+    if (!isContainerLaidOut()) return undefined;
     const instance = flowInstanceRef.current;
     if (!instance) return undefined;
 
     applyCenteredViewport(instance, 0);
+    // The first structure is framed: from here on this is no longer the page load, so the one-time
+    // initial centering must not run again on the next layout change once the window closes.
+    hadWorkflowStructureRef.current = true;
+    hasCenteredInitialViewRef.current = true;
+    signalReady();
     const settleTimer = setTimeout(() => {
       applyCenteredViewport(instance, 0);
       homeAfterFirstStructureRef.current = false;
@@ -288,6 +303,8 @@ export const useCanvasViewport = ({
     nodes.length,
     selectedNodePanelInset,
     applyCenteredViewport,
+    isContainerLaidOut,
+    signalReady,
     hasWorkflowStructure,
   ]);
 
@@ -304,7 +321,7 @@ export const useCanvasViewport = ({
     if (!instance || nodes.length === 0) {
       return;
     }
-    if (measuredWidth <= 0 || measuredHeight <= 0) {
+    if (measuredWidth <= 0 || measuredHeight <= 0 || !isContainerLaidOut()) {
       return;
     }
 
@@ -320,6 +337,7 @@ export const useCanvasViewport = ({
     nodes.length,
     focusNodeBesidePanel,
     applyHomeViewport,
+    isContainerLaidOut,
     signalReady,
     hasWorkflowStructure,
   ]);
@@ -329,10 +347,10 @@ export const useCanvasViewport = ({
     if (previousDirectionRef.current === direction) {
       return;
     }
-    previousDirectionRef.current = direction;
 
     const instance = flowInstanceRef.current;
     if (!instance || nodes.length === 0) {
+      previousDirectionRef.current = direction;
       return;
     }
 
@@ -340,6 +358,9 @@ export const useCanvasViewport = ({
     let raf2: number | undefined;
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
+        // The change counts as handled only here: a re-render before this point cancels both
+        // frames, and the re-run has to schedule the reframe again.
+        previousDirectionRef.current = direction;
         if (fitViewProp) {
           void instance.fitView({
             padding: fitViewOptionsProp?.padding ?? 0.08,
