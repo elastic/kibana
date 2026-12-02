@@ -21,7 +21,23 @@ export class PolicySettingsPage {
   readonly confirmModalConfirmButton: Locator;
   readonly successToast: Locator;
 
+  /** DIAGNOSTIC for #308953: recent Fleet/endpoint/internal requests seen by this page. */
+  private readonly networkLog: string[] = [];
+
   constructor(private readonly page: ScoutPage) {
+    this.page.on('response', async (response) => {
+      const url = response.url();
+      if (!/\/(api\/fleet|api\/endpoint|internal\/)/.test(url)) return;
+      const request = response.request();
+      const status = response.status();
+      let line = `${new Date().toISOString()} ${request.method()} ${url} -> ${status}`;
+      if (status >= 400 || request.method() !== 'GET') {
+        const body = await response.text().catch(() => '<unreadable>');
+        line += ` body=${body.slice(0, 1500)}`;
+      }
+      this.networkLog.push(line);
+      if (this.networkLog.length > 60) this.networkLog.shift();
+    });
     this.saveButton = this.page.testSubj.locator('policyDetailsSaveButton');
     this.malwareProtectionSwitch = this.page.testSubj.locator(
       'endpointPolicyForm-malware-enableDisableSwitch'
@@ -76,7 +92,19 @@ export class PolicySettingsPage {
   async save(): Promise<void> {
     await this.saveButton.click();
     await this.confirmModalConfirmButton.click();
-    await this.successToast.waitFor({ state: 'visible' });
+    try {
+      await this.successToast.waitFor({ state: 'visible' });
+    } catch (error) {
+      const toasts = await this.page.testSubj
+        .locator('globalToastList')
+        .innerText()
+        .catch(() => 'n/a');
+      throw new Error(
+        `[diag #308953] no success toast after save. Toasts: ${toasts}\nLast requests:\n${this.networkLog
+          .slice(-40)
+          .join('\n')}\n${(error as Error).message}`
+      );
+    }
     // The toast can cover the form; close it so later actions and reads are not blocked.
     await this.successToast.getByTestId('toastCloseButton').click();
     await this.successToast.waitFor({ state: 'hidden' });
