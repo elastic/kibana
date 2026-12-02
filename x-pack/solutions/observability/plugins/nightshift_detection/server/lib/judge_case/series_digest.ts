@@ -16,18 +16,23 @@ const NUMERIC_TYPES: readonly string[] = ESQL_NUMBER_TYPES.filter(
   (type) => !type.startsWith('counter_')
 );
 
-/** A row of the series: its date and measure. */
+/** A row of the series: its date and measure, which is `null` when the row has no value. */
 interface Point {
   period: string;
   time: number;
+  value: number | null;
+}
+
+/** A row with a value. */
+interface ValuedPoint extends Point {
   value: number;
 }
 
 /** A stretch of rows above zero while it is read: its first and last row and its highest. */
 interface RangeInProgress {
-  start: Point;
-  end: Point;
-  peak: Point;
+  start: ValuedPoint;
+  end: ValuedPoint;
+  peak: ValuedPoint;
 }
 
 const toRange = ({ start, end, peak }: RangeInProgress): SeriesRange => ({
@@ -52,11 +57,12 @@ const hasType = (types: readonly string[], type: string | undefined): boolean =>
 /**
  * Reads the rows of a result as a series, finding its columns by their ES|QL type, not their
  * values: the only date column (`date` or `date_nanos`) orders the rows, the only other numeric
- * column (`long`, `integer`, `double` or `unsigned_long`) is the measure. A row with no date or no value is skipped and does not break a
- * range; only a row at zero does. A range is an unbroken stretch of rows above zero; the
+ * column (`long`, `integer`, `double` or `unsigned_long`) is the measure. A row with no date is
+ * skipped. A row with no value is a row of the series whose value is unknown, so like a row at zero
+ * it ends a range. A range is an unbroken stretch of rows above zero; the
  * {@link SERIES_MAX_RANGES} most recent are kept, in time order. It returns `undefined` for a
  * result that is not a series: no date column or several, no or several numeric columns, a
- * negative value (which a count never has), two rows in one period, periods of unequal length, or
+ * negative value (which a count never has), no row with a value, two rows in one period, periods of unequal length, or
  * more rows than the cap.
  */
 export const digestSeries = ({
@@ -86,13 +92,16 @@ export const digestSeries = ({
     .flatMap((row): Point[] => {
       const period = row[dateColumn];
       const value = row[measure];
-      return typeof period === 'string' && typeof value === 'number'
-        ? [{ period, time: Date.parse(period), value }]
+      return typeof period === 'string'
+        ? [{ period, time: Date.parse(period), value: typeof value === 'number' ? value : null }]
         : [];
     })
     .sort((a, b) => a.time - b.time);
-  // Dates and numbers exist, but never on the same row: nothing to measure.
-  if (points.length === 0 || points.some(({ value }) => value < 0)) {
+  // No row has a value: nothing to measure.
+  if (
+    points.every(({ value }) => value === null) ||
+    points.some(({ value }) => value !== null && value < 0)
+  ) {
     return undefined;
   }
   const gaps = points.slice(1).map(({ time }, index) => time - points[index].time);
@@ -103,18 +112,19 @@ export const digestSeries = ({
 
   const ranges: RangeInProgress[] = [];
   let current: RangeInProgress | undefined;
-  for (const point of points) {
-    if (point.value <= 0) {
+  for (const { value, ...rest } of points) {
+    if (value === null || value <= 0) {
       current = undefined;
       continue;
     }
+    const point: ValuedPoint = { ...rest, value };
     if (!current) {
       current = { start: point, end: point, peak: point };
       ranges.push(current);
       continue;
     }
     current.end = point;
-    if (point.value > current.peak.value) {
+    if (value > current.peak.value) {
       current.peak = point;
     }
   }

@@ -67,12 +67,32 @@ describe('digestSeries', () => {
     });
   });
 
-  it('skips rows with no date or no value', () => {
-    expect(digestOf([...series([1, null, 1]), { period: null, matches: 99 }])).toMatchObject({
+  it('ends a range at a row with no value, and keeps the row in the series', () => {
+    expect(digestOf(series([1, null, 1, 1]))).toMatchObject({
       from: at(0),
-      to: at(2),
-      // The null row is not a row of the series, so the rows around it are consecutive.
-      nonzero_row_ranges: [{ from: at(0), to: at(2), peak_value: 1, peak_at: at(0) }],
+      to: at(3),
+      nonzero_row_ranges: [
+        { from: at(0), to: at(0), peak_value: 1, peak_at: at(0) },
+        { from: at(2), to: at(3), peak_value: 1, peak_at: at(2) },
+      ],
+      last_row_value: 1,
+    });
+  });
+
+  it('reports no value when the newest row has none', () => {
+    expect(digestOf(series([1, 2, null]))).toMatchObject({ to: at(2), last_row_value: null });
+  });
+
+  it('is no series when no row has a value', () => {
+    expect(
+      digestSeries({ rows: series([null, null]), overCap: false, columnTypes: COLUMN_TYPES })
+    ).toBeUndefined();
+  });
+
+  it('skips a row with no date', () => {
+    expect(digestOf([...series([1, 1]), { period: null, matches: 99 }])).toMatchObject({
+      from: at(0),
+      to: at(1),
       last_row_value: 1,
     });
   });

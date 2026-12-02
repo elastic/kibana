@@ -71,8 +71,11 @@ export interface SeriesFields {
   nonzero_row_ranges: SeriesRange[];
   /** How many older ranges were left out; present only when above 0. */
   ranges_omitted?: number;
-  /** The value of the newest row read; its time is the window's end less one bucket, which the query and `as_of` give. */
-  last_row_value: number;
+  /**
+   * The value of the newest row read, `null` when that row has no value; its time is the window's
+   * end less one bucket, which the query and `as_of` give.
+   */
+  last_row_value: number | null;
 }
 
 /** What a result that is not a series has of the series fields: none. */
