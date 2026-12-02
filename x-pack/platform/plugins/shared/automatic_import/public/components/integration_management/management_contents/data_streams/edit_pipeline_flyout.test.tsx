@@ -1354,6 +1354,91 @@ describe('EditPipelineFlyout', () => {
       expect(request.changes).toContainEqual({ name: 'test.number', type: 'long' });
     });
 
+    it('follows later saves once a refetch matches the draft', async () => {
+      const withPipeline = (value: string, version: string) => ({
+        data: createMockResults({
+          ingest_pipeline: { processors: [{ set: { field: 'test.field', value } }] },
+          version,
+        }),
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: jest.fn(),
+      });
+      const handEdited = { processors: [{ set: { field: 'test.field', value: 'mine' } }] };
+      mockUIState.selectedPipelineTab = 'pipeline';
+      const { rerender } = render(<EditPipelineFlyout {...defaultProps} />);
+      mockEditorValue.current = JSON.stringify(handEdited, null, 2);
+      fireEvent.click(screen.getByTestId('code-editor-set'));
+
+      // Someone else saves the same pipeline, then a further change.
+      mockUseGetDataStreamResults.mockReturnValue(withPipeline('mine', 'v2'));
+      rerender(<EditPipelineFlyout {...defaultProps} />);
+      mockUseGetDataStreamResults.mockReturnValue(withPipeline('theirs', 'v3'));
+      rerender(<EditPipelineFlyout {...defaultProps} />);
+
+      expect(screen.getByTestId('code-editor')).toHaveTextContent('theirs');
+      expect(screen.getByTestId('editPipelineFlyoutSaveButton')).toBeDisabled();
+    });
+
+    it('previews hand edits kept by a rebuild when returning to the Table', async () => {
+      mockUIState.selectedPipelineTab = 'pipeline';
+      const { rerender } = render(<EditPipelineFlyout {...defaultProps} />);
+      mockApplyEdits.mockResolvedValueOnce({
+        status: 'failure',
+        field_errors: [
+          {
+            name: 'test.number',
+            issue: 'convert_failed',
+            failing_documents: 1,
+            total_documents: 1,
+          },
+        ],
+      });
+      const showTab = async (tab: 'table' | 'pipeline') => {
+        await userEvent.click(
+          screen.getByRole('tab', { name: tab === 'table' ? 'Table' : 'Ingest pipeline' })
+        );
+        await waitFor(() => expect(mockSelectPipelineTab).toHaveBeenLastCalledWith(tab));
+        mockUIState.selectedPipelineTab = tab;
+        rerender(<EditPipelineFlyout {...defaultProps} />);
+      };
+
+      mockEditorValue.current = JSON.stringify({
+        processors: [
+          { set: { field: 'new.field', value: 'added' } },
+          {
+            convert: {
+              tag: 'automatic_import_field_type:test.number',
+              field: 'test.number',
+              type: 'string',
+            },
+          },
+        ],
+      });
+      fireEvent.click(screen.getByTestId('code-editor-set'));
+      await showTab('table');
+      await userEvent.click(screen.getByTestId('mappingEditorInlineTypeSelect-test.number'));
+      await userEvent.click(screen.getByTestId('mappingEditorTypeOption-long'));
+      await showTab('pipeline');
+      mockApplyEdits.mockImplementationOnce(
+        async ({ ingestPipeline }: { ingestPipeline: string }) => ({
+          status: 'preview',
+          dropped_field_types: [],
+          ...createMockResults({ ingest_pipeline: JSON.parse(ingestPipeline) }),
+        })
+      );
+      await showTab('table');
+
+      expect(mockApplyEdits).toHaveBeenCalledTimes(2);
+      expect(mockApplyEdits).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          dryRun: true,
+          ingestPipeline: expect.stringContaining('new.field'),
+        })
+      );
+    });
+
     it('sends the revert when the saved type is picked after a failed preview', async () => {
       mockApplyEdits.mockResolvedValueOnce({
         status: 'failure',
@@ -1964,16 +2049,18 @@ describe('EditPipelineFlyout', () => {
           async ({
             dryRun,
             acknowledgeBreakingChanges,
+            ingestPipeline,
           }: {
             dryRun: boolean;
             acknowledgeBreakingChanges?: boolean;
+            ingestPipeline: string;
           }) => {
             if (dryRun) {
               return {
                 status: 'preview',
                 dropped_field_types: [],
                 removed_approved_fields: removedFields,
-                ...createMockResults(),
+                ...createMockResults({ ingest_pipeline: JSON.parse(ingestPipeline) }),
               };
             }
             if (!acknowledgeBreakingChanges) {

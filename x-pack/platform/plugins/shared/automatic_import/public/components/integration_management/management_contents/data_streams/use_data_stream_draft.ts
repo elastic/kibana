@@ -409,14 +409,24 @@ export const useDataStreamDraft = ({
   }, [clearDraft, dataStreamId]);
 
   // A draft with nothing staged follows the saved pipeline, unless the text has hand edits, which
-  // are kept. Generated processors left from reverted types are replaced.
+  // are kept. Generated processors left from reverted types are replaced. A draft that a refetch
+  // matches is clean again, so it starts over from that pipeline and follows later saves.
   useEffect(() => {
-    if (preview || hasPending || pipelineText !== syncedTextRef.current) return;
+    if (hasPending) return;
+    if (pipelineText === baselineText) {
+      const isFresh =
+        !preview &&
+        loadedTextRef.current === baselineText &&
+        syncedTextRef.current === baselineText;
+      if (!isFresh) clearDraft(baselineText);
+      return;
+    }
+    if (preview || pipelineText !== syncedTextRef.current) return;
     if (toHandEditedText(pipelineText) !== toHandEditedText(loadedTextRef.current)) return;
     loadedTextRef.current = baselineText;
     syncedTextRef.current = baselineText;
     setPipelineText(baselineText);
-  }, [baselineText, hasPending, pipelineText, preview]);
+  }, [baselineText, clearDraft, hasPending, pipelineText, preview]);
 
   /** Rebuilds the generated processors in the pipeline text from the staged field types. */
   const syncToPipeline = useCallback(() => {
@@ -434,7 +444,8 @@ export const useDataStreamDraft = ({
       JSON.stringify(rebuilt) === JSON.stringify(parsed)
         ? pipelineText
         : stringifyPipeline(rebuilt);
-    syncedTextRef.current = text;
+    // Text that never passed a preview stays unchecked, so the Table previews it.
+    if (pipelineText === syncedTextRef.current) syncedTextRef.current = text;
     setPipelineText(text);
     // The rebuild removes the processors that reverts were staged to remove, so they're dropped.
     const staged = Object.entries(pendingTypes);
