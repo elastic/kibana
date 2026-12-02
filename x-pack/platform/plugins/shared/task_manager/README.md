@@ -103,7 +103,7 @@ A paused task id:
 - Keeps its task document untouched. Task CRUD and the owning application keep working, and `runSoon` does not release it.
 - Is released by removing the id. The task is then claimed like any other: it runs on the next claim cycle if its `runAt` (or `retryAt`) has already passed, otherwise at its scheduled time, and it still competes for capacity. Missed intervals are not replayed.
 
-The task id is the saved object id of the task (for a rule, the rule's `scheduledTaskId`, which is normally the rule id). Every Kibana node that has the setting, including nodes that do not run tasks, logs the configured ids as a warning at startup, and they are exposed at `/api/task_manager/_health` under `stats.configuration.value.execution_control.paused_task_ids`.
+The task id is the saved object id of the task (for a rule, the rule's `scheduledTaskId`, which is normally the rule id). Every Kibana node that has the setting, including nodes that do not run tasks, logs the configured ids as a warning at startup, and they are exposed at `/api/task_manager/_health` under `stats.configuration.value.execution_control.paused_task_ids`. Like the other task-level details in that response, the list is returned empty to callers without monitoring privileges.
 
 ## Task definitions
 
