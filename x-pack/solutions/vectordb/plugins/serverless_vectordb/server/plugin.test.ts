@@ -32,12 +32,14 @@ const createFakeDataViews = (initialDefault: string | null, onCreate?: () => Pro
       if (force || !defaultIndex) defaultIndex = id;
     }),
   };
+  const initializerContext = coreMock.createPluginInitializerContext({});
   return {
     getDefaultIndex: () => defaultIndex,
     addView: (id: string) => views.add(id),
     service,
+    logger: initializerContext.logger.get(),
     start: async () => {
-      const plugin = new ServerlessVectordbPlugin(coreMock.createPluginInitializerContext({}));
+      const plugin = new ServerlessVectordbPlugin(initializerContext);
       plugin.start(coreMock.createStart(), {
         dataViews: {
           dataViewsServiceFactory: jest.fn().mockResolvedValue(service),
@@ -89,6 +91,19 @@ describe('ServerlessVectordbPlugin default data view bootstrap', () => {
     });
     await fake.start();
     expect(fake.getDefaultIndex()).toBe('admin-id');
+  });
+
+  it('reports a failed rollback check instead of overwriting the setting', async () => {
+    const fake = createFakeDataViews(null);
+    fake.service.createAndSave.mockRejectedValueOnce(new Error('create failed'));
+    fake.service.getDefaultId
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('settings read failed'));
+    await fake.start();
+    expect(fake.service.setDefault).toHaveBeenCalledTimes(1);
+    expect(fake.getDefaultIndex()).toBe('default_all_data_id');
+    expect(fake.logger.warn).toHaveBeenCalledWith(expect.stringContaining('settings read failed'));
+    expect(fake.logger.warn).toHaveBeenCalledWith(expect.stringContaining('create failed'));
   });
 
   it('keeps the default when another instance created the view first', async () => {

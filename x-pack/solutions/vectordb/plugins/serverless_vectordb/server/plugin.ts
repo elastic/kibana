@@ -49,7 +49,9 @@ export class ServerlessVectordbPlugin implements Plugin<
   }
 
   public start(core: CoreStart, { dataViews }: StartDependencies) {
-    this.createDefaultDataView(core, dataViews).catch(() => {});
+    this.createDefaultDataView(core, dataViews).catch((e) =>
+      this.logger.warn(`Failed to create the default data view: ${e.message}`)
+    );
     return {};
   }
 
@@ -92,8 +94,17 @@ export class ServerlessVectordbPlugin implements Plugin<
       if (createdElsewhere) return;
       // don't leave the setting pointing at a view that was never created, unless it changed since
       // (e.g. an admin picked a default meanwhile)
-      if (shouldSetDefault && (await dataViewsService.getDefaultId()) === 'default_all_data_id') {
-        await dataViewsService.setDefault(previousDefaultId, true).catch(() => {});
+      if (shouldSetDefault) {
+        try {
+          if ((await dataViewsService.getDefaultId()) === 'default_all_data_id') {
+            await dataViewsService.setDefault(previousDefaultId, true);
+          }
+        } catch (rollbackError) {
+          // without a successful check, overwriting could clobber a newer setting, so only report it
+          this.logger.warn(
+            `Could not verify or restore defaultIndex after failing to create the default data view; it may point to the missing "default_all_data_id": ${rollbackError.message}`
+          );
+        }
       }
       throw e;
     }
