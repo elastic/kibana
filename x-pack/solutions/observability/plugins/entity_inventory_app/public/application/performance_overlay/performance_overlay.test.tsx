@@ -38,7 +38,7 @@ const recordList = (recorder: PerformanceRecorder, browserMs: number) =>
     },
   });
 
-const recordFilterValues = (recorder: PerformanceRecorder, browserMs: number) =>
+const recordFilterValues = (recorder: PerformanceRecorder, browserMs: number, errorCount = 0) =>
   recorder.record({
     route: 'cloud.provider/_values',
     startedAt: Date.UTC(2026, 10, 19, 10),
@@ -46,6 +46,7 @@ const recordFilterValues = (recorder: PerformanceRecorder, browserMs: number) =>
     status: 'ok',
     serverMs: 12.5,
     errorMessage: null,
+    errorCount,
     list: null,
   });
 
@@ -347,6 +348,16 @@ describe('PerformanceOverlay', () => {
     expect(await screen.findByTestId('entityInventoryPerformanceDetailSubtitle')).toHaveTextContent(
       '61.3 ms round trip'
     );
+  });
+
+  it('shows the error count of a filter values call in the history', async () => {
+    const { recorder } = renderOverlay(true);
+    act(() => recordFilterValues(recorder, 340, 2));
+
+    fireEvent.click(await screen.findByTestId('entityInventoryPerformanceBadge'));
+
+    const [row] = screen.getAllByTestId('entityInventoryPerformanceHistoryRow');
+    expect(within(row).getByText('2')).toBeInTheDocument();
   });
 
   it('clamps query generation at zero when the probes outlast planning', async () => {

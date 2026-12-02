@@ -42,6 +42,17 @@ const getServerMs = (response: unknown): number | null => {
     : null;
 };
 
+/** The sources whose values may be missing, for a response that lists its `errors`. */
+const getErrorCount = (response: unknown): number | null => {
+  if (typeof response !== 'object' || response === null || !('errors' in response)) {
+    return null;
+  }
+  const { errors } = response;
+  return Array.isArray(errors)
+    ? errors.filter((error) => error?.kind === 'failed' || error?.kind === 'partial').length
+    : null;
+};
+
 const toErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -72,6 +83,7 @@ export const withPerformanceRecording = (
         status: 'ok',
         serverMs: getServerMs(response),
         errorMessage: null,
+        errorCount: getErrorCount(response),
         list,
       });
       return response;

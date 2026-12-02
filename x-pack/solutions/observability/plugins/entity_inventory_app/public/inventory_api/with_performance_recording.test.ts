@@ -125,9 +125,26 @@ describe('withPerformanceRecording', () => {
         status: 'ok',
         serverMs: TIMINGS_FIXTURE.totalMs,
         errorMessage: null,
+        errorCount: 0,
         list: null,
       }),
     ]);
+  });
+
+  it('counts the failed and partial sources of a values call, not the routine ones', async () => {
+    const { client, recorder, instrumented } = setup({ enabled: true });
+    client.getFilterValues.mockResolvedValue({
+      ...VALUES_RESPONSE,
+      errors: [
+        { indexPattern: 'a-*', kind: 'failed', status: 503, reason: 'timed out' },
+        { indexPattern: 'b-*', kind: 'partial', status: null, reason: 'some shards failed' },
+        { indexPattern: 'c-*', kind: 'noReadableIndex', status: null, reason: 'no index' },
+      ],
+    });
+
+    await instrumented.getFilterValues(VALUES_BODY, {});
+
+    expect(recorder.getCalls()).toEqual([expect.objectContaining({ errorCount: 2 })]);
   });
 
   it('records a filter values call rejected after its signal aborted as aborted', async () => {

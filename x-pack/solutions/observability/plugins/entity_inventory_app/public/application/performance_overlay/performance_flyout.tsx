@@ -137,11 +137,15 @@ const historyColumns = (
     name: HISTORY_COLUMNS.errors,
     width: fixedWidth(isFixed, HISTORY_COLUMN_WIDTHS.errors),
     align: 'right',
-    render: ({ list }: RecordedCall) => {
-      if (list === null) {
+    render: ({ list, errorCount }: RecordedCall) => {
+      const count =
+        errorCount ??
+        (list === null
+          ? null
+          : [...list.probes, ...list.queries].filter(({ error }) => error !== null).length);
+      if (count === null) {
         return EMPTY_VALUE;
       }
-      const count = [...list.probes, ...list.queries].filter(({ error }) => error !== null).length;
       return count > 0 ? <EuiBadge color="danger">{count}</EuiBadge> : count;
     },
   },
