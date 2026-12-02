@@ -202,6 +202,84 @@ describe('Output model', () => {
         ).toThrow();
       });
 
+      describe.each(['username', 'realm', 'config_path'])('a blank %s', (setting) => {
+        const validKerberos = {
+          auth_type: 'keytab',
+          config_path: '/etc/krb5.conf',
+          keytab: '/etc/kafka.keytab',
+          username: 'kafka',
+          realm: 'EXAMPLE.COM',
+        };
+
+        it.each(['keytab', 'password'])(
+          'should not be accepted for the %s authentication',
+          (authType) => {
+            expect(() =>
+              schema.object(KafkaSchema).validate(
+                kerberosOutput({
+                  kerberos: { ...validKerberos, auth_type: authType, [setting]: '   ' },
+                })
+              )
+            ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
+          }
+        );
+
+        it('should not be accepted in an update payload (UpdateOutputSchema)', () => {
+          const update = (kerberos: Record<string, unknown>) => ({
+            name: 'test-kafka-output',
+            type: 'kafka',
+            auth_type: kafkaAuthType.Kerberos,
+            kerberos,
+          });
+
+          // the same payload with a value is accepted, so the error is about the blank setting
+          expect(() => UpdateOutputSchema.validate(update(validKerberos))).not.toThrow();
+          expect(() =>
+            UpdateOutputSchema.validate(update({ ...validKerberos, [setting]: '   ' }))
+          ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
+        });
+      });
+
+      describe('a blank keytab', () => {
+        const withKeytab = (authType: string, keytab: string) => ({
+          auth_type: authType,
+          config_path: '/etc/krb5.conf',
+          keytab,
+          username: 'kafka',
+          realm: 'EXAMPLE.COM',
+        });
+
+        it.each(['', '   '])(
+          'should not be accepted for the keytab authentication (%j)',
+          (keytab) => {
+            expect(() =>
+              schema
+                .object(KafkaSchema)
+                .validate(kerberosOutput({ kerberos: withKeytab('keytab', keytab) }))
+            ).toThrow(/keytab must not be blank/);
+            expect(() =>
+              UpdateOutputSchema.validate({
+                name: 'test-kafka-output',
+                type: 'kafka',
+                auth_type: kafkaAuthType.Kerberos,
+                kerberos: withKeytab('keytab', keytab),
+              })
+            ).toThrow(/keytab must not be blank/);
+          }
+        );
+
+        it.each(['', '   '])(
+          'should be accepted for the password authentication, which ignores it (%j)',
+          (keytab) => {
+            expect(() =>
+              schema
+                .object(KafkaSchema)
+                .validate(kerberosOutput({ kerberos: withKeytab('password', keytab) }))
+            ).not.toThrow();
+          }
+        );
+      });
+
       it('should limit the length of the username', () => {
         const withUsername = (username: string) =>
           kerberosOutput({

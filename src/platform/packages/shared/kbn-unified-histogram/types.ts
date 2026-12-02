@@ -157,8 +157,8 @@ export interface LensRequestData {
 }
 
 export enum LensVisServiceStatus {
-  'initial' = 'initial',
-  'completed' = 'completed',
+  initial = 'initial',
+  completed = 'completed',
 }
 
 export interface LensVisServiceState {
@@ -315,6 +315,10 @@ export interface ChartSectionProps {
    * Flag indicating that the chart is currently loading
    */
   isChartLoading?: boolean;
+  /**
+   * Callback to report that a chart of the section finished loading with data
+   */
+  onChartLoaded?: () => void;
   /**
    * Controls whether or not the chart is visible (used for Show and Hide toggle)
    */

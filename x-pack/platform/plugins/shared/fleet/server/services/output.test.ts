@@ -17,7 +17,7 @@ import {
   SERVERLESS_PRIVATE_OUTPUT_ID,
 } from '../../common/constants';
 import type { OutputSOAttributes } from '../types';
-import type { NewElasticsearchOutput } from '../../common/types';
+import type { NewElasticsearchOutput, UpdateOutput } from '../../common/types';
 import { OUTPUT_SAVED_OBJECT_TYPE, SO_SEARCH_LIMIT } from '../constants';
 
 import { outputService, outputIdToUuid } from './output';
@@ -405,6 +405,19 @@ function getMockedSoClient(
         });
       }
 
+      case outputIdToUuid('existing-preconfigured-otlp-output'): {
+        return mockOutputSO('existing-preconfigured-otlp-output', {
+          type: 'otlp',
+          is_default: false,
+          is_preconfigured: true,
+          allow_edit: ['otlp_exporter'],
+          otlp_exporter: {
+            endpoint: 'https://otel.example.com:4317',
+            protocol: 'grpc',
+          },
+        });
+      }
+
       default:
         return mockOutputSO(id, {
           type: 'remote_elasticsearch',
@@ -718,6 +731,19 @@ function getMockedEncryptedSoClient() {
           secrets: { otlp_exporter: { tls: { key_pem: { id: 'key-pem-secret-id' } } } },
         });
       }
+      case outputIdToUuid('existing-preconfigured-otlp-output'): {
+        return mockOutputSO('existing-preconfigured-otlp-output', {
+          type: 'otlp',
+          is_default: false,
+          is_preconfigured: true,
+          allow_edit: ['otlp_exporter'],
+          otlp_exporter: {
+            endpoint: 'https://otel.example.com:4317',
+            protocol: 'grpc',
+          },
+        });
+      }
+
       case outputIdToUuid('existing-otlp-output'): {
         return mockOutputSO('existing-otlp-output', {
           type: 'otlp',
@@ -1741,7 +1767,7 @@ describe('Output Service', () => {
           },
           secrets: { kerberos: { password: 'my-password' } },
           ...fields,
-        } as any);
+        }) as any;
 
       beforeEach(() => {
         mockedCheckKafkaKerberosAllowed.mockClear();
@@ -1756,7 +1782,7 @@ describe('Output Service', () => {
         mockedAgentPolicyService.hasFleetServerIntegration.mockReturnValue(true);
         mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
         mockedExtractAndWriteOutputSecrets.mockImplementation(
-          async ({ output }) => ({ output, secretReferences: [] } as any)
+          async ({ output }) => ({ output, secretReferences: [] }) as any
         );
       });
 
@@ -1843,7 +1869,7 @@ describe('Output Service', () => {
           },
           secrets: { oauth2: { client_secret: 'my-secret' } },
           ...fields,
-        } as any);
+        }) as any;
 
       beforeEach(() => {
         mockedCheckKafkaOAuth2Allowed.mockClear();
@@ -1857,7 +1883,7 @@ describe('Output Service', () => {
         mockedAgentPolicyService.hasFleetServerIntegration.mockReturnValue(true);
         mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
         mockedExtractAndWriteOutputSecrets.mockImplementation(
-          async ({ output }) => ({ output, secretReferences: [] } as any)
+          async ({ output }) => ({ output, secretReferences: [] }) as any
         );
       });
 
@@ -2352,6 +2378,86 @@ describe('Output Service', () => {
               { id: 'output-test' }
             )
           ).rejects.toThrow('requires secret storage to be enabled');
+        });
+      });
+
+      describe('TLS secrets', () => {
+        const newOtlpOutput = {
+          is_default: false,
+          is_default_monitoring: false,
+          name: 'OTLP with TLS',
+          type: 'otlp' as const,
+          otlp_exporter: { endpoint: 'https://otel.example.com:4317', protocol: 'grpc' as const },
+        };
+
+        it.each([
+          ['key_pem', { key_pem: 'my-key-pem' }],
+          ['tpm.owner_auth', { tpm: { owner_auth: 'my-owner-auth' } }],
+          ['tpm.auth', { tpm: { auth: 'my-auth' } }],
+        ])('rejects %s when secret storage is disabled', async (_name, tls) => {
+          mockedIsOutputSecretStorageEnabled.mockResolvedValue(false);
+
+          await expect(
+            outputService.create(
+              getMockedSoClient(),
+              esClientMock,
+              { ...newOtlpOutput, secrets: { otlp_exporter: { tls } } },
+              { id: 'output-test' }
+            )
+          ).rejects.toThrow(
+            'secrets.otlp_exporter.tls of an OTLP output requires secret storage to be enabled'
+          );
+        });
+
+        it('accepts TLS settings without secrets when secret storage is disabled', async () => {
+          mockedIsOutputSecretStorageEnabled.mockResolvedValue(false);
+          const soClient = getMockedSoClient();
+
+          await outputService.create(
+            soClient,
+            esClientMock,
+            {
+              ...newOtlpOutput,
+              otlp_exporter: { ...newOtlpOutput.otlp_exporter, tls: { ca_pem: 'my-ca' } },
+            },
+            { id: 'output-test' }
+          );
+
+          expect(soClient.create).toHaveBeenCalled();
+        });
+
+        it('rejects a private key in the client certificate, which is stored in plain text', async () => {
+          await expect(
+            outputService.create(
+              getMockedSoClient(),
+              esClientMock,
+              {
+                ...newOtlpOutput,
+                otlp_exporter: {
+                  ...newOtlpOutput.otlp_exporter,
+                  tls: {
+                    cert_pem:
+                      '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----',
+                  },
+                },
+              },
+              { id: 'output-test' }
+            )
+          ).rejects.toThrow('otlp_exporter.tls.cert_pem cannot contain a private key');
+        });
+
+        it('accepts TLS secrets when secret storage is enabled', async () => {
+          mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
+          const soClient = getMockedSoClient();
+
+          await outputService.create(
+            soClient,
+            esClientMock,
+            { ...newOtlpOutput, secrets: { otlp_exporter: { tls: { key_pem: 'my-key-pem' } } } },
+            { id: 'output-test' }
+          );
+
+          expect(soClient.create).toHaveBeenCalled();
         });
       });
 
@@ -3590,7 +3696,7 @@ describe('Output Service', () => {
           },
           secrets: { kerberos: { password: { id: 'secret-id' } } },
           ...fields,
-        } as any);
+        }) as any;
 
       beforeEach(() => {
         mockedCheckKafkaKerberosAllowed.mockClear();
@@ -3603,7 +3709,7 @@ describe('Output Service', () => {
         mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
         mockedExtractAndUpdateOutputSecrets.mockImplementation(
           async ({ outputUpdate }) =>
-            ({ outputUpdate, secretReferences: [], secretsToDelete: [] } as any)
+            ({ outputUpdate, secretReferences: [], secretsToDelete: [] }) as any
         );
       });
 
@@ -3771,7 +3877,7 @@ describe('Output Service', () => {
           },
           secrets: { oauth2: { client_secret: { id: 'secret-id' } } },
           ...fields,
-        } as any);
+        }) as any;
 
       beforeEach(() => {
         mockedCheckKafkaOAuth2Allowed.mockClear();
@@ -3784,7 +3890,7 @@ describe('Output Service', () => {
         mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
         mockedExtractAndUpdateOutputSecrets.mockImplementation(
           async ({ outputUpdate }) =>
-            ({ outputUpdate, secretReferences: [], secretsToDelete: [] } as any)
+            ({ outputUpdate, secretReferences: [], secretsToDelete: [] }) as any
         );
       });
 
@@ -5828,6 +5934,91 @@ describe('Output Service', () => {
         });
       });
 
+      describe('TLS secrets', () => {
+        it.each([
+          ['key_pem', { key_pem: 'my-key-pem' }],
+          ['tpm.owner_auth', { tpm: { owner_auth: 'my-owner-auth' } }],
+          ['tpm.auth', { tpm: { auth: 'my-auth' } }],
+        ])('rejects %s when secret storage is disabled', async (_name, tls) => {
+          mockedIsOutputSecretStorageEnabled.mockResolvedValue(false);
+
+          await expect(
+            outputService.update(getMockedSoClient({}), esClientMock, 'existing-otlp-output', {
+              secrets: { otlp_exporter: { tls } },
+            })
+          ).rejects.toThrow(
+            'secrets.otlp_exporter.tls of an OTLP output requires secret storage to be enabled'
+          );
+        });
+
+        it.each([
+          ['a null key_pem', { secrets: { otlp_exporter: { tls: { key_pem: null } } } }],
+          [
+            'null TPM secrets',
+            { secrets: { otlp_exporter: { tls: { tpm: { owner_auth: null, auth: null } } } } },
+          ],
+          [
+            'tls: null',
+            { otlp_exporter: { endpoint: 'https://otel.example.com:4317', tls: null } },
+          ],
+        ])('accepts %s when secret storage is disabled', async (_name, update) => {
+          mockedIsOutputSecretStorageEnabled.mockResolvedValue(false);
+          const soClient = getMockedSoClient({});
+
+          await outputService.update(
+            soClient,
+            esClientMock,
+            'existing-otlp-output',
+            update as UpdateOutput
+          );
+
+          expect(soClient.update).toHaveBeenCalled();
+        });
+
+        it('rejects a private key in the certificate authority, which is stored in plain text', async () => {
+          await expect(
+            outputService.update(getMockedSoClient({}), esClientMock, 'existing-otlp-output', {
+              otlp_exporter: {
+                endpoint: 'https://otel.example.com:4317',
+                protocol: 'grpc',
+                tls: {
+                  ca_pem: '-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----',
+                },
+              },
+            })
+          ).rejects.toThrow('otlp_exporter.tls.ca_pem cannot contain a private key');
+        });
+
+        it('rejects a private key in a certificate setting of a preconfigured output edited through the API', async () => {
+          await expect(
+            outputService.update(
+              getMockedSoClient({}),
+              esClientMock,
+              'existing-preconfigured-otlp-output',
+              {
+                otlp_exporter: {
+                  endpoint: 'https://otel.example.com:4317',
+                  protocol: 'grpc',
+                  tls: {
+                    cert_pem: '-----BEGIN EC PRIVATE KEY-----\nMIIE\n-----END EC PRIVATE KEY-----',
+                  },
+                },
+              }
+            )
+          ).rejects.toThrow('otlp_exporter.tls.cert_pem cannot contain a private key');
+        });
+
+        it('accepts a TLS secret when secret storage is enabled', async () => {
+          const soClient = getMockedSoClient({});
+
+          await outputService.update(soClient, esClientMock, 'existing-otlp-output', {
+            secrets: { otlp_exporter: { tls: { key_pem: 'my-key-pem' } } },
+          });
+
+          expect(soClient.update).toHaveBeenCalled();
+        });
+      });
+
       it('Should always write tls secrets as fleet-secret refs regardless of storage state', async () => {
         const soClient = getMockedSoClient({});
         mockedExtractAndUpdateOutputSecrets.mockResolvedValueOnce({
@@ -6015,7 +6206,7 @@ describe('Output Service', () => {
         mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
         mockedExtractAndUpdateOutputSecrets.mockImplementation(
           async ({ outputUpdate }) =>
-            ({ outputUpdate, secretReferences: [], secretsToDelete: [] } as any)
+            ({ outputUpdate, secretReferences: [], secretsToDelete: [] }) as any
         );
       });
 

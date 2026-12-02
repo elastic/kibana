@@ -892,9 +892,8 @@ export default function (providerContext: FtrProviderContext) {
       });
 
       it('allows assigning the OTLP output to a pure-OTel agent policy', async () => {
-        const { otlpOutputId, policyId, policyName } = await createOtlpOutputAndOtelPolicy(
-          'allowed'
-        );
+        const { otlpOutputId, policyId, policyName } =
+          await createOtlpOutputAndOtelPolicy('allowed');
 
         // Assigning OTLP output to a pure-OTel policy must succeed
         await supertest
@@ -905,9 +904,8 @@ export default function (providerContext: FtrProviderContext) {
       });
 
       it('rejects assigning the OTLP output to a mixed OTel+beats agent policy', async () => {
-        const { otlpOutputId, policyId, policyName } = await createOtlpOutputAndOtelPolicy(
-          'rejected'
-        );
+        const { otlpOutputId, policyId, policyName } =
+          await createOtlpOutputAndOtelPolicy('rejected');
 
         // Also add a non-OTel (beats) package policy to make the policy mixed
         await supertest
@@ -1207,9 +1205,8 @@ export default function (providerContext: FtrProviderContext) {
           expect(newCredentialId).not.to.be(credentialId);
 
           // the update publishes a new revision, so agents stop using the replaced secret
-          const { revision_idx: revision, data: publishedPolicy } = await getPublishedPolicy(
-            policyId
-          );
+          const { revision_idx: revision, data: publishedPolicy } =
+            await getPublishedPolicy(policyId);
           expect(revision).to.be.greaterThan(previousRevision);
           expect(publishedPolicy.exporters[`otlp/${outputId}`].headers).to.eql({
             Authorization: `ApiKey $co.elastic.secret{${newCredentialId}}`,
@@ -1232,9 +1229,8 @@ export default function (providerContext: FtrProviderContext) {
             .send({ auth: null })
             .expect(200);
 
-          const { revision_idx: revision, data: publishedPolicy } = await getPublishedPolicy(
-            policyId
-          );
+          const { revision_idx: revision, data: publishedPolicy } =
+            await getPublishedPolicy(policyId);
           expect(revision).to.be.greaterThan(previousRevision);
           expect(publishedPolicy.exporters[`otlp/${outputId}`]).to.eql({
             endpoint: 'otlp.example.com:4317',
@@ -1326,9 +1322,8 @@ export default function (providerContext: FtrProviderContext) {
           expect(updateBody.item.secrets.auth.credential).to.be(undefined);
           await expectSecretDeleted(credentialId);
 
-          const { revision_idx: revision, data: publishedPolicy } = await getPublishedPolicy(
-            policyId
-          );
+          const { revision_idx: revision, data: publishedPolicy } =
+            await getPublishedPolicy(policyId);
           expect(revision).to.be.greaterThan(previousRevision);
           expect(publishedPolicy.exporters[`otlphttp/${outputId}`]).to.eql({
             endpoint: 'https://otlp.example.com:4318',
