@@ -177,6 +177,10 @@ export const otlpAzureAuthMethod = {
 /** The OTel Collector extension that authenticates the exporter with a Microsoft Entra ID token. */
 export const OTLP_AZURE_AUTH_EXTENSION = 'azure_auth';
 
+// Microsoft Entra ID ids are GUIDs, a tenant can also be given by one of its domain names
+export const OTLP_AZURE_ID_MAX_LENGTH = 256;
+export const OTLP_AZURE_SCOPE_MAX_LENGTH = 2048;
+
 export const otlpAuthScheme = {
   ApiKey: 'api_key',
   BearerToken: 'bearer_token',

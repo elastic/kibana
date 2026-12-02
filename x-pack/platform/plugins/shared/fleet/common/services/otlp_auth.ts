@@ -113,7 +113,8 @@ export const getOtlpExporterEndpoints = (
  * does not parse as having a host, and Fleet publishes the value as it is.
  */
 export const isOtlpHttpsUrlWithHost = (endpoint: string): boolean => {
-  if (!/^https:\/\//i.test(endpoint)) {
+  // `https:///host` is repaired by the URL parser too: the authority must start right after `//`
+  if (!/^https:\/\/[^/\\?#]/i.test(endpoint)) {
     return false;
   }
   try {

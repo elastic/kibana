@@ -755,6 +755,7 @@ describe('Output model', () => {
       const auth = { type: 'azure', azure_auth_method: 'managed_identity' };
       expect(() => validate({ ...auth, scopes: [] })).toThrow();
       expect(() => validate({ ...auth, scopes: [''] })).toThrow();
+      expect(() => validate({ ...auth, scopes: ['  '] })).toThrow('scope cannot be blank');
       // a token is issued for a single resource, whatever the method
       expect(() =>
         validate({

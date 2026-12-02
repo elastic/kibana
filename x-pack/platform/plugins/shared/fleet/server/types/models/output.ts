@@ -26,6 +26,8 @@ import {
   otlpCompressionType,
   otlpProtocol,
   outputType,
+  OTLP_AZURE_ID_MAX_LENGTH,
+  OTLP_AZURE_SCOPE_MAX_LENGTH,
 } from '../../../common/constants';
 import {
   isValidOtlpHeaderName,
@@ -877,9 +879,6 @@ const OtlpCustomAuthHeaderSchema = schema.object(
 // the Azure authentication of the OTLP output was added in this version
 const OTLP_AZURE_AUTH_AVAILABILITY = { since: '9.7.0', stability: 'stable' } as const;
 
-// Microsoft Entra ID ids are GUIDs, a tenant can also be given by one of its domain names
-const OTLP_AZURE_ID_MAX_LENGTH = 256;
-const OTLP_AZURE_SCOPE_MAX_LENGTH = 2048;
 // a token is issued for a single resource: a managed identity requires exactly one scope, and
 // Microsoft Entra ID rejects a client credentials request for several resources
 const OTLP_AZURE_SCOPES_MAX_SIZE = 1;
@@ -923,15 +922,23 @@ const OtlpAzureAuthSchema = schema.object(
       })
     ),
     scopes: schema.maybe(
-      schema.arrayOf(schema.string({ minLength: 1, maxLength: OTLP_AZURE_SCOPE_MAX_LENGTH }), {
-        minSize: 1,
-        maxSize: OTLP_AZURE_SCOPES_MAX_SIZE,
-        meta: {
-          description:
-            'The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.',
-          availability: OTLP_AZURE_AUTH_AVAILABILITY,
-        },
-      })
+      schema.arrayOf(
+        schema.string({
+          minLength: 1,
+          maxLength: OTLP_AZURE_SCOPE_MAX_LENGTH,
+          // the scope is published as it is: a blank one cannot get a token
+          validate: (scope) => (scope.trim() ? undefined : 'scope cannot be blank'),
+        }),
+        {
+          minSize: 1,
+          maxSize: OTLP_AZURE_SCOPES_MAX_SIZE,
+          meta: {
+            description:
+              'The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.',
+            availability: OTLP_AZURE_AUTH_AVAILABILITY,
+          },
+        }
+      )
     ),
   },
   { meta: { id: 'otlp_azure_auth' } }
