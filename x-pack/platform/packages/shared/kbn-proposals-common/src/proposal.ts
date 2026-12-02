@@ -423,8 +423,8 @@ export const listProposalsQuerySchema = lazySchema(() =>
     decidedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
     /**
      * `priority` (the default) ranks by impact, confidence and deadline, for a queue of open
-     * proposals. `newest` orders a conversation's history by when each proposal was decided, with
-     * an undecided one first, so paging stays consistent with the order shown.
+     * proposals. `newest` orders a conversation's history by creation time, newest first. A
+     * decision does not move a row, so paging cannot repeat or skip one.
      */
     order: z.enum(['priority', 'newest']).optional(),
     /**

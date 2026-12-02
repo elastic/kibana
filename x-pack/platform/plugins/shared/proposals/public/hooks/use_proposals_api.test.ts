@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider, useQuery } from '@kbn/react-query';
+import { QueryClient, QueryClientProvider, focusManager, useQuery } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import {
@@ -1161,14 +1161,14 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     });
 
   const setVisibility = (state: 'visible' | 'hidden') =>
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    focusManager.setFocused(state === 'visible');
 
   beforeEach(() => {
     jest.useFakeTimers();
-    setVisibility('visible');
   });
 
   afterEach(() => {
+    focusManager.setFocused(undefined);
     jest.useRealTimers();
   });
 
@@ -1430,6 +1430,18 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     await advance(CONVERSATION_POLL_INTERVAL_MS * 3);
 
     expect(fetchesOfList()).toHaveLength(readsWhenDecided);
+  });
+
+  it('stops polling the conversation when its only open card unmounts', async () => {
+    const server = { 'p-1': { id: 'p-1', ...open } };
+    const { fetchesOfList, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    card.unmount();
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 2);
+
+    expect(fetchesOfList()).toHaveLength(0);
   });
 
   it('does not poll while the tab is hidden', async () => {
