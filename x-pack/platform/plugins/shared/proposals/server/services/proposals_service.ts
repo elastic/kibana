@@ -664,7 +664,15 @@ export class ProposalsService {
    */
   async releaseGate(
     id: string,
-    { approved, actionInput, dismissReason, rationale, spaceId, request }: ReleaseGateParams
+    {
+      approved,
+      actionInput,
+      dismissReason,
+      rationale,
+      spaceId,
+      request,
+      fastResume,
+    }: ReleaseGateParams
   ): Promise<Proposal> {
     const stored = await this.load(id, spaceId);
     const { proposal, seqNo, primaryTerm } = stored;
@@ -727,7 +735,12 @@ export class ProposalsService {
     );
 
     try {
-      await this.resumeGate(execution.id, stepExecutionId, { spaceId, request, approved });
+      await this.resumeGate(execution.id, stepExecutionId, {
+        spaceId,
+        request,
+        approved,
+        fastResume,
+      });
     } catch (error) {
       // Only a resume the engine turned away is undone, because it is the one
       // failure that proves the gate will never act on this release. Any other
@@ -2081,13 +2094,19 @@ export class ProposalsService {
   private async resumeGate(
     executionId: string,
     stepExecutionId: string,
-    { spaceId, request, approved }: { spaceId: string; request: KibanaRequest; approved: boolean }
+    {
+      spaceId,
+      request,
+      approved,
+      fastResume,
+    }: Pick<ReleaseGateParams, 'spaceId' | 'request' | 'approved' | 'fastResume'>
   ): Promise<void> {
     await this.deps
       .getWorkflowsApi()
       .resumeWorkflowExecution(executionId, spaceId, { approved }, request, {
         channel: PROPOSALS_RESUME_CHANNEL,
         stepExecutionId,
+        ...(fastResume === true ? { fastResume: true } : {}),
       });
   }
 
@@ -2348,6 +2367,11 @@ export interface ReleaseGateParams {
   rationale?: string;
   spaceId: string;
   request: KibanaRequest;
+  /**
+   * Requests the engine's fast resume. Only for a single release a person
+   * watches settle; bulk releases leave it unset.
+   */
+  fastResume?: boolean;
 }
 
 export interface CloneProposalParams {
