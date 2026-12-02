@@ -102,8 +102,8 @@ describe('exportTestConfigStatsByPipeline', () => {
             records: [{ slug: 'kibana-batch-testing' }, { slug: 'kibana-pull-request' }],
           })
         : query.includes('"kibana-pull-request"')
-          ? jest.fn().mockRejectedValue(shardFailure)
-          : jest.fn().mockResolvedValue({ records: [statsRecord] }),
+        ? jest.fn().mockRejectedValue(shardFailure)
+        : jest.fn().mockResolvedValue({ records: [statsRecord] }),
     }));
 
     await expect(
