@@ -42,12 +42,11 @@ export const getParamsForSpaces = (
     return a < b ? -1 : a > b ? 1 : 0;
   });
 
-  const merged: Record<string, string> = {};
+  let merged: Record<string, string> = {};
   for (const spaceId of orderedConcreteSpaces) {
-    Object.assign(merged, paramsBySpace[spaceId]);
+    merged = { ...merged, ...(paramsBySpace[spaceId] ?? {}) };
   }
-  Object.assign(merged, paramsBySpace[ALL_SPACES_ID]);
-  return merged;
+  return { ...merged, ...(paramsBySpace[ALL_SPACES_ID] ?? {}) };
 };
 
 /**

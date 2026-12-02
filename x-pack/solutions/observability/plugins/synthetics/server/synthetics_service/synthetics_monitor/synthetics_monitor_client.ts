@@ -129,7 +129,11 @@ export class SyntheticsMonitorClient {
 
       const { privateLocations, publicLocations } = this.parseLocations(formattedConfig);
       if (privateLocations.length > 0) {
-        privateConfigs.push({ config: formattedConfig, globalParams: params });
+        privateConfigs.push({
+          config: formattedConfig,
+          globalParams: params,
+          spaces: monitorSpaceLists[i],
+        });
       }
 
       if (publicLocations.length > 0) {
@@ -161,8 +165,7 @@ export class SyntheticsMonitorClient {
     allPrivateLocations: SyntheticsPrivateLocations,
     spaceId: string
   ) {
-    const privateConfigs: Array<{ config: HeartbeatConfig; globalParams: Record<string, string> }> =
-      [];
+    const privateConfigs: PrivateConfig[] = [];
 
     const publicConfigs: ConfigData[] = [];
     const deletedPublicConfigs: ConfigData[] = [];
@@ -219,7 +222,11 @@ export class SyntheticsMonitorClient {
         privateLocations.length > 0 ||
         this.hasPrivateLocations(editedMonitor.decryptedPreviousMonitor)
       ) {
-        privateConfigs.push({ config: editedConfig, globalParams: params });
+        privateConfigs.push({
+          config: editedConfig,
+          globalParams: params,
+          spaces: monitorSpaceLists[i],
+        });
       }
     }
 
@@ -291,6 +298,7 @@ export class SyntheticsMonitorClient {
           ),
         },
         globalParams: params,
+        spaces: monitorSpaceLists[i],
       });
     }
 
@@ -351,6 +359,7 @@ export class SyntheticsMonitorClient {
           [ConfigKey.ENABLED]: true,
         },
         globalParams: params,
+        spaces: monitorSpaces,
       };
     }
 

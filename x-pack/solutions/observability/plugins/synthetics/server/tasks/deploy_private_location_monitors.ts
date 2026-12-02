@@ -10,7 +10,6 @@ import type {
   SavedObjectsFindResult,
 } from '@kbn/core-saved-objects-api-server';
 import type { EncryptedSavedObjectsPluginStart } from '@kbn/encrypted-saved-objects-plugin/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import type { MaintenanceWindow } from '@kbn/maintenance-windows-plugin/server/application/types';
 import {
@@ -44,6 +43,7 @@ interface SyncConfig {
   config: HeartbeatConfig;
   /** The monitor spaces' global params merged with the monitor's own params, monitor wins. */
   globalParams: Record<string, string>;
+  spaces?: readonly string[];
 }
 
 /** What is needed to strip a deleted maintenance window from a monitor saved object. */
@@ -327,6 +327,7 @@ export class DeployPrivateLocationMonitors {
   }) {
     const { privateLocationAPI } = this.syntheticsMonitorClient;
     const failedCreatesBySpace: FailedCreatesBySpace[] = [];
+    let firstError: unknown;
 
     for (const spaceId of monitorSpaceIds) {
       const privateConfigs: Array<SyncConfig> = [];
@@ -339,32 +340,48 @@ export class DeployPrivateLocationMonitors {
         const { privateLocations } = this.parseLocations(syncConfig.config);
 
         if (privateLocations.length > 0) {
-          privateConfigs.push(syncConfig);
+          privateConfigs.push({
+            ...syncConfig,
+            spaces:
+              syncConfig.spaces ??
+              (syncConfig.config.spaces?.length ? syncConfig.config.spaces : [spaceId]),
+          });
         }
       }
       if (privateConfigs.length > 0) {
-        // Fleet writes require a concrete namespace; an all-spaces (`*`) monitor
-        // cannot be written through a literal `*` namespace.
-        const deploySpaceId = spaceId === ALL_SPACES_ID ? DEFAULT_SPACE_ID : spaceId;
         this.debugLog(
-          `Syncing private configs for spaceId: ${deploySpaceId}, privateConfigs count: ${privateConfigs.length}, ` +
+          `Syncing private configs for spaceId: ${spaceId}, privateConfigs count: ${privateConfigs.length}, ` +
             `monitors: [${privateConfigs.map(({ config }) => config.id).join(', ')}]`
         );
 
-        const result = await privateLocationAPI.editMonitors(
-          privateConfigs,
-          allPrivateLocations,
-          deploySpaceId,
-          maintenanceWindows,
-          deferredBumps
-        );
+        try {
+          // Keep the logical `spaceId` (including `*`) here so Vault connection
+          // resolution stays isolated; PackagePolicyService maps `*` to `default`
+          // solely for Fleet saved-object writes.
+          const result = await privateLocationAPI.editMonitors(
+            privateConfigs,
+            allPrivateLocations,
+            spaceId,
+            maintenanceWindows,
+            deferredBumps
+          );
 
-        if (result?.failedCreates && result.failedCreates.length > 0) {
-          failedCreatesBySpace.push({ spaceId: deploySpaceId, count: result.failedCreates.length });
-        }
+          if (result?.failedCreates && result.failedCreates.length > 0) {
+            failedCreatesBySpace.push({ spaceId, count: result.failedCreates.length });
+          }
 
-        if (result?.failedUpdates && result.failedUpdates.length > 0) {
-          this.serverSetup.logger.error(formatFailedUpdates(deploySpaceId, result.failedUpdates));
+          if (result?.failedUpdates && result.failedUpdates.length > 0) {
+            this.serverSetup.logger.error(formatFailedUpdates(spaceId, result.failedUpdates));
+          }
+        } catch (error) {
+          this.serverSetup.logger.error(
+            `[DeployPrivateLocationMonitors] Failed to sync private configs for spaceId ${spaceId}: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          if (firstError === undefined) {
+            firstError = error;
+          }
         }
       } else {
         this.debugLog(`No privateConfigs to sync for spaceId: ${spaceId}`);
@@ -377,6 +394,10 @@ export class DeployPrivateLocationMonitors {
     // recreate (the post-cleanup per-location sync) act on the returned list.
     if (failedCreatesBySpace.length > 0) {
       this.serverSetup.logger.error(formatFailedCreates(failedCreatesBySpace));
+    }
+
+    if (firstError !== undefined) {
+      throw firstError;
     }
 
     return failedCreatesBySpace;
@@ -487,6 +508,7 @@ export class DeployPrivateLocationMonitors {
           paramsString
         ),
         globalParams: params,
+        spaces: monitorSpaces,
       });
     }
 

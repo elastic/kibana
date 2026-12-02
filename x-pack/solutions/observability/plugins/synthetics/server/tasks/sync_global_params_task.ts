@@ -137,11 +137,17 @@ export const asyncGlobalParamsPropagation = async ({
 
   // Consolidate into one task so multi-space param edits/deletes do not race
   // against each other updating the same shared monitor's Fleet policy.
+  // Also populate legacy `paramsSpaceToSync` so older Kibana workers during a
+  // rolling upgrade still execute the sync instead of dropping the task.
   await taskManager.ensureScheduled({
     id: `${TASK_TYPE}:${uuidv4()}`,
     params: {},
     taskType: TASK_TYPE,
     runAt: new Date(Date.now() + 3 * 1000),
-    state: { paramsSpacesToSync: spacesToUpdate, modifiedParamKeys },
+    state: {
+      paramsSpacesToSync: spacesToUpdate,
+      paramsSpaceToSync: spacesToUpdate.length === 1 ? spacesToUpdate[0] : ALL_SPACES_ID,
+      modifiedParamKeys,
+    },
   });
 };

@@ -791,7 +791,10 @@ describe('PackagePolicyService all-spaces (*) safety', () => {
       .mockResolvedValue({ id: 'tpl' });
     const service = new PackagePolicyService(server);
 
-    await service.buildPackagePolicyFromPackage({ spaceId: ALL_SPACES_ID });
+    await service.buildPackagePolicyFromPackage({
+      spaceId: ALL_SPACES_ID,
+      installMissingPackage: true,
+    });
     await service.bulkCreate({ newPolicies: [policy()], spaceId: ALL_SPACES_ID });
     await service.bulkUpdate({
       policiesToUpdate: [policy() as unknown as UpdatePackagePolicyWithId],
