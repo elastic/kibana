@@ -1,0 +1,144 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { OBSERVABLE_TYPE_AGENT_ID } from '../../../common/constants/observables';
+import { renderWithTestingProviders } from '../../common/mock';
+import type { ObservableTypesTableProps } from './observable_types_table';
+import { ObservableTypesTable } from './observable_types_table';
+import { toObservableTypeRows } from './observable_type_rows';
+
+const customType = { key: 'employee-id', label: 'Employee ID' };
+
+describe('ObservableTypesTable', () => {
+  const props: ObservableTypesTableProps = {
+    rows: toObservableTypeRows({
+      observableTypes: [customType],
+      observableTypeSettings: [
+        { key: 'employee-id', paths: [{ path: 'user.employee_id', enabled: true }] },
+      ],
+    }),
+    disabled: false,
+    onChangeRows: jest.fn(),
+    onEditObservableType: jest.fn(),
+    onDeleteObservableType: jest.fn(),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('renders the built-in and the custom types', () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    expect(screen.getByTestId('observable-types-list')).toBeInTheDocument();
+    expect(
+      screen.getByTestId(`observable-type-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('observable-type-employee-id')).toBeInTheDocument();
+  });
+
+  it('shows how many fields of a type are extracted', () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    expect(
+      screen.getByTestId(`observable-type-fields-count-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+    ).toHaveTextContent('1 of 1 extracted');
+  });
+
+  it('shows the fields of a type when the user expands the row', async () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    expect(screen.queryByText('agent.id')).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+    );
+
+    expect(screen.getByText('agent.id')).toBeInTheDocument();
+  });
+
+  it('hides the fields again when the user collapses the row', async () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+    const expander = screen.getByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`);
+
+    await userEvent.click(expander);
+    await userEvent.click(expander);
+
+    expect(screen.queryByText('agent.id')).not.toBeInTheDocument();
+  });
+
+  it('returns all rows with the changed field when the user turns a field off', async () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    await userEvent.click(
+      screen.getByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+    );
+    await userEvent.click(
+      screen.getByTestId(`observable-type-path-switch-${OBSERVABLE_TYPE_AGENT_ID.key}-agent.id`)
+    );
+
+    const [[rows]] = (props.onChangeRows as jest.Mock).mock.calls;
+    expect(rows).toHaveLength(props.rows.length);
+    expect(
+      rows.find(({ key }: { key: string }) => key === OBSERVABLE_TYPE_AGENT_ID.key).paths
+    ).toEqual([{ path: 'agent.id', enabled: false }]);
+  });
+
+  it('has no edit or delete action for a built-in type', () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    expect(
+      screen.queryByTestId(`${OBSERVABLE_TYPE_AGENT_ID.key}-observable-type-delete`)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId(`${OBSERVABLE_TYPE_AGENT_ID.key}-observable-type-edit`)
+    ).not.toBeInTheDocument();
+  });
+
+  describe('Delete', () => {
+    it('asks for a confirmation before it deletes a custom type', async () => {
+      renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+      await userEvent.click(screen.getByTestId('employee-id-observable-type-delete'));
+
+      expect(screen.getByTestId('confirm-delete-modal')).toBeInTheDocument();
+      expect(props.onDeleteObservableType).not.toHaveBeenCalled();
+    });
+
+    it('calls onDeleteObservableType when the user confirms', async () => {
+      renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+      await userEvent.click(screen.getByTestId('employee-id-observable-type-delete'));
+      await userEvent.click(within(screen.getByTestId('confirm-delete-modal')).getByText('Delete'));
+
+      expect(screen.queryByTestId('confirm-delete-modal')).not.toBeInTheDocument();
+      expect(props.onDeleteObservableType).toHaveBeenCalledWith('employee-id');
+    });
+
+    it('does not call onDeleteObservableType when the user cancels', async () => {
+      renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+      await userEvent.click(screen.getByTestId('employee-id-observable-type-delete'));
+      await userEvent.click(screen.getByText('Cancel'));
+
+      expect(screen.queryByTestId('confirm-delete-modal')).not.toBeInTheDocument();
+      expect(props.onDeleteObservableType).not.toHaveBeenCalled();
+    });
+  });
+
+  it('calls onEditObservableType for a custom type', async () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    await userEvent.click(screen.getByTestId('employee-id-observable-type-edit'));
+
+    expect(props.onEditObservableType).toHaveBeenCalledWith('employee-id');
+  });
+});

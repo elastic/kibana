@@ -17,10 +17,6 @@ export const DESCRIPTION = i18n.translate('xpack.cases.observableTypes.descripti
   defaultMessage: 'Add observable types for customized case collaboration.',
 });
 
-export const NO_OBSERVABLE_TYPES = i18n.translate('xpack.cases.observableTypes.noObservableTypes', {
-  defaultMessage: 'You do not have any observable types yet',
-});
-
 export const ADD_OBSERVABLE_TYPE = i18n.translate('xpack.cases.observableTypes.addObservableType', {
   defaultMessage: 'Add observable type',
 });
@@ -56,4 +52,65 @@ export const MAX_OBSERVABLE_TYPES_LIMIT = (maxObservableTypesLimit: number) =>
   i18n.translate('xpack.cases.observableTypes.maxObservableTypesLimit', {
     values: { maxObservableTypesLimit },
     defaultMessage: 'Maximum number of {maxObservableTypesLimit} observable types reached.',
+  });
+
+export const OBSERVABLE_TYPES_TABLE_CAPTION = i18n.translate(
+  'xpack.cases.observableTypes.observableTypesTableCaption',
+  {
+    defaultMessage: 'Observable types and the alert fields they are extracted from',
+  }
+);
+
+export const FIELDS_TABLE_CAPTION = i18n.translate(
+  'xpack.cases.observableTypes.fieldsTableCaption',
+  {
+    defaultMessage: 'Alert fields that auto-extraction reads for this observable type',
+  }
+);
+
+export const NAME_COLUMN = i18n.translate('xpack.cases.observableTypes.nameColumn', {
+  defaultMessage: 'Name',
+});
+
+export const FIELDS_COLUMN = i18n.translate('xpack.cases.observableTypes.fieldsColumn', {
+  defaultMessage: 'Fields',
+});
+
+export const EXTRACT_COLUMN = i18n.translate('xpack.cases.observableTypes.extractColumn', {
+  defaultMessage: 'Extract',
+});
+
+export const NO_FIELDS = i18n.translate('xpack.cases.observableTypes.noFields', {
+  defaultMessage: 'No fields',
+});
+
+export const FIELD_NAME_ARIA_LABEL = i18n.translate(
+  'xpack.cases.observableTypes.fieldNameAriaLabel',
+  {
+    defaultMessage: 'Field name',
+  }
+);
+
+export const EXTRACT_FROM_FIELD = (fieldName: string) =>
+  i18n.translate('xpack.cases.observableTypes.extractFromField', {
+    values: { fieldName },
+    defaultMessage: 'Extract values from {fieldName}',
+  });
+
+export const EXTRACTED_FIELDS_COUNT = (extracted: number, total: number) =>
+  i18n.translate('xpack.cases.observableTypes.extractedFieldsCount', {
+    values: { extracted, total },
+    defaultMessage: '{extracted} of {total} extracted',
+  });
+
+export const SHOW_FIELDS = (typeLabel: string) =>
+  i18n.translate('xpack.cases.observableTypes.showFields', {
+    values: { typeLabel },
+    defaultMessage: 'Show fields for {typeLabel}',
+  });
+
+export const HIDE_FIELDS = (typeLabel: string) =>
+  i18n.translate('xpack.cases.observableTypes.hideFields', {
+    values: { typeLabel },
+    defaultMessage: 'Hide fields for {typeLabel}',
   });

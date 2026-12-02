@@ -24367,7 +24367,6 @@
     "xpack.cases.observableTypes.description": "カスタマイズされたケースコラボレーションのオブザーバブルタイプを追加します。",
     "xpack.cases.observableTypes.fieldLabel": "オブザーバブルラベル",
     "xpack.cases.observableTypes.maxObservableTypesLimit": "最大{maxObservableTypesLimit}のオブザーバブルタイプに達しました。",
-    "xpack.cases.observableTypes.noObservableTypes": "まだオブザーバブルタイプがありません",
     "xpack.cases.observableTypes.options.Delete": "削除",
     "xpack.cases.observableTypes.requiredField": "{fieldName}は必須です。",
     "xpack.cases.observableTypes.title": "オブザーバブルタイプ",
