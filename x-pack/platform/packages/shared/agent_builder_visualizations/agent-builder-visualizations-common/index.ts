@@ -25,9 +25,4 @@ export {
 
 export { getLensConfigLabel, getVisualizationLabel } from './visualization_label';
 
-export {
-  buildVegaSavedVis,
-  extractVegaSpecFromSavedVis,
-  normalizeVegaConfig,
-  type VegaConfig,
-} from './vega_saved_vis';
+export { buildVegaSavedVis, normalizeVegaConfig, type VegaConfig } from './vega_saved_vis';

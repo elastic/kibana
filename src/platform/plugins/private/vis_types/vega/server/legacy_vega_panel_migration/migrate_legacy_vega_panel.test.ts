@@ -11,7 +11,7 @@ import { mockGetDrilldownsSchema } from '@kbn/embeddable-plugin/server/mocks';
 import type { Filter } from '@kbn/es-query';
 import type { SerializedVis } from '@kbn/visualizations-plugin/common';
 import { getVegaEmbeddableSchema } from '../embeddable/schema';
-import { migrateLegacyVegaPanel } from './migrate';
+import { migrateLegacyVegaPanel } from '@kbn/vega-utils';
 
 const getSavedVis = ({
   spec = '{ mark: point }',

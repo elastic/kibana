@@ -18,6 +18,11 @@ project:
   sourceRoot: src/platform/packages/shared/vega/vega-utils
 dependsOn:
   - '@kbn/vega-schemas'
+  - '@kbn/as-code-filters-schema'
+  - '@kbn/as-code-filters-transforms'
+  - '@kbn/as-code-shared-schemas'
+  - '@kbn/as-code-shared-transforms'
+  - '@kbn/es-query'
 tags:
   - shared-common
   - package

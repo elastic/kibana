@@ -17,6 +17,7 @@ import type {
 } from '@kbn/core/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
+import { migrateLegacyVegaPanel } from '@kbn/vega-utils';
 import type {
   VisTypeVegaPluginSetupDependencies,
   VisTypeVegaPluginSetup,
@@ -30,7 +31,6 @@ import {
   LEGACY_VEGA_PANEL_MIGRATION_DEFAULT,
   LEGACY_VEGA_PANEL_MIGRATION_FEATURE_FLAG,
 } from './legacy_vega_panel_migration/constants';
-import { migrateLegacyVegaPanel } from './legacy_vega_panel_migration/migrate';
 
 export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisTypeVegaPluginStart> {
   private readonly logger: Logger;

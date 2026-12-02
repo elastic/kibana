@@ -14,3 +14,9 @@ export {
   getEsqlQueriesFromSpec,
   toHjsonSpec,
 } from './spec';
+export { migrateLegacyVegaPanel } from './legacy_panel';
+export type {
+  LegacyVegaPanelSettings,
+  LegacyVegaSavedVis,
+  MigratedVegaPanelConfig,
+} from './legacy_panel';
