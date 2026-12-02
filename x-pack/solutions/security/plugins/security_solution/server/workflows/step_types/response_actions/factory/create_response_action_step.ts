@@ -30,7 +30,7 @@ import type { DispatchErrorRule } from './errors';
 import { assertValidDispatchErrorRules } from './errors';
 import { dispatchResponseAction, responseActionStepStateSchema } from './dispatch';
 import type { ResponseActionStepResultFieldsArgs } from './poll';
-import { pollResponseAction } from './poll';
+import { nextPollDelayMs, pollResponseAction } from './poll';
 
 export type { ResponseActionStepResultFieldsArgs } from './poll';
 
@@ -126,7 +126,9 @@ export const createResponseActionStepDefinition = <
         input,
         errorRules,
       });
-      if (outcome.kind === 'dispatched') return { state: outcome.state };
+      if (outcome.kind === 'dispatched') {
+        return { state: outcome.state, nextPollDelayMs: nextPollDelayMs(outcome.state.deadline_at) };
+      }
       if (outcome.kind === 'rejected') return { error: outcome.error };
       return { output: outcome.output };
     },

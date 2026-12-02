@@ -486,7 +486,11 @@ describe('response action step factory', () => {
     });
     it('should keep polling pending actions without invoking the hook', async () => {
       callKibanaApi.mockResolvedValue(reply({ agents: ['a', 'b'] }));
-      expect(await poll(state)).toEqual({});
+      const result = await poll(state);
+      expect(result).not.toHaveProperty('output');
+      expect(result).toMatchObject({
+        state: { last_results: [{ status: 'pending' }, { status: 'pending' }] },
+      });
       expect(toResultFields).not.toHaveBeenCalled();
     });
     it('should never fail after dispatch across transient, expired, forbidden, invisible and missing-state polls', async () => {
