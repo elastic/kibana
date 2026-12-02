@@ -291,25 +291,6 @@ describe('partials', () => {
       .toThrow('The partial dude returned no output: partials must return a string');
   });
 
-  // Skipping test as this only makes sense when there's no `compile` function (i.e. runtime-only mode).
-  // We do not support that mode with `@kbn/handlebars`, so there's no need to test it
-  it.skip('throw on missing partial', () => {
-    const handlebars = Handlebars.create();
-    (handlebars.compile as any) = undefined;
-    const template = handlebars.precompile('{{> dude}}');
-    const render = handlebars.template(eval('(' + template + ')')); // eslint-disable-line no-eval
-    expect(() => {
-      render(
-        {},
-        {
-          partials: {
-            dude: 'fail',
-          },
-        }
-      );
-    }).toThrow(/The partial dude could not be compiled/);
-  });
-
   describe('partial blocks', () => {
     it('should render partial block as default', () => {
       expectTemplate('{{#> dude}}success{{/dude}}').toCompileTo('success');
