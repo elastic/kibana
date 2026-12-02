@@ -8,12 +8,12 @@
 import React from 'react';
 import { useEuiTheme } from '@elastic/eui';
 
-export type EdgeColorVariant = 'default' | 'highlighted';
+export type EdgeColorVariant = 'default' | 'highlighted' | 'path';
 
 export const useEdgeColor = (variant: EdgeColorVariant): string => {
   const { euiTheme } = useEuiTheme();
 
-  return variant === 'highlighted' ? euiTheme.colors.primary : euiTheme.colors.borderBaseProminent;
+  return variant === 'default' ? euiTheme.colors.borderBaseProminent : euiTheme.colors.primary;
 };
 
 const MARKER_ID_PREFIX = 'alertzeroGraphArrow';
@@ -54,12 +54,14 @@ const ArrowMarker = ({ id, color, width = 6, height = 4.8 }: ArrowMarkerProps) =
 export const SvgDefsMarker = () => {
   const defaultColor = useEdgeColor('default');
   const highlightedColor = useEdgeColor('highlighted');
+  const pathColor = useEdgeColor('path');
 
   return (
     <svg css={{ position: 'absolute', width: 0, height: 0 }} aria-hidden="true">
       <defs>
         <ArrowMarker id={`${MARKER_ID_PREFIX}-default`} color={defaultColor} />
         <ArrowMarker id={`${MARKER_ID_PREFIX}-highlighted`} color={highlightedColor} />
+        <ArrowMarker id={`${MARKER_ID_PREFIX}-path`} color={pathColor} />
       </defs>
     </svg>
   );

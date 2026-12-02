@@ -15,3 +15,9 @@ export const NODE_SEPARATION = GRID_SIZE * 4;
  * A multiple of `GRID_SIZE`.
  */
 export const ASIDE_GAP = GRID_SIZE * 5;
+
+/** `zIndex` of the edges `GraphCanvas`'s `highlightedEdgeIds` names: above every other edge, so a crossing edge never hides them. */
+export const PATH_EDGE_Z_INDEX = 1;
+
+/** Stroke width, in px, of an edge named by `highlightedEdgeIds`. */
+export const PATH_EDGE_STROKE_WIDTH = 3;

@@ -10,6 +10,7 @@ import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, getStraightPath } from 
 import type { Edge, EdgeProps } from '@xyflow/react';
 import { css } from '@emotion/react';
 import { useEuiTheme } from '@elastic/eui';
+import { PATH_EDGE_STROKE_WIDTH } from './constants';
 import { getMarkerEnd, useEdgeColor } from './edge_markers';
 import type { CanvasEdgeState } from './types';
 
@@ -20,6 +21,11 @@ export interface DefaultEdgeData extends Record<string, unknown> {
   showArrow?: boolean;
   /** An edge to a side note (`CanvasNode.asideOf`): a straight, dotted line without arrowhead, whatever its state. */
   aside?: boolean;
+  /**
+   * On the path that `highlightedEdgeIds` names: a stronger stroke (`PATH_EDGE_STROKE_WIDTH`) in the primary
+   * color with an arrowhead of the same color, `data-edge-path="true"`. It wins over `highlighted`.
+   */
+  path?: boolean;
 }
 
 export type DefaultEdgeType = Edge<DefaultEdgeData, 'default'>;
@@ -50,8 +56,9 @@ export const DefaultEdge = memo(
       label,
       showArrow = true,
       aside = false,
+      path: isPath = false,
     } = data ?? {};
-    const variant = highlighted ? 'highlighted' : 'default';
+    const variant = isPath ? 'path' : highlighted ? 'highlighted' : 'default';
     const stroke = useEdgeColor(variant);
 
     const [path, labelX, labelY] = aside
@@ -78,10 +85,10 @@ export const DefaultEdge = memo(
           data-edge-state={state}
           data-edge-highlighted={highlighted}
           data-edge-aside={aside}
-          css={css`
-            stroke: ${stroke};
-            stroke-width: ${highlighted ? 2 : 1}px;
-          `}
+          data-edge-path={isPath ? true : undefined}
+          // Inline, not a class: React Flow's own `.react-flow__edge-path` rule sets the same properties and
+          // wins over a class of ours that its stylesheet follows (the dev server injects it last).
+          style={{ stroke, strokeWidth: isPath ? PATH_EDGE_STROKE_WIDTH : highlighted ? 2 : 1 }}
         />
         {label ? (
           <EdgeLabelRenderer>

@@ -33,7 +33,7 @@ import { DefaultEdge } from './default_edge';
 import type { DefaultEdgeData } from './default_edge';
 import { SvgDefsMarker } from './edge_markers';
 import { getAsideAnchors } from './aside_nodes';
-import { GRID_SIZE } from './constants';
+import { GRID_SIZE, PATH_EDGE_Z_INDEX } from './constants';
 import { getFitAllOptions, getInitialFitOptions } from './fit_view_options';
 import { layoutGraph } from './layout_graph';
 import { Minimap } from './minimap';
@@ -66,6 +66,14 @@ export interface GraphCanvasProps {
   showMinimap?: boolean;
   /** Ids of nodes drawn as highlighted; edges between two highlighted nodes are highlighted too. */
   highlightedNodeIds?: string[];
+  /**
+   * Ids of the edges drawn as a path: a thicker stroke in the primary color with an arrowhead of the same
+   * color (`data-edge-path="true"`), above every other edge. Nothing else changes: no node and no other
+   * edge is restyled. Ids that are not in the graph are ignored; unset or empty draws no path. A style
+   * change only (compared by value): it never lays the graph out or fits the view again. Independent of
+   * `highlightedNodeIds`, whose edge look it overrides on an edge that is both.
+   */
+  highlightedEdgeIds?: readonly string[];
   /**
    * Ids of the nodes the INITIAL view (on mount and whenever the set of node ids changes) is
    * centered on, instead of all nodes. Ids that are not in the graph are ignored; the "fit view"
@@ -225,6 +233,7 @@ export const GraphCanvas = memo(
     isLocked = false,
     showMinimap = false,
     highlightedNodeIds = EMPTY_IDS,
+    highlightedEdgeIds,
     initialFitNodeIds,
     initialMaxZoom,
     focusTargets = NO_FOCUS_TARGETS,
@@ -236,6 +245,7 @@ export const GraphCanvas = memo(
     const stableNodes = useStableValue(nodes);
     const stableEdges = useStableValue(edges);
     const stableHighlightedIds = useStableValue(highlightedNodeIds);
+    const stableHighlightedEdgeIds = useStableValue(highlightedEdgeIds);
     const stableInitialFitNodeIds = useStableValue(initialFitNodeIds);
     const getNodeSizeRef = useRef(getNodeSize);
     getNodeSizeRef.current = getNodeSize;
@@ -247,6 +257,10 @@ export const GraphCanvas = memo(
         : { noteIds: new Set(anchors.keys()), anchorIds: new Set(anchors.values()) };
     }, [stableNodes]);
     const highlightedSet = useMemo(() => new Set(stableHighlightedIds), [stableHighlightedIds]);
+    const pathEdgeIds = useMemo(
+      () => new Set(stableHighlightedEdgeIds),
+      [stableHighlightedEdgeIds]
+    );
     const wrappedNodeTypes = useMemo<NodeTypes>(
       () => mapValues(nodeTypes, (component) => withCanvasNode(component, direction)),
       [nodeTypes, direction]
@@ -271,6 +285,7 @@ export const GraphCanvas = memo(
         .map(({ id, source, target, label, state, showArrow }) => {
           // An edge from an anchor to its side note: it leaves the anchor's top and enters the note's bottom.
           const isAside = asideAnchors.get(target) === source;
+          const isPath = pathEdgeIds.has(id);
 
           return {
             id,
@@ -281,16 +296,19 @@ export const GraphCanvas = memo(
             focusable: false,
             selectable: false,
             deletable: false,
+            // React Flow draws an edge with a `zIndex` above the ones without: a path is never hidden.
+            ...(isPath ? { zIndex: PATH_EDGE_Z_INDEX } : {}),
             data: {
               label,
               state,
               showArrow,
               aside: isAside,
               highlighted: highlightedSet.has(source) && highlightedSet.has(target),
+              path: isPath,
             },
           };
         });
-    }, [stableNodes, stableEdges, highlightedSet]);
+    }, [stableNodes, stableEdges, highlightedSet, pathEdgeIds]);
 
     const [nodesState, setNodes, onNodesChange] = useNodesState<Node>(flowNodes);
     const [edgesState, setEdges, onEdgesChange] = useEdgesState<Edge<DefaultEdgeData>>(flowEdges);

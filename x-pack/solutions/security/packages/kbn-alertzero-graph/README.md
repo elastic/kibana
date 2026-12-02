@@ -43,6 +43,7 @@ The canvas fills its parent, so give the parent a height. Node components receiv
 | `focusTargets` | Optional `CanvasFocusTarget[]`: `{ id, label, nodeIds }`, the places the view can jump to. The first one is where the initial view is (pass its nodes as `initialFitNodeIds`). See "Focus targets" below. |
 | `onPaneClick` | Optional callback for a click on the canvas background (not on a node, and not after a pan or drag). The canvas also takes the keyboard focus on that click when there is a focus cycle. |
 | `highlightedNodeIds` | Marks nodes with `data-highlighted="true"`, draws edges between two highlighted nodes in the primary color and enables the "center" control. |
+| `highlightedEdgeIds` | Optional edge ids to draw as a path: a thicker stroke in the primary color with a matching arrowhead, above the other edges; see "Path edges" below. Unset draws no path. |
 | `children` | Extra React Flow children (panels, etc.). |
 | `data-test-subj` | Defaults to `alertzeroGraphCanvas`. |
 
@@ -62,6 +63,24 @@ node, a button or a link the key keeps its meaning. The tooltip names the next t
 (`label, N of M (Space)`), and a polite live region announces each jump. The cycle starts over, without a jump, when
 the ids of the targets change or the canvas fits its initial view again (the node ids or the initial fit change).
 With fewer than two targets, or on a non-interactive canvas, there is no button, no tab stop and Space is left alone.
+
+## Path edges
+
+`highlightedEdgeIds={['edge-id', ...]}` draws the listed edges as a path, for a consumer that wants to show one
+chain through the graph (the AlertZero trail does it for the pinned alert). A path edge is drawn by the same
+`DefaultEdge` as every other edge, with a stronger variant: a 3px stroke (`PATH_EDGE_STROKE_WIDTH`) in the EUI
+`primary` color, an arrowhead of the same color (its own marker, `alertzeroGraphArrow-path`) and
+`data-edge-path="true"` on its path element. React Flow's `zIndex` puts it above the other edges
+(`PATH_EDGE_Z_INDEX`), so an edge that crosses it never hides it. There is no animation.
+
+- Only edges change: no node and no other edge is dimmed or restyled. A connector that is a node on the path is
+  a node and is left as it is: list the edges on both sides of it to draw it as part of the path.
+- Ids that are not in the graph are ignored; an unset or empty list draws no path, and the canvas looks exactly
+  as it does without the prop.
+- It is independent of `highlightedNodeIds` (the origin ring, `data-highlighted`, and the 2px primary edges
+  between two highlighted nodes) and of `focusTargets`; on an edge that is both, the path look wins.
+- It is a style change only: it is compared by value (a new array with the same ids does nothing), and changing
+  it neither lays the graph out nor fits the view again.
 
 ## Side notes
 
