@@ -19,7 +19,7 @@ import {
   ensureGapAutoFillSchedulerAccess,
   transformGapAutoFillScheduler,
 } from '../../logic/gap_auto_fill_scheduler';
-import { getTaskManager } from './get_task_manager';
+import { getTaskManager } from './start_services';
 
 export const deleteGapAutoFillSchedulerRoute = (
   router: SecuritySolutionPluginRouter,

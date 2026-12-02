@@ -7,6 +7,7 @@
 
 import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '../../../../../../common/constants';
 import { getGapAutoFillSchedulerRuleTypes } from '../../../../../../common/detection_engine/rule_gaps/constants';
@@ -23,6 +24,7 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
   let clients: MockClients;
   let context: SecuritySolutionRequestHandlerContextMock;
   let taskManager: ReturnType<typeof taskManagerMock.createStart>;
+  let backfillSavedObjectsClient: ReturnType<typeof savedObjectsClientMock.create>;
 
   const schedulerTask = (spaceId = 'default', interval = '2m') =>
     taskManagerMock.createTask({
@@ -56,14 +58,29 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     clients.rulesClient.getGapAutoFillScheduler.mockRejectedValue(Boom.notFound('missing'));
     clients.rulesClient.createGapAutoFillScheduler.mockResolvedValue(getGapAutoFillSchedulerMock());
     clients.rulesClient.updateGapAutoFillScheduler.mockResolvedValue(getGapAutoFillSchedulerMock());
-    clients.rulesClient.findBackfill.mockResolvedValue({ page: 1, perPage: 1, total: 0, data: [] });
+    backfillSavedObjectsClient = savedObjectsClientMock.create();
+    backfillSavedObjectsClient.find.mockResolvedValue({
+      page: 1,
+      per_page: 0,
+      total: 0,
+      saved_objects: [],
+    });
     taskManager = taskManagerMock.createStart();
     taskManager.get.mockRejectedValue(
       SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'missing')
     );
     upsertGapAutoFillSchedulerRoute(
       server.router,
-      jest.fn().mockResolvedValue([{}, { taskManager }])
+      jest
+        .fn()
+        .mockResolvedValue([
+          {
+            savedObjects: {
+              getScopedClient: jest.fn().mockReturnValue(backfillSavedObjectsClient),
+            },
+          },
+          { taskManager },
+        ])
     );
   });
 
@@ -170,11 +187,11 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
 
     expect(response.status).toEqual(200);
     expect(response.body.updated_at).toEqual('2026-02-02T00:00:00.000Z');
-    expect(clients.rulesClient.findBackfill).toHaveBeenCalledWith({
-      page: 1,
-      perPage: 1,
-      initiator: 'system',
-      initiatorId: 'security-solution-gap-auto-fill-scheduler-default',
+    expect(backfillSavedObjectsClient.find).toHaveBeenCalledWith({
+      type: 'ad_hoc_run_params',
+      perPage: 0,
+      filter:
+        'ad_hoc_run_params.attributes.initiatorId: "security-solution-gap-auto-fill-scheduler-default"',
     });
     expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
   });
@@ -183,7 +200,12 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
       getGapAutoFillSchedulerMock({ enabled: false })
     );
-    clients.rulesClient.findBackfill.mockResolvedValue({ page: 1, perPage: 1, total: 1, data: [] });
+    backfillSavedObjectsClient.find.mockResolvedValue({
+      page: 1,
+      per_page: 0,
+      total: 1,
+      saved_objects: [],
+    });
 
     const response = await server.inject(
       getRequest({ enabled: false }),
@@ -211,6 +233,21 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: false, schedule: { interval: '91d' } })
     );
+  });
+
+  it('re-validates stored values when re-enabling a disabled scheduler', async () => {
+    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
+      getGapAutoFillSchedulerMock({ enabled: false, gapFillRange: 'now+1d' })
+    );
+
+    const response = await server.inject(
+      getRequest({ enabled: true, gap_fill_range: 'now+1d' }),
+      requestContextMock.convertContext(context)
+    );
+
+    expect(response.status).toEqual(400);
+    expect(response.body.message).toEqual('gap_fill_range cannot be in the future');
+    expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
   });
 
   it('rejects an out-of-bounds value when the request changes it on an existing scheduler', async () => {

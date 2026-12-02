@@ -347,6 +347,6 @@ export const GAP_AUTO_FILL_UNAVAILABLE_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleSettings.gapAutoFillUnavailableDescription',
   {
     defaultMessage:
-      'Changes to automatic gap filling are not saved while its settings cannot be loaded. Gap detection scope changes apply to rule monitoring only until the settings load again.',
+      'Changes to automatic gap filling are not saved while its settings cannot be loaded. Gap detection scope changes saved now apply to rule monitoring only. Save again once the settings have loaded to apply them to automatic gap filling.',
   }
 );

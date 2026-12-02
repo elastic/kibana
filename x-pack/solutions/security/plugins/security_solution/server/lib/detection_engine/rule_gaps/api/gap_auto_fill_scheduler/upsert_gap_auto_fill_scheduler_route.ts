@@ -20,7 +20,7 @@ import {
   transformGapAutoFillScheduler,
   upsertGapAutoFillScheduler,
 } from '../../logic/gap_auto_fill_scheduler';
-import { getTaskManager } from './get_task_manager';
+import { getTaskManager, getUnsecuredBackfillSavedObjectsClient } from './start_services';
 
 export const upsertGapAutoFillSchedulerRoute = (
   router: SecuritySolutionPluginRouter,
@@ -59,13 +59,15 @@ export const upsertGapAutoFillSchedulerRoute = (
             productFeaturesService: ctx.securitySolution.getProductFeatureService(),
           });
 
-          const [rulesClient, taskManager] = await Promise.all([
+          const [rulesClient, taskManager, backfillSavedObjectsClient] = await Promise.all([
             ctx.alerting.getRulesClient(),
             getTaskManager(getStartServices),
+            getUnsecuredBackfillSavedObjectsClient(getStartServices, request),
           ]);
           const scheduler = await upsertGapAutoFillScheduler({
             rulesClient,
             taskManager,
+            backfillSavedObjectsClient,
             spaceId: ctx.securitySolution.getSpaceId(),
             request,
             body: request.body,

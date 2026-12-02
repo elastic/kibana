@@ -8,10 +8,11 @@
 import Boom from '@hapi/boom';
 import { isEqual, sortBy } from 'lodash';
 import dateMath from '@kbn/datemath';
-import type { KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest, SavedObjectsClientContract } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
-import { backfillInitiator, parseDuration } from '@kbn/alerting-plugin/common';
+import { parseDuration } from '@kbn/alerting-plugin/common';
+import { AD_HOC_RUN_SAVED_OBJECT_TYPE } from '@kbn/alerting-plugin/server/saved_objects';
 import type { GapAutoFillSchedulerResponse } from '@kbn/alerting-plugin/server/application/gaps/auto_fill_scheduler/result/types';
 import type {
   ConcreteTaskInstance,
@@ -107,21 +108,28 @@ export const buildGapAutoFillSchedulerAttributes = (
  * window, and the gap fill range must be a valid date math expression in the past that does not
  * look back further than the backfill limit. Throws a 400 otherwise.
  *
- * Only values the request changes are checked. A value equal to the stored one was accepted
- * when it was written (possibly by the internal API, which has fewer bounds), and rejecting it
- * would leave a scheduler that can no longer be disabled through this API.
+ * Values the request leaves unchanged on an existing scheduler are not re-checked, except when
+ * the request re-enables a disabled scheduler. A stored value was accepted when it was written
+ * (possibly by the internal API, which has fewer bounds); rejecting it on every write would
+ * leave a scheduler that can no longer be disabled through this API, while re-enabling it is
+ * the moment an invalid schedule would start doing harm.
  */
 export const validateGapAutoFillSchedulerAttributes = (
   {
+    enabled,
     schedule,
     gapFillRange,
-  }: Pick<SecurityGapAutoFillSchedulerAttributes, 'schedule' | 'gapFillRange'>,
-  existing?: Pick<GapAutoFillSchedulerResponse, 'schedule' | 'gapFillRange'>
+  }: Pick<SecurityGapAutoFillSchedulerAttributes, 'enabled' | 'schedule' | 'gapFillRange'>,
+  existing?: Pick<GapAutoFillSchedulerResponse, 'enabled' | 'schedule' | 'gapFillRange'>
 ): void => {
-  if (existing?.schedule.interval !== schedule.interval) {
+  const isReenabling = existing !== undefined && !existing.enabled && enabled;
+  const keepsStoredValue = (stored: string | undefined, requested: string): boolean =>
+    existing !== undefined && !isReenabling && stored === requested;
+
+  if (!keepsStoredValue(existing?.schedule.interval, schedule.interval)) {
     validateScheduleInterval(schedule.interval);
   }
-  if (existing?.gapFillRange !== gapFillRange) {
+  if (!keepsStoredValue(existing?.gapFillRange, gapFillRange)) {
     validateGapFillRange(gapFillRange);
   }
 };
@@ -205,26 +213,29 @@ export const isGapAutoFillSchedulerTaskUpToDate = (
  * remain. Alerting persists `enabled: false` and removes the task before it deletes those
  * backfills, so a failed disable leaves backfills behind; such a scheduler is not settled and
  * the retry must go through alerting again.
+ *
+ * The count uses the same space-scoped, unfiltered query as alerting's cleanup rather than the
+ * caller-authorized `findBackfill`, so backfills for rule types the caller cannot read are not
+ * mistaken for a finished cleanup.
  */
 export const isDisabledGapAutoFillSchedulerSettled = async ({
-  rulesClient,
+  backfillSavedObjectsClient,
   existing,
   task,
 }: {
-  rulesClient: RulesClient;
+  backfillSavedObjectsClient: SavedObjectsClientContract;
   existing: GapAutoFillSchedulerResponse;
   task: ConcreteTaskInstance | undefined;
 }): Promise<boolean> => {
   if (task !== undefined) {
     return false;
   }
-  const backfills = await rulesClient.findBackfill({
-    page: 1,
-    perPage: 1,
-    initiator: backfillInitiator.SYSTEM,
-    initiatorId: existing.id,
+  const { total } = await backfillSavedObjectsClient.find({
+    type: AD_HOC_RUN_SAVED_OBJECT_TYPE,
+    perPage: 0,
+    filter: `${AD_HOC_RUN_SAVED_OBJECT_TYPE}.attributes.initiatorId: "${existing.id}"`,
   });
-  return backfills.total === 0;
+  return total === 0;
 };
 
 const isNotFoundError = (err: unknown): boolean =>
@@ -301,12 +312,14 @@ export const ensureGapAutoFillSchedulerTaskOwnership = ({
 export const upsertGapAutoFillScheduler = async ({
   rulesClient,
   taskManager,
+  backfillSavedObjectsClient,
   spaceId,
   request,
   body,
 }: {
   rulesClient: RulesClient;
   taskManager: TaskManagerStartContract;
+  backfillSavedObjectsClient: SavedObjectsClientContract;
   spaceId: string;
   request: KibanaRequest;
   body: UpsertGapAutoFillSchedulerRequestBody;
@@ -327,7 +340,7 @@ export const upsertGapAutoFillScheduler = async ({
   if (isGapAutoFillSchedulerUpToDate(existing, attributes)) {
     const isSettled = existing.enabled
       ? isGapAutoFillSchedulerTaskUpToDate(existing, task)
-      : await isDisabledGapAutoFillSchedulerSettled({ rulesClient, existing, task });
+      : await isDisabledGapAutoFillSchedulerSettled({ backfillSavedObjectsClient, existing, task });
     if (isSettled) {
       return existing;
     }
