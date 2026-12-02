@@ -19,6 +19,11 @@ import {
   type StartAutoSetupResponse,
 } from '../../common/auto_setup';
 import { OnboardingUnavailableError } from '../onboarding/errors';
+import {
+  getAutoSetupUnusableSuggestionsMessage,
+  getAutoSetupWorkflowNotInstalledMessage,
+  getWorkflowsUnavailableMessage,
+} from '../routes/error_messages';
 
 export interface AutoSetupClientDeps {
   workflowsManagement?: WorkflowsServerPluginSetup;
@@ -51,7 +56,7 @@ const toExecutionResponse = (execution: WorkflowExecutionDto): AutoSetupExecutio
   return {
     execution_id: execution.id,
     status: unusable ? 'failed' : status,
-    error: unusable ? 'The agent returned unusable suggestions' : execution.error?.message,
+    error: unusable ? getAutoSetupUnusableSuggestionsMessage() : execution.error?.message,
     suggestions: status === 'succeeded' && !unusable && parsed.success ? parsed.data : undefined,
   };
 };
@@ -67,7 +72,7 @@ export const createAutoSetupClient = ({
   const getManagement = () => {
     const { workflowsManagement } = getDeps();
     if (!workflowsManagement) {
-      throw new OnboardingUnavailableError('Workflows are not available');
+      throw new OnboardingUnavailableError(getWorkflowsUnavailableMessage());
     }
     return workflowsManagement.management;
   };
@@ -111,7 +116,7 @@ export const createAutoSetupClient = ({
         request
       );
       if (!workflow?.definition) {
-        throw new OnboardingUnavailableError('The auto-setup workflow is not installed');
+        throw new OnboardingUnavailableError(getAutoSetupWorkflowNotInstalledMessage());
       }
       const executionId = await management.runWorkflow(
         { ...workflow, definition: workflow.definition },
