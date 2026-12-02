@@ -1315,9 +1315,10 @@ export class ProposalsService {
   /**
    * Deletes the undecided proposals of a conversation that no longer exists. The gate executions
    * still parked on a pending proposal are cancelled first, so they do not idle until their
-   * deadline. A revision chain with a decided row, or a row whose gate was already released by an
-   * approval, is kept whole: the gate and the resolver look a chain up by any of its revisions,
-   * so the approved action still runs and records its decision.
+   * deadline. Decided proposals are kept as history, and a kept proposal that pointed at a deleted
+   * successor has the pointer cleared. A revision chain whose approval is still resolving (a row
+   * with `gateReleasedAt` but no decision yet) is kept whole: the gate and the resolver look a
+   * chain up by any of its revisions, so the approved action still runs and records its decision.
    */
   async deleteByConversation(
     conversationId: string,
@@ -1347,9 +1348,10 @@ export class ProposalsService {
         `Could not delete ${failures.length} proposal(s) of deleted conversation [${conversationId}]`
       );
     }
+    await this.clearDeletedSuccessors(conversationId, spaceId);
   }
 
-  /** The roots of the conversation's revision chains that have a decided or released row. */
+  /** The roots of the conversation's revision chains with an approval still resolving. */
   private async findKeptRootIds(conversationId: string, spaceId: string): Promise<string[]> {
     const rootIds = new Set<string>();
     const proposals = this.deps.esClient.helpers.scrollDocuments<
@@ -1360,9 +1362,12 @@ export class ProposalsService {
       _source: ['rootProposalId'],
       query: {
         bool: {
-          filter: [{ term: { spaceId } }, { term: { conversationId } }],
-          should: [{ exists: { field: 'decision' } }, { exists: { field: 'gateReleasedAt' } }],
-          minimum_should_match: 1,
+          filter: [
+            { term: { spaceId } },
+            { term: { conversationId } },
+            { exists: { field: 'gateReleasedAt' } },
+          ],
+          must_not: [{ exists: { field: 'decision' } }],
         },
       },
     });
@@ -1376,8 +1381,72 @@ export class ProposalsService {
   }
 
   /**
+   * Best-effort: removes `supersededBy` from the kept proposals of the conversation whose
+   * successor no longer exists.
+   */
+  private async clearDeletedSuccessors(conversationId: string, spaceId: string): Promise<void> {
+    try {
+      const successorsById = new Map<string, string>();
+      const pages = this.deps.esClient.helpers.scrollSearch<Pick<ProposalDocument, 'supersededBy'>>(
+        {
+          index: PROPOSALS_INDEX_NAME,
+          ignore_unavailable: true,
+          _source: ['supersededBy'],
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId } },
+                { term: { conversationId } },
+                { exists: { field: 'supersededBy' } },
+              ],
+            },
+          },
+        }
+      );
+      for await (const { body } of pages) {
+        for (const { _id: id, _source: source } of body.hits.hits) {
+          const successorId = blankToUndefined(source?.supersededBy);
+          if (id !== undefined && successorId !== undefined) {
+            successorsById.set(id, successorId);
+          }
+        }
+      }
+      if (successorsById.size === 0) {
+        return;
+      }
+
+      const { docs } = await this.deps.esClient.mget({
+        index: PROPOSALS_INDEX_NAME,
+        ids: [...new Set(successorsById.values())],
+        _source: false,
+      });
+      const missing = new Set(
+        docs.filter((doc) => 'found' in doc && !doc.found).map(({ _id: id }) => id)
+      );
+      const orphaned = [...successorsById]
+        .filter(([, successorId]) => missing.has(successorId))
+        .map(([id]) => id);
+      if (orphaned.length === 0) {
+        return;
+      }
+
+      await this.deps.esClient.updateByQuery({
+        index: PROPOSALS_INDEX_NAME,
+        query: { bool: { filter: [{ term: { spaceId } }, { ids: { values: orphaned } }] } },
+        script: { source: "ctx._source.remove('supersededBy')", lang: 'painless' },
+        conflicts: 'proceed',
+        refresh: true,
+      });
+    } catch (error) {
+      this.deps.logger.warn(
+        `Could not clear the deleted successors of conversation [${conversationId}]: ${error}`
+      );
+    }
+  }
+
+  /**
    * Best-effort: cancels the gate execution of each pending proposal of the conversation outside
-   * the kept chains.
+   * the chains with an approval still resolving.
    */
   private async cancelParkedGates(
     conversationId: string,
@@ -1425,7 +1494,7 @@ export class ProposalsService {
       try {
         // Cleanup of the caller's own deleted data, intentionally not gated on the Workflows
         // cancel sub-feature privilege: it reaches only the gates of this conversation's pending,
-        // unreleased proposals outside the kept chains, which this same call then deletes.
+        // unreleased proposals outside the resolving chains, which this same call then deletes.
         await this.deps.getWorkflowsApi().cancelWorkflowExecution(executionId, spaceId, request);
       } catch (error) {
         this.deps.logger.warn(

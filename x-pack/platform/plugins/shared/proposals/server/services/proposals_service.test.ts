@@ -2881,6 +2881,32 @@ describe('ProposalsService', () => {
       } as never);
     };
 
+    const mockKept = (
+      esClient: ReturnType<typeof createService>['esClient'],
+      supersededByIds: Record<string, string>,
+      existingIds: string[]
+    ) => {
+      esClient.helpers.scrollSearch.mockImplementation(async function* () {
+        yield {
+          body: {
+            hits: {
+              hits: Object.entries(supersededByIds).map(([id, supersededBy]) => ({
+                _id: id,
+                _source: { supersededBy },
+              })),
+            },
+          },
+        };
+      } as never);
+      esClient.mget.mockImplementation((async ({ ids }: { ids: string[] }) => ({
+        docs: ids.map((id) => ({
+          _id: id,
+          _index: PROPOSALS_INDEX_NAME,
+          found: existingIds.includes(id),
+        })),
+      })) as never);
+    };
+
     it('deletes only the undecided proposals of the conversation in the space', async () => {
       const { service, esClient } = createService(createStorage());
       mockScroll(esClient);
@@ -2907,7 +2933,7 @@ describe('ProposalsService', () => {
       );
     });
 
-    it('looks up the chains with a decided or released row of the conversation only', async () => {
+    it('looks up the chains of the conversation with an approval still resolving only', async () => {
       const { service, esClient } = createService(createStorage());
       mockScroll(esClient);
 
@@ -2922,19 +2948,19 @@ describe('ProposalsService', () => {
               filter: [
                 { term: { spaceId: SPACE_ID } },
                 { term: { conversationId: 'conversation-1' } },
+                { exists: { field: 'gateReleasedAt' } },
               ],
-              should: [{ exists: { field: 'decision' } }, { exists: { field: 'gateReleasedAt' } }],
-              minimum_should_match: 1,
+              must_not: [{ exists: { field: 'decision' } }],
             },
           },
         })
       );
     });
 
-    it('keeps every revision of a chain whose later revision was approved (revise, approve, delete)', async () => {
+    it('keeps every revision of a chain whose later revision is being approved (revise, approve, delete)', async () => {
       const { service, esClient } = createService(createStorage());
-      // R1 was revised to R2 and R2 was approved: only R2 carries `gateReleasedAt`, but the
-      // gate and the resolver still look the chain up by R1.
+      // R1 was revised to R2 and R2's approval is resolving: only R2 carries `gateReleasedAt`,
+      // but the gate and the resolver still look the chain up by R1.
       mockScroll(esClient, { keptRootIds: ['r1', 'r1', undefined, '', 'other-root'] });
 
       await service.deleteByConversation('conversation-1', SPACE_ID, request);
@@ -3050,7 +3076,7 @@ describe('ProposalsService', () => {
       expect(esClient.deleteByQuery).toHaveBeenCalledTimes(1);
     });
 
-    it('neither cancels nor deletes anything when the kept chains cannot be looked up', async () => {
+    it('neither cancels nor deletes anything when the resolving chains cannot be looked up', async () => {
       const { service, esClient, workflowsApi } = createService(createStorage());
       esClient.helpers.scrollDocuments.mockImplementation(async function* () {
         throw new Error('boom');
@@ -3072,6 +3098,67 @@ describe('ProposalsService', () => {
       await service.deleteByConversation('conversation-1', SPACE_ID, request);
 
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('2 proposal(s)'));
+    });
+
+    it('clears supersededBy on kept proposals whose successor was deleted (retry, delete)', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+      mockKept(esClient, { 'failed-1': 'deleted-retry', 'failed-2': 'live-retry' }, ['live-retry']);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.helpers.scrollSearch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId: SPACE_ID } },
+                { term: { conversationId: 'conversation-1' } },
+                { exists: { field: 'supersededBy' } },
+              ],
+            },
+          },
+        })
+      );
+      expect(esClient.updateByQuery).toHaveBeenCalledTimes(1);
+      expect(esClient.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: PROPOSALS_INDEX_NAME,
+          query: {
+            bool: {
+              filter: [{ term: { spaceId: SPACE_ID } }, { ids: { values: ['failed-1'] } }],
+            },
+          },
+          script: expect.objectContaining({ source: "ctx._source.remove('supersededBy')" }),
+        })
+      );
+    });
+
+    it('looks for deleted successors only after the delete', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+      mockKept(esClient, { 'failed-1': 'deleted-retry' }, []);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      const [deleteOrder] = esClient.deleteByQuery.mock.invocationCallOrder;
+      const [lookupOrder] = esClient.mget.mock.invocationCallOrder;
+      expect(lookupOrder).toBeGreaterThan(deleteOrder);
+    });
+
+    it('warns instead of failing when the successors cannot be cleared', async () => {
+      const { service, esClient, logger } = createService(createStorage());
+      mockScroll(esClient);
+      esClient.helpers.scrollSearch.mockImplementation(async function* () {
+        throw new Error('boom');
+      } as never);
+
+      await expect(
+        service.deleteByConversation('conversation-1', SPACE_ID, request)
+      ).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('deleted successors'));
+      expect(esClient.updateByQuery).not.toHaveBeenCalled();
     });
   });
 
