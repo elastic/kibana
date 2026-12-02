@@ -28,6 +28,25 @@ export const createLastPeriod = (
   };
 };
 
+/** Counts the current period's documents outside `currentPeriod`, whose bucket a last value selector can remove. */
+export const createCurrentPeriodDocCount = (
+  timeframe: { start: number; end: number },
+  timeFieldName: string
+) => {
+  return {
+    currentPeriodDocs: {
+      filter: {
+        range: {
+          [timeFieldName]: {
+            gte: moment(timeframe.start).toISOString(),
+            lte: moment(timeframe.end).toISOString(),
+          },
+        },
+      },
+    },
+  };
+};
+
 export const wrapInCurrentPeriod = <Aggs extends {}>(
   timeframe: { start: number; end: number; timeFieldName: string },
   aggs: Aggs

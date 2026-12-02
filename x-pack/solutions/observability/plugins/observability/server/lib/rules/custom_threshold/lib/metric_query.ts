@@ -107,7 +107,8 @@ export const getElasticsearchMetricQuery = (
     alertOnGroupDisappear,
     timeFieldName,
     groupBy,
-    lastPeriodEnd
+    lastPeriodEnd,
+    currentTimeFrame
   );
 
   const currentPeriod = wrapInCurrentPeriod(currentTimeFrame, metricAggregations);

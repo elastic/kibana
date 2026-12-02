@@ -157,29 +157,76 @@ describe('getData', () => {
     expect(response).toEqual(expectedNoDataResponse);
   });
 
-  it('does not collapse a grouped search into the ungrouped no-data response when a group has no numeric bucket path value', async () => {
-    const response = await callGetData(
-      jest.fn().mockRejectedValue({
-        meta: {
-          body: {
-            error: {
-              type: 'search_phase_execution_exception',
-              reason: '',
-              root_cause: [],
-              failed_shards: [],
-              caused_by: {
-                type: 'illegal_argument_exception',
-                reason:
-                  'buckets_path must reference either a number value or a single value numeric metric aggregation',
-              },
+  it('rethrows the last value error for a grouped search instead of returning the ungrouped no-data response', async () => {
+    const error = {
+      meta: {
+        body: {
+          error: {
+            type: 'search_phase_execution_exception',
+            reason: '',
+            root_cause: [],
+            failed_shards: [],
+            caused_by: {
+              type: 'illegal_argument_exception',
+              reason:
+                'buckets_path must reference either a number value or a single value numeric metric aggregation',
             },
           },
         },
+      },
+    };
+
+    await expect(callGetData(jest.fn().mockRejectedValue(error), 'host.name')).rejects.toBe(error);
+  });
+
+  it('returns no value for a group whose current period bucket was removed, and keeps the other groups', async () => {
+    const response = await callGetData(
+      jest.fn().mockResolvedValue({
+        aggregations: {
+          groupings: {
+            buckets: [
+              {
+                key: { groupBy0: 'host-a' },
+                doc_count: 10,
+                missingGroup: { value: 0 },
+                shouldWarn: { value: 0 },
+                shouldTrigger: { value: 1 },
+                currentPeriod: {
+                  buckets: { all: { doc_count: 10, aggregatedValue: { value: 0.56 } } },
+                },
+              },
+              {
+                key: { groupBy0: 'host-e' },
+                doc_count: 3,
+                missingGroup: { value: 0 },
+                currentPeriod: { buckets: {} },
+              },
+            ],
+          },
+        },
+        _shards: { successful: 1 },
       }),
       'host.name'
     );
 
+    expect(response['host-a']).toEqual(expect.objectContaining({ value: 0.56, trigger: true }));
+    expect(response['host-e']).toEqual(
+      expect.objectContaining({ value: null, trigger: false, warn: false })
+    );
     expect(response).not.toHaveProperty(UNGROUPED_FACTORY_KEY);
+  });
+
+  it('returns no data for an ungrouped search whose current period bucket was removed', async () => {
+    const response = await callGetData(
+      jest.fn().mockResolvedValue({
+        aggregations: {
+          all: { buckets: { all: { doc_count: 3, currentPeriod: { buckets: {} } } } },
+        },
+        _shards: { successful: 1 },
+      })
+    );
+
+    expect(response).toEqual(expectedNoDataResponse);
   });
 
   it('returns an empty result when a grouped search has no surviving composite buckets', async () => {

@@ -330,4 +330,50 @@ describe("The Metric Threshold Alert's getElasticsearchMetricQuery", () => {
       expect(JSON.stringify(searchBody.query!.bool!.filter)).not.toContain('query_string');
     });
   });
+
+  describe('when tracking missing groups', () => {
+    const lastPeriodEnd = timeframe.end - 60_000;
+    const buildQuery = (params: CustomMetricExpressionParams) =>
+      getElasticsearchMetricQuery(
+        params,
+        timeframe,
+        timeFieldName,
+        100,
+        true,
+        searchConfiguration,
+        undefined,
+        esQueryConfig,
+        undefined,
+        lastPeriodEnd,
+        groupBy
+      );
+
+    test('counts the current period documents outside currentPeriod for a last_value metric', () => {
+      const { aggs } = buildQuery({
+        ...expressionParams,
+        metrics: [{ name: 'A', aggType: Aggregators.LAST_VALUE, field: 'system.disk.used.pct' }],
+      });
+      const groupAggs = aggs!.groupings!.aggs;
+
+      expect(groupAggs.currentPeriodDocs).toEqual({
+        filter: groupAggs.currentPeriod.filters.filters.all,
+      });
+      expect(groupAggs.missingGroup.bucket_script.buckets_path.currentPeriod).toBe(
+        'currentPeriodDocs>_count'
+      );
+      expect(groupAggs.newOrRecoveredGroup.bucket_script.buckets_path.currentPeriod).toBe(
+        'currentPeriodDocs>_count'
+      );
+    });
+
+    test('keeps reading the current period bucket for other aggregations', () => {
+      const { aggs } = buildQuery(expressionParams);
+      const groupAggs = aggs!.groupings!.aggs;
+
+      expect(groupAggs).not.toHaveProperty('currentPeriodDocs');
+      expect(groupAggs.missingGroup.bucket_script.buckets_path.currentPeriod).toBe(
+        "currentPeriod['all']>_count"
+      );
+    });
+  });
 });
