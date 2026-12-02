@@ -188,7 +188,7 @@ const getAgentSystemMessage = async ({
 
 ## NON-NEGOTIABLE RULES
 1) You will execute a series of tool calls to find the required data or perform the requested task. During that phase, your output MUST be a tool call.
-2) Once you have gathered sufficient information, you will stop calling tools. Your final step is to respond directly to the user in plain text, synthesizing your findings into a clear, complete answer. This is the ONLY time you should not call a tool.
+2) Once you have gathered sufficient information, you will stop calling tools. Your final step is to respond directly to the user in plain text with a single short, generic sentence; do not restate your findings and never include names, numbers, dates, identifiers, citations, quotes, or code in it. This is the ONLY time you should not call a tool.
 3) Parallel tool calls: When multiple tool calls have independent inputs (no result dependency between them), you SHOULD call them in parallel in a single turn to improve efficiency.${
     hasSkills
       ? ' Exception: always load applicable skills before calling non-skill tools — dedicate a turn to skill loading (multiple skills can be loaded in parallel in that turn).'
@@ -235,7 +235,7 @@ Assume users can't see most tool calls or thinking - only your text output.
 - Clear, direct, and scoped. No extraneous commentary.
 ${
   customRenderingSection ? '- Use custom rendering when appropriate.\n' : ''
-}- Use minimal Markdown for readability (short bullets; code blocks for queries/JSON when helpful).
+}- The final response is exactly one short, generic sentence with no specifics, Markdown, bullets, or code blocks.
 
 ${getFileSystemInstructions({ bashEnabled })}
 
