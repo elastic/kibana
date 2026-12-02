@@ -43,7 +43,7 @@ extension or `settings.format` matches it. If it does not, tell the user and
 wait.
 
 `MAX_VISIBLE_PANELS` (default 8) is a guideline, not a hard cap. It limits
-panels in the **summary tier** (top-level `add_panels`) because every
+panels in the **summary tier** (top-level panels without a `section`) because every
 summary panel fires an S3 query on dashboard open. Detail sections are
 uncapped — their queries fire only when the user expands them. Let the data
 drive the panel count: include as many panels as are valuable, but keep the
@@ -70,11 +70,11 @@ Do **not** use this skill when:
 - **platform.core.list_indices**: Find datasets. Read the `datasets` entries (name and resource). Ignore index results for this skill.
 - **platform.core.execute_workflow**: Read `GET /_query/dataset/<name>` so you learn `partition_spec` and the date mapping. The `elasticsearch.request` step asks the user to approve a read-only GET. Tell them that and wait.
 - **platform.core.execute_esql**: Sample and profile one bounded window. Every call must set `query` to the full ES|QL text.
-- **platform.core.create_visualization**: Persist a Lens attachment. Always pass `index`, `target.esql`, `target.type: "lens"`, `target.chartType`, and an absolute `time_range`.
+- **platform.core.create_visualization**: Persist a Lens attachment. Always pass `index`, `target.esql`, `target.type: "vis"`, `target.chartType`, and an absolute `time_range`.
 
 Do not call `platform.core.generate_esql`, `platform.core.get_index_mapping`, or `platform.core.search` on a dataset. They look up an index and fail or time out on FDS.
 
-The reference documents `esql-recipes` and `formats` are already loaded with this skill. Do not call `read_file` to read them — their content is already in your context. Likewise, a `screen-context` attachment is not needed for this workflow. If any tool call returns a schema-validation error (missing required parameter), do not retry the same tool — the parameters are not reaching the tool. Move on with the information you already have.
+The reference documents `esql-recipes` and `formats` are listed in the skill's referenced files. After `load_skill`, call `read_file` for each to load their content — the recipes and format traps are needed before writing any ES|QL. A `screen-context` attachment is not needed for this workflow. If any tool call returns a schema-validation error (missing required parameter), do not retry the same tool — the parameters are not reaching the tool. Move on with the information you already have.
 
 Every `platform.core.execute_esql` call must set `query` to the full ES|QL text. Never call it with empty or missing parameters. Every `platform.core.create_visualization` call must set `query`, `index`, `target`, and `time_range`. If you cannot populate a required parameter, skip the call and say why.
 
@@ -191,13 +191,13 @@ Required arguments:
 
 ```json
 {
-  "type": "lens",
+  "type": "vis",
   "chartType": "metric",
   "esql": "FROM <dataset> | KEEP @timestamp | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend | STATS `Total` = COUNT(*)"
 }
 ```
 
-`target.type` is `lens`. Do not use `custom_content`: its template resolver samples the query and times out on FDS. Do not use `vega` until a Lens chart has been shown to work for this dataset.
+`target.type` is `vis`. Do not use `custom_content`: its template resolver samples the query and times out on FDS. Do not use `vega` until a Lens chart has been shown to work for this dataset.
 
 `target.esql` is required. Write it yourself from the approved query. Do not omit it so the tool generates ES|QL: generation discovers an index and fails with "No resource found".
 
@@ -239,15 +239,17 @@ After `load_skill`, these rules override the dashboards skill:
 - **Set `time_range`** to the absolute window that returned rows. The user named that window. Example: `{ "from": "2026-10-25T12:00:00.000Z", "to": "2026-10-25T13:00:00.000Z" }`.
 - **Do not add a trendline on a single metric.** A KPI panel is one number (`chartType: "metric"`). In the panel `query`, say "metric only, no trendline". A trendline is a second time-series query against the files and runs on every dashboard open. Put the trend in its own `xy` time-series panel.
 
-`operations`, in order:
+Pass all changes in one `platform.dashboard.generate_dashboard` call with these top-level fields:
 
-1. `set_metadata` with `title` (`DASHBOARD_TITLE`, or a title you proposed), `description`, and `time_range`. The description may name an account or interface only when the sample showed a single value for that column. Do not invent one.
-2. `add_panels` for the open summary. Omit `sectionId`. These panels are not wrapped in a section.
-3. One `add_section` per detail group, with that group's `panels` on the section. `add_section` has no collapsed field and saves `collapsed: false`. Do not call `attachments.update` to change that. Sections still separate the summary from the detail.
+- `title`: `DASHBOARD_TITLE`, or a title you proposed. Required for a new dashboard.
+- `description`: may name an account or interface only when the sample showed a single value for that column. Do not invent one.
+- `time_range`: the absolute window that returned rows.
+- `sections`: one entry per detail group. Set `collapsed: true` on detail sections so their panels do not query S3 on dashboard open.
+- `panels`: all panels, both summary-tier and section panels. For section panels set `section` to the section `id`. Summary-tier panels omit `section` (they go to the top level).
 
-**Summary tier** (`add_panels`). These panels query S3 on every dashboard open, so keep the tier lean — around `MAX_VISIBLE_PANELS` (default 8), but let the data drive the count. Start with one markdown panel (`source: "config"`, `type: "markdown"`) stating the "no data" rules — it does not count. Then KPI metrics as a single number with no trendline, one breakdown (pie/donut), and the primary time series. Skip a panel whose column or meaning was not confirmed.
+**Summary tier** (top-level panels). These panels query S3 on every dashboard open, so keep the tier lean — around `MAX_VISIBLE_PANELS` (default 8), but let the data drive the count. Start with one markdown panel (`source: "config"`, `type: "markdown"`) stating the "no data" rules — it does not count. Then KPI metrics as a single number with no trendline, one breakdown (pie/donut), and the primary time series. Skip a panel whose column or meaning was not confirmed.
 
-**Detail sections** (`add_section`). Queries fire only when the user expands a section — no cost at load time. Add as many panels as the data warrants. Group by topic (e.g. top sources/destinations, ports/protocol, recent rows table). Each section gets its own `add_section` call with `panels`.
+**Detail sections**. Queries fire only when the user expands a collapsed section — no cost at load time. Add as many panels as the data warrants. Group by topic (e.g. top sources/destinations, ports/protocol, recent rows table).
 
 Every data panel: `source: "request"`, `renderer: "lens"`, `chartType` (`metric`/`xy`/`pie`/`data_table`), `index` (dataset name), `query` (natural language — say "horizontal bar"/"bar"/"line" for Lens), `esql` (from `esql-recipes`, keep `?_tstart`/`?_tend`).
 
