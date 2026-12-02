@@ -33,11 +33,6 @@ interface ResizeGesture {
   width: number;
 }
 
-// The inline size left for columns: the content box, without a vertical scrollbar. Unlike
-// `clientWidth`, it keeps fractions, so whole-pixel columns never overflow it.
-const getAvailableWidth = (element: HTMLElement): number =>
-  element.getBoundingClientRect().width - (element.offsetWidth - element.clientWidth);
-
 const applyColumnLayout = (element: HTMLElement, widths: readonly number[]): void => {
   element.style.setProperty(
     DATA_GRID_COLUMNS_PROPERTY,
@@ -116,12 +111,14 @@ export const useDataGridColumnLayout = <TRow extends object>({
     if (!grid) {
       return;
     }
-    const measure = () => {
-      inputsRef.current.availableWidth = getAvailableWidth(grid);
+    const applyAvailableWidth = (availableWidth: number) => {
+      inputsRef.current.availableWidth = availableWidth;
       applyLayout();
     };
-    measure();
-    const observer = new ResizeObserver(measure);
+    applyAvailableWidth(grid.clientWidth);
+    const observer = new ResizeObserver(([entry]) =>
+      applyAvailableWidth(entry.contentBoxSize[0].inlineSize)
+    );
     observer.observe(grid);
     return () => observer.disconnect();
   }, [applyLayout, gridRef]);

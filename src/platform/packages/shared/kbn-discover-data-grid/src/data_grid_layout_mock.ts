@@ -64,12 +64,10 @@ export const mockDataGridLayout = ({
       return getSize(this)[dimension];
     };
   const nativeGetClientRects = Element.prototype.getClientRects;
-  const nativeGetBoundingClientRect = Element.prototype.getBoundingClientRect;
   const displayedRects = createRectList(createRect(width, rowHeight));
-  const gridRect = createRect(width, viewportHeight);
   // The virtualizer reads the viewport from the client size and rows from the offset size, and the
-  // grid reads the width its columns share from its bounding rect. Focusable content counts as
-  // displayed only when it has client rects, which JSDOM never gives.
+  // columns share the grid's client width until a resize is observed, which JSDOM never reports.
+  // Focusable content counts as displayed only when it has client rects, which JSDOM never gives.
   const spies = [
     jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(sizeOf('height')),
     jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(sizeOf('width')),
@@ -79,13 +77,6 @@ export const mockDataGridLayout = ({
       .spyOn(Element.prototype, 'getClientRects')
       .mockImplementation(function getClientRects(this: Element) {
         return this.closest('[role="grid"]') ? displayedRects : nativeGetClientRects.call(this);
-      }),
-    jest
-      .spyOn(Element.prototype, 'getBoundingClientRect')
-      .mockImplementation(function getBoundingClientRect(this: Element) {
-        return this.getAttribute('role') === 'grid'
-          ? gridRect
-          : nativeGetBoundingClientRect.call(this);
       }),
   ];
 
