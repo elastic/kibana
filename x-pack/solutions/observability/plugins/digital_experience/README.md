@@ -116,10 +116,10 @@ on serverless and stateful.
   router drops a value longer than the KPI route accepts (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
   URL, so a reload or Share keeps it) and the KPI row (sessions, users, error rate, average cold
-  start, average warm start; see **App start** below). The crash-free card and the sections of the sibling issues
-  (health summary, release health, stability, users, performance, views) join the page as those
-  issues fill them, rather than showing placeholders. Every KPI uses `ComparedKpiPanel`: the current
-  value and a tooltip with the calculation and, with Compare on, its change against the previous
+  start, average warm start; see **App start** below), then the **Release health**, **Stability**
+  and **Performance** sections. The crash-free card and the sections of the sibling issues (users,
+  views) join the page as those issues fill them, rather than showing placeholders. Every KPI uses
+  `ComparedKpiPanel`: the current value and a tooltip with the calculation and, with Compare on, its change against the previous
   period of equal length and the previous value. The error rate shows with two decimals in the user's
   number locale (`formatErrorRate`), as in the release table and its chart. A relative change shows one decimal at most
   (`+3.9%`), whatever the percent pattern. A change's sign and color follow the rounded value
@@ -195,13 +195,32 @@ on serverless and stateful.
   React Native before its native SDKs send it, or logs the user can't read); while comparing, the
   tooltip still names the previous period's starts. The release table's **Avg. cold start** holds back a release under 100
   sessions, as its error rate, and shows a dash without cold starts. The **Performance** section
-  (`mobile_overview/performance/`), below the release health, draws each average over time from
+  (`mobile_overview/performance/`), below the stability, draws each average over time from
   `GET .../mobile_applications/{serviceName}/app_starts` (the releases route's params): every
   bucket of the range (the empty ones from the same date histogram, `getBucketTimestamps`), with a
   gap where a bucket had no starts and the count in its tooltip. It has its own error state with a
   retry, and the toolbar's refresh reloads it. Start and end points differ between tools, so these
   numbers won't match the Play Console's or Xcode Organizer's, and an SDK started late in the app's
   launch shortens cold starts or turns them into warm ones.
+- **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
+  health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
+  ANR, which EDOT Android reports when the main thread doesn't respond within the system's
+  timeout) or `hang` (which EDOT iOS reports when the main thread is blocked for longer than the
+  SDK's threshold, so the threshold decides how many there are). The kind is read with
+  `TO_STRING`, as any stream can map it as another type. A freeze isn't a crash: crashes are the
+  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64). The
+  error rate counts `exception.type`, not the kind, so a freeze counts in it only when it carries
+  an exception type; its definition is #103's. The section draws two charts side by side, the
+  ANRs and the hangs per bucket, each with its total in the range in its header; a chart without
+  freezes of its kind stays, with its own empty message. Both come from
+  `GET .../mobile_applications/{serviceName}/freezes` (the releases route's params), which reads
+  the logs only, with an `exists` filter on the kind so Lucene skips the other logs, and answers
+  every bucket of the range and the totals. The empty-buckets search starts with the freezes'
+  query but is awaited only when there are freezes: without any, the route returns no points
+  without waiting for it, nor failing with it. No EDOT SDK reports freezes yet, so only synthtrace
+  (`digital_experience_mobile_native`) shows them today. Rates per user or session, the Android
+  0.47% and 8% reference lines, hang durations and grouping by stack trace are rum-dev#67's
+  milestone 2.
 
 ## Pages
 
@@ -801,7 +820,9 @@ Mobile events arrive late more often than browser ones: both SDKs buffer them on
 device is offline, and send a crash on the next launch, with that launch's resource. A crash so
 ranks below every other event for the attributes. EDOT iOS gives it the send time as its
 `@timestamp` and the crash time as its `observed_timestamp`, so a crash counts at the earlier of
-the two. As events have no ingest time to query by, every
+the two; `common/mobile/crash_time.ts` is the only code that reads `observed_timestamp`, for the
+summaries and the Crashes tab alike, until EDOT iOS sets `@timestamp` to the crash time
+([rum-dev#107](https://github.com/elastic/rum-dev/issues/107)). As events have no ingest time to query by, every
 hour, once the regular run has caught up, the task also rebuilds every session with an event in the
 24 hours before its checkpoint, with what is left of the run's time; a pass that doesn't finish
 carries on from where it stopped on the next runs, and one that fails keeps the regular run's
@@ -810,7 +831,13 @@ its own window, so it never drops events the regular run has already summarized.
 session is rebuilt from 48 hours before its window rather than 24, the longest session and the
 latest crash, so a crash sent up to 24 hours late still sees all of its session; one sent later is
 left out, as its session's rebuild could miss its other events and replace the full summary with a
-partial one. The session ids decide what is read, so the range barely matters: 2 to 24 hours took
+partial one, and the Crashes tab leaves it out too, so both count the same crashes. It still
+shows that its group crashed on its release, so a group's history keeps it, dated when it happened,
+for "New in" and "First seen", reading reports sent up to 30 days after the range. An observed time more than 30 days before `@timestamp`, such as an exporter's zero, is
+unset rather than late: that crash counts at its `@timestamp`, as in the Crashes tab. Discover
+filters its time field on its range before the query runs, so the Crashes tab's Discover links use
+`@timestamp`, which every crash has: until rum-dev#107, they leave out the iOS crashes of a past
+range sent after it ended. The session ids decide what is read, so the range barely matters: 2 to 24 hours took
 the same time. Events
 that arrive more than 24 hours late are only summarized when another event of their session arrives.
 

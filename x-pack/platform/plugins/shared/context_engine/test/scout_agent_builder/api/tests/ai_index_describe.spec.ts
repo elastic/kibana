@@ -310,20 +310,37 @@ apiTest.describe('context engine AI index describe API', { tag: tags.stateful.cl
   apiTest(
     'describes memory capability and excludes stored memory from ordinary counts',
     async ({ apiClient }) => {
-      const response = await apiClient.get(describePath(SINGLE_AI_INDEX_ID), {
-        headers: { ...describeCredentials.apiKeyHeader, ...API_HEADERS },
-        responseType: 'json',
-      });
+      const describeBlock = async () => {
+        const describeResponse = await apiClient.get(describePath(SINGLE_AI_INDEX_ID), {
+          headers: { ...describeCredentials.apiKeyHeader, ...API_HEADERS },
+          responseType: 'json',
+        });
+        expect(describeResponse).toHaveStatusCode(200);
+        return blockOf(describeResponse.body);
+      };
+      const putDreaming = async () => {
+        const dreamingResponse = await apiClient.put(
+          testData.aiIndexDreamingPath(SINGLE_AI_INDEX_ID),
+          {
+            headers: { ...adminCredentials.apiKeyHeader, ...testData.INTERNAL_API_HEADERS },
+            responseType: 'json',
+            body: { enabled: true, facts: [{ type: 'preference' }] },
+          }
+        );
+        expect(dreamingResponse).toHaveStatusCode(200);
+      };
 
-      expect(response).toHaveStatusCode(200);
-      const block = blockOf(response.body);
+      expect(await describeBlock()).not.toContain('\nMemory\n');
+
+      await putDreaming();
+      const block = await describeBlock();
       expect(sectionLines(block, 'Memory')).toStrictEqual(
         expect.arrayContaining([
-          'Memory writes are enabled for this AI-index registry entry.',
-          'memory.session',
-          'memory.session_fact',
-          'Use platform.context_engine.remember to write memory.',
-          'Use platform.context_engine.forget with a memory id to tombstone memory.',
+          'This AI index takes memories. Agents do not write memory to it directly; dreaming may promote session memories into it.',
+          `Use platform.context_engine.remember to save a session memory, with \`${SINGLE_AI_INDEX_ID}\` in aiIndexIds so dreaming can promote it into this AI index.`,
+          'Use platform.context_engine.forget with the ids returned by remember to forget session memories. It does not change KIs stored in this AI index.',
+          'Dreaming stores what it learns as fact.<type> and entity.<type> KIs, linked by memory.relationship KIs. Query them like any other KI.',
+          'Older memory.session and memory.session_fact KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:',
         ])
       );
       expect(sectionLines(block, 'Knowledge item types')).toStrictEqual([

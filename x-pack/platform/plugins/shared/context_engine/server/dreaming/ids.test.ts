@@ -10,8 +10,7 @@ import {
   entityId,
   factId,
   isMemoryKiId,
-  kiIdFromUri,
-  kiUri,
+  runFactId,
   memoryIdFromUri,
   memoryUri,
   relationshipId,
@@ -76,6 +75,15 @@ describe('dreaming ids', () => {
     );
   });
 
+  it('gives a new fact one id per run, audience, type and title, however the title is spelled', () => {
+    const id = runFactId('exec-1', 'note', 'Refund  Policy');
+
+    expect(id).toBe(runFactId('exec-1', 'note', 'refund policy'));
+    expect(id).not.toBe(runFactId('exec-2', 'note', 'refund policy'));
+    expect(id).not.toBe(runFactId('exec-1', 'rule', 'refund policy'));
+    expect(id).not.toBe(runFactId('exec-1', 'note', 'refund policy', 'team-a'));
+  });
+
   it('gives a relationship one id per from, type and to', () => {
     const key = relationshipKey('entity-person--priya', 'manages', 'entity-person--alex');
 
@@ -85,11 +93,6 @@ describe('dreaming ids', () => {
     expect(relationshipId(key)).not.toBe(
       relationshipId(relationshipKey('entity-person--alex', 'manages', 'entity-person--priya'))
     );
-  });
-
-  it('round-trips KI URIs', () => {
-    expect(kiIdFromUri(kiUri('mem-1'))).toBe('mem-1');
-    expect(kiIdFromUri('index://logs')).toBeUndefined();
   });
 
   it('cites each source of memories by a scheme of its own, and reads the citation back', () => {
@@ -102,6 +105,7 @@ describe('dreaming ids', () => {
       expect(memoryIdFromUri(uri)).toBe(memoryId);
     }
     expect(memoryIdFromUri('index://logs')).toBeUndefined();
+    expect(memoryIdFromUri('ki://')).toBeUndefined();
   });
 
   it('tells a memory KI of the AI index from a memory read from outside it', () => {

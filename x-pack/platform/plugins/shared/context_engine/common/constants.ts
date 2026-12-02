@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { RECALL_AI_INDEX_PREFIX } from '@kbn/context-engine-common';
 import type { AiIndexType } from './http_api/ai_indices';
 
 export const PUBLIC_API_PATH = '/api/context_engine';
@@ -41,6 +42,8 @@ export const KI_HISTOGRAM_DAYS = 30;
 export const SESSION_EVENTS_SAVE_PATH = `${PUBLIC_API_PATH}/memory/_save_event`;
 export const SESSION_MEMORY_FORGET_PATH = `${PUBLIC_API_PATH}/memory/_forget`;
 export const SESSION_MEMORY_REMEMBER_PATH = `${PUBLIC_API_PATH}/memory/_remember`;
+export const AI_INDEX_SESSION_MEMORY_EXISTS_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/session_memory/_exists`;
+export const RECALL_PATH = `${PUBLIC_API_PATH}/_recall`;
 
 /** Shared bounds for session memory and session events HTTP routes. */
 export const MAX_MEMORY_ID_LENGTH = 256;
@@ -56,6 +59,7 @@ export const MAX_SESSION_EVENT_TEXT_LENGTH = 1024 * 1024;
 
 /** The most unique memory ids one forget call takes, which keeps its search under the result window. */
 export const MAX_SESSION_MEMORY_FORGET_IDS = 100;
+export const MAX_SESSION_MEMORY_SEARCH_SIZE = 1000;
 export const MAX_SESSION_MEMORY_ATTRIBUTES = 50;
 export const MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH = 256;
 export const MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH = 1024;
@@ -162,6 +166,11 @@ export const MAX_AI_INDEX_DESCRIBE_FIELDS = 500;
 export const MAX_AI_INDEX_DESCRIBE_METADATA_BYTES = 20 * 1024 * 1024;
 export const MAX_AI_INDEX_DESCRIBE_TYPE_COUNTS = 20;
 export const MAX_AI_INDEX_DESCRIBE_TAG_COUNTS = 20;
+
+export const MAX_RECALL_SESSION_IDS = 100;
+export const MAX_RECALL_INCLUDE_ITEMS = MAX_MEMORY_AI_INDEX_IDS + 2;
+export const MAX_RECALL_INCLUDE_ENTRY_LENGTH =
+  RECALL_AI_INDEX_PREFIX.length + MAX_AI_INDEX_ID_LENGTH;
 
 export const MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH = 16;
 export const MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH = 64;

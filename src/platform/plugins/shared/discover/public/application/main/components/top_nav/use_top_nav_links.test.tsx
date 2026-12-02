@@ -26,17 +26,18 @@ import type { AppMenuExtension, AppMenuExtensionParams } from '../../../../conte
 import { useProfileAccessor } from '../../../../context_awareness/hooks/use_profile_accessor';
 import * as getAlerts from './app_menu_actions/get_alerts';
 
+const mockEsQueryRuleType = {
+  id: '.es-query',
+  authorizedConsumers: {
+    discover: { all: true, read: true },
+  },
+};
+let mockAuthorizedRuleTypes = [mockEsQueryRuleType];
+
 jest.mock('@kbn/alerts-ui-shared', () => ({
   ...jest.requireActual('@kbn/alerts-ui-shared'),
   useGetRuleTypesPermissions: jest.fn(() => ({
-    authorizedRuleTypes: [
-      {
-        id: '.es-query',
-        authorizedConsumers: {
-          discover: { all: true, read: true },
-        },
-      },
-    ],
+    authorizedRuleTypes: mockAuthorizedRuleTypes,
   })),
 }));
 
@@ -409,6 +410,57 @@ describe('useTopNavLinks', () => {
     });
   });
 
+  describe('delete session item', () => {
+    const persistedDiscoverSession = {
+      id: 'test-session-id',
+      title: 'Test Session',
+      description: 'Test Description',
+      tags: [],
+      managed: false,
+      tabs: [],
+      timeRestore: false,
+    };
+
+    const findDeleteItem = (appMenuConfig: Awaited<ReturnType<typeof setup>>) =>
+      appMenuConfig.items?.find((item) => item.id === AppMenuActionId.deleteSession);
+
+    it('should include a destructive overflow item for a persisted session', async () => {
+      const appMenuConfig = await setup({ persistedDiscoverSession });
+
+      expect(findDeleteItem(appMenuConfig)).toEqual(
+        expect.objectContaining({
+          label: 'Delete session',
+          overflow: true,
+          isDestructive: true,
+          separator: 'above',
+          testId: 'discoverDeleteSessionButton',
+        })
+      );
+    });
+
+    it('should not include the item when the session is not persisted', async () => {
+      const appMenuConfig = await setup({ persistedDiscoverSession: undefined });
+
+      expect(findDeleteItem(appMenuConfig)).toBeUndefined();
+    });
+
+    it('should not include the item when the session is managed', async () => {
+      const appMenuConfig = await setup({
+        persistedDiscoverSession: { ...persistedDiscoverSession, managed: true },
+      });
+
+      expect(findDeleteItem(appMenuConfig)).toBeUndefined();
+    });
+
+    it('should not include the item without the save capability', async () => {
+      const services = createTestServices();
+      services.capabilities.discover_v2 = { save: false, storeSearchSession: true };
+      const appMenuConfig = await setup({ persistedDiscoverSession, services });
+
+      expect(findDeleteItem(appMenuConfig)).toBeUndefined();
+    });
+  });
+
   describe('save button with unsaved changes', () => {
     it('should show notification indicator when there are unsaved changes', async () => {
       const appMenuConfig = await setup({ hasUnsavedChanges: true });
@@ -609,6 +661,36 @@ describe('useTopNavLinks', () => {
       expect(alertsItem?.items?.length).toBeGreaterThan(0);
     });
 
+    describe('without Elasticsearch query rule write access', () => {
+      beforeEach(() => {
+        mockAuthorizedRuleTypes = [
+          { id: 'apm.error_rate', authorizedConsumers: { discover: { all: true, read: true } } },
+        ];
+      });
+
+      afterEach(() => {
+        mockAuthorizedRuleTypes = [mockEsQueryRuleType];
+      });
+
+      it.each<[string, SolutionId | null]>([
+        ['a classic space', null],
+        ['observability', 'oblt'],
+        ['security', 'security'],
+      ])('should hide the empty alerts menu in %s', async (_name, solutionNavId) => {
+        const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true, solutionNavId);
+
+        const alertsItem = appMenuConfig.items?.find((item) => item.id === AppMenuActionId.alerts);
+        expect(alertsItem).toBeUndefined();
+      });
+    });
+
+    it('should show only the create rule item in the alerts popover', async () => {
+      const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true);
+
+      const alertsItem = appMenuConfig.items?.find((item) => item.id === AppMenuActionId.alerts);
+      expect(alertsItem?.items?.map(({ testId }) => testId)).toEqual(['discoverCreateAlertButton']);
+    });
+
     describe('profile alerts popover items', () => {
       beforeEach(() => {
         mockUseProfileAccessor.mockImplementation((accessorId) => {
@@ -638,6 +720,25 @@ describe('useTopNavLinks', () => {
 
       afterEach(() => {
         mockUseProfileAccessor.mockImplementation((accessorId) => jest.fn((baseImpl) => baseImpl));
+      });
+
+      it('should show the alerts menu when only profile popover items are available', async () => {
+        mockAuthorizedRuleTypes = [
+          { id: 'apm.error_rate', authorizedConsumers: { discover: { all: true, read: true } } },
+        ];
+
+        try {
+          const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true);
+
+          const alertsItem = appMenuConfig.items?.find(
+            (item) => item.id === AppMenuActionId.alerts
+          );
+          expect(alertsItem?.items?.map(({ testId }) => testId)).toEqual([
+            'discoverAppMenuCustomThresholdRule',
+          ]);
+        } finally {
+          mockAuthorizedRuleTypes = [mockEsQueryRuleType];
+        }
       });
 
       it('should apply profile popover items before replacing the ES|QL alerts menu', async () => {
