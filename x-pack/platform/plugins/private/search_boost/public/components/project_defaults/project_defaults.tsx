@@ -19,8 +19,10 @@ export type ProjectDefaultCardData = Omit<
   'type' | 'canEdit' | 'onEdit' | 'getProfileLinkProps'
 >;
 
-export interface ProjectDefaultsProps
-  extends Pick<ProjectDefaultCardProps, 'canEdit' | 'getProfileLinkProps'> {
+export interface ProjectDefaultsProps extends Pick<
+  ProjectDefaultCardProps,
+  'canEdit' | 'getProfileLinkProps'
+> {
   indices?: ProjectDefaultCardData;
   dataStreams?: ProjectDefaultCardData;
   onEdit?: (type: BoostProfileType) => void;
