@@ -157,7 +157,17 @@ export interface EntityMetadataEventPayload {
   };
   enrichment: {
     attributes: Array<{ attribute: string; setTrue: number; setFalse: number }>;
-    relationships: Array<{ type: string; entities: number }>;
+    relationships: Array<{
+      type: string;
+      entities: number;
+      links?: {
+        total: number;
+        p50: number;
+        p95: number;
+        p99: number;
+        max: number;
+      };
+    }>;
   };
   collection: Array<{ part: string; outcome: CollectionOutcomePayload; durationMs: number }>;
 }
@@ -956,6 +966,8 @@ const countField = (description: string) => ({ type: 'long', _meta: { descriptio
 const keywordField = (description: string) =>
   ({ type: 'keyword', _meta: { description } }) as const;
 
+const floatField = (description: string) => ({ type: 'float', _meta: { description } }) as const;
+
 export const ENTITY_STORE_SOURCE_STATE_EVENT = {
   eventType: 'entity_store_source_state',
   schema: {
@@ -1147,9 +1159,23 @@ export const ENTITY_STORE_ENTITY_METADATA_EVENT = {
             properties: {
               type: keywordField('Relationship type (e.g. "owns", "communicates_with")'),
               entities: countField('Entities with at least one relationship of this type'),
+              links: {
+                properties: {
+                  total: countField('Relationship ids of this type summed over all entities'),
+                  p50: floatField('Median ids per entity. Approximate'),
+                  p95: floatField('95th percentile of ids per entity. Approximate'),
+                  p99: floatField('99th percentile of ids per entity. Approximate'),
+                  max: countField('Most ids of this type on one entity'),
+                },
+                _meta: {
+                  optional: true,
+                  description:
+                    'How many ids of this type an entity holds, among the entities that have at least one. All 0 when there are none. Omitted if not collected',
+                },
+              },
             },
           },
-          _meta: { description: 'Entities per relationship type' },
+          _meta: { description: 'Entities and relationship ids per relationship type' },
         },
       },
     },

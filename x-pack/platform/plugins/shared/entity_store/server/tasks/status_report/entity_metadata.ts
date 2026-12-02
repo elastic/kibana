@@ -541,6 +541,76 @@ const getSourceResolution = async (
   return result;
 };
 
+type RelationshipListLengths = NonNullable<
+  EntityMetadataEventPayload['enrichment']['relationships'][number]['links']
+>;
+
+const NO_RELATIONSHIP_LISTS: RelationshipListLengths = {
+  total: 0,
+  p50: 0,
+  p95: 0,
+  p99: 0,
+  max: 0,
+};
+
+/** Builds the query that returns, in one row, how many ids the entities of a type hold for each of the given relationship types. */
+export const buildRelationshipListLengthsQuery = (
+  index: string,
+  entityType: EntityType,
+  relationshipTypes: readonly string[]
+): string => {
+  // MV_COUNT is null for an entity without the list, and the aggregations skip nulls, so the
+  // percentiles describe only the entities that have at least one relationship of the type.
+  const lengths = relationshipTypes.map(
+    (rel) => `${rel}_n = MV_COUNT(entity.relationships.${rel}.ids)`
+  );
+  const stats = relationshipTypes.flatMap((rel) => [
+    `${rel}_total = SUM(${rel}_n)`,
+    `${rel}_p50 = PERCENTILE(${rel}_n, 50)`,
+    `${rel}_p95 = PERCENTILE(${rel}_n, 95)`,
+    `${rel}_p99 = PERCENTILE(${rel}_n, 99)`,
+    `${rel}_max = MAX(${rel}_n)`,
+  ]);
+  return `FROM ${index}
+    | WHERE ${TYPE_FIELD} == "${entityType}"
+    | EVAL ${lengths.join(', ')}
+    | STATS ${stats.join(', ')}`;
+};
+
+const getRelationshipListLengths = async (
+  esClient: ElasticsearchClient,
+  index: string,
+  entityType: EntityType,
+  relationshipTypes: readonly string[],
+  signal: AbortSignal
+): Promise<Map<string, RelationshipListLengths>> => {
+  const result = new Map<string, RelationshipListLengths>();
+  // Only the types the cheap pass found on an entity. The rest have no lists to measure, and a
+  // type that no entity holds may not be mapped in an older index, which would fail the query.
+  if (relationshipTypes.length === 0) {
+    return result;
+  }
+  const [row] = await esqlRows(
+    esClient,
+    buildRelationshipListLengthsQuery(index, entityType, relationshipTypes),
+    signal
+  );
+  // STATS without BY always returns one row. Without it the part fails, so it is not read as zeros.
+  if (!row) {
+    throw new Error('ES|QL returned no row for the relationship list lengths');
+  }
+  for (const rel of relationshipTypes) {
+    result.set(rel, {
+      total: asNumber(row[`${rel}_total`]),
+      p50: asNumber(row[`${rel}_p50`]),
+      p95: asNumber(row[`${rel}_p95`]),
+      p99: asNumber(row[`${rel}_p99`]),
+      max: asNumber(row[`${rel}_max`]),
+    });
+  }
+  return result;
+};
+
 export interface EntityMetadataReports {
   sourceStates: EntitySourceStateEventPayload[];
   metadata: EntityMetadataEventPayload;
@@ -633,6 +703,21 @@ export const collectEntityMetadata = async ({
     getSourceResolution(esClient, index, entityType, [...sources.keys()], s)
   );
   collection.push(resolutionResult);
+
+  const typesWithLists = metadata.enrichment.relationships
+    .filter(({ entities }) => entities > 0)
+    .map(({ type }) => type);
+  const listLengthsResult = await part('relationshipListLengths', (s) =>
+    getRelationshipListLengths(esClient, index, entityType, typesWithLists, s)
+  );
+  collection.push(listLengthsResult);
+  const listLengths = listLengthsResult.result;
+  if (listLengths) {
+    metadata.enrichment.relationships = metadata.enrichment.relationships.map((relationship) => ({
+      ...relationship,
+      links: listLengths.get(relationship.type) ?? NO_RELATIONSHIP_LISTS,
+    }));
+  }
 
   const sourceStates = [...sources.values()].map((state): EntitySourceStateEventPayload => {
     const resolution = resolutionResult.result?.get(state.source);
