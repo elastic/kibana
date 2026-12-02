@@ -194,8 +194,9 @@ const toTimelineAgedPeriod = (
 };
 
 /**
- * The data streams profile the form holds, for the timeline. A value that isn't valid, such as an
- * emptied field, shows as it is in `fallback`, so the timeline doesn't jump while the user types.
+ * The data streams profile the form holds, for the timeline, using `fallback` only for an empty
+ * field, a boost that isn't a finite number, or a max age that isn't a whole number within the
+ * allowed range, so a typed number still shows as entered.
  */
 export const toTimelineProfile = (
   values: ProfileFormValues,
