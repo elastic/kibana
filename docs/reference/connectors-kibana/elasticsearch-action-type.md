@@ -9,7 +9,7 @@ applies_to:
 
 # External Elasticsearch connector [elasticsearch-action-type]
 
-The External Elasticsearch connector calls the [Elasticsearch REST API](https://www.elastic.co/docs/api/doc/elasticsearch) on a remote cluster so an agent can search and explore data, inspect index mappings and aliases, run ES|QL analytics queries, and retrieve cluster information. Use this connector when you need to query data on a separate Elasticsearch cluster — for example, a different Elastic Cloud deployment, a serverless project, an on-prem cluster behind a firewall, or any other cluster that is not directly accessible via cross-cluster search (CCS). The connector can be created from any Kibana deployment (including serverless) and can connect to any Elasticsearch cluster endpoint, whether Elastic Cloud, serverless, or self-managed.
+The External Elasticsearch connector calls the [Elasticsearch REST API](https://www.elastic.co/docs/api/elasticsearch) on a remote cluster so an agent can search and explore data, inspect index mappings and aliases, run ES|QL analytics queries, and retrieve cluster information. Use this connector when you need to query data on a separate Elasticsearch cluster — for example, a different Elastic Cloud deployment, a serverless project, an on-prem cluster behind a firewall, or any other cluster that is not directly accessible via cross-cluster search (CCS). The connector can be created from any Kibana deployment (including serverless) and can connect to any Elasticsearch cluster endpoint, whether Elastic Cloud, serverless, or self-managed.
 
 ::::{note}
 This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release.
@@ -31,7 +31,7 @@ Elasticsearch URL
 **Elasticsearch API key (recommended)**
 
 API Key
-:   The encoded API key value, which is the base64-encoded `id:api_key` string from the [create API key](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-security-create-api-key) response (`POST /_security/api_key`). Grant the key at minimum: `read` privilege on the indices you search.
+:   The encoded API key value, which is the base64-encoded `id:api_key` string from the [create API key](https://www.elastic.co/docs/api/elasticsearch/operation/operation-security-create-api-key) response (`POST /_security/api_key`). Grant the key at minimum: `read` privilege on the indices you search.
 
 **Username and password**
 
@@ -102,6 +102,6 @@ Use the `encoded` field from the response as the **API Key** value.
 
 **Username and password (self-managed clusters)**
 
-1. Create a dedicated Elasticsearch user (for example, using the [Create or update users API](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-security-put-user)).
+1. Create a dedicated Elasticsearch user (for example, using the [Create or update users API](https://www.elastic.co/docs/api/elasticsearch/operation/operation-security-put-user)).
 2. Assign a role granting at minimum `read` on the indices you search.
 3. Enter the cluster URL, username, and password when configuring the connector in {{kib}}.

@@ -16,6 +16,7 @@ import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
+import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
 import type { Runner, HooksServiceStart } from '@kbn/agent-builder-server';
 import type { AgentExecutionService } from '@kbn/agent-builder-server/execution';
 import type { ToolsServiceStart } from '../../tools';
@@ -43,6 +44,7 @@ export interface RunnerFactoryDeps {
   spaces: SpacesPluginStart | undefined;
   actions: ActionsPluginStart;
   licensing: LicensingPluginStart;
+  contextEngine?: ContextEnginePluginStart;
   // internal service deps
   toolsService: ToolsServiceStart;
   agentsService: AgentsServiceStart;

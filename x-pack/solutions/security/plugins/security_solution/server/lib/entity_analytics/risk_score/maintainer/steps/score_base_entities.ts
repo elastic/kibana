@@ -36,6 +36,7 @@ import type { ScopedLogger } from '../utils/with_log_context';
 import { persistScoresToEntityStore, persistScoresToRiskIndex } from './persist_scores';
 import type { EntityStoreRefresh } from '../../persist_risk_scores_to_entity_store';
 import { createMissingEntities as runCreateMissingEntities } from './create_missing_entities';
+import type { EntityIdSource } from '../utils/fetch_alert_identity_docs';
 
 interface ScoreBaseEntitiesParams {
   esClient: ElasticsearchClient;
@@ -85,6 +86,12 @@ export interface Phase1BaseScoringSummary extends StepResult {
   alertSources: AlertSourceCounts;
 }
 
+/** A scored page plus the run's entity ID source, which later steps must follow. */
+export interface BaseScoredEntityPage extends ScoredEntityPage {
+  /** Where base scoring read this run's EUIDs from; the same for every page of a run. */
+  entityIdSource: EntityIdSource;
+}
+
 interface EuidPageBounds {
   lower: string | undefined;
   upper: string;
@@ -124,12 +131,13 @@ export const calculateBaseEntityScores = async function* ({
   abortSignal,
   createMissingEntities,
   pageTimings,
-}: ScoreBaseEntitiesParams): AsyncGenerator<ScoredEntityPage> {
+}: ScoreBaseEntitiesParams): AsyncGenerator<BaseScoredEntityPage> {
   let afterKey: Record<string, string> | undefined;
   let previousPageUpperBound: string | undefined;
 
   const stamped = await allAlertsStamped({ esClient, entityType, alertFilters, alertsIndex });
   pageTimings.setStamped(stamped);
+  const entityIdSource: EntityIdSource = stamped ? 'stamped' : 'derived';
   logger.debug(
     stamped
       ? 'base scoring pages by stamped entity IDs'
@@ -190,7 +198,7 @@ export const calculateBaseEntityScores = async function* ({
         })
       );
 
-      yield pageTimings.timeSync(['modifiers'], () =>
+      const scoredPage = pageTimings.timeSync(['modifiers'], () =>
         applyBaseScoreModifiers({
           scores,
           entities,
@@ -200,6 +208,7 @@ export const calculateBaseEntityScores = async function* ({
           watchlistConfigs,
         })
       );
+      yield { ...scoredPage, entityIdSource };
     }
   } while (afterKey !== undefined);
 };
@@ -257,6 +266,7 @@ export const scoreBaseEntities = async ({
             alertFilters: params.alertFilters,
             logger: params.logger,
             missingScores,
+            entityIdSource: page.entityIdSource,
             abortSignal: params.abortSignal,
           })
         );
