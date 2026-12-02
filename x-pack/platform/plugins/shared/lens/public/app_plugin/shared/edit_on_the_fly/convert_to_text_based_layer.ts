@@ -67,9 +67,7 @@ const buildTextBasedColumn = ({
       type: getMetaTypeFromDataType(dataType),
     },
     // Match ES|QL dimension editor / drop handler: non-bucketed form columns are metrics.
-    ...(layer.columns[sourceColumn.id]?.isBucketed === false
-      ? { inMetricDimension: true }
-      : {}),
+    ...(layer.columns[sourceColumn.id]?.isBucketed === false ? { inMetricDimension: true } : {}),
   };
 
   const hasCustomLabel = Boolean(sourceColumn.customLabel);
@@ -179,10 +177,7 @@ function buildTextBasedState(
     // layer.columnOrder so the converted columns match the DSL datatable.
     // Several Lens columns can share one ES|QL column (e.g. duplicate metrics), so each
     // map value yields one text-based column per original column.
-    const columnsById = new Map<
-      string,
-      { esqlFieldName: string; sourceColumn: OriginalColumn }
-    >();
+    const columnsById = new Map<string, { esqlFieldName: string; sourceColumn: OriginalColumn }>();
     for (const [esqlFieldName, originalColumns] of Object.entries(conversionResult.esAggsIdMap)) {
       for (const sourceColumn of originalColumns) {
         columnsById.set(sourceColumn.id, { esqlFieldName, sourceColumn });

@@ -419,14 +419,24 @@ describe('convertFormBasedToTextBasedLayer', () => {
               operationType: 'max',
               sourceField: 'bytes',
             }),
-            'MAX(`machine.ram`)': createColumnMapping('metric3', 'Maximum of machine.ram', 'number', {
-              operationType: 'max',
-              sourceField: 'machine.ram',
-            }),
-            'PERCENTILE(bytes, 95)': createColumnMapping('metric4', 'Percentile of bytes', 'number', {
-              operationType: 'percentile',
-              sourceField: 'bytes',
-            }),
+            'MAX(`machine.ram`)': createColumnMapping(
+              'metric3',
+              'Maximum of machine.ram',
+              'number',
+              {
+                operationType: 'max',
+                sourceField: 'machine.ram',
+              }
+            ),
+            'PERCENTILE(bytes, 95)': createColumnMapping(
+              'metric4',
+              'Percentile of bytes',
+              'number',
+              {
+                operationType: 'percentile',
+                sourceField: 'bytes',
+              }
+            ),
             'extension.keyword': createColumnMapping(
               'row1',
               'Top values of extension.keyword',
