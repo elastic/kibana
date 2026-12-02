@@ -116,11 +116,11 @@ on serverless and stateful.
   never moves the page. The filters are in the URL, so a reload or a shared link keeps them; the
   router drops a value longer than the KPI route accepts (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
-  URL, so a reload or Share keeps it) and the KPI row (sessions, users, crash rate, crash-free
-  sessions, crash-free users, error rate, average cold start, average warm start; see **Crash rate
-  and crash-free shares** and **App start** below), then the **Release health**, **Stability**
-  and **Performance** sections. The sections of the sibling issues (users, views) join the page as
-  those issues fill them, rather than showing placeholders. Every KPI uses
+  URL, so a reload or Share keeps it) and the KPI tiles in two rows of four (sessions, users, crash
+  rate, crash-free sessions, crash-free users, error rate, average cold start, average warm start;
+  see **Crash rate and crash-free shares** and **App start** below), then the **Release health**,
+  **Stability** and **Performance** sections. The sections of the sibling issues (users, views)
+  join the page as those issues fill them, rather than showing placeholders. Every KPI uses
   `ComparedKpiPanel`: the current value and a tooltip with the calculation and, with Compare on, its
   change against the previous period of equal length and the previous value. Crash rate, crash-free
   sessions and crash-free users show with two decimals (`formatPrecisePercent`, e.g. `99.50%`), as
@@ -140,9 +140,9 @@ on serverless and stateful.
   optional `osName` and `release`. It also lists, for the pickers, the OS names (whatever the OS
   and release filters) and releases (on the selected OS), each with its sessions, and the
   platforms and environments.
-- **Release health** (`mobile_overview/release_health/`), below the KPI row and only when it
+- **Release health** (`mobile_overview/release_health/`), below the KPI tiles and only when it
   shows: a table of sessions, users, crash rate and error rate (exceptions per session, as the KPI
-  row) per release, the crash rate over time by release, the error rate over time by release, and
+  tile) per release, the crash rate over time by release, the error rate over time by release, and
   the release adoption (sessions per release, stacked), the charts with a marker where each release
   first appears. Releases are grouped as the **top 5 by sessions** in the range, and **Other** for
   the rest (last in the table, left out when nothing falls outside the top 5; with a release filter

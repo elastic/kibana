@@ -8,6 +8,7 @@
 import React, { useMemo } from 'react';
 import {
   EuiEmptyPrompt,
+  EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
@@ -67,7 +68,7 @@ type MobileKpi =
   | 'errorRate'
   | (typeof APP_START_KPIS)[StartType];
 
-/** The KPI row, in order, the average cold and warm start last. */
+/** The KPI tiles, in order, the average cold and warm start last. */
 const MOBILE_KPIS: ReadonlyArray<
   Pick<
     ComparedKpiPanelProps,
@@ -330,7 +331,7 @@ export function MobileOverview({
                 </EuiFlexItem>
               </EuiFlexGroup>
               <EuiSpacer size="m" />
-              <EuiFlexGroup gutterSize="m" data-test-subj="digitalExperienceMobileKpis" wrap>
+              <EuiFlexGrid columns={4} gutterSize="m" data-test-subj="digitalExperienceMobileKpis">
                 {MOBILE_KPIS.map(({ kpi, formatValue, tooltip, ...panel }) => (
                   <ComparedKpiPanel
                     key={kpi}
@@ -344,7 +345,7 @@ export function MobileOverview({
                     isLoading={isLoading}
                   />
                 ))}
-              </EuiFlexGroup>
+              </EuiFlexGrid>
             </section>
             <EuiSpacer size="l" />
             <ReleaseHealth
