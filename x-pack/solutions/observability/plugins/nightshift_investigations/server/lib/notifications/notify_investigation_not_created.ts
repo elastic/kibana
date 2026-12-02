@@ -24,9 +24,9 @@ const describeError = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 /**
- * Tells the run's Slack channels that it failed before its investigation could be created, so
- * there is no conversation to route the failure through. Only applies when no conversation exists
- * and the run never had one. Never throws, so the caller keeps the run's original error.
+ * Tells the run's Slack channels that it failed and has no investigation conversation to route the
+ * failure through. Only applies when no conversation exists. Never throws, so the caller keeps the
+ * run's original error.
  */
 export const notifyInvestigationNotCreated = async (
   deps: NotCreatedNoticeDeps,
@@ -41,7 +41,7 @@ export const notifyInvestigationNotCreated = async (
     if (!context) return;
     // Lifecycle subscribers key on the investigation record, which does not exist.
     logger.warn(
-      `Investigation ${investigationId} was never created for execution ${executionId}; not emitting an investigation failure event`
+      `Investigation ${investigationId} has no conversation for execution ${executionId}; not emitting an investigation failure event`
     );
     const targets = getNotStartedNoticeTargets({
       notificationDestinations: context.notificationDestinations,

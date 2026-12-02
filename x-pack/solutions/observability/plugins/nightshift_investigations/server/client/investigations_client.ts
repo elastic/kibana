@@ -1220,10 +1220,12 @@ export class NightshiftInvestigationsClient {
   }
 
   /**
-   * What a notice needs for a failed run whose investigation was never created: no conversation
-   * exists and the run never had one. Resolves to undefined otherwise, so a deleted or inaccessible
-   * conversation keeps its not-found handling. A failed lookup counts as no conversation, because
-   * it usually fails for the same reason creation did.
+   * What a notice needs for a failed run that has no investigation conversation to report through.
+   * Resolves to undefined when the conversation exists, or for an alert recovery round, which only
+   * runs on an existing investigation. Whether the run ever had a conversation is not checked: a
+   * start's `is_follow_up` input is set before the start tries to create the conversation, so it
+   * does not show that one was created. A failed lookup counts as no conversation, because it
+   * usually fails for the same reason creation did.
    */
   async getNotCreatedNoticeContext(
     investigationId: string,
@@ -1240,7 +1242,7 @@ export class NightshiftInvestigationsClient {
       investigationId,
       executionId
     );
-    if (hadInvestigationConversation(execution)) return undefined;
+    if (isAlertRecoveredFollowUp(inputs)) return undefined;
     const exists = await agentBuilder.conversations
       .getScopedClient({ request: this.request })
       .then((conversations) => findInvestigationConversation(conversations, investigationId))

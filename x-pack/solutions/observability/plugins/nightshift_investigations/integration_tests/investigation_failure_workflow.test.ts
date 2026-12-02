@@ -318,7 +318,7 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
       eventWriteFailure = fails;
     },
     persistenceAttempts: () => persistenceAttempts,
-    run: async () => {
+    run: async (runContext?: Record<string, unknown>) => {
       await engine.runWorkflow({
         workflowYaml:
           failure === 'workflow_timeout'
@@ -332,6 +332,7 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
           message: 'Why is latency high?',
           subjects: [{ type: 'manual', id: 'question', summary: 'Why is latency high?' }],
           notificationDestinations: destinations,
+          ...(runContext ? { context: runContext } : {}),
         },
       });
       await fixture.driveToTerminal();
@@ -550,6 +551,24 @@ describe('managed investigation workflow failure handling', () => {
     expect(context.delivered).toHaveLength(2);
     expect(context.lifecycleEmissions).toHaveLength(1);
     expect(context.execution()?.error).toEqual(originalError);
+  });
+
+  it('notifies once for a started run whose conversation was never created', async () => {
+    // `start()` records `is_follow_up: false` before it tries to create the conversation; here
+    // neither that attempt nor the run's `_ensure` step created it.
+    const context = setup('persistence');
+    await context.run({ is_follow_up: false });
+    expect(context.execution()?.error?.message).toContain('Persistence unavailable');
+    expect(context.storedConversations.has('inv-1')).toBe(false);
+    expect(context.delivered).toHaveLength(1);
+    expect(context.delivered[0].params.subActionParams).toEqual({
+      channel: '#alerts',
+      text: expect.stringContaining('could not start an investigation: Persistence unavailable'),
+    });
+    expect(context.lifecycleEmissions).toHaveLength(0);
+
+    await context.sweep();
+    expect(context.delivered).toHaveLength(1);
   });
 
   it('recovers a failed fallback through the sweep without replacing the original error', async () => {

@@ -46,7 +46,7 @@ import {
   InvestigationQuotaDeniedError,
   InvestigationUnavailableError,
 } from './errors';
-import { NightshiftInvestigationsClient } from './investigations_client';
+import { ALERT_RECOVERED_FOLLOW_UP, NightshiftInvestigationsClient } from './investigations_client';
 jest.mock('../lib/install_investigation_agent', () => ({
   installInvestigationAgent: jest.fn().mockResolvedValue(undefined),
 }));
@@ -2483,9 +2483,30 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
       ).resolves.toBeUndefined();
     });
 
-    it('returns undefined for a run that had a conversation, so deletion stays not-found', async () => {
+    it('returns the context for a started run whose conversation was never created', async () => {
+      // A start records `is_follow_up: false` before it tries to create the conversation.
       withExecution({
-        inputs: { investigation_id: 'inv-1', subjects, context: { is_follow_up: false } },
+        inputs: {
+          investigation_id: 'inv-1',
+          subjects,
+          notificationDestinations,
+          context: { is_follow_up: false },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toMatchObject({ notificationDestinations });
+    });
+
+    it('returns undefined for an alert recovery round', async () => {
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          notificationDestinations,
+          context: { follow_up: ALERT_RECOVERED_FOLLOW_UP },
+        },
       });
       withConversations();
 
