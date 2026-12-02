@@ -1149,7 +1149,7 @@ ORCA_PARITY_FIXTURES=/tmp/parity_harbor.json node scripts/jest \
 ```
 
 **Rubrics.** The 32 rubric files the public tasks use are stored in GCS as one JSON object keyed
-by event id, `gs://nightshift-datasets/orca-bench/rubrics/v1/rubrics.json` (sha256
+by event id, `gs://nightshift-datasets/orca-bench/rubrics/v1/rubrics.json` (content digest
 `6f02f19ae6ec61dfd92d5a5e838737d9eaa4fc3421e149e65c15fda4050ee6d6`), each the task's
 `tests/rubrics/<event_id>.json` unchanged. Tasks reference them through
 `metadata.orca_expected.events[].event_id`. They are kept apart from the tasks because the 755 would
@@ -1157,7 +1157,8 @@ carry about 32 MB of them, over the dataset API's 5 MB request limit, and out of
 because the sandbox can clone it. The eval reads the file with the evals service account in
 `GCS_CREDENTIALS` (exported in CI and by the `dev-vault` profile) and fails before any judge runs
 when its count or content digest ([`rubrics.ts`](evals/investigation/orca/rubrics.ts)) differs. The
-digest keeps each rubric's key order, which the judge prompt renders in. A changed rubric is a new
+digest is `getOrcaRubricsHash` of the parsed rubrics, not `sha256sum` of the file, and keeps each
+rubric's key order, which the judge prompt renders in. A changed rubric is a new
 version (`v2/`), uploaded without overwriting and pinned in `ORCA_RUBRICS_RELEASE`. ORCA's data and
 rubrics are CC BY 4.0, (c) the ORCA-bench authors; keep that attribution when sharing results or
 the rubrics.

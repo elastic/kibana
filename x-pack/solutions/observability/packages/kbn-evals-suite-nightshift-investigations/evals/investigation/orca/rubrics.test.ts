@@ -55,10 +55,15 @@ describe('ORCA rubrics', () => {
   });
 
   it('refuses a file that is not an object of rubrics', async () => {
-    await expect(loadOrcaRubrics(readerOf([synthetic]), release)).rejects.toThrow();
+    // Both keep the pinned count, so only the shape check can refuse them.
+    const [[firstId]] = rubrics;
+    const shapeError = 'must be an object of rubrics keyed by event id';
+    await expect(loadOrcaRubrics(readerOf(Object.values(synthetic)), release)).rejects.toThrow(
+      shapeError
+    );
     await expect(
-      loadOrcaRubrics(readerOf({ ...synthetic, broken: 'not a rubric' }), release)
-    ).rejects.toThrow();
+      loadOrcaRubrics(readerOf({ ...synthetic, [firstId]: 'not a rubric' }), release)
+    ).rejects.toThrow(shapeError);
   });
 
   it('reads orca_expected only when the task has one, and refuses a malformed one', () => {

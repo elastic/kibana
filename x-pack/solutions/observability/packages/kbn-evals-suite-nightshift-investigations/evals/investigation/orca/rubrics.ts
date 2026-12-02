@@ -25,6 +25,8 @@ export interface OrcaRubricsRelease {
  * each rubric unchanged. Tasks reference them through `orca_expected.events[].event_id`. A changed
  * rubric is a new version (`v2/`); never overwrite a stored one.
  *
+ * `sha256` is `getOrcaRubricsHash` of the parsed rubrics, not a checksum of the file's bytes.
+ *
  * The port renders only the rubric shapes these 32 hold, so bump `sha256` only after the parity
  * test passes against the new rubrics with `ORCA_PARITY_FIXTURES` set (see
  * `__fixtures__/generate_parity_fixtures.py`): that run checks the fixture's rubrics hash to it.
@@ -55,9 +57,13 @@ export const loadOrcaRubrics = async (
   readObject: ReadGcsObject = readGcsObject,
   release: OrcaRubricsRelease = ORCA_RUBRICS_RELEASE
 ): Promise<ReadonlyMap<string, OrcaRubric>> => {
-  const rubrics = new Map(
-    Object.entries(rubricsFileSchema.parse(JSON.parse(await readObject(release.uri))))
-  );
+  const parsed = rubricsFileSchema.safeParse(JSON.parse(await readObject(release.uri)));
+  if (!parsed.success) {
+    throw new Error(
+      `ORCA rubrics ${release.uri} must be an object of rubrics keyed by event id: ${parsed.error.message}`
+    );
+  }
+  const rubrics = new Map(Object.entries(parsed.data));
   assert(
     rubrics.size === release.rubrics,
     `ORCA rubrics ${release.uri} must hold ${release.rubrics} event ids, not ${rubrics.size}`

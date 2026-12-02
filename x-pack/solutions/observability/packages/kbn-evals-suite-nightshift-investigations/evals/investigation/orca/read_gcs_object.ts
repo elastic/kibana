@@ -17,6 +17,23 @@ const serviceAccountSchema = lazySchema(() =>
   z.object({ client_email: z.string().min(1), private_key: z.string().min(1) })
 );
 
+/**
+ * Parses the service-account key without letting a parse error quote it: Node's `SyntaxError` can
+ * include an excerpt of the input, which would put part of the private key in eval logs.
+ */
+const parseServiceAccount = (serialized: string): z.infer<typeof serviceAccountSchema> => {
+  const invalid = new Error('GCS_CREDENTIALS is not a service-account key JSON');
+  let json: unknown;
+  try {
+    json = JSON.parse(serialized);
+  } catch {
+    throw invalid;
+  }
+  const parsed = serviceAccountSchema.safeParse(json);
+  if (!parsed.success) throw invalid;
+  return parsed.data;
+};
+
 /** Splits `gs://bucket/path/to/object` into its bucket and object name. */
 export const parseGcsUri = (uri: string): { bucket: string; object: string } => {
   const match = /^gs:\/\/([^/]+)\/(.+)$/.exec(uri);
@@ -37,9 +54,7 @@ export const readGcsObject: ReadGcsObject = async (uri) => {
       `Reading ${uri} needs GCS_CREDENTIALS: run with the dev-vault profile, or set it to the evals config's gcsDatasetAccessCredentials`
     );
   }
-  const { client_email: email, private_key: key } = serviceAccountSchema.parse(
-    JSON.parse(serialized)
-  );
+  const { client_email: email, private_key: key } = parseServiceAccount(serialized);
   const { token } = await new JWT({ email, key, scopes: GCS_READ_SCOPE }).getAccessToken();
   const response = await fetch(
     `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(
