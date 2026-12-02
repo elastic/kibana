@@ -85,14 +85,16 @@ describe('attributeFailures', () => {
           subjectKind: 'path',
         },
         { call: 1, cause: 'missing_path', subject: '/workspace/wiki/a.md', subjectKind: 'path' },
+        { call: 1, cause: 'missing_path', subject: '/workspace/./wiki/a.md', subjectKind: 'path' },
         { call: 1, cause: 'missing_path', subject: '/workspace/notes.md', subjectKind: 'path' },
+        { call: 1, cause: 'missing_path', subject: '/workspace//notes.md', subjectKind: 'path' },
         { call: 1, cause: 'missing_path', subject: '/tmp/out.json', subjectKind: 'path' },
       ],
       [{ tool_id: 'bash', result: [] }],
       [
         {
           source: 'investigator.md',
-          text: 'Read `/workspace/connectors.md` first, then search `/workspace/wiki/`.',
+          text: 'Files live under `/workspace/`. Read `/workspace/connectors.md`, then search `/workspace/wiki/`.',
         },
       ]
     );
@@ -101,9 +103,27 @@ describe('attributeFailures', () => {
     expect(failures.map(({ source }) => source)).toEqual([
       'environment',
       'environment',
+      'environment',
+      'agent',
       'agent',
       'agent',
     ]);
+  });
+
+  it('knows the sandbox files our memory instructions name', () => {
+    const [failure] = attributeFailures(
+      [
+        {
+          call: 1,
+          cause: 'missing_path',
+          subject: '/workspace/memories/.index.json',
+          subjectKind: 'path',
+        },
+      ],
+      [{ tool_id: 'bash', result: [] }]
+    );
+
+    expect(failure.source).toBe('environment');
   });
 
   it('points at a skill for a path it names, whichever tool read it', () => {

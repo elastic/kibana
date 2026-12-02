@@ -9,6 +9,7 @@ import investigatorInstructions from '../../../agents/investigation/instructions
 import decisionTreesInstructions from '../../../agents/investigation/instructions/decision_trees.text';
 import knowledgeWikiInstructions from '../../../agents/investigation/instructions/knowledge_wiki.text';
 import responseStyleInstructions from '../../../agents/investigation/instructions/response_style.md.text';
+import semanticMemoryInstructions from '../../../agents/investigation/instructions/semantic_memory.text';
 import {
   CONNECTOR_MANIFEST_GUIDES,
   CONNECTOR_MANIFEST_INTRO,
@@ -30,6 +31,7 @@ export const OUR_AGENT_TEXT: readonly AgentText[] = [
   { source: 'investigator instructions', text: investigatorInstructions },
   { source: 'decision tree instructions', text: decisionTreesInstructions },
   { source: 'wiki instructions', text: knowledgeWikiInstructions },
+  { source: 'semantic memory instructions', text: semanticMemoryInstructions },
   { source: 'response style instructions', text: responseStyleInstructions },
   { source: 'nightshift_sandbox_bash description', text: SANDBOX_BASH_TOOL_DESCRIPTION },
   {

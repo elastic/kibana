@@ -180,7 +180,7 @@ describe('nightshift_tool_call_health', () => {
       },
       {
         tool_id: 'nightshift_sandbox_bash',
-        arguments: { command: `cat /tmp/${header}-backup` },
+        arguments: { command: `cat /tmp/${header}-backup "${header}"`, connector_id: 'es' },
         result: [],
       },
       {

@@ -98,9 +98,9 @@ const argumentStrings = (value: unknown): string[] => {
 
 /**
  * Whether the call's arguments name `name` whole: `/workspace/wiki` is in `/workspace/wiki/a.md`
- * but not in `/workspace/wiki-old`. A variable has to be referenced, as `$VAR` or a quoted name
- * like `os.getenv("VAR")`, so `VAR` is in `$VAR-v2` but not in `$VAR_V2` or a file called
- * `VAR-backup`.
+ * but not in `/workspace/wiki-old`. A variable has to be referenced, as `$VAR` or looked up by
+ * name as in `os.getenv("VAR")`, so `VAR` is in `$VAR-v2` but not in `$VAR_V2`, a file called
+ * `VAR-backup` or `cat "VAR"`.
  */
 const namesInArguments = (
   step: ToolCallEvidence | undefined,
@@ -110,7 +110,9 @@ const namesInArguments = (
   const word = escapeRegExp(name);
   const whole =
     kind === 'variable'
-      ? new RegExp(`\\$\\{?${word}(?![A-Za-z0-9_])|(["'])${word}\\1`)
+      ? new RegExp(
+          `\\$\\{?${word}(?![A-Za-z0-9_])|(?:getenv|environ|env|ENV)(?:\\.get)?\\s*[([]\\s*(["'])${word}\\1|printenv\\s+${word}(?![A-Za-z0-9_])`
+        )
       : new RegExp(`(?<![A-Za-z0-9_])${word}(?![A-Za-z0-9_.-])`);
   return argumentStrings(step?.arguments).some((text) => whole.test(text));
 };

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { posix } from 'path';
 import type { ToolCallEvidence } from '@kbn/evals-plugin/server';
 import { findInText, findWarningsAbout, OUR_AGENT_TEXT, type AgentText } from './agent_text';
 import {
@@ -72,7 +73,7 @@ const loadedSkills = (steps: readonly ToolCallEvidence[]): LoadedSkill[] =>
  * `/workspace`, such as `/workspace/wiki` for `/workspace/wiki/a.md`.
  */
 const isSandboxPathWeName = (path: string, ourText: readonly AgentText[]): boolean => {
-  const parts = path.split('/');
+  const parts = posix.normalize(path).replace(/\/$/, '').split('/');
   if (parts[0] !== '' || parts[1] !== 'workspace') return false;
   return parts
     .slice(2)
