@@ -10,7 +10,7 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { FleetUnauthorizedError } from '../../errors';
 import { appContextService } from '..';
 
-import { getAllSpaceIds } from '../spaces/helpers';
+import { getAllSpaceIds, isSpaceAwarenessEnabled } from '../spaces/helpers';
 
 import {
   assertPrivilegesInSpaces,
@@ -20,6 +20,7 @@ import {
 
 jest.mock('../spaces/helpers');
 const mockGetAllSpaceIds = getAllSpaceIds as jest.Mock;
+const mockIsSpaceAwarenessEnabled = isSpaceAwarenessEnabled as jest.Mock;
 
 // Mutable stubs closed over by the mock factory so tests can override them per-test.
 const mockFns = {
@@ -61,6 +62,7 @@ beforeEach(() => {
   mockFns.atSpaces.mockResolvedValue({ hasAllRequested: true });
   mockFns.globally.mockResolvedValue({ hasAllRequested: true });
   mockGetSecurity.mockReturnValue(makeSecurityStub());
+  mockIsSpaceAwarenessEnabled.mockResolvedValue(true);
 });
 
 describe('assertPrivilegesInSpaces', () => {
@@ -271,6 +273,14 @@ describe('assertCanManageDefaultSettings', () => {
     ).resolves.toBeUndefined();
     expect(mockGetAllSpaceIds).not.toHaveBeenCalled();
   });
+
+  it('is a no-op when space awareness is not enabled', async () => {
+    mockIsSpaceAwarenessEnabled.mockResolvedValue(false);
+    mockFns.atSpaces.mockResolvedValue({ hasAllRequested: false });
+
+    await expect(assertCanManageDefaultSettings(mockRequest, 'output')).resolves.toBeUndefined();
+    expect(mockGetAllSpaceIds).not.toHaveBeenCalled();
+  });
 });
 
 describe('assertCanWriteSettingsObject', () => {
@@ -345,5 +355,19 @@ describe('assertCanWriteSettingsObject', () => {
     await assertCanWriteSettingsObject(params(false));
 
     expect(getSpaces).not.toHaveBeenCalled();
+  });
+
+  it('skips every check when space awareness is not enabled', async () => {
+    mockIsSpaceAwarenessEnabled.mockResolvedValue(false);
+    mockFns.atSpaces.mockResolvedValue({ hasAllRequested: false });
+    mockFns.globally.mockResolvedValue({ hasAllRequested: false });
+
+    await expect(assertCanWriteSettingsObject(params(true))).resolves.toBeUndefined();
+    await expect(
+      assertCanWriteSettingsObject({ ...params(false), action: 'delete' })
+    ).resolves.toBeUndefined();
+
+    expect(getSpaces).not.toHaveBeenCalled();
+    expect(mockGetAllSpaceIds).not.toHaveBeenCalled();
   });
 });

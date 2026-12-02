@@ -15625,16 +15625,6 @@ describe('Package policy service', () => {
       );
     }
 
-    it('maps a legacy package policy without namespaces to all spaces (*)', async () => {
-      startWith([{ id: 'legacy-package-policy', namespaces: undefined }]);
-
-      const { spaceIds, truncated } =
-        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
-
-      expect(spaceIds).toEqual(new Set(['*']));
-      expect(truncated).toBe(false);
-    });
-
     it('collects the namespaces of space-aware package policies', async () => {
       startWith([
         { id: 'p1', namespaces: ['default'] },

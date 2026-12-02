@@ -87,11 +87,8 @@ export function getValidSpaceId(spacedIds?: string[]) {
   return space && space !== ALL_SPACES_ID ? space : DEFAULT_SPACE_ID;
 }
 
-/** Ids of all existing spaces, or `*` (global) when space awareness is not enabled. */
+/** Ids of all existing spaces. Only meaningful when space awareness is enabled. */
 export async function getAllSpaceIds(): Promise<{ spaceIds: Set<string>; truncated: boolean }> {
-  if (!(await isSpaceAwarenessEnabled())) {
-    return { spaceIds: new Set([ALL_SPACES_ID]), truncated: false };
-  }
   const soClient = appContextService.getInternalUserSOClientForSpaces();
   const result = await soClient.find<unknown>({
     type: 'space',

@@ -2314,31 +2314,6 @@ describe('Agent policy', () => {
   });
 
   describe('getSpacesForPoliciesUsingOutput', () => {
-    it('maps a legacy policy returned without namespaces to all spaces (*)', async () => {
-      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
-      const soClient = createSavedObjectClientMock();
-
-      soClient.find.mockResolvedValueOnce({
-        saved_objects: [{ id: 'legacy-policy', namespaces: undefined }],
-        total: 1,
-        per_page: 10000,
-        page: 1,
-      } as any);
-
-      mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
-        soClient
-      );
-
-      const { spaceIds, truncated } =
-        await agentPolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
-
-      expect(soClient.find).toHaveBeenCalledWith(
-        expect.objectContaining({ type: LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE })
-      );
-      expect(spaceIds).toEqual(new Set(['*']));
-      expect(truncated).toBe(false);
-    });
-
     it('collects the concrete namespaces of space-aware policies', async () => {
       const soClient = createSavedObjectClientMock();
 

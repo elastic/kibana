@@ -11,7 +11,7 @@ import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 
 import { FleetUnauthorizedError } from '../../errors';
 import { appContextService } from '..';
-import { getAllSpaceIds } from '../spaces/helpers';
+import { getAllSpaceIds, isSpaceAwarenessEnabled } from '../spaces/helpers';
 
 /**
  * Checks that the caller represented by `request` holds all the given Kibana
@@ -86,9 +86,17 @@ export async function assertPrivilegesInSpaces({
 
 type SpaceLookup = () => Promise<{ spaceIds: Set<string>; truncated: boolean }>;
 
-function isRbacActive(request: KibanaRequest) {
+/**
+ * Without space awareness, policies are not split by space and a Fleet grant in one space already
+ * covers all of them, so settings writes have no space boundary to enforce.
+ */
+export async function isCrossSpaceCheckNeeded(request: KibanaRequest) {
   const security = appContextService.getSecurity();
-  return !!security && security.authz.mode.useRbacForRequest(request);
+  return (
+    !!security &&
+    security.authz.mode.useRbacForRequest(request) &&
+    (await isSpaceAwarenessEnabled())
+  );
 }
 
 /** A global default applies to every space, so require Fleet privileges in all of them. */
@@ -96,7 +104,7 @@ export async function assertCanManageDefaultSettings(
   request: KibanaRequest,
   objectType: string
 ): Promise<void> {
-  if (!isRbacActive(request)) {
+  if (!(await isCrossSpaceCheckNeeded(request))) {
     return;
   }
   const { spaceIds, truncated } = await getAllSpaceIds();
@@ -132,7 +140,7 @@ export async function assertCanWriteSettingsObject({
   isDefault: boolean;
   references: Array<{ getSpaces: SpaceLookup; apiPrivileges: string[] }>;
 }): Promise<void> {
-  if (!isRbacActive(request)) {
+  if (!(await isCrossSpaceCheckNeeded(request))) {
     return;
   }
   // A default also needs the reference check: a policy shared to all spaces needs a global grant.

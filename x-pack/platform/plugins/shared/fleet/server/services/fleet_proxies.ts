@@ -41,6 +41,7 @@ import { packagePolicyService } from './package_policy';
 import {
   assertCanManageDefaultSettings,
   assertPrivilegesInSpaces,
+  isCrossSpaceCheckNeeded,
 } from './security/assert_privileges_in_spaces';
 
 /** Authorizes a proxy write against the spaces of every policy using its related objects. */
@@ -49,8 +50,7 @@ async function assertProxyCrossSpacePrivileges(
   proxyId: string,
   related: Awaited<ReturnType<typeof getFleetProxyRelatedSavedObjects>>
 ) {
-  const security = appContextService.getSecurity();
-  if (!security || !security.authz.mode.useRbacForRequest(request)) {
+  if (!(await isCrossSpaceCheckNeeded(request))) {
     return;
   }
   const { outputs, fleetServerHosts, downloadSources, truncated } = related;
