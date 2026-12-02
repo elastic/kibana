@@ -196,18 +196,26 @@ describe('DataGrid column layout', () => {
 
       await dragHandle(user, getResizeHandle('name'), 240, 300, { release: false });
       // A finger on the other handle takes the drag over, and the field column's preview is dropped.
-      await user.pointer([
-        { keys: '[TouchA>]', target: getResizeHandle('value'), coords: { clientX: 800 } },
-        { pointerName: 'TouchA', target: getResizeHandle('value'), coords: { clientX: 700 } },
-      ]);
-      expect(getColumnLayout().columns).toBe('350px 400px');
+      await user.pointer({
+        keys: '[TouchA>]',
+        target: getResizeHandle('value'),
+        coords: { clientX: 800 },
+      });
+      expect(getColumnLayout().columns).toBe('240px 560px');
 
       await user.pointer({ keys: '[/MouseLeft]', target: getResizeHandle('name') });
       dispatchPointerEvent(getResizeHandle('name'), 'lostpointercapture', MOUSE_POINTER_ID);
-      expect(getColumnLayout().columns).toBe('350px 400px');
+      expect(getColumnLayout().columns).toBe('240px 560px');
+
+      await user.pointer({
+        pointerName: 'TouchA',
+        target: getResizeHandle('value'),
+        coords: { clientX: 700 },
+      });
+      expect(getColumnLayout().columns).toBe('340px 460px');
 
       await user.pointer({ keys: '[/TouchA]', target: getResizeHandle('value') });
-      expect(getColumnLayout().columns).toBe('350px 400px');
+      expect(getColumnLayout().columns).toBe('340px 460px');
     });
 
     it('reverses the drag direction in a right-to-left layout', async () => {

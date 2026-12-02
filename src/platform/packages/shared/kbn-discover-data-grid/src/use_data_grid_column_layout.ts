@@ -149,6 +149,10 @@ export const useDataGridColumnLayout = <TRow extends object>({
         // Keeps DOM focus, and with it the logical active cell, where it is, and avoids selecting text.
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
+        // A newer pointer takes the drag over, and starts from the widths without the earlier preview.
+        if (gestureRef.current) {
+          endGesture();
+        }
         const startWidth = appliedWidthsRef.current[columnIndex];
         gestureRef.current = {
           columnId,
