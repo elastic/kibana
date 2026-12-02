@@ -32,8 +32,8 @@ interface ConnectAgentPanelProps {
   prompt: string;
   /** `off`: the panel can't tell when an agent connects, so it never waits for one. */
   connection: AgentConnectionStatus;
-  /** `columns`: own bordered panel with a title. `stacked`: body only, for the setup wizard. */
-  layout?: 'columns' | 'stacked';
+  /** `standalone`: own bordered panel with a title. `embedded`: body only, for the setup wizard. */
+  variant?: 'standalone' | 'embedded';
   /** EBT element of the place that shows the panel. */
   ebtElement?: string;
 }
@@ -63,7 +63,7 @@ export const ConnectAgentPanel = ({
   aiIndexId,
   prompt,
   connection,
-  layout = 'columns',
+  variant = 'standalone',
   ebtElement = CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageOnboardingPanel,
 }: ConnectAgentPanelProps) => {
   const { hasCopied, markCopied } = useCopiedPrompt(aiIndexId);
@@ -91,7 +91,7 @@ export const ConnectAgentPanel = ({
         <EuiButton
           size="s"
           // In the wizard the footer button is the main action.
-          fill={layout === 'columns' && !isWaiting}
+          fill={variant === 'standalone' && !isWaiting}
           color="primary"
           iconType="copy"
           onClick={() => {
@@ -174,7 +174,7 @@ export const ConnectAgentPanel = ({
     </>
   );
 
-  if (layout === 'stacked') {
+  if (variant === 'embedded') {
     return (
       <div data-test-subj="contextOnboardingConnectAgentPanel">
         {!isConnected && (

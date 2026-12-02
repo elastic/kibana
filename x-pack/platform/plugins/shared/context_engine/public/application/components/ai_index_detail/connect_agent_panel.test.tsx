@@ -172,14 +172,14 @@ describe('ConnectAgentPanel', () => {
     });
   });
 
-  it('shows only the prompt and the copy button in the stacked layout', () => {
+  it('shows only the prompt and the copy button when embedded', () => {
     const aiIndexId = nextAiIndexId();
     renderWithProviders(
       <ConnectAgentPanel
         aiIndexId={aiIndexId}
         prompt={SAMPLE_PROMPT}
         connection="not_connected"
-        layout="stacked"
+        variant="embedded"
       />
     );
 

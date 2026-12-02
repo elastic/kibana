@@ -39,7 +39,7 @@ const ConnectStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps) =>
         aiIndexId={aiIndex.id}
         prompt={prompt}
         connection={isMemoryEnabled ? connectedState : 'off'}
-        layout="stacked"
+        variant="embedded"
         ebtElement={CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageSetupWizard}
       />
     </SetupWizardStepLayout>
