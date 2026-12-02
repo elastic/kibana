@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { DocumentationProduct, isArtifactContentFilePath } from '@kbn/product-doc-common';
+import {
+  DocumentationProduct,
+  isArtifactContentFilePath,
+  isEncryptedArtifactContentFilePath,
+} from '@kbn/product-doc-common';
 import type { ZipArchive } from '../utils/zip_archive';
 
 type ValidationResult = { valid: true } | { valid: false; error: string };
@@ -57,7 +61,11 @@ export const validateArtifactArchive = (
       })}`,
     };
   }
-  if (!archive.getEntryPaths().some(isArtifactContentFilePath)) {
+  if (
+    !archive
+      .getEntryPaths()
+      .some((path) => isArtifactContentFilePath(path) || isEncryptedArtifactContentFilePath(path))
+  ) {
     const archiveSuffix = archivePath ? ` in archive [${archivePath}]` : '';
     return { valid: false, error: `No content files were found${archiveSuffix}` };
   }

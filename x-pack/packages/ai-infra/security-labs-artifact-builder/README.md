@@ -19,10 +19,11 @@ This uses sensible defaults:
 - **Version**: Current UTC timestamp in `YYYY.MM.DD-HHMMSS` format (unique per build)
 - **Inference**: ELSER (`.elser-2-elasticsearch`)
 - **Elasticsearch**: `http://localhost:9200` with `elastic/changeme` credentials
-- **Output**: `{REPO_ROOT}/build/kb-artifacts/` — for ELSER timestamped builds this writes both
-  `security-labs-{YYYY.MM.DD-HHMMSS}.zip` and a legacy `security-labs-{YYYY.MM.DD}.zip` alias
-  (same bytes) for Kibana **9.3 / 9.4** BWC (date-only parsers from
-  [#246099](https://github.com/elastic/kibana/pull/246099))
+- **Output**: `{REPO_ROOT}/build/kb-artifacts/` — each build writes an encrypted
+  `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}.zip` and a plaintext `security-labs-{YYYY.MM.DD-HHMMSS}.zip`.
+  ELSER timestamped builds also write a legacy plaintext `security-labs-{YYYY.MM.DD}.zip` alias for Kibana
+  **9.3–9.5** BWC (date-only parsers from [#246099](https://github.com/elastic/kibana/pull/246099)). See
+  [Artifact Structure](#artifact-structure).
 
 Security Labs articles are published from [Contentstack](https://www.contentstack.com/) (the `elastic/security-labs-elastic-co` repository was archived in October 2026). To build from the published content instead of a local checkout, omit `--localContentPath` and provide the stack API key and a read-only delivery token:
 
@@ -196,15 +197,19 @@ curl -u elastic:changeme http://localhost:9200/_inference/.elser-2-elasticsearch
 
 ## Artifact Structure
 
-Each publish typically produces three CDN objects (when both ELSER and Jina are built):
+Each publish typically produces five CDN objects (when both ELSER and Jina are built):
 
 | Object | Purpose |
 |--------|---------|
-| `security-labs-{YYYY.MM.DD-HHMMSS}.zip` | ELSER artifact (same-day updates) |
-| `security-labs-{YYYY.MM.DD}.zip` | ELSER alias (same bytes) for Kibana **9.3 / 9.4** BWC — those releases only parse date-only names from [#246099](https://github.com/elastic/kibana/pull/246099) |
-| `security-labs-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Jina variant |
+| `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}.zip` | Encrypted ELSER artifact, preferred by Kibana releases that can read it |
+| `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Encrypted Jina variant |
+| `security-labs-{YYYY.MM.DD-HHMMSS}.zip` | Plaintext ELSER artifact for releases that cannot read encrypted artifacts |
+| `security-labs-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Plaintext Jina variant |
+| `security-labs-{YYYY.MM.DD}.zip` | Plaintext ELSER alias (same bytes) for Kibana **9.3–9.5** BWC — those releases only parse date-only names from [#246099](https://github.com/elastic/kibana/pull/246099) |
 
-> **Why the alias exists:** Security Labs CDN install shipped in 9.3 ([#246099](https://github.com/elastic/kibana/pull/246099)) with `YYYY.MM.DD` filenames. Timestamp versions (`YYYY.MM.DD-HHMMSS`) are invisible to that parser, so each ELSER publish also writes a date-only twin. New Kibana prefers the timestamped object via lexicographic sort; 9.3/9.4 still get content via the alias. Jina needs no alias (9.3/9.4 never looked for `--jina...` names). The alias can be dropped once 9.3/9.4 are out of support.
+> **Why the artifacts are encrypted:** Security Labs articles are malware research and quote real attack commands. Antivirus software can flag the plaintext NDJSON as malware, which gets in the way of anyone who mirrors the CDN to host the artifacts themselves (e.g. for air-gapped installs). Encrypted artifacts store each content file as `content/content-N.ndjson.enc`: the gzipped NDJSON, AES-256-ECB encrypted with the SHA-256 of `ELASTIC` — the same obfuscation the bundled `@kbn/ai-security-labs-content` files use. It is not a security boundary. The `encrypted-` prefix keeps these names invisible to older parsers, which keep installing the plaintext artifacts. Stop publishing plaintext artifacts once every supported release reads encrypted ones.
+
+> **Why the alias exists:** Security Labs CDN install shipped in 9.3 ([#246099](https://github.com/elastic/kibana/pull/246099)) with `YYYY.MM.DD` filenames. Timestamp versions (`YYYY.MM.DD-HHMMSS`) are invisible to that parser, so each ELSER publish also writes a date-only twin. New Kibana prefers the timestamped object via lexicographic sort; 9.3–9.5 still get content via the alias. Jina needs no alias (9.3–9.5 never looked for `--jina...` names). The alias can be dropped once 9.3–9.5 are out of support.
 
 The generated zip contains:
 
@@ -217,6 +222,8 @@ security-labs-2026.07.10-152831.zip
     ├── content-2.ndjson
     └── ...
 ```
+
+Encrypted artifacts have the same layout, with `content/content-N.ndjson.enc` entries.
 
 ### Document Schema
 
@@ -246,7 +253,7 @@ Contentstack webhooks can only filter by content type, so the webhook also fires
 
 ### Publishing to production
 
-CI only uploads to the **dev** bucket (`gs://kibana-ai-assistant-kb-artifacts-dev`). Promoting an artifact to the production bucket behind `https://kibana-knowledge-base-artifacts.elastic.co` is intentionally a manual, human-in-the-loop step: verify the new zips (install, search quality, and BWC with 9.3 / 9.4 via the date-only alias) against a dev Kibana pointed at the dev bucket before copying them to production.
+CI only uploads to the **dev** bucket (`gs://kibana-ai-assistant-kb-artifacts-dev`). Promoting an artifact to the production bucket behind `https://kibana-knowledge-base-artifacts.elastic.co` is intentionally a manual, human-in-the-loop step: verify the new zips (install, search quality, and BWC with 9.3–9.5 via the date-only alias) against a dev Kibana pointed at the dev bucket before copying them to production.
 
 ## Future Enhancements
 

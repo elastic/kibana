@@ -35,6 +35,16 @@ describe('validateArtifactArchive', () => {
     expect(validation).toEqual({ valid: true });
   });
 
+  it('validates an archive whose content files are all encrypted', () => {
+    const archive = createMockArchive([
+      'manifest.json',
+      'mappings.json',
+      'content/content-1.ndjson.enc',
+    ]);
+
+    expect(validateArtifactArchive(archive)).toEqual({ valid: true });
+  });
+
   it('does not validate if the archive does not contain a manifest', () => {
     const archive = createMockArchive(['something.txt']);
 

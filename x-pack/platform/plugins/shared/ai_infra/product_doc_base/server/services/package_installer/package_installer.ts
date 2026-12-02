@@ -49,6 +49,7 @@ import {
   validateArtifactArchive,
   validateOpenApiArtifactArchive,
   fetchArtifactVersions,
+  fetchSecurityLabsArtifacts,
   fetchSecurityLabsVersions,
   fetchLocalRepositoryVersion,
   createIndex,
@@ -775,23 +776,32 @@ export class PackageInstaller {
     try {
       await this.ensureInferenceEndpointReady({ inferenceId: effectiveInferenceId });
 
+      const availableArtifacts = await fetchSecurityLabsArtifacts({
+        ...this.getArtifactRepositoryOptions(),
+        inferenceId: effectiveInferenceId,
+      });
+
       // Determine version to install
       selectedVersion = version;
       if (!selectedVersion) {
-        const availableVersions = await fetchSecurityLabsVersions({
-          ...this.getArtifactRepositoryOptions(),
-          inferenceId: effectiveInferenceId,
-        });
-        if (availableVersions.length === 0) {
+        if (availableArtifacts.length === 0) {
           throw new Error('No Security Labs versions available');
         }
         // Select the latest version for this inference ID
-        selectedVersion = availableVersions.sort().reverse()[0];
+        selectedVersion = availableArtifacts
+          .map((artifact) => artifact.version)
+          .sort()
+          .reverse()[0];
       }
 
+      // Prefer the encrypted artifact, which antivirus software does not flag
+      const encrypted = availableArtifacts.some(
+        (artifact) => artifact.version === selectedVersion && artifact.encrypted
+      );
       const artifactFileName = getSecurityLabsArtifactName({
         version: selectedVersion,
         inferenceId: effectiveInferenceId,
+        encrypted,
       });
       const artifactUrl = `${this.artifactRepositoryUrl}/${artifactFileName}`;
       const artifactPath = `${this.artifactsFolder}/${artifactFileName}`;

@@ -6,6 +6,8 @@
  */
 
 import Path from 'path';
+import { createCipheriv, createHash } from 'crypto';
+import { gzipSync } from 'zlib';
 import AdmZip from 'adm-zip';
 import Fs from 'fs/promises';
 import type { ToolingLog } from '@kbn/tooling-log';
@@ -18,11 +20,28 @@ import { getSecurityLabsMappings } from '../artifact/mappings';
 import { getSecurityLabsManifest } from '../artifact/manifest';
 import type { SemanticTextMapping } from '../artifact/semantic_text';
 
+// Obfuscation only, not security: keeps antivirus software from flagging the malware research
+// in the content (same scheme as @kbn/ai-security-labs-content). Must match the product_doc_base
+// installer.
+const contentCipherAlgorithm = 'aes-256-ecb';
+const contentCipherKey = createHash('sha256').update('ELASTIC').digest();
+
 /**
- * Creates the final artifact zip file containing mappings, manifest, and content chunks.
+ * Gzips then encrypts a content file, so the artifact keeps the size of the plaintext one.
+ */
+export const encryptContentFile = (content: Buffer): Buffer => {
+  const cipher = createCipheriv(contentCipherAlgorithm, contentCipherKey, null);
+  return Buffer.concat([cipher.update(gzipSync(content)), cipher.final()]);
+};
+
+/**
+ * Creates the final artifact zips containing mappings, manifest, and content chunks.
  *
- * For timestamped ELSER builds, also writes a legacy `YYYY.MM.DD` alias zip for
- * Kibana 9.3/9.4 BWC (date-only parsers from
+ * Writes an encrypted artifact (`security-labs-encrypted-*`, `.ndjson.enc` content files) for
+ * Kibana versions that can decrypt it, and a plaintext artifact for those that cannot.
+ *
+ * For timestamped ELSER builds, also writes a plaintext legacy `YYYY.MM.DD` alias zip for
+ * Kibana 9.3-9.5 BWC (date-only parsers from
  * https://github.com/elastic/kibana/pull/246099). Jina / non-ELSER builds do not
  * get an alias.
  */
@@ -47,31 +66,45 @@ export const createArtifact = async ({
 
   await Fs.mkdir(targetFolder, { recursive: true });
 
-  const zip = new AdmZip();
-
-  // Add mappings
   const mappings = getSecurityLabsMappings(semanticTextMapping);
-  const mappingFileContent = JSON.stringify(mappings, undefined, 2);
-  zip.addFile('mappings.json', Buffer.from(mappingFileContent, 'utf-8'));
-
-  // Add manifest
+  const mappingFileContent = Buffer.from(JSON.stringify(mappings, undefined, 2), 'utf-8');
   const manifest = getSecurityLabsManifest({
     version,
     formatVersion: LATEST_MANIFEST_FORMAT_VERSION,
   });
-  const manifestFileContent = JSON.stringify(manifest, undefined, 2);
-  zip.addFile('manifest.json', Buffer.from(manifestFileContent, 'utf-8'));
+  const manifestFileContent = Buffer.from(JSON.stringify(manifest, undefined, 2), 'utf-8');
 
-  // Add content folder
-  zip.addLocalFolder(buildFolder, 'content');
+  const contentFileNames = (await Fs.readdir(buildFolder)).sort();
+  const contentFiles = await Promise.all(
+    contentFileNames.map(async (name) => ({
+      name,
+      content: await Fs.readFile(Path.join(buildFolder, name)),
+    }))
+  );
 
-  // Write the timestamped artifact
+  const writeArtifact = (artifactName: string, encrypted: boolean) => {
+    const zip = new AdmZip();
+    zip.addFile('mappings.json', mappingFileContent);
+    zip.addFile('manifest.json', manifestFileContent);
+    contentFiles.forEach(({ name, content }) => {
+      if (encrypted) {
+        zip.addFile(`content/${name}.enc`, encryptContentFile(content));
+      } else {
+        zip.addFile(`content/${name}`, content);
+      }
+    });
+    const artifactPath = Path.join(targetFolder, artifactName);
+    zip.writeZip(artifactPath);
+    log.info(`Finished creating artifact [${artifactName}]`);
+    return artifactPath;
+  };
+
+  writeArtifact(getSecurityLabsArtifactName({ version, inferenceId, encrypted: true }), true);
+
   const artifactName = getSecurityLabsArtifactName({ version, inferenceId });
-  const artifactPath = Path.join(targetFolder, artifactName);
-  zip.writeZip(artifactPath);
-  log.info(`Finished creating artifact [${artifactName}]`);
+  const artifactPath = writeArtifact(artifactName, false);
 
-  // ELSER-only legacy date alias for Kibana 9.3/9.4 BWC (#246099).
+  // ELSER-only legacy date alias for Kibana 9.3-9.5 BWC (#246099).
   // Same naming rules as getSecurityLabsArtifactName: default ELSER has no `--` suffix.
   const legacyDateVersion = getSecurityLabsLegacyDateVersion(version);
   const isDefaultElserArtifact = artifactName === getSecurityLabsArtifactName({ version });
@@ -82,7 +115,7 @@ export const createArtifact = async ({
     const legacyArtifactPath = Path.join(targetFolder, legacyArtifactName);
     await Fs.copyFile(artifactPath, legacyArtifactPath);
     log.info(
-      `Also wrote legacy date-only ELSER alias [${legacyArtifactName}] for Kibana 9.3/9.4 BWC`
+      `Also wrote legacy date-only ELSER alias [${legacyArtifactName}] for Kibana 9.3-9.5 BWC`
     );
   }
 

@@ -42,7 +42,7 @@ export const getSecurityLabsUtcTimestampVersion = (date: Date = new Date()): str
 /**
  * Derives the legacy `YYYY.MM.DD` version from a timestamp version.
  *
- * Used to publish a second ELSER CDN object for Kibana 9.3/9.4 BWC — those
+ * Used to publish a second ELSER CDN object for Kibana 9.3-9.5 BWC — those
  * releases only parse date-only names from
  * https://github.com/elastic/kibana/pull/246099. Returns undefined when
  * `version` is already date-only or not a timestamp version.
@@ -99,26 +99,32 @@ export const parseArtifactName = (artifactName: string) => {
 
 /**
  * Generates the artifact name for Security Labs content.
- * Format: security-labs-{version}[--{inferenceId}].zip
+ * Format: security-labs-[encrypted-]{version}[--{inferenceId}].zip
  * Version uses `YYYY.MM.DD-HHMMSS` (UTC), with legacy `YYYY.MM.DD` still supported.
+ *
+ * Encrypted artifacts use a distinct name so Kibana versions that can only read plaintext
+ * content files never select them.
  */
 export const getSecurityLabsArtifactName = ({
   version,
   excludeExtension = false,
   inferenceId,
+  encrypted = false,
 }: {
   version: string;
   excludeExtension?: boolean;
   inferenceId?: string;
+  encrypted?: boolean;
 }): string => {
   const ext = excludeExtension ? '' : '.zip';
-  return `security-labs-${version}${
+  return `security-labs-${encrypted ? 'encrypted-' : ''}${version}${
     inferenceId && !isImpliedDefaultElserInferenceId(inferenceId) ? `--${inferenceId}` : ''
   }${ext}`.toLowerCase();
 };
 
 /**
- * Parses a Security Labs artifact name to extract version and optional inference ID.
+ * Parses a Security Labs artifact name to extract version, optional inference ID, and whether
+ * the artifact content is encrypted.
  */
 export const parseSecurityLabsArtifactName = (
   artifactName: string
@@ -126,6 +132,7 @@ export const parseSecurityLabsArtifactName = (
   | {
       version: string;
       inferenceId?: string;
+      encrypted: boolean;
       resourceType: typeof ResourceTypes.securityLabs;
     }
   | undefined => {
@@ -140,14 +147,15 @@ export const parseSecurityLabsArtifactName = (
     name = name.slice(0, lastDashDash);
   }
 
-  // Current: security-labs-YYYY.MM.DD-HHMMSS ; legacy: security-labs-YYYY.MM.DD
-  const match = name.match(/^security-labs-(\d{4}\.\d{2}\.\d{2}(?:-\d{6})?)$/);
+  // Current: security-labs-[encrypted-]YYYY.MM.DD-HHMMSS ; legacy: security-labs-YYYY.MM.DD
+  const match = name.match(/^security-labs-(encrypted-)?(\d{4}\.\d{2}\.\d{2}(?:-\d{6})?)$/);
   if (!match) return;
 
-  const version = match[1];
+  const version = match[2];
 
   return {
     version,
+    encrypted: Boolean(match[1]),
     resourceType: ResourceTypes.securityLabs,
     ...(inferenceId ? { inferenceId } : {}),
   };

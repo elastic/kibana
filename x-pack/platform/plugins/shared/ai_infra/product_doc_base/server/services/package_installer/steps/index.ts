@@ -13,6 +13,7 @@ export {
 } from './validate_artifact_archive';
 export {
   fetchArtifactVersions,
+  fetchSecurityLabsArtifacts,
   fetchSecurityLabsVersions,
   fetchLocalRepositoryVersion,
   type ArtifactRepositoryVersions,
