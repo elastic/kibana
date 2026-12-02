@@ -1065,14 +1065,16 @@ steps:
   # feedback signals. A gap no rule can be drafted for closes without a proposal,
   # because the indicator is marked processed and no later review would close it. A
   # draft that was not proposed but may pass next time also closes: the indicator
-  # stays pending, and the next sweep opens a new investigation. Two outcomes match no
-  # case, and the investigation stays open on purpose: an expired gate, because nobody
-  # decided, and an approval whose change did not land, because the indicator stays
-  # pending and the gap is not resolved.
+  # stays pending, and the next sweep opens a new investigation. An approval whose action
+  # failed on a stale target closes the same way, as the Rule Tuning worker does, whether or
+  # not the gap stays pending. Two outcomes match no case, and the investigation stays open
+  # on purpose: an expired gate, because nobody decided, and an approval whose change did
+  # not land for another reason, because the indicator stays pending and the gap is not
+  # resolved.
   - name: close_investigation
     type: switch
     if: "${{ steps.create_investigation.output.conversation_id != null }}"
-    expression: "{% if steps.record_decision.output.approved == true and steps.resolve_outcome.output.enable_gap_pending == false and steps.resolve_outcome.output.install_gap_pending == false %}approved{% elsif steps.record_decision.output.dismissed == true %}dismissed{% elsif steps.resolve_outcome.output.creation_no_rule == true %}no_rule{% elsif steps.resolve_outcome.output.creation_retry == true %}retry{% endif %}"
+    expression: "{% if steps.record_decision.output.approved == true and steps.resolve_outcome.output.enable_gap_pending == false and steps.resolve_outcome.output.install_gap_pending == false %}approved{% elsif steps.record_decision.output.approved == true and steps.resolve_outcome.output.action_failed == true %}approved{% elsif steps.record_decision.output.dismissed == true %}dismissed{% elsif steps.resolve_outcome.output.creation_no_rule == true %}no_rule{% elsif steps.resolve_outcome.output.creation_retry == true %}retry{% endif %}"
     cases:
       - match: approved
         steps:

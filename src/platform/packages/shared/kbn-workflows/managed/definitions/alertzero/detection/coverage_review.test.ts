@@ -630,6 +630,26 @@ describe('Detection Coverage review', () => {
         { install_gap_pending: true },
         '',
       ],
+      // A stale target closes like the Tuning worker's, even when the gap stays pending: the
+      // next sweep opens a new investigation, so this one has nothing left to wait for.
+      [
+        'a stale enable whose gap stays pending',
+        { approved: true, dismissed: false },
+        { action_failed: true, enable_gap_pending: true },
+        'approved',
+      ],
+      [
+        'a stale install',
+        { approved: true, dismissed: false },
+        { action_failed: true },
+        'approved',
+      ],
+      [
+        'an approved action that did not land and did not fail',
+        { approved: true, dismissed: false },
+        { action_failed: false, enable_gap_pending: true },
+        '',
+      ],
       ['a dismissal', { approved: false, dismissed: true }, {}, 'dismissed'],
       ['an expired proposal', { approved: false, dismissed: false }, {}, ''],
       [
