@@ -59,9 +59,9 @@ export const IntegratedHomeHeader = () => {
   const theme = useEuiTheme();
 
   return (
-    <EuiPanel paddingSize="none" data-test-subj="elasticsearchHomeHeader" hasShadow={true}>
+    <EuiPanel paddingSize="none" data-test-subj="elasticsearchHomeHeader" hasShadow={true} hasBorder={false}>
       <EuiFlexGroup alignItems="center" gutterSize="xl" responsive={false}>
-        <EuiFlexItem>
+        <EuiFlexItem grow={2}>
           <EuiPanel color="transparent" hasBorder={false} paddingSize="l">
             <EuiTitle size="m">
               <h1>
@@ -131,7 +131,7 @@ export const IntegratedHomeHeader = () => {
             </EuiFlexGroup>
           </EuiPanel>
         </EuiFlexItem>
-        <EuiFlexItem grow={false} css={headerIllustration(theme)}>
+        <EuiFlexItem grow={1} css={headerIllustration(theme)}>
           <AgentIllustration />
         </EuiFlexItem>
       </EuiFlexGroup>

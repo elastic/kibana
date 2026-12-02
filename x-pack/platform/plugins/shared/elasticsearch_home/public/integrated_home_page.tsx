@@ -27,9 +27,6 @@ import { ProjectBadge } from './components/project_badge';
 import { useHomeConfig, useHomeServices, useTelemetryId } from './context';
 import backgroundImage from './components/assets/header_background.svg';
 
-// The original artwork drew these dots at 50% opacity.
-const HEADER_BACKGROUND_OPACITY = 0.5;
-
 // Mask size. The dots are a painted layer, so the element supplies its own box.
 // The field is the previous silhouette scaled onto an 8px grid (from 10px).
 const HEADER_BACKGROUND_WIDTH = 776;
@@ -46,13 +43,12 @@ const sectionContentCss = css`
 const dotFieldCss = ({ euiTheme }: UseEuiTheme) => css`
   position: absolute;
   z-index: calc(${euiTheme.levels.content} - 1);
-  top: 32px;
+  top: 88px;
   right: -112px;
   width: ${HEADER_BACKGROUND_WIDTH}px;
   height: ${HEADER_BACKGROUND_HEIGHT}px;
   pointer-events: none;
-  background-color: ${euiTheme.colors.backgroundFilledText};
-  opacity: ${HEADER_BACKGROUND_OPACITY};
+  background-color: ${euiTheme.colors.borderBaseProminent};
   mask-image: url(${backgroundImage});
   mask-repeat: no-repeat;
   mask-size: 100% 100%;
