@@ -198,6 +198,28 @@ describe('automation request', () => {
       trigger: { ...createTriggerFormValues('alert'), ruleNamePattern: 'cpu' },
     } as Parameters<typeof toAutomationUpdateBody>[0];
 
+    it('saves and clears significant-event filters through the automation form', () => {
+      const significantEventFilters = { sourceIds: ['checkout'], minimumConfidence: 0.07 };
+      const trigger: TriggerFormValues = {
+        ...(createTriggerFormValues('alert') as Extract<TriggerFormValues, { kind: 'alert' }>),
+        alertSources: ['elastic.significant_events'],
+        significantEventFilters,
+      };
+      const request = toAutomationRequestBody({ ...alertValues, trigger });
+      expect(request.trigger.rows[0]).toMatchObject({ significantEventFilters });
+
+      const automation = buildAutomation({ trigger: request.trigger });
+      expect(toAutomationFormValues(automation).trigger).toMatchObject({ significantEventFilters });
+      const update = toAutomationUpdateBody(
+        {
+          ...alertValues,
+          trigger: { ...trigger, significantEventFilters: undefined },
+        },
+        automation
+      );
+      expect(update.trigger?.rows[0]).not.toHaveProperty('significantEventFilters');
+    });
+
     it('edits and clears instructions while preserving a legacy reasoning mode', () => {
       const automation = buildAutomation({
         execution: { promptTemplate: 'Original focus', reasoningMode: 'observe' },

@@ -27,6 +27,15 @@ import { SectionHeader } from '../flyouts/form/section_header';
 import { getRunSourceLabel, RunStatusIndicator, type Run } from './run_history';
 
 const getSkipReasonDescription = ({ skipReason, dailyLimit }: Run) => {
+  if (skipReason === 'filter_mismatch') {
+    return i18n.translate(
+      'xpack.nightshift.automations.detail.significantEventFilterMismatchDescription',
+      {
+        defaultMessage:
+          'The significant event did not match the automation’s source or confidence filters.',
+      }
+    );
+  }
   if (skipReason === 'investigation_limit') {
     return i18n.translate('xpack.nightshift.automations.detail.investigationLimitReason', {
       defaultMessage:

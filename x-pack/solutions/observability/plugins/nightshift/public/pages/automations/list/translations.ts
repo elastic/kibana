@@ -222,7 +222,7 @@ export const runCountColumns = [
       defaultMessage: 'Skipped',
     }),
     tooltip: i18n.translate('xpack.nightshift.automations.skippedColumnTooltip', {
-      defaultMessage: 'Triggers skipped by the Daily trigger limit in the selected time range.',
+      defaultMessage: 'Automation runs skipped in the selected time range.',
     }),
     width: '76px',
     getViewLabel: (count: number) =>

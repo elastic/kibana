@@ -29,4 +29,5 @@ export const SKIP_REASONS = [
   'daily_limit',
   'investigation_limit',
   'no_open_investigation',
+  'filter_mismatch',
 ] as const;

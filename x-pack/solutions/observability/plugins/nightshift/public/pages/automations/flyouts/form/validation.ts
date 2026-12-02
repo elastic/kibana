@@ -8,8 +8,10 @@
 import { i18n } from '@kbn/i18n';
 import {
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
+  isSignificantEventOnlyTrigger,
   parsePresetSchedule,
 } from '@kbn/nightshift-investigations-plugin/common';
+import { MAX_ARRAY_LENGTH } from '@kbn/significant-events-schema';
 import { MAX_DAILY_LIMIT, UNLIMITED_DAILY_LIMIT } from '../../utils/daily_usage';
 import type { CatalogRule } from '../../../../data/rules/use_rule_catalog';
 import { getSupportedAlertSeverities } from './alert_severity';
@@ -38,6 +40,43 @@ export const getAlertSeverityError = (
       ),
     },
   });
+};
+
+export const getSignificantEventFiltersError = (
+  trigger: Extract<TriggerFormValues, { kind: 'alert' }>
+): string | undefined => {
+  const filters = trigger.significantEventFilters;
+  if (!filters) return undefined;
+  if (!isSignificantEventOnlyTrigger(trigger)) {
+    return i18n.translate(
+      'xpack.nightshift.automations.significantEventFilters.alertSourceErrorMessage',
+      {
+        defaultMessage: 'Select Significant events as the only alert source to use these filters.',
+      }
+    );
+  }
+  if ((filters.sourceIds?.length ?? 0) > MAX_ARRAY_LENGTH) {
+    return i18n.translate(
+      'xpack.nightshift.automations.significantEventFilters.tooManySourcesErrorMessage',
+      {
+        defaultMessage: 'Select at most {limit} Nightshift sources.',
+        values: { limit: MAX_ARRAY_LENGTH },
+      }
+    );
+  }
+  if (
+    filters.minimumConfidence !== undefined &&
+    (!Number.isFinite(filters.minimumConfidence) ||
+      filters.minimumConfidence < 0 ||
+      filters.minimumConfidence > 1)
+  ) {
+    return i18n.translate(
+      'xpack.nightshift.automations.significantEventFilters.confidenceErrorMessage',
+      {
+        defaultMessage: 'Enter a minimum confidence from 0 to 100%.',
+      }
+    );
+  }
 };
 
 export const validationLabels = {
@@ -103,8 +142,10 @@ export const getSaveBlocker = (
 ): string | undefined => {
   if (!values.trigger) return validationLabels.triggerRequired;
   if (values.trigger.kind === 'alert') {
-    const severityError = getAlertSeverityError(values.trigger, catalog);
-    if (severityError) return severityError;
+    const alertError =
+      getAlertSeverityError(values.trigger, catalog) ??
+      getSignificantEventFiltersError(values.trigger);
+    if (alertError) return alertError;
   }
   if (values.instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
     return validationLabels.instructionsTooLong;

@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
+import { isSignificantEventOnlyTrigger } from '@kbn/nightshift-investigations-plugin/common';
 import type { TriggerFormValues } from '../../automation_form_values';
 import { PillPopover } from '../pills/pill_popover';
 import { Sentence, SentenceIcon } from '../pills/sentence';
@@ -18,6 +19,7 @@ import { AlertSeverityPicker } from './alert_severity_picker';
 import { AlertSourcePicker, alertSourcePillLabel } from './alert_source_picker';
 import { getSupportedAlertSeverities } from '../../alert_severity';
 import { getAlertSeverityError } from '../../validation';
+import { SignificantEventFiltersEditor } from './significant_event_filters_editor';
 
 export const AlertTriggerEditor = ({
   trigger,
@@ -104,6 +106,10 @@ export const AlertTriggerEditor = ({
             {alertSeverityLabels.help}
           </EuiText>
         </>
+      )}
+      {(trigger.significantEventFilters ||
+        (!readOnly && isSignificantEventOnlyTrigger(trigger))) && (
+        <SignificantEventFiltersEditor trigger={trigger} onChange={onChange} readOnly={readOnly} />
       )}
     </>
   );

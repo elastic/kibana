@@ -22,6 +22,7 @@ import {
 } from '@kbn/alerting-v2-common-queries';
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { AlertsClient } from '@kbn/rule-registry-plugin/server';
+import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import {
   ALERT_EVALUATION_THRESHOLD,
   ALERT_EVALUATION_VALUE,
@@ -175,7 +176,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const fieldJsonLength = (key: string, value: unknown): number =>
   JSON.stringify(key).length + 1 + JSON.stringify(value).length;
 
-export const truncateV2AlertData = (data: Record<string, unknown>): Record<string, unknown> => {
+export const truncateV2AlertData = (
+  data: Record<string, unknown>,
+  keepFields: readonly string[] = []
+): Record<string, unknown> => {
   const truncated = { ...data };
   const sizes = new Map<string, number>(
     Object.entries(data).map(([key, value]) => [key, fieldJsonLength(key, value)])
@@ -195,7 +199,9 @@ export const truncateV2AlertData = (data: Record<string, unknown>): Record<strin
       undefined
     );
 
-  const arrayKeys = Object.keys(data).filter((key) => Array.isArray(data[key]));
+  const arrayKeys = Object.keys(data).filter(
+    (key) => !keepFields.includes(key) && Array.isArray(data[key])
+  );
   while (jsonLength() > MAX_V2_ALERT_DATA_LENGTH) {
     const key = largestOf(
       arrayKeys.filter((arrayKey) => {
@@ -211,7 +217,7 @@ export const truncateV2AlertData = (data: Record<string, unknown>): Record<strin
     setField(`${key}_truncated`, original.length);
   }
   while (jsonLength() > MAX_V2_ALERT_DATA_LENGTH) {
-    const key = largestOf([...sizes.keys()]);
+    const key = largestOf([...sizes.keys()].filter((name) => !keepFields.includes(name)));
     if (key === undefined) break;
     fieldsTotal -= sizes.get(key) ?? 0;
     sizes.delete(key);
@@ -253,9 +259,11 @@ const fetchV2Snapshots = async (
     episodes.flatMap((episode) => {
       const episodeData = dataByEpisode.get(episode['episode.id']);
       const rawData: unknown = episodeData ? JSON.parse(episodeData) : undefined;
+      const keepFields =
+        episode.source === SIGNIFICANT_EVENTS_ALERT_SOURCE ? ['confidence', 'source_ids'] : [];
       const data = v2AlertSnapshotSchema.shape.data
         .catch(undefined)
-        .parse(isRecord(rawData) ? truncateV2AlertData(rawData) : rawData);
+        .parse(isRecord(rawData) ? truncateV2AlertData(rawData, keepFields) : rawData);
       const ruleId = episode['rule.id'] ?? undefined;
       const ruleName = ruleId
         ? ruleNames.get(ruleId)

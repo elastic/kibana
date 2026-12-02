@@ -8,6 +8,7 @@
 import type { AlertSeverity } from '@kbn/rule-data-utils';
 import type { PresetSchedule } from '../../../common/automation_schedule';
 import type { AlertSourceMode } from '../../../common/automation_limits';
+import type { SignificantEventFilters } from '../../../common/significant_event_filters';
 
 export type AutomationType = 'custom' | 'managed';
 
@@ -28,6 +29,7 @@ export type NightshiftTriggerRow =
       severities?: AlertSeverity[];
       alertSources?: string[];
       alertSourceMode?: AlertSourceMode;
+      significantEventFilters?: SignificantEventFilters;
     }
   | (PresetSchedule & { kind: 'schedule' })
   | {

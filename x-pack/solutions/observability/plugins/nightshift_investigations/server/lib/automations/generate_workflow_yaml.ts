@@ -16,13 +16,13 @@ import {
 import { parsePresetSchedule } from '../../../common/automation_schedule';
 import type { InvestigationNotificationDestination } from '../../../common';
 import type { NightshiftAutomationAttributes, NightshiftTriggerRow, OverlapPolicy } from './types';
+import { ALERT_MATCH_ROWS_CONST, ALERT_V2_TRIGGER_TYPE } from './alert_match_filters';
 
 // Defaults to the Elastic Slack app when no connector is selected; the channel remains user-selected.
 // Mirrors significant_events/server/lib/slack_app/service.ts, which depends on this plugin.
 export const ELASTIC_APPS_SLACK_CONNECTOR_ID = 'elastic-apps-slack';
 
 const ALERT_TRIGGER_TYPE = 'alerting.v1.alertStatusChanged';
-const ALERT_V2_TRIGGER_TYPE = 'alerting.alertStatusChanged';
 const AUTOMATION_TIMEOUT_MARGIN_SECONDS = 60;
 
 // Top-level messages only, since replies are handled by the managed Slack thread workflow. Edits
@@ -112,6 +112,9 @@ export function generateWorkflowYaml({
     name: automation.name,
     enabled: automation.isEnabled,
     tags: ['nightshift', 'automation'],
+    ...(alertV2Workflow?.matchRows
+      ? { consts: { [ALERT_MATCH_ROWS_CONST]: alertV2Workflow.matchRows } }
+      : {}),
     settings: {
       ...(serviceAccountId ? { run_as: serviceAccountId } : {}),
       // The automation starts first and waits for the investigation, so its deadline
@@ -197,6 +200,13 @@ function generateAlertV2Workflow(
 
   return {
     kind: 'alert_v2' as const,
+    // Keep each filter with the same row condition used by the trigger, pinned to this workflow revision.
+    matchRows: alertRows.some((row) => row.significantEventFilters)
+      ? alertRows.map((row) => ({
+          condition: buildRowCondition(row, ALERT_V2_STATUS_CONDITION, true),
+          ...(row.significantEventFilters ? { filters: row.significantEventFilters } : {}),
+        }))
+      : undefined,
     triggers: [{ type: ALERT_V2_TRIGGER_TYPE, on: { condition } }],
     steps: [
       {

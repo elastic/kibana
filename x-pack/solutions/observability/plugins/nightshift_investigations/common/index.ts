@@ -11,6 +11,10 @@ import type { InvestigationTriggerType } from './workflows/triggers';
 export type { Severity } from '@kbn/significant-events-schema';
 
 export type { AlertSourceMode } from './automation_limits';
+export {
+  isSignificantEventOnlyTrigger,
+  type SignificantEventFilters,
+} from './significant_event_filters';
 
 export {
   MAX_RULE_NAMES,

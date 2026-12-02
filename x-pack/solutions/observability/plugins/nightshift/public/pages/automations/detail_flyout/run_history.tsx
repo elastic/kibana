@@ -115,6 +115,15 @@ export const getRunSourceLabel = (
 const getSkippedRunSummary = (run: Run, fallbackSource: string) => {
   const { skipReason, dailyLimit } = run;
   const source = getRunSourceLabel(run, fallbackSource);
+  if (skipReason === 'filter_mismatch') {
+    return i18n.translate(
+      'xpack.nightshift.automations.detail.significantEventFilterMismatchSummary',
+      {
+        defaultMessage: '{source} · Significant event did not match the filters',
+        values: { source },
+      }
+    );
+  }
   if (skipReason === 'investigation_limit') {
     return i18n.translate('xpack.nightshift.automations.detail.skippedInvestigationLimitSummary', {
       defaultMessage: '{source} · Deployment-wide investigation limit reached',

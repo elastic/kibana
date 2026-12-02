@@ -59,6 +59,8 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   EXPAND_DETECTIONS: 'expandDetections',
   FILTER_BY_IMPACTED_SERVICES: 'filterByImpactedServices',
   FILTER_DETECTIONS_BY_ENTITY: 'filterDetectionsByEntity',
+  FILTER_AUTOMATION_BY_NIGHTSHIFT_SOURCE: 'filterAutomationByNightshiftSource',
+  SET_AUTOMATION_MINIMUM_CONFIDENCE: 'setAutomationMinimumConfidence',
   OPEN_AUTOMATION: 'openAutomation',
   CONNECT_SLACK: 'connectSlack',
   DISCONNECT_SLACK: 'disconnectSlack',

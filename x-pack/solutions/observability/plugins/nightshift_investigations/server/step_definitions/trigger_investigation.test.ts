@@ -10,6 +10,9 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
+import { parse } from 'yaml';
+import { generateWorkflowYaml } from '../lib/automations/generate_workflow_yaml';
+import type { NightshiftTriggerRow } from '../lib/automations/types';
 import { InvestigationQuotaDeniedError } from '../client/errors';
 import type { GetInvestigationsClient } from '../routes/types';
 import { fetchInvestigationAlertSnapshots } from '../lib/alert_snapshot';
@@ -33,7 +36,8 @@ const createContext = (
   input: Record<string, unknown>,
   triggeredBy = 'scheduled',
   metadata: Record<string, string> = {},
-  event?: Record<string, unknown>
+  event?: Record<string, unknown>,
+  consts?: Record<string, unknown>
 ) =>
   ({
     input,
@@ -44,6 +48,7 @@ const createContext = (
         workflow: { id: 'wf-1', spaceId: 'test-space' },
         execution: { triggeredBy },
         event,
+        consts,
         metadata,
         kibanaUrl: 'https://kibana.example.com',
       }),
@@ -82,6 +87,97 @@ const createDefinition = (start: jest.Mock, soClient = savedObjectsClientMock.cr
 describe('triggerInvestigationStepDefinition', () => {
   describe('alert subjects', () => {
     const snapshots = [{ alert_version: 'v2', id: 'episode-1' }];
+
+    describe('significant-event automation filters', () => {
+      const source = 'elastic.significant_events';
+      const filteredRow: NightshiftTriggerRow = {
+        kind: 'alert',
+        alertSources: [source],
+        severities: ['high', 'critical'],
+        significantEventFilters: { sourceIds: ['checkout'], minimumConfidence: 0.8 },
+      };
+
+      const run = async (
+        data: Record<string, unknown>,
+        rows: NightshiftTriggerRow[],
+        severity = 'high'
+      ) => {
+        const soClient = savedObjectsClientMock.create();
+        const automation = {
+          name: 'Checkout',
+          workflowId: 'wf-1',
+          automationType: 'custom' as const,
+          isEnabled: true,
+          trigger: { rows },
+          runtime: { dailyDispatchLimit: 10 },
+          execution: {},
+          completions: [],
+          createdAt: '2026-12-01',
+          updatedAt: '2026-12-01',
+        };
+        soClient.get.mockResolvedValue({ attributes: automation } as never);
+        const { consts } = parse(generateWorkflowYaml({ automationId: 'auto-1', automation }));
+        jest
+          .mocked(fetchInvestigationAlertSnapshots)
+          .mockResolvedValueOnce([{ alert_version: 'v2', id: 'episode-1', source, data }]);
+        jest.mocked(notifyInvestigationLimitReached).mockClear();
+        const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
+        const { definition } = createDefinition(start, soClient);
+        const result = await definition.handler(
+          createContext(
+            { automation_id: 'auto-1', subject_type: 'alert', subject_id: 'episode-1' },
+            'alerting.alertStatusChanged',
+            {},
+            {
+              alert: { id: 'episode-1', status: 'active', previousStatus: 'inactive', severity },
+              source,
+            },
+            consts
+          )
+        );
+        return { result, start, soClient };
+      };
+
+      it.each([
+        [{ source_ids: ['other', 'checkout'], confidence: 0.8 }, true],
+        [{ source_ids: 'checkout', confidence: 0.8 }, true],
+        [{ source_ids: ['other'], confidence: 0.9 }, false],
+        [{ source_ids: ['checkout'], confidence: 0.79 }, false],
+        [{ source_ids: ['checkout'] }, false],
+        [{ confidence: 0.9 }, false],
+      ])('dispatches only for matching event data %j', async (data, matches) => {
+        const { result, start, soClient } = await run(data, [filteredRow]);
+        if (matches) {
+          expect(result).toEqual({ output: { investigation_id: 'investigation-1' } });
+          expect(start).toHaveBeenCalledTimes(1);
+        } else {
+          expect(result).toEqual({ output: { skip_reason: 'filter_mismatch' } });
+          expect(start).not.toHaveBeenCalled();
+          expect(soClient.update).not.toHaveBeenCalled();
+          expect(notifyInvestigationLimitReached).not.toHaveBeenCalled();
+        }
+      });
+
+      it('does not combine an eligible severity with another row’s source filter', async () => {
+        const { result } = await run(
+          { source_ids: ['checkout'], confidence: 0.8 },
+          [filteredRow, { kind: 'alert', severities: ['medium'] }],
+          'medium'
+        );
+        expect(result).toEqual({ output: { investigation_id: 'investigation-1' } });
+
+        const { result: mismatched } = await run({ source_ids: ['other'], confidence: 0.8 }, [
+          filteredRow,
+          {
+            kind: 'alert',
+            alertSources: [source],
+            severities: ['medium'],
+            significantEventFilters: { sourceIds: ['other'] },
+          },
+        ]);
+        expect(mismatched).toEqual({ output: { skip_reason: 'filter_mismatch' } });
+      });
+    });
 
     it('resolves the alert by id when the step carries no alerts, in the workflow space', async () => {
       (fetchInvestigationAlertSnapshots as jest.Mock).mockResolvedValue(snapshots);

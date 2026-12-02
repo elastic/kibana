@@ -42,6 +42,11 @@ import {
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../saved_objects/automation_saved_object';
 import type { NightshiftAutomationAttributes } from '../lib/automations/types';
 import { createAutomationBudget } from '../lib/automations/automation_budget';
+import {
+  ALERT_MATCH_ROWS_CONST,
+  ALERT_V2_TRIGGER_TYPE,
+  matchesAlertRows,
+} from '../lib/automations/alert_match_filters';
 import { AutomationDailyLimitReachedError, InvestigationQuotaDeniedError } from '../client/errors';
 import type { AutomationBudget } from '../types';
 import { alertIdentityOf, triggeringAlertOf, type NightshiftTelemetryClient } from '../telemetry';
@@ -136,7 +141,7 @@ export const triggerInvestigationStepDefinition = (
       const request = context.contextManager.getFakeRequest();
       // getFakeRequest() does not carry space info, so the space ID must be extracted from the
       // workflow context explicitly. See https://github.com/elastic/kibana/issues/284786.
-      const { workflow, kibanaUrl, execution, event } = context.contextManager.getContext();
+      const { workflow, kibanaUrl, execution, event, consts } = context.contextManager.getContext();
       const spaceId = workflow.spaceId;
       const input = triggerInvestigationStepInputSchema.parse(context.input);
       let automationBudget: AutomationBudget | undefined;
@@ -189,6 +194,15 @@ export const triggerInvestigationStepDefinition = (
           ? [snapshot.data]
           : []
       )[0];
+      const alertMatchRows = consts?.[ALERT_MATCH_ROWS_CONST];
+      if (
+        input.automation_id &&
+        execution.triggeredBy === ALERT_V2_TRIGGER_TYPE &&
+        alertMatchRows !== undefined &&
+        !matchesAlertRows(alertMatchRows, event, significantEventData)
+      ) {
+        return { output: { skip_reason: 'filter_mismatch' as const } };
+      }
       const alertTitle = nonEmptyString(significantEventData?.title)?.slice(0, MAX_TITLE_LENGTH);
       const sourceWorkflowExecutionId = nonEmptyString(
         significantEventData?.workflow_execution_id

@@ -416,6 +416,14 @@ describe('truncateV2AlertData', () => {
     Array.from({ length: count }, (_, i) => `line-${i}-${'x'.repeat(width)}`);
   const jsonLength = (value: unknown) => JSON.stringify(value).length;
 
+  it('keeps the significant-event filter fields when evidence needs to be compacted', () => {
+    const data = { source_ids: lines(100, 175), confidence: 0.8, summary: 'x'.repeat(20_000) };
+    const compacted = truncateV2AlertData(data, ['source_ids', 'confidence']);
+
+    expect(jsonLength(compacted)).toBeLessThanOrEqual(MAX_V2_ALERT_DATA_LENGTH);
+    expect(compacted).toMatchObject({ confidence: 0.8, source_ids: data.source_ids });
+  });
+
   it('returns data within the limit untouched', () => {
     const data = { event_id: 'evt-1', signals: lines(3, 10) };
 
