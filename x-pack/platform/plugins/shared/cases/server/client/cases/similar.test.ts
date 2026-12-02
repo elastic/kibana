@@ -5,221 +5,270 @@
  * 2.0.
  */
 
-import { mockCases } from '../../mocks';
-import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
-import { similar } from './similar';
-import { mockCase } from '../../../public/containers/mock';
-import { OBSERVABLE_TYPE_IPV4 } from '../../../common/constants';
 import Boom from '@hapi/boom';
+import type { Case, Observable } from '../../../common/types/domain';
+import {
+  MAX_SIMILAR_OBSERVABLE_CASES,
+  MAX_SIMILAR_SOURCE_OBSERVABLES,
+  OBSERVABLE_TYPE_HOSTNAME,
+  OBSERVABLE_TYPE_IPV4,
+} from '../../../common/constants';
+import { mockCases } from '../../mocks';
+import { flattenCaseSavedObject } from '../../common/utils';
+import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
+import { selectSimilarKeys, similar } from './similar';
 
 const mockClientArgs = createCasesClientMockArgs();
 const mockCasesClient = createCasesClientMock();
+const { caseService, observableService, attachmentService, licensingService } =
+  mockClientArgs.services;
 
-const mockLicensingService = mockClientArgs.services.licensingService;
+const SOURCE_CASE_ID = 'source-case';
+const IPV4 = OBSERVABLE_TYPE_IPV4.key;
+const HOSTNAME = OBSERVABLE_TYPE_HOSTNAME.key;
+const ipv4Key = { typeKey: IPV4, value: '127.0.0.1' };
+const hostKey = { typeKey: HOSTNAME, value: 'host-1' };
+
+const observable = (
+  { typeKey, value }: { typeKey: string; value: string },
+  id = `${typeKey}-${value}`
+): Observable => ({
+  id,
+  typeKey,
+  value,
+  description: null,
+  createdAt: '2026-11-06T09:30:00.000Z',
+  updatedAt: null,
+});
+
+const withFieldObservables = (index: number, observables: Observable[]): Case => ({
+  ...flattenCaseSavedObject({ savedObject: mockCases[index] }),
+  observables,
+});
+
+const setSourceObservables = (fieldObservables: Observable[]) =>
+  caseService.getCase.mockResolvedValue({
+    ...mockCases[0],
+    id: SOURCE_CASE_ID,
+    attributes: { ...mockCases[0].attributes, observables: fieldObservables },
+  });
+
+/** Counts each key in the case field and in `cases-observables` objects. */
+const setCounts = (fieldCounts: number[], typeCounts: number[] = fieldCounts.map(() => 0)) => {
+  caseService.countCasesByObservableKeys.mockResolvedValue(fieldCounts);
+  observableService.getter.countCasesByKeys.mockResolvedValue(typeCounts);
+};
+
+const runSimilar = (params = { page: 1, perPage: 10 }) =>
+  similar(SOURCE_CASE_ID, params, mockClientArgs, mockCasesClient);
 
 describe('similar', () => {
   beforeEach(() => {
-    mockLicensingService.isAtLeastPlatinum.mockResolvedValue(true);
+    jest.clearAllMocks();
+    licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+    setSourceObservables([observable(ipv4Key)]);
+    observableService.getter.getKeysForCase.mockResolvedValue([]);
+    setCounts([1]);
+    observableService.getter.findCasesByKeys.mockResolvedValue({ cases: [], capped: false });
+    observableService.getter.getMatchesForCases.mockResolvedValue(new Map());
+    observableService.getter.getPreviews.mockResolvedValue(new Map());
+    caseService.searchCasesPage.mockResolvedValue({ cases: [], total: 0 });
+    attachmentService.getter.getCaseAttatchmentStats.mockResolvedValue(new Map());
+  });
 
-    jest.mocked(mockClientArgs.services.caseService.getCase).mockResolvedValue({
-      ...mockCases[0],
-      attributes: {
-        ...mockCases[0].attributes,
-        observables: [
-          {
-            id: 'ddfb207d-4b46-4545-bae8-5193c1551e50',
-            value: '127.0.0.1',
-            typeKey: OBSERVABLE_TYPE_IPV4.key,
-            createdAt: '2024-11-07',
-            updatedAt: '2024-11-07',
-            description: '',
-          },
-        ],
-      },
+  it('matches the source observables of both stores, each counted first', async () => {
+    observableService.getter.getKeysForCase.mockResolvedValue([hostKey, ipv4Key]);
+    setCounts([1, 0], [0, 2]);
+
+    await runSimilar();
+
+    expect(observableService.getter.getKeysForCase).toHaveBeenCalledWith(SOURCE_CASE_ID);
+    expect(caseService.countCasesByObservableKeys).toHaveBeenCalledWith(
+      expect.objectContaining({ keys: [ipv4Key, hostKey] })
+    );
+    expect(observableService.getter.countCasesByKeys).toHaveBeenCalledWith({
+      keys: [ipv4Key, hostKey],
+      owners: ['securitySolution'],
+      excludeCaseId: SOURCE_CASE_ID,
     });
-
-    mockClientArgs.services.caseService.findCases.mockResolvedValue({
-      page: 1,
-      per_page: 10,
-      total: mockCases.length,
-      saved_objects: [],
+    // The rarest first: the IP is held by 1 other case, the host by 2.
+    expect(observableService.getter.findCasesByKeys).toHaveBeenCalledWith({
+      keys: [ipv4Key, hostKey],
+      owners: ['securitySolution'],
+      excludeCaseId: SOURCE_CASE_ID,
+      size: 10_000,
     });
+    expect(caseService.searchCasesPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        caseOptions: { sortField: 'created_at', sortOrder: 'asc', page: 1, perPage: 10 },
+      })
+    );
+  });
 
-    mockClientArgs.services.caseConfigureService.find.mockResolvedValue({
-      saved_objects: [],
+  it('runs every search with one authorization', async () => {
+    await runSimilar();
+
+    expect(mockClientArgs.authorization.getAuthorizationFilter).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a user who cannot find cases, even for a case without observables', async () => {
+    setSourceObservables([]);
+    mockClientArgs.authorization.getAuthorizationFilter.mockRejectedValueOnce(
+      Boom.forbidden('Unauthorized to find cases')
+    );
+
+    await expect(runSimilar()).rejects.toThrow('Unauthorized to find cases');
+    expect(observableService.getter.getKeysForCase).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['has no observables', []],
+    [
+      'holds only observables of types that are not configured',
+      [observable({ typeKey: 'unknown', value: 'some value' })],
+    ],
+  ])('finds no similar cases and searches nothing when the case %s', async (_, observables) => {
+    setSourceObservables(observables);
+
+    await expect(runSimilar()).resolves.toEqual({
+      cases: [],
       page: 1,
       per_page: 10,
       total: 0,
+      total_relation: 'eq',
+      skipped_common_observables: 0,
     });
-
-    jest
-      .mocked(mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats)
-      .mockResolvedValue(new Map());
+    expect(caseService.countCasesByObservableKeys).not.toHaveBeenCalled();
+    expect(caseService.searchCasesPage).not.toHaveBeenCalled();
   });
 
-  afterEach(() => {
-    jest.clearAllMocks();
+  it('reports the common observables it skipped, and searches nothing when every one is', async () => {
+    setCounts([MAX_SIMILAR_OBSERVABLE_CASES], [1]);
+
+    await expect(runSimilar()).resolves.toMatchObject({
+      cases: [],
+      total: 0,
+      total_relation: 'eq',
+      skipped_common_observables: 1,
+    });
+    expect(caseService.searchCasesPage).not.toHaveBeenCalled();
   });
 
-  it('should execute query with observable type key and value and proper filters', async () => {
-    await similar(
-      mockCase.id,
-      {
-        page: 1,
-        perPage: 10,
-      },
-      mockClientArgs,
-      mockCasesClient
-    );
-    expect(mockClientArgs.services.caseService.findCases).toHaveBeenCalled();
+  it('searches nothing when no other case holds a source observable', async () => {
+    setCounts([0]);
 
-    const call = mockClientArgs.services.caseService.findCases.mock.calls[0][0];
-
-    expect(call).toMatchInlineSnapshot(`
-        Object {
-          "filter": Object {
-            "arguments": Array [
-              Object {
-                "arguments": Array [
-                  Object {
-                    "isQuoted": false,
-                    "type": "literal",
-                    "value": "cases.attributes.observables",
-                  },
-                  Object {
-                    "arguments": Array [
-                      Object {
-                        "arguments": Array [
-                          Object {
-                            "isQuoted": false,
-                            "type": "literal",
-                            "value": "value",
-                          },
-                          Object {
-                            "isQuoted": true,
-                            "type": "literal",
-                            "value": "127.0.0.1",
-                          },
-                        ],
-                        "function": "is",
-                        "type": "function",
-                      },
-                      Object {
-                        "arguments": Array [
-                          Object {
-                            "isQuoted": false,
-                            "type": "literal",
-                            "value": "typeKey",
-                          },
-                          Object {
-                            "isQuoted": true,
-                            "type": "literal",
-                            "value": "observable-type-ipv4",
-                          },
-                        ],
-                        "function": "is",
-                        "type": "function",
-                      },
-                    ],
-                    "function": "and",
-                    "type": "function",
-                  },
-                ],
-                "function": "nested",
-                "type": "function",
-              },
-              Object {
-                "arguments": Array [
-                  Object {
-                    "isQuoted": false,
-                    "type": "literal",
-                    "value": "cases.attributes.owner",
-                  },
-                  Object {
-                    "isQuoted": false,
-                    "type": "literal",
-                    "value": "securitySolution",
-                  },
-                ],
-                "function": "is",
-                "type": "function",
-              },
-            ],
-            "function": "and",
-            "type": "function",
-          },
-          "page": 1,
-          "perPage": 10,
-          "rootSearchFields": Array [
-            "_id",
-          ],
-          "search": "-\\"cases:mock-id\\"",
-          "sortField": "created_at",
-          "sortOrder": undefined,
-        }
-      `);
+    await expect(runSimilar()).resolves.toMatchObject({ skipped_common_observables: 0 });
+    expect(caseService.searchCasesPage).not.toHaveBeenCalled();
   });
 
-  describe('attachment totals', () => {
-    const similarSavedObjects = [mockCases[0], mockCases[1]].map((so) => ({ ...so, score: 0 }));
+  it('marks the total as a minimum when the cap cut cases off', async () => {
+    observableService.getter.findCasesByKeys.mockResolvedValue({
+      cases: [{ caseId: mockCases[1].id, sharedCount: 1 }],
+      capped: true,
+    });
+    caseService.searchCasesPage.mockResolvedValue({ cases: [], total: 10_000 });
+
+    await expect(runSimilar()).resolves.toMatchObject({
+      total: 10_000,
+      total_relation: 'gte',
+      skipped_common_observables: 0,
+    });
+  });
+
+  describe('similar cases on the page', () => {
+    const otherKey = { typeKey: IPV4, value: '8.8.8.8' };
 
     beforeEach(() => {
-      mockClientArgs.services.caseService.findCases.mockResolvedValue({
-        page: 1,
-        per_page: 10,
-        total: similarSavedObjects.length,
-        saved_objects: similarSavedObjects,
+      observableService.getter.getKeysForCase.mockResolvedValue([hostKey]);
+      setCounts([1, 1]);
+      caseService.searchCasesPage.mockResolvedValue({
+        cases: [
+          withFieldObservables(1, [observable(ipv4Key, 'field-ip'), observable(otherKey)]),
+          withFieldObservables(2, []),
+        ],
+        total: 2,
       });
     });
 
-    it('should return the attachment totals of each similar case', async () => {
-      jest
-        .mocked(mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats)
-        .mockResolvedValue(
-          new Map([
-            [mockCases[0].id, { alerts: 3, userComments: 5, events: 2 }],
-            [mockCases[1].id, { alerts: 7, userComments: 1, events: 4 }],
-          ])
-        );
-
-      const res = await similar(
-        mockCase.id,
-        { page: 1, perPage: 10 },
-        mockClientArgs,
-        mockCasesClient
+    it('lists the shared observables of both stores and counts them', async () => {
+      observableService.getter.getMatchesForCases.mockResolvedValue(
+        new Map([
+          [mockCases[1].id, { total: 60, observables: [observable(hostKey)] }],
+          [mockCases[2].id, { total: 1, observables: [observable(hostKey)] }],
+        ])
       );
 
-      expect(
-        mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats
-      ).toHaveBeenCalledTimes(1);
-      expect(
-        mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats
-      ).toHaveBeenCalledWith({ caseIds: [mockCases[0].id, mockCases[1].id] });
-      expect(
-        res.cases.map(({ id, totalAlerts, totalComment, totalEvents }) => ({
-          id,
-          totalAlerts,
-          totalComment,
-          totalEvents,
-        }))
-      ).toEqual([
-        { id: mockCases[0].id, totalAlerts: 3, totalComment: 5, totalEvents: 2 },
-        { id: mockCases[1].id, totalAlerts: 7, totalComment: 1, totalEvents: 4 },
+      const res = await runSimilar();
+
+      expect(observableService.getter.getMatchesForCases).toHaveBeenCalledWith({
+        caseIds: [mockCases[1].id, mockCases[2].id],
+        keys: [ipv4Key, hostKey],
+        size: 50,
+      });
+      expect(res.cases.map(({ similarities }) => similarities)).toEqual([
+        {
+          observables: [
+            { ...ipv4Key, typeLabel: OBSERVABLE_TYPE_IPV4.label },
+            { ...hostKey, typeLabel: OBSERVABLE_TYPE_HOSTNAME.label },
+          ],
+          total_observables: 61,
+        },
+        {
+          observables: [{ ...hostKey, typeLabel: OBSERVABLE_TYPE_HOSTNAME.label }],
+          total_observables: 1,
+        },
       ]);
+      expect(res).toMatchObject({
+        page: 1,
+        per_page: 10,
+        total: 2,
+        total_relation: 'eq',
+        skipped_common_observables: 0,
+      });
     });
 
-    it('should return zero totals for a similar case that has no attachment stats', async () => {
-      jest
-        .mocked(mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats)
-        .mockResolvedValue(new Map([[mockCases[0].id, { alerts: 3, userComments: 5, events: 2 }]]));
+    it('lists the common observables a case shares, though it was not matched on them', async () => {
+      setCounts([MAX_SIMILAR_OBSERVABLE_CASES + 1, 1]);
 
-      const res = await similar(
-        mockCase.id,
-        { page: 1, perPage: 10 },
-        mockClientArgs,
-        mockCasesClient
+      const res = await runSimilar();
+
+      expect(observableService.getter.findCasesByKeys).toHaveBeenCalledWith(
+        expect.objectContaining({ keys: [hostKey] })
+      );
+      expect(res.cases[0].similarities.observables).toEqual([
+        { ...ipv4Key, typeLabel: OBSERVABLE_TYPE_IPV4.label },
+      ]);
+      expect(res.skipped_common_observables).toBe(1);
+    });
+
+    it("fills each case's observables and total from both stores", async () => {
+      observableService.getter.getPreviews.mockResolvedValue(
+        new Map([[mockCases[2].id, { count: 3, oldest: [observable(hostKey, 'type-host')] }]])
       );
 
+      const res = await runSimilar();
+
+      expect(observableService.getter.getPreviews).toHaveBeenCalledWith([
+        expect.objectContaining({ id: mockCases[1].id }),
+        expect.objectContaining({ id: mockCases[2].id }),
+      ]);
+      expect(res.cases[1]).toMatchObject({
+        observables: [observable(hostKey, 'type-host')],
+        total_observables: 3,
+      });
+      expect(res.cases[0]).toMatchObject({ total_observables: 2 });
+    });
+
+    it('returns the attachment totals of each similar case, zero without stats', async () => {
+      attachmentService.getter.getCaseAttatchmentStats.mockResolvedValue(
+        new Map([[mockCases[1].id, { alerts: 3, userComments: 5, events: 2 }]])
+      );
+
+      const res = await runSimilar();
+
+      expect(attachmentService.getter.getCaseAttatchmentStats).toHaveBeenCalledWith({
+        caseIds: [mockCases[1].id, mockCases[2].id],
+      });
       expect(
         res.cases.map(({ id, totalAlerts, totalComment, totalEvents }) => ({
           id,
@@ -228,123 +277,66 @@ describe('similar', () => {
           totalEvents,
         }))
       ).toEqual([
-        { id: mockCases[0].id, totalAlerts: 3, totalComment: 5, totalEvents: 2 },
-        { id: mockCases[1].id, totalAlerts: 0, totalComment: 0, totalEvents: 0 },
+        { id: mockCases[1].id, totalAlerts: 3, totalComment: 5, totalEvents: 2 },
+        { id: mockCases[2].id, totalAlerts: 0, totalComment: 0, totalEvents: 0 },
       ]);
     });
   });
 
-  it('should throw an error if license is not platinum', async () => {
-    mockLicensingService.isAtLeastPlatinum.mockResolvedValue(false);
+  it('forwards an explicit sort to the case search', async () => {
+    await similar(
+      SOURCE_CASE_ID,
+      { page: 2, perPage: 5, sortField: 'title', sortOrder: 'desc' },
+      mockClientArgs,
+      mockCasesClient
+    );
 
-    await expect(
-      similar(
-        mockCase.id,
-        {
-          page: 1,
-          perPage: 10,
-        },
-        mockClientArgs,
-        mockCasesClient
-      )
-    ).rejects.toThrow(
+    expect(caseService.searchCasesPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        caseOptions: { sortField: 'title.keyword', sortOrder: 'desc', page: 2, perPage: 5 },
+      })
+    );
+  });
+
+  it('throws when the license is not platinum', async () => {
+    licensingService.isAtLeastPlatinum.mockResolvedValue(false);
+
+    await expect(runSimilar()).rejects.toThrow(
       Boom.forbidden(
         'In order to use the similar cases feature, you must be subscribed to an Elastic Platinum license'
       )
     );
   });
+});
 
-  it('should not call findCases when the case has no observables', async () => {
-    jest.mocked(mockClientArgs.services.caseService.getCase).mockResolvedValue({
-      ...mockCases[0],
-      attributes: {
-        ...mockCases[0].attributes,
-        observables: [],
-      },
+describe('selectSimilarKeys', () => {
+  const key = (value: string) => ({ typeKey: IPV4, value });
+
+  it('drops keys no other case holds and common keys, rarest first', () => {
+    expect(
+      selectSimilarKeys(
+        [key('a'), key('b'), key('c'), key('d')],
+        [3, 0, MAX_SIMILAR_OBSERVABLE_CASES + 1, 1]
+      )
+    ).toEqual({ matchKeys: [key('d'), key('a')], skippedCommon: 1 });
+  });
+
+  it('keeps a key exactly at the common-value threshold', () => {
+    expect(selectSimilarKeys([key('a')], [MAX_SIMILAR_OBSERVABLE_CASES])).toEqual({
+      matchKeys: [key('a')],
+      skippedCommon: 0,
     });
-
-    await similar(
-      mockCase.id,
-      {
-        page: 1,
-        perPage: 10,
-      },
-      mockClientArgs,
-      mockCasesClient
-    );
-    expect(mockClientArgs.services.caseService.findCases).not.toHaveBeenCalled();
   });
 
-  it('should not call findCases when unknown typeKey is specified for an observable', async () => {
-    jest.mocked(mockClientArgs.services.caseService.getCase).mockResolvedValue({
-      ...mockCases[0],
-      attributes: {
-        ...mockCases[0].attributes,
-        observables: [
-          {
-            id: '4491eedc-2336-41e3-bf98-29147c133b95',
-            typeKey: 'unknown',
-            value: 'some value',
-            createdAt: '2024-12-16',
-            updatedAt: '2024-12-16',
-            description: null,
-          },
-          {
-            id: 'e7d3f99d-c8be-41df-ada0-640021571bd4',
-            typeKey: 'unknown',
-            value: 'some value',
-            createdAt: '2024-12-16',
-            updatedAt: '2024-12-16',
-            description: null,
-          },
-        ],
-      },
-    });
-
-    await similar(
-      mockCase.id,
-      {
-        page: 1,
-        perPage: 10,
-      },
-      mockClientArgs,
-      mockCasesClient
+  it('matches at most the limit of source observables, the rarest', () => {
+    const keys = Array.from({ length: MAX_SIMILAR_SOURCE_OBSERVABLES + 1 }, (_, index) =>
+      key(`${index}`)
     );
-    expect(mockClientArgs.services.caseService.findCases).not.toHaveBeenCalled();
-  });
+    const counts = keys.map((_, index) => (index === 0 ? 5 : 1));
 
-  it('should forward explicit sort params to caseService.findCases', async () => {
-    await similar(
-      mockCase.id,
-      {
-        page: 1,
-        perPage: 10,
-        sortField: 'createdAt',
-        sortOrder: 'asc',
-      },
-      mockClientArgs,
-      mockCasesClient
-    );
+    const { matchKeys } = selectSimilarKeys(keys, counts);
 
-    expect(mockClientArgs.services.caseService.findCases).toHaveBeenCalledWith(
-      expect.objectContaining({ sortField: 'created_at', sortOrder: 'asc' })
-    );
-  });
-
-  it('should use defaultSortField and leave the order unset when no sort params are provided', async () => {
-    await similar(
-      mockCase.id,
-      {
-        page: 1,
-        perPage: 10,
-      },
-      mockClientArgs,
-      mockCasesClient
-    );
-
-    const findCasesArgs = mockClientArgs.services.caseService.findCases.mock.calls[0][0];
-
-    expect(findCasesArgs).toEqual(expect.objectContaining({ sortField: 'created_at' }));
-    expect(findCasesArgs?.sortOrder).toBeUndefined();
+    expect(matchKeys).toHaveLength(MAX_SIMILAR_SOURCE_OBSERVABLES);
+    expect(matchKeys).not.toContainEqual(key('0'));
   });
 });
