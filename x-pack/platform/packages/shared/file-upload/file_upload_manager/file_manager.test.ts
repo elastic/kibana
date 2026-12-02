@@ -1,0 +1,78 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { coreMock } from '@kbn/core/public/mocks';
+import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import type { FileUploadPluginStartApi } from '@kbn/file-upload-plugin/public/api';
+import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
+import { FileUploadTelemetryService } from '@kbn/file-upload-common';
+import { FileUploadManager } from './file_manager';
+
+jest.mock('./doc_count_service');
+
+jest.spyOn(FileUploadTelemetryService, 'generateId').mockReturnValue('test-session-id');
+
+const createManager = () => {
+  const { analytics, http, notifications, application } = coreMock.createStart();
+  return new FileUploadManager({
+    analytics,
+    http,
+    notifications,
+    capabilities: { ...application.capabilities, indexPatterns: { save: true } },
+    data: {} as DataPublicPluginStart,
+    fileUpload: {} as FileUploadPluginStartApi,
+  });
+};
+
+const mappings: MappingTypeMapping = { properties: { vector: { type: 'double' } } };
+const changedMappings: MappingTypeMapping = { properties: { vector: { type: 'keyword' } } };
+
+describe('FileUploadManager', () => {
+  let manager: FileUploadManager;
+
+  beforeEach(() => {
+    manager = createManager();
+    manager.updateMappings(mappings);
+  });
+
+  afterEach(() => {
+    manager.destroy();
+  });
+
+  describe('updateMappings', () => {
+    it('updates the mappings from a valid JSON string', () => {
+      manager.updateMappings(JSON.stringify(changedMappings));
+
+      expect(manager.getMappings().json).toEqual(changedMappings);
+      expect(manager.getUploadStatus().mappingsJsonValid).toBe(true);
+    });
+
+    it('marks the mappings invalid and keeps the last valid mappings when given invalid JSON', () => {
+      manager.updateMappings('{ "properties": ');
+
+      expect(manager.getUploadStatus().mappingsJsonValid).toBe(false);
+      expect(manager.getMappings().json).toEqual(mappings);
+    });
+
+    it('marks the mappings valid again once the JSON is fixed back to the current mappings', () => {
+      manager.updateMappings('{ "properties": ');
+      manager.updateMappings(JSON.stringify(mappings));
+
+      expect(manager.getUploadStatus().mappingsJsonValid).toBe(true);
+    });
+
+    it('does not emit new mappings when the JSON is unchanged', () => {
+      const emitted: MappingTypeMapping[] = [];
+      const subscription = manager.mappings$.subscribe(({ json }) => emitted.push(json));
+
+      manager.updateMappings(JSON.stringify(mappings, null, 2));
+
+      expect(emitted).toEqual([mappings]);
+      subscription.unsubscribe();
+    });
+  });
+});

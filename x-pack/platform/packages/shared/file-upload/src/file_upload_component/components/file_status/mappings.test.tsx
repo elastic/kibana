@@ -22,7 +22,8 @@ jest.mock('./json_editor', () => ({
 }));
 
 const mappings = { properties: { vector: { type: 'double' as const } } };
-const validEdit = JSON.stringify({ properties: { vector: { type: 'dense_vector' } } });
+const original = JSON.stringify(mappings, null, 2);
+const invalidEdit = '{ "properties": ';
 
 describe('Mappings', () => {
   beforeEach(() => {
@@ -40,26 +41,15 @@ describe('Mappings', () => {
     });
   };
 
-  it('passes edits through after the debounce', () => {
+  it('passes invalid JSON through, then the fixed JSON', () => {
     const setMappings = jest.fn();
     renderWithI18n(<Mappings mappings={mappings} setMappings={setMappings} />);
-    setMappings.mockClear();
 
-    edit(validEdit);
-
-    expect(setMappings).toHaveBeenLastCalledWith(validEdit);
-  });
-
-  it('passes invalid JSON through, so the import can be blocked, and then the fixed JSON', () => {
-    const setMappings = jest.fn();
-    renderWithI18n(<Mappings mappings={mappings} setMappings={setMappings} />);
-    setMappings.mockClear();
-
-    edit('{ "properties": ');
-    expect(setMappings).toHaveBeenLastCalledWith('{ "properties": ');
-
-    const original = JSON.stringify(mappings, null, 2);
+    edit(invalidEdit);
     edit(original);
-    expect(setMappings).toHaveBeenLastCalledWith(original);
+
+    expect(setMappings).toHaveBeenCalledTimes(2);
+    expect(setMappings).toHaveBeenNthCalledWith(1, invalidEdit);
+    expect(setMappings).toHaveBeenNthCalledWith(2, original);
   });
 });
