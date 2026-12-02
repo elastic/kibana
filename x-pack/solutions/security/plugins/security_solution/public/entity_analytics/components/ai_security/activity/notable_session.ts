@@ -130,8 +130,8 @@ const findDepartures = (
  * The one session in the window worth opening first, and why, or nothing when no session has an
  * open alert or breaks the agent's own pattern.
  *
- * - Sessions with open alerts come first: the riskiest top alert (risk score, then severity), then
- *   the most recent.
+ * - The latest session with an open alert comes first, and the card leads with its highest risk
+ *   alert's rule.
  * - Otherwise the most recent session that breaks the pattern of the agent's earlier sessions: the
  *   first with permission prompts off, a launch mode it hasn't used, or commands it hasn't run.
  *
@@ -146,12 +146,13 @@ export const pickNotableSession = (
     commands ? findNewCommands(data, commands) : undefined
   );
 
+  // Sessions are newest first, so the first one with an open alert is the latest.
   let best: { session: AgentSession; open: readonly RunAlertRecord[] } | undefined;
   for (const session of data.sessions) {
     const open = rankSessionAlerts(session.alertIds, data.alerts).alerts.filter(isOpen);
-    // Sessions are newest first, so an older session only wins on a riskier top alert.
-    if (open.length > 0 && (!best || compareRisk(open[0], best.open[0]) < 0)) {
+    if (open.length > 0) {
       best = { session, open };
+      break;
     }
   }
 

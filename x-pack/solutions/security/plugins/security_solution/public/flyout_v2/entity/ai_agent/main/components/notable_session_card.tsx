@@ -40,7 +40,7 @@ const Reason = ({ reason }: { reason: NotableReason }) => {
       return reason.top?.ruleName ? (
         <FormattedMessage
           id="xpack.securitySolution.flyout.entityDetails.aiAgent.notableSession.openAlertsTopRule"
-          defaultMessage="{count, plural, one {# open alert} other {# open alerts}}. Highest risk: {rule}{severity}"
+          defaultMessage="Rule that fired: {rule}{severity}. {count, plural, one {# open alert} other {# open alerts}} in this session."
           values={{
             count: reason.count,
             rule: <strong>{reason.top.ruleName}</strong>,
@@ -94,8 +94,9 @@ export interface NotableSessionCardProps {
 }
 
 /**
- * The session to open first, at the top of the overview, with the reasons it was picked: open
- * alerts, or a break from the agent's own pattern. Nothing shows when no session qualifies.
+ * The latest session with open alerts, at the top of the overview, led by the rule that fired. With
+ * no open alert it is the latest session that breaks the agent's own pattern. Nothing shows when no
+ * session qualifies.
  */
 export const NotableSessionCard = ({ agent, onOpenSession }: NotableSessionCardProps) => {
   const { data } = useAiAgentSessions(agent);
@@ -120,10 +121,17 @@ export const NotableSessionCard = ({ agent, onOpenSession }: NotableSessionCardP
           <EuiFlexItem>
             <EuiTitle size="xxs">
               <h3>
-                <FormattedMessage
-                  id="xpack.securitySolution.flyout.entityDetails.aiAgent.notableSession.title"
-                  defaultMessage="Session to review"
-                />
+                {hasAlerts ? (
+                  <FormattedMessage
+                    id="xpack.securitySolution.flyout.entityDetails.aiAgent.notableSession.titleAlerts"
+                    defaultMessage="Latest session with open alerts"
+                  />
+                ) : (
+                  <FormattedMessage
+                    id="xpack.securitySolution.flyout.entityDetails.aiAgent.notableSession.titleUnusual"
+                    defaultMessage="Latest unusual session"
+                  />
+                )}
               </h3>
             </EuiTitle>
             <EuiText size="s">

@@ -103,10 +103,16 @@ describe('NotableSessionCard', () => {
 
     const reasons = screen.getAllByTestId(AI_AGENT_TEST_IDS.notableSessionReason);
     expect(reasons.map((reason) => reason.textContent)).toEqual([
-      '2 open alerts. Highest risk: Destructive AWS CLI (high)',
+      'Rule that fired: Destructive AWS CLI (high). 2 open alerts in this session.',
       'Permission prompts off, for the first time in 30 sessions',
       'New for this agent: curl aws',
     ]);
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.notableSession)).toHaveTextContent(
+      'Latest session with open alerts'
+    );
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.notableSession)).not.toHaveTextContent(
+      'Session to review'
+    );
     fireEvent.click(screen.getByTestId(AI_AGENT_TEST_IDS.notableSessionOpen));
     expect(onOpenSession).toHaveBeenCalledWith('s29');
   });

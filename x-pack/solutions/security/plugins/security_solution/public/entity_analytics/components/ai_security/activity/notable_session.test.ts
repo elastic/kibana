@@ -82,22 +82,29 @@ describe('pickNotableSession', () => {
     ]);
   });
 
-  it('prefers higher severity over a more recent session, and recency on a tie', () => {
+  it('picks the latest session with an open alert, whatever the severity of an older one', () => {
     const sessions = sessionsOf([
       { alertIds: ['old-critical'] },
       { alertIds: ['mid-high'] },
-      { alertIds: ['new-high'] },
+      { alertIds: ['new-low'] },
     ]);
     const alerts = [
       alert('old-critical', 'critical'),
       alert('mid-high', 'high'),
-      alert('new-high', 'high'),
+      alert('new-low', 'low'),
     ];
-    expect(pickNotableSession({ sessions, alerts })?.session.id).toBe('s0');
+    expect(pickNotableSession({ sessions, alerts })?.session.id).toBe('s2');
+    // Closing the latest one moves the card to the one before it.
     expect(
-      pickNotableSession({ sessions, alerts: alerts.filter(({ id }) => id !== 'old-critical') })
-        ?.session.id
-    ).toBe('s2');
+      pickNotableSession({
+        sessions,
+        alerts: [
+          alert('old-critical', 'critical'),
+          alert('mid-high', 'high'),
+          alert('new-low', 'low', 'closed'),
+        ],
+      })?.session.id
+    ).toBe('s1');
   });
 
   it('ignores closed alerts', () => {
