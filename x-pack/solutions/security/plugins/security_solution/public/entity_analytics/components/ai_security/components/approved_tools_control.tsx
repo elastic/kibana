@@ -82,7 +82,11 @@ export const ApprovedToolsControl = ({
   if (isLoading) return null;
   return (
     <EuiPanel hasBorder paddingSize="s" data-test-subj={APPROVED_TOOLS_TEST_IDS.root}>
-      <EuiAccordion id="aiSecurityApprovedToolsAccordion" buttonContent={<strong>{TITLE}</strong>}>
+      <EuiAccordion
+        id="aiSecurityApprovedToolsAccordion"
+        initialIsOpen={!lists}
+        buttonContent={<strong>{TITLE}</strong>}
+      >
         <EuiSpacer size="s" />
         {!lists ? (
           <EuiFlexGroup alignItems="center" responsive={false} gutterSize="m">
