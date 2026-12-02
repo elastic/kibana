@@ -39,7 +39,7 @@ Contains our two license header texts, one for the Elastic license and one for t
 
 ## [oas_docs](https://github.com/elastic/kibana/tree/main/oas_docs)
 
-Documentation about our OpenAPI bundling workflow and configuration. See Kibana's hosted [stateful](https://www.elastic.co/docs/api/doc/kibana) and [serverless](https://www.elastic.co/docs/api/doc/serverless) docs.
+Documentation about our OpenAPI bundling workflow and configuration. See Kibana's hosted [stateful](https://www.elastic.co/docs/api/kibana) and [serverless](https://www.elastic.co/docs/api/kibana-serverless) docs.
 
 ## [packages](https://github.com/elastic/kibana/tree/main/packages)
 Contains all of our reusable packages. A package is a module that can be consumed by other modules via importing, but it cannot be enabled or disabled like a plugin. We use packages for code that is shared across multiple plugins, or for code that is not specific to a plugin (for example, our i18n code lives in a package since it's used across many plugins, and it's not really plugin-specific code). If you find yourself writing code that is meant to be imported by other modules but doesn't really belong to any specific plugin, it's a good candidate for being extracted into a package.

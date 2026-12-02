@@ -355,7 +355,7 @@ export const createExampleDataSourceProfileProvider = (): DataSourceProfileProvi
           // This example shows how to add a custom action under the Alerts submenu
           registry.registerPopoverItem(AppMenuActionId.alerts, {
             // It's also possible to override the submenu actions by using the same id
-            // as `AppMenuActionId.createRule` or `AppMenuActionId.manageRulesAndConnectors`
+            // as `AppMenuActionId.createRule`
             id: 'example-custom-action4',
             order: 101,
             label: 'Create SLO (Custom action)',

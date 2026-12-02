@@ -27,6 +27,7 @@ import { isDefaultSet, resolveModelsForFeature } from './lib/resolve_models_for_
 import { createInferenceSettingsSavedObjectType } from './saved_objects/inference_settings';
 import type {
   GetForFeatureOptions,
+  InferenceTaskType,
   SearchInferenceEndpointsPluginSetup,
   SearchInferenceEndpointsPluginSetupDependencies,
   SearchInferenceEndpointsPluginStart,
@@ -87,18 +88,24 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
     const getForFeature = async (featureId: string, request: KibanaRequest) => {
       const [coreStart, pluginsStart] = await core.getStartServices();
       const soClient = getInferenceSettingsClient(coreStart.savedObjects, request);
-      const getConnectorById = (id: string) => pluginsStart.inference.getConnectorById(id, request);
+      const taskType = featureRegistry.get(featureId)?.taskType;
+      const getConnectorById = (id: string) =>
+        pluginsStart.inference.getConnectorById(id, request, { taskType });
       return getForFeatureFn(featureRegistry, soClient, getConnectorById, featureId, this.logger);
     };
 
-    const getConnectorList = async (request: KibanaRequest) => {
+    const getConnectorList = async (request: KibanaRequest, taskType?: InferenceTaskType) => {
       const [, pluginsStart] = await core.getStartServices();
-      return pluginsStart.inference.getConnectorList(request);
+      return pluginsStart.inference.getConnectorList(request, { taskType });
     };
 
-    const getConnectorById = async (id: string, request: KibanaRequest) => {
+    const getConnectorById = async (
+      id: string,
+      request: KibanaRequest,
+      taskType?: InferenceTaskType
+    ) => {
       const [, pluginsStart] = await core.getStartServices();
-      return pluginsStart.inference.getConnectorById(id, request);
+      return pluginsStart.inference.getConnectorById(id, request, { taskType });
     };
 
     const getInferenceClient = async (request: KibanaRequest) => {
@@ -236,7 +243,9 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
           opts?: GetForFeatureOptions
         ) => {
           const soClient = getInferenceSettingsClient(core.savedObjects, request);
-          const getConnectorById = (id: string) => plugins.inference.getConnectorById(id, request);
+          const feature = featureRegistry.get(featureId);
+          const getConnectorById = (id: string) =>
+            plugins.inference.getConnectorById(id, request, { taskType: feature?.taskType });
           const uiSettingsClient = core.uiSettings.asScopedToClient(
             core.savedObjects.getScopedClient(request)
           );
@@ -246,8 +255,8 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
           // platform default, and a caller cannot tell that nothing was configured.
           const resolveFeatureEndpoints = (fId: string) =>
             getForFeatureFn(featureRegistry, soClient, getConnectorById, fId, this.logger, opts);
-          const getConnectorList = () => plugins.inference.getConnectorList(request);
-          const feature = featureRegistry.get(featureId);
+          const getConnectorList = () =>
+            plugins.inference.getConnectorList(request, { taskType: feature?.taskType });
 
           const result = await resolveModelsForFeature({
             getForFeature: resolveFeatureEndpoints,
@@ -256,6 +265,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
             uiSettingsClient,
             featureId,
             ignoreGlobalDefault: feature?.ignoreGlobalDefault ?? false,
+            taskType: feature?.taskType,
             opts,
             logger: this.logger,
           });

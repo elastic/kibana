@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
 import {
@@ -13,6 +14,7 @@ import {
   reinforcedEdgesBetween,
   symptomTreeId,
 } from '@kbn/nightshift-decision-trees';
+import { getDecisionTreesNotEnabledMessage } from './error_messages';
 import { MAX_KEYWORD_LENGTH } from '../../common';
 import type { DecisionTreeVersionDetail } from '../../common/decision_trees';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
@@ -35,7 +37,7 @@ export const getDecisionTreeVersionRoute = createNightshiftInvestigationsServerR
     }),
   }),
   handler: async ({ request, params, getDecisionTreeStore, isDecisionTreesEnabled }) => {
-    if (!isDecisionTreesEnabled()) throw notFound('Decision trees are not enabled');
+    if (!isDecisionTreesEnabled()) throw notFound(getDecisionTreesNotEnabledMessage());
 
     const treeId = symptomTreeId(params.path.symptom);
     const { version: versionNumber } = params.path;
@@ -43,7 +45,12 @@ export const getDecisionTreeVersionRoute = createNightshiftInvestigationsServerR
 
     const version = await store.getVersion(treeId, versionNumber);
     if (!version) {
-      throw notFound(`Decision tree ${params.path.symptom} version ${versionNumber} was not found`);
+      throw notFound(
+        i18n.translate('xpack.nightshiftInvestigations.routes.decisionTreeVersionNotFound', {
+          defaultMessage: 'Decision tree {symptom} version {version} was not found',
+          values: { symptom: params.path.symptom, version: versionNumber },
+        })
+      );
     }
 
     // v1 has no predecessor, so it carries no diff and counts every reinforcement it holds. A later

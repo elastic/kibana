@@ -26,5 +26,6 @@
     "@kbn/core-saved-objects-api-server",
     "@kbn/connector-specs",
     "@kbn/isomer-components",
+    "@kbn/context-engine-common",
   ]
 }

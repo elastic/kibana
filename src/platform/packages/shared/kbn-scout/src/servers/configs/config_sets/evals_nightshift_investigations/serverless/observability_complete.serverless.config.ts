@@ -11,4 +11,16 @@ import type { ScoutServerConfig } from '../../../../../types';
 import { servers as tracing } from '../../evals_tracing/serverless/observability_complete.serverless.config';
 import { withNightshiftInvestigations } from '../shared';
 
-export const servers: ScoutServerConfig = withNightshiftInvestigations(tracing);
+const investigations = withNightshiftInvestigations(tracing);
+
+export const servers: ScoutServerConfig = {
+  ...investigations,
+  esServerlessOptions: {
+    ...investigations.esServerlessOptions,
+    uiam: true,
+    // Since elastic/uiam#3015, UIAM rejects a longer-lived ephemeral token after 5 minutes with
+    // 0xBF708D, which isTokenExpiredError doesn't renew, so investigations over 5 minutes fail.
+    // Remove once Kibana renews on 0xBF708D (#308959).
+    uiamEphemeralTokenExpiration: 'PT5M',
+  },
+};

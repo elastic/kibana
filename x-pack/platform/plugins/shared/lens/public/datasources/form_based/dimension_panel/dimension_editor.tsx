@@ -31,6 +31,7 @@ import type {
   IndexPatternField,
   FormBasedLayer,
 } from '@kbn/lens-common';
+import { getSamplingValue, isSamplingValueEnabled } from '@kbn/lens-common';
 import type { FormBasedDimensionEditorProps } from './dimension_panel';
 import type { OperationSupportMatrix } from './operation_support';
 import { getSingleValue } from '../pure_utils';
@@ -49,7 +50,7 @@ import {
 import { mergeLayer } from '../state_helpers';
 import { getColumnParamsForNewBucket } from '../include_empty_rows_defaults';
 import { getReferencedField, hasField } from '../pure_utils';
-import { fieldIsInvalid, getSamplingValue, isSamplingValueEnabled } from '../utils';
+import { fieldIsInvalid } from '../utils';
 import { BucketNestingEditor } from './bucket_nesting_editor';
 import type { FormatSelectorProps } from './format_selector';
 import { FormatSelector } from './format_selector';

@@ -10,16 +10,18 @@ import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { registerSessionMemoryRoutes } from './session_memory';
 import {
-  AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
-  MAX_AI_INDEX_ID_LENGTH,
   MAX_KI_CONTENT_LENGTH,
-  MAX_MEMORY_AI_INDEX_IDS,
   MAX_MEMORY_ID_LENGTH,
-  MAX_MEMORY_USER_ID_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTES,
   MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH,
   MAX_SESSION_MEMORY_FORGET_IDS,
+} from '@kbn/context-engine-common';
+import {
+  AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
+  MAX_AI_INDEX_ID_LENGTH,
+  MAX_MEMORY_AI_INDEX_IDS,
+  MAX_MEMORY_USER_ID_LENGTH,
   SESSION_MEMORY_FORGET_PATH,
   SESSION_MEMORY_REMEMBER_PATH,
 } from '../../common/constants';
