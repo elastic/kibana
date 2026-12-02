@@ -62,6 +62,10 @@ describe('useContentListSort', () => {
     localStorage.clear();
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   describe('initial state', () => {
     it('returns default sort (title ascending) when no initial sort specified', () => {
       const { result } = renderHook(() => useContentListSort(), {
@@ -79,6 +83,29 @@ describe('useContentListSort', () => {
 
       expect(result.current.field).toBe('updatedAt');
       expect(result.current.direction).toBe('desc');
+    });
+
+    it('falls back to the first allowed sort when initialSort is invalid', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const initialSort = { field: 'updatedAt', direction: 'asc' } as const;
+
+      const { result } = renderHook(() => useContentListSort(), {
+        wrapper: createWrapper({
+          sorting: {
+            initialSort,
+            fields: [
+              { field: 'updatedAt', name: 'Last updated', allowedDirections: ['desc'] },
+              { field: 'title', name: 'Name' },
+            ],
+          },
+        }),
+      });
+
+      expect(result.current).toMatchObject({ field: 'updatedAt', direction: 'desc' });
+      expect(warn).toHaveBeenCalledWith(
+        '[ContentList] Ignoring an unregistered initialSort',
+        initialSort
+      );
     });
 
     it('returns isSupported true by default', () => {
@@ -105,10 +132,10 @@ describe('useContentListSort', () => {
       });
 
       act(() => {
-        result.current.setSort('name', 'desc');
+        result.current.setSort('updatedAt', 'desc');
       });
 
-      expect(result.current.field).toBe('name');
+      expect(result.current.field).toBe('updatedAt');
       expect(result.current.direction).toBe('desc');
     });
 
@@ -138,6 +165,29 @@ describe('useContentListSort', () => {
       expect(result.current.direction).toBe('desc');
     });
 
+    it('leaves state and storage unchanged for an unregistered field', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      localStorage.setItem(STORAGE_KEY, 'updatedAt:desc');
+
+      const { result } = renderHook(() => useContentListSort(), {
+        wrapper: createWrapper(),
+      });
+
+      act(() => {
+        result.current.setSort('priority', 'asc');
+      });
+
+      expect(result.current).toMatchObject({ field: 'updatedAt', direction: 'desc' });
+      expect(localStorage.getItem(STORAGE_KEY)).toBe('updatedAt:desc');
+      expect(warn).toHaveBeenCalledWith(
+        '[ContentList] Ignoring an unregistered sort passed to setSort',
+        {
+          field: 'priority',
+          direction: 'asc',
+        }
+      );
+    });
+
     it('is a no-op when sorting is disabled', () => {
       const { result } = renderHook(() => useContentListSort(), {
         wrapper: createWrapper({ sortingDisabled: true }),
@@ -155,13 +205,13 @@ describe('useContentListSort', () => {
       expect(result.current.direction).toBe(initialDirection);
     });
 
-    it('can be called multiple times', () => {
+    it('can switch between registered sorts multiple times', () => {
       const { result } = renderHook(() => useContentListSort(), {
         wrapper: createWrapper(),
       });
 
       act(() => {
-        result.current.setSort('name', 'desc');
+        result.current.setSort('title', 'desc');
       });
 
       act(() => {
@@ -169,10 +219,10 @@ describe('useContentListSort', () => {
       });
 
       act(() => {
-        result.current.setSort('createdAt', 'desc');
+        result.current.setSort('updatedAt', 'desc');
       });
 
-      expect(result.current.field).toBe('createdAt');
+      expect(result.current.field).toBe('updatedAt');
       expect(result.current.direction).toBe('desc');
     });
   });

@@ -15,7 +15,7 @@ The default `test/scout/` config set has no Fleet Server and no VirtualBox/Multi
 
 Specs are grouped in namespaces (`<namespace>/{ui,api}/`). `shared_host/` holds the specs that share one enrolled host per Playwright worker (`fixtures/enrolled_endpoint.ts`). Scout does not allow root-level `ui/` or `api/` next to namespaces, so new suites go in a namespace of their own.
 
-All configs are listed in `.buildkite/scout_ci_config.yml` `excluded_configs` so default Scout discovery never picks them up. CI runs them one after the other, so each boots Elasticsearch, Kibana, and its own Endpoint VM.
+All configs are listed in `.buildkite/scout_ci_config.yml` `excluded_configs` so default Scout discovery never picks them up. CI starts Elasticsearch, Kibana, and Fleet Server once and runs the configs one after the other against them. Each config still creates its own Endpoint VMs.
 
 ## Local
 

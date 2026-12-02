@@ -16,7 +16,10 @@ import { markExecutionFailedTaskRecovery, TASK_RECOVERY_ERROR_TYPE } from '../li
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { InternalResumeWorkflowExecution } from '../types';
-import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
+import {
+  isFastResume,
+  type WorkflowTaskManager,
+} from '../workflow_task_manager/workflow_task_manager';
 
 /** Covers the ~1s window while the parent arms its resume task after starting the child. */
 const PARENT_WAKE_ATTEMPTS = 8;
@@ -75,7 +78,13 @@ export async function resumeSyncParentIfNeeded({
       // pre-scheduled resume task (cloned from the parent's request when it entered
       // WAITING_FOR_CHILD). Passing the child's request here instead would delete that task
       // and reschedule from the child's identity.
-      await internalResumeWorkflowExecution(parentExecId, spaceId, undefined);
+      if (isFastResume(childExecution.context)) {
+        await internalResumeWorkflowExecution(parentExecId, spaceId, undefined, undefined, {
+          requestImmediateClaim: true,
+        });
+      } else {
+        await internalResumeWorkflowExecution(parentExecId, spaceId, undefined);
+      }
       logger.info(
         `Child ${childExecution.id} completed (${childExecution.status}), scheduled resume for parent ${parentExecId}`
       );

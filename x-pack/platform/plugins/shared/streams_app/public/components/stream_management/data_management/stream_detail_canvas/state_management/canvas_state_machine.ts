@@ -6,7 +6,7 @@
  */
 
 import { isEqual } from 'lodash';
-import { withNotifyOnErrors } from '@kbn/kibana-utils-plugin/public';
+import { withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import { i18n } from '@kbn/i18n';
 import { getPlaceholderFor } from '@kbn/xstate-utils';
 import {

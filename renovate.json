@@ -540,16 +540,19 @@
     },
     {
       "groupName": "@elastic/contextual-security-apps dependencies",
-      "matchDepNames": [
-        "@msw/serve",
-        "@types/byte-size",
-        "byte-size",
-        "msw",
-        "@xterm/xterm"
-      ],
+      "matchDepNames": ["@types/byte-size", "byte-size", "@xterm/xterm"],
       "reviewers": ["team:contextual-security-apps", "team:siem-beacon"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Cloud Security"],
+      "enabled": true,
+      "minimumReleaseAge": "14 days"
+    },
+    {
+      "groupName": "msw",
+      "matchDepNames": ["@msw/serve", "msw"],
+      "reviewers": ["team:contextual-security-apps", "team:siem-beacon"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Cloud Security"],
       "enabled": true,
       "minimumReleaseAge": "14 days"
     },
@@ -697,7 +700,7 @@
     },
     {
       "groupName": "react-virtualized",
-      "matchDepNames": ["react-virtualized", "@types/react-virtualized"],
+      "matchDepNames": ["react-virtualized"],
       "reviewers": ["team:kibana-management", "team:streams-ui"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Kibana Management", "Team:Monitoring"],

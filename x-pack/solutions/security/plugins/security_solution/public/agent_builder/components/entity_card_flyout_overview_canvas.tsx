@@ -39,8 +39,8 @@ import {
   type IdentityFields,
 } from '../../flyout_v2/shared/utils/document_utils';
 import { HOST_PANEL_RISK_SCORE_QUERY_ID } from '../../flyout_v2/entity/host/main/constants';
-import { FlyoutBody } from '../../flyout/shared/components/flyout_body';
-import { FlyoutHeader } from '../../flyout/shared/components/flyout_header';
+import { FlyoutBody } from '../../flyout_v2/shared/components/flyout_body';
+import { FlyoutHeader } from '../../flyout_v2/shared/components/flyout_header';
 import {
   useEntityPanelTabs,
   TABLE_TAB_ID,

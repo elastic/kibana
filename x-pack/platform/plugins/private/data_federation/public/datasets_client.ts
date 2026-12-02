@@ -32,7 +32,14 @@ export class DatasetsClient {
     return body.data_sets;
   }
 
-  public async add(dataSet: DataSetWithName): Promise<void> {
+  /**
+   * Saves a data set. With `create`, the server rejects a name that already exists with a 409
+   * instead of replacing that data set.
+   */
+  public async add(
+    dataSet: DataSetWithName,
+    { create = false }: { create?: boolean } = {}
+  ): Promise<void> {
     const { name } = dataSet;
     const nameTrimmed = name.trim();
     if (!nameTrimmed) {
@@ -50,6 +57,7 @@ export class DatasetsClient {
 
     await this.http.put(getDataSetByIdApiPath(nameTrimmed), {
       body: JSON.stringify(buildDatasetRequestBody(dataSet)),
+      ...(create ? { query: { create: true } } : {}),
     });
   }
 

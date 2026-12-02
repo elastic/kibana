@@ -39,6 +39,7 @@ export {
   ConversationDisplayStatus,
   ConversationOriginType,
   ConversationParentRelation,
+  isThread,
   getConversationRoundAuthorDisplayName,
   type ConversationParentLink,
   type ConversationAction,
@@ -145,6 +146,7 @@ export {
   type SteerMessageEvent,
   type SteerStatus,
 } from './steering';
+export { canStartThreadAt, threadCutAt } from './threads';
 export {
   ChatEventType,
   type ChatEventBase,
@@ -283,6 +285,10 @@ export {
   type AgentMessageEvent,
   type AgentMessageEventData,
   type MessageEvent,
+  type ThreadStartedEventData,
+  type ThreadStartedEvent,
+  type ThreadCreatedEventData,
+  type ThreadCreatedEvent,
   type PromptResponseEventData,
   type PromptResponseEvent,
   type ExecutionStartedEventData,
@@ -320,6 +326,9 @@ export {
   isUserMessageEvent,
   isSteerMessageEvent,
   isMessageEvent,
+  isThreadStartedEvent,
+  isThreadCreatedEvent,
+  isThreadEvent,
   ConversationActivityEventType,
   type ConversationCreatedActivityEventData,
   type ConversationCreatedActivityEvent,
