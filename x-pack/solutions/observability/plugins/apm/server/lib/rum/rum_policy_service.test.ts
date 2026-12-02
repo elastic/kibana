@@ -220,6 +220,36 @@ describe('RumPolicyService', () => {
     expect(agentless.publish).toHaveBeenLastCalledWith(newer, { signal: undefined });
   });
 
+  it('republishes a newer saved revision after a revision conflict', async () => {
+    const newer = { ...initialPolicy, revision: 5, client_tokens: [] };
+    agentless.publish.mockResolvedValueOnce(3);
+    savedObjects.get
+      .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
+      .mockResolvedValue(storedPolicy(newer, 'version-5'));
+
+    await expect(service.publishLatest()).resolves.toBe(true);
+    expect(savedObjects.update).not.toHaveBeenCalled();
+    expect(agentless.publish).toHaveBeenLastCalledWith(newer, { signal: undefined });
+  });
+
+  it.each([
+    { case: 'the Saved Object restarted below the stored revision', stored: 42, saved: 1 },
+    { case: 'the same revision holds a different policy', stored: 1, saved: 1 },
+    { case: 'a restored backup is behind the stored revision', stored: 42, saved: 3 },
+  ])('moves past the stored revision when $case', async ({ stored, saved }) => {
+    const current = { ...initialPolicy, revision: saved };
+    savedObjects.get.mockResolvedValue(storedPolicy(current, 'version-1'));
+    agentless.publish.mockResolvedValueOnce(stored);
+
+    await service.publishLatest();
+    expect(savedObjects.update).toHaveBeenCalledWith(
+      RUM_POLICY_TYPE,
+      'default',
+      { ...current, revision: Math.max(saved, stored) + 1 },
+      { version: 'version-1' }
+    );
+  });
+
   it('stops after a bounded number of attempts while the policy keeps changing', async () => {
     let revision = 0;
     savedObjects.get.mockImplementation(async () =>

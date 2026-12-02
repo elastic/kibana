@@ -192,10 +192,25 @@ export class RumPolicyService {
           return true;
         }
         signal?.throwIfAborted();
-        await this.agentless.publish(saved.attributes, { signal });
+        const currentRevision = await this.agentless.publish(saved.attributes, { signal });
         signal?.throwIfAborted();
         const latest = await this.read();
         signal?.throwIfAborted();
+        if (currentRevision !== undefined) {
+          // Agentless API stores a revision this one cannot replace. If a newer revision was saved
+          // meanwhile, publish that. Otherwise the saved policy was lost or diverged, so Kibana's
+          // copy wins and moves past the stored revision.
+          if (latest && latest.attributes.revision > currentRevision) {
+            saved = latest;
+          } else {
+            this.logger.warn(
+              `The RUM policy revision ${saved.attributes.revision} conflicts with the stored revision ${currentRevision}. Moving past it.`
+            );
+            await this.save((policy) => ({ ...policy }), this.read(), currentRevision);
+            saved = await this.read();
+          }
+          continue;
+        }
         if (!latest || latest.attributes.revision <= saved.attributes.revision) {
           return true;
         }
@@ -215,7 +230,8 @@ export class RumPolicyService {
 
   private async save(
     change: (policy: AgentlessRumPolicy) => AgentlessRumPolicy,
-    initial = this.read()
+    initial = this.read(),
+    minRevision = 0
   ): Promise<void> {
     let saved = await initial;
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -224,10 +240,10 @@ export class RumPolicyService {
       if (next === policy) {
         return;
       }
-      if (policy.revision >= Number.MAX_SAFE_INTEGER) {
+      if (Math.max(policy.revision, minRevision) >= Number.MAX_SAFE_INTEGER) {
         throw Boom.conflict('RUM policy revision limit reached');
       }
-      next.revision = policy.revision + 1;
+      next.revision = Math.max(policy.revision, minRevision) + 1;
       try {
         if (saved) {
           if (!saved.version) {
