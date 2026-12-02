@@ -45,16 +45,28 @@ const POINTS: MobileFreezesResponse['points'] = [
   { timestamp: 2 * HOUR, anr: 1, hang: 0 },
 ];
 
+const CHART_TEST_SUBJECTS: Readonly<Record<FreezeKind, string>> = {
+  anr: 'digitalExperienceMobileAnrsChart',
+  hang: 'digitalExperienceMobileHangsChart',
+};
+
 const totalOf = (kind: FreezeKind, points: MobileFreezesResponse['points']) =>
   points.reduce((sum, point) => sum + point[kind], 0);
 
-const renderChart = (kind: FreezeKind, points = POINTS) =>
+const discoverHrefOf = (kind: FreezeKind) => `/app/discover#/?kind=${kind}`;
+
+const renderChart = (
+  kind: FreezeKind,
+  points = POINTS,
+  { canOpenDiscover = true }: { canOpenDiscover?: boolean } = {}
+) =>
   render(
     <FreezesChart
       kind={kind}
       points={points}
       total={totalOf(kind, points)}
       histogram={{ interval: { value: 3600, unit: 's' }, start: 0, end: 3 * HOUR }}
+      discoverHref={canOpenDiscover ? discoverHrefOf(kind) : undefined}
       onTimeRangeSelect={jest.fn()}
     />,
     {
@@ -96,6 +108,7 @@ describe('FreezesChart', () => {
         points={POINTS}
         total={totalOf('anr', POINTS)}
         histogram={{ interval: { value: 3600, unit: 's' }, start: 0, end: 3 * HOUR }}
+        discoverHref={discoverHrefOf('anr')}
         onTimeRangeSelect={jest.fn()}
       />
     );
@@ -128,6 +141,31 @@ describe('FreezesChart', () => {
     renderChart(kind);
 
     expect(screen.getByTestId('digitalExperienceMobileFreezesTotal')).toHaveTextContent(total);
+  });
+
+  it.each([
+    ['anr', 'digitalExperienceMobileAnrsOpenInDiscover', 'ANRs over time'],
+    ['hang', 'digitalExperienceMobileHangsOpenInDiscover', 'Hangs over time'],
+  ] as const)('links the %s panel to its freezes in Discover', (kind, testSubj, title) => {
+    renderChart(kind);
+
+    const link = within(screen.getByTestId(CHART_TEST_SUBJECTS[kind])).getByTestId(testSubj);
+    expect(link).toHaveAttribute('href', discoverHrefOf(kind));
+    expect(link).toHaveAccessibleName(`Open in Discover: ${title}`);
+  });
+
+  it('has no Discover link without access to Discover', () => {
+    renderChart('anr', POINTS, { canOpenDiscover: false });
+
+    expect(screen.getByTestId('digitalExperienceMobileFreezesTotal')).toBeInTheDocument();
+
+    expect(screen.queryByTestId('digitalExperienceMobileAnrsOpenInDiscover')).toBeNull();
+  });
+
+  it('has no Discover link without freezes of its kind to open', () => {
+    renderChart('hang', [{ timestamp: 0, anr: 3, hang: 0 }]);
+
+    expect(screen.queryByTestId('digitalExperienceMobileHangsOpenInDiscover')).toBeNull();
   });
 
   it('says there were none when its kind has no freezes, e.g. hangs on an Android-only app', () => {

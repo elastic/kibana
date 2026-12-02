@@ -6,9 +6,12 @@
  */
 
 import { esql } from '@elastic/esql';
+import { OTEL_LOGS_INDEX } from '../otel_data';
 import { crashEventsInDiscoverRange, type CrashGroupKind } from './crash_groups';
+import { mobileDocuments } from './documents';
 import { mobilePanelQuery, withEnvironment, type MobilePanelFilters } from './filters';
-import { resultColumn } from './fields';
+import { resultColumn, type FreezeKind } from './fields';
+import { isFreezeOfKind } from './freezes';
 import { mobileSessionDocuments } from './session_events';
 
 /**
@@ -43,6 +46,22 @@ export const mobileCrashesDiscoverEsql = (
   withEnvironment(crashEventsInDiscoverRange(filters, kind), environment).pipe`SORT ${resultColumn(
     'crashTime'
   )} DESC`
+    .inlineParams()
+    .print('pipe-multiline');
+
+/**
+ * The ES|QL that Discover opens for a Stability panel: the freezes of its kind, newest first, from
+ * the logs, with the panel's filters, environment and range, and the values written into the text.
+ */
+export const mobileFreezesDiscoverEsql = (
+  filters: MobilePanelFilters,
+  { environment }: { environment?: string },
+  kind: FreezeKind
+): string =>
+  withEnvironment(
+    mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] })),
+    environment
+  ).pipe`WHERE ${inDiscoverTimeRange()} AND ${isFreezeOfKind(kind)}`.pipe`SORT @timestamp DESC`
     .inlineParams()
     .print('pipe-multiline');
 

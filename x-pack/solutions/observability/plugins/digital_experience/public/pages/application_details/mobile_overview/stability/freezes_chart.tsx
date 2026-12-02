@@ -22,7 +22,9 @@ import { useElasticChartsTheme } from '@kbn/charts-theme';
 import type { FreezeKind } from '../../../../../common/mobile/fields';
 import type { HistogramBuckets } from '../../../../../common/types/applications';
 import type { MobileFreezesResponse } from '../../../../../common/types/mobile';
+import { OpenInDiscoverButton } from '../../../../components/open_in_discover_button';
 import { PartialBucketsEndzones } from '../../../../components/partial_buckets_endzones';
+import { MOBILE_APPLICATION_EBT_ELEMENTS } from '../../../../ebt_constants';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
 import { onBrushTimeRange } from '../../../../utils/brush_time_range';
@@ -89,17 +91,32 @@ const CHART_TEST_SUBJECTS: Readonly<Record<FreezeKind, string>> = {
   hang: 'digitalExperienceMobileHangsChart',
 };
 
-/** The freezes of one kind per bucket, as bars, with their total in the range in the header. */
+const DISCOVER_TEST_SUBJECTS: Readonly<Record<FreezeKind, string>> = {
+  anr: 'digitalExperienceMobileAnrsOpenInDiscover',
+  hang: 'digitalExperienceMobileHangsOpenInDiscover',
+};
+
+const DISCOVER_EBT_ELEMENTS: Readonly<Record<FreezeKind, string>> = {
+  anr: MOBILE_APPLICATION_EBT_ELEMENTS.ANRS_DISCOVER_LINK,
+  hang: MOBILE_APPLICATION_EBT_ELEMENTS.HANGS_DISCOVER_LINK,
+};
+
+/**
+ * The freezes of one kind per bucket, as bars, with their total in the range in the header and a
+ * link to them in Discover, left out without access to Discover or without freezes to open.
+ */
 export function FreezesChart({
   kind,
   points,
   total,
   histogram,
+  discoverHref,
   onTimeRangeSelect,
 }: Pick<MobileFreezesResponse, 'points'> & {
   kind: FreezeKind;
   total: number;
   histogram: HistogramBuckets;
+  discoverHref: string | undefined;
   onTimeRangeSelect: TimeRangeSelect;
 }) {
   const baseTheme = useElasticChartsTheme();
@@ -129,6 +146,16 @@ export function FreezesChart({
           <EuiText size="s" color="subdued" data-test-subj="digitalExperienceMobileFreezesTotal">
             {totalLabel(kind, total, formatNumber(total))}
           </EuiText>
+        ) : null
+      }
+      action={
+        discoverHref && total > 0 ? (
+          <OpenInDiscoverButton
+            href={discoverHref}
+            tileLabel={CHART_TITLES[kind]}
+            ebtElement={DISCOVER_EBT_ELEMENTS[kind]}
+            data-test-subj={DISCOVER_TEST_SUBJECTS[kind]}
+          />
         ) : null
       }
       hasData={total > 0}

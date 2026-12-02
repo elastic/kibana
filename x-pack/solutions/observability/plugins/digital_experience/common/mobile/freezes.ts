@@ -61,11 +61,13 @@ export const isFreeze = (kind: ESQLAstExpression = errorKindOf()): ESQLBinaryExp
     }),
   ]);
 
-const isKind = (kind: FreezeKind): ESQLAstExpression => esql.exp`${errorKindOf()} == ${kind}`;
+/** Whether a document is a freeze of `kind`, its kind read as `isFreeze` reads it. */
+export const isFreezeOfKind = (kind: FreezeKind): ESQLAstExpression =>
+  esql.exp`${errorKindOf()} == ${kind}`;
 
 /** An ANR the user could see, or one from an SDK that doesn't tell. */
 const isUserPerceivedAnr = (): ESQLAstExpression =>
-  esql.exp`${isKind(FREEZE_KINDS.anr)} AND COALESCE(TO_BOOLEAN(${mobileColumn(
+  esql.exp`${isFreezeOfKind(FREEZE_KINDS.anr)} AND COALESCE(TO_BOOLEAN(${mobileColumn(
     'errorUserPerceived'
   )}), true)`;
 
@@ -120,7 +122,7 @@ export const withAnrRates = (query: ComposerQuery, daily: boolean): ComposerQuer
 export const withHangRates = (query: ComposerQuery): ComposerQuery => {
   const installationId = mobileColumn('installationId');
   const sessionId = mobileColumn('sessionId');
-  const isHang = isKind(FREEZE_KINDS.hang);
+  const isHang = isFreezeOfKind(FREEZE_KINDS.hang);
   return onPlatform(query, MOBILE_PLATFORM.ios).pipe`STATS
       ${resultColumn('users')} = COUNT_DISTINCT(${installationId}),
       ${resultColumn('sessions')} = COUNT_DISTINCT(${sessionId}),
@@ -158,7 +160,7 @@ const durationBinOf = (duration: ESQLAstExpression): ESQLFunction =>
 /** How many hangs that report their duration fall in each bin, per hang threshold. */
 export const withHangDurations = (query: ComposerQuery): ComposerQuery => {
   const durationMs = resultColumn('durationMs');
-  return query.pipe`WHERE ${isKind(FREEZE_KINDS.hang)}`
+  return query.pipe`WHERE ${isFreezeOfKind(FREEZE_KINDS.hang)}`
     .pipe`EVAL ${durationMs} = TO_DOUBLE(${mobileColumn('errorDuration')})`
     .pipe`WHERE ${durationMs} >= 0`.pipe`STATS ${resultColumn('hangs')} = COUNT(*)
       BY ${resultColumn('durationBin')} = ${durationBinOf(durationMs)},

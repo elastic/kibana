@@ -315,7 +315,11 @@ export function MobileOverview({
               rankedReleases={rankedReleases}
             />
             <EuiSpacer size="l" />
-            <Stability freezesState={freezesState} freezeRatesState={freezeRatesState} />
+            <Stability
+              serviceName={serviceName}
+              freezesState={freezesState}
+              freezeRatesState={freezeRatesState}
+            />
             <EuiSpacer size="l" />
             <Performance appStartsState={appStartsState} />
           </>

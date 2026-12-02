@@ -75,6 +75,7 @@
     "@kbn/workflows-management-plugin",
     "@kbn/zod",
     "@kbn/core-test-helpers-deprecations-getters",
+    "@kbn/core-test-helpers-kbn-server",
   ],
   "exclude": ["target/**/*"]
 }

@@ -34,6 +34,9 @@ jest.mock('./release_health/use_mobile_releases');
 jest.mock('./performance/use_mobile_app_starts');
 jest.mock('./stability/use_mobile_freezes');
 jest.mock('./stability/use_mobile_freeze_rates');
+jest.mock('./use_mobile_discover_href', () => ({
+  useMobileFreezesDiscoverHrefs: () => ({ anr: undefined, hang: undefined }),
+}));
 jest.mock('./release_health/release_health', () => ({
   ReleaseHealth: jest.fn(() => <div data-test-subj="digitalExperienceMobileReleaseHealth" />),
 }));

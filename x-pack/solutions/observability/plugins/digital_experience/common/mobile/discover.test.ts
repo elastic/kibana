@@ -8,6 +8,7 @@
 import { parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
 import {
   mobileCrashesDiscoverEsql,
+  mobileFreezesDiscoverEsql,
   mobilePanelDiscoverEsql,
   mobileSessionDiscoverEsql,
 } from './discover';
@@ -73,6 +74,41 @@ describe('mobileCrashesDiscoverEsql', () => {
     expect(esql).not.toContain('`service.version` == "8.4.0"');
     expect(esql).toContain('`resource.attributes.os.name` == "iOS"');
     expect(esql).toContain('`service.environment` == "production"');
+  });
+});
+
+describe('mobileFreezesDiscoverEsql', () => {
+  const esql = mobileFreezesDiscoverEsql(
+    { serviceName: 'ride-android', osName: 'Android', release: '8.4.0' },
+    { environment: 'production' },
+    'anr'
+  );
+
+  it.each(['anr', 'hang'] as const)('opens the freezes of its kind only, %s', (kind) => {
+    // Read as a string, as another stream may map the kind as another type.
+    expect(mobileFreezesDiscoverEsql({ serviceName: 'ride-android' }, {}, kind)).toContain(
+      `TO_STRING(\`attributes.elastic.error.kind\`) == "${kind}"`
+    );
+  });
+
+  it('writes the panel filters and the environment into the query, as Discover takes no params', () => {
+    expect(esql).toContain('`service.name` == "ride-android"');
+    expect(esql).toContain('`resource.attributes.os.name` == "Android"');
+    expect(esql).toContain('`service.version` == "8.4.0"');
+    expect(esql).toContain('`service.environment` == "production"');
+    expect(esql).not.toMatch(/\?(?!_tstart|_tend)/);
+  });
+
+  it("keeps Discover's time range without the event at its end, as the panel does", () => {
+    expect(esql).toContain('@timestamp >= ?_tstart AND @timestamp < ?_tend');
+    expect(parseTimeFieldFromESQLQuery(esql)).toBe('@timestamp');
+  });
+
+  it('reads the logs only, where the freezes are, newest first', () => {
+    expect(esql).toMatch(/^SET unmapped_fields = "nullify";\s*FROM logs-\*\.otel-\*\s*\|/);
+    expect(esql).not.toContain('traces-');
+    expect(esql).not.toMatch(/\bSTATS\b/);
+    expect(esql.trim()).toMatch(/\| SORT @timestamp DESC$/);
   });
 });
 

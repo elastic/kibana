@@ -8,13 +8,14 @@
 import { renderHook } from '@testing-library/react';
 import {
   mobileCrashesDiscoverEsql,
+  mobileFreezesDiscoverEsql,
   mobilePanelDiscoverEsql,
 } from '../../../../common/mobile/discover';
-import { useDiscoverHref } from '../../../hooks/use_discover_href';
+import { useDiscoverHref, useDiscoverHrefOf } from '../../../hooks/use_discover_href';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
-import { useMobileDiscoverHref } from './use_mobile_discover_href';
+import { useMobileDiscoverHref, useMobileFreezesDiscoverHrefs } from './use_mobile_discover_href';
 
 jest.mock('../../../hooks/use_discover_href');
 jest.mock('../../../hooks/use_environment');
@@ -124,5 +125,50 @@ describe('useMobileDiscoverHref', () => {
     expect(
       renderHook(() => useMobileDiscoverHref('shop-mobile', 'overview')).result.current
     ).toBeUndefined();
+  });
+});
+
+describe('useMobileFreezesDiscoverHrefs', () => {
+  beforeEach(() => {
+    jest
+      .mocked(useDiscoverHrefOf)
+      .mockReturnValue((esql) => (esql ? `/app/discover#${esql}` : undefined));
+  });
+
+  it("opens each panel's freezes with every filter of the URL, over its relative range", () => {
+    mockUrl({ environment: 'production', osName: 'Android', release: '2.0.0' });
+
+    const { result } = renderHook(() => useMobileFreezesDiscoverHrefs('ride-android'));
+
+    const filters = { serviceName: 'ride-android', osName: 'Android', release: '2.0.0' };
+    expect(result.current).toEqual({
+      anr: `/app/discover#${mobileFreezesDiscoverEsql(filters, { environment: 'production' }, 'anr')}`,
+      hang: `/app/discover#${mobileFreezesDiscoverEsql(
+        filters,
+        { environment: 'production' },
+        'hang'
+      )}`,
+    });
+    expect(useDiscoverHrefOf).toHaveBeenLastCalledWith({ from: 'now-2h', to: 'now' });
+  });
+
+  it('follows a filter change, so a panel never opens the previous selection', () => {
+    mockUrl({ release: '1.0.0' });
+    const { result, rerender } = renderHook(() => useMobileFreezesDiscoverHrefs('ride-android'));
+
+    mockUrl({ release: '2.0.0' });
+    rerender();
+
+    expect(result.current.anr).toContain('`service.version` == "2.0.0"');
+  });
+
+  it('has no links without access to Discover', () => {
+    mockUrl();
+    jest.mocked(useDiscoverHrefOf).mockReturnValue(() => undefined);
+
+    expect(renderHook(() => useMobileFreezesDiscoverHrefs('ride-android')).result.current).toEqual({
+      anr: undefined,
+      hang: undefined,
+    });
   });
 });

@@ -14,6 +14,7 @@ import type {
   MobileFreezesResponse,
 } from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
+import { useMobileFreezesDiscoverHrefs } from '../use_mobile_discover_href';
 import { AnrRateChart } from './anr_rate_chart';
 import { DeviceAnrTable } from './device_anr_table';
 import { FreezeRates } from './freeze_rates';
@@ -39,8 +40,11 @@ jest.mock('./hang_durations_chart', () => ({
   HangDurationsChart: jest.fn(() => <div data-test-subj="hangDurationsChart" />),
 }));
 jest.mock('../../../../hooks/use_time_range');
+jest.mock('../use_mobile_discover_href');
 
 const setTimeRange = jest.fn();
+
+const DISCOVER_HREFS = { anr: '/app/discover#anr', hang: '/app/discover#hang' };
 
 const FREEZES: MobileFreezesResponse = {
   histogram: { interval: { value: 60, unit: 's' }, start: 0, end: 3_600_000 },
@@ -80,6 +84,7 @@ const renderSection = (
 ) =>
   render(
     <Stability
+      serviceName="ride-mobile"
       freezesState={{
         freezes: undefined,
         isLoading: false,
@@ -111,20 +116,23 @@ beforeEach(() => {
     isTimeRangeInUrl: true,
     setTimeRange,
   });
+  jest.mocked(useMobileFreezesDiscoverHrefs).mockReturnValue(DISCOVER_HREFS);
 });
 
 describe('Stability', () => {
-  it('heads a chart of the ANRs and one of the hangs, side by side, with its title', () => {
+  it('heads a chart of the ANRs and one of the hangs, side by side, each with its Discover link', () => {
     renderSection({ freezes: FREEZES });
 
     expect(screen.getByRole('heading', { name: 'Stability' })).toBeInTheDocument();
     expect(screen.getAllByTestId('freezesChart')).toHaveLength(2);
+    expect(useMobileFreezesDiscoverHrefs).toHaveBeenCalledWith('ride-mobile');
     expect(jest.mocked(FreezesChart).mock.calls.map(([props]) => props)).toEqual(
       (['anr', 'hang'] as const).map((kind) => ({
         kind,
         points: FREEZES.points,
         total: FREEZES.totals[kind],
         histogram: FREEZES.histogram,
+        discoverHref: DISCOVER_HREFS[kind],
         onTimeRangeSelect: setTimeRange,
       }))
     );

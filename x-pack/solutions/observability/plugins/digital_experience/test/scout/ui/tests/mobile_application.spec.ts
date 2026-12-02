@@ -7,7 +7,7 @@
 
 import { expect } from '@kbn/scout-oblt/ui';
 import { test, testData } from '../fixtures';
-import { BUSY_RELEASE, MOBILE_APPS } from '../../common/fixtures/mobile_data';
+import { BUSY_RELEASE, FREEZE_TOTALS, MOBILE_APPS } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
@@ -171,8 +171,9 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
   });
 
-  test('draws the ANRs and hangs over time in the Stability section', async ({
-    pageObjects: { digitalExperience },
+  test('draws the ANRs and hangs over time in the Stability section, and opens the ANRs in Discover', async ({
+    page,
+    pageObjects: { digitalExperience, discover },
   }) => {
     await digitalExperience.gotoApplication(MOBILE_APPS.freezesMobile, {
       ...TIME_RANGE,
@@ -180,14 +181,26 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       applicationType: 'mobile',
     });
 
-    await expect(digitalExperience.mobileStability).toBeVisible();
-    // The series in each chart's legend: it drew its bars, not an empty frame
-    for (const [chart, series] of [
-      [digitalExperience.mobileAnrsChart, 'ANRs (Android)'],
-      [digitalExperience.mobileHangsChart, 'Hangs (iOS)'],
-    ] as const) {
-      await expect(digitalExperience.mobileChartSeries(chart, series)).toBeVisible();
-    }
+    await test.step('draws a chart of each kind', async () => {
+      await expect(digitalExperience.mobileStability).toBeVisible();
+      // The series in each chart's legend: it drew its bars, not an empty frame
+      for (const [chart, series] of [
+        [digitalExperience.mobileAnrsChart, 'ANRs (Android)'],
+        [digitalExperience.mobileHangsChart, 'Hangs (iOS)'],
+      ] as const) {
+        await expect(digitalExperience.mobileChartSeries(chart, series)).toBeVisible();
+      }
+    });
+
+    await test.step("opens the ANRs panel's freezes in Discover", async () => {
+      await digitalExperience.mobileAnrsOpenInDiscover.click();
+
+      await expect(page).toHaveURL(/\/app\/discover/);
+      await expect
+        .poll(() => discover.getEsqlQueryValue())
+        .toContain('TO_STRING(`attributes.elastic.error.kind`) == "anr"');
+      await expect(discover.getHitCountLocator()).toHaveText(String(FREEZE_TOTALS.anr));
+    });
   });
 
   test('filters the page by a release from its table, and takes the filter off', async ({

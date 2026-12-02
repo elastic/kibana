@@ -102,6 +102,8 @@ export const MOBILE_APPLICATION_EBT_ELEMENTS = {
   RETRY: 'mobileRetry',
   CLEAR_FILTERS: 'mobileClearFilters',
   COMPARE_TOGGLE: 'mobileCompareToggle',
+  ANRS_DISCOVER_LINK: 'mobileAnrsDiscoverLink',
+  HANGS_DISCOVER_LINK: 'mobileHangsDiscoverLink',
 } as const;
 
 export const MOBILE_CRASHES_EBT_ELEMENTS = {

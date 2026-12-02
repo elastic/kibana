@@ -11,6 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { FREEZE_KINDS } from '../../../../../common/mobile/fields';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { MobileSection } from '../mobile_section';
+import { useMobileFreezesDiscoverHrefs } from '../use_mobile_discover_href';
 import { AnrRateChart } from './anr_rate_chart';
 import { DeviceAnrTable } from './device_anr_table';
 import { FreezeRates } from './freeze_rates';
@@ -37,13 +38,16 @@ const LOADING_LABEL = i18n.translate('xpack.digitalExperience.mobile.stability.l
  * freezes, each freezes panel says so, keeping its header and tooltip.
  */
 export function Stability({
+  serviceName,
   freezesState,
   freezeRatesState,
 }: {
+  serviceName: string;
   freezesState: MobileFreezesState;
   freezeRatesState: MobileFreezeRatesState;
 }) {
   const { setTimeRange } = useTimeRange();
+  const discoverHrefs = useMobileFreezesDiscoverHrefs(serviceName);
   const { freezes, freezeRates } = { ...freezesState, ...freezeRatesState };
   const state = {
     response: freezes && freezeRates ? { freezes, freezeRates } : undefined,
@@ -79,6 +83,7 @@ export function Stability({
                     points={points}
                     total={totals[kind]}
                     histogram={histogram}
+                    discoverHref={discoverHrefs[kind]}
                     onTimeRangeSelect={setTimeRange}
                   />
                 </EuiFlexItem>

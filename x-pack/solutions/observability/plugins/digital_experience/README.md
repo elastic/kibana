@@ -149,9 +149,14 @@ on serverless and stateful.
   `timeZone` and sends it as the ES|QL request's `time_zone`, which `TBUCKET` follows (local
   midnight for days, weeks and months, local alignment for fixed intervals); the series counts
   sessions and exceptions only. Every release gets every bucket of the range: `TBUCKET` leaves out
-  the empty ones, so a `size: 0` date histogram (`min_doc_count: 0`, `extended_bounds`, same time
-  zone) lists them all, both of an hour repeated when clocks fall back included, and the route fills
-  them with no sessions and no error rate, so the charts never draw across them. A release **first appears** at its first document with
+  the empty ones, so the route computes them all without a search (`bucketTimestampsOf`, which
+  rounds as Elasticsearch does in the same time zone, so its keys are `TBUCKET`'s), both of an hour
+  repeated when clocks fall back included, and fills them with no sessions and no error rate, so
+  the charts never draw across them. Kibana reads the zone's rules from moment-timezone's data and
+  Elasticsearch from its JDK's: where those versions disagree on a change of offset, the empty
+  buckets around it can be off, never the buckets with data. A Jest integration test
+  (`server/lib/mobile/integration_tests/`) checks the keys against a date histogram, `BUCKET` and
+  `TBUCKET` on a real Elasticsearch, across daylight saving changes. A release **first appears** at its first document with
   that `service.version` in the selected environment: its first one in the range, which comes
   with its stats, unless it has one in the 30 days before the range, which a separate query checks
   over those days only; one seen before the range start gets no marker, and releases first seen in the same bucket
@@ -197,7 +202,7 @@ on serverless and stateful.
   sessions, as its error rate, and shows a dash without cold starts. The **Performance** section
   (`mobile_overview/performance/`), below the stability, draws each average over time from
   `GET .../mobile_applications/{serviceName}/app_starts` (the releases route's params): every
-  bucket of the range (the empty ones from the same date histogram, `getBucketTimestamps`), with a
+  bucket of the range (the empty ones computed as the releases', `bucketTimestampsOf`), with a
   gap where a bucket had no starts and the count in its tooltip. It has its own error state with a
   retry, and the toolbar's refresh reloads it. Start and end points differ between tools, so these
   numbers won't match the Play Console's or Xcode Organizer's, and an SDK started late in the app's
@@ -212,12 +217,13 @@ on serverless and stateful.
   error rate counts `exception.type`, not the kind, so a freeze counts in it only when it carries
   an exception type; its definition is #103's. The section draws two charts side by side, the
   ANRs and the hangs per bucket, each with its total in the range in its header; a chart without
-  freezes of its kind stays, with its own empty message. Both come from
+  freezes of its kind stays, with its own empty message. A chart with freezes links to them in
+  Discover (`mobileFreezesDiscoverEsql`): the logs of its kind, newest first, with the URL's
+  filters, environment and range, left out without access to Discover. Both come from
   `GET .../mobile_applications/{serviceName}/freezes` (the releases route's params), which reads
   the logs only, with an `exists` filter on the kind so Lucene skips the other logs, and answers
-  every bucket of the range and the totals. The empty-buckets search starts with the freezes'
-  query but is awaited only when there are freezes: without any, the route returns no points
-  without waiting for it, nor failing with it. Its rates come from
+  every bucket of the range and the totals, the empty ones computed as the releases'; without
+  freezes, no points at all. Its rates come from
   `GET .../mobile_applications/{serviceName}/freeze_rates` (the same params), each platform on its
   own:
   - The Android **user-perceived ANR rate**: the share of daily users with an ANR the user could
