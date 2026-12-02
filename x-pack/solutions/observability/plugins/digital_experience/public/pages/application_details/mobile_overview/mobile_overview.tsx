@@ -42,6 +42,8 @@ import { Performance } from './performance/performance';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
 import { ReleaseHealth } from './release_health/release_health';
 import { useMobileReleases } from './release_health/use_mobile_releases';
+import { Stability } from './stability/stability';
+import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { MobileToolbar, useMobileFilters } from './mobile_toolbar';
 import type { MobileKpisState } from './use_mobile_kpis';
 
@@ -181,8 +183,8 @@ const NO_MATCHES_BODY = i18n.translate('xpack.digitalExperience.mobile.noMatches
 
 /**
  * The Overview of a mobile application's page, all its platforms: the toolbar its tabs share, the
- * health summary, the release health and the performance. The sibling issues add their sections
- * below it as they fill them.
+ * health summary, the release health, the stability and the performance. The sibling issues add
+ * their sections as they fill them.
  */
 export function MobileOverview({
   serviceName,
@@ -194,10 +196,12 @@ export function MobileOverview({
 }) {
   // Fetched here, so only the Overview runs its queries; the toolbar's refresh reloads them with the KPIs.
   const releasesState = useMobileReleases(serviceName);
+  const freezesState = useMobileFreezes(serviceName);
   const appStartsState = useMobileAppStarts(serviceName);
   const refresh = () => {
     refreshKpis();
     releasesState.refresh();
+    freezesState.refresh();
     appStartsState.refresh();
   };
   const formatters = useFormatters();
@@ -307,6 +311,8 @@ export function MobileOverview({
               onSelectRelease={setRelease}
               rankedReleases={rankedReleases}
             />
+            <EuiSpacer size="l" />
+            <Stability freezesState={freezesState} />
             <EuiSpacer size="l" />
             <Performance appStartsState={appStartsState} />
           </>
