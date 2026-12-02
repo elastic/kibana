@@ -7,5 +7,8 @@
 
 import type { RouteDependencies } from '../types';
 
-export type SecretsRouteDependencies = Pick<RouteDependencies, 'router'> &
+export type SecretsRouteDependencies = Pick<
+  RouteDependencies,
+  'router' | 'workflowsService' | 'logger'
+> &
   Required<Pick<RouteDependencies, 'getSecretsClient'>>;
