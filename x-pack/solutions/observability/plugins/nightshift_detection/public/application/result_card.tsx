@@ -17,7 +17,9 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
+import type { JudgeCaseReplayResponse } from '../../common/judge_case_replay';
 import type { ReconcileRulesResponse } from '../../common/reconcile';
+import { CasesView } from './judge_case/cases_view';
 import type { TickResult } from '../../common/tick';
 import { ReconcileResultView } from './reconcile_result_view';
 import type { DiscoverLinks } from './signals_in_discover';
@@ -28,6 +30,7 @@ import { TickResultView } from './tick_result_view';
 export type ActionOutcome =
   | { view: 'tick'; response: TickResult }
   | { view: 'reconcile'; response: ReconcileRulesResponse }
+  | { view: 'cases'; response: JudgeCaseReplayResponse }
   | { view: 'raw'; response: unknown };
 
 /** What one call returned, kept for the session so consecutive runs can be compared. */
@@ -62,6 +65,8 @@ function OutcomeView({
       );
     case 'reconcile':
       return <ReconcileResultView result={outcome.response} />;
+    case 'cases':
+      return <CasesView result={outcome.response} />;
     case 'raw':
       return null;
   }

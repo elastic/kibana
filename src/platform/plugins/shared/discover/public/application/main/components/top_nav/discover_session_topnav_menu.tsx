@@ -21,6 +21,7 @@ import {
 import {
   enhanceAppMenuItemWithRunAction,
   getBackgroundSearchFlyout,
+  getDeleteSessionAppMenuItem,
   getNewSearchAppMenuItem,
   getOpenSearchAppMenuItem,
 } from './app_menu_actions';
@@ -35,9 +36,10 @@ export const DiscoverSessionTopNavMenu = () => {
   const services = useDiscoverServices();
   const dispatch = useInternalStateDispatch();
   const appId = useObservable(services.application.currentAppId$);
-  const isManaged = useInternalStateSelector((state) =>
-    Boolean(state.persistedDiscoverSession?.managed)
+  const persistedDiscoverSession = useInternalStateSelector(
+    (state) => state.persistedDiscoverSession
   );
+  const isManaged = Boolean(persistedDiscoverSession?.managed);
 
   const topNavBadges = useMemo(() => getTopNavBadges({ isManaged }), [isManaged]);
 
@@ -62,10 +64,20 @@ export const DiscoverSessionTopNavMenu = () => {
       );
     }
 
+    const deleteSessionMenuItem = getDeleteSessionAppMenuItem({
+      services,
+      persistedDiscoverSession,
+      dispatch,
+    });
+
+    if (deleteSessionMenuItem) {
+      items.push(deleteSessionMenuItem);
+    }
+
     return {
       items: items.map((appMenuItem) => enhanceAppMenuItemWithRunAction({ appMenuItem, services })),
     };
-  }, [appId, dispatch, services]);
+  }, [appId, dispatch, persistedDiscoverSession, services]);
 
   return (
     <DiscoverTopNavMenu

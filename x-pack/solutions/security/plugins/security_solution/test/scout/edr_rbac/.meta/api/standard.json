@@ -1,5 +1,5 @@
 {
-  "sha1": "4a430838673999e82d8f17a23a1108b532cc1105",
+  "sha1": "44759001fd903542baabbec4debabfdebde369c9",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/agent_tamper_protection_tier_access_essentials.spec.ts",
-        "line": 40,
-        "column": 50
+        "line": 32,
+        "column": 7
       }
     },
     {
@@ -28,8 +28,36 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/agent_tamper_protection_tier_access_essentials.spec.ts",
+        "line": 47,
+        "column": 28
+      }
+    },
+    {
+      "id": "e0fff13e405aa5f-ca658a061aa1dab",
+      "title": "Agent Tamper Protection on agent policies on Security Complete allows enabling tamper protection on an agent policy with Elastic Defend",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/agent_tamper_protection_tier_access.spec.ts",
         "line": 55,
-        "column": 15
+        "column": 42
+      }
+    },
+    {
+      "id": "e0fff13e405aa5f-6e3ab4c4e3a60b2",
+      "title": "Agent Tamper Protection on agent policies on Security Complete creates an agent policy with tamper protection disabled when it is requested on create",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/agent_tamper_protection_tier_access.spec.ts",
+        "line": 71,
+        "column": 38
       }
     },
     {

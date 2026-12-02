@@ -186,8 +186,16 @@ describe('POST /api/entity_analytics/watchlists - createWatchlistRoute', () => {
         riskModifier: 10,
       });
       expect(mockCreateEntitySource).toHaveBeenCalledTimes(2);
-      expect(mockCreateEntitySource).toHaveBeenCalledWith(entitySourceInputA, expect.anything());
-      expect(mockCreateEntitySource).toHaveBeenCalledWith(entitySourceInputB, expect.anything());
+      expect(mockCreateEntitySource).toHaveBeenCalledWith(
+        expect.any(String),
+        entitySourceInputA,
+        expect.anything()
+      );
+      expect(mockCreateEntitySource).toHaveBeenCalledWith(
+        expect.any(String),
+        entitySourceInputB,
+        expect.anything()
+      );
       expect(mockAddEntitySourceReference).toHaveBeenCalledTimes(2);
       expect(mockAddEntitySourceReference).toHaveBeenCalledWith('wl-1', 'es-1');
       expect(mockAddEntitySourceReference).toHaveBeenCalledWith('wl-1', 'es-2');
@@ -228,7 +236,11 @@ describe('POST /api/entity_analytics/watchlists - createWatchlistRoute', () => {
         entitySources: [entitySourceResult],
       });
       expect(mockCreateEntitySource).toHaveBeenCalledTimes(1);
-      expect(mockCreateEntitySource).toHaveBeenCalledWith(entitySourceInputA, expect.anything());
+      expect(mockCreateEntitySource).toHaveBeenCalledWith(
+        expect.any(String),
+        entitySourceInputA,
+        expect.anything()
+      );
       expect(mockAddEntitySourceReference).toHaveBeenCalledWith('wl-1', 'es-1');
       expect(reportEBT).toHaveBeenCalledTimes(1);
       expect(reportEBT).toHaveBeenCalledWith(

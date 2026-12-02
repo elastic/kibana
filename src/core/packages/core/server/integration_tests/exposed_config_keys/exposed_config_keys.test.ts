@@ -215,7 +215,6 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'xpack.fleet.internal.excludeDataStreamTypes (array?)',
   'xpack.fleet.internal.fleetServerStandalone (boolean?)',
   'xpack.fleet.internal.onlyAllowAgentUpgradeToKnownVersions (boolean?)',
-  'xpack.fleet.developer.maxAgentPoliciesWithInactivityTimeout (number?)',
   'xpack.fleet.integrationsHomeOverride (string?)',
   'xpack.fleet.prereleaseEnabledByDefault (boolean?)',
   'xpack.fleet.hideDashboards (boolean?)',
@@ -446,8 +445,6 @@ const EXPECTED_ANONYMOUS_EXPOSED_CONFIG_KEYS = [
   'telemetry.optIn (boolean?)',
   'telemetry.sendUsageFrom (server?|browser?)',
   'telemetry.sendUsageTo (prod?|staging?)',
-  'usageCollection.uiCounters.debug (boolean?)',
-  'usageCollection.uiCounters.enabled (boolean?)',
 ];
 
 /**
