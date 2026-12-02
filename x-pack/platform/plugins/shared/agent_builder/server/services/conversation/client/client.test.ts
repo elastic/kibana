@@ -1822,25 +1822,13 @@ describe('ConversationClient', () => {
       );
     });
 
-    it('keeps updated_at when an update only changes per-user fields', async () => {
+    it('keeps updated_at when a write only changes per-user fields', async () => {
       mockGetDocumentResponse(createConversationDocument({ readBy: [] }));
 
-      await client.update({ id: 'conversation-1', read: true }, { source: 'http_api' });
+      await client.markRead('conversation-1', true);
 
       const { document } = mockEsClient.index.mock.calls[0][0];
       expect(document.updated_at).toBe(CONVERSATION_UPDATED_AT);
-    });
-
-    it('bumps updated_at when a content field changes alongside a per-user field', async () => {
-      mockGetDocumentResponse(createConversationDocument({ readBy: [] }));
-
-      await client.update(
-        { id: 'conversation-1', title: 'Renamed', read: true },
-        { source: 'http_api' }
-      );
-
-      const { document } = mockEsClient.index.mock.calls[0][0];
-      expectUpdatedAtBumped(document);
     });
 
     it('preserves legacy owner read state when renaming before read_by exists', async () => {

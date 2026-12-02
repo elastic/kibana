@@ -7,7 +7,7 @@
 
 import type { CurrentUser } from '@kbn/agent-builder-common';
 import type { ConversationProperties } from './storage';
-import { updatePinnedBy, isPinnedBy, migratePinnedBy } from './pinned_by';
+import { isPinnedBy, isPinnedByUser, migratePinnedBy, updatePinnedBy } from './pinned_by';
 
 const ownerId = 'owner-id';
 const otherId = 'other-id';
@@ -80,10 +80,7 @@ describe('migratePinnedBy', () => {
 
 describe('updatePinnedBy', () => {
   it('adds the user id when pinning', () => {
-    expect(
-      updatePinnedBy({ userId: otherId, pinnedBy: [], currentPinned: false, nextPinned: true })
-    ).toEqual({
-      pinned: true,
+    expect(updatePinnedBy({ userId: otherId, pinnedBy: [], pinned: true })).toEqual({
       pinned_by: [{ userId: otherId }],
     });
   });
@@ -93,58 +90,49 @@ describe('updatePinnedBy', () => {
       updatePinnedBy({
         userId: otherId,
         pinnedBy: [{ userId: ownerId }, { userId: otherId }],
-        currentPinned: true,
-        nextPinned: false,
+        pinned: false,
       })
-    ).toEqual({ pinned: false, pinned_by: [{ userId: ownerId }] });
+    ).toEqual({ pinned_by: [{ userId: ownerId }] });
   });
 
   it('preserves every other entry', () => {
-    expect(
-      updatePinnedBy({
-        userId: otherId,
-        pinnedBy: [{ userId: ownerId }],
-        currentPinned: false,
-        nextPinned: true,
-      })
-    ).toEqual({
-      pinned: true,
-      pinned_by: [{ userId: ownerId }, { userId: otherId }],
-    });
+    expect(updatePinnedBy({ userId: otherId, pinnedBy: [{ userId: ownerId }], pinned: true })).toEqual(
+      { pinned_by: [{ userId: ownerId }, { userId: otherId }] }
+    );
   });
 
   it('does not duplicate an id that already pinned', () => {
-    expect(
-      updatePinnedBy({
-        userId: otherId,
-        pinnedBy: [{ userId: otherId }],
-        currentPinned: true,
-        nextPinned: true,
-      })
-    ).toEqual({ pinned: true, pinned_by: [{ userId: otherId }] });
+    expect(updatePinnedBy({ userId: otherId, pinnedBy: [{ userId: otherId }], pinned: true })).toEqual(
+      { pinned_by: [{ userId: otherId }] }
+    );
   });
 
-  it('is a no-op when the user has no stable id, preserving the current pinned value', () => {
+  it('is a no-op when the user has no stable id', () => {
     const pinnedBy = [{ userId: ownerId }];
 
-    expect(
-      updatePinnedBy({ userId: undefined, pinnedBy, currentPinned: false, nextPinned: true })
-    ).toEqual({
-      pinned: false,
+    expect(updatePinnedBy({ userId: undefined, pinnedBy, pinned: true })).toEqual({
       pinned_by: pinnedBy,
     });
-    expect(
-      updatePinnedBy({ userId: undefined, pinnedBy, currentPinned: true, nextPinned: false })
-    ).toEqual({
-      pinned: true,
+    expect(updatePinnedBy({ userId: undefined, pinnedBy, pinned: false })).toEqual({
       pinned_by: pinnedBy,
     });
   });
 
   it('defaults to an empty list when pinnedBy is undefined', () => {
-    expect(updatePinnedBy({ userId: otherId, currentPinned: false, nextPinned: true })).toEqual({
-      pinned: true,
+    expect(updatePinnedBy({ userId: otherId, pinned: true })).toEqual({
       pinned_by: [{ userId: otherId }],
     });
+  });
+});
+
+describe('isPinnedByUser', () => {
+  it('is true only for a user in the list', () => {
+    expect(isPinnedByUser([{ userId: otherId }], { id: otherId })).toBe(true);
+    expect(isPinnedByUser([{ userId: ownerId }], { id: otherId })).toBe(false);
+    expect(isPinnedByUser(undefined, { id: otherId })).toBe(false);
+  });
+
+  it('is false for a user with no stable id', () => {
+    expect(isPinnedByUser([{ userId: ownerId }], {})).toBe(false);
   });
 });

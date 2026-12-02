@@ -7,7 +7,7 @@
 
 import type { CurrentUser } from '@kbn/agent-builder-common';
 import type { ConversationProperties } from './storage';
-import { updateReadBy, isReadBy, migrateReadBy } from './read_by';
+import { isReadBy, isReadByUser, migrateReadBy, updateReadBy } from './read_by';
 
 const ownerId = 'owner-id';
 const otherId = 'other-id';
@@ -80,10 +80,7 @@ describe('migrateReadBy', () => {
 
 describe('updateReadBy', () => {
   it('adds the user id when marking read', () => {
-    expect(
-      updateReadBy({ userId: otherId, readBy: [], currentRead: false, nextRead: true })
-    ).toEqual({
-      read: true,
+    expect(updateReadBy({ userId: otherId, readBy: [], read: true })).toEqual({
       read_by: [{ userId: otherId }],
     });
   });
@@ -93,58 +90,45 @@ describe('updateReadBy', () => {
       updateReadBy({
         userId: otherId,
         readBy: [{ userId: ownerId }, { userId: otherId }],
-        currentRead: true,
-        nextRead: false,
+        read: false,
       })
-    ).toEqual({ read: false, read_by: [{ userId: ownerId }] });
+    ).toEqual({ read_by: [{ userId: ownerId }] });
   });
 
   it('preserves every other entry', () => {
-    expect(
-      updateReadBy({
-        userId: otherId,
-        readBy: [{ userId: ownerId }],
-        currentRead: false,
-        nextRead: true,
-      })
-    ).toEqual({
-      read: true,
+    expect(updateReadBy({ userId: otherId, readBy: [{ userId: ownerId }], read: true })).toEqual({
       read_by: [{ userId: ownerId }, { userId: otherId }],
     });
   });
 
   it('does not duplicate an id already marked read', () => {
-    expect(
-      updateReadBy({
-        userId: otherId,
-        readBy: [{ userId: otherId }],
-        currentRead: true,
-        nextRead: true,
-      })
-    ).toEqual({ read: true, read_by: [{ userId: otherId }] });
+    expect(updateReadBy({ userId: otherId, readBy: [{ userId: otherId }], read: true })).toEqual({
+      read_by: [{ userId: otherId }],
+    });
   });
 
-  it('is a no-op when the user has no stable id, preserving the current read value', () => {
+  it('is a no-op when the user has no stable id', () => {
     const readBy = [{ userId: ownerId }];
 
-    expect(updateReadBy({ userId: undefined, readBy, currentRead: false, nextRead: true })).toEqual(
-      {
-        read: false,
-        read_by: readBy,
-      }
-    );
-    expect(
-      updateReadBy({ userId: undefined, readBy, currentRead: false, nextRead: false })
-    ).toEqual({
-      read: false,
-      read_by: readBy,
-    });
+    expect(updateReadBy({ userId: undefined, readBy, read: true })).toEqual({ read_by: readBy });
+    expect(updateReadBy({ userId: undefined, readBy, read: false })).toEqual({ read_by: readBy });
   });
 
   it('defaults to an empty list when readBy is undefined', () => {
-    expect(updateReadBy({ userId: otherId, currentRead: false, nextRead: true })).toEqual({
-      read: true,
+    expect(updateReadBy({ userId: otherId, read: true })).toEqual({
       read_by: [{ userId: otherId }],
     });
+  });
+});
+
+describe('isReadByUser', () => {
+  it('is true only for a user in the list', () => {
+    expect(isReadByUser([{ userId: otherId }], { id: otherId })).toBe(true);
+    expect(isReadByUser([{ userId: ownerId }], { id: otherId })).toBe(false);
+    expect(isReadByUser(undefined, { id: otherId })).toBe(false);
+  });
+
+  it('is false for a user with no stable id', () => {
+    expect(isReadByUser([{ userId: ownerId }], {})).toBe(false);
   });
 });

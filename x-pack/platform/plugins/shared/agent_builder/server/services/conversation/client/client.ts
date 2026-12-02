@@ -143,8 +143,8 @@ import { getTemplate } from '../templates/registry';
 import { validateTemplateDefaults, validateMetadataUpdate } from '../templates/validation';
 import { serializeMetadataValue, buildMetadataFromTemplate } from '../templates/serialize';
 import { keepStoredAgentMessages, reconcileAttachments } from './round_writes';
-import { updateReadBy } from './read_by';
-import { updatePinnedBy } from './pinned_by';
+import { isReadByUser, updateReadBy } from './read_by';
+import { isPinnedByUser, updatePinnedBy } from './pinned_by';
 import { buildSearchSort, compileConversationFilter } from '../search';
 import {
   fromEs,
@@ -949,7 +949,6 @@ class ConversationClientImpl implements ConversationClient {
             schema_version: CONVERSATION_SCHEMA_VERSION,
             // The author has read their own message; everyone else sees the conversation as unread.
             read_by: (current.read_by ?? []).filter(({ userId }) => userId === actor.id),
-            read: false,
           };
         },
       });
@@ -1420,7 +1419,6 @@ class ConversationClientImpl implements ConversationClient {
             : {}),
           ...(workspaceId && !current.workspace_id ? { workspace_id: workspaceId } : {}),
           read_by: [],
-          read: false,
         };
       },
     });
@@ -1506,7 +1504,6 @@ class ConversationClientImpl implements ConversationClient {
             : {}),
           ...(workspaceId && !current.workspace_id ? { workspace_id: workspaceId } : {}),
           read_by: [],
-          read: false,
         };
       },
     });
@@ -1525,8 +1522,7 @@ class ConversationClientImpl implements ConversationClient {
         updateReadBy({
           userId: this.getUser().id,
           readBy: current.read_by,
-          currentRead: current.read ?? false,
-          nextRead: read,
+          read,
         }),
     });
   }
@@ -1541,8 +1537,7 @@ class ConversationClientImpl implements ConversationClient {
         updatePinnedBy({
           userId: this.getUser().id,
           pinnedBy: current.pinned_by,
-          currentPinned: current.pinned ?? false,
-          nextPinned: pinned,
+          pinned,
         }),
     });
   }
@@ -2087,9 +2082,7 @@ class ConversationClientImpl implements ConversationClient {
     changes: Omit<ConversationUpdatableFields, 'id'>;
   }): Date {
     const perUserFields: ReadonlySet<string> = new Set<keyof ConversationUpdatableFields>([
-      'read',
       'read_by',
-      'pinned',
       'pinned_by',
       'feedback',
     ]);
@@ -2158,7 +2151,14 @@ class ConversationClientImpl implements ConversationClient {
           })
         );
       }
-      return toConversationResponse({ conversation: document, resolveTemplate: getTemplate });
+      const user = this.getUser();
+      const read = isReadByUser(document.read_by, user);
+      const pinned = isPinnedByUser(document.pinned_by, user);
+
+      return toConversationResponse({
+        conversation: { ...document, read, pinned },
+        resolveTemplate: getTemplate,
+      });
     } catch (error) {
       if (isWriteSkipped(error)) {
         return toConversationResponse({

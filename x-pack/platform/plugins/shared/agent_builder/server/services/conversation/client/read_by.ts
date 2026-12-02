@@ -52,32 +52,33 @@ export const migrateReadBy = (source: ConversationProperties): ConversationReadB
   return [];
 };
 
+export const isReadByUser = (
+  readBy: ConversationReadByEntry[] | undefined,
+  { id }: { id?: string }
+): boolean => id !== undefined && (readBy ?? []).some(({ userId }) => userId === id);
+
 /**
- * Adds or removes `userId` from `readBy`, leaving every other entry untouched, and
- * projects the resulting `read` boolean alongside it in the same step. A caller
- * with no stable id (e.g. an API key with no profile) is a silent no-op: both
- * `readBy` and the previously projected `currentRead` pass through unchanged.
+ * Adds or removes `userId` from `readBy`, leaving every other entry untouched. A caller with no
+ * stable id (e.g. an API key with no profile) is a silent no-op.
  */
 export const updateReadBy = ({
   userId,
   readBy = [],
-  currentRead,
-  nextRead,
+  read,
 }: {
   userId?: string;
   readBy?: ConversationReadByEntry[];
-  currentRead: boolean;
-  nextRead: boolean;
-}): { read: boolean; read_by: ConversationReadByEntry[] } => {
+  read: boolean;
+}): { read_by: ConversationReadByEntry[] } => {
   if (userId === undefined) {
-    return { read: currentRead, read_by: readBy };
+    return { read_by: readBy };
   }
 
-  if (nextRead) {
+  if (read) {
     const containsUserId = readBy.some((entry) => entry.userId === userId);
 
-    return { read: true, read_by: containsUserId ? readBy : [...readBy, { userId }] };
+    return { read_by: containsUserId ? readBy : [...readBy, { userId }] };
   }
 
-  return { read: false, read_by: readBy.filter((entry) => entry.userId !== userId) };
+  return { read_by: readBy.filter((entry) => entry.userId !== userId) };
 };

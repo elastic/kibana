@@ -84,8 +84,6 @@ export type ConversationUpdatableFields = Pick<Conversation, 'id'> &
       | 'attachments'
       | 'state'
       | 'status'
-      | 'read'
-      | 'pinned'
       | 'workspace_id'
       | 'access_control'
       | 'feedback'
@@ -98,7 +96,7 @@ export type ConversationUpdatableFields = Pick<Conversation, 'id'> &
 
 export type ConversationUpdateRequest = Pick<
   ConversationUpdatableFields,
-  'id' | 'title' | 'attachments' | 'read' | 'metadata' | 'template_id' | 'template_version'
+  'id' | 'title' | 'attachments' | 'metadata' | 'template_id' | 'template_version'
 >;
 
 export interface GetEventsOptions {
