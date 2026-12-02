@@ -233,47 +233,37 @@ export const getAlertsAppMenuItem = ({
 
   const items: DiscoverAppMenuPopoverItem[] = [];
 
-  if (services.capabilities.management?.insightsAndAlerting?.triggersActionsRules) {
+  if (
+    services.capabilities.management?.insightsAndAlerting?.triggersActionsRules &&
+    discoverParams.authorizedRuleTypeIds.includes(ES_QUERY_ID)
+  ) {
     items.push({
-      id: AppMenuActionId.manageRulesAndConnectors,
-      order: Number.MAX_SAFE_INTEGER,
-      label: i18n.translate('discover.alerts.manageRulesAndConnectors', {
-        defaultMessage: 'Manage rules and connectors',
+      id: AppMenuActionId.createRule,
+      order: 1,
+      label: i18n.translate('discover.alerts.createSearchThreshold', {
+        defaultMessage: 'Create search threshold rule',
       }),
-      iconType: 'tableOfContents',
-      testId: 'discoverManageAlertsButton',
-      href: getManageRulesUrl(services),
+      iconType: 'bell',
+      testId: 'discoverCreateAlertButton',
+      disableButton: !hasTimeFieldName,
+      tooltipContent: hasTimeFieldName
+        ? undefined
+        : i18n.translate('discover.alerts.missedTimeFieldToolTip', {
+            defaultMessage: 'Data view does not have a time field.',
+          }),
+      render: ({ context: { onFinishAction } }) => {
+        return (
+          <CreateV1AlertFlyout
+            onFinishAction={onFinishAction}
+            discoverParams={discoverParams}
+            services={services}
+            tabId={tabId}
+            getState={getState}
+            dispatch={dispatch}
+          />
+        );
+      },
     });
-
-    if (discoverParams.authorizedRuleTypeIds.includes(ES_QUERY_ID)) {
-      items.push({
-        id: AppMenuActionId.createRule,
-        order: 1,
-        label: i18n.translate('discover.alerts.createSearchThreshold', {
-          defaultMessage: 'Create search threshold rule',
-        }),
-        iconType: 'bell',
-        testId: 'discoverCreateAlertButton',
-        disableButton: !hasTimeFieldName,
-        tooltipContent: hasTimeFieldName
-          ? undefined
-          : i18n.translate('discover.alerts.missedTimeFieldToolTip', {
-              defaultMessage: 'Data view does not have a time field.',
-            }),
-        render: ({ context: { onFinishAction } }) => {
-          return (
-            <CreateV1AlertFlyout
-              onFinishAction={onFinishAction}
-              discoverParams={discoverParams}
-              services={services}
-              tabId={tabId}
-              getState={getState}
-              dispatch={dispatch}
-            />
-          );
-        },
-      });
-    }
   }
 
   return {
@@ -292,12 +282,4 @@ export const getAlertsAppMenuItem = ({
 function getTimeField(dataView: DataView | undefined) {
   const dateFields = dataView?.fields.getByType('date');
   return dataView?.timeFieldName || dateFields?.[0]?.name;
-}
-
-function getManageRulesUrl(services: DiscoverServices) {
-  return services.application.getUrlForApp(
-    services.application.isAppRegistered('rules')
-      ? 'rules'
-      : 'management/insightsAndAlerting/triggersActions/rules'
-  );
 }
