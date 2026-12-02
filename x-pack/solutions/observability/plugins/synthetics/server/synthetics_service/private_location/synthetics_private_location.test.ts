@@ -1661,6 +1661,79 @@ describe('SyntheticsPrivateLocation', () => {
       expect(bulkDelete.mock.calls[0][0].policyIdsToDelete).toEqual([]);
     });
 
+    it('loads per-monitor Vault connections across each monitors concrete spaces and excludes (*) monitors', async () => {
+      const space1Conn: HeartbeatVaultConfig = {
+        type: 'vault',
+        name: 'space1-vault',
+        address: 'https://vault-s1.example.com',
+        auth: { token: 's1-token' },
+      };
+      const defaultConn: HeartbeatVaultConfig = {
+        type: 'vault',
+        name: 'default-vault',
+        address: 'https://vault-def.example.com',
+        auth: { token: 'def-token' },
+      };
+
+      const { syntheticsPrivateLocation, bulkCreate } = setup({});
+      const deliverySpy = jest
+        .spyOn(getSecretConnectionModule, 'getSecretConnectionDelivery')
+        .mockImplementation(async (_server, space) => {
+          if (space === 'space1') {
+            return { secretConnections: [space1Conn], secretStorageEnabled: true };
+          }
+          if (space === 'default') {
+            return { secretConnections: [defaultConn], secretStorageEnabled: true };
+          }
+          return { secretConnections: [], secretStorageEnabled: true };
+        });
+
+      const monInSpace1 = {
+        ...okConfig,
+        id: 'mon-s1',
+        urls: 'https://example.com',
+        password: 'vault://space1-vault@secret/data/a#pw',
+      };
+      const monInSpace2UsingSpace1Vault = {
+        ...okConfig,
+        id: 'mon-s2',
+        urls: 'https://example.com',
+        password: 'vault://space1-vault@secret/data/a#pw',
+      };
+      const monAllSpacesUsingDefaultVault = {
+        ...okConfig,
+        id: 'mon-star',
+        urls: 'https://example.com',
+        password: 'vault://default-vault@secret/data/a#pw',
+      };
+
+      const { failedUpdates } = await syntheticsPrivateLocation.editMonitors(
+        [
+          { config: monInSpace1, globalParams: {}, spaces: ['default', 'space1'] },
+          {
+            config: monInSpace2UsingSpace1Vault,
+            globalParams: {},
+            spaces: ['default', 'space2'],
+          },
+          { config: monAllSpacesUsingDefaultVault, globalParams: {}, spaces: ['*'] },
+        ],
+        [locationA],
+        'default',
+        []
+      );
+
+      // Fetched once per distinct concrete space, never for '*'
+      expect(deliverySpy.mock.calls.map(([, sp]) => sp).sort()).toEqual([
+        'default',
+        'space1',
+        'space2',
+      ]);
+      // mon-s1 succeeds using space1-vault even though editMonitors ran in 'default'
+      expect(bulkCreate.mock.calls[0][0].newPolicies.map(({ id }) => id)).toEqual(['mon-s1-loc-a']);
+      // mon-s2 cannot access space1's vault, and mon-star cannot access default's vault
+      expect(failedUpdates.map(({ config }) => config?.id)).toEqual(['mon-s2', 'mon-star']);
+    });
+
     it('reports a monitor once when it fails in several locations', async () => {
       const { syntheticsPrivateLocation } = setup();
 

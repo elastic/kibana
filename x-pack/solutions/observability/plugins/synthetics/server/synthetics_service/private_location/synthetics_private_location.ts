@@ -11,6 +11,7 @@ import { cloneDeep } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import type { SavedObjectError } from '@kbn/core-saved-objects-common';
 import type { MaintenanceWindow } from '@kbn/maintenance-windows-plugin/common';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
 import { getAgentPoliciesAsInternalUser } from '../../routes/settings/private_locations/get_agent_policies';
@@ -70,7 +71,25 @@ import { getAgentShardingMode, type AgentShardingMode } from './agent_sharding_l
 export interface PrivateConfig {
   config: HeartbeatConfig;
   globalParams: Record<string, string>;
+  /** Authoritative spaces for this monitor; used to resolve per-monitor Vault connections. */
+  spaces?: readonly string[];
 }
+
+const getConcreteVaultSpaces = (
+  spaces: readonly string[] | undefined,
+  fallbackSpaceId: string
+): string[] => {
+  const effective = spaces?.length ? spaces : [fallbackSpaceId];
+  const unique = [...new Set(effective.filter(Boolean))];
+  if (unique.length === 0 || unique.includes(ALL_SPACES_ID)) {
+    return [];
+  }
+  return unique.sort((a, b) => {
+    if (a === DEFAULT_SPACE_ID) return -1;
+    if (b === DEFAULT_SPACE_ID) return 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+};
 
 interface EnrolledAgents {
   agentIds: string[];
@@ -422,6 +441,72 @@ export class SyntheticsPrivateLocation {
     return privateLocations.filter((location) => locationIds.has(location.id));
   }
 
+  /**
+   * Fetches decrypted Vault connections once per distinct concrete space across
+   * the batch (E1) and returns a per-monitor resolver scoped strictly to that
+   * monitor's concrete spaces. All-spaces (`*`) monitors get no Vault connections.
+   */
+  private async getSecretConnectionDeliveriesForBatch(
+    configs: PrivateConfig[],
+    fallbackSpaceId: string
+  ): Promise<
+    (cfg: PrivateConfig) => {
+      secretConnections: HeartbeatVaultConfig[];
+      secretStorageEnabled: boolean;
+    }
+  > {
+    const spacesByConfig = new WeakMap<PrivateConfig, string[]>();
+    const allConcreteSpaces = new Set<string>();
+
+    for (const cfg of configs) {
+      const concreteSpaces = getConcreteVaultSpaces(cfg.spaces, fallbackSpaceId);
+      spacesByConfig.set(cfg, concreteSpaces);
+      concreteSpaces.forEach((space) => allConcreteSpaces.add(space));
+    }
+
+    if (allConcreteSpaces.size === 0) {
+      return () => ({ secretConnections: [], secretStorageEnabled: true });
+    }
+
+    const entries = await Promise.all(
+      [...allConcreteSpaces].map(
+        async (space) => [space, await getSecretConnectionDelivery(this.server, space)] as const
+      )
+    );
+    const deliveryBySpace = new Map(entries);
+
+    return (cfg: PrivateConfig) => {
+      const concreteSpaces = spacesByConfig.get(cfg) ?? [];
+      if (concreteSpaces.length === 0) {
+        return { secretConnections: [], secretStorageEnabled: true };
+      }
+      if (concreteSpaces.length === 1) {
+        return (
+          deliveryBySpace.get(concreteSpaces[0]) ?? {
+            secretConnections: [],
+            secretStorageEnabled: true,
+          }
+        );
+      }
+      const connectionsByName = new Map<string, HeartbeatVaultConfig>();
+      let secretStorageEnabled = true;
+      for (const space of concreteSpaces) {
+        const delivery = deliveryBySpace.get(space);
+        if (!delivery) continue;
+        if (!delivery.secretStorageEnabled) {
+          secretStorageEnabled = false;
+        }
+        for (const conn of delivery.secretConnections) {
+          connectionsByName.set(conn.name, conn);
+        }
+      }
+      return {
+        secretConnections: [...connectionsByName.values()],
+        secretStorageEnabled,
+      };
+    };
+  }
+
   async createPackagePolicies(
     configs: PrivateConfig[],
     privateLocations: SyntheticsPrivateLocations,
@@ -436,10 +521,9 @@ export class SyntheticsPrivateLocation {
     const newPolicies: NewPackagePolicyWithId[] = [];
     const locationErrors: ServiceLocationErrors = [];
     const newPolicyTemplate = await this.buildNewPolicy(spaceId);
-    // E1: fetch the space's vault connections ONCE (they're decrypted), not per
-    // monitor × location.
-    const { secretConnections, secretStorageEnabled } = await getSecretConnectionDelivery(
-      this.server,
+    // E1: fetch each concrete space's vault connections ONCE, not per monitor × location.
+    const resolveSecretDelivery = await this.getSecretConnectionDeliveriesForBatch(
+      configs,
       spaceId
     );
     const referencedPrivateLocations = this.getReferencedPrivateLocations(
@@ -455,7 +539,9 @@ export class SyntheticsPrivateLocation {
       ? await this.getEnrolledAgentsByLocation(referencedPrivateLocations)
       : new Map<string, EnrolledAgents>();
 
-    for (const { config, globalParams } of configs) {
+    for (const privateConfig of configs) {
+      const { config, globalParams } = privateConfig;
+      const { secretConnections, secretStorageEnabled } = resolveSecretDelivery(privateConfig);
       try {
         const { locations } = config;
         const fleetManagedLocations = locations.filter((loc) => !loc.isServiceManaged);
@@ -619,7 +705,7 @@ export class SyntheticsPrivateLocation {
    * many batches in sequence can bump each agent policy once, not once per batch.
    */
   async editMonitors(
-    configs: Array<{ config: HeartbeatConfig; globalParams: Record<string, string> }>,
+    configs: PrivateConfig[],
     allPrivateLocations: SyntheticsPrivateLocations,
     spaceId: string,
     maintenanceWindows: MaintenanceWindow[],
@@ -631,20 +717,17 @@ export class SyntheticsPrivateLocation {
       };
     }
 
-    // E1: fetch the space's vault connections ONCE, not per monitor × location.
-    const [
-      newPolicyTemplate,
-      { policies: existingPolicies, allSpaces },
-      { secretConnections, secretStorageEnabled },
-    ] = await Promise.all([
-      this.buildNewPolicy(spaceId),
-      this.getExistingPolicies(
-        configs.map(({ config }) => config),
-        allPrivateLocations,
-        spaceId
-      ),
-      getSecretConnectionDelivery(this.server, spaceId),
-    ]);
+    // E1: fetch each concrete space's vault connections ONCE, not per monitor × location.
+    const [newPolicyTemplate, { policies: existingPolicies, allSpaces }, resolveSecretDelivery] =
+      await Promise.all([
+        this.buildNewPolicy(spaceId),
+        this.getExistingPolicies(
+          configs.map(({ config }) => config),
+          allPrivateLocations,
+          spaceId
+        ),
+        this.getSecretConnectionDeliveriesForBatch(configs, spaceId),
+      ]);
 
     const failedSecretConnectionUpdates: FailedPolicyUpdate[] = [];
     const policiesToUpdate: UpdatePackagePolicyWithId[] = [];
@@ -661,7 +744,9 @@ export class SyntheticsPrivateLocation {
         : new Map<string, EnrolledAgents>();
     const existingPolicyById = new Map(existingPolicies.map((policy) => [policy.id, policy]));
 
-    for (const { config, globalParams } of configs) {
+    for (const privateConfig of configs) {
+      const { config, globalParams } = privateConfig;
+      const { secretConnections, secretStorageEnabled } = resolveSecretDelivery(privateConfig);
       const { locations } = config;
 
       const monitorPrivateLocations = locations.filter((loc) => !loc.isServiceManaged);

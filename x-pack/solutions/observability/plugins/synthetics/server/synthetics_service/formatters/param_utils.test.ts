@@ -145,6 +145,19 @@ describe('getParamsForSpaces', () => {
     });
     expect(getParamsForSpaces({}, ['default', 'space1'])).toEqual({});
   });
+
+  it('preserves own properties named __proto__ during merge', () => {
+    const space1Bucket: Record<string, string> = Object.create(null);
+    space1Bucket['__proto__'] = 'proto-val';
+    space1Bucket.normal = 'ok';
+    const paramsBySpace = { space1: space1Bucket };
+
+    const result = getParamsForSpaces(paramsBySpace, ['default', 'space1']);
+
+    expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(true);
+    expect(result['__proto__']).toBe('proto-val');
+    expect(result.normal).toBe('ok');
+  });
 });
 
 describe('extractParamReferences', () => {

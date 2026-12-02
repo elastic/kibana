@@ -137,7 +137,7 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
     jest.spyOn(deployer, 'mixParamsWithMonitors').mockImplementation((monitors: any) => ({
       configsBySpaces: { space1: monitors },
       monitorSpaceIds: new Set(['space1']),
-      monitorSpacesById: {},
+      monitorSpacesByConfig: new WeakMap(),
     }));
     jest
       .spyOn(deployer, 'parseLocations')
@@ -643,7 +643,7 @@ describe('DeployPrivateLocationMonitors.mixParamsWithMonitors', () => {
     );
   });
 
-  it('isolates all-spaces (*) monitors to global params only and deploys them through default space', async () => {
+  it('isolates all-spaces (*) monitors to global params only and preserves wildcard logical scope', async () => {
     const allSpacesMonitor = {
       id: 'm-star',
       type: 'synthetics-monitor-multi-space',
@@ -682,8 +682,119 @@ describe('DeployPrivateLocationMonitors.mixParamsWithMonitors', () => {
 
     expect(editMonitors).toHaveBeenCalledTimes(1);
     const [sentConfigs, , deploySpaceId] = editMonitors.mock.calls[0];
-    expect(deploySpaceId).toBe('default');
+    // Preserve `*` as logical scope so Vault lookup does not bind to `default`;
+    // PackagePolicyService handles mapping `*` -> `default` for Fleet writes.
+    expect(deploySpaceId).toBe('*');
+    expect(sentConfigs[0].spaces).toEqual(['*']);
     expect(JSON.parse(sentConfigs[0].config.params)).toEqual({ GLOBAL_KEY: 'shared' });
     expect(sentConfigs[0].globalParams).toEqual({ GLOBAL_KEY: 'shared' });
+  });
+
+  it('does not collide namespaces when legacy monitors in different spaces share the same ID', async () => {
+    const legacySpace1 = {
+      id: 'duplicate-legacy-id',
+      type: 'synthetics-monitor',
+      namespaces: ['space1'],
+      attributes: {
+        type: 'http',
+        name: 'Legacy S1',
+        urls: 'https://example.com/${shared_key}',
+        locations: [{ id: 'pl-1', isServiceManaged: false }],
+        schedule: { number: '5', unit: 'm' },
+      },
+    } as any;
+    const legacySpace2 = {
+      id: 'duplicate-legacy-id',
+      type: 'synthetics-monitor',
+      namespaces: ['space2'],
+      attributes: {
+        type: 'http',
+        name: 'Legacy S2',
+        urls: 'https://example.com/${shared_key}',
+        locations: [{ id: 'pl-1', isServiceManaged: false }],
+        schedule: { number: '5', unit: 'm' },
+      },
+    } as any;
+
+    const paramsBySpace = {
+      space1: { shared_key: 'val-1' },
+      space2: { shared_key: 'val-2' },
+    };
+
+    const editMonitors = jest.fn().mockResolvedValue({ failedUpdates: [], failedCreates: [] });
+    (MonitorConfigRepository as unknown as jest.Mock).mockImplementation(() => ({
+      findDecryptedMonitors: jest.fn().mockResolvedValue([legacySpace1, legacySpace2]),
+    }));
+
+    const deployer = new DeployPrivateLocationMonitors(mockServerSetup, {
+      getSyntheticsParams: jest.fn().mockResolvedValue(paramsBySpace),
+      getMaintenanceWindows: jest.fn().mockResolvedValue([]),
+      privateLocationAPI: { editMonitors },
+    } as any);
+
+    await deployer.syncAllPackagePolicies({
+      allPrivateLocations: [{ id: 'pl-1', label: 'Shared PL' }] as any,
+      soClient: mockSoClient as any,
+      encryptedSavedObjects: mockEncryptedSo,
+      spaceIdsToSync: ['space1', 'space2'],
+    });
+
+    expect(editMonitors).toHaveBeenCalledTimes(2);
+    const bySpace = Object.fromEntries(
+      editMonitors.mock.calls.map(([configs, , sp]: any[]) => [sp, configs[0]])
+    );
+    expect(bySpace.space1.globalParams).toEqual({ shared_key: 'val-1' });
+    expect(bySpace.space2.globalParams).toEqual({ shared_key: 'val-2' });
+  });
+
+  it('continues syncing remaining spaces when one space throws, then rethrows the failure', async () => {
+    const monitorS1 = {
+      id: 'm1',
+      type: 'synthetics-monitor-multi-space',
+      namespaces: ['space1'],
+      attributes: {
+        type: 'browser',
+        name: 'M1',
+        locations: [{ id: 'pl-1', isServiceManaged: false }],
+        schedule: { number: '5', unit: 'm' },
+      },
+    } as any;
+    const monitorS2 = {
+      id: 'm2',
+      type: 'synthetics-monitor-multi-space',
+      namespaces: ['space2'],
+      attributes: {
+        type: 'browser',
+        name: 'M2',
+        locations: [{ id: 'pl-1', isServiceManaged: false }],
+        schedule: { number: '5', unit: 'm' },
+      },
+    } as any;
+
+    const editMonitors = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('space1 fleet outage'))
+      .mockResolvedValueOnce({ failedUpdates: [], failedCreates: [] });
+    (MonitorConfigRepository as unknown as jest.Mock).mockImplementation(() => ({
+      findDecryptedMonitors: jest.fn().mockResolvedValue([monitorS1, monitorS2]),
+    }));
+
+    const deployer = new DeployPrivateLocationMonitors(mockServerSetup, {
+      getSyntheticsParams: jest.fn().mockResolvedValue({}),
+      getMaintenanceWindows: jest.fn().mockResolvedValue([]),
+      privateLocationAPI: { editMonitors },
+    } as any);
+
+    await expect(
+      deployer.syncAllPackagePolicies({
+        allPrivateLocations: [{ id: 'pl-1', label: 'Shared PL' }] as any,
+        soClient: mockSoClient as any,
+        encryptedSavedObjects: mockEncryptedSo,
+        spaceIdsToSync: ['space1', 'space2'],
+      })
+    ).rejects.toThrow('space1 fleet outage');
+
+    expect(editMonitors).toHaveBeenCalledTimes(2);
+    expect(editMonitors.mock.calls[1][2]).toBe('space2');
   });
 });

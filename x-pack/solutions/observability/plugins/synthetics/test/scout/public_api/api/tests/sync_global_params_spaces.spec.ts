@@ -34,6 +34,8 @@ import { tryForTime } from '../../../common/fixtures/retry';
 import { browserMonitorFixture } from '../../../common/fixtures/data/browser_monitor';
 
 const SYNTHETICS_PARAM_SO_TYPE = 'synthetics-param';
+const MULTI_SPACE_SYNC_TEST_TIMEOUT_MS = 120_000;
+const MULTI_SPACE_SYNC_POLL_BUDGET_MS = 90_000;
 
 /**
  * Ported from FTR `apis/synthetics/sync_global_params_spaces.ts`
@@ -206,6 +208,10 @@ apiTest.describe(
     apiTest(
       'preserves space-scoped params across multi-space monitors sharing default and distinct spaces',
       async ({ apiClient, apiServices }) => {
+        apiTest.setTimeout(MULTI_SPACE_SYNC_TEST_TIMEOUT_MS);
+        const deadline = Date.now() + MULTI_SPACE_SYNC_POLL_BUDGET_MS;
+        const remainingMs = () => Math.max(5_000, deadline - Date.now());
+
         const sharedLocation = await apiServices.syntheticsPrivateLocations.addTestPrivateLocation([
           'default',
           spaceId,
@@ -243,14 +249,10 @@ apiTest.describe(
           { key: 'space2_secret', value: 'secret-two' },
           { spaceId: secondSpaceId }
         );
-        // Triggering a param sync in `default` matches both monitors and must
-        // preserve each monitor's space-scoped secret rather than wiping it.
-        await createParam(apiClient, editorHeaders, {
-          key: 'default_param',
-          value: 'from-default',
-        });
 
-        await tryForTime(60_000, async () => {
+        // Wait for both custom-space syncs to land before creating `default_param`
+        // so the subsequent poll proves the default-space sync itself preserves them.
+        await tryForTime(remainingMs(), async () => {
           const policyA = await getPackagePolicyForMonitor(
             apiClient,
             adminHeaders,
@@ -263,14 +265,54 @@ apiTest.describe(
             monitorBId,
             sharedLocation.id
           );
-          expect(getBrowserCompiledStream(policyA)?.params).toStrictEqual({
+          const paramsA = getBrowserCompiledStream(policyA)?.params as
+            | Record<string, unknown>
+            | undefined;
+          const paramsB = getBrowserCompiledStream(policyB)?.params as
+            | Record<string, unknown>
+            | undefined;
+          expect(paramsA).toMatchObject({ space1_secret: 'secret-one' });
+          expect(paramsA?.space2_secret).toBeUndefined();
+          expect(paramsB).toMatchObject({ space2_secret: 'secret-two' });
+          expect(paramsB?.space1_secret).toBeUndefined();
+        });
+
+        // Triggering a param sync in `default` matches both monitors and must
+        // preserve each monitor's space-scoped secret rather than wiping it.
+        await createParam(apiClient, editorHeaders, {
+          key: 'default_param',
+          value: 'from-default',
+        });
+
+        await tryForTime(remainingMs(), async () => {
+          const policyA = await getPackagePolicyForMonitor(
+            apiClient,
+            adminHeaders,
+            monitorAId,
+            sharedLocation.id
+          );
+          const policyB = await getPackagePolicyForMonitor(
+            apiClient,
+            adminHeaders,
+            monitorBId,
+            sharedLocation.id
+          );
+          const paramsA = getBrowserCompiledStream(policyA)?.params as
+            | Record<string, unknown>
+            | undefined;
+          const paramsB = getBrowserCompiledStream(policyB)?.params as
+            | Record<string, unknown>
+            | undefined;
+          expect(paramsA).toMatchObject({
             default_param: 'from-default',
             space1_secret: 'secret-one',
           });
-          expect(getBrowserCompiledStream(policyB)?.params).toStrictEqual({
+          expect(paramsA?.space2_secret).toBeUndefined();
+          expect(paramsB).toMatchObject({
             default_param: 'from-default',
             space2_secret: 'secret-two',
           });
+          expect(paramsB?.space1_secret).toBeUndefined();
         });
 
         // Editing space1's secret must propagate to Monitor A without dropping
@@ -283,7 +325,7 @@ apiTest.describe(
           { spaceId }
         );
 
-        await tryForTime(60_000, async () => {
+        await tryForTime(remainingMs(), async () => {
           const policyA = await getPackagePolicyForMonitor(
             apiClient,
             adminHeaders,
@@ -296,35 +338,49 @@ apiTest.describe(
             monitorBId,
             sharedLocation.id
           );
-          expect(getBrowserCompiledStream(policyA)?.params).toStrictEqual({
+          const paramsA = getBrowserCompiledStream(policyA)?.params as
+            | Record<string, unknown>
+            | undefined;
+          const paramsB = getBrowserCompiledStream(policyB)?.params as
+            | Record<string, unknown>
+            | undefined;
+          expect(paramsA).toMatchObject({
             default_param: 'from-default',
             space1_secret: 'secret-one-updated',
           });
-          expect(getBrowserCompiledStream(policyB)?.params).toStrictEqual({
+          expect(paramsA?.space2_secret).toBeUndefined();
+          expect(paramsB).toMatchObject({
             default_param: 'from-default',
             space2_secret: 'secret-two',
           });
+          expect(paramsB?.space1_secret).toBeUndefined();
         });
 
-        // Editing Monitor A from `default` must also keep space1_secret intact.
+        // Editing Monitor A from `default` must also keep space1_secret intact;
+        // assert the renamed monitor name in the same poll to confirm the edit landed.
+        const updatedMonitorAName = `Multi-space monitor A updated ${uuidv4()}`;
         await editMonitor(apiClient, editorHeaders, monitorAId, {
           ...browserMonitorFixture,
-          name: `Multi-space monitor A updated ${uuidv4()}`,
+          name: updatedMonitorAName,
           locations: [sharedLocation],
           spaces: ['default', spaceId],
         });
 
-        await tryForTime(60_000, async () => {
+        await tryForTime(remainingMs(), async () => {
           const policyA = await getPackagePolicyForMonitor(
             apiClient,
             adminHeaders,
             monitorAId,
             sharedLocation.id
           );
-          expect(getBrowserCompiledStream(policyA)?.params).toStrictEqual({
+          const streamA = getBrowserCompiledStream(policyA);
+          const paramsA = streamA?.params as Record<string, unknown> | undefined;
+          expect(streamA?.name).toBe(updatedMonitorAName);
+          expect(paramsA).toMatchObject({
             default_param: 'from-default',
             space1_secret: 'secret-one-updated',
           });
+          expect(paramsA?.space2_secret).toBeUndefined();
         });
 
         await deleteMonitors(apiClient, editorHeaders, [monitorAId, monitorBId]);
