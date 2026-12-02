@@ -60,6 +60,24 @@ describe('verifyCloudConnectorIacKeyHandler', () => {
     });
   });
 
+  it('forwards the package policy being edited', async () => {
+    mockedVerify.mockResolvedValueOnce({ matches: true, outcome: 'matches', integrations: [] });
+    const integrations = [
+      { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['aws-s3'] }] },
+    ];
+    const request = httpServerMock.createKibanaRequest({
+      params: { cloudConnectorId: 'cc-1' },
+      body: { integrations, packagePolicyId: 'policy-1' },
+    });
+
+    await verifyCloudConnectorIacKeyHandler(buildContext(), request, response);
+
+    expect(mockedVerify).toHaveBeenCalledWith({}, 'cc-1', integrations, {
+      compare: true,
+      excludePackagePolicyId: 'policy-1',
+    });
+  });
+
   it('passes no integrations when the body omits them (flyout)', async () => {
     mockedVerify.mockResolvedValueOnce({ matches: true, outcome: 'matches', integrations: [] });
     const request = httpServerMock.createKibanaRequest({

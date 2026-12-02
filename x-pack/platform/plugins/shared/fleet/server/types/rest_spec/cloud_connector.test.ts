@@ -77,6 +77,18 @@ describe('VerifyCloudConnectorIacKeyRequestSchema', () => {
     ).not.toThrow();
   });
 
+  it('accepts the package policy being edited, and rejects an unbounded or non-string id', () => {
+    expect(() =>
+      VerifyCloudConnectorIacKeyRequestSchema.body.validate({ packagePolicyId: 'policy-1' })
+    ).not.toThrow();
+    expect(() =>
+      VerifyCloudConnectorIacKeyRequestSchema.body.validate({ packagePolicyId: 'x'.repeat(2000) })
+    ).toThrow();
+    expect(() =>
+      VerifyCloudConnectorIacKeyRequestSchema.body.validate({ packagePolicyId: 42 })
+    ).toThrow();
+  });
+
   it('accepts compare as a boolean and rejects a non-boolean', () => {
     expect(() =>
       VerifyCloudConnectorIacKeyRequestSchema.body.validate({ compare: false })

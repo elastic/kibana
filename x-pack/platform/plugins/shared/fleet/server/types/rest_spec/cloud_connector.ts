@@ -388,6 +388,13 @@ export const VerifyCloudConnectorIacKeyRequestSchema = {
     ),
     // False: return the integration set only (outcome `not_checked`), no IaCP call, no write.
     compare: schema.maybe(schema.boolean()),
+    // The package policy being edited: its saved inputs are left out of the connector's set, so
+    // the integrations sent here (its current inputs) stand in for them.
+    packagePolicyId: schema.maybe(
+      schema.savedObjectId({
+        meta: { description: 'The package policy being edited, whose saved inputs are replaced.' },
+      })
+    ),
   }),
 };
 

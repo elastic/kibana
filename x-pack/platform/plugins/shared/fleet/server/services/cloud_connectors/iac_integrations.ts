@@ -73,6 +73,8 @@ interface PackagePolicyIacAttributes {
 export interface CloudConnectorIntegrationSelectionsOptions {
   /** Stop reading once more distinct packages than this reference the connector. */
   maxPackages?: number;
+  /** A package policy to leave out (the one being edited, whose current inputs replace it). */
+  excludePackagePolicyId?: string;
 }
 
 export interface CloudConnectorIntegrationSelections {
@@ -86,7 +88,7 @@ export interface CloudConnectorIntegrationSelections {
 export const getCloudConnectorIntegrationSelections = async (
   soClient: SavedObjectsClientContract,
   cloudConnectorId: string,
-  { maxPackages }: CloudConnectorIntegrationSelectionsOptions = {}
+  { maxPackages, excludePackagePolicyId }: CloudConnectorIntegrationSelectionsOptions = {}
 ): Promise<CloudConnectorIntegrationSelections> => {
   const logger = appContextService.getLogger().get('IacIntegrations');
   // Same filter CloudConnectorService uses for packagePolicyCount: hidden internal packages
@@ -110,7 +112,10 @@ export const getCloudConnectorIntegrationSelections = async (
   try {
     for await (const { saved_objects: packagePolicies } of finder.find()) {
       policyCount += packagePolicies.length;
-      for (const { attributes } of packagePolicies) {
+      for (const { id, attributes } of packagePolicies) {
+        if (excludePackagePolicyId !== undefined && id === excludePackagePolicyId) {
+          continue;
+        }
         const name = attributes.package?.name;
         if (!name) {
           continue;

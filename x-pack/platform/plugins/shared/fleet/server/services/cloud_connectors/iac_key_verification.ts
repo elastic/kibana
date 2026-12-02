@@ -284,13 +284,18 @@ export interface VerifyCloudConnectorIacKeyOptions {
    * a surface that only needs the set to render from (the flyout on open).
    */
   compare?: boolean;
+  /**
+   * The package policy being edited. Its saved inputs are left out of the connector's set, so
+   * `newIntegrations` (its current inputs) replace them: inputs turned off no longer count.
+   */
+  excludePackagePolicyId?: string;
 }
 
 export const verifyCloudConnectorIacKey = async (
   soClient: SavedObjectsClientContract,
   cloudConnectorId: string,
   newIntegrations?: IacIntegrationSelection[],
-  { compare = true }: VerifyCloudConnectorIacKeyOptions = {}
+  { compare = true, excludePackagePolicyId }: VerifyCloudConnectorIacKeyOptions = {}
 ): Promise<IacKeyVerification> => {
   const logger = appContextService.getLogger().get('IacKeyVerification');
   const startTime = Date.now();
@@ -308,7 +313,7 @@ export const verifyCloudConnectorIacKey = async (
   const { integrations: existing, exceedsCap } = await getCloudConnectorIntegrationSelections(
     soClient,
     cloudConnectorId,
-    { maxPackages: MAX_IAC_RENDER_INTEGRATIONS }
+    { maxPackages: MAX_IAC_RENDER_INTEGRATIONS, excludePackagePolicyId }
   );
   const merged = mergeIntegrationSelections([...existing, ...(newIntegrations ?? [])]);
   const deploymentId = attributes.iac_deployment_id || undefined;

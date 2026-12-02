@@ -322,6 +322,21 @@ describe('verifyCloudConnectorIacKey', () => {
     );
   });
 
+  it('reads the connector set without the package policy being edited', async () => {
+    soClient.get.mockResolvedValueOnce(connector({ iac_key: 'sha256:same' }));
+    mockedRender.mockResolvedValueOnce(rendered(false, 'sha256:same'));
+
+    await verifyCloudConnectorIacKey(soClient, 'cc-1', [], {
+      excludePackagePolicyId: 'policy-1',
+    });
+
+    expect(mockedSelections).toHaveBeenCalledWith(
+      soClient,
+      'cc-1',
+      expect.objectContaining({ excludePackagePolicyId: 'policy-1' })
+    );
+  });
+
   it('merges the new integration into the connector set before rendering', async () => {
     soClient.get.mockResolvedValueOnce(connector({ iac_key: 'sha256:same' }));
     mockedRender.mockResolvedValueOnce(rendered(false, 'sha256:same'));

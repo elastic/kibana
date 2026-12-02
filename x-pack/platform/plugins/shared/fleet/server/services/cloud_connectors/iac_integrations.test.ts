@@ -152,6 +152,23 @@ describe('getCloudConnectorIntegrationSelections', () => {
     expect(finder.close).toHaveBeenCalled();
   });
 
+  it('leaves out the package policy being edited, so its current inputs can stand in for it', async () => {
+    mockFinder([
+      [
+        { id: 'policy-edited', ...policy('aws', 'cloudtrail', 'aws-s3') },
+        { id: 'policy-other', ...policy('aws', 'guardduty', 'aws-cloudwatch') },
+      ],
+    ]);
+
+    const result = await getCloudConnectorIntegrationSelections(soClient, 'cc-1', {
+      excludePackagePolicyId: 'policy-edited',
+    });
+
+    expect(result.integrations).toEqual([
+      { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['aws-cloudwatch'] }] },
+    ]);
+  });
+
   it('merges policies across pages into one sorted set', async () => {
     const finder = mockFinder([
       [
