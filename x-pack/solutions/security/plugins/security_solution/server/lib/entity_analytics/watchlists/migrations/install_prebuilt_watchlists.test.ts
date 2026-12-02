@@ -13,6 +13,7 @@ import {
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
 import { installPrebuiltWatchlists, getPrebuiltWatchlists } from './install_prebuilt_watchlists';
 import {
+  getPrebuiltEntitySourceSavedObjectId,
   getPrivilegedUserWatchlistSavedObjectId,
   PRIVILEGED_USER_WATCHLIST_NAME,
   RESERVED_WATCHLIST_NAMES,
@@ -252,11 +253,11 @@ describe('installPrebuiltWatchlists', function () {
     await callInstall();
 
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
-      'prebuilt-watchlist-entity-source-okta-default',
+      getPrebuiltEntitySourceSavedObjectId('okta', 'default'),
       expect.objectContaining({ name: 'okta' })
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
-      'prebuilt-watchlist-entity-source-ad-default',
+      getPrebuiltEntitySourceSavedObjectId('ad', 'default'),
       expect.objectContaining({ name: 'ad' })
     );
   });
@@ -364,7 +365,7 @@ describe('installPrebuiltWatchlists', function () {
     });
 
     it('keeps the deterministic id even when a random one is older', async () => {
-      const deterministicId = 'prebuilt-watchlist-entity-source-okta-default';
+      const deterministicId = getPrebuiltEntitySourceSavedObjectId('okta', 'default');
       arrangeDuplicates([
         buildSource('random-older', '2025-04-20'),
         buildSource(deterministicId, '2025-05-12'),
