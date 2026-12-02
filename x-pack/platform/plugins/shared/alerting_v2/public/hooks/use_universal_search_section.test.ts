@@ -31,9 +31,9 @@ describe('useUniversalSearchSection', () => {
   const onBuildSequence = jest.fn();
 
   const defaultHandlers: UniversalSearchSectionHandlers = {
-    onCreateEsqlRule,
-    onCreateThresholdRule,
-    onBuildSequence,
+    esql: onCreateEsqlRule,
+    threshold: onCreateThresholdRule,
+    sequence: onBuildSequence,
   };
 
   const runHook = (query: string, handlers: UniversalSearchSectionHandlers = defaultHandlers) =>
@@ -102,10 +102,10 @@ describe('useUniversalSearchSection', () => {
     expect(runHook('guided builder').items.map((item) => item.id)).toEqual(['threshold']);
   });
 
-  it('hides the sequence option when onBuildSequence is not provided', () => {
+  it('hides options whose handler is not provided', () => {
     const handlersWithoutSequence: UniversalSearchSectionHandlers = {
-      onCreateEsqlRule,
-      onCreateThresholdRule,
+      esql: onCreateEsqlRule,
+      threshold: onCreateThresholdRule,
     };
 
     expect(runHook('sequence', handlersWithoutSequence).items).toEqual([]);
