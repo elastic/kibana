@@ -215,6 +215,14 @@ export interface SavedObjectsType<Attributes = any> {
    * entry access the type allows, the general access new objects get, and what each operation
    * needs. Only `multiple-isolated` types can declare it, and a type cannot also set
    * `supportsAccessControl`. The policy is registered whether or not OLS is enabled.
+   *
+   * While OLS is enabled but cannot be enforced for a request, for example because Kibana has no
+   * license from Elasticsearch yet, only general access applies. Objects of a type whose default
+   * general access is `none` are then hidden from everyone, their creator included.
+   *
+   * Repositories and clients without the OLS extension do not apply the policy:
+   * `getUnsafeInternalClient`, `createInternalRepository`, and `createScopedRepository` without
+   * `extensions`. A caller that serves a user through one of them checks that user's access itself.
    */
   accessPolicy?: AccessPolicy;
 

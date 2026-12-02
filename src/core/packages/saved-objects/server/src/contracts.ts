@@ -202,6 +202,9 @@ export interface SavedObjectsServiceStart {
    *
    * Use this instead of creating fake requests to work around security scoping.
    *
+   * The client has no object-level security (OLS) extension, so it does not apply the access
+   * policy of any type. A caller that serves a user through it checks that user's access itself.
+   *
    * @example
    * ```typescript
    * // Basic usage
@@ -228,6 +231,10 @@ export interface SavedObjectsServiceStart {
    * @remarks
    * Prefer using `getScopedClient`. This should only be used when using methods
    * not exposed on {@link SavedObjectsClientContract}
+   *
+   * Without `extensions`, the repository has neither the security nor the object-level security
+   * (OLS) extension: it checks no Kibana privileges and applies no type's access policy, and only the
+   * request's Elasticsearch credentials limit it.
    */
   createScopedRepository: (
     req: KibanaRequest,
@@ -240,6 +247,11 @@ export interface SavedObjectsServiceStart {
    *
    * @param includedHiddenTypes - A list of additional hidden types the repository should have access to.
    * @param extensions - Extensions that the repository should use (for encryption, security, and spaces).
+   *
+   * @remarks
+   * Without an object-level security (OLS) extension in `extensions`, the repository does not apply
+   * the access policy of any type. A caller that serves a user through it checks that user's access
+   * itself.
    */
   createInternalRepository: (
     includedHiddenTypes?: string[],

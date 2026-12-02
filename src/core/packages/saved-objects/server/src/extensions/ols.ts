@@ -45,15 +45,20 @@ export interface OlsObject {
  *
  * Types without an access policy are always allowed and get no read filter, but cannot be created
  * with requested access.
+ *
+ * Repositories and clients built without this extension do not apply OLS: `getUnsafeInternalClient`,
+ * `createInternalRepository`, and `createScopedRepository` without `extensions`. They are for system
+ * work. A caller that serves a user through one of them checks that user's access itself.
  */
 export interface ISavedObjectsOlsExtension {
   /**
-   * Whether OLS is enforced for this request. Only the provider's trusted configuration sets it to
-   * `false`, when OLS is deliberately disabled: then Core does not call `getReadFilters` or
-   * `authorizeObjects`, and the extension creates objects without an ACL and refuses requested
-   * initial access and ACL changes.
-   * An extension that cannot enforce OLS, for example because the provider is missing, is not a
-   * disabled extension: it fails closed and reports `true`.
+   * Whether OLS is enforced for this request. Only the provider sets it to `false`, from state it
+   * trusts: OLS is disabled in its configuration, or security is disabled in Elasticsearch, so there
+   * are no users. Then Core does not call `getReadFilters` or `authorizeObjects`, and the extension
+   * creates objects without an ACL and refuses requested initial access and ACL changes.
+   * An extension that cannot enforce OLS, for example because the provider is missing or Kibana has
+   * no license from Elasticsearch yet, is not a disabled extension: it fails closed and reports
+   * `true`.
    */
   readonly enabled: boolean;
 

@@ -25,7 +25,8 @@ import {
 
 /**
  * OLS extension that Core uses when no provider can enforce object-level security (OLS) for a
- * request, for example when the Security plugin is missing or the license does not allow it. It
+ * request, for example when the Security plugin is missing or Kibana has no license from
+ * Elasticsearch yet. It
  * knows no principal and no recovery authority, so only general access applies: restricted objects
  * stay hidden, writes that need ownership fail, and nobody can restrict an object or change its
  * access.
