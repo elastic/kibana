@@ -168,6 +168,11 @@ module.exports = {
 
   ...(runtime ? { runtime } : {}),
 
+  // Without lazy requires, a test file's modules load before its tests start, untimed. With them,
+  // the first test that uses a module pays for loading it and everything beneath it, which can take
+  // seconds, so the default timeout allows for that. Configs that set their own testTimeout keep it.
+  ...(lazyRequire ? { testTimeout: 15_000 } : {}),
+
   testResultsProcessor:
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/result_processors/logging_result_processor.js',
 };
