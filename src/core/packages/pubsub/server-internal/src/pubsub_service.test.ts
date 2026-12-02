@@ -19,6 +19,7 @@ import type { InternalPubSubStart } from './internal_contracts';
 import { PUBSUB_MAX_DATA_BYTES, PUBSUB_MAX_PENDING_EVENTS, PubSubService } from './pubsub_service';
 
 const PLUGIN = 'ordersPlugin';
+const setupDeps = { environment: { instanceUuid: 'node-1' } };
 const startDeps = { elasticsearch: elasticsearchServiceMock.createStart() };
 
 interface NamedData {
@@ -63,13 +64,13 @@ describe('PubSubService registration', () => {
   const createService = () => new PubSubService(mockCoreContext.create());
 
   it('registers a topic during setup', () => {
-    const setup = createService().setup();
+    const setup = createService().setup(setupDeps);
 
     expect(() => setup.registerTopic(PLUGIN, defineTopic<OrdersNameTopic>('orders'))).not.toThrow();
   });
 
   it('throws when the same topic name is registered twice, naming the first registrant', () => {
-    const setup = createService().setup();
+    const setup = createService().setup(setupDeps);
 
     setup.registerTopic(PLUGIN, defineTopic<OrdersNameTopic>('orders'));
 
@@ -80,7 +81,7 @@ describe('PubSubService registration', () => {
 
   it('throws when a topic is registered after setup', () => {
     const service = createService();
-    const setup = service.setup();
+    const setup = service.setup(setupDeps);
     service.start(startDeps);
 
     expect(() => setup.registerTopic(PLUGIN, defineTopic<OrdersNameTopic>('orders'))).toThrow(
@@ -98,7 +99,7 @@ describe('PubSubService registration', () => {
   });
 
   it('throws when a topic is registered without going through defineTopic', () => {
-    const setup = createService().setup();
+    const setup = createService().setup(setupDeps);
 
     expect(() => setup.registerTopic('ordersPlugin', { name: 'a..b' } as Topic)).toThrow(
       /invalid/i
@@ -106,7 +107,7 @@ describe('PubSubService registration', () => {
   });
 
   it('throws when a subscription uses a topic that skipped defineTopic', () => {
-    const setup = createService().setup();
+    const setup = createService().setup(setupDeps);
 
     expect(() =>
       setup.subscribe('ordersPlugin', { name: 'a..b' } as Topic, {
@@ -118,7 +119,7 @@ describe('PubSubService registration', () => {
 
   it('starts when a subscription is added before its topic is registered', () => {
     const service = createService();
-    const setup = service.setup();
+    const setup = service.setup(setupDeps);
     const topic = defineTopic<OrdersNameTopic>('orders');
 
     setup.subscribe(PLUGIN, topic, { consumer: 'sync', handler: () => {} });
@@ -130,7 +131,7 @@ describe('PubSubService registration', () => {
   it('starts and warns when a subscription topic was never registered, for example because the producer is disabled', () => {
     const logger = loggerMock.create();
     const service = new PubSubService(mockCoreContext.create({ logger }));
-    const setup = service.setup();
+    const setup = service.setup(setupDeps);
 
     setup.subscribe(PLUGIN, defineTopic<OrdersNameTopic>('orders'), {
       consumer: 'sync',
@@ -145,7 +146,7 @@ describe('PubSubService registration', () => {
   });
 
   it('scopes the consumer name with the plugin id and rejects a second subscription under the same name', () => {
-    const setup = createService().setup();
+    const setup = createService().setup(setupDeps);
     const topic = defineTopic<OrdersNameTopic>('orders');
     setup.registerTopic(PLUGIN, topic);
     setup.subscribe(PLUGIN, topic, { consumer: 'sync', handler: () => {} });
@@ -156,7 +157,7 @@ describe('PubSubService registration', () => {
   });
 
   it('lets two plugins use the same plugin-local consumer name', () => {
-    const setup = createService().setup();
+    const setup = createService().setup(setupDeps);
     const topic = defineTopic<OrdersNameTopic>('orders');
     setup.registerTopic(PLUGIN, topic);
     setup.subscribe(PLUGIN, topic, { consumer: 'sync', handler: () => {} });
@@ -167,7 +168,7 @@ describe('PubSubService registration', () => {
   });
 
   it('rejects a consumer name that could impersonate another plugin', () => {
-    const setup = createService().setup();
+    const setup = createService().setup(setupDeps);
     const topic = defineTopic<OrdersNameTopic>('orders');
     setup.registerTopic(PLUGIN, topic);
 
@@ -181,7 +182,7 @@ describe('PubSubService dispatch', () => {
   const createHarness = () => {
     const logger = loggerMock.create();
     const service = new PubSubService(mockCoreContext.create({ logger }));
-    const setup = service.setup();
+    const setup = service.setup(setupDeps);
     const topic = defineTopic<OrdersSecretTopic>('orders');
     setup.registerTopic(PLUGIN, topic);
 
@@ -392,7 +393,7 @@ describe('PubSubService dispatch', () => {
 
   it('throws when publishing a topic that was defined but never registered', async () => {
     const service = new PubSubService(mockCoreContext.create());
-    service.setup();
+    service.setup(setupDeps);
     const definedOnly = defineTopic<ShipmentsSecretTopic>('shipments');
     const { publish } = start(service);
 
@@ -556,7 +557,7 @@ describe('PubSubService dispatch', () => {
 describe('PubSubEvent shape', () => {
   const createHarness = () => {
     const service = new PubSubService(mockCoreContext.create());
-    const setup = service.setup();
+    const setup = service.setup(setupDeps);
     const topic = defineTopic<Topic<{ secret: string; tags?: string[] }, 'orders'>>('orders');
     setup.registerTopic(PLUGIN, topic);
     const received: Array<PubSubEvent<{ secret: string; tags?: string[] }>> = [];
@@ -636,7 +637,7 @@ describe('JSON round-trip check', () => {
   const createHarness = (dev: boolean) => {
     const env = createTestEnv({ envOptions: getEnvOptions({ cliArgs: { dev } }) });
     const service = new PubSubService(mockCoreContext.create({ env }));
-    const setup = service.setup();
+    const setup = service.setup(setupDeps);
     const topic = defineTopic<Topic<Loose, 'orders'>>('orders');
     setup.registerTopic(PLUGIN, topic);
     const received: Array<PubSubEvent<Loose>> = [];

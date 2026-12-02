@@ -39,6 +39,14 @@ export interface Cursor {
   readonly primaryTerm: number;
 }
 
+/** The node that runs a consumer until `expiresAt` (epoch ms), with the claim's own version. */
+export interface Claim {
+  readonly owner: string;
+  readonly expiresAt: number;
+  readonly seqNo: number;
+  readonly primaryTerm: number;
+}
+
 interface EventDocument {
   readonly topic: string;
   readonly event_id: string;
@@ -54,9 +62,25 @@ interface CursorDocument {
   readonly updated_at: string;
 }
 
+interface ClaimDocument {
+  readonly topic: string;
+  readonly consumer: string;
+  readonly claimed_by: string;
+  readonly claim_expires_at: string;
+}
+
 /** Ids are hashed so that long topic, plugin and consumer names stay under the ES id limit. */
 const documentId = (...parts: readonly string[]): string =>
   createHash('sha256').update(parts.join('\n')).digest('hex');
+
+/**
+ * Claims live next to the cursors but in their own documents, so renewing a claim never bumps the
+ * cursor's version and fails a concurrent `saveCursor`.
+ */
+const claimId = (topic: string, consumer: string): string => documentId('claim', topic, consumer);
+
+const isNotFound = (error: Error): boolean =>
+  error instanceof errors.ResponseError && error.statusCode === 404;
 
 const isConflict = (error: Error): boolean =>
   error instanceof errors.ResponseError && error.statusCode === 409;
@@ -143,13 +167,20 @@ export class DurableStore {
    * Blocks until the checkpoint moves past `known`, or until `timeout` elapses, and returns the
    * latest checkpoint either way.
    */
-  public async waitForCheckpoint(known: number, timeout: estypes.Duration): Promise<number> {
-    const { global_checkpoints: checkpoints } = await this.client.fleet.globalCheckpoints({
-      index: PUBSUB_EVENTS_INDEX,
-      wait_for_advance: true,
-      checkpoints: [known],
-      timeout,
-    });
+  public async waitForCheckpoint(
+    known: number,
+    timeout: estypes.Duration,
+    signal?: AbortSignal
+  ): Promise<number> {
+    const { global_checkpoints: checkpoints } = await this.client.fleet.globalCheckpoints(
+      {
+        index: PUBSUB_EVENTS_INDEX,
+        wait_for_advance: true,
+        checkpoints: [known],
+        timeout,
+      },
+      { signal }
+    );
 
     return checkpoints[0] ?? known;
   }
@@ -251,6 +282,78 @@ export class DurableStore {
         return false;
       }
       throw error;
+    }
+  }
+
+  public async readClaim(topic: string, consumer: string): Promise<Claim | undefined> {
+    try {
+      const { _source, _seq_no, _primary_term } = await this.client.get<ClaimDocument>({
+        index: PUBSUB_CURSORS_INDEX,
+        id: claimId(topic, consumer),
+      });
+      return {
+        owner: _source?.claimed_by ?? '',
+        expiresAt: Date.parse(_source?.claim_expires_at ?? '') || 0,
+        seqNo: _seq_no ?? 0,
+        primaryTerm: _primary_term ?? 1,
+      };
+    } catch (error) {
+      if (isNotFound(error)) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Writes the claim if nobody changed it since `previous` was read (or, without `previous`, if
+   * nobody created it). Returns the new claim, or undefined if another node wrote first.
+   */
+  public async writeClaim(
+    topic: string,
+    consumer: string,
+    owner: string,
+    expiresAt: number,
+    previous: Claim | undefined
+  ): Promise<Claim | undefined> {
+    const document: ClaimDocument = {
+      topic,
+      consumer,
+      claimed_by: owner,
+      claim_expires_at: new Date(expiresAt).toISOString(),
+    };
+
+    try {
+      const { _seq_no, _primary_term } = await this.client.index({
+        index: PUBSUB_CURSORS_INDEX,
+        id: claimId(topic, consumer),
+        document,
+        ...(previous
+          ? { if_seq_no: previous.seqNo, if_primary_term: previous.primaryTerm }
+          : { op_type: 'create' as const }),
+      });
+      return { owner, expiresAt, seqNo: _seq_no ?? 0, primaryTerm: _primary_term ?? 1 };
+    } catch (error) {
+      if (isConflict(error)) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  /** Deletes the claim unless another node changed it since. */
+  public async releaseClaim(topic: string, consumer: string, claim: Claim): Promise<void> {
+    try {
+      await this.client.delete({
+        index: PUBSUB_CURSORS_INDEX,
+        id: claimId(topic, consumer),
+        if_seq_no: claim.seqNo,
+        if_primary_term: claim.primaryTerm,
+      });
+    } catch (error) {
+      if (!isConflict(error) && !isNotFound(error)) {
+        throw error;
+      }
     }
   }
 
