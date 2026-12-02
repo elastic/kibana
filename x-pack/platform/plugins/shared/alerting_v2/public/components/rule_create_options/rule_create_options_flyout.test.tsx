@@ -10,6 +10,8 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { EuiFlyoutProps } from '@elastic/eui';
+import type { UseRuleCreateSearchOptions } from '../../hooks/use_rule_create_search';
+import type { RuleCreateSearchProps } from '../rule_create_search';
 import { RuleCreateOptionsFlyout } from './rule_create_options_flyout';
 
 type CapturedFlyoutOnClose = EuiFlyoutProps['onClose'];
@@ -39,6 +41,15 @@ let mockAgentBuilderSkillsRequirements = {
 jest.mock('../../hooks/use_are_agent_builder_skills_available', () => ({
   useAreAgentBuilderSkillsAvailable: () => mockAreAgentBuilderSkillsAvailable,
   useAgentBuilderSkillsRequirements: () => mockAgentBuilderSkillsRequirements,
+}));
+
+let mockRuleCreateSearch: RuleCreateSearchProps | undefined;
+const mockUseRuleCreateSearch = jest.fn(
+  (_options: UseRuleCreateSearchOptions) => mockRuleCreateSearch
+);
+
+jest.mock('../../hooks/use_rule_create_search', () => ({
+  useRuleCreateSearch: (options: UseRuleCreateSearchOptions) => mockUseRuleCreateSearch(options),
 }));
 
 const onClose = jest.fn();
@@ -82,28 +93,62 @@ describe('RuleCreateOptionsFlyout', () => {
     expect(screen.queryByText(/welcome to the new alerting experience/i)).not.toBeInTheDocument();
   });
 
-  it('does not render the search without the search prop', () => {
+  it('does not render the search unless showSearch is set', () => {
     renderFlyout();
 
     expect(screen.queryByTestId('ruleCreateSearchInput')).not.toBeInTheDocument();
   });
 
-  it('renders the search above the options when the search prop is set', () => {
-    render(
-      <I18nProvider>
-        <RuleCreateOptionsFlyout
-          onClose={onClose}
-          onCreateEsqlRule={onCreateEsqlRule}
-          onCreateWithAgent={onCreateWithAgent}
-          search={{ sections: {}, onQueryChange: jest.fn() }}
-        />
-      </I18nProvider>
-    );
+  describe('with showSearch', () => {
+    const onBuildSequence = jest.fn();
 
-    const searchInput = screen.getByTestId('ruleCreateSearchInput');
-    expect(searchInput.compareDocumentPosition(screen.getByText('ES|QL rule'))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING
-    );
+    const renderFlyoutWithSearch = () =>
+      render(
+        <I18nProvider>
+          <RuleCreateOptionsFlyout
+            onClose={onClose}
+            onCreateEsqlRule={onCreateEsqlRule}
+            onCreateWithAgent={onCreateWithAgent}
+            onCreateThresholdRule={onCreateThresholdRule}
+            onBuildSequence={onBuildSequence}
+            showSearch
+          />
+        </I18nProvider>
+      );
+
+    beforeEach(() => {
+      mockUseRuleCreateSearch.mockClear();
+      mockRuleCreateSearch = { sections: {}, onQueryChange: jest.fn() };
+    });
+
+    it('renders the search above the options', () => {
+      renderFlyoutWithSearch();
+
+      const searchInput = screen.getByTestId('ruleCreateSearchInput');
+      expect(searchInput.compareDocumentPosition(screen.getByText('ES|QL rule'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    });
+
+    it('forwards the flyout handlers to the search', () => {
+      renderFlyoutWithSearch();
+
+      expect(mockUseRuleCreateSearch).toHaveBeenCalledWith({
+        onClose,
+        onCreateEsqlRule,
+        onCreateThresholdRule,
+        onBuildSequence,
+      });
+    });
+
+    it('renders only the options while the search is not available', () => {
+      mockRuleCreateSearch = undefined;
+
+      renderFlyoutWithSearch();
+
+      expect(screen.queryByTestId('ruleCreateSearchInput')).not.toBeInTheDocument();
+      expect(screen.getByText('ES|QL rule')).toBeInTheDocument();
+    });
   });
 
   it('shows the Create rule title and closes from the header when stacked', () => {

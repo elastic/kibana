@@ -15,12 +15,17 @@ The package exports:
 ```tsx
 import { ContentListProvider, useContentListItems, type FindItemsFn } from '@kbn/content-list-provider';
 
-// 1. Define your findItems function.
-const findItems: FindItemsFn = async ({ searchQuery, filters, sort, page, signal }) => {
+// 1. Map the default Content List sort keys to the fields this API accepts.
+const apiSortFields = new Map<string, 'name' | 'updated_at'>([
+  ['title', 'name'],
+  ['updatedAt', 'updated_at'],
+]);
+
+const findItems: FindItemsFn = async ({ searchQuery, sort, page, signal }) => {
   const response = await myApi.search({
     query: searchQuery,
-    sortField: sort.field,
-    sortOrder: sort.direction,
+    sortField: sort && apiSortFields.get(sort.field),
+    sortOrder: sort?.direction,
     page: page.index,
     pageSize: page.size,
     signal,
@@ -112,6 +117,8 @@ interface FindItemsParams {
 }
 ```
 
+The registered Content List key is what `findItems` receives as `sort.field` and what Content List saves in URLs and local storage. For example, clicking **Last updated** with the default preset sends `updatedAt` to `findItems`. If your API expects `updated_at`, translate the key there as shown in the [Quick Start](#quick-start). Define a mapping for each registered sort key using your API's accepted sort fields.
+
 ### Item Configuration
 
 Configure per-item behavior via the `item` prop:
@@ -156,10 +163,12 @@ The sort a list opens with is resolved once at mount:
 | Priority | Source |
 |----------|--------|
 | 1 | The user's saved sort, if it is still offered by `features.sorting` |
-| 2 | `features.sorting.initialSort` |
-| 3 | The default (`title` ascending) |
+| 2 | `features.sorting.initialSort`, if valid |
+| 3 | The default (`title` ascending) if no initial sort is configured and the default is allowed, otherwise the first allowed sort |
 
-Saved sorts are validated against the field-and-direction pairs offered by `features.sorting`. This is the same allowlist used to validate the `?sort=` URL parameter. The provider does not know which table columns are sortable, so a table-header sort not included in this configuration is not restored after remounting. In that case, the list falls back to `initialSort` or the default. To persist a table-header sort, include its field in `sorting.fields`. This also exposes those choices in the Sort dropdown.
+The provider resolves `features.sorting` once per configuration. Table headers, the standard Sort dropdown, `setSort`, saved preferences, and URL sync share the resolved options and allowed directions. An invalid `initialSort` falls back to the first allowed sort. An invalid `setSort` call leaves state and storage unchanged. Both warn in development.
+
+Sort options follow the current configuration. The provider keeps the active sort when the options change. If a configuration change can remove the active field or direction, give the provider a different React `key` so it remounts and resolves its opening sort against the new options.
 
 `initialSort` is therefore the sort for users who haven't chosen one. A `?sort=` URL param overrides the opening sort for that visit and is **not** saved, so following a shared link never overwrites your preference. `sort` is omitted from the URL while it equals the opening sort, which means a URL without `sort` shows each viewer their own opening sort.
 
@@ -206,7 +215,7 @@ Manages runtime data using a reducer pattern with React Query for data fetching.
 
 | Hook | Returns | Purpose |
 |------|---------|---------|
-| `useContentListConfig()` | Full config + `supports` flags | Access configuration and check feature support. `supports` includes `sorting`, `pagination`, `search`, `selection`, `tags`, `starred`, and `userProfiles`. Use these to gate UI rendering. The Content Editor flyout is wired separately on `features.contentEditor.open`, which `<Action.ContentEditor />` reads directly — when no `open` is supplied the action self-skips. |
+| `useContentListConfig()` | `features`, `supports`, `allowedSorts`, and other list config | Read the allowed sort options from `allowedSorts.options`, and check a sort with `allowedSorts.isAllowed`. The returned `features` contains the other feature configs. `supports` includes `sorting`, `pagination`, `search`, `selection`, `tags`, `starred`, and `userProfiles`. Use these to gate UI rendering. The Content Editor flyout is wired separately on `features.contentEditor.open`, which `<Action.ContentEditor />` reads directly — when no `open` is supplied the action self-skips. |
 
 #### State
 

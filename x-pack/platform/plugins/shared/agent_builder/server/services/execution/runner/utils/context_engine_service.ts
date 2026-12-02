@@ -14,10 +14,7 @@ import {
   MemoryForbiddenError,
   type ContextEnginePluginStart,
 } from '@kbn/context-engine-plugin/server';
-import {
-  MAX_RECALL_TOKEN_BUDGET,
-  RECALL_AI_INDEX_PREFIX,
-} from '@kbn/context-engine-plugin/common/constants';
+import { MAX_RECALL_TOKEN_BUDGET, RECALL_AI_INDEX_PREFIX } from '@kbn/context-engine-common';
 
 export const UNEXPECTED_ERROR_MESSAGE =
   'An unexpected error occurred. Details are in the Kibana logs.';

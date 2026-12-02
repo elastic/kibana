@@ -62,6 +62,7 @@ import type { AttachmentClient } from './lib/streams/attachments/attachment_clie
 import { registerStreamsSavedObjects } from './lib/saved_objects/register_saved_objects';
 import { createConfigDistributorClient } from './lib/unit_config/config_distributor_client';
 import { createComponentCatalogueService } from './lib/component_catalogue/component_catalogue_service';
+import { createPreviewServiceClient } from './lib/unit_preview/preview_service_client';
 import { createEncryptionKeyStore } from './lib/unit_config/encryption_key_store';
 import { createCredentialPreparer } from './lib/unit_config/seal_credentials';
 import type { UnitConfigHooks } from './lib/unit_config/types';
@@ -362,6 +363,12 @@ export class StreamsPlugin implements Plugin<
       validateComponent: distributorClient.validateComponent,
       logger: this.logger.get('component-catalogue'),
     });
+    // The preview service takes the certificate Kibana presents to the distributor. An unset URL
+    // is not warned about: the preview routes answer 503 and name the setting.
+    const unitPreview = createPreviewServiceClient({
+      config: { url: this.config.preview.url, ssl: this.config.distributor.ssl },
+      logger: this.logger.get('pipeline-preview'),
+    });
 
     if (this.config.canvas.enabled && !this.config.distributor.url) {
       this.logger.warn(
@@ -402,6 +409,7 @@ export class StreamsPlugin implements Plugin<
         getScopedClients: this.streamsGetScopedClients,
         unitConfigHooks,
         componentCatalogue,
+        unitPreview,
         getSpaceId: async (request: KibanaRequest) => {
           const [, pluginsStart] = await core.getStartServices();
           return pluginsStart.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
