@@ -7,7 +7,7 @@
 
 import { internalTools, ToolResultType } from '@kbn/agent-builder-common';
 import { isExcludedFromFilestore, isInternalTool } from '@kbn/agent-builder-common/tools';
-import { MAX_RECALL_QUERY_LENGTH } from '@kbn/context-engine-plugin/common/constants';
+import { MAX_RECALL_QUERY_LENGTH, type RecallResult } from '@kbn/context-engine-common';
 import {
   createContextEngineServiceMock,
   createToolHandlerContextMock,
@@ -69,7 +69,7 @@ describe('recall tool', () => {
 
   it('returns the recalled results', async () => {
     const { contextEngine, recall } = setup();
-    const results = [
+    const results: RecallResult[] = [
       { id: 'ki-1', source: 'ai_index:runbooks', content: 'Ada is on call this week.' },
     ];
     contextEngine.recall.mockResolvedValue(results);

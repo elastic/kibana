@@ -13,7 +13,7 @@ import {
   type InternalBuiltinToolDefinition,
 } from '@kbn/agent-builder-server';
 import type { ContextEngineService } from '@kbn/agent-builder-server/runner';
-import { MAX_RECALL_QUERY_LENGTH } from '@kbn/context-engine-plugin/common/constants';
+import { MAX_RECALL_QUERY_LENGTH } from '@kbn/context-engine-common';
 import { validateNonBlank } from '@kbn/context-engine-plugin/common/validation';
 
 const schema = lazySchema(() =>
