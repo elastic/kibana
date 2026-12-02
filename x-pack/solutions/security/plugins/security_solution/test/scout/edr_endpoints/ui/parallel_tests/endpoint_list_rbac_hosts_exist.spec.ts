@@ -63,7 +63,6 @@ spaceTest.describe(
 
     spaceTest.beforeAll(async ({ esClient, kbnClient, scoutSpace, config }) => {
       spaceTest.setTimeout(PARALLEL_HOST_SEED_TIMEOUT_MS);
-      await scoutSpace.setSolutionView('security');
       seeded = await seedEndpointHosts({
         esClient,
         kbnClient,
