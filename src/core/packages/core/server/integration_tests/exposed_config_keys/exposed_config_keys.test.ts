@@ -382,7 +382,6 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'xpack.entityInventoryApp.timeRangeLimit.disabled (boolean?)',
   'xpack.evals.enabled (boolean?)',
   'xpack.evals.mode (runtime?|full?)',
-  'xpack.inbox.enabled (boolean?)',
   'xpack.reporting.csv.maxRows (number?)',
   'xpack.reporting.csv.scroll.duration (string?)',
   'xpack.reporting.csv.scroll.size (number?)',

@@ -14,7 +14,6 @@ import {
   type WorkflowExecutionDto,
   type WorkflowStepExecutionDto,
 } from '@kbn/workflows';
-import { API_VERSIONS, buildRespondToActionUrl, buildWorkflowSourceId } from '@kbn/inbox-common';
 import {
   DRAFT_STEP_ID,
   REVIEW_STEP_ID,
@@ -214,12 +213,11 @@ export class RuleCreationClient {
       );
     }
 
-    const sourceId = buildWorkflowSourceId(
-      RULE_CREATION_WORKFLOW_ID,
+    await this.respondToApprovalGate({
       workflowExecutionId,
-      reviewStep.id
-    );
-    await this.respondToApprovalGate({ sourceId, approved });
+      stepExecutionId: reviewStep.id,
+      approved,
+    });
 
     return this.pollExecution({
       workflowExecutionId,
@@ -230,18 +228,26 @@ export class RuleCreationClient {
   }
 
   private async respondToApprovalGate({
-    sourceId,
+    workflowExecutionId,
+    stepExecutionId,
     approved,
   }: {
-    sourceId: string;
+    workflowExecutionId: string;
+    stepExecutionId: string;
     approved: boolean;
   }): Promise<void> {
-    this.log.info(`Sending approval=${approved} for inbox source ${sourceId}`);
-    await this.fetch(buildRespondToActionUrl('workflows', sourceId), {
-      method: 'POST',
-      headers: { 'elastic-api-version': API_VERSIONS.internal.v1, 'kbn-xsrf': 'true' },
-      body: JSON.stringify({ input: { approved } }),
-    });
+    this.log.info(
+      `Sending approval=${approved} for step ${stepExecutionId} of execution ${workflowExecutionId}`
+    );
+    await this.fetch(
+      `/api/workflows/executions/${encodeURIComponent(workflowExecutionId)}/resume`,
+      {
+        method: 'POST',
+        version: WORKFLOWS_API_VERSION,
+        headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
+        body: JSON.stringify({ input: { approved }, stepExecutionId }),
+      }
+    );
   }
 
   async cancelPending(): Promise<void> {

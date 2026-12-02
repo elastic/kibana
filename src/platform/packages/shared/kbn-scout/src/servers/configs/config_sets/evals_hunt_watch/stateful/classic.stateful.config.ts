@@ -32,9 +32,8 @@ import { servers as evalsTracingConfig } from '../../evals_tracing/stateful/clas
  * by that package. Without it the approve test cannot stage its Fleet policy or answer the
  * dispatched action.
  *
- * Nothing else is needed. `workflows:ui:enabled` already defaults to `true`, and `inbox` is only
- * an optional UI provider for workflows_management; the Proposal approve and dismiss routes the
- * approval spec calls live in the proposals plugin.
+ * Nothing else is needed. `workflows:ui:enabled` already defaults to `true`, and the Proposal
+ * approve and dismiss routes the approval spec calls live in the proposals plugin.
  *
  * Per-space `securitySolution:enableAlertZero` is set by this suite's preflight fixture, not by
  * server config, because it must be set per eval space (default, hunt-a, hunt-b, hunt-blocked)

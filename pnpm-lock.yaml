@@ -2462,12 +2462,6 @@ importers:
       '@kbn/inbound-rate-limiter':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-inbound-rate-limiter
-      '@kbn/inbox-common':
-        specifier: workspace:*
-        version: link:x-pack/platform/packages/shared/kbn-inbox-common
-      '@kbn/inbox-plugin':
-        specifier: workspace:*
-        version: link:x-pack/platform/plugins/shared/inbox
       '@kbn/index-adapter':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/index-adapter
@@ -9293,8 +9287,6 @@ importers:
 
   x-pack/platform/packages/shared/kbn-inbound-rate-limiter: {}
 
-  x-pack/platform/packages/shared/kbn-inbox-common: {}
-
   x-pack/platform/packages/shared/kbn-inference-cli: {}
 
   x-pack/platform/packages/shared/kbn-inference-connectors: {}
@@ -9628,8 +9620,6 @@ importers:
   x-pack/platform/plugins/shared/fleet-cypress: {}
 
   x-pack/platform/plugins/shared/global_search: {}
-
-  x-pack/platform/plugins/shared/inbox: {}
 
   x-pack/platform/plugins/shared/index_management: {}
 
