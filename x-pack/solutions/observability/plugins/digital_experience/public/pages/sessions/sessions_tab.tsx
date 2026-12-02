@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import {
   EuiButton,
@@ -36,14 +36,12 @@ import { useVisibleColumns } from '../../hooks/use_visible_columns';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { SessionsFilters } from './components/sessions_filters';
 import { SessionsKpis } from './components/sessions_kpis';
-import { SessionsSettingsButton } from './components/sessions_settings_button';
 import {
   EnableSessionsPrompt,
   SessionsFreshness,
   SessionsRetentionCallout,
   SessionsStatusCallout,
 } from './components/sessions_status_prompts';
-import { TurnOffSessionsButton } from './components/turn_off_sessions_button';
 import {
   SESSIONS_HIDDEN_BY_DEFAULT,
   SESSIONS_OPTIONAL_COLUMNS,
@@ -172,18 +170,12 @@ function SessionsList({
   serviceName,
   source,
   status,
-  canManage,
   onRefreshStatus,
-  headerAction,
 }: {
   serviceName: string;
   source: ApplicationSource;
   status: SessionsStatus;
-  /** Whether the user can set sessions up, and so change their settings. */
-  canManage: boolean;
   onRefreshStatus: () => void;
-  /** Shown beside how fresh the sessions are. */
-  headerAction?: ReactNode;
 }) {
   const { rebuilding } = status;
   const formatters = useFormatters();
@@ -264,25 +256,10 @@ function SessionsList({
     <>
       <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
         <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <SessionsFreshness status={status} formatters={formatters} />
-            </EuiFlexItem>
-            {headerAction && <EuiFlexItem grow={false}>{headerAction}</EuiFlexItem>}
-          </EuiFlexGroup>
+          <SessionsFreshness status={status} formatters={formatters} />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-            {canManage && (
-              <EuiFlexItem grow={false}>
-                {/* A changed frequency changes when sessions count as behind. */}
-                <SessionsSettingsButton onSaved={onRefreshStatus} />
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem grow={false}>
-              <TimeRangePicker onRefresh={refreshAll} />
-            </EuiFlexItem>
-          </EuiFlexGroup>
+          <TimeRangePicker onRefresh={refreshAll} />
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="m" />
@@ -341,21 +318,14 @@ function SessionsList({
 export function SessionsTab({
   serviceName,
   source,
+  onOpenSettings,
 }: {
   serviceName: string;
   source: ApplicationSource;
+  /** Opens the session summaries settings, for users who manage sessions in every space. */
+  onOpenSettings?: () => void;
 }) {
-  const {
-    status,
-    error,
-    refresh,
-    enable,
-    enabling,
-    enableError,
-    disable,
-    disabling,
-    disableError,
-  } = useSessionsStatus();
+  const { status, error, refresh, enable, enabling, enableError } = useSessionsStatus();
   const canManage = status?.canManage === true;
   const enableProps = {
     canEnable: status?.canEnable === true,
@@ -390,22 +360,12 @@ export function SessionsTab({
     <>
       {/* Clears the page header's tabs. */}
       <EuiSpacer size="m" />
-      <SessionsStatusCallout status={status} {...enableProps} />
+      <SessionsStatusCallout status={status} {...enableProps} onOpenSettings={onOpenSettings} />
       <SessionsList
         serviceName={serviceName}
         source={source}
         status={status}
-        canManage={canManage}
         onRefreshStatus={refresh}
-        headerAction={
-          canManage && !status.disabled ? (
-            <TurnOffSessionsButton
-              onDisable={disable}
-              disabling={disabling}
-              disableError={disableError}
-            />
-          ) : undefined
-        }
       />
     </>
   );

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useState, type ComponentProps } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -18,9 +18,11 @@ import {
   EuiFlyoutHeader,
   EuiForm,
   EuiFormRow,
+  EuiHorizontalRule,
   EuiSelect,
   EuiSkeletonText,
   EuiSpacer,
+  EuiText,
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -39,6 +41,7 @@ import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { httpErrorMessage } from '../../../utils/http_error_message';
+import { TurnOffSessionsButton } from './turn_off_sessions_button';
 
 /** The frequencies offered, with kibana.yml's and the current one when they differ. */
 const FREQUENCY_CHOICES = ['30s', '1m', '2m', '5m', '15m', '1h'] as const;
@@ -137,12 +140,41 @@ const CancelButton = ({ onClose }: { onClose: () => void }) => (
   </EuiButtonEmpty>
 );
 
+type TurnOffProps = ComponentProps<typeof TurnOffSessionsButton>;
+
+/** Turning sessions off, which reaches as far as the settings: every application in every space. */
+const TurnOffSessionsSection = (turnOff: TurnOffProps) => (
+  <>
+    <EuiHorizontalRule margin="l" />
+    <EuiTitle size="xs">
+      <h3>
+        {i18n.translate('xpack.digitalExperience.sessions.settings.turnOffTitle', {
+          defaultMessage: 'Turn sessions off',
+        })}
+      </h3>
+    </EuiTitle>
+    <EuiSpacer size="s" />
+    <EuiText size="s" color="subdued">
+      <p>
+        {i18n.translate('xpack.digitalExperience.sessions.settings.turnOffDescription', {
+          defaultMessage:
+            'Stops building sessions for every application in every space. The sessions built so far are kept, and the Sessions tab can turn them back on.',
+        })}
+      </p>
+    </EuiText>
+    <EuiSpacer size="m" />
+    <TurnOffSessionsButton {...turnOff} />
+  </>
+);
+
 function SessionsSettingsForm({
   loaded,
+  turnOff,
   onClose,
   onSaved,
 }: {
   loaded: SessionsSettingsResponse;
+  turnOff: TurnOffProps | undefined;
   onClose: () => void;
   onSaved: (response: SessionsSettingsResponse) => void;
 }) {
@@ -190,7 +222,7 @@ function SessionsSettingsForm({
           text={
             <FormattedMessage
               id="xpack.digitalExperience.sessions.settings.scopeDescription"
-              defaultMessage="Saved settings override {configKey} in kibana.yml, which sets the defaults. They apply from the next run of the tasks that build the summaries."
+              defaultMessage="Saved settings override the defaults from the Kibana configuration ({configKey}). They apply from the next run of the tasks that build the summaries."
               values={{ configKey: <EuiCode>{CONFIG_KEY}</EuiCode> }}
             />
           }
@@ -266,9 +298,10 @@ function SessionsSettingsForm({
           })}
         >
           {i18n.translate('xpack.digitalExperience.sessions.settings.useDefaults', {
-            defaultMessage: 'Use kibana.yml defaults',
+            defaultMessage: 'Use default settings',
           })}
         </EuiButtonEmpty>
+        {turnOff && <TurnOffSessionsSection {...turnOff} />}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
         <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
@@ -298,11 +331,17 @@ function SessionsSettingsForm({
   );
 }
 
-/** How often the session summaries are built, and with how many queries at once. */
+/**
+ * How often the session summaries are built, and with how many queries at once, and, with
+ * `turnOff`, turning sessions off.
+ */
 export function SessionsSettingsFlyout({
+  turnOff,
   onClose,
   onSaved,
 }: {
+  /** Offers turning sessions off; left out while they're off. */
+  turnOff?: TurnOffProps;
   onClose: () => void;
   onSaved: (response: SessionsSettingsResponse) => void;
 }) {
@@ -320,7 +359,14 @@ export function SessionsSettingsFlyout({
 
   const renderBody = () => {
     if (loaded) {
-      return <SessionsSettingsForm loaded={loaded} onClose={onClose} onSaved={onSaved} />;
+      return (
+        <SessionsSettingsForm
+          loaded={loaded}
+          turnOff={turnOff}
+          onClose={onClose}
+          onSaved={onSaved}
+        />
+      );
     }
     return (
       <>
@@ -354,7 +400,9 @@ export function SessionsSettingsFlyout({
   return (
     <EuiFlyout
       onClose={onClose}
-      size="s"
+      // Wide enough for the configuration key and the help text, without stretching the fields.
+      size="m"
+      maxWidth={600}
       ownFocus
       aria-labelledby={titleId}
       data-test-subj="digitalExperienceSessionsSettingsFlyout"

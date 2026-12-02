@@ -28,8 +28,8 @@ const TURN_OFF_LABEL = i18n.translate('xpack.digitalExperience.sessions.turnOff.
 });
 
 /**
- * Turns sessions off for every space after a confirmation, for users who manage them. The app
- * then no longer sets them up by itself.
+ * Turns sessions off for every space after a confirmation, for users who manage them, from the
+ * session summaries settings. The app then no longer sets them up by itself.
  */
 export function TurnOffSessionsButton({
   onDisable,
@@ -45,9 +45,9 @@ export function TurnOffSessionsButton({
 
   return (
     <>
-      <EuiButtonEmpty
+      <EuiButton
         data-test-subj="digitalExperienceSessionsTurnOff"
-        size="xs"
+        size="s"
         color="danger"
         iconType="pause"
         onClick={() => setConfirming(true)}
@@ -57,7 +57,7 @@ export function TurnOffSessionsButton({
         })}
       >
         {TURN_OFF_LABEL}
-      </EuiButtonEmpty>
+      </EuiButton>
       {confirming && (
         <EuiModal
           data-test-subj="digitalExperienceSessionsTurnOffModal"

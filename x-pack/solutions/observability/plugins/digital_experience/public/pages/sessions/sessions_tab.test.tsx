@@ -40,9 +40,6 @@ jest.mock('@kbn/server-route-repository-client', () => ({
 
 const STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 const ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
-const DISABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/disable';
-const SETTINGS_ENDPOINT = 'GET /internal/digital_experience/sessions/settings';
-const SAVE_SETTINGS_ENDPOINT = 'PUT /internal/digital_experience/sessions/settings';
 const LIST_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/sessions';
 
 const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
@@ -142,13 +139,6 @@ const respondWith = ({
     if (endpoint === ENABLE_ENDPOINT) {
       return status();
     }
-    if (endpoint === DISABLE_ENDPOINT) {
-      return status({ disabled: true, health: 'disabled' });
-    }
-    if (endpoint === SETTINGS_ENDPOINT || endpoint === SAVE_SETTINGS_ENDPOINT) {
-      const defaults = { frequency: '1m', concurrency: 2 };
-      return { settings: { ...defaults, frequency: '5m' }, defaults };
-    }
     if (list instanceof Error) {
       throw list;
     }
@@ -166,16 +156,16 @@ const listRequests = () => fetchesOf(LIST_ENDPOINT).map(([, options]) => options
 
 const TIME_QUERY = 'rangeFrom=now-15m&rangeTo=now';
 
-const mockAddSuccess = jest.fn();
-
-const renderTab = ({ search = '' }: { search?: string } = {}): MemoryHistory => {
+const renderTab = ({
+  search = '',
+  onOpenSettings,
+}: { search?: string; onOpenSettings?: () => void } = {}): MemoryHistory => {
   jest.mocked(useKibanaServices).mockReturnValue({
     application: {
       capabilities: { digital_experience: { show: true } },
       getUrlForApp: (appId: string, { path }: { path: string }) => `/app/${appId}${path}`,
     },
     http: {},
-    notifications: { toasts: { addSuccess: mockAddSuccess } },
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
   const history = createMemoryHistory({
@@ -187,7 +177,7 @@ const renderTab = ({ search = '' }: { search?: string } = {}): MemoryHistory => 
       router={digitalExperienceRouter as unknown as ComponentProps<typeof RouterProvider>['router']}
     >
       <SessionsStatusProvider>
-        <SessionsTab serviceName="shop" source="otel" />
+        <SessionsTab serviceName="shop" source="otel" onOpenSettings={onOpenSettings} />
       </SessionsStatusProvider>
     </RouterProvider>,
     {
@@ -364,43 +354,6 @@ describe('SessionsTab', () => {
     });
   });
 
-  describe('session summaries settings', () => {
-    it('are only offered to users who manage sessions in every space', async () => {
-      respondWith({ sessionsStatus: status({ canManage: false }) });
-      renderTab();
-
-      expect(
-        await screen.findByTestId('digitalExperienceSessionRow-session-1')
-      ).toBeInTheDocument();
-      expect(screen.queryByTestId('digitalExperienceSessionsSettings')).not.toBeInTheDocument();
-    });
-
-    it('are saved from a flyout, then the status is checked again', async () => {
-      respondWith();
-      renderTab();
-
-      fireEvent.click(await screen.findByTestId('digitalExperienceSessionsSettings'));
-      const frequency = await screen.findByTestId<HTMLSelectElement>(
-        'digitalExperienceSessionsSettingsFrequency'
-      );
-      expect(frequency.value).toBe('5m');
-      fireEvent.change(frequency, { target: { value: '15m' } });
-      const statusChecks = fetchesOf(STATUS_ENDPOINT).length;
-      fireEvent.click(screen.getByTestId('digitalExperienceSessionsSettingsSave'));
-
-      await waitFor(() =>
-        expect(
-          screen.queryByTestId('digitalExperienceSessionsSettingsFlyout')
-        ).not.toBeInTheDocument()
-      );
-      expect(mockFetch).toHaveBeenCalledWith(SAVE_SETTINGS_ENDPOINT, {
-        params: { body: { frequency: '15m' } },
-      });
-      expect(mockAddSuccess).toHaveBeenCalledWith('Session summaries settings saved');
-      await waitFor(() => expect(fetchesOf(STATUS_ENDPOINT).length).toBeGreaterThan(statusChecks));
-    });
-  });
-
   it('shows a failing run of the summaries task with its error', async () => {
     respondWith({
       sessionsStatus: status({
@@ -443,47 +396,25 @@ describe('SessionsTab', () => {
     );
     expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceSessionsDegraded')).not.toBeInTheDocument();
+    // Without the settings to offer, as for users who don't manage sessions.
+    expect(
+      screen.queryByTestId('digitalExperienceSessionsLaggingSettings')
+    ).not.toBeInTheDocument();
   });
 
-  describe('turning sessions off and back on', () => {
+  it('offers the settings on the warning that sessions are behind', async () => {
+    const onOpenSettings = jest.fn();
+    respondWith({ sessionsStatus: status({ health: 'lagging', lagSeconds: 600 }) });
+    renderTab({ onOpenSettings });
+
+    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsLaggingSettings'));
+
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  // The settings flyout turns them off.
+  describe('turning sessions back on', () => {
     const turnedOff = () => status({ disabled: true, health: 'disabled' });
-
-    it('lets a manager turn sessions off after confirming, keeping the list', async () => {
-      respondWith();
-      renderTab();
-
-      fireEvent.click(await screen.findByTestId('digitalExperienceSessionsTurnOff'));
-      expect(screen.getByTestId('digitalExperienceSessionsTurnOffModal')).toHaveTextContent(
-        'The sessions built so far are kept'
-      );
-      expect(fetchesOf(DISABLE_ENDPOINT)).toHaveLength(0);
-      fireEvent.click(screen.getByTestId('digitalExperienceSessionsTurnOffConfirm'));
-
-      expect(await screen.findByTestId('digitalExperienceSessionsDisabled')).toBeInTheDocument();
-      expect(fetchesOf(DISABLE_ENDPOINT)).toEqual([[DISABLE_ENDPOINT, {}]]);
-      expect(screen.queryByTestId('digitalExperienceSessionsTurnOffModal')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('digitalExperienceSessionsTurnOff')).not.toBeInTheDocument();
-      expect(screen.getByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
-    });
-
-    it('keeps sessions on when the manager cancels', async () => {
-      respondWith();
-      renderTab();
-
-      fireEvent.click(await screen.findByTestId('digitalExperienceSessionsTurnOff'));
-      fireEvent.click(screen.getByTestId('digitalExperienceSessionsTurnOffCancel'));
-
-      expect(screen.queryByTestId('digitalExperienceSessionsTurnOffModal')).not.toBeInTheDocument();
-      expect(fetchesOf(DISABLE_ENDPOINT)).toHaveLength(0);
-    });
-
-    it('does not offer turning sessions off to other users', async () => {
-      respondWith({ sessionsStatus: status({ canManage: false }) });
-      renderTab();
-
-      await screen.findByTestId('digitalExperienceSessionRow-session-1');
-      expect(screen.queryByTestId('digitalExperienceSessionsTurnOff')).not.toBeInTheDocument();
-    });
 
     it('lets a manager turn sessions back on', async () => {
       respondWith({ sessionsStatus: turnedOff() });

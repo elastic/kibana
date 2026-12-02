@@ -6,11 +6,14 @@
  */
 
 import React from 'react';
+import type { ComponentProps } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { SessionsSettingsResponse } from '../../../../common/sessions';
 import { SessionsSettingsFlyout, frequencyLabel } from './sessions_settings_flyout';
+
+type TurnOff = NonNullable<ComponentProps<typeof SessionsSettingsFlyout>['turnOff']>;
 
 const mockFetch = jest.fn();
 // One client for every render, as the real hook memoizes it.
@@ -41,10 +44,10 @@ const respondWith = (response: SessionsSettingsResponse | Error) =>
     }
   );
 
-const renderFlyout = () => {
+const renderFlyout = ({ turnOff }: { turnOff?: TurnOff } = {}) => {
   const onClose = jest.fn();
   const onSaved = jest.fn();
-  render(<SessionsSettingsFlyout onClose={onClose} onSaved={onSaved} />, {
+  render(<SessionsSettingsFlyout turnOff={turnOff} onClose={onClose} onSaved={onSaved} />, {
     wrapper: ({ children }) => (
       <I18nProvider>
         <EuiProvider>{children}</EuiProvider>
@@ -87,7 +90,7 @@ describe('frequencyLabel', () => {
 });
 
 describe('SessionsSettingsFlyout', () => {
-  it('shows the settings the task runs with, marking the kibana.yml ones as defaults', async () => {
+  it('shows the settings the task runs with, marking the configured ones as defaults', async () => {
     respondWith(loaded({ frequency: '5m' }));
     renderFlyout();
 
@@ -108,13 +111,15 @@ describe('SessionsSettingsFlyout', () => {
       '3 queries at a time',
       '4 queries at a time',
     ]);
-    expect(screen.getByTestId('digitalExperienceSessionsSettingsFlyout')).toHaveTextContent(
-      'Applies to every space'
+    const flyout = screen.getByTestId('digitalExperienceSessionsSettingsFlyout');
+    expect(flyout).toHaveTextContent('Applies to every space');
+    expect(flyout).toHaveTextContent(
+      'Saved settings override the defaults from the Kibana configuration (xpack.digital_experience.sessions).'
     );
     expect(mockFetch).toHaveBeenCalledWith(GET_ENDPOINT, { signal: expect.any(AbortSignal) });
   });
 
-  it('offers kibana.yml and saved frequencies that are not among the usual ones, once per duration', async () => {
+  it('offers configured and saved frequencies that are not among the usual ones, once per duration', async () => {
     respondWith(loaded({ frequency: '90s' }, { frequency: '60s', concurrency: 2 }));
     renderFlyout();
 
@@ -131,7 +136,7 @@ describe('SessionsSettingsFlyout', () => {
     ]);
   });
 
-  it('saves the changed settings, leaving out the ones that match kibana.yml', async () => {
+  it('saves the changed settings, leaving out the ones that match the defaults', async () => {
     respondWith(loaded({ frequency: '5m' }));
     const { onSaved } = renderFlyout();
 
@@ -148,11 +153,14 @@ describe('SessionsSettingsFlyout', () => {
     });
   });
 
-  it('goes back to the kibana.yml settings', async () => {
+  it('goes back to the default settings', async () => {
     respondWith(loaded({ frequency: '15m', concurrency: 6 }));
     const { onSaved } = renderFlyout();
 
     await frequencySelect();
+    expect(screen.getByTestId('digitalExperienceSessionsSettingsUseDefaults')).toHaveTextContent(
+      'Use default settings'
+    );
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsSettingsUseDefaults'));
 
     expect((await frequencySelect()).value).toBe('1m');
@@ -195,6 +203,49 @@ describe('SessionsSettingsFlyout', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsSettingsRetry'));
 
     expect((await frequencySelect()).value).toBe('1m');
+  });
+
+  it('turns sessions off after confirming, apart from the settings', async () => {
+    const onDisable = jest.fn(async () => {});
+    respondWith(loaded());
+    const { onSaved } = renderFlyout({
+      turnOff: { onDisable, disabling: false, disableError: undefined },
+    });
+
+    await frequencySelect();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsTurnOff'));
+    expect(onDisable).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsTurnOffConfirm'));
+
+    expect(onDisable).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalledWith(PUT_ENDPOINT, expect.anything());
+  });
+
+  it('shows why turning sessions off failed in its confirmation', async () => {
+    respondWith(loaded());
+    renderFlyout({
+      turnOff: {
+        onDisable: jest.fn(async () => {}),
+        disabling: false,
+        disableError: forbidden('Turning sessions off requires the privilege in all spaces'),
+      },
+    });
+
+    await frequencySelect();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsTurnOff'));
+
+    expect(screen.getByTestId('digitalExperienceSessionsTurnOffError')).toHaveTextContent(
+      'Turning sessions off requires the privilege in all spaces'
+    );
+  });
+
+  it('does not offer turning sessions off without it, as while they are off', async () => {
+    respondWith(loaded());
+    renderFlyout();
+
+    await frequencySelect();
+    expect(screen.queryByTestId('digitalExperienceSessionsTurnOff')).not.toBeInTheDocument();
   });
 
   it('closes without saving', async () => {

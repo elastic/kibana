@@ -535,16 +535,19 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   button to retry. Once set up, a callout flags sessions that were turned off, an API key that no
   longer works (re-granted by itself for a user who can set sessions up, with a **Set up sessions
   again** button to retry), a failing run of the summaries task with its error, or summaries that
-  are behind. Users who manage sessions in all spaces get a **Turn sessions off** action above the
-  list, behind a confirmation, and a **Turn sessions on** button once they are off. A line next to the time
+  are behind. Users who manage sessions in all spaces can turn sessions off from the settings
+  flyout, behind a confirmation, get a **Turn sessions on** button once they are off, and a
+  **Change settings** button on the callout of summaries that are behind. A line next to the time
   picker says up to when events are in. While the sessions index is first built, an empty list says
   sessions are being built.
 - **Settings:** once sessions are set up, users who can manage them in every space (the **Manage
-  session summaries** privilege) get a **Settings** button next to the time picker. Its flyout picks
-  how often the summaries are built (30 seconds to an hour, plus kibana.yml's and the saved value
-  when they're others) and how many summary queries run at once (1–4), marks kibana.yml's values as
-  the defaults, can go back to them, and checks the status again after saving, as a new frequency
-  moves when sessions count as behind (see [Session summaries settings](#session-summaries-settings)).
+  session summaries** privilege) get **Sessions settings** in the header's ⋮ menu, as the
+  settings serve every application. Its flyout picks how often the summaries are built (30 seconds
+  to an hour, plus the configured and the saved value when they're others) and how many summary
+  queries run at once (1–4), marks the values of the Kibana configuration as the defaults, can go
+  back to them, and checks the status again after saving, as a new frequency moves when sessions
+  count as behind (see [Session summaries settings](#session-summaries-settings)). Below them, it
+  turns sessions off, which reaches as far: every application in every space.
 - **KPIs:** sessions, sessions with JS errors, sessions with failed requests, frustrated sessions,
   median duration, page views per session and bounce rate, over the listed sessions, so they follow
   the search and filters.
@@ -966,17 +969,19 @@ xpack.digital_experience.sessions:
 
 #### Session summaries settings
 
-The **Settings** button of the Sessions tab opens a flyout that changes both settings for every
-space and for both summaries tasks, browser and mobile. Each task reads them at the start of every
-run, so they apply from its next run without a restart; saving a new frequency also runs both right
-away, so they don't wait out the previous interval. A kibana.yml change still needs a restart.
+**Sessions settings** in the ⋮ menu of the Sessions tab opens a flyout that changes both
+settings for every space and for both summaries tasks, browser and mobile. Each task reads them at
+the start of every run, so they apply from its next run without a restart; saving a new frequency
+also runs both right away, so they don't wait out the previous interval. A kibana.yml change still
+needs a restart. The same flyout turns sessions off.
 
 - `GET /internal/digital_experience/sessions/settings`: the settings the tasks run with
   (`settings`), and kibana.yml's (`defaults`).
 - `PUT /internal/digital_experience/sessions/settings`: saves `{ frequency?, concurrency? }`, with
   the bounds of kibana.yml, and answers like `GET`. It replaces the saved settings, so each one left
-  out follows kibana.yml again; the flyout leaves out the ones that match kibana.yml. Each save writes
-  a `digital_experience_sessions_settings_update` audit event, successful or not.
+  out follows kibana.yml again; the flyout leaves out the ones that match kibana.yml. Send `{}` to go
+  back to kibana.yml's settings: a request without a body answers 400. Each save writes a
+  `digital_experience_sessions_settings_update` audit event, successful or not.
 
 Both routes require `manage_digital_experience_sessions`, which the **Sessions → Manage session
 summaries** sub-feature privilege grants, in all spaces only. Both also check it in every space,

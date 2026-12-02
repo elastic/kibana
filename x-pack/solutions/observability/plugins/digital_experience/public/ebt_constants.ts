@@ -47,7 +47,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_SESSIONS_SETTINGS: 'saveSessionsSettings',
   /** The user changes a session summaries setting before saving it. */
   CHANGE_SESSIONS_SETTING: 'changeSessionsSetting',
-  /** The user picks the session summaries settings of kibana.yml. */
+  /** The user picks the default session summaries settings, from the Kibana configuration. */
   RESET_SESSIONS_SETTINGS: 'resetSessionsSettings',
   /** The user closes the session summaries settings without saving. */
   CANCEL_SESSIONS_SETTINGS: 'cancelSessionsSettings',
@@ -222,7 +222,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   RAIL_HIDE: 'sessionsRailHide',
   RAIL_EDIT_FILTERS: 'sessionsRailEditFilters',
   RAIL_PAGE: 'sessionsRailPage',
-  SETTINGS: 'sessionsSettings',
+  LAGGING_SETTINGS: 'sessionsLaggingSettings',
   SETTINGS_SAVE: 'sessionsSettingsSave',
   SETTINGS_CANCEL: 'sessionsSettingsCancel',
   SETTINGS_DEFAULTS: 'sessionsSettingsDefaults',
