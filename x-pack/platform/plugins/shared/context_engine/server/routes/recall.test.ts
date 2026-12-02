@@ -11,6 +11,7 @@ import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import {
+  MAX_MEMORY_ID_LENGTH,
   MAX_RECALL_QUERY_LENGTH,
   MAX_RECALL_TOKEN_BUDGET,
   MIN_RECALL_TOKEN_BUDGET,
@@ -19,7 +20,6 @@ import {
 import { registerRecallRoutes } from './recall';
 import {
   AI_INDEX_API_VERSION,
-  MAX_MEMORY_ID_LENGTH,
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,

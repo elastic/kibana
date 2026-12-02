@@ -14,11 +14,11 @@ import {
 } from '@kbn/management-settings-ids';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import type { SaveSessionEventsResponse } from '../../common/http_api/session_events';
 import type {
   ForgetSessionMemoryResult,
   RememberSessionMemoryResponse,
-} from '../../common/http_api/session_memory';
+} from '@kbn/context-engine-common';
+import type { SaveSessionEventsResponse } from '../../common/http_api/session_events';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
