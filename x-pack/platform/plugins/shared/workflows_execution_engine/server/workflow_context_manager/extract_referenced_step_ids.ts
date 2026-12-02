@@ -276,7 +276,7 @@ const blankHitl = (): HitlReference => ({
   externalRejectLink: false,
 });
 
-const filled = <T extends Record<string, boolean>>(fields: readonly (keyof T)[]): T =>
+const filled = <T extends { [K in keyof T]: boolean }>(fields: readonly (keyof T)[]): T =>
   Object.fromEntries(fields.map((field) => [field, true])) as T;
 
 const UNKNOWN_REFERENCES: ContextReferences = {
