@@ -15,7 +15,7 @@ const NO_RECT = { left: 0, top: 0, width: 0, height: 0 };
 
 // Events after which a tooltip placed from the chip's old position would be stale: the pointer
 // left, the chip was removed, typing moved it, or the editor scrolled.
-const HIDE_EVENTS = ['mouseleave', 'mousedown', 'input', 'scroll'] as const;
+const HIDE_EVENTS = ['mouseleave', 'mousedown', 'input', 'keydown', 'scroll'] as const;
 
 export interface ImagePlaceholderTooltipProps {
   /** The editor that holds the image chips. */
@@ -69,7 +69,7 @@ export const ImagePlaceholderTooltip: React.FC<ImagePlaceholderTooltipProps> = (
         style: { position: 'fixed', pointerEvents: 'none', ...(target?.rect ?? NO_RECT) },
       }}
     >
-      <span aria-hidden="true" />
+      <span aria-hidden="true" tabIndex={-1} />
     </EuiToolTip>
   );
 };
