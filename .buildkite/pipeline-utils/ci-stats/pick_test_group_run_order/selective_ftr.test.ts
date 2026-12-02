@@ -14,7 +14,6 @@ import { getKibanaDir } from '../../utils.ts';
 import {
   buildModuleDownstreamGraph,
   getModuleLookup,
-  getNoFtrTestPlugins,
   getPluginRuntimeDependents,
   hasZeroDownstreamDependents,
 } from '../../affected-packages/module_lookup.ts';
@@ -22,6 +21,7 @@ import { ftrManifest } from './ftr_manifests.ts';
 import {
   FTR_EXCLUDED_MODULES,
   FTR_PLUGIN_CONTRACT_CONFIGS,
+  FTR_SCOUT_ONLY_LEAF_PLUGINS,
   getFtrRelevantModules,
   resolveFtrSelection,
   selectFtrMode,
@@ -264,10 +264,9 @@ describe('getFtrRelevantModules + shouldSkipFtrTests', () => {
   });
 });
 
-describe('plugin.noFtrTests invariants', () => {
+describe('FTR_SCOUT_ONLY_LEAF_PLUGINS invariants', () => {
   const kibanaDir = getKibanaDir();
   const { byId } = getModuleLookup();
-  const noFtrPlugins = getNoFtrTestPlugins();
   const downstreamGraph = buildModuleDownstreamGraph();
   const runtimeDependents = getPluginRuntimeDependents();
   const enabledFtrConfigs = new Set(
@@ -277,12 +276,8 @@ describe('plugin.noFtrTests invariants', () => {
       .map((e) => e.path)
   );
 
-  it('discovers plugins opting in via kibana.jsonc plugin.noFtrTests: true', () => {
-    expect(noFtrPlugins.has('@kbn/digital-experience-plugin')).toBe(true);
-  });
-
-  it('every opted-in plugin has zero compile-time and runtime dependents', () => {
-    for (const id of noFtrPlugins) {
+  it('every listed leaf plugin exists and has zero compile-time and runtime dependents', () => {
+    for (const id of FTR_SCOUT_ONLY_LEAF_PLUGINS) {
       const dir = byId.get(id);
       expect(dir).toBeDefined();
       const manifest = JSON5.parse(
@@ -295,8 +290,8 @@ describe('plugin.noFtrTests invariants', () => {
     }
   });
 
-  it('no opted-in plugin has enabled FTR configs inside its own directory', () => {
-    for (const id of noFtrPlugins) {
+  it('no listed leaf plugin has enabled FTR configs inside its own directory', () => {
+    for (const id of FTR_SCOUT_ONLY_LEAF_PLUGINS) {
       const dir = byId.get(id)!;
       const ownConfigs = [...enabledFtrConfigs].filter((cfg) => cfg.startsWith(`${dir}/`));
       expect(ownConfigs).toEqual([]);

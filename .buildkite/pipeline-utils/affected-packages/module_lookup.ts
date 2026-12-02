@@ -27,12 +27,10 @@ export interface ModuleLookup {
 
 let cachedModuleLookup: ModuleLookup | null = null;
 let cachedPluginRuntimeDependents: Map<string, Set<string>> | null = null;
-let cachedNoFtrTestPlugins: Set<string> | null = null;
 
 export function resetModuleLookupCache(): void {
   cachedModuleLookup = null;
   cachedPluginRuntimeDependents = null;
-  cachedNoFtrTestPlugins = null;
 }
 
 export function getModuleLookup(): ModuleLookup {
@@ -136,12 +134,11 @@ export function getPluginRuntimeDependents(): Map<string, Set<string>> {
   const moduleIdByPluginId = new Map<string, string>();
   const manifests: Array<{ moduleId: string; plugin?: Record<string, unknown> }> = [];
   const dependents = new Map<string, Set<string>>();
-  const noFtrPlugins = new Set<string>();
 
   for (const [moduleDir, moduleId] of lookup.byDir.entries()) {
     dependents.set(moduleId, new Set<string>());
     const manifestPath = path.join(root, moduleDir, 'kibana.jsonc');
-    let config: { type?: unknown; plugin?: Record<string, unknown> };
+    let config: { plugin?: Record<string, unknown> };
     try {
       config = JSON5.parse(fs.readFileSync(manifestPath, 'utf8'));
     } catch {
@@ -150,9 +147,6 @@ export function getPluginRuntimeDependents(): Map<string, Set<string>> {
     manifests.push({ moduleId, plugin: config.plugin });
     if (typeof config.plugin?.id === 'string') {
       moduleIdByPluginId.set(config.plugin.id, moduleId);
-    }
-    if (config.type === 'plugin' && config.plugin?.noFtrTests === true) {
-      noFtrPlugins.add(moduleId);
     }
   }
 
@@ -172,19 +166,7 @@ export function getPluginRuntimeDependents(): Map<string, Set<string>> {
   }
 
   cachedPluginRuntimeDependents = dependents;
-  cachedNoFtrTestPlugins = noFtrPlugins;
   return dependents;
-}
-
-/**
- * Returns module IDs of plugins that opted in to FTR skipping/narrowing via
- * `plugin.noFtrTests: true` in their `kibana.jsonc`.
- */
-export function getNoFtrTestPlugins(): ReadonlySet<string> {
-  if (!cachedNoFtrTestPlugins) {
-    getPluginRuntimeDependents();
-  }
-  return cachedNoFtrTestPlugins!;
 }
 
 /**

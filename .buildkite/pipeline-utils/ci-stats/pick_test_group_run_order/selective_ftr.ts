@@ -16,7 +16,6 @@ import {
 import {
   buildModuleDownstreamGraph,
   getModuleLookup,
-  getNoFtrTestPlugins,
   getPluginRuntimeDependents,
   hasZeroDownstreamDependents,
 } from '../../affected-packages/module_lookup.ts';
@@ -65,6 +64,14 @@ export const FTR_EXCLUDED_MODULES: ReadonlySet<string> = new Set([
   '@kbn/eslint-plugin-kbn-ui',
   '@kbn/eslint-plugin-kbn-monaco',
   '@kbn/check-kibana-settings-cli',
+]);
+
+/**
+ * Temporary Ops-gated allowlist of leaf plugins with zero FTR tests and zero compile-time or
+ * runtime dependents. Remove once full selective FTR replaces it.
+ */
+export const FTR_SCOUT_ONLY_LEAF_PLUGINS: ReadonlySet<string> = new Set([
+  '@kbn/digital-experience-plugin',
 ]);
 
 /**
@@ -216,7 +223,7 @@ export function selectFtrMode(
   changedFiles: readonly string[],
   deps?: {
     byId?: Map<string, string>;
-    noFtrPlugins?: ReadonlySet<string>;
+    leafAllowlist?: ReadonlySet<string>;
     downstreamGraph?: Map<string, Set<string>>;
     runtimeDependents?: Map<string, Set<string>>;
   }
@@ -237,11 +244,11 @@ export function selectFtrMode(
     return { action: 'all' };
   }
 
-  const noFtrPlugins = deps?.noFtrPlugins ?? getNoFtrTestPlugins();
+  const leafAllowlist = deps?.leafAllowlist ?? FTR_SCOUT_ONLY_LEAF_PLUGINS;
   const leafPlugins: string[] = [];
   for (const id of affectedModules) {
     if (FTR_EXCLUDED_MODULES.has(id)) continue;
-    if (!noFtrPlugins.has(id)) {
+    if (!leafAllowlist.has(id)) {
       return { action: 'all' };
     }
     leafPlugins.push(id);
