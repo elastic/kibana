@@ -341,6 +341,9 @@ describe('utils', () => {
     });
     const fiveMinutes = moment.duration(5, 'minutes');
     const didNotRun = { type: gapReasonType.RULE_DID_NOT_RUN };
+    // A run started at 00:16 whose rule uses `to: now`, so the query window ends at the start.
+    const startedAt = new Date('2024-01-01T00:16:00.000Z');
+    const originalTo = moment(startedAt);
 
     test('returns the drift gap and its reason unchanged when every tuple was covered', () => {
       const driftGap = { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:10:00.000Z' };
@@ -351,6 +354,8 @@ describe('utils', () => {
           driftGapReason: didNotRun,
           uncoveredTuples: [],
           intervalDuration: fiveMinutes,
+          startedAt,
+          originalTo,
         })
       ).toEqual({ range: driftGap, reason: didNotRun });
       expect(
@@ -359,19 +364,23 @@ describe('utils', () => {
           driftGapReason: undefined,
           uncoveredTuples: [],
           intervalDuration: fiveMinutes,
+          startedAt,
+          originalTo,
         })
       ).toEqual(undefined);
     });
 
     test('records the execution slice of a failed tuple, not its full query window', () => {
       // A 5-minute rule querying a 6-minute window: the slice this run was scheduled for ends at
-      // the tuple's `to` and is one interval long, so gap fill replays it with the original window.
+      // the run's start and is one interval long, so gap fill replays it with the original window.
       expect(
         getUncoveredGap({
           driftGap: undefined,
           driftGapReason: undefined,
           uncoveredTuples: [tuple('2024-01-01T00:10:00.000Z', '2024-01-01T00:16:00.000Z')],
           intervalDuration: fiveMinutes,
+          startedAt,
+          originalTo,
         })
       ).toEqual({
         range: { gte: '2024-01-01T00:11:00.000Z', lte: '2024-01-01T00:16:00.000Z' },
@@ -379,21 +388,57 @@ describe('utils', () => {
       });
     });
 
-    test('never records more than the query window when the interval exceeds the look-back', () => {
+    test('anchors the slice to the execution time when the rule queries up to a `to` behind `now`', () => {
+      // `from: now-8m`, `to: now-2m`: the run started at 00:16 searched 00:08-00:14, and its
+      // catch-up tuple searched 00:03-00:09. The slices end at the times those tuples were
+      // executed (00:16 and 00:11), so gap fill runs at those times and applies `to: now-2m`
+      // again instead of leaving the last two minutes of each window unsearched.
+      expect(
+        getUncoveredGap({
+          driftGap: undefined,
+          driftGapReason: undefined,
+          uncoveredTuples: [tuple('2024-01-01T00:08:00.000Z', '2024-01-01T00:14:00.000Z')],
+          intervalDuration: fiveMinutes,
+          startedAt,
+          originalTo: moment('2024-01-01T00:14:00.000Z'),
+        })?.range
+      ).toEqual({ gte: '2024-01-01T00:11:00.000Z', lte: '2024-01-01T00:16:00.000Z' });
+      expect(
+        getUncoveredGap({
+          driftGap: undefined,
+          driftGapReason: undefined,
+          uncoveredTuples: [tuple('2024-01-01T00:03:00.000Z', '2024-01-01T00:09:00.000Z')],
+          intervalDuration: fiveMinutes,
+          startedAt,
+          originalTo: moment('2024-01-01T00:14:00.000Z'),
+        })?.range
+      ).toEqual({ gte: '2024-01-01T00:06:00.000Z', lte: '2024-01-01T00:11:00.000Z' });
+    });
+
+    test('records a whole interval even when it is longer than the query window', () => {
+      // Gap fill runs at the gap start plus one interval. Trimming the slice to the 6-minute
+      // window would schedule the replay 24 minutes after the original execution.
       expect(
         getUncoveredGap({
           driftGap: undefined,
           driftGapReason: undefined,
           uncoveredTuples: [tuple('2024-01-01T00:10:00.000Z', '2024-01-01T00:16:00.000Z')],
           intervalDuration: moment.duration(30, 'minutes'),
+          startedAt,
+          originalTo,
         })?.range
-      ).toEqual({ gte: '2024-01-01T00:10:00.000Z', lte: '2024-01-01T00:16:00.000Z' });
+      ).toEqual({ gte: '2023-12-31T23:46:00.000Z', lte: '2024-01-01T00:16:00.000Z' });
+    });
+
+    test('falls back to the length of the query window when the interval cannot be parsed', () => {
       expect(
         getUncoveredGap({
           driftGap: undefined,
           driftGapReason: undefined,
           uncoveredTuples: [tuple('2024-01-01T00:10:00.000Z', '2024-01-01T00:16:00.000Z')],
           intervalDuration: null,
+          startedAt,
+          originalTo,
         })?.range
       ).toEqual({ gte: '2024-01-01T00:10:00.000Z', lte: '2024-01-01T00:16:00.000Z' });
     });
@@ -404,28 +449,34 @@ describe('utils', () => {
           driftGap: { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:10:00.000Z' },
           driftGapReason: didNotRun,
           uncoveredTuples: [
+            tuple('2024-01-01T00:05:00.000Z', '2024-01-01T00:11:00.000Z'),
             tuple('2024-01-01T00:10:00.000Z', '2024-01-01T00:16:00.000Z'),
-            tuple('2024-01-01T00:15:00.000Z', '2024-01-01T00:21:00.000Z'),
           ],
           intervalDuration: fiveMinutes,
+          startedAt,
+          originalTo,
         })
       ).toEqual({
-        range: { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:21:00.000Z' },
+        range: { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:16:00.000Z' },
         reason: didNotRun,
       });
     });
 
-    test('records failed slices on their own as `rule_did_not_run` when the drift gap is `rule_disabled`', () => {
+    test('keeps a `rule_disabled` drift gap and its reason when a tuple also failed', () => {
+      // One gap per run: the disabled period must not be dropped, and the period the operator
+      // chose to stop the rule must not be auto filled, so the merged gap keeps `rule_disabled`.
       expect(
         getUncoveredGap({
           driftGap: { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:10:00.000Z' },
           driftGapReason: { type: gapReasonType.RULE_DISABLED },
           uncoveredTuples: [tuple('2024-01-01T00:10:00.000Z', '2024-01-01T00:16:00.000Z')],
           intervalDuration: fiveMinutes,
+          startedAt,
+          originalTo,
         })
       ).toEqual({
-        range: { gte: '2024-01-01T00:11:00.000Z', lte: '2024-01-01T00:16:00.000Z' },
-        reason: didNotRun,
+        range: { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:16:00.000Z' },
+        reason: { type: gapReasonType.RULE_DISABLED },
       });
     });
   });

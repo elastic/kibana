@@ -566,8 +566,8 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
           } finally {
             try {
               // The anchor still advances for this run, so record the execution slices it did not
-              // cover as a gap (merged with the drift gap detected above, unless that gap is
-              // attributed to the rule having been disabled) to keep them visible and fillable.
+              // cover as a gap, merged with the drift gap detected above, to keep them visible
+              // and fillable.
               const uncoveredTuples = skipExecution
                 ? []
                 : tuples.filter((tuple) => !coveredTuples.has(tuple));
@@ -577,6 +577,8 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
                   driftGapReason: detectedGapReason,
                   uncoveredTuples,
                   intervalDuration: parseInterval(interval),
+                  startedAt,
+                  originalTo,
                 });
                 if (uncoveredGap) {
                   const { range, reason } = uncoveredGap;

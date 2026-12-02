@@ -430,26 +430,38 @@ describe('Custom Query Alerts', () => {
       expect(gapMetrics.gap_reason).toEqual({ type: 'rule_did_not_run' });
     });
 
-    it('records the failed window on its own as `rule_did_not_run` when the drift gap is `rule_disabled`', async () => {
+    it('keeps the drift gap and its `rule_disabled` reason when the search also fails', async () => {
       services.scopedClusterClient.asCurrentUser.search.mockRejectedValue(
         new Error('no_shard_available_action_exception')
       );
       // The rule was re-enabled just before this run, so the drift gap is attributed to the rule
-      // having been disabled. Auto fill excludes that reason by default, so folding the failed
-      // window into it would leave the failed window unfilled, and widening it to
-      // `rule_did_not_run` would auto fill the period the operator chose to stop the rule. The
-      // framework records one gap per run, so the failed slice is recorded on its own.
+      // having been disabled. The framework records one gap per run, so the failed searches are
+      // folded into that gap rather than replacing it: the disabled period stays visible and
+      // fillable, and auto fill keeps excluding it by default.
       const previousStartedAt = new Date(Date.now() - 60 * 60 * 1000);
       const lastEnabledAt = new Date(Date.now() - 60 * 1000);
 
       await registerAndRun({ previousStartedAt, rule: { lastEnabledAt } });
 
-      // The run searched its own window plus four catch-up intervals and every search failed, so
-      // the gap spans those five 5-minute slices and not the hour back to `previousStartedAt`.
       const gapMetrics = getLastLoggedGap();
-      expect(gapMetrics.gap_duration_s).toEqual(5 * 5 * 60);
+      expect(gapMetrics.gap_range.gte).toEqual(previousStartedAt.toISOString());
       expect(Math.abs(Date.now() - Date.parse(gapMetrics.gap_range.lte))).toBeLessThan(10 * 1000);
-      expect(gapMetrics.gap_reason).toEqual({ type: 'rule_did_not_run' });
+      expect(gapMetrics.gap_reason).toEqual({ type: 'rule_disabled' });
+    });
+
+    it('ends the recorded gap at the execution time when the rule queries up to a `to` behind `now`', async () => {
+      services.scopedClusterClient.asCurrentUser.search.mockRejectedValue(
+        new Error('no_shard_available_action_exception')
+      );
+
+      // `to: now-2m` searches up to two minutes before the run. Gap fill replays the slice at its
+      // end and applies `to: now-2m` again, so the slice must end at the run's start, not at the
+      // query window's end, or the last two minutes of the window would never be searched.
+      await registerAndRun({ params: { from: 'now-10m', to: 'now-2m' } });
+
+      const gapMetrics = getLastLoggedGap();
+      expect(gapMetrics.gap_duration_s).toEqual(5 * 60);
+      expect(Math.abs(Date.now() - Date.parse(gapMetrics.gap_range.lte))).toBeLessThan(10 * 1000);
     });
 
     it('does not record a gap when the search succeeds but indexing the alerts fails', async () => {

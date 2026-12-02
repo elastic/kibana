@@ -496,43 +496,58 @@ export interface UncoveredGap {
  * The catch-up anchor (`previousStartedAt`) advances whenever a run completes, even when the
  * search for one of its range tuples failed (shard, cluster block or cache errors), so the
  * window of such a tuple would otherwise be silently skipped. Each uncovered tuple contributes
- * the execution slice it was scheduled for, `[tuple.to - interval, tuple.to]`, rather than its
- * full query window: gap fill schedules one run per interval from the start of the gap, so a
- * gap aligned to the execution boundary is replayed with the original query window (`to` minus
- * the look-back), which keeps threshold and sequence matches that straddle the look-back intact.
+ * the execution slice it was scheduled for: one interval ending at the time the tuple was (or
+ * would have been) executed, `[executedAt - interval, executedAt]`, rather than its query
+ * window. Gap fill schedules one run per interval from the start of the gap and each run
+ * re-derives its query window from its scheduled time, so a slice aligned to the execution
+ * boundary is replayed with the original `from` and `to` (including a `to` behind `now`), which
+ * keeps threshold and sequence matches that straddle the look-back intact. The slice is not
+ * trimmed to the query window: a shorter range would make the replay run late by the difference
+ * when the interval is longer than the window.
+ *
+ * The tuple's `to` is `executedAt` minus the rule's `to` offset (`to: now-2m` searches up to two
+ * minutes before the run), so `executedAt` is recovered by adding the offset of this run back.
  *
  * The framework records a single gap per run, so the uncovered slices are merged with the drift
- * gap detected between runs into one bounding range. Range tuples are consecutive intervals
- * adjacent to the drift gap, so the bounding range only over-reports when non-adjacent catch-up
- * tuples fail. A `rule_disabled` drift gap is the exception: auto fill excludes that reason by
- * default because the operator chose to stop the rule, while a failed search is data loss that
- * should be recoverable, so the failed slices are recorded on their own as `rule_did_not_run`
- * and the disabled period is left out of this run's gap.
+ * gap detected between runs into one bounding range that keeps the drift gap's reason. Range
+ * tuples are consecutive intervals adjacent to the drift gap, so the bounding range only
+ * over-reports when non-adjacent catch-up tuples fail. When the drift gap is attributed to the
+ * rule having been disabled, the merged gap keeps `rule_disabled`, which auto fill excludes by
+ * default: the failed slices then wait for a manual fill, but the disabled period is not lost,
+ * and the period the operator chose to stop the rule is not auto filled.
  */
 export const getUncoveredGap = ({
   driftGap,
   driftGapReason,
   uncoveredTuples,
   intervalDuration,
+  startedAt,
+  originalTo,
 }: {
   driftGap: GapRange | undefined;
   driftGapReason: GapReason | undefined;
   uncoveredTuples: RuleRangeTuple[];
   intervalDuration: moment.Duration | null;
+  startedAt: Date;
+  originalTo: moment.Moment;
 }): UncoveredGap | undefined => {
   if (uncoveredTuples.length === 0) {
     return driftGap ? { range: driftGap, reason: driftGapReason } : undefined;
   }
 
-  const ranges: GapRange[] = uncoveredTuples.map((tuple) => ({
-    gte: (intervalDuration != null && intervalDuration.asMilliseconds() > 0
-      ? moment.max(tuple.from, tuple.to.clone().subtract(intervalDuration))
-      : tuple.from
-    ).toISOString(),
-    lte: tuple.to.toISOString(),
-  }));
-  const excludeDriftGap = driftGapReason?.type === gapReasonType.RULE_DISABLED;
-  if (driftGap != null && !excludeDriftGap) {
+  const toOffsetMs = startedAt.getTime() - originalTo.valueOf();
+  const ranges: GapRange[] = uncoveredTuples.map((tuple) => {
+    const executedAt = tuple.to.clone().add(toOffsetMs, 'milliseconds');
+    const sliceMs =
+      intervalDuration != null && intervalDuration.asMilliseconds() > 0
+        ? intervalDuration.asMilliseconds()
+        : tuple.to.diff(tuple.from);
+    return {
+      gte: executedAt.clone().subtract(sliceMs, 'milliseconds').toISOString(),
+      lte: executedAt.toISOString(),
+    };
+  });
+  if (driftGap != null) {
     ranges.push(driftGap);
   }
 
@@ -541,9 +556,7 @@ export const getUncoveredGap = ({
       gte: new Date(Math.min(...ranges.map((range) => Date.parse(range.gte)))).toISOString(),
       lte: new Date(Math.max(...ranges.map((range) => Date.parse(range.lte)))).toISOString(),
     },
-    reason: excludeDriftGap
-      ? { type: gapReasonType.RULE_DID_NOT_RUN }
-      : (driftGapReason ?? { type: gapReasonType.RULE_DID_NOT_RUN }),
+    reason: driftGapReason ?? { type: gapReasonType.RULE_DID_NOT_RUN },
   };
 };
 
