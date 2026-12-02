@@ -192,9 +192,7 @@ describe('TaskScheduling', () => {
         state: {},
       };
       const mockRequest = httpServerMock.createKibanaRequest();
-      mockTaskStore.schedule.mockResolvedValueOnce(
-        taskManagerMock.createTask({ id: 'my-foo-id' })
-      );
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
 
       const result = await taskScheduling.schedule(task, {
         request: mockRequest,
@@ -218,9 +216,7 @@ describe('TaskScheduling', () => {
         state: {},
         runAt: new Date(),
       };
-      mockTaskStore.schedule.mockResolvedValueOnce(
-        taskManagerMock.createTask({ id: 'my-foo-id' })
-      );
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
 
       await taskScheduling.schedule(task, { requestImmediateClaim: true });
 
@@ -236,9 +232,7 @@ describe('TaskScheduling', () => {
         state: {},
         enabled: false,
       };
-      mockTaskStore.schedule.mockResolvedValueOnce(
-        taskManagerMock.createTask({ id: 'my-foo-id' })
-      );
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
 
       await taskScheduling.schedule(task, { requestImmediateClaim: true });
 
@@ -253,9 +247,7 @@ describe('TaskScheduling', () => {
         params: {},
         state: {},
       };
-      mockTaskStore.schedule.mockResolvedValueOnce(
-        taskManagerMock.createTask({ id: 'my-foo-id' })
-      );
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
 
       await taskScheduling.schedule(task, { requestImmediateClaim: true });
 
@@ -270,9 +262,7 @@ describe('TaskScheduling', () => {
         params: {},
         state: {},
       };
-      mockTaskStore.schedule.mockResolvedValueOnce(
-        taskManagerMock.createTask({ id: 'my-foo-id' })
-      );
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
       claimNudgeService.notify.mockRejectedValueOnce(new Error('nudge index unavailable'));
 
       const result = await taskScheduling.schedule(task, { requestImmediateClaim: true });
@@ -285,9 +275,7 @@ describe('TaskScheduling', () => {
 
     test('ensureScheduled nudges when it creates a new task', async () => {
       const taskScheduling = new TaskScheduling(taskSchedulingOpts);
-      mockTaskStore.schedule.mockResolvedValueOnce(
-        taskManagerMock.createTask({ id: 'my-foo-id' })
-      );
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
 
       await taskScheduling.ensureScheduled(
         {
