@@ -180,6 +180,7 @@ export const RESULT_COLUMNS = {
   anrUsers: 'anr_users',
   hangUsers: 'hang_users',
   hangSessions: 'hang_sessions',
+  freezeSessions: 'freeze_sessions',
   durationBin: 'duration_bin',
   threshold: 'threshold',
   hangs: 'hangs',

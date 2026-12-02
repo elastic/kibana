@@ -59,6 +59,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           users: 3,
           crashRate: null,
           errorRate: null,
+          freezeRate: null,
           coldStart: null,
           coldStarts: 0,
         },
@@ -177,6 +178,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         users: 2,
         crashRate: null,
         errorRate: null,
+        freezeRate: null,
         coldStart: null,
         coldStarts: 0,
       });
@@ -192,6 +194,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         users: 1,
         crashRate: null,
         errorRate: null,
+        freezeRate: null,
         coldStart: null,
         coldStarts: 0,
       });
@@ -242,7 +245,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
   );
 
   apiTest(
-    'computes the crash rate, error rate and cold start of a release, and the rates of its time bucket, above the floors',
+    'computes the crash, error and freeze rates and cold start of a release, and the rates of its time bucket, above the floors',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
@@ -262,6 +265,8 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           users: BUSY_SESSIONS,
           crashRate: BUSY_CRASH_RATE,
           errorRate: 0.1,
+          // Above the floor, with no ANR nor hang
+          freezeRate: 0,
           // The guard leaves out the background launch, and `hot` counts in no average
           coldStart: BUSY_COLD_START.avg,
           coldStarts: BUSY_COLD_START.count,

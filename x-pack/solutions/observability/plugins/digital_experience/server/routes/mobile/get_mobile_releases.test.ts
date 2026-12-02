@@ -160,6 +160,7 @@ describe('getMobileReleases', () => {
         users: 10,
         crashRate: 0.01,
         errorRate: 0.25,
+        freezeRate: 0,
         coldStart: null,
         coldStarts: 0,
       },
@@ -170,6 +171,7 @@ describe('getMobileReleases', () => {
         users: 9,
         crashRate: null,
         errorRate: null,
+        freezeRate: null,
         coldStart: null,
         coldStarts: 0,
       },
@@ -212,6 +214,38 @@ describe('getMobileReleases', () => {
     // Both queries average the starts of the group
     [...requests('stats'), ...requests('other')].forEach(({ query }) =>
       expect(query).toContain('cold_start = AVG(cold_start_ms), cold_starts = COUNT(cold_start_ms)')
+    );
+  });
+
+  it('shows the share of sessions with a freeze of each release and "Other" from 100 sessions, clamped', async () => {
+    const { run, requests } = setup({
+      stats: [
+        { ...stats('6', 400), freeze_sessions: 6 },
+        // A `COUNT_DISTINCT` estimate above the sessions
+        { ...stats('5', 300), freeze_sessions: 301 },
+        stats('4', 200),
+        stats('3', 150),
+        { ...stats('2', 99), freeze_sessions: 3 },
+        // One more than the top, so some are left for "Other"
+        stats('1', 50),
+      ],
+      other: [{ sessions: 200, users: 40, exceptions: 0, freeze_sessions: 2 }],
+    });
+
+    const { releases } = await run();
+
+    expect(releases.map(({ release, freezeRate }) => [release, freezeRate])).toEqual([
+      ['6', 0.015],
+      ['5', 1],
+      ['4', 0],
+      ['3', 0],
+      ['2', null],
+      ['', 0.01],
+    ]);
+    [...requests('stats'), ...requests('other')].forEach(({ query }) =>
+      expect(query).toContain(
+        'freeze_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE (TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang"))'
+      )
     );
   });
 

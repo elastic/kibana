@@ -99,6 +99,28 @@ const ERROR_RATE_COLUMN = i18n.translate(
   { defaultMessage: 'Error rate' }
 );
 
+const FREEZE_RATE_COLUMN = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.freezeRate',
+  { defaultMessage: 'Freeze rate' }
+);
+
+const FREEZE_RATE_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.freezeRateDescription',
+  {
+    defaultMessage:
+      "Share of the release's sessions with at least one ANR (EDOT Android) or hang (EDOT iOS). Unlike Google Play's ANR rate, it counts sessions, not daily users, and every ANR, seen by the user or not.",
+  }
+);
+
+const FREEZE_RATE_NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.freezeRateNotEnoughDataTooltip',
+  {
+    defaultMessage:
+      'A release needs at least {minSessions} sessions in the time range to show a freeze rate.',
+    values: { minSessions: MIN_RELEASE_SESSIONS },
+  }
+);
+
 const filterLabel = (release: string, isSelected: boolean): string =>
   isSelected
     ? i18n.translate('xpack.digitalExperience.mobile.releases.table.removeFilter', {
@@ -249,6 +271,22 @@ const releaseColumns = ({
       ),
   },
   {
+    field: 'freezeRate',
+    name: FREEZE_RATE_COLUMN,
+    nameTooltip: { content: FREEZE_RATE_DESCRIPTION },
+    ...metricColumnPreset<MobileReleaseRow>(),
+    sortable: true,
+    'data-test-subj': 'digitalExperienceMobileReleaseFreezeRate',
+    render: (freezeRate: number | null) =>
+      freezeRate === null ? (
+        <EuiToolTip content={FREEZE_RATE_NOT_ENOUGH_DATA_TOOLTIP}>
+          <span tabIndex={0}>{NOT_ENOUGH_DATA_LABEL}</span>
+        </EuiToolTip>
+      ) : (
+        formatters.formatPrecisePercent(freezeRate)
+      ),
+  },
+  {
     field: 'coldStart',
     name: APP_START_TITLES.cold,
     nameTooltip: { content: APP_START_DESCRIPTIONS.cold },
@@ -281,7 +319,7 @@ const releaseColumns = ({
   },
 ];
 
-/** The releases with their sessions, users, error rate and cold start; a release filters the page by it. */
+/** The releases with their sessions, users, rates and cold start; a release filters the page by it. */
 export function ReleaseTable({
   releases,
   colors,

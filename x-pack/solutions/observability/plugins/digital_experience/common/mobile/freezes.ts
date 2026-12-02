@@ -11,6 +11,7 @@ import type {
   ESQLBinaryExpression,
   ESQLColumn,
   ESQLFunction,
+  ESQLSingleAstItem,
 } from '@elastic/esql/types';
 import { MOBILE_PLATFORM } from '../application_source';
 import type { HistogramInterval } from '../types/applications';
@@ -69,7 +70,7 @@ const errorKindOf = (): ESQLFunction =>
   Builder.expression.func.call('TO_STRING', [mobileColumn('errorKind')]);
 
 /** Whether a document is a freeze: an ANR or a hang. Not a crash, which has its own event name. */
-const isFreeze = (kind: ESQLColumn): ESQLBinaryExpression =>
+const isFreeze = (kind: ESQLAstExpression): ESQLBinaryExpression =>
   Builder.expression.func.binary('in', [
     kind,
     Builder.expression.list.tuple({
@@ -105,6 +106,13 @@ export const withFreezeSeries = (
       BY ${bucket} = BUCKET(@timestamp, ${toEsqlDuration(interval)}), ${kind}`
     .pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
 };
+
+/** Distinct sessions (`session.id`, case-insensitive) with an ANR or a hang, as a `STATS` field. */
+export const freezeSessionsStat = (): ESQLSingleAstItem =>
+  Builder.expression.where([
+    esql.exp`${resultColumn('freezeSessions')} = COUNT_DISTINCT(${normalizedSessionId()})`,
+    isFreeze(errorKindOf()),
+  ]);
 
 const installationIdOf = (): ESQLAstExpression => nonEmpty(mobileColumn('installationId'));
 

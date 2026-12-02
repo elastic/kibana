@@ -58,6 +58,7 @@ const RELEASES: MobileReleasesResponse = {
       users: 30,
       crashRate: 0.005,
       errorRate: 0.1,
+      freezeRate: null,
       coldStart: null,
       coldStarts: 0,
     },

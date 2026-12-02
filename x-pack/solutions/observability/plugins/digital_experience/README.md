@@ -141,13 +141,13 @@ on serverless and stateful.
   and release filters) and releases (on the selected OS), each with its sessions, and the
   platforms and environments.
 - **Release health** (`mobile_overview/release_health/`), below the KPI tiles and only when it
-  shows: a table of sessions, users, crash rate and error rate (exceptions per session, as the KPI
-  tile) per release, the crash and error rates by release over time side by side, the release
+  shows: a table of sessions, users, crash rate, error rate (exceptions per session, as the KPI
+  tile) and freeze rate (see **Stability**) per release, the crash and error rates by release over time side by side, the release
   adoption (sessions per release, stacked) full width below, each chart marking where a release
   first appears. Releases are grouped as the **top 5 by sessions** in the range, and **Other** for
   the rest (last in the table, left out when nothing falls outside the top 5; with a release filter
   there is one group). A release needs **100 sessions** (`MIN_RELEASE_SESSIONS`) in the range for a
-  crash or error rate: below it the table shows "Not enough data" and the rate charts leave the
+  crash, error or freeze rate: below it the table shows "Not enough data" and the rate charts leave the
   release out. Both rate charts also leave a gap for a time bucket with fewer than 10 sessions
   (`MIN_BUCKET_SESSIONS`), where one crash or exception would swing the rate from 0 to a spike; with
   no point left to draw, they say why. The charts' buckets line up with the user's time zone, as the
@@ -172,7 +172,7 @@ on serverless and stateful.
   survives a reload.
   The table, in a bordered panel like the KPIs and charts, shows each release's share of the
   sessions (none while filtered by a release, where it would read 100%), sorts by sessions, users,
-  crash rate, error rate or cold start ("Other" stays last) and shows the crash and error rates with
+  crash rate, error rate, freeze rate or cold start ("Other" stays last) and shows the rates with
   two decimals; a release filters the page by it (the `release` filter; not one longer than
   `MAX_RELEASE_LENGTH`, which the URL and the routes reject, as the release picker leaves it out),
   and the selected one shows as a pill whose cross takes the filter off. Each chart has a one-line
@@ -277,7 +277,10 @@ on serverless and stateful.
   **hang durations** chart bins the hangs that carry `attributes.elastic.error.duration` (under 1
   s, 1 to 2 s, 2 to 5 s, 5 s and over), from the logs only, and its tooltip lists the
   `elastic.error.threshold` values they were reported with, as a lower threshold reports more,
-  shorter hangs. Both attributes are proposed to the SDKs and read with `TO_DOUBLE`. Grouping by
+  shorter hangs. Both attributes are proposed to the SDKs and read with `TO_DOUBLE`. The release
+  table's **Freeze rate** is the share of a release's sessions (case-insensitive) with an ANR or a
+  hang, counted in the release stats query (`freezeSessionsStat`): unlike Google Play's ANR rate,
+  it counts sessions rather than daily users, and every ANR, seen by the user or not. Grouping by
   stack trace is still to come in rum-dev#67's milestone 2.
 
 ## Pages

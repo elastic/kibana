@@ -9,7 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import { termsQuery } from '@kbn/es-query';
 import { groupBy, orderBy, sortBy } from 'lodash';
 import { toAppStart } from '../../../common/mobile/app_starts';
-import { crashRateOf, mobilePanelRangeQuery } from '../../../common/mobile/crash_rate';
+import { crashRateOf, mobilePanelRangeQuery, shareOf } from '../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
 import {
   MIN_BUCKET_SESSIONS,
@@ -194,6 +194,10 @@ export const getMobileReleases = async ({
       errorRate:
         sessions >= MIN_RELEASE_SESSIONS
           ? errorRateOf(sessions, kpis[RESULT_COLUMNS.exceptions] ?? 0)
+          : null,
+      freezeRate:
+        sessions >= MIN_RELEASE_SESSIONS
+          ? shareOf(sessions, kpis[RESULT_COLUMNS.freezeSessions] ?? 0)
           : null,
       // The same floor as the rates, so a release's row is all shown or all held back
       coldStart: sessions >= MIN_RELEASE_SESSIONS ? coldStart.avg : null,

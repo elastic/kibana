@@ -19,6 +19,8 @@ export interface MobileReleaseRow {
   crashRate: number | null;
   /** Exceptions per session; `null` below the session floor. */
   errorRate: number | null;
+  /** Share of sessions with an ANR or a hang, 0 to 1; `null` below the session floor. */
+  freezeRate: number | null;
   /** Average cold start in milliseconds; `null` without cold starts. */
   coldStart: number | null;
   coldStarts: number;

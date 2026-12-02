@@ -7,6 +7,7 @@
 
 import { mobilePanelQuery } from './filters';
 import {
+  freezeSessionsStat,
   withAnrRates,
   withDeviceAnrRates,
   withFreezeSeries,
@@ -41,6 +42,20 @@ describe('withFreezeSeries', () => {
 
   it("doesn't read the crash events: a freeze isn't a crash", () => {
     expect(printed()).not.toContain('app.crash');
+  });
+});
+
+describe('freezeSessionsStat', () => {
+  it('counts the sessions with an ANR or a hang, case-insensitive', () => {
+    expect(
+      normalized(
+        mobilePanelQuery({ serviceName: 'shop-mobile' }).pipe`STATS ${freezeSessionsStat()}`.print(
+          'basic'
+        )
+      )
+    ).toContain(
+      '| STATS freeze_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE (TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang"))'
+    );
   });
 });
 

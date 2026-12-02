@@ -27,13 +27,14 @@ describe('release queries', () => {
     expect(withReleaseStats(query(), 6).print('basic')).toContain('!= ""');
   });
 
-  it('ranks the releases of the filtered documents with their KPIs and first sighting', () => {
+  it('ranks the releases of the filtered documents with their KPIs, sessions with a freeze and first sighting', () => {
     const { query: esql, params } = withReleaseStats(query(), 6).toRequest();
 
     expect(esql).toContain('WHERE `service.name` == ?service_name');
     expect(esql).toContain('WHERE `service.version` == ?release');
     expect(esql).toContain('`service.version` IS NOT NULL');
     expect(esql).toContain('STATS sessions = COUNT_DISTINCT(');
+    expect(esql).toContain('freeze_sessions = COUNT_DISTINCT(');
     expect(esql).toContain(
       'first_seen = MIN(@timestamp) WHERE release_sighting BY release = `service.version`'
     );
@@ -57,6 +58,7 @@ describe('release queries', () => {
 
     expect(esql).toContain('WHERE NOT (`service.version` IN ("2.0.0", "1.9.0"))');
     expect(esql).toContain('STATS sessions = COUNT_DISTINCT(');
+    expect(esql).toContain('freeze_sessions = COUNT_DISTINCT(');
     expect(esql).not.toContain(' BY ');
   });
 
