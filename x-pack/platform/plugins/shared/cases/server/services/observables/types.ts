@@ -77,3 +77,35 @@ export interface FindObservablesPageArgs {
   /** Matches values that start with it, ignoring case. */
   search?: string;
 }
+
+export interface CountCasesByKeysArgs {
+  keys: ObservableKey[];
+  /** Only objects of these owners count, so none do when it is empty. Every owner when not given. */
+  owners?: string[];
+  /** A case whose objects do not count, such as the case a search starts from. */
+  excludeCaseId?: string;
+}
+
+export interface FindCasesByKeysArgs extends CountCasesByKeysArgs {
+  /** Most cases kept. */
+  size: number;
+}
+
+export interface CaseHoldingKeys {
+  caseId: string;
+  /** How many objects of the case hold any of the keys. */
+  sharedCount: number;
+}
+
+export interface CasesHoldingKeys {
+  cases: CaseHoldingKeys[];
+  /** More cases hold the keys than were kept. */
+  capped: boolean;
+}
+
+export interface ObservableMatches {
+  /** How many objects of the case hold any of the keys. */
+  total: number;
+  /** The oldest of them, oldest first. */
+  observables: Observable[];
+}

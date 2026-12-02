@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { chunk } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import type { SavedObject, SavedObjectsRawDoc, SavedObjectsRawDocSource } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
@@ -12,31 +13,46 @@ import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
+  MAX_OBSERVABLES_PER_CASES_COUNT,
 } from '../../../../common/constants';
 import type { Observable } from '../../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
 import type {
+  CasesHoldingKeys,
   CaseWithFieldObservables,
+  CountCasesByKeysArgs,
+  FindCasesByKeysArgs,
   FindObservablesPageArgs,
   GetObservablesPreviewsOptions,
   ObservableKey,
+  ObservableMatches,
   ObservableServiceContext,
   ObservablesPageItem,
   ObservablesPreview,
 } from '../types';
-import type { CaseIdsAggregations, PreviewAggregations } from '../utils';
+import type {
+  CaseIdsAggregations,
+  CaseIdsBucket,
+  KeyCountAggregations,
+  PreviewAggregations,
+} from '../utils';
 import {
   assertSizeInRange,
   buildCaseIdsAggregations,
+  buildKeyCountAggregations,
   buildPreviewAggregations,
   buildSort,
   caseObservablesQuery,
   getPreviewSize,
   getTotal,
   keysQuery,
+  keysScopeQuery,
   logged,
+  OBSERVABLE_KEY_FIELDS,
   observableField,
   OLDEST_FIRST,
+  ownersFilter,
+  readKeyCounts,
   throwOnErrors,
   toObservable,
   valuePrefixQuery,
@@ -225,17 +241,182 @@ export class ObservableGetter {
         const response = await this.search<CaseIdsAggregations>({
           size: 0,
           query: {
-            bool: {
-              filter: [
-                valuePrefixQuery(prefix),
-                ...(owners != null ? [{ terms: { [observableField('owner')]: owners } }] : []),
-              ],
-            },
+            bool: { filter: [valuePrefixQuery(prefix), ...ownersFilter(owners)] },
           },
-          aggs: buildCaseIdsAggregations(size),
+          aggs: buildCaseIdsAggregations({ size }),
         });
 
         return (response.aggregations?.refs.cases.caseIds.buckets ?? []).map(({ key }) => key);
+      }
+    );
+  }
+
+  /**
+   * The type key and value of every object of a case, oldest first, reading only those two fields.
+   * A case holds at most about 10,000.
+   */
+  public async getKeysForCase(caseId: string): Promise<ObservableKey[]> {
+    return logged(this.context.log, `get the observable keys of case ${caseId}`, async () => {
+      const keys: ObservableKey[] = [];
+      let searchAfter: estypes.SortResults | undefined;
+
+      do {
+        const response = await this.search({
+          size: SCAN_PAGE_SIZE,
+          sort: OLDEST_FIRST,
+          // Without `type` in `_source` a hit is not a raw saved object, so the search returns it
+          // as stored instead of migrating its partial attributes.
+          _source: [OBSERVABLE_KEY_FIELDS.typeKey, OBSERVABLE_KEY_FIELDS.value],
+          ...(searchAfter != null && { search_after: searchAfter }),
+          query: caseObservablesQuery([caseId]),
+        });
+
+        const { hits } = response.hits;
+        for (const { _source: source } of hits) {
+          const attributes: Partial<ObservablePersistedAttributes> | undefined =
+            source?.[CASE_OBSERVABLE_SAVED_OBJECT];
+
+          if (attributes?.type_key != null && attributes.value != null) {
+            keys.push({ typeKey: attributes.type_key, value: attributes.value });
+          }
+        }
+
+        searchAfter = hits.length === SCAN_PAGE_SIZE ? hits[hits.length - 1].sort : undefined;
+      } while (searchAfter != null);
+
+      return keys;
+    });
+  }
+
+  /**
+   * For each key, in key order, how many cases other than the excluded case hold it as an object,
+   * in one search per `MAX_OBSERVABLES_PER_CASES_COUNT` keys and with no cap. Adds skip a key the
+   * case already holds, so a key's object count is its case count; only two adds of one key at the
+   * same moment count a case twice.
+   */
+  public async countCasesByKeys({
+    keys,
+    owners,
+    excludeCaseId,
+  }: CountCasesByKeysArgs): Promise<number[]> {
+    if (keys.length === 0) {
+      return [];
+    }
+
+    if (owners?.length === 0) {
+      return keys.map(() => 0);
+    }
+
+    return logged(
+      this.context.log,
+      `count the cases holding each of ${keys.length} observables`,
+      async () => {
+        const counts: number[] = [];
+
+        for (const keysChunk of chunk(keys, MAX_OBSERVABLES_PER_CASES_COUNT)) {
+          const response = await this.search<KeyCountAggregations>({
+            size: 0,
+            query: keysScopeQuery({ keys: keysChunk, owners, excludeCaseId }),
+            aggs: buildKeyCountAggregations(keysChunk, OBSERVABLE_KEY_FIELDS),
+          });
+
+          counts.push(
+            ...readKeyCounts(keysChunk, response.aggregations, ({ doc_count: count }) => count)
+          );
+        }
+
+        return counts;
+      }
+    );
+  }
+
+  /**
+   * The cases other than the excluded case holding any of the keys as objects, with how many of
+   * their objects hold one. Keeps up to `size` cases: those holding the most, then those whose
+   * newest match is newest, so that with one key the cut keeps the latest cases, not the lowest ids.
+   */
+  public async findCasesByKeys({
+    keys,
+    owners,
+    excludeCaseId,
+    size,
+  }: FindCasesByKeysArgs): Promise<CasesHoldingKeys> {
+    if (keys.length === 0 || owners?.length === 0) {
+      return { cases: [], capped: false };
+    }
+
+    return logged(
+      this.context.log,
+      `find up to ${size} cases holding any of ${keys.length} observables`,
+      async () => {
+        const response = await this.search<CaseIdsAggregations>({
+          size: 0,
+          query: keysScopeQuery({ keys, owners, excludeCaseId }),
+          aggs: buildCaseIdsAggregations(
+            { size, order: [{ _count: 'desc' }, { 'reverse>newest': 'desc' }] },
+            {
+              reverse: {
+                reverse_nested: {},
+                aggs: { newest: { max: { field: observableField('created_at') } } },
+              },
+            }
+          ),
+        });
+
+        const caseIds = response.aggregations?.refs.cases.caseIds;
+
+        return {
+          cases: (caseIds?.buckets ?? []).map(({ key, doc_count: sharedCount }: CaseIdsBucket) => ({
+            caseId: key,
+            sharedCount,
+          })),
+          capped: (caseIds?.sum_other_doc_count ?? 0) > 0,
+        };
+      }
+    );
+  }
+
+  /**
+   * For each of the cases, how many of its objects hold any of the keys and the oldest `size` of
+   * them, in one search. `size` must not exceed the index's `max_inner_result_window` (100 by
+   * default). Cases without a match are left out.
+   */
+  public async getMatchesForCases({
+    caseIds,
+    keys,
+    size,
+  }: {
+    caseIds: string[];
+    keys: ObservableKey[];
+    size: number;
+  }): Promise<Map<string, ObservableMatches>> {
+    const matches = new Map<string, ObservableMatches>();
+    const uniqueCaseIds = [...new Set(caseIds)];
+
+    if (uniqueCaseIds.length === 0 || keys.length === 0) {
+      return matches;
+    }
+
+    return logged(
+      this.context.log,
+      `get the observables of ${uniqueCaseIds.length} cases matching ${keys.length} observables`,
+      async () => {
+        const response = await this.search<PreviewAggregations>({
+          size: 0,
+          query: caseObservablesQuery(uniqueCaseIds, [keysQuery(keys)]),
+          aggs: buildPreviewAggregations(uniqueCaseIds, size),
+        });
+
+        for (const { key, reverse } of response.aggregations?.refs.cases.caseIds.buckets ?? []) {
+          matches.set(key, {
+            total: reverse.doc_count,
+            observables: (reverse.oldest?.hits.hits ?? []).map((hit) =>
+              this.toObservableFromRaw(hit)
+            ),
+          });
+        }
+
+        return matches;
       }
     );
   }

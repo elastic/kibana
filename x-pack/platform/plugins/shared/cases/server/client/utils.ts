@@ -637,3 +637,23 @@ export const buildAttachmentRequestFromFileJSON = ({
     ],
   },
 });
+
+/**
+ * The owners whose `cases-observables` objects a search for cases reads, so its cap does not fill
+ * with cases the user cannot see: the requested owners the user is authorized for, every authorized
+ * owner when none is requested, and every owner when authorization is off and none is requested.
+ */
+export const getObservableValueOwners = (
+  requestedOwners: string[],
+  authorizedOwners?: string[]
+): string[] | undefined => {
+  if (requestedOwners.length === 0) {
+    return authorizedOwners;
+  }
+
+  if (authorizedOwners == null) {
+    return requestedOwners;
+  }
+
+  return requestedOwners.filter((owner) => authorizedOwners.includes(owner));
+};

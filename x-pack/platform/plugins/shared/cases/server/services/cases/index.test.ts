@@ -4452,4 +4452,122 @@ describe('CasesService', () => {
       });
     });
   });
+
+  describe('searchCasesPage', () => {
+    const query = { term: { 'cases.owner': 'securitySolution' } };
+
+    it('pages and sorts like a find, with the exact total, and keeps only case hits', async () => {
+      const searchMock = jest.fn().mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: `${CASE_SAVED_OBJECT}:1`,
+              _source: { cases: basicESCaseFields, references: [] },
+            },
+            { _id: 'cases-comments:2', _source: { 'cases-comments': {}, references: [] } },
+          ],
+          total: { value: 7, relation: 'eq' },
+        },
+      });
+      Object.assign(unsecuredSavedObjectsClient, { search: searchMock });
+
+      const { cases, total } = await service.searchCasesPage({
+        namespaces: ['space-1'],
+        query,
+        caseOptions: { page: 2, perPage: 5, sortField: 'created_at', sortOrder: 'desc' },
+      });
+
+      expect(cases.map(({ id }) => id)).toEqual(['1']);
+      expect(total).toBe(7);
+      expect(searchMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: [CASE_SAVED_OBJECT],
+          namespaces: ['space-1'],
+          query,
+          track_total_hits: true,
+          from: 5,
+          size: 5,
+          sort: { 'cases.created_at': { order: 'desc' } },
+        })
+      );
+    });
+  });
+
+  describe('countCasesByObservableKeys', () => {
+    const query = { term: { 'cases.owner': 'securitySolution' } };
+
+    it("counts the cases holding each key in their field, within the query's cases", async () => {
+      const searchMock = jest.fn().mockResolvedValue({
+        hits: { hits: [], total: { value: 0 } },
+        aggregations: {
+          observables: {
+            type0: {
+              values: { buckets: [{ key: '10.0.0.8', doc_count: 3, cases: { doc_count: 2 } }] },
+            },
+          },
+        },
+      });
+      Object.assign(unsecuredSavedObjectsClient, { search: searchMock });
+      const keys = [
+        { typeKey: 'observable-type-ipv4', value: '10.0.0.8' },
+        { typeKey: 'observable-type-ipv4', value: '10.0.0.9' },
+      ];
+
+      await expect(
+        service.countCasesByObservableKeys({ namespaces: ['space-1'], query, keys })
+      ).resolves.toEqual([2, 0]);
+      expect(searchMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: [CASE_SAVED_OBJECT],
+          namespaces: ['space-1'],
+          size: 0,
+          query: {
+            bool: {
+              filter: [
+                query,
+                {
+                  nested: {
+                    path: 'cases.observables',
+                    query: {
+                      bool: {
+                        should: [
+                          {
+                            bool: {
+                              filter: [
+                                { term: { 'cases.observables.typeKey': 'observable-type-ipv4' } },
+                                { terms: { 'cases.observables.value': ['10.0.0.8', '10.0.0.9'] } },
+                              ],
+                            },
+                          },
+                        ],
+                        minimum_should_match: 1,
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('counts 1,000 keys per search', async () => {
+      const searchMock = jest.fn().mockResolvedValue({ hits: { hits: [] }, aggregations: {} });
+      Object.assign(unsecuredSavedObjectsClient, { search: searchMock });
+      const keys = Array.from({ length: 1_001 }, (_, index) => ({
+        typeKey: 'observable-type-ipv4',
+        value: `value-${index}`,
+      }));
+
+      const counts = await service.countCasesByObservableKeys({
+        namespaces: ['space-1'],
+        query,
+        keys,
+      });
+
+      expect(counts).toHaveLength(1_001);
+      expect(searchMock).toHaveBeenCalledTimes(2);
+    });
+  });
 });

@@ -237,29 +237,27 @@ export const compareSortValues = (
   return 0;
 };
 
+/** Matches the observables that reference any of the cases. */
+export const caseReferencesQuery = (caseIds: string[]): estypes.QueryDslQueryContainer => ({
+  nested: {
+    path: 'references',
+    query: {
+      bool: {
+        filter: [
+          { term: { 'references.type': CASE_SAVED_OBJECT } },
+          { terms: { 'references.id': caseIds } },
+        ],
+      },
+    },
+  },
+});
+
 /** Matches the observables of the cases that also match every one of `filters`. */
 export const caseObservablesQuery = (
   caseIds: string[],
   filters: estypes.QueryDslQueryContainer[] = []
 ): estypes.QueryDslQueryContainer => ({
-  bool: {
-    filter: [
-      {
-        nested: {
-          path: 'references',
-          query: {
-            bool: {
-              filter: [
-                { term: { 'references.type': CASE_SAVED_OBJECT } },
-                { terms: { 'references.id': caseIds } },
-              ],
-            },
-          },
-        },
-      },
-      ...filters,
-    ],
-  },
+  bool: { filter: [caseReferencesQuery(caseIds), ...filters] },
 });
 
 /**
@@ -270,65 +268,205 @@ export const valuePrefixQuery = (prefix: string): estypes.QueryDslQueryContainer
   prefix: { [observableField('value')]: { value: prefix, case_insensitive: true } },
 });
 
-export interface CaseIdsAggregations {
-  refs: { cases: { caseIds: { buckets: Array<{ key: string }> } } };
+export interface CaseIdsBucket {
+  key: string;
+  doc_count: number;
+}
+
+export interface CaseIdsAggregations<Bucket extends CaseIdsBucket = CaseIdsBucket> {
+  refs: { cases: { caseIds: { buckets: Bucket[]; sum_other_doc_count?: number } } };
 }
 
 /**
- * Groups the matching objects by case and keeps up to `size` case ids, the cases holding the most
- * matches first.
+ * Groups the matching objects by the case they reference. The `terms` options pick and order the
+ * case ids, by default the cases holding the most matches first; `aggs` runs under each case.
  */
 export const buildCaseIdsAggregations = (
-  size: number
+  terms: Omit<estypes.AggregationsTermsAggregation, 'field'>,
+  aggs?: Record<string, estypes.AggregationsAggregationContainer>
 ): Record<string, estypes.AggregationsAggregationContainer> => ({
   refs: {
     nested: { path: 'references' },
     aggs: {
       cases: {
         filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
-        aggs: { caseIds: { terms: { field: 'references.id', size } } },
+        aggs: {
+          caseIds: {
+            terms: { field: 'references.id', ...terms },
+            ...(aggs != null && { aggs }),
+          },
+        },
       },
     },
   },
 });
 
-/**
- * One clause per type key holding its values as a set, so the clause count follows the number of
- * types, not the number of observables, and stays far below Elasticsearch's clause limit.
- */
-export const keysQuery = (keys: ObservableKey[]): estypes.QueryDslQueryContainer => {
+/** The key of an observable, which no other type key and value pair shares. */
+export const observableKey = ({ typeKey, value }: ObservableKey): string =>
+  JSON.stringify([typeKey, value]);
+
+/** The values of the keys grouped by type key, without repeats. */
+export const groupValuesByTypeKey = (keys: ObservableKey[]): Map<string, string[]> => {
   const valuesByTypeKey = new Map<string, Set<string>>();
   for (const { typeKey, value } of keys) {
     valuesByTypeKey.set(typeKey, (valuesByTypeKey.get(typeKey) ?? new Set()).add(value));
   }
 
-  return {
-    bool: {
-      should: [...valuesByTypeKey].map(([typeKey, values]) => ({
-        bool: {
-          filter: [
-            { term: { [observableField('type_key')]: typeKey } },
-            { terms: { [observableField('value')]: [...values] } },
-          ],
-        },
-      })),
-      minimum_should_match: 1,
-    },
-  };
+  return new Map([...valuesByTypeKey].map(([typeKey, values]) => [typeKey, [...values]]));
 };
 
-export interface PreviewAggregations {
-  refs: {
-    cases: {
-      caseIds: {
-        buckets: Array<{
-          key: string;
-          reverse: { doc_count: number; oldest?: { hits: { hits: SavedObjectsRawDoc[] } } };
-        }>;
-      };
-    };
-  };
+/** The fields an observable's type key and value are stored in, as Elasticsearch sees them. */
+export interface ObservableKeyFields {
+  typeKey: string;
+  value: string;
 }
+
+export const OBSERVABLE_KEY_FIELDS: Readonly<ObservableKeyFields> = {
+  typeKey: observableField('type_key'),
+  value: observableField('value'),
+};
+
+/** The case's nested `observables` field. */
+export const CASE_FIELD_OBSERVABLES = `${CASE_SAVED_OBJECT}.observables`;
+
+export const CASE_FIELD_KEY_FIELDS: Readonly<ObservableKeyFields> = {
+  typeKey: `${CASE_FIELD_OBSERVABLES}.typeKey`,
+  value: `${CASE_FIELD_OBSERVABLES}.value`,
+};
+
+/**
+ * One clause per type key holding its values as a set, so the clause count follows the number of
+ * types, not the number of observables, and stays far below Elasticsearch's clause limit. `fields`
+ * names the fields of the store the query runs on, `cases-observables` objects by default.
+ */
+export const keysQuery = (
+  keys: ObservableKey[],
+  fields: Readonly<ObservableKeyFields> = OBSERVABLE_KEY_FIELDS
+): estypes.QueryDslQueryContainer => ({
+  bool: {
+    should: [...groupValuesByTypeKey(keys)].map(([typeKey, values]) => ({
+      bool: {
+        filter: [{ term: { [fields.typeKey]: typeKey } }, { terms: { [fields.value]: values } }],
+      },
+    })),
+    minimum_should_match: 1,
+  },
+});
+
+/** Matches the cases whose `observables` field holds any of the keys. */
+export const caseFieldKeysQuery = (keys: ObservableKey[]): estypes.QueryDslQueryContainer => ({
+  nested: { path: CASE_FIELD_OBSERVABLES, query: keysQuery(keys, CASE_FIELD_KEY_FIELDS) },
+});
+
+/** Keeps the observables of `owners` when it is given. */
+export const ownersFilter = (owners?: string[]): estypes.QueryDslQueryContainer[] =>
+  owners != null ? [{ terms: { [observableField('owner')]: owners } }] : [];
+
+/**
+ * Matches the observables holding any of the keys, of `owners` when it is given, outside the
+ * excluded case.
+ */
+export const keysScopeQuery = ({
+  keys,
+  owners,
+  excludeCaseId,
+}: {
+  keys: ObservableKey[];
+  owners?: string[];
+  excludeCaseId?: string;
+}): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: [keysQuery(keys), ...ownersFilter(owners)],
+    ...(excludeCaseId != null && { must_not: [caseReferencesQuery([excludeCaseId])] }),
+  },
+});
+
+export interface KeyCountBucket {
+  key: string;
+  doc_count: number;
+  /** The cases holding the value, when the count runs on the nested case field. */
+  cases?: { doc_count: number };
+}
+
+/** The aggregations `buildKeyCountAggregations` builds, as Elasticsearch returns them. */
+export type KeyCountAggregations = Partial<
+  Record<string, { values?: { buckets: KeyCountBucket[] } }>
+>;
+
+/**
+ * Counts every key in one search: a `filter` per type key holding a `terms` aggregation over that
+ * type key's values only (`include`). Each document then costs one lookup however many keys the
+ * search counts, where a `filters` bucket per key would test every key against every document.
+ * `aggs` runs under each value, such as a `reverse_nested` that counts the cases holding it.
+ */
+export const buildKeyCountAggregations = (
+  keys: ObservableKey[],
+  fields: Readonly<ObservableKeyFields>,
+  aggs?: Record<string, estypes.AggregationsAggregationContainer>
+): Record<string, estypes.AggregationsAggregationContainer> =>
+  Object.fromEntries(
+    [...groupValuesByTypeKey(keys)].map(([typeKey, values], index) => [
+      `type${index}`,
+      {
+        filter: { term: { [fields.typeKey]: typeKey } },
+        aggs: {
+          values: {
+            terms: { field: fields.value, include: values, size: values.length },
+            ...(aggs != null && { aggs }),
+          },
+        },
+      },
+    ])
+  );
+
+/**
+ * Reads each key's count, in key order, from the aggregations `buildKeyCountAggregations` built for
+ * the same keys. A key no document holds counts 0.
+ */
+export const readKeyCounts = (
+  keys: ObservableKey[],
+  aggregations: KeyCountAggregations | undefined,
+  count: (bucket: KeyCountBucket) => number
+): number[] => {
+  const counts = new Map<string, number>();
+  [...groupValuesByTypeKey(keys)].forEach(([typeKey], index) => {
+    for (const bucket of aggregations?.[`type${index}`]?.values?.buckets ?? []) {
+      counts.set(observableKey({ typeKey, value: bucket.key }), count(bucket));
+    }
+  });
+
+  return keys.map((key) => counts.get(observableKey(key)) ?? 0);
+};
+
+/** The aggregations `buildCaseFieldKeyCountAggregations` builds, as Elasticsearch returns them. */
+export interface CaseFieldKeyCountAggregations {
+  observables?: KeyCountAggregations;
+}
+
+/**
+ * Counts, for each key, the cases whose `observables` field holds it: the per-type-key counts of
+ * `buildKeyCountAggregations` inside the nested field, with a `reverse_nested` that counts cases.
+ */
+export const buildCaseFieldKeyCountAggregations = (
+  keys: ObservableKey[]
+): Record<string, estypes.AggregationsAggregationContainer> => ({
+  observables: {
+    nested: { path: CASE_FIELD_OBSERVABLES },
+    aggs: buildKeyCountAggregations(keys, CASE_FIELD_KEY_FIELDS, { cases: { reverse_nested: {} } }),
+  },
+});
+
+/** Reads each key's case count, in key order, from `buildCaseFieldKeyCountAggregations`. */
+export const readCaseFieldKeyCounts = (
+  keys: ObservableKey[],
+  aggregations: CaseFieldKeyCountAggregations | undefined
+): number[] => readKeyCounts(keys, aggregations?.observables, ({ cases }) => cases?.doc_count ?? 0);
+
+export type PreviewAggregations = CaseIdsAggregations<
+  CaseIdsBucket & {
+    reverse: { doc_count: number; oldest?: { hits: { hits: SavedObjectsRawDoc[] } } };
+  }
+>;
 
 /**
  * How many of their oldest objects the cases need to fill their responses to 50 observables after
@@ -348,29 +486,18 @@ export const getPreviewSize = (cases: CaseWithFieldObservables[]): number =>
 export const buildPreviewAggregations = (
   caseIds: string[],
   previewSize: number
-): Record<string, estypes.AggregationsAggregationContainer> => ({
-  refs: {
-    nested: { path: 'references' },
-    aggs: {
-      cases: {
-        filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
-        aggs: {
-          caseIds: {
-            terms: { field: 'references.id', size: caseIds.length, include: caseIds },
-            aggs: {
-              reverse: {
-                reverse_nested: {},
-                ...(previewSize > 0 && {
-                  aggs: { oldest: { top_hits: { size: previewSize, sort: OLDEST_FIRST } } },
-                }),
-              },
-            },
-          },
-        },
+): Record<string, estypes.AggregationsAggregationContainer> =>
+  buildCaseIdsAggregations(
+    { size: caseIds.length, include: caseIds },
+    {
+      reverse: {
+        reverse_nested: {},
+        ...(previewSize > 0 && {
+          aggs: { oldest: { top_hits: { size: previewSize, sort: OLDEST_FIRST } } },
+        }),
       },
-    },
-  },
-});
+    }
+  );
 
 export const getTotal = (total: estypes.SearchTotalHits | number | undefined): number =>
   typeof total === 'number' ? total : (total?.value ?? 0);
