@@ -125,6 +125,8 @@ consts:
   # Temporary: service accounts have no display name, so the chat would show the raw account
   # id. Remove once they carry one (elastic/security-team#20422).
   author_name: "Alert Triage worker"
+  # POC, shared-memory capture probe: the AI index whose dreaming learns from approved decisions.
+  shared_memory_ai_index: security-shared-memory-capture
 
 steps:
   - name: count_fp_candidates
@@ -504,6 +506,19 @@ steps:
           proposal_id: "{{ steps.create_fp_proposal.output.proposalId }}"
           investigation_id: "{{ inputs.conversation_id }}"
           approver: "{{ steps.get_proposal.output.decidedBy.username }}"
+
+      # POC, shared-memory capture probe. One Context Engine session memory per decision just stored,
+      # so dreaming can learn from the analyst's approval. Knowledge only: nothing here changes how
+      # decisions match or close alerts, so a failure must not fail the finished approval.
+      - name: remember_fp_decisions_after_approval
+        type: alertzero.poc.rememberTriageDecisions
+        if: "${{ steps.store_fp_decisions_after_approval.output.written > 0 }}"
+        on-failure:
+          continue: true
+        with:
+          decision_ids: "${{ steps.store_fp_decisions_after_approval.output.decision_ids }}"
+          ai_index_ids:
+            - "{{ consts.shared_memory_ai_index }}"
 
   - name: handle_dismissed
     type: if

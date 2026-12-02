@@ -27,7 +27,7 @@ export const ALERTZERO_FLOOR_ALERT_TRIAGE_REVOKE_DECISION_WORKFLOW = {
   id: ALERTZERO_FLOOR_ALERT_TRIAGE_REVOKE_DECISION_WORKFLOW_ID,
   management: ALERTZERO_INTERNAL_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 1,
+  version: 2,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'floor_alert_triage_revoke_decision.yaml');
   },

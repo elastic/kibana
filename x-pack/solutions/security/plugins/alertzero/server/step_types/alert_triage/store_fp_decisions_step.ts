@@ -6,7 +6,10 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
+import {
+  createServerStepDefinition,
+  type StepHandlerContext,
+} from '@kbn/workflows-extensions/server';
 import { TRIAGE_DECISIONS_AI_INDEX_DEST } from '../../../common/step_types/triage_decisions_index';
 import {
   triageStoreFpDecisionsStepCommonDefinition,
@@ -44,6 +47,41 @@ const NOTHING = {
   keys_over_cap: 0,
   written: 0,
   failed: 0,
+  decision_ids: [] as string[],
+};
+
+const MEMORY_LINK_FIELDS = ['memory_id', 'memory_user_id'] as const;
+
+/**
+ * POC, shared-memory capture probe. The memory link a decision being replaced carries, by id, so a
+ * re-approval keeps revising one memory per decision. A failed read loses only the link: the next
+ * memory is then written new.
+ */
+const readMemoryLinks = async (
+  es: ReturnType<StepHandlerContext['contextManager']['getScopedEsClient']>,
+  index: string,
+  ids: readonly string[]
+): Promise<Map<string, Record<string, string>>> => {
+  const links = new Map<string, Record<string, string>>();
+  try {
+    const { docs } = await es.mget<{ attributes?: Record<string, unknown> }>({
+      index,
+      ids: [...ids],
+      _source: MEMORY_LINK_FIELDS.map((field) => `attributes.${field}`),
+    });
+    for (const doc of docs) {
+      const attributes = 'found' in doc && doc.found ? doc._source?.attributes : undefined;
+      const link = Object.fromEntries(
+        MEMORY_LINK_FIELDS.flatMap((field) =>
+          typeof attributes?.[field] === 'string' ? [[field, attributes[field] as string]] : []
+        )
+      );
+      if (link.memory_id) links.set(doc._id, link);
+    }
+  } catch {
+    // A missing index has no links yet.
+  }
+  return links;
 };
 
 /**
@@ -166,14 +204,13 @@ export const getTriageStoreFpDecisionsStepDefinition = ({
 
         const now = new Date();
         const index = TRIAGE_DECISIONS_AI_INDEX_DEST.value;
-        const response = await contextManager.getScopedEsClient().bulk({
+        const es = contextManager.getScopedEsClient();
+        const ids = selection.selected.map((group) => decisionId(kind, group.hash));
+        const memoryLinks = await readMemoryLinks(es, index, ids);
+        const response = await es.bulk({
           refresh: 'wait_for',
-          operations: selection.selected.flatMap((group) => [
-            // shortcut: this overwrites, so a re-approval would reset a confirmed decision to
-            // `approved_via: group`. Nothing confirms decisions yet; use `create` plus an update
-            // when confirmation exists.
-            { index: { _index: index, _id: decisionId(kind, group.hash) } },
-            buildDecisionDocument({
+          operations: selection.selected.flatMap((group, i) => {
+            const document = buildDecisionDocument({
               kind,
               group,
               provenance: {
@@ -183,13 +220,27 @@ export const getTriageStoreFpDecisionsStepDefinition = ({
                 approver: input.approver,
                 now,
               },
-            }),
-          ]),
+            });
+            const link = memoryLinks.get(ids[i]);
+            return [
+              // shortcut: this overwrites, so a re-approval would reset a confirmed decision to
+              // `approved_via: group`. Nothing confirms decisions yet; use `create` plus an update
+              // when confirmation exists.
+              { index: { _index: index, _id: ids[i] } },
+              link
+                ? {
+                    ...document,
+                    attributes: { ...(document.attributes as Record<string, unknown>), ...link },
+                  }
+                : document,
+            ];
+          }),
         });
 
         const failedItems = response.errors
           ? response.items.filter((item) => item.index?.error !== undefined)
           : [];
+        const decisionIds = ids.filter((_, i) => response.items[i]?.index?.error === undefined);
         const written = selection.selected.length - failedItems.length;
         // Nothing stored is a failure, not a quiet success: a reader of `skip_reason` must see it.
         if (written === 0) {
@@ -203,7 +254,12 @@ export const getTriageStoreFpDecisionsStepDefinition = ({
             `${failedItems.length} of ${selection.selected.length} triage decisions were not stored`
           );
         }
-        return result('none', { ...counts, written, failed: failedItems.length });
+        return result('none', {
+          ...counts,
+          written,
+          failed: failedItems.length,
+          decision_ids: decisionIds,
+        });
       } catch (error) {
         logger.warn(
           `Triage decisions were not stored: ${error instanceof Error ? error.message : error}`

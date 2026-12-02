@@ -17,6 +17,7 @@ import {
 import { chunk } from 'lodash';
 import type { Subscription } from 'rxjs';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { serviceAccountUserId } from '@kbn/agent-builder-common';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
 import type { ActionCatalogClient } from '@kbn/proposals-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
@@ -83,6 +84,8 @@ import type { StoryProposal } from './services/investigation_summary/format_stor
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
 import { getPocRecallLearnedKnowledgeStepDefinition } from './step_types/poc_recall_learned_knowledge/poc_recall_learned_knowledge_step';
+import { getPocRememberTriageDecisionsStepDefinition } from './step_types/poc_triage_decision_memory/remember_triage_decisions_step';
+import { getPocForgetTriageDecisionMemoryStepDefinition } from './step_types/poc_triage_decision_memory/forget_triage_decision_memory_step';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
 import {
@@ -235,6 +238,24 @@ export class AlertZeroPlugin implements Plugin<
       registerAiIndices({ contextEngine });
       workflowsExtensions.registerStepDefinition(
         getPocRecallLearnedKnowledgeStepDefinition({
+          getContextEngine: () => this.contextEngineStart,
+        })
+      );
+      workflowsExtensions.registerStepDefinition(
+        getPocRememberTriageDecisionsStepDefinition({
+          getContextEngine: () => this.contextEngineStart,
+          resolveMemoryOwner: async (request) => {
+            const core = this.requireCoreStart();
+            const principal = core.security.authc.getPrincipal(request);
+            if (principal?.type === 'service_account') {
+              return serviceAccountUserId(principal.serviceAccountId);
+            }
+            return (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
+          },
+        })
+      );
+      workflowsExtensions.registerStepDefinition(
+        getPocForgetTriageDecisionMemoryStepDefinition({
           getContextEngine: () => this.contextEngineStart,
         })
       );

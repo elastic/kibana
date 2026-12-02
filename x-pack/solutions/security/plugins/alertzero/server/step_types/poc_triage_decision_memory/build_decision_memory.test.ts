@@ -1,0 +1,88 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { buildDecisionMemory, parseVerdictNote } from './build_decision_memory';
+
+const NOTE = [
+  '**Verdict:** false_positive',
+  '**Confidence:** 0.98',
+  'Gate D: trusted Acme updater performs a routine scheduled check.',
+  '**Contributing factors**',
+  '- Trusted Acme signature',
+  '- Standard service parent',
+].join('\n');
+
+const decision = {
+  id: 'fp-decision-abc',
+  expires_at: '2026-12-31T00:00:00.000Z',
+  attributes: {
+    rule_id: 'rule-1',
+    rule_revision: 1,
+    rule_name: 'Vendor updater runs',
+    condition: [
+      'process.executable=c:\\acme\\update.exe',
+      'process.code_signature.subject_name=Acme',
+    ],
+    alert_count: 2,
+    approver: 'analyst',
+    decided_at: '2026-12-01T00:00:00.000Z',
+    proposal_id: 'proposal-1',
+    investigation_id: 'investigation-1',
+    approved_via: 'group',
+  },
+};
+
+const alert = (id: string, severity: string) => ({
+  id,
+  source: {
+    'process.executable': 'C:\\Acme\\update.exe',
+    'kibana.alert.severity': severity,
+    host: { name: 'host-1' },
+  },
+});
+
+describe('buildDecisionMemory', () => {
+  it('reads a verdict note and ignores other notes', () => {
+    expect(parseVerdictNote('a1', NOTE)).toEqual({
+      alertId: 'a1',
+      verdict: 'false_positive',
+      confidence: '0.98',
+      rationale: 'Gate D: trusted Acme updater performs a routine scheduled check.',
+      factors: ['Trusted Acme signature', 'Standard service parent'],
+    });
+    expect(parseVerdictNote('a1', 'an analyst comment')).toBeUndefined();
+  });
+
+  it('states the decision, its exact pattern and the evidence, and keeps the decision id on the memory', () => {
+    const verdict = parseVerdictNote('a1', NOTE)!;
+    const { content, attributes } = buildDecisionMemory({
+      decision,
+      alerts: [alert('a1', 'low'), alert('a2', 'high')],
+      verdicts: [verdict, { ...verdict, alertId: 'a2' }],
+      alertsIndex: '.alerts-security.alerts-default',
+    });
+
+    expect(content).toContain('Decision fp-decision-abc: approved by analyst');
+    expect(content).toContain('- process.executable = c:\\acme\\update.exe');
+    expect(content).toContain('compared case-insensitively');
+    expect(content).toContain('- kibana.alert.severity: low (1 alerts); high (1 alerts)');
+    expect(content).toContain('- host.name: host-1');
+    expect(content).toContain('- 2 of 2 alerts: verdict false_positive, confidence 0.98.');
+    expect(content).toContain("Gate D, as Alert Triage's classification prompt defines it");
+    expect(attributes).toEqual({
+      source: 'alertzero.alert_triage.decision',
+      decision_id: 'fp-decision-abc',
+      investigation_id: 'investigation-1',
+      proposal_id: 'proposal-1',
+      rule_id: 'rule-1',
+      rule_revision: '1',
+      decided_at: '2026-12-01T00:00:00.000Z',
+      expires_at: '2026-12-31T00:00:00.000Z',
+      approved_via: 'group',
+    });
+  });
+});

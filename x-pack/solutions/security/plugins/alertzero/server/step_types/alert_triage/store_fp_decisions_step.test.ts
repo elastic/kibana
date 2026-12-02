@@ -43,6 +43,7 @@ const setup = ({
   closedWithoutReason = [],
   mode = 'shadow',
   runSpace = 'default',
+  replacedDecisions = [],
 }: {
   alerts: Array<{ _id: string; _source: Record<string, unknown> }>;
   keysWithVerdicts?: string[];
@@ -56,6 +57,8 @@ const setup = ({
   mode?: 'off' | 'shadow' | 'on';
   /** The space of the workflow run. */
   runSpace?: string;
+  /** What `mget` finds under the ids about to be written. */
+  replacedDecisions?: Array<Record<string, unknown>>;
 }) => {
   const callKibanaApi = jest.fn(async ({ body }: { body: { aggs?: unknown; query?: unknown } }) => {
     if (body.aggs) {
@@ -86,6 +89,7 @@ const setup = ({
     return { body: { hits: { hits: alerts } } };
   });
   const bulk = jest.fn(async () => bulkResponse);
+  const mget = jest.fn(async () => ({ docs: replacedDecisions }));
   const isContextEngineEnabled = jest.fn(async () => enabled);
   const run = (input: Record<string, unknown>) =>
     getTriageStoreFpDecisionsStepDefinition({
@@ -105,11 +109,11 @@ const setup = ({
         callKibanaApi,
         getContext: () => ({ workflow: { spaceId: runSpace } }),
         getFakeRequest: () => ({}),
-        getScopedEsClient: () => ({ bulk }),
+        getScopedEsClient: () => ({ bulk, mget }),
       },
       logger: { warn: jest.fn() },
     } as unknown as StepHandlerContext<unknown, unknown>);
-  return { run, callKibanaApi, bulk, isContextEngineEnabled };
+  return { run, callKibanaApi, bulk, mget, isContextEngineEnabled };
 };
 
 const written = (bulk: jest.Mock) =>
@@ -380,12 +384,45 @@ describe('triage store decisions step', () => {
     }
   );
 
+  it('keeps the memory link of the decision a re-approval replaces, and reports what it wrote', async () => {
+    const id = `fp-decision-${hashOf('a.exe')}`;
+    const { run, bulk } = setup({
+      alerts: alertsOf([['a.exe', 3]]),
+      replacedDecisions: [
+        {
+          _id: id,
+          found: true,
+          _source: { attributes: { memory_id: 'memory-1', memory_user_id: 'service_account:x' } },
+        },
+      ],
+    });
+
+    const { output } = await run({});
+
+    expect(output).toEqual(expect.objectContaining({ written: 1, decision_ids: [id] }));
+    expect(written(bulk)[1].attributes).toEqual(
+      expect.objectContaining({
+        memory_id: 'memory-1',
+        memory_user_id: 'service_account:x',
+        proposal_id: 'proposal-1',
+      })
+    );
+  });
+
+  it('writes a decision with no memory link when the one it replaces has none', async () => {
+    const { run, bulk } = setup({ alerts: alertsOf([['a.exe', 3]]) });
+
+    await run({});
+
+    expect(written(bulk)[1].attributes).not.toHaveProperty('memory_id');
+  });
+
   it('counts the decisions that failed and those that were stored', async () => {
     const partial = {
       errors: true,
       items: [{ index: { status: 201 } }, { index: { status: 500, error: { type: 'x' } } }],
     };
-    const { run } = setup({
+    const { run, bulk } = setup({
       alerts: alertsOf([
         ['a.exe', 3],
         ['b.exe', 3],
@@ -395,7 +432,14 @@ describe('triage store decisions step', () => {
 
     const { output } = await run({});
 
-    expect(output).toEqual(expect.objectContaining({ skip_reason: 'none', written: 1, failed: 1 }));
+    expect(output).toEqual(
+      expect.objectContaining({
+        skip_reason: 'none',
+        written: 1,
+        failed: 1,
+        decision_ids: [written(bulk)[0].index._id],
+      })
+    );
   });
 
   it('stores no decision for alerts with no strict key', async () => {
