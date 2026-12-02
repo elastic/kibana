@@ -9,15 +9,14 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
-import { MAX_DREAMING_STEP_MEMORIES } from '../dreaming';
 import { aiIndexIdSchema } from './ki';
+import { dreamingMemorySchema } from './dreaming_memory';
 
 export const READ_SESSION_MEMORIES_STEP_ID = 'context-engine.readSessionMemories' as const;
 
 /** The most revisions one read looks at. */
 export const MAX_SESSION_MEMORIES_READ_SIZE = 1000;
 export const DEFAULT_SESSION_MEMORIES_READ_SIZE = 500;
-export const DEFAULT_SESSION_MEMORIES_BATCH_SIZE = 100;
 const MAX_TIMESTAMP_LENGTH = 64;
 const MAX_CURSOR_LENGTH = 512;
 
@@ -45,25 +44,15 @@ export const readSessionMemoriesInputSchema = lazySchema(() =>
       .describe(
         `How many revisions to look at, oldest first. Defaults to ${DEFAULT_SESSION_MEMORIES_READ_SIZE}.`
       ),
-    batch_size: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_DREAMING_STEP_MEMORIES)
-      .optional()
-      .describe(
-        `The most memories in one batch: what one model call reads. Defaults to ${DEFAULT_SESSION_MEMORIES_BATCH_SIZE}.`
-      ),
   })
 );
 
 export const readSessionMemoriesOutputSchema = lazySchema(() =>
   z.object({
-    count: z.number().describe('How many memories the batches hold'),
-    batches: z
-      .array(z.array(z.string()))
+    memories: z
+      .array(dreamingMemorySchema)
       .describe(
-        'The ids of the memories in batches for the model, a call each, oldest first. Pass each to loadSessionMemories for its memories'
+        'The latest revision of each memory, oldest first, shaped as the memories applyDreamChanges takes'
       ),
     resume_from: z
       .string()

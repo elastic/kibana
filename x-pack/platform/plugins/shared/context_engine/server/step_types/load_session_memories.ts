@@ -13,7 +13,7 @@ import { assertAiIndexReadable } from './read_session_helpers';
 import { toMemory } from './read_session_memories';
 
 /**
- * Loads the memories of one batch that `readSessionMemories` made. The store is read as the
+ * Loads the memories of one batch that `readSessionMemoryBatches` made. The store is read as the
  * internal user, after checking that the workflow user can read AI indices in the space.
  */
 export const getLoadSessionMemoriesStepDefinition = (deps: DreamingStepDependencies) =>

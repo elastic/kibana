@@ -150,7 +150,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     const engine = createWorkflowLiquidEngine();
     const variables = { resume_from: '2026-10-20T00:00:00.000Z', resume_after_id: 'm-9' };
 
-    expect(read.type).toBe('context-engine.readSessionMemories');
+    expect(read.type).toBe('context-engine.readSessionMemoryBatches');
     expect(read.with?.ai_index_id).toBe('{{ consts.ai_index_id }}');
     expect(engine.parseAndRenderSync(String(read.with?.since), { variables })).toBe(
       '2026-10-20T00:00:00.000Z'

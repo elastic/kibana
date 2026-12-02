@@ -120,7 +120,7 @@ steps:
     max-iterations: 100
     steps:
       - name: read_memories
-        type: context-engine.readSessionMemories
+        type: context-engine.readSessionMemoryBatches
         with:
           ai_index_id: '{{ consts.ai_index_id }}'
           since: '{{ variables.resume_from }}'

@@ -33,7 +33,7 @@ triggers:
       properties:
         ids:
           type: array
-          description: The ids of the memories of the batch, as readSessionMemories batched them.
+          description: The ids of the memories of the batch, as readSessionMemoryBatches batched them.
           items:
             type: string
         run_id:

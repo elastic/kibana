@@ -522,7 +522,7 @@ background write errors, `not_found`, `failed`, and Elasticsearch errors as fail
 Dreaming reads what agents saved in the two session stores, and nothing from the AI index it
 writes to or from traces.
 
-- The dreaming workflow reads **session memories** with `context-engine.readSessionMemories`.
+- The dreaming workflow reads **session memories** with `context-engine.readSessionMemoryBatches`.
   It reads the memories that list the AI index in `ai_index_ids` and were remembered or revised
   since the last run, across all users of the space. A memory revised since is read once, as its
   latest revision. A forgotten memory, or one whose latest revision no longer lists the AI index,

@@ -50,10 +50,13 @@ export const registerMaintenanceStepDefinitions = (
   );
 };
 
-/** Registers the step of the managed dreaming workflows that loads session memories, which the server registers whatever the setting. */
+/** Registers the steps of the managed dreaming workflows that read and load session memories, which the server registers whatever the setting. */
 export const registerSessionMemoryStepDefinitions = (
   workflowsExtensions: WorkflowsExtensionsPublicPluginSetup
 ): void => {
+  workflowsExtensions.registerStepDefinition(
+    async () => (await import('./definitions')).readSessionMemoryBatchesStepDefinition
+  );
   workflowsExtensions.registerStepDefinition(
     async () => (await import('./definitions')).loadSessionMemoriesStepDefinition
   );

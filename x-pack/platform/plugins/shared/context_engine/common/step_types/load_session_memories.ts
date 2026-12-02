@@ -24,7 +24,7 @@ export const loadSessionMemoriesInputSchema = lazySchema(() =>
       .array(z.string().max(MAX_MEMORY_ID_LENGTH))
       .min(1)
       .max(MAX_DREAMING_STEP_MEMORIES)
-      .describe('The memory ids of one batch, as readSessionMemories returned them'),
+      .describe('The memory ids of one batch, as readSessionMemoryBatches returned them'),
   })
 );
 
@@ -51,7 +51,7 @@ export const loadSessionMemoriesStepCommonDefinition: CommonStepDefinition<
   description: i18n.translate(
     'xpack.contextEngine.workflows.steps.loadSessionMemories.description',
     {
-      defaultMessage: 'Load the memories of one batch that readSessionMemories made.',
+      defaultMessage: 'Load the memories of one batch that readSessionMemoryBatches made.',
     }
   ),
   category: StepCategory.Kibana,

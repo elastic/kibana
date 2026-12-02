@@ -7,11 +7,10 @@
 
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
-  DEFAULT_SESSION_MEMORIES_BATCH_SIZE,
   DEFAULT_SESSION_MEMORIES_READ_SIZE,
   readSessionMemoriesStepCommonDefinition,
+  type ReadSessionMemoriesOutput,
 } from '../../common/step_types/read_session_memories';
-import type { DreamingMemory } from '../../common/step_types/dreaming_memory';
 import { assertAiIndexReadable } from './read_session_helpers';
 import { SESSION_MEMORY_ID_PREFIX } from '../dreaming/ids';
 import type { SessionMemory } from '../session_memory/types';
@@ -20,11 +19,6 @@ import type { DreamingStepDependencies } from './helpers';
 export const SESSION_MEMORY_TYPE = 'memory.session';
 
 const MAX_TITLE_CHARS = 120;
-
-const chunk = <T>(items: T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
-    items.slice(index * size, (index + 1) * size)
-  );
 
 const titleOf = (content: string): string => {
   const [firstLine = ''] = content.trim().split('\n');
@@ -36,7 +30,7 @@ const titleOf = (content: string): string => {
 export const toMemory = (
   { id, sessionId, content, attributes, revisedAt }: SessionMemory,
   spaceId: string
-): DreamingMemory => ({
+): ReadSessionMemoriesOutput['memories'][number] => ({
   id: `${SESSION_MEMORY_ID_PREFIX}${id}`,
   type: SESSION_MEMORY_TYPE,
   title: titleOf(content),
@@ -60,9 +54,8 @@ export const getReadSessionMemoriesStepDefinition = (deps: DreamingStepDependenc
         since,
         after,
         size = DEFAULT_SESSION_MEMORIES_READ_SIZE,
-        batch_size: batchSize = DEFAULT_SESSION_MEMORIES_BATCH_SIZE,
       } = context.input;
-      const empty = { count: 0, batches: [], resume_from: '', resume_after_id: '' };
+      const empty = { memories: [], resume_from: '', resume_after_id: '' };
       if (!(await assertAiIndexReadable(deps, context, aiIndexId, spaceId))) {
         return { output: empty };
       }
@@ -78,11 +71,7 @@ export const getReadSessionMemoriesStepDefinition = (deps: DreamingStepDependenc
       });
       return {
         output: {
-          count: memories.length,
-          batches: chunk(
-            memories.map(({ id }) => `${SESSION_MEMORY_ID_PREFIX}${id}`),
-            batchSize
-          ),
+          memories: memories.map((memory) => toMemory(memory, spaceId)),
           resume_from: next?.revisedAt ?? '',
           resume_after_id: next?.id ?? '',
         },

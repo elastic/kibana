@@ -50,8 +50,17 @@ describe('readSessionMemories step', () => {
   it('reads the memories of the AI index in the space, shaped as dreaming memories visible in it', async () => {
     await expect(run({ ...input, after: 'memory-0', size: 20 })).resolves.toEqual({
       output: {
-        count: 1,
-        batches: [['session-memory:memory-1']],
+        memories: [
+          {
+            id: 'session-memory:memory-1',
+            type: 'memory.session',
+            title: 'Priya prefers aisle seats.',
+            content: memory.content,
+            updated_at: memory.revisedAt,
+            attributes: { source: 'chat', 'session.id': 'session-1' },
+            permissions: { kibana: { privileges: [{ space: 'team-a' }] } },
+          },
+        ],
         resume_from: '',
         resume_after_id: '',
       },
@@ -76,19 +85,14 @@ describe('readSessionMemories step', () => {
     });
   });
 
-  it('batches the ids of the memories it read, oldest first', async () => {
+  it('cuts a long first line short in the title', async () => {
     readRevised.mockResolvedValue({
-      memories: ['a', 'b', 'c'].map((id) => ({ ...memory, id })),
+      memories: [{ ...memory, content: 'x'.repeat(300) }],
     });
 
-    const result = await run({ ...input, batch_size: 2 });
+    const result = await run();
 
-    expect(result.output).toEqual(
-      expect.objectContaining({
-        count: 3,
-        batches: [['session-memory:a', 'session-memory:b'], ['session-memory:c']],
-      })
-    );
+    expect(result.output?.memories[0].title).toBe(`${'x'.repeat(120)} […]`);
   });
 
   it('hands back where the read stopped when it was cut', async () => {
@@ -99,8 +103,7 @@ describe('readSessionMemories step', () => {
 
     await expect(run()).resolves.toEqual({
       output: {
-        count: 0,
-        batches: [],
+        memories: [],
         resume_from: '2026-11-11T12:45:00.000Z',
         resume_after_id: 'memory-9',
       },
@@ -111,7 +114,7 @@ describe('readSessionMemories step', () => {
     memoryEnabled = false;
 
     await expect(run()).resolves.toEqual({
-      output: { count: 0, batches: [], resume_from: '', resume_after_id: '' },
+      output: { memories: [], resume_from: '', resume_after_id: '' },
     });
     expect(readRevised).not.toHaveBeenCalled();
   });
