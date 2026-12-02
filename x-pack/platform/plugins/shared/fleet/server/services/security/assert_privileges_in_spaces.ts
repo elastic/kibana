@@ -135,8 +135,9 @@ export async function assertCanWriteSettingsObject({
   if (!isRbacActive(request)) {
     return;
   }
+  // A default also needs the reference check: a policy shared to all spaces needs a global grant.
   if (isDefault) {
-    return assertCanManageDefaultSettings(request, objectType);
+    await assertCanManageDefaultSettings(request, objectType);
   }
   const results = await Promise.all(references.map(({ getSpaces }) => getSpaces()));
   if (results.some(({ truncated }) => truncated)) {

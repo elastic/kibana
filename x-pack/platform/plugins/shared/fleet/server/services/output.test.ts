@@ -6290,37 +6290,49 @@ describe('Output Service', () => {
         );
       });
 
-      it('authorizes and clears both ids when deleting by saved-object id', async () => {
+      it('authorizes both ids and clears them in a single pass when deleting by saved-object id', async () => {
         mockSecurity(true);
         getMockedSoClient();
         const savedObjectId = outputIdToUuid('output-test');
+        const refIds = [savedObjectId, 'output-test'];
 
         await outputService.delete(savedObjectId, { request: mockRequest });
 
-        for (const refId of [savedObjectId, 'output-test']) {
+        for (const refId of refIds) {
           expect(mockedAgentPolicyService.getSpacesForPoliciesUsingOutput).toHaveBeenCalledWith(
             refId
           );
           expect(mockedPackagePolicyService.getSpacesForPoliciesUsingOutput).toHaveBeenCalledWith(
             refId
           );
-          expect(mockedAgentPolicyService.removeOutputFromAll).toHaveBeenCalledWith(
-            expect.anything(),
-            refId,
-            expect.anything()
-          );
-          expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledWith(
-            expect.anything(),
-            refId,
-            expect.anything()
-          );
         }
+        expect(mockedAgentPolicyService.removeOutputFromAll).toHaveBeenCalledTimes(1);
+        expect(mockedAgentPolicyService.removeOutputFromAll).toHaveBeenCalledWith(
+          undefined,
+          refIds,
+          expect.anything()
+        );
+        expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledTimes(1);
+        expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledWith(
+          undefined,
+          refIds,
+          expect.anything()
+        );
       });
 
-      it('authorizes both ids when updating by saved-object id', async () => {
-        mockSecurity(false);
+      it('rejects an update by saved-object id when the public id is used in an unauthorized space', async () => {
+        mockSecurity(true);
         const soClient = getMockedSoClient();
         const savedObjectId = outputIdToUuid('output-test');
+        mockedAgentPolicyService.getSpacesForPoliciesUsingOutput.mockImplementation(
+          async (refId: string) => ({
+            spaceIds: new Set([refId === 'output-test' ? 'hidden-space' : 'default']),
+            truncated: false,
+          })
+        );
+        mockAtSpaces.mockImplementation(async (spaceIds: string[]) => ({
+          hasAllRequested: !spaceIds.includes('hidden-space'),
+        }));
 
         await expect(
           outputService.update(
@@ -6332,14 +6344,9 @@ describe('Output Service', () => {
           )
         ).rejects.toThrow(/Insufficient privileges to update output/);
 
-        for (const refId of [savedObjectId, 'output-test']) {
-          expect(mockedAgentPolicyService.getSpacesForPoliciesUsingOutput).toHaveBeenCalledWith(
-            refId
-          );
-          expect(mockedPackagePolicyService.getSpacesForPoliciesUsingOutput).toHaveBeenCalledWith(
-            refId
-          );
-        }
+        expect(mockAtSpaces).toHaveBeenCalledWith(['default'], expect.anything());
+        expect(mockAtSpaces).toHaveBeenCalledWith(['hidden-space'], expect.anything());
+        expect(soClient.update).not.toHaveBeenCalled();
       });
     });
   });

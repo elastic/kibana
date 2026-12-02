@@ -307,7 +307,7 @@ export interface PackagePolicyClient {
    */
   removeOutputFromAll(
     esClient: ElasticsearchClient,
-    outputId: string,
+    outputId: string | string[],
     options?: { force?: boolean }
   ): Promise<void>;
 

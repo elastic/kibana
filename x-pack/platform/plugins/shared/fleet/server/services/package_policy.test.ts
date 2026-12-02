@@ -15613,6 +15613,53 @@ describe('Package policy service', () => {
     });
   });
 
+  describe('getSpacesForPoliciesUsingOutput', () => {
+    function startWith(savedObjects: any[], total = savedObjects.length) {
+      const soClient = createSavedObjectClientMock();
+      soClient.find.mockResolvedValue({ saved_objects: savedObjects, total } as any);
+      appContextService.start(
+        createAppContextStartContractMock(undefined, false, {
+          internal: soClient,
+          withoutSpaceExtensions: soClient,
+        })
+      );
+    }
+
+    it('maps a legacy package policy without namespaces to all spaces (*)', async () => {
+      startWith([{ id: 'legacy-package-policy', namespaces: undefined }]);
+
+      const { spaceIds, truncated } = await packagePolicyService.getSpacesForPoliciesUsingOutput(
+        'output-id-123'
+      );
+
+      expect(spaceIds).toEqual(new Set(['*']));
+      expect(truncated).toBe(false);
+    });
+
+    it('collects the namespaces of space-aware package policies', async () => {
+      startWith([
+        { id: 'p1', namespaces: ['default'] },
+        { id: 'p2', namespaces: ['space-a'] },
+      ]);
+
+      const { spaceIds } = await packagePolicyService.getSpacesForPoliciesUsingOutput(
+        'output-id-123'
+      );
+
+      expect(spaceIds).toEqual(new Set(['default', 'space-a']));
+    });
+
+    it('reports truncation when more policies match than were returned', async () => {
+      startWith([{ id: 'p1', namespaces: ['default'] }], 2);
+
+      const { truncated } = await packagePolicyService.getSpacesForPoliciesUsingOutput(
+        'output-id-123'
+      );
+
+      expect(truncated).toBe(true);
+    });
+  });
+
   describe('Package policy rollback', () => {
     const mockSoClient = createSavedObjectClientMock();
     const id = 'test-package-policy';

@@ -297,11 +297,20 @@ describe('assertCanWriteSettingsObject', () => {
     expect(mockGetAllSpaceIds).not.toHaveBeenCalled();
   });
 
-  it('checks all spaces, and only all spaces, for a default object', async () => {
+  it('checks all spaces and the referencing policy spaces for a default object', async () => {
     await assertCanWriteSettingsObject(params(true));
 
     expect(mockFns.atSpaces).toHaveBeenCalledWith(['default'], expect.any(Object));
-    expect(getSpaces).not.toHaveBeenCalled();
+    expect(mockFns.atSpaces).toHaveBeenCalledWith(['space-a'], expect.any(Object));
+  });
+
+  it('requires a global grant for a default referenced by an all-spaces policy', async () => {
+    getSpaces.mockResolvedValue({ spaceIds: new Set(['*']), truncated: false });
+    mockFns.globally.mockResolvedValue({ hasAllRequested: false });
+
+    await expect(assertCanWriteSettingsObject(params(true))).rejects.toThrow(
+      FleetUnauthorizedError
+    );
   });
 
   it('fails closed when a reference lookup is truncated', async () => {

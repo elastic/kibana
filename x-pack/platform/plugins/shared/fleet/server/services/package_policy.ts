@@ -3716,22 +3716,25 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
 
   public async removeOutputFromAll(
     esClient: ElasticsearchClient,
-    outputId: string,
+    outputId: string | string[],
     options?: { force?: boolean }
   ) {
+    const outputIds = [outputId].flat();
     const savedObjectType = await getPackagePolicySavedObjectType();
-    const packagePolicies = (
-      await appContextService
-        .getInternalUserSOClientWithoutSpaceExtension()
-        .find<PackagePolicySOAttributes>({
-          type: savedObjectType,
-          fields: ['name', 'enabled', 'policy_ids', 'inputs', 'output_id', 'vars', 'package'],
-          searchFields: ['output_id'],
-          search: escapeSearchQueryPhrase(outputId),
-          perPage: SO_SEARCH_LIMIT,
-          namespaces: ['*'],
-        })
-    ).saved_objects.map((so) => mapPackagePolicySavedObjectToPackagePolicy(so));
+    const internalSoClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
+    const found = await pMap(outputIds, (id) =>
+      internalSoClient.find<PackagePolicySOAttributes>({
+        type: savedObjectType,
+        fields: ['name', 'enabled', 'policy_ids', 'inputs', 'output_id', 'vars', 'package'],
+        searchFields: ['output_id'],
+        search: escapeSearchQueryPhrase(id),
+        perPage: SO_SEARCH_LIMIT,
+        namespaces: ['*'],
+      })
+    );
+    const packagePolicies = [
+      ...new Map(found.flatMap((r) => r.saved_objects).map((so) => [so.id, so])).values(),
+    ].map((so) => mapPackagePolicySavedObjectToPackagePolicy(so));
 
     if (packagePolicies.length > 0) {
       const getPackagePolicyUpdate = (packagePolicy: PackagePolicy) => ({
@@ -3740,7 +3743,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         policy_ids: packagePolicy.policy_ids,
         inputs: packagePolicy.inputs,
         vars: packagePolicy.vars,
-        output_id: packagePolicy.output_id === outputId ? null : packagePolicy.output_id,
+        output_id: outputIds.includes(packagePolicy.output_id ?? '')
+          ? null
+          : packagePolicy.output_id,
         package: packagePolicy.package,
       });
 

@@ -64,7 +64,7 @@ async function assertProxyCrossSpacePrivileges(
     fleetServerHosts.some((h) => h.is_default) ||
     downloadSources.some((d) => d.is_default)
   ) {
-    return assertCanManageDefaultSettings(request, 'proxy');
+    await assertCanManageDefaultSettings(request, 'proxy');
   }
   const lookups = [
     ...outputs.flatMap((o) => [
@@ -337,7 +337,7 @@ async function updateRelatedSavedObject(
     outputs,
     async ({ id }) => {
       const output = await outputService.get(id);
-      if (output.proxy_id !== proxyId) return;
+      if ((output as { proxy_id?: string | null }).proxy_id !== proxyId) return;
       await outputService.update(soClient, esClient, id, {
         ...omit(output, 'id'),
         proxy_id: null,
@@ -349,10 +349,8 @@ async function updateRelatedSavedObject(
   await pMap(downloadSources, async ({ id }) => {
     const downloadSource = await downloadSourceService.get(id);
     if (downloadSource.proxy_id !== proxyId) return;
-    await downloadSourceService.update(soClient, esClient, id, {
-      ...omit(downloadSource, 'id'),
-      proxy_id: null,
-    });
+    // Only the proxy reference changes, so a credential rotated since the read is not restored.
+    await downloadSourceService.update(soClient, esClient, id, { proxy_id: null });
   });
 }
 

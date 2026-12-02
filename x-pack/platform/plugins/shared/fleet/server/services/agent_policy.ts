@@ -1402,28 +1402,34 @@ class AgentPolicyService {
    */
   public async removeOutputFromAll(
     esClient: ElasticsearchClient,
-    outputId: string,
+    outputId: string | string[],
     options?: { force?: boolean }
   ) {
+    const outputIds = [outputId].flat();
     const savedObjectType = await getAgentPolicySavedObjectType();
-    const agentPolicies = (
-      await appContextService
-        .getInternalUserSOClientWithoutSpaceExtension()
-        .find<AgentPolicySOAttributes>({
-          type: savedObjectType,
-          fields: ['revision', 'data_output_id', 'monitoring_output_id'],
-          searchFields: ['data_output_id', 'monitoring_output_id'],
-          search: escapeSearchQueryPhrase(outputId),
-          perPage: SO_SEARCH_LIMIT,
-          namespaces: ['*'],
-        })
-    ).saved_objects.map(mapAgentPolicySavedObjectToAgentPolicy);
+    const internalSoClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
+    const found = await pMap(outputIds, (id) =>
+      internalSoClient.find<AgentPolicySOAttributes>({
+        type: savedObjectType,
+        fields: ['revision', 'data_output_id', 'monitoring_output_id'],
+        searchFields: ['data_output_id', 'monitoring_output_id'],
+        search: escapeSearchQueryPhrase(id),
+        perPage: SO_SEARCH_LIMIT,
+        namespaces: ['*'],
+      })
+    );
+    const agentPolicies = [
+      ...new Map(found.flatMap((r) => r.saved_objects).map((so) => [so.id, so])).values(),
+    ].map(mapAgentPolicySavedObjectToAgentPolicy);
 
     if (agentPolicies.length > 0) {
       const getAgentPolicy = (agentPolicy: AgentPolicy) => ({
-        data_output_id: agentPolicy.data_output_id === outputId ? null : agentPolicy.data_output_id,
-        monitoring_output_id:
-          agentPolicy.monitoring_output_id === outputId ? null : agentPolicy.monitoring_output_id,
+        data_output_id: outputIds.includes(agentPolicy.data_output_id ?? '')
+          ? null
+          : agentPolicy.data_output_id,
+        monitoring_output_id: outputIds.includes(agentPolicy.monitoring_output_id ?? '')
+          ? null
+          : agentPolicy.monitoring_output_id,
       });
       // Validate that the output is not used by any agent policy before updating any policy
       await pMap(

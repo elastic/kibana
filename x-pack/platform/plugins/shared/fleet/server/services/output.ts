@@ -1319,18 +1319,23 @@ class OutputService {
       await this.assertCanWriteOutput(refIds, request, 'delete');
     }
 
-    for (const refId of refIds) {
-      await packagePolicyService.removeOutputFromAll(
-        appContextService.getInternalUserESClient(),
-        refId,
-        { force: fromPreconfiguration }
-      );
-      await agentPolicyService.removeOutputFromAll(
-        appContextService.getInternalUserESClient(),
-        refId,
-        { force: fromPreconfiguration }
-      );
-    }
+    // All references are validated and cleared in one pass per service, so a failure leaves none
+    // of them rewritten.
+    const refs = refIds.length === 1 ? refIds[0] : refIds;
+    await packagePolicyService.removeOutputFromAll(
+      appContextService.getInternalUserESClient(),
+      refs,
+      {
+        force: fromPreconfiguration,
+      }
+    );
+    await agentPolicyService.removeOutputFromAll(
+      appContextService.getInternalUserESClient(),
+      refs,
+      {
+        force: fromPreconfiguration,
+      }
+    );
 
     auditLoggingService.writeCustomSoAuditLog({
       action: 'delete',
