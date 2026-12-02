@@ -191,4 +191,18 @@ describe('HypothesisTreeFlyout', () => {
     showMoreActions();
     expect(detail()).not.toBeInTheDocument();
   });
+
+  it('hands focus to the other actions button when the one used disappears', () => {
+    renderFlyout();
+    const moreButton = () => screen.getByTestId('investigationHypothesisTreeMoreActions');
+    const fewerButton = () => screen.getByTestId('investigationHypothesisTreeFewerActions');
+
+    moreButton().focus();
+    fireEvent.click(moreButton());
+    expect(screen.queryByTestId('investigationHypothesisTreeMoreActions')).toBeNull();
+    expect(fewerButton()).toHaveFocus();
+
+    fireEvent.click(fewerButton());
+    expect(moreButton()).toHaveFocus();
+  });
 });

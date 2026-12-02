@@ -602,7 +602,6 @@ const ActionCard = ({
       hasShadow={false}
       paddingSize="none"
       data-test-subj={`investigationHypothesisTreeAction-${index}`}
-      aria-label={title}
       onClick={(event: React.MouseEvent) => {
         // The node's own click would select the stack as a whole rather than this action.
         event.stopPropagation();
@@ -720,6 +719,34 @@ const TriggerLink = ({ link, subject }: { link: SubjectLink; subject?: SubjectRo
   );
 };
 
+/** The link of a trigger card whose alerts share it with other subjects: the alerts list, filtered. */
+const AlertsListLink = ({
+  link: { href, onClick },
+  alertCount,
+}: {
+  link: SubjectLink;
+  alertCount: number;
+}): React.ReactElement | null => {
+  if (!href) {
+    return null;
+  }
+  return (
+    <EuiText size="xs">
+      <EuiLink
+        href={href}
+        data-test-subj="investigationHypothesisTreeTriggerLink"
+        // Following the link should not also select the node.
+        onClick={(event: React.MouseEvent<HTMLAnchorElement>) => {
+          event.stopPropagation();
+          onClick?.(event);
+        }}
+      >
+        {viewAlertsLabel(alertCount)}
+      </EuiLink>
+    </EuiText>
+  );
+};
+
 /** The header button of a trigger for several alerts, which opens the alerts list filtered to them. */
 const AlertsListButton = ({
   link: { href, onClick },
@@ -815,6 +842,18 @@ const ActionsFoldButtons = ({
 }): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const { onShowMoreActions, onShowFewerActions } = useContext(HypothesisTreeActionsContext);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const fewerButtonRef = useRef<HTMLButtonElement>(null);
+  // The button just used can disappear, so focus moves to the other one rather than being lost.
+  const pendingFocusRef = useRef<React.RefObject<HTMLButtonElement> | null>(null);
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (pending?.current) {
+      pending.current.focus();
+      pendingFocusRef.current = null;
+    }
+  }, [shownCount, hiddenCount]);
+
   return (
     <EuiFlexGroup
       justifyContent="center"
@@ -826,6 +865,7 @@ const ActionsFoldButtons = ({
     >
       {hiddenCount > 0 && (
         <EuiButtonEmpty
+          buttonRef={moreButtonRef}
           size="s"
           color="primary"
           iconType="chevronSingleDown"
@@ -834,6 +874,7 @@ const ActionsFoldButtons = ({
           onClick={(event: React.MouseEvent) => {
             // The node's own click would select the first action instead.
             event.stopPropagation();
+            pendingFocusRef.current = hiddenCount <= ACTIONS_REVEAL_BATCH ? fewerButtonRef : null;
             onShowMoreActions();
           }}
           data-test-subj="investigationHypothesisTreeMoreActions"
@@ -843,12 +884,14 @@ const ActionsFoldButtons = ({
       )}
       {shownCount > COLLAPSED_ACTIONS_LIMIT && (
         <EuiButtonEmpty
+          buttonRef={fewerButtonRef}
           size="s"
           color="primary"
           iconType="chevronSingleUp"
           iconSide="left"
           onClick={(event: React.MouseEvent) => {
             event.stopPropagation();
+            pendingFocusRef.current = moreButtonRef;
             onShowFewerActions();
           }}
           data-test-subj="investigationHypothesisTreeFewerActions"
@@ -873,8 +916,9 @@ const HypothesisTreeNodeComponent = ({
   const triggerAlertCount = triggerSubjects.filter(({ type }) => type === 'alert').length;
   const isAlertsTrigger = isHeaderOnlyTrigger(data);
   // Several alerts have no single page: the link opens the alerts list filtered to them.
-  const singleSubjectLink = useSubjectLink(isAlertsTrigger ? undefined : triggerSubjects[0]);
-  const alertsListLink = useAlertsListLink(isAlertsTrigger ? triggerSubjects : NO_SUBJECTS);
+  const hasSeveralAlerts = triggerAlertCount > 1;
+  const singleSubjectLink = useSubjectLink(hasSeveralAlerts ? undefined : triggerSubjects[0]);
+  const alertsListLink = useAlertsListLink(hasSeveralAlerts ? triggerSubjects : NO_SUBJECTS);
   const shellProps = { width: getHypothesisTreeNodeWidth(data), isSelected, isDimmed };
   // The chips toggle the row, and the actions node's cards are buttons themselves.
   const selectableProps = { ...shellProps, onActivate: () => onSelectNode(id) };
@@ -914,7 +958,11 @@ const HypothesisTreeNodeComponent = ({
                   {moreSubjectsLabel(rest.length)}
                 </EuiText>
               )}
-              <TriggerLink link={singleSubjectLink} subject={triggerSubjects[0]} />
+              {hasSeveralAlerts ? (
+                <AlertsListLink link={alertsListLink} alertCount={triggerAlertCount} />
+              ) : (
+                <TriggerLink link={singleSubjectLink} subject={triggerSubjects[0]} />
+              )}
             </EuiFlexGroup>
           }
         />

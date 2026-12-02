@@ -283,22 +283,49 @@ describe('HypothesisTreeNode', () => {
     });
   });
 
-  it('keeps the card for several alerts mixed with other subjects, so the others show', () => {
-    renderNode({
-      kind: 'trigger',
-      title: 'Checkout latency spike',
-      subjects: [
-        { type: 'alert', id: 'a-1', snapshot: { rule_name: 'Checkout p99 > 2s' }, created_at: 'x' },
-        { type: 'alert', id: 'a-2', created_at: 'x' },
-        { type: 'manual', id: 'q-1', summary: 'Why is checkout slow?', created_at: 'x' },
-      ],
-      ...flags,
-    });
+  it('keeps the card for several alerts mixed with other subjects, with the alerts list link', async () => {
+    const services = {
+      share: {
+        url: {
+          locators: {
+            get: (locatorId: string) => ({
+              getUrl: async (params: object) => `/located/${locatorId}?${JSON.stringify(params)}`,
+              navigate: jest.fn(),
+            }),
+          },
+        },
+      },
+    } as unknown as SubjectServices;
+    renderNode(
+      {
+        kind: 'trigger',
+        title: 'Checkout latency spike',
+        subjects: [
+          {
+            type: 'alert',
+            id: 'a-1',
+            snapshot: { rule_name: 'Checkout p99 > 2s' },
+            created_at: 'x',
+          },
+          { type: 'alert', id: 'a-2', created_at: 'x' },
+          { type: 'manual', id: 'q-1', summary: 'Why is checkout slow?', created_at: 'x' },
+        ],
+        ...flags,
+      },
+      undefined,
+      services
+    );
 
     const node = screen.getByTestId('investigationHypothesisTreeNode-trigger');
-    expect(node).not.toHaveTextContent('2 alerts');
+    expect(node).toHaveTextContent('Trigger · Alert');
     expect(node).toHaveTextContent('Checkout p99 > 2s');
     expect(node).toHaveTextContent('+2 more');
+    const link = await screen.findByTestId('investigationHypothesisTreeTriggerLink');
+    expect(link).toHaveTextContent('View 2 alerts');
+    await waitFor(() => expect(link).toHaveAttribute('href'));
+    expect(JSON.parse(link.getAttribute('href')!.split('?')[1]).filters.queryString).toContain(
+      '"a-1" or "a-2"'
+    );
   });
 
   it('links a Slack trigger to the thread in a new tab', () => {
