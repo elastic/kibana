@@ -66,7 +66,6 @@ const renderStep = ({ isDone = false, isBusy = false, isLastStep = false } = {})
   return layout;
 };
 
-// Lets a test change the layout after the step opened, as the wizard does on a reload or a save.
 const ChangingLayoutStep = ({ onContinue }: { onContinue: jest.Mock }) => {
   const [isDone, setIsDone] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
@@ -183,7 +182,6 @@ describe('dreamingStep', () => {
 
     fireEvent.click(screen.getByTestId('contextDreamingConfigEntitiesSwitch'));
 
-    // Entities on with no entity types still learns nothing.
     expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
     expect(screen.getByTestId('contextSetupWizardDreamingLearnsNothing')).toHaveTextContent(
       'add an entity type'

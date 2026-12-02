@@ -72,9 +72,7 @@ interface SetupWizardStepLayoutProps extends SetupWizardStepLayoutControls {
   hasChanges?: boolean;
   /** Saves the step's changes on Continue. Resolves false when saving failed. */
   onSave?: () => Promise<boolean>;
-  /** Replaces the Continue or Finish setup label, for example to say that it saves. */
   continueLabel?: string;
-  /** Replaces the step's description, for example once the step is done. */
   description?: ReactNode;
   children: ReactNode;
 }

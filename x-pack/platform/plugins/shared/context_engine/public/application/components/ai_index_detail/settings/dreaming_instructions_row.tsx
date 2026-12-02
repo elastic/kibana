@@ -16,7 +16,6 @@ interface DreamingInstructionsRowProps {
   isDisabled?: boolean;
 }
 
-/** The settings row with what dreaming is told about the AI index. */
 export const DreamingInstructionsRow = ({
   value,
   onChange,

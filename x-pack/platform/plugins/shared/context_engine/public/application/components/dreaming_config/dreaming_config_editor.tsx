@@ -262,7 +262,6 @@ interface DreamingConfigEditorProps {
   draft: DreamingConfigDraft;
   onChange?: (draft: DreamingConfigDraft) => void;
   suggestedEntities?: DreamingEntities;
-  /** Greys out every control but keeps it visible, for example while the draft is being saved. */
   isDisabled?: boolean;
   /** Replaces the default stacked layout. */
   renderLayout?: (parts: DreamingConfigEditorParts) => ReactNode;

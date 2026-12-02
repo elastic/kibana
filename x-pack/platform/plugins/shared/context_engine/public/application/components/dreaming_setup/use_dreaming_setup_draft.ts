@@ -41,7 +41,6 @@ export interface DreamingSetupDraft {
 }
 
 interface DreamingSetupDraftOptions {
-  /** Picks the first template until the user picks one. Off: nothing is picked at first. */
   preselectFirst?: boolean;
 }
 

@@ -42,17 +42,13 @@ export interface DreamingEditorState {
   intervalError: string | undefined;
   maintenance: ResolvedMaintenanceConfig;
   setMaintenance: (next: ResolvedMaintenanceConfig) => void;
-  /** Something differs from the saved config. */
   isDirty: boolean;
-  /** The edits are valid and dreaming would still learn something. */
   canSave: boolean;
   isSaving: boolean;
-  /** Saves every edit, keeping the parts of the config this editor does not show. */
   save: () => Promise<boolean>;
   discard: () => void;
 }
 
-/** The edits to an AI index's saved dreaming config, and how to save or discard them. */
 export const useDreamingEditor = (
   aiIndexId: string,
   dreaming: AiIndexDreamingConfig
@@ -87,7 +83,6 @@ export const useDreamingEditor = (
     !isEqual(maintenance, savedMaintenance);
   const canSave = draftBuildsAnything(draft) && intervalError === undefined && maintenanceIsValid;
   const suggestedId = matchingTemplateId(dreaming, templates);
-  // An example with `entities: null` learns no entities, so it has nothing to suggest.
   const suggestedEntities =
     templates.find(({ id }) => id === suggestedId)?.dreaming.entities ?? undefined;
 

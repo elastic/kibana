@@ -75,7 +75,6 @@ const settingsLinkLabel = i18n.translate('xpack.contextEngine.setupWizard.dreami
   defaultMessage: 'Settings',
 });
 
-/** The step description once dreaming is set up: the rest of its options are in Settings. */
 const DreamingSetUpDescription = ({ aiIndexId }: { aiIndexId: string }) => {
   const { createContextEngineUrl, navigateToContextEngine } = useNavigation();
   const settingsPath = getAiIndexSettingsPath(aiIndexId);
@@ -108,14 +107,13 @@ const DreamingSetUpDescription = ({ aiIndexId }: { aiIndexId: string }) => {
   );
 };
 
-interface DreamingSavedFormProps {
+interface DreamingEditFormProps {
   aiIndexId: string;
   dreaming: AiIndexDreamingConfig;
   layout: SetupWizardStepLayoutControls;
 }
 
-/** A done step: the Settings rows for what dreaming is told and learns, saved on Continue. */
-const DreamingSavedForm = ({ aiIndexId, dreaming, layout }: DreamingSavedFormProps) => {
+const DreamingEditForm = ({ aiIndexId, dreaming, layout }: DreamingEditFormProps) => {
   const {
     draft,
     setDraft,
@@ -126,7 +124,6 @@ const DreamingSavedForm = ({ aiIndexId, dreaming, layout }: DreamingSavedFormPro
     canSave,
     save,
   } = useDreamingEditor(aiIndexId, dreaming);
-  // A save clears the edits, so this keeps the save label while the wizard reloads and moves on.
   const [isSaveStarted, setIsSaveStarted] = useState(false);
   const saveLabel = layout.isLastStep ? saveAndFinishLabel : saveAndContinueLabel;
 
@@ -148,7 +145,6 @@ const DreamingSavedForm = ({ aiIndexId, dreaming, layout }: DreamingSavedFormPro
       description={<DreamingSetUpDescription aiIndexId={aiIndexId} />}
       {...((isDirty || isSaveStarted) && { continueLabel: saveLabel })}
     >
-      {/* Changes made during the save would not be saved. */}
       <DreamingInstructionsRow
         value={instructions}
         onChange={setInstructions}
@@ -166,7 +162,7 @@ const DreamingSavedForm = ({ aiIndexId, dreaming, layout }: DreamingSavedFormPro
   );
 };
 
-const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps) => {
+const DreamingTemplateForm = ({ aiIndex, layout }: SetupWizardStepContentProps) => {
   const { applyTemplate } = useApplyDreamingTemplate();
   const {
     templates,
@@ -191,8 +187,6 @@ const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps)
 
   const layoutProps = {
     ...layout,
-    // A draft that saves nothing offers Skip again, so the user is never stuck on the step.
-    // Set up elsewhere meanwhile (e.g. Settings in another tab): Continue keeps that setup.
     hasChanges: canApply && !layout.isDone,
     canContinue: canApply || layout.isDone,
     onSave: save,
@@ -204,7 +198,6 @@ const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps)
     <SetupWizardStepLayout {...layoutProps}>
       {error && (
         <>
-          {/* Custom needs no examples, so the picker still shows it. */}
           <KbnDangerCallout title={loadErrorTitle} data-test-subj="contextDreamingTemplatesError">
             {error.message}
           </KbnDangerCallout>
@@ -216,7 +209,6 @@ const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps)
         templates={templates}
         selectedId={selectedId}
         isLoading={isLoading}
-        // Changes made during the save would not be saved.
         isDisabled={layout.isBusy}
         onSelect={select}
       />
@@ -248,14 +240,12 @@ const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps)
 
 const DreamingStepContent = (props: SetupWizardStepContentProps) => {
   const { aiIndex, layout } = props;
-  // Read once: after Continue saves, the step stays on its form until the wizard moves on.
   const [wasDoneOnOpen] = useState(layout.isDone);
 
-  // The wizard loaded this config to know the step is done, so it comes from the cache.
   const { dreaming } = useAiIndexDreaming(aiIndex.id, { enabled: wasDoneOnOpen });
 
   if (!wasDoneOnOpen) {
-    return <DreamingSetupStepForm {...props} />;
+    return <DreamingTemplateForm {...props} />;
   }
   if (!dreaming) {
     return (
@@ -264,7 +254,7 @@ const DreamingStepContent = (props: SetupWizardStepContentProps) => {
       </SetupWizardStepLayout>
     );
   }
-  return <DreamingSavedForm aiIndexId={aiIndex.id} dreaming={dreaming} layout={layout} />;
+  return <DreamingEditForm aiIndexId={aiIndex.id} dreaming={dreaming} layout={layout} />;
 };
 
 export const dreamingStep: SetupWizardStep = {
