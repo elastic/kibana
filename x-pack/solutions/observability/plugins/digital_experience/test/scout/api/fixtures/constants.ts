@@ -23,12 +23,15 @@ export const APPLICATIONS_PATH = 'internal/digital_experience/applications';
 export const applicationTabPath = (
   serviceName: string,
   tabPath: 'usage' | 'errors' | 'network',
-  environment?: string
+  environment?: string,
+  /** Params of the route besides the range and the environment, e.g. the usage's `withSegments`. */
+  extraQuery: Record<string, string> = {}
 ): string => {
   const query = new URLSearchParams({
     start: TIME_RANGE.rangeFrom,
     end: TIME_RANGE.rangeTo,
     ...(environment ? { environment } : {}),
+    ...extraQuery,
   });
   return `${APPLICATIONS_PATH}/${encodeURIComponent(serviceName)}/${tabPath}?${query}`;
 };

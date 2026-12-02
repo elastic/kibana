@@ -9,6 +9,7 @@
 
 import type { SavedObjectUnsanitizedDoc } from '@kbn/core-saved-objects-server';
 import type { TypeOf } from '@kbn/config-schema';
+import type { SavedObjectsFullModelVersion } from '@kbn/core-saved-objects-server';
 import { VIEW_MODE } from '../../common';
 import { MODEL_VERSIONS, typeVersionGuesser } from './model_versions';
 import type { SCHEMA_DISCOVER_SESSION_V13 } from './schema';
@@ -31,6 +32,32 @@ describe('model_versions', () => {
         ...LEGACY_MODEL_VERSIONS,
         ...DISCOVER_SESSION_MODEL_VERSIONS,
       });
+    });
+  });
+
+  describe('model version 20', () => {
+    const modelVersion20 = DISCOVER_SESSION_MODEL_VERSIONS[20] as SavedObjectsFullModelVersion;
+
+    it('should not change the mappings', () => {
+      expect(modelVersion20.changes).toEqual([]);
+    });
+
+    it('should accept documents with and without historySequence', () => {
+      const base = {
+        title: 'discover session',
+        description: '',
+        tabs: [
+          {
+            id: 'tab-1',
+            label: 'Tab 1',
+            attributes: { kibanaSavedObjectMeta: { searchSourceJSON: '{}' } },
+          },
+        ],
+      };
+      const schema = modelVersion20.schemas?.create;
+      expect(() => schema?.validate(base)).not.toThrow();
+      expect(() => schema?.validate({ ...base, historySequence: 3 })).not.toThrow();
+      expect(() => schema?.validate({ ...base, historySequence: 0 })).toThrow();
     });
   });
 

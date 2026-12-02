@@ -20,11 +20,27 @@ import {
 
 describe('Lens errors', () => {
   it.each([
-    [new DataViewNotFoundError('layer-1'), LENS_ERROR_CODES.DATA_VIEW_NOT_FOUND],
-    [new DatasourceNotFoundError(), LENS_ERROR_CODES.DATASOURCE_NOT_FOUND],
-    [new DatasourceUnsupportedError(), LENS_ERROR_CODES.DATASOURCE_UNSUPPORTED],
-    [new InvalidConfigurationError('bad'), LENS_ERROR_CODES.INVALID_CONFIGURATION],
-  ])('%s carries its code and the Lens type', (error, code) => {
+    [
+      'DataViewNotFoundError',
+      new DataViewNotFoundError('layer-1'),
+      LENS_ERROR_CODES.DATA_VIEW_NOT_FOUND,
+    ],
+    [
+      'DatasourceNotFoundError',
+      new DatasourceNotFoundError(),
+      LENS_ERROR_CODES.DATASOURCE_NOT_FOUND,
+    ],
+    [
+      'DatasourceUnsupportedError',
+      new DatasourceUnsupportedError(),
+      LENS_ERROR_CODES.DATASOURCE_UNSUPPORTED,
+    ],
+    [
+      'InvalidConfigurationError',
+      new InvalidConfigurationError('bad'),
+      LENS_ERROR_CODES.INVALID_CONFIGURATION,
+    ],
+  ])('%s carries its code and the Lens type', (_name, error, code) => {
     expect(error).toBeInstanceOf(LensError);
     expect(error).toBeInstanceOf(Error);
     expect(error.code).toBe(code);

@@ -49,6 +49,7 @@ import { createFeedbackAnalysisScheduleService } from './feedback_analysis/sched
 import { createFeedbackAnalysisChangeHandler } from './feedback_analysis/change_handler';
 import { createDreamingChangeHandler } from './dreaming/change_handler';
 import type { DreamingScheduleService, DreamingWorkflowsApi } from './dreaming/schedule';
+import { readyManagedWorkflows } from './dreaming/ready_managed_workflows';
 import { createDreamingScheduleService } from './dreaming/schedule';
 import {
   createSourceAutomationsChangeHandler,
@@ -60,6 +61,9 @@ import { AiIndexService } from './ai_indices/service';
 import { AiIndexRegistry } from './ai_indices/registry';
 import { ImprovementsService } from './improvements/service';
 import { installImprovementsIndexTemplate } from './improvements/storage';
+import { createRecallService } from './recall/service';
+import type { RecallClientDeps } from './recall_client/client';
+import { createRecallClient } from './recall_client/client';
 import { BackgroundWriteTracker } from './session_memory/background_write_tracker';
 import { createSessionMemoryService } from './session_memory/service';
 import { createSessionEventsService } from './session_events/service';
@@ -80,15 +84,12 @@ const CONTEXT_ENGINE_WORKFLOW_OWNER = 'contextEngine';
 
 const DEFAULT_PRICE_CATALOG_BASE_URL = 'https://cloud.elastic.co';
 
-export class ContextEnginePlugin
-  implements
-    Plugin<
-      ContextEnginePluginSetup,
-      ContextEnginePluginStart,
-      ContextEngineSetupDependencies,
-      ContextEngineStartDependencies
-    >
-{
+export class ContextEnginePlugin implements Plugin<
+  ContextEnginePluginSetup,
+  ContextEnginePluginStart,
+  ContextEngineSetupDependencies,
+  ContextEngineStartDependencies
+> {
   private logger: Logger;
   private aiIndexService?: AiIndexService;
   private signalsService?: SignalsService;
@@ -556,13 +557,14 @@ export class ContextEnginePlugin
       sources: [createWorkflowExecutionsSpendSource({ getEsClient: () => internalEsClient })],
     });
 
+    const sessionMemory = createSessionMemoryService(this.esClient);
     const sessionMemoryClientDeps: SessionMemoryClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
       spaces: startDeps.spaces,
       aiIndexService,
       sessionEvents: createSessionEventsService(this.esClient),
-      sessionMemory: createSessionMemoryService(this.esClient),
+      sessionMemory,
       backgroundWrites: this.rememberWriteTracker,
       logger: this.logger.get('session_memory'),
     };
@@ -587,6 +589,14 @@ export class ContextEnginePlugin
           )) ?? false,
       });
     const createAiIndexDataReadService = this.createAiIndexDataReadService;
+
+    const recallClientDeps: RecallClientDeps = {
+      core: coreStart,
+      authz: startDeps.security.authz,
+      spaces: startDeps.spaces,
+      recallService: createRecallService({ sessionMemoryService: sessionMemory }),
+      getAiIndexDataReadService: createAiIndexDataReadService,
+    };
 
     // Installed as Kibana, with the cluster privilege it already holds. The index is left for the
     // first user write to create from it, so the store needs no grant on the internal user.
@@ -616,6 +626,13 @@ export class ContextEnginePlugin
       getAiIndexService: () => aiIndexService,
     });
 
+    // Not awaited: it upgrades the stored workflows in the background and logs its own failures.
+    void readyManagedWorkflows({
+      logger: this.logger,
+      getManagedWorkflowsClient: () =>
+        startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
+    });
+
     const soClient = coreStart.savedObjects.createInternalRepository();
     const globalUiSettings = coreStart.uiSettings.globalAsScopedToClient(soClient);
 
@@ -642,6 +659,7 @@ export class ContextEnginePlugin
       getImprovementsService: (esClient, spaceId) => createImprovementsService(esClient, spaceId),
       getSessionMemoryClient: (request) =>
         createSessionMemoryClient(sessionMemoryClientDeps, request),
+      getRecallClient: (request) => createRecallClient(recallClientDeps, request),
     };
   }
 

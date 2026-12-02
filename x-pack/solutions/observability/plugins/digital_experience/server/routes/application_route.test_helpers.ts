@@ -6,7 +6,7 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { encode } from '@kbn/rison';
 import { encodeOverviewFilters } from '../../common/overview_filters_param';
 
