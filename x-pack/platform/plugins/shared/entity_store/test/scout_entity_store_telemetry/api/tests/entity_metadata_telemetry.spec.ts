@@ -7,25 +7,24 @@
 
 import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
-import { FF_ENABLE_ENTITY_STORE_V2 } from '../../../../common';
 import type { EntityMetadataEventPayload } from '../../../../server/telemetry/events';
 import {
   ENTITY_STORE_ROUTES,
   INTERNAL_HEADERS,
   PUBLIC_HEADERS,
 } from '../../../scout/common/fixtures/constants';
+import type { ApiClientFixture } from '../../../scout/common/fixtures/helpers';
 import {
-  type ApiClientFixture,
-  clearEntityStoreIndices,
-  installAllEntityTypes,
-  uninstallAllEntityTypes,
-} from '../../../scout/common/fixtures/helpers';
-import {
+  optInToTelemetry,
   runStatusReportTaskSoon,
-  setTelemetryConsent,
   waitForEntityMetadataEvent,
   waitForStatusReportTaskToSettle,
 } from '../fixtures/telemetry';
+
+// The suite owns this space, so its exact counts do not depend on what the default space holds
+// and its teardown removes nothing it did not create.
+const SPACE_ID = 'entity-store-telemetry';
+const inSpace = (route: string) => `s/${SPACE_ID}/${route}`;
 
 const TARGET_ID_PREFIX = 'host:links-target-';
 const targetIds = (count: number) =>
@@ -35,7 +34,8 @@ const DAY_MS = 24 * 60 * 60_000;
 
 // Hosts hold lists of 2, 4 and 60 `communicates_with` ids, and one of them also owns one entity.
 // The 60 is above the 50 ids that log extraction keeps, which a list written through the API may exceed.
-// Two hosts were first seen within the last week, one before it, and one has no first seen date.
+// Two hosts were first seen within the last week, one before it, one has a first seen date in the
+// future and one has none.
 const HOSTS: Array<{
   name: string;
   relationships: Record<string, number>;
@@ -44,6 +44,7 @@ const HOSTS: Array<{
   { name: 'links-a', relationships: { communicates_with: 2, owns: 1 }, firstSeenDaysAgo: 0 },
   { name: 'links-b', relationships: { communicates_with: 4 }, firstSeenDaysAgo: 3 },
   { name: 'links-c', relationships: { communicates_with: 60 }, firstSeenDaysAgo: 30 },
+  { name: 'links-future', relationships: {}, firstSeenDaysAgo: -1 },
   { name: 'links-none', relationships: {} },
 ];
 const GENERIC = { id: 'links-generic', relationships: { communicates_with: 7 } };
@@ -83,37 +84,54 @@ apiTest.describe(
     let fromTimestamp: string;
 
     const reportedFor = (apiClient: ApiClientFixture, entityType: string) =>
-      waitForEntityMetadataEvent(apiClient, internalHeaders, { entityType, fromTimestamp });
+      waitForEntityMetadataEvent(apiClient, internalHeaders, {
+        namespace: SPACE_ID,
+        entityType,
+        fromTimestamp,
+      });
 
-    apiTest.beforeAll(async ({ samlAuth, apiClient, kbnClient }) => {
+    const uninstallFromSpace = (apiClient: ApiClientFixture) =>
+      apiClient.post(inSpace(ENTITY_STORE_ROUTES.public.UNINSTALL), {
+        headers,
+        responseType: 'json',
+        body: {},
+      });
+
+    apiTest.beforeAll(async ({ samlAuth, apiClient, apiServices, kbnClient }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
       headers = { ...cookieHeader, ...PUBLIC_HEADERS };
       internalHeaders = { ...cookieHeader, ...INTERNAL_HEADERS };
 
-      await kbnClient.uiSettings.update({ [FF_ENABLE_ENTITY_STORE_V2]: true });
-      await setTelemetryConsent(kbnClient, true);
+      // A run that did not reach its teardown leaves the space and its store behind.
+      await uninstallFromSpace(apiClient);
+      await apiServices.spaces.delete(SPACE_ID);
+      await apiServices.spaces.create({ id: SPACE_ID, name: 'Entity Store telemetry' });
+      await optInToTelemetry(kbnClient);
 
-      const installed = await installAllEntityTypes(apiClient, headers);
+      const installed = await apiClient.post(inSpace(ENTITY_STORE_ROUTES.public.INSTALL), {
+        headers,
+        responseType: 'json',
+        body: {},
+      });
       expect(installed).toHaveStatusCode(201);
       // Installing schedules a first run over the empty store. Let it finish before adding entities.
-      await waitForStatusReportTaskToSettle(kbnClient);
+      await waitForStatusReportTaskToSettle(kbnClient, SPACE_ID);
 
       for (const { name } of HOSTS) {
-        const created = await apiClient.post(ENTITY_STORE_ROUTES.public.CRUD_CREATE('host'), {
-          headers,
-          responseType: 'json',
-          body: { host: { name } },
-        });
+        const created = await apiClient.post(
+          inSpace(ENTITY_STORE_ROUTES.public.CRUD_CREATE('host')),
+          { headers, responseType: 'json', body: { host: { name } } }
+        );
         expect(created).toHaveStatusCode(200);
       }
       const createdGeneric = await apiClient.post(
-        ENTITY_STORE_ROUTES.public.CRUD_CREATE('generic'),
+        inSpace(ENTITY_STORE_ROUTES.public.CRUD_CREATE('generic')),
         { headers, responseType: 'json', body: { entity: { id: GENERIC.id } } }
       );
       expect(createdGeneric).toHaveStatusCode(200);
 
       const updated = await apiClient.put(
-        `${ENTITY_STORE_ROUTES.public.CRUD_BULK_UPDATE}?force=true`,
+        `${inSpace(ENTITY_STORE_ROUTES.public.CRUD_BULK_UPDATE)}?force=true`,
         {
           headers,
           responseType: 'json',
@@ -138,13 +156,14 @@ apiTest.describe(
       expect(updated.body.errors).toStrictEqual([]);
 
       fromTimestamp = new Date().toISOString();
-      await runStatusReportTaskSoon(kbnClient);
+      await runStatusReportTaskSoon(kbnClient, SPACE_ID);
     });
 
-    apiTest.afterAll(async ({ apiClient, esClient, kbnClient }) => {
-      await uninstallAllEntityTypes(apiClient, headers);
-      await clearEntityStoreIndices(esClient);
-      await setTelemetryConsent(kbnClient, false);
+    // Telemetry consent is left as it is: the server is configured opted in.
+    apiTest.afterAll(async ({ apiClient, apiServices }) => {
+      const uninstalled = await uninstallFromSpace(apiClient);
+      await apiServices.spaces.delete(SPACE_ID);
+      expect(uninstalled).toHaveStatusCode(200);
     });
 
     apiTest(
@@ -152,7 +171,7 @@ apiTest.describe(
       async ({ apiClient }) => {
         const event = await reportedFor(apiClient, 'host');
 
-        expect(event.totalEntities).toBeGreaterThanOrEqual(HOSTS.length);
+        expect(event.totalEntities).toBe(HOSTS.length);
         expect(
           event.collection.find(({ part }) => part === 'relationshipListLengths')?.outcome
         ).toBe('complete');

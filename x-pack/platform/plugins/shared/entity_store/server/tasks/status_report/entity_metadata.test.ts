@@ -346,7 +346,9 @@ describe('collectEntityMetadata', () => {
           activity: {
             filters: {
               filters: expect.objectContaining({
-                firstSeenLast7d: { range: { 'entity.lifecycle.first_seen': { gte: 'now-7d' } } },
+                firstSeenLast7d: {
+                  range: { 'entity.lifecycle.first_seen': { gte: 'now-7d', lte: 'now' } },
+                },
               }),
             },
           },

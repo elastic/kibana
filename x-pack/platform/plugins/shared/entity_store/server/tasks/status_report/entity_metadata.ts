@@ -170,7 +170,7 @@ const buildCheapPassAggs = (entityType: EntityType) => ({
         seenLast7d: { range: { [LAST_SEEN_FIELD]: { gte: 'now-7d' } } },
         seenLast30d: { range: { [LAST_SEEN_FIELD]: { gte: 'now-30d' } } },
         notSeenIn30d: { range: { [LAST_SEEN_FIELD]: { lt: 'now-30d' } } },
-        firstSeenLast7d: { range: { [FIRST_SEEN_FIELD]: { gte: 'now-7d' } } },
+        firstSeenLast7d: { range: { [FIRST_SEEN_FIELD]: { gte: 'now-7d', lte: 'now' } } },
       },
     },
   },
