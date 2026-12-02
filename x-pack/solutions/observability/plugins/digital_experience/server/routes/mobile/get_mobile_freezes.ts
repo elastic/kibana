@@ -7,7 +7,7 @@
 
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { mobileDocuments } from '../../../common/mobile/documents';
-import { RESULT_COLUMNS } from '../../../common/mobile/fields';
+import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { mobilePanelQuery, type MobilePanelFilters } from '../../../common/mobile/filters';
 import { withFreezeSeries, type FreezeSeriesRow } from '../../../common/mobile/freezes';
 import { OTEL_LOGS_INDEX } from '../../../common/otel_data';
@@ -61,7 +61,16 @@ export const getMobileFreezes = async ({
       mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] })),
       histogram.interval
     ),
-    timeFilter(start, end, environment),
+    // Lucene skips the logs without a kind before ES|QL reads them; `exists` matches none where the
+    // kind is unmapped or mapped as another type, where a query on its values would fail.
+    {
+      bool: {
+        filter: [
+          timeFilter(start, end, environment),
+          { exists: { field: MOBILE_FIELDS.errorKind } },
+        ],
+      },
+    },
     timeZone
   );
   const points = toPoints(rows);

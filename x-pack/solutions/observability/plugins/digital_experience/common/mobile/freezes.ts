@@ -6,7 +6,7 @@
  */
 
 import { Builder, type ComposerQuery } from '@elastic/esql';
-import type { ESQLBinaryExpression, ESQLFunction } from '@elastic/esql/types';
+import type { ESQLBinaryExpression, ESQLColumn, ESQLFunction } from '@elastic/esql/types';
 import type { HistogramInterval } from '../types/applications';
 import { FREEZE_KINDS, mobileColumn, resultColumn } from './fields';
 import type { FreezeKind, RESULT_COLUMNS } from './fields';
@@ -20,11 +20,13 @@ const errorKindOf = (): ESQLFunction =>
   Builder.expression.func.call('TO_STRING', [mobileColumn('errorKind')]);
 
 /** Whether a document is a freeze: an ANR or a hang. Not a crash, which has its own event name. */
-const isFreeze = (): ESQLBinaryExpression =>
+const isFreeze = (kind: ESQLColumn): ESQLBinaryExpression =>
   Builder.expression.func.binary('in', [
-    errorKindOf(),
+    kind,
     Builder.expression.list.tuple({
-      values: Object.values(FREEZE_KINDS).map((kind) => Builder.expression.literal.string(kind)),
+      values: Object.values(FREEZE_KINDS).map((freezeKind) =>
+        Builder.expression.literal.string(freezeKind)
+      ),
     }),
   ]);
 
@@ -38,8 +40,10 @@ export const withFreezeSeries = (
   interval: HistogramInterval
 ): ComposerQuery => {
   const bucket = resultColumn('bucket');
-  return query.pipe`WHERE ${isFreeze()}`.pipe`STATS ${resultColumn('freezes')} = COUNT(*)
-      BY ${bucket} = BUCKET(@timestamp, ${toEsqlDuration(interval)}), ${resultColumn('kind')} = ${errorKindOf()}`
+  const kind = resultColumn('kind');
+  return query.pipe`EVAL ${kind} = ${errorKindOf()}`.pipe`WHERE ${isFreeze(kind)}`
+    .pipe`STATS ${resultColumn('freezes')} = COUNT(*)
+      BY ${bucket} = BUCKET(@timestamp, ${toEsqlDuration(interval)}), ${kind}`
     .pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
 };
 

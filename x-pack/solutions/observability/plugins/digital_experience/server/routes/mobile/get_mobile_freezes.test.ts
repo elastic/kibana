@@ -84,7 +84,16 @@ describe('getMobileFreezes', () => {
     // Freezes are logs, so the traces aren't read
     expect(request.query).toContain('FROM logs-*.otel-* |');
     expect(request.query).not.toContain('traces-');
-    expect(request.query).toContain('`attributes.elastic.error.kind`) IN ("anr", "hang")');
+    expect(request.query).toContain('WHERE kind IN ("anr", "hang")');
+    // Only the logs with a kind reach ES|QL, still within the range and environment
+    expect(request.filter).toEqual({
+      bool: {
+        filter: [
+          expect.objectContaining({ bool: expect.anything() }),
+          { exists: { field: 'attributes.elastic.error.kind' } },
+        ],
+      },
+    });
     expect(request.time_zone).toBe('Europe/Madrid');
     expect(request.params).toEqual([
       { service_name: 'shop-mobile' },

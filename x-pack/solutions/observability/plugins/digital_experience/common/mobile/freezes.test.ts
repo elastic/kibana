@@ -19,17 +19,17 @@ const printed = () =>
   );
 
 describe('withFreezeSeries', () => {
-  it('keeps the ANRs and hangs only, their kind read as a string', () => {
+  it('keeps the ANRs and hangs only, their kind read once as a string', () => {
     // As a string, so a stream that maps the kind as another type doesn't fail the whole query
     expect(printed()).toContain(
-      '| WHERE TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang")'
+      '| EVAL kind = TO_STRING(`attributes.elastic.error.kind`) | WHERE kind IN ("anr", "hang") |'
     );
   });
 
   it('counts the freezes per bucket and kind, sorted and capped', () => {
     // `@timestamp` by name, so a user who can read no logs gets no rows instead of an error
     expect(printed()).toContain(
-      '| STATS freezes = COUNT(*) BY bucket = BUCKET(@timestamp, 1 day), kind = TO_STRING(`attributes.elastic.error.kind`) | SORT bucket ASC | LIMIT 10000'
+      '| STATS freezes = COUNT(*) BY bucket = BUCKET(@timestamp, 1 day), kind | SORT bucket ASC | LIMIT 10000'
     );
   });
 
