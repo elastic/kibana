@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import {
   CASE_EXTENDED_FIELDS,
   MAX_ASSIGNEES_FILTER_LENGTH,
@@ -503,6 +503,9 @@ export const CasesSearchResponseSchema = CasesFindResponseSchema.extend({
   mttr: z.number().nullable().optional(),
 });
 
+/** `gte` when a search kept fewer cases than match, so its `total` is a minimum. */
+export const CasesTotalRelationSchema = lazySchema(() => z.enum(['eq', 'gte']));
+
 export const CasesSimilarResponseSchema = z.object({
   cases: z.array(SimilarCaseSchema),
   page: z.number(),
@@ -696,6 +699,7 @@ export type CaseRequestCustomFields = z.infer<typeof CaseRequestCustomFieldsSche
 export type CaseRequestCustomField = z.infer<typeof CustomFieldForRequestSchema>;
 export type SimilarCasesSearchRequest = z.infer<typeof SimilarCasesSearchRequestSchema>;
 export type CasesSimilarResponse = z.infer<typeof CasesSimilarResponseSchema>;
+export type CasesTotalRelation = z.infer<typeof CasesTotalRelationSchema>;
 export type FindCasesContainingAllDocumentsRequest = z.infer<
   typeof FindCasesContainingAllDocumentsRequestSchema
 >;
