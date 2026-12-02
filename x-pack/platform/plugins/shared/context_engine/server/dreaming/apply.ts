@@ -5,62 +5,69 @@
  * 2.0.
  */
 
-import { isEqual, pick } from 'lodash';
-import pRetry from 'p-retry';
-import type { ElasticsearchClient } from '@kbn/core/server';
+import { isEqual, pick } from "lodash";
+import pRetry from "p-retry";
+import type { ElasticsearchClient } from "@kbn/core/server";
 import {
   ENTITY_TYPE_PREFIX,
   FACT_TYPE_PREFIX,
+  isDreamedKiType,
   LAST_SEEN_AT_ATTRIBUTE,
   OCCURRENCES_ATTRIBUTE,
   RELATIONSHIP_KEY_ATTRIBUTE,
   RELATIONSHIP_KI_TYPE,
   RELATIONSHIP_RELATION_ATTRIBUTE,
-} from '../../common/dreaming';
-import type { AccessPattern } from '../../common/step_types/apply_dream_changes';
-import type { AiIndexDest } from '../../common/http_api/ai_indices';
-import { kiUri } from '../../common/ki_uri';
-import { MAX_KI_REFERENCES } from '../../common/step_types/ki';
-import { KiConflictError, KiNotFoundError } from '../ai_indices/errors';
+} from "../../common/dreaming";
+import type { AccessPattern } from "../../common/step_types/apply_dream_changes";
+import type { AiIndexDest } from "../../common/http_api/ai_indices";
+import { kiUri } from "../../common/ki_uri";
+import { MAX_KI_REFERENCES } from "../../common/step_types/ki";
+import { KiConflictError, KiNotFoundError } from "../ai_indices/errors";
 import {
+  bulkPutKiRevisions,
   findKiRevision,
   isKiDeleted,
+  mergeKiDoc,
   putKiRevision,
   rewrittenKiTimestamp,
+  type KiBulkWrite,
   type KiRevision,
   type KiWriter,
   type StoredKi,
-} from '../ai_indices/ki_revision';
-import { findLinkingRelationshipIds } from '../ai_indices/ki_relationships';
-import { isPersonEdited, softDeleteKi } from '../ai_indices/ki_write';
+} from "../ai_indices/ki_revision";
+import { findLinkingRelationshipIds } from "../ai_indices/ki_relationships";
+import { isPersonEdited, softDeleteKi } from "../ai_indices/ki_write";
 import {
   accessPatternAttributes,
   accessPatternsOf,
   baseContent,
   renderContent,
   withoutAccessPatternAttributes,
-} from './access_patterns';
+} from "./access_patterns";
 import {
   citedMemoryIds,
   occurrencesOf,
   type DreamedKi,
   type DreamedKiAttributes,
   type DreamedKiReference,
-} from './dreamed_ki';
-import { memoryUri } from './ids';
+} from "./dreamed_ki";
+import { memoryUri } from "./ids";
 import {
   derivedPermissions,
   isVisibleInSpace,
   samePermissions,
   type KiPermissions,
-} from './permissions';
+} from "./permissions";
 import type {
   DeleteOperation,
   DreamingOperation,
   UpsertEntityOperation,
   UpsertFactOperation,
-} from './resolve_change_set';
-import type { RelationshipOperation, UpsertRelationshipOperation } from './resolve_relationships';
+} from "./resolve_change_set";
+import type {
+  RelationshipOperation,
+  UpsertRelationshipOperation,
+} from "./resolve_relationships";
 
 const WRITE_CONFLICT_RETRIES = 3;
 
@@ -77,7 +84,7 @@ export interface ApplyResult extends ApplyCounts {
 
 /** A KI a dry run would write, as it would be stored; `ki` is absent when it would be deleted. */
 export interface PlannedWrite {
-  change: 'created' | 'updated' | 'deleted';
+  change: "created" | "updated" | "deleted";
   ki?: StoredKi;
 }
 
@@ -94,18 +101,22 @@ export interface ApplyContext {
    * For writes without memories: who the KIs may be for, in place of the memories' permissions.
    * Each KI keeps its own permissions. `own` accepts any KI.
    */
-  audience?: { permissions?: KiPermissions } | 'own';
+  audience?: { permissions?: KiPermissions } | "own";
   abortSignal?: AbortSignal;
   /** Collects the writes by KI id instead of storing them. */
   dryRun?: Map<string, PlannedWrite>;
-  /** Collects each KI stored, by id. */
+  /** Collects each KI stored by `applyOperations`, by id. */
   written?: Map<string, StoredKi>;
-  /** Writes without waiting for a refresh. Each KI must be written at most once. */
-  skipRefresh?: boolean;
 }
 
-const referenceKey = ({ uri, relation, description }: DreamedKiReference): string =>
-  `${relation ?? ''}\u0000${relation === 'relates_to' ? (description ?? '') : ''}\u0000${uri}`;
+const referenceKey = ({
+  uri,
+  relation,
+  description,
+}: DreamedKiReference): string =>
+  `${relation ?? ""}\u0000${
+    relation === "relates_to" ? description ?? "" : ""
+  }\u0000${uri}`;
 
 /** Adds references without duplicates, dropping the oldest `derived_from` ones over the cap. */
 export const addReferences = (
@@ -114,11 +125,16 @@ export const addReferences = (
 ): DreamedKiReference[] => {
   const byKey = new Map<string, DreamedKiReference>();
   for (const reference of [...(current ?? []), ...additions]) {
-    byKey.set(referenceKey(reference), byKey.get(referenceKey(reference)) ?? reference);
+    byKey.set(
+      referenceKey(reference),
+      byKey.get(referenceKey(reference)) ?? reference
+    );
   }
   const references = [...byKey.values()];
   while (references.length > MAX_KI_REFERENCES) {
-    const index = references.findIndex(({ relation }) => relation === 'derived_from');
+    const index = references.findIndex(
+      ({ relation }) => relation === "derived_from"
+    );
     if (index === -1) {
       break;
     }
@@ -127,27 +143,34 @@ export const addReferences = (
   return references.slice(-MAX_KI_REFERENCES);
 };
 
-const sourceReferences = (sourceMemoryIds: readonly string[]): DreamedKiReference[] =>
-  sourceMemoryIds.map((id) => ({ uri: memoryUri(id), relation: 'derived_from' }));
+const sourceReferences = (
+  sourceMemoryIds: readonly string[]
+): DreamedKiReference[] =>
+  sourceMemoryIds.map((id) => ({
+    uri: memoryUri(id),
+    relation: "derived_from",
+  }));
 
 /** Builds the KI to store; undefined when it would not change. */
 export type BuildDocument = (
   current: DreamedKi | undefined
-) => Omit<DreamedKi, 'governance'> | undefined;
+) => Omit<DreamedKi, "governance"> | undefined;
 
 type BuildPermittedDocument = (
   current: DreamedKi | undefined
-) => Omit<DreamedKi, 'governance'> | 'rejected' | undefined;
+) => Omit<DreamedKi, "governance"> | "rejected" | undefined;
 
-export type WriteResult = 'created' | 'updated' | 'skipped' | 'rejected';
+export type WriteResult = "created" | "updated" | "skipped" | "rejected";
 
-const activeSource = (revision: KiRevision | undefined): DreamedKi | undefined => {
+const activeSource = (
+  revision: KiRevision | undefined
+): DreamedKi | undefined => {
   const source = revision?.source as DreamedKi | undefined;
   return source && !isKiDeleted(source) ? source : undefined;
 };
 
 const storedDocument = (
-  document: Omit<DreamedKi, 'governance'>,
+  document: Omit<DreamedKi, "governance">,
   kiId: string,
   current: DreamedKi | undefined,
   writer: KiWriter,
@@ -156,7 +179,7 @@ const storedDocument = (
   const now = new Date().toISOString();
   return {
     ...document,
-    '@timestamp': rewrittenKiTimestamp(dest, current, now),
+    "@timestamp": rewrittenKiTimestamp(dest, current, now),
     id: kiId,
     updated_at: now,
     governance: {
@@ -164,12 +187,15 @@ const storedDocument = (
         created_by: current?.governance?.provenance?.created_by ?? writer,
         updated_by: writer,
       },
-      lifecycle: { status: 'active' },
+      lifecycle: { status: "active" },
     },
   } satisfies StoredKi;
 };
 
-const hiddenFrom = ({ spaceId }: ApplyContext, revision: KiRevision | undefined): boolean => {
+const hiddenFrom = (
+  { spaceId }: ApplyContext,
+  revision: KiRevision | undefined
+): boolean => {
   const source = revision?.source as DreamedKi | undefined;
   return source !== undefined && !isVisibleInSpace(source.permissions, spaceId);
 };
@@ -181,20 +207,27 @@ const batchPermissions = ({
   derivedPermissions([...memoryPermissions.values()], spaceId);
 
 const fitsAudience = (
-  audience: NonNullable<ApplyContext['audience']>,
+  audience: NonNullable<ApplyContext["audience"]>,
   permissions: KiPermissions | undefined
-): boolean => audience === 'own' || samePermissions(permissions, audience.permissions);
+): boolean =>
+  audience === "own" || samePermissions(permissions, audience.permissions);
 
 const SIGHTING_ATTRIBUTES = [OCCURRENCES_ATTRIBUTE, LAST_SEEN_AT_ATTRIBUTE];
 
 /** Keeps what a person-edited KI says, taking only the new sighting and references. */
 const keepPersonEdits = (
   current: DreamedKi,
-  document: Omit<DreamedKi, 'governance'>
-): Omit<DreamedKi, 'governance'> | undefined => {
-  const attributes = { ...current.attributes, ...pick(document.attributes, SIGHTING_ATTRIBUTES) };
+  document: Omit<DreamedKi, "governance">
+): Omit<DreamedKi, "governance"> | undefined => {
+  const attributes = {
+    ...current.attributes,
+    ...pick(document.attributes, SIGHTING_ATTRIBUTES),
+  };
   const { references } = document;
-  if (isEqual(attributes, current.attributes) && isEqual(references, current.references)) {
+  if (
+    isEqual(attributes, current.attributes) &&
+    isEqual(references, current.references)
+  ) {
     return undefined;
   }
   return {
@@ -214,13 +247,17 @@ const withDerivedPermissions =
     const { spaceId, memoryPermissions, audience } = context;
     if (audience !== undefined) {
       if (current && !fitsAudience(audience, current.permissions)) {
-        return 'rejected';
+        return "rejected";
       }
       const built = build(current);
-      return built && current && isPersonEdited(current) ? keepPersonEdits(current, built) : built;
+      return built && current && isPersonEdited(current)
+        ? keepPersonEdits(current, built)
+        : built;
     }
     const cited = new Set(current ? citedMemoryIds(current) : []);
-    const sources = sourceMemoryIds.filter((id) => memoryPermissions.has(id) || !cited.has(id));
+    const sources = sourceMemoryIds.filter(
+      (id) => memoryPermissions.has(id) || !cited.has(id)
+    );
     const permissions =
       sources.length > 0
         ? derivedPermissions(
@@ -229,11 +266,13 @@ const withDerivedPermissions =
           )
         : batchPermissions(context);
     if (current && !samePermissions(current.permissions, permissions)) {
-      return 'rejected';
+      return "rejected";
     }
     const built = build(current);
     const document =
-      built && current && isPersonEdited(current) ? keepPersonEdits(current, built) : built;
+      built && current && isPersonEdited(current)
+        ? keepPersonEdits(current, built)
+        : built;
     return document && permissions ? { ...document, permissions } : document;
   };
 
@@ -247,23 +286,32 @@ const planDocument = async (
   const previous = planned.get(kiId);
   const revision = previous
     ? undefined
-    : await findKiRevision({ esClient, aiIndexId, dest, kiId, includeSource: true, abortSignal });
+    : await findKiRevision({
+        esClient,
+        aiIndexId,
+        dest,
+        kiId,
+        includeSource: true,
+        abortSignal,
+      });
   if (hiddenFrom(context, revision)) {
-    return 'skipped';
+    return "skipped";
   }
-  const current = previous ? (previous.ki as DreamedKi | undefined) : activeSource(revision);
+  const current = previous
+    ? (previous.ki as DreamedKi | undefined)
+    : activeSource(revision);
   const document = build(current);
-  if (document === 'rejected') {
+  if (document === "rejected") {
     return document;
   }
   if (!document) {
-    return 'skipped';
+    return "skipped";
   }
   planned.set(kiId, {
-    change: previous?.change === 'created' || !current ? 'created' : 'updated',
+    change: previous?.change === "created" || !current ? "created" : "updated",
     ki: storedDocument(document, kiId, current, writer, dest),
   });
-  return current ? 'updated' : 'created';
+  return current ? "updated" : "created";
 };
 
 const writeDocument = async (
@@ -272,7 +320,8 @@ const writeDocument = async (
   sourceMemoryIds: readonly string[],
   buildDocument: BuildDocument
 ): Promise<WriteResult> => {
-  const { esClient, aiIndexId, dest, writer, abortSignal, dryRun, written, skipRefresh } = context;
+  const { esClient, aiIndexId, dest, writer, abortSignal, dryRun, written } =
+    context;
   const build = withDerivedPermissions(context, sourceMemoryIds, buildDocument);
   if (dryRun) {
     return planDocument(context, dryRun, kiId, build);
@@ -288,15 +337,15 @@ const writeDocument = async (
         abortSignal,
       });
       if (hiddenFrom(context, revision)) {
-        return 'skipped' as const;
+        return "skipped" as const;
       }
       const current = activeSource(revision);
       const document = build(current);
-      if (document === 'rejected') {
+      if (document === "rejected") {
         return document;
       }
       if (!document) {
-        return 'skipped' as const;
+        return "skipped" as const;
       }
       const stored = storedDocument(document, kiId, current, writer, dest);
       await putKiRevision({
@@ -305,13 +354,13 @@ const writeDocument = async (
         dest,
         kiId,
         document: stored,
-        existing: dest.type === 'data_stream' ? undefined : revision,
+        existing: dest.type === "data_stream" ? undefined : revision,
         failIfExists: revision === undefined,
-        refresh: !skipRefresh,
+        refresh: true,
         abortSignal,
       });
       written?.set(kiId, stored);
-      return current ? ('updated' as const) : ('created' as const);
+      return current ? ("updated" as const) : ("created" as const);
     },
     {
       retries: WRITE_CONFLICT_RETRIES,
@@ -326,7 +375,10 @@ const writeDocument = async (
 
 const latest = (...dates: Array<string | undefined>): string | undefined =>
   dates
-    .filter((date): date is string => date !== undefined && !Number.isNaN(Date.parse(date)))
+    .filter(
+      (date): date is string =>
+        date !== undefined && !Number.isNaN(Date.parse(date))
+    )
     .sort((a, b) => Date.parse(a) - Date.parse(b))
     .pop();
 
@@ -336,10 +388,11 @@ const sightingAttributes = (
   lastSeenAt: string | undefined
 ): DreamedKiAttributes => {
   const cited = new Set(current ? citedMemoryIds(current) : []);
-  const seenAgain = new Set(sourceMemoryIds.filter((id) => !cited.has(id))).size;
+  const seenAgain = new Set(sourceMemoryIds.filter((id) => !cited.has(id)))
+    .size;
   const currentLastSeenAt = current?.attributes?.[LAST_SEEN_AT_ATTRIBUTE];
   const lastSeen = latest(
-    typeof currentLastSeenAt === 'string' ? currentLastSeenAt : undefined,
+    typeof currentLastSeenAt === "string" ? currentLastSeenAt : undefined,
     lastSeenAt
   );
   return {
@@ -353,9 +406,12 @@ const withAccessPatterns = (
   content: string | undefined,
   accessPatterns: AccessPattern[] | undefined,
   attributes: DreamedKiAttributes
-): Pick<DreamedKi, 'content' | 'attributes'> => {
+): Pick<DreamedKi, "content" | "attributes"> => {
   const patterns = accessPatterns ?? accessPatternsOf(current);
-  const rendered = renderContent(content ?? baseContent(current?.content), patterns);
+  const rendered = renderContent(
+    content ?? baseContent(current?.content),
+    patterns
+  );
   return {
     ...(rendered !== undefined && { content: rendered }),
     attributes: {
@@ -365,48 +421,94 @@ const withAccessPatterns = (
   };
 };
 
-const upsertEntity = (context: ApplyContext, operation: UpsertEntityOperation) =>
-  writeDocument(context, operation.id, operation.sourceMemoryIds, (current) => ({
+/** What an upsert writes: the KI, the memories it comes from, and how to build it. */
+interface UpsertSpec {
+  kiId: string;
+  sourceMemoryIds: readonly string[];
+  build: BuildDocument;
+}
+
+const upsertEntity = (operation: UpsertEntityOperation): UpsertSpec => ({
+  kiId: operation.id,
+  sourceMemoryIds: operation.sourceMemoryIds,
+  build: (current) => ({
     ...current,
     id: operation.id,
     type: `${ENTITY_TYPE_PREFIX}${operation.type}`,
     title: operation.title,
-    ...(operation.description !== undefined && { description: operation.description }),
-    ...withAccessPatterns(current, operation.content, operation.accessPatterns, {
-      ...current?.attributes,
-      ...operation.attributes,
-      ...sightingAttributes(current, operation.sourceMemoryIds, operation.lastSeenAt),
+    ...(operation.description !== undefined && {
+      description: operation.description,
     }),
-    references: addReferences(current?.references, sourceReferences(operation.sourceMemoryIds)),
-  }));
+    ...withAccessPatterns(
+      current,
+      operation.content,
+      operation.accessPatterns,
+      {
+        ...current?.attributes,
+        ...operation.attributes,
+        ...sightingAttributes(
+          current,
+          operation.sourceMemoryIds,
+          operation.lastSeenAt
+        ),
+      }
+    ),
+    references: addReferences(
+      current?.references,
+      sourceReferences(operation.sourceMemoryIds)
+    ),
+  }),
+});
 
-const upsertFact = (context: ApplyContext, operation: UpsertFactOperation) =>
-  writeDocument(context, operation.id, operation.sourceMemoryIds, (current) => ({
+const upsertFact = (operation: UpsertFactOperation): UpsertSpec => ({
+  kiId: operation.id,
+  sourceMemoryIds: operation.sourceMemoryIds,
+  build: (current) => ({
     ...current,
     id: operation.id,
     type: `${FACT_TYPE_PREFIX}${operation.type}`,
     title: operation.title,
-    ...withAccessPatterns(current, operation.content, operation.accessPatterns, {
-      ...current?.attributes,
-      ...sightingAttributes(current, operation.sourceMemoryIds, operation.lastSeenAt),
-    }),
-    references: addReferences(current?.references, sourceReferences(operation.sourceMemoryIds)),
-  }));
+    ...withAccessPatterns(
+      current,
+      operation.content,
+      operation.accessPatterns,
+      {
+        ...current?.attributes,
+        ...sightingAttributes(
+          current,
+          operation.sourceMemoryIds,
+          operation.lastSeenAt
+        ),
+      }
+    ),
+    references: addReferences(
+      current?.references,
+      sourceReferences(operation.sourceMemoryIds)
+    ),
+  }),
+});
 
 export const relationshipTitle = ({
   from,
   relation,
   to,
-}: Pick<UpsertRelationshipOperation, 'relation'> & {
+}: Pick<UpsertRelationshipOperation, "relation"> & {
   from: { title: string };
   to: { title: string };
-}): string => `${from.title} ${relation.replace(/_/g, ' ')} ${to.title}`;
+}): string => `${from.title} ${relation.replace(/_/g, " ")} ${to.title}`;
 
-export const relationshipContent = (title: string, description: string | undefined): string =>
+export const relationshipContent = (
+  title: string,
+  description: string | undefined
+): string =>
   description !== undefined ? `${title}.\n${description}` : `${title}.`;
 
-const upsertRelationship = (context: ApplyContext, operation: UpsertRelationshipOperation) =>
-  writeDocument(context, operation.id, operation.sourceMemoryIds, (current) => {
+const upsertRelationship = (
+  operation: UpsertRelationshipOperation
+): UpsertSpec => ({
+  kiId: operation.id,
+  sourceMemoryIds: operation.sourceMemoryIds,
+  build: (current) => {
     const title = relationshipTitle(operation);
     const description = operation.description ?? current?.description;
     const cited = new Set(current ? citedMemoryIds(current) : []);
@@ -430,43 +532,55 @@ const upsertRelationship = (context: ApplyContext, operation: UpsertRelationship
         [RELATIONSHIP_KEY_ATTRIBUTE]: operation.key,
       },
       references: addReferences(current?.references, [
-        { uri: kiUri(operation.from.id), relation: 'relates_to', description: 'from' },
-        { uri: kiUri(operation.to.id), relation: 'relates_to', description: 'to' },
+        {
+          uri: kiUri(operation.from.id),
+          relation: "relates_to",
+          description: "from",
+        },
+        {
+          uri: kiUri(operation.to.id),
+          relation: "relates_to",
+          description: "to",
+        },
         ...sourceReferences(operation.sourceMemoryIds),
       ]),
     };
-  });
+  },
+});
 
-type UpsertOperation = Exclude<DreamingOperation | RelationshipOperation, DeleteOperation>;
+type UpsertOperation = Exclude<
+  DreamingOperation | RelationshipOperation,
+  DeleteOperation
+>;
 
 const rejectedItemOf = (operation: UpsertOperation): string => {
   switch (operation.op) {
-    case 'upsert_entity':
+    case "upsert_entity":
       return `entity ${operation.id}`;
-    case 'upsert_fact':
+    case "upsert_fact":
       return `fact ${operation.id}`;
-    case 'upsert_relationship':
+    case "upsert_relationship":
       return `relationship ${operation.from.id} ${operation.relation} ${operation.to.id}`;
   }
 };
 
-const upsert = (context: ApplyContext, operation: UpsertOperation): Promise<WriteResult> => {
+const upsertSpecOf = (operation: UpsertOperation): UpsertSpec => {
   switch (operation.op) {
-    case 'upsert_entity':
-      return upsertEntity(context, operation);
-    case 'upsert_fact':
-      return upsertFact(context, operation);
-    case 'upsert_relationship':
-      return upsertRelationship(context, operation);
+    case "upsert_entity":
+      return upsertEntity(operation);
+    case "upsert_fact":
+      return upsertFact(operation);
+    case "upsert_relationship":
+      return upsertRelationship(operation);
   }
 };
 
-export type DeleteResult = 'deleted' | 'skipped' | 'rejected' | 'person_edited';
+export type DeleteResult = "deleted" | "skipped" | "rejected" | "person_edited";
 
 const deletable = async (
   context: ApplyContext,
   kiId: string
-): Promise<'allowed' | Exclude<DeleteResult, 'deleted'>> => {
+): Promise<"allowed" | Exclude<DeleteResult, "deleted">> => {
   const { esClient, aiIndexId, dest, abortSignal } = context;
   const revision = await findKiRevision({
     esClient,
@@ -477,18 +591,18 @@ const deletable = async (
     abortSignal,
   });
   if (revision === undefined || hiddenFrom(context, revision)) {
-    return 'skipped';
+    return "skipped";
   }
   const source = revision.source as DreamedKi;
   if (isPersonEdited(source)) {
-    return 'person_edited';
+    return "person_edited";
   }
   const { audience } = context;
   const fits =
     audience !== undefined
       ? fitsAudience(audience, source.permissions)
       : samePermissions(source.permissions, batchPermissions(context));
-  return fits ? 'allowed' : 'rejected';
+  return fits ? "allowed" : "rejected";
 };
 
 const planDelete = async (
@@ -496,21 +610,24 @@ const planDelete = async (
   planned: Map<string, PlannedWrite>,
   kiId: string
 ): Promise<DeleteResult> => {
-  const check = planned.has(kiId) ? 'allowed' : await deletable(context, kiId);
-  if (check !== 'allowed') {
+  const check = planned.has(kiId) ? "allowed" : await deletable(context, kiId);
+  if (check !== "allowed") {
     return check;
   }
-  planned.set(kiId, { change: 'deleted' });
-  return 'deleted';
+  planned.set(kiId, { change: "deleted" });
+  return "deleted";
 };
 
-const deleteDocument = async (context: ApplyContext, kiId: string): Promise<DeleteResult> => {
-  const { esClient, aiIndexId, dest, writer, abortSignal, dryRun, skipRefresh } = context;
+const deleteDocument = async (
+  context: ApplyContext,
+  kiId: string
+): Promise<DeleteResult> => {
+  const { esClient, aiIndexId, dest, writer, abortSignal, dryRun } = context;
   if (dryRun) {
     return planDelete(context, dryRun, kiId);
   }
   const check = await deletable(context, kiId);
-  if (check !== 'allowed') {
+  if (check !== "allowed") {
     return check;
   }
   try {
@@ -520,22 +637,24 @@ const deleteDocument = async (context: ApplyContext, kiId: string): Promise<Dele
       kiId,
       writer,
       deleteLinkedRelationships: true,
-      refresh: !skipRefresh,
       abortSignal,
     });
-    return 'deleted';
+    return "deleted";
   } catch (error) {
     if (error instanceof KiNotFoundError) {
-      return 'skipped';
+      return "skipped";
     }
     throw error;
   }
 };
 
-const deleteKi = async (context: ApplyContext, kiId: string): Promise<DeleteResult> => {
+const deleteKi = async (
+  context: ApplyContext,
+  kiId: string
+): Promise<DeleteResult> => {
   const { esClient, dest, abortSignal, dryRun } = context;
   const deleted = await deleteDocument(context, kiId);
-  if (deleted !== 'deleted' || !dryRun) {
+  if (deleted !== "deleted" || !dryRun) {
     return deleted;
   }
   for (const relationshipId of await findLinkingRelationshipIds({
@@ -544,9 +663,9 @@ const deleteKi = async (context: ApplyContext, kiId: string): Promise<DeleteResu
     kiId,
     abortSignal,
   })) {
-    dryRun.set(relationshipId, { change: 'deleted' });
+    dryRun.set(relationshipId, { change: "deleted" });
   }
-  return 'deleted';
+  return "deleted";
 };
 
 /** Writes one KI built from its newest revision. The context must set `audience`. */
@@ -557,38 +676,392 @@ export const writeKi = (
 ): Promise<WriteResult> => writeDocument(context, kiId, [], build);
 
 /** Tombstones one KI and the relationships that link it. The context must set `audience`. */
-export const tombstoneKi = (context: ApplyContext, kiId: string): Promise<DeleteResult> =>
-  deleteKi(context, kiId);
+export const tombstoneKi = (
+  context: ApplyContext,
+  kiId: string
+): Promise<DeleteResult> => deleteKi(context, kiId);
 
-/** Applies dreaming operations in order. */
+type Operation = DreamingOperation | RelationshipOperation;
+
+type Outcome = WriteResult | DeleteResult;
+
+/** One KI of a batch: the revision it was read at and the state the batch has planned for it. */
+interface KiPlan {
+  kiId: string;
+  revision?: KiRevision;
+  hidden: boolean;
+  /** The KI as the batch sees it, tombstones included. */
+  state?: StoredKi;
+  change?: PlannedWrite["change"];
+  changed: boolean;
+  /** Indexes of the operations that target this KI, in order. */
+  steps: number[];
+}
+
+const tombstoneOf = (
+  source: StoredKi,
+  kiId: string,
+  writer: KiWriter,
+  dest: AiIndexDest
+): StoredKi => {
+  const updatedAt = new Date().toISOString();
+  return {
+    ...mergeKiDoc(source, {
+      updated_at: updatedAt,
+      governance: {
+        provenance: { updated_by: writer },
+        lifecycle: { status: "deleted" },
+      },
+    }),
+    ...(dest.type === "data_stream" && { "@timestamp": updatedAt }),
+    id: source.id ?? kiId,
+  };
+};
+
+const readPlan = async (
+  context: ApplyContext,
+  plan: Pick<KiPlan, "kiId">
+): Promise<KiPlan> => {
+  const { esClient, aiIndexId, dest, abortSignal } = context;
+  const revision = await findKiRevision({
+    esClient,
+    aiIndexId,
+    dest,
+    kiId: plan.kiId,
+    includeSource: true,
+    abortSignal,
+  });
+  return {
+    kiId: plan.kiId,
+    revision,
+    hidden: hiddenFrom(context, revision),
+    state: revision?.source,
+    changed: false,
+    steps: [],
+  };
+};
+
+const planUpsert = (
+  context: ApplyContext,
+  plan: KiPlan,
+  spec: UpsertSpec
+): WriteResult => {
+  if (plan.hidden) {
+    return "skipped";
+  }
+  const current =
+    plan.state && !isKiDeleted(plan.state)
+      ? (plan.state as DreamedKi)
+      : undefined;
+  const document = withDerivedPermissions(
+    context,
+    spec.sourceMemoryIds,
+    spec.build
+  )(current);
+  if (document === "rejected") {
+    return document;
+  }
+  if (!document) {
+    return "skipped";
+  }
+  plan.change = plan.change === "created" || !current ? "created" : "updated";
+  plan.state = storedDocument(
+    document,
+    plan.kiId,
+    current,
+    context.writer,
+    context.dest
+  );
+  plan.changed = true;
+  return current ? "updated" : "created";
+};
+
+const planTombstone = (context: ApplyContext, plan: KiPlan): DeleteResult => {
+  const { state } = plan;
+  if (plan.hidden || !state) {
+    return "skipped";
+  }
+  if (isPersonEdited(state)) {
+    return "person_edited";
+  }
+  const { audience } = context;
+  const fits =
+    audience !== undefined
+      ? fitsAudience(audience, state.permissions as KiPermissions | undefined)
+      : samePermissions(
+          state.permissions as KiPermissions | undefined,
+          batchPermissions(context)
+        );
+  if (!fits) {
+    return "rejected";
+  }
+  if (!isKiDeleted(state)) {
+    plan.state = tombstoneOf(state, plan.kiId, context.writer, context.dest);
+    plan.changed = true;
+  }
+  plan.change = "deleted";
+  return "deleted";
+};
+
+const planStep = (
+  context: ApplyContext,
+  plan: KiPlan,
+  operation: Operation
+): Outcome =>
+  operation.op === "delete"
+    ? planTombstone(context, plan)
+    : planUpsert(context, plan, upsertSpecOf(operation));
+
+/** Whether the plan has something to store: a KI that did not exist and was deleted again has not. */
+const hasWrite = ({ changed, state, revision }: KiPlan): boolean =>
+  changed &&
+  state !== undefined &&
+  (revision !== undefined || !isKiDeleted(state));
+
+const bulkWriteOf = (plan: KiPlan): KiBulkWrite => ({
+  kiId: plan.kiId,
+  document: plan.state as StoredKi,
+  existing: plan.revision,
+});
+
+const writeFailure = (kiId: string, error: string) =>
+  new Error(`Could not write the KI '${kiId}': ${error}`);
+
+/**
+ * Sends the writes in one bulk request. A write that lost to a concurrent one is rebuilt by
+ * `rebuild` and sent again, up to WRITE_CONFLICT_RETRIES times.
+ */
+const bulkWithRetries = async <T extends { kiId: string }>(
+  context: ApplyContext,
+  items: T[],
+  toWrite: (item: T) => KiBulkWrite,
+  rebuild: (item: T) => Promise<T | undefined>
+): Promise<void> => {
+  const { esClient, aiIndexId, dest, abortSignal } = context;
+  let pending = items;
+  for (let attempt = 0; pending.length > 0; attempt++) {
+    const results = await bulkPutKiRevisions({
+      esClient,
+      dest,
+      writes: pending.map(toWrite),
+      abortSignal,
+    });
+    const failed = results.find((result) => result.status === "failed");
+    if (failed?.status === "failed") {
+      throw writeFailure(failed.kiId, failed.error);
+    }
+    const conflicted = pending.filter(
+      (_, index) => results[index].status === "conflict"
+    );
+    if (conflicted.length === 0) {
+      return;
+    }
+    if (attempt >= WRITE_CONFLICT_RETRIES) {
+      throw new KiConflictError(aiIndexId, conflicted[0].kiId);
+    }
+    pending = [];
+    for (const item of conflicted) {
+      const rebuilt = await rebuild(item);
+      if (rebuilt) {
+        pending.push(rebuilt);
+      }
+    }
+  }
+};
+
+/** The tombstones of the relationships that link the KIs this batch deleted. */
+const derivedTombstones = async (
+  context: ApplyContext,
+  owners: readonly string[]
+): Promise<Array<{ kiId: string; owner: string; revision: KiRevision }>> => {
+  const { esClient, aiIndexId, dest, abortSignal } = context;
+  const derived: Array<{ kiId: string; owner: string; revision: KiRevision }> =
+    [];
+  const seen = new Set<string>();
+  for (const owner of owners) {
+    for (const kiId of await findLinkingRelationshipIds({
+      esClient,
+      dest,
+      kiId: owner,
+      abortSignal,
+    })) {
+      if (seen.has(kiId)) {
+        continue;
+      }
+      seen.add(kiId);
+      const revision = await findKiRevision({
+        esClient,
+        aiIndexId,
+        dest,
+        kiId,
+        includeSource: true,
+        abortSignal,
+      });
+      if (revision) {
+        derived.push({ kiId, owner, revision });
+      }
+    }
+  }
+  return derived.filter(({ revision }) => !isKiDeleted(revision.source));
+};
+
+const stillLinksOwner = (revision: KiRevision, owner: string): boolean =>
+  !isKiDeleted(revision.source) &&
+  ((revision.source.references as DreamedKiReference[] | undefined) ?? []).some(
+    ({ uri }) => uri === kiUri(owner)
+  );
+
+const rejectionOf = (
+  operation: Operation,
+  outcome: Outcome
+): ApplyResult["rejected"][number] | undefined => {
+  if (operation.op === "delete") {
+    if (outcome === "rejected") {
+      return {
+        item: `delete ${operation.id}`,
+        reason: "it has different permissions than this batch's memories",
+      };
+    }
+    return outcome === "person_edited"
+      ? { item: `delete ${operation.id}`, reason: "a person edited it" }
+      : undefined;
+  }
+  return outcome === "rejected"
+    ? {
+        item: rejectedItemOf(operation),
+        reason: "it has different permissions than its memories",
+      }
+    : undefined;
+};
+
+/**
+ * Applies dreaming operations as one batch. The operations are planned in memory first: each KI is
+ * read once, and a later operation on it builds on the earlier one's result. A real apply then
+ * stores every changed KI in one bulk request that waits for a refresh. The tombstones of the
+ * relationships linking the deleted KIs follow in a second one, for the KIs whose delete committed.
+ * Dry runs stop after planning.
+ */
 export const applyOperations = async (
   context: ApplyContext,
-  operations: ReadonlyArray<DreamingOperation | RelationshipOperation>
+  operations: readonly Operation[]
 ): Promise<ApplyResult> => {
-  const result: ApplyResult = { created: 0, updated: 0, deleted: 0, rejected: [] };
-  for (const operation of operations) {
-    if (operation.op === 'delete') {
-      const deleted = await deleteKi(context, operation.id);
-      if (deleted === 'rejected') {
-        result.rejected.push({
-          item: `delete ${operation.id}`,
-          reason: "it has different permissions than this batch's memories",
-        });
-      } else if (deleted === 'person_edited') {
-        result.rejected.push({ item: `delete ${operation.id}`, reason: 'a person edited it' });
-      } else if (deleted === 'deleted') {
-        result.deleted += 1;
-      }
-      continue;
+  const { dryRun, written } = context;
+  const plans = new Map<string, KiPlan>();
+  const outcomes: Outcome[] = [];
+
+  for (const [index, operation] of operations.entries()) {
+    let plan = plans.get(operation.id);
+    if (!plan) {
+      plan = await readPlan(context, { kiId: operation.id });
+      plans.set(operation.id, plan);
     }
-    const written = await upsert(context, operation);
-    if (written === 'rejected') {
-      result.rejected.push({
-        item: rejectedItemOf(operation),
-        reason: 'it has different permissions than its memories',
-      });
-    } else if (written !== 'skipped') {
-      result[written] += 1;
+    plan.steps.push(index);
+    outcomes[index] = planStep(context, plan, operation);
+  }
+
+  const deletedOwners = (): string[] =>
+    [...plans.values()]
+      .filter(({ steps, state, revision }) => {
+        const type = (revision?.source ?? state)?.type;
+        return (
+          typeof type === "string" &&
+          isDreamedKiType(type) &&
+          steps.some(
+            (step) =>
+              operations[step].op === "delete" && outcomes[step] === "deleted"
+          )
+        );
+      })
+      .map(({ kiId }) => kiId);
+
+  if (dryRun) {
+    for (const plan of plans.values()) {
+      if (plan.change === "deleted") {
+        dryRun.set(plan.kiId, { change: "deleted" });
+      } else if (plan.change) {
+        dryRun.set(plan.kiId, { change: plan.change, ki: plan.state });
+      }
+    }
+    for (const owner of deletedOwners()) {
+      for (const relationshipId of await findLinkingRelationshipIds({
+        esClient: context.esClient,
+        dest: context.dest,
+        kiId: owner,
+        abortSignal: context.abortSignal,
+      })) {
+        dryRun.set(relationshipId, { change: "deleted" });
+      }
+    }
+  } else {
+    const rebuild = async (plan: KiPlan): Promise<KiPlan | undefined> => {
+      const fresh = await readPlan(context, plan);
+      for (const step of plan.steps) {
+        fresh.steps.push(step);
+        outcomes[step] = planStep(context, fresh, operations[step]);
+      }
+      Object.assign(plan, { change: undefined }, fresh);
+      return hasWrite(plan) ? plan : undefined;
+    };
+    const writes = [...plans.values()].filter(hasWrite);
+    await bulkWithRetries(context, writes, bulkWriteOf, rebuild);
+    for (const plan of plans.values()) {
+      if (
+        plan.changed &&
+        plan.state &&
+        !isKiDeleted(plan.state) &&
+        hasWrite(plan)
+      ) {
+        written?.set(plan.kiId, plan.state);
+      }
+    }
+
+    const derived = await derivedTombstones(context, deletedOwners());
+    await bulkWithRetries(
+      context,
+      derived,
+      ({ kiId, revision }) => ({
+        kiId,
+        document: tombstoneOf(
+          revision.source,
+          kiId,
+          context.writer,
+          context.dest
+        ),
+        existing: revision,
+      }),
+      async (item) => {
+        const revision = await findKiRevision({
+          esClient: context.esClient,
+          aiIndexId: context.aiIndexId,
+          dest: context.dest,
+          kiId: item.kiId,
+          includeSource: true,
+          abortSignal: context.abortSignal,
+        });
+        return revision && stillLinksOwner(revision, item.owner)
+          ? { ...item, revision }
+          : undefined;
+      }
+    );
+  }
+
+  const result: ApplyResult = {
+    created: 0,
+    updated: 0,
+    deleted: 0,
+    rejected: [],
+  };
+  for (const [index, operation] of operations.entries()) {
+    const outcome = outcomes[index];
+    const rejection = rejectionOf(operation, outcome);
+    if (rejection) {
+      result.rejected.push(rejection);
+    } else if (
+      outcome === "created" ||
+      outcome === "updated" ||
+      outcome === "deleted"
+    ) {
+      result[outcome] += 1;
     }
   }
   return result;
