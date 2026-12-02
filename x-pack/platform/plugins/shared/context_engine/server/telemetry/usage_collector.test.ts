@@ -24,11 +24,6 @@ const KI_COLUMNS = [
   'expires_at',
 ];
 
-const hit = (source: Record<string, unknown>) => ({
-  _index: '.contextengine-ai-indices',
-  _source: source,
-});
-
 const probeResponse = (columns: string[]) => ({
   columns: columns.map((name) => ({ name, type: 'keyword' })),
   values: [],
@@ -51,10 +46,10 @@ describe('context_engine usage collector', () => {
   let esqlResponses: Map<string, { columns?: string[]; counts?: Record<string, number> } | Error>;
   const managedDests = new Map<string, AiIndexDest>();
 
-  const setHits = (sources: Array<Record<string, unknown>>) => {
-    esClient.search.mockResolvedValue({
-      hits: { hits: sources.map(hit) },
-    } as unknown as Awaited<ReturnType<typeof esClient.search>>);
+  const listAllAiIndices = jest.fn();
+
+  const setHits = (records: Array<Record<string, unknown>>) => {
+    listAllAiIndices.mockResolvedValue(records.map((record) => ({ managed: false, ...record })));
   };
 
   const fetch = () => collector.fetch(createCollectorFetchContextMock());
@@ -82,6 +77,7 @@ describe('context_engine usage collector', () => {
     registerContextEngineUsageCollector({
       usageCollection,
       getEsClient: async () => esClient,
+      listAllAiIndices,
       getManagedDest: (id) => managedDests.get(id),
       logger: loggerMock.create(),
     });
@@ -106,9 +102,7 @@ describe('context_engine usage collector', () => {
 
     const usage = await fetch();
 
-    expect(esClient.search).toHaveBeenCalledWith(
-      expect.not.objectContaining({ query: expect.anything() })
-    );
+    expect(listAllAiIndices).toHaveBeenCalledTimes(1);
     expect(usage).toEqual({
       ai_indices: { user: 3, managed: 0 },
       kis: {

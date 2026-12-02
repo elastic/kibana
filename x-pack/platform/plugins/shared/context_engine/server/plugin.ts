@@ -77,6 +77,7 @@ import { createVerifyKi } from './step_types/verify_ki';
 import { registerStepDefinitions } from './step_types';
 import { ContextEngineAnalyticsService, registerContextEngineUsageCollector } from './telemetry';
 import { isContextEngineEnabledInSpace } from './utils/is_context_engine_enabled_in_space';
+import { listSpaceIds } from './utils/list_space_ids';
 import { resolveSpaceId } from './utils/resolve_space_id';
 
 /** Must match the `pluginId` on the managed workflow definition. */
@@ -150,6 +151,13 @@ export class ContextEnginePlugin implements Plugin<
       getEsClient: async () => {
         const [coreStart] = await coreSetup.getStartServices();
         return coreStart.elasticsearch.client.asInternalUser;
+      },
+      listAllAiIndices: async () => {
+        await coreSetup.getStartServices();
+        if (!this.aiIndexService) {
+          throw new Error('AI index service not available — plugin has not started');
+        }
+        return this.aiIndexService.listAllSpaces();
       },
       getManagedDest: (id) => this.aiIndexRegistry.get(id)?.dest,
       logger: this.logger.get('telemetry'),
@@ -537,6 +545,7 @@ export class ContextEnginePlugin implements Plugin<
         getRegistration: (id) => this.aiIndexRegistry.get(id),
         ensure: ensureAiIndex,
       },
+      getSpaceIds: () => listSpaceIds(coreStart.savedObjects),
     });
     const aiIndexService = this.aiIndexService;
 

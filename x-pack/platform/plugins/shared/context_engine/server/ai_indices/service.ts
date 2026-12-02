@@ -7,7 +7,6 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isResponseError } from '@kbn/es-errors';
 import pRetry from 'p-retry';
 import {
@@ -25,7 +24,6 @@ import type {
 import type { AiIndexDreamingConfig } from '../../common/dreaming';
 import { isIndexPattern } from '../../common/ai_index_dest';
 import { AI_INDEX_ID_PATTERN } from '../../common/validation';
-import { createSpaceDslFilter } from '../utils/space_filter';
 import {
   InvalidAiIndexDestError,
   AiIndexConflictError,
@@ -35,35 +33,14 @@ import {
   AiIndexAlreadyExistsError,
 } from './errors';
 import type {
-  AiIndexDocument,
-  AiIndexStorageClient,
-  StoredAiIndexDocument,
-  StoredDreamingConfig,
-} from './storage';
-import { buildManagedAiIndexDocId, createAiIndexStorageClient } from './storage';
+  AiIndexRecord,
+  AiIndexRecordProperties,
+  AiIndexRegistryClient,
+} from './registry_client';
+import { createAiIndexRegistryClient, toRecordProperties } from './registry_client';
 import { buildTraceQueries } from './trace_queries';
-import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 
-const withoutLegacyEdges = (dreaming: StoredDreamingConfig): AiIndexDreamingConfig => {
-  if (!dreaming.entities || !('edges' in dreaming.entities)) {
-    return dreaming;
-  }
-  const { edges: _legacyEdges, ...entities } = dreaming.entities;
-  return { ...dreaming, entities };
-};
-
-/** Resolves the identity a pre-upgrade document carries implicitly, in its `_id` and its absence of a space. */
-const toAiIndexDocument = (
-  { dreaming, ...source }: StoredAiIndexDocument,
-  docId: string
-): AiIndexDocument => ({
-  ...source,
-  ...(dreaming !== undefined && { dreaming: withoutLegacyEdges(dreaming) }),
-  id: source.id ?? docId,
-  space: source.space ?? DEFAULT_SPACE_ID,
-});
-
-const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
+const toAiIndexItem = (document: AiIndexRecord): AiIndexItem => ({
   id: document.id,
   ...(document.description !== undefined && { description: document.description }),
   ...(document.feedback_analysis !== undefined && {
@@ -71,11 +48,11 @@ const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
   }),
   ...(document.dreaming !== undefined && { dreaming: document.dreaming }),
   ...(document.memory_enabled !== undefined && { memory_enabled: document.memory_enabled }),
-  managed: document.managed ?? false,
+  managed: document.managed,
   dest: document.dest,
   automations: document.automations,
   sources: document.sources,
-  traces: buildTraceQueries(document.traces ?? [], document.space),
+  traces: buildTraceQueries(document.traces, document.space),
   date_created: document.date_created,
   date_modified: document.date_modified,
 });
@@ -83,8 +60,8 @@ const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
 /** Some fields need to be read from config (registration object), and some from storage. */
 const mergeManagedAiIndex = (
   registration: AiIndexProperties,
-  document: AiIndexDocument
-): AiIndexDocument => ({
+  document: AiIndexRecord
+): AiIndexRecord => ({
   ...document,
   dest: registration.dest,
   memory_enabled: registration.memory_enabled,
@@ -96,8 +73,8 @@ const withoutIgnoredProperties = ({
 }: AiIndexProperties): AiIndexProperties => properties;
 
 const keptFields = (
-  existing: AiIndexDocument | undefined
-): Pick<AiIndexDocument, 'dreaming' | 'memory_enabled'> => ({
+  existing: AiIndexRecord | undefined
+): Pick<AiIndexRecord, 'dreaming' | 'memory_enabled'> => ({
   ...(existing?.dreaming !== undefined && { dreaming: existing.dreaming }),
   ...(existing?.memory_enabled !== undefined && { memory_enabled: existing.memory_enabled }),
 });
@@ -116,7 +93,7 @@ export interface AiIndexManagedBootstrap {
   ensure: (id: string, spaceId: string) => Promise<boolean>;
 }
 
-type AiIndexAutomationTarget = Pick<AiIndexDocument, 'managed' | 'automations'>;
+type AiIndexAutomationTarget = Pick<AiIndexRecord, 'managed' | 'automations'>;
 
 const assertAiIndexAcceptsAutomation = (
   aiIndexId: string,
@@ -143,28 +120,32 @@ const assertAiIndexAcceptsAutomation = (
 };
 
 /**
- * Manages the AI index registry stored in the hidden
- * `.contextengine-ai-indices` system index. Reads and writes go through the
- * internal user; access is enforced at the API layer.
+ * Manages the AI index registry through the Elasticsearch AI index registry
+ * APIs, which own the records. Reads and writes go through the internal user;
+ * access is enforced at the API layer.
  */
 export class AiIndexService {
   private readonly esClient: ElasticsearchClient;
-  private readonly storageClient: AiIndexStorageClient;
+  private readonly registryClient: AiIndexRegistryClient;
   private readonly managedBootstrap?: AiIndexManagedBootstrap;
+  private readonly getSpaceIds: () => Promise<string[]>;
   private readonly logger: Logger;
 
   constructor({
     esClient,
     logger,
     managedBootstrap,
+    getSpaceIds,
   }: {
     esClient: ElasticsearchClient;
     logger: Logger;
     managedBootstrap?: AiIndexManagedBootstrap;
+    getSpaceIds: () => Promise<string[]>;
   }) {
     this.esClient = esClient;
-    this.storageClient = createAiIndexStorageClient({ esClient, logger });
+    this.registryClient = createAiIndexRegistryClient(esClient);
     this.managedBootstrap = managedBootstrap;
+    this.getSpaceIds = getSpaceIds;
     this.logger = logger;
   }
 
@@ -175,25 +156,25 @@ export class AiIndexService {
     }
     await this.assertValidDest(properties.dest);
 
-    const existing = await this.findDocument(aiIndexId, spaceId);
-    if (existing) {
-      throw new AiIndexAlreadyExistsError(aiIndexId);
+    try {
+      await this.writeRecord(
+        aiIndexId,
+        spaceId,
+        { ...withoutIgnoredProperties(properties), managed: false },
+        { create: true }
+      );
+    } catch (error) {
+      if (error instanceof AiIndexConflictError) {
+        throw new AiIndexAlreadyExistsError(aiIndexId);
+      }
+      throw error;
     }
-
-    // Uniqueness is a read-then-write check rather than `op_type: 'create'`, matching the Agent Builder persisted clients.
-    await this.writeDocument(
-      aiIndexId,
-      spaceId,
-      { ...withoutIgnoredProperties(properties), id: aiIndexId, space: spaceId, managed: false },
-      undefined
-    );
   }
 
   /**
-   * Creates or fully replaces an AI index, preserving `date_created` on update.
-   * Concurrent writes are guarded with optimistic concurrency control; a losing
-   * writer gets an {@link AiIndexConflictError}. Managed entries (registered
-   * by a plugin at startup) are immutable via this method.
+   * Creates or fully replaces an AI index; Elasticsearch preserves `date_created`
+   * on update. Managed entries (registered by a plugin at startup) are immutable
+   * via this method.
    */
   async put(
     aiIndexId: string,
@@ -202,23 +183,16 @@ export class AiIndexService {
   ): Promise<'created' | 'updated'> {
     await this.assertValidDest(properties.dest);
 
-    const existing = await this.findDocument(aiIndexId, spaceId);
-    if (existing?.document.managed || (!existing && this.managedBootstrap?.isManaged(aiIndexId))) {
+    const existing = await this.registryClient.get(aiIndexId, spaceId);
+    if (existing?.managed || (!existing && this.managedBootstrap?.isManaged(aiIndexId))) {
       throw new AiIndexManagedError(aiIndexId);
     }
 
-    return this.writeDocument(
-      aiIndexId,
-      spaceId,
-      {
-        ...withoutIgnoredProperties(properties),
-        ...keptFields(existing?.document),
-        id: aiIndexId,
-        space: spaceId,
-        managed: false,
-      },
-      existing
-    );
+    return this.writeRecord(aiIndexId, spaceId, {
+      ...withoutIgnoredProperties(properties),
+      ...keptFields(existing),
+      managed: false,
+    });
   }
 
   /**
@@ -236,66 +210,26 @@ export class AiIndexService {
     properties: AiIndexProperties
   ): Promise<'created' | 'updated'> {
     await this.assertValidDest(properties.dest, { managed: true });
-    const existing = await this.findDocument(aiIndexId, spaceId);
-    if (existing && !existing.document.managed) {
+    const existing = await this.registryClient.get(aiIndexId, spaceId);
+    if (existing && !existing.managed) {
       throw new AiIndexIdConflictError(aiIndexId);
     }
-    return this.writeDocument(
+    return this.writeRecord(
       aiIndexId,
       spaceId,
-      {
-        ...withoutIgnoredProperties(properties),
-        ...keptFields(existing?.document),
-        id: aiIndexId,
-        space: spaceId,
-        managed: true,
-      },
-      existing,
-      { docId: buildManagedAiIndexDocId(spaceId, aiIndexId) }
+      { ...withoutIgnoredProperties(properties), ...keptFields(existing), managed: true },
+      { create: !existing }
     );
   }
 
-  private async writeDocument(
+  private async writeRecord(
     aiIndexId: string,
     spaceId: string,
-    document: Omit<AiIndexDocument, 'date_created' | 'date_modified'>,
-    existing: Awaited<ReturnType<typeof this.findDocument>>,
-    options?: { docId?: string }
+    properties: AiIndexRecordProperties,
+    options?: { create?: boolean }
   ): Promise<'created' | 'updated'> {
-    const now = new Date().toISOString();
-    const fullDocument: AiIndexDocument = {
-      ...document,
-      date_created: existing?.document.date_created ?? now,
-      date_modified: now,
-    };
-
     try {
-      if (existing) {
-        // Writing back to the existing `_id` upgrades a pre-upgrade document in place (it gains `id` and `space`) instead of duplicating it.
-        await this.storageClient.index({
-          id: existing.docId,
-          document: fullDocument,
-          if_seq_no: existing.seqNo,
-          if_primary_term: existing.primaryTerm,
-          refresh: 'wait_for',
-        });
-        return 'updated';
-      }
-
-      if (options?.docId) {
-        await this.storageClient.index({
-          id: options.docId,
-          document: fullDocument,
-          op_type: 'create',
-          refresh: 'wait_for',
-        });
-      } else {
-        await this.storageClient.index({
-          document: fullDocument,
-          refresh: 'wait_for',
-        });
-      }
-      return 'created';
+      return await this.registryClient.put(aiIndexId, spaceId, properties, options);
     } catch (error) {
       if (isResponseError(error) && error.statusCode === 409) {
         throw new AiIndexConflictError(aiIndexId);
@@ -319,7 +253,7 @@ export class AiIndexService {
     spaceId: string,
     feedbackAnalysis: AiIndexFeedbackAnalysis
   ): Promise<AiIndexFeedbackAnalysis> {
-    const existing = await this.findDocument(aiIndexId, spaceId);
+    const existing = await this.registryClient.get(aiIndexId, spaceId);
     if (!existing) {
       throw new AiIndexNotFoundError(aiIndexId);
     }
@@ -327,15 +261,10 @@ export class AiIndexService {
     // The dest is unchanged, so it is not re-validated here: an index whose
     // backing store was deleted after registration must still be switchable
     // off.
-    await this.writeDocument(
-      aiIndexId,
-      spaceId,
-      {
-        ...existing.document,
-        feedback_analysis: feedbackAnalysis,
-      },
-      existing
-    );
+    await this.writeRecord(aiIndexId, spaceId, {
+      ...toRecordProperties(existing),
+      feedback_analysis: feedbackAnalysis,
+    });
 
     return feedbackAnalysis;
   }
@@ -346,52 +275,50 @@ export class AiIndexService {
     spaceId: string,
     dreaming: AiIndexDreamingConfig
   ): Promise<AiIndexDreamingConfig> {
-    const existing = await this.findDocument(aiIndexId, spaceId);
+    const existing = await this.registryClient.get(aiIndexId, spaceId);
     if (!existing) {
       throw new AiIndexNotFoundError(aiIndexId);
     }
-    await this.writeDocument(aiIndexId, spaceId, { ...existing.document, dreaming }, existing);
+    await this.writeRecord(aiIndexId, spaceId, { ...toRecordProperties(existing), dreaming });
 
     return dreaming;
   }
 
   /** Every AI index in the space with the workflow ids of its automations, for spend attribution. */
   async listSpendTargets(spaceId: string): Promise<AiIndexSpendTarget[]> {
-    const response = await this.storageClient.search({
-      size: MAX_AI_INDICES,
-      track_total_hits: false,
-      query: createSpaceDslFilter(spaceId),
-    });
-    return response.hits.hits.flatMap((hit) => {
-      if (!hit._source || hit._id === undefined) {
-        return [];
-      }
-      const document = toAiIndexDocument(hit._source, hit._id);
-      return [
-        {
-          id: document.id,
-          automationWorkflowIds: document.automations
-            .filter(({ type }) => type === 'workflow')
-            .map(({ value }) => value),
-        },
-      ];
-    });
+    const records = await this.registryClient.list(spaceId);
+    return records.map((record) => ({
+      id: record.id,
+      automationWorkflowIds: record.automations
+        .filter(({ type }) => type === 'workflow')
+        .map(({ value }) => value),
+    }));
+  }
+
+  /**
+   * Every registry record in every space. The registry APIs return one space at a
+   * time, so this lists each space in turn.
+   */
+  async listAllSpaces(): Promise<AiIndexRecord[]> {
+    const spaceIds = await this.getSpaceIds();
+    const records = await Promise.all(spaceIds.map((spaceId) => this.registryClient.list(spaceId)));
+    return records.flat();
   }
 
   async get(aiIndexId: string, spaceId: string): Promise<AiIndexItem> {
-    const existing = await this.findDocument(aiIndexId, spaceId);
+    const existing = await this.registryClient.get(aiIndexId, spaceId);
     if (existing) {
-      return this.toItem(existing.document);
+      return this.toItem(existing);
     }
     if (!this.managedBootstrap?.isManaged(aiIndexId)) {
       throw new AiIndexNotFoundError(aiIndexId);
     }
     await this.managedBootstrap.ensure(aiIndexId, spaceId);
-    const newManagedAiIndex = await this.findDocument(aiIndexId, spaceId);
+    const newManagedAiIndex = await this.registryClient.get(aiIndexId, spaceId);
     if (!newManagedAiIndex) {
       throw new AiIndexNotFoundError(aiIndexId);
     }
-    return this.toItem(newManagedAiIndex.document);
+    return this.toItem(newManagedAiIndex);
   }
 
   /**
@@ -402,12 +329,12 @@ export class AiIndexService {
     spaceId: string,
     automation?: { type: 'workflow'; value: string }
   ): Promise<void> {
-    const existing = await this.findDocument(aiIndexId, spaceId);
+    const existing = await this.registryClient.get(aiIndexId, spaceId);
     if (!existing) {
       throw new AiIndexNotFoundError(aiIndexId);
     }
 
-    assertAiIndexAcceptsAutomation(aiIndexId, existing.document, automation);
+    assertAiIndexAcceptsAutomation(aiIndexId, existing, automation);
   }
 
   /**
@@ -420,29 +347,20 @@ export class AiIndexService {
   ): Promise<'attached' | 'already_attached'> {
     return pRetry(
       async () => {
-        const existing = await this.findDocument(aiIndexId, spaceId);
+        const existing = await this.registryClient.get(aiIndexId, spaceId);
         if (!existing) {
           throw new AiIndexNotFoundError(aiIndexId);
         }
 
-        const { alreadyAttached } = assertAiIndexAcceptsAutomation(
-          aiIndexId,
-          existing.document,
-          automation
-        );
+        const { alreadyAttached } = assertAiIndexAcceptsAutomation(aiIndexId, existing, automation);
         if (alreadyAttached) {
           return 'already_attached';
         }
 
-        await this.writeDocument(
-          aiIndexId,
-          spaceId,
-          {
-            ...existing.document,
-            automations: [...existing.document.automations, automation],
-          },
-          existing
-        );
+        await this.writeRecord(aiIndexId, spaceId, {
+          ...toRecordProperties(existing),
+          automations: [...existing.automations, automation],
+        });
 
         return 'attached';
       },
@@ -465,23 +383,21 @@ export class AiIndexService {
   ): Promise<'removed' | 'not_attached'> {
     return pRetry(
       async () => {
-        const existing = await this.findDocument(aiIndexId, spaceId);
+        const existing = await this.registryClient.get(aiIndexId, spaceId);
         if (!existing) {
           throw new AiIndexNotFoundError(aiIndexId);
         }
-        const automations = existing.document.automations.filter(
+        const automations = existing.automations.filter(
           (entry) => entry.type !== automation.type || entry.value !== automation.value
         );
-        if (automations.length === existing.document.automations.length) {
+        if (automations.length === existing.automations.length) {
           return 'not_attached';
         }
 
-        await this.writeDocument(
-          aiIndexId,
-          spaceId,
-          { ...existing.document, automations },
-          existing
-        );
+        await this.writeRecord(aiIndexId, spaceId, {
+          ...toRecordProperties(existing),
+          automations,
+        });
 
         return 'removed';
       },
@@ -529,77 +445,32 @@ export class AiIndexService {
    * Managed entries cannot be deleted via the API.
    */
   async delete(aiIndexId: string, spaceId: string): Promise<void> {
-    const existing = await this.findDocument(aiIndexId, spaceId);
+    const existing = await this.registryClient.get(aiIndexId, spaceId);
     if (!existing) {
       throw new AiIndexNotFoundError(aiIndexId);
     }
-    if (existing.document.managed) {
+    if (existing.managed) {
       throw new AiIndexManagedError(aiIndexId);
     }
     // Re-check the delete result: the entry may have been removed concurrently
     // between the existence lookup above and this call.
-    const { result } = await this.storageClient.delete({
-      id: existing.docId,
-    });
-    if (result === 'not_found') {
+    const deleted = await this.registryClient.delete(aiIndexId, spaceId);
+    if (!deleted) {
       throw new AiIndexNotFoundError(aiIndexId);
     }
   }
 
   private async searchSpace(spaceId: string): Promise<AiIndexItem[]> {
-    const response = await this.storageClient.search({
-      size: MAX_AI_INDICES,
-      track_total_hits: false,
-      query: createSpaceDslFilter(spaceId),
-      // Pre-upgrade documents have no `id` to sort on and land at the end, where `_doc` keeps
-      // their order stable rather than leaving it undefined under the `size` cap.
-      sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
-    });
-    return response.hits.hits.flatMap((hit) => {
-      if (!hit._source || hit._id === undefined) {
-        return [];
-      }
-      return [this.toItem(toAiIndexDocument(hit._source, hit._id))];
-    });
+    const records = await this.registryClient.list(spaceId);
+    return records.slice(0, MAX_AI_INDICES).map((record) => this.toItem(record));
   }
 
   /** Managed documents are resolved against their registration on read; user-owned ones are returned as stored. */
-  private toItem(document: AiIndexDocument): AiIndexItem {
+  private toItem(document: AiIndexRecord): AiIndexItem {
     const registration = document.managed
       ? this.managedBootstrap?.getRegistration(document.id)
       : undefined;
     return toAiIndexItem(registration ? mergeManagedAiIndex(registration, document) : document);
-  }
-
-  private async findDocument(
-    aiIndexId: string,
-    spaceId: string
-  ): Promise<
-    | {
-        docId: string;
-        document: AiIndexDocument;
-        seqNo?: number;
-        primaryTerm?: number;
-      }
-    | undefined
-  > {
-    const response = await this.storageClient.search({
-      size: 1,
-      track_total_hits: false,
-      seq_no_primary_term: true,
-      query: createAiIndexIdentityDslFilter(aiIndexId, spaceId),
-    });
-
-    const [hit] = response.hits.hits;
-    if (!hit?._source || hit._id === undefined) {
-      return undefined;
-    }
-    return {
-      docId: hit._id,
-      document: toAiIndexDocument(hit._source, hit._id),
-      seqNo: hit._seq_no,
-      primaryTerm: hit._primary_term,
-    };
   }
 
   /**

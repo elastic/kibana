@@ -8,8 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { MAX_AI_INDEX_AUTOMATIONS } from '../../common/constants';
-import { createSpaceDslFilter } from '../utils/space_filter';
+import { MAX_AI_INDEX_AUTOMATIONS, MAX_AI_INDICES } from '../../common/constants';
 import { AiIndexService } from './service';
 import {
   InvalidAiIndexDestError,
@@ -19,15 +18,15 @@ import {
   AiIndexIdConflictError,
   AiIndexAlreadyExistsError,
 } from './errors';
-import type { AiIndexDocument, AiIndexStorageClient, StoredAiIndexDocument } from './storage';
-import { buildManagedAiIndexDocId, createAiIndexStorageClient } from './storage';
+import type { AiIndexRecord, AiIndexRegistryClient } from './registry_client';
+import { createAiIndexRegistryClient } from './registry_client';
 
-jest.mock('./storage', () => ({
-  ...jest.requireActual('./storage'),
-  createAiIndexStorageClient: jest.fn(),
+jest.mock('./registry_client', () => ({
+  ...jest.requireActual('./registry_client'),
+  createAiIndexRegistryClient: jest.fn(),
 }));
 
-const createAiIndexStorageClientMock = createAiIndexStorageClient as jest.Mock;
+const createAiIndexRegistryClientMock = createAiIndexRegistryClient as jest.Mock;
 
 const createNotFoundError = () =>
   new errors.ResponseError({
@@ -60,28 +59,8 @@ const createConflictError = () =>
   });
 
 const DEFAULT_SPACE = 'default';
-const AI_INDICES_INDEX = '.contextengine-ai-indices';
 
-interface SearchHitInput {
-  _id: string;
-  _source: StoredAiIndexDocument;
-  _seq_no?: number;
-  _primary_term?: number;
-}
-
-const searchResponse = (hits: SearchHitInput[] = []) => ({
-  took: 1,
-  timed_out: false,
-  _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
-  hits: {
-    hits: hits.map((hit) => ({
-      _index: AI_INDICES_INDEX,
-      ...hit,
-    })),
-  },
-});
-
-const aiIndexDocument: AiIndexDocument = {
+const aiIndexDocument: AiIndexRecord = {
   id: 'customer_support',
   space: DEFAULT_SPACE,
   description: 'KIs representing previously answered, commonly asked questions',
@@ -94,41 +73,26 @@ const aiIndexDocument: AiIndexDocument = {
   date_modified: '2026-07-08T12:10:30.000Z',
 };
 
-const toHttpItem = (document: AiIndexDocument) => {
+const toHttpItem = (document: AiIndexRecord) => {
   const { space: _space, ...item } = document;
   return item;
 };
 
-const storedHit = (
-  document: StoredAiIndexDocument,
-  {
-    id = document.id ?? 'missing',
-    seqNo = 7,
-    primaryTerm = 2,
-  }: { id?: string; seqNo?: number; primaryTerm?: number } = {}
-): SearchHitInput => ({
-  _id: id,
-  _source: document,
-  _seq_no: seqNo,
-  _primary_term: primaryTerm,
-});
+const toProperties = (document: AiIndexRecord) => {
+  const {
+    id: _id,
+    space: _space,
+    date_created: _dateCreated,
+    date_modified: _dateModified,
+    ...recordProperties
+  } = document;
+  return recordProperties;
+};
 
 describe('AiIndexService', () => {
   let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
-  let storageClient: jest.Mocked<Pick<AiIndexStorageClient, 'index' | 'search' | 'delete'>>;
+  let registryClient: jest.Mocked<AiIndexRegistryClient>;
   let service: AiIndexService;
-
-  const mockSearchHits = (...hits: SearchHitInput[]) => {
-    storageClient.search.mockResolvedValue(
-      searchResponse(hits) as Awaited<ReturnType<AiIndexStorageClient['search']>>
-    );
-  };
-
-  const mockSearchHitsOnce = (...hits: SearchHitInput[]) => {
-    storageClient.search.mockResolvedValueOnce(
-      searchResponse(hits) as Awaited<ReturnType<AiIndexStorageClient['search']>>
-    );
-  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -145,17 +109,18 @@ describe('AiIndexService', () => {
       ],
     });
 
-    storageClient = {
-      index: jest.fn(),
-      search: jest.fn(),
-      delete: jest.fn(),
+    registryClient = {
+      get: jest.fn().mockResolvedValue(undefined),
+      put: jest.fn().mockResolvedValue('created'),
+      list: jest.fn().mockResolvedValue([]),
+      delete: jest.fn().mockResolvedValue(true),
     };
-    createAiIndexStorageClientMock.mockReturnValue(storageClient);
-    mockSearchHits();
+    createAiIndexRegistryClientMock.mockReturnValue(registryClient);
 
     service = new AiIndexService({
       esClient,
       logger: loggingSystemMock.createLogger(),
+      getSpaceIds: async () => ['default'],
     });
   });
 
@@ -168,39 +133,32 @@ describe('AiIndexService', () => {
   };
 
   describe('create', () => {
-    it('indexes a user-created AI index without an id so Elasticsearch assigns _id', async () => {
+    it('puts a user-created AI index with create', async () => {
       await expect(
         service.create('customer_support', DEFAULT_SPACE, properties)
       ).resolves.toBeUndefined();
 
-      expect(storageClient.search).toHaveBeenCalled();
-      expect(storageClient.index).toHaveBeenCalledWith({
-        refresh: 'wait_for',
-        document: expect.objectContaining({
-          ...properties,
-          id: 'customer_support',
-          space: DEFAULT_SPACE,
-          date_created: expect.any(String),
-          date_modified: expect.any(String),
-        }),
-      });
-      expect(storageClient.index.mock.calls[0][0]).not.toHaveProperty('id');
-      expect(storageClient.index.mock.calls[0][0]).not.toHaveProperty('op_type');
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'customer_support',
+        DEFAULT_SPACE,
+        { ...properties, managed: false },
+        { create: true }
+      );
     });
 
     it('throws AiIndexAlreadyExistsError when the id already exists', async () => {
-      mockSearchHits(storedHit(aiIndexDocument));
+      registryClient.put.mockRejectedValue(createConflictError());
 
       await expect(
         service.create('customer_support', DEFAULT_SPACE, properties)
       ).rejects.toBeInstanceOf(AiIndexAlreadyExistsError);
-      expect(storageClient.index).not.toHaveBeenCalled();
     });
 
     it('refuses to create a reserved managed id', async () => {
       service = new AiIndexService({
         esClient,
         logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'elastic',
           getManagedIds: () => ['elastic'],
@@ -212,7 +170,7 @@ describe('AiIndexService', () => {
       await expect(service.create('elastic', DEFAULT_SPACE, properties)).rejects.toBeInstanceOf(
         AiIndexManagedError
       );
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects an invalid dest before writing', async () => {
@@ -222,7 +180,7 @@ describe('AiIndexService', () => {
           dest: { type: 'data_stream', value: 'customer_support' },
         })
       ).rejects.toBeInstanceOf(InvalidAiIndexDestError);
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects a dot-prefixed index dest on create', async () => {
@@ -233,56 +191,44 @@ describe('AiIndexService', () => {
         })
       ).rejects.toBeInstanceOf(InvalidAiIndexDestError);
       expect(esClient.indices.resolveIndex).not.toHaveBeenCalled();
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
   });
 
   describe('put', () => {
-    it('creates an AI index without an id when none exists', async () => {
+    it('creates an AI index when none exists', async () => {
       await expect(service.put('customer_support', DEFAULT_SPACE, properties)).resolves.toBe(
         'created'
       );
 
-      expect(storageClient.index).toHaveBeenCalledWith({
-        refresh: 'wait_for',
-        document: expect.objectContaining({
-          ...properties,
-          id: 'customer_support',
-          space: DEFAULT_SPACE,
-          managed: false,
-          date_created: expect.any(String),
-          date_modified: expect.any(String),
-        }),
-      });
-      expect(storageClient.index.mock.calls[0][0]).not.toHaveProperty('id');
-      expect(storageClient.index.mock.calls[0][0]).not.toHaveProperty('op_type');
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'customer_support',
+        DEFAULT_SPACE,
+        { ...properties, managed: false },
+        undefined
+      );
     });
 
-    it('updates an existing AI index, preserving date_created and asserting seq_no', async () => {
-      mockSearchHits(storedHit(aiIndexDocument, { id: 'auto-gen-1', seqNo: 7, primaryTerm: 2 }));
+    it('updates an existing AI index', async () => {
+      registryClient.get.mockResolvedValue(aiIndexDocument);
+      registryClient.put.mockResolvedValue('updated');
 
       await expect(service.put('customer_support', DEFAULT_SPACE, properties)).resolves.toBe(
         'updated'
       );
 
-      expect(storageClient.search).toHaveBeenCalledWith(
-        expect.objectContaining({
-          size: 1,
-          track_total_hits: false,
-          seq_no_primary_term: true,
-        })
+      expect(registryClient.get).toHaveBeenCalledWith('customer_support', DEFAULT_SPACE);
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'customer_support',
+        DEFAULT_SPACE,
+        { ...properties, managed: false },
+        undefined
       );
-
-      const [indexArgs] = storageClient.index.mock.calls[0];
-      expect(indexArgs.id).toBe('auto-gen-1');
-      expect(indexArgs.if_seq_no).toBe(7);
-      expect(indexArgs.if_primary_term).toBe(2);
-      expect(indexArgs.document?.date_created).toBe(aiIndexDocument.date_created);
-      expect(indexArgs.document?.date_modified).not.toBe(aiIndexDocument.date_modified);
     });
 
     it('persists feedback_analysis when updating an existing AI index', async () => {
-      mockSearchHits(storedHit(aiIndexDocument));
+      registryClient.get.mockResolvedValue(aiIndexDocument);
+      registryClient.put.mockResolvedValue('updated');
 
       await expect(
         service.put('customer_support', DEFAULT_SPACE, {
@@ -291,15 +237,15 @@ describe('AiIndexService', () => {
         })
       ).resolves.toBe('updated');
 
-      const [indexArgs] = storageClient.index.mock.calls[0];
-      expect(indexArgs.document?.feedback_analysis).toEqual({
+      const [, , recordProperties] = registryClient.put.mock.calls[0];
+      expect(recordProperties.feedback_analysis).toEqual({
         enabled: true,
         agent_id: 'my-analysis-agent',
       });
     });
 
     it('throws AiIndexConflictError when a concurrent create wins (409)', async () => {
-      storageClient.index.mockRejectedValue(createConflictError());
+      registryClient.put.mockRejectedValue(createConflictError());
 
       await expect(
         service.put('customer_support', DEFAULT_SPACE, properties)
@@ -307,8 +253,8 @@ describe('AiIndexService', () => {
     });
 
     it('throws AiIndexConflictError when a concurrent update wins (409)', async () => {
-      mockSearchHits(storedHit(aiIndexDocument));
-      storageClient.index.mockRejectedValue(createConflictError());
+      registryClient.get.mockResolvedValue(aiIndexDocument);
+      registryClient.put.mockRejectedValue(createConflictError());
 
       await expect(
         service.put('customer_support', DEFAULT_SPACE, properties)
@@ -316,20 +262,19 @@ describe('AiIndexService', () => {
     });
 
     it('throws AiIndexManagedError when the entry is managed', async () => {
-      mockSearchHits(
-        storedHit({ ...aiIndexDocument, managed: true }, { seqNo: 1, primaryTerm: 1 })
-      );
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, managed: true });
 
       await expect(
         service.put('customer_support', DEFAULT_SPACE, properties)
       ).rejects.toBeInstanceOf(AiIndexManagedError);
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('refuses to put a reserved managed id that does not exist yet', async () => {
       service = new AiIndexService({
         esClient,
         logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'elastic',
           getManagedIds: () => ['elastic'],
@@ -341,7 +286,7 @@ describe('AiIndexService', () => {
       await expect(service.put('elastic', DEFAULT_SPACE, properties)).rejects.toBeInstanceOf(
         AiIndexManagedError
       );
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('allows a data_stream dest with no matches yet (lazy creation)', async () => {
@@ -350,7 +295,7 @@ describe('AiIndexService', () => {
       await expect(service.put('customer_support', DEFAULT_SPACE, properties)).resolves.toBe(
         'created'
       );
-      expect(storageClient.index).toHaveBeenCalled();
+      expect(registryClient.put).toHaveBeenCalled();
     });
 
     it('allows a data_stream dest when resolveIndex returns 404', async () => {
@@ -359,7 +304,7 @@ describe('AiIndexService', () => {
       await expect(service.put('customer_support', DEFAULT_SPACE, properties)).resolves.toBe(
         'created'
       );
-      expect(storageClient.index).toHaveBeenCalled();
+      expect(registryClient.put).toHaveBeenCalled();
     });
 
     it('rejects a data_stream dest when an alias exists at that name', async () => {
@@ -372,7 +317,7 @@ describe('AiIndexService', () => {
       await expect(service.put('customer_support', DEFAULT_SPACE, properties)).rejects.toThrow(
         /'ai-index-ds-customer_support' is an alias/
       );
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects a data_stream dest when a plain index exists at that name', async () => {
@@ -385,7 +330,7 @@ describe('AiIndexService', () => {
       await expect(
         service.put('customer_support', DEFAULT_SPACE, properties)
       ).rejects.toBeInstanceOf(InvalidAiIndexDestError);
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects a data_stream dest value not prefixed with ai-index-ds- without resolving it', async () => {
@@ -396,7 +341,7 @@ describe('AiIndexService', () => {
         })
       ).rejects.toBeInstanceOf(InvalidAiIndexDestError);
       expect(esClient.indices.resolveIndex).not.toHaveBeenCalled();
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects a data_stream dest not prefixed with ai-index-ds-', async () => {
@@ -415,7 +360,7 @@ describe('AiIndexService', () => {
       await expect(
         service.put('customer_support', DEFAULT_SPACE, properties)
       ).rejects.toBeInstanceOf(InvalidAiIndexDestError);
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     const indexProperties = {
@@ -431,7 +376,7 @@ describe('AiIndexService', () => {
       });
 
       await expect(service.put('logs', DEFAULT_SPACE, indexProperties)).resolves.toBe('created');
-      expect(storageClient.index).toHaveBeenCalled();
+      expect(registryClient.put).toHaveBeenCalled();
     });
 
     it('allows an index dest that matches no index yet (lazy creation)', async () => {
@@ -442,7 +387,7 @@ describe('AiIndexService', () => {
       });
 
       await expect(service.put('logs', DEFAULT_SPACE, indexProperties)).resolves.toBe('created');
-      expect(storageClient.index).toHaveBeenCalled();
+      expect(registryClient.put).toHaveBeenCalled();
     });
 
     it('rejects an index dest when an alias exists at that name', async () => {
@@ -455,7 +400,7 @@ describe('AiIndexService', () => {
       await expect(service.put('logs', DEFAULT_SPACE, indexProperties)).rejects.toBeInstanceOf(
         InvalidAiIndexDestError
       );
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects an index dest when a data stream exists at that name', async () => {
@@ -470,7 +415,7 @@ describe('AiIndexService', () => {
       await expect(service.put('logs', DEFAULT_SPACE, indexProperties)).rejects.toBeInstanceOf(
         InvalidAiIndexDestError
       );
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects a system index dest', async () => {
@@ -483,7 +428,7 @@ describe('AiIndexService', () => {
       await expect(service.put('logs', DEFAULT_SPACE, indexProperties)).rejects.toBeInstanceOf(
         InvalidAiIndexDestError
       );
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('allows a hidden but non-system index dest', async () => {
@@ -499,7 +444,7 @@ describe('AiIndexService', () => {
         name: indexProperties.dest.value,
         expand_wildcards: ['open', 'hidden', 'closed'],
       });
-      expect(storageClient.index).toHaveBeenCalled();
+      expect(registryClient.put).toHaveBeenCalled();
     });
 
     it('allows a closed hidden but non-system index dest', async () => {
@@ -515,7 +460,7 @@ describe('AiIndexService', () => {
         name: indexProperties.dest.value,
         expand_wildcards: ['open', 'hidden', 'closed'],
       });
-      expect(storageClient.index).toHaveBeenCalled();
+      expect(registryClient.put).toHaveBeenCalled();
     });
 
     it('rejects a wildcard index dest without resolving it', async () => {
@@ -526,7 +471,7 @@ describe('AiIndexService', () => {
         })
       ).rejects.toThrow(/must name a single index or data stream, not a pattern/);
       expect(esClient.indices.resolveIndex).not.toHaveBeenCalled();
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects a comma-separated index dest without resolving it', async () => {
@@ -537,7 +482,7 @@ describe('AiIndexService', () => {
         })
       ).rejects.toBeInstanceOf(InvalidAiIndexDestError);
       expect(esClient.indices.resolveIndex).not.toHaveBeenCalled();
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects an index dest whose id has invalid characters', async () => {
@@ -548,7 +493,7 @@ describe('AiIndexService', () => {
         })
       ).rejects.toThrow(/the part after 'ai-index-idx-' must be a valid AI index id/);
       expect(esClient.indices.resolveIndex).not.toHaveBeenCalled();
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects an index dest value not prefixed with ai-index-idx- without resolving it', async () => {
@@ -559,7 +504,7 @@ describe('AiIndexService', () => {
         })
       ).rejects.toBeInstanceOf(InvalidAiIndexDestError);
       expect(esClient.indices.resolveIndex).not.toHaveBeenCalled();
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects an index dest not prefixed with ai-index-idx-', async () => {
@@ -572,7 +517,7 @@ describe('AiIndexService', () => {
       await expect(service.put('logs', DEFAULT_SPACE, indexProperties)).rejects.toBeInstanceOf(
         InvalidAiIndexDestError
       );
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('rejects a dot-prefixed index dest on put', async () => {
@@ -583,7 +528,7 @@ describe('AiIndexService', () => {
         })
       ).rejects.toBeInstanceOf(InvalidAiIndexDestError);
       expect(esClient.indices.resolveIndex).not.toHaveBeenCalled();
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
   });
 
@@ -603,23 +548,19 @@ describe('AiIndexService', () => {
         data_streams: [],
       });
 
-    it('indexes a managed AI index at ${space}:${id} with op_type create', async () => {
+    it('puts a managed AI index with create', async () => {
       mockValidIndexDest();
 
       await expect(service.putManaged('elastic', DEFAULT_SPACE, managedProperties)).resolves.toBe(
         'created'
       );
 
-      expect(storageClient.index).toHaveBeenCalledWith({
-        id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic'),
-        op_type: 'create',
-        refresh: 'wait_for',
-        document: expect.objectContaining({
-          id: 'elastic',
-          space: DEFAULT_SPACE,
-          managed: true,
-        }),
-      });
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'elastic',
+        DEFAULT_SPACE,
+        { ...managedProperties, managed: true },
+        { create: true }
+      );
     });
 
     it('persists an explicit memory opt-in for a managed AI index', async () => {
@@ -629,53 +570,39 @@ describe('AiIndexService', () => {
         ...managedProperties,
       });
 
-      expect(storageClient.index).toHaveBeenCalledWith(
-        expect.objectContaining({
-          document: expect.objectContaining({
-            managed: true,
-          }),
-        })
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'elastic',
+        DEFAULT_SPACE,
+        expect.objectContaining({ managed: true }),
+        { create: true }
       );
     });
 
     it('overwrites an existing managed entry (idempotent upsert)', async () => {
       mockValidIndexDest();
-      mockSearchHits(
-        storedHit(
-          {
-            ...aiIndexDocument,
-            id: 'elastic',
-            managed: true,
-          },
-          { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') }
-        )
-      );
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, id: 'elastic', managed: true });
+      registryClient.put.mockResolvedValue('updated');
 
       await expect(service.putManaged('elastic', DEFAULT_SPACE, managedProperties)).resolves.toBe(
         'updated'
       );
 
-      const [indexArgs] = storageClient.index.mock.calls[0];
-      expect(indexArgs.id).toBe(buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic'));
-      expect(indexArgs.if_seq_no).toBe(7);
-      expect(indexArgs.if_primary_term).toBe(2);
-      expect(indexArgs.document?.managed).toBe(true);
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'elastic',
+        DEFAULT_SPACE,
+        { ...managedProperties, managed: true },
+        { create: false }
+      );
     });
 
     it('throws AiIndexIdConflictError when the id is taken by an unmanaged entry', async () => {
       mockValidIndexDest();
-      mockSearchHits(
-        storedHit({
-          ...aiIndexDocument,
-          id: 'elastic',
-          managed: false,
-        })
-      );
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, id: 'elastic', managed: false });
 
       await expect(
         service.putManaged('elastic', DEFAULT_SPACE, managedProperties)
       ).rejects.toBeInstanceOf(AiIndexIdConflictError);
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('accepts a dot-prefixed managed index dest', async () => {
@@ -691,7 +618,7 @@ describe('AiIndexService', () => {
           dest: { type: 'index', value: '.ai-index-idx-elastic-index' },
         })
       ).resolves.toBe('created');
-      expect(storageClient.index).toHaveBeenCalled();
+      expect(registryClient.put).toHaveBeenCalled();
     });
 
     it('accepts a dot-prefixed managed data_stream dest', async () => {
@@ -713,21 +640,40 @@ describe('AiIndexService', () => {
           dest: { type: 'data_stream', value: '.ai-index-ds-elastic-stream' },
         })
       ).resolves.toBe('created');
-      expect(storageClient.index).toHaveBeenCalled();
+      expect(registryClient.put).toHaveBeenCalled();
     });
   });
 
   describe('listSpendTargets', () => {
     it('returns the workflow automations of every AI index in the space', async () => {
-      mockSearchHits(
-        storedHit(aiIndexDocument),
-        storedHit({ ...aiIndexDocument, id: 'other', automations: [] }, { id: 'other' })
-      );
+      registryClient.list.mockResolvedValue([
+        aiIndexDocument,
+        { ...aiIndexDocument, id: 'other', automations: [] },
+      ]);
 
       await expect(service.listSpendTargets(DEFAULT_SPACE)).resolves.toEqual([
         { id: 'customer_support', automationWorkflowIds: ['nightly-refresh'] },
         { id: 'other', automationWorkflowIds: [] },
       ]);
+    });
+  });
+
+  describe('listAllSpaces', () => {
+    it('lists every space and returns the records together', async () => {
+      const teamDocument: AiIndexRecord = { ...aiIndexDocument, id: 'orders', space: 'team' };
+      registryClient.list.mockImplementation(async (spaceId) =>
+        spaceId === 'team' ? [teamDocument] : [aiIndexDocument]
+      );
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default', 'team'],
+      });
+
+      await expect(service.listAllSpaces()).resolves.toEqual([aiIndexDocument, teamDocument]);
+      expect(registryClient.list).toHaveBeenCalledTimes(2);
+      expect(registryClient.list).toHaveBeenCalledWith('default');
+      expect(registryClient.list).toHaveBeenCalledWith('team');
     });
   });
 
@@ -739,8 +685,8 @@ describe('AiIndexService', () => {
       signal_time_range: { type: 'relative' as const, from: 'now-30d' },
     };
 
-    const mockStored = (document: AiIndexDocument) => {
-      mockSearchHits(storedHit(document));
+    const mockStored = (document: AiIndexRecord) => {
+      registryClient.get.mockResolvedValue(document);
     };
 
     it('writes the block and leaves the rest of the entry untouched', async () => {
@@ -750,27 +696,12 @@ describe('AiIndexService', () => {
         service.setFeedbackAnalysis('customer_support', DEFAULT_SPACE, feedbackAnalysis)
       ).resolves.toEqual(feedbackAnalysis);
 
-      const [indexArgs] = storageClient.index.mock.calls[0];
-      expect(indexArgs.document).toEqual(
-        expect.objectContaining({
-          feedback_analysis: feedbackAnalysis,
-          description: aiIndexDocument.description,
-          dest: aiIndexDocument.dest,
-          automations: aiIndexDocument.automations,
-          sources: aiIndexDocument.sources,
-          date_created: aiIndexDocument.date_created,
-        })
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'customer_support',
+        DEFAULT_SPACE,
+        { ...toProperties(aiIndexDocument), feedback_analysis: feedbackAnalysis },
+        undefined
       );
-    });
-
-    it('guards the write with optimistic concurrency control', async () => {
-      mockStored(aiIndexDocument);
-
-      await service.setFeedbackAnalysis('customer_support', DEFAULT_SPACE, feedbackAnalysis);
-
-      const [indexArgs] = storageClient.index.mock.calls[0];
-      expect(indexArgs.if_seq_no).toBe(7);
-      expect(indexArgs.if_primary_term).toBe(2);
     });
 
     it('is permitted on managed AI indices, and preserves the managed flag', async () => {
@@ -780,8 +711,8 @@ describe('AiIndexService', () => {
         service.setFeedbackAnalysis('customer_support', DEFAULT_SPACE, feedbackAnalysis)
       ).resolves.toEqual(feedbackAnalysis);
 
-      const [indexArgs] = storageClient.index.mock.calls[0];
-      expect(indexArgs.document?.managed).toBe(true);
+      const [, , recordProperties] = registryClient.put.mock.calls[0];
+      expect(recordProperties.managed).toBe(true);
     });
 
     it('replaces the previous block rather than merging into it', async () => {
@@ -792,8 +723,8 @@ describe('AiIndexService', () => {
 
       await service.setFeedbackAnalysis('customer_support', DEFAULT_SPACE, { enabled: false });
 
-      const [indexArgs] = storageClient.index.mock.calls[0];
-      expect(indexArgs.document?.feedback_analysis).toEqual({ enabled: false });
+      const [, , recordProperties] = registryClient.put.mock.calls[0];
+      expect(recordProperties.feedback_analysis).toEqual({ enabled: false });
     });
 
     it('does not re-validate the dest, so a stale backing store can still be switched off', async () => {
@@ -808,12 +739,12 @@ describe('AiIndexService', () => {
       await expect(
         service.setFeedbackAnalysis('missing', DEFAULT_SPACE, feedbackAnalysis)
       ).rejects.toBeInstanceOf(AiIndexNotFoundError);
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('throws AiIndexConflictError when a concurrent write wins (409)', async () => {
       mockStored(aiIndexDocument);
-      storageClient.index.mockRejectedValue(createConflictError());
+      registryClient.put.mockRejectedValue(createConflictError());
 
       await expect(
         service.setFeedbackAnalysis('customer_support', DEFAULT_SPACE, feedbackAnalysis)
@@ -829,84 +760,61 @@ describe('AiIndexService', () => {
     };
 
     it('keeps the stored config when the AI index is replaced', async () => {
-      mockSearchHits(storedHit({ ...aiIndexDocument, dreaming }));
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, dreaming });
 
       await service.put('customer_support', DEFAULT_SPACE, properties);
 
-      expect(storageClient.index.mock.calls[0][0].document?.dreaming).toEqual(dreaming);
+      expect(registryClient.put.mock.calls[0][2].dreaming).toEqual(dreaming);
     });
 
     it('keeps the stored config when a managed AI index is registered again', async () => {
-      mockSearchHits(storedHit({ ...aiIndexDocument, managed: true, dreaming }));
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, managed: true, dreaming });
 
       await service.putManaged('customer_support', DEFAULT_SPACE, properties);
 
-      expect(storageClient.index.mock.calls[0][0].document?.dreaming).toEqual(dreaming);
+      expect(registryClient.put.mock.calls[0][2].dreaming).toEqual(dreaming);
     });
 
     it('returns the stored config on read', async () => {
-      mockSearchHits(storedHit({ ...aiIndexDocument, dreaming }));
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, dreaming });
 
       await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.toEqual(
         expect.objectContaining({ dreaming })
       );
     });
 
-    it.each([[[{ type: 'buys', source: 'customer', target: 'product' }]], [null]])(
-      'drops the relationship types configs carried before relationships left dreaming: %j',
-      async (edges) => {
-        const entities = { nodes: [{ type: 'customer' }, { type: 'product' }] };
-        mockSearchHits(
-          storedHit({
-            ...aiIndexDocument,
-            dreaming: { ...dreaming, entities: { ...entities, edges } },
-          })
-        );
-
-        await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.toEqual(
-          expect.objectContaining({ dreaming: { ...dreaming, entities } })
-        );
-      }
-    );
-
     describe('setDreaming', () => {
       it('writes the config and leaves the rest of the entry untouched', async () => {
-        mockSearchHits(storedHit(aiIndexDocument));
+        registryClient.get.mockResolvedValue(aiIndexDocument);
 
         await expect(
           service.setDreaming('customer_support', DEFAULT_SPACE, dreaming)
         ).resolves.toEqual(dreaming);
 
-        const [indexArgs] = storageClient.index.mock.calls[0];
-        expect(indexArgs.document).toEqual(
-          expect.objectContaining({
-            dreaming,
-            description: aiIndexDocument.description,
-            dest: aiIndexDocument.dest,
-            automations: aiIndexDocument.automations,
-            date_created: aiIndexDocument.date_created,
-          })
+        expect(registryClient.put).toHaveBeenCalledWith(
+          'customer_support',
+          DEFAULT_SPACE,
+          { ...toProperties(aiIndexDocument), dreaming },
+          undefined
         );
-        expect(indexArgs.if_seq_no).toBe(7);
-        expect(indexArgs.if_primary_term).toBe(2);
       });
 
       it('replaces the previous config rather than merging into it', async () => {
-        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming }));
+        registryClient.get.mockResolvedValue({ ...aiIndexDocument, dreaming });
 
         await service.setDreaming('customer_support', DEFAULT_SPACE, { enabled: false });
 
-        const [indexArgs] = storageClient.index.mock.calls[0];
-        expect(indexArgs.document?.dreaming).toEqual({ enabled: false });
+        const [, , recordProperties] = registryClient.put.mock.calls[0];
+        expect(recordProperties.dreaming).toEqual({ enabled: false });
       });
 
       it('is permitted on managed AI indices, and keeps them managed', async () => {
-        mockSearchHits(storedHit({ ...aiIndexDocument, managed: true }));
+        registryClient.get.mockResolvedValue({ ...aiIndexDocument, managed: true });
 
         await service.setDreaming('customer_support', DEFAULT_SPACE, dreaming);
 
-        const [indexArgs] = storageClient.index.mock.calls[0];
-        expect(indexArgs.document?.managed).toBe(true);
+        const [, , recordProperties] = registryClient.put.mock.calls[0];
+        expect(recordProperties.managed).toBe(true);
       });
 
       it('throws AiIndexNotFoundError when the AI index does not exist', async () => {
@@ -916,8 +824,8 @@ describe('AiIndexService', () => {
       });
 
       it('throws AiIndexConflictError when a concurrent write wins (409)', async () => {
-        mockSearchHits(storedHit(aiIndexDocument));
-        storageClient.index.mockRejectedValue(createConflictError());
+        registryClient.get.mockResolvedValue(aiIndexDocument);
+        registryClient.put.mockRejectedValue(createConflictError());
 
         await expect(
           service.setDreaming('customer_support', DEFAULT_SPACE, dreaming)
@@ -928,7 +836,7 @@ describe('AiIndexService', () => {
 
   describe('get', () => {
     it('returns the AI index with its id', async () => {
-      mockSearchHits(storedHit(aiIndexDocument));
+      registryClient.get.mockResolvedValue(aiIndexDocument);
 
       await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.toEqual(
         toHttpItem(aiIndexDocument)
@@ -943,13 +851,14 @@ describe('AiIndexService', () => {
       await service.put('customer_support', DEFAULT_SPACE, { ...properties, memory_enabled: true });
       await service.putManaged('elastic', DEFAULT_SPACE, { ...properties, memory_enabled: false });
 
-      for (const [indexArgs] of storageClient.index.mock.calls) {
-        expect(indexArgs.document).not.toHaveProperty('memory_enabled');
+      expect(registryClient.put).toHaveBeenCalledTimes(3);
+      for (const [, , recordProperties] of registryClient.put.mock.calls) {
+        expect(recordProperties).not.toHaveProperty('memory_enabled');
       }
     });
 
     it('keeps the memory_enabled a document was saved with, on read and through writes', async () => {
-      mockSearchHits(storedHit({ ...aiIndexDocument, memory_enabled: false }));
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, memory_enabled: false });
 
       await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.toEqual(
         expect.objectContaining({ memory_enabled: false })
@@ -957,32 +866,22 @@ describe('AiIndexService', () => {
 
       await service.setDreaming('customer_support', DEFAULT_SPACE, { enabled: false });
       await service.put('customer_support', DEFAULT_SPACE, { ...properties, memory_enabled: true });
-      for (const [indexArgs] of storageClient.index.mock.calls) {
-        expect(indexArgs.document?.memory_enabled).toBe(false);
+      expect(registryClient.put).toHaveBeenCalledTimes(2);
+      for (const [, , recordProperties] of registryClient.put.mock.calls) {
+        expect(recordProperties.memory_enabled).toBe(false);
       }
     });
 
-    it('defaults managed to false for legacy documents without the field', async () => {
-      const { managed: _managed, ...legacyDocument } = aiIndexDocument;
-      mockSearchHits(storedHit(legacyDocument));
-
-      await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.toEqual(
-        expect.objectContaining({ id: 'customer_support', managed: false })
-      );
-    });
-
     it('round-trips feedback_analysis from the stored document to the item', async () => {
-      mockSearchHits(
-        storedHit({
-          ...aiIndexDocument,
-          feedback_analysis: {
-            enabled: true,
-            agent_id: 'my-analysis-agent',
-            schedule: { interval: '24h' },
-            signal_time_range: { type: 'relative' as const, from: 'now-30d' },
-          },
-        })
-      );
+      registryClient.get.mockResolvedValue({
+        ...aiIndexDocument,
+        feedback_analysis: {
+          enabled: true,
+          agent_id: 'my-analysis-agent',
+          schedule: { interval: '24h' },
+          signal_time_range: { type: 'relative' as const, from: 'now-30d' },
+        },
+      });
 
       await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.toEqual(
         expect.objectContaining({
@@ -997,7 +896,7 @@ describe('AiIndexService', () => {
     });
 
     it('omits feedback_analysis when the stored document has none', async () => {
-      mockSearchHits(storedHit(aiIndexDocument));
+      registryClient.get.mockResolvedValue(aiIndexDocument);
 
       await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.not.toHaveProperty(
         'feedback_analysis'
@@ -1010,12 +909,13 @@ describe('AiIndexService', () => {
         feedback_analysis: { enabled: false, agent_id: 'my-analysis-agent' },
       });
 
-      expect(storageClient.index).toHaveBeenCalledWith(
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'customer_support',
+        DEFAULT_SPACE,
         expect.objectContaining({
-          document: expect.objectContaining({
-            feedback_analysis: { enabled: false, agent_id: 'my-analysis-agent' },
-          }),
-        })
+          feedback_analysis: { enabled: false, agent_id: 'my-analysis-agent' },
+        }),
+        { create: true }
       );
     });
 
@@ -1029,32 +929,17 @@ describe('AiIndexService', () => {
       await expect(service.get('ops_logs', 'team_ops')).rejects.toBeInstanceOf(
         AiIndexNotFoundError
       );
-      expect(storageClient.search).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {
-            bool: {
-              filter: [
-                createSpaceDslFilter('team_ops'),
-                expect.objectContaining({
-                  bool: expect.objectContaining({
-                    should: [{ term: { id: 'ops_logs' } }, { ids: { values: ['ops_logs'] } }],
-                  }),
-                }),
-              ],
-            },
-          },
-        })
-      );
+      expect(registryClient.get).toHaveBeenCalledWith('ops_logs', 'team_ops');
     });
 
     it('rethrows unexpected errors', async () => {
-      storageClient.search.mockRejectedValue(new Error('boom'));
+      registryClient.get.mockRejectedValue(new Error('boom'));
 
       await expect(service.get('customer_support', DEFAULT_SPACE)).rejects.toThrow('boom');
     });
 
     it('attaches derived queries to stored traces', async () => {
-      const documentWithTraces: AiIndexDocument = {
+      const documentWithTraces: AiIndexRecord = {
         ...aiIndexDocument,
         space: 'marketing',
         traces: [
@@ -1063,7 +948,7 @@ describe('AiIndexService', () => {
           { type: 'elastic_agent', value: 'my-agent' },
         ],
       };
-      mockSearchHits(storedHit(documentWithTraces));
+      registryClient.get.mockResolvedValue(documentWithTraces);
 
       await expect(service.get('customer_support', 'marketing')).resolves.toEqual(
         expect.objectContaining({
@@ -1081,19 +966,18 @@ describe('AiIndexService', () => {
     });
 
     it('reads dest from the registration for a managed AI index, leaving the rest as stored', async () => {
-      const staleDocument: AiIndexDocument = {
+      const staleDocument: AiIndexRecord = {
         ...aiIndexDocument,
         id: 'elastic',
         managed: true,
         dest: { type: 'index', value: 'ai-index-idx-sml-data' },
         traces: [],
       };
-      mockSearchHits(
-        storedHit(staleDocument, { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') })
-      );
+      registryClient.get.mockResolvedValue(staleDocument);
       service = new AiIndexService({
         esClient,
         logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'elastic',
           getManagedIds: () => ['elastic'],
@@ -1117,15 +1001,11 @@ describe('AiIndexService', () => {
     });
 
     it('reads memory_enabled from the registration for a managed AI index', async () => {
-      mockSearchHits(
-        storedHit(
-          { ...aiIndexDocument, id: 'elastic', managed: true },
-          { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') }
-        )
-      );
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, id: 'elastic', managed: true });
       service = new AiIndexService({
         esClient,
         logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'elastic',
           getManagedIds: () => ['elastic'],
@@ -1140,12 +1020,13 @@ describe('AiIndexService', () => {
     });
 
     it('returns a user-owned AI index squatting a managed id as stored', async () => {
-      const squatter: AiIndexDocument = { ...aiIndexDocument, id: 'elastic', managed: false };
-      mockSearchHits(storedHit(squatter));
+      const squatter: AiIndexRecord = { ...aiIndexDocument, id: 'elastic', managed: false };
+      registryClient.get.mockResolvedValue(squatter);
       const getRegistration = jest.fn();
       service = new AiIndexService({
         esClient,
         logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'elastic',
           getManagedIds: () => ['elastic'],
@@ -1159,20 +1040,14 @@ describe('AiIndexService', () => {
     });
 
     it('ensures a missing managed AI index and returns it', async () => {
-      const managedDocument: AiIndexDocument = {
-        ...aiIndexDocument,
-        id: 'elastic',
-        managed: true,
-      };
+      const managedDocument: AiIndexRecord = { ...aiIndexDocument, id: 'elastic', managed: true };
       const ensure = jest.fn().mockImplementation(async () => {
-        mockSearchHits(
-          storedHit(managedDocument, { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') })
-        );
+        registryClient.get.mockResolvedValue(managedDocument);
       });
-      mockSearchHitsOnce();
       service = new AiIndexService({
         esClient,
         logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'elastic',
           getManagedIds: () => ['elastic'],
@@ -1192,6 +1067,7 @@ describe('AiIndexService', () => {
       service = new AiIndexService({
         esClient,
         logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'elastic',
           getManagedIds: () => ['elastic'],
@@ -1211,6 +1087,7 @@ describe('AiIndexService', () => {
       service = new AiIndexService({
         esClient,
         logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'elastic',
           getManagedIds: () => ['elastic'],
@@ -1226,39 +1103,35 @@ describe('AiIndexService', () => {
   });
 
   describe('list', () => {
-    it('returns AI indices mapped from search hits, in the order they came back', async () => {
-      const billingDocument: AiIndexDocument = {
-        ...aiIndexDocument,
-        id: 'billing',
-      };
-      mockSearchHits(storedHit(billingDocument, { id: 'billing' }), storedHit(aiIndexDocument));
+    it('returns AI indices mapped from registry records, in the order they came back', async () => {
+      const billingDocument: AiIndexRecord = { ...aiIndexDocument, id: 'billing' };
+      registryClient.list.mockResolvedValue([billingDocument, aiIndexDocument]);
 
       await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([
         toHttpItem(billingDocument),
         toHttpItem(aiIndexDocument),
       ]);
+      expect(registryClient.list).toHaveBeenCalledWith(DEFAULT_SPACE);
     });
 
-    it('leaves the ordering to Elasticsearch, placing pre-upgrade documents last', async () => {
-      mockSearchHits(storedHit(aiIndexDocument));
+    it('returns at most MAX_AI_INDICES AI indices', async () => {
+      registryClient.list.mockResolvedValue(
+        Array.from({ length: MAX_AI_INDICES + 1 }, (_, index) => ({
+          ...aiIndexDocument,
+          id: `index-${index}`,
+        }))
+      );
 
-      await service.list(DEFAULT_SPACE);
-
-      expect(storageClient.search).toHaveBeenCalledWith({
-        size: 100,
-        track_total_hits: false,
-        query: createSpaceDslFilter(DEFAULT_SPACE),
-        sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
-      });
+      await expect(service.list(DEFAULT_SPACE)).resolves.toHaveLength(MAX_AI_INDICES);
     });
 
     it("derives elastic_agent trace queries from the document's own stored space", async () => {
-      const otherSpaceDocument: AiIndexDocument = {
+      const otherSpaceDocument: AiIndexRecord = {
         ...aiIndexDocument,
         space: 'other',
         traces: [{ type: 'elastic_agent', value: 'my-agent' }],
       };
-      mockSearchHits(storedHit(otherSpaceDocument));
+      registryClient.list.mockResolvedValue([otherSpaceDocument]);
 
       const [item] = await service.list('marketing');
 
@@ -1270,19 +1143,13 @@ describe('AiIndexService', () => {
     });
 
     it('ensures missing managed AI indices and re-lists', async () => {
-      const managedDocument: AiIndexDocument = {
-        ...aiIndexDocument,
-        id: 'elastic',
-        managed: true,
-      };
+      const managedDocument: AiIndexRecord = { ...aiIndexDocument, id: 'elastic', managed: true };
       const ensure = jest.fn().mockResolvedValue(undefined);
-      mockSearchHitsOnce();
-      mockSearchHitsOnce(
-        storedHit(managedDocument, { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') })
-      );
+      registryClient.list.mockResolvedValueOnce([]).mockResolvedValueOnce([managedDocument]);
       service = new AiIndexService({
         esClient,
         logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'elastic',
           getManagedIds: () => ['elastic'],
@@ -1293,23 +1160,21 @@ describe('AiIndexService', () => {
 
       await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([toHttpItem(managedDocument)]);
       expect(ensure).toHaveBeenCalledWith('elastic', DEFAULT_SPACE);
-      expect(storageClient.search).toHaveBeenCalledTimes(2);
+      expect(registryClient.list).toHaveBeenCalledTimes(2);
     });
 
     it('resolves managed AI indices against their registration, leaving user-owned ones as stored', async () => {
-      const managedDocument: AiIndexDocument = {
+      const managedDocument: AiIndexRecord = {
         ...aiIndexDocument,
         id: 'elastic',
         managed: true,
         dest: { type: 'index', value: 'ai-index-idx-sml-data' },
       };
-      mockSearchHits(
-        storedHit(managedDocument, { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') }),
-        storedHit(aiIndexDocument)
-      );
+      registryClient.list.mockResolvedValue([managedDocument, aiIndexDocument]);
       service = new AiIndexService({
         esClient,
         logger: loggingSystemMock.createLogger(),
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'elastic',
           getManagedIds: () => ['elastic'],
@@ -1330,13 +1195,12 @@ describe('AiIndexService', () => {
         }),
         toHttpItem(aiIndexDocument),
       ]);
-      expect(storageClient.search).toHaveBeenCalledTimes(1);
+      expect(registryClient.list).toHaveBeenCalledTimes(1);
     });
 
     it('logs and continues when one managed AI index fails to bootstrap, returning the rest', async () => {
-      const okDocument: AiIndexDocument = { ...aiIndexDocument, id: 'ok', managed: true };
-      mockSearchHitsOnce();
-      mockSearchHitsOnce(storedHit(okDocument, { id: 'ok' }));
+      const okDocument: AiIndexRecord = { ...aiIndexDocument, id: 'ok', managed: true };
+      registryClient.list.mockResolvedValueOnce([]).mockResolvedValueOnce([okDocument]);
       const logger = loggingSystemMock.createLogger();
       const ensure = jest.fn().mockImplementation(async (id: string) => {
         if (id === 'broken') {
@@ -1346,6 +1210,7 @@ describe('AiIndexService', () => {
       service = new AiIndexService({
         esClient,
         logger,
+        getSpaceIds: async () => ['default'],
         managedBootstrap: {
           isManaged: (id) => id === 'ok' || id === 'broken',
           getManagedIds: () => ['ok', 'broken'],
@@ -1359,15 +1224,6 @@ describe('AiIndexService', () => {
       expect(ensure).toHaveBeenCalledWith('broken', DEFAULT_SPACE);
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('broken'));
     });
-
-    it('treats a missing traces field as an empty list', async () => {
-      const { traces: _traces, ...documentWithoutTraces } = aiIndexDocument;
-      mockSearchHits(storedHit(documentWithoutTraces));
-
-      await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([
-        toHttpItem({ ...documentWithoutTraces, traces: [] }),
-      ]);
-    });
   });
 
   describe('traces persistence', () => {
@@ -1375,59 +1231,62 @@ describe('AiIndexService', () => {
       const traces = [{ type: 'index' as const, value: 'logs-*' }];
       await service.create('customer_support', DEFAULT_SPACE, { ...properties, traces });
 
-      expect(storageClient.index).toHaveBeenCalledWith(
-        expect.objectContaining({
-          document: expect.objectContaining({ traces }),
-        })
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'customer_support',
+        DEFAULT_SPACE,
+        expect.objectContaining({ traces }),
+        { create: true }
       );
     });
 
     it('replaces stored traces on put', async () => {
-      mockSearchHits(
-        storedHit({ ...aiIndexDocument, traces: [{ type: 'index' as const, value: 'old-*' }] })
-      );
+      registryClient.get.mockResolvedValue({
+        ...aiIndexDocument,
+        traces: [{ type: 'index' as const, value: 'old-*' }],
+      });
+      registryClient.put.mockResolvedValue('updated');
 
       const traces = [{ type: 'elastic_agent' as const, value: 'my-agent' }];
       await expect(
         service.put('customer_support', DEFAULT_SPACE, { ...properties, traces })
       ).resolves.toBe('updated');
 
-      expect(storageClient.index).toHaveBeenCalledWith(
-        expect.objectContaining({
-          document: expect.objectContaining({ traces }),
-        })
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'customer_support',
+        DEFAULT_SPACE,
+        expect.objectContaining({ traces }),
+        undefined
       );
     });
   });
 
   describe('delete', () => {
     it('resolves when the AI index is deleted', async () => {
-      mockSearchHits(storedHit(aiIndexDocument, { id: 'auto-gen-1' }));
-      storageClient.delete.mockResolvedValue({ acknowledged: true, result: 'deleted' });
+      registryClient.get.mockResolvedValue(aiIndexDocument);
 
       await expect(service.delete('customer_support', DEFAULT_SPACE)).resolves.toBeUndefined();
-      expect(storageClient.delete).toHaveBeenCalledWith({ id: 'auto-gen-1' });
+      expect(registryClient.delete).toHaveBeenCalledWith('customer_support', DEFAULT_SPACE);
     });
 
     it('throws AiIndexNotFoundError when the AI index does not exist', async () => {
       await expect(service.delete('missing', DEFAULT_SPACE)).rejects.toBeInstanceOf(
         AiIndexNotFoundError
       );
-      expect(storageClient.delete).not.toHaveBeenCalled();
+      expect(registryClient.delete).not.toHaveBeenCalled();
     });
 
     it('throws AiIndexManagedError when the entry is managed', async () => {
-      mockSearchHits(storedHit({ ...aiIndexDocument, managed: true }));
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, managed: true });
 
       await expect(service.delete('customer_support', DEFAULT_SPACE)).rejects.toBeInstanceOf(
         AiIndexManagedError
       );
-      expect(storageClient.delete).not.toHaveBeenCalled();
+      expect(registryClient.delete).not.toHaveBeenCalled();
     });
 
     it('throws AiIndexNotFoundError when the entry is removed concurrently', async () => {
-      mockSearchHits(storedHit(aiIndexDocument));
-      storageClient.delete.mockResolvedValue({ acknowledged: true, result: 'not_found' });
+      registryClient.get.mockResolvedValue(aiIndexDocument);
+      registryClient.delete.mockResolvedValue(false);
 
       await expect(service.delete('customer_support', DEFAULT_SPACE)).rejects.toBeInstanceOf(
         AiIndexNotFoundError
@@ -1443,9 +1302,7 @@ describe('AiIndexService', () => {
     });
 
     it('throws AiIndexManagedError when the entry is managed', async () => {
-      mockSearchHits(
-        storedHit({ ...aiIndexDocument, managed: true }, { seqNo: 1, primaryTerm: 1 })
-      );
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, managed: true });
 
       await expect(
         service.assertCanAcceptAutomation('customer_support', DEFAULT_SPACE, {
@@ -1456,18 +1313,13 @@ describe('AiIndexService', () => {
     });
 
     it('rejects when the automation limit is reached', async () => {
-      mockSearchHits(
-        storedHit(
-          {
-            ...aiIndexDocument,
-            automations: Array.from({ length: MAX_AI_INDEX_AUTOMATIONS }, (_, index) => ({
-              type: 'workflow' as const,
-              value: `wf-${index}`,
-            })),
-          },
-          { seqNo: 1, primaryTerm: 1 }
-        )
-      );
+      registryClient.get.mockResolvedValue({
+        ...aiIndexDocument,
+        automations: Array.from({ length: MAX_AI_INDEX_AUTOMATIONS }, (_, index) => ({
+          type: 'workflow' as const,
+          value: `wf-${index}`,
+        })),
+      });
 
       await expect(
         service.assertCanAcceptAutomation('customer_support', DEFAULT_SPACE, {
@@ -1478,18 +1330,13 @@ describe('AiIndexService', () => {
     });
 
     it('allows already attached workflows when the automation limit is reached', async () => {
-      mockSearchHits(
-        storedHit(
-          {
-            ...aiIndexDocument,
-            automations: Array.from({ length: MAX_AI_INDEX_AUTOMATIONS }, (_, index) => ({
-              type: 'workflow' as const,
-              value: index === 0 ? 'nightly-refresh' : `wf-${index}`,
-            })),
-          },
-          { seqNo: 1, primaryTerm: 1 }
-        )
-      );
+      registryClient.get.mockResolvedValue({
+        ...aiIndexDocument,
+        automations: Array.from({ length: MAX_AI_INDEX_AUTOMATIONS }, (_, index) => ({
+          type: 'workflow' as const,
+          value: index === 0 ? 'nightly-refresh' : `wf-${index}`,
+        })),
+      });
 
       await expect(
         service.assertCanAcceptAutomation('customer_support', DEFAULT_SPACE, {
@@ -1502,16 +1349,8 @@ describe('AiIndexService', () => {
 
   describe('addAutomation', () => {
     it('appends a workflow automation to the AI index', async () => {
-      mockSearchHits(storedHit(aiIndexDocument, { id: 'auto-gen-1' }));
-      storageClient.index.mockResolvedValue({
-        _id: 'auto-gen-1',
-        _index: AI_INDICES_INDEX,
-        _seq_no: 8,
-        _primary_term: 2,
-        _shards: { total: 1, successful: 1, failed: 0 },
-        _version: 2,
-        result: 'updated',
-      } as Awaited<ReturnType<AiIndexStorageClient['index']>>);
+      registryClient.get.mockResolvedValue(aiIndexDocument);
+      registryClient.put.mockResolvedValue('updated');
 
       await expect(
         service.addAutomation('customer_support', DEFAULT_SPACE, {
@@ -1520,23 +1359,22 @@ describe('AiIndexService', () => {
         })
       ).resolves.toBe('attached');
 
-      expect(storageClient.index).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: 'auto-gen-1',
-          if_seq_no: 7,
-          if_primary_term: 2,
-          document: expect.objectContaining({
-            automations: [
-              { type: 'workflow', value: 'nightly-refresh' },
-              { type: 'workflow', value: 'wf-new' },
-            ],
-          }),
-        })
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'customer_support',
+        DEFAULT_SPACE,
+        {
+          ...toProperties(aiIndexDocument),
+          automations: [
+            { type: 'workflow', value: 'nightly-refresh' },
+            { type: 'workflow', value: 'wf-new' },
+          ],
+        },
+        undefined
       );
     });
 
     it('returns already_attached when the workflow is already linked', async () => {
-      mockSearchHits(storedHit(aiIndexDocument));
+      registryClient.get.mockResolvedValue(aiIndexDocument);
 
       await expect(
         service.addAutomation('customer_support', DEFAULT_SPACE, {
@@ -1544,34 +1382,17 @@ describe('AiIndexService', () => {
           value: 'nightly-refresh',
         })
       ).resolves.toBe('already_attached');
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('retries on concurrent writes', async () => {
-      mockSearchHitsOnce(
-        storedHit(aiIndexDocument, { id: 'auto-gen-1', seqNo: 7, primaryTerm: 2 })
-      );
-      mockSearchHitsOnce(
-        storedHit(
-          {
-            ...aiIndexDocument,
-            automations: [
-              ...aiIndexDocument.automations,
-              { type: 'workflow', value: 'wf-concurrent' },
-            ],
-          },
-          { id: 'auto-gen-1', seqNo: 8, primaryTerm: 2 }
-        )
-      );
-      storageClient.index.mockRejectedValueOnce(createConflictError()).mockResolvedValueOnce({
-        _id: 'auto-gen-1',
-        _index: AI_INDICES_INDEX,
-        _seq_no: 9,
-        _primary_term: 2,
-        _shards: { total: 1, successful: 1, failed: 0 },
-        _version: 3,
-        result: 'updated',
-      } as Awaited<ReturnType<AiIndexStorageClient['index']>>);
+      registryClient.get.mockResolvedValueOnce(aiIndexDocument).mockResolvedValueOnce({
+        ...aiIndexDocument,
+        automations: [...aiIndexDocument.automations, { type: 'workflow', value: 'wf-concurrent' }],
+      });
+      registryClient.put
+        .mockRejectedValueOnce(createConflictError())
+        .mockResolvedValueOnce('updated');
 
       await expect(
         service.addAutomation('customer_support', DEFAULT_SPACE, {
@@ -1579,13 +1400,16 @@ describe('AiIndexService', () => {
           value: 'wf-new',
         })
       ).resolves.toBe('attached');
-      expect(storageClient.index).toHaveBeenCalledTimes(2);
+      expect(registryClient.put).toHaveBeenCalledTimes(2);
+      expect(registryClient.put.mock.calls[1][2].automations).toEqual([
+        { type: 'workflow', value: 'nightly-refresh' },
+        { type: 'workflow', value: 'wf-concurrent' },
+        { type: 'workflow', value: 'wf-new' },
+      ]);
     });
 
     it('throws AiIndexManagedError when the entry is managed', async () => {
-      mockSearchHits(
-        storedHit({ ...aiIndexDocument, managed: true }, { seqNo: 1, primaryTerm: 1 })
-      );
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, managed: true });
 
       await expect(
         service.addAutomation('customer_support', DEFAULT_SPACE, {
@@ -1596,18 +1420,13 @@ describe('AiIndexService', () => {
     });
 
     it('rejects when the automation limit is reached', async () => {
-      mockSearchHits(
-        storedHit(
-          {
-            ...aiIndexDocument,
-            automations: Array.from({ length: MAX_AI_INDEX_AUTOMATIONS }, (_, index) => ({
-              type: 'workflow' as const,
-              value: `wf-${index}`,
-            })),
-          },
-          { seqNo: 1, primaryTerm: 1 }
-        )
-      );
+      registryClient.get.mockResolvedValue({
+        ...aiIndexDocument,
+        automations: Array.from({ length: MAX_AI_INDEX_AUTOMATIONS }, (_, index) => ({
+          type: 'workflow' as const,
+          value: `wf-${index}`,
+        })),
+      });
 
       await expect(
         service.addAutomation('customer_support', DEFAULT_SPACE, {
@@ -1622,29 +1441,26 @@ describe('AiIndexService', () => {
     const automation = { type: 'workflow' as const, value: 'nightly-refresh' };
 
     it('detaches the workflow automation and keeps the others', async () => {
-      mockSearchHits(
-        storedHit({
-          ...aiIndexDocument,
-          automations: [automation, { type: 'workflow', value: 'other' }],
-        })
-      );
+      registryClient.get.mockResolvedValue({
+        ...aiIndexDocument,
+        automations: [automation, { type: 'workflow', value: 'other' }],
+      });
 
       await expect(
         service.removeAutomation('customer_support', DEFAULT_SPACE, automation)
       ).resolves.toBe('removed');
 
-      const [indexArgs] = storageClient.index.mock.calls[0];
-      expect(indexArgs.document?.automations).toEqual([{ type: 'workflow', value: 'other' }]);
-      expect(indexArgs.if_seq_no).toBe(7);
+      const [, , recordProperties] = registryClient.put.mock.calls[0];
+      expect(recordProperties.automations).toEqual([{ type: 'workflow', value: 'other' }]);
     });
 
     it('writes nothing when the workflow is not attached', async () => {
-      mockSearchHits(storedHit({ ...aiIndexDocument, automations: [] }));
+      registryClient.get.mockResolvedValue({ ...aiIndexDocument, automations: [] });
 
       await expect(
         service.removeAutomation('customer_support', DEFAULT_SPACE, automation)
       ).resolves.toBe('not_attached');
-      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(registryClient.put).not.toHaveBeenCalled();
     });
 
     it('throws AiIndexNotFoundError when the AI index does not exist', async () => {
@@ -1654,92 +1470,37 @@ describe('AiIndexService', () => {
     });
   });
 
-  describe('pre-upgrade documents', () => {
-    const preUpgradeDocument: StoredAiIndexDocument = {
-      description: 'legacy orders',
-      dest: { type: 'data_stream', value: 'ai-index-ds-customer_support*' },
-      automations: [],
-      sources: [],
-      date_created: '2026-01-01T00:00:00.000Z',
-      date_modified: '2026-01-01T00:00:00.000Z',
-    };
-
-    it('finds, lists, and updates a pre-upgrade document in place in the default space', async () => {
-      mockSearchHits(storedHit(preUpgradeDocument, { id: 'orders', seqNo: 3, primaryTerm: 1 }));
-
-      await expect(service.get('orders', DEFAULT_SPACE)).resolves.toEqual(
-        expect.objectContaining({ id: 'orders', managed: false })
-      );
-      await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([
-        expect.objectContaining({ id: 'orders' }),
-      ]);
-
-      await expect(service.put('orders', DEFAULT_SPACE, properties)).resolves.toBe('updated');
-      expect(storageClient.index).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: 'orders',
-          if_seq_no: 3,
-          if_primary_term: 1,
-          document: expect.objectContaining({
-            id: 'orders',
-            space: DEFAULT_SPACE,
-          }),
-        })
-      );
-    });
-
-    it('is not visible from another space', async () => {
-      await expect(service.get('orders', 'team')).rejects.toBeInstanceOf(AiIndexNotFoundError);
-      expect(storageClient.search).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {
-            bool: {
-              filter: [
-                createSpaceDslFilter('team'),
-                expect.objectContaining({
-                  bool: expect.objectContaining({
-                    should: [{ term: { id: 'orders' } }, { ids: { values: ['orders'] } }],
-                  }),
-                }),
-              ],
-            },
-          },
-        })
-      );
-    });
-  });
-
   describe('space isolation', () => {
     it('treats the same logical id as independent across spaces', async () => {
-      const defaultDocument: AiIndexDocument = {
+      const defaultDocument: AiIndexRecord = {
         ...aiIndexDocument,
         id: 'orders',
         space: DEFAULT_SPACE,
         description: 'default orders',
       };
-      const teamDocument: AiIndexDocument = {
+      const teamDocument: AiIndexRecord = {
         ...aiIndexDocument,
         id: 'orders',
         space: 'team',
         description: 'team orders',
       };
 
-      mockSearchHitsOnce(storedHit(defaultDocument, { id: 'es-default' }));
-      mockSearchHitsOnce(storedHit(teamDocument, { id: 'es-team' }));
+      registryClient.get.mockImplementation(async (_id, spaceId) =>
+        spaceId === 'team' ? teamDocument : defaultDocument
+      );
 
       await expect(service.get('orders', DEFAULT_SPACE)).resolves.toEqual(
         toHttpItem(defaultDocument)
       );
       await expect(service.get('orders', 'team')).resolves.toEqual(toHttpItem(teamDocument));
 
-      mockSearchHits();
       await expect(service.create('orders', 'team', properties)).resolves.toBeUndefined();
-      expect(storageClient.index).toHaveBeenCalledWith(
-        expect.objectContaining({
-          document: expect.objectContaining({ id: 'orders', space: 'team' }),
-        })
+      expect(registryClient.put).toHaveBeenCalledWith(
+        'orders',
+        'team',
+        { ...properties, managed: false },
+        { create: true }
       );
-      expect(storageClient.index.mock.calls[0][0]).not.toHaveProperty('id');
     });
   });
 });

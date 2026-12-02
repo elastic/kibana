@@ -24,7 +24,7 @@ describe('isSelfReferentialTarget', () => {
   });
 
   it('matches the AI index registry system index', () => {
-    expect(isSelfReferentialTarget('.contextengine-ai-indices')).toBe(true);
+    expect(isSelfReferentialTarget('.context-engine-ai-indices')).toBe(true);
   });
 
   it('matches data-stream backing indices', () => {
