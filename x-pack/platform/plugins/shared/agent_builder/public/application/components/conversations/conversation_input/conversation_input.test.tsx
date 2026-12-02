@@ -293,6 +293,7 @@ const editorController = {
   removePlaceholderByName: jest.fn(),
   setPlaceholderAttachmentId: jest.fn(),
   insertText: jest.fn(),
+  insertAttachmentPlaceholder: jest.fn(),
 };
 
 const renderInput = (ui: React.ReactElement) => render(ui, { wrapper: EuiProvider });
@@ -776,13 +777,13 @@ describe('ConversationInput', () => {
         } as never);
         renderInput(<ConversationInput />);
 
-        const pasted = mockEditorProps.onPasteFile?.(
+        const pasted = mockMessageEditorProps.onPasteFile?.(
           new File([''], 'shot.png', { type: 'image/png' })
         );
 
         expect(pasted).toBeUndefined();
         expect(addErrorToast).toHaveBeenCalledTimes(1);
-        expect(mockHandlePasteFile).not.toHaveBeenCalled();
+        expect(mockHandlePasteImage).not.toHaveBeenCalled();
       });
 
       it('keeps the draft and refuses the steer when it holds a pasted image', () => {
