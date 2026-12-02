@@ -193,7 +193,7 @@ export class TaskScheduling {
    *
    * @param task - The task being scheduled.
    * @param options - Set `requestImmediateClaim` to also request a best-effort extra claim cycle
-   * for an enabled ad-hoc task with no `runAt`; ignored otherwise.
+   * for an enabled task; ignored otherwise.
    * @returns {Promise<ConcreteTaskInstance>}
    */
   public async schedule(
@@ -222,9 +222,7 @@ export class TaskScheduling {
     const nudge =
       options?.requestImmediateClaim === true &&
       this.claimNudgeEnabled &&
-      normalTask.enabled !== false &&
-      normalTask.runAt == null &&
-      normalTask.schedule == null;
+      normalTask.enabled !== false;
 
     const storeOptions = scheduleOptionsToStoreApiKeyOptions(options);
     const saved = await this.store.schedule(
