@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import { EuiButton } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import type { OverviewFilterOptions } from '../../../../common/overview_filters';
 import type { ReportType } from '../../../../common/types/scheduled_reports';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { ScheduleReportFlyout } from '../scheduled/schedule_report_flyout';
@@ -17,17 +18,23 @@ const SCHEDULE_LABEL = i18n.translate('xpack.digitalExperience.report.scorecard.
   defaultMessage: 'Schedule report',
 });
 
-/** Opens the schedule report flyout prefilled for this application and environment. */
+/** Opens the schedule report flyout prefilled for this application, environment, and filters. */
 export function ScheduleReportButton({
   serviceName,
   reportType = 'scorecard',
   environment,
   environments,
+  filters,
+  kuery,
+  filterOptions,
 }: {
   serviceName: string;
   reportType?: ReportType;
   environment?: string;
   environments?: string[];
+  filters?: string;
+  kuery?: string;
+  filterOptions?: OverviewFilterOptions;
 }) {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -51,6 +58,9 @@ export function ScheduleReportButton({
           reportType={reportType}
           defaultEnvironment={environment}
           environments={environments}
+          defaultFilters={filters}
+          defaultKuery={kuery}
+          filterOptions={filterOptions}
           onClose={() => setIsOpen(false)}
         />
       )}

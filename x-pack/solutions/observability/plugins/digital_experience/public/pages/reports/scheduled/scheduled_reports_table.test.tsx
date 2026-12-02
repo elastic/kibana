@@ -297,4 +297,23 @@ describe('ScheduledReports', () => {
     expect(matchingUpdater({ ...REPORT, version: 2 })).toEqual({ enabled: false, version: 3 });
     expect(matchingUpdater({ ...REPORT, version: 1 })).toEqual({ enabled: false });
   });
+
+  it('shows a filters badge when a scheduled report has attribute filters or KQL', () => {
+    mockScheduledReports({
+      reports: [
+        {
+          ...REPORT,
+          filters:
+            '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+          kuery: 'user_agent.name : "Chrome"',
+        },
+      ],
+    });
+
+    renderTable();
+
+    expect(screen.getByTestId('digitalExperienceScheduledReportFilters')).toHaveTextContent(
+      '2 filters'
+    );
+  });
 });

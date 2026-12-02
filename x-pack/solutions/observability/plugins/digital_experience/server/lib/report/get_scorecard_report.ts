@@ -77,8 +77,9 @@ export const averageBaselineKpis = (periods: PeriodKpis[]): BaselineKpis => {
  */
 export const getScorecardReport = async ({
   esClient,
+  includeFilterOptions = false,
   ...search
-}: ApplicationSearch): Promise<ScorecardReport> => {
+}: ApplicationSearch & { includeFilterOptions?: boolean }): Promise<ScorecardReport> => {
   const { serviceName, start, end, environment } = search;
   const previousPeriod = getPreviousPeriod(start, end);
   const periodLength = end - start;
@@ -89,17 +90,25 @@ export const getScorecardReport = async ({
     end: baselinePeriod.start + (index + 1) * periodLength,
   }));
 
-  const webVitalsOf = async (periodStart: number, periodEnd: number) => {
+  const webVitalsOf = async (periodStart: number, periodEnd: number, withFilterOptions = false) => {
     const { aggregations } = await esClient.search(
       WEB_VITALS_SEARCH_SPAN_NAME,
-      webVitalsSearch({ ...search, start: periodStart, end: periodEnd })
+      webVitalsSearch({
+        ...search,
+        start: periodStart,
+        end: periodEnd,
+        includeFilterOptions: withFilterOptions,
+      })
     );
-    return toWebVitalsResult(aggregations as unknown as WebVitalsAggregations | undefined);
+    return toWebVitalsResult(
+      aggregations as unknown as WebVitalsAggregations | undefined,
+      withFilterOptions
+    );
   };
 
   const [kpis, current, previous, baselineKpis, baseline] = await Promise.all([
     getOtelOverviewKpis({ ...search, esClient }),
-    webVitalsOf(start, end),
+    webVitalsOf(start, end, includeFilterOptions),
     webVitalsOf(previousPeriod.start, previousPeriod.end),
     Promise.all(
       baselinePeriods.map((period) =>
@@ -114,7 +123,7 @@ export const getScorecardReport = async ({
     webVitalsOf(baselinePeriod.start, baselinePeriod.end),
   ]);
 
-  return buildScorecard({
+  const scorecard = buildScorecard({
     kpis,
     serviceName,
     webVitals: current.webVitals,
@@ -132,4 +141,6 @@ export const getScorecardReport = async ({
     baselinePeriod,
     generatedAt: Date.now(),
   });
+
+  return current.filterOptions ? { ...scorecard, filterOptions: current.filterOptions } : scorecard;
 };

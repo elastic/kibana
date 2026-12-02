@@ -24,6 +24,8 @@ import {
 import { getEnvironmentLabel } from '@kbn/apm-types';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import { describeOverviewFilters } from '../../../../common/describe_overview_filters';
+import { readOverviewFilters } from '../../../../common/overview_filters_param';
 import type { ScheduledReport } from '../../../../common/types/scheduled_reports';
 import { canManageReports, canScheduleReports } from '../../../capabilities';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
@@ -296,8 +298,41 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
       name: i18n.translate('xpack.digitalExperience.reports.scheduled.environmentColumn', {
         defaultMessage: 'Environment',
       }),
-      render: (environment: string | undefined) =>
-        environment ? getEnvironmentLabel(environment) : ALL_ENVIRONMENTS,
+      render: (environment: string | undefined, report: ScheduledReport) => {
+        const envText = environment ? getEnvironmentLabel(environment) : ALL_ENVIRONMENTS;
+        const activeFilters = describeOverviewFilters(
+          readOverviewFilters(report.filters),
+          report.kuery
+        );
+        if (activeFilters.length === 0) {
+          return envText;
+        }
+        const badgeLabel =
+          activeFilters.length === 1
+            ? i18n.translate('xpack.digitalExperience.reports.scheduled.oneFilterBadge', {
+                defaultMessage: '1 filter',
+              })
+            : i18n.translate('xpack.digitalExperience.reports.scheduled.manyFiltersBadge', {
+                defaultMessage: '{count} filters',
+                values: { count: activeFilters.length },
+              });
+        return (
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
+            <EuiFlexItem grow={false}>{envText}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiToolTip content={activeFilters.join(' · ')}>
+                <EuiBadge
+                  color="hollow"
+                  tabIndex={0}
+                  data-test-subj="digitalExperienceScheduledReportFilters"
+                >
+                  {badgeLabel}
+                </EuiBadge>
+              </EuiToolTip>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        );
+      },
     },
     {
       field: 'schedule',

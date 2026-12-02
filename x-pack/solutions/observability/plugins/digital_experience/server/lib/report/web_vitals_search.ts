@@ -15,56 +15,89 @@ import {
   EVENT_WEB_VITAL,
   OTEL_LOGS_INDEX,
 } from '../../../common/otel_data';
+import type { OverviewFilterOptions } from '../../../common/overview_filters';
 import type { WebVitals } from '../../../common/types/applications';
 import type { ApplicationSearchParams } from '../../routes/application_tab_route';
 import type { WebVitalAggregations } from '../helpers/web_vitals';
 import { toWebVitals } from '../helpers/web_vitals';
 import type { ByEnvironmentAggregations } from '../otel/environments';
 import { pickerEnvironments } from '../otel/environments';
+import {
+  documentFilters,
+  filterOptionsAggs,
+  filterRuntimeMappings,
+  toFilterOptions,
+  type FilterOptionsAggregations,
+} from '../otel/overview_filters';
 import { byEnvironment, otelSearchDefaults, serviceDocuments, webVital } from '../otel/queries';
 
-/** The aggregations of `webVitalsSearch`: every environment, and the vitals of the selected one. */
-export type WebVitalsAggregations = ByEnvironmentAggregations<WebVitalAggregations>;
+/** The aggregations of `webVitalsSearch`: every environment, the vitals, and optional filter facets. */
+export type WebVitalsAggregations = ByEnvironmentAggregations<WebVitalAggregations> &
+  Partial<FilterOptionsAggregations>;
 
 /**
  * The Core Web Vitals of one application over `start` (included) to `end` (not), and its
- * environments with browser data, for the picker. The same documents as the Overview's search, but
- * without its page-load percentiles, trend and filter facets, which the scorecard never reads. The
- * range excludes `end`, like the KPI searches, so that the period before can end where this one
- * starts and no sample counts in both.
+ * environments with browser data, for the picker. The range excludes `end`, like the KPI searches,
+ * so that the period before can end where this one starts and no sample counts in both.
  */
 export const webVitalsSearch = ({
   serviceName,
   start,
   end,
   environment,
-}: Pick<ApplicationSearchParams, 'serviceName' | 'start' | 'end' | 'environment'>) => ({
-  ...otelSearchDefaults(OTEL_LOGS_INDEX),
-  query: {
-    bool: {
-      filter: [
-        { range: { '@timestamp': { gte: start, lt: end, format: 'epoch_millis' } } },
-        // Browser SDKs only: the OTel indices also hold backend services.
-        ...termQuery(TELEMETRY_SDK_LANGUAGE, BROWSER_SDK_LANGUAGE),
-        ...serviceDocuments(serviceName),
-        // As the Overview: the picker lists the environments of the page loads and JS errors too.
-        ...termsQuery(OTEL_EVENT_NAME, [EVENT_NAVIGATION_TIMING, EVENT_WEB_VITAL, EVENT_EXCEPTION]),
-      ],
+  filters = {},
+  kuery,
+  includeFilterOptions = false,
+}: ApplicationSearchParams & { includeFilterOptions?: boolean }) => {
+  const docFilters = documentFilters(filters);
+  const needsFilterRuntimeMappings = docFilters.length > 0 || includeFilterOptions;
+  return {
+    ...otelSearchDefaults(OTEL_LOGS_INDEX),
+    ...(needsFilterRuntimeMappings ? { runtime_mappings: filterRuntimeMappings() } : {}),
+    query: {
+      bool: {
+        filter: [
+          { range: { '@timestamp': { gte: start, lt: end, format: 'epoch_millis' } } },
+          // Browser SDKs only: the OTel indices also hold backend services.
+          ...termQuery(TELEMETRY_SDK_LANGUAGE, BROWSER_SDK_LANGUAGE),
+          ...serviceDocuments(serviceName),
+          ...(kuery ? [kuery] : []),
+          // As the Overview: the picker lists the environments of the page loads and JS errors too.
+          ...termsQuery(OTEL_EVENT_NAME, [
+            EVENT_NAVIGATION_TIMING,
+            EVENT_WEB_VITAL,
+            EVENT_EXCEPTION,
+          ]),
+        ],
+      },
     },
-  },
-  aggs: byEnvironment(environment, {
-    lcp: webVital(CORE_WEB_VITAL.lcp),
-    inp: webVital(CORE_WEB_VITAL.inp),
-    cls: webVital(CORE_WEB_VITAL.cls),
-    fcp: webVital(CORE_WEB_VITAL.fcp),
-    ttfb: webVital(CORE_WEB_VITAL.ttfb),
-  }),
-});
+    aggs: {
+      ...byEnvironment(
+        environment,
+        {
+          lcp: webVital(CORE_WEB_VITAL.lcp),
+          inp: webVital(CORE_WEB_VITAL.inp),
+          cls: webVital(CORE_WEB_VITAL.cls),
+          fcp: webVital(CORE_WEB_VITAL.fcp),
+          ttfb: webVital(CORE_WEB_VITAL.ttfb),
+        },
+        docFilters
+      ),
+      ...(includeFilterOptions ? filterOptionsAggs(filters, environment) : {}),
+    },
+  };
+};
 
-/** The vitals and the picker's environments of a `webVitalsSearch` response. */
+/** The vitals, picker environments, and optional filter facets of a `webVitalsSearch` response. */
 export const toWebVitalsResult = (
-  aggregations?: WebVitalsAggregations
-): { webVitals: WebVitals; environments: string[] } => ({
+  aggregations?: WebVitalsAggregations,
+  includeFilterOptions = false
+): {
+  webVitals: WebVitals;
+  environments: string[];
+  filterOptions?: OverviewFilterOptions;
+} => ({
   webVitals: aggregations ? toWebVitals(aggregations.inEnvironment) : NO_WEB_VITALS,
   environments: pickerEnvironments(aggregations),
+  ...(includeFilterOptions ? { filterOptions: toFilterOptions(aggregations) } : {}),
 });

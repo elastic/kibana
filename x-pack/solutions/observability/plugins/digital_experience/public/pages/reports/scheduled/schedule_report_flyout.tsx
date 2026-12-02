@@ -32,6 +32,26 @@ import { getEnvironmentLabel } from '@kbn/apm-types';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { OVERVIEW_FILTER_LABELS } from '../../../../common/describe_overview_filters';
+import {
+  FILTER_VALUE_CAP,
+  toggleFilterValue,
+  type FilterValue,
+} from '../../../../common/filter_values';
+import { translateKuery } from '../../../../common/kuery';
+import {
+  OVERVIEW_FILTER_MAX_LENGTHS,
+  OVERVIEW_FILTER_NAMES,
+  OVERVIEW_KUERY_MAX_LENGTH,
+  type OverviewFilterName,
+  type OverviewFilterOptions,
+  type OverviewFilters,
+} from '../../../../common/overview_filters';
+import {
+  encodeOverviewFilters,
+  overviewFiltersParamIssue,
+  readOverviewFilters,
+} from '../../../../common/overview_filters_param';
 import {
   DEFAULT_REPORT_LOOKBACK_DAYS,
   MAX_REPORT_RECIPIENTS,
@@ -52,6 +72,8 @@ import { useApiClient } from '../../../hooks/use_api_client';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { httpErrorMessage } from '../../../utils/http_error_message';
+import { FILTER_NOTES } from '../../application_details/otel_overview/components/overview_filter_labels';
+import { OverviewFilterPills } from '../../application_details/otel_overview/components/overview_filters';
 import {
   DEFAULT_LOOKBACK_BY_FREQUENCY,
   FREQUENCY_LABELS,
@@ -71,11 +93,33 @@ export interface ScheduleReportFlyoutProps {
   defaultEnvironment?: string;
   /** Known environments for the application; shows a select when non-empty. */
   environments?: string[];
+  /** Encoded Overview filters prefilled when creating a new schedule. */
+  defaultFilters?: string;
+  /** KQL query prefilled when creating a new schedule. */
+  defaultKuery?: string;
+  /** Discovered filter values from the scorecard view to suggest in the filter picker. */
+  filterOptions?: OverviewFilterOptions;
   /** Existing report when editing; undefined when creating. */
   report?: ScheduledReport;
   onClose: () => void;
   onSaved?: (report: ScheduledReport) => void;
 }
+
+const LIQUID_DELIMITER = /\{\{|\{%/;
+
+const validateKueryValue = (raw: string): string | undefined => {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (LIQUID_DELIMITER.test(trimmed)) {
+    return i18n.translate('xpack.digitalExperience.reports.scheduleForm.liquidDelimiterError', {
+      defaultMessage: "Must not contain template delimiters ('{{' or '{%').",
+    });
+  }
+  const translation = translateKuery(trimmed);
+  return 'issue' in translation ? translation.issue : undefined;
+};
 
 const BASE_LOOKBACK_DAYS = [1, 7, 14, 30] as const;
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => ({
@@ -116,6 +160,9 @@ export function ScheduleReportFlyout({
   reportType,
   defaultEnvironment,
   environments,
+  defaultFilters,
+  defaultKuery,
+  filterOptions,
   report,
   onClose,
   onSaved,
@@ -163,6 +210,14 @@ export function ScheduleReportFlyout({
   const [connectorId, setConnectorId] = useState<string>(() => report?.connectorId ?? '');
   const [recipients, setRecipients] = useState<string[]>(() => report?.recipients ?? []);
   const [recipientInput, setRecipientInput] = useState('');
+  const [filters, setFilters] = useState<OverviewFilters>(() =>
+    readOverviewFilters(report?.filters ?? defaultFilters)
+  );
+  const [filterField, setFilterField] = useState<OverviewFilterName>('device');
+  const [filterExclude, setFilterExclude] = useState<boolean>(false);
+  const [filterValueInput, setFilterValueInput] = useState('');
+  const [filterError, setFilterError] = useState<string | undefined>();
+  const [kuery, setKuery] = useState<string>(() => report?.kuery ?? defaultKuery ?? '');
   const [enabled, setEnabled] = useState<boolean>(() => report?.enabled ?? true);
 
   const [submitted, setSubmitted] = useState(false);
@@ -381,24 +436,116 @@ export function ScheduleReportFlyout({
   const handleCreateRecipient = (searchValue: string) =>
     parseAndAppendRecipients(searchValue) !== undefined;
 
+  const filterValueSuggestions = useMemo<EuiComboBoxOptionOption[]>(
+    () => (filterOptions?.[filterField] ?? []).map(({ key }) => ({ label: key })),
+    [filterOptions, filterField]
+  );
+
+  const handleSetFilter = (field: OverviewFilterName, values: FilterValue[]) => {
+    setFilterError(undefined);
+    setFilters((current) => {
+      const next: OverviewFilters = { ...current };
+      if (values.length === 0) {
+        delete next[field];
+      } else {
+        next[field] = values;
+      }
+      return next;
+    });
+  };
+
+  const handleAddFilterValue = (rawValue: string): OverviewFilters | undefined => {
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      return filters;
+    }
+    if (LIQUID_DELIMITER.test(trimmed)) {
+      setFilterError(
+        i18n.translate('xpack.digitalExperience.reports.scheduleForm.liquidDelimiterError', {
+          defaultMessage: "Must not contain template delimiters ('{{' or '{%').",
+        })
+      );
+      return undefined;
+    }
+    if (trimmed.length > OVERVIEW_FILTER_MAX_LENGTHS[filterField]) {
+      setFilterError(
+        i18n.translate('xpack.digitalExperience.reports.scheduleForm.filterValueTooLong', {
+          defaultMessage: 'Value must be at most {max} characters.',
+          values: { max: OVERVIEW_FILTER_MAX_LENGTHS[filterField] },
+        })
+      );
+      return undefined;
+    }
+    const currentValues = filters[filterField] ?? [];
+    const alreadyExists = currentValues.some((item) => item.value === trimmed);
+    if (!alreadyExists && currentValues.length >= FILTER_VALUE_CAP) {
+      setFilterError(
+        i18n.translate('xpack.digitalExperience.reports.scheduleForm.tooManyFilterValues', {
+          defaultMessage: 'A filter can have at most {max} values.',
+          values: { max: FILTER_VALUE_CAP },
+        })
+      );
+      return undefined;
+    }
+    const nextValues = alreadyExists
+      ? currentValues.map((item) =>
+          item.value === trimmed ? { value: trimmed, exclude: filterExclude } : item
+        )
+      : toggleFilterValue(currentValues, trimmed, filterExclude);
+    const nextFilters: OverviewFilters = { ...filters, [filterField]: nextValues };
+    const encoded = encodeOverviewFilters(nextFilters);
+    const issue = encoded ? overviewFiltersParamIssue(encoded) : undefined;
+    if (issue) {
+      setFilterError(issue);
+      return undefined;
+    }
+    setFilterError(undefined);
+    setFilters(nextFilters);
+    setFilterValueInput('');
+    return nextFilters;
+  };
+
+  const kueryValidationError = submitted ? validateKueryValue(kuery) : undefined;
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
     setSubmitError(undefined);
 
-    // Commit any email address left typed in the input when the user clicks Save directly.
+    // Commit any email address or filter value left typed in the input when Save is clicked directly.
     const effectiveRecipients = recipientInput.trim()
       ? parseAndAppendRecipients(recipientInput)
       : recipients;
+    const effectiveFilters = filterValueInput.trim()
+      ? handleAddFilterValue(filterValueInput)
+      : filters;
 
     const trimmedName = name.trim();
+    const trimmedKuery = kuery.trim();
+    const kueryIssue = validateKueryValue(trimmedKuery);
+    const encodedFilters = effectiveFilters ? encodeOverviewFilters(effectiveFilters) : undefined;
+    const filtersIssue =
+      encodedFilters && LIQUID_DELIMITER.test(encodedFilters)
+        ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.liquidDelimiterError', {
+            defaultMessage: "Must not contain template delimiters ('{{' or '{%').",
+          })
+        : encodedFilters
+          ? overviewFiltersParamIssue(encodedFilters)
+          : undefined;
+    if (filtersIssue) {
+      setFilterError(filtersIssue);
+    }
+
     if (
       schedulesAvailable === false ||
       emailEnabled === false ||
       !trimmedName ||
       !connectorExists ||
       !effectiveRecipients ||
-      effectiveRecipients.length === 0
+      effectiveRecipients.length === 0 ||
+      !effectiveFilters ||
+      Boolean(kueryIssue) ||
+      Boolean(filtersIssue)
     ) {
       return;
     }
@@ -407,6 +554,8 @@ export function ScheduleReportFlyout({
       reportType: effectiveReportType,
       name: trimmedName,
       ...(environment.trim() ? { environment: environment.trim() } : {}),
+      ...(encodedFilters ? { filters: encodedFilters } : {}),
+      ...(trimmedKuery ? { kuery: trimmedKuery } : {}),
       lookbackDays,
       schedule: {
         frequency,
@@ -565,6 +714,154 @@ export function ScheduleReportFlyout({
               </EuiFormRow>
             </EuiFlexItem>
           </EuiFlexGroup>
+
+          <EuiHorizontalRule margin="l" />
+
+          <EuiTitle size="xs">
+            <h3>
+              {i18n.translate('xpack.digitalExperience.reports.scheduleForm.filtersHeading', {
+                defaultMessage: 'Filters (optional)',
+              })}
+            </h3>
+          </EuiTitle>
+          <EuiSpacer size="s" />
+
+          <EuiFormRow
+            label={i18n.translate(
+              'xpack.digitalExperience.reports.scheduleForm.attributeFiltersLabel',
+              { defaultMessage: 'Attribute filters' }
+            )}
+            helpText={
+              FILTER_NOTES[filterField] ??
+              i18n.translate('xpack.digitalExperience.reports.scheduleForm.attributeFiltersHelp', {
+                defaultMessage: 'Select or enter a value and press Enter to add a filter.',
+              })
+            }
+            isInvalid={Boolean(filterError)}
+            error={filterError}
+            fullWidth
+          >
+            <EuiFlexGroup gutterSize="s">
+              <EuiFlexItem grow={false} css={{ minInlineSize: 130 }}>
+                <EuiSelect
+                  aria-label={i18n.translate(
+                    'xpack.digitalExperience.reports.scheduleForm.filterFieldAriaLabel',
+                    { defaultMessage: 'Filter field' }
+                  )}
+                  options={OVERVIEW_FILTER_NAMES.map((field) => ({
+                    value: field,
+                    text: OVERVIEW_FILTER_LABELS[field],
+                  }))}
+                  value={filterField}
+                  onChange={(event) => {
+                    setFilterField(event.target.value as OverviewFilterName);
+                    setFilterError(undefined);
+                  }}
+                  data-test-subj="digitalExperienceScheduleReportFilterField"
+                />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false} css={{ minInlineSize: 90 }}>
+                <EuiSelect
+                  aria-label={i18n.translate(
+                    'xpack.digitalExperience.reports.scheduleForm.filterOperatorAriaLabel',
+                    { defaultMessage: 'Filter operator' }
+                  )}
+                  options={[
+                    {
+                      value: 'include',
+                      text: i18n.translate(
+                        'xpack.digitalExperience.reports.scheduleForm.filterOperatorIs',
+                        { defaultMessage: 'is' }
+                      ),
+                    },
+                    {
+                      value: 'exclude',
+                      text: i18n.translate(
+                        'xpack.digitalExperience.reports.scheduleForm.filterOperatorIsNot',
+                        { defaultMessage: 'is not' }
+                      ),
+                    },
+                  ]}
+                  value={filterExclude ? 'exclude' : 'include'}
+                  onChange={(event) => setFilterExclude(event.target.value === 'exclude')}
+                  data-test-subj="digitalExperienceScheduleReportFilterOperator"
+                />
+              </EuiFlexItem>
+              <EuiFlexItem>
+                <EuiComboBox
+                  fullWidth
+                  singleSelection={{ asPlainText: true }}
+                  isClearable={false}
+                  options={filterValueSuggestions}
+                  selectedOptions={[]}
+                  placeholder={i18n.translate(
+                    'xpack.digitalExperience.reports.scheduleForm.filterValuePlaceholder',
+                    { defaultMessage: 'Select or enter a value' }
+                  )}
+                  customOptionText={i18n.translate(
+                    'xpack.digitalExperience.reports.scheduleForm.filterValueCustomOption',
+                    { defaultMessage: "Add '{searchValue}'" }
+                  )}
+                  onChange={(selected) => {
+                    if (selected[0]) {
+                      handleAddFilterValue(selected[0].label);
+                    }
+                  }}
+                  onSearchChange={(searchValue) => {
+                    setFilterValueInput(searchValue);
+                    if (filterError) {
+                      setFilterError(undefined);
+                    }
+                  }}
+                  onCreateOption={(searchValue) => handleAddFilterValue(searchValue) !== undefined}
+                  isInvalid={Boolean(filterError)}
+                  data-test-subj="digitalExperienceScheduleReportFilterValue"
+                />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFormRow>
+
+          {Object.keys(filters).length > 0 && (
+            <>
+              <EuiSpacer size="s" />
+              <OverviewFilterPills
+                filters={filters}
+                setFilter={handleSetFilter}
+                onClear={() => {
+                  setFilterError(undefined);
+                  setFilters({});
+                }}
+                isSplit
+              />
+            </>
+          )}
+
+          <EuiSpacer size="m" />
+
+          <EuiFormRow
+            label={i18n.translate('xpack.digitalExperience.reports.scheduleForm.kueryLabel', {
+              defaultMessage: 'KQL filter',
+            })}
+            helpText={i18n.translate('xpack.digitalExperience.reports.scheduleForm.kueryHelp', {
+              defaultMessage: 'Filter by any stored OTel field using KQL.',
+            })}
+            isInvalid={Boolean(kueryValidationError)}
+            error={kueryValidationError}
+            fullWidth
+          >
+            <EuiFieldText
+              fullWidth
+              value={kuery}
+              maxLength={OVERVIEW_KUERY_MAX_LENGTH}
+              placeholder={i18n.translate(
+                'xpack.digitalExperience.reports.scheduleForm.kueryPlaceholder',
+                { defaultMessage: 'e.g. user_agent.name : "Chrome"' }
+              )}
+              isInvalid={Boolean(kueryValidationError)}
+              onChange={(event) => setKuery(event.target.value)}
+              data-test-subj="digitalExperienceScheduleReportKuery"
+            />
+          </EuiFormRow>
 
           <EuiHorizontalRule margin="l" />
 

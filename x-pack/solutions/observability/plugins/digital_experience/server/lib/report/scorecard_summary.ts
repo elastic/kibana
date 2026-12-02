@@ -9,6 +9,8 @@ import moment from 'moment-timezone';
 import { ENVIRONMENT_ALL_VALUE, getEnvironmentLabel } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
 import type { VitalRating } from '../../../common/core_web_vitals';
+import { describeOverviewFilters } from '../../../common/describe_overview_filters';
+import type { OverviewFilters } from '../../../common/overview_filters';
 import type {
   AssessedCoreWebVital,
   CoreWebVitalsAssessment,
@@ -279,7 +281,8 @@ const formatSectionTable = ({ id, title, measures }: ScorecardSection): string =
 export const buildScorecardSummary = (
   { serviceName, environment, period, previousPeriod, coreWebVitals, sections }: ScorecardReport,
   timeZone = 'UTC',
-  scorecardUrl?: string
+  scorecardUrl?: string,
+  scope?: { filters?: OverviewFilters; kuery?: string }
 ): string => {
   const safeServiceName = escapeMarkdown(serviceName);
   const environmentLabel =
@@ -303,6 +306,15 @@ export const buildScorecardSummary = (
     },
   });
 
+  const activeFilters = describeOverviewFilters(scope?.filters, scope?.kuery);
+  const filtersLine =
+    activeFilters.length > 0
+      ? i18n.translate('xpack.digitalExperience.report.summary.filters', {
+          defaultMessage: 'Filters: {filters}',
+          values: { filters: activeFilters.map(escapeMarkdown).join(' · ') },
+        })
+      : undefined;
+
   const highlights = formatHighlights(sections);
   const viewLink = scorecardUrl
     ? `[${i18n.translate('xpack.digitalExperience.report.summary.viewInKibana', {
@@ -313,6 +325,7 @@ export const buildScorecardSummary = (
   return [
     `## ${title}`,
     periods,
+    ...(filtersLine ? [filtersLine] : []),
     formatAssessment(coreWebVitals),
     ...(highlights ? [highlights] : []),
     ...sections.map(formatSectionTable),

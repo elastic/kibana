@@ -133,6 +133,41 @@ describe('getScorecardReport', () => {
     ]);
   });
 
+  it('applies overview filters and kuery to web vitals and KPIs, and loads filter options only for the current period when requested', async () => {
+    search.mockResolvedValue({
+      aggregations: {
+        ...response(['production']).aggregations,
+        deviceOptions: { values: { buckets: [{ key: 'Mobile', doc_count: 42 }] } },
+      },
+    });
+    const filters = { device: [{ value: 'Mobile', exclude: false }] };
+    const kuery = { match_phrase: { 'user_agent.name': 'Chrome' } };
+
+    const report = await getScorecardReport({
+      esClient,
+      serviceName: 'shop',
+      start: 10 * HOUR,
+      end: 12 * HOUR,
+      filters,
+      kuery,
+      includeFilterOptions: true,
+    });
+
+    expect(jest.mocked(getOtelOverviewKpis)).toHaveBeenCalledWith(
+      expect.objectContaining({ filters, kuery })
+    );
+    expect(jest.mocked(getOtelPeriodKpis)).toHaveBeenCalledWith(
+      expect.objectContaining({ filters, kuery })
+    );
+    const currentRequest = search.mock.calls[0][1];
+    const previousRequest = search.mock.calls[1][1];
+    expect(currentRequest.runtime_mappings).toBeDefined();
+    expect(currentRequest.query.bool.filter).toContainEqual(kuery);
+    expect(currentRequest.aggs).toHaveProperty('deviceOptions');
+    expect(previousRequest.aggs).not.toHaveProperty('deviceOptions');
+    expect(report.filterOptions?.device).toEqual([{ key: 'Mobile', count: 42 }]);
+  });
+
   it("averages each measure over the baseline's periods", async () => {
     search.mockResolvedValue(response([]));
 

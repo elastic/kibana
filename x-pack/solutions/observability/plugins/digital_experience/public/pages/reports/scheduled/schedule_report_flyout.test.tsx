@@ -444,4 +444,49 @@ describe('ScheduleReportFlyout', () => {
     resolveSave(EXISTING_REPORT);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
+
+  it('adds attribute filters and KQL and validates invalid KQL before saving', async () => {
+    fetchMock.mockResolvedValue(EXISTING_REPORT);
+    renderFlyout({
+      defaultKuery: 'user_agent.name : "Chrome"',
+    });
+
+    const filterValueBox = screen.getByTestId('digitalExperienceScheduleReportFilterValue');
+    const filterInput = within(filterValueBox).getByRole('combobox');
+    fireEvent.change(filterInput, { target: { value: 'Mobile' } });
+    fireEvent.keyDown(filterInput, { key: 'Enter', code: 'Enter' });
+
+    expect(screen.getByTestId('digitalExperienceOverviewPill-device-Mobile')).toHaveTextContent(
+      'Device: Mobile'
+    );
+
+    const recipientsBox = screen.getByTestId('digitalExperienceScheduleReportRecipients');
+    const recipientInput = within(recipientsBox).getByRole('combobox');
+    fireEvent.change(recipientInput, { target: { value: 'team@example.com' } });
+    fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+
+    // Invalid KQL with wildcard field blocks submission.
+    const kueryInput = screen.getByTestId('digitalExperienceScheduleReportKuery');
+    fireEvent.change(kueryInput, { target: { value: 'browser.* : "Chrome"' } });
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Valid KQL submits both filters and kuery.
+    fireEvent.change(kueryInput, { target: { value: 'user_agent.name : "Chrome"' } });
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith(
+      SCHEDULED_REPORTS_CREATE_ENDPOINT,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          body: expect.objectContaining({
+            filters:
+              '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+            kuery: 'user_agent.name : "Chrome"',
+          }),
+        }),
+      })
+    );
+  });
 });

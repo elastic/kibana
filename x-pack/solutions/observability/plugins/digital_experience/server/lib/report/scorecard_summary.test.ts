@@ -290,4 +290,18 @@ describe('buildScorecardSummary', () => {
 
     expect(summary).toContain('| Path \\\\\\| segment |');
   });
+
+  it('renders active attribute filters and KQL in the summary when scoped', () => {
+    const summary = buildScorecardSummary(report(), 'UTC', undefined, {
+      filters: {
+        device: [{ value: 'Mobile', exclude: false }],
+        browser: [{ value: 'Safari', exclude: true }],
+      },
+      kuery: 'user_agent.name : "Chrome"',
+    });
+
+    expect(summary).toContain(
+      'Filters: NOT Browser: Safari · Device: Mobile · KQL: user_agent.name : "Chrome"'
+    );
+  });
 });

@@ -32,6 +32,10 @@ export interface DigitalExperienceScorecardReportTemplateValues extends ManagedW
   name: string;
   serviceName: string;
   environment?: string;
+  /** Encoded Digital Experience Overview filters (rison Filter[]). */
+  filters?: string;
+  /** KQL query narrowing the report's OTel documents. */
+  kuery?: string;
   lookbackDays: number;
   frequency: DigitalExperienceReportFrequency;
   /** Used when `frequency === 'WEEKLY'`. */
@@ -71,6 +75,8 @@ const renderScorecardReportYaml = ({
   name,
   serviceName,
   environment,
+  filters,
+  kuery,
   lookbackDays,
   frequency,
   weekday,
@@ -99,6 +105,8 @@ const renderScorecardReportYaml = ({
     __DESCRIPTION__: `Emails the Digital Experience scorecard of ${describeScope(serviceName, environment)}`,
     __SERVICE_NAME__: serviceName,
     __ENVIRONMENT__: environment || ENVIRONMENT_ALL_VALUE,
+    __FILTERS__: filters ?? '',
+    __KUERY__: kuery ?? '',
     __EMAIL_SUBJECT__: name,
     __RRULE__: rrule,
     __LOOKBACK_DAYS__: lookbackDays,

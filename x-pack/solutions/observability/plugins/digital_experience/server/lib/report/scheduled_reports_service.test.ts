@@ -621,6 +621,42 @@ describe('scheduled_reports_service', () => {
       expect(created.version).toBe(2);
       expect(logger.debug).toHaveBeenCalled();
     });
+
+    it('persists and returns filters and kuery when provided', async () => {
+      const { services, managedWorkflows, requestManagedWorkflows } = makeServices();
+      const filters =
+        '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))';
+      managedWorkflows.getInstalledWorkflowState.mockImplementation(async (workflowId: string) =>
+        makeState(workflowId, {
+          templateValues: {
+            ...makeState(workflowId).templateValues,
+            filters,
+            kuery: 'user_agent.name : "Chrome"',
+          },
+        })
+      );
+
+      const created = await createScheduledReport({
+        services,
+        request: makeRequest(),
+        serviceName: 'shop',
+        input: makeInput({ filters, kuery: '  user_agent.name : "Chrome"  ' }),
+        logger,
+      });
+
+      expect(requestManagedWorkflows.install).toHaveBeenCalledWith(
+        MANAGED_WORKFLOW_OWNER,
+        DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
+        expect.objectContaining({
+          values: expect.objectContaining({
+            filters,
+            kuery: 'user_agent.name : "Chrome"',
+          }),
+        })
+      );
+      expect(created.filters).toBe(filters);
+      expect(created.kuery).toBe('user_agent.name : "Chrome"');
+    });
   });
 
   describe('updateScheduledReport', () => {

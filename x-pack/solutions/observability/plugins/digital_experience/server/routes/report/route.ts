@@ -10,7 +10,7 @@ import { getScorecardReport } from '../../lib/report/get_scorecard_report';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
-  applicationTabRouteParams,
+  filteredApplicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
@@ -23,8 +23,7 @@ export const reportRouteRepository = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_SCORECARD_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  // The scorecard covers the whole application, so there are no filters to narrow it.
-  params: applicationTabRouteParams,
+  params: filteredApplicationTabRouteParams,
   handler: async (resources): Promise<ScorecardReport> =>
-    getScorecardReport(await toApplicationSearch(resources)),
+    getScorecardReport({ ...(await toApplicationSearch(resources)), includeFilterOptions: true }),
 });

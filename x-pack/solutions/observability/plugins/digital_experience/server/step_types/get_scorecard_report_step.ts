@@ -14,7 +14,9 @@ import { ExecutionError } from '@kbn/workflows/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { z } from '@kbn/zod/v4';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../common/feature';
+import { translateKuery } from '../../common/kuery';
 import { DigitalExperienceLocatorDefinition } from '../../common/locator';
+import { parseOverviewFiltersParam } from '../../common/overview_filters_param';
 import {
   getScorecardReportStepCommonDefinition,
   InputSchema,
@@ -29,7 +31,8 @@ const scorecardLocator = new DigitalExperienceLocatorDefinition();
 const buildScorecardUrl = async (
   report: ScorecardReport,
   kibanaUrl: string | undefined,
-  spaceId: string | undefined
+  spaceId: string | undefined,
+  scope?: { filters?: string; kuery?: string }
 ): Promise<string | undefined> => {
   if (!kibanaUrl) {
     return undefined;
@@ -43,6 +46,8 @@ const buildScorecardUrl = async (
     ...(report.environment && report.environment !== ENVIRONMENT_ALL_VALUE
       ? { environment: report.environment }
       : {}),
+    ...(scope?.filters ? { filters: scope.filters } : {}),
+    ...(scope?.kuery ? { kuery: scope.kuery } : {}),
   });
   return addSpaceIdToPath(kibanaUrl, spaceId, `/app/${app}${path}`);
 };
@@ -68,6 +73,8 @@ export const getScorecardReportStepDefinition = (
         const {
           service_name: serviceName,
           environment,
+          filters: rawFilters,
+          kuery: rawKuery,
           lookback_days: lookbackDays,
           time_zone: timeZone,
         } = parsed.data;
@@ -79,6 +86,36 @@ export const getScorecardReportStepDefinition = (
               message: `Unknown time zone: ${timeZone}`,
             }),
           };
+        }
+
+        const normalizedFilters = rawFilters?.trim() || undefined;
+        let parsedFilters;
+        if (normalizedFilters) {
+          const parsedParam = parseOverviewFiltersParam(normalizedFilters);
+          if ('issue' in parsedParam) {
+            return {
+              error: new ExecutionError({
+                type: 'ValidationError',
+                message: parsedParam.issue,
+              }),
+            };
+          }
+          parsedFilters = parsedParam.filters;
+        }
+
+        const normalizedKuery = rawKuery?.trim() || undefined;
+        let translatedKuery;
+        if (normalizedKuery) {
+          const translation = translateKuery(normalizedKuery);
+          if ('issue' in translation) {
+            return {
+              error: new ExecutionError({
+                type: 'ValidationError',
+                message: translation.issue,
+              }),
+            };
+          }
+          translatedKuery = translation.query;
         }
 
         // The scoped client only enforces index privileges; the route also requires these.
@@ -119,17 +156,26 @@ export const getScorecardReportStepDefinition = (
           start,
           end,
           environment: normalizedEnvironment,
+          ...(parsedFilters ? { filters: parsedFilters } : {}),
+          ...(translatedKuery ? { kuery: translatedKuery } : {}),
         });
 
         const workflowContext = contextManager.getContext();
         const scorecardUrl = await buildScorecardUrl(
           report,
           workflowContext?.kibanaUrl,
-          workflowContext?.workflow?.spaceId ?? request.spaceId
+          workflowContext?.workflow?.spaceId ?? request.spaceId,
+          { filters: normalizedFilters, kuery: normalizedKuery }
         );
 
         return {
-          output: { report, summary: buildScorecardSummary(report, timeZone, scorecardUrl) },
+          output: {
+            report,
+            summary: buildScorecardSummary(report, timeZone, scorecardUrl, {
+              filters: parsedFilters,
+              kuery: normalizedKuery,
+            }),
+          },
         };
       } catch (error) {
         logger.error('Could not get the Digital Experience scorecard', error);

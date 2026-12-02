@@ -27,14 +27,39 @@ jest.mock('../scheduled/use_workflows_available');
 jest.mock('../../../hooks/use_environment', () => ({
   useEnvironment: () => ({ environment: 'production', setEnvironment: jest.fn() }),
 }));
+jest.mock('../../../hooks/use_overview_filters', () => ({
+  useOverviewFilters: () => ({
+    filters: { device: [{ value: 'Mobile', exclude: false }] },
+    params: {
+      filters:
+        '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+    },
+    setFilter: jest.fn(),
+    setFilters: jest.fn(),
+    clearFilters: jest.fn(),
+    hasActiveFilters: true,
+  }),
+}));
+jest.mock('../../../hooks/use_overview_search', () => ({
+  useOverviewSearchParams: () => ({
+    filters:
+      '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+    kuery: 'user_agent.name : "Chrome"',
+  }),
+}));
 jest.mock('./schedule_report_button', () => ({
-  ScheduleReportButton: ({ serviceName, environment }: Record<string, string>) => (
-    <button data-test-subj="schedule">{`${serviceName}/${environment}`}</button>
+  ScheduleReportButton: ({
+    serviceName,
+    environment,
+    filters,
+    kuery,
+  }: Record<string, string | undefined>) => (
+    <button data-test-subj="schedule">{`${serviceName}/${environment}/${filters ?? ''}/${kuery ?? ''}`}</button>
   ),
 }));
-jest.mock('../../../components/application_tab_toolbar', () => {
+jest.mock('../../application_details/otel_overview/components/overview_toolbar', () => {
   return {
-    ApplicationTabToolbar: ({
+    OverviewToolbar: ({
       actions,
       onRefresh,
     }: {
@@ -268,11 +293,14 @@ describe('ScorecardReport', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it('offers to schedule the report of the selected environment', () => {
+  it('offers to schedule the report of the selected environment and active filters', () => {
     renderReport();
 
     expect(within(screen.getByTestId('toolbar')).getByTestId('schedule')).toHaveTextContent(
-      'shop/production'
+      'shop/production/!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))/user_agent.name : "Chrome"'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewPill-device')).toHaveTextContent(
+      'Device: Mobile'
     );
   });
 

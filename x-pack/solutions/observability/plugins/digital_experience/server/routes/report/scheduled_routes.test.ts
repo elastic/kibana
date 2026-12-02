@@ -131,9 +131,25 @@ describe('scheduledReportsRouteRepository', () => {
       { path: { serviceName: 'shop' }, body: { ...validBody, name: 'Weekly {% if x %}' } },
       { path: { serviceName: 'shop' }, body: { ...validBody, environment: 'prod {{ x' } },
       { path: { serviceName: 'shop' }, body: { ...validBody, connectorId: 'conn-{%' } },
+      { path: { serviceName: 'shop' }, body: { ...validBody, kuery: 'url.path : "{{ x"' } },
+      { path: { serviceName: 'shop' }, body: { ...validBody, filters: 'not-valid-rison' } },
+      { path: { serviceName: 'shop' }, body: { ...validBody, kuery: 'browser.* : "Chrome"' } },
     ]) {
       expect(schema.safeParse(invalid).success).toBe(false);
     }
+
+    // Accepts valid Overview filters and KQL queries.
+    expect(
+      schema.safeParse({
+        path: { serviceName: 'shop' },
+        body: {
+          ...validBody,
+          filters:
+            '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+          kuery: 'user_agent.name : "Chrome"',
+        },
+      }).success
+    ).toBe(true);
 
     // Listing still allows arbitrary service names.
     expect(

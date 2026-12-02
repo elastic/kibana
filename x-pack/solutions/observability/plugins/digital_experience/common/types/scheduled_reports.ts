@@ -57,6 +57,10 @@ export interface ScheduledReportInput {
   reportType: ReportType;
   name: string;
   environment?: string;
+  /** Encoded Overview filters (rison `Filter[]`, see `overview_filters_param.ts`). */
+  filters?: string;
+  /** KQL query narrowing the report's OTel documents. */
+  kuery?: string;
   lookbackDays: number;
   schedule: ScheduledReportSchedule;
   connectorId: string;

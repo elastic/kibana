@@ -7,6 +7,7 @@
 
 import type { CoreWebVital, VitalRating } from '../core_web_vitals';
 import type { ChangeUnit } from '../negligible_change';
+import type { OverviewFilterOptions } from '../overview_filters';
 import type { VitalRatings } from './applications';
 
 export const MEASURE_UNITS = ['count', 'ms', 'score', 'rate', 'ratio'] as const;
@@ -90,6 +91,8 @@ export interface ScorecardReport {
   environment?: string;
   /** The environments of the application, for a picker. */
   environments: string[];
+  /** Filter values in the period for the scorecard's filter pickers (omitted in workflow output). */
+  filterOptions?: OverviewFilterOptions;
   period: ScorecardPeriod;
   previousPeriod: ScorecardPeriod;
   /** The four periods before this one, that the measures' baselines cover. */

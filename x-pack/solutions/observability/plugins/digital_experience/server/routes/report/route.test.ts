@@ -7,6 +7,7 @@
 
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import { getScorecardReport } from '../../lib/report/get_scorecard_report';
 import { APPLICATION_SCORECARD_ENDPOINT, reportRouteRepository } from './route';
@@ -22,7 +23,13 @@ const REPORT = { serviceName: 'shop', sections: [] } as unknown as ScorecardRepo
 
 const esClient = { search: jest.fn() };
 
-const runHandler = (query: { start: string; end: string; environment?: string }) => {
+const runHandler = (query: {
+  start: string;
+  end: string;
+  environment?: string;
+  filters?: string;
+  kuery?: string;
+}) => {
   const handler = reportRouteRepository[APPLICATION_SCORECARD_ENDPOINT].handler as unknown as (
     resources: unknown
   ) => Promise<unknown>;
@@ -49,7 +56,16 @@ describe('GET /internal/digital_experience/applications/{serviceName}/report/sco
   });
 
   it('answers with the scorecard of the application over the requested range', async () => {
-    const result = await runHandler({ start: START, end: END, environment: 'production' });
+    const encodedFilters = encodeOverviewFilters({
+      device: [{ value: 'Mobile', exclude: false }],
+    });
+    const result = await runHandler({
+      start: START,
+      end: END,
+      environment: 'production',
+      filters: encodedFilters,
+      kuery: 'user_agent.name : "Chrome"',
+    });
 
     expect(result).toBe(REPORT);
     expect(mockedReport).toHaveBeenCalledWith(
@@ -58,6 +74,9 @@ describe('GET /internal/digital_experience/applications/{serviceName}/report/sco
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',
+        filters: { device: [{ value: 'Mobile', exclude: false }] },
+        kuery: expect.objectContaining({ bool: expect.anything() }),
+        includeFilterOptions: true,
         esClient: expect.anything(),
       })
     );
