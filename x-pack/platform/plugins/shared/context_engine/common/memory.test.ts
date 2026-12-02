@@ -8,14 +8,21 @@
 import { takesMemories } from './memory';
 
 describe('takesMemories', () => {
-  it('takes memories for an AI index that is not managed, whatever memory_enabled it holds', () => {
-    expect(takesMemories({ managed: false })).toBe(true);
-    expect(takesMemories({ managed: false, memory_enabled: false })).toBe(true);
+  const dreaming = { enabled: true, facts: [{ type: 'preference' }] };
+
+  it('takes memories for an AI index that is not managed and has dreaming turned on', () => {
+    expect(takesMemories({ managed: false, dreaming })).toBe(true);
   });
 
-  it('takes memories for a managed AI index only when its registration opts in', () => {
-    expect(takesMemories({ managed: true, memory_enabled: true })).toBe(true);
-    expect(takesMemories({ managed: true })).toBe(false);
-    expect(takesMemories({ managed: true, memory_enabled: false })).toBe(false);
+  it('does not take memories without dreaming turned on', () => {
+    expect(takesMemories({ managed: false })).toBe(false);
+    expect(takesMemories({ managed: false, dreaming: { ...dreaming, enabled: false } })).toBe(
+      false
+    );
+    expect(takesMemories({ managed: false, dreaming: { enabled: true } })).toBe(false);
+  });
+
+  it('does not take memories for a managed AI index', () => {
+    expect(takesMemories({ managed: true, dreaming })).toBe(false);
   });
 });

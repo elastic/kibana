@@ -244,6 +244,45 @@ describe('fetchClassicAlertsAsEpisodes', () => {
     expect(episodes[0].snoozed_until).toBe(expiresAt);
     expect(episodes[0].is_muted).toBe(true);
   });
+
+  it('merges deduplicated extraSourceFields (without .keyword) into _source and maps custom_fields', async () => {
+    mockPost((url: string) => {
+      if (url === RAC_FIND_PATH) {
+        return Promise.resolve({
+          hits: {
+            hits: [
+              makeHit(
+                makeAlertSource({
+                  host: { name: 'web-01' },
+                  'service.name': 'billing',
+                })
+              ),
+            ],
+          },
+        });
+      }
+      return Promise.resolve(emptySnoozeResponse);
+    });
+
+    const episodes = await callFetch({
+      extraSourceFields: ['host.name.keyword', 'service.name', 'kibana.alert.severity'],
+    });
+
+    const racCall = mockHttp.post.mock.calls.find(
+      ([url]) => (url as unknown as string) === RAC_FIND_PATH
+    )! as unknown as [string, { body: string }];
+    const body = JSON.parse(racCall[1].body);
+    expect(body._source).toContain('host.name');
+    expect(body._source).toContain('service.name');
+    expect(body._source).not.toContain('host.name.keyword');
+    expect(body._source.filter((field: string) => field === 'kibana.alert.severity')).toHaveLength(
+      1
+    );
+    expect(episodes[0].custom_fields).toEqual({
+      'host.name.keyword': 'web-01',
+      'service.name': 'billing',
+    });
+  });
 });
 
 describe('enrichClassicEpisodesWithSnoozeState', () => {
