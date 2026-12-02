@@ -158,7 +158,11 @@ import { supervisesMaintainer } from './lib/entity_analytics/maintainers/supervi
 import { ownsMaintainer } from './lib/entity_analytics/maintainers/owns';
 import { ownsInferredMaintainer } from './lib/entity_analytics/maintainers/owns_inferred';
 import { aiAgentContextMaintainer } from './lib/entity_analytics/maintainers/ai_agent_context';
-import { createAiAgentSessionMaintainer } from './lib/entity_analytics/maintainers/ai_agent_session';
+import {
+  registerAiAgentSessionTask,
+  scheduleAiAgentSessionTask,
+} from './lib/entity_analytics/ai_security/session_job/task';
+import { registerAiAgentSessionRunRoute } from './lib/entity_analytics/ai_security/session_job/route';
 import { registerProtectionUpdatesNoteRoutes } from './endpoint/routes/protection_updates_note';
 import {
   allRiskScoreIndexPattern,
@@ -447,12 +451,13 @@ export class Plugin implements ISecuritySolutionPlugin {
     plugins.entityStore?.registerEntityMaintainer(ownsMaintainer);
     plugins.entityStore?.registerEntityMaintainer(ownsInferredMaintainer);
     plugins.entityStore?.registerEntityMaintainer(aiAgentContextMaintainer);
-    plugins.entityStore?.registerEntityMaintainer(
-      createAiAgentSessionMaintainer({
-        getStartServices: core.getStartServices,
-        kibanaVersion: this.pluginContext.env.packageInfo.version,
-      })
-    );
+    // The session job is a task of its own, so it runs in a space whether or not Entity Store is installed there.
+    registerAiAgentSessionTask({
+      taskManager: plugins.taskManager,
+      getStartServices: core.getStartServices,
+      kibanaVersion: pluginContext.env.packageInfo.version,
+      logger: this.logger,
+    });
 
     registerPrivilegeMonitoringTask({
       getStartServices: core.getStartServices,
@@ -736,6 +741,13 @@ export class Plugin implements ISecuritySolutionPlugin {
       this.platformCpsEnabled,
       this.securityEventBus
     );
+
+    registerAiAgentSessionRunRoute({
+      router,
+      logger,
+      getStartServices: core.getStartServices,
+      kibanaVersion: pluginContext.env.packageInfo.version,
+    });
 
     registerEndpointRoutes(router, this.endpointContext);
     registerEndpointSuggestionsRoutes(
@@ -1211,6 +1223,12 @@ export class Plugin implements ISecuritySolutionPlugin {
     }
 
     this.asyncTelemetryEventsSender.start(plugins.telemetry);
+
+    if (plugins.taskManager) {
+      scheduleAiAgentSessionTask({ taskManager: plugins.taskManager, logger: this.logger }).catch(
+        () => {}
+      );
+    }
 
     this.telemetryEventsSender.start(
       plugins.telemetry,

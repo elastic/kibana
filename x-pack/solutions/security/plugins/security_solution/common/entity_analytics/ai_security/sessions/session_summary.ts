@@ -8,6 +8,9 @@
 /** Advanced setting that turns the session maintainer on for a space. Off by default. */
 export const AI_AGENT_SESSIONS_SETTING = 'securitySolution:enableAiAgentSessions';
 
+/** Runs the session job for the request's space now, and returns what it read and wrote. */
+export const AI_AGENT_SESSIONS_RUN_URL = '/internal/security_solution/ai_agent_sessions/run';
+
 export const AI_AGENT_SESSION_INDEX_PREFIX = '.ai-agent-sessions';
 
 /** The index of a space's sessions, owned by the AI agent session maintainer. */

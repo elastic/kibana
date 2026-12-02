@@ -269,6 +269,7 @@ export default function ({ getService }: FtrProviderContext) {
         'search:agentless-connectors-manager',
         'security-solution-ea-asset-criticality-ecs-migration',
         'security-solution-ea-backfill-alert-entity-id',
+        'security:ai_agent_session_summaries',
         'security:endpoint-diagnostics',
         'security:endpoint-meta-telemetry',
         'security:health-diagnostic',

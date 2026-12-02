@@ -6,7 +6,7 @@
  */
 
 import { AI_AGENT_SESSIONS_SETTING } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
-import { isAiAgentSessionsEnabled } from './setting';
+import { getSpacesWithAiAgentSessions, isAiAgentSessionsEnabled } from './setting';
 
 const repositoryWith = (attributes: Record<string, unknown> | Error) => ({
   get: jest.fn(async () => {
@@ -37,5 +37,34 @@ describe('isAiAgentSessionsEnabled', () => {
       await isAiAgentSessionsEnabled({ repository, namespace: 'default', kibanaVersion: '9.7.0' })
     ).toBe(false);
     expect(repository.get).toHaveBeenCalledWith('config', '9.7.0', { namespace: undefined });
+  });
+});
+
+describe('getSpacesWithAiAgentSessions', () => {
+  const config = (id: string, namespaces: string[], attributes: Record<string, unknown>) => ({
+    id,
+    namespaces,
+    attributes,
+  });
+
+  it('lists the spaces whose config for this version has the setting on, the default space included', async () => {
+    const repository = {
+      find: jest.fn(async () => ({
+        saved_objects: [
+          config('9.7.0', ['default'], { [AI_AGENT_SESSIONS_SETTING]: true }),
+          config('9.7.0', ['gen-v22-off'], { [AI_AGENT_SESSIONS_SETTING]: true }),
+          config('9.7.0', ['off'], { [AI_AGENT_SESSIONS_SETTING]: false }),
+          config('9.7.0', ['never-set'], {}),
+          config('9.6.0', ['old-version'], { [AI_AGENT_SESSIONS_SETTING]: true }),
+        ],
+      })) as never,
+    };
+    expect(await getSpacesWithAiAgentSessions({ repository, kibanaVersion: '9.7.0' })).toEqual([
+      'default',
+      'gen-v22-off',
+    ]);
+    expect(repository.find).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'config', namespaces: ['*'] })
+    );
   });
 });
