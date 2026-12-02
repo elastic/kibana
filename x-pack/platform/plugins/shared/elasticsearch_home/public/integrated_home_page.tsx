@@ -55,10 +55,11 @@ const dotFieldCss = ({ euiTheme }: UseEuiTheme) => css`
 `;
 
 export const IntegratedHomePage = () => {
-  const { docLinks } = useHomeServices();
+  const { cloud, docLinks } = useHomeServices();
   const { docsLink, solutionNav } = useHomeConfig();
   const getTelemetryId = useTelemetryId();
   const theme = useEuiTheme();
+  const isServerless = cloud?.isServerlessEnabled === true;
 
   return (
     <KibanaPageTemplate
@@ -79,9 +80,11 @@ export const IntegratedHomePage = () => {
         />
         <EuiSpacer size="xxl" />
         <EuiFlexGroup gutterSize="xl" responsive={false} direction="column">
-          <EuiFlexItem grow={false}>
-            <ProjectBadge />
-          </EuiFlexItem>
+          {isServerless && (
+            <EuiFlexItem grow={false}>
+              <ProjectBadge />
+            </EuiFlexItem>
+          )}
           <EuiFlexItem grow={false}>
             <IntegratedHomeHeader />
           </EuiFlexItem>
