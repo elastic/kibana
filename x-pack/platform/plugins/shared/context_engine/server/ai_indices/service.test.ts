@@ -717,6 +717,20 @@ describe('AiIndexService', () => {
     });
   });
 
+  describe('listSpendTargets', () => {
+    it('returns the workflow automations of every AI index in the space', async () => {
+      mockSearchHits(
+        storedHit(aiIndexDocument),
+        storedHit({ ...aiIndexDocument, id: 'other', automations: [] }, { id: 'other' })
+      );
+
+      await expect(service.listSpendTargets(DEFAULT_SPACE)).resolves.toEqual([
+        { id: 'customer_support', automationWorkflowIds: ['nightly-refresh'] },
+        { id: 'other', automationWorkflowIds: [] },
+      ]);
+    });
+  });
+
   describe('setFeedbackAnalysis', () => {
     const feedbackAnalysis = {
       enabled: true,
@@ -921,30 +935,16 @@ describe('AiIndexService', () => {
       );
     });
 
-    it('ignores the deprecated memory_enabled from callers and managed registrations', async () => {
-      await service.create('customer_support', DEFAULT_SPACE, {
-        ...properties,
-        memory_enabled: true,
-      });
-      await service.put('customer_support', DEFAULT_SPACE, { ...properties, memory_enabled: true });
-      await service.putManaged('elastic', DEFAULT_SPACE, { ...properties, memory_enabled: false });
-
-      for (const [indexArgs] of storageClient.index.mock.calls) {
-        expect(indexArgs.document).not.toHaveProperty('memory_enabled');
-      }
-    });
-
-    it('keeps the memory_enabled a document was saved with, on read and through writes', async () => {
+    it('drops the memory_enabled a legacy document was saved with, on read and through writes', async () => {
       mockSearchHits(storedHit({ ...aiIndexDocument, memory_enabled: false }));
 
-      await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.toEqual(
-        expect.objectContaining({ memory_enabled: false })
+      await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.not.toHaveProperty(
+        'memory_enabled'
       );
 
       await service.setDreaming('customer_support', DEFAULT_SPACE, { enabled: false });
-      await service.put('customer_support', DEFAULT_SPACE, { ...properties, memory_enabled: true });
       for (const [indexArgs] of storageClient.index.mock.calls) {
-        expect(indexArgs.document?.memory_enabled).toBe(false);
+        expect(indexArgs.document).not.toHaveProperty('memory_enabled');
       }
     });
 
@@ -1099,29 +1099,6 @@ describe('AiIndexService', () => {
           ...staleDocument,
           dest: { type: 'index', value: '.ai-index-idx-elastic-index' },
         })
-      );
-    });
-
-    it('reads memory_enabled from the registration for a managed AI index', async () => {
-      mockSearchHits(
-        storedHit(
-          { ...aiIndexDocument, id: 'elastic', managed: true },
-          { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') }
-        )
-      );
-      service = new AiIndexService({
-        esClient,
-        logger: loggingSystemMock.createLogger(),
-        managedBootstrap: {
-          isManaged: (id) => id === 'elastic',
-          getManagedIds: () => ['elastic'],
-          getRegistration: () => ({ ...properties, memory_enabled: false }),
-          ensure: jest.fn(),
-        },
-      });
-
-      await expect(service.get('elastic', DEFAULT_SPACE)).resolves.toEqual(
-        expect.objectContaining({ managed: true, memory_enabled: false })
       );
     });
 

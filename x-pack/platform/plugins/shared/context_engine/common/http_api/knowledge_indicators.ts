@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KiJsonValue } from '@kbn/context-engine-common';
 import type { KiStatus } from '../ki_lifecycle_status';
 import type { KiTypeCount } from './ai_indices';
 import type { KiReferenceRelation } from '../step_types/ki';
@@ -48,8 +49,16 @@ export interface ListKiGroupsResponse {
   groups: KiGroup[];
 }
 
-export type KiJsonPrimitive = string | number | boolean | null;
-export type KiJsonValue = KiJsonPrimitive | KiJsonValue[] | { [key: string]: KiJsonValue };
+export interface KiHistogramBucket {
+  /** UTC day, `YYYY-MM-DD`. */
+  date: string;
+  count: number;
+}
+
+export interface KiHistogramResponse {
+  /** One bucket per day, oldest first, days without KIs included. */
+  buckets: KiHistogramBucket[];
+}
 
 export interface KiDocumentProvenanceWriter {
   uri?: string;
@@ -72,6 +81,19 @@ export interface KiDocumentReference {
   description?: string;
 }
 
+export interface KiPrivilegeGroup {
+  space: string;
+  name?: string[];
+  count?: number;
+}
+
+export interface KiDocumentPermissions {
+  kibana?: {
+    /** Elasticsearch returns a single object as stored when a document was indexed with one. */
+    privileges?: KiPrivilegeGroup | KiPrivilegeGroup[];
+  };
+}
+
 export interface KiDocument {
   id?: string;
   type?: string;
@@ -85,6 +107,7 @@ export interface KiDocument {
   attributes?: Record<string, KiJsonValue>;
   references?: KiDocumentReference[];
   governance?: KiDocumentGovernance;
+  permissions?: KiDocumentPermissions;
 }
 
 export interface GetKiResponse {

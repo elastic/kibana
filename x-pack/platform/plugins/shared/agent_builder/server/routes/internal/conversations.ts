@@ -6,20 +6,26 @@
  */
 
 import { schema } from '@kbn/config-schema';
+import { validate as isUuid } from 'uuid';
 import type { FeedbackChipId } from '@kbn/agent-builder-common';
 import {
   CONVERSATION_ID_MAX_LENGTH,
   CONVERSATION_TITLE_MAX_LENGTH,
+  STEER_MESSAGE_MAX_LENGTH,
   agentIdMaxLength,
 } from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import type { RouteDependencies } from '../types';
 import { getHandlerWrapper } from '../wrap_handler';
 import type {
+  CreateThreadResponse,
   MarkPinnedConversationResponse,
   MarkReadConversationResponse,
   RenameConversationResponse,
   SearchConversationsResponse,
+  SteerConversationResponse,
 } from '../../../common/http_api/conversations';
+import { currentUserActor } from '../../services/conversation/client/rounds_to_events';
 import type { ApplyTemplateResponse } from '../../../common/http_api/apply_template';
 import type { PatchConversationMetadataResponse } from '../../../common/http_api/patch_metadata';
 import { apiPrivileges } from '../../../common/features';
@@ -324,5 +330,91 @@ export function registerInternalConversationRoutes({
         },
       });
     })
+  );
+
+  router.post(
+    {
+      path: `${internalApiPath}/conversations/{conversation_id}/_steer`,
+      validate: {
+        params: schema.object({
+          conversation_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),
+        }),
+        body: schema.object({
+          message: schema.string({ minLength: 1, maxLength: STEER_MESSAGE_MAX_LENGTH }),
+          // Client-generated idempotency key.
+          event_id: schema.string({
+            minLength: 36,
+            maxLength: 36,
+            validate: (value) => (isUuid(value) ? undefined : 'must be a UUID'),
+          }),
+        }),
+      },
+      options: { access: 'internal' },
+      security: {
+        authz: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+      },
+    },
+    wrapHandler(async (ctx, request, response) => {
+      const { conversations: conversationsService, execution: executionService } =
+        getInternalServices();
+      const { conversation_id: conversationId } = request.params;
+      const { message, event_id: eventId } = request.body;
+
+      const client = await conversationsService.getScopedClient({ request });
+      // A steer is admitted for whoever could start the run: a member the agent refuses, or one
+      // without the invoke privilege on a bound agent, is turned away as converse turns them away.
+      const { agent_id: agentId } = await client.get(conversationId);
+      await executionService.assertCanRunAgent({ request, agentId });
+      const { event, alreadyStored } = await client.appendSteer(
+        { id: conversationId, message, eventId, actor: currentUserActor(client.getUser()) },
+        { source: 'http_api' }
+      );
+      return response.ok<SteerConversationResponse>({
+        body: { event, ...(alreadyStored ? { already_stored: true } : {}) },
+      });
+    })
+  );
+
+  // create a thread from a conversation
+  router.post(
+    {
+      path: `${internalApiPath}/conversations/{parent_id}/threads`,
+      validate: {
+        params: schema.object({
+          parent_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),
+        }),
+        body: schema.object({
+          conversation_id: schema.maybe(
+            schema.string({
+              minLength: 36,
+              maxLength: 36,
+              validate: (value) => (isUuid(value) ? undefined : 'must be a UUID'),
+            })
+          ),
+          cut_event_id: schema.maybe(schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH })),
+          title: schema.maybe(schema.string({ maxLength: CONVERSATION_TITLE_MAX_LENGTH })),
+        }),
+      },
+      options: { access: 'internal' },
+      security: {
+        authz: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+      },
+    },
+    wrapHandler(
+      async (ctx, request, response) => {
+        const { conversations: conversationsService } = getInternalServices();
+        const { parent_id: parentId } = request.params;
+        const { conversation_id: threadId, cut_event_id: cutEventId, title } = request.body;
+
+        const client = await conversationsService.getScopedClient({ request });
+        const thread = await client.createThread(
+          { parentId, threadId, cutEventId, title },
+          { source: 'http_api' }
+        );
+
+        return response.ok<CreateThreadResponse>({ body: thread });
+      },
+      { featureFlag: AGENT_BUILDER_THREADS_SETTING_ID }
+    )
   );
 }

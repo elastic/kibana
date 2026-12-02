@@ -106,6 +106,20 @@ export interface GrantUiamApiKeyRequestBody {
 }
 
 /**
+ * Limits an API key to the applications of projects, so it carries none of the Cloud privileges of
+ * the user or the external key it is made from. UIAM requires it to grant a key, and to clone an
+ * external one.
+ */
+const APPLICATION_ONLY_ROLE_ASSIGNMENTS: GrantUiamApiKeyRequestBody['role_assignments'] = {
+  limit: {
+    // limit access to applications within projects (i.e. application_roles, not cloud roles)
+    access: ['application'],
+    // limit access to projects (i.e. not deployments, organizations, etc.)
+    resource: ['project'],
+  },
+};
+
+/**
  * Represents the response from granting an API key via UIAM.
  */
 export interface GrantUiamApiKeyResponse {
@@ -116,6 +130,13 @@ export interface GrantUiamApiKeyResponse {
   /** A descriptive name/description for the API key. */
   description: string;
 }
+
+const cloneApiKeyResponseSchema = lazySchema(() =>
+  z.object({ id: z.string().min(1), key: z.string().min(1), description: z.string() })
+);
+
+/** A cloned key is returned in the same shape as a granted one. */
+export type CloneUiamApiKeyResponse = z.infer<typeof cloneApiKeyResponseSchema>;
 
 /**
  * Represents a single key entry in the convert API keys request body.
@@ -246,6 +267,17 @@ const API_KEY_CREATOR_CACHE_TTL_MS = 5 * 60 * 1000;
 const API_KEY_CREATOR_REQUEST_TIMEOUT_MS = 5 * 1000;
 
 /**
+ * Requests that arrive together just after a session's access token expired all present the same
+ * refresh token, and share one refresh. Its tokens are kept for a short while after it completes,
+ * because the session is only updated once the user profile is activated: until then, later
+ * requests still read the old refresh token. The TTL stays well under the grace period in which
+ * UIAM accepts a used refresh token again (30 seconds, `uiam.tokens.refresh.grace_period`), so a
+ * request never gets tokens here that UIAM would refuse. `max` only bounds memory, and a refresh that is evicted costs one more call to UIAM.
+ */
+const SESSION_TOKEN_REFRESH_CACHE_MAX_SIZE = 1000;
+const SESSION_TOKEN_REFRESH_CACHE_TTL_MS = 10 * 1000;
+
+/**
  * Response containing a list of OAuth clients.
  */
 export interface OAuthClientsResponse {
@@ -278,15 +310,15 @@ export interface UiamServicePublic {
   getInternalCallerAttestationHeaders(credential: HTTPAuthorizationHeader): Record<string, string>;
 
   /**
-   * Returns the Elasticsearch client authentication information with the shared secret value. This is to be used with
-   * `client_authentication` option in Elasticsearch client. When a request is provided and client authentication rode
-   * in with its UIAM bearer token, that inbound value is preserved instead of Kibana's own shared secret.
-   * @param request Optional request whose inbound client authentication takes precedence.
+   * Returns client authentication for Elasticsearch's `client_authentication` option.
+   * Preserves client authentication supplied with a UIAM bearer token, or uses Kibana's own value.
+   * @param request Optional request or stored headers for the current credential.
    */
-  getClientAuthentication(request?: KibanaRequest): ClientAuthentication;
+  getClientAuthentication(request?: Pick<KibanaRequest, 'headers'>): ClientAuthentication;
 
   /**
-   * Refreshes the UIAM user session and returns new access and refresh session tokens.
+   * Refreshes the UIAM user session and returns new access and refresh session tokens. Calls that
+   * present the same refresh token within a short window share one refresh and get the same tokens.
    * @param refreshToken UIAM session refresh token.
    */
   refreshSessionTokens(
@@ -314,6 +346,20 @@ export interface UiamServicePublic {
     params: GrantUiamAPIKeyParams,
     clientAuthentication?: UiamClientAuthentication | null
   ): Promise<GrantUiamApiKeyResponse>;
+
+  /**
+   * Clones a UIAM API key, internal or external (user-created), into an internal key limited to the
+   * applications of projects. Unlike a key granted from another key, which belongs to that key, the
+   * clone keeps the creator of the key it copies. UIAM authenticates the call by Kibana's client
+   * certificate alone, so it carries neither the key's authorization nor client authentication. A
+   * key that can't be cloned, such as a revoked one, is refused with a 400. The clone has no
+   * expiration of its own: it expires when the key it clones does, and it stays valid when that key
+   * is revoked.
+   * @param apiKey The secret of the key to clone.
+   * @param description The description of the new key.
+   * @returns A promise that resolves to the cloned key's details.
+   */
+  cloneApiKey(apiKey: string, description: string): Promise<CloneUiamApiKeyResponse>;
 
   /**
    * Exchanges an OAuth access token for an ephemeral UIAM token. Validates that the audience
@@ -568,6 +614,17 @@ export class UiamService implements UiamServicePublic {
     max: API_KEY_CREATOR_CACHE_MAX_SIZE,
     ttl: API_KEY_CREATOR_CACHE_TTL_MS,
   });
+  // Keyed by a hash of the refresh token, so the token itself is never held as a key. It holds
+  // the refreshes themselves, so concurrent requests for the same session share one call to UIAM.
+  // Expired tokens are removed at once, so they do not stay in memory until the key is read again.
+  readonly #sessionTokenRefreshes = new LRUCache<
+    string,
+    Promise<{ accessToken: string; refreshToken: string }>
+  >({
+    max: SESSION_TOKEN_REFRESH_CACHE_MAX_SIZE,
+    ttl: SESSION_TOKEN_REFRESH_CACHE_TTL_MS,
+    ttlAutopurge: true,
+  });
 
   constructor(logger: Logger, config: UiamConfigType, options: UiamServiceOptions) {
     this.#logger = logger;
@@ -668,7 +725,7 @@ export class UiamService implements UiamServicePublic {
   /**
    * See {@link UiamServicePublic.getClientAuthentication}.
    */
-  getClientAuthentication(request?: KibanaRequest): ClientAuthentication {
+  getClientAuthentication(request?: Pick<KibanaRequest, 'headers'>): ClientAuthentication {
     const suppliedSharedSecret = request
       ? getUiamClientAuthentication(request)?.sharedSecret
       : undefined;
@@ -682,6 +739,26 @@ export class UiamService implements UiamServicePublic {
    * See {@link UiamServicePublic.refreshSessionTokens}.
    */
   async refreshSessionTokens(refreshToken: string) {
+    const cacheKey = createHash('sha256').update(refreshToken).digest('hex');
+    const cached = this.#sessionTokenRefreshes.get(cacheKey);
+    if (cached) {
+      this.#logger.debug('Reusing the session tokens of a refresh that has already been started.');
+      return cached;
+    }
+
+    const refresh = this.#refreshSessionTokens(refreshToken);
+    this.#sessionTokenRefreshes.set(cacheKey, refresh);
+    // A failed refresh is not kept, so the next request tries again. A refresh that outlasts the
+    // TTL may have been replaced by a newer one, which must stay.
+    refresh.catch(() => {
+      if (this.#sessionTokenRefreshes.peek(cacheKey) === refresh) {
+        this.#sessionTokenRefreshes.delete(cacheKey);
+      }
+    });
+    return refresh;
+  }
+
+  async #refreshSessionTokens(refreshToken: string) {
     try {
       this.#logger.debug('Attempting to refresh session tokens.');
 
@@ -811,15 +888,8 @@ export class UiamService implements UiamServicePublic {
         description: params.name,
         internal: true,
         ...(expiration ? { expiration: expiration.toISOString() } : {}),
-        role_assignments: {
-          // currently required  to downscope privileges
-          limit: {
-            // limit access to applications within projects (i.e. application_roles, not cloud roles)
-            access: ['application'],
-            // limit access to projects  (i.e. not deployments, organizations, etc.)
-            resource: ['project'],
-          },
-        },
+        // currently required to downscope privileges
+        role_assignments: APPLICATION_ONLY_ROLE_ASSIGNMENTS,
       };
       const requestOptions: RequestInit & { dispatcher?: Agent } = {
         method: 'POST',
@@ -844,6 +914,41 @@ export class UiamService implements UiamServicePublic {
 
       throw err;
     }
+  }
+
+  /**
+   * See {@link UiamServicePublic.cloneApiKey}.
+   */
+  async cloneApiKey(apiKey: string, description: string): Promise<CloneUiamApiKeyResponse> {
+    this.#logger.debug('Attempting to clone an API key.');
+
+    // The key goes in the body, because the client certificate authenticates the call. The limit is
+    // what lets UIAM clone an external key, and it changes nothing for an internal key of ours, which
+    // is limited the same way.
+    const requestOptions: RequestInit & { dispatcher?: Agent } = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': this.#userAgentHeader },
+      body: JSON.stringify({
+        api_key: apiKey,
+        description,
+        role_assignments: APPLICATION_ONLY_ROLE_ASSIGNMENTS,
+      }),
+      dispatcher: this.#dispatcher,
+    };
+
+    const response = await UiamService.#parseUiamResponse(
+      await fetch(`${this.#config.url}/uiam/api/v1/api-keys/_clone`, requestOptions)
+    );
+
+    const parsed = cloneApiKeyResponseSchema.safeParse(response);
+    if (!parsed.success) {
+      throw new Error(
+        `UIAM returned an unexpected response when cloning an API key: ${parsed.error.message}`
+      );
+    }
+
+    this.#logger.debug(`Successfully cloned an API key into the API key with id ${parsed.data.id}`);
+    return parsed.data;
   }
 
   /**

@@ -981,13 +981,13 @@ Additionally, you can set up notifications for when rules create alerts. The not
 > info
 > For more information on PagerDuty fields, see [Send a v2 Event](https://developer.pagerduty.com/docs/events-api-v2/trigger-events/).
 
-To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-findsavedobjects) with `"type": "action"` in the request payload.
+To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/kibana/operation/operation-get-saved-objects-find) with `"type": "action"` in the request payload.
 
 For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-* [Kibana Classic Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
+* [Kibana Classic Alerting API](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting)
 * [Kibana Classic Alerting](https://www.elastic.co/docs/explore-analyze/alerting/alerts)
-* [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+* [Connectors API](https://www.elastic.co/docs/api/kibana/group/endpoint-connectors)
 
     */
   async createRule(props: CreateRuleProps) {
@@ -3206,7 +3206,7 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * Run a script on a host. Currently supported only for some agent types.
+   * Run a script on a host.
    */
   async runScriptAction(props: RunScriptActionProps) {
     this.log.info(`${new Date().toISOString()} Calling API RunScriptAction`);
@@ -3766,7 +3766,7 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist.
+   * Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist. Optionally also sets its rule-based data sources in the same request
    */
   async updateWatchlist(props: UpdateWatchlistProps) {
     this.log.info(`${new Date().toISOString()} Calling API UpdateWatchlist`);

@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/cases-plugin'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/config-schema'
   - '@kbn/es-query'
   - '@kbn/utility-types'
@@ -99,6 +98,10 @@ dependsOn:
   - '@kbn/cps'
   - '@kbn/core-chrome-browser-mocks'
   - '@kbn/app-menu'
+  - '@kbn/ui-callout'
+  - '@kbn/core-application-browser'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-server'
 tags:
   - plugin
   - prod

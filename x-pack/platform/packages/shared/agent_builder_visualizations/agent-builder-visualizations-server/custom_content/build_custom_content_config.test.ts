@@ -59,6 +59,8 @@ describe('buildCustomContentConfig', () => {
         prompt: 'Show KPI',
         esqlQueries: [GENERATED],
         changedQueries: [true],
+        removedQueries: [],
+        movedQueries: [],
         existingTemplate: undefined,
       });
       expect(result).toEqual({
@@ -113,6 +115,8 @@ describe('buildCustomContentConfig', () => {
         prompt: 'Make it blue',
         esqlQueries: [STORED],
         changedQueries: [false],
+        removedQueries: [],
+        movedQueries: [],
         existingTemplate: OLD_TEMPLATE,
       });
       expect(result.esqlQueries[0]).toBe(STORED);
@@ -189,6 +193,8 @@ describe('buildCustomContentConfig', () => {
         prompt: '',
         esqlQueries: [EXPLICIT],
         changedQueries: [true],
+        removedQueries: [],
+        movedQueries: [],
         existingTemplate: OLD_TEMPLATE,
       });
       expect(result.template).toBe('<div>resolved</div>');
@@ -203,6 +209,26 @@ describe('buildCustomContentConfig', () => {
 
       expect(mockResolveTemplate).toHaveBeenCalledWith(
         expect.objectContaining({ prompt: '', esqlQueries: [], changedQueries: [] })
+      );
+    });
+
+    it('tells the template step which queries were removed and where the others moved', async () => {
+      await build({
+        nlQuery: undefined,
+        dataQueries: [{ remove: true }],
+        existing: { esqlQueries: [STORED, EXPLICIT], template: OLD_TEMPLATE },
+      });
+
+      expect(mockGenerate).not.toHaveBeenCalled();
+      expect(mockResolveTemplate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prompt: '',
+          esqlQueries: [EXPLICIT],
+          changedQueries: [false],
+          removedQueries: [0],
+          movedQueries: [{ from: 1, to: 0 }],
+          existingTemplate: OLD_TEMPLATE,
+        })
       );
     });
 

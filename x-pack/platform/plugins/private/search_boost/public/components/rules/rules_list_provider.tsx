@@ -8,21 +8,44 @@
 import type { ReactNode } from 'react';
 import React, { useMemo } from 'react';
 import type { ActiveFilters, ContentListItem, FindItemsParams } from '@kbn/content-list-provider';
+import { isDefaultRule } from '../../../common/rules';
 import type { BoostRuleListItem } from '../../../common/types';
 import { InMemoryListProvider } from '../in_memory_list_provider';
 import { useItemActions } from '../item_actions';
 import { createItemLookup, toItemsById } from '../item_lookup';
 import { matchesIncludeExclude, matchesSearch } from '../list_matchers';
+import { getUsage } from '../usage';
 import { RowTypesProvider, TYPE_FIELD, TYPE_FIELD_DEFINITION } from '../type_filter';
 import {
   PROFILE_FIELD,
   ProfileNamesProvider,
   createProfileFieldDefinition,
 } from './profile_filter';
-import { RULES_LIST_LABELS } from '../../translations';
+import {
+  PROFILE_NAME_LABEL,
+  RULE_COLUMNS,
+  RULES_LIST_LABELS,
+  STORAGE_SIZE_LABEL,
+} from '../../translations';
+
+const SORTING = {
+  fields: [
+    { field: 'title', name: RULE_COLUMNS.name },
+    { field: 'boost_profile', name: PROFILE_NAME_LABEL },
+    { field: 'index_pattern', name: RULE_COLUMNS.targets },
+    { field: 'priority', name: RULE_COLUMNS.priority },
+    { field: 'appliesTo', name: RULE_COLUMNS.appliesTo },
+    { field: 'storageSizeInBytes', name: STORAGE_SIZE_LABEL },
+  ],
+};
 
 type RuleItem = ContentListItem &
-  BoostRuleListItem & { source: BoostRuleListItem; appliesTo: number; storageSizeInBytes: number };
+  BoostRuleListItem & {
+    source: BoostRuleListItem;
+    isDefault: boolean;
+    appliesTo: number;
+    storageSizeInBytes?: number;
+  };
 
 const { ItemsProvider: RuleItemsProvider, useItemLookup } = createItemLookup<RuleItem>();
 
@@ -30,20 +53,14 @@ export const useRuleItem = useItemLookup;
 
 const escapeQueryValue = (value: string) => value.replace(/["\\]/g, '\\$&');
 
-const toItem = (rule: BoostRuleListItem): RuleItem => {
-  const applied = rule.matches.filter(({ outrankedByRuleName }) => !outrankedByRuleName);
-  return {
-    ...rule,
-    source: rule,
-    id: rule.name,
-    title: rule.name,
-    appliesTo: applied.length,
-    storageSizeInBytes: applied.reduce(
-      (total, { storageSizeInBytes = 0 }) => total + storageSizeInBytes,
-      0
-    ),
-  };
-};
+const toItem = (rule: BoostRuleListItem): RuleItem => ({
+  ...rule,
+  ...getUsage(rule.matches),
+  source: rule,
+  id: rule.name,
+  title: rule.name,
+  isDefault: isDefaultRule(rule),
+});
 
 const createMatchers = (searchesProfileNames: boolean) => {
   const matchesOtherThanType = (rule: RuleItem, filters: ActiveFilters) =>
@@ -120,6 +137,7 @@ export const RulesListProvider = ({
       labels={RULES_LIST_LABELS}
       matches={matchesRule}
       fields={fields}
+      sorting={SORTING}
       initialSearch={
         initialProfileName && `${PROFILE_FIELD}:"${escapeQueryValue(initialProfileName)}"`
       }

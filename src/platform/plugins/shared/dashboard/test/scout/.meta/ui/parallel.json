@@ -1,5 +1,5 @@
 {
-  "sha1": "9e76fd2ff020f0767dd3bf2824ea47c91a57ba5e",
+  "sha1": "38a0eee94e30490ee31c8c8ee79ebe3f1d76d1b8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -697,8 +697,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_multi_select.spec.ts",
-        "line": 32,
-        "column": 51
+        "line": 42,
+        "column": 22
       }
     },
     {
@@ -717,7 +717,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_multi_select.spec.ts",
-        "line": 79,
+        "line": 84,
         "column": 9
       }
     },
@@ -799,6 +799,34 @@
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_time_range.spec.ts",
         "line": 105,
         "column": 42
+      }
+    },
+    {
+      "id": "4c7eddb36386f93-a65eea7c8ca621e",
+      "title": "Dashboard pinned panels reorder moving a pinned panel from a wrapped row to the start of the first row saves the new order",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/pinned_panels_reorder.spec.ts",
+        "line": 88,
+        "column": 25
+      }
+    },
+    {
+      "id": "4c7eddb36386f93-2ef70fcd5eda0d6",
+      "title": "Dashboard pinned panels reorder moving a pinned panel from the first row into a wrapped row saves the new order",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/pinned_panels_reorder.spec.ts",
+        "line": 119,
+        "column": 27
       }
     }
   ]
