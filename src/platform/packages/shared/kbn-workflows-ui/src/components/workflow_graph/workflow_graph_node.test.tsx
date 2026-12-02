@@ -477,6 +477,54 @@ describe('WorkflowGraphNode — edit mode', () => {
     expect(mockUpdateNodeInternals).toHaveBeenCalledWith('node-1');
   });
 
+  it('tells React Flow to re-measure the node when it turns into an if step, and back', () => {
+    // An `if` mounts `then` / `else` handles instead of the default one. The node id comes from the
+    // step name, so changing the type in the YAML keeps the id: without a re-measure the branch
+    // edges would lose their source handle.
+    mockUpdateNodeInternals.mockClear();
+    const { rerender } = renderNode({ stepType: 'http' });
+    expect(mockUpdateNodeInternals).not.toHaveBeenCalled();
+
+    const rerenderAs = (stepType: string) =>
+      rerender(
+        <WorkflowGraphActionsContext.Provider value={{}}>
+          <WorkflowGraphNode {...makeNodeProps({ stepType })} />
+        </WorkflowGraphActionsContext.Provider>
+      );
+    rerenderAs('if');
+    expect(mockUpdateNodeInternals).toHaveBeenCalledTimes(1);
+    expect(mockUpdateNodeInternals).toHaveBeenLastCalledWith('node-1');
+
+    rerenderAs('http');
+    expect(mockUpdateNodeInternals).toHaveBeenCalledTimes(2);
+  });
+
+  // `useWorkflowLayout` routes edges to these ids; an edge whose source handle is not mounted is
+  // dropped by React Flow.
+  it.each<[string, Partial<WorkflowGraphNodeData>, string[], string[]]>([
+    ['a regular step', {}, [], ['then', 'else', 'step', 'fallback']],
+    [
+      'a step with an error route',
+      { step: { 'on-failure': { fallback: [{ name: 'fb', type: 'console' }] } } },
+      ['step', 'fallback'],
+      ['then', 'else'],
+    ],
+    ['an if step', { stepType: 'if' }, ['then', 'else'], ['step', 'fallback']],
+    [
+      'an if step with an error route',
+      { stepType: 'if', step: { 'on-failure': { fallback: [{ name: 'fb', type: 'console' }] } } },
+      ['then', 'else', 'fallback'],
+      ['step'],
+    ],
+  ])('mounts the source handles of %s', (_name, data, mounted, absent) => {
+    const { container } = renderNode(data);
+    // The `Handle` stub above renders `data-testid`, which is not the attribute `getByTestId` reads.
+    const handle = (id: string) => container.querySelector(`[data-testid="handle-${id}"]`);
+
+    for (const id of mounted) expect(handle(id)).not.toBeNull();
+    for (const id of absent) expect(handle(id)).toBeNull();
+  });
+
   it('re-measures on mount when the fallback handle is already present', () => {
     mockUpdateNodeInternals.mockClear();
     renderNode({ step: { 'on-failure': { fallback: [{ name: 'fb', type: 'console' }] } } });
@@ -506,6 +554,32 @@ describe('WorkflowGraphNode — edit mode', () => {
     expect(edit.onDeleteNode).toHaveBeenCalledWith('node-1');
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onStepSelect).toHaveBeenCalledWith('node-1');
+  });
+
+  it('leaves Enter, Space and Delete on a nested button to that button', () => {
+    const edit = makeEdit();
+    const onStepSelect = jest.fn();
+    render(
+      <WorkflowGraphActionsContext.Provider
+        value={{ edit, onStepSelect, canRunSteps: true, onStepRun: jest.fn() }}
+      >
+        <WorkflowGraphNode
+          {...makeNodeProps({
+            portTargets: { fallbackTarget: { stepName: 'a', nodeId: 'node-1' } },
+          })}
+        />
+      </WorkflowGraphActionsContext.Provider>
+    );
+
+    for (const testId of ['workflowGraphNodeRunStep', 'workflowGraphPort-error']) {
+      const button = screen.getByTestId(testId);
+      for (const key of ['Enter', ' ', 'Delete', 'Backspace']) {
+        // `fireEvent` returns false when the handler cancelled the button's native activation.
+        expect(fireEvent.keyDown(button, { key })).toBe(true);
+      }
+    }
+    expect(onStepSelect).not.toHaveBeenCalled();
+    expect(edit.onDeleteNode).not.toHaveBeenCalled();
   });
 
   it('shows the incomplete warning at the top-right for flagged nodes and never tints the border', () => {

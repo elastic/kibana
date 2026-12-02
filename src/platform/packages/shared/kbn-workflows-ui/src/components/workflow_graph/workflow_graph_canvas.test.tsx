@@ -130,6 +130,29 @@ const measureCanvas = () => {
   mockNodesInitialized = true;
 };
 
+// jsdom never lays anything out, so the wrapper the viewport hook also gates on would always be
+// 0×0. Model a laid-out container; a test can zero it to leave the canvas unmeasured.
+let mockDomWidth = 1200;
+let mockDomHeight = 900;
+let clientWidthSpy: jest.SpyInstance | undefined;
+let clientHeightSpy: jest.SpyInstance | undefined;
+
+beforeEach(() => {
+  mockDomWidth = 1200;
+  mockDomHeight = 900;
+  clientWidthSpy = jest
+    .spyOn(Element.prototype, 'clientWidth', 'get')
+    .mockImplementation(() => mockDomWidth);
+  clientHeightSpy = jest
+    .spyOn(Element.prototype, 'clientHeight', 'get')
+    .mockImplementation(() => mockDomHeight);
+});
+
+afterEach(() => {
+  clientWidthSpy?.mockRestore();
+  clientHeightSpy?.mockRestore();
+});
+
 describe('WorkflowGraphCanvas initial centering', () => {
   beforeEach(() => {
     mockStoreWidth = 0;
@@ -397,10 +420,46 @@ describe('WorkflowGraphCanvas initial centering and Reset zoom are equivalent', 
   });
 });
 
+// React Flow also calls `onMoveEnd` for programmatic viewport changes (`setCenter` in the initial
+// centering, panel focus, Reset zoom), with a null event. Forwarding those would hand the
+// consumer a viewport the user never chose; restored as `defaultViewport` on remount, it skips
+// the initial centering.
+describe('WorkflowGraphCanvas handleMoveEnd event gate', () => {
+  type MoveEnd = (
+    event: MouseEvent | null,
+    viewport: { x: number; y: number; zoom: number }
+  ) => void;
+  const capturedOnMoveEnd = (): MoveEnd => mockCapturedReactFlowProps?.onMoveEnd as MoveEnd;
+
+  it('does not call onViewportChange when the event is null (programmatic viewport)', () => {
+    const onViewportChange = jest.fn();
+    render(
+      <WorkflowGraphCanvasWithoutProvider {...baseProps} onViewportChange={onViewportChange} />
+    );
+
+    act(() => capturedOnMoveEnd()(null, { x: 0, y: 0, zoom: 1 }));
+
+    expect(onViewportChange).not.toHaveBeenCalled();
+  });
+
+  it('calls onViewportChange when the event is a real MouseEvent (user gesture)', () => {
+    const onViewportChange = jest.fn();
+    render(
+      <WorkflowGraphCanvasWithoutProvider {...baseProps} onViewportChange={onViewportChange} />
+    );
+
+    act(() => capturedOnMoveEnd()(new MouseEvent('mouseup'), { x: 10, y: 20, zoom: 1.5 }));
+
+    expect(onViewportChange).toHaveBeenCalledWith({ x: 10, y: 20, zoom: 1.5 });
+  });
+});
+
 describe('WorkflowGraphCanvas Reset zoom button', () => {
   beforeEach(() => {
     mockStoreWidth = 0;
     mockStoreHeight = 0;
+    mockDomWidth = 0;
+    mockDomHeight = 0;
     mockNodesInitialized = false;
     mockCapturedOnInit = undefined;
   });
