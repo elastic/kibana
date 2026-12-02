@@ -6,7 +6,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import { apiTest, tags } from '@kbn/scout';
+import { apiTest, getPlaywrightTagsFor } from '@kbn/scout';
 import type { RoleSessionCredentials } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import {
@@ -24,7 +24,14 @@ interface GetDataSetResponse {
 
 apiTest.describe(
   'ES|QL Data Federation — creating a dataset under an existing name',
-  { tag: tags.deploymentAgnostic },
+  {
+    tag: [
+      ...getPlaywrightTagsFor('stateful', 'classic', 'local'),
+      ...getPlaywrightTagsFor('serverless', 'search', 'local'),
+      ...getPlaywrightTagsFor('serverless', 'observability_complete', 'local'),
+      ...getPlaywrightTagsFor('serverless', 'security_complete', 'local'),
+    ],
+  },
   () => {
     const dataSourceName = `scout-data-source-${randomUUID().slice(0, 8)}`;
     const dataSetName = `scout-dataset-conflict-${randomUUID().slice(0, 8)}`;
