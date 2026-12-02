@@ -561,7 +561,9 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
   keeps an existing item from counting a source twice, but it does not stop a replay from
   creating another fact, so a retried page can write duplicates.
 - Dry runs and runs with `since` set never save the cursor, and a run with `since` set ignores it.
-  When such a run stops at a cap, the run it queues gets the time it stopped at as its own `since`.
+  When such a run stops at a cap, the run it queues gets where it stopped as its own `since` and
+  `after` inputs (the tie-breaker within that time), so no item saved at the same time is skipped.
+  A manual run takes `after` only together with `since`.
 - History (`workflow.getLastRun` and the last output) is read only when there is neither a `since`
   nor a saved cursor.
 - Relationships and maintenance runs still start from the last successful run.

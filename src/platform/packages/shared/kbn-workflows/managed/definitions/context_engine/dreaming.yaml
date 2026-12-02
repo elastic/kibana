@@ -59,6 +59,10 @@ triggers:
           type: string
           maxLength: 64
           description: Read the memories updated since this ISO 8601 time, instead of since the last successful run.
+        after:
+          type: string
+          maxLength: 512
+          description: 'With `since`: where the read that stopped at `since` stopped within it, the id of the last memory read. Without it, the read starts after everything saved at `since`.'
 steps:
   - name: status
     type: context-engine.getDreamingStatus
@@ -113,7 +117,7 @@ steps:
     type: data.set
     with:
       resume_from: '{{ inputs.since | default: steps.saved_cursor.output.from | default: steps.last_output.output.context.output.resume_from | default: steps.last_run.output.since }}'
-      resume_after_id: '{% if inputs.since == blank %}{% if steps.saved_cursor.output.found %}{{ steps.saved_cursor.output.after }}{% else %}{{ steps.last_output.output.context.output.resume_after_id }}{% endif %}{% endif %}'
+      resume_after_id: '{% if inputs.since != blank %}{{ inputs.after }}{% else %}{% if steps.saved_cursor.output.found %}{{ steps.saved_cursor.output.after }}{% else %}{{ steps.last_output.output.context.output.resume_after_id }}{% endif %}{% endif %}'
       started_at: '${{ execution.startedAt | date: "%s" }}'
       elapsed_s: 0
       slowest_page_s: 0
@@ -492,6 +496,7 @@ steps:
           body:
             inputs:
               since: '{% if inputs.since != blank %}{{ variables.resume_from }}{% endif %}'
+              after: '{% if inputs.since != blank %}{{ variables.resume_after_id }}{% endif %}'
 
   - name: dry_run_result
     type: if

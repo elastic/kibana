@@ -100,7 +100,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
   it('takes only optional inputs on demand, so a manual run needs no form', () => {
     const [, manual] = render().triggers;
 
-    expect(Object.keys(manual.inputs.properties)).toEqual(['dry_run', 'since']);
+    expect(Object.keys(manual.inputs.properties)).toEqual(['dry_run', 'since', 'after']);
     expect(manual.inputs).not.toHaveProperty('required');
   });
 
@@ -175,6 +175,12 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
         steps: steps({ found: true, from: '2026-11-05T00:00:00.000Z', after: 'm-9' }),
       })
     ).toEqual({ from: '2026-10-01T00:00:00.000Z', after: '' });
+    expect(
+      cursor({
+        inputs: { since: '2026-10-01T00:00:00.000Z', after: 'm-4' },
+        steps: steps({ found: true, from: '2026-11-05T00:00:00.000Z', after: 'm-9' }),
+      })
+    ).toEqual({ from: '2026-10-01T00:00:00.000Z', after: 'm-4' });
   });
 
   it('reads history only when it is given no time and has no saved cursor', () => {
@@ -372,11 +378,15 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
           execution: { isTestRun: true },
         })
       ).toBe(false);
-      const body = (queue.with as { body: { inputs: { since: string } } }).body.inputs;
-      const since = (scope: Record<string, unknown>) =>
-        engine.parseAndRenderSync(body.since, scope);
-      expect(since({ inputs: {}, variables: { resume_from: 't9' } })).toBe('');
-      expect(since({ inputs: { since: 't1' }, variables: { resume_from: 't9' } })).toBe('t9');
+      const body = (queue.with as { body: { inputs: { since: string; after: string } } }).body
+        .inputs;
+      const queued = (scope: Record<string, unknown>) => ({
+        since: engine.parseAndRenderSync(body.since, scope),
+        after: engine.parseAndRenderSync(body.after, scope),
+      });
+      const variables = { resume_from: 't9', resume_after_id: 'm-9' };
+      expect(queued({ inputs: {}, variables })).toEqual({ since: '', after: '' });
+      expect(queued({ inputs: { since: 't1' }, variables })).toEqual({ since: 't9', after: 'm-9' });
       expect(queue).toEqual(
         expect.objectContaining({
           type: 'kibana.request',

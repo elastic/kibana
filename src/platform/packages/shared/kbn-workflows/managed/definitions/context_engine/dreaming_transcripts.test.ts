@@ -180,6 +180,12 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
         steps: steps({ found: true, from: '2026-11-05T00:00:00Z', after: 'trace-9' }),
       })
     ).toEqual({ from: '2026-10-01T00:00:00Z', after: '' });
+    expect(
+      cursor({
+        inputs: { since: '2026-10-01T00:00:00Z', after: 'trace-4' },
+        steps: steps({ found: true, from: '2026-11-05T00:00:00Z', after: 'trace-9' }),
+      })
+    ).toEqual({ from: '2026-10-01T00:00:00Z', after: 'trace-4' });
   });
 
   it('reads history only when it is given no time and has no saved cursor', () => {
@@ -492,11 +498,18 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
           execution: { isTestRun: true },
         })
       ).toBe(false);
-      const body = (queue.with as { body: { inputs: { since: string } } }).body.inputs;
-      const since = (scope: Record<string, unknown>) =>
-        createWorkflowLiquidEngine().parseAndRenderSync(body.since, scope);
-      expect(since({ inputs: {}, variables: { resume_from: 't9' } })).toBe('');
-      expect(since({ inputs: { since: 't1' }, variables: { resume_from: 't9' } })).toBe('t9');
+      const body = (queue.with as { body: { inputs: { since: string; after: string } } }).body
+        .inputs;
+      const queued = (scope: Record<string, unknown>) => ({
+        since: createWorkflowLiquidEngine().parseAndRenderSync(body.since, scope),
+        after: createWorkflowLiquidEngine().parseAndRenderSync(body.after, scope),
+      });
+      const variables = { resume_from: 't9', resume_after: 'trace-9' };
+      expect(queued({ inputs: {}, variables })).toEqual({ since: '', after: '' });
+      expect(queued({ inputs: { since: 't1' }, variables })).toEqual({
+        since: 't9',
+        after: 'trace-9',
+      });
       expect(queue).toEqual(
         expect.objectContaining({
           type: 'kibana.request',
