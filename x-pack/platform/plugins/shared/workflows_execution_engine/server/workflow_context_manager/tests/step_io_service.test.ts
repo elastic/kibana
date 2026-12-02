@@ -478,6 +478,17 @@ describe('StepIoService', () => {
       });
       expect(ioClient.getByIds).toHaveBeenCalledWith(['input:a']);
     });
+
+    it('serves a flushed input from the LRU when it fits', async () => {
+      const { service, ioClient } = buildHarness();
+      writeInput(service, 'foreach', { items: [1, 2, 3] }, 24);
+      await service.flush();
+
+      expect(
+        (await readInputs(service, ['foreach'])).get(executionIoId('input', 'foreach'))
+      ).toEqual({ items: [1, 2, 3] });
+      expect(ioClient.getByIds).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -532,7 +543,7 @@ describe('StepIoService flush', () => {
       logger: loggerMock.create(),
     });
 
-    // Inputs stay out of the LRU, so this value can only come from inFlightIo.
+    // While bulkCreate is in flight, liveIo (inFlightIo) still wins over the LRU.
     service.write({
       executionId: 'first',
       contextId: 'first',

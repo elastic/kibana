@@ -39,10 +39,10 @@ export interface StepIoWriteArgs {
 export interface StepIoServiceInit {
   /** Payloads are stored on the executions IO stream. */
   ioClient: ExecutionsIoClient;
-  /** Maximum total byte size for the output LRU cache. `Infinity` disables eviction entirely. */
+  /** Maximum total byte size for the IO LRU cache. `Infinity` disables eviction entirely. */
   maxBytes?: number;
   /**
-   * Maximum byte size of a single output that may enter the LRU
+   * Maximum byte size of a single input or output that may enter the LRU
    * (`eviction.minPayloadSize`). `Infinity` admits any size that fits the budget.
    */
   maxEntryBytes?: number;
@@ -82,12 +82,14 @@ export const composeStepIoCacheKey = (
 ): string => `${type}:${contextId}`;
 
 /**
- * Owns the read cache for step outputs and routes IO reads/writes between
- * the LRU cache and `WorkflowExecutionState`.
+ * Owns the read cache for step inputs and outputs and routes IO reads/writes
+ * between the LRU cache and `WorkflowExecutionState`.
  *
  * Callers supply `executionId` (storage) and `contextId` (accessibility).
  * The service composes the LRU key as `type` + `contextId` and does not
- * derive `contextId` from metadata. This PR admits outputs only.
+ * derive `contextId` from metadata. Inputs and outputs that fit the admit
+ * and budget caps share the same LRU (foreach re-reads the loop input every
+ * iteration; keeping it resident avoids an ES fetch per tick after flush).
  *
  * `readBatch` is the only fetch. `flush` writes queued payloads to the
  * executions IO stream; `WorkflowExecutionState` writes the step record.
@@ -179,7 +181,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         if (doc !== undefined) {
           result.set(ioId, doc.value);
           const size = doc.size ?? safeOutputSize(doc.value) ?? undefined;
-          if (this.shouldCache(type, size)) {
+          if (this.entryFitsCache(size)) {
             this.cache.set(composeStepIoCacheKey(type, contextId), doc);
           }
         }
@@ -275,22 +277,15 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       this.measuredSizes.set(executionId, measuredBytes);
     }
     const cacheKey = composeStepIoCacheKey(type, contextId);
-    if (this.shouldCache(type, sizeForCache)) {
+    if (this.entryFitsCache(sizeForCache)) {
       this.cache.set(cacheKey, ioEntry);
-    } else if (type === 'output') {
+    } else {
+      // Drop a prior resident entry for this key when the new value cannot fit
+      // (oversized replace must not leave a stale smaller payload).
       this.cache.delete(cacheKey);
     }
 
     return ioEntry;
-  }
-
-  /**
-   * Inputs stay out of the LRU. Later steps re-read outputs, and the byte
-   * budget is for those. An input is read while its step or foreach is
-   * current; caching it would evict the outputs the next steps need.
-   */
-  private shouldCache(type: 'input' | 'output', bytes: number | undefined): boolean {
-    return type === 'output' && this.outputFitsCache(bytes);
   }
 
   /**
@@ -299,7 +294,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
    * Rejecting oversized entries here avoids `lru-cache.set` deleting an existing
    * smaller key for the same accessibility id when the entry cannot fit.
    */
-  private outputFitsCache(bytes: number | undefined): boolean {
+  private entryFitsCache(bytes: number | undefined): boolean {
     if (bytes === undefined) {
       return false;
     }
