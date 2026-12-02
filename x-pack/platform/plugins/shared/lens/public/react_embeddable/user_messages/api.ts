@@ -17,12 +17,15 @@ import type {
 } from '@kbn/lens-common';
 import { getRepresentativeQuery, EMPTY_KQL_QUERY } from '@kbn/lens-common';
 import type { LensApi } from '@kbn/lens-common-2';
+import { MissingDataViewError } from '@kbn/presentation-panel-message';
 import {
   filterAndSortUserMessages,
   getLoadErrorMessage,
   getApplicationUserMessages,
   handleMessageOverwriteFromConsumer,
 } from '../../app_plugin/get_application_user_messages';
+import { getMissingIndexPattern } from '../../editor_frame_service/editor_frame/state_helpers';
+import { EDITOR_MISSING_EXPRESSION_DATAVIEW } from '../../user_messages_ids';
 import { getDatasourceLayers } from '../../state_management/utils';
 import {
   getActiveDatasourceIdFromDoc,
@@ -132,6 +135,19 @@ export function buildUserMessagesHelpers(
       delete runtimeUserMessages[id];
     }
     return ids.length > 0;
+  };
+
+  const getMissingDataViewIds = () => {
+    const { activeDatasource, activeDatasourceState, dataViewObject } = getUpdatedState(
+      internalApi.getVisualizationContext,
+      visualizationMap,
+      datasourceMap
+    );
+    return getMissingIndexPattern(
+      activeDatasource,
+      { isLoading: !activeDatasourceState, state: activeDatasourceState },
+      dataViewObject.indexPatterns
+    );
   };
 
   const getUserMessages: UserMessagesGetter = (locationId, filters) => {
@@ -288,17 +304,24 @@ export function buildUserMessagesHelpers(
      * like runtime errors.
      */
     updateBlockingErrors: (blockingMessages: UserMessage[] | Error) => {
+      const missingDataViewIds =
+        Array.isArray(blockingMessages) &&
+        blockingMessages.some(({ uniqueId }) => uniqueId === EDITOR_MISSING_EXPRESSION_DATAVIEW)
+          ? getMissingDataViewIds()
+          : [];
       const error =
         blockingMessages instanceof Error
           ? blockingMessages
-          : blockingMessages.length
-            ? new Error(
-                typeof blockingMessages[0].longMessage === 'string' &&
-                  blockingMessages[0].longMessage
-                  ? blockingMessages[0].longMessage
-                  : blockingMessages[0].shortMessage
-              )
-            : undefined;
+          : missingDataViewIds.length
+            ? new MissingDataViewError(missingDataViewIds)
+            : blockingMessages.length
+              ? new Error(
+                  typeof blockingMessages[0].longMessage === 'string' &&
+                    blockingMessages[0].longMessage
+                    ? blockingMessages[0].longMessage
+                    : blockingMessages[0].shortMessage
+                )
+              : undefined;
 
       if (error) {
         addLog(`Blocking error: ${error?.message}`);

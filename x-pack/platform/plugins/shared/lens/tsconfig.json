@@ -153,6 +153,7 @@
     "@kbn/cps-utils",
     "@kbn/controls-constants",
     "@kbn/presentation-publishing-schemas",
+    "@kbn/presentation-panel-message",
     "@kbn/field-formats-common",
     "@kbn/as-code-shared-schemas",
     "@kbn/as-code-shared-telemetry",

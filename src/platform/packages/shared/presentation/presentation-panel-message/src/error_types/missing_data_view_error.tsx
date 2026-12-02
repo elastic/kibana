@@ -14,17 +14,20 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { PresentationPanelError } from '../types';
 
 export class MissingDataViewError extends PresentationPanelError {
-  constructor(dataViewName: string) {
+  constructor(dataViewIds: string | readonly string[]) {
+    const ids = typeof dataViewIds === 'string' ? [dataViewIds] : dataViewIds;
+    const count = ids.length;
     super({
       severity: 'warning',
       title: i18n.translate('presentationPanelMessage.dataViewError.title', {
-        defaultMessage: 'Data view not found',
+        defaultMessage: '{count, plural, one {Data view} other {Data views}} not found',
+        values: { count },
       }),
       body: (
         <FormattedMessage
           id="embeddableApi.panelMessage.dataSourceNotFound.body"
-          defaultMessage="This panel expects data from a source (id: {dataViewName}) that could not be found. Check that this data source looks correct, or wait for it to receive data, then try again."
-          values={{ dataViewName }}
+          defaultMessage="This panel expects data from {count, plural, one {a source} other {sources}} ({count, plural, one {id} other {ids}}: {dataViewIds}) that could not be found. Check that {count, plural, one {this data source looks} other {these data sources look}} correct, then try again."
+          values={{ count, dataViewIds: ids.join(', ') }}
         />
       ),
     });
