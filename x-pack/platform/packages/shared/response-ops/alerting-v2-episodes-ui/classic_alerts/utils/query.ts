@@ -143,7 +143,6 @@ export const buildClassicAlertsQuery = (
     filters.push({ term: { [ALERT_UUID]: filterState.groupHash } });
   }
 
-  // A tag matches when it is on the alert itself or on the rule the alert was written from.
   const tags = filterState?.tags?.map((tag) => tag.trim()).filter(Boolean);
   if (tags?.length) {
     filters.push({
