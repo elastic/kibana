@@ -12,7 +12,7 @@ import {
   MemoryForbiddenError,
   type ContextEnginePluginStart,
 } from '@kbn/context-engine-plugin/server';
-import { MAX_RECALL_TOKEN_BUDGET } from '@kbn/context-engine-plugin/common/constants';
+import { MAX_RECALL_TOKEN_BUDGET } from '@kbn/context-engine-common';
 import { createContextEngineService, UNEXPECTED_ERROR_MESSAGE } from './context_engine_service';
 
 describe('createContextEngineService', () => {

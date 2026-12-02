@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { KiJsonValue } from './knowledge_indicators';
+import type { KiJsonValue } from './ki_json';
 
 export type RecallFormat = 'json';
 
