@@ -235,6 +235,7 @@ export const EditPackagePolicyForm = memo<{
     identityFederation,
     isIdentityFederationSaveBlocked,
     persistRecordedIacTemplateAfterSave,
+    hasRecordedIacTemplate,
   } = useIdentityFederationSaveGate({
     packageInfo,
     packagePolicy,
@@ -924,7 +925,8 @@ export const EditPackagePolicyForm = memo<{
                           isIdentityFederationSaveBlocked ||
                           hasAgentPolicyError ||
                           !validationResults ||
-                          (!isEdited && !isUpgrade) ||
+                          // A launched stack update is a change: saving records its template.
+                          (!isEdited && !isUpgrade && !hasRecordedIacTemplate) ||
                           isAgentVersionAcknowledgementMissing
                         }
                         tooltip={

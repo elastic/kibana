@@ -139,5 +139,7 @@ export const useIdentityFederationSaveGate = ({
     onIacTemplateRecorded,
     isIdentityFederationSaveBlocked,
     persistRecordedIacTemplateAfterSave,
+    /** A launched stack update for the current identity and inputs waits for the save. */
+    hasRecordedIacTemplate: recordedIacTemplate !== undefined,
   };
 };

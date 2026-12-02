@@ -672,6 +672,7 @@ describe('edit package policy page', () => {
       onIacTemplateRecorded: jest.fn(),
       isIdentityFederationSaveBlocked: false,
       persistRecordedIacTemplateAfterSave: jest.fn().mockResolvedValue(undefined),
+      hasRecordedIacTemplate: false,
       ...overrides,
     });
 
@@ -728,6 +729,26 @@ describe('edit package policy page', () => {
 
       render();
       await editAnInput();
+
+      expect(renderResult.getByText('Save integration').closest('button')).toBeDisabled();
+    });
+
+    it('lets the user save a launched stack update with no other change', async () => {
+      mockSaveGate.mockImplementation(() => gateResult({ hasRecordedIacTemplate: true }));
+
+      render();
+      await waitFor(() => {
+        expect(renderResult.getByText('Collect logs from Nginx instances')).toBeInTheDocument();
+      });
+
+      expect(renderResult.getByText('Save integration').closest('button')).toBeEnabled();
+    });
+
+    it('keeps Save disabled with no change and no launched update', async () => {
+      render();
+      await waitFor(() => {
+        expect(renderResult.getByText('Collect logs from Nginx instances')).toBeInTheDocument();
+      });
 
       expect(renderResult.getByText('Save integration').closest('button')).toBeDisabled();
     });

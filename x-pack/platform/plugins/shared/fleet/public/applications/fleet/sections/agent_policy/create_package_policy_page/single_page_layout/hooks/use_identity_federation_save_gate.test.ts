@@ -198,6 +198,20 @@ describe('useIdentityFederationSaveGate', () => {
       expect(onError).not.toHaveBeenCalled();
     });
 
+    it('reports a template held for the current identity and inputs', () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
+      expect(result.current.hasRecordedIacTemplate).toBe(false);
+
+      act(() =>
+        result.current.onIacTemplateRecorded(rendered, {
+          cloudConnectorId: 'connector-1',
+          integrations: guardDutyIntegrations,
+        })
+      );
+
+      expect(result.current.hasRecordedIacTemplate).toBe(true);
+    });
+
     it('drops a template recorded for another identity', async () => {
       const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
 
