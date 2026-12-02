@@ -16,7 +16,6 @@ import { endsWithWhitespace } from '../../definitions/utils/regex';
 import {
   buildAddValuePlaceholder,
   buildMapValueCompleteItem,
-  newLineAndPipeCompleteItems,
   withCompleteItem,
 } from '../complete_items';
 import type { ICommandCallbacks, ICommandContext, ISuggestionItem } from '../types';
@@ -94,7 +93,8 @@ export async function autocomplete(
       return getSourceSuggestions(context?.sources ?? [], []);
 
     case IntoPosition.AFTER_DESTINATION:
-      return [withCompleteItem, ...newLineAndPipeCompleteItems];
+      // INTO must be the last command, so no pipe is suggested.
+      return [withCompleteItem];
 
     case IntoPosition.AFTER_WITH_KEYWORD:
       return [buildAddValuePlaceholder('config')];
@@ -103,6 +103,6 @@ export async function autocomplete(
       return getCommandMapExpressionSuggestions(innerText, getMapParameters());
 
     case IntoPosition.AFTER_COMMAND:
-      return newLineAndPipeCompleteItems;
+      return [];
   }
 }

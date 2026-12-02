@@ -30,8 +30,8 @@ describe('INTO autocomplete', () => {
     );
   });
 
-  it('suggests WITH and a pipe after the destination', async () => {
-    await complete('FROM index | INTO dest ', ['WITH { $0 }', '| ', '\n']);
+  it('suggests only WITH after the destination, since INTO is the last command', async () => {
+    await complete('FROM index | INTO dest ', ['WITH { $0 }']);
   });
 
   it('suggests a config placeholder after WITH', async () => {
@@ -54,7 +54,7 @@ describe('INTO autocomplete', () => {
     ]);
   });
 
-  it('suggests a pipe after the complete command', async () => {
-    await complete('FROM index | INTO dest WITH { "refresh": false } ', ['| ', '\n']);
+  it('suggests nothing after the complete command', async () => {
+    await complete('FROM index | INTO dest WITH { "refresh": false } ', []);
   });
 });

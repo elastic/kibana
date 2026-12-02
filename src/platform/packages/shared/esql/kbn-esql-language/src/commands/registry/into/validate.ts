@@ -18,15 +18,43 @@ const INTO_MAP_DEFINITION =
   "{name='collisions', values=[abort, replace, keep], description='What happens when the document ID already exists', type=[keyword]}" +
   "{name='refresh', description='Refresh the destination after the last bulk operation', type=[boolean]}" +
   "{name='keep_going', description='Continue if a row cannot be written', type=[boolean]}";
+const ID_COLUMN = '_id';
+// `null` is an all-null `_id` column, which leaves every id to the destination.
+const ID_TYPES = ['keyword', 'text', 'null', 'unknown'];
 
 export const validate = (
   command: ESQLAstAllCommands,
-  _ast: ESQLAst,
-  _context?: ICommandContext,
+  ast: ESQLAst,
+  context?: ICommandContext,
   _callbacks?: ICommandCallbacks
 ): ESQLMessage[] => {
   const { destination, namedParameters } = command as ESQLAstIntoCommand;
   const messages: ESQLMessage[] = [];
+
+  if (ast.some(({ location }) => location.min > command.location.max)) {
+    messages.push(
+      errors.unexpected(
+        command.location,
+        i18n.translate('esqlLanguage.commands.into.validation.lastCommand', {
+          defaultMessage: 'INTO must be the last command of the query.',
+        })
+      )
+    );
+  }
+
+  const idColumn = context?.columns.get(ID_COLUMN);
+  if (idColumn && !ID_TYPES.includes(idColumn.type)) {
+    messages.push(
+      errors.unexpected(
+        command.location,
+        i18n.translate('esqlLanguage.commands.into.validation.idColumnType', {
+          defaultMessage:
+            'INTO column [{column}] must be of type [keyword] or [text], found [{type}]',
+          values: { column: ID_COLUMN, type: idColumn.type },
+        })
+      )
+    );
+  }
 
   if (destination) {
     const { name, location, prefix, selector } = destination;
@@ -65,9 +93,12 @@ export const validate = (
   }
 
   if (namedParameters && isMap(namedParameters)) {
-    const mapError = validateMap(namedParameters, INTO_MAP_DEFINITION);
-    if (mapError) {
-      messages.push(mapError);
+    // Option names are case-insensitive in Elasticsearch.
+    const optionError = validateMap(namedParameters, INTO_MAP_DEFINITION, {
+      caseInsensitiveNames: true,
+    });
+    if (optionError) {
+      messages.push(optionError);
     }
   }
 

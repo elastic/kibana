@@ -18,6 +18,7 @@ describe('INTO validation', () => {
     'FROM index | INTO dest',
     'FROM index | INTO dest WITH { "collisions": "replace" }',
     'FROM index | INTO dest WITH { "collisions": "keep", "refresh": false, "keep_going": true }',
+    'FROM index | INTO dest WITH { "Collisions": "REPLACE", "REFRESH": true }',
   ])('accepts %s', (query) => {
     check(query);
   });
@@ -48,5 +49,41 @@ describe('INTO validation', () => {
     check('FROM index | INTO dest WITH { "collisions": "overwrite" }', [
       'Invalid value "overwrite" for parameter "collisions". Expected one of: abort, replace, keep.',
     ]);
+  });
+
+  it('rejects a non-boolean value for a boolean option', () => {
+    check('FROM index | INTO dest WITH { "refresh": "yes" }', [
+      'Invalid type for parameter "refresh". Expected type: boolean. Received: keyword.',
+    ]);
+  });
+
+  it('rejects a command after INTO', () => {
+    check('FROM index | INTO dest | LIMIT 1', ['INTO must be the last command of the query.']);
+  });
+
+  it('rejects an _id column that is not keyword or text', () => {
+    const context = {
+      ...mockContext,
+      columns: new Map([
+        ['_id', { name: '_id', type: 'long' as const, userDefined: false as const }],
+      ]),
+    };
+    expectErrors(
+      'FROM index | INTO dest',
+      ['INTO column [_id] must be of type [keyword] or [text], found [long]'],
+      context,
+      'into',
+      validate
+    );
+  });
+
+  it('accepts a keyword _id column', () => {
+    const context = {
+      ...mockContext,
+      columns: new Map([
+        ['_id', { name: '_id', type: 'keyword' as const, userDefined: false as const }],
+      ]),
+    };
+    expectErrors('FROM index | INTO dest', [], context, 'into', validate);
   });
 });
