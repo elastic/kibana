@@ -59,6 +59,7 @@ import {
   INVALID_ROLE_ARN_MESSAGE,
   getCloudConnectorNameError,
   isRoleArnInvalid,
+  isIntegrationSetWithin,
   isStackArnInvalid,
 } from '../utils';
 import { TABS } from '../constants';
@@ -99,6 +100,12 @@ export interface AwsIdentityFederationSetupProps {
   manualEntryActions?: React.ReactNode;
   /** Fired on mount and whenever the tab changes: true while the New Identity tab is shown. */
   onNewIdentityTabChange?: (isNewIdentityTab: boolean) => void;
+  /**
+   * The identity and integration set a saved policy was saved with (the edit page). While that
+   * identity is selected and `integrations` stays within that set, the coverage check is a notice:
+   * the user can save without updating the stack. Another identity, or a widened set, blocks.
+   */
+  savedSelection?: { connectorId: string; integrations: RenderIacTemplateIntegration[] };
 }
 
 export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProps> = ({
@@ -116,6 +123,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   onIacTemplateRecorded,
   manualEntryActions,
   onNewIdentityTabChange,
+  savedSelection,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const isAwsIdentityFederationEnabled =
@@ -157,6 +165,12 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     (isValid: boolean) => setCheckVerdict({ key: checkKey, isValid }),
     [checkKey]
   );
+  const isCheckAdvisory =
+    !!savedSelection &&
+    !!selected?.id &&
+    selected.id === savedSelection.connectorId &&
+    isIntegrationSetWithin(integrations ?? [], savedSelection.integrations);
+  const isCoverageReady = isCheckAdvisory || isCheckValid;
 
   // Validate what Create will post: a pasted ARN often carries surrounding whitespace.
   const trimmedStackArn = stackArn.trim();
@@ -221,10 +235,10 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   const isAwaitingInitialName = !!selected?.id && !selected.name && isLoadingConnectors;
 
   useEffect(() => {
-    onReadyChange?.(!!selected?.id && isCheckValid);
+    onReadyChange?.(!!selected?.id && isCoverageReady);
     if (isAwaitingInitialName) return;
     onConnectorIdChange?.(selected?.id, selected?.name);
-  }, [selected, isCheckValid, isAwaitingInitialName, onReadyChange, onConnectorIdChange]);
+  }, [selected, isCoverageReady, isAwaitingInitialName, onReadyChange, onConnectorIdChange]);
 
   // The template details of the launch (key + blueprint from the render, or nulls after a
   // static-template fallback) go onto the callback record, so the identity the stack's report
@@ -692,6 +706,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
                 accountType={accountType}
                 iacTemplateUrl={iacTemplateUrl}
                 onValidityChange={handleCheckValidityChange}
+                blocking={!isCheckAdvisory}
                 {...(onIacTemplateRecorded
                   ? { writeOnRender: false, onTemplateRecorded: onIacTemplateRecorded }
                   : {})}
