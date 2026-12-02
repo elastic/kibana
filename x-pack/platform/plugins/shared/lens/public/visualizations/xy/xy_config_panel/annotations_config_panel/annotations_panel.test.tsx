@@ -130,6 +130,20 @@ describe('AnnotationsPanel ES|QL annotations', () => {
     );
   });
 
+  it('loads the columns with the same project routing as the time field', async () => {
+    mockProjectRouting = '_alias:project-a';
+    renderPanel(undefined);
+
+    await getFetchColumns()(annotation.query, new AbortController().signal);
+
+    expect(getESQLTimeField).toHaveBeenCalledWith(
+      expect.objectContaining({ projectRouting: '_alias:project-a' })
+    );
+    expect(getESQLQueryColumns).toHaveBeenCalledWith(
+      expect.objectContaining({ projectRouting: '_alias:project-a' })
+    );
+  });
+
   it('loads columns without variables when the dashboard has no controls', async () => {
     renderPanel(undefined);
 

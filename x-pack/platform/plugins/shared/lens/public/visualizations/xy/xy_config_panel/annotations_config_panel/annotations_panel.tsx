@@ -128,6 +128,8 @@ export const AnnotationsPanel = (
         }),
         variables: esqlVariables,
         includeColumnMetadata: true,
+        // The routing the time field was resolved with: the picker can change in between
+        projectRouting,
       });
       return { columns, timeField };
     },

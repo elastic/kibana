@@ -163,6 +163,7 @@ export async function getESQLQueryColumns({
   timeRange,
   variables,
   includeColumnMetadata,
+  projectRouting,
 }: {
   esqlQuery: string;
   search: ISearchGeneric;
@@ -172,6 +173,7 @@ export async function getESQLQueryColumns({
   timeRange?: TimeRange;
   variables?: ESQLControlVariable[];
   includeColumnMetadata?: boolean;
+  projectRouting?: ProjectRouting;
 }): Promise<DatatableColumn[]> {
   try {
     const rawColumns = await getESQLQueryColumnsRaw({
@@ -183,6 +185,7 @@ export async function getESQLQueryColumns({
       timeRange,
       variables,
       includeColumnMetadata,
+      projectRouting,
     });
     const columns = formatESQLColumns(rawColumns) ?? [];
     return columns;
