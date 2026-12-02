@@ -494,6 +494,43 @@ describe('SessionDetailPage', () => {
       expect(replay.compareDocumentPosition(timeline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
+    describe('focus on the replay', () => {
+      const scrollIntoView = jest.fn();
+      beforeEach(() => {
+        scrollIntoView.mockClear();
+        window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+      });
+
+      it('brings the replay into view and focuses it when the link asks for it', async () => {
+        mockDetail.mockResolvedValue(withReplay(true));
+        renderPage('&focus=replay');
+
+        const section = await screen.findByTestId('digitalExperienceSessionReplaySection');
+
+        await waitFor(() => expect(section).toHaveFocus());
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+      });
+
+      it('leaves the page where it is without the focus', async () => {
+        mockDetail.mockResolvedValue(withReplay(true));
+        renderPage();
+
+        const section = await screen.findByTestId('digitalExperienceSessionReplaySection');
+
+        expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'start' });
+        expect(section).not.toHaveFocus();
+      });
+
+      it('has nothing to focus when the session has no replay', async () => {
+        mockDetail.mockResolvedValue(withReplay(false));
+        renderPage('&focus=replay');
+
+        await screen.findByTestId('digitalExperienceSessionSummary');
+
+        expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'start' });
+      });
+    });
+
     it.each([false, null])(
       'leaves the replay out when the session has none (%s)',
       async (hasReplay) => {

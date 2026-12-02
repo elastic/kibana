@@ -34,6 +34,8 @@ import { TruncatedCode } from '../../../components/truncated_code';
 import { ANONYMOUS_USER, DEVICE_LABEL } from '../../../labels';
 import { clientOf, locationOf } from '../../../utils/describe_session';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
+import type { SessionDetailFocus } from '../../../utils/session_detail_focus';
+import { ReplayDurationButton } from './replay_duration_button';
 import type { SessionsListState } from '../hooks/use_sessions_list_query';
 import { SESSIONS_PAGE_SIZES } from '../../../utils/sessions_list_query';
 import { VITAL_LABELS } from '../../../utils/web_vitals';
@@ -249,7 +251,7 @@ export function SessionsTable({
   isLoading: boolean;
   noItemsMessage: ReactNode;
   formatters: Formatters;
-  sessionHref: (sessionId: string) => string;
+  sessionHref: (sessionId: string, focus?: SessionDetailFocus) => string;
   visibleColumns: ReadonlySet<SessionsOptionalColumnId>;
   onChange: (patch: {
     sortField?: string;
@@ -329,8 +331,18 @@ export function SessionsTable({
         field: 'durationMs',
         name: COLUMN_LABELS.duration,
         sortable: true,
-        ...numberColumn('9em'),
-        render: (durationMs: number) => formatSessionDuration(durationMs),
+        ...numberColumn('10em'),
+        render: (durationMs: number, { sessionId, serviceName, hasReplay }: SessionSummary) =>
+          hasReplay === true ? (
+            <ReplayDurationButton
+              serviceName={serviceName}
+              sessionId={sessionId}
+              duration={formatSessionDuration(durationMs)}
+              href={sessionHref(sessionId, 'replay')}
+            />
+          ) : (
+            formatSessionDuration(durationMs)
+          ),
       },
       pages: {
         field: 'pageViewCount',

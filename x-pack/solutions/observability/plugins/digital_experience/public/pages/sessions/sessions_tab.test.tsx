@@ -825,6 +825,35 @@ describe('SessionsTab', () => {
     );
   });
 
+  it('turns the duration of a session with a replay into a button that opens its replay', async () => {
+    respondWith({
+      list: listResponse({
+        sessions: [
+          session({ sessionId: 'with-replay', durationMs: 200_000, hasReplay: true }),
+          session({ sessionId: 'without-replay', hasReplay: false }),
+          session({ sessionId: 'unknown-replay', hasReplay: null }),
+        ],
+        total: 3,
+      }),
+    });
+    renderTab();
+
+    await screen.findByTestId('digitalExperienceSessionsTable');
+    const button = within(
+      screen.getByTestId('digitalExperienceSessionRow-with-replay')
+    ).getByTestId('digitalExperienceSessionPlayReplay');
+    expect(button).toHaveTextContent('3 min 20 s');
+    expect(button).toHaveAttribute('href', expect.stringContaining('/shop/sessions/with-replay?'));
+    expect(button).toHaveAttribute('href', expect.stringContaining('focus=replay'));
+    ['without-replay', 'unknown-replay'].forEach((id) => {
+      expect(
+        within(screen.getByTestId(`digitalExperienceSessionRow-${id}`)).queryByTestId(
+          'digitalExperienceSessionPlayReplay'
+        )
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it('shows the summary columns by default, and the others on request', async () => {
     respondWith({
       list: listResponse({

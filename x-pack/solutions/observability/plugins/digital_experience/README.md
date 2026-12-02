@@ -684,7 +684,10 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   device, session ID, last activity, events, bounced, has replay (empty for a summary that predates the
   field), and LCP / INP / CLS colored by rating. The
   search, filters, sort and page are kept in the URL, and links to a session carry them so its
-  **Sessions** breadcrumb leads back to the same list. **Page views** count page loads and in-app
+  **Sessions** breadcrumb leads back to the same list. The duration of a session with a replay is a
+  play button: hovering it previews the recording's first frame, and it opens the session with the
+  player in view (`?focus=replay`, which the session page scrolls to and focuses, and a shared link
+  keeps). **Page views** count page loads and in-app
   navigations, unlike the applications list's page loads, and say so on hover.
 - **Frustration links:** a link from the Overview's Frustration panel also narrows the list to an
   element (`frustrationTarget`, a CSS selector) or a page (`frustrationPage`, a path), shown as a

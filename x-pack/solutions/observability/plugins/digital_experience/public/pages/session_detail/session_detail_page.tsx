@@ -41,6 +41,7 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { ANONYMOUS_USER, OPEN_IN_DISCOVER_LABEL, SESSIONS_LABEL } from '../../labels';
 import { sessionSignals, shortSessionId, type SessionSignal } from '../../utils/describe_session';
 import { formatSessionDuration } from '../../utils/format_session_duration';
+import type { SessionDetailFocus } from '../../utils/session_detail_focus';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
 import {
   HEADER_HEIGHT_VAR,
@@ -184,10 +185,13 @@ function SessionDetail({
   detail,
   formatters,
   serviceName,
+  focus,
 }: {
   detail: SessionDetailResponse;
   formatters: ReturnType<typeof useFormatters>;
   serviceName: string;
+  /** The part of the page the link to it asked to bring into view. */
+  focus?: SessionDetailFocus;
 }) {
   const { session, pageVisits, pageVisitsTruncated, markers, markersTruncated, counts } = detail;
   const { euiTheme } = useEuiTheme();
@@ -208,6 +212,17 @@ function SessionDetail({
     align?: 'start' | 'end';
   } | null>(null);
   const journeyRef = useRef<HTMLDivElement>(null);
+  const replaySectionRef = useRef<HTMLDivElement>(null);
+  const hasReplay = session.hasReplay === true;
+  const headerHeight = useStickyHeaderHeight();
+  // The section's top clears the layout's headers and the page's own sticky header, whose height
+  // is measured after the first paint; scrolling again when it settles keeps the heading in view.
+  useEffect(() => {
+    if (focus === 'replay' && hasReplay) {
+      replaySectionRef.current?.scrollIntoView?.({ block: 'start' });
+      replaySectionRef.current?.focus({ preventScroll: true });
+    }
+  }, [focus, hasReplay, session.sessionId, headerHeight]);
   const {
     states: detailStates,
     request: requestDetails,
@@ -216,7 +231,6 @@ function SessionDetail({
     serviceName,
     sessionId: session.sessionId,
   });
-  const headerHeight = useStickyHeaderHeight();
   const timelineRef = useRef<HTMLDivElement>(null);
   const timelineHeight = useElementHeight(timelineRef);
   // Where the timeline would sit if it did not stick, to tell when it does.
@@ -363,7 +377,15 @@ function SessionDetail({
         </>
       )}
       {session.hasReplay === true && (
-        <>
+        <div
+          ref={replaySectionRef}
+          tabIndex={-1}
+          data-test-subj="digitalExperienceSessionReplaySection"
+          css={{
+            scrollMarginTop: `calc(${LAYOUT_HEADERS} + ${headerHeight}px + ${euiTheme.size.s})`,
+            outline: 'none',
+          }}
+        >
           <EuiTitle size="xs">
             <h2>
               {i18n.translate('xpack.digitalExperience.sessionDetail.replayTitle', {
@@ -378,7 +400,7 @@ function SessionDetail({
             markers={replayMarkers}
           />
           <EuiSpacer size="l" />
-        </>
+        </div>
       )}
       {pageVisits.length === 0 ? (
         <EuiEmptyPrompt
@@ -651,6 +673,7 @@ export function SessionDetailPage({
         detail={detail}
         formatters={formatters}
         serviceName={serviceName}
+        focus={query.focus}
       />
     );
   };

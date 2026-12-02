@@ -1,0 +1,100 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import '@testing-library/jest-dom';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ReplayDurationButton } from './replay_duration_button';
+
+const mockFetch = jest.fn();
+// One client for every render, as the hook gives, so effects that depend on it do not rerun.
+const mockApiClient = { fetch: (...args: unknown[]) => mockFetch(...args) };
+jest.mock('../../../hooks/use_api_client', () => ({ useApiClient: () => mockApiClient }));
+
+const mockExtract = jest.fn();
+jest.mock('@kbn/session-replay-player', () => ({
+  parseReplayEvents: (events: unknown[]) => events,
+  extractThumbnailSnapshot: (events: unknown[]) => mockExtract(events),
+  SessionReplayThumbnail: ({ snapshot }: { snapshot?: unknown }) => (
+    <div data-test-subj="thumbnail" data-drawn={String(snapshot !== undefined)} />
+  ),
+}));
+
+const SNAPSHOT = { viewport: { width: 800, height: 600 }, fullSnapshot: { type: 2 } };
+
+const renderButton = () =>
+  render(
+    <ReplayDurationButton
+      serviceName="shop"
+      sessionId="s-1"
+      duration="3m 20s"
+      href="/app/digital_experience/shop/sessions/s-1?focus=replay"
+    />
+  );
+
+const hover = () => fireEvent.mouseOver(screen.getByTestId('digitalExperienceSessionPlayReplay'));
+
+describe('ReplayDurationButton', () => {
+  beforeEach(() => {
+    mockFetch.mockReset().mockResolvedValue({ events: [{ type: 4 }], nextCursor: undefined });
+    mockExtract.mockReset().mockReturnValue(SNAPSHOT);
+  });
+
+  it('shows the duration and opens the session', () => {
+    renderButton();
+
+    const button = screen.getByTestId('digitalExperienceSessionPlayReplay');
+    expect(button).toHaveTextContent('3m 20s');
+    expect(button).toHaveAttribute(
+      'href',
+      '/app/digital_experience/shop/sessions/s-1?focus=replay'
+    );
+    expect(button).toHaveAccessibleName('Play the replay of this session, 3m 20s long');
+  });
+
+  it('reads nothing until it is hovered', () => {
+    renderButton();
+
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('previews the first frame of the recording on hover, from the first page of its events', async () => {
+    renderButton();
+
+    hover();
+
+    expect(await screen.findByTestId('thumbnail')).toHaveAttribute('data-drawn', 'true');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledWith(
+      'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/replay/events',
+      expect.objectContaining({ params: { path: { serviceName: 'shop', sessionId: 's-1' } } })
+    );
+    expect(mockExtract).toHaveBeenCalledWith([{ type: 4 }]);
+  });
+
+  it('shows the placeholder when the recording has no first frame', async () => {
+    mockExtract.mockReturnValue(undefined);
+    renderButton();
+
+    hover();
+
+    expect(await screen.findByTestId('thumbnail')).toHaveAttribute('data-drawn', 'false');
+  });
+
+  it('reads the page once for several hovers', async () => {
+    renderButton();
+    hover();
+    await screen.findByTestId('thumbnail');
+
+    fireEvent.mouseOut(screen.getByTestId('digitalExperienceSessionPlayReplay'));
+    await waitFor(() => expect(screen.queryByTestId('thumbnail')).not.toBeInTheDocument());
+    hover();
+
+    expect(await screen.findByTestId('thumbnail')).toBeInTheDocument();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+});
