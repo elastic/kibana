@@ -1,0 +1,200 @@
+{
+  "sha1": "b2fa9596e558e41f4e0895abef7b45b63bf168c6",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "ef53eec30cd633d-a1d02785c3d8653",
+      "title": "Set the default space up with the detection service account",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/global.setup.ts",
+        "line": 5,
+        "column": 1
+      }
+    },
+    {
+      "id": "08390c5732f244a-4cea6b944121b1f",
+      "title": "GET /internal/nightshift/detection/_debug/runs a Nightshift manager lists the runs of two ticks, newest first",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/debug_runs.spec.ts",
+        "line": 99,
+        "column": 67
+      }
+    },
+    {
+      "id": "08390c5732f244a-b99f4867292e5b7",
+      "title": "GET /internal/nightshift/detection/_debug/runs another space lists none of the default space's runs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/debug_runs.spec.ts",
+        "line": 122,
+        "column": 26
+      }
+    },
+    {
+      "id": "08390c5732f244a-c7546b4b49ab7a7",
+      "title": "GET /internal/nightshift/detection/_debug/runs refuses a Nightshift reader",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/debug_runs.spec.ts",
+        "line": 143,
+        "column": 25
+      }
+    },
+    {
+      "id": "20b2eb538fef1de-4da609e9c0c0f42",
+      "title": "GET /internal/nightshift/detection/health a Nightshift reader sees a set-up space that just ran as healthy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/health.spec.ts",
+        "line": 72,
+        "column": 15
+      }
+    },
+    {
+      "id": "20b2eb538fef1de-0d16d386dd872fc",
+      "title": "GET /internal/nightshift/detection/health a space without the detection account reads as not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/health.spec.ts",
+        "line": 88,
+        "column": 7
+      }
+    },
+    {
+      "id": "20b2eb538fef1de-dcf2c6902b97b98",
+      "title": "GET /internal/nightshift/detection/health refuses a user without Nightshift read",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/health.spec.ts",
+        "line": 104,
+        "column": 75
+      }
+    },
+    {
+      "id": "20b2eb538fef1de-d434b784f6e9242",
+      "title": "GET /internal/nightshift/detection/health refuses a reader whose Nightshift read is granted in another space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/health.spec.ts",
+        "line": 107,
+        "column": 6
+      }
+    },
+    {
+      "id": "0d71ea9d8ce7c23-44db3bd16ada2c7",
+      "title": "POST /internal/nightshift/detection/_reconcile the space setup installs and turns on the reconcile workflow",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/reconcile.spec.ts",
+        "line": 76,
+        "column": 74
+      }
+    },
+    {
+      "id": "0d71ea9d8ce7c23-aceea886f65222e",
+      "title": "POST /internal/nightshift/detection/_reconcile deletes a managed rule no strategy wants, as the account",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/reconcile.spec.ts",
+        "line": 85,
+        "column": 28
+      }
+    },
+    {
+      "id": "0d71ea9d8ce7c23-040e45b6a116c2a",
+      "title": "POST /internal/nightshift/detection/_reconcile a source change reconciles the space through the workflow",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/reconcile.spec.ts",
+        "line": 107,
+        "column": 65
+      }
+    },
+    {
+      "id": "c3dfb9c030cd60b-5ee64f1353dfa20",
+      "title": "POST /internal/nightshift/detection/_tick runs a tick in a set-up space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/tick.spec.ts",
+        "line": 27,
+        "column": 7
+      }
+    }
+  ]
+}

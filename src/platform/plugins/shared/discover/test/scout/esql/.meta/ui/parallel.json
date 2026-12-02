@@ -1,5 +1,5 @@
 {
-  "sha1": "bc74efa843a70bb7bf2899117bd938609af2475c",
+  "sha1": "a8ded364ab12de24ed4ffb24812a14b82cc42d37",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -330,8 +330,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/esql/ui/parallel_tests/esql_controls_save_to_dashboard.spec.ts",
-        "line": 44,
-        "column": 7
+        "line": 59,
+        "column": 69
       }
     },
     {
@@ -343,8 +343,21 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/esql/ui/parallel_tests/esql_controls_save_to_dashboard.spec.ts",
-        "line": 81,
-        "column": 9
+        "line": 94,
+        "column": 27
+      }
+    },
+    {
+      "id": "c9f80285597a240-feaaf625de49796",
+      "title": "Discover ES|QL controls - saving to a dashboard should update the existing control when saving from Discover to a dashboard that already has it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/esql/ui/parallel_tests/esql_controls_save_to_dashboard.spec.ts",
+        "line": 143,
+        "column": 27
       }
     },
     {
@@ -561,8 +574,8 @@
       }
     },
     {
-      "id": "15e7076675cd148-5c9d907f4056918",
-      "title": "Discover ES|QL results formatting with columnsMeta formats ES|QL columns using columnsMeta when the type differs from the data-view field",
+      "id": "15e7076675cd148-84ca34c4b24605c",
+      "title": "Discover ES|QL results formatting by column type formats ES|QL columns by the column type when it differs from the data-view field",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
@@ -916,8 +929,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/esql/ui/parallel_tests/esql_view_chrome.spec.ts",
-        "line": 77,
-        "column": 22
+        "line": 78,
+        "column": 20
       }
     },
     {
@@ -937,7 +950,7 @@
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/esql/ui/parallel_tests/esql_view_chrome.spec.ts",
         "line": 87,
-        "column": 17
+        "column": 26
       }
     },
     {

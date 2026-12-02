@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import Boom from '@hapi/boom';
 import pRetry, { AbortError } from 'p-retry';
 import { parse as parseYaml } from 'yaml';
@@ -72,6 +73,8 @@ interface Deps {
   listInstalledWorkflowStates: PluginScopedManagedWorkflows['listInstalledWorkflowStates'];
   scheduleSourceVolumeTask: (request: KibanaRequest) => Promise<void>;
   removeSourceVolumeTask: () => Promise<void>;
+  scheduleDetectionSnapshotTask: (request: KibanaRequest) => Promise<void>;
+  removeDetectionSnapshotTask: () => Promise<void>;
   isUniversalAlertingAvailable: () => boolean;
   /** Serverless accounts hold the `_`-prefixed predefined roles. */
   isServerless: boolean;
@@ -80,6 +83,7 @@ interface Deps {
 
 /** Matches the wait `nightshift.ensureInvestigationAgent` uses for a just-installed agent. */
 const AGENT_VISIBILITY_RETRY_OPTIONS = { retries: 9, factor: 1, minTimeout: 300 } as const;
+// Guards every telemetry task; renaming it would break exclusion with nodes still on the old id.
 const TASK_LIFECYCLE_LOCK_ID = 'nightshift-source-volume-task-lifecycle';
 const TASK_LIFECYCLE_LOCK_RETRY_OPTIONS = {
   retries: 120,
@@ -128,6 +132,8 @@ export const createInvestigatorServiceAccountService = ({
   listInstalledWorkflowStates,
   scheduleSourceVolumeTask,
   removeSourceVolumeTask,
+  scheduleDetectionSnapshotTask,
+  removeDetectionSnapshotTask,
   isUniversalAlertingAvailable,
   isServerless,
   logger,
@@ -249,7 +255,14 @@ export const createInvestigatorServiceAccountService = ({
   const assertCanModifyBoundAutomations = async (request: KibanaRequest): Promise<void> => {
     if (!(await canManageSecurity(request))) {
       throw Boom.forbidden(
-        'Automations run as the nightshift automations service account, so changing them requires the manage_security cluster privilege.'
+        i18n.translate(
+          'xpack.nightshiftInvestigations.serviceAccount.automationsRequireManageSecurity',
+          {
+            defaultMessage:
+              'Automations run as the nightshift automations service account, so changing them requires the {privilege} cluster privilege.',
+            values: { privilege: 'manage_security' },
+          }
+        )
       );
     }
   };
@@ -274,7 +287,10 @@ export const createInvestigatorServiceAccountService = ({
       : undefined;
     if (!automationsServiceAccountId) {
       throw Boom.badRequest(
-        'Nightshift is not set up in this space. An admin must enable its service accounts before automations can run.'
+        i18n.translate('xpack.nightshiftInvestigations.serviceAccount.notSetUp', {
+          defaultMessage:
+            'Nightshift is not set up in this space. An admin must enable its service accounts before automations can run.',
+        })
       );
     }
     await assertCanModifyBoundAutomations(request);
@@ -347,7 +363,12 @@ export const createInvestigatorServiceAccountService = ({
       await spaces.spacesService.createSpacesClient(request).get(spaceId);
     } catch (error) {
       if (getStatusCode(error) === 404) {
-        throw Boom.notFound(`Space [${spaceId}] does not exist.`);
+        throw Boom.notFound(
+          i18n.translate('xpack.nightshiftInvestigations.serviceAccount.spaceNotFound', {
+            defaultMessage: 'Space [{spaceId}] does not exist.',
+            values: { spaceId },
+          })
+        );
       }
       throw error;
     }
@@ -381,7 +402,13 @@ export const createInvestigatorServiceAccountService = ({
         logger.error(`Nightshift setup in space [${spaceId}] failed to install [${id}]: ${error}`);
         throw Boom.boomify(error instanceof Error ? error : new Error(String(error)), {
           statusCode: getStatusCode(error) ?? 500,
-          message: `Installing workflow [${id}] failed`,
+          message: i18n.translate(
+            'xpack.nightshiftInvestigations.serviceAccount.installWorkflowFailed',
+            {
+              defaultMessage: 'Installing workflow [{id}] failed',
+              values: { id },
+            }
+          ),
         });
       }
     }
@@ -465,7 +492,14 @@ export const createInvestigatorServiceAccountService = ({
   ): Promise<void> => {
     const agentBuilder = getAgentBuilder?.();
     if (!agentBuilder) {
-      throw Boom.serverUnavailable('Agent Builder is not available; cannot bind the agent.');
+      throw Boom.serverUnavailable(
+        i18n.translate(
+          'xpack.nightshiftInvestigations.serviceAccount.agentBuilderUnavailableBind',
+          {
+            defaultMessage: 'Agent Builder is not available; cannot bind the agent.',
+          }
+        )
+      );
     }
     const registry = await agentBuilder.agents.getRegistry({ request });
     const availability = getAgentAvailability();
@@ -513,7 +547,14 @@ export const createInvestigatorServiceAccountService = ({
   const unbindAgent = async (request: KibanaRequest, spaceId: string): Promise<void> => {
     const agentBuilder = getAgentBuilder?.();
     if (!agentBuilder) {
-      throw Boom.serverUnavailable('Agent Builder is not available; cannot unbind the agent.');
+      throw Boom.serverUnavailable(
+        i18n.translate(
+          'xpack.nightshiftInvestigations.serviceAccount.agentBuilderUnavailableUnbind',
+          {
+            defaultMessage: 'Agent Builder is not available; cannot unbind the agent.',
+          }
+        )
+      );
     }
     const registry = await agentBuilder.agents.getRegistry({ request });
     const installed: string[] = [];
@@ -523,7 +564,11 @@ export const createInvestigatorServiceAccountService = ({
     if (installed.length === 0) return;
     if (!core.security.serviceAccounts.isEnabled()) {
       throw Boom.badRequest(
-        'Service accounts are disabled, so the nightshift agents cannot be unbound. Set xpack.security.serviceAccounts.enabled: true, then remove the setup.'
+        i18n.translate('xpack.nightshiftInvestigations.serviceAccount.disabledCannotUnbind', {
+          defaultMessage:
+            'Service accounts are disabled, so the nightshift agents cannot be unbound. Set {setting}: true, then remove the setup.',
+          values: { setting: 'xpack.security.serviceAccounts.enabled' },
+        })
       );
     }
     for (const agentId of installed) {
@@ -540,12 +585,27 @@ export const createInvestigatorServiceAccountService = ({
     );
   };
 
-  const removeSourceVolumeTaskIfUnused = async (): Promise<void> => {
+  // Waits for every change before failing, so none outlives the lifecycle lock.
+  const settleAll = async (changes: Array<Promise<void>>): Promise<void> => {
+    const results = await Promise.allSettled(changes);
+    const failures = results.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : []
+    );
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) {
+      throw new AggregateError(failures, failures.map(({ message }) => message).join('; '));
+    }
+  };
+
+  const scheduleTelemetryTasks = (request: KibanaRequest): Promise<void> =>
+    settleAll([scheduleSourceVolumeTask(request), scheduleDetectionSnapshotTask(request)]);
+
+  const removeTelemetryTasksIfUnused = async (): Promise<void> => {
     if (await hasInstalledNightshiftSpace()) {
       return;
     }
-    await removeSourceVolumeTask();
-    logger.info('No space has nightshift set up; removed the source volume telemetry task');
+    await settleAll([removeSourceVolumeTask(), removeDetectionSnapshotTask()]);
+    logger.info('No space has nightshift set up; removed the telemetry tasks');
   };
 
   const runEnable = async (
@@ -555,14 +615,24 @@ export const createInvestigatorServiceAccountService = ({
   ): Promise<InvestigatorServiceAccountStatus> => {
     if (!core.security.serviceAccounts.isEnabled()) {
       throw Boom.badRequest(
-        'Service accounts are disabled. Set xpack.security.serviceAccounts.enabled: true.'
+        i18n.translate('xpack.nightshiftInvestigations.serviceAccount.disabled', {
+          defaultMessage: 'Service accounts are disabled. Set {setting}: true.',
+          values: { setting: 'xpack.security.serviceAccounts.enabled' },
+        })
       );
     }
     // Nightshift runs in the default space only, so no other space can be set up.
     assertNightshiftSpace(spaceId);
     if (!(await canManageSecurity(request))) {
       throw Boom.forbidden(
-        'Setting up the nightshift service accounts requires the manage_security cluster privilege.'
+        i18n.translate(
+          'xpack.nightshiftInvestigations.serviceAccount.setupRequiresManageSecurity',
+          {
+            defaultMessage:
+              'Setting up the nightshift service accounts requires the {privilege} cluster privilege.',
+            values: { privilege: 'manage_security' },
+          }
+        )
       );
     }
     await assertSpaceExists(request, spaceId);
@@ -582,8 +652,8 @@ export const createInvestigatorServiceAccountService = ({
       status = await getStatus(request, spaceId);
     }
     assertAllBound(status, spaceId, serviceAccountIds.agent);
-    await withTaskLifecycleLock(() => scheduleSourceVolumeTask(request)).catch((error) => {
-      logger.error(`Failed to schedule the source volume telemetry task: ${error.message}`);
+    await withTaskLifecycleLock(() => scheduleTelemetryTasks(request)).catch((error) => {
+      logger.error(`Failed to schedule the telemetry tasks: ${error.message}`);
     });
     logger.info(
       `Nightshift in space [${spaceId}] is set up with service accounts [${serviceAccountIds.agent}] and [${serviceAccountIds.automations}]`
@@ -637,7 +707,14 @@ export const createInvestigatorServiceAccountService = ({
     await assertSpaceExists(request, spaceId);
     if (!(await canManageSecurity(request))) {
       throw Boom.forbidden(
-        'Removing the nightshift service account setup requires the manage_security cluster privilege.'
+        i18n.translate(
+          'xpack.nightshiftInvestigations.serviceAccount.removeRequiresManageSecurity',
+          {
+            defaultMessage:
+              'Removing the nightshift service account setup requires the {privilege} cluster privilege.',
+            values: { privilege: 'manage_security' },
+          }
+        )
       );
     }
     // The agent goes first: a failure after it leaves the space reading as not set up, never a
@@ -655,8 +732,8 @@ export const createInvestigatorServiceAccountService = ({
         }
       );
     }
-    await withTaskLifecycleLock(removeSourceVolumeTaskIfUnused).catch((error) => {
-      logger.error(`Failed to reconcile the source volume telemetry task: ${error.message}`);
+    await withTaskLifecycleLock(removeTelemetryTasksIfUnused).catch((error) => {
+      logger.error(`Failed to reconcile the telemetry tasks: ${error.message}`);
     });
     return getStatus(request, spaceId);
   };

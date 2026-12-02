@@ -1,5 +1,5 @@
 {
-  "sha1": "16511b4d00ce2fe1f757eeb8f803cfcbc3bfa155",
+  "sha1": "b9764960562fd07a580246a00641e5969a371163",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -835,6 +835,32 @@
       }
     },
     {
+      "id": "0ed67405f5bce9d-f326701b90e33d0",
+      "title": "Lens ES|QL annotations renders, saves and reloads ES|QL point and range annotations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/parallel_tests/esql_annotations.spec.ts",
+        "line": 32,
+        "column": 11
+      }
+    },
+    {
+      "id": "0ed67405f5bce9d-640f86a554f0131",
+      "title": "Lens ES|QL annotations skips ES|QL annotation rows without a valid end time instead of failing the chart",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/parallel_tests/esql_annotations.spec.ts",
+        "line": 116,
+        "column": 17
+      }
+    },
+    {
       "id": "35588332e460d83-3479867a1ebcc21",
       "title": "Lens ES|QL variable control panel highlighting keeps a secondary layer bound to an identifier variable after the control changes",
       "expectedStatus": "passed",
@@ -960,7 +986,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/parallel_tests/esql_multi_layer_annotations.spec.ts",
-        "line": 81,
+        "line": 84,
         "column": 9
       }
     },
@@ -973,7 +999,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/parallel_tests/esql_multi_layer_annotations.spec.ts",
-        "line": 108,
+        "line": 111,
         "column": 26
       }
     },
@@ -986,8 +1012,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/parallel_tests/esql_multi_layer_annotations.spec.ts",
-        "line": 155,
-        "column": 22
+        "line": 162,
+        "column": 27
       }
     },
     {
@@ -1409,15 +1435,15 @@
     {
       "id": "ca140b51b7c75bc-76bb16367ac9c67",
       "title": "Lens ES|QL metric EVAL maximum renders an EVAL maximum as a bar and can switch to a trendline",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/parallel_tests/metric_esql_eval_maximum.spec.ts",
-        "line": 21,
-        "column": 7
+        "line": 54,
+        "column": 22
       }
     },
     {

@@ -15,9 +15,12 @@ import { getIndexPatternSettings } from './lib/get_index_pattern_settings';
 import { initMVTRoutes } from './mvt/mvt_routes';
 import { initIndexingRoutes } from './data_indexing/indexing_routes';
 import type { StartDeps } from './types';
+import { registerReadRoute } from './api/read';
 
 export function initRoutes(coreSetup: CoreSetup<StartDeps>, logger: Logger) {
   const router: IRouter<DataRequestHandlerContext> = coreSetup.http.createRouter();
+
+  registerReadRoute(coreSetup.http.createRouter(), logger);
 
   router.versioned
     .get({

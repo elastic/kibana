@@ -14,8 +14,10 @@ import { useCreateConversation } from './use_create_conversation';
 import { useNavigation } from './use_navigation';
 import { appPaths } from '../utils/app_paths';
 
-interface SubmitMessageOptions {
+export interface SubmitMessageOptions {
   conversationId?: string;
+  /** Handles a rejection before streaming; return true to suppress the default toast. */
+  onRejected?: (error: unknown) => boolean;
 }
 
 /**
@@ -26,6 +28,7 @@ interface SubmitMessageOptions {
  * A new conversation that already exists (made earlier by `createConversation`, for example when
  * a document was pasted) is passed as `conversationId`, so it is reused instead of created again.
  */
+
 export const useSubmitMessage = () => {
   const conversationId = useConversationId();
   const { sendMessage } = useConversationStream();
@@ -37,10 +40,10 @@ export const useSubmitMessage = () => {
   const submitMessage = useCallback(
     async (
       message: string,
-      { conversationId: pendingConversationId }: SubmitMessageOptions = {}
+      { conversationId: pendingConversationId, onRejected }: SubmitMessageOptions = {}
     ) => {
       if (conversationId) {
-        sendMessage({ message, conversationId });
+        sendMessage({ message, conversationId, ...(onRejected ? { onRejected } : {}) });
         return;
       }
       if (!agentId) {

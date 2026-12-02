@@ -247,6 +247,125 @@ describe('Outputs secrets', () => {
     });
   });
 
+  describe('OTLP authentication credential', () => {
+    const otlpAuthOutput = {
+      id: 'otlp-id',
+      name: 'OTLP output',
+      type: 'otlp',
+      is_default: false,
+      is_default_monitoring: false,
+      otlp_exporter: { endpoint: 'https://collector.example.com:4317', protocol: 'grpc' },
+      auth: { type: 'auth_header', scheme: 'bearer_token' },
+    } as any;
+
+    it('getOutputSecretReferences should list the credential, so Fleet Server resolves it', () => {
+      expect(
+        getOutputSecretReferences({
+          ...otlpAuthOutput,
+          secrets: {
+            auth: { credential: { id: 'credential-id' } },
+            otlp_exporter: { tls: { key_pem: { id: 'key-pem-id' } } },
+          },
+        })
+      ).toEqual([{ id: 'credential-id' }, { id: 'key-pem-id' }]);
+    });
+
+    it('extractAndWriteOutputSecrets should store the credential', async () => {
+      const result = await extractAndWriteOutputSecrets({
+        output: { ...otlpAuthOutput, secrets: { auth: { credential: 'my-token' } } },
+        esClient: esClientMock,
+      });
+
+      expect(result.output.secrets).toEqual({ auth: { credential: { id: expect.any(String) } } });
+      expect(esClientMock.transport.request.mock.calls.map(([req]: any) => req.body.value)).toEqual(
+        ['my-token']
+      );
+    });
+
+    it('deleteOutputSecrets should delete the credential', async () => {
+      await deleteOutputSecrets({
+        output: { ...otlpAuthOutput, secrets: { auth: { credential: { id: 'credential-id' } } } },
+        esClient: esClientMock,
+      });
+
+      expect(esClientMock.transport.request.mock.calls.map(([req]: any) => req.path)).toEqual([
+        '/_fleet/secret/credential-id',
+      ]);
+    });
+
+    describe('Azure client secret', () => {
+      const azureOutput = {
+        ...otlpAuthOutput,
+        otlp_exporter: {
+          endpoint: 'https://collector.example.com:4318',
+          protocol: 'http/protobuf',
+        },
+        auth: {
+          type: 'azure',
+          azure_auth_method: 'service_principal',
+          tenant_id: 'tenant',
+          client_id: 'client',
+        },
+      };
+
+      it('getOutputSecretReferences should list the client secret', () => {
+        expect(
+          getOutputSecretReferences({
+            ...azureOutput,
+            secrets: { auth: { azure_client_secret: { id: 'client-secret-id' } } },
+          })
+        ).toEqual([{ id: 'client-secret-id' }]);
+      });
+
+      it('extractAndWriteOutputSecrets should store the client secret', async () => {
+        const result = await extractAndWriteOutputSecrets({
+          output: { ...azureOutput, secrets: { auth: { azure_client_secret: 'my-secret' } } },
+          esClient: esClientMock,
+        });
+
+        expect(result.output.secrets).toEqual({
+          auth: { azure_client_secret: { id: expect.any(String) } },
+        });
+        expect(
+          esClientMock.transport.request.mock.calls.map(([req]: any) => req.body.value)
+        ).toEqual(['my-secret']);
+      });
+
+      it('extractAndUpdateOutputSecrets should delete the credential when switching to Azure', async () => {
+        const result = await extractAndUpdateOutputSecrets({
+          oldOutput: {
+            ...otlpAuthOutput,
+            secrets: { auth: { credential: { id: 'credential-id' } } },
+          },
+          outputUpdate: { ...azureOutput, secrets: { auth: { azure_client_secret: 'my-secret' } } },
+          esClient: esClientMock,
+        });
+
+        expect(result.secretsToDelete).toEqual([
+          { id: 'credential-id', path: 'secrets.auth.credential' },
+        ]);
+        // the reference to the deleted credential is cleared from the saved object
+        expect(result.outputUpdate.secrets).toEqual({
+          auth: { azure_client_secret: { id: expect.any(String) }, credential: null },
+        });
+      });
+
+      it('deleteOutputSecrets should delete the client secret', async () => {
+        await deleteOutputSecrets({
+          output: {
+            ...azureOutput,
+            secrets: { auth: { azure_client_secret: { id: 'client-secret-id' } } },
+          },
+          esClient: esClientMock,
+        });
+
+        expect(esClientMock.transport.request.mock.calls.map(([req]: any) => req.path)).toEqual([
+          '/_fleet/secret/client-secret-id',
+        ]);
+      });
+    });
+  });
+
   describe('extractAndUpdateOutputSecrets', () => {
     it('should delete secret if type changed from kafka to remote es', async () => {
       const result = await extractAndUpdateOutputSecrets({

@@ -8,7 +8,7 @@
 import type { FC } from 'react';
 import React, { memo, useCallback } from 'react';
 import { EuiFlyout, EuiFlyoutBody, EuiFlyoutHeader, EuiSpacer, EuiTitle } from '@elastic/eui';
-import type { TimelineEventsDetailsItem } from '@kbn/timelines-plugin/common';
+import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue, HOST_NAME_FIELD } from '@kbn/discover-utils';
 import { useAppToasts } from '../../../../hooks/use_app_toasts';
@@ -19,7 +19,7 @@ import { HostIsolationPanel } from './host_isolation_panel';
 import { GET_ISOLATION_SUCCESS_MESSAGE, GET_UNISOLATION_SUCCESS_MESSAGE } from '../translations';
 import { ISOLATE_HOST, UNISOLATE_HOST } from './translations';
 import type { HostIsolationAction } from './use_host_isolation_action';
-import { PREFIX } from '../../../../../flyout/shared/test_ids';
+import { PREFIX } from '../../../../../flyout_v2/shared/test_ids';
 
 const HOST_ISOLATION_TEST_ID = `${PREFIX}HostIsolation` as const;
 export const HOST_ISOLATION_FLYOUT_TEST_ID = `${HOST_ISOLATION_TEST_ID}Flyout` as const;

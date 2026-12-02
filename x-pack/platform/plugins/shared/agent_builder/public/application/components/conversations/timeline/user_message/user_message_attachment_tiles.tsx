@@ -5,12 +5,13 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { FileAttachmentPill } from '../../conversation_input/file_attachment_pill';
 import { ThumbnailAttachmentPill } from '../../conversation_input/thumbnail_attachment_pill';
 import type { UserMessageFile } from './use_user_message_files';
 import type { UserMessageThumbnail } from './use_user_message_thumbnails';
+import { ImagePreviewModal } from './image_preview_modal';
 
 export interface UserMessageAttachmentTilesProps {
   thumbnails: UserMessageThumbnail[];
@@ -26,6 +27,8 @@ export const UserMessageAttachmentTiles: React.FC<UserMessageAttachmentTilesProp
   files = [],
   hoveredAttachmentName,
 }) => {
+  const [previewed, setPreviewed] = useState<UserMessageThumbnail | null>(null);
+
   if (thumbnails.length === 0 && files.length === 0) {
     return null;
   }
@@ -46,6 +49,7 @@ export const UserMessageAttachmentTiles: React.FC<UserMessageAttachmentTilesProp
                 thumbnailUrl={tile.thumbnailUrl}
                 label={tile.label}
                 isHighlighted={hoveredAttachmentName != null && hoveredAttachmentName === tile.name}
+                onClick={() => setPreviewed(tile)}
               />
             ) : (
               <FileAttachmentPill
@@ -58,6 +62,13 @@ export const UserMessageAttachmentTiles: React.FC<UserMessageAttachmentTilesProp
           </EuiFlexItem>
         ))}
       </EuiFlexGroup>
+      {previewed && (
+        <ImagePreviewModal
+          src={previewed.thumbnailUrl}
+          label={previewed.label}
+          onClose={() => setPreviewed(null)}
+        />
+      )}
     </EuiFlexItem>
   );
 };

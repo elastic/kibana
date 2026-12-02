@@ -6,14 +6,14 @@
  */
 
 import { useMemo } from 'react';
-import type { TimelineEventsDetailsItem } from '@kbn/timelines-plugin/common';
+import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { SearchHit } from '../../../../../../common/search_strategy';
 import {
   type GetFieldsData,
   useGetFieldsData,
-} from '../../../../../flyout/document_details/shared/hooks/use_get_fields_data';
+} from '../../../../../flyout_v2/shared/hooks/use_get_fields_data';
 import type { RunTimeMappings } from '../../../../../../common/api/search_strategy';
 import { useTimelineEventsDetails } from '../../../../../timelines/containers/details';
 

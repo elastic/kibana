@@ -6,8 +6,15 @@
  */
 
 import { css } from '@emotion/react';
+import { i18n } from '@kbn/i18n';
 import React from 'react';
 import { AttachmentTile } from './attachment_tile';
+
+const getViewAriaLabel = (label: string): string =>
+  i18n.translate('xpack.agentBuilder.thumbnailAttachmentPill.viewAriaLabel', {
+    defaultMessage: 'View image {label}',
+    values: { label },
+  });
 
 export interface ThumbnailAttachmentPillProps {
   /** Attachment id — used for the data-test-subj selector. */
@@ -17,6 +24,7 @@ export interface ThumbnailAttachmentPillProps {
   /** Human-readable label used as the img alt text. */
   label: string;
   onRemoveAttachment?: () => void;
+  onClick?: () => void;
   isHighlighted?: boolean;
 }
 
@@ -25,11 +33,14 @@ export const ThumbnailAttachmentPill: React.FC<ThumbnailAttachmentPillProps> = (
   thumbnailUrl,
   label,
   onRemoveAttachment,
+  onClick,
   isHighlighted = false,
 }) => (
   <AttachmentTile
     attachmentId={attachmentId}
     onRemoveAttachment={onRemoveAttachment}
+    onClick={onClick}
+    clickAriaLabel={getViewAriaLabel(label)}
     isHighlighted={isHighlighted}
   >
     <img

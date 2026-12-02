@@ -126,7 +126,7 @@ export const deserializeInputSegments = (text: string): ContentSegment[] => {
       try {
         const name = decodeURIComponent(path);
         const attachmentId = queryString
-          ? new URLSearchParams(queryString).get(ATTACHMENT_ID_PARAM) ?? undefined
+          ? (new URLSearchParams(queryString).get(ATTACHMENT_ID_PARAM) ?? undefined)
           : undefined;
         segments.push({ type: 'attachment', kind: scheme, name, attachmentId });
       } catch {
