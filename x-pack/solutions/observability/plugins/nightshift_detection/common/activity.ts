@@ -7,7 +7,7 @@
 
 /**
  * Every step of a run that records activity, in run order. `rules`, `generate` and `write` record
- * today, and `judge` records the evidence a case lost to the query cap; each later step records its
+ * today, and `case` records the evidence a case lost to the query cap; each later step records its
  * own entries from the PR that builds it.
  */
 export const ACTIVITY_STEPS = [
@@ -16,6 +16,7 @@ export const ACTIVITY_STEPS = [
   'compare',
   'identity',
   'join',
+  'case',
   'judge',
   'severity',
   'cap',
