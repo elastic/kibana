@@ -606,9 +606,6 @@ export const EditRolePage: FunctionComponent<Props> = ({
     if (localValidation.isInvalid) {
       return localValidation;
     }
-    if (nameCheckError) {
-      return { isInvalid: true, error: nameCheckError };
-    }
     if (creatingRoleAlreadyExists) {
       return {
         isInvalid: true,
@@ -617,6 +614,9 @@ export const EditRolePage: FunctionComponent<Props> = ({
           { defaultMessage: 'A role with this name already exists.' }
         ),
       };
+    }
+    if (nameCheckError) {
+      return { isInvalid: true, error: nameCheckError };
     }
     return localValidation;
   };
@@ -711,7 +711,12 @@ export const EditRolePage: FunctionComponent<Props> = ({
   };
 
   const onNameBlur = async (_e: FocusEvent<HTMLInputElement>) => {
-    if (isEditingExistingRole || !role.name || lastCheckedName.current === role.name) {
+    if (
+      isEditingExistingRole ||
+      !role.name ||
+      creatingRoleAlreadyExists ||
+      lastCheckedName.current === role.name
+    ) {
       return;
     }
     const requestId = ++nameCheckRequest.current;

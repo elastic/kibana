@@ -464,6 +464,23 @@ describe('<EditRolePage />', () => {
     expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
   });
 
+  it('keeps a confirmed name conflict when the unchanged name loses focus again', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.saveRole.mockRejectedValueOnce({ body: { statusCode: 409 } });
+    props.rolesAPIClient.getRole.mockRejectedValueOnce({ body: { statusCode: 500 } });
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'existing-role' } });
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    await screen.findByText('A role with this name already exists.');
+
+    fireEvent.blur(name);
+
+    expect(props.rolesAPIClient.getRole).not.toHaveBeenCalled();
+    expect(screen.getByText('A role with this name already exists.')).toBeInTheDocument();
+    expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
+  });
+
   it('locks the role name while saving so a conflict applies to the submitted name', async () => {
     const props = getProps({ action: 'edit' });
     const pending = Promise.withResolvers<void>();
