@@ -15,7 +15,11 @@ import { LensConfigBuilder, type LensAttributes } from '@kbn/lens-embeddable-uti
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
-import { migrateLegacyVegaPanel, type LegacyVegaSavedVis } from '@kbn/vega-utils';
+import {
+  migrateLegacyVegaPanel,
+  type LegacyVegaSavedVis,
+  type VegaPanelSettings,
+} from '@kbn/vega-utils';
 import type { AttachmentPanel, DashboardSection as DashboardAttachmentSection } from '../types';
 import type { DashboardAttachmentData } from '../types';
 
@@ -51,10 +55,8 @@ const toVegaAttachmentPanel = ({
   grid,
   config,
 }: DashboardPanel): AttachmentPanel | undefined => {
-  const { savedVis, ...panelConfig } = config as {
+  const { savedVis, ...panelConfig } = config as VegaPanelSettings & {
     savedVis?: LegacyVegaSavedVis & { type?: unknown };
-    title?: string;
-    description?: string;
   };
   if (savedVis?.type !== VEGA_VIS_NAME) {
     return undefined;

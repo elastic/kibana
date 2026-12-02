@@ -13,8 +13,7 @@ import type { AggregateQuery, Filter, Query } from '@kbn/es-query';
 import { isOfQueryType } from '@kbn/es-query';
 import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import type { Logger } from '@kbn/logging';
-import type { vegaFiltersSchema, vegaQuerySchema, vegaSpecSchema } from '@kbn/vega-schemas';
-import type { z } from '@kbn/zod';
+import type { VegaByValuePanelState } from '@kbn/vega-schemas';
 import { specFromText } from './spec';
 
 /** The parts of a legacy Vega visualization (a `legacy_vis` panel's `savedVis`) the migration reads. */
@@ -25,23 +24,23 @@ export interface LegacyVegaSavedVis {
   data?: { searchSource?: { query?: Query | AggregateQuery; filter?: Filter[] } };
 }
 
-/** The rest of a legacy Vega panel config, such as titles, time range and drilldowns. */
-export interface LegacyVegaPanelSettings {
-  title?: string;
-  description?: string;
-  [key: string]: unknown;
-}
-
-/** The `vega` panel config a by-value legacy Vega panel migrates to. */
-export type MigratedVegaPanelConfig = LegacyVegaPanelSettings & {
-  query?: z.output<typeof vegaQuerySchema>;
-  filters?: z.output<typeof vegaFiltersSchema>;
-  spec: z.output<typeof vegaSpecSchema>;
+/**
+ * The `vega` panel config a by-value legacy Vega panel migrates to. Drilldowns pass through
+ * unchanged; their type comes from the caller, because the drilldowns schema is registered at runtime.
+ */
+export type MigratedVegaPanelConfig<Drilldowns = unknown> = VegaByValuePanelState & {
+  drilldowns?: Drilldowns;
 };
 
+/** The `vega` panel settings a legacy Vega panel keeps, such as titles, time range and drilldowns. */
+export type VegaPanelSettings<Drilldowns = unknown> = Omit<
+  MigratedVegaPanelConfig<Drilldowns>,
+  'query' | 'filters' | 'spec'
+>;
+
 /** The `vega` panel config, or why a valid legacy Vega panel stays a legacy visualization. */
-export type LegacyVegaPanelMigrationResult =
-  | { config: MigratedVegaPanelConfig }
+export type LegacyVegaPanelMigrationResult<Drilldowns = unknown> =
+  | { config: MigratedVegaPanelConfig<Drilldowns> }
   | { unsupportedReason: string };
 
 /**
@@ -49,15 +48,15 @@ export type LegacyVegaPanelMigrationResult =
  * `unsupportedReason` for a working panel that a `vega` panel cannot represent, and throws when the
  * visualization has no spec.
  */
-export const migrateLegacyVegaPanel = ({
+export const migrateLegacyVegaPanel = <Drilldowns = unknown>({
   savedVis,
   panelConfig,
   logger,
 }: {
   savedVis: LegacyVegaSavedVis;
-  panelConfig: LegacyVegaPanelSettings;
+  panelConfig: VegaPanelSettings<Drilldowns>;
   logger?: Logger;
-}): LegacyVegaPanelMigrationResult => {
+}): LegacyVegaPanelMigrationResult<Drilldowns> => {
   const { spec } = savedVis.params;
   if (typeof spec !== 'string' || spec.length === 0) {
     throw new Error('By-value Vega visualization is missing spec');

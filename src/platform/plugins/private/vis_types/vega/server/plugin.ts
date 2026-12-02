@@ -23,7 +23,7 @@ import type {
   VisTypeVegaPluginSetup,
   VisTypeVegaPluginStart,
 } from './types';
-import { getVegaEmbeddableSchema } from './embeddable/schema';
+import { getVegaEmbeddableSchema, type VegaByValueState } from './embeddable/schema';
 import { getTransforms } from './embeddable/transforms';
 import { vegaLibraryItemSavedObjectType } from './vega_saved_object';
 import { registerRoutes } from './api/register_routes';
@@ -71,7 +71,7 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
           );
           return;
         }
-        return result.config;
+        return result.config satisfies VegaByValueState;
       },
     });
 

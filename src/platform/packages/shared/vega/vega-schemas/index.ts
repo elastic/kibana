@@ -11,6 +11,7 @@ export {
   vegaSpecSchema,
   vegaQuerySchema,
   vegaFiltersSchema,
+  vegaByValuePanelSchema,
   vegaLibraryItemSchema,
 } from './schema';
-export type { VegaSpec, VegaLibraryItemState } from './schema';
+export type { VegaSpec, VegaByValuePanelState, VegaLibraryItemState } from './schema';

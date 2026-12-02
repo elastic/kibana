@@ -18,7 +18,7 @@ export {
 export { migrateLegacyVegaPanel } from './legacy_panel';
 export type {
   LegacyVegaPanelMigrationResult,
-  LegacyVegaPanelSettings,
   LegacyVegaSavedVis,
   MigratedVegaPanelConfig,
+  VegaPanelSettings,
 } from './legacy_panel';

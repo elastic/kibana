@@ -10,6 +10,7 @@
     "@kbn/zod",
     "@kbn/as-code-filters-schema",
     "@kbn/as-code-shared-schemas",
-    "@kbn/vega-constants"
+    "@kbn/vega-constants",
+    "@kbn/presentation-publishing-schemas"
   ]
 }

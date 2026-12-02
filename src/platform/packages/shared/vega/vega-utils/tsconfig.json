@@ -12,7 +12,6 @@
     "@kbn/as-code-shared-transforms",
     "@kbn/es-query",
     "@kbn/vega-constants",
-    "@kbn/logging",
-    "@kbn/zod"
+    "@kbn/logging"
   ]
 }

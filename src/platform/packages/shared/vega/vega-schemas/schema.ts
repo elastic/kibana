@@ -10,6 +10,10 @@
 import { z, displayName, description, searchFilter, lazySchema } from '@kbn/zod';
 import { asCodeFilterSchema } from '@kbn/as-code-filters-schema';
 import { asCodeQuerySchema, getAsCodeTagsSchema } from '@kbn/as-code-shared-schemas';
+import {
+  serializedTimeRangeSchema,
+  serializedTitlesSchema,
+} from '@kbn/presentation-publishing-schemas';
 import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 
 export const vegaSpecSchema = lazySchema(() =>
@@ -56,6 +60,28 @@ export const vegaQuerySchema = asCodeQuerySchema
 export const vegaFiltersSchema = lazySchema(() =>
   z.array(asCodeFilterSchema).max(VEGA_MAX_FILTERS).optional()
 );
+
+/**
+ * The by-value `vega` panel config without drilldowns, which the Vega plugin adds when it registers
+ * the panel schema.
+ */
+export const vegaByValuePanelSchema = lazySchema(() =>
+  z.object({
+    ...serializedTitlesSchema.shape,
+    ...serializedTimeRangeSchema.shape,
+    query: vegaQuerySchema.meta({
+      description:
+        'Panel-level KQL or Lucene query. Applied together with the dashboard query to Elasticsearch and ES|QL data sources that use `%context%: true`, and to Elasticsearch data sources that use `%dashboard_context-*%` placeholders.',
+    }),
+    filters: vegaFiltersSchema.meta({
+      description:
+        'Panel-level filters. Applied together with the dashboard filters to Elasticsearch and ES|QL data sources that use `%context%: true`, and to Elasticsearch data sources that use `%dashboard_context-*%` placeholders.',
+    }),
+    spec: vegaSpecSchema,
+  })
+);
+
+export type VegaByValuePanelState = z.output<typeof vegaByValuePanelSchema>;
 
 export const vegaLibraryItemSchema = z
   .object({
