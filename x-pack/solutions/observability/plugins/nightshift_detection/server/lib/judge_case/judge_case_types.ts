@@ -6,6 +6,7 @@
  */
 
 import type { DetectionSignal } from '../../../common/detection_signal';
+import type { ActivityLog } from '../activity/activity_log';
 import type { EvidenceReader } from './evidence_reader';
 import type { EmptyEvidence, ErroredEvidence, SeriesFields } from './evidence_types';
 
@@ -210,6 +211,8 @@ interface BuildCaseBaseParams {
   reader: EvidenceReader;
   /** The evidence size budget; a value that is not a positive integer is ignored. */
   maxEvidenceChars?: number;
+  /** The run's activity log: a case built with evidence skipped for the query cap is recorded in it. */
+  activity?: ActivityLog;
 }
 
 /** What `buildCase` takes, by the kind of case. */

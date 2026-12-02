@@ -220,10 +220,11 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
  * budget. All evidence is read in the same tick, in id order, so a query cap
  * that falls inside the case skips its last items and never E1 before a member. A query already
  * read in the run is not run again: that is the reader's memo. It does not throw for a failed,
- * empty or skipped item; they stay in the case with their status.
+ * empty or skipped item; they stay in the case with their status. With an `activity` log, a case
+ * that has items skipped for the query cap records one entry naming its signal.
  */
 export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => {
-  const { kind, signal, reader, maxEvidenceChars } = params;
+  const { kind, signal, reader, maxEvidenceChars, activity } = params;
 
   const planned: PlannedItem[] = [
     {
@@ -283,6 +284,20 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
     maxEvidenceChars,
   });
 
+  const skippedEvidence = countSkippedEvidence(fitted);
+  if (activity && skippedEvidence.query_cap > 0) {
+    activity.record({
+      step: 'judge',
+      action: 'evidence_query_cap',
+      message: `Evidence query cap of ${reader.stats().max_queries} reached: ${
+        skippedEvidence.query_cap
+      } of ${fitted.length} evidence items of the ${kind} case for "${signal.data.title}" were not read`,
+      strategy: signal.data.strategy,
+      signal_group_hash: signal.group_hash,
+      count: skippedEvidence.query_cap,
+    });
+  }
+
   return {
     case: {
       kind,
@@ -293,7 +308,7 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
     },
     diagnostics: {
       omitted,
-      skipped_evidence: countSkippedEvidence(fitted),
+      skipped_evidence: skippedEvidence,
       budget,
     },
   };

@@ -13,6 +13,7 @@ import type { EvidenceReader } from './evidence_reader';
 import type { ReadEvidenceResult } from './evidence_types';
 import type { CaseCandidate, CaseEvent, CaseMember, CaseSignal } from './judge_case_types';
 import { runEvidence } from './run_evidence';
+import { InMemoryActivityLog } from '../../test_utils/in_memory_activity_log';
 
 jest.mock('./run_evidence');
 
@@ -477,6 +478,44 @@ describe('buildCase', () => {
       { id: 'E1', query: 'FROM signal', result: 'skipped', reason: 'query_cap' },
     ]);
     expect(diagnostics.skipped_evidence.query_cap).toBe(1);
+  });
+
+  describe('the activity log', () => {
+    it('records one entry naming the signal when the cap skips evidence of its case', async () => {
+      const activity = new InMemoryActivityLog();
+      const reader = createEvidenceReader({
+        esClient: elasticsearchServiceMock.createElasticsearchClient(),
+        maxQueries: 2,
+      });
+
+      await buildCase({
+        ...base,
+        kind: 'join',
+        reader,
+        candidates: [candidate(event('ev', [member('a'), member('b')]))],
+        activity,
+      });
+
+      expect(activity.recorded).toEqual([
+        {
+          step: 'judge',
+          action: 'evidence_query_cap',
+          message: expect.stringContaining('cap of 2 reached: 1 of 3 evidence items'),
+          strategy: signal.data.strategy,
+          signal_group_hash: signal.group_hash,
+          count: 1,
+        },
+      ]);
+      expect(activity.recorded[0].message).toContain(signal.data.title);
+    });
+
+    it('records nothing when the cap skips no evidence of the case', async () => {
+      const activity = new InMemoryActivityLog();
+
+      await buildCase({ ...base, kind: 'new_event', reader: fakeReader(), activity });
+
+      expect(activity.recorded).toEqual([]);
+    });
   });
 
   it('does not run the signal evidence again when the reader already holds it', async () => {
