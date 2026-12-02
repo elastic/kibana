@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { BehaviorSubject, Subject, of } from 'rxjs';
+import { BehaviorSubject, Subject, defer, of } from 'rxjs';
 import { configServiceMock } from '@kbn/config-mocks';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
@@ -20,7 +20,7 @@ import {
   EVENT_LOOP_WATCHDOG_START_AFTER_FEATURE_FLAGS,
   EventLoopWatchdogService,
 } from './event_loop_watchdog_service';
-import { RUNNING_FALLBACK_MS, RUNNING_GRACE_MS } from './constants';
+import { FLAG_RETRY_MS, RUNNING_FALLBACK_MS, RUNNING_GRACE_MS } from './constants';
 import { resolveDiagnosticDir } from './resolve_diagnostic_dir';
 
 jest.mock('./event_loop_watchdog');
@@ -89,6 +89,18 @@ describe('EventLoopWatchdogService', () => {
     logger = loggingSystemMock.create();
   });
   afterEach(() => jest.useRealTimers());
+
+  // Like the real service, each subscription to a flag gets its own source.
+  const freshSourcePerSubscription = () => {
+    getNumberValue$.mockImplementation((name: string) =>
+      defer(() => (numberFlags[name] = new Subject()))
+    );
+    getBooleanValue$.mockImplementation((name: string) =>
+      name === EVENT_LOOP_WATCHDOG_FEATURE_FLAG
+        ? flag$
+        : defer(() => (profilingFlags[name] = new Subject()))
+    );
+  };
 
   describe('#setup()', () => {
     it('creates the watchdog from the config', async () => {
@@ -422,6 +434,18 @@ describe('EventLoopWatchdogService', () => {
       expect(watchdog().setProfiling).toHaveBeenLastCalledWith(true);
       expect(watchdog().stop).not.toHaveBeenCalled();
     });
+
+    it('follows a failed profiling flag again after a delay', async () => {
+      freshSourcePerSubscription();
+      await start();
+      profilingFlags[BG_PROFILING_FLAG].next(true);
+      profilingFlags[BG_PROFILING_FLAG].error(new Error('provider failed'));
+      expect(watchdog().setProfiling).toHaveBeenLastCalledWith(false);
+
+      jest.advanceTimersByTime(FLAG_RETRY_MS);
+      profilingFlags[BG_PROFILING_FLAG].next(true);
+      expect(watchdog().setProfiling).toHaveBeenLastCalledWith(true);
+    });
   });
 
   describe('startAfter flags', () => {
@@ -517,6 +541,37 @@ describe('EventLoopWatchdogService', () => {
       expect(watchdog().setStartAfter).toHaveBeenCalledWith({ starting: 10_000, running: 1_000 });
       expect(messages('error')).toContain(
         `startAfter flag ${STARTING_START_AFTER_FLAG} failed, using the config value: boom`
+      );
+    });
+
+    it('follows a failed flag again after a delay, each time it fails', async () => {
+      freshSourcePerSubscription();
+      await start({ profiling: { startAfter: '10s' } });
+      numberFlags[STARTING_START_AFTER_FLAG].error(new Error('boom'));
+      jest.advanceTimersByTime(FLAG_RETRY_MS - 1);
+      numberFlags[STARTING_START_AFTER_FLAG].next(5_000);
+      expect(watchdog().setStartAfter).not.toHaveBeenCalled();
+
+      jest.advanceTimersByTime(1);
+      numberFlags[STARTING_START_AFTER_FLAG].next(5_000);
+      expect(watchdog().setStartAfter).toHaveBeenLastCalledWith({
+        starting: 5_000,
+        running: 10_000,
+      });
+
+      numberFlags[STARTING_START_AFTER_FLAG].error(new Error('boom again'));
+      expect(watchdog().setStartAfter).toHaveBeenLastCalledWith({
+        starting: 10_000,
+        running: 10_000,
+      });
+      jest.advanceTimersByTime(FLAG_RETRY_MS);
+      numberFlags[STARTING_START_AFTER_FLAG].next(3_000);
+      expect(watchdog().setStartAfter).toHaveBeenLastCalledWith({
+        starting: 3_000,
+        running: 10_000,
+      });
+      expect(messages('error')).toContain(
+        `startAfter flag ${STARTING_START_AFTER_FLAG} failed, using the config value: boom again`
       );
     });
 

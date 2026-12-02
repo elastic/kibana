@@ -11,6 +11,7 @@ import {
   EMPTY,
   catchError,
   combineLatest,
+  concat,
   concatMap,
   delay,
   distinctUntilChanged,
@@ -22,6 +23,7 @@ import {
   skipWhile,
   startWith,
   Subscription,
+  switchMap,
   take,
   timer,
   type Observable,
@@ -38,7 +40,7 @@ import {
 import { EventLoopWatchdog } from './event_loop_watchdog';
 import { resolveDiagnosticDir } from './resolve_diagnostic_dir';
 import { resolveWorkerLogging, type LoggingConfigSubset } from './resolve_worker_logging';
-import { RUNNING_FALLBACK_MS, RUNNING_GRACE_MS } from './constants';
+import { FLAG_RETRY_MS, RUNNING_FALLBACK_MS, RUNNING_GRACE_MS } from './constants';
 import {
   START_AFTER_UNSET,
   resolveStartAfter,
@@ -203,12 +205,11 @@ export class EventLoopWatchdogService {
     const flags$ = Object.entries(EVENT_LOOP_WATCHDOG_PROFILING_FEATURE_FLAGS)
       .filter(([role]) => this.nodeRoles.includes(role))
       .map(([, flag]) =>
-        featureFlags.getBooleanValue$(flag, false).pipe(
-          // A failed flag counts as off; the node's other profiling flag keeps applying.
-          catchError((error) => {
-            this.logFailure('error', `Profiling flag ${flag} failed, treating it as off`, error);
-            return of(false);
-          })
+        // A failed flag counts as off; the node's other profiling flag keeps applying.
+        this.retryFailedFlag(
+          featureFlags.getBooleanValue$(flag, false),
+          false,
+          `Profiling flag ${flag} failed, treating it as off`
         )
       );
     return combineLatest(flags$)
@@ -238,11 +239,11 @@ export class EventLoopWatchdogService {
     }
     const phase$ = (phase: Phase): Observable<ResolvedStartAfter> => {
       const flag = EVENT_LOOP_WATCHDOG_START_AFTER_FEATURE_FLAGS[phase];
-      return featureFlags.getNumberValue$(flag, START_AFTER_UNSET).pipe(
-        catchError((error) => {
-          this.logFailure('error', `startAfter flag ${flag} failed, using the config value`, error);
-          return of(START_AFTER_UNSET);
-        }),
+      return this.retryFailedFlag(
+        featureFlags.getNumberValue$(flag, START_AFTER_UNSET),
+        START_AFTER_UNSET,
+        `startAfter flag ${flag} failed, using the config value`
+      ).pipe(
         // A flag without an override waits for the provider; the other phase doesn't wait for it.
         startWith(START_AFTER_UNSET),
         // Flags are evaluated again on unrelated changes; warn once per value. `Object.is` treats
@@ -284,6 +285,19 @@ export class EventLoopWatchdogService {
           `Event loop watchdog profiling startAfter: starting ${starting.ms}ms (${starting.source}), running ${running.ms}ms (${running.source})`
         );
       });
+  }
+
+  /**
+   * A failed flag stream has ended, so later values would never arrive. Emits `fallback`, then
+   * follows the flag again after a delay, which evaluates it again straight away.
+   */
+  private retryFailedFlag<T>(flag$: Observable<T>, fallback: T, message: string): Observable<T> {
+    return flag$.pipe(
+      catchError((error, caught) => {
+        this.logFailure('error', message, error);
+        return concat(of(fallback), timer(FLAG_RETRY_MS).pipe(switchMap(() => caught)));
+      })
+    );
   }
 
   private logFailure(level: 'warn' | 'error', message: string, error: Error): void {

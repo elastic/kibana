@@ -36,6 +36,9 @@ export const RUNNING_GRACE_MS = 30_000;
 /** ...or this long after the watchdog service starts, whichever comes first. */
 export const RUNNING_FALLBACK_MS = 5 * 60_000;
 
+/** How long to wait before following a failed profiling or `startAfter` flag again. */
+export const FLAG_RETRY_MS = 30_000;
+
 /**
  * Slots of the BigInt64Array shared by the main thread and the worker. Times are process-wide
  * monotonic microseconds (`process.hrtime`); the `startAfter` slots hold milliseconds.
