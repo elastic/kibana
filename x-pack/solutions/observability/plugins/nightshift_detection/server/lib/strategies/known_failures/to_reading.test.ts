@@ -93,6 +93,20 @@ describe('toUnusualMinuteReading', () => {
     });
   });
 
+  it('links the features the indicator is about and leaves out the computed ones', () => {
+    const knowledgeIndicator: QueryLink = {
+      ...KNOWLEDGE_INDICATOR,
+      query: {
+        ...KNOWLEDGE_INDICATOR.query,
+        features: [{ id: 'dataset_analysis' }, { id: 'checkout' }, { id: 'error_logs' }],
+      },
+    };
+
+    expect(
+      toUnusualMinuteReading({ ...CONTEXT, knowledgeIndicator, unusual: UNUSUAL }).details
+    ).toMatchObject({ linked_feature_ids: ['checkout'] });
+  });
+
   it('routes the evidence query across projects when cross-project search is on', () => {
     expect(
       toUnusualMinuteReading({ ...CONTEXT, cpsEnabled: true, unusual: UNUSUAL }).evidence_esql
