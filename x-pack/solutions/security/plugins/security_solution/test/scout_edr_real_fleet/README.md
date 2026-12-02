@@ -12,7 +12,7 @@ The default `test/scout/` config set has no Fleet Server and no VirtualBox/Multi
 - Host: Vagrant + VirtualBox on CI (`CI=true`), Multipass locally
 - Fleet Server: Docker via `startFleetServerIfNecessary()` after Kibana is up
 
-Both configs are listed in `.buildkite/scout_ci_config.yml` `excluded_configs` so default Scout discovery never picks them up. CI runs them one after the other, so each boots Elasticsearch, Kibana, and its own Endpoint VM.
+Both configs are listed in `.buildkite/scout_ci_config.yml` `excluded_configs` so default Scout discovery never picks them up. CI starts Elasticsearch, Kibana, and Fleet Server once and runs the configs one after the other against them. Each config still creates its own Endpoint VM.
 
 ## Local
 
