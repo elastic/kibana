@@ -38,9 +38,10 @@ import {
 } from './api';
 import { createSetConversationMetadataTool } from '../../../tools/builtin/set_conversation_metadata';
 import { builtinToolToExecutable } from '../utils/select_tools';
+import { getResolvedAiIndices } from '../utils/resolve_ai_index_catalog';
 import type { BackgroundExecutionService } from '../background_execution_service';
 import type { SubagentTracker } from '../subagent_tracker';
-import type { ResolvedCapabilities } from '../types';
+import type { AiIndexCatalogEntry, ResolvedCapabilities } from '../types';
 
 export interface RegisterInternalToolsParams {
   context: AgentHandlerContext;
@@ -76,13 +77,15 @@ export interface RegisterInternalToolsParams {
   capabilities: ResolvedCapabilities;
   /** Whether this run offers memory tools, as decided by `areMemoryToolsEnabled`. Gates `recall`. */
   memoryToolsEnabled: boolean;
+  /** The agent's AI index catalog. `recall` is offered for, and limited to, the resolved entries. */
+  aiIndexCatalog?: AiIndexCatalogEntry[];
 }
 
 /**
  * Registers internal builtin tools (sub-agent, sleep, load_skill, API tools, recall) into the
  * active ToolManager, gated by their respective experimental-features flags, the agent's
  * capabilities, execution-mode constraints, for the skill tools, the run having at least
- * one skill and, for recall, the run offering memory tools.
+ * one skill and, for recall, the run offering memory tools and a resolved AI index.
  */
 export const registerInternalTools = async ({
   context,
@@ -100,6 +103,7 @@ export const registerInternalTools = async ({
   agentConfiguration,
   capabilities,
   memoryToolsEnabled,
+  aiIndexCatalog,
 }: RegisterInternalToolsParams): Promise<void> => {
   const {
     toolManager,
@@ -239,11 +243,10 @@ export const registerInternalTools = async ({
     );
   }
 
-  // recall — searches the agent's own AI indices only.
-  if (memoryToolsEnabled) {
-    tools.push(
-      createRecallTool({ contextEngine, aiIndexIds: agentConfiguration.ai_indices ?? [] })
-    );
+  // recall — searches the AI indices the prompt lists: the agent's own that resolved for the caller.
+  const recallAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? []).map(({ id }) => id);
+  if (memoryToolsEnabled && recallAiIndexIds.length > 0) {
+    tools.push(createRecallTool({ contextEngine, aiIndexIds: recallAiIndexIds }));
   }
 
   await toolManager.addTools({

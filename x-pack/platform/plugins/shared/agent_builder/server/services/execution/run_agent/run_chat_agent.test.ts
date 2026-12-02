@@ -1278,6 +1278,32 @@ describe('runDefaultAgentMode', () => {
           prompt: false,
         });
       });
+
+      it('gives recall the AI index catalog the prompt lists', async () => {
+        const { context } = setup();
+        context.experimentalFeatures = { ...context.experimentalFeatures, memoryTools: true };
+        context.contextEngine.isAvailable.mockReturnValue(true);
+        context.aiIndexResolver = jest
+          .fn()
+          .mockResolvedValue([{ id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks' }]);
+
+        await runDefaultAgentMode(
+          {
+            nextInput: { message: 'Who is on call?' },
+            agentConfiguration: { tools: [], ai_indices: ['runbooks', 'deleted'] },
+          },
+          context
+        );
+
+        const catalog = [
+          { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks' },
+          { id: 'deleted' },
+        ];
+        expect(registerInternalToolsMock.mock.calls[0][0].aiIndexCatalog).toEqual(catalog);
+        expect(createPromptFactoryMock.mock.calls[0][0].configuration.aiIndexCatalog).toEqual(
+          catalog
+        );
+      });
     });
 
     it('passes the storage flags to both agent hooks', async () => {

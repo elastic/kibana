@@ -391,6 +391,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       agentConfiguration,
       capabilities: resolvedConfiguration.capabilities,
       memoryToolsEnabled,
+      aiIndexCatalog: resolvedConfiguration.aiIndexCatalog,
     });
 
     // Then add the dynamic tools

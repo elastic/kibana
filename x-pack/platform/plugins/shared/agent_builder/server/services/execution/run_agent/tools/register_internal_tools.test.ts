@@ -369,10 +369,14 @@ describe('registerInternalTools - recall', () => {
     return { contextEngine, toolManager };
   };
 
-  it("is registered, limited to the agent's AI indices, when the run offers memory tools", async () => {
+  it('is registered, limited to the resolved AI indices, when the run offers memory tools', async () => {
     const { contextEngine, toolManager } = await registerWith({
       memoryToolsEnabled: true,
-      agentConfiguration: { subagent_ids: [], ai_indices: ['runbooks', 'elastic'] },
+      aiIndexCatalog: [
+        { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks' },
+        { id: 'deleted' },
+        { id: 'elastic', esqlTarget: 'sml-main' },
+      ],
     });
 
     expect(addedToolIds(toolManager)).toContain('recall');
@@ -382,10 +386,20 @@ describe('registerInternalTools - recall', () => {
     });
   });
 
+  it.each([
+    ['no AI index resolved', [{ id: 'deleted' }]],
+    ['there is no catalog', undefined],
+  ])('is not registered when %s', async (_, aiIndexCatalog) => {
+    const { toolManager } = await registerWith({ memoryToolsEnabled: true, aiIndexCatalog });
+
+    expect(addedToolIds(toolManager)).not.toContain('recall');
+    expect(createRecallTool).not.toHaveBeenCalled();
+  });
+
   it('is not registered when the run does not offer memory tools', async () => {
     const { toolManager } = await registerWith({
       memoryToolsEnabled: false,
-      agentConfiguration: { subagent_ids: [], ai_indices: ['runbooks'] },
+      aiIndexCatalog: [{ id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks' }],
     });
 
     expect(addedToolIds(toolManager)).not.toContain('recall');

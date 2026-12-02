@@ -193,13 +193,7 @@ export interface SubAgentExecution {
 export interface ExperimentalFeatures {
   /** Whether the skills feature is enabled */
   skills: boolean;
-  /**
-   * Whether memory tools such as `recall` may be offered. Three settings must be on:
-   * - `agentBuilder:experimentalFeatures`, set per space;
-   * - `contextEngine:enabled`, set per space, which turns Context Engine on in that space;
-   * - `contextEngine:memoryEnabled`, set once for all spaces, which turns on Context Engine's
-   *   memory features.
-   */
+  /** Whether memory tools such as `recall` may be offered. */
   memoryTools: boolean;
   /** Whether SML is available, which follows the Agent Builder experimental setting */
   sml: boolean;

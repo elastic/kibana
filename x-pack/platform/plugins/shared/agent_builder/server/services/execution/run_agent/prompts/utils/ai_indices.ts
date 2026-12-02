@@ -10,6 +10,7 @@ import { internalTools } from '@kbn/agent-builder-common/tools';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import { sanitizeToolId } from '@kbn/agent-builder-genai-utils/langchain';
 import type { AiIndexCatalogEntry } from '../../types';
+import { getResolvedAiIndices } from '../../utils/resolve_ai_index_catalog';
 
 const recallTool = sanitizeToolId(internalTools.recall);
 
@@ -32,14 +33,10 @@ export const getAiIndicesInstructions = ({
   }
 
   // Unresolved entries are omitted: the id is not a valid `FROM` target.
-  const entries = catalog
-    .filter(({ esqlTarget }) => esqlTarget !== undefined)
-    .map(
-      ({ id, esqlTarget, description }) =>
-        `- Registry ID: \`${id}\`; ES|QL target: ${esqlTarget}${
-          description ? ` — ${description}` : ''
-        }`
-    );
+  const entries = getResolvedAiIndices(catalog).map(
+    ({ id, esqlTarget, description }) =>
+      `- Registry ID: \`${id}\`; ES|QL target: ${esqlTarget}${description ? ` — ${description}` : ''}`
+  );
   if (entries.length === 0) {
     return '';
   }
