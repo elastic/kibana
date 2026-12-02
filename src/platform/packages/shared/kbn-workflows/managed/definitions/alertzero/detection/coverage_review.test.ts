@@ -64,7 +64,11 @@ const GATE_STEPS = [ENTRY_STEP, ...PROPOSAL_STEPS];
 
 const REPORT_STEPS = PROPOSAL_STEPS.filter((name) => name.startsWith('report_'));
 
+/** The approved change did not land. Reported, and the same meaning as the Tuning worker's. */
 const APPLIED_FLAGS = ['enable_approved_not_applied', 'install_approved_not_applied'] as const;
+
+/** The gap stays pending for the next sweep. Read by the queue write, the close and the note. */
+const PENDING_FLAGS = ['enable_gap_pending', 'install_gap_pending'] as const;
 
 interface YamlStep {
   name: string;
@@ -129,6 +133,8 @@ const evaluateExpression = (expression: string, context: Record<string, unknown>
 const appliedOutcome = {
   enable_approved_not_applied: false,
   install_approved_not_applied: false,
+  enable_gap_pending: false,
+  install_gap_pending: false,
 };
 
 /**
@@ -615,13 +621,13 @@ describe('Detection Coverage review', () => {
       [
         'an approved enable the re-read does not confirm',
         { approved: true, dismissed: false },
-        { enable_approved_not_applied: true },
+        { enable_gap_pending: true },
         '',
       ],
       [
         'an approved install the re-read does not confirm',
         { approved: true, dismissed: false },
-        { install_approved_not_applied: true },
+        { install_gap_pending: true },
         '',
       ],
       ['a dismissal', { approved: false, dismissed: true }, {}, 'dismissed'],
@@ -1071,7 +1077,7 @@ describe('Detection Coverage review', () => {
       // `resolve_outcome` and are read here as flags.
       expect(condition).toContain('steps.resolve_outcome.output.decided == true');
       expect(condition).toContain('steps.resolve_outcome.output.creation_unreviewed == false');
-      for (const flag of APPLIED_FLAGS) {
+      for (const flag of PENDING_FLAGS) {
         expect(condition).toContain(`steps.resolve_outcome.output.${flag} == false`);
       }
     });
@@ -1225,46 +1231,47 @@ describe('Detection Coverage review', () => {
       ['a rule deleted since', 'failed', { message: 'HTTP 404: Not Found' }, {}, true],
       ['a rule that could not be read', 'failed', { message: 'HTTP 500: boom' }, {}, true],
       ['an enable that did not land and did not fail', 'succeeded', null, { id: 'r1' }, true],
-    ])(
-      'enable_approved_not_applied for %s',
-      (_scenario, gateStatus, recheckError, rechecked, expected) => {
-        expect(
-          evaluateExpression(String(outcome?.enable_approved_not_applied), {
-            steps: {
-              propose_enable: { output: { decision: 'approved', status: gateStatus } },
-              refetch_rule: { error: null, output: { enabled: false } },
-              recheck_rule: { error: recheckError, output: rechecked },
-            },
-          })
-        ).toBe(expected);
-      }
-    );
+    ])('enable_gap_pending for %s', (_scenario, gateStatus, recheckError, rechecked, expected) => {
+      const steps = {
+        propose_enable: { output: { decision: 'approved', status: gateStatus } },
+        refetch_rule: { error: null, output: { enabled: false } },
+        recheck_rule: { error: recheckError, output: rechecked },
+      };
+
+      expect(evaluateExpression(String(outcome?.enable_gap_pending), { steps })).toBe(expected);
+      // The change did not land in any of these, whether or not the gap stays pending, so
+      // the reported flag is true, the same as the Tuning worker's.
+      expect(evaluateExpression(String(outcome?.enable_approved_not_applied), { steps })).toBe(
+        true
+      );
+    });
 
     // Every stale install case, such as a rule installed meanwhile or a version change,
     // leaves nothing to propose, so the gap is done.
     it.each([
       ['an install that failed on a stale target', 'failed', false],
       ['an install that completed without the rule', 'succeeded', true],
-    ])('install_approved_not_applied for %s', (_scenario, gateStatus, expected) => {
-      expect(
-        evaluateExpression(String(outcome?.install_approved_not_applied), {
-          steps: {
-            propose_install: { output: { decision: 'approved', status: gateStatus } },
-            refetch_rule: { error: { message: 'HTTP 404: not found' }, output: {} },
-          },
-        })
-      ).toBe(expected);
+    ])('install_gap_pending for %s', (_scenario, gateStatus, expected) => {
+      const steps = {
+        propose_install: { output: { decision: 'approved', status: gateStatus } },
+        refetch_rule: { error: { message: 'HTTP 404: not found' }, output: {} },
+      };
+
+      expect(evaluateExpression(String(outcome?.install_gap_pending), { steps })).toBe(expected);
+      expect(evaluateExpression(String(outcome?.install_approved_not_applied), { steps })).toBe(
+        true
+      );
     });
 
     it.each([
       [
         'a stale enable on a deleted rule',
-        { enable_approved_not_applied: true, install_approved_not_applied: false },
+        { enable_gap_pending: true, install_gap_pending: false },
         'The gap stays pending, and the next sweep checks it again.',
       ],
       [
         'a stale install',
-        { enable_approved_not_applied: false, install_approved_not_applied: false },
+        { enable_gap_pending: false, install_gap_pending: false },
         'Nothing was changed, and the gap will not be checked again.',
       ],
     ])('journals why a stale action did nothing for %s', (_scenario, flags, ending) => {

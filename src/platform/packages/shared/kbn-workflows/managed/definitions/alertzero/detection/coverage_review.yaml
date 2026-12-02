@@ -971,13 +971,15 @@ steps:
   # Step 8 of 10: decide whether each approved action was applied, and whether anyone
   # decided at all. The gate's `succeeded` only says the action workflow completed;
   # each flag below also reads the re-read rule, so a re-read that failed or found the
-  # rule unchanged counts as not applied. `close_investigation`, `mark_processed` and
-  # `emit_result` all read these flags, so the investigation, the queue write and the
-  # report cannot disagree.
+  # rule unchanged counts as not applied.
   #
-  # An approved action that failed as non-retryable (status `failed`) found its target stale,
-  # so it does not count as not applied. The exception is an enable whose rule was deleted
-  # or could not be re-read: the gap stays pending for the next sweep.
+  # Two questions are kept apart. `*_approved_not_applied` says the approved change did not
+  # land, the same as `approved_not_applied` in the Rule Tuning worker, and feeds the report.
+  # `*_gap_pending` says the gap stays pending for the next sweep, and feeds
+  # `close_investigation`, `mark_processed` and the note. They differ for an action that
+  # failed as non-retryable (status `failed`): its target is stale, so the change did not
+  # land but the gap is done. The exception is an enable whose rule was deleted or could
+  # not be re-read, where the gap stays pending.
   #
   # `decided` is the no-decision hole for the proposal paths: an expired gate
   # completes with neither `approved` nor `dismissed`. `creation_unreviewed` is the
@@ -995,11 +997,20 @@ steps:
       enable_approved_not_applied: >-
         ${{ steps.propose_enable.output.decision == 'approved'
           and not (steps.refetch_rule.error == null
+            and steps.refetch_rule.output.enabled == true) }}
+      install_approved_not_applied: >-
+        ${{ steps.propose_install.output.decision == 'approved'
+          and not (steps.refetch_rule.error == null
+            and steps.refetch_rule.output.id != null
+            and steps.refetch_rule.output.enabled == true) }}
+      enable_gap_pending: >-
+        ${{ steps.propose_enable.output.decision == 'approved'
+          and not (steps.refetch_rule.error == null
             and steps.refetch_rule.output.enabled == true)
           and not (steps.propose_enable.output.status == 'failed'
             and steps.recheck_rule.error == null
             and steps.recheck_rule.output.id != null) }}
-      install_approved_not_applied: >-
+      install_gap_pending: >-
         ${{ steps.propose_install.output.decision == 'approved'
           and steps.propose_install.output.status != 'failed'
           and not (steps.refetch_rule.error == null
@@ -1047,7 +1058,7 @@ steps:
         message: |-
           **The approved action could not be applied.** The rule changed, was deleted, or is no longer available since this proposal was created.
 
-          {% if steps.resolve_outcome.output.enable_approved_not_applied == true or steps.resolve_outcome.output.install_approved_not_applied == true %}The gap stays pending, and the next sweep checks it again.{% else %}Nothing was changed, and the gap will not be checked again.{% endif %}
+          {% if steps.resolve_outcome.output.enable_gap_pending == true or steps.resolve_outcome.output.install_gap_pending == true %}The gap stays pending, and the next sweep checks it again.{% else %}Nothing was changed, and the gap will not be checked again.{% endif %}
 
   # Step 9 of 10: close the investigation. Metadata writes fire the
   # ai.conversation.metadataUpdated trigger, which is the emit point for downstream
@@ -1061,7 +1072,7 @@ steps:
   - name: close_investigation
     type: switch
     if: "${{ steps.create_investigation.output.conversation_id != null }}"
-    expression: "{% if steps.record_decision.output.approved == true and steps.resolve_outcome.output.enable_approved_not_applied == false and steps.resolve_outcome.output.install_approved_not_applied == false %}approved{% elsif steps.record_decision.output.dismissed == true %}dismissed{% elsif steps.resolve_outcome.output.creation_no_rule == true %}no_rule{% elsif steps.resolve_outcome.output.creation_retry == true %}retry{% endif %}"
+    expression: "{% if steps.record_decision.output.approved == true and steps.resolve_outcome.output.enable_gap_pending == false and steps.resolve_outcome.output.install_gap_pending == false %}approved{% elsif steps.record_decision.output.dismissed == true %}dismissed{% elsif steps.resolve_outcome.output.creation_no_rule == true %}no_rule{% elsif steps.resolve_outcome.output.creation_retry == true %}retry{% endif %}"
     cases:
       - match: approved
         steps:
@@ -1212,8 +1223,8 @@ steps:
         and steps.run_rule_creation.error == null
         and steps.resolve_outcome.output.decided == true
         and steps.resolve_outcome.output.creation_unreviewed == false
-        and steps.resolve_outcome.output.enable_approved_not_applied == false
-        and steps.resolve_outcome.output.install_approved_not_applied == false }}
+        and steps.resolve_outcome.output.enable_gap_pending == false
+        and steps.resolve_outcome.output.install_gap_pending == false }}
     with:
       ai_index_id: "{{ inputs.ai_index_id }}"
       ki_id: "{{ inputs.ki_id }}"
@@ -1392,8 +1403,8 @@ steps:
         ${{ steps.propose_install.output.status == 'succeeded'
           and steps.refetch_rule.error == null
           and steps.refetch_rule.output.id != null }}
-      # Approved but not applied. One flag per action, read from `resolve_outcome`, so a
-      # true flag here also means the indicator is still pending.
+      # Approved but the change did not land. One flag per action, read from `resolve_outcome`.
+      # The indicator is usually still pending too, but not after a stale target.
       enable_approved_not_applied: "${{ steps.resolve_outcome.output.enable_approved_not_applied }}"
       install_approved_not_applied: "${{ steps.resolve_outcome.output.install_approved_not_applied }}"
       check_error: "{{ steps.resolve_failure.output.check_error }}"
