@@ -158,6 +158,26 @@ export interface WriteEntityIdsResult {
    * EUID, so we hash each entityId to match against the failed-hash set.
    */
   relationshipTypeApplied: Record<string, number>;
+  /**
+   * Target ids written per relationship type, summed over the same entities that
+   * `relationshipTypeApplied` counts. A write replaces the entity's list for that type,
+   * so this is the size of the lists as written, not the number of ids that are new.
+   */
+  relationshipTypeLinks: Record<string, number>;
+  /**
+   * Ids the writes added to and removed from the stored lists, per relationship type, over the
+   * same entities as `relationshipTypeLinks`. Holds an entry for every type written, unless the
+   * type is in `relationshipTypesNotCompared`.
+   */
+  relationshipTypeLinkChanges: Record<string, LinkChanges>;
+  /** Relationship types written without reading the stored lists first, so their changes are unknown. */
+  relationshipTypesNotCompared: string[];
+}
+
+/** Ids a write added to and removed from the stored lists of one relationship type. */
+export interface LinkChanges {
+  added: number;
+  removed: number;
 }
 
 /** Per-call state returned alongside WriteEntityIdsResult — not meaningful to accumulate across pages. */
@@ -210,7 +230,139 @@ const EMPTY_RESULT: WriteEntityIdsResult & WriteEntityIdsPageState = {
   errors: 0,
   targetIdsNotInStore: 0,
   relationshipTypeApplied: {},
+  relationshipTypeLinks: {},
+  relationshipTypeLinkChanges: {},
+  relationshipTypesNotCompared: [],
   succeededEntityIds: new Set(),
+};
+
+interface StoredEntity {
+  entity?: {
+    id?: string;
+    relationships?: Record<string, { ids?: string | string[] } | undefined>;
+  };
+}
+
+/** Stored relationship ids per entity id, then per relationship type. */
+type StoredRelationshipIds = Map<string, Record<string, Set<string>>>;
+
+const toStoredIdSets = (
+  relationships: NonNullable<StoredEntity['entity']>['relationships']
+): Record<string, Set<string>> => {
+  const idSets: Record<string, Set<string>> = {};
+  for (const [relType, relationship] of Object.entries(relationships ?? {})) {
+    const ids = relationship?.ids ?? [];
+    idSets[relType] = new Set(Array.isArray(ids) ? ids : [ids]);
+  }
+  return idSets;
+};
+
+/**
+ * Reads the relationship ids the store holds for the entities about to be written, so the
+ * write can be counted as ids added and removed. Returns undefined when the read fails: the
+ * counts are telemetry and must not stop the write.
+ *
+ * Goes through the CRUD client so the read hits the index the write goes to. Earlier writes
+ * of the same run are visible because `bulkUpdateEntity` waits for a refresh.
+ */
+const readStoredRelationshipIds = async (
+  crudClient: EntityUpdateClient,
+  logger: Logger,
+  merged: Map<string, MergedRelationships>,
+  logPrefix: string
+): Promise<StoredRelationshipIds | undefined> => {
+  const entityIds = Array.from(merged.keys());
+  const relTypes = new Set(Array.from(merged.values()).flatMap((rels) => Object.keys(rels)));
+  const source = [
+    'entity.id',
+    ...Array.from(relTypes, (relType) => `entity.relationships.${relType}.ids`),
+  ];
+  const stored: StoredRelationshipIds = new Map();
+
+  try {
+    for (let start = 0; start < entityIds.length; start += TARGET_VALIDATION_CHUNK_SIZE) {
+      const chunk = entityIds.slice(start, start + TARGET_VALIDATION_CHUNK_SIZE);
+      const { entities } = await crudClient.listEntities({
+        filter: { terms: { 'entity.id': chunk } },
+        size: chunk.length,
+        source,
+      });
+      for (const { entity } of entities as StoredEntity[]) {
+        if (entity?.id) {
+          stored.set(entity.id, toStoredIdSets(entity.relationships));
+        }
+      }
+    }
+    return stored;
+  } catch (err) {
+    logger.warn(
+      `${logPrefix} Could not read the stored relationship ids, so ids added and removed ` +
+        `are not counted for this page: ${errMsg(err)}`
+    );
+    return undefined;
+  }
+};
+
+const countLinkChanges = (written: Set<string>, stored: Set<string> | undefined): LinkChanges => {
+  if (!stored) return { added: written.size, removed: 0 };
+  let kept = 0;
+  for (const id of written) {
+    if (stored.has(id)) kept++;
+  }
+  return { added: written.size - kept, removed: stored.size - kept };
+};
+
+/**
+ * Counts what the bulk update landed, per relationship type: entities written, ids written,
+ * and ids added and removed against `storedIds`. Leaves out entities whose bulk item failed.
+ * `bulkUpdateEntity` returns hashed EUIDs in `_id`, so each entity id is hashed to match.
+ */
+const tallyAppliedWrites = (
+  merged: Map<string, MergedRelationships>,
+  failedHashes: Set<string>,
+  storedIds: StoredRelationshipIds | undefined
+): Pick<
+  WriteEntityIdsResult,
+  | 'relationshipTypeApplied'
+  | 'relationshipTypeLinks'
+  | 'relationshipTypeLinkChanges'
+  | 'relationshipTypesNotCompared'
+> &
+  Pick<WriteEntityIdsPageState, 'succeededEntityIds'> => {
+  const relationshipTypeApplied: Record<string, number> = {};
+  const relationshipTypeLinks: Record<string, number> = {};
+  const relationshipTypeLinkChanges: Record<string, LinkChanges> = {};
+  const succeededEntityIds = new Set<string>();
+
+  for (const [entityId, mergedRels] of merged) {
+    if (!failedHashes.has(hashEntityId(entityId))) {
+      succeededEntityIds.add(entityId);
+      for (const [relType, idSet] of Object.entries(mergedRels)) {
+        // A bucketed record carries an empty list for the bucket the actor is not in. Nothing
+        // is written for it, so it is not an applied write.
+        if (idSet.size > 0) {
+          relationshipTypeApplied[relType] = (relationshipTypeApplied[relType] ?? 0) + 1;
+          relationshipTypeLinks[relType] = (relationshipTypeLinks[relType] ?? 0) + idSet.size;
+          if (storedIds) {
+            const { added, removed } = countLinkChanges(idSet, storedIds.get(entityId)?.[relType]);
+            const changes = relationshipTypeLinkChanges[relType] ?? { added: 0, removed: 0 };
+            relationshipTypeLinkChanges[relType] = {
+              added: changes.added + added,
+              removed: changes.removed + removed,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    relationshipTypeApplied,
+    relationshipTypeLinks,
+    relationshipTypeLinkChanges,
+    relationshipTypesNotCompared: storedIds ? [] : Object.keys(relationshipTypeApplied),
+    succeededEntityIds,
+  };
 };
 
 export const writeEntityIds = async (
@@ -220,7 +372,9 @@ export const writeEntityIds = async (
   esClient: ElasticsearchClient,
   namespace: string,
   validateTargetIds = false,
-  logPrefix = ''
+  logPrefix = '',
+  /** Read the stored lists before writing, to count the ids the write adds and removes. */
+  compareWithStoredIds = false
 ): Promise<WriteEntityIdsResult & WriteEntityIdsPageState> => {
   if (records.length === 0) return EMPTY_RESULT;
 
@@ -284,9 +438,16 @@ export const writeEntityIds = async (
       errors: 0,
       targetIdsNotInStore,
       relationshipTypeApplied: {},
+      relationshipTypeLinks: {},
+      relationshipTypeLinkChanges: {},
+      relationshipTypesNotCompared: [],
       validTargetIds,
       succeededEntityIds: new Set<string>(),
     };
+
+  const storedIds = compareWithStoredIds
+    ? await readStoredRelationshipIds(crudClient, logger, merged, logPrefix)
+    : undefined;
 
   logger.info(`${logPrefix} Writing relationship ids for ${objects.length} entity records`);
   const responseErrors = await crudClient.bulkUpdateEntity({ objects, force: true });
@@ -313,28 +474,14 @@ export const writeEntityIds = async (
 
   logger.info(`${logPrefix} Wrote relationship ids for ${updated} entities`);
 
-  // `bulkUpdateEntity` returns hashed EUIDs in `_id`, not raw entity IDs, so we
-  // hash each entityId before checking. Count one per entity per rel-type (not per
-  // target ID) to reflect writes landed, excluding entities whose bulk item failed.
   const failedHashes = new Set(responseErrors.map((e) => e._id));
-  const relationshipTypeApplied: Record<string, number> = {};
-  const succeededEntityIds = new Set<string>();
-  for (const [entityId, mergedRels] of merged) {
-    if (!failedHashes.has(hashEntityId(entityId))) {
-      succeededEntityIds.add(entityId);
-      for (const relType of Object.keys(mergedRels)) {
-        relationshipTypeApplied[relType] = (relationshipTypeApplied[relType] ?? 0) + 1;
-      }
-    }
-  }
 
   return {
     updated,
     notFound: missingErrors.length,
     errors: realErrors.length,
     targetIdsNotInStore,
-    relationshipTypeApplied,
     validTargetIds,
-    succeededEntityIds,
+    ...tallyAppliedWrites(merged, failedHashes, storedIds),
   };
 };

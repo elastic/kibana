@@ -59,6 +59,7 @@ const makeClients = (
   relationshipsClient: RelationshipsClient;
   bulkUpdate: jest.Mock;
   bulkAppend: jest.Mock;
+  listEntities: jest.Mock;
 } => {
   const bulkUpdate = jest.fn().mockResolvedValue(errors);
   // After writeEntityIds, runIntegration calls the metadata append path on
@@ -66,8 +67,11 @@ const makeClients = (
   const bulkAppend = jest
     .fn()
     .mockImplementation(async (docs: unknown[]) => ({ successful: docs.length, failed: 0 }));
+  // Read of the stored relationship ids that precedes a compared write; nothing stored by default.
+  const listEntities = jest.fn().mockResolvedValue({ entities: [] });
   const crudClient = {
     bulkUpdateEntity: bulkUpdate,
+    listEntities,
   } as unknown as EntityUpdateClient;
   const entityMetadataClient = {
     bulkAppendMetadata: bulkAppend,
@@ -75,7 +79,14 @@ const makeClients = (
   const relationshipsClient = {
     clearRelationshipIds: jest.fn().mockResolvedValue({ updated: 0, total: 0 }),
   } as unknown as RelationshipsClient;
-  return { crudClient, entityMetadataClient, relationshipsClient, bulkUpdate, bulkAppend };
+  return {
+    crudClient,
+    entityMetadataClient,
+    relationshipsClient,
+    bulkUpdate,
+    bulkAppend,
+    listEntities,
+  };
 };
 
 const baseConfig: RelationshipIntegrationConfig = {
@@ -1531,6 +1542,8 @@ describe('runRelationshipMaintainer', () => {
       const collector: RelationshipMaintainerTelemetryCollector = {
         sources: [],
         relationshipTypeApplied: {},
+        relationshipTypeLinks: {},
+        relationshipTypeLinkChanges: {},
       };
 
       await runRelationshipMaintainer({
@@ -1562,6 +1575,312 @@ describe('runRelationshipMaintainer', () => {
       });
     });
 
+    it('adds up the entities and the ids written per relationship type across pages and integrations', async () => {
+      const { esClient, search, esql } = makeEsClient();
+      const { crudClient, entityMetadataClient, relationshipsClient } = makeClients();
+      const accessesColumns = [
+        { name: 'actorUserId', type: 'keyword' },
+        { name: 'accesses_frequently', type: 'keyword' },
+        { name: 'accesses_infrequently', type: 'keyword' },
+      ];
+
+      // elastic_defend, page 1 of 2
+      search.mockResolvedValueOnce(
+        successResponse([{ key: { 'user.name': 'alice' }, doc_count: 5 }], { 'user.name': 'alice' })
+      );
+      esql.mockResolvedValueOnce({
+        columns: accessesColumns,
+        values: [['user:alice@corp', ['host:H1', 'host:H2'], ['host:H3']]],
+      });
+      // elastic_defend, page 2 of 2
+      search.mockResolvedValueOnce(
+        successResponse([{ key: { 'user.name': 'bob' }, doc_count: 1 }])
+      );
+      esql.mockResolvedValueOnce({
+        columns: accessesColumns,
+        values: [['user:bob@corp', ['host:H1'], null]],
+      });
+      // okta
+      search.mockResolvedValueOnce(
+        successResponse([{ key: { 'user.name': 'carol' }, doc_count: 1 }])
+      );
+      esql.mockResolvedValueOnce({
+        columns: [
+          { name: 'actorUserId', type: 'keyword' },
+          { name: 'communicates_with', type: 'keyword' },
+        ],
+        values: [['user:carol@okta', ['user:dave@okta', 'user:erin@okta']]],
+      });
+
+      const collector: RelationshipMaintainerTelemetryCollector = {
+        sources: [],
+        relationshipTypeApplied: {},
+        relationshipTypeLinks: {},
+        relationshipTypeLinkChanges: {},
+      };
+
+      await runRelationshipMaintainer({
+        esClient,
+        logger: loggerMock.create(),
+        namespace: 'default',
+        crudClient,
+        entityMetadataClient,
+        relationshipsClient,
+        integrations: [baseConfig, oktaConfig],
+        maintainerName: 'communicates_with',
+        telemetryCollector: collector,
+      });
+
+      expect(collector.relationshipTypeApplied).toEqual({
+        accesses_frequently: 2,
+        accesses_infrequently: 1,
+        communicates_with: 1,
+      });
+      expect(collector.relationshipTypeLinks).toEqual({
+        accesses_frequently: 3,
+        accesses_infrequently: 1,
+        communicates_with: 2,
+      });
+    });
+
+    describe('ids added and removed', () => {
+      const supervisesColumns = [
+        { name: 'actorUserId', type: 'keyword' },
+        { name: 'supervises', type: 'keyword' },
+      ];
+      const supervisesConfig = (id: string): RelationshipIntegrationConfig => ({
+        kind: 'standard',
+        id,
+        name: id,
+        indexPattern: (ns) => `logs-${id}-${ns}`,
+        targetEntityType: 'user',
+        relationshipKey: 'supervises',
+        esqlWhereClause: 'true',
+      });
+      const newCollector = (): RelationshipMaintainerTelemetryCollector => ({
+        sources: [],
+        relationshipTypeApplied: {},
+        relationshipTypeLinks: {},
+        relationshipTypeLinkChanges: {},
+      });
+      const storedSupervises = (entityId: string, ids: string[]) => ({
+        entities: [{ entity: { id: entityId, relationships: { supervises: { ids } } } }],
+      });
+
+      it('adds up the ids added and removed per relationship type across integrations', async () => {
+        const { esClient, search, esql } = makeEsClient();
+        const { crudClient, entityMetadataClient, relationshipsClient, listEntities } =
+          makeClients();
+
+        // okta: alice held [bob, carol], now holds [carol, dave]
+        search.mockResolvedValueOnce(
+          successResponse([{ key: { 'user.name': 'alice' }, doc_count: 1 }])
+        );
+        esql.mockResolvedValueOnce({
+          columns: supervisesColumns,
+          values: [['user:alice@corp', ['user:carol@corp', 'user:dave@corp']]],
+        });
+        listEntities.mockResolvedValueOnce(
+          storedSupervises('user:alice@corp', ['user:bob@corp', 'user:carol@corp'])
+        );
+        // entra: erin held [frank], now holds [frank, grace, heidi]
+        search.mockResolvedValueOnce(
+          successResponse([{ key: { 'user.name': 'erin' }, doc_count: 1 }])
+        );
+        esql.mockResolvedValueOnce({
+          columns: supervisesColumns,
+          values: [['user:erin@corp', ['user:frank@corp', 'user:grace@corp', 'user:heidi@corp']]],
+        });
+        listEntities.mockResolvedValueOnce(storedSupervises('user:erin@corp', ['user:frank@corp']));
+
+        const collector = newCollector();
+        await runRelationshipMaintainer({
+          esClient,
+          logger: loggerMock.create(),
+          namespace: 'default',
+          crudClient,
+          entityMetadataClient,
+          relationshipsClient,
+          integrations: [supervisesConfig('okta'), supervisesConfig('entra')],
+          maintainerName: 'supervises',
+          telemetryCollector: collector,
+        });
+
+        expect(collector.relationshipTypeLinks).toEqual({ supervises: 5 });
+        expect(collector.relationshipTypeLinkChanges).toEqual({
+          supervises: { added: 3, removed: 1 },
+        });
+      });
+
+      it('leaves out a relationship type whose lists a pre-run reset cleared, without reading them', async () => {
+        const { esClient, search, esql } = makeEsClient();
+        const { crudClient, entityMetadataClient, relationshipsClient, listEntities } =
+          makeClients();
+
+        // okta, compared
+        search.mockResolvedValueOnce(
+          successResponse([{ key: { 'user.name': 'alice' }, doc_count: 1 }])
+        );
+        esql.mockResolvedValueOnce({
+          columns: supervisesColumns,
+          values: [['user:alice@corp', ['user:bob@corp']]],
+        });
+        // workday: source check, then one page written after the reset
+        search.mockResolvedValueOnce(sourcePresenceResponse(1));
+        search.mockResolvedValueOnce(
+          successResponse([{ key: { 'user.name': 'erin' }, doc_count: 1 }])
+        );
+        esql.mockResolvedValueOnce({
+          columns: supervisesColumns,
+          values: [['user:erin@corp', ['user:frank@corp']]],
+        });
+
+        const collector = newCollector();
+        await runRelationshipMaintainer({
+          esClient,
+          logger: loggerMock.create(),
+          namespace: 'default',
+          crudClient,
+          entityMetadataClient,
+          relationshipsClient,
+          integrations: [
+            supervisesConfig('okta'),
+            {
+              ...supervisesConfig('workday'),
+              resetRelationshipsBeforeRun: { entitySource: 'workday' },
+            },
+          ],
+          maintainerName: 'supervises',
+          telemetryCollector: collector,
+        });
+
+        // Only okta's write reads the stored lists.
+        expect(listEntities).toHaveBeenCalledTimes(1);
+        expect(collector.relationshipTypeLinks).toEqual({ supervises: 2 });
+        expect(collector.relationshipTypeLinkChanges).toEqual({});
+      });
+
+      it('leaves out a relationship type whose lists a reset cleared even when the reset run wrote nothing', async () => {
+        const { esClient, search, esql } = makeEsClient();
+        const { crudClient, entityMetadataClient, relationshipsClient } = makeClients();
+
+        search.mockResolvedValueOnce(
+          successResponse([{ key: { 'user.name': 'alice' }, doc_count: 1 }])
+        );
+        esql.mockResolvedValueOnce({
+          columns: supervisesColumns,
+          values: [['user:alice@corp', ['user:bob@corp']]],
+        });
+        // workday: the source check passes and the reset runs, but no actor is found
+        search.mockResolvedValueOnce(sourcePresenceResponse(1));
+        search.mockResolvedValueOnce(successResponse([]));
+
+        const collector = newCollector();
+        await runRelationshipMaintainer({
+          esClient,
+          logger: loggerMock.create(),
+          namespace: 'default',
+          crudClient,
+          entityMetadataClient,
+          relationshipsClient,
+          integrations: [
+            supervisesConfig('okta'),
+            {
+              ...supervisesConfig('workday'),
+              resetRelationshipsBeforeRun: { entitySource: 'workday' },
+            },
+          ],
+          maintainerName: 'supervises',
+          telemetryCollector: collector,
+        });
+
+        expect(collector.relationshipTypeLinkChanges).toEqual({});
+      });
+
+      it('keeps the changes when a reset is configured but skipped for lack of source documents', async () => {
+        const { esClient, search, esql } = makeEsClient();
+        const { crudClient, entityMetadataClient, relationshipsClient } = makeClients();
+
+        search.mockResolvedValueOnce(
+          successResponse([{ key: { 'user.name': 'alice' }, doc_count: 1 }])
+        );
+        esql.mockResolvedValueOnce({
+          columns: supervisesColumns,
+          values: [['user:alice@corp', ['user:bob@corp']]],
+        });
+        // workday: nothing to repopulate from, so nothing is cleared
+        search.mockResolvedValueOnce(sourcePresenceResponse(0));
+
+        const collector = newCollector();
+        await runRelationshipMaintainer({
+          esClient,
+          logger: loggerMock.create(),
+          namespace: 'default',
+          crudClient,
+          entityMetadataClient,
+          relationshipsClient,
+          integrations: [
+            supervisesConfig('okta'),
+            {
+              ...supervisesConfig('workday'),
+              resetRelationshipsBeforeRun: { entitySource: 'workday' },
+            },
+          ],
+          maintainerName: 'supervises',
+          telemetryCollector: collector,
+        });
+
+        expect(collector.relationshipTypeLinkChanges).toEqual({
+          supervises: { added: 1, removed: 0 },
+        });
+      });
+
+      it('leaves out a relationship type when the stored lists could not be read for one of its pages', async () => {
+        const { esClient, search, esql } = makeEsClient();
+        const { crudClient, entityMetadataClient, relationshipsClient, listEntities, bulkUpdate } =
+          makeClients();
+
+        search.mockResolvedValueOnce(
+          successResponse([{ key: { 'user.name': 'alice' }, doc_count: 1 }], {
+            'user.name': 'alice',
+          })
+        );
+        esql.mockResolvedValueOnce({
+          columns: supervisesColumns,
+          values: [['user:alice@corp', ['user:bob@corp']]],
+        });
+        search.mockResolvedValueOnce(
+          successResponse([{ key: { 'user.name': 'erin' }, doc_count: 1 }])
+        );
+        esql.mockResolvedValueOnce({
+          columns: supervisesColumns,
+          values: [['user:erin@corp', ['user:frank@corp']]],
+        });
+        listEntities.mockResolvedValueOnce({ entities: [] });
+        listEntities.mockRejectedValueOnce(new Error('read boom'));
+
+        const collector = newCollector();
+        const result = await runRelationshipMaintainer({
+          esClient,
+          logger: loggerMock.create(),
+          namespace: 'default',
+          crudClient,
+          entityMetadataClient,
+          relationshipsClient,
+          integrations: [supervisesConfig('okta')],
+          maintainerName: 'supervises',
+          telemetryCollector: collector,
+        });
+
+        // The failed read does not stop the write.
+        expect(bulkUpdate).toHaveBeenCalledTimes(2);
+        expect(result.totalWritten).toBe(2);
+        expect(collector.sources[0].outcome).toBe('producing');
+        expect(collector.relationshipTypeLinks).toEqual({ supervises: 2 });
+        expect(collector.relationshipTypeLinkChanges).toEqual({});
+      });
+    });
+
     it('records outcome: error and partial counts when integration throws', async () => {
       const { esClient, search, esql } = makeEsClient();
       const { crudClient, entityMetadataClient, relationshipsClient } = makeClients();
@@ -1575,6 +1894,8 @@ describe('runRelationshipMaintainer', () => {
       const collector: RelationshipMaintainerTelemetryCollector = {
         sources: [],
         relationshipTypeApplied: {},
+        relationshipTypeLinks: {},
+        relationshipTypeLinkChanges: {},
       };
 
       await runRelationshipMaintainer({
@@ -1614,6 +1935,8 @@ describe('runRelationshipMaintainer', () => {
       const collect = (): RelationshipMaintainerTelemetryCollector => ({
         sources: [],
         relationshipTypeApplied: {},
+        relationshipTypeLinks: {},
+        relationshipTypeLinkChanges: {},
       });
 
       it('attributes the failure to fetch-actors when the composite agg throws', async () => {
@@ -1798,6 +2121,8 @@ describe('runRelationshipMaintainer', () => {
       const collector: RelationshipMaintainerTelemetryCollector = {
         sources: [],
         relationshipTypeApplied: {},
+        relationshipTypeLinks: {},
+        relationshipTypeLinkChanges: {},
       };
 
       await runRelationshipMaintainer({
@@ -1840,6 +2165,8 @@ describe('runRelationshipMaintainer', () => {
       const collector: RelationshipMaintainerTelemetryCollector = {
         sources: [],
         relationshipTypeApplied: {},
+        relationshipTypeLinks: {},
+        relationshipTypeLinkChanges: {},
       };
 
       await runRelationshipMaintainer({
@@ -1881,6 +2208,8 @@ describe('runRelationshipMaintainer', () => {
       const collector: RelationshipMaintainerTelemetryCollector = {
         sources: [],
         relationshipTypeApplied: {},
+        relationshipTypeLinks: {},
+        relationshipTypeLinkChanges: {},
       };
 
       await runRelationshipMaintainer({
@@ -2015,6 +2344,8 @@ describe('runRelationshipMaintainer', () => {
       const collector: RelationshipMaintainerTelemetryCollector = {
         sources: [],
         relationshipTypeApplied: {},
+        relationshipTypeLinks: {},
+        relationshipTypeLinkChanges: {},
       };
 
       cpsSearch.mockResolvedValueOnce(

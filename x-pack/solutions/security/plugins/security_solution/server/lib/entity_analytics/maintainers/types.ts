@@ -33,10 +33,21 @@ export interface RelationshipMaintainerSourceResult {
 
 /**
  * Optional mutable collector passed by callers that want full-fidelity telemetry.
- * Engine populates `sources` once per integration and accumulates `relationshipTypeApplied`
- * across integrations. Callers read it after `runRelationshipMaintainer` returns.
+ * Engine populates `sources` once per integration and accumulates `relationshipTypeApplied`,
+ * `relationshipTypeLinks` and `relationshipTypeLinkChanges` across integrations. Callers read
+ * it after `runRelationshipMaintainer` returns.
  */
 export interface RelationshipMaintainerTelemetryCollector {
   sources: RelationshipMaintainerSourceResult[];
+  /** Entities written, per relationship type. */
   relationshipTypeApplied: Record<string, number>;
+  /** Target ids written to those entities, per relationship type. */
+  relationshipTypeLinks: Record<string, number>;
+  /**
+   * Target ids the writes added to and removed from the lists the store held, per relationship
+   * type. `added - removed` is the net change in stored ids. A type is left out when the count
+   * does not cover every write of it in the run: its lists were cleared by a pre-run reset, or
+   * the stored lists could not be read.
+   */
+  relationshipTypeLinkChanges: Record<string, { added: number; removed: number }>;
 }

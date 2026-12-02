@@ -27,12 +27,13 @@ import {
   buildLookbackFilter,
   getPageActorValues,
 } from './build_actor_discovery_query';
-import { preRunReset } from './pre_run_reset';
+import { getRelationshipKeys, preRunReset } from './pre_run_reset';
 import { isIndexNotFound, errMsg } from './es_errors';
 import { buildTargetsPerActorQuery } from './build_targets_per_actor_query';
 import { parseTargetsPerActorRows } from './parse_targets_per_actor_rows';
 import {
   writeEntityIds,
+  type LinkChanges,
   type WriteEntityIdsResult,
   type WriteEntityIdsPageState,
 } from './update_entities';
@@ -68,6 +69,20 @@ function mergeRelTypeApplied(
   const merged = { ...a };
   for (const [k, v] of Object.entries(b)) {
     merged[k] = (merged[k] ?? 0) + v;
+  }
+  return merged;
+}
+
+function mergeLinkChanges(
+  a: Record<string, LinkChanges>,
+  b: Record<string, LinkChanges>
+): Record<string, LinkChanges> {
+  const merged = { ...a };
+  for (const [relType, { added, removed }] of Object.entries(b)) {
+    merged[relType] = {
+      added: (merged[relType]?.added ?? 0) + added,
+      removed: (merged[relType]?.removed ?? 0) + removed,
+    };
   }
   return merged;
 }
@@ -211,6 +226,9 @@ async function runIntegration(
     errors: 0,
     targetIdsNotInStore: 0,
     relationshipTypeApplied: {},
+    relationshipTypeLinks: {},
+    relationshipTypeLinkChanges: {},
+    relationshipTypesNotCompared: [],
   };
   let totalMetadataResult: WriteRelationshipMetadatasResult = {
     docsAttempted: 0,
@@ -238,6 +256,13 @@ async function runIntegration(
       iterations: 0,
       truncated: false,
     };
+  }
+
+  // A reset empties the stored lists, so every id written after it would look new and none
+  // removed. The writes skip the comparison and the keys are reported as not compared.
+  const compareWithStoredIds = !config.resetRelationshipsBeforeRun;
+  if (!compareWithStoredIds) {
+    totalWriteResult.relationshipTypesNotCompared = getRelationshipKeys(config);
   }
 
   // Labels the catch-block log so operators can tell which step failed.
@@ -334,7 +359,8 @@ async function runIntegration(
               esClient,
               namespace,
               config.validateTargetIds,
-              logPrefix
+              logPrefix,
+              compareWithStoredIds
             )
         );
         // Accumulate the entity write immediately — BEFORE the metadata write,
@@ -348,6 +374,20 @@ async function runIntegration(
           relationshipTypeApplied: mergeRelTypeApplied(
             totalWriteResult.relationshipTypeApplied,
             pageWrite.relationshipTypeApplied
+          ),
+          relationshipTypeLinks: mergeRelTypeApplied(
+            totalWriteResult.relationshipTypeLinks,
+            pageWrite.relationshipTypeLinks
+          ),
+          relationshipTypeLinkChanges: mergeLinkChanges(
+            totalWriteResult.relationshipTypeLinkChanges,
+            pageWrite.relationshipTypeLinkChanges
+          ),
+          relationshipTypesNotCompared: Array.from(
+            new Set([
+              ...totalWriteResult.relationshipTypesNotCompared,
+              ...pageWrite.relationshipTypesNotCompared,
+            ])
           ),
         };
 
@@ -480,8 +520,9 @@ export const runRelationshipMaintainer = async ({
   requestTimeoutMs?: number;
   /**
    * Optional. Engine populates one entry per integration into `sources` and
-   * accumulates per-rel-type applied counts in `relationshipTypeApplied` for callers
-   * that want full-fidelity run telemetry.
+   * accumulates per-rel-type applied counts in `relationshipTypeApplied`, ids written
+   * in `relationshipTypeLinks` and ids added and removed in `relationshipTypeLinkChanges`
+   * for callers that want full-fidelity run telemetry.
    */
   telemetryCollector?: RelationshipMaintainerTelemetryCollector;
 }): Promise<{
@@ -545,6 +586,7 @@ export const runRelationshipMaintainer = async ({
   let totalTargetIdsNotInStore = 0;
   let totalIterations = 0;
   let truncated = false;
+  const relationshipTypesNotCompared = new Set<string>();
 
   for (const config of integrations) {
     if (signal?.aborted) {
@@ -625,7 +667,28 @@ export const runRelationshipMaintainer = async ({
         telemetryCollector.relationshipTypeApplied[relType] =
           (telemetryCollector.relationshipTypeApplied[relType] ?? 0) + count;
       }
+      for (const [relType, links] of Object.entries(write.relationshipTypeLinks)) {
+        telemetryCollector.relationshipTypeLinks[relType] =
+          (telemetryCollector.relationshipTypeLinks[relType] ?? 0) + links;
+      }
+      telemetryCollector.relationshipTypeLinkChanges = mergeLinkChanges(
+        telemetryCollector.relationshipTypeLinkChanges,
+        write.relationshipTypeLinkChanges
+      );
+      for (const relType of write.relationshipTypesNotCompared) {
+        relationshipTypesNotCompared.add(relType);
+      }
     }
+  }
+
+  // Changes are reported for a type only when every write of it in this run was compared;
+  // a partial count would read as a complete one.
+  if (telemetryCollector) {
+    telemetryCollector.relationshipTypeLinkChanges = Object.fromEntries(
+      Object.entries(telemetryCollector.relationshipTypeLinkChanges).filter(
+        ([relType]) => !relationshipTypesNotCompared.has(relType)
+      )
+    );
   }
 
   return {

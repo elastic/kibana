@@ -8,6 +8,7 @@
 import type { RegisterEntityMaintainerConfig } from '@kbn/entity-store/server';
 
 import { runRelationshipMaintainer } from '../engine/run_relationship_maintainer';
+import { toRelationshipBreakdown } from '../relationship_breakdown';
 import type { RelationshipMaintainerTelemetryCollector } from '../types';
 import { ACCESSES_INTEGRATION_RELATIONSHIP_CONFIGS } from './configs';
 
@@ -35,6 +36,8 @@ export const accessesFrequentlyMaintainer: RegisterEntityMaintainerConfig = {
     const collector: RelationshipMaintainerTelemetryCollector = {
       sources: [],
       relationshipTypeApplied: {},
+      relationshipTypeLinks: {},
+      relationshipTypeLinkChanges: {},
     };
 
     const result = await runRelationshipMaintainer({
@@ -66,12 +69,7 @@ export const accessesFrequentlyMaintainer: RegisterEntityMaintainerConfig = {
         metadataDocsFailed: result.totalMetadataDocsFailed,
       },
       sources: collector.sources,
-      ...(Object.keys(collector.relationshipTypeApplied).length > 0 && {
-        breakdown: Object.entries(collector.relationshipTypeApplied).map(([name, count]) => ({
-          name,
-          count,
-        })),
-      }),
+      ...toRelationshipBreakdown(collector),
     });
 
     logger.info(

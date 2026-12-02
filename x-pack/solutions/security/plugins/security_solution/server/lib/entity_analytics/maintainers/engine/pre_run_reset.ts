@@ -8,6 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import type { RelationshipsClient } from '@kbn/entity-store/server';
+import type { EntityRelationshipKey } from '@kbn/entity-store/common/domain/definitions/common_fields';
 
 import type { RelationshipIntegrationConfig } from './types';
 import { buildActorDiscoveryQuery } from './build_actor_discovery_query';
@@ -72,6 +73,17 @@ const hasRepopulatableSource = async (
   }
 };
 
+/** Lists the relationship keys a config writes: both buckets of a bucketed config, the single key otherwise. */
+export const getRelationshipKeys = (
+  config: RelationshipIntegrationConfig
+): EntityRelationshipKey[] =>
+  config.kind === 'bucketed'
+    ? [
+        config.bucketTargetByThreshold.aboveThresholdRelationship,
+        config.bucketTargetByThreshold.belowThresholdRelationship,
+      ]
+    : [config.relationshipKey];
+
 /**
  * Clears every relationship key the config writes, for the configured entity
  * source. Returns the entity documents updated and matched, summed across keys,
@@ -84,16 +96,8 @@ const clearConfiguredRelationships = async (
   relationshipsClient: RelationshipsClient,
   signal: AbortSignal | undefined
 ): Promise<{ updated: number; total: number }> => {
-  const relationshipKeys =
-    config.kind === 'bucketed'
-      ? [
-          config.bucketTargetByThreshold.aboveThresholdRelationship,
-          config.bucketTargetByThreshold.belowThresholdRelationship,
-        ]
-      : [config.relationshipKey];
-
   const cleared = { updated: 0, total: 0 };
-  for (const relationshipKey of relationshipKeys) {
+  for (const relationshipKey of getRelationshipKeys(config)) {
     const { updated, total } = await relationshipsClient.clearRelationshipIds({
       entitySource,
       relationshipKey,

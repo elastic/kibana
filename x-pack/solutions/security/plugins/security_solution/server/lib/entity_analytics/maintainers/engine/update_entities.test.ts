@@ -43,6 +43,9 @@ describe('writeEntityIds', () => {
       errors: 0,
       targetIdsNotInStore: 0,
       relationshipTypeApplied: {},
+      relationshipTypeLinks: {},
+      relationshipTypeLinkChanges: {},
+      relationshipTypesNotCompared: [],
       succeededEntityIds: new Set(),
     });
     expect(crudClient.bulkUpdateEntity).not.toHaveBeenCalled();
@@ -70,6 +73,9 @@ describe('writeEntityIds', () => {
       errors: 0,
       targetIdsNotInStore: 0,
       relationshipTypeApplied: {},
+      relationshipTypeLinks: {},
+      relationshipTypeLinkChanges: {},
+      relationshipTypesNotCompared: [],
       succeededEntityIds: new Set(),
     });
     expect(crudClient.bulkUpdateEntity).not.toHaveBeenCalled();
@@ -100,6 +106,9 @@ describe('writeEntityIds', () => {
       errors: 0,
       targetIdsNotInStore: 0,
       relationshipTypeApplied: {},
+      relationshipTypeLinks: {},
+      relationshipTypeLinkChanges: {},
+      relationshipTypesNotCompared: [],
       succeededEntityIds: new Set(),
     });
     expect(crudClient.bulkUpdateEntity).not.toHaveBeenCalled();
@@ -383,6 +392,282 @@ describe('writeEntityIds', () => {
       expect(result.relationshipTypeApplied).toEqual({ accesses_frequently: 1 }); // bob only
       expect(result.updated).toBe(1);
       expect(result.errors).toBe(1);
+    });
+  });
+
+  describe('relationshipTypeLinks', () => {
+    const write = (
+      crudClient: EntityUpdateClient,
+      records: EntityRelationshipRecord[],
+      esClient = stubEsClient,
+      validateTargetIds = false
+    ) =>
+      writeEntityIds(
+        crudClient,
+        loggerMock.create(),
+        records,
+        esClient,
+        TEST_NAMESPACE,
+        validateTargetIds
+      );
+
+    it('returns empty relationshipTypeLinks when records is empty', async () => {
+      const result = await write(makeCrudClient(), []);
+      expect(result.relationshipTypeLinks).toEqual({});
+    });
+
+    it('sums the ids written per relationship type, counting an id once per entity', async () => {
+      const records: EntityRelationshipRecord[] = [
+        {
+          entityId: 'user:alice@corp',
+          entityType: 'user',
+          relationships: {
+            accesses_frequently: ['host:web-01', 'host:web-02'],
+            accesses_infrequently: ['host:db-01'],
+          },
+        },
+        // A second record for alice repeats web-02 and adds web-03.
+        {
+          entityId: 'user:alice@corp',
+          entityType: 'user',
+          relationships: { accesses_frequently: ['host:web-02', 'host:web-03'] },
+        },
+        {
+          entityId: 'user:bob@corp',
+          entityType: 'user',
+          relationships: { accesses_frequently: ['host:web-01'] },
+        },
+      ];
+
+      const result = await write(makeCrudClient(), records);
+
+      expect(result.relationshipTypeApplied).toEqual({
+        accesses_frequently: 2,
+        accesses_infrequently: 1,
+      });
+      expect(result.relationshipTypeLinks).toEqual({
+        accesses_frequently: 4, // alice 3, bob 1
+        accesses_infrequently: 1,
+      });
+    });
+
+    it('does not count an empty list as an applied write', async () => {
+      const records: EntityRelationshipRecord[] = [
+        {
+          entityId: 'user:alice@corp',
+          entityType: 'user',
+          relationships: { accesses_frequently: ['host:web-01'], accesses_infrequently: [] },
+        },
+      ];
+
+      const result = await write(makeCrudClient(), records);
+
+      expect(result.relationshipTypeApplied).toEqual({ accesses_frequently: 1 });
+      expect(result.relationshipTypeLinks).toEqual({ accesses_frequently: 1 });
+    });
+
+    it('leaves out the ids of entities whose write failed', async () => {
+      const crudClient = {
+        bulkUpdateEntity: jest
+          .fn()
+          .mockResolvedValue([
+            { _id: hashEntityId('user:alice@corp'), status: 404, type: 'not_found', reason: '' },
+          ]),
+      } as unknown as EntityUpdateClient;
+      const records: EntityRelationshipRecord[] = [
+        {
+          entityId: 'user:alice@corp',
+          entityType: 'user',
+          relationships: { communicates_with: ['host:a', 'host:b', 'host:c'] },
+        },
+        {
+          entityId: 'user:bob@corp',
+          entityType: 'user',
+          relationships: { communicates_with: ['host:a', 'host:b'] },
+        },
+      ];
+
+      const result = await write(crudClient, records);
+
+      expect(result.relationshipTypeLinks).toEqual({ communicates_with: 2 }); // bob only
+    });
+
+    it('leaves out target ids that are not in the store', async () => {
+      const esClient = {
+        search: jest.fn().mockResolvedValue({
+          hits: { hits: [{ fields: { 'entity.id': ['host:a'] } }] },
+        }),
+      } as unknown as ElasticsearchClient;
+      const records: EntityRelationshipRecord[] = [
+        {
+          entityId: 'user:alice@corp',
+          entityType: 'user',
+          relationships: { administers: ['host:a', 'host:ghost-1', 'host:ghost-2'] },
+        },
+      ];
+
+      const result = await write(makeCrudClient(), records, esClient, true);
+
+      expect(result.targetIdsNotInStore).toBe(2);
+      expect(result.relationshipTypeLinks).toEqual({ administers: 1 });
+    });
+  });
+
+  describe('relationshipTypeLinkChanges', () => {
+    const makeComparingCrudClient = (
+      storedEntities: Array<{ entity: { id: string; relationships?: object } }>,
+      errors: Array<{ _id: string; status: number }> = []
+    ) => {
+      const listEntities = jest.fn().mockResolvedValue({ entities: storedEntities });
+      const bulkUpdateEntity = jest.fn().mockResolvedValue(errors);
+      const crudClient = { listEntities, bulkUpdateEntity } as unknown as EntityUpdateClient;
+      return { crudClient, listEntities, bulkUpdateEntity };
+    };
+
+    const write = (
+      crudClient: EntityUpdateClient,
+      records: EntityRelationshipRecord[],
+      logger = loggerMock.create()
+    ) => writeEntityIds(crudClient, logger, records, stubEsClient, TEST_NAMESPACE, false, '', true);
+
+    const record = (
+      entityId: string,
+      relationships: Record<string, string[]>
+    ): EntityRelationshipRecord => ({ entityId, entityType: 'user', relationships });
+
+    it('does not read the stored lists unless asked to, and reports the types as not compared', async () => {
+      const { crudClient, listEntities } = makeComparingCrudClient([]);
+
+      const result = await writeEntityIds(
+        crudClient,
+        loggerMock.create(),
+        [record('user:alice@corp', { communicates_with: ['host:a'] })],
+        stubEsClient,
+        TEST_NAMESPACE
+      );
+
+      expect(listEntities).not.toHaveBeenCalled();
+      expect(result.relationshipTypeLinkChanges).toEqual({});
+      expect(result.relationshipTypesNotCompared).toEqual(['communicates_with']);
+    });
+
+    it('counts the ids a write adds to and removes from the stored lists', async () => {
+      const { crudClient } = makeComparingCrudClient([
+        {
+          entity: {
+            id: 'user:alice@corp',
+            relationships: { communicates_with: { ids: ['host:a', 'host:b', 'host:c'] } },
+          },
+        },
+        // A list of one id comes back from the source as a bare string.
+        {
+          entity: {
+            id: 'user:carol@corp',
+            relationships: { communicates_with: { ids: 'host:a' } },
+          },
+        },
+      ]);
+
+      const result = await write(crudClient, [
+        // Keeps b and c, adds d and e, drops a.
+        record('user:alice@corp', { communicates_with: ['host:b', 'host:c', 'host:d', 'host:e'] }),
+        // In the store, but with no list of this type yet.
+        record('user:bob@corp', { communicates_with: ['host:a', 'host:b'] }),
+        // Unchanged.
+        record('user:carol@corp', { communicates_with: ['host:a'] }),
+      ]);
+
+      expect(result.relationshipTypeLinks).toEqual({ communicates_with: 7 });
+      expect(result.relationshipTypeLinkChanges).toEqual({
+        communicates_with: { added: 4, removed: 1 },
+      });
+      expect(result.relationshipTypesNotCompared).toEqual([]);
+    });
+
+    it('reads only the ids of the entities and relationship types it writes, before writing', async () => {
+      const { crudClient, listEntities, bulkUpdateEntity } = makeComparingCrudClient([]);
+
+      await write(crudClient, [
+        record('user:alice@corp', {
+          accesses_frequently: ['host:a'],
+          accesses_infrequently: ['host:b'],
+        }),
+        record('user:bob@corp', { accesses_frequently: ['host:a'] }),
+      ]);
+
+      expect(listEntities).toHaveBeenCalledTimes(1);
+      expect(listEntities).toHaveBeenCalledWith({
+        filter: { terms: { 'entity.id': ['user:alice@corp', 'user:bob@corp'] } },
+        size: 2,
+        source: [
+          'entity.id',
+          'entity.relationships.accesses_frequently.ids',
+          'entity.relationships.accesses_infrequently.ids',
+        ],
+      });
+      expect(listEntities.mock.invocationCallOrder[0]).toBeLessThan(
+        bulkUpdateEntity.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('reports a relationship type that did not change with zero ids added and removed', async () => {
+      const { crudClient } = makeComparingCrudClient([
+        { entity: { id: 'user:alice@corp', relationships: { owns: { ids: ['host:a'] } } } },
+      ]);
+
+      const result = await write(crudClient, [record('user:alice@corp', { owns: ['host:a'] })]);
+
+      expect(result.relationshipTypeLinkChanges).toEqual({ owns: { added: 0, removed: 0 } });
+    });
+
+    it('leaves out the changes of entities whose write failed', async () => {
+      const { crudClient } = makeComparingCrudClient(
+        [{ entity: { id: 'user:bob@corp', relationships: { owns: { ids: ['host:a'] } } } }],
+        [{ _id: hashEntityId('user:alice@corp'), status: 404 }]
+      );
+
+      const result = await write(crudClient, [
+        record('user:alice@corp', { owns: ['host:a', 'host:b', 'host:c'] }),
+        record('user:bob@corp', { owns: ['host:b'] }),
+      ]);
+
+      expect(result.relationshipTypeLinkChanges).toEqual({ owns: { added: 1, removed: 1 } }); // bob only
+    });
+
+    it('reads the stored lists in chunks', async () => {
+      const { crudClient, listEntities } = makeComparingCrudClient([]);
+      const records = Array.from({ length: TARGET_VALIDATION_CHUNK_SIZE + 1 }, (_, i) =>
+        record(`user:u${i}@corp`, { owns: ['host:a'] })
+      );
+
+      const result = await write(crudClient, records);
+
+      expect(listEntities.mock.calls.map(([{ size }]) => size)).toEqual([
+        TARGET_VALIDATION_CHUNK_SIZE,
+        1,
+      ]);
+      expect(result.relationshipTypeLinkChanges).toEqual({
+        owns: { added: TARGET_VALIDATION_CHUNK_SIZE + 1, removed: 0 },
+      });
+    });
+
+    it('still writes when the stored lists cannot be read, and reports the types as not compared', async () => {
+      const { crudClient, listEntities, bulkUpdateEntity } = makeComparingCrudClient([]);
+      listEntities.mockRejectedValue(new Error('read boom'));
+      const logger = loggerMock.create();
+
+      const result = await write(
+        crudClient,
+        [record('user:alice@corp', { owns: ['host:a', 'host:b'] })],
+        logger
+      );
+
+      expect(bulkUpdateEntity).toHaveBeenCalledTimes(1);
+      expect(result.updated).toBe(1);
+      expect(result.relationshipTypeLinks).toEqual({ owns: 2 });
+      expect(result.relationshipTypeLinkChanges).toEqual({});
+      expect(result.relationshipTypesNotCompared).toEqual(['owns']);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('read boom'));
     });
   });
 

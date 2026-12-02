@@ -41,7 +41,7 @@ describe('communicatesWithMaintainer', () => {
     jest.restoreAllMocks();
   });
 
-  it('calls telemetry.report with funnel and sources but no breakdown', async () => {
+  it('calls telemetry.report with funnel, sources, and breakdown', async () => {
     const telemetry = makeTelemetry();
     const ctx = makeContext({ telemetry: telemetry as unknown as Ctx['telemetry'] });
 
@@ -53,9 +53,12 @@ describe('communicatesWithMaintainer', () => {
             { id: 'okta', scanned: 5, qualified: 4, outcome: 'producing', applied: 4 },
             { id: 'aws_cloudtrail', scanned: 2, qualified: 2, outcome: 'producing', applied: 2 }
           );
-          // communicates_with is a single rel type — collector accumulates it,
-          // but the maintainer intentionally does not emit breakdown.
           telemetryCollector.relationshipTypeApplied.communicates_with = 6;
+          telemetryCollector.relationshipTypeLinks.communicates_with = 40;
+          telemetryCollector.relationshipTypeLinkChanges.communicates_with = {
+            added: 7,
+            removed: 2,
+          };
         }
         return {
           totalBuckets: 7,
@@ -97,6 +100,33 @@ describe('communicatesWithMaintainer', () => {
       { id: 'aws_cloudtrail', scanned: 2, qualified: 2, outcome: 'producing', applied: 2 },
     ]);
 
+    // A single relationship type, but the breakdown is the only place the ids written are reported.
+    expect(payload.breakdown).toEqual([
+      { name: 'communicates_with', count: 6, links: 40, linksAdded: 7, linksRemoved: 2 },
+    ]);
+  });
+
+  it('omits breakdown from the report when no writes succeeded', async () => {
+    const telemetry = makeTelemetry();
+    const ctx = makeContext({ telemetry: telemetry as unknown as Ctx['telemetry'] });
+
+    jest.spyOn(engineModule, 'runRelationshipMaintainer').mockResolvedValue({
+      totalBuckets: 0,
+      totalRecords: 0,
+      totalWritten: 0,
+      totalNotFound: 0,
+      totalWriteErrors: 0,
+      totalMetadataDocsApplied: 0,
+      totalMetadataDocsFailed: 0,
+      totalTargetIdsNotInStore: 0,
+      totalIterations: 1,
+      truncated: false,
+      lastRunTimestamp: '2026-05-21T00:00:00.000Z',
+    });
+
+    await communicatesWithMaintainer.run(ctx);
+
+    const [payload] = telemetry.report.mock.calls[0];
     expect(payload).not.toHaveProperty('breakdown');
   });
 });

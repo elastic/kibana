@@ -221,6 +221,12 @@ interface EntityMaintainerRunSummaryBreakdown {
   name: string;
   /** Applied writes for this breakdown entry */
   count: number;
+  /** Relationship ids written for this breakdown entry; omitted when not applicable */
+  links?: number;
+  /** Relationship ids written that the stored lists did not hold; omitted when not known for every write */
+  linksAdded?: number;
+  /** Relationship ids the stored lists held that the writes left out; omitted when not known for every write */
+  linksRemoved?: number;
 }
 
 interface EntityMaintainerRunSummaryStage {
@@ -683,6 +689,30 @@ export const ENTITY_MAINTAINER_RUN_SUMMARY_EVENT = {
           count: {
             type: 'long',
             _meta: { description: 'Applied writes for this breakdown entry' },
+          },
+          links: {
+            type: 'long',
+            _meta: {
+              optional: true,
+              description:
+                'Relationship ids written for this breakdown entry, summed over its applied writes. A write replaces the list of the entity, so this is the size of the lists written, not the number of new ids; see linksAdded for those. Omitted when not applicable',
+            },
+          },
+          linksAdded: {
+            type: 'long',
+            _meta: {
+              optional: true,
+              description:
+                'Relationship ids written that were not in the stored list of the entity before the write. linksAdded minus linksRemoved is the net change in stored ids made by the run. Omitted when the stored lists were not compared for every write of this entry, as when the run clears them first',
+            },
+          },
+          linksRemoved: {
+            type: 'long',
+            _meta: {
+              optional: true,
+              description:
+                'Relationship ids in the stored list of the entity before the write that the write left out. Lists the run did not write are not counted. Omitted when linksAdded is',
+            },
           },
         },
       },
