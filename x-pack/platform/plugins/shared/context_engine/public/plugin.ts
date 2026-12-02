@@ -23,6 +23,7 @@ import { from, map, switchMap } from 'rxjs';
 import { CONTEXT_ENGINE_APP_ID, CONTEXT_ENGINE_APP_PATH } from '../common/features';
 import type { ContextEngineAppChromeAdapter } from './app_chrome_adapter';
 import {
+  registerDreamingCursorStepDefinitions,
   registerMaintenanceStepDefinitions,
   registerSessionTranscriptStepDefinitions,
   registerStepDefinitions,
@@ -69,6 +70,7 @@ export class ContextEnginePlugin implements Plugin<
     );
     registerMaintenanceStepDefinitions(setupDeps.workflowsExtensions);
     registerSessionTranscriptStepDefinitions(setupDeps.workflowsExtensions);
+    registerDreamingCursorStepDefinitions(setupDeps.workflowsExtensions);
 
     this.setupAgentBuilderStart(core);
     registerStepDefinitions({

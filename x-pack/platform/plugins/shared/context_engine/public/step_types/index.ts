@@ -58,3 +58,15 @@ export const registerSessionTranscriptStepDefinitions = (
     async () => (await import('./definitions')).loadSessionTranscriptsStepDefinition
   );
 };
+
+/** Registers the steps of the managed dreaming workflows that read and save the dreaming cursor, which the server registers whatever the setting. */
+export const registerDreamingCursorStepDefinitions = (
+  workflowsExtensions: WorkflowsExtensionsPublicPluginSetup
+): void => {
+  workflowsExtensions.registerStepDefinition(
+    async () => (await import('./definitions')).getDreamingCursorStepDefinition
+  );
+  workflowsExtensions.registerStepDefinition(
+    async () => (await import('./definitions')).setDreamingCursorStepDefinition
+  );
+};
