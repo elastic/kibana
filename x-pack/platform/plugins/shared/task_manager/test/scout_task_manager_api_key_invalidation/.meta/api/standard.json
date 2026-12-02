@@ -1,5 +1,5 @@
 {
-  "sha1": "3e07c34b4a5247552d3f94b90f9f84520e42750c",
+  "sha1": "8224d0347294c29aa65e2f0d82510414e5b1b563",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -28,6 +28,19 @@
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout_task_manager_api_key_invalidation/api/tests/api_key_invalidation.spec.ts",
         "line": 170,
         "column": 15
+      }
+    },
+    {
+      "id": "237cdd2d3fd4494-2599970bb1b8b35",
+      "title": "[NON-MKI] Task Manager API key invalidation invalidates the API keys queued behind a pending invalidation that cannot be decrypted",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_task_manager_api_key_invalidation/api/tests/api_key_invalidation.spec.ts",
+        "line": 199,
+        "column": 16
       }
     }
   ]
