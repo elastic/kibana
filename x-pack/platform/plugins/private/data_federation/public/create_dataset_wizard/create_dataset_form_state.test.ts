@@ -9,7 +9,6 @@ import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
 import { emptyDatasetFormValues } from './dataset_form_initial_values';
 import {
   buildDatasetSettingsFromFormValues,
-  DEFAULT_FILE_EXCLUSIONS,
   emptyCreateDatasetSettingsFormValues,
   validateDelimiter,
   validateDistinctCsvCharacter,
@@ -277,8 +276,7 @@ describe('create_dataset_form_state', () => {
     it('returns empty-string defaults for all fields', () => {
       expect(empty()).toEqual({
         format: '',
-        file_exclusions_mode: 'default',
-        file_exclusions: [...DEFAULT_FILE_EXCLUSIONS],
+        file_exclusions: [],
         partition_detection: '',
         schema_resolution: '',
         partition_path: '',
@@ -334,29 +332,15 @@ describe('create_dataset_form_state', () => {
       ).toEqual({ partition_detection: 'hive' });
     });
 
-    it('omits file_exclusions in default mode, even with patterns entered', () => {
+    it('omits file_exclusions when empty and includes custom values', () => {
       expect(buildDatasetSettingsFromFormValues(empty())).toBeUndefined();
       expect(
         buildDatasetSettingsFromFormValues({
           ...empty(),
-          file_exclusions_mode: 'default',
           file_exclusions: ['**/tmp/**'],
         })
-      ).toBeUndefined();
+      ).toEqual({ file_exclusions: ['**/tmp/**'] });
     });
-
-    it.each([[['**/tmp/**']], [[]]])(
-      'sends file_exclusions %p in custom mode',
-      (fileExclusions: string[]) => {
-        expect(
-          buildDatasetSettingsFromFormValues({
-            ...empty(),
-            file_exclusions_mode: 'custom',
-            file_exclusions: fileExclusions,
-          })
-        ).toEqual({ file_exclusions: fileExclusions });
-      }
-    );
 
     it('ignores format-specific fields when no format is selected', () => {
       expect(buildDatasetSettingsFromFormValues({ ...empty(), error_mode: 'skip_row' })).toEqual({

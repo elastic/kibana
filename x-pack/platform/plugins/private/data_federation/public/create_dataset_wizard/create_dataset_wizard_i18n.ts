@@ -495,26 +495,6 @@ export const createDatasetWizardStrings = {
       defaultMessage: 'File exclusions',
     }
   ),
-  settingsFileExclusionsDefaultModeLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsFileExclusionsDefaultModeLabel',
-    { defaultMessage: 'Default' }
-  ),
-  settingsFileExclusionsCustomModeLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsFileExclusionsCustomModeLabel',
-    { defaultMessage: 'Custom' }
-  ),
-  settingsFileExclusionsPatternsLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsFileExclusionsPatternsLabel',
-    { defaultMessage: 'Exclusion patterns' }
-  ),
-  settingsFileExclusionsCustomHelpText: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsFileExclusionsCustomHelpText',
-    { defaultMessage: 'Replaces the default list. Leave empty to include every file.' }
-  ),
-  settingsFileExclusionsNoneValue: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsFileExclusionsNoneValue',
-    { defaultMessage: 'None' }
-  ),
 
   settingsPartitionDetectionLabel: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionLabel',

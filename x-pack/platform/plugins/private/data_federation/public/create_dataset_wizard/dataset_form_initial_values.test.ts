@@ -7,7 +7,6 @@
 
 import { getByteLength, isValidIndexName, MAX_INDEX_NAME_BYTES } from '../../common';
 import type { DataSetWithName } from '../../common/dataset_types';
-import { DEFAULT_FILE_EXCLUSIONS, type FileExclusionsMode } from './create_dataset_form_state';
 import {
   cloneDataSetToFormValues,
   dataSetFromListItem,
@@ -35,14 +34,14 @@ describe('dataset_form_initial_values', () => {
       errorModeIsValid: true,
       schemaResolutionIsValid: true,
       unmanagedSettings: {},
+      fileExclusionsExplicitlyEmpty: false,
     });
     expect(values.settings.format).toBe('');
     expect(values.settings.error_mode).toBe('');
     expect(values.settings.partition_detection).toBe('');
     expect(values.settings.schema_resolution).toBe('');
     expect(values.settings.partition_path).toBe('');
-    expect(values.settings.file_exclusions_mode).toBe('default');
-    expect(values.settings.file_exclusions).toEqual([...DEFAULT_FILE_EXCLUSIONS]);
+    expect(values.settings.file_exclusions).toEqual([]);
     expect(values.settings.delimiter).toBe('');
     expect(values.settings.header_row).toBe('');
     expect(values.settings.skip_rows).toBe('');
@@ -135,15 +134,15 @@ describe('dataset_form_initial_values', () => {
     const result = dataSetToFormValues(data);
     expect(result.settings.schema_resolution).toBe('union_by_name');
     expect(result.settings.partition_path).toBe('/year={year}/');
-    expect(result.settings.file_exclusions_mode).toBe('custom');
     expect(result.settings.file_exclusions).toEqual(['**/tmp/**']);
+    expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(false);
   });
 
-  it.each<[string, DataSetWithName['settings'], FileExclusionsMode, string[]]>([
-    ['an explicit empty list', { file_exclusions: [] }, 'custom', []],
-    ['an omitted setting', { format: 'csv' }, 'default', [...DEFAULT_FILE_EXCLUSIONS]],
-    ['missing settings', undefined, 'default', [...DEFAULT_FILE_EXCLUSIONS]],
-  ])('maps %s to the %p file exclusions mode', (_label, settings, expectedMode, expectedList) => {
+  it.each([
+    ['an explicit empty list', { file_exclusions: [] }, true],
+    ['an omitted setting', { format: 'csv' as const }, false],
+    ['missing settings', undefined, false],
+  ])('flags file_exclusions as explicitly empty only for %s', (_label, settings, expected) => {
     const result = dataSetToFormValues({
       name: 'id',
       data_source: 'source',
@@ -151,8 +150,8 @@ describe('dataset_form_initial_values', () => {
       settings,
     });
 
-    expect(result.settings.file_exclusions).toEqual(expectedList);
-    expect(result.settings.file_exclusions_mode).toBe(expectedMode);
+    expect(result.settings.file_exclusions).toEqual([]);
+    expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(expected);
   });
 
   describe('getClonedDatasetName', () => {
@@ -191,8 +190,7 @@ describe('dataset_form_initial_values', () => {
       settings: { file_exclusions: [] },
     });
 
-    expect(result.settings.file_exclusions_mode).toBe('custom');
-    expect(result.settings.file_exclusions).toEqual([]);
+    expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(true);
   });
 
   it('copies a dataset to form values with "-copy" appended to the name', () => {

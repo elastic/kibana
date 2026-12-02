@@ -7,7 +7,6 @@
 
 export * from './error_config';
 export * from './error_mode_select';
-export * from './file_exclusions_field';
 export * from './file_exclusions_select';
 export * from './max_error_ratio_field';
 export * from './max_errors_field';

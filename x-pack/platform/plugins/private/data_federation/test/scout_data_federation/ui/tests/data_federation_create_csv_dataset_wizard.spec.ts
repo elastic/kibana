@@ -292,11 +292,6 @@ test.describe(
           optionText: settings.trimSpaces,
         });
 
-        // The patterns combo box is only editable for a custom list, which starts from the defaults.
-        await page
-          .getByTestId('createDatasetSettingsFileExclusionsMode')
-          .getByRole('button', { name: 'Custom' })
-          .click();
         await createComboBoxCustomOption({
           page,
           comboBoxTestSubj: 'createDatasetSettingsFileExclusions',
