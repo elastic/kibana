@@ -8,6 +8,7 @@
 import { ExecutionError } from '@kbn/workflows/server';
 import { setDreamingCursorInputSchema } from '../../common/step_types/dreaming_cursor';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
+import { encodeAfter } from '../dreaming/session_transcripts';
 import type { AiIndexService } from '../ai_indices/service';
 import {
   clampCursor,
@@ -187,6 +188,38 @@ describe('getSetDreamingCursorStepDefinition', () => {
         after,
       }).success
     ).toBe(true);
+  });
+
+  it('saves a transcript tie-breaker the reader can decode', async () => {
+    const setDreamingCursor = jest.fn().mockResolvedValue(undefined);
+    const after = encodeAfter({ sessionId: 's-1', eventId: 'e-1' });
+
+    await run({ setDreamingCursor }, {}, { source: 'transcripts', after });
+
+    expect(setDreamingCursor).toHaveBeenCalledWith('support', 'default', 'transcripts', {
+      from: '2026-06-29T10:00:00.000Z',
+      after,
+    });
+  });
+
+  it('rejects a transcript tie-breaker the reader cannot decode, without saving', async () => {
+    const setDreamingCursor = jest.fn();
+
+    await expect(
+      run({ setDreamingCursor }, {}, { source: 'transcripts', after: 'evt-9' })
+    ).rejects.toMatchObject({ type: 'ValidationError', retryable: false });
+    expect(setDreamingCursor).not.toHaveBeenCalled();
+  });
+
+  it('leaves the tie-breaker of a memory cursor as it is', async () => {
+    const setDreamingCursor = jest.fn().mockResolvedValue(undefined);
+
+    await run({ setDreamingCursor }, {}, { source: 'memories', after: 'memory-9' });
+
+    expect(setDreamingCursor).toHaveBeenCalledWith('support', 'default', 'memories', {
+      from: '2026-06-29T10:00:00.000Z',
+      after: 'memory-9',
+    });
   });
 
   it('omits an empty tie-breaker from the output', async () => {

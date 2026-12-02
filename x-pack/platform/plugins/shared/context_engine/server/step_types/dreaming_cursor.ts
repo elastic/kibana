@@ -13,6 +13,7 @@ import {
   type GetDreamingCursorOutput,
 } from '../../common/step_types/dreaming_cursor';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
+import { decodeAfter } from '../dreaming/session_transcripts';
 import type { DreamingKiStepDependencies } from './helpers';
 import { assertDreamingAvailable, assertKiWritePrivilege } from './helpers';
 
@@ -107,6 +108,14 @@ export const getSetDreamingCursorStepDefinition = ({
         throw new ExecutionError({
           type: 'ValidationError',
           message: `'${from}' is not a valid ISO 8601 time`,
+        });
+      }
+      if (source === 'transcripts' && after && !decodeAfter(after)) {
+        throw new ExecutionError({
+          type: 'ValidationError',
+          message:
+            "'after' must be the resume_after of a transcript read: a JSON pair of session id and event id",
+          retryable: false,
         });
       }
       const isoFrom = new Date(from).toISOString();

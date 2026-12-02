@@ -563,8 +563,9 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
 - Dry runs and runs with `since` set never save the cursor, and a run with `since` set ignores it.
   When such a run stops at a cap, the run it queues gets where it stopped as its own `since` and
   `after` inputs (the tie-breaker within that time), so no item saved at the same time is skipped.
-  A manual run takes `after` only together with `since`. For transcripts it must be a `resume_after`
-  as a read returned it, and any other value fails the run instead of skipping events.
+  A manual run takes `after` only together with `since`. For transcripts, pass the `resume_from` and
+  `resume_after` of the same read. A malformed `after` fails the run, but a well-formed pair from
+  another read is not detected and can skip events saved at `since`.
 - History (`workflow.getLastRun` and the last output) is read only when there is neither a `since`
   nor a saved cursor.
 - Relationships and maintenance runs still start from the last successful run.
