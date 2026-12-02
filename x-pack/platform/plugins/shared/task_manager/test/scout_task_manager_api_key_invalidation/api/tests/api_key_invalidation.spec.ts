@@ -240,5 +240,45 @@ apiTest.describe(
         await expect.poll(() => readPendingInvalidations(esClient, apiKeyIds)).toStrictEqual([]);
       }
     );
+
+    apiTest(
+      'invalidates the API keys queued behind a pending invalidation that cannot be decrypted',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+        const task = await scheduleTaskWithApiKeys(apiClient, esClient, cookieHeader);
+
+        const { id: undecryptablePendingInvalidationId } = await kbnClient.savedObjects.create({
+          type: PENDING_INVALIDATION_TYPE,
+          overwrite: false,
+          attributes: {
+            apiKeyId: `scout-uiam-api-key-${Date.now()}`,
+            uiamApiKey: 'essu_scout_api_key_invalidation',
+            // The oldest pending invalidation is the first one the invalidation task reads.
+            createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+          },
+        });
+        pendingInvalidationIdsToCleanup.push(undecryptablePendingInvalidationId);
+
+        // The UIAM key is encrypted together with the id of the key, so it can no longer be
+        // decrypted once another id is stored in its place.
+        const undecryptableApiKeyId = `scout-undecryptable-uiam-api-key-${Date.now()}`;
+        await kbnClient.savedObjects.update({
+          type: PENDING_INVALIDATION_TYPE,
+          id: undecryptablePendingInvalidationId,
+          attributes: { apiKeyId: undecryptableApiKeyId },
+        });
+
+        await removeTask(apiClient, cookieHeader, task.id);
+
+        const apiKeyIds = [undecryptableApiKeyId, task.apiKeyId, task.uiamApiKeyId];
+        expect(await readPendingInvalidations(esClient, apiKeyIds)).toStrictEqual(apiKeyIds);
+
+        await expectApiKeysInvalidatedByInvalidationTask(apiClient, esClient, cookieHeader, task);
+        // The one that cannot be decrypted stays queued, without holding back the ones after it.
+        await expect
+          .poll(() => readPendingInvalidations(esClient, apiKeyIds))
+          .toStrictEqual([undecryptableApiKeyId]);
+      }
+    );
   }
 );

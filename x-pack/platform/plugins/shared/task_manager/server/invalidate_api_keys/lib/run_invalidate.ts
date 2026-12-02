@@ -131,36 +131,46 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
   });
 
   for (const pendingInvalidationIds of pagesOfPendingInvalidationIds) {
-    const apiKeysToInvalidate = await getPendingInvalidations({
-      ids: pendingInvalidationIds,
-      logger,
-      savedObjectsClient,
-      savedObjectType,
-    });
-    if (apiKeysToInvalidate.length === 0) {
-      continue;
+    try {
+      const apiKeysToInvalidate = await getPendingInvalidations({
+        ids: pendingInvalidationIds,
+        logger,
+        savedObjectsClient,
+        savedObjectType,
+      });
+      if (apiKeysToInvalidate.length === 0) {
+        continue;
+      }
+
+      const { apiKeyIdsToInvalidate, uiamApiKeysToInvalidate } = await getApiKeyIdsToInvalidate({
+        apiKeySOsPendingInvalidation: { saved_objects: apiKeysToInvalidate },
+        encryptedSavedObjectsClient,
+        logger,
+        savedObjectsClient,
+        savedObjectType,
+        savedObjectTypesToQuery: opts.savedObjectTypesToQuery,
+      });
+
+      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+        apiKeyIdsToInvalidate,
+        uiamApiKeysToInvalidate,
+        invalidateApiKeyFn,
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries,
+        savedObjectsClient,
+        savedObjectType,
+      });
+      totalInvalidated += result.totalInvalidated;
+      missingApiKeyRetries = result.missingApiKeyRetries;
+    } catch (err) {
+      // The pending invalidations of a page that fails wait for the next run. Failing the run
+      // here would lose what the other pages did, such as the retry counts of missing API keys,
+      // and would keep the pages after this one from being handled.
+      logger.error(
+        `Failed to invalidate a page of ${pendingInvalidationIds.length} pending API key invalidations: ${err.message}`
+      );
     }
-
-    const { apiKeyIdsToInvalidate, uiamApiKeysToInvalidate } = await getApiKeyIdsToInvalidate({
-      apiKeySOsPendingInvalidation: { saved_objects: apiKeysToInvalidate },
-      encryptedSavedObjectsClient,
-      savedObjectsClient,
-      savedObjectType,
-      savedObjectTypesToQuery: opts.savedObjectTypesToQuery,
-    });
-
-    const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
-      apiKeyIdsToInvalidate,
-      uiamApiKeysToInvalidate,
-      invalidateApiKeyFn,
-      invalidateUiamApiKeyFn,
-      logger,
-      missingApiKeyRetries,
-      savedObjectsClient,
-      savedObjectType,
-    });
-    totalInvalidated += result.totalInvalidated;
-    missingApiKeyRetries = result.missingApiKeyRetries;
   }
 
   return { totalInvalidated, missingApiKeyRetries };

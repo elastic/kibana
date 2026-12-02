@@ -782,6 +782,35 @@ describe('runInvalidate', () => {
         );
       });
 
+      test(`${label} - should invalidate the API keys of the pages after one that fails`, async () => {
+        mockPendingPages([pendingApiKeys(1, 100), pendingApiKeys(101, 1)]);
+        invalidateApiKeyFn.mockRejectedValueOnce(new Error('Elasticsearch is unavailable'));
+        invalidateApiKeyFn.mockResolvedValue({
+          invalidated_api_keys: [],
+          previously_invalidated_api_keys: [],
+          error_count: 0,
+        });
+
+        const result = await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        expect(result.totalInvalidated).toEqual(1);
+        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(2);
+        expect(invalidateApiKeyFn).toHaveBeenLastCalledWith({ ids: ['api-key-101'] });
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '101');
+        expect(logger.error).toHaveBeenCalledWith(
+          'Failed to invalidate a page of 100 pending API key invalidations: Elasticsearch is unavailable'
+        );
+      });
+
       test(`${label} - should invalidate the API keys of the pages read before one that cannot be read`, async () => {
         mockPendingPages([pendingApiKeys(1, 100)], [], new Error('Elasticsearch is unavailable'));
         invalidateApiKeyFn.mockResolvedValue({
@@ -877,7 +906,10 @@ describe('runInvalidate', () => {
     });
 
     // Every page is read before the API keys of the first one are handled.
-    const mockPendingPages = (pendingPages: Array<Array<ReturnType<typeof pendingUiamApiKey>>>) => {
+    const mockPendingPages = (
+      pendingPages: Array<Array<ReturnType<typeof pendingUiamApiKey>>>,
+      undecryptableIds: string[] = []
+    ) => {
       const total = pendingPages.flat().length;
       pendingPages.forEach((pendingApiKeys) =>
         internalSavedObjectsRepository.find.mockResolvedValueOnce({
@@ -894,11 +926,17 @@ describe('runInvalidate', () => {
         })
       );
       pendingPages.forEach((pendingApiKeys) => {
-        pendingApiKeys.forEach((pendingApiKey) =>
-          encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-            pendingApiKey
-          )
-        );
+        pendingApiKeys.forEach((pendingApiKey) => {
+          if (undecryptableIds.includes(pendingApiKey.id)) {
+            encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockRejectedValueOnce(
+              new Error('Unable to decrypt attribute "uiamApiKey"')
+            );
+          } else {
+            encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+              pendingApiKey
+            );
+          }
+        });
         // No API key is in use.
         internalSavedObjectsRepository.find.mockResolvedValueOnce({
           saved_objects: [],
@@ -948,6 +986,82 @@ describe('runInvalidate', () => {
       expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, 'poison');
       expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, 'valid');
       expect(result.totalInvalidated).toEqual(1);
+    });
+
+    test('should invalidate the API keys queued after one that cannot be decrypted', async () => {
+      mockPendingPages(
+        [
+          [
+            pendingUiamApiKey('undecryptable', 'uiam-key-1', 'essu_secret_1'),
+            pendingUiamApiKey('valid', 'uiam-key-2', 'essu_secret_2'),
+          ],
+        ],
+        ['undecryptable']
+      );
+
+      const result = await runInvalidate({
+        encryptedSavedObjectsClient,
+        removalDelay: '1h',
+        invalidateUiamApiKeyFn,
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: type,
+        savedObjectTypesToQuery,
+      });
+
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledTimes(1);
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledWith(expect.anything(), { id: 'uiam-key-2' });
+      // The one that cannot be decrypted stays queued, and is the only one left behind.
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, 'valid');
+      expect(result.totalInvalidated).toEqual(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to decrypt pending API key invalidation "undecryptable": Unable to decrypt attribute "uiamApiKey"'
+      );
+    });
+
+    test('should keep the retry count of a missing API key when a later page fails', async () => {
+      const firstPage = [
+        pendingUiamApiKey('missing', 'uiam-key-0', 'essu_secret_0'),
+        ...Array.from({ length: 99 }, (_, index) =>
+          pendingUiamApiKey(
+            `valid-${index + 1}`,
+            `uiam-key-${index + 1}`,
+            `essu_secret_${index + 1}`
+          )
+        ),
+      ];
+      mockPendingPages([
+        firstPage,
+        [pendingUiamApiKey('valid-100', 'uiam-key-100', 'essu_secret_100')],
+      ]);
+      invalidateUiamApiKeyFn.mockResolvedValueOnce({
+        invalidated_api_keys: [],
+        previously_invalidated_api_keys: [],
+        error_count: 1,
+        error_details: [{ type: 'exception', code: '0x28D520', reason: 'APIKEY_MISSING' }],
+      });
+      // The pending invalidations of the second page cannot be read back.
+      internalSavedObjectsRepository.bulkGet
+        .mockResolvedValueOnce({ saved_objects: firstPage })
+        .mockRejectedValueOnce(new Error('Elasticsearch is unavailable'));
+
+      const result = await runInvalidate({
+        encryptedSavedObjectsClient,
+        removalDelay: '1h',
+        invalidateUiamApiKeyFn,
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: type,
+        savedObjectTypesToQuery,
+      });
+
+      expect(result).toEqual({ totalInvalidated: 99, missingApiKeyRetries: { missing: 1 } });
+      expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalledWith(type, 'missing');
+      expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalledWith(type, 'valid-100');
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to invalidate a page of 1 pending API key invalidations: Elasticsearch is unavailable'
+      );
     });
 
     test('should attempt an API key that fails to invalidate once per run, without adding it to the filter', async () => {
