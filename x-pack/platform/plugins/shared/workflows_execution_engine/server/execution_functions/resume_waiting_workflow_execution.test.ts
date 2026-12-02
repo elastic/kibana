@@ -91,6 +91,7 @@ describe('resumeWaitingWorkflowExecution', () => {
           resumedBy: 'analyst',
           resumedAt: expect.any(String),
           pendingInteractiveResume: true,
+          fastResumeUntil: null,
         },
       });
       expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
@@ -144,7 +145,7 @@ describe('resumeWaitingWorkflowExecution', () => {
 
       expect(
         deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
-      ).not.toHaveProperty('fastResumeUntil');
+      ).toHaveProperty('fastResumeUntil', null);
       expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
         executionId,
         spaceId,
@@ -168,7 +169,34 @@ describe('resumeWaitingWorkflowExecution', () => {
 
       expect(
         deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
-      ).not.toHaveProperty('fastResumeUntil');
+      ).toHaveProperty('fastResumeUntil', null);
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        internalRequest,
+        { isUserInteractive: true }
+      );
+    });
+
+    it('ends the window an earlier answer opened when a new answer does not opt in', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({
+          managed: true,
+          context: { ...previousContext, fastResumeUntil: Date.now() + FAST_RESUME_WINDOW_MS },
+        })
+      );
+
+      await resumeWaitingWorkflowExecution(deps, {
+        executionId,
+        spaceId,
+        input,
+        request: internalRequest,
+      });
+
+      expect(
+        deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
+      ).toHaveProperty('fastResumeUntil', null);
       expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
         executionId,
         spaceId,
@@ -187,7 +215,7 @@ describe('resumeWaitingWorkflowExecution', () => {
 
       expect(
         deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
-      ).not.toHaveProperty('fastResumeUntil');
+      ).toHaveProperty('fastResumeUntil', null);
       expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
         executionId,
         spaceId,
@@ -371,6 +399,7 @@ describe('resumeWaitingWorkflowExecution', () => {
         resumedBy: 'external_resume:step-1',
         resumedAt: expect.any(String),
         pendingInteractiveResume: false,
+        fastResumeUntil: null,
       });
       expect(deps.internalResumeWorkflowExecution.mock.calls[0]).toHaveLength(3);
       expect(deps.workflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
@@ -383,8 +412,9 @@ describe('resumeWaitingWorkflowExecution', () => {
 
       await resumeExternally();
 
-      expect(deps.internalResumeWorkflowExecution.mock.calls[0][2]).not.toHaveProperty(
-        'fastResumeUntil'
+      expect(deps.internalResumeWorkflowExecution.mock.calls[0][2]).toHaveProperty(
+        'fastResumeUntil',
+        null
       );
     });
 

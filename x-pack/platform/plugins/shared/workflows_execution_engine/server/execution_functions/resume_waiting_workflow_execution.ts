@@ -124,11 +124,11 @@ const prepareResume = async (
       resumedAt,
       pendingInteractiveResume: request !== undefined,
       // Only opted-in Kibana UI answers pay for forced task-index refreshes; API callers poll as usual.
-      ...(fastResume === true &&
-      request?.isInternalApiRequest === true &&
-      execution.managed === true
-        ? { fastResumeUntil: Date.now() + FAST_RESUME_WINDOW_MS }
-        : {}),
+      // Always written, so an answer that doesn't qualify ends a window an earlier one opened.
+      fastResumeUntil:
+        fastResume === true && request?.isInternalApiRequest === true && execution.managed === true
+          ? Date.now() + FAST_RESUME_WINDOW_MS
+          : null,
     },
   };
 };
