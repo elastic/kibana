@@ -264,6 +264,8 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ apiServices, apiClient, kbnClient, samlAuth }) => {
+      // The enable gate (up to 30s read timeout) plus the resume retry (up to 30s) can pass the 60s default.
+      apiTest.setTimeout(120_000);
       await apiServices.significantEventsTest.enableSignificantEvents();
       await apiServices.significantEventsTest.resumeSignificantEvents();
       // Flag-off pauses every space, and resume only reaches the space it is called in. Leave the

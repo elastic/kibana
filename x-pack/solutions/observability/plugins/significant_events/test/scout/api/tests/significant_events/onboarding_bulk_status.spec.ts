@@ -16,13 +16,13 @@ const BULK_STATUS_ENDPOINT = 'internal/streams/onboarding/_bulk_status';
 // through core's ~10s dynamic config poll.
 const FLAG_PROPAGATION_POLL_OPTIONS = { timeout: 45_000, intervals: [1_000] };
 
-// Failing: See https://github.com/elastic/kibana/issues/273971
-apiTest.describe.skip(
+apiTest.describe(
   'Onboarding bulk status API',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     // Streams + availability are owned by global.setup.ts / global.teardown.ts for the whole run.
-    // Per-test enable/disable below is intentional for the 403 denial path only.
+    // Per-test enable/disable below is intentional for the 403 denial path only. Disabling is
+    // PUT-only, so the test polls for the 403; enabling waits for the flag to reach every node.
 
     apiTest(
       'returns not_started for every requested source id that has never been onboarded',
