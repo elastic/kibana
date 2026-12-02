@@ -1,5 +1,5 @@
 {
-  "sha1": "9fffa82fb099692182c9902a66561c7c0847e9d2",
+  "sha1": "8e6d75de5f8fe58ba45506e2566c42cf94230adb",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -70,7 +70,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
-        "line": 100,
+        "line": 107,
         "column": 26
       }
     },
@@ -84,7 +84,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
-        "line": 100,
+        "line": 107,
         "column": 26
       }
     },
@@ -98,7 +98,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
-        "line": 100,
+        "line": 107,
         "column": 26
       }
     },
@@ -112,7 +112,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
-        "line": 100,
+        "line": 107,
         "column": 26
       }
     },
@@ -126,8 +126,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
-        "line": 123,
-        "column": 11
+        "line": 134,
+        "column": 36
       }
     },
     {
@@ -142,7 +142,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 190,
+        "line": 197,
         "column": 55
       }
     },
@@ -158,7 +158,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 190,
+        "line": 197,
         "column": 55
       }
     },
@@ -174,7 +174,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 190,
+        "line": 197,
         "column": 55
       }
     },
@@ -190,7 +190,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 190,
+        "line": 197,
         "column": 55
       }
     },

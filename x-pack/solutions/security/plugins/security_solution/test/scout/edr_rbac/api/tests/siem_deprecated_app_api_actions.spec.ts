@@ -84,11 +84,18 @@ apiTest.describe(
   'deprecated `siem` versions keep their app: and api: actions',
   { tag: [...tags.stateful.classic] },
   () => {
+    // The privileges route serves any authenticated user, so a viewer key keeps the suite from
+    // passing if the route ever becomes admin-only by mistake.
+    let apiKeyHeader: Record<string, string>;
+
+    apiTest.beforeAll(async ({ requestAuth }) => {
+      ({ apiKeyHeader } = await requestAuth.getApiKeyForViewer());
+    });
+
     for (const featureId of DEPRECATED_SIEM_FEATURE_IDS) {
       apiTest(
         `pins the app: and api: actions of every ${featureId} privilege`,
-        async ({ apiClient, requestAuth }) => {
-          const { apiKeyHeader } = await requestAuth.getApiKey('admin');
+        async ({ apiClient }) => {
           const features = await fetchFeaturePrivileges(apiClient, apiKeyHeader, {
             respectLicenseLevel: false,
           });
@@ -116,8 +123,7 @@ apiTest.describe(
 
     apiTest(
       'keeps the actions the endpoint list relies on in every deprecated version',
-      async ({ apiClient, requestAuth }) => {
-        const { apiKeyHeader } = await requestAuth.getApiKey('admin');
+      async ({ apiClient }) => {
         const features = await fetchFeaturePrivileges(apiClient, apiKeyHeader, {
           respectLicenseLevel: false,
         });

@@ -178,11 +178,18 @@ apiTest.describe(
   'deprecated `siem` versions map onto current `ui:` actions',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {
+    // The privileges route serves any authenticated user, so a viewer key keeps the suite from
+    // passing if the route ever becomes admin-only by mistake.
+    let apiKeyHeader: Record<string, string>;
+
+    apiTest.beforeAll(async ({ requestAuth }) => {
+      ({ apiKeyHeader } = await requestAuth.getApiKeyForViewer());
+    });
+
     for (const featureId of DEPRECATED_SIEM_FEATURE_IDS) {
       apiTest(
         `maps ${featureId} ui: actions onto ${SECURITY_FEATURE_ID_V5} in both directions`,
-        async ({ apiClient, requestAuth, config }) => {
-          const { apiKeyHeader } = await requestAuth.getApiKey('admin');
+        async ({ apiClient, config }) => {
           const features = await fetchFeaturePrivileges(apiClient, apiKeyHeader);
           const privileges = features[featureId];
           expect(privileges).toBeDefined();
