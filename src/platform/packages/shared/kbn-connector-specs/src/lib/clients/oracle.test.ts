@@ -13,7 +13,12 @@ import { connect, createSecureContext, createServer } from 'tls';
 import type { Logger } from '@kbn/logging';
 import type { BuildContext } from './client_type_spec';
 import { getResponseLimit } from './mssql_response_limit';
-import { buildOracleTlsOptions, oracleClientType, PROXY_NOT_SUPPORTED_MESSAGE } from './oracle';
+import {
+  buildOracleTlsOptions,
+  oracleClientType,
+  PROXY_NOT_SUPPORTED_MESSAGE,
+  REDIRECT_DENIED_MESSAGE,
+} from './oracle';
 
 const mockPoolClose = jest.fn().mockResolvedValue(undefined);
 const mockConnectionClose = jest.fn().mockResolvedValue(undefined);
@@ -23,6 +28,20 @@ const mockCreatePool = jest.fn();
 jest.mock('oracledb', () => ({
   createPool: (options: unknown) => mockCreatePool(options),
 }));
+
+const mockGuardClose = jest.fn().mockResolvedValue(undefined);
+const mockGetLastDenial = jest.fn();
+const mockStartGuard = jest.fn();
+const GUARD_PORT = 45678;
+
+// The guard opens a real loopback listener, which these tests don't need; its own tests cover the listener.
+jest.mock('@kbn/actions-utils', () => ({
+  ...jest.requireActual('@kbn/actions-utils'),
+  startConnectGuard: (options: unknown) => mockStartGuard(options),
+}));
+
+type DenialCheck = (hostname: string, port: number) => string | undefined;
+const guardDenialCheck = (): DenialCheck => mockStartGuard.mock.calls[0][0].getDenialReason;
 
 // A self-signed certificate and its key, standing in for a private CA or a database server.
 const makeCertAndKey = (commonName: string): { cert: string; key: string } => {
@@ -89,6 +108,12 @@ describe('oracleClientType', () => {
     jest.clearAllMocks();
     mockGetConnection.mockResolvedValue({ close: mockConnectionClose });
     mockCreatePool.mockResolvedValue({ close: mockPoolClose, getConnection: mockGetConnection });
+    mockGetLastDenial.mockReturnValue(undefined);
+    mockStartGuard.mockResolvedValue({
+      port: GUARD_PORT,
+      getLastDenial: mockGetLastDenial,
+      close: mockGuardClose,
+    });
   });
 
   it('has id "oracle"', () => {
@@ -116,6 +141,7 @@ describe('oracleClientType', () => {
         'not allowed'
       );
       expect(mockCreatePool).not.toHaveBeenCalled();
+      expect(mockStartGuard).not.toHaveBeenCalled();
     });
 
     it('refuses to connect when the host would be proxied', async () => {
@@ -216,6 +242,101 @@ describe('oracleClientType', () => {
       expect(mockPoolClose).toHaveBeenCalledWith(0);
     });
 
+    describe('listener redirects', () => {
+      it('sends every connection through the loopback guard', async () => {
+        await oracleClientType.build(makeCtx());
+
+        expect(lastPoolOptions()).toMatchObject({
+          httpsProxy: '127.0.0.1',
+          httpsProxyPort: GUARD_PORT,
+        });
+        expect(mockStartGuard).toHaveBeenCalledWith(
+          expect.objectContaining({ connectTimeout: 60000 })
+        );
+      });
+
+      it('does not start the guard when TLS is disabled, because the driver only proxies TCPS', async () => {
+        await oracleClientType.build(
+          makeCtx({
+            config: {
+              host: 'db.example.com',
+              port: 1521,
+              serviceName: 'ORCLPDB1',
+              ssl: 'disabled',
+            },
+          })
+        );
+
+        expect(mockStartGuard).not.toHaveBeenCalled();
+        expect(lastPoolOptions()).not.toHaveProperty('httpsProxy');
+        expect(lastPoolOptions()).not.toHaveProperty('httpsProxyPort');
+      });
+
+      it('allows a redirect target that passes the allowed-hosts list', async () => {
+        const networkSettings = makeNetworkSettings();
+        await oracleClientType.build(makeCtx({ networkSettings }));
+
+        expect(guardDenialCheck()('node1.example.com', 1522)).toBeUndefined();
+        expect(networkSettings.ensureHostnameAllowed).toHaveBeenCalledWith('node1.example.com');
+      });
+
+      it('refuses a redirect target that is not on the allowed-hosts list', async () => {
+        const ensureHostnameAllowed = jest.fn((host: string) => {
+          if (host !== 'db.example.com') throw new Error(`${host} is not allowed`);
+        });
+        await oracleClientType.build(
+          makeCtx({ networkSettings: makeNetworkSettings({ ensureHostnameAllowed }) })
+        );
+
+        expect(guardDenialCheck()('db.example.com', 1521)).toBeUndefined();
+        expect(guardDenialCheck()('169.254.169.254', 80)).toBe('169.254.169.254 is not allowed');
+      });
+
+      it('refuses a redirect target that would have to be proxied', async () => {
+        const networkSettings = makeNetworkSettings({
+          getProxySettings: jest.fn().mockReturnValue({
+            proxyUrl: 'http://proxy:3128',
+            proxyBypassHosts: new Set(['db.example.com']),
+          }),
+        });
+        await oracleClientType.build(makeCtx({ networkSettings }));
+
+        expect(guardDenialCheck()('db.example.com', 1521)).toBeUndefined();
+        expect(guardDenialCheck()('node1.example.com', 1521)).toBe(PROXY_NOT_SUPPORTED_MESSAGE);
+      });
+
+      it('reports a refused redirect as a user error and closes the guard', async () => {
+        mockGetConnection.mockRejectedValue(
+          new Error('NJS-504: connection through a web proxy failed')
+        );
+        mockGetLastDenial.mockReturnValue('node1.example.com is not allowed');
+
+        const error: unknown = await oracleClientType.build(makeCtx()).catch((err) => err);
+
+        expect(error).toEqual(
+          new Error(`${REDIRECT_DENIED_MESSAGE}: node1.example.com is not allowed`)
+        );
+        expect(oracleClientType.isUserError?.(error)).toBe(true);
+        expect(mockGuardClose).toHaveBeenCalledTimes(1);
+      });
+
+      it('closes the guard when the pool cannot be created', async () => {
+        const error = new Error('createPool failed');
+        mockCreatePool.mockRejectedValue(error);
+
+        await expect(oracleClientType.build(makeCtx())).rejects.toBe(error);
+        expect(mockGuardClose).toHaveBeenCalledTimes(1);
+      });
+
+      it('closes the guard when the first connection fails for another reason', async () => {
+        const error = new Error('ORA-01017: invalid credential');
+        mockGetConnection.mockRejectedValue(error);
+
+        await expect(oracleClientType.build(makeCtx())).rejects.toBe(error);
+        expect(mockGuardClose).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('records the Actions maximum response size on the pool', async () => {
       const pool = await oracleClientType.build(makeCtx());
 
@@ -228,6 +349,15 @@ describe('oracleClientType', () => {
       await oracleClientType.terminate({ close: mockPoolClose } as never);
 
       expect(mockPoolClose).toHaveBeenCalledWith(0);
+    });
+
+    it('closes the loopback guard that belongs to the pool', async () => {
+      const pool = await oracleClientType.build(makeCtx());
+      expect(mockGuardClose).not.toHaveBeenCalled();
+
+      await oracleClientType.terminate(pool);
+
+      expect(mockGuardClose).toHaveBeenCalledTimes(1);
     });
   });
 

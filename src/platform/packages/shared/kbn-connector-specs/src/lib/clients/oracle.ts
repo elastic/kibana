@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { ConnectGuard } from '@kbn/actions-utils';
+import { startConnectGuard } from '@kbn/actions-utils';
 import type { Pool as OraclePool } from 'oracledb';
 import type { Logger } from '@kbn/logging';
 import type { BuildContext, ClientTypeSpec, TlsConnectionOptions } from './client_type_spec';
@@ -39,6 +41,12 @@ export const PROXY_NOT_SUPPORTED_MESSAGE =
   'Oracle Database connections cannot be routed through the configured xpack.actions.proxyUrl: ' +
   'the Oracle Net (TNS) protocol cannot be tunnelled through an HTTP(S) forward proxy. ' +
   "Add the connector's host to xpack.actions.proxyBypassHosts to allow a direct connection.";
+
+export const REDIRECT_DENIED_MESSAGE =
+  'The Oracle listener redirected the connection to an address that Kibana does not allow';
+
+// Each pool owns one loopback guard that vets every address the driver dials, so it is closed with the pool.
+const redirectGuards = new WeakMap<OraclePool, ConnectGuard>();
 
 const errorCode = (err: Error): string => {
   const { code } = err as NodeJS.ErrnoException;
@@ -125,50 +133,88 @@ export const oracleClientType: ClientTypeSpec<OraclePool> = {
 
     ctx.logger.info(`[oracle] Opening connection pool for ${host}:${port}/${serviceName}`);
     const lib = await import('oracledb');
-    const pool = await lib.createPool({
-      user: username,
-      password,
-      connectString: `${useTls ? 'tcps' : 'tcp'}://${hostPart}:${port}/${serviceName}`,
-      poolMin: 0,
-      poolMax: 5,
-      poolTimeout: 30,
-      queueMax: 100,
-      queueTimeout: timeout,
-      // oracledb takes connect timeouts in seconds, and the per-round-trip call timeout in milliseconds.
-      transportConnectTimeout: Math.max(1, Math.ceil(timeout / 1000)),
-      connectTimeout: Math.max(1, Math.ceil(timeout / 1000)),
-      // Runs once per new session: the call timeout then applies to every borrow of that connection.
-      sessionCallback: (connection, _requestedTag, callback) => {
-        connection.callTimeout = timeout;
-        callback();
-      },
-      ...(tlsOptions
-        ? {
-            sslServerDNMatch: tlsOptions.sslServerDNMatch,
-            ...(tlsOptions.walletContent ? { walletContent: tlsOptions.walletContent } : {}),
-          }
-        : {}),
-    });
-    // With poolMin 0 nothing connects yet; open one connection now so bad credentials, an unknown service name or
-    // a TLS failure surface at build time (where isUserError applies) instead of on the first action.
+
+    // The driver follows listener redirects to addresses the server supplies and cannot be asked to approve them. It
+    // does send every connection through its HTTPS proxy setting, so point that at a loopback guard that applies the
+    // allowed-hosts and proxy policy to each address before a socket to it is opened. The driver only accepts a proxy
+    // for TCPS, so connections with TLS disabled are not covered.
+    const guard = useTls
+      ? await startConnectGuard({
+          logger: ctx.logger,
+          connectTimeout: timeout,
+          getDenialReason: (hostname, targetPort) => {
+            try {
+              ctx.networkSettings.ensureHostnameAllowed(hostname);
+              ensureNoProxyRequired(
+                ctx,
+                [{ hostname, port: targetPort }],
+                PROXY_NOT_SUPPORTED_MESSAGE
+              );
+              return undefined;
+            } catch (err) {
+              return err instanceof Error ? err.message : String(err);
+            }
+          },
+        })
+      : undefined;
+
     try {
-      const connection = await pool.getConnection();
-      await connection.close();
+      const pool = await lib.createPool({
+        ...(guard ? { httpsProxy: '127.0.0.1', httpsProxyPort: guard.port } : {}),
+        user: username,
+        password,
+        connectString: `${useTls ? 'tcps' : 'tcp'}://${hostPart}:${port}/${serviceName}`,
+        poolMin: 0,
+        poolMax: 5,
+        poolTimeout: 30,
+        queueMax: 100,
+        queueTimeout: timeout,
+        // oracledb takes connect timeouts in seconds, and the per-round-trip call timeout in milliseconds.
+        transportConnectTimeout: Math.max(1, Math.ceil(timeout / 1000)),
+        connectTimeout: Math.max(1, Math.ceil(timeout / 1000)),
+        // Runs once per new session: the call timeout then applies to every borrow of that connection.
+        sessionCallback: (connection, _requestedTag, callback) => {
+          connection.callTimeout = timeout;
+          callback();
+        },
+        ...(tlsOptions
+          ? {
+              sslServerDNMatch: tlsOptions.sslServerDNMatch,
+              ...(tlsOptions.walletContent ? { walletContent: tlsOptions.walletContent } : {}),
+            }
+          : {}),
+      });
+      // With poolMin 0 nothing connects yet; open one connection now so bad credentials, an unknown service name or
+      // a TLS failure surface at build time (where isUserError applies) instead of on the first action.
+      try {
+        const connection = await pool.getConnection();
+        await connection.close();
+      } catch (err) {
+        await pool.close(0).catch(() => undefined);
+        throw err;
+      }
+      if (guard) redirectGuards.set(pool, guard);
+      setResponseLimit(pool, maxContentLength);
+      return pool;
     } catch (err) {
-      await pool.close(0).catch(() => undefined);
+      const denial = guard?.getLastDenial();
+      await guard?.close();
+      if (denial) {
+        throw new Error(`${REDIRECT_DENIED_MESSAGE}: ${denial}`);
+      }
       throw err;
     }
-    setResponseLimit(pool, maxContentLength);
-    return pool;
   },
 
   async terminate(pool: OraclePool): Promise<void> {
     await pool.close(0);
+    await redirectGuards.get(pool)?.close();
   },
 
   isUserError(err: unknown): boolean {
     if (!(err instanceof Error)) return false;
     if (err.message === PROXY_NOT_SUPPORTED_MESSAGE) return true;
+    if (err.message.startsWith(REDIRECT_DENIED_MESSAGE)) return true;
     return USER_ERROR_CODES.has(errorCode(err));
   },
 };
