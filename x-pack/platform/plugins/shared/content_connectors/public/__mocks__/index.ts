@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+// These modules register jest.mock() calls when loaded, so load them with this file
+import './flash_messages_logic.mock';
+import './hooks.mock';
+
 export {
   mockFlashMessagesValues,
   mockFlashMessagesActions,

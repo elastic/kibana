@@ -110,9 +110,8 @@ describe('persistTimeline', () => {
     const postMock = jest.fn();
     const patchMock = jest.fn();
 
-    beforeAll(() => {
+    beforeAll(async () => {
       jest.resetAllMocks();
-      jest.resetModules();
 
       (KibanaServices.get as jest.Mock).mockReturnValue({
         http: {
@@ -121,7 +120,7 @@ describe('persistTimeline', () => {
           patch: patchMock.mockReturnValue(mockPatchTimelineResponse),
         },
       });
-      api.persistTimeline({
+      await api.persistTimeline({
         timelineId,
         timeline: initialDraftTimeline,
         version,
@@ -172,8 +171,6 @@ describe('persistTimeline', () => {
 
     beforeAll(() => {
       jest.resetAllMocks();
-      jest.resetModules();
-
       (KibanaServices.get as jest.Mock).mockReturnValue({
         http: {
           fetch: fetchMock.mockRejectedValue({
@@ -216,9 +213,8 @@ describe('persistTimeline', () => {
     const postMock = jest.fn();
     const patchMock = jest.fn();
 
-    beforeAll(() => {
+    beforeAll(async () => {
       jest.resetAllMocks();
-      jest.resetModules();
 
       (KibanaServices.get as jest.Mock).mockReturnValue({
         http: {
@@ -227,7 +223,7 @@ describe('persistTimeline', () => {
           patch: patchMock,
         },
       });
-      api.persistTimeline({ timelineId, timeline: importTimeline, version });
+      await api.persistTimeline({ timelineId, timeline: importTimeline, version });
     });
 
     test('it should update timeline', () => {
@@ -259,9 +255,8 @@ describe('persistTimeline', () => {
     const postMock = jest.fn();
     const patchMock = jest.fn();
 
-    beforeAll(() => {
+    beforeAll(async () => {
       jest.resetAllMocks();
-      jest.resetModules();
 
       (KibanaServices.get as jest.Mock).mockReturnValue({
         http: {
@@ -270,7 +265,7 @@ describe('persistTimeline', () => {
           patch: patchMock.mockReturnValue(mockPatchTimelineResponseNew),
         },
       });
-      api.persistTimeline({ timelineId, timeline: inputTimeline, version });
+      await api.persistTimeline({ timelineId, timeline: inputTimeline, version });
     });
 
     test('it should update timeline', () => {
@@ -350,16 +345,15 @@ describe('importTimelines', () => {
   const fileToImport = { fileToImport: {} } as ImportDataProps;
   const fetchMock = jest.fn();
 
-  beforeAll(() => {
+  beforeAll(async () => {
     jest.resetAllMocks();
-    jest.resetModules();
 
     (KibanaServices.get as jest.Mock).mockReturnValue({
       http: {
         fetch: fetchMock,
       },
     });
-    api.importTimelines(fileToImport);
+    await api.importTimelines(fileToImport);
   });
 
   test('should pass correct args to KibanaServices - url', () => {
@@ -383,16 +377,15 @@ describe('exportSelectedTimeline', () => {
   const ids = ['123', 'abc'];
   const fetchMock = jest.fn();
 
-  beforeAll(() => {
+  beforeAll(async () => {
     jest.resetAllMocks();
-    jest.resetModules();
 
     (KibanaServices.get as jest.Mock).mockReturnValue({
       http: {
         fetch: fetchMock,
       },
     });
-    api.exportSelectedTimeline({
+    await api.exportSelectedTimeline({
       filename: 'timelines_export.ndjson',
       ids,
       signal: {} as AbortSignal,
@@ -414,16 +407,15 @@ describe('getDraftTimeline', () => {
   const timelineType = { timelineType: TimelineTypeEnum.default };
   const getMock = jest.fn();
 
-  beforeAll(() => {
+  beforeAll(async () => {
     jest.resetAllMocks();
-    jest.resetModules();
 
     (KibanaServices.get as jest.Mock).mockReturnValue({
       http: {
         get: getMock.mockImplementation(() => Promise.resolve(mockPatchTimelineResponse)),
       },
     });
-    api.getDraftTimeline(timelineType);
+    await api.getDraftTimeline(timelineType);
   });
 
   test('should pass correct args to KibanaServices', () => {
@@ -439,8 +431,6 @@ describe('cleanDraftTimeline', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    jest.resetModules();
-
     (KibanaServices.get as jest.Mock).mockReturnValue({
       http: {
         post: postMock.mockImplementation(() => Promise.resolve(mockPatchTimelineResponse)),
@@ -510,8 +500,6 @@ describe('copyTimeline', () => {
 
   beforeAll(() => {
     jest.resetAllMocks();
-    jest.resetModules();
-
     (KibanaServices.get as jest.Mock).mockReturnValue({
       http: {
         post: postMock.mockReturnValue(mockPostTimelineResponse),

@@ -19,65 +19,55 @@ jest.mock('../config', () => ({
   Config: jest.fn(),
 }));
 
+const validConfigPath = '/resolved/valid_config';
+const noServersConfigPath = '/resolved/no_servers_config';
+const brokenConfigPath = '/resolved/broken_config';
+const servers = { host: 'localhost', port: 5601 };
+
+jest.doMock(validConfigPath, () => ({ servers }), { virtual: true });
+jest.doMock(noServersConfigPath, () => ({ otherProperty: 'value' }), { virtual: true });
+jest.doMock(
+  brokenConfigPath,
+  () => {
+    throw new Error('Module not found');
+  },
+  { virtual: true }
+);
+
 describe('readConfigFile', () => {
   const configPath = '/mock/config/path';
-  const resolvedPath = '/resolved/config/path';
   const mockPathResolve = path.resolve as jest.Mock;
   const mockConfigConstructor = Config as jest.Mock;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.resetModules();
   });
 
   it(`should load and return a valid 'Config' instance when the config file exports 'servers'`, async () => {
-    const mockConfigModule = { servers: { host: 'localhost', port: 5601 } };
+    mockPathResolve.mockReturnValueOnce(validConfigPath);
+    mockConfigConstructor.mockImplementation((rawConfig) => ({ servers: rawConfig }));
 
-    mockPathResolve.mockReturnValueOnce(resolvedPath);
+    const result = await readConfigFile(configPath);
 
-    jest.isolateModules(async () => {
-      jest.mock(resolvedPath, () => mockConfigModule, { virtual: true });
-      mockConfigConstructor.mockImplementation((servers) => ({ servers }));
-
-      const result = await readConfigFile(configPath);
-
-      expect(path.resolve).toHaveBeenCalledWith(configPath);
-      expect(result).toEqual({ servers: mockConfigModule.servers });
-    });
+    expect(path.resolve).toHaveBeenCalledWith(configPath);
+    expect(result).toEqual({ servers });
   });
 
   it(`should throw an error if the config file does not export 'servers'`, async () => {
-    const mockConfigModule = { otherProperty: 'value' };
+    mockPathResolve.mockReturnValueOnce(noServersConfigPath);
 
-    mockPathResolve.mockReturnValueOnce(resolvedPath);
-
-    jest.isolateModules(async () => {
-      jest.mock(resolvedPath, () => mockConfigModule, { virtual: true });
-
-      await expect(readConfigFile(configPath)).rejects.toThrow(
-        `No 'servers' found in the config file at path: ${resolvedPath}`
-      );
-      expect(path.resolve).toHaveBeenCalledWith(configPath);
-    });
+    await expect(readConfigFile(configPath)).rejects.toThrow(
+      `No 'servers' found in the config file at path: ${noServersConfigPath}`
+    );
+    expect(path.resolve).toHaveBeenCalledWith(configPath);
   });
 
   it('should throw an error if the config file cannot be loaded', async () => {
-    mockPathResolve.mockReturnValueOnce(resolvedPath);
+    mockPathResolve.mockReturnValueOnce(brokenConfigPath);
 
-    jest.isolateModules(async () => {
-      const message = 'Module not found';
-      jest.mock(
-        resolvedPath,
-        () => {
-          throw new Error(message);
-        },
-        { virtual: true }
-      );
-
-      await expect(readConfigFile(configPath)).rejects.toThrow(
-        `Failed to load config from ${configPath}: ${message}`
-      );
-      expect(path.resolve).toHaveBeenCalledWith(configPath);
-    });
+    await expect(readConfigFile(configPath)).rejects.toThrow(
+      `Failed to load config from ${configPath}: Module not found`
+    );
+    expect(path.resolve).toHaveBeenCalledWith(configPath);
   });
 });
