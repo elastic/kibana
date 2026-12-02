@@ -72,6 +72,9 @@ describe.each([
     expect(servers.serverless ?? false).toBe(arch === 'serverless');
     if (arch === 'serverless') {
       expect(servers.kbnTestServer.serverArgs).toContain('--serverless=oblt');
+      expect(servers.esServerlessOptions).toEqual(
+        expect.objectContaining({ uiam: true, uiamEphemeralTokenExpiration: 'PT5M' })
+      );
     }
   });
 
