@@ -140,6 +140,7 @@ const getAgentSystemMessage = async ({
   conversationMetadataWritable,
   connectorsAssigned,
   smlSearchSelected,
+  memoryToolsEnabled,
 }: ResearchAgentPromptParams): Promise<string> => {
   const conversationTemplateId = processedConversation.template_id;
   const conversationMetadata = processedConversation.metadata as
@@ -258,7 +259,7 @@ ${
 ${conversationMetadataSection}
 
 ${getAiIndicesInstructions({
-  enabled: experimentalFeatures.aiIndices,
+  enabled: memoryToolsEnabled,
   catalog: aiIndexCatalog ?? [],
   spaceId,
 })}

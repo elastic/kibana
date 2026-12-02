@@ -38,7 +38,7 @@ export const selectTools = async ({
   toolProvider,
   agentConfiguration,
   aiIndexCatalog,
-  aiIndicesEnabled,
+  memoryToolsEnabled,
   capabilities,
   attachmentsService,
   spaceId,
@@ -53,7 +53,7 @@ export const selectTools = async ({
   attachmentsService: AttachmentsService;
   agentConfiguration: AgentConfiguration;
   aiIndexCatalog?: AiIndexCatalogEntry[];
-  aiIndicesEnabled: boolean;
+  memoryToolsEnabled: boolean;
   capabilities: ResolvedCapabilities;
   spaceId: string;
   runner: ScopedRunner;
@@ -68,7 +68,8 @@ export const selectTools = async ({
     : [];
 
   // The read tools come from the `ki-retrieval` skill, which carries the guidance for using them.
-  // Memory tools have no skill of their own, so they stay static.
+  // Memory tools have no skill of their own, so they stay static. They follow the same check as
+  // `recall` and the AI INDICES prompt section, which lists the ids `remember` is given.
   const hasMemoryEnabledAiIndex =
     aiIndexCatalog?.some(({ memoryEnabled }) => memoryEnabled) ?? false;
 
@@ -79,7 +80,7 @@ export const selectTools = async ({
       ...(agentConfiguration.enable_elastic_capabilities
         ? [{ tool_ids: defaultAgentToolIds }]
         : []),
-      ...(aiIndicesEnabled && hasMemoryEnabledAiIndex
+      ...(memoryToolsEnabled && hasMemoryEnabledAiIndex
         ? [{ tool_ids: Object.values(contextEngineMemoryTools) }]
         : []),
     ],

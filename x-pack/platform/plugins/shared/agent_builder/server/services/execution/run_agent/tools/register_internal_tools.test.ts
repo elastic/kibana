@@ -12,6 +12,7 @@ import { resolveAllowedSubagents } from '../../../agents/utils/resolve_allowed_s
 import { registerInternalTools, type RegisterInternalToolsParams } from './register_internal_tools';
 import { createSubagentTool } from './run_subagent';
 import { createSendMessageTool } from './send_message';
+import { createRecallTool } from './recall';
 import type { ResolvedCapabilities } from '../types';
 
 jest.mock('../../../agents/utils/resolve_allowed_subagents', () => ({
@@ -37,6 +38,9 @@ jest.mock('./load_skill', () => ({ createLoadSkillTool: () => ({ id: 'load_skill
 jest.mock('./search_relevant_skills', () => ({
   createSearchRelevantSkillsTool: () => ({ id: 'search_relevant_skills' }),
 }));
+jest.mock('./recall', () => ({
+  createRecallTool: jest.fn(() => ({ id: 'recall' })),
+}));
 jest.mock('./api', () => ({
   createDiscoverApisTool: () => ({ id: 'discover_apis' }),
   createDescribeApiTool: () => ({ id: 'describe_api' }),
@@ -59,7 +63,7 @@ const createContext = (overrides: Record<string, unknown> = {}) => {
     modelProvider: {},
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
@@ -99,6 +103,7 @@ const register = async (
     backgroundExecutionService: {},
     filteredSkills: [],
     relevantSkillsEnabled: false,
+    memoryToolsEnabled: false,
     subagentTracker: {},
     conversationExists: jest.fn(),
     agentConfiguration: { subagent_ids: subagentIds },
@@ -223,7 +228,6 @@ describe('registerInternalTools - bash', () => {
     createContext({
       experimentalFeatures: {
         skills: false,
-        aiIndices: false,
         relevantSkills: false,
         backgroundWake: false,
         bash,
@@ -276,7 +280,6 @@ describe('registerInternalTools - skill tools', () => {
     createContext({
       experimentalFeatures: {
         skills: true,
-        aiIndices: false,
         relevantSkills: true,
         backgroundWake: false,
         bash: false,
@@ -309,5 +312,56 @@ describe('registerInternalTools - skill tools', () => {
     expect(addedToolIds(toolManager)).toEqual(
       expect.arrayContaining(['load_skill', 'search_relevant_skills'])
     );
+  });
+});
+
+describe('registerInternalTools - recall', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resolveAllowedSubagentsMock.mockResolvedValue([]);
+  });
+
+  const registerWith = async (overrides: Record<string, unknown>) => {
+    const contextEngine = { isAvailable: jest.fn(), recall: jest.fn() };
+    const { context, toolManager } = createContext({ contextEngine });
+    await register(context, [], overrides);
+    return { contextEngine, toolManager };
+  };
+
+  it('is registered, limited to the resolved AI indices, when the run offers memory tools', async () => {
+    const { contextEngine, toolManager } = await registerWith({
+      memoryToolsEnabled: true,
+      aiIndexCatalog: [
+        { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks' },
+        { id: 'deleted' },
+        { id: 'elastic', esqlTarget: 'sml-main' },
+      ],
+    });
+
+    expect(addedToolIds(toolManager)).toContain('recall');
+    expect(createRecallTool).toHaveBeenCalledWith({
+      contextEngine,
+      aiIndexIds: ['runbooks', 'elastic'],
+    });
+  });
+
+  it.each([
+    ['no AI index resolved', [{ id: 'deleted' }]],
+    ['there is no catalog', undefined],
+  ])('is not registered when %s', async (_, aiIndexCatalog) => {
+    const { toolManager } = await registerWith({ memoryToolsEnabled: true, aiIndexCatalog });
+
+    expect(addedToolIds(toolManager)).not.toContain('recall');
+    expect(createRecallTool).not.toHaveBeenCalled();
+  });
+
+  it('is not registered when the run does not offer memory tools', async () => {
+    const { toolManager } = await registerWith({
+      memoryToolsEnabled: false,
+      aiIndexCatalog: [{ id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks' }],
+    });
+
+    expect(addedToolIds(toolManager)).not.toContain('recall');
+    expect(createRecallTool).not.toHaveBeenCalled();
   });
 });

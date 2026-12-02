@@ -18,18 +18,25 @@ import type { DiscoverAppLocatorParams } from '../../common';
 export const titleFromLocatorFactory = (services: LocatorServicesDeps) => {
   /**
    * Allows consumers to derive a title of a search in Disocver from DiscoverAppLocatorParams.
-   * Uses the title of the saved search, or the name of the data view when the params only
-   * contain a reference to a data view.
+   * Uses the title of the saved search, or the name of the data view (or of the ad hoc data view) when the
+   * params only contain a reference to a data view.
    *
    * @public
    */
   const titleFromLocator = async (
     params: DiscoverAppLocatorParams & { title?: string }
   ): Promise<string> => {
-    const { savedSearchId, dataViewId, title: paramsTitle } = params;
+    const { savedSearchId, dataViewId, dataViewSpec, title: paramsTitle } = params;
 
     if (paramsTitle) {
       return paramsTitle;
+    }
+
+    if (!savedSearchId && !dataViewId && dataViewSpec) {
+      const specTitle = dataViewSpec.name || dataViewSpec.title;
+      if (specTitle) {
+        return specTitle;
+      }
     }
 
     if (!savedSearchId && dataViewId) {

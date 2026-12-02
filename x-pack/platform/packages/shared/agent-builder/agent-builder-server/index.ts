@@ -46,6 +46,8 @@ export type {
   WritableToolResultStore,
   ToolPromptManager,
   ToolStateManager,
+  ToolScope,
+  ToolScopeExecuteParams,
 } from './runner';
 export { getAgentFromRunContext } from './runner';
 export type {
