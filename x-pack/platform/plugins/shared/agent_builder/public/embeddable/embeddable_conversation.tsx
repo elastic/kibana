@@ -11,6 +11,7 @@ import { css } from '@emotion/react';
 import type { EmbeddableConversationInternalProps } from './types';
 import { EmbeddableConversationsProvider } from '../application/context/conversation/embeddable_conversations_provider';
 import { Conversation } from '../application/components/conversations/conversation';
+import { fileDropScopeProps } from '../application/components/conversations/conversation_input/file_drop/use_file_drop';
 import { EmbeddableConversationHeader } from '../application/components/conversations/embeddable_conversation_header/embeddable_conversation_header';
 import { conversationBackgroundStyles } from '../application/components/conversations/conversation.styles';
 import { EmbeddableWelcomeMessage } from './embeddable_welcome_message';
@@ -68,7 +69,7 @@ export const EmbeddableConversationInternal: React.FC<EmbeddableConversationInte
             <EmbeddableConversationHeader onClose={onClose} ariaLabelledBy={ariaLabelledBy} />
           </EuiFlyoutHeader>
           <EmbeddableWelcomeMessage />
-          <EuiFlyoutBody css={bodyStyles}>
+          <EuiFlyoutBody css={bodyStyles} {...fileDropScopeProps}>
             <Conversation />
           </EuiFlyoutBody>
         </EmbeddableAccessBoundary>

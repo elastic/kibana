@@ -57,6 +57,8 @@ import { InputActions } from './input_actions';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { AttachmentPillsRow } from './attachment_pills_row';
 import { useAttachmentUploads } from './use_attachment_uploads';
+import { attachFiles } from './message_editor/attach_files';
+import { FileDropZone } from './file_drop/file_drop_zone';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -651,6 +653,20 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       isCollapsed={shouldCollapseInput}
       triggerMode={triggerMode}
     >
+      <FileDropZone
+        disabled={!upsertAttachments || isInputDisabled}
+        isRefused={shouldRefuseImages}
+        onDropFiles={(files) => {
+          attachFiles({
+            files,
+            onPasteFile,
+            onUnsupportedFile: handleUnsupportedFile,
+            acceptedFileMimeTypes,
+            insertPlaceholder: messageEditorController.insertAttachmentPlaceholder,
+          });
+          handleAfterInput();
+        }}
+      />
       {(visibleAttachments.length > 0 || isUploading) && (
         <EuiFlexItem grow={false}>
           <AttachmentPillsRow

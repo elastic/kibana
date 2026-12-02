@@ -14,8 +14,9 @@ import {
   isElementCommandBadge,
 } from './command_badge';
 import { COMMAND_METADATA_ATTRIBUTE } from './command_badge/attributes';
-import { insertAttachmentPlaceholderChip, type PlaceholderKind } from './attachment_placeholder';
-import { getFileAttachmentKind, getFileMimeType, type FileMimeType } from '../file_type';
+import { insertAttachmentPlaceholderChip } from './attachment_placeholder';
+import { attachFiles } from './attach_files';
+import type { FileMimeType } from '../file_type';
 import { ensureCaretTargetBeforeFirstBadge, insertNodeAtCursor } from './utils';
 
 const NO_FILE_TYPES: readonly FileMimeType[] = [];
@@ -74,16 +75,6 @@ export interface HandleEditorPasteOpts {
   onAfterInput?: () => void;
 }
 
-const getPastedFileKind = (
-  file: File,
-  acceptedFileMimeTypes: readonly FileMimeType[]
-): PlaceholderKind | undefined => {
-  if (file.type.startsWith('image/')) return 'image';
-  const mimeType = getFileMimeType(file);
-  if (mimeType && acceptedFileMimeTypes.includes(mimeType)) return getFileAttachmentKind(mimeType);
-  return undefined;
-};
-
 /** Handles the image and file branch of a paste event. Returns true if consumed. */
 const handleFilePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): boolean => {
   const { onPasteFile, onUnsupportedFile, acceptedFileMimeTypes = NO_FILE_TYPES, onChange } = opts;
@@ -95,17 +86,16 @@ const handleFilePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): bo
   if (files.length === 0) return false;
 
   event.preventDefault();
-  for (const file of files) {
-    const kind = getPastedFileKind(file, acceptedFileMimeTypes);
-    if (!kind) {
-      onUnsupportedFile?.(file);
-      break;
-    }
-    const label = onPasteFile(file);
-    if (!label) break;
-    insertAttachmentPlaceholderChip(label, kind);
-    onChange();
-  }
+  attachFiles({
+    files,
+    onPasteFile,
+    onUnsupportedFile,
+    acceptedFileMimeTypes,
+    insertPlaceholder: (label, kind) => {
+      insertAttachmentPlaceholderChip(label, kind);
+      onChange();
+    },
+  });
   return true;
 };
 

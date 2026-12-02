@@ -112,6 +112,17 @@ jest.mock('./use_image_upload', () => {
     }),
   };
 });
+let mockFileDropParams: { onDropFiles: (files: File[]) => void; disabled?: boolean } | undefined;
+jest.mock('./file_drop/use_file_drop', () => {
+  const actual = jest.requireActual('./file_drop/use_file_drop');
+  return {
+    ...actual,
+    useFileDrop: (params: NonNullable<typeof mockFileDropParams>) => {
+      mockFileDropParams = params;
+      return actual.useFileDrop(params);
+    },
+  };
+});
 jest.mock('./use_binary_upload', () => ({ useBinaryUpload: jest.fn() }));
 jest.mock('./use_text_file_upload', () => ({ useTextFileUpload: jest.fn() }));
 jest.mock('../../../hooks/use_supported_binary_types', () => ({
@@ -786,6 +797,18 @@ describe('ConversationInput', () => {
         expect(mockHandlePasteImage).not.toHaveBeenCalled();
       });
 
+      it('refuses dropped images instead of uploading them', () => {
+        renderInput(<ConversationInput />);
+
+        act(() => {
+          mockFileDropParams?.onDropFiles([new File([''], 'shot.png', { type: 'image/png' })]);
+        });
+
+        expect(addErrorToast).toHaveBeenCalledTimes(1);
+        expect(mockHandlePasteImage).not.toHaveBeenCalled();
+        expect(editorController.insertAttachmentPlaceholder).not.toHaveBeenCalled();
+      });
+
       it('keeps the draft and refuses the steer when it holds a pasted image', () => {
         editorController.getPlaceholderNames.mockReturnValueOnce(['shot.png']);
         renderInput(<ConversationInput />);
@@ -1190,6 +1213,47 @@ describe('ConversationInput', () => {
         'aria-disabled',
         'true'
       );
+    });
+  });
+
+  describe('file drop', () => {
+    const dropImage = (name: string) => new File([''], name, { type: 'image/png' });
+
+    it('attaches the dropped images and puts a placeholder in the editor for each', () => {
+      mockHandlePasteImage.mockImplementation((file: File) => file.name);
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([dropImage('a.png'), dropImage('b.png')]);
+      });
+
+      expect(editorController.insertAttachmentPlaceholder.mock.calls).toEqual([
+        ['a.png', 'image'],
+        ['b.png', 'image'],
+      ]);
+    });
+
+    it('stops at the first image that is refused', () => {
+      mockHandlePasteImage.mockReturnValueOnce('a.png').mockReturnValueOnce(undefined);
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([
+          dropImage('a.png'),
+          dropImage('b.png'),
+          dropImage('c.png'),
+        ]);
+      });
+
+      expect(mockHandlePasteImage).toHaveBeenCalledTimes(2);
+      expect(editorController.insertAttachmentPlaceholder).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not take drops while the input is disabled', () => {
+      mockedUseIsAwaitingPrompt.mockReturnValue(true);
+      renderInput(<ConversationInput />);
+
+      expect(mockFileDropParams?.disabled).toBe(true);
     });
   });
 
