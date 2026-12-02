@@ -758,6 +758,32 @@ describe('StepDefinePackagePolicy', () => {
         expect.objectContaining({ initialConnectorId: 'connector-1' })
       );
     });
+
+    it('opens the setup in edit mode with the saved selection on the edit page', () => {
+      const savedSelection = {
+        connectorId: 'connector-1',
+        integrations: [
+          { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['httpjson'] }] },
+        ],
+      };
+      renderResult = testRenderer.render(
+        <StepDefinePackagePolicy
+          packageInfo={awsPackage}
+          packagePolicy={{ ...awsPolicy, cloud_connector_id: 'connector-1' }}
+          updatePackagePolicy={mockUpdatePackagePolicy}
+          validationResults={validationResults}
+          submitAttempted={false}
+          isEditPage
+          isAgentlessSelected
+          identityFederation={{ provider: 'aws', onReadyChange: jest.fn(), savedSelection }}
+        />
+      );
+
+      expect(renderResult.getByTestId('sharedAwsIdentityFederationSetup')).toBeInTheDocument();
+      expect(jest.mocked(AwsIdentityFederationSetup).mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({ isEditPage: true, savedSelection })
+      );
+    });
   });
 
   describe('var group selections state management', () => {

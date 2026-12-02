@@ -18,12 +18,13 @@ import { PackagePolicyAwsIdentityFederationSetup } from './package_policy_aws_id
 // Like the real setup, this reports its identity from an effect that runs again whenever the
 // `onConnectorIdChange` it was given changes, which is what makes a non-converging attach loop.
 let mockReportedConnectorId: string | undefined = 'connector-1';
+const mockSetupProps = jest.fn();
 jest.mock(
   '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup',
   () => ({
-    AwsIdentityFederationSetup: ({
-      onConnectorIdChange,
-    }: Pick<AwsIdentityFederationSetupProps, 'onConnectorIdChange'>) => {
+    AwsIdentityFederationSetup: (props: AwsIdentityFederationSetupProps) => {
+      const { onConnectorIdChange } = props;
+      mockSetupProps(props);
       useEffect(() => {
         onConnectorIdChange?.(mockReportedConnectorId, 'First');
       }, [onConnectorIdChange]);
@@ -71,17 +72,19 @@ const Host = ({
   initialPolicy,
   onUpdate,
   onPolicy,
+  ...setupProps
 }: {
   packageInfo: PackageInfo;
   initialPolicy: NewPackagePolicy;
   onUpdate: UpdatePolicy;
   onPolicy: (policy: NewPackagePolicy) => void;
-}) => {
+} & Pick<AwsIdentityFederationSetupProps, 'isEditPage' | 'savedSelection'>) => {
   const [policy, setPolicy] = useState(initialPolicy);
   const appliedUpdates = useRef(0);
   onPolicy(policy);
   return (
     <PackagePolicyAwsIdentityFederationSetup
+      {...setupProps}
       packageInfo={packageInfo}
       packagePolicy={policy}
       updatePolicy={(update) => {
@@ -212,4 +215,59 @@ describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identit
       expect(onUpdate).toHaveBeenCalledTimes(1);
     }
   );
+
+  it('changes nothing when the policy already carries the reported identity (edit page)', async () => {
+    const onUpdate = jest.fn();
+    const saved = {
+      ...policyWithRoleArnVar('role_arn'),
+      cloud_connector_id: 'connector-1',
+      vars: { role_arn: { type: 'text', value: roleArn } },
+    } as NewPackagePolicy;
+
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={saved}
+        onUpdate={onUpdate}
+        onPolicy={() => {}}
+        isEditPage
+      />
+    );
+
+    await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('PackagePolicyAwsIdentityFederationSetup props', () => {
+  beforeEach(() => {
+    jest.mocked(useGetCloudConnectors).mockReturnValue({
+      data: [],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useGetCloudConnectors>);
+  });
+
+  it('passes the edit page flag and the saved selection to the shared setup', () => {
+    const savedSelection = {
+      connectorId: 'connector-1',
+      integrations: [
+        { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['httpjson'] }] },
+      ],
+    };
+
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={policyWithRoleArnVar('role_arn')}
+        onUpdate={jest.fn()}
+        onPolicy={() => {}}
+        isEditPage
+        savedSelection={savedSelection}
+      />
+    );
+
+    expect(mockSetupProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isEditPage: true, savedSelection })
+    );
+  });
 });

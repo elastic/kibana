@@ -27,7 +27,13 @@ import { getIdentityFederationIntegrations } from '../../../single_page_layout/h
 
 type Props = Pick<
   AwsIdentityFederationSetupProps,
-  'cloud' | 'accountType' | 'iacTemplateUrl' | 'onReadyChange' | 'onIacTemplateRecorded'
+  | 'cloud'
+  | 'accountType'
+  | 'iacTemplateUrl'
+  | 'onReadyChange'
+  | 'onIacTemplateRecorded'
+  | 'isEditPage'
+  | 'savedSelection'
 > & {
   packageInfo: PackageInfo;
   packagePolicy: NewPackagePolicy;

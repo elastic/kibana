@@ -96,6 +96,7 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     provider: CloudProvider;
     onReadyChange: (isReady: boolean) => void;
     onIacTemplateRecorded?: AwsIdentityFederationSetupProps['onIacTemplateRecorded'];
+    savedSelection?: AwsIdentityFederationSetupProps['savedSelection'];
   };
 }> = memo(
   ({
@@ -889,6 +890,8 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                               iacTemplateUrl={iacTemplateUrl}
                               onReadyChange={identityFederation.onReadyChange}
                               onIacTemplateRecorded={identityFederation.onIacTemplateRecorded}
+                              isEditPage={isEditPage}
+                              savedSelection={identityFederation.savedSelection}
                             />
                           ) : (
                             <CloudConnectorSetup
