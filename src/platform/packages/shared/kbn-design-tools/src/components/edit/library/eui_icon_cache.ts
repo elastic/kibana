@@ -21,9 +21,7 @@ const lazyIconTypes = { names: undefined as string[] | undefined };
  */
 export const getIconTypes = async (): Promise<string[]> => {
   if (!lazyIconTypes.names) {
-    const { typeToPathMap } = await import(
-      '@elastic/eui/es/components/icon/icon_map'
-    );
+    const { typeToPathMap } = await import('@elastic/eui/es/components/icon/icon_map');
     lazyIconTypes.names = Object.keys(typeToPathMap);
   }
   return lazyIconTypes.names;
@@ -38,9 +36,7 @@ export const preloadAllEuiIcons = (() => {
   return (): Promise<void> => {
     if (!promise) {
       promise = (async () => {
-        const { typeToPathMap } = await import(
-          '@elastic/eui/es/components/icon/icon_map'
-        );
+        const { typeToPathMap } = await import('@elastic/eui/es/components/icon/icon_map');
 
         // Populate iconTypeNames as a side-effect so getIconTypes() is free
         // after preloading.
@@ -57,9 +53,7 @@ export const preloadAllEuiIcons = (() => {
           })
         );
 
-        const { appendIconComponentCache } = await import(
-          '@elastic/eui/es/components/icon/icon'
-        );
+        const { appendIconComponentCache } = await import('@elastic/eui/es/components/icon/icon');
         appendIconComponentCache(cache);
       })();
     }
