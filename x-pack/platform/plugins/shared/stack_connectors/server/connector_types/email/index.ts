@@ -97,7 +97,7 @@ const HTML_NOT_ALLOWED_ERROR_MESSAGE = i18n.translate(
 
 const isNonBlankRecipient = (email: string) => email.trim().length > 0;
 
-const SES_SMTP_ENDPOINT_PATTERN = /^email-smtp(-fips)?\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$/i;
+const SES_SMTP_ENDPOINT_PATTERN = /^email-smtp(-fips)?\.[a-z0-9-]+\.(amazonaws\.com(\.cn)?|api\.aws)$/i;
 
 function validateConfig(
   configObject: ConnectorTypeConfigType,

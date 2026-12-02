@@ -482,6 +482,40 @@ describe('config validation', () => {
     });
   });
 
+  test('config validation succeeds when Amazon SES uses a dual-stack FIPS host', () => {
+    const config: Record<string, unknown> = {
+      service: 'ses',
+      from: 'bob@example.com',
+      host: 'email-smtp-fips.us-east-1.api.aws',
+      port: 465,
+      secure: true,
+      hasAuth: true,
+    };
+    expect(validateConfig(connectorType, config, { configurationUtilities })).toEqual({
+      ...config,
+      clientId: null,
+      tenantId: null,
+      oauthTokenUrl: null,
+    });
+  });
+
+  test('config validation succeeds when Amazon SES uses a dual-stack host', () => {
+    const config: Record<string, unknown> = {
+      service: 'ses',
+      from: 'bob@example.com',
+      host: 'email-smtp.us-east-1.api.aws',
+      port: 465,
+      secure: true,
+      hasAuth: true,
+    };
+    expect(validateConfig(connectorType, config, { configurationUtilities })).toEqual({
+      ...config,
+      clientId: null,
+      tenantId: null,
+      oauthTokenUrl: null,
+    });
+  });
+
   test('config validation for emails calls validateEmailAddresses', async () => {
     const configUtils = actionsConfigMock.create();
     configUtils.validateEmailAddresses.mockImplementation(validateEmailAddressesImpl);
