@@ -8,14 +8,13 @@
  */
 
 import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
-import type { AsCodeFilter } from '@kbn/as-code-filters-schema';
-import type { AsCodeQuery } from '@kbn/as-code-shared-schemas';
 import { toAsCodeQuery } from '@kbn/as-code-shared-transforms';
 import type { AggregateQuery, Filter, Query } from '@kbn/es-query';
 import { isOfQueryType } from '@kbn/es-query';
 import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import type { Logger } from '@kbn/logging';
-import type { VegaSpec } from '@kbn/vega-schemas';
+import type { vegaFiltersSchema, vegaQuerySchema, vegaSpecSchema } from '@kbn/vega-schemas';
+import type { z } from '@kbn/zod';
 import { specFromText } from './spec';
 
 /** The parts of a legacy Vega visualization (a `legacy_vis` panel's `savedVis`) the migration reads. */
@@ -34,11 +33,11 @@ export interface LegacyVegaPanelSettings {
 }
 
 /** The `vega` panel config a by-value legacy Vega panel migrates to. */
-export interface MigratedVegaPanelConfig extends LegacyVegaPanelSettings {
-  query?: AsCodeQuery;
-  filters?: AsCodeFilter[];
-  spec: VegaSpec;
-}
+export type MigratedVegaPanelConfig = LegacyVegaPanelSettings & {
+  query?: z.output<typeof vegaQuerySchema>;
+  filters?: z.output<typeof vegaFiltersSchema>;
+  spec: z.output<typeof vegaSpecSchema>;
+};
 
 /** The `vega` panel config, or why a valid legacy Vega panel stays a legacy visualization. */
 export type LegacyVegaPanelMigrationResult =

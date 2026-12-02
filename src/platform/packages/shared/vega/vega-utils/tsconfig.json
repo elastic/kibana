@@ -8,12 +8,11 @@
   "exclude": ["target/**/*"],
   "kbn_references": [
     "@kbn/vega-schemas",
-    "@kbn/as-code-filters-schema",
     "@kbn/as-code-filters-transforms",
-    "@kbn/as-code-shared-schemas",
     "@kbn/as-code-shared-transforms",
     "@kbn/es-query",
     "@kbn/vega-constants",
-    "@kbn/logging"
+    "@kbn/logging",
+    "@kbn/zod"
   ]
 }
