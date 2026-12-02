@@ -210,11 +210,14 @@ on serverless and stateful.
   `TO_STRING`, as any stream can map it as another type. A freeze isn't a crash: crashes are the
   `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64). The
   error rate counts `exception.type`, not the kind, so a freeze counts in it only when it carries
-  an exception type; its definition is #103's. The section draws the ANRs and hangs
-  per bucket, stacked, leaving out a kind without any in the range, from
+  an exception type; its definition is #103's. The section draws two charts side by side, the
+  ANRs and the hangs per bucket, each with its total in the range in its header; a chart without
+  freezes of its kind stays, with its own empty message. Both come from
   `GET .../mobile_applications/{serviceName}/freezes` (the releases route's params), which reads
-  the logs only and answers every bucket of the range and the totals; without freezes it returns
-  no points and skips the empty-buckets search. No EDOT SDK reports freezes yet, so only synthtrace
+  the logs only, with an `exists` filter on the kind so Lucene skips the other logs, and answers
+  every bucket of the range and the totals. The empty-buckets search starts with the freezes'
+  query but is awaited only when there are freezes: without any, the route returns no points
+  without waiting for it, nor failing with it. No EDOT SDK reports freezes yet, so only synthtrace
   (`digital_experience_mobile_native`) shows them today. Rates per user or session, the Android
   0.47% and 8% reference lines, hang durations and grouping by stack trace are rum-dev#67's
   milestone 2.

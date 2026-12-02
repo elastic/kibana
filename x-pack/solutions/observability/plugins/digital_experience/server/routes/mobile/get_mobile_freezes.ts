@@ -54,37 +54,37 @@ export const getMobileFreezes = async ({
   timeZone,
 }: GetMobileFreezesParams): Promise<MobileFreezesResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
-  // At once: the buckets' search reads no documents, so it never outlasts the freezes' query
-  const [rows, bucketTimestamps] = await Promise.all([
-    runEsql<FreezeSeriesRow>(
-      esClient,
-      'get_mobile_freezes',
-      withFreezeSeries(
-        mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] })),
-        histogram.interval
-      ),
-      // Lucene skips the logs without a kind before ES|QL reads them; `exists` matches none where
-      // the kind is unmapped or mapped as another type, where a query on its values would fail.
-      {
-        bool: {
-          filter: [
-            timeFilter(start, end, environment),
-            { exists: { field: MOBILE_FIELDS.errorKind } },
-          ],
-        },
-      },
-      timeZone
+  // Started with the freezes' query, but awaited only when there are freezes, so a response
+  // without any neither waits for it nor fails with it.
+  const bucketTimestamps = getBucketTimestamps({
+    esClient,
+    operationName: 'get_mobile_freeze_buckets',
+    start,
+    end,
+    interval: histogram.interval,
+    timeZone,
+    indices: [OTEL_LOGS_INDEX],
+  });
+  bucketTimestamps.catch(() => {});
+  const rows = await runEsql<FreezeSeriesRow>(
+    esClient,
+    'get_mobile_freezes',
+    withFreezeSeries(
+      mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] })),
+      histogram.interval
     ),
-    getBucketTimestamps({
-      esClient,
-      operationName: 'get_mobile_freeze_buckets',
-      start,
-      end,
-      interval: histogram.interval,
-      timeZone,
-      indices: [OTEL_LOGS_INDEX],
-    }),
-  ]);
+    // Lucene skips the logs without a kind before ES|QL reads them; `exists` matches none where the
+    // kind is unmapped or mapped as another type, where a query on its values would fail.
+    {
+      bool: {
+        filter: [
+          timeFilter(start, end, environment),
+          { exists: { field: MOBILE_FIELDS.errorKind } },
+        ],
+      },
+    },
+    timeZone
+  );
   const points = toPoints(rows);
   const totals = points.reduce(
     (sum, { anr, hang }) => ({ anr: sum.anr + anr, hang: sum.hang + hang }),
@@ -94,7 +94,7 @@ export const getMobileFreezes = async ({
     return { histogram, points, totals };
   }
   const timestamps = allBucketTimestamps(
-    bucketTimestamps,
+    await bucketTimestamps,
     points.map(({ timestamp }) => timestamp)
   );
   return { histogram, points: fillBuckets(points, timestamps, emptyPoint), totals };

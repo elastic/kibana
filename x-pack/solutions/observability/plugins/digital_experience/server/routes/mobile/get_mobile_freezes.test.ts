@@ -52,6 +52,23 @@ describe('getMobileFreezes', () => {
     expect(totals).toEqual({ anr: 0, hang: 0 });
   });
 
+  it.each([
+    ['fails', () => Promise.reject(new Error('search timed out'))],
+    ['never answers', () => new Promise(() => {})],
+  ])('answers without freezes when the buckets search %s', async (_, search) => {
+    const { client, run } = setup({});
+    client.search.mockImplementation(search as never);
+
+    await expect(run()).resolves.toMatchObject({ points: [], totals: { anr: 0, hang: 0 } });
+  });
+
+  it('fails when the buckets search fails and there are freezes to fill', async () => {
+    const { client, run } = setup({ rows: [{ bucket: bucket(START), kind: 'anr', freezes: 1 }] });
+    client.search.mockRejectedValue(new Error('search timed out'));
+
+    await expect(run()).rejects.toThrow('search timed out');
+  });
+
   it("searches the buckets at once with the freezes, without waiting for the freezes' query", async () => {
     const { client, run } = setup({});
     client.esql.query.mockReturnValue(new Promise(() => {}) as never);
