@@ -57,6 +57,8 @@ export function startTaskTimer(): () => TaskTiming {
 /**
  * Sums how far each sample above the block threshold exceeded the sampling interval, in ns.
  * The histogram has no sum, so samples with equal values are grouped by rank through `percentile()`.
+ * Each `percentile()` call scans the histogram, so lookups are cached and each group's lowest rank
+ * is found by galloping down from its highest one, costing about one lookup per distinct value.
  */
 const sumBlockedNs = (histogram: IntervalHistogram): number => {
   const { count, max } = histogram;
@@ -65,7 +67,15 @@ const sumBlockedNs = (histogram: IntervalHistogram): number => {
     return 0;
   }
 
-  const valueAtRank = (rank: number) => histogram.percentile((rank / count) * 100);
+  const valuesByRank = new Map<number, number>();
+  const valueAtRank = (rank: number): number => {
+    let value = valuesByRank.get(rank);
+    if (value === undefined) {
+      value = histogram.percentile((rank / count) * 100);
+      valuesByRank.set(rank, value);
+    }
+    return value;
+  };
   let totalNs = 0;
   let rank = count;
   while (rank >= 1) {
@@ -73,8 +83,15 @@ const sumBlockedNs = (histogram: IntervalHistogram): number => {
     if (value <= thresholdNs) {
       break;
     }
-    let lowestRank = 1;
     let highestRank = rank;
+    let step = 1;
+    let probeRank = rank - 1;
+    while (probeRank >= 1 && valueAtRank(probeRank) >= value) {
+      highestRank = probeRank;
+      step *= 2;
+      probeRank = rank - step;
+    }
+    let lowestRank = Math.max(probeRank + 1, 1);
     while (lowestRank < highestRank) {
       const middleRank = Math.floor((lowestRank + highestRank) / 2);
       if (valueAtRank(middleRank) >= value) {

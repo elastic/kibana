@@ -150,6 +150,21 @@ describe('task_events', () => {
       expect(eventLoopBlockedTotalMs).toBeLessThan(expectedTotalMs + 20);
     });
 
+    test('looks up one percentile per distinct block', () => {
+      const blocksMs = Array.from({ length: 500 }, (_, index) => 101 + index * 10);
+      const histogram = createRecordedHistogram([...repeat(10, 100_000), ...blocksMs]);
+      const percentileSpy = jest.spyOn(histogram, 'percentile');
+      jest.mocked(monitorEventLoopDelay).mockReturnValueOnce(histogram);
+      const { eventLoopBlockedTotalMs } = startEventLoopMonitoring({
+        monitor: true,
+        warn_threshold: 5000,
+      })();
+      const expectedTotalMs = blocksMs.reduce((total, blockMs) => total + blockMs - 10, 0);
+      expect(eventLoopBlockedTotalMs).toBeGreaterThanOrEqual(expectedTotalMs);
+      expect(eventLoopBlockedTotalMs).toBeLessThan(expectedTotalMs * 1.001);
+      expect(percentileSpy).toHaveBeenCalledTimes(blocksMs.length + 1);
+    });
+
     test('does not count delays at or below the block threshold', () => {
       const { eventLoopBlockMs, eventLoopBlockedTotalMs } = monitorRecordedSamples([
         ...repeat(10, 1000),
