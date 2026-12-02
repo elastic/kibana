@@ -63,6 +63,7 @@ interface DreamingLearnsRowsProps {
   draft: DreamingConfigDraft | undefined;
   onChange: (draft: DreamingConfigDraft) => void;
   suggestedEntities?: DreamingEntities;
+  isDisabled?: boolean;
 }
 
 /** The dreaming config editor laid out as settings rows: what dreaming learns, then entities. */
@@ -70,6 +71,7 @@ export const DreamingLearnsRows = ({
   draft,
   onChange,
   suggestedEntities,
+  isDisabled = false,
 }: DreamingLearnsRowsProps) => {
   if (!draft) {
     return (
@@ -83,6 +85,7 @@ export const DreamingLearnsRows = ({
     <DreamingConfigEditor
       draft={draft}
       onChange={onChange}
+      isDisabled={isDisabled}
       renderLayout={renderRows}
       {...(suggestedEntities && { suggestedEntities })}
     />

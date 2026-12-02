@@ -43,15 +43,12 @@ import type {
 import { registerUISettings } from './ui_settings';
 import { stepSchemas } from '../common/step_schemas';
 
-export class WorkflowsPlugin
-  implements
-    Plugin<
-      WorkflowsServerPluginSetup,
-      WorkflowsServerPluginStart,
-      WorkflowsServerPluginSetupDeps,
-      WorkflowsServerPluginStartDeps
-    >
-{
+export class WorkflowsPlugin implements Plugin<
+  WorkflowsServerPluginSetup,
+  WorkflowsServerPluginStart,
+  WorkflowsServerPluginSetupDeps,
+  WorkflowsServerPluginStartDeps
+> {
   private readonly logger: Logger;
   private config: WorkflowsManagementConfig;
   private readonly kibanaVersion: string;
@@ -75,7 +72,7 @@ export class WorkflowsPlugin
   ) {
     this.logger.debug('Workflows Management: Setup');
 
-    registerUISettings(core, plugins);
+    registerUISettings(core, plugins, { pagesEnabled: this.config.pages.enabled });
     registerLibraryEventTypes(core.analytics);
     if (plugins.usageCollection) {
       registerLibraryUsageCollector({
@@ -86,7 +83,10 @@ export class WorkflowsPlugin
     }
 
     plugins.features?.registerKibanaFeature(
-      getWorkflowsManagementFeatureConfig({ pagesEnabled: this.config.pages.enabled })
+      getWorkflowsManagementFeatureConfig({
+        pages: this.config.pages.enabled,
+        secrets: plugins.secrets !== undefined,
+      })
     );
 
     // `workflow-page` is a work-in-progress saved object type: it is registered only with
@@ -154,6 +154,18 @@ export class WorkflowsPlugin
       workflowsService,
       audit,
       analytics: core.analytics,
+      getSecretsClient: plugins.secrets
+        ? async (request) => {
+            const [, { secrets, spaces: spacesStart }] = await core.getStartServices();
+            if (!secrets) {
+              throw new Error('The secrets plugin is set up but did not start');
+            }
+            // Route authorization checks the privileges of the space in the URL, not that it
+            // exists. Throws a not found error for a space that does not exist.
+            await spacesStart.spacesService.getActiveSpace(request);
+            return secrets.getClient({ request });
+          }
+        : undefined,
     });
 
     core.http.registerRouteHandlerContext<WorkflowsRequestHandlerContext, 'workflowsManagement'>(
