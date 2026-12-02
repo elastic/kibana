@@ -1458,6 +1458,11 @@ class AgentPolicyService {
         }
       );
       if (options?.validateOnly) {
+        this.getLogger('removeOutputFromAll').debug(
+          `Validated removal of output(s) [${outputIds.join(', ')}] from ${
+            agentPolicies.length
+          } agent policies, skipping update (validate only)`
+        );
         return;
       }
       await pMap(

@@ -3784,6 +3784,11 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         }
       );
       if (options?.validateOnly) {
+        this.getLogger('removeOutputFromAll').debug(
+          `Validated removal of output(s) [${outputIds.join(', ')}] from ${
+            packagePolicies.length
+          } package policies, skipping update (validate only)`
+        );
         return;
       }
       await pMap(
