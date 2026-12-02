@@ -1385,7 +1385,9 @@ describe('Output Service', () => {
           { id: 'output-1' }
         );
 
-        expect(mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension).toHaveBeenCalled();
+        expect(
+          mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension
+        ).toHaveBeenCalled();
         expect(mockedAgentPolicyService.update).toHaveBeenCalledWith(
           internalSoClient,
           expect.anything(),

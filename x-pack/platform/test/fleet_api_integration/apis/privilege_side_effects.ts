@@ -68,7 +68,11 @@ export default function (providerContext: FtrProviderContext) {
         const { body: policyRes } = await supertest
           .post(`/api/fleet/agent_policies`)
           .set('kbn-xsrf', 'xxxx')
-          .send({ name: `fleet-server-side-effect-${uuidv4()}`, namespace: 'default', has_fleet_server: true })
+          .send({
+            name: `fleet-server-side-effect-${uuidv4()}`,
+            namespace: 'default',
+            has_fleet_server: true,
+          })
           .expect(200);
         fleetServerPolicyId = policyRes.item.id;
 
@@ -178,7 +182,9 @@ export default function (providerContext: FtrProviderContext) {
           query: { match_all: {} },
           conflicts: 'proceed',
         });
-        await es.delete({ index: '.fleet-agents', id: agentId, refresh: 'wait_for' }).catch(() => {});
+        await es
+          .delete({ index: '.fleet-agents', id: agentId, refresh: 'wait_for' })
+          .catch(() => {});
         await supertest
           .post(`/api/fleet/agent_policies/delete`)
           .set('kbn-xsrf', 'xxxx')
