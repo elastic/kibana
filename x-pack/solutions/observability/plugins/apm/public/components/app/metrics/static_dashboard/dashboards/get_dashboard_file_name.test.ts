@@ -237,6 +237,91 @@ describe('getDashboardFileName', () => {
         })
       ).toBe('classic_apm-edot-dotnet');
     });
+
+    // 5.0.0 is the first .NET (Core) version after .NET Framework 4.x, so it is the rule boundary.
+    it.each(['10.0.12', '11', '5.0.0'])(
+      'resolves OTel native EDOT .NET %s to the .NET 10+ dashboard',
+      (runtimeVersion) => {
+        expect(
+          getDashboardFileName({
+            agentName: 'opentelemetry/dotnet/elastic',
+            telemetrySdkName: 'opentelemetry',
+            telemetrySdkLanguage: 'dotnet',
+            runtimeVersion,
+          })
+        ).toBe('otel_native-edot-dotnet');
+      }
+    );
+
+    it.each(['4.8.9037.0', '4.6.2'])(
+      'resolves OTel native EDOT .NET Framework %s via the <5 version rule',
+      (runtimeVersion) => {
+        expect(
+          getDashboardFileName({
+            agentName: 'opentelemetry/dotnet/elastic',
+            telemetrySdkName: 'opentelemetry',
+            telemetrySdkLanguage: 'dotnet',
+            runtimeVersion,
+          })
+        ).toBe('otel_native-edot-dotnet-netfx');
+      }
+    );
+
+    it.each([
+      { runtimeVersion: '10.0.12', fileName: 'otel_native-otel_other-dotnet' },
+      { runtimeVersion: '5.0.0', fileName: 'otel_native-otel_other-dotnet' },
+      { runtimeVersion: '4.8.9037.0', fileName: 'otel_native-otel_other-dotnet-netfx' },
+    ])(
+      'resolves OTel native vanilla .NET $runtimeVersion to $fileName',
+      ({ runtimeVersion, fileName }) => {
+        expect(
+          getDashboardFileName({
+            agentName: 'opentelemetry/dotnet',
+            telemetrySdkName: 'opentelemetry',
+            telemetrySdkLanguage: 'dotnet',
+            runtimeVersion,
+          })
+        ).toBe(fileName);
+      }
+    );
+
+    // The vanilla SDK only reports process.runtime.version when the app adds
+    // the ProcessRuntime resource detector, so a missing version must still
+    // resolve: assume a current runtime (.NET 10+ metric names).
+    it.each([
+      {
+        agentName: 'opentelemetry/dotnet/elastic',
+        runtimeVersion: undefined,
+        fileName: 'otel_native-edot-dotnet',
+      },
+      {
+        agentName: 'opentelemetry/dotnet/elastic',
+        runtimeVersion: 'beta',
+        fileName: 'otel_native-edot-dotnet',
+      },
+      {
+        agentName: 'opentelemetry/dotnet',
+        runtimeVersion: undefined,
+        fileName: 'otel_native-otel_other-dotnet',
+      },
+      {
+        agentName: 'opentelemetry/dotnet',
+        runtimeVersion: 'beta',
+        fileName: 'otel_native-otel_other-dotnet',
+      },
+    ])(
+      'falls back to $fileName for $agentName when the runtime version is $runtimeVersion',
+      ({ agentName, runtimeVersion, fileName }) => {
+        expect(
+          getDashboardFileName({
+            agentName,
+            telemetrySdkName: 'opentelemetry',
+            telemetrySdkLanguage: 'dotnet',
+            runtimeVersion,
+          })
+        ).toBe(fileName);
+      }
+    );
   });
 });
 

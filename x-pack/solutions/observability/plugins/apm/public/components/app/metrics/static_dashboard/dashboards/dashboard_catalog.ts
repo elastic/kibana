@@ -20,6 +20,10 @@ const dashboardFileNames = [
   'otel_native-otel_other-java',
   'classic_apm-edot-dotnet',
   'classic_apm-edot-dotnet-lte-v8',
+  'otel_native-edot-dotnet',
+  'otel_native-edot-dotnet-netfx',
+  'otel_native-otel_other-dotnet',
+  'otel_native-otel_other-dotnet-netfx',
   'otel_native-edot-python',
   'otel_native-otel_other-python',
   'classic_apm-otel_other-go',
@@ -45,6 +49,11 @@ export interface VersionRule {
  */
 export const versionedDashboardRules: Record<string, VersionRule[]> = {
   'classic_apm-edot-dotnet': [{ condition: '<=8', fileName: 'classic_apm-edot-dotnet-lte-v8' }],
+  // OTel native .NET supports .NET 10+ and .NET Framework, which reports 4.x.
+  'otel_native-edot-dotnet': [{ condition: '<5', fileName: 'otel_native-edot-dotnet-netfx' }],
+  'otel_native-otel_other-dotnet': [
+    { condition: '<5', fileName: 'otel_native-otel_other-dotnet-netfx' },
+  ],
 };
 
 export const parseVersionCondition = (
@@ -182,6 +191,30 @@ export async function loadDashboardFile(filename: DashboardFileName) {
       return import(
         /* webpackChunkName: "lazyDotnetOtelNativeLteV8Dashboard" */
         './opentelemetry_dotnet_lte_v8.json'
+      );
+    }
+    case 'otel_native-edot-dotnet': {
+      return import(
+        /* webpackChunkName: "lazyDotnetOtelNativeEdotDashboard" */
+        './otel_native-edot-dotnet.json'
+      );
+    }
+    case 'otel_native-edot-dotnet-netfx': {
+      return import(
+        /* webpackChunkName: "lazyDotnetOtelNativeEdotNetfxDashboard" */
+        './otel_native-edot-dotnet_netfx.json'
+      );
+    }
+    case 'otel_native-otel_other-dotnet': {
+      return import(
+        /* webpackChunkName: "lazyDotnetOtelNativeOtherDashboard" */
+        './otel_native-otel_other-dotnet.json'
+      );
+    }
+    case 'otel_native-otel_other-dotnet-netfx': {
+      return import(
+        /* webpackChunkName: "lazyDotnetOtelNativeOtherNetfxDashboard" */
+        './otel_native-otel_other-dotnet_netfx.json'
       );
     }
     case 'classic_apm-otel_other-dotnet': {
