@@ -48,6 +48,7 @@ const setup = ({
   );
   const logger = loggerMock.create();
   const hook = createUnavailableInvestigationNotice({
+    boundAgents: ['slack-agent'],
     getSubjectsService: () => ({ findClaimHolder }) as unknown as SubjectsService,
     getConversationClient,
   });

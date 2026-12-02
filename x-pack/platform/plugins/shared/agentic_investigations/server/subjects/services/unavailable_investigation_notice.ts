@@ -25,17 +25,21 @@ export const UNAVAILABLE_INVESTIGATION_NOTICE =
 /**
  * Tells the agent, on the first turn of a conversation opened from a Slack thread whose
  * investigation the caller cannot continue (deleted, not shared, or its agent unavailable), to say
- * so before answering. Agent Builder opens that conversation when it skips the thread's claim.
+ * so before answering. Agent Builder opens that conversation when it skips the thread's claim. Only
+ * runs for `boundAgents`, the agents that answer Slack turns.
  */
 export const createUnavailableInvestigationNotice = ({
+  boundAgents,
   getSubjectsService,
   getConversationClient,
 }: {
+  boundAgents: readonly string[];
   getSubjectsService: () => SubjectsService;
   getConversationClient: (request: KibanaRequest) => Promise<ConversationPublicClient>;
 }): CycleHookDefinition => ({
   id: UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID,
   when: 'first',
+  boundAgents,
   getHandler: async (execution) => {
     if (!isFirstSlackTurn(execution)) {
       return undefined;

@@ -145,13 +145,6 @@ export class AgenticInvestigationsPlugin implements Plugin<
         getSubjectsService: () => this.requireSubjectsService(),
       })
     );
-    agentBuilder.hooks.registerCycleHook(
-      createUnavailableInvestigationNotice({
-        getSubjectsService: () => this.requireSubjectsService(),
-        getConversationClient: (request) => this.getConversationClient(request),
-      })
-    );
-
     agentBuilder.tools.register(
       createSetImpactTool({
         getImpactService: () => this.requireImpactService(),
@@ -225,7 +218,17 @@ export class AgenticInvestigationsPlugin implements Plugin<
       getConversationClient: (request) => this.getConversationClient(request),
     });
 
-    return {};
+    return {
+      registerUnavailableInvestigationNotice: ({ boundAgents }) => {
+        agentBuilder.hooks.registerCycleHook(
+          createUnavailableInvestigationNotice({
+            boundAgents,
+            getSubjectsService: () => this.requireSubjectsService(),
+            getConversationClient: (request) => this.getConversationClient(request),
+          })
+        );
+      },
+    };
   }
 
   start(

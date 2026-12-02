@@ -70,7 +70,7 @@ const setupPlugin = ({ escalationsEnabled }: { escalationsEnabled?: boolean } = 
     tools: { register: jest.fn() },
   };
 
-  plugin.setup(
+  const setupContract = plugin.setup(
     coreSetup as never,
     {
       features,
@@ -81,7 +81,7 @@ const setupPlugin = ({ escalationsEnabled }: { escalationsEnabled?: boolean } = 
     } as never
   );
 
-  return { plugin, coreSetup, features, agentBuilder, workflowsExtensions };
+  return { plugin, setupContract, coreSetup, features, agentBuilder, workflowsExtensions };
 };
 
 const startPlugin = (plugin: AgenticInvestigationsPlugin) => {
@@ -250,12 +250,24 @@ describe('AgenticInvestigationsPlugin', () => {
       );
     });
 
-    it('registers the unavailable investigation notice during setup', () => {
+    it('leaves the unavailable investigation notice to the plugin that owns the Slack agents', () => {
       const { agentBuilder } = setupPlugin();
+
+      expect(agentBuilder.hooks.registerCycleHook).not.toHaveBeenCalled();
+    });
+
+    it('registers the unavailable investigation notice for the given agents', () => {
+      const { agentBuilder, setupContract } = setupPlugin();
+
+      setupContract.registerUnavailableInvestigationNotice({ boundAgents: ['agent-1', 'agent-2'] });
 
       expect(agentBuilder.hooks.registerCycleHook).toHaveBeenCalledTimes(1);
       expect(agentBuilder.hooks.registerCycleHook).toHaveBeenCalledWith(
-        expect.objectContaining({ id: UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID, when: 'first' })
+        expect.objectContaining({
+          id: UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID,
+          when: 'first',
+          boundAgents: ['agent-1', 'agent-2'],
+        })
       );
       expect(isAllowedCycleHook(UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID)).toBe(true);
     });
