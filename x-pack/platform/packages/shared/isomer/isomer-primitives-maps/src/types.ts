@@ -104,7 +104,7 @@ export interface MapNode extends PrimitiveNode {
   markers?: MapMarker[];
   /** Colors markers by `value` and sizes them by it, as Kibana draws geo-grid clusters. */
   markerRamp?: MapRamp;
-  /** Radius range in pixels for markers sized by \`size\`, or by \`value\` without one. */
+  /** Radius range in pixels for markers sized by area by \`size\`, or by \`value\` without one; one value draws at \`max\`. */
   markerSize?: { min: number; max: number };
   /** \`inside\` centers a marker's label on it, as Kibana prints a cluster's count. Defaults to \`beside\`. */
   markerLabels?: 'beside' | 'inside';

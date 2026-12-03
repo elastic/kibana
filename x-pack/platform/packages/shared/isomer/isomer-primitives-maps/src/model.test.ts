@@ -142,3 +142,37 @@ describe('createMapModel layer paint', () => {
     });
   });
 });
+
+describe('createMapModel marker sizes', () => {
+  const radii = (sizes: Array<number | undefined>, markerSize = { min: 4, max: 32 }) =>
+    createMapModel({
+      type: 'map',
+      layers: [
+        {
+          kind: 'markers',
+          markerSize,
+          markers: sizes.map((size, index) => ({
+            id: String(index),
+            lat: 0,
+            lon: index,
+            ...(size === undefined ? {} : { size }),
+          })),
+        },
+      ],
+    }).markers.map(({ radius }) => radius);
+
+  it('sizes by area, as Kibana Maps interpolates the square root of the value', () => {
+    // Square roots 1, 2 and 3: the middle value is halfway between the radii.
+    expect(radii([1, 4, 9])).toEqual([4, 18, 32]);
+  });
+
+  it('shifts a range that starts under 1 before its square root', () => {
+    // Shifted by 1: square roots 1, 2 and 3 again.
+    expect(radii([0, 3, 8], { min: 0, max: 10 })).toEqual([0, 5, 10]);
+  });
+
+  it('draws one value at the largest radius and a marker without one at the smallest', () => {
+    expect(radii([7, 7])).toEqual([32, 32]);
+    expect(radii([1, undefined, 9])).toEqual([4, 4, 32]);
+  });
+});

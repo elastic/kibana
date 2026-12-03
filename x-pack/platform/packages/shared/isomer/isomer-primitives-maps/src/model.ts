@@ -255,19 +255,26 @@ const markerModels = (
     })
   );
   const radius = layer.markerSize ?? (layer.markerRamp ? MARKER_RADIUS : undefined);
+  // By area, as Kibana Maps' `DynamicSizeProperty` sizes icons: the square root of the value shifted to at least 1.
+  const shift = markerSizes.min < 1 ? Math.abs(markerSizes.min) + 1 : 0;
+  const root = (size: number) =>
+    Math.sqrt(Math.min(Math.max(size, markerSizes.min), markerSizes.max) + shift);
+  const radiusOf = (size: number | undefined) => {
+    if (!radius) return MARKER_RADIUS.fixed;
+    if (size === undefined) return radius.min;
+    if (markerSizes.max === markerSizes.min) return radius.max;
+    const scaled =
+      (root(size) - root(markerSizes.min)) / (root(markerSizes.max) - root(markerSizes.min));
+    return radius.min + scaled * (radius.max - radius.min);
+  };
   return layer.markers.map((marker: MapMarker) => {
     const point = project(marker.lon, marker.lat);
-    const size = sizeOf(marker);
-    const scaled =
-      radius && size !== undefined && markerSizes.max > markerSizes.min
-        ? (size - markerSizes.min) / (markerSizes.max - markerSizes.min)
-        : undefined;
     return {
       id: marker.id,
       label: marker.label,
       tone: marker.tone ?? 'neutral',
       value: marker.value,
-      radius: radius ? radius.min + (scaled ?? 0) * (radius.max - radius.min) : MARKER_RADIUS.fixed,
+      radius: radiusOf(sizeOf(marker)),
       fill:
         layer.markerRamp && marker.value !== undefined
           ? rampColor(layer.markerRamp, marker.value, markerValues.min, markerValues.max)
