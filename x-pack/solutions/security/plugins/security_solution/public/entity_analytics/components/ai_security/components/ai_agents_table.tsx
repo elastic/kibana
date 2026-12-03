@@ -311,14 +311,24 @@ export const AiAgentsTable = memo(
       return [...base, ...store];
     }, [alertsUnavailable, approvedLists, onOpenGroup, storeInstalled, topDetections]);
 
-    const items = useMemo(() => [...rows], [rows]);
+    // The default order is by last seen, newest first, with the rows labelled Mock data after every real one. The table
+    // gets the rows in that order and no sort of its own, so a column the person picks is a plain sort on that column.
+    const items = useMemo(
+      () =>
+        [...rows].sort(
+          (a, b) =>
+            Number(!!a.mockOnly) - Number(!!b.mockOnly) ||
+            (Date.parse(b.lastSeen ?? '') || 0) - (Date.parse(a.lastSeen ?? '') || 0)
+        ),
+      [rows]
+    );
 
     return (
       <EuiInMemoryTable<AgentGroupRow>
         items={items}
         columns={columns}
         loading={loading}
-        sorting={{ sort: { field: 'lastSeen', direction: 'desc' } }}
+        sorting={true}
         pagination={{ initialPageSize, pageSizeOptions: [10, 25, 50, 100] }}
         rowProps={(row) => ({
           onClick: () => onOpenGroup(row),

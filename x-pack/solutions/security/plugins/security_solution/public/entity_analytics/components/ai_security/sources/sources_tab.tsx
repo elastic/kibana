@@ -21,7 +21,7 @@ import {
   type SourceCapabilities,
 } from '../../../../../common/entity_analytics/ai_security/sessions/source_capabilities';
 import { useSessionsRead } from '../hooks/use_session_summaries';
-import { useSourceData } from '../hooks/use_source_data';
+import { useSourceData, type SourceProbe } from '../hooks/use_source_data';
 
 const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.sourcesTab';
 const t = (id: string, defaultMessage: string) => i18n.translate(`${ID}.${id}`, { defaultMessage });
@@ -42,6 +42,8 @@ type SourceRow = Readonly<{
   capabilities: SourceCapabilities;
   status: Status;
   sessions: number;
+  /** Records the source's own index holds in the window. For a source with no sessions this is what it sent. */
+  records: number;
   lastRecordAt?: string;
   lastWrittenAt?: string;
 }>;
@@ -58,19 +60,23 @@ export const SourcesTab = () => {
     const bySource = read.data?.stats?.bySource ?? {};
     return SOURCE_ORDER.map((source) => {
       const stats = bySource[source];
-      const sending = (probes.data as ReadonlyMap<string, boolean> | undefined)?.get(source);
-      const status: Status = stats
-        ? stats.mockOnly
-          ? 'mock'
-          : 'collecting'
-        : sending
+      const probe = (probes.data as ReadonlyMap<string, SourceProbe> | undefined)?.get(source);
+      // What was seen decides the status: a record in the window, from a session or from the source's own index.
+      const lastRecordAt = [stats?.lastRecordAt, probe?.latest]
+        .filter((at): at is string => !!at)
+        .sort()
+        .pop();
+      const status: Status = stats?.mockOnly
+        ? 'mock'
+        : lastRecordAt || (stats?.sessions ?? 0) > 0 || (probe?.events ?? 0) > 0
         ? 'collecting'
         : 'no_data';
       return {
         capabilities: SOURCE_CAPABILITIES[source],
         status,
         sessions: stats?.sessions ?? 0,
-        lastRecordAt: stats?.lastRecordAt,
+        records: probe?.events ?? 0,
+        lastRecordAt,
         lastWrittenAt: stats?.lastWrittenAt,
       };
     });
@@ -94,7 +100,7 @@ export const SourcesTab = () => {
             ? t('status.collecting', 'Collecting')
             : status === 'mock'
             ? t('status.mock', 'Mock data')
-            : t('status.noData', 'No data')}
+            : t('status.noData', 'No records in 30 days')}
         </EuiHealth>
       ),
     },
@@ -107,7 +113,8 @@ export const SourcesTab = () => {
     {
       name: t('column.unit', 'In 30 days'),
       width: '12%',
-      render: ({ capabilities, sessions }: SourceRow) => `${sessions} ${UNIT[capabilities.unit]}`,
+      render: ({ capabilities, sessions, records }: SourceRow) =>
+        `${capabilities.unit === 'audit_event' ? records : sessions} ${UNIT[capabilities.unit]}`,
     },
     {
       name: t('column.supplies', 'Supplies'),

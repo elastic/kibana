@@ -138,7 +138,13 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const policyFindings = usePolicyFindings();
   const { openAiAgentSessionFlyout } = useFlyoutApi();
   const sourceData = useSourceData();
-  const sourcesMissingData = [...(sourceData.data?.values() ?? [])].some((sending) => !sending);
+  const sourceSending = useMemo(
+    () => new Map([...(sourceData.data ?? [])].map(([source, { events }]) => [source, events > 0])),
+    [sourceData.data]
+  );
+  const sourcesMissingData = [...(sourceData.data?.values() ?? [])].some(
+    ({ events }) => events === 0
+  );
   const sessionsStored = useSessionsStored();
   const statsState = inventory.sessionsState;
   const groupsByKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
@@ -401,7 +407,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
             />
           )}
           <EuiSpacer size="l" />
-          <IntegrationCards sendingData={sourceData.data ?? new Map()} />
+          <IntegrationCards sendingData={sourceSending} />
         </>
       ) : (
         <>
@@ -471,7 +477,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
           {detections.strip.length > 0 && <EuiSpacer size="l" />}
           {sourcesMissingData && sourceData.data && (
             <>
-              <IntegrationCards sendingData={sourceData.data} />
+              <IntegrationCards sendingData={sourceSending} />
               <EuiSpacer size="l" />
             </>
           )}

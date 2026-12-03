@@ -20,7 +20,7 @@ export const AI_SECURITY_SOURCES: readonly AiSecuritySource[] = [
   'cursor',
 ];
 
-/** Whether the source sent anything for an AI agent to this space in the last 30 days. */
+/** What the source sent for an AI agent to this space in the last 30 days: how many records, and when the newest came. */
 export const buildSourceProbeQuery = (source: AiSecuritySource, namespace: string): string => {
   const from = '| WHERE @timestamp >= NOW() - 30 days';
   const probe = {
@@ -32,5 +32,9 @@ export const buildSourceProbeQuery = (source: AiSecuritySource, namespace: strin
     claude_code: [`FROM ${getClaudeCodeOtelIndex(namespace)}`, from],
     cursor: [`FROM ${getCursorIndex(namespace)}`, from],
   }[source];
-  return [SET_UNMAPPED_NULLIFY, ...probe, '| STATS events = COUNT(*)'].join('\n');
+  return [
+    SET_UNMAPPED_NULLIFY,
+    ...probe,
+    '| STATS events = COUNT(*), latest = MAX(@timestamp)',
+  ].join('\n');
 };

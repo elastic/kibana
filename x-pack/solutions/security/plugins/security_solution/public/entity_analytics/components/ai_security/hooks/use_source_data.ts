@@ -17,8 +17,14 @@ import {
 import { toNumber } from '../utils';
 import { optionalRecords } from './esql';
 
+export interface SourceProbe {
+  readonly events: number;
+  /** The newest record in the window. Absent when there was none. */
+  readonly latest?: string;
+}
+
 /**
- * Which of the three integrations sent data for an AI agent to this space in the last 30 days.
+ * What each of the three integrations sent for an AI agent to this space in the last 30 days.
  * A read that fails leaves the source out of the map, so the page says nothing about it.
  */
 export const useSourceData = () => {
@@ -27,7 +33,7 @@ export const useSourceData = () => {
   return useQuery({
     queryKey: [AI_AGENTS_QUERY_KEYS.sourceData, spaceId],
     enabled: !!spaceId,
-    queryFn: async ({ signal }): Promise<ReadonlyMap<AiSecuritySource, boolean>> => {
+    queryFn: async ({ signal }): Promise<ReadonlyMap<AiSecuritySource, SourceProbe>> => {
       const probes = await Promise.all(
         AI_SECURITY_SOURCES.map(async (source) => {
           const { records, failed } = await optionalRecords(
@@ -36,11 +42,18 @@ export const useSourceData = () => {
             `source_${source}`,
             signal
           );
-          return [source, failed ? undefined : (toNumber(records[0]?.events) ?? 0) > 0] as const;
+          const events = toNumber(records[0]?.events) ?? 0;
+          const latest = records[0]?.latest;
+          return [
+            source,
+            failed
+              ? undefined
+              : { events, ...(events > 0 && typeof latest === 'string' && { latest }) },
+          ] as const;
         })
       );
       return new Map(
-        probes.flatMap(([source, sent]) => (sent === undefined ? [] : [[source, sent] as const]))
+        probes.flatMap(([source, probe]) => (probe === undefined ? [] : [[source, probe] as const]))
       );
     },
   });
