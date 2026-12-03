@@ -15,7 +15,11 @@ describe('readAlerts', () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     esClient.search.mockResolvedValue(
       searchResponse([
-        alertDoc('a1', { tags: ['az:false_positive', 'az:proposal:p1'], severity: 'medium' }),
+        alertDoc('a1', {
+          tags: ['az:false_positive', 'az:proposal:p1'],
+          severity: 'medium',
+          ruleId: 'rule-uuid-1',
+        }),
       ])
     );
 
@@ -32,6 +36,7 @@ describe('readAlerts', () => {
           'kibana.alert.workflow_tags',
           'kibana.alert.workflow_status',
           'kibana.alert.rule.name',
+          'kibana.alert.rule.uuid',
           'kibana.alert.severity',
         ],
       })
@@ -41,6 +46,7 @@ describe('readAlerts', () => {
         id: 'a1',
         tags: ['az:false_positive', 'az:proposal:p1'],
         ruleName: 'Suspicious PowerShell Download',
+        ruleId: 'rule-uuid-1',
         severity: 'medium',
       },
     ]);
@@ -54,7 +60,11 @@ describe('readAlerts', () => {
           _id: 'a1',
           _source: {
             kibana: {
-              alert: { workflow_tags: 'az:inconclusive', severity: 'low', rule: { name: 'R' } },
+              alert: {
+                workflow_tags: 'az:inconclusive',
+                severity: 'low',
+                rule: { name: 'R', uuid: 'rule-uuid-2' },
+              },
             },
           },
         },
@@ -62,7 +72,13 @@ describe('readAlerts', () => {
     );
 
     expect(await readAlerts(esClient, 'default', ['a1'])).toEqual([
-      { id: 'a1', tags: ['az:inconclusive'], ruleName: 'R', severity: 'low' },
+      {
+        id: 'a1',
+        tags: ['az:inconclusive'],
+        ruleName: 'R',
+        ruleId: 'rule-uuid-2',
+        severity: 'low',
+      },
     ]);
   });
 
@@ -119,6 +135,7 @@ describe('readAlertDocuments evidence fields', () => {
     'kibana.alert.workflow_tags',
     'kibana.alert.workflow_status',
     'kibana.alert.rule.name',
+    'kibana.alert.rule.uuid',
     'kibana.alert.severity',
   ];
   const CURATED_PATHS = TRAIL_EVIDENCE_FIELDS.map(({ field }) => field);

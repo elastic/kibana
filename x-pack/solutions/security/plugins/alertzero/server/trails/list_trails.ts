@@ -12,6 +12,7 @@ import {
   type TrailVerdict,
 } from '@kbn/alertzero-common';
 import { ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID } from '@kbn/workflows/managed';
+import type { WorkflowExecutionListItemDto } from '@kbn/workflows';
 import { readAlerts } from './readers/alerts_reader';
 import type { ClassifyOutput } from './readers/classify_output';
 import { classifiedAlertIds } from './readers/classify_output';
@@ -36,7 +37,7 @@ export interface ListTrailsInput {
 const countVerdicts = ({ verdicts }: ClassifyOutput, classification: string): number =>
   verdicts.filter((verdict) => verdict.classification === classification).length;
 
-const toVerdictCounts = (output: ClassifyOutput): Partial<Record<TrailVerdict, number>> => {
+export const toVerdictCounts = (output: ClassifyOutput): Partial<Record<TrailVerdict, number>> => {
   const { truePositiveCount, falsePositiveCount, inconclusiveCount, verdicts, missingAlertIds } =
     output;
   const verdictIds = new Set(verdicts.map(({ alertId }) => alertId));
@@ -50,20 +51,60 @@ const toVerdictCounts = (output: ClassifyOutput): Partial<Record<TrailVerdict, n
   };
 };
 
-/** Rule names by alert id from one read; a failing read leaves every name undefined. */
-const readRuleNames = async (
+/** The rule an alert was raised by. */
+export interface AlertRule {
+  ruleName?: string;
+  ruleId?: string;
+}
+
+/** The rules by alert id from one read; a failing read leaves every rule unknown. */
+export const readAlertRules = async (
   alertIds: string[],
   { esClient, spaceId, logger }: Pick<TrailDeps, 'esClient' | 'spaceId' | 'logger'>
-): Promise<Map<string, string | undefined>> => {
+): Promise<Map<string, AlertRule>> => {
   if (alertIds.length === 0) return new Map();
   try {
     const alerts = await readAlerts(esClient, spaceId, alertIds);
-    return new Map(alerts.map(({ id, ruleName }) => [id, ruleName]));
+    return new Map(alerts.map(({ id, ruleName, ruleId }) => [id, { ruleName, ruleId }]));
   } catch (error) {
     logger.warn(`Trails list: could not read the alerts for the rule names: ${error}`);
     return new Map();
   }
 };
+
+/** The first alert each run lists, by execution id; a run with no readable output has none. */
+export const firstAlertIdsByExecution = (
+  outputs: Map<string, ClassifyOutput>
+): Map<string, string> => {
+  const firstAlertIds = new Map<string, string>();
+  for (const [executionId, output] of outputs) {
+    const [firstAlertId] = classifiedAlertIds(output);
+    if (firstAlertId !== undefined) firstAlertIds.set(executionId, firstAlertId);
+  }
+  return firstAlertIds;
+};
+
+/** One list row from a run, its classify output and the rule of its first alert. */
+export const toTrailListItem = (
+  {
+    id,
+    startedAt,
+    duration,
+    status,
+  }: Pick<WorkflowExecutionListItemDto, 'id' | 'startedAt' | 'duration' | 'status'>,
+  output: ClassifyOutput | undefined,
+  rule: AlertRule | undefined
+): TrailListItem => ({
+  batchExecutionId: id,
+  workflowId: ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
+  ruleId: rule?.ruleId,
+  startedAt,
+  durationMs: duration ?? undefined,
+  status,
+  ruleName: rule?.ruleName,
+  alertCount: output ? classifiedAlertIds(output).length : undefined,
+  verdictCounts: output ? toVerdictCounts(output) : undefined,
+});
 
 /**
  * One page of batch runs, newest first. A row's counts come from one read of the page's
@@ -94,26 +135,16 @@ export const listTrails = async (
     { management, spaceId, request, logger },
     CLASSIFY_SOURCE_INCLUDES
   );
+  const firstAlertIds = firstAlertIdsByExecution(outputs);
+  const rules = await readAlertRules([...new Set(firstAlertIds.values())], deps);
 
-  const firstAlertIds = new Map<string, string>();
-  for (const [executionId, output] of outputs) {
-    const [firstAlertId] = classifiedAlertIds(output);
-    if (firstAlertId !== undefined) firstAlertIds.set(executionId, firstAlertId);
-  }
-  const ruleNames = await readRuleNames([...new Set(firstAlertIds.values())], deps);
-
-  const items = results.map(({ id, startedAt, duration, status }): TrailListItem => {
-    const output = outputs.get(id);
-    const firstAlertId = firstAlertIds.get(id);
-    return {
-      batchExecutionId: id,
-      startedAt,
-      durationMs: duration ?? undefined,
-      status,
-      ruleName: firstAlertId === undefined ? undefined : ruleNames.get(firstAlertId),
-      alertCount: output ? classifiedAlertIds(output).length : undefined,
-      verdictCounts: output ? toVerdictCounts(output) : undefined,
-    };
+  const items = results.map((execution) => {
+    const firstAlertId = firstAlertIds.get(execution.id);
+    return toTrailListItem(
+      execution,
+      outputs.get(execution.id),
+      firstAlertId === undefined ? undefined : rules.get(firstAlertId)
+    );
   });
 
   return { items, total, page, perPage };

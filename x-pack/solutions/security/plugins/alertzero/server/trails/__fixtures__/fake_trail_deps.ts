@@ -121,6 +121,8 @@ export const createFakeManagement = (executions: FakeExecution[] = []) => {
       async ({
         workflowExecutionIds,
       }: {
+        workflowId: string;
+        stepId: string;
         workflowExecutionIds: string[];
         sourceIncludes?: string[];
       }): Promise<Map<string, unknown>> => {
@@ -232,12 +234,15 @@ export const alertDoc = (
     tags = [],
     timestamp = '2026-11-20T09:00:00.000Z',
     ruleName = 'Suspicious PowerShell Download',
+    ruleId,
     severity = 'high',
     extraSource = {},
   }: {
     tags?: string[];
     timestamp?: string;
     ruleName?: string;
+    /** The rule's uuid (`kibana.alert.rule.uuid`); the document has none by default. */
+    ruleId?: string;
     severity?: string;
     /** More `_source` fields, flat or nested, as the alert document holds them. */
     extraSource?: Record<string, unknown>;
@@ -248,6 +253,7 @@ export const alertDoc = (
     '@timestamp': timestamp,
     'kibana.alert.workflow_tags': tags,
     'kibana.alert.rule.name': ruleName,
+    ...(ruleId === undefined ? {} : { 'kibana.alert.rule.uuid': ruleId }),
     'kibana.alert.severity': severity,
     ...extraSource,
   },

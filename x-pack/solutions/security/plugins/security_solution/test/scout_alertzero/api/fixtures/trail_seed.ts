@@ -73,7 +73,10 @@ export interface SeedAlert {
   id: string;
   tags: string[];
   ruleName: string;
-  /** Extra `_source` fields, by their dotted ECS path (for the curated evidence fields). */
+  /**
+   * Extra `_source` fields, by their dotted ECS path (the curated evidence fields, and
+   * `kibana.alert.rule.uuid` for the rule an alert was raised by).
+   */
   fields?: Record<string, string>;
   /** The alert's `@timestamp`: an ISO string, or `null` for an alert without one. Defaults to now. */
   timestamp?: string | null;
@@ -97,6 +100,7 @@ export const seedAlerts = async (
         'kibana.alert.workflow_tags': { type: 'keyword' },
         'kibana.alert.workflow_status': { type: 'keyword' },
         'kibana.alert.rule.name': { type: 'keyword' },
+        'kibana.alert.rule.uuid': { type: 'keyword' },
         'kibana.alert.severity': { type: 'keyword' },
       },
     },
@@ -193,6 +197,15 @@ export interface SeedBatchInput {
    * steps). Without it the step records no child run, as a run that predates the field.
    */
   classifyExecutionId?: string;
+  /** The run's start, an ISO string; defaults to now. */
+  startedAt?: string;
+  /** The run's status; defaults to `completed`. */
+  status?: string;
+  /**
+   * Writes the run without its `classify_alerts` step document, as a run that failed or is still
+   * going is stored: its alert numbers are unknown. `verdicts` then only fills the run's inputs.
+   */
+  withoutClassifyOutput?: boolean;
 }
 
 /** The batch run and its `classify_alerts` step document, written as the engine writes them. */
@@ -208,9 +221,11 @@ export const seedBatchRun = async (
     confidenceFloor,
     verdicts,
     classifyExecutionId,
+    startedAt = new Date().toISOString(),
+    status = 'completed',
+    withoutClassifyOutput = false,
   }: SeedBatchInput
 ): Promise<void> => {
-  const startedAt = new Date().toISOString();
   const count = (classification: ClassifyVerdictSeed['classification']): number =>
     verdicts.filter((verdict) => verdict.classification === classification).length;
 
@@ -223,7 +238,7 @@ export const seedBatchRun = async (
       spaceId,
       workflowId: BATCH_WORKFLOW_ID,
       workflowUid,
-      status: 'completed',
+      status,
       startedAt,
       durationMs: 30000,
       managed: true,
@@ -238,6 +253,8 @@ export const seedBatchRun = async (
       },
     }),
   });
+
+  if (withoutClassifyOutput) return;
 
   const stepId = `${executionId}-classify`;
   await esClient.index({

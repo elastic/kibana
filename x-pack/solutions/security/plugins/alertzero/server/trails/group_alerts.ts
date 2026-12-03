@@ -28,6 +28,8 @@ export interface TrailAlertInput {
   id: string;
   tags: string[];
   ruleName?: string;
+  /** The uuid of the rule that raised the alert (`kibana.alert.rule.uuid`). */
+  ruleId?: string;
   severity?: string;
   verdict?: {
     classification: string;

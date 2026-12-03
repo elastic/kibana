@@ -9,14 +9,17 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { ALERTZERO_TRAILS_URL, INTERNAL_API_ACCESS } from '@kbn/alertzero-common';
 import { ALERTZERO_API_PRIVILEGE_READ } from '../../../common/constants';
 import { listTrails } from '../../trails/list_trails';
+import { listTrailsByVerdict } from '../../trails/list_trails_by_verdict';
 import { createFakeManagement } from '../../trails/__fixtures__/fake_trail_deps';
 import { createRouteContextMock } from '../route_context.mock';
 import { itMapsServiceErrors, setupTrailRoute } from './__fixtures__/trail_route_harness';
 import { registerListTrailsRoute } from './list_trails';
 
 jest.mock('../../trails/list_trails');
+jest.mock('../../trails/list_trails_by_verdict');
 
 const listTrailsMock = jest.mocked(listTrails);
+const listTrailsByVerdictMock = jest.mocked(listTrailsByVerdict);
 
 const { management } = createFakeManagement();
 
@@ -34,6 +37,7 @@ const callRoute = async (
 describe('registerListTrailsRoute', () => {
   beforeEach(() => {
     listTrailsMock.mockReset();
+    listTrailsByVerdictMock.mockReset();
   });
 
   it('registers GET <url> with access internal and alertzero_read only', () => {
@@ -75,6 +79,22 @@ describe('registerListTrailsRoute', () => {
       expect(() => validate({ page: 1.5 })).toThrow();
     });
 
+    it.each(['true_positive', 'false_positive', 'other'])('accepts the verdict %s', (verdict) => {
+      expect(validate({ verdict })).toEqual(expect.objectContaining({ verdict }));
+    });
+
+    it('has no verdict by default', () => {
+      expect(validate({})).toEqual(expect.not.objectContaining({ verdict: expect.anything() }));
+    });
+
+    it('rejects a verdict outside the three groups, an empty one and an over-long one', () => {
+      expect(() => validate({ verdict: 'bogus' })).toThrow();
+      expect(() => validate({ verdict: '' })).toThrow();
+      expect(() => validate({ verdict: 'TRUE_POSITIVE' })).toThrow();
+      expect(() => validate({ verdict: 'x'.repeat(10_000) })).toThrow();
+      expect(() => validate({ verdict: ['true_positive', 'other'] })).toThrow();
+    });
+
     it('keeps page * perPage within the 10000 Elasticsearch result window', () => {
       expect(() => validate({ page: 200, perPage: 50 })).not.toThrow();
     });
@@ -110,7 +130,12 @@ describe('registerListTrailsRoute', () => {
     const harness = setupTrailRoute(registerListTrailsRoute, { management, spaceId: 'sec' });
     const body = {
       items: [
-        { batchExecutionId: 'b1', startedAt: '2026-11-20T10:00:00.000Z', status: 'completed' },
+        {
+          batchExecutionId: 'b1',
+          workflowId: 'system-security-floor-alert-triage-batch',
+          startedAt: '2026-11-20T10:00:00.000Z',
+          status: 'completed',
+        },
       ],
       total: 1,
       page: 2,
@@ -132,6 +157,67 @@ describe('registerListTrailsRoute', () => {
       }
     );
     expect(harness.asScoped).toHaveBeenCalledWith(request, { projectRouting: 'space' });
+  });
+
+  describe('with a verdict', () => {
+    const body = {
+      items: [],
+      total: 0,
+      page: 2,
+      perPage: 10,
+      verdictTotals: { true_positive: 0, false_positive: 0, other: 0 },
+      truncated: false,
+    };
+
+    it('returns the filtered list, reading with the request-scoped client, and never the unfiltered list', async () => {
+      const harness = setupTrailRoute(registerListTrailsRoute, { management, spaceId: 'sec' });
+      listTrailsByVerdictMock.mockResolvedValue(body);
+
+      const { response, request } = await callRoute(harness, {
+        range: '7d',
+        verdict: 'false_positive',
+        page: 2,
+        perPage: 10,
+      });
+
+      expect(response.ok).toHaveBeenCalledWith({ body });
+      expect(listTrailsByVerdictMock).toHaveBeenCalledWith(
+        { range: '7d', verdict: 'false_positive', page: 2, perPage: 10 },
+        {
+          management,
+          esClient: harness.esClient,
+          spaceId: 'sec',
+          request,
+          logger: harness.logger,
+        }
+      );
+      expect(listTrailsMock).not.toHaveBeenCalled();
+      expect(harness.asScoped).toHaveBeenCalledWith(request, { projectRouting: 'space' });
+    });
+
+    it('without a verdict takes the unfiltered path only', async () => {
+      const harness = setupTrailRoute(registerListTrailsRoute, { management });
+      listTrailsMock.mockResolvedValue({ items: [], total: 0, page: 1, perPage: 20 });
+
+      await callRoute(harness);
+
+      expect(listTrailsMock).toHaveBeenCalledTimes(1);
+      expect(listTrailsByVerdictMock).not.toHaveBeenCalled();
+    });
+
+    describe('service errors', () => {
+      itMapsServiceErrors(async (error) => {
+        const harness = setupTrailRoute(registerListTrailsRoute, { management });
+        listTrailsByVerdictMock.mockRejectedValue(error);
+        const { response } = await callRoute(harness, {
+          range: '24h',
+          verdict: 'other',
+          page: 1,
+          perPage: 20,
+        });
+        return { response, logger: harness.logger };
+      });
+    });
   });
 
   it('does not touch the proposals service or the conversations client', async () => {

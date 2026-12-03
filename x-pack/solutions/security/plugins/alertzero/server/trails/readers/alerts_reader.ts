@@ -18,6 +18,7 @@ const ALERT_FIELDS = {
   tags: 'kibana.alert.workflow_tags',
   status: 'kibana.alert.workflow_status',
   ruleName: 'kibana.alert.rule.name',
+  ruleId: 'kibana.alert.rule.uuid',
   severity: 'kibana.alert.severity',
 } as const;
 
@@ -119,6 +120,7 @@ export const readAlertDocuments = async (
           id: _id,
           tags: toTags(readField(_source, ALERT_FIELDS.tags)),
           ruleName: optionalString(readField(_source, ALERT_FIELDS.ruleName)),
+          ruleId: optionalString(readField(_source, ALERT_FIELDS.ruleId)),
           severity: optionalString(readField(_source, ALERT_FIELDS.severity)),
         },
         timestamp: toIsoTimestamp(readField(_source, ALERT_FIELDS.timestamp)),

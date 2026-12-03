@@ -44,6 +44,16 @@ export const trailRangeSchema = schema.oneOf(
   { defaultValue: '24h' }
 );
 
+/**
+ * The group of runs to list, a closed set: spelled out like the range so the schema's type is the
+ * `TrailRunGroup` union.
+ */
+export const trailVerdictSchema = schema.oneOf([
+  schema.literal('true_positive'),
+  schema.literal('false_positive'),
+  schema.literal('other'),
+]);
+
 export const trailPageSchema = schema.number({
   min: 1,
   max: MAX_TRAIL_PAGE,

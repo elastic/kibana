@@ -11,6 +11,7 @@ import { alertDoc, createFakeTrailDeps } from './__fixtures__/fake_trail_deps';
 import type { FakeDepsOptions } from './__fixtures__/fake_trail_deps';
 import { listTrails, rangeToStart } from './list_trails';
 
+const BATCH_WORKFLOW_ID = 'system-security-floor-alert-triage-batch';
 const NOW = new Date('2026-11-20T12:00:00.000Z');
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -72,7 +73,10 @@ describe('listTrails', () => {
           },
         },
       ],
-      alerts: [alertDoc('a1', { ruleName: 'Rule A' }), alertDoc('x1', { ruleName: 'Rule X' })],
+      alerts: [
+        alertDoc('a1', { ruleName: 'Rule A', ruleId: 'rule-a' }),
+        alertDoc('x1', { ruleName: 'Rule X', ruleId: 'rule-x' }),
+      ],
     });
 
     const response = await listTrails({ range: '7d', page: 1, perPage: 10 }, listDeps);
@@ -84,6 +88,8 @@ describe('listTrails', () => {
       items: [
         {
           batchExecutionId: 'newer',
+          workflowId: BATCH_WORKFLOW_ID,
+          ruleId: 'rule-a',
           startedAt: '2026-11-20T10:00:00.000Z',
           durationMs: 42_000,
           status: ExecutionStatus.COMPLETED,
@@ -98,6 +104,8 @@ describe('listTrails', () => {
         },
         {
           batchExecutionId: 'older',
+          workflowId: BATCH_WORKFLOW_ID,
+          ruleId: 'rule-x',
           startedAt: '2026-11-20T09:00:00.000Z',
           durationMs: 1_000,
           status: ExecutionStatus.COMPLETED,
@@ -203,6 +211,26 @@ describe('listTrails', () => {
     expect(items.map(({ ruleName }) => ruleName)).toEqual(['Rule A', 'Rule A', 'Rule M']);
   });
 
+  it('gives every row the batch workflow id, and the rule uuid of the first alert when it has one', async () => {
+    const { listDeps } = setup({
+      executions: [
+        { id: 'b1', startedAt: '2026-11-20T10:00:00.000Z', classifyOutput: output(['a1']) },
+        { id: 'b2', startedAt: '2026-11-20T09:00:00.000Z', classifyOutput: output(['a2']) },
+        { id: 'b3', startedAt: '2026-11-20T08:00:00.000Z' },
+      ],
+      alerts: [alertDoc('a1', { ruleId: 'rule-1' }), alertDoc('a2')],
+    });
+
+    const { items } = await listTrails({ range: '24h', page: 1, perPage: 10 }, listDeps);
+
+    expect(items.map(({ workflowId }) => workflowId)).toEqual([
+      BATCH_WORKFLOW_ID,
+      BATCH_WORKFLOW_ID,
+      BATCH_WORKFLOW_ID,
+    ]);
+    expect(items.map(({ ruleId }) => ruleId)).toEqual(['rule-1', undefined, undefined]);
+  });
+
   it('a range with no executions returns items [] and total 0', async () => {
     const { listDeps, management, esClient } = setup({ executions: [] });
 
@@ -272,6 +300,8 @@ describe('listTrails', () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toEqual({
       batchExecutionId: 'running',
+      workflowId: BATCH_WORKFLOW_ID,
+      ruleId: undefined,
       startedAt: '2026-11-20T10:00:00.000Z',
       durationMs: undefined,
       status: ExecutionStatus.RUNNING,
