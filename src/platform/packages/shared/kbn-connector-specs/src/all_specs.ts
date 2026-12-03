@@ -110,3 +110,4 @@ export * from './specs/trend_vision_one/trend_vision_one';
 export * from './specs/crowdstrike2/crowdstrike2';
 export * from './specs/cisco_duo/cisco_duo';
 export * from './specs/pingone/pingone';
+export * from './specs/fortigate/fortigate';
