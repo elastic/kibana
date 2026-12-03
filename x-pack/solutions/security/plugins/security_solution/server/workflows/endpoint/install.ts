@@ -45,7 +45,8 @@ export const syncEndpointWorkflows = async ({
   managedWorkflowsClient: SecurityManagedWorkflowsClient;
   experimentalFeatures: EndpointWorkflowConsumerFlags;
   logger: Logger;
-}): Promise<void> => {
+}): Promise<boolean> => {
+  let allSucceeded = true;
   const workflows = new Map<
     Exclude<ManagedWorkflowId, TemplatedManagedWorkflowId>,
     { enabled: boolean; warningLabel: string }
@@ -72,8 +73,10 @@ export const syncEndpointWorkflows = async ({
         });
       }
     } catch (error) {
+      allSucceeded = false;
       const action = enabled ? 'install' : 'uninstall';
       logger.warn(`Failed to ${action} the ${warningLabel} workflow ${workflowId}`, { error });
     }
   }
+  return allSucceeded;
 };
