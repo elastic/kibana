@@ -13,7 +13,8 @@ import { LATENCY_MAP_ROWS } from '../../query/duration_rows';
 import { operationToEsqlCondition } from '../../operations/to_esql';
 import type { LatencyMapOperation } from '../../operations/operation_bands';
 
-const STATS = {
+/** The duration statistics of the fake data, without its span count. */
+export const STATS = {
   min: 120_000,
   p90: 6_000_000,
   p95: 11_000_000,
@@ -22,7 +23,7 @@ const STATS = {
 };
 
 /** Cheap deterministic noise (a linear congruential generator), so a story looks the same on every load. */
-function createRandom(seed: number) {
+export function createRandom(seed: number) {
   let state = seed;
   return () => {
     state = (state * 1664525 + 1013904223) % 4294967296;
