@@ -1247,7 +1247,7 @@ export const Templates = lazySchema(() =>
 export type Templates = z.infer<typeof Templates>;
 
 /**
-  * The custom observable types. To change how auto-extraction reads a type, use `observableTypeSettings`.
+  * The custom observable types. If you send this array, it replaces all existing custom types, and any type you leave out is deleted. To change how a type is auto-extracted, use `observableTypeSettings`.
 
   */
 export const ObservableTypesRequest = lazySchema(() =>
@@ -1274,7 +1274,7 @@ export const ObservableTypesRequest = lazySchema(() =>
 export type ObservableTypesRequest = z.infer<typeof ObservableTypesRequest>;
 
 /**
-  * The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A key that matches no built-in type and no custom type returns a 400 error. A POST request checks the keys against the `observableTypes` of the request. A PATCH request checks them against the `observableTypes` of the request, or against the stored custom types when the request omits `observableTypes`. So a PATCH request that only changes settings does not need to send the custom types again. A type without an entry uses its default settings. A POST request replaces the stored configuration, so the settings that the request omits are removed. A PATCH request replaces the whole array and does not merge entries by key. To keep the settings of a type, send its entry again. When a PATCH request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed. The API stores the settings for every owner. Only an owner that can extract observables, such as Security, uses them. Auto-extraction copies the values of the configured fields from an alert or an event into the case, as the user who attaches it. Everyone who can read the case can see the extracted observables, whether or not they can read the alert or the event. A custom type extracts only the values that its manual validator accepts. These are the ASCII letters and digits, and the characters `.`, `_`, `:`, `/`, `\`, and `-`. A value with other characters, such as `É123`, is not extracted. The whole request must fit the maximum payload size of the server, which is 1 MiB by default. A PATCH request replaces the array, so send all entries in one request.
+  * The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings.
 
   */
 export const ObservableTypeSettingsRequest = lazySchema(() =>
@@ -1282,7 +1282,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
     .array(
       z.object({
         /**
-      * The key of a built-in or custom observable type. For a built-in type, use the key of that type, for example `observable-type-agent-id`.
+      * The key of a preset or custom observable type.
 
       */
         key: z
@@ -1290,18 +1290,16 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
           .min(1)
           .max(36)
           .regex(/^[a-z0-9_-]+$/)
-          .describe(
-            'The key of a built-in or custom observable type. For a built-in type, use the key of that type, for example `observable-type-agent-id`.\n'
-          ),
+          .describe('The key of a preset or custom observable type.\n'),
         /**
-      * The alert fields that auto-extraction reads for this type. For a built-in type, send only the fields that you turn off, add, or give excluded values. A field name can appear one time in an entry.
+      * The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.
 
       */
         paths: z
           .array(
             z.object({
               /**
-      * The name of the alert or event field. The value is not trimmed. It cannot be only whitespace. Auto-extraction matches this name against the flattened `_source` of the document. It does not read every field that Kibana shows for an alert or an event. A runtime field, or a field that only the `fields` option of a search returns, is not in `_source` and never produces an observable. Nested objects are flattened into dotted names, so `threat.enrichments.matched.atomic` matches when each part is an ordinary object. Arrays of objects are not traversed, so the same path does not match when `threat.enrichments` is an array of objects. Auto-extraction reads only a non-blank string, or an array of strings, at the matched name.
+      * The alert or event field name, matched exactly against the flattened `_source`
 
       */
               path: z
@@ -1309,32 +1307,30 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
                 .min(1)
                 .max(256)
                 .describe(
-                  'The name of the alert or event field. The value is not trimmed. It cannot be only whitespace. Auto-extraction matches this name against the flattened `_source` of the document. It does not read every field that Kibana shows for an alert or an event. A runtime field, or a field that only the `fields` option of a search returns, is not in `_source` and never produces an observable. Nested objects are flattened into dotted names, so `threat.enrichments.matched.atomic` matches when each part is an ordinary object. Arrays of objects are not traversed, so the same path does not match when `threat.enrichments` is an array of objects. Auto-extraction reads only a non-blank string, or an array of strings, at the matched name.\n'
+                  'The alert or event field name, matched exactly against the flattened `_source`\n'
                 ),
               /**
-               * When `false`, auto-extraction skips this field.
+               * When `false`, auto-extract skips this field.
                */
-              enabled: z.boolean().describe('When `false`, auto-extraction skips this field.'),
+              enabled: z.boolean().describe('When `false`, auto-extract skips this field.'),
               /**
-      * Values of this field that auto-extraction skips. The match is exact and case-sensitive. A value cannot be only whitespace.
+      * Values to skip. Matching is exact and case-sensitive.
 
       */
               excludedValues: z
                 .array(z.string().min(1).max(256))
                 .max(50)
                 .optional()
-                .describe(
-                  'Values of this field that auto-extraction skips. The match is exact and case-sensitive. A value cannot be only whitespace.\n'
-                ),
+                .describe('Values to skip. Matching is exact and case-sensitive.\n'),
             })
           )
           .max(50)
           .optional()
           .describe(
-            'The alert fields that auto-extraction reads for this type. For a built-in type, send only the fields that you turn off, add, or give excluded values. A field name can appear one time in an entry.\n'
+            'The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.\n'
           ),
         /**
-      * A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request that sends it for a built-in type returns a 400 error. RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences. A request with an expression that is not valid RE2 syntax returns a 400 error. An expression cannot be only whitespace.
+      * An RE2 regular expression that values must match. Custom types only.
 
       */
         valuePattern: z
@@ -1342,9 +1338,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
           .min(1)
           .max(256)
           .optional()
-          .describe(
-            'A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request that sends it for a built-in type returns a 400 error. RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences. A request with an expression that is not valid RE2 syntax returns a 400 error. An expression cannot be only whitespace.\n'
-          ),
+          .describe('An RE2 regular expression that values must match. Custom types only.\n'),
       })
     )
     .max(19)
