@@ -362,7 +362,9 @@ export function StepConfigPanel({
     if (raw === undefined || raw === null) return '';
     // Like the Data box, which hides a typed value kept while the switch sits on Data.
     if (
-      (expandedField.kind === 'boolean' || expandedField.kind === 'number') &&
+      (expandedField.kind === 'boolean' ||
+        expandedField.kind === 'number' ||
+        expandedField.kind === 'list') &&
       !isReferenceValue(raw)
     ) {
       return '';
@@ -387,9 +389,14 @@ export function StepConfigPanel({
       if (!expandedField || !expandedErrorId) return;
       const reject = (message: string) => handleDraftErrorChange(expandedErrorId, message);
       const accept = () => handleDraftErrorChange(expandedErrorId, undefined);
-      if (expandedField.kind === 'boolean' || expandedField.kind === 'number') {
-        // Only the Data side expands these: the editor holds one whole reference. A typed or
-        // half-written draft is not a value for them, so the last valid one is kept.
+      if (
+        expandedField.kind === 'boolean' ||
+        expandedField.kind === 'number' ||
+        expandedField.kind === 'list'
+      ) {
+        // Only the Data side expands these (a list that is not tags is a JSON field here): the
+        // editor holds one whole reference. A typed or half-written draft is not a value for
+        // them, so the last valid one is kept.
         if (next.trim() === '') {
           accept();
           handleFieldChange(expandedField, undefined);
