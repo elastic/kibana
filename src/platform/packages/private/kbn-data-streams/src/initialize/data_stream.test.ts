@@ -93,4 +93,85 @@ describe('initializeDataStream', () => {
     expect(elasticsearchClient.indices.putDataLifecycle).not.toHaveBeenCalled();
     expect(elasticsearchClient.indices.deleteDataLifecycle).not.toHaveBeenCalled();
   });
+
+  it('retries template simulation when the response has no mappings', async () => {
+    jest.useFakeTimers();
+    const dataStream: DataStreamDefinition<typeof testMappings> = {
+      name: 'test-data-stream',
+      version: 2,
+      template: { mappings: testMappings },
+    };
+    const existingDataStream = {
+      name: dataStream.name,
+      indices: [{ index_name: '.ds-test-data-stream-000001', index_uuid: 'test-uuid' }],
+    } as unknown as Parameters<typeof initializeDataStream>[0]['existingDataStream'];
+    const existingIndexTemplate = {
+      index_template: { _meta: { version: 1 }, template: {} },
+    } as unknown as Parameters<typeof initializeDataStream>[0]['existingIndexTemplate'];
+    (elasticsearchClient.indices.simulateIndexTemplate as jest.Mock)
+      .mockResolvedValueOnce({})
+      .mockResolvedValue({
+        template: { mappings: testMappings },
+      });
+
+    try {
+      const initialization = initializeDataStream({
+        logger,
+        elasticsearchClient,
+        dataStream,
+        existingDataStream,
+        existingIndexTemplate,
+        skipCreation: false,
+      });
+      const assertion = expect(initialization).resolves.toEqual({ uptoDate: true });
+      await jest.advanceTimersByTimeAsync(20_000);
+      await assertion;
+
+      expect(elasticsearchClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(2);
+      expect(elasticsearchClient.indices.putMapping).toHaveBeenCalledWith({
+        index: '.ds-test-data-stream-000001',
+        ...testMappings,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('fails after the retry budget when template simulation has no mappings', async () => {
+    jest.useFakeTimers();
+    const dataStream: DataStreamDefinition<typeof testMappings> = {
+      name: 'test-data-stream',
+      version: 2,
+      template: { mappings: testMappings },
+    };
+    const existingDataStream = {
+      name: dataStream.name,
+      indices: [{ index_name: '.ds-test-data-stream-000001', index_uuid: 'test-uuid' }],
+    } as unknown as Parameters<typeof initializeDataStream>[0]['existingDataStream'];
+    const existingIndexTemplate = {
+      index_template: { _meta: { version: 1 }, template: {} },
+    } as unknown as Parameters<typeof initializeDataStream>[0]['existingIndexTemplate'];
+    (elasticsearchClient.indices.simulateIndexTemplate as jest.Mock).mockResolvedValue({});
+
+    try {
+      const initialization = initializeDataStream({
+        logger,
+        elasticsearchClient,
+        dataStream,
+        existingDataStream,
+        existingIndexTemplate,
+        skipCreation: false,
+      });
+      const assertion = expect(initialization).rejects.toThrow(
+        'Template simulation for data stream [test-data-stream] did not include mappings'
+      );
+      await jest.advanceTimersByTimeAsync(20_000);
+      await assertion;
+
+      expect(elasticsearchClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(4);
+      expect(elasticsearchClient.indices.putMapping).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
