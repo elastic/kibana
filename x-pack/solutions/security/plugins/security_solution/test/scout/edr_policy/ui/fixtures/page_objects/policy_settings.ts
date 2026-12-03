@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { APP_LOAD_TIMEOUT_MS } from '@kbn/scout-security';
+import { APP_LOAD_TIMEOUT_MS, spaceTest } from '@kbn/scout-security';
 import type { Locator, ScoutPage } from '@kbn/scout-security';
 import type { ProtectionModes } from '../../../../../../common/endpoint/types';
 
@@ -19,6 +19,8 @@ const PACKAGE_POLICY_UPDATE_PATH = /\/api\/fleet\/package_policies\/[^/]+$/;
  * on Cloud), so this wait fails first and its message, with the status and body, is reported.
  */
 const SAVE_TIMEOUT_MS = 30_000;
+
+type SaveResponse = Awaited<ReturnType<ScoutPage['waitForResponse']>>;
 
 /** Settings tab of the endpoint policy details page. Actions and locators only. */
 export class PolicySettingsPage {
@@ -81,8 +83,8 @@ export class PolicySettingsPage {
     await this.customYaraSignaturesSwitch(os).click();
   }
 
-  /** Saves the form through the confirm modal and waits for the success toast, then closes it. */
-  async save(): Promise<void> {
+  /** Clicks Save, then Confirm, and returns the response to the policy update. */
+  private async submitSave(): Promise<SaveResponse> {
     await this.saveButton.click();
     // Register the wait before Confirm so a fast response cannot be missed.
     const saveResponse = this.page.waitForResponse(
@@ -94,16 +96,67 @@ export class PolicySettingsPage {
     // If Confirm fails first, the unawaited wait would reject later as an unhandled rejection.
     saveResponse.catch(() => undefined);
     await this.confirmModalConfirmButton.click();
-    const response = await saveResponse;
-    if (response.status() !== 200) {
-      throw new Error(
-        `Saving the policy returned status ${response.status()}: ${await response.text()}`
-      );
-    }
+    return saveResponse;
+  }
+
+  /** The status and body of a rejected save, and the policy as it is now. */
+  private async describeFailedSave(response: SaveResponse): Promise<string> {
+    // A 409 means the policy was rewritten after this page read it: report its current version.
+    const current = await this.page.request
+      .get(response.url(), { headers: { 'Elastic-Api-Version': '2023-10-31' } })
+      .then(async (read) => {
+        const { item } = await read.json();
+        return [
+          `revision ${item.revision}`,
+          `updated_at ${item.updated_at}`,
+          `updated_by ${item.updated_by}`,
+        ].join(', ');
+      })
+      .catch((error: Error) => `unreadable (${error.message})`);
+    return (
+      `Saving the policy returned status ${response.status()}: ${await response.text()}. ` +
+      `Policy now: ${current}`
+    );
+  }
+
+  private async closeSuccessToast(): Promise<void> {
     await this.successToast.waitFor({ state: 'visible' });
     // The toast can cover the form; close it so later actions and reads are not blocked.
     await this.successToast.getByTestId('toastCloseButton').click();
     await this.successToast.waitFor({ state: 'hidden' });
+  }
+
+  /** Saves the form through the confirm modal and waits for the success toast, then closes it. */
+  async save(): Promise<void> {
+    const response = await this.submitSave();
+    if (response.status() !== 200) {
+      throw new Error(await this.describeFailedSave(response));
+    }
+    await this.closeSuccessToast();
+  }
+
+  /**
+   * Saves like `save()`. On a 409 only (something rewrote the policy after this page read it), it
+   * records the conflict, reloads the page so it reads the current policy, redoes the edit with
+   * `redoEdit` and saves once more. Any other status, or a second failure, fails the test.
+   */
+  async saveAndRedoOnConflict(policyId: string, redoEdit: () => Promise<void>): Promise<void> {
+    const response = await this.submitSave();
+    if (response.status() === 409) {
+      const conflict = await this.describeFailedSave(response);
+      // Keep the evidence even when the second save passes.
+      spaceTest.info().annotations.push({ type: 'policy-save-conflict', description: conflict });
+      // eslint-disable-next-line no-console
+      console.warn(`[policy save conflict] ${conflict}`);
+      await this.goto(policyId);
+      await redoEdit();
+      await this.save();
+      return;
+    }
+    if (response.status() !== 200) {
+      throw new Error(await this.describeFailedSave(response));
+    }
+    await this.closeSuccessToast();
   }
 
   async openProtectionUpdatesTab(): Promise<void> {

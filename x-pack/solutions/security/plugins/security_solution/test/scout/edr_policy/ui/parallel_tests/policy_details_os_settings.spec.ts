@@ -41,7 +41,9 @@ spaceTest.describe(
         });
 
         await spaceTest.step('save', async () => {
-          await policySettings.save();
+          await policySettings.saveAndRedoOnConflict(endpointPolicy.id, () =>
+            policySettings.selectMalwareMode('windows', ProtectionModes.detect)
+          );
           await expect(policySettings.saveButton).toBeDisabled();
         });
 
@@ -82,7 +84,10 @@ spaceTest.describe(
           await expect(policySettings.customYaraSignaturesSwitch('windows')).toBeChecked({
             checked: false,
           });
-          await policySettings.save();
+          await policySettings.saveAndRedoOnConflict(endpointPolicy.id, async () => {
+            await policySettings.toggleMemoryProtection();
+            await policySettings.toggleCustomYaraSignatures('windows');
+          });
           await expect(policySettings.saveButton).toBeDisabled();
         });
 
