@@ -610,6 +610,23 @@ export class MyPlugin implements Plugin {
 }
 ```
 
+**Several steps:** each `import()` adds its own chunk-loading code to your plugin's page load bundle, so one loader per step adds up. When a plugin registers several steps, export them from one module and register them with a single loader through `registerStepDefinitions`:
+
+```typescript
+// workflows/step_types/step_definitions.ts
+export const myStepDefinitions: readonly PublicStepDefinition[] = [
+  myFirstStepDefinition,
+  mySecondStepDefinition,
+];
+
+// public/plugin.ts
+plugins.workflowsExtensions.registerStepDefinitions(() =>
+  import('./workflows/step_types/step_definitions').then((m) => m.myStepDefinitions)
+);
+```
+
+Each definition in the list is added on its own: a step type ID that is already registered is logged and skipped, and the other definitions are still registered. To skip a step conditionally, leave it out of the list the loader resolves to.
+
 Public loaders run lazily, the first time `workflowsExtensions.isReady()` is called. The workflows app awaits `isReady()` before rendering, so step definitions are available when the UI runs.
 
 For complete examples of conditional async registration on both sides, see `examples/workflows_extensions_example/server/step_types/index.ts` and `examples/workflows_extensions_example/public/step_types/index.ts`.

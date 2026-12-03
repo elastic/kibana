@@ -5,27 +5,24 @@
  * 2.0.
  */
 
-import { lazySchema, z } from '@kbn/zod/v4';
-import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
-import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
-import type { MobileKpisResponse, MobileReleasesResponse } from '../../../common/types/mobile';
-import { MAX_OS_NAME_LENGTH, MAX_RELEASE_LENGTH } from '../../lib/constants';
+import { lazySchema, type z } from '@kbn/zod/v4';
+import type { MobileKpisResponse } from '../../../common/types/mobile';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
   toApplicationSearch,
 } from '../application_tab_route';
-import { hasPartialReadAccess } from '../applications/get_partial_access';
-import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import {
-  START_AFTER_END_ISSUE,
-  isStartBeforeEnd,
-  serviceNameParam,
-  timeRangeShape,
-  timeZoneShape,
-} from '../params';
+  createDigitalExperienceServerRoute,
+  type DigitalExperienceRouteHandlerResources,
+} from '../create_digital_experience_server_route';
+import { getMobileAppStarts } from './get_mobile_app_starts';
+import { getMobileCrashRate } from './get_mobile_crash_rate';
+import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileReleases } from './get_mobile_releases';
+import { mobileFiltersParams, mobileSeriesParams, type MobileSeriesSearch } from './mobile_params';
+import { isMobilePartialRead } from './partial_read';
 
 export const MOBILE_KPIS_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/kpis';
@@ -33,32 +30,31 @@ export const MOBILE_KPIS_ENDPOINT =
 export const MOBILE_RELEASES_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/releases';
 
-const mobileFiltersShape = () => ({
-  ...timeRangeShape(),
-  osName: z.string().min(1).max(MAX_OS_NAME_LENGTH).optional(),
-  release: z.string().min(1).max(MAX_RELEASE_LENGTH).optional(),
-});
+export const MOBILE_CRASH_RATE_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/crash_rate';
 
-const mobileFiltersParams = () =>
-  z.object({
-    path: z.object({ serviceName: serviceNameParam() }),
-    query: z.object(mobileFiltersShape()).refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
-  });
+export const MOBILE_APP_STARTS_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/app_starts';
 
-const mobileSeriesParams = () =>
-  z.object({
-    path: z.object({ serviceName: serviceNameParam() }),
-    query: z
-      .object({ ...mobileFiltersShape(), ...timeZoneShape() })
-      .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
-  });
+export const MOBILE_FREEZES_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/freezes';
 
-const releasesRoute = createDigitalExperienceServerRoute({
-  endpoint: MOBILE_RELEASES_ENDPOINT,
+type MobileSeriesHandlerResources = DigitalExperienceRouteHandlerResources & {
+  params: z.infer<ReturnType<typeof mobileSeriesParams>>;
+};
+
+const mobileSeriesRoute = <TResponse>(
+  fetchSeries: (params: MobileSeriesSearch) => Promise<TResponse>
+) => ({
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: lazySchema(mobileSeriesParams),
-  handler: async ({ params, context, request, logger }): Promise<MobileReleasesResponse> => {
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+  }: MobileSeriesHandlerResources): Promise<TResponse> => {
     const { osName, release, timeZone } = params.query;
     const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
       params,
@@ -66,7 +62,7 @@ const releasesRoute = createDigitalExperienceServerRoute({
       request,
       logger,
     });
-    return getMobileReleases({
+    return fetchSeries({
       esClient,
       filters: { serviceName, osName, release },
       start,
@@ -75,6 +71,26 @@ const releasesRoute = createDigitalExperienceServerRoute({
       timeZone,
     });
   },
+});
+
+const releasesRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_RELEASES_ENDPOINT,
+  ...mobileSeriesRoute(getMobileReleases),
+});
+
+const crashRateRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_CRASH_RATE_ENDPOINT,
+  ...mobileSeriesRoute(getMobileCrashRate),
+});
+
+const appStartsRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_APP_STARTS_ENDPOINT,
+  ...mobileSeriesRoute(getMobileAppStarts),
+});
+
+const freezesRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_FREEZES_ENDPOINT,
+  ...mobileSeriesRoute(getMobileFreezes),
 });
 
 /** The KPI row of the mobile application page. */
@@ -91,8 +107,6 @@ const kpisRoute = createDigitalExperienceServerRoute({
       request,
       logger,
     });
-    const { elasticsearch } = await context.core;
-    // Elasticsearch skips the indices the user can't read, so the counts would look complete.
     const [kpis, isPartial] = await Promise.all([
       getMobileKpis({
         esClient,
@@ -101,16 +115,16 @@ const kpisRoute = createDigitalExperienceServerRoute({
         end,
         environment,
       }),
-      hasPartialReadAccess({
-        esClient: elasticsearch.client.asCurrentUser,
-        internalEsClient: elasticsearch.client.asInternalUser,
-        getIndices: async () => [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
-        signal: getRequestAbortedSignal(request.events.aborted$),
-        logger,
-      }),
+      isMobilePartialRead({ context, request, logger }),
     ]);
     return { ...kpis, isPartial };
   },
 });
 
-export const mobileRouteRepository = { ...kpisRoute, ...releasesRoute };
+export const mobileRouteRepository = {
+  ...kpisRoute,
+  ...releasesRoute,
+  ...crashRateRoute,
+  ...appStartsRoute,
+  ...freezesRoute,
+};

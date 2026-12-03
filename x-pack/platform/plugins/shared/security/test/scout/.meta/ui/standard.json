@@ -1,5 +1,5 @@
 {
-  "sha1": "9cbf99608b8b9a35eed5b73f470e838c72637d5a",
+  "sha1": "0df9fb5f84f25b0ac5196c491a5aaab11fbd01d5",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -308,8 +308,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 56,
-        "column": 11
+        "line": 71,
+        "column": 12
       }
     },
     {
@@ -322,7 +322,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 72,
+        "line": 80,
         "column": 12
       }
     },
@@ -336,7 +336,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 95,
+        "line": 101,
         "column": 11
       }
     },
@@ -350,7 +350,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 100,
+        "line": 106,
         "column": 9
       }
     },
@@ -364,7 +364,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 112,
+        "line": 118,
         "column": 5
       }
     },
@@ -378,7 +378,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 126,
+        "line": 132,
         "column": 8
       }
     },

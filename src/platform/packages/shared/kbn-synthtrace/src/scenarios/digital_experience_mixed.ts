@@ -32,6 +32,8 @@
  * - includeRawAttribution (boolean, default: false): write web vital attribution JSON bodies
  * - environments (boolean, default: false): spread the EDOT Browser apps over several
  *   environments. The classic RUM app then runs in `production`.
+ * - geo (boolean, default: true): write the visitors' location on EDOT Browser records, with the
+ *   language, devices, hours and speed of their country (see `digital_experience_browser`)
  * - signedInRate (number from 0 to 1, default: each app's share): share of EDOT Browser sessions
  *   with a signed-in user (see `digital_experience_browser`)
  * - frustration (boolean, default: true): report rage, dead and error clicks in EDOT Browser

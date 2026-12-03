@@ -1008,7 +1008,7 @@ describe('validateMonitor', () => {
   // Partial updates validate the *merged* monitor (previous + patch), not the patch alone.
   describe('merged partial-update gate', () => {
     const mergedWith = (patch: Record<string, unknown>) =>
-      ({ ...testHTTPFields, ...patch } as unknown as MonitorFields);
+      ({ ...testHTTPFields, ...patch }) as unknown as MonitorFields;
 
     it('accepts a valid partial patch on a known field', () => {
       const result = validateMonitor(mergedWith({ [ConfigKey.ENABLED]: false }), 'default');
@@ -1419,14 +1419,17 @@ describe('normalizeAPIConfig', () => {
     }
   );
 
-  it.each([[['secret']], [new Date()], [new Set()], ['secret'], [/regex/]])(
-    'rejects non-string params that are not a plain record of strings: %p',
-    (params) => {
-      expect(normalizeAPIConfig({ type: 'browser', params } as any).errorMessage).toMatch(
-        /^Invalid params: /
-      );
-    }
-  );
+  it.each([
+    [['secret']],
+    [new Date('2026-01-01T00:00:00.000Z')],
+    [new Set()],
+    ['secret'],
+    [/regex/],
+  ])('rejects non-string params that are not a plain record of strings: %p', (params) => {
+    expect(normalizeAPIConfig({ type: 'browser', params } as any).errorMessage).toMatch(
+      /^Invalid params: /
+    );
+  });
 
   it.each([[false], [0], [null]])(
     'rejects falsy params that would silently clear stored params: %p',

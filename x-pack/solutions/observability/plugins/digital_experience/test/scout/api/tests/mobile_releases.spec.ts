@@ -8,12 +8,18 @@
 import { apiTest } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { MobileReleasesResponse } from '../../../../common/types/mobile';
+import { CRASH_APPS, IOS_CRASHED_RELEASE } from '../../common/fixtures/mobile_crash_data';
 import {
+  BUSY_COLD_START,
+  BUSY_CRASH_RATE,
   BUSY_RELEASE,
   BUSY_SESSIONS,
   EARLIER_TIMESTAMP,
   LATER_TIMESTAMP,
   MOBILE_APPS,
+  TAIL_CRASHED_SESSIONS,
+  TAIL_NAMED_RELEASES,
+  TAIL_OTHER_SESSIONS,
   TIMESTAMP,
 } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -44,9 +50,18 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
 
       expect(response).toHaveStatusCode(200);
       const { releases, series, markers, histogram } = response.body as MobileReleasesResponse;
-      // Four sessions, below the floor of 100 for an error rate.
+      // Four sessions, below the floor of 100 for a crash or error rate.
       expect(releases).toStrictEqual([
-        { release: '1.0.0', isOther: false, sessions: 4, users: 3, errorRate: null },
+        {
+          release: '1.0.0',
+          isOther: false,
+          sessions: 4,
+          users: 3,
+          crashRate: null,
+          errorRate: null,
+          coldStart: null,
+          coldStarts: 0,
+        },
       ]);
       expect(series.map(({ release }) => release)).toStrictEqual(['1.0.0']);
       expect(series[0].points.reduce((sum, { sessions }) => sum + sessions, 0)).toBeGreaterThan(0);
@@ -95,6 +110,52 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
   );
 
   apiTest(
+    'dates and attributes delayed iOS crashes to when and on which release they happened, before the range too',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(mobileReleasesPath(CRASH_APPS.ios), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      const { releases, markers } = response.body as MobileReleasesResponse;
+      expect(releases.map(({ release, sessions }) => ({ release, sessions }))).toStrictEqual([
+        { release: '8.5.0', sessions: 2 },
+        { release: IOS_CRASHED_RELEASE, sessions: 1 },
+      ]);
+      // A report sent in the range shows 8.5.0 crashed before it, so only 8.4.0 is marked: at its
+      // crash, which 8.5.0 sent after the range.
+      expect(markers).toStrictEqual([
+        { release: IOS_CRASHED_RELEASE, firstSeen: Date.parse('2021-01-18T12:55:00.000Z') },
+      ]);
+    }
+  );
+
+  apiTest(
+    'counts an iOS report without a release on the release that sent it, with no marker',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(mobileReleasesPath(CRASH_APPS.iosRelease), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      // 9.1.0 only sent, after the range, a sessionless report of a crash in it without a
+      // `Version:` line: its device still counts, but it's no sighting of 9.1.0
+      const { releases, markers } = response.body as MobileReleasesResponse;
+      expect(releases.find(({ release }) => release === '9.1.0')).toMatchObject({
+        sessions: 0,
+        users: 1,
+      });
+      expect(markers.map(({ release }) => release)).not.toContain('9.1.0');
+    }
+  );
+
+  apiTest(
     'names the top 5 releases by sessions and groups the rest as one Other row, each session once',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
@@ -114,7 +175,10 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         isOther: false,
         sessions: 2,
         users: 2,
+        crashRate: null,
         errorRate: null,
+        coldStart: null,
+        coldStarts: 0,
       });
       expect(new Set(named.map(({ release }) => release))).toStrictEqual(
         new Set(['2.9.0', 'v3.0.0', 'debug', '3.0.0-beta', '3.0.0+45'])
@@ -126,7 +190,10 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         isOther: true,
         sessions: 1,
         users: 1,
+        crashRate: null,
         errorRate: null,
+        coldStart: null,
+        coldStarts: 0,
       });
       expect(series.map(({ isOther }) => isOther)).toStrictEqual([
         false,
@@ -140,14 +207,42 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
       // still one session
       const otherSeries = series[5];
       expect(otherSeries.points.filter(({ sessions }) => sessions > 0)).toStrictEqual([
-        { timestamp: Date.parse(TIMESTAMP), sessions: 1, errorRate: null },
-        { timestamp: Date.parse(LATER_TIMESTAMP), sessions: 1, errorRate: null },
+        { timestamp: Date.parse(TIMESTAMP), sessions: 1, crashRate: null, errorRate: null },
+        { timestamp: Date.parse(LATER_TIMESTAMP), sessions: 1, crashRate: null, errorRate: null },
       ]);
     }
   );
 
   apiTest(
-    'computes the error rate of a release and of its time bucket alike, above both floors',
+    'computes the crash rate of the Other row and of its time bucket from the sessions of all its releases',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(mobileReleasesPath(MOBILE_APPS.tailAndroid), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      const { releases, series } = response.body as MobileReleasesResponse;
+      expect(
+        new Set(releases.filter(({ isOther }) => !isOther).map(({ release }) => release))
+      ).toStrictEqual(new Set(TAIL_NAMED_RELEASES));
+      // Each release of the tail is below the floors, all of them together above; the rate is of
+      // all their sessions, not an average of each release's
+      const otherCrashRate = TAIL_CRASHED_SESSIONS / TAIL_OTHER_SESSIONS;
+      const other = releases.find(({ isOther }) => isOther);
+      expect(other?.sessions).toBe(TAIL_OTHER_SESSIONS);
+      expect(other?.crashRate).toBeCloseTo(otherCrashRate);
+      const otherPoint = series
+        .find(({ isOther }) => isOther)
+        ?.points.find(({ timestamp }) => timestamp === Date.parse(TIMESTAMP));
+      expect(otherPoint?.crashRate).toBeCloseTo(otherCrashRate);
+    }
+  );
+
+  apiTest(
+    'computes the crash rate, error rate and cold start of a release, and the rates of its time bucket, above the floors',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
@@ -158,18 +253,27 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
 
       expect(response).toHaveStatusCode(200);
       const { releases, series } = response.body as MobileReleasesResponse;
-      // An exception in every tenth of its sessions, all in the same minute, one with two events
+      // Three crashed sessions and an exception in every tenth of its sessions, all in the same minute
       expect(releases).toStrictEqual([
         {
           release: BUSY_RELEASE,
           isOther: false,
           sessions: BUSY_SESSIONS,
           users: BUSY_SESSIONS,
+          crashRate: BUSY_CRASH_RATE,
           errorRate: 0.1,
+          // The guard leaves out the background launch, and `hot` counts in no average
+          coldStart: BUSY_COLD_START.avg,
+          coldStarts: BUSY_COLD_START.count,
         },
       ]);
       expect(series[0].points.filter(({ sessions }) => sessions > 0)).toStrictEqual([
-        { timestamp: Date.parse(TIMESTAMP), sessions: BUSY_SESSIONS, errorRate: 0.1 },
+        {
+          timestamp: Date.parse(TIMESTAMP),
+          sessions: BUSY_SESSIONS,
+          crashRate: BUSY_CRASH_RATE,
+          errorRate: 0.1,
+        },
       ]);
     }
   );
@@ -201,8 +305,8 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           (_, index) => Date.parse(THIRTY_DAYS.start) + index * twelveHours
         ).map((timestamp) =>
           timestamp === populated
-            ? { timestamp, sessions: BUSY_SESSIONS, errorRate: 0.1 }
-            : { timestamp, sessions: 0, errorRate: null }
+            ? { timestamp, sessions: BUSY_SESSIONS, crashRate: BUSY_CRASH_RATE, errorRate: 0.1 }
+            : { timestamp, sessions: 0, crashRate: null, errorRate: null }
         )
       );
     }

@@ -81,6 +81,7 @@ module.exports = {
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/react_testing_library.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.kbn_i18n_react.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.vega.js',
+    '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.pdfmake.js',
     process.env.CI
       ? '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/disable_console_logs.js'
       : [],
@@ -90,6 +91,9 @@ module.exports = {
     escapeString: true,
     printBasicPrototype: true,
   },
+
+  // Formats test files with oxfmt when inline snapshots are written
+  prettierPath: '<rootDir>/src/platform/packages/shared/kbn-jest/src/oxfmt_prettier.js',
 
   // A list of paths to snapshot serializer modules Jest should use for snapshot testing
   snapshotSerializers: [
