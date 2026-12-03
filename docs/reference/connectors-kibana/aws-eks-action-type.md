@@ -21,7 +21,7 @@ The connector calls the [Amazon EKS API](https://docs.aws.amazon.com/eks/latest/
 
 Node group and cluster configuration changes are asynchronous updates. Poll `describeUpdate` with the returned update ID, cluster name, and Region until `done` is true, then check `succeeded` and `errors`. Access entry and policy changes apply immediately.
 
-Access entry management (`createAccessEntry`, `updateAccessEntry`, `deleteAccessEntry`, `associateAccessPolicy`, `disassociateAccessPolicy`), `updateClusterAccessConfig`, and `getToken` are not available to agents, because they grant cluster access, can lock clients out of the cluster, or return a live credential. You can call them only through the [connector execute API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute).
+Access entry management (`createAccessEntry`, `updateAccessEntry`, `deleteAccessEntry`, `associateAccessPolicy`, `disassociateAccessPolicy`), `updateClusterAccessConfig`, and `getToken` are not available to agents, because they grant cluster access, can lock clients out of the cluster, or return a live credential. You can call them only through the [connector execute API](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute).
 
 ## Create connectors in {{kib}} [define-aws-eks-ui]
 

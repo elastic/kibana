@@ -7,6 +7,7 @@
 
 import type { Type } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
+import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
 import {
   DEFAULT_AI_INDEX_QUERY_LIMIT,
   DEFAULT_FEEDBACK_ANALYSIS_INTERVAL,
@@ -35,7 +36,6 @@ import {
   MAX_FEEDBACK_ANALYSIS_SIGNAL_FILTER_LENGTH,
   MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
   MAX_INDEX_NAME_BYTES,
-  MAX_KI_CONTENT_LENGTH,
   MAX_KI_EXCLUDE_TYPES,
   MAX_KI_GROUP_PREVIEW_SIZE,
   MAX_KI_GROUPS,
@@ -283,15 +283,6 @@ const aiIndexPropertiesSchema = {
     schema.string({
       maxLength: MAX_AI_INDEX_DESCRIPTION_LENGTH,
       meta: { description: 'Human-readable description of the AI Index.' },
-    })
-  ),
-  memory_enabled: schema.maybe(
-    schema.boolean({
-      meta: {
-        description:
-          'Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.',
-        deprecated: true,
-      },
     })
   ),
   feedback_analysis: schema.maybe(feedbackAnalysisSchema),

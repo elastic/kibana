@@ -101,7 +101,7 @@ As an alternative to a client secret, authenticate with an X.509 certificate. Up
 :::{include} _snippets/actions-not-exposed-to-agents.md
 :::
 
-The following actions are available for the Microsoft Defender XDR connector. To call an action through the {{kib}} [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API, set `params.subAction` to the action name and place the action's input parameters under `params.subActionParams`. If the connector was saved with an action allowlist (`config.selectedActions`), each action you want to call must be explicitly included in that list, otherwise `/_execute` returns HTTP 200 with `status: "error"` — check the `status` field and read `service_message` for the reason, rather than relying on the HTTP status code alone. For example, to call `updateIncident`:
+The following actions are available for the Microsoft Defender XDR connector. To call an action through the {{kib}} [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API, set `params.subAction` to the action name and place the action's input parameters under `params.subActionParams`. If the connector was saved with an action allowlist (`config.selectedActions`), each action you want to call must be explicitly included in that list, otherwise `/_execute` returns HTTP 200 with `status: "error"` — check the `status` field and read `service_message` for the reason, rather than relying on the HTTP status code alone. For example, to call `updateIncident`:
 
 ```json
 {

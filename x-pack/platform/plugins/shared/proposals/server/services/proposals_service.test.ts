@@ -1165,6 +1165,28 @@ describe('ProposalsService', () => {
       expect(proposal.status).toBe('pending');
     });
 
+    it('should refresh the release mark at once when a person waits on the decision', async () => {
+      const storage = createStorage(baseDocument());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
+
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs.refresh).toBe(true);
+    });
+
+    it('should leave the release mark to the next refresh when nobody waits on it', async () => {
+      // A close releases every pending gate of the investigation at once, and one scheduled
+      // refresh serves them all.
+      const storage = createStorage(baseDocument());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams());
+
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs.refresh).toBeUndefined();
+    });
+
     it('should not resume when a concurrent write moved the proposal first', async () => {
       const storage = createStorage(baseDocument());
       const { service, workflowsApi } = createService(storage);
@@ -1267,6 +1289,30 @@ describe('ProposalsService', () => {
         { approved: false },
         expect.anything(),
         expect.anything()
+      );
+    });
+
+    it('should not request a fast resume unless the release opts in', async () => {
+      const { service, workflowsApi } = createService(createStorage(baseDocument()));
+
+      await service.releaseGate('proposal-1', releaseParams());
+
+      expect(workflowsApi.resumeWorkflowExecution.mock.calls[0][4]).not.toHaveProperty(
+        'fastResume'
+      );
+    });
+
+    it('should pass a fast resume opt-in to the engine', async () => {
+      const { service, workflowsApi } = createService(createStorage(baseDocument()));
+
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
+
+      expect(workflowsApi.resumeWorkflowExecution).toHaveBeenCalledWith(
+        EXECUTION_ID,
+        SPACE_ID,
+        { approved: true },
+        expect.anything(),
+        expect.objectContaining({ fastResume: true })
       );
     });
 
@@ -1637,6 +1683,67 @@ describe('ProposalsService', () => {
       expect(proposal.decisionMode).toBe('manual');
       // Stamped by the service, so the recorded moment is the moment written.
       expect(proposal.decidedAt).toEqual(expect.any(String));
+    });
+
+    describe('index refresh', () => {
+      it('should refresh at once when a person records the decision', async () => {
+        const storage = createStorage(baseDocument());
+        const { service } = createService(storage);
+
+        await service.update(
+          {
+            id: 'proposal-1',
+            decision: 'approved',
+            status: 'executing',
+            decidedBy: analyst('analyst'),
+            decisionMode: 'manual',
+          },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(storage.index).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+      });
+
+      it('should refresh at once when settling a proposal a person decided', async () => {
+        const storage = createStorage(
+          baseDocument({
+            decision: 'approved',
+            status: 'executing',
+            decisionMode: 'manual',
+            decidedAt: '2026-09-01T01:00:00Z',
+          })
+        );
+        const { service } = createService(storage);
+
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+
+        expect(storage.index).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+      });
+
+      it('should wait for the next refresh when a Worker auto-approves', async () => {
+        const storage = createStorage(baseDocument());
+        const { service } = createService(storage);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'approved', status: 'executing', decisionMode: 'auto' },
+          SPACE_ID,
+          CALLER
+        );
+
+        const [[indexArgs]] = storage.index.mock.calls;
+        expect(indexArgs.refresh).toBeUndefined();
+      });
+
+      it('should wait for the next refresh when settling a proposal nobody decided', async () => {
+        const storage = createStorage(baseDocument());
+        const { service } = createService(storage);
+
+        await service.update({ id: 'proposal-1', status: 'expired' }, SPACE_ID, CALLER);
+
+        const [[indexArgs]] = storage.index.mock.calls;
+        expect(indexArgs.refresh).toBeUndefined();
+      });
     });
 
     describe('from a caller that skipped manage_proposals', () => {
@@ -3530,6 +3637,68 @@ describe('ProposalsService', () => {
       ]);
     });
 
+    describe('action metadata', () => {
+      const listTwoActions = () => {
+        const storage = createStorage();
+        storage.search.mockResolvedValue({
+          hits: {
+            hits: [
+              searchHit(baseDocument({ actionWorkflowId: 'action-a' }), 'proposal-1'),
+              // A closed proposal still costs a lookup, because the page holds it.
+              searchHit(
+                baseDocument({
+                  actionWorkflowId: 'action-b',
+                  status: 'no_action',
+                  decision: 'dismissed',
+                }),
+                'proposal-2'
+              ),
+            ],
+            total: { value: 2 },
+          },
+        });
+        const { service, workflowsApi } = createService(storage);
+        workflowsApi.getWorkflow.mockResolvedValue({
+          definition: {
+            consts: {
+              actionMetadata: {
+                name: 'Create rule',
+                category: 'tune',
+                approvalPolicy: 'autonomy-dependent',
+              },
+            },
+          },
+        });
+        return { service, workflowsApi };
+      };
+
+      it('should look up the workflow of each distinct action on the page', async () => {
+        const { service, workflowsApi } = listTwoActions();
+
+        const { proposals } = await service.list(listQuery(), SPACE_ID, request);
+
+        expect(workflowsApi.getWorkflow).toHaveBeenCalledTimes(2);
+        expect(proposals.map(({ action }) => action?.name)).toEqual(['Create rule', 'Create rule']);
+      });
+
+      it('should skip the action lookups when the caller asks for the state only', async () => {
+        const { service, workflowsApi } = listTwoActions();
+
+        const { proposals, total } = await service.list(
+          listQuery({ includeActionMetadata: false }),
+          SPACE_ID,
+          request
+        );
+
+        expect(workflowsApi.getWorkflow).not.toHaveBeenCalled();
+        expect(proposals.map(({ id, status, action }) => ({ id, status, action }))).toEqual([
+          { id: 'proposal-1', status: 'pending', action: undefined },
+          { id: 'proposal-2', status: 'no_action', action: undefined },
+        ]);
+        expect(total).toBe(2);
+      });
+    });
+
     it('should keep ranking by priority unless a newest-first order is asked for', async () => {
       const storage = createStorage(baseDocument());
       const { service } = createService(storage);
@@ -3648,6 +3817,27 @@ describe('ProposalsService', () => {
       expect(proposal.status).toBe('failed');
       expect(proposal.decision).toBe('approved');
       expect(proposal.executionError).toContain('timed_out');
+    });
+
+    it('should wait for the next refresh when settling a proposal a person approved', async () => {
+      const storage = createStorage(
+        baseDocument({
+          status: 'executing',
+          decision: 'approved',
+          decisionMode: 'manual',
+          expiresAt: PAST_DEADLINE,
+        })
+      );
+      const { service, workflowsApi } = createService(storage);
+      workflowsApi.getWorkflowExecutionStatuses.mockResolvedValue(
+        gateStatus(ExecutionStatus.TIMED_OUT)
+      );
+
+      const proposal = await service.get('proposal-1', SPACE_ID, request);
+
+      expect(proposal.status).toBe('failed');
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs.refresh).toBeUndefined();
     });
 
     it('should leave a proposal untouched when its gate is still waiting', async () => {
@@ -4669,6 +4859,16 @@ describe('ProposalsService — gateless proposals', () => {
       expect(markWrite.refresh).toBeUndefined();
     });
 
+    it('refreshes the release mark at once when a person waits on the approval', async () => {
+      const { storage } = createLiveStorage(withAction());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
+
+      const [[markWrite]] = storage.index.mock.calls;
+      expect(markWrite.refresh).toBe(true);
+    });
+
     it('starts one resolve run when two approvals loaded the same version', async () => {
       const { storage, write } = createLiveStorage(withAction());
       // Both approvals load before either writes, and only a write at the stored version lands.
@@ -5043,6 +5243,28 @@ describe('ProposalsService — gateless proposals', () => {
       const [[writeArgs]] = storage.index.mock.calls;
       expect(writeArgs.document.gateReleasedAt).toBeUndefined();
       expect(writeArgs.if_seq_no).toBe(7);
+    });
+
+    it('refreshes the decision at once when a person waits on it', async () => {
+      const storage = createStorage(gateless());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: true, fastResume: true }));
+
+      const [[writeArgs]] = storage.index.mock.calls;
+      expect(writeArgs.refresh).toBe(true);
+    });
+
+    it('leaves the decision to the next refresh when nobody waits on it, as when an investigation closes', async () => {
+      // Still recorded as a person's decision: leaving the flag unset is what skips the refresh.
+      const storage = createStorage(gateless());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: false }));
+
+      const [[writeArgs]] = storage.index.mock.calls;
+      expect(writeArgs.document.decisionMode).toBe('manual');
+      expect(writeArgs.refresh).toBeUndefined();
     });
 
     it('records a dismissal with its reason and rationale', async () => {

@@ -10,9 +10,10 @@ import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
+import type { RecallIncludeEntry, RecallJsonResponse } from '@kbn/context-engine-common';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { apiPrivileges } from '../../common/features';
-import type { RecallIncludeEntry, RecallJsonResponse } from '../../common/http_api/recall';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { needsMemoryEnabled } from '../recall/include';
 import type { RecallService } from '../recall/service';
@@ -26,6 +27,7 @@ import {
 } from '../session_memory_client/errors';
 import type { GetAiIndexDataReadServiceParams } from '../types';
 import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
+import { resolveSpaceId } from '../utils/resolve_space_id';
 
 export interface RecallInput {
   /** The question to recall context for. */
@@ -56,13 +58,14 @@ export interface RecallClientDeps {
     'uiSettings' | 'savedObjects' | 'userProfile' | 'security' | 'elasticsearch'
   >;
   authz: Pick<SecurityPluginStart['authz'], 'checkPrivilegesDynamicallyWithRequest' | 'actions'>;
+  spaces?: SpacesPluginStart;
   recallService: RecallService;
   getAiIndexDataReadService: (params: GetAiIndexDataReadServiceParams) => AiIndexDataReadServiceApi;
 }
 
 /** Creates the recall client for one request. */
 export const createRecallClient = (
-  { core, authz, recallService, getAiIndexDataReadService }: RecallClientDeps,
+  { core, authz, spaces, recallService, getAiIndexDataReadService }: RecallClientDeps,
   request: KibanaRequest
 ): RecallClient => {
   const readAction = authz.actions.api.get(apiPrivileges.readContextEngine);
@@ -122,8 +125,9 @@ export const createRecallClient = (
         esClient: core.elasticsearch.client.asScoped(request).asCurrentUser,
         request,
       });
+      const spaceId = resolveSpaceId(spaces, request);
       return recallService.recall(
-        { aiIndexDataReadService },
+        { aiIndexDataReadService, spaceId },
         {
           query,
           user_id: userId,
