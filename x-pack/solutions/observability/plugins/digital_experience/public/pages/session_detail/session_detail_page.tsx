@@ -51,10 +51,12 @@ import {
 import { SessionsFlyout } from './components/sessions_flyout';
 import { SessionsRail } from './components/sessions_rail';
 import { PageJourney } from './components/page_journey';
+import { SessionReplay } from './components/session_replay';
 import { SessionSummary } from './components/session_summary';
 import { SessionWaterfall } from './components/session_waterfall';
 import { TimelineLegend, pageColors } from './components/timeline_legend';
 import { sessionEsqlQuery, sessionTimeRange } from './utils/session_discover';
+import { toReplayMarkers } from './utils/replay_markers';
 import { useElementHeight } from './hooks/use_element_height';
 import { useIsStuck } from './hooks/use_is_stuck';
 import { useStickyHeaderHeight } from './hooks/use_sticky_header_height';
@@ -251,6 +253,11 @@ function SessionDetail({
           ),
     [matching, pageVisits]
   );
+  // The session-level markers hold errors; what a visit's clicks were is loaded as it is opened.
+  const replayMarkers = useMemo(
+    () => toReplayMarkers(pageVisits, markers, colors),
+    [pageVisits, markers, colors]
+  );
   const visibleIssues = useMemo(
     () => (visibleVisits === null ? issues : issues.filter((index) => visibleVisits.has(index))),
     [issues, visibleVisits]
@@ -353,6 +360,24 @@ function SessionDetail({
             })}
           />
           <EuiSpacer size="m" />
+        </>
+      )}
+      {session.hasReplay === true && (
+        <>
+          <EuiTitle size="xs">
+            <h2>
+              {i18n.translate('xpack.digitalExperience.sessionDetail.replayTitle', {
+                defaultMessage: 'Replay',
+              })}
+            </h2>
+          </EuiTitle>
+          <EuiSpacer size="m" />
+          <SessionReplay
+            serviceName={session.serviceName}
+            sessionId={session.sessionId}
+            markers={replayMarkers}
+          />
+          <EuiSpacer size="l" />
         </>
       )}
       {pageVisits.length === 0 ? (
