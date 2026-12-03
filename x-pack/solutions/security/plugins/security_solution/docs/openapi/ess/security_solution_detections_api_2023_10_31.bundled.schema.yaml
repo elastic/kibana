@@ -488,9 +488,21 @@ paths:
                     num_retries: 3
                     rule_types:
                       - consumer: siem
-                        type: siem.queryRule
+                        type: siem.esqlRule
                       - consumer: siem
                         type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
                     schedule:
                       interval: 2m
                     scope:
@@ -552,9 +564,21 @@ paths:
                     num_retries: 3
                     rule_types:
                       - consumer: siem
-                        type: siem.queryRule
+                        type: siem.esqlRule
                       - consumer: siem
                         type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
                     schedule:
                       interval: 2m
                     scope:
@@ -585,7 +609,11 @@ paths:
         be set. Every omitted optional parameter takes its default value, so
         sending the same request
 
-        twice leaves the scheduler unchanged.
+        twice leaves the scheduler unchanged. There is no partial update: to
+        change one setting of a
+
+        customized scheduler, or to disable it without resetting it, send all of
+        its current settings.
 
 
         Requires an Enterprise license on Elastic Cloud Hosted and self-managed
@@ -611,9 +639,24 @@ paths:
                   schedule:
                     interval: 10m
               disable:
-                summary: Disable automatic gap filling
+                description: Omitted parameters take their defaults, so this also resets a
+                  customized schedule, gap fill range, limits and excluded
+                  reasons.
+                summary: Disable and reset to Security defaults
                 value:
                   enabled: false
+              disable_keep_settings:
+                description: "Send the scheduler's current settings together with `enabled:
+                  false` to disable it without resetting them."
+                summary: Disable but keep custom settings
+                value:
+                  enabled: false
+                  excluded_reasons: []
+                  gap_fill_range: now-7d
+                  max_backfills: 25
+                  num_retries: 5
+                  schedule:
+                    interval: 10m
               enable:
                 summary: Enable with Security defaults
                 value:
@@ -686,9 +729,21 @@ paths:
                     num_retries: 3
                     rule_types:
                       - consumer: siem
-                        type: siem.queryRule
+                        type: siem.esqlRule
                       - consumer: siem
                         type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
                     schedule:
                       interval: 2m
                     scope:

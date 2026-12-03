@@ -788,7 +788,8 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
 
 The scheduler's id, name, scope and rule types are managed by the Security Solution and cannot
 be set. Every omitted optional parameter takes its default value, so sending the same request
-twice leaves the scheduler unchanged.
+twice leaves the scheduler unchanged. There is no partial update: to change one setting of a
+customized scheduler, or to disable it without resetting it, send all of its current settings.
 
 Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
 Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this

@@ -170,33 +170,42 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
   });
 
   it('leaves a disabled scheduler untouched when the state matches, its task is gone and no backfills remain', async () => {
+    const spaceId = 'other-space';
+    const schedulerId = `security-solution-gap-auto-fill-scheduler-${spaceId}`;
+    context.securitySolution.getSpaceId.mockReturnValue(spaceId);
     clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
-      getGapAutoFillSchedulerMock({ enabled: false, updatedAt: '2026-02-02T00:00:00.000Z' })
+      getGapAutoFillSchedulerMock({
+        id: schedulerId,
+        enabled: false,
+        updatedAt: '2026-02-02T00:00:00.000Z',
+      })
     );
-    const spacePath = `/s/other-space${DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL}`;
 
     const response = await server.inject(
-      requestMock.create({ method: 'put', path: spacePath, body: { enabled: false } }),
+      requestMock.create({
+        method: 'put',
+        path: DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL,
+        body: { enabled: false },
+        spaceId,
+      }),
       requestContextMock.convertContext(context)
     );
 
     expect(response.status).toEqual(200);
     expect(response.body.updated_at).toEqual('2026-02-02T00:00:00.000Z');
+    expect(clients.rulesClient.getGapAutoFillScheduler).toHaveBeenCalledWith({ id: schedulerId });
     // The count must see every backfill of the request's space, including those for rule types
     // the caller cannot read: no security extension, hidden alerting type included, and the
-    // space-prefixed request itself (which core scopes to that space) passed through.
-    expect(getScopedClient).toHaveBeenCalledWith(
-      expect.objectContaining({ route: expect.objectContaining({ path: spacePath }) }),
-      {
-        excludedExtensions: [SECURITY_EXTENSION_ID],
-        includedHiddenTypes: ['ad_hoc_run_params'],
-      }
-    );
+    // request carrying the non-default space, which is what core scopes the client by.
+    expect(getScopedClient).toHaveBeenCalledTimes(1);
+    expect(getScopedClient).toHaveBeenCalledWith(expect.objectContaining({ spaceId }), {
+      excludedExtensions: [SECURITY_EXTENSION_ID],
+      includedHiddenTypes: ['ad_hoc_run_params'],
+    });
     expect(backfillSavedObjectsClient.find).toHaveBeenCalledWith({
       type: 'ad_hoc_run_params',
       perPage: 0,
-      filter:
-        'ad_hoc_run_params.attributes.initiatorId: "security-solution-gap-auto-fill-scheduler-default"',
+      filter: `ad_hoc_run_params.attributes.initiatorId: "${schedulerId}"`,
     });
     expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
   });
