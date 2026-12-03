@@ -151,7 +151,7 @@ export const attachOutboundActionsEnabled = <
     isPreconfigured?: boolean;
     isSystemAction?: boolean;
     config?: object;
-  }
+  },
 >(
   connectors: T[],
   inMemoryConfigById: ReadonlyMap<string, object | undefined>
