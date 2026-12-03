@@ -1687,7 +1687,6 @@ packages:
   - 'x-pack/solutions/security/packages/data-table'
   - 'x-pack/solutions/security/packages/distribution-bar'
   - 'x-pack/solutions/security/packages/ecs-data-quality-dashboard'
-  - 'x-pack/solutions/security/packages/expandable-flyout'
   - 'x-pack/solutions/security/packages/features'
   - 'x-pack/solutions/security/packages/index-adapter'
   - 'x-pack/solutions/security/packages/kbn-alertzero-common'
