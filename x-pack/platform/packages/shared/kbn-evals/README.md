@@ -792,6 +792,8 @@ xpack.actions.preconfigured:
 
 Stale labels are renamed to `deprecated:models:*` (kept for historical record).
 
+The LLM Gateway labels (`models:llm-gateway/*` and `models:judge:llm-gateway/*`) only sync from the weekly pipeline. Listing gateway models needs a token, and the identity provider only gives one to the `kibana-evals` pipelines, not to `kibana-pull-request`. In a sync started with `ci:sync-model-labels` the token request is rejected and the log shows the error. The sync then updates the EIS labels only and does not rename stale labels, so existing gateway labels are kept.
+
 ### CI ops
 
 Update all model + judge labels:
