@@ -9,12 +9,14 @@
 
 import type { FunctionComponent } from 'react';
 import React, { useCallback, useMemo, useState } from 'react';
+import { chunk } from 'lodash';
 import { EuiSpacer } from '@elastic/eui';
 import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { ContentListClientProvider } from '@kbn/content-list-provider-client';
 import type { ContentListClientFeatures } from '@kbn/content-list-provider-client';
 import type { ContentListItem, ContentListItemConfig } from '@kbn/content-list-provider';
 import type { FileJSON } from '@kbn/files-plugin/common';
+import { FILES_BULK_DELETE_MAX_IDS } from '@kbn/files-plugin/common';
 
 import { useFilesManagementContext } from './context';
 import { createFindItems, type FileListItem } from './find_items';
@@ -67,7 +69,13 @@ export const App: FunctionComponent = () => {
 
   const deleteFiles = useCallback(
     async (items: ContentListItem[]) => {
-      await filesClient.bulkDelete({ ids: items.map(({ id }) => id) });
+      const batches = chunk(
+        items.map(({ id }) => id),
+        FILES_BULK_DELETE_MAX_IDS
+      );
+      for (const ids of batches) {
+        await filesClient.bulkDelete({ ids });
+      }
     },
     [filesClient]
   );

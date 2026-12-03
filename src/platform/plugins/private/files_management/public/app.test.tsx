@@ -18,6 +18,7 @@ import type { ContentListClientProviderProps } from '@kbn/content-list-provider-
 import { coreMock } from '@kbn/core/public/mocks';
 import { createMockFilesClient } from '@kbn/files-plugin/public/mocks';
 import type { FileKindBrowser } from '@kbn/files-plugin/common';
+import { FILES_BULK_DELETE_MAX_IDS } from '@kbn/files-plugin/common';
 import { App } from './app';
 import { FilesManagementAppContextProvider } from './context';
 import { i18nTexts } from './i18n_texts';
@@ -45,6 +46,9 @@ const createFilesClient = () => {
   filesClient.find.mockResolvedValue({ files: [], total: 0 });
   return filesClient;
 };
+
+const createItems = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ id: `file-${i}`, title: `File ${i}` }));
 
 const renderApp = ({
   filesClient = createFilesClient(),
@@ -134,6 +138,38 @@ describe('Files management app', () => {
 
     expect(filesClient.bulkDelete).toHaveBeenCalledTimes(1);
     expect(filesClient.bulkDelete).toHaveBeenCalledWith({ ids: ['file-1', 'file-2'] });
+  });
+
+  it('splits large bulk deletes into batches the API accepts', async () => {
+    const filesClient = createFilesClient();
+    renderApp({ filesClient });
+    const items = createItems(FILES_BULK_DELETE_MAX_IDS + 1);
+    const ids = items.map(({ id }) => id);
+
+    const { item } = mockContentListClientProvider.mock.calls[0][0];
+    await item?.actions?.delete?.onBulkAction?.(items);
+
+    expect(filesClient.bulkDelete).toHaveBeenCalledTimes(2);
+    expect(filesClient.bulkDelete).toHaveBeenNthCalledWith(1, {
+      ids: ids.slice(0, FILES_BULK_DELETE_MAX_IDS),
+    });
+    expect(filesClient.bulkDelete).toHaveBeenNthCalledWith(2, {
+      ids: ids.slice(FILES_BULK_DELETE_MAX_IDS),
+    });
+  });
+
+  it('stops sending batches after one fails', async () => {
+    const filesClient = createFilesClient();
+    const error = new Error('Bulk delete failed');
+    filesClient.bulkDelete.mockRejectedValueOnce(error);
+    renderApp({ filesClient });
+
+    const { item } = mockContentListClientProvider.mock.calls[0][0];
+
+    await expect(
+      item?.actions?.delete?.onBulkAction?.(createItems(FILES_BULK_DELETE_MAX_IDS + 1))
+    ).rejects.toThrow(error);
+    expect(filesClient.bulkDelete).toHaveBeenCalledTimes(1);
   });
 
   it('renders the Files header, description, and Statistics action', async () => {
