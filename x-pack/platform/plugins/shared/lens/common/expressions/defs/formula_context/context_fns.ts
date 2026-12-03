@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { DEFAULT_HISTOGRAM_BAR_TARGET, getAbsoluteTimeRange } from '@kbn/data-plugin/common';
+import { getAbsoluteTimeRange, MIN_AUTO_DATE_MAX_BUCKETS } from '@kbn/data-plugin/common';
 import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import type { TimeRange } from '@kbn/es-query';
 import type { ExpressionFunctionDefinition } from '@kbn/expressions-plugin/common';
@@ -90,13 +90,12 @@ export const formulaIntervalFn: ExpressionFunctionFormulaInterval = {
     if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) {
       return 0;
     }
-    // Same normalization as the date histogram (`getAutoDateBucketTarget`), so a decimal or invalid
-    // setting cannot make the picker throw.
+    // A decimal or non-positive value from a hand-written expression must not make the picker throw.
     const { targetBars: requestedBars } = args;
     const targetBars =
       Number.isInteger(requestedBars) && requestedBars > 0
         ? requestedBars
-        : DEFAULT_HISTOGRAM_BAR_TARGET;
+        : MIN_AUTO_DATE_MAX_BUCKETS;
     return pickDateRounding(targetBars, {
       from,
       to,

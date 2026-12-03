@@ -16,13 +16,14 @@ import {
   isColumn,
 } from '@elastic/esql';
 import type { ESQLCommand, ESQLProperNode } from '@elastic/esql/types';
-import { AUTO_TARGET_NUMBER_OF_BUCKETS } from '../constants';
+import { MIN_AUTO_DATE_MAX_BUCKETS } from '@kbn/data-plugin/common';
 
 /**
  * Builds the BUCKET expression used for trendline time bucketing.
  *
- * Uses `AUTO_TARGET_NUMBER_OF_BUCKETS` (75), the same fixed target as Lens form-based
- * `auto` date_histogram conversions to ES|QL, and not `histogram:barTarget`.
+ * Uses at most `MIN_AUTO_DATE_MAX_BUCKETS` (100) buckets, the default N of Lens auto date
+ * histograms. The trendline query is built without UI settings, for example by Lens as code, so
+ * it can't follow a `histogram:barTarget` above 100.
  *
  * Uses `esql.col()` to properly escape field names that contain special
  * characters (e.g. `order.date` → `` `order.date` ``).
@@ -33,10 +34,10 @@ import { AUTO_TARGET_NUMBER_OF_BUCKETS } from '../constants';
  * range changes without needing an alias.
  */
 export const buildTrendlineBucketExpression = (timeField: string): string =>
-  `BUCKET(${esql.col(timeField)}, ${AUTO_TARGET_NUMBER_OF_BUCKETS}, ?_tstart, ?_tend)`;
+  `BUCKET(${esql.col(timeField)}, ${MIN_AUTO_DATE_MAX_BUCKETS}, ?_tstart, ?_tend)`;
 
 export const buildTrendlineTbucketExpression = (): string =>
-  `TBUCKET(${AUTO_TARGET_NUMBER_OF_BUCKETS})`;
+  `TBUCKET(${MIN_AUTO_DATE_MAX_BUCKETS})`;
 
 /** A time-bucketing grouping found in a STATS BY clause. */
 export interface TimeGrouping {

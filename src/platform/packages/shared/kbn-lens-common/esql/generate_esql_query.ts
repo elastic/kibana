@@ -8,7 +8,11 @@
  */
 
 import { esql } from '@elastic/esql';
-import { UI_SETTINGS, convertIntervalToEsInterval } from '@kbn/data-plugin/common';
+import {
+  UI_SETTINGS,
+  convertIntervalToEsInterval,
+  getAutoDateMaxBuckets,
+} from '@kbn/data-plugin/common';
 import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import { TIME_SYSTEM_PARAMS, escapeEsqlColumnName } from '@kbn/esql-language';
 import moment from 'moment';
@@ -21,7 +25,7 @@ import type {
 } from '../datasources/operations';
 import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
 import { isColumnFormatted, isColumnOfType } from '../datasources/form_based/helpers';
-import { AUTO_TARGET_NUMBER_OF_BUCKETS, DEFAULT_STATIC_VALUE } from './constants';
+import { DEFAULT_STATIC_VALUE } from './constants';
 import { convertToAbsoluteDateRange } from './date_range';
 import { resolveTimeShift } from './time_shift';
 import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
@@ -256,8 +260,10 @@ export function generateEsqlQuery(
     queryParts.push(timeFilter);
   }
 
-  // ES|QL BUCKET aligns in dateFormat:tz with a fixed target, so time shifts round the same way.
+  // ES|QL BUCKET aligns in dateFormat:tz and picks for the same N as the form-based date histogram,
+  // so intervals and time shifts are picked the same way.
   const timeZone = ianaTimeZoneOrUtc(uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ));
+  const autoMaxBuckets = getAutoDateMaxBuckets((key) => uiSettings.get(key));
   const absDateRange = convertToAbsoluteDateRange(dateRange, nowInstant);
 
   const hasDateHistogram = esAggEntries.some(([, col]) => col.operationType === 'date_histogram');
@@ -361,7 +367,7 @@ export function generateEsqlQuery(
       {
         ...col,
         timeShift: resolveTimeShift(col.timeShift, absDateRange, {
-          targetBars: AUTO_TARGET_NUMBER_OF_BUCKETS,
+          targetBars: autoMaxBuckets,
           timeZone,
           hasDateHistogram,
         }),
@@ -529,7 +535,7 @@ export function generateEsqlQuery(
           const to = new Date(toDate).getTime();
           intervalInMs =
             Number.isFinite(from) && Number.isFinite(to) && from < to
-              ? pickDateRounding(AUTO_TARGET_NUMBER_OF_BUCKETS, {
+              ? pickDateRounding(autoMaxBuckets, {
                   from,
                   to,
                   timeZone,
@@ -557,7 +563,7 @@ export function generateEsqlQuery(
       {
         ...col,
         timeShift: resolveTimeShift(col.timeShift, absDateRange, {
-          targetBars: AUTO_TARGET_NUMBER_OF_BUCKETS,
+          targetBars: autoMaxBuckets,
           timeZone,
           hasDateHistogram,
         }),

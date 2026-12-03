@@ -13,7 +13,8 @@ import type {
   EsaggsExpressionFunctionDefinition,
   IndexPatternLoadExpressionFunctionDefinition,
 } from '@kbn/data-plugin/public';
-import { getAutoDateBucketTarget, queryToAst } from '@kbn/data-plugin/common';
+import { UI_SETTINGS } from '@kbn/data-plugin/public';
+import { getAutoDateMaxBuckets, queryToAst } from '@kbn/data-plugin/common';
 import type {
   ExpressionAstExpression,
   ExpressionAstExpressionBuilder,
@@ -41,7 +42,6 @@ import {
   resolveTimeShift,
 } from '@kbn/lens-common';
 import { getLensFeatureFlags } from '../../get_feature_flags';
-import { getDateHistogramTimeZone } from './get_date_histogram_time_zone';
 import { operationDefinitionMap } from './operations';
 import { dedupeAggs } from './dedupe_aggs';
 import { getSamplingValue } from './utils';
@@ -157,17 +157,8 @@ function getExpressionForLayer(
   if (referenceEntries.length || esAggEntries.length) {
     let aggs: ExpressionAstExpressionBuilder[] = [];
     const expressions: ExpressionAstFunction[] = [];
-    const histogramBarsTarget = getAutoDateBucketTarget((key) => uiSettings.get(key));
-    const dateHistogramColumn = firstDateHistogramColumn?.[1];
-    const dateHistogramField =
-      (dateHistogramColumn && 'sourceField' in dateHistogramColumn
-        ? dateHistogramColumn.sourceField
-        : undefined) || indexPattern.timeFieldName;
-    const dateHistogramTimeZone = getDateHistogramTimeZone(
-      indexPattern,
-      dateHistogramField,
-      uiSettings.get('dateFormat:tz')
-    );
+    const histogramBarsTarget = getAutoDateMaxBuckets((key) => uiSettings.get(key));
+    const dateHistogramTimeZone = uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ);
     const timeShiftRounding = {
       targetBars: histogramBarsTarget,
       timeZone: dateHistogramTimeZone,

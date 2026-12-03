@@ -19,12 +19,19 @@ import {
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
+import type { IUiSettingsClient } from '@kbn/core/public';
 import type { AggFunctionsMapping, AggParamOption } from '@kbn/data-plugin/public';
 import { search, UI_SETTINGS } from '@kbn/data-plugin/public';
-import { extendedBoundsToAst, intervalOptions } from '@kbn/data-plugin/common';
+import {
+  extendedBoundsToAst,
+  getAutoDateMaxBuckets,
+  intervalOptions,
+  toAbsoluteDates,
+} from '@kbn/data-plugin/common';
+import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import { buildExpressionFunction } from '@kbn/expressions-plugin/public';
 import { TooltipWrapper } from '@kbn/visualization-utils';
-import type { DateHistogramIndexPatternColumn, FormBasedLayer } from '@kbn/lens-common';
+import type { DateHistogramIndexPatternColumn, DateRange, FormBasedLayer } from '@kbn/lens-common';
 import {
   toEsqlRegistry,
   DATE_HISTOGRAM_ID,
@@ -37,7 +44,6 @@ import {
 import { updateColumnParam } from '../layer_helpers';
 import type { FieldBasedOperationErrorMessage, OperationDefinition, ParamEditorProps } from '.';
 import { getInvalidFieldMessage } from './helpers';
-import { getDateHistogramTimeZone } from '../../get_date_histogram_time_zone';
 import { TIME_SHIFT_MULTIPLE_DATE_HISTOGRAMS } from '../../../../user_messages_ids';
 
 const { isValidInterval } = search.aggs;
@@ -85,6 +91,25 @@ const getIntervalParamValue = (intervalValue: ReturnType<typeof parseInterval>) 
 
 const normalizeIntervalParamValue = (intervalValue: string) =>
   getIntervalParamValue(parseInterval(intervalValue));
+
+/** The interval the `auto` date histogram picks over `dateRange`, like the agg that `toEsAggsFn` builds. */
+const getAutoIntervalExpression = (
+  { fromDate, toDate }: DateRange,
+  uiSettings: IUiSettingsClient
+): string | undefined => {
+  const dates = toAbsoluteDates({ from: fromDate, to: toDate });
+  if (!dates || dates.from >= dates.to) {
+    return;
+  }
+  return pickDateRounding(
+    getAutoDateMaxBuckets((key) => uiSettings.get(key)),
+    {
+      from: dates.from.valueOf(),
+      to: dates.to.valueOf(),
+      timeZone: ianaTimeZoneOrUtc(uiSettings.get(UI_SETTINGS.DATEFORMAT_TZ)),
+    }
+  ).expression;
+};
 
 export const dateHistogramOperation: OperationDefinition<
   DateHistogramIndexPatternColumn,
@@ -150,7 +175,7 @@ export const dateHistogramOperation: OperationDefinition<
   },
   ...dateHistogramEsqlMeta,
   toESQL: toEsqlRegistry[DATE_HISTOGRAM_ID],
-  toEsAggsFn: (column, columnId, indexPattern) => {
+  toEsAggsFn: (column, columnId, indexPattern, layer, uiSettings) => {
     const sourceField = column.sourceField
       ? column.sourceField
       : (indexPattern.timeFieldName ?? '');
@@ -172,6 +197,9 @@ export const dateHistogramOperation: OperationDefinition<
       time_zone: timeZone,
       useNormalizedEsInterval: !usedField?.aggregationRestrictions?.date_histogram,
       interval,
+      ...(interval === AUTO_INTERVAL && {
+        auto_max_buckets: getAutoDateMaxBuckets((key) => uiSettings.get(key)),
+      }),
       drop_partials: dropPartials,
       min_doc_count: column.params?.includeEmptyRows ? 0 : 1,
       extended_bounds: extendedBoundsToAst({}),
@@ -184,22 +212,11 @@ export const dateHistogramOperation: OperationDefinition<
     currentColumn,
     paramEditorUpdater,
     dateRange,
-    data,
     indexPattern,
     uiSettings,
   }: ParamEditorProps<DateHistogramIndexPatternColumn>) {
     const field = currentColumn && indexPattern.getFieldByName(currentColumn.sourceField);
-    const autoInterval =
-      data.search.aggs.calculateAutoTimeExpression(
-        { from: dateRange.fromDate, to: dateRange.toDate },
-        AUTO_INTERVAL,
-        true,
-        getDateHistogramTimeZone(
-          indexPattern,
-          currentColumn.sourceField,
-          uiSettings.get(UI_SETTINGS.DATEFORMAT_TZ)
-        )
-      ) || '1h';
+    const autoInterval = getAutoIntervalExpression(dateRange, uiSettings) ?? '1h';
     const intervalIsRestricted =
       field!.aggregationRestrictions && field!.aggregationRestrictions.date_histogram;
 
@@ -513,7 +530,7 @@ export const dateHistogramOperation: OperationDefinition<
         <p>
           <FormattedMessage
             id="xpack.lens.indexPattern.dateHistogram.autoLongerExplanation"
-            defaultMessage="To choose the interval, Lens picks the finest interval that produces at most {targetBarSetting} buckets. For example, with the default of 100 buckets, a 4 day time range is divided into hourly buckets."
+            defaultMessage="To choose the interval, Lens picks the finest interval that produces at most 100 buckets, or at most {targetBarSetting} buckets when that Advanced Setting is higher. For example, a 4 day time range is divided into hourly buckets."
             values={{
               targetBarSetting: <EuiCode>{UI_SETTINGS.HISTOGRAM_BAR_TARGET}</EuiCode>,
             }}
