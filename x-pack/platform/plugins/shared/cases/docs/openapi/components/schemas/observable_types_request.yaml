@@ -1,7 +1,8 @@
 type: array
 description: >
   The custom observable types.
-  To change how auto-extraction reads a type, use `observableTypeSettings`.
+  If you send this array, it replaces all existing custom types, and any type you leave out is deleted.
+  To change how a type is auto-extracted, use `observableTypeSettings`.
 minItems: 0
 maxItems: 10
 items:
