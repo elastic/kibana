@@ -50,6 +50,7 @@ import { BulkFillRuleGapsRuleLimitErrorModal } from './bulk_actions/bulk_schedul
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { RulesWithGapsOverviewPanel } from '../../../rule_gaps/components/rules_with_gaps_overview_panel';
 import { RulesTableWarnings } from './rules_table_warnings';
+import { AiSearchResultsNotice } from './ai_search/ai_search_results_notice';
 
 const INITIAL_SORT_FIELD = 'enabled';
 
@@ -96,6 +97,9 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
       selectedRuleIds,
       sortingOptions,
       warnings,
+      isAiSearch,
+      searchMode,
+      searchReason,
     },
     actions: {
       setFilterOptions,
@@ -184,13 +188,22 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
   });
 
   const paginationMemo = useMemo(() => {
+    // AI search shows all its results, best first, on one page with no page controls.
+    if (isAiSearch) {
+      return {
+        pageIndex: 0,
+        pageSize: Math.max(rules.length, 1),
+        totalItemCount: rules.length,
+        showPerPageOptions: false,
+      };
+    }
     return {
       pageIndex: pagination.page - 1,
       pageSize: pagination.perPage,
       totalItemCount: pagination.total,
       pageSizeOptions: RULES_TABLE_PAGE_SIZE_OPTIONS,
     };
-  }, [pagination.page, pagination.perPage, pagination.total]);
+  }, [isAiSearch, rules.length, pagination.page, pagination.perPage, pagination.total]);
 
   const tableOnChangeCallback = useCallback(
     ({ page, sort }: EuiBasicTableOnChange) => {
@@ -384,9 +397,16 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
           )}
           <RulesTableFilters selectedTab={selectedTab} />
           <RulesTableWarnings warnings={warnings} />
+          {isFetched && (
+            <AiSearchResultsNotice
+              searchMode={searchMode}
+              searchReason={searchReason}
+              total={rules.length}
+            />
+          )}
           <RulesTableUtilityBar
             canBulkEdit={canReadRules}
-            canSelectAll={!filterOptions.aiSearch}
+            canSelectAll={!isAiSearch}
             onGetBulkItemsPopoverContent={getBulkItemsPopoverContent}
             onToggleSelectAll={toggleSelectAll}
             isBulkActionInProgress={isBulkActionsDryRunLoading || loadingRulesAction != null}
@@ -400,7 +420,7 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
             pagination={paginationMemo}
             selection={isTableSelectable ? euiBasicTableSelectionProps : undefined}
             sorting={
-              filterOptions.aiSearch && filterOptions.filter?.trim()
+              isAiSearch
                 ? undefined
                 : {
                     sort: {

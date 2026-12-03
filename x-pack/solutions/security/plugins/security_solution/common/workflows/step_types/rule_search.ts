@@ -10,26 +10,37 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { lazySchema, z } from '@kbn/zod/v4';
 
+export const SyncRuleSearchIndexStepTypeId = 'security.syncInstalledRuleSearch';
+
 const inputSchema = lazySchema(() => z.object({}));
 const outputSchema = lazySchema(() =>
   z.object({
-    checked: z.number(),
-    indexed: z.number(),
+    mode: z.enum(['rules', 'full']),
+    written: z.number(),
+    timestampOnly: z.number(),
     deleted: z.number(),
+    unchanged: z.number(),
   })
 );
 
-export const ruleSearchStepDefinition: CommonStepDefinition<
+/**
+ * Syncs the AI search index of the space. A run that the rules changed event started syncs the
+ * rules of the event. Any other run compares all rules of the space with the index.
+ */
+export const syncRuleSearchIndexStepDefinition: CommonStepDefinition<
   typeof inputSchema,
   typeof outputSchema
 > = {
-  id: 'security.syncInstalledRuleSearch',
+  id: SyncRuleSearchIndexStepTypeId,
   label: i18n.translate('xpack.securitySolution.workflows.steps.syncInstalledRuleSearch.label', {
-    defaultMessage: 'Index installed detection rules',
+    defaultMessage: 'Sync the AI search index of detection rules',
   }),
   description: i18n.translate(
     'xpack.securitySolution.workflows.steps.syncInstalledRuleSearch.description',
-    { defaultMessage: 'Updates the search index for installed detection rules in this space.' }
+    {
+      defaultMessage:
+        'Writes, updates, and deletes the AI search documents of the detection rules in this space.',
+    }
   ),
   category: StepCategory.KibanaSecurity,
   exposure: 'managed_only',

@@ -185,11 +185,12 @@ import { AIValueReportLocatorDefinition } from '../common/locators/ai_value_repo
 import type { TrialCompanionRoutesDeps } from './lib/trial_companion/types';
 import { setupAlertsCapabilitiesSwitcher } from './lib/capabilities/alerts_capabilities_switcher';
 import { securityAlertsProfileInitializer } from './lib/anonymization';
-import {
-  registerRuleSearchSettingsRoutes,
-  registerRuleSearchWorkflowStep,
-} from './workflows/rule_search';
 import { registerWorkflowSteps } from './workflows/step_types';
+import { registerRuleSearchWorkflowExtensions } from './workflows/rule_search';
+import {
+  DETECTION_RULE_AI_SEARCH_EVENT,
+  RuleAiSearchService,
+} from './lib/detection_engine/rule_management/logic/search/ai_search';
 import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
 import { setFingerprintCreateAllowed } from './workflows/step_types/match_attack_fingerprints/match_attack_fingerprints';
 import {
@@ -216,6 +217,7 @@ export class Plugin implements ISecuritySolutionPlugin {
   private readonly logger: Logger;
   private readonly appClientFactory: AppClientFactory;
   private readonly productFeaturesService: ProductFeaturesService;
+  private readonly ruleAiSearch: RuleAiSearchService;
 
   private readonly ruleMonitoringService: IRuleMonitoringService;
   private readonly endpointAppContextService = new EndpointAppContextService();
@@ -269,6 +271,12 @@ export class Plugin implements ISecuritySolutionPlugin {
       this.logger,
       this.config.experimentalFeatures
     );
+    this.ruleAiSearch = new RuleAiSearchService({
+      logger: this.logger.get('ruleAiSearch'),
+      experimentalFeatures: this.config.experimentalFeatures,
+      productFeaturesService: this.productFeaturesService,
+      isDevMode: context.env.mode.dev,
+    });
     this.siemMigrationsService = new SiemMigrationsService(
       this.config,
       this.pluginContext.logger,
@@ -363,7 +371,7 @@ export class Plugin implements ISecuritySolutionPlugin {
       getStartServices: core.getStartServices,
       logger,
       ml: plugins.ml,
-      options: { endpointAppContextService },
+      options: { endpointAppContextService, ruleAiSearch: this.ruleAiSearch },
     }).catch((error) => {
       this.logger.error(`Error registering security skills: ${error}`);
     });
@@ -403,6 +411,9 @@ export class Plugin implements ISecuritySolutionPlugin {
     events.forEach((eventConfig) => {
       core.analytics.registerEventType(eventConfig);
     });
+    if (config.experimentalFeatures.installedRulesAiSearchEnabled) {
+      core.analytics.registerEventType(DETECTION_RULE_AI_SEARCH_EVENT);
+    }
 
     this.ruleMonitoringService.setup(core, plugins);
 
@@ -543,10 +554,10 @@ export class Plugin implements ISecuritySolutionPlugin {
       kibanaBranch: pluginContext.env.packageInfo.branch,
       buildFlavor: pluginContext.env.packageInfo.buildFlavor,
       productFeaturesService,
+      ruleAiSearch: this.ruleAiSearch,
     });
 
     const router = core.http.createRouter<SecuritySolutionRequestHandlerContext>();
-    registerRuleSearchSettingsRoutes(router, core.getStartServices);
     core.http.registerRouteHandlerContext<SecuritySolutionRequestHandlerContext, typeof APP_ID>(
       APP_ID,
       (context, request) => requestContextFactory.create(context, request)
@@ -728,6 +739,7 @@ export class Plugin implements ISecuritySolutionPlugin {
       trialCompanionDeps,
       enableDataGeneratorRoutes,
       this.platformCpsEnabled,
+      this.ruleAiSearch,
       this.securityEventBus
     );
 
@@ -910,7 +922,10 @@ export class Plugin implements ISecuritySolutionPlugin {
 
     if (plugins.workflowsExtensions) {
       registerWorkflowSteps(plugins.workflowsExtensions);
-      registerRuleSearchWorkflowStep(plugins.workflowsExtensions, core.getStartServices);
+      registerRuleSearchWorkflowExtensions(plugins.workflowsExtensions, {
+        ruleAiSearch: this.ruleAiSearch,
+        getStartServices: core.getStartServices,
+      });
       registerEndpointWorkflowSteps(plugins.workflowsExtensions, {
         experimentalFeatures: config.experimentalFeatures,
         analytics: core.analytics,
@@ -969,6 +984,11 @@ export class Plugin implements ISecuritySolutionPlugin {
     ).catch(() => {});
 
     this.ruleMonitoringService.start(core, plugins);
+    this.ruleAiSearch.start({
+      core,
+      licensing: plugins.licensing,
+      workflowsExtensions: plugins.workflowsExtensions,
+    });
 
     if (this.securityEventBus && plugins.workflowsExtensions) {
       registerSecurityWorkflowEventBridge(

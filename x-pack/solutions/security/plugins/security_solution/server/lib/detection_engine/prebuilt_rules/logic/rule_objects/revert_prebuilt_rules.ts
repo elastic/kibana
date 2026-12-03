@@ -41,5 +41,8 @@ export const revertPrebuiltRules = async (
       },
     });
 
+    // One rules changed event for the revert.
+    detectionRulesClient.notifyRulesChanged(result.results.map(({ result: rule }) => rule.id));
+
     return result;
   });

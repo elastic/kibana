@@ -18,13 +18,13 @@ import type { EndpointAuthz } from '../common/endpoint/types/authz';
 import { AppClientFactory } from './client';
 import type { ConfigType } from './config';
 import type { EndpointAppContextService } from './endpoint/endpoint_app_context_services';
-import { scheduleInstalledRuleSearch } from './workflows/rule_search';
 import { createDetectionRulesClient } from './lib/detection_engine/rule_management/logic/detection_rules_client/detection_rules_client';
 import type { IRuleMonitoringService } from './lib/detection_engine/rule_monitoring';
 import { AssetCriticalityDataClient } from './lib/entity_analytics/asset_criticality';
 import { RiskScoreDataClient } from './lib/entity_analytics/risk_score/risk_score_data_client';
 import { buildMlAuthz } from './lib/machine_learning/authz';
 import type { ProductFeaturesService } from './lib/product_features_service';
+import type { RuleAiSearchService } from './lib/detection_engine/rule_management/logic/search/ai_search';
 import type { SiemMigrationsService } from './lib/siem_migrations/siem_migrations_service';
 import { buildFrameworkRequest } from './lib/timeline/utils/common';
 import type {
@@ -60,6 +60,7 @@ interface ConstructorOptions {
   kibanaBranch: string;
   buildFlavor: BuildFlavor;
   productFeaturesService: ProductFeaturesService;
+  ruleAiSearch: RuleAiSearchService;
 }
 
 export class RequestContextFactory implements IRequestContextFactory {
@@ -208,20 +209,7 @@ export class RequestContextFactory implements IRequestContextFactory {
           license: licensing.license,
           analytics: core.analytics,
           logger: options.logger,
-          onRulesChanged: async (ruleIds) => {
-            try {
-              await scheduleInstalledRuleSearch({
-                workflows: startPlugins.workflowsExtensions,
-                spaceId: getSpaceId(),
-                request,
-                ruleIds,
-              });
-            } catch (error) {
-              options.logger.warn('Could not schedule installed rule search synchronization', {
-                error,
-              });
-            }
-          },
+          onRulesChanged: (ruleIds) => options.ruleAiSearch.notifyRulesChanged(request, ruleIds),
         });
       }),
 

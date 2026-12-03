@@ -138,6 +138,11 @@ export const performRuleInstallationHandler = async (
       );
     }
 
+    // One rules changed event for the install, with no ids.
+    if (installedRules.length > 0) {
+      detectionRulesClient.notifyRulesChanged('all');
+    }
+
     const { error: timelineInstallationError } = await performTimelinesInstallation(
       ctx.securitySolution
     );

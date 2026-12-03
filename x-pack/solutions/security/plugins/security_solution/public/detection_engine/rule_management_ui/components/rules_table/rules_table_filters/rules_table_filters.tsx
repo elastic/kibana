@@ -13,7 +13,6 @@ import {
   EuiSwitch,
 } from '@elastic/eui';
 import { isEqual } from 'lodash/fp';
-import { i18n as intl } from '@kbn/i18n';
 import React, { useCallback, useEffect } from 'react';
 import type { GapFillStatus } from '@kbn/alerting-plugin/common';
 import styled from 'styled-components';
@@ -25,7 +24,11 @@ import { useRulesTableContext } from '../rules_table/rules_table_context';
 import { AllRulesTabs } from '../constants';
 import { TagsFilterPopover } from './tags_filter_popover';
 import { RuleExecutionStatusSelector } from './rule_execution_status_selector';
-import { useRuleAiSearchStatus } from '../ai_search/use_rule_ai_search_status';
+import {
+  useIsRuleAiSearchAvailable,
+  useRuleAiSearchStatus,
+} from '../ai_search/use_rule_ai_search_status';
+import * as aiSearchI18n from '../ai_search/translations';
 import { RuleSearchField } from './rule_search_field';
 import type { RuleExecutionStatus } from '../../../../../../common/api/detection_engine';
 import { GapFillStatusSelector } from './gap_fill_status_selector';
@@ -48,9 +51,11 @@ const RulesTableFiltersComponent = ({ selectedTab }: RulesTableFiltersProps) => 
     state: { filterOptions },
     actions: { setFilterOptions },
   } = useRulesTableContext();
+  // The AI option searches installed rules: it shows when the gate is open and the first copy of
+  // the space is complete.
   const { data: aiSearchStatus } = useRuleAiSearchStatus();
-  const showAiSearch =
-    selectedTab === AllRulesTabs.management && aiSearchStatus?.status === 'ready';
+  const isAiSearchAvailable = useIsRuleAiSearchAvailable();
+  const showAiSearch = selectedTab === AllRulesTabs.management && isAiSearchAvailable;
   useEffect(() => {
     if (filterOptions.aiSearch && !showAiSearch && aiSearchStatus) {
       setFilterOptions({ aiSearch: false });
@@ -134,21 +139,13 @@ const RulesTableFiltersComponent = ({ selectedTab }: RulesTableFiltersProps) => 
       <RuleSearchField
         initialValue={filterOptions.filter}
         onSearch={handleOnSearch}
-        placeholder={
-          filterOptions.aiSearch
-            ? intl.translate('xpack.securitySolution.rules.aiSearch.placeholder', {
-                defaultMessage: 'Describe the behavior you want to detect',
-              })
-            : undefined
-        }
+        placeholder={filterOptions.aiSearch ? aiSearchI18n.AI_SEARCH_PLACEHOLDER : undefined}
       />
       {showAiSearch && (
         <EuiFlexItem grow={false}>
           <EuiSwitch
             compressed
-            label={intl.translate('xpack.securitySolution.rules.aiSearch.switch', {
-              defaultMessage: 'AI search',
-            })}
+            label={aiSearchI18n.AI_SEARCH_SWITCH}
             checked={filterOptions.aiSearch === true}
             onChange={(event) => setFilterOptions({ aiSearch: event.target.checked })}
             data-test-subj="installedRulesAiSearchSwitch"

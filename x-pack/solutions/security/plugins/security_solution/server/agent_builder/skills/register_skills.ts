@@ -19,6 +19,7 @@ import { threatHuntingSkill } from './threat_hunting';
 import { alertAnalysisSkill } from './alert_analysis';
 import { alertTriageSkill } from './alert_triage';
 import type { EntityAnalyticsRoutesDeps } from '../../lib/entity_analytics/types';
+import type { RuleAiSearchService } from '../../lib/detection_engine/rule_management/logic/search/ai_search';
 import { createEndpointResponseActionsSkill } from './endpoint_response_actions';
 import { findSecurityMlJobsSkill } from './find_security_ml_jobs';
 import { createInvestigateRuleSkill } from './investigate_rule';
@@ -48,6 +49,7 @@ interface RegisterSkillsOpts {
   ml: EntityAnalyticsRoutesDeps['ml'];
   options: {
     endpointAppContextService: EndpointAppContextService;
+    ruleAiSearch?: RuleAiSearchService;
   };
 }
 
@@ -103,7 +105,9 @@ export const registerSkills = async ({
   await agentBuilder.skills.register(alertAnalysisSkill);
   await agentBuilder.skills.register(alertTriageSkill);
   if (experimentalFeatures.dexAiSkillFindRules) {
-    await agentBuilder.skills.register(createFindRulesSkill({ getStartServices, logger }));
+    await agentBuilder.skills.register(
+      createFindRulesSkill({ getStartServices, logger, ruleAiSearch: options.ruleAiSearch })
+    );
   }
   if (SIEM_READINESS_AGENT_BUILDER_ENABLED) {
     await agentBuilder.skills.register(siemReadinessSkill);

@@ -33,6 +33,12 @@ export type { ImportRuleSuccess, ImportRulesResult, ImportRuleError };
 
 export interface IDetectionRulesClient {
   getRuleCustomizationStatus: () => PrebuiltRulesCustomizationStatus;
+  /**
+   * Sends one rules changed event for an action. Methods that save one rule, or delete rules in
+   * bulk, send it themselves. Callers that save rules in a loop of calls (prebuilt rules install,
+   * upgrade and revert, rule import) call it once at the end.
+   */
+  notifyRulesChanged: (ruleIds: readonly string[] | 'all') => void;
   createCustomRule: (args: CreateCustomRuleArgs) => Promise<RuleResponse>;
   createPrebuiltRule: (args: CreatePrebuiltRuleArgs) => Promise<RuleResponse>;
   bulkCreatePrebuiltRules: (

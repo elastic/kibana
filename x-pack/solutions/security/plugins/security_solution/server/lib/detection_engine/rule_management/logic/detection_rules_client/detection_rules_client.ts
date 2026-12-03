@@ -73,7 +73,11 @@ interface DetectionRulesClientParams {
   license: ILicense;
   analytics?: AnalyticsServiceSetup;
   logger?: Logger;
-  onRulesChanged?: (ruleIds: string[]) => Promise<void>;
+  /**
+   * Sends one rules changed event for an action that created, changed or deleted rules. It must
+   * not wait and must not throw.
+   */
+  onRulesChanged?: (ruleIds: readonly string[] | 'all') => void;
 }
 
 export const createDetectionRulesClient = ({
@@ -90,7 +94,16 @@ export const createDetectionRulesClient = ({
 }: DetectionRulesClientParams): IDetectionRulesClient => {
   const prebuiltRuleAssetClient = createPrebuiltRuleAssetsClient(savedObjectsClient);
 
+  const notifyRulesChanged = (ruleIds: readonly string[] | 'all'): void => {
+    try {
+      onRulesChanged?.(ruleIds);
+    } catch (error) {
+      logger?.warn(`Could not send the rules changed event: ${error.message}`);
+    }
+  };
+
   return {
+    notifyRulesChanged,
     getRuleCustomizationStatus() {
       /**
        * The prebuilt rules customization feature is gated by the license level.
@@ -125,7 +138,7 @@ export const createDetectionRulesClient = ({
           mlAuthz,
           changeTracking: args.changeTracking,
         });
-        await onRulesChanged?.([rule.id]);
+        notifyRulesChanged([rule.id]);
         return rule;
       });
     },
@@ -150,7 +163,6 @@ export const createDetectionRulesClient = ({
           sendRuleLifecycleTelemetryEvent(analytics, DETECTION_RULE_INSTALL_EVENT, rule, logger);
         }
 
-        await onRulesChanged?.([rule.id]);
         return rule;
       });
     },
@@ -167,7 +179,6 @@ export const createDetectionRulesClient = ({
           );
         }
 
-        await onRulesChanged?.(result.results.map(({ id }) => id));
         return result;
       });
     },
@@ -183,7 +194,7 @@ export const createDetectionRulesClient = ({
           ruleUpdate,
           changeTracking,
         });
-        await onRulesChanged?.([rule.id]);
+        notifyRulesChanged([rule.id]);
         return rule;
       });
     },
@@ -199,7 +210,7 @@ export const createDetectionRulesClient = ({
           rulePatch,
           changeTracking,
         });
-        await onRulesChanged?.([rule.id]);
+        notifyRulesChanged([rule.id]);
         return rule;
       });
     },
@@ -207,7 +218,7 @@ export const createDetectionRulesClient = ({
     async deleteRule({ ruleId }: DeleteRuleArgs): Promise<void> {
       return withSecuritySpan('DetectionRulesClient.deleteRule', async () => {
         await deleteRule({ rulesClient, ruleId });
-        await onRulesChanged?.([ruleId]);
+        notifyRulesChanged([ruleId]);
       });
     },
 
@@ -217,7 +228,7 @@ export const createDetectionRulesClient = ({
     }: BulkDeleteRulesArgs): Promise<BulkDeleteRulesReturn> {
       return withSecuritySpan('DetectionRulesClient.bulkDeleteRules', async () => {
         const result = await bulkDeleteRules({ rulesClient, rules, changeTracking });
-        await onRulesChanged?.(result.rules.map(({ id }) => id));
+        notifyRulesChanged(result.rules.map(({ id }) => id));
         return result;
       });
     },
@@ -227,7 +238,7 @@ export const createDetectionRulesClient = ({
       changeTracking,
     }: UpgradePrebuiltRuleArgs): Promise<RuleResponse> {
       return withSecuritySpan('DetectionRulesClient.upgradePrebuiltRule', async () => {
-        const rule = await upgradePrebuiltRule({
+        return upgradePrebuiltRule({
           actionsClient,
           rulesClient,
           ruleAsset,
@@ -235,8 +246,6 @@ export const createDetectionRulesClient = ({
           prebuiltRuleAssetClient,
           changeTracking,
         });
-        await onRulesChanged?.([rule.id]);
-        return rule;
       });
     },
 
@@ -260,7 +269,6 @@ export const createDetectionRulesClient = ({
           sendRuleLifecycleTelemetryEvent(analytics, DETECTION_RULE_REVERT_EVENT, rule, logger);
         }
 
-        await onRulesChanged?.([rule.id]);
         return rule;
       });
     },
@@ -292,11 +300,6 @@ export const createDetectionRulesClient = ({
           );
         }
 
-        await onRulesChanged?.(
-          result.successes.flatMap(({ outcome, telemetry }) =>
-            outcome === 'skipped' ? [] : [telemetry.id]
-          )
-        );
         return result;
       });
     },
@@ -333,7 +336,7 @@ export const createDetectionRulesClient = ({
             );
           }
 
-          await onRulesChanged?.([response.rule.id]);
+          notifyRulesChanged([response.rule.id]);
           return response;
         } catch (err) {
           if (analytics) {

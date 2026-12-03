@@ -22,6 +22,7 @@ const createDetectionRulesClientMock = () => {
     revertPrebuiltRule: jest.fn(),
     importRules: jest.fn().mockResolvedValue({ successes: [], errors: [] }),
     getRuleCustomizationStatus: jest.fn(),
+    notifyRulesChanged: jest.fn(),
     getHistoryForRule: jest.fn(),
     restoreRuleFromHistory: jest.fn(),
   };

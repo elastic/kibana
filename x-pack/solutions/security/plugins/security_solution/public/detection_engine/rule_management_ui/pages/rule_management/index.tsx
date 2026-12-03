@@ -62,7 +62,11 @@ const RulesPageContent = () => {
   const { canEditGapAutoFill } = useGapAutoFillSchedulerContext();
   const gapReasonDetectionEnabled = useIsExperimentalFeatureEnabled('gapReasonDetectionEnabled');
   const canSaveAdvancedSettings = application.capabilities.advancedSettings?.save === true;
-  const canConfigureAiSearch = canReadRules && canEditRulesManagementSettings;
+  const installedRulesAiSearchEnabled = useIsExperimentalFeatureEnabled(
+    'installedRulesAiSearchEnabled'
+  );
+  const canConfigureAiSearch =
+    installedRulesAiSearchEnabled && canReadRules && canEditRulesManagementSettings;
   const canAccessRuleSettings =
     canEditRulesManagementSettings &&
     (canConfigureAiSearch ||

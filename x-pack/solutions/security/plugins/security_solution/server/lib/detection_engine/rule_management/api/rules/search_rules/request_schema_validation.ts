@@ -91,7 +91,7 @@ export const validateSearchRulesRequestBody = (body: SearchRulesRequestBodyInput
   errors.push(...validateSearchRulesFields(body.fields));
 
   const searchMode = body.search?.mode;
-  if (searchMode != null && searchMode !== 'legacy' && searchMode !== 'semantic') {
+  if (searchMode != null && searchMode !== 'legacy' && searchMode !== 'ai') {
     errors.push(`unsupported search.mode "${searchMode}"`);
   }
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { IKibanaResponse, Logger, StartServicesAccessor } from '@kbn/core/server';
+import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
@@ -18,15 +18,8 @@ import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '../../../../../../../common/ap
 import { SearchRulesRequestBody } from '../../../../../../../common/api/detection_engine/rule_management';
 import { validateSearchRulesRequestBody } from './request_schema_validation';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
-import type { StartPlugins } from '../../../../../../plugin';
-import {
-  isRuleAiSearchAllowed,
-  isRuleSearchWorkflowEnabled,
-} from '../../../../../../workflows/rule_search';
-import {
-  getRuleSearchIndexStatus,
-  searchInstalledRuleIndex,
-} from '../../../logic/search/installed_rule_search_index';
+import type { RuleAiSearchReason } from '../../../../../../../common/detection_engine/rule_management/ai_search';
+import type { RuleAiSearchService } from '../../../logic/search/ai_search';
 import { findRules } from '../../../logic/search/find_rules';
 import { buildGranularRulesKql } from '../../../logic/search/build_granular_rules_kql';
 import {
@@ -42,8 +35,8 @@ import { translateSearchFieldsToSoFields } from '../../../logic/search/search_ru
  */
 export const searchRulesRoute = (
   router: SecuritySolutionPluginRouter,
-  logger: Logger,
-  getStartServices?: StartServicesAccessor<StartPlugins>
+  _logger: Logger,
+  ruleAiSearch?: RuleAiSearchService
 ) => {
   router.versioned
     .post({
@@ -93,8 +86,15 @@ export const searchRulesRoute = (
           const ctx = await context.resolve(['core', 'securitySolution', 'alerting']);
           const rulesClient = await ctx.alerting.getRulesClient();
 
-          const semanticTerm = search?.mode === 'semantic' ? search.term.trim() : '';
-          const combinedKql = buildGranularRulesKql({ filter, search });
+          const startedAt = Date.now();
+          const aiSearchTerm = search?.mode === 'ai' ? search.term.trim() : '';
+          const filterKql = buildGranularRulesKql({ filter, search: undefined });
+          const keywordKql = buildGranularRulesKql({
+            filter,
+            search: search ? { term: search.term, mode: 'legacy' } : undefined,
+          });
+          // With the AI option, the search text ranks the rules: only the filter selects them.
+          const combinedKql = aiSearchTerm ? filterKql : keywordKql;
 
           const hasGapFilters =
             gapFillStatuses && gapFillStatuses.length > 0 && gapsRangeStart && gapsRangeEnd;
@@ -150,81 +150,47 @@ export const searchRulesRoute = (
 
           const effectiveFields = translateSearchFieldsToSoFields(fields);
 
-          if (semanticTerm) {
-            const spaceId = ctx.securitySolution.getSpaceId();
-            const client = ctx.core.elasticsearch.client.asInternalUser;
-            const start = await getStartServices?.();
-            let rankedIds: string[];
-            try {
-              if (
-                !(await isRuleAiSearchAllowed(ctx.core.uiSettings.client)) ||
-                !(await isRuleSearchWorkflowEnabled(start?.[1].workflowsExtensions, spaceId)) ||
-                (await getRuleSearchIndexStatus(client, spaceId)) !== 'ready'
-              ) {
-                return siemResponse.error({
-                  statusCode: 503,
-                  body: 'AI search is unavailable. Use keyword search.',
-                });
-              }
-              const candidates = await findRules({
-                rulesClient,
-                filter: combinedKql,
-                page: 1,
-                perPage: 10_000,
-                sortField: undefined,
-                sortOrder: undefined,
-                fields: ['id'],
-                ruleIds: hasGapFilters ? ruleIdsWithGaps : undefined,
+          let aiSearchReason: RuleAiSearchReason | undefined;
+          if (aiSearchTerm) {
+            const aiResult: Awaited<ReturnType<RuleAiSearchService['search']>> = ruleAiSearch
+              ? await ruleAiSearch.search({
+                  request,
+                  spaceId: ctx.securitySolution.getSpaceId(),
+                  rulesClient,
+                  term: aiSearchTerm,
+                  filter: filterKql,
+                  filterRuleIds: hasGapFilters ? ruleIdsWithGaps : undefined,
+                  fields: effectiveFields,
+                  aggregations: aggs,
+                })
+              : { mode: 'legacy', reason: 'feature_flag_off' };
+            if (aiResult.mode === 'ai') {
+              const { rules: aiRules, aggregations: aiAggregations, reason } = aiResult;
+              const aiCounts = aiAggregations
+                ? expandRawAggregationResult(aiAggregations, categoryCounts)
+                : undefined;
+              ruleAiSearch?.reportSearch({
+                source: 'rules_table',
+                searchMode: 'ai',
+                reason,
+                results: aiRules.length,
+                durationMs: Date.now() - startedAt,
+                filtered: Boolean(filterKql || hasGapFilters),
               });
-              rankedIds = await searchInstalledRuleIndex(
-                client,
-                spaceId,
-                candidates.data.map(({ id }) => id),
-                semanticTerm
-              );
-            } catch (error) {
-              logger.warn('Installed rule AI search failed', { error });
-              return siemResponse.error({
-                statusCode: 503,
-                body: 'AI search is unavailable. Use keyword search.',
+              return response.ok({
+                body: {
+                  ...transformFindAlerts(
+                    { page: 1, perPage: aiRules.length, total: aiRules.length, data: aiRules },
+                    warnings.length > 0 ? warnings : undefined
+                  ),
+                  ...(aiCounts ? { counts: aiCounts } : {}),
+                  search_mode: 'ai',
+                  ...(reason ? { search_reason: reason } : {}),
+                },
               });
             }
-
-            if (rankedIds.length === 0) {
-              return response.ok({ body: { page, perPage, total: 0, data: [] } });
-            }
-
-            const matches = await findRules({
-              rulesClient,
-              filter: combinedKql,
-              page: 1,
-              perPage: rankedIds.length,
-              sortField: undefined,
-              sortOrder: undefined,
-              fields: effectiveFields,
-              ruleIds: rankedIds,
-              aggregations: aggs,
-            });
-            const rulesById = new Map(matches.data.map((rule) => [rule.id, rule]));
-            const rankedRules = rankedIds.flatMap((id) => {
-              const rule = rulesById.get(id);
-              return rule ? [rule] : [];
-            });
-            const offset = (page - 1) * perPage;
-            const body = transformFindAlerts(
-              {
-                ...matches,
-                page,
-                perPage,
-                total: rankedRules.length,
-                data: rankedRules.slice(offset, offset + perPage),
-              },
-              warnings.length ? warnings : undefined
-            );
-            const counts = matches.aggregations
-              ? expandRawAggregationResult(matches.aggregations, categoryCounts)
-              : undefined;
-            return response.ok({ body: { ...body, ...(counts ? { counts } : {}) } });
+            // The AI search cannot run: the keyword search runs with the same text.
+            aiSearchReason = aiResult.reason;
           }
 
           const rules = await findRules({
@@ -233,7 +199,7 @@ export const searchRulesRoute = (
             page: shouldUseSearchAfter ? undefined : page,
             sortField,
             sortOrder,
-            filter: combinedKql,
+            filter: keywordKql,
             fields: effectiveFields,
             searchAfter: shouldUseSearchAfter ? searchAfterParam : undefined,
             aggregations: aggs,
@@ -253,7 +219,20 @@ export const searchRulesRoute = (
             ...transformedRules,
             ...(counts ? { counts } : {}),
             ...(shouldUseSearchAfter ? { search_after: rules.searchAfter } : {}),
+            search_mode: 'legacy',
+            ...(aiSearchReason ? { search_reason: aiSearchReason } : {}),
           };
+
+          if (aiSearchReason) {
+            ruleAiSearch?.reportSearch({
+              source: 'rules_table',
+              searchMode: 'legacy',
+              reason: aiSearchReason,
+              results: transformedRules.data.length,
+              durationMs: Date.now() - startedAt,
+              filtered: Boolean(filterKql || hasGapFilters),
+            });
+          }
 
           return response.ok({ body: responseBody });
         } catch (err) {

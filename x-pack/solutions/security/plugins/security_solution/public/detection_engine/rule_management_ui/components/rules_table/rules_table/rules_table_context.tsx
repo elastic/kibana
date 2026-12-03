@@ -36,6 +36,7 @@ import type {
 } from '../../../../rule_management/logic/types';
 import type { WarningSchema } from '../../../../../../common/api/detection_engine';
 import { useFindRules } from '../../../../rule_management/logic/use_find_rules';
+import type { RulesQueryData } from '../../../../rule_management/logic/use_find_rules';
 import { RULES_TABLE_STATE_STORAGE_KEY } from '../constants';
 import {
   DEFAULT_FILTER_OPTIONS,
@@ -141,6 +142,15 @@ export interface RulesTableState {
    * Warning, such as when the number of rules with gaps is greater than the limit.
    */
   warnings?: WarningSchema[];
+  /**
+   * The server ran the AI search for the current results: no paging, no sort and no
+   * "select all". After a fallback to the keyword search, it is false.
+   */
+  isAiSearch: boolean;
+  /** Which search ran for the current results. */
+  searchMode?: RulesQueryData['searchMode'];
+  /** Why a search with the AI option did not run as a full AI search. */
+  searchReason?: RulesQueryData['searchReason'];
 }
 
 export type LoadingRuleAction =
@@ -254,7 +264,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
 
   const findRulesQueryArgs = useMemo(() => {
     const searchTerm = filterOptions.filter?.trim();
-    const searchMode = filterOptions.aiSearch ? ('semantic' as const) : ('legacy' as const);
+    const searchMode = filterOptions.aiSearch ? ('ai' as const) : ('legacy' as const);
     const structuredKql = convertRulesFilterToKQL({ ...filterOptions, filter: '' });
 
     const shouldApplyGaps = Boolean(filterOptions.gapFillStatuses?.length);
@@ -323,7 +333,11 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
 
   // Fetch rules
   const {
-    data: { rules, total, warnings } = { rules: [], total: 0, warnings: [] },
+    data: { rules, total, warnings, searchMode, searchReason } = {
+      rules: [],
+      total: 0,
+      warnings: [],
+    },
     refetch,
     dataUpdatedAt,
     isFetched,
@@ -337,6 +351,8 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     refetchInterval: isRefreshOn && !isActionInProgress && autoRefreshSettings.value,
     keepPreviousData: true, // Use this option so that the state doesn't jump between "success" and "loading" on page change
   });
+
+  const isAiSearch = searchMode === 'ai';
 
   // Fetch rules snooze settings
   const {
@@ -444,6 +460,9 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
           total,
         }),
         warnings,
+        isAiSearch,
+        searchMode,
+        searchReason,
       },
       actions,
     };
@@ -472,6 +491,9 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     sortingOptions,
     actions,
     warnings,
+    isAiSearch,
+    searchMode,
+    searchReason,
   ]);
 
   return <RulesTableContext.Provider value={providerValue}>{children}</RulesTableContext.Provider>;

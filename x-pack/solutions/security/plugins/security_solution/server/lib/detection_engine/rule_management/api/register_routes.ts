@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import type { StartServicesAccessor, Logger } from '@kbn/core/server';
+import type { Logger } from '@kbn/core/server';
 import type { ConfigType } from '../../../../config';
-import type { SetupPlugins, StartPlugins } from '../../../../plugin_contract';
+import type { SetupPlugins } from '../../../../plugin_contract';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 
 import { performBulkActionRoute } from './rules/bulk_actions/route';
@@ -25,13 +25,15 @@ import { restoreRuleFromHistoryRoute } from './rules/restore_rule_from_history/r
 import { updateRuleRoute } from './rules/update_rule/route';
 import { readTagsRoute } from './tags/read_tags/route';
 import { getCoverageOverviewRoute } from './rules/coverage_overview/route';
+import { ruleAiSearchRoutes } from './rules/ai_search/route';
+import type { RuleAiSearchService } from '../logic/search/ai_search';
 
 export const registerRuleManagementRoutes = (
   router: SecuritySolutionPluginRouter,
   config: ConfigType,
   ml: SetupPlugins['ml'],
   logger: Logger,
-  getStartServices: StartServicesAccessor<StartPlugins>
+  ruleAiSearch: RuleAiSearchService
 ) => {
   // Rules CRUD
   createRuleRoute(router);
@@ -41,7 +43,7 @@ export const registerRuleManagementRoutes = (
   deleteRuleRoute(router);
 
   // Rules bulk actions
-  performBulkActionRoute(router, ml, getStartServices);
+  performBulkActionRoute(router, ml, ruleAiSearch);
 
   // Rules export/import
   exportRulesRoute(router, config, logger);
@@ -49,7 +51,12 @@ export const registerRuleManagementRoutes = (
 
   // Rules search
   findRulesRoute(router, logger);
-  searchRulesRoute(router, logger, getStartServices);
+  searchRulesRoute(router, logger, ruleAiSearch);
+
+  // AI search for installed rules (gated by experimental flag)
+  if (config.experimentalFeatures.installedRulesAiSearchEnabled) {
+    ruleAiSearchRoutes(router, ruleAiSearch);
+  }
 
   // Rule tags
   readTagsRoute(router);

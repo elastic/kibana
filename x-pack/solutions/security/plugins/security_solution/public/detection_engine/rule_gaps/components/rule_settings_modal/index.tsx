@@ -137,7 +137,6 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({
           </EuiModalHeader>
           <EuiModalBody>
             <EuiHorizontalRule margin="none" />
-            {canConfigureAiSearch && <RuleAiSearchSettings />}
 
             {gapReasonDetectionEnabled && (
               <>
@@ -211,6 +210,8 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({
                 <EuiSpacer size="m" />
               </>
             )}
+
+            {canConfigureAiSearch && <RuleAiSearchSettings />}
           </EuiModalBody>
           <EuiModalFooter>
             <EuiButtonEmpty onClick={onClose}>{i18n.RULE_SETTINGS_MODAL_CANCEL}</EuiButtonEmpty>

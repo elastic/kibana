@@ -7,7 +7,7 @@
 
 import type { UseQueryOptions } from '@kbn/react-query';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
-import type { FindRulesQueryArgs } from '../api/hooks/use_find_rules_query';
+import type { FindRulesQueryArgs, RulesQueryResponse } from '../api/hooks/use_find_rules_query';
 import { useFindRulesQuery } from '../api/hooks/use_find_rules_query';
 import * as i18n from './translations';
 import type { Rule } from './types';
@@ -15,6 +15,8 @@ import type { Rule } from './types';
 export interface RulesQueryData {
   rules: Rule[];
   total: number;
+  searchMode?: RulesQueryResponse['searchMode'];
+  searchReason?: RulesQueryResponse['searchReason'];
 }
 
 /**

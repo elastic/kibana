@@ -16,7 +16,9 @@ import type {
   GranularRulesFilter,
   SearchRulesAggregations,
   SearchRulesSearchAfterItem,
-  GranularRulesSearch,
+  SearchRulesSearch,
+  SearchRulesSearchMode,
+  SearchRulesAiSearchReason,
 } from '../../../../../common/api/detection_engine/rule_management';
 import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '../../../../../common/api/detection_engine/rule_management/urls';
 import type { PaginationOptions } from '../../logic';
@@ -26,7 +28,7 @@ import { DEFAULT_QUERY_OPTIONS } from './constants';
 export interface FindRulesQueryArgs {
   fields?: string[];
   filter?: GranularRulesFilter;
-  search?: GranularRulesSearch;
+  search?: SearchRulesSearch;
   sort_field?: FindRulesSortField;
   sort_order?: SortOrder;
   pagination?: Pick<PaginationOptions, 'page' | 'perPage'>;
@@ -44,6 +46,10 @@ export interface RulesQueryResponse {
   rules: RuleResponse[];
   total: number;
   warnings?: WarningSchema[];
+  /** Which search ran. */
+  searchMode?: SearchRulesSearchMode;
+  /** Why a search with the AI option did not run as a full AI search. */
+  searchReason?: SearchRulesAiSearchReason;
 }
 
 /**
@@ -73,7 +79,13 @@ export const useFindRulesQuery = (
         ...queryArgs,
       });
 
-      return { rules: response.data, total: response.total, warnings: response.warnings };
+      return {
+        rules: response.data,
+        total: response.total,
+        warnings: response.warnings,
+        searchMode: response.search_mode,
+        searchReason: response.search_reason,
+      };
     },
     {
       ...DEFAULT_QUERY_OPTIONS,
@@ -129,9 +141,8 @@ export const useUpdateRulesCache = () => {
         (currentData) =>
           currentData
             ? {
+                ...currentData,
                 rules: updateRules(currentData.rules, newRules),
-                total: currentData.total,
-                warnings: currentData.warnings,
               }
             : undefined
       );
