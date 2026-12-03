@@ -34,6 +34,10 @@ const itemSchema = lazySchema(() =>
     id: z.string(),
     ai_index_id: z.string(),
     content: z.string(),
+    attributes: z
+      .record(z.string(), z.json())
+      .optional()
+      .describe("The item's attributes, as Recall returns them."),
   })
 );
 

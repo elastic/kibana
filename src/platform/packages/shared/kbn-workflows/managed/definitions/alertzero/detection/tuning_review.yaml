@@ -142,7 +142,7 @@ consts:
   # POC, shared-memory probes: the Context Engine AI indices
   # holding knowledge learned from analyst decisions.
   learned_knowledge_ai_indices:
-    - security-shared-memory-contradiction-edited
+    - security-shared-memory-counter-edited-1
 steps:
   # Fetched by saved-object id, which pins the exact rule incarnation that produced
   # the harvested alerts: a rule deleted and recreated under the same signature 404s
