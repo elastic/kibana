@@ -269,6 +269,14 @@ function SlackConnectionBody({
           </EuiFlexGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
+          <EuiText size="xs" color="subdued">
+            {i18n.translate('xpack.nightshift.settings.apps.slackAwaitingAuthHelp', {
+              defaultMessage:
+                "Finish the install in the Slack tab. If your workspace requires it, a Slack admin must approve the app first. This page updates once it's approved.",
+            })}
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
           <EuiButtonEmpty
             size="s"
             color="danger"
