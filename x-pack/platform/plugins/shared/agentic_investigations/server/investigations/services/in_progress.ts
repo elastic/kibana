@@ -12,25 +12,23 @@ import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugi
 
 export type InProgressCandidate = Pick<ConversationWithoutRoundsWithPermissions, 'id' | 'metadata'>;
 
+type WorkflowsManagement = WorkflowsServerPluginSetup['management'];
+
 export interface InProgressResolverDeps {
-  getWorkflowsManagement: () => WorkflowsServerPluginSetup['management'] | undefined;
+  getWorkflowsManagement: () => WorkflowsManagement | undefined;
   logger: Logger;
 }
 
-type WorkflowsManagement = WorkflowsServerPluginSetup['management'];
-
 /**
  * Whether investigations are being worked on: open, with at least one of their
- * `workflow_execution_ids` running and not parked. A run is parked when a run below it in its
- * sub-workflow chain waits for input, such as a proposal gate it started. Runs that are not part
- * of the chain, such as a gate an agent started on its own or a proposal left by an earlier run,
- * do not park it. A run that waits for children none of which records the chain started them
- * before the chain existed, so whether they are parked is unknown and it counts as parked too.
- * Nothing is stored; every read asks again, and only for the investigations being read, because a
+ * `workflow_execution_ids` running and not parked. A run is parked when it, or a run below it in
+ * its sub-workflow chain, waits for input, such as a proposal gate it started. Runs that are not
+ * part of the chain, such as a gate an agent started on its own or a proposal left by an earlier
+ * run, do not park it. Neither do runs below it that the caller cannot read, or that started
+ * before the chain was recorded, so they err towards in progress. Nothing is stored; every read asks again, and only for the investigations being read, because a
  * workflow execution does not name the investigation it works on.
  *
- * Executions are read without the caller's Workflows privileges, so only the ids of the
- * investigations in progress leave this module. An execution that cannot be read counts as
+ * Only the ids of the investigations in progress leave this module. An execution that cannot be read counts as
  * finished, and any other failed lookup is logged and counts as not in progress: reads must not
  * fail on it.
  */
@@ -97,33 +95,20 @@ export class InProgressResolver {
       return new Set();
     }
 
-    const descendants = await workflowsManagement.getActiveDescendantExecutions(
-      running.map(({ id }) => id),
-      spaceId,
-      { request }
+    const counts = await workflowsManagement.getDescendantExecutionStatusCounts(
+      {
+        executionIds: running.map(({ id }) => id),
+        statuses: [ExecutionStatus.WAITING_FOR_INPUT],
+        request,
+      },
+      spaceId
     );
-    const withDescendants = new Set<string>();
-    const parked = new Set<string>();
-    for (const { status, executionChain } of descendants) {
-      for (const { executionId } of executionChain) {
-        withDescendants.add(executionId);
-        if (status === ExecutionStatus.WAITING_FOR_INPUT) {
-          parked.add(executionId);
-        }
-      }
-    }
-    // Children started before the chain existed are not found, so a run waiting only on such
-    // children cannot be told apart from a parked one.
-    const waitingOnUnknownChildren = ({ id, status }: { id: string; status: ExecutionStatus }) =>
-      status === ExecutionStatus.WAITING_FOR_CHILD && !withDescendants.has(id);
+    const isParked = (id: string) => (counts[id]?.[ExecutionStatus.WAITING_FOR_INPUT] ?? 0) > 0;
 
-    return new Set(
-      running
-        .filter((execution) => !parked.has(execution.id) && !waitingOnUnknownChildren(execution))
-        .map(({ id }) => id)
-    );
+    return new Set(running.map(({ id }) => id).filter((id) => !isParked(id)));
   }
 
+  /** The given executions that are neither finished nor waiting for input themselves. */
   private async readRunningExecutions(
     workflowsManagement: WorkflowsManagement,
     request: KibanaRequest,
@@ -136,7 +121,9 @@ export class InProgressResolver {
         spaceId,
         { request }
       );
-      return executions.filter(({ status }) => !isTerminalStatus(status));
+      return executions.filter(
+        ({ status }) => !isTerminalStatus(status) && status !== ExecutionStatus.WAITING_FOR_INPUT
+      );
     } catch (error) {
       this.deps.logger.debug(`Could not read workflow executions: ${errorMessage(error)}`);
       return [];

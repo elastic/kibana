@@ -122,10 +122,10 @@ import type {
   CreateWorkflowOptions,
 } from '../services/workflow_crud_service';
 import type {
+  DescendantExecutionStatusCountsParams,
   ProcessedWaitForInputFacets,
   ProcessedWaitForInputFilters,
   WaitForInputListResult,
-  WorkflowExecutionDescendantItem,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -1518,28 +1518,21 @@ export class WorkflowsManagementApi {
   }
 
   /**
-   * The runs not in a terminal status below the given executions in a sub-workflow chain, at any
-   * depth, found through their indexed `executionChain`. Only ancestors the caller can read (as
-   * for {@link getWorkflowExecutionStatuses}) are searched, and each descendant's chain lists
-   * every run above it, so a caller can tell which ancestor it runs under. The descendants'
-   * own workflows are not access-checked: they are reached only through a readable ancestor.
-   * Runs created before the chain was recorded are not found.
+   * For each given execution, the runs below it in a sub-workflow chain (`workflow.execute` or
+   * `workflow.executeAsync`, at any depth), counted by status. Only runs the caller can read are
+   * counted. Runs created before `executionChain` was recorded have no chain and are left out.
    */
-  public async getActiveDescendantExecutions(
-    ancestorExecutionIds: string[],
-    spaceId: string,
-    options: { request: KibanaRequest }
-  ): Promise<WorkflowExecutionDescendantItem[]> {
-    const readableAncestors = await this.getWorkflowExecutionStatuses(
-      ancestorExecutionIds,
-      spaceId,
-      options
-    );
-    if (readableAncestors.length === 0) {
-      return [];
-    }
-    return this.workflowsService.getActiveDescendantExecutions(
-      readableAncestors.map(({ id }) => id),
+  public async getDescendantExecutionStatusCounts(
+    params: Omit<DescendantExecutionStatusCountsParams, 'accessControlFilter'> & {
+      request: KibanaRequest;
+    },
+    spaceId: string
+  ): Promise<WorkflowExecutionStatusCounts> {
+    const { request, ...rest } = params;
+    const access = await this.workflowsService.getAccessControl();
+    const accessControlFilter = await access.executionFilter(spaceId, request);
+    return this.workflowsService.getDescendantExecutionStatusCounts(
+      { ...rest, accessControlFilter },
       spaceId
     );
   }

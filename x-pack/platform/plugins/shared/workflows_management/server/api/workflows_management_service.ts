@@ -121,10 +121,10 @@ import {
   WorkflowCrudService,
 } from '../services/workflow_crud_service';
 import type {
+  DescendantExecutionStatusCountsParams,
   ProcessedWaitForInputFacets,
   ProcessedWaitForInputFilters,
   WaitForInputListResult,
-  WorkflowExecutionDescendantItem,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -712,12 +712,12 @@ export class WorkflowsService {
     return this.executionQueryService.getWorkflowExecutionStatuses(executionIds, spaceId);
   }
 
-  public async getActiveDescendantExecutions(
-    ancestorExecutionIds: string[],
+  public async getDescendantExecutionStatusCounts(
+    params: DescendantExecutionStatusCountsParams,
     spaceId: string
-  ): Promise<WorkflowExecutionDescendantItem[]> {
+  ): Promise<WorkflowExecutionStatusCounts> {
     await this.ensureInitialized();
-    return this.executionQueryService.getActiveDescendantExecutions(ancestorExecutionIds, spaceId);
+    return this.executionQueryService.getDescendantExecutionStatusCounts(params, spaceId);
   }
 
   public async getChildWorkflowExecutions(

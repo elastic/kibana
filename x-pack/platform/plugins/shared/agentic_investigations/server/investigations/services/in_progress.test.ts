@@ -25,7 +25,6 @@ interface Descendant {
   status: ExecutionStatus;
   /** Every run above it, root first. */
   chain: string[];
-  invocation?: 'sync' | 'async';
 }
 
 const setup = ({
@@ -35,7 +34,7 @@ const setup = ({
 }: {
   /** Status of each readable workflow execution, by id. Any other id reads as not found. */
   statuses?: Record<string, ExecutionStatus>;
-  /** Active runs below others in a sub-workflow chain. */
+  /** Readable runs below others in a sub-workflow chain. */
   descendants?: Descendant[];
   withWorkflowsManagement?: boolean;
 } = {}) => {
@@ -44,19 +43,22 @@ const setup = ({
       .filter((id) => statuses[id] !== undefined)
       .map((id) => ({ id, workflowId: 'workflow-1', status: statuses[id] }))
   );
-  const getActiveDescendantExecutions = jest.fn(async (ancestorIds: string[]) =>
-    descendants
-      .filter(({ chain }) => chain.some((id) => ancestorIds.includes(id)))
-      .map(({ id, status, chain, invocation = 'sync' }) => ({
-        id,
-        workflowId: `workflow-of-${id}`,
-        status,
-        executionChain: chain.map((executionId) => ({
-          executionId,
-          workflowId: `workflow-of-${executionId}`,
-          invocation,
-        })),
-      }))
+  const getDescendantExecutionStatusCounts = jest.fn(
+    async ({ executionIds, statuses: wanted }: { executionIds: string[]; statuses?: string[] }) => {
+      const counts: Record<string, Partial<Record<ExecutionStatus, number>>> = {};
+      for (const { status, chain } of descendants) {
+        if (wanted && !wanted.includes(status)) {
+          continue;
+        }
+        for (const ancestor of chain.filter((id) => executionIds.includes(id))) {
+          counts[ancestor] = {
+            ...counts[ancestor],
+            [status]: (counts[ancestor]?.[status] ?? 0) + 1,
+          };
+        }
+      }
+      return counts;
+    }
   );
   const logger = loggerMock.create();
   const resolver = new InProgressResolver({
@@ -64,12 +66,12 @@ const setup = ({
       withWorkflowsManagement
         ? ({
             getWorkflowExecutionStatuses,
-            getActiveDescendantExecutions,
+            getDescendantExecutionStatusCounts,
           } as unknown as WorkflowsServerPluginSetup['management'])
         : undefined,
     logger,
   });
-  return { resolver, getWorkflowExecutionStatuses, getActiveDescendantExecutions, logger };
+  return { resolver, getWorkflowExecutionStatuses, getDescendantExecutionStatusCounts, logger };
 };
 
 describe('InProgressResolver', () => {
@@ -77,7 +79,7 @@ describe('InProgressResolver', () => {
     jest.clearAllMocks();
   });
 
-  it('returns the open investigations with at least one workflow execution not finished', async () => {
+  it('returns the open investigations with at least one workflow execution working', async () => {
     const { resolver } = setup({
       statuses: {
         'exec-running': ExecutionStatus.RUNNING,
@@ -93,7 +95,20 @@ describe('InProgressResolver', () => {
       investigation('handed-over', { workflow_execution_ids: ['exec-done', 'exec-waiting'] }),
     ]);
 
-    expect(ids).toEqual(new Set(['running', 'handed-over']));
+    expect(ids).toEqual(new Set(['running']));
+  });
+
+  it('is not in progress while its execution itself waits for input', async () => {
+    const { resolver, getDescendantExecutionStatusCounts } = setup({
+      statuses: { 'exec-approval': ExecutionStatus.WAITING_FOR_INPUT },
+    });
+
+    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+      investigation('approval', { workflow_execution_ids: ['exec-approval'] }),
+    ]);
+
+    expect(ids).toEqual(new Set());
+    expect(getDescendantExecutionStatusCounts).not.toHaveBeenCalled();
   });
 
   it('is not in progress when closed or without workflow executions', async () => {
@@ -128,7 +143,6 @@ describe('InProgressResolver', () => {
           id: 'async-gate',
           status: ExecutionStatus.WAITING_FOR_INPUT,
           chain: ['worker-async'],
-          invocation: 'async',
         },
       ],
     });
@@ -169,21 +183,32 @@ describe('InProgressResolver', () => {
     expect(ids).toEqual(new Set(['follow-up']));
   });
 
-  it('counts a run waiting only on children that predate the execution chain as parked', async () => {
+  it('stays in progress while waiting for the parent to resume after its child finished', async () => {
     const { resolver } = setup({
-      statuses: { legacy: ExecutionStatus.WAITING_FOR_CHILD, running: ExecutionStatus.RUNNING },
+      statuses: { worker: ExecutionStatus.WAITING_FOR_CHILD },
+      descendants: [{ id: 'child', status: ExecutionStatus.COMPLETED, chain: ['worker'] }],
     });
 
     const ids = await resolver.findInProgressIds(request, SPACE_ID, [
-      investigation('legacy', { workflow_execution_ids: ['legacy'] }),
-      investigation('no-children', { workflow_execution_ids: ['running'] }),
+      investigation('resuming', { workflow_execution_ids: ['worker'] }),
     ]);
 
-    expect(ids).toEqual(new Set(['no-children']));
+    expect(ids).toEqual(new Set(['resuming']));
   });
 
-  it('searches below the running executions only, in one search', async () => {
-    const { resolver, getActiveDescendantExecutions } = setup({
+  it('stays in progress while waiting for a child that is not found yet', async () => {
+    // A child created without a refresh, or one that predates the execution chain.
+    const { resolver } = setup({ statuses: { worker: ExecutionStatus.WAITING_FOR_CHILD } });
+
+    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+      investigation('starting', { workflow_execution_ids: ['worker'] }),
+    ]);
+
+    expect(ids).toEqual(new Set(['starting']));
+  });
+
+  it('counts below the running executions only, in one aggregation', async () => {
+    const { resolver, getDescendantExecutionStatusCounts } = setup({
       statuses: {
         a: ExecutionStatus.RUNNING,
         b: ExecutionStatus.WAITING_FOR_CHILD,
@@ -197,12 +222,15 @@ describe('InProgressResolver', () => {
       investigation('two', { workflow_execution_ids: ['b'] }),
     ]);
 
-    expect(getActiveDescendantExecutions).toHaveBeenCalledTimes(1);
-    expect(getActiveDescendantExecutions).toHaveBeenCalledWith(['a', 'b'], SPACE_ID, { request });
+    expect(getDescendantExecutionStatusCounts).toHaveBeenCalledTimes(1);
+    expect(getDescendantExecutionStatusCounts).toHaveBeenCalledWith(
+      { executionIds: ['a', 'b'], statuses: [ExecutionStatus.WAITING_FOR_INPUT], request },
+      SPACE_ID
+    );
   });
 
-  it('does not search for descendants when nothing is running', async () => {
-    const { resolver, getActiveDescendantExecutions } = setup({
+  it('does not count descendants when nothing is running', async () => {
+    const { resolver, getDescendantExecutionStatusCounts } = setup({
       statuses: { done: ExecutionStatus.COMPLETED },
     });
 
@@ -211,7 +239,7 @@ describe('InProgressResolver', () => {
     ]);
 
     expect(ids).toEqual(new Set());
-    expect(getActiveDescendantExecutions).not.toHaveBeenCalled();
+    expect(getDescendantExecutionStatusCounts).not.toHaveBeenCalled();
   });
 
   it('reads each workflow execution once, in a single bulk read', async () => {
@@ -254,11 +282,11 @@ describe('InProgressResolver', () => {
     expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('index unavailable'));
   });
 
-  it('reads as not in progress when the descendants cannot be searched', async () => {
-    const { resolver, getActiveDescendantExecutions, logger } = setup({
+  it('reads as not in progress when the descendants cannot be counted', async () => {
+    const { resolver, getDescendantExecutionStatusCounts, logger } = setup({
       statuses: { 'exec-1': ExecutionStatus.RUNNING },
     });
-    getActiveDescendantExecutions.mockRejectedValue(new Error('executions index unavailable'));
+    getDescendantExecutionStatusCounts.mockRejectedValue(new Error('executions index unavailable'));
 
     const ids = await resolver.findInProgressIds(request, SPACE_ID, [
       investigation('a', { workflow_execution_ids: ['exec-1'] }),

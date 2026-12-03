@@ -186,7 +186,7 @@ export interface InvestigationSummary {
   metadata: InvestigationMetadata;
   /**
    * A worker is still running for it: it is open, and one of its `workflow_execution_ids` is not in
-   * a terminal status and has no run below it in its sub-workflow chain waiting for input.
+   * a terminal status, and neither it nor a run below it in its sub-workflow chain waits for input.
    */
   in_progress: boolean;
   subjects: InvestigationSubjectResponse[];
