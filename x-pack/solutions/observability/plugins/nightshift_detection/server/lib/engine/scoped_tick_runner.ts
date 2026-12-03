@@ -10,7 +10,7 @@ import { inject, injectable } from 'inversify';
 import type { KibanaRequest } from '@kbn/core/server';
 import { AccountScope } from './account_scope';
 import { EngineRunner } from './run_engine';
-import type { TickResult } from './tick_result';
+import type { TickResult } from '../../../common/tick';
 import { RunContext } from './tokens';
 
 const MINUTE_MS = 60_000;
@@ -39,16 +39,18 @@ export class ScopedTickRunner {
     abortSignal: AbortSignal;
   }): Promise<TickResult> {
     const now = Date.now();
+    const runId = uuidv4();
 
     return this.accountScope.run({
       accountRequest,
       spaceId,
+      runId,
       fn: (scope) => {
         // What the tick provides to the runner. The runner is bound in the fork too, so its
         // dependencies resolve from here.
         scope.bind(RunContext).toConstantValue({
           spaceId,
-          runId: uuidv4(),
+          runId,
           scheduledMinute: Math.floor(now / MINUTE_MS) * MINUTE_MS,
         });
         scope.bind(EngineRunner).toSelf();

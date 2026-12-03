@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { mobilePanelDiscoverEsql } from './discover';
+import { parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
+import {
+  mobileCrashesDiscoverEsql,
+  mobilePanelDiscoverEsql,
+  mobileSessionDiscoverEsql,
+} from './discover';
 
 describe('mobilePanelDiscoverEsql', () => {
   it('writes the filters and the environment into the query, as Discover takes no params', () => {
@@ -43,5 +48,42 @@ describe('mobilePanelDiscoverEsql', () => {
       /^SET unmapped_fields = "nullify";\s*FROM traces-\*\.otel-\*, logs-\*\.otel-\*/
     );
     expect(query).toContain('`service.name` == "shop-mobile"');
+  });
+});
+
+describe('mobileCrashesDiscoverEsql', () => {
+  const esql = mobileCrashesDiscoverEsql(
+    { serviceName: 'ride-ios', osName: 'iOS', release: '8.4.0' },
+    { environment: 'production' }
+  );
+
+  it("filters `@timestamp` as Discover's time field, and the crash time on the range", () => {
+    // Discover filters the column first compared with `?_tstart` on its range before the query
+    // runs, so a crash without an observed time can't be dropped by it.
+    expect(esql).toContain(
+      'WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend AND crash_time >= ?_tstart'
+    );
+    expect(parseTimeFieldFromESQLQuery(esql)).toBe('@timestamp');
+    expect(esql).not.toContain('crash_start');
+    expect(esql).toContain('SORT crash_time DESC');
+  });
+
+  it('filters on the release that crashed, with the values written into the text', () => {
+    expect(esql).toContain('WHERE crash_release == "8.4.0"');
+    expect(esql).not.toContain('`service.version` == "8.4.0"');
+    expect(esql).toContain('`resource.attributes.os.name` == "iOS"');
+    expect(esql).toContain('`service.environment` == "production"');
+  });
+});
+
+describe('mobileSessionDiscoverEsql', () => {
+  it("opens a session's events, oldest first, whatever the case of its id", () => {
+    const query = mobileSessionDiscoverEsql({ serviceName: 'ride-ios', sessionId: 'Df831c22' });
+
+    expect(query).toContain('`service.name` == "ride-ios"');
+    // EDOT iOS writes `session.id` in uppercase; the crash may have it in another case.
+    expect(query).toContain('`attributes.session.id` IN ("Df831c22", "df831c22", "DF831C22")');
+    expect(query).not.toMatch(/\?\w/);
+    expect(query.trim()).toMatch(/\| SORT @timestamp ASC$/);
   });
 });

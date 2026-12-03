@@ -8,7 +8,11 @@
 import type { IRouter } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { createBadRequestError, createForbiddenError } from '@kbn/agent-builder-common';
+import {
+  createBadRequestError,
+  createConversationAlreadyExistsError,
+  createForbiddenError,
+} from '@kbn/agent-builder-common';
 import { registerInternalConversationRoutes } from './conversations';
 import type { RouteDependencies } from '../types';
 import { internalApiPath } from '../../../common/constants';
@@ -538,5 +542,128 @@ describe('registerInternalConversationRoutes - _steer', () => {
 
     expect(response.status).toBe(403);
     expect(appendSteer).not.toHaveBeenCalled();
+  });
+});
+
+const THREAD_PATH = `${internalApiPath}/conversations/{parent_id}/threads`;
+const THREAD_ID = '6f1f9a52-3c1e-4a3e-9d8f-1a2b3c4d5e6f';
+
+describe('registerInternalConversationRoutes - threads', () => {
+  let routeHandler: (ctx: any, req: any, res: any) => Promise<any>;
+  let createThread: jest.Mock;
+  let executeAgent: jest.Mock;
+
+  const thread = { id: THREAD_ID, agent_id: 'agent-1', events: [] };
+
+  const createMockContext = ({ featureFlagEnabled = true } = {}) => ({
+    core: Promise.resolve({
+      uiSettings: { client: { get: jest.fn().mockResolvedValue(featureFlagEnabled) } },
+    }),
+    licensing: Promise.resolve({
+      license: { status: 'active', hasAtLeast: jest.fn().mockReturnValue(true) },
+    }),
+  });
+
+  const createRequest = (body: object = {}) =>
+    httpServerMock.createKibanaRequest({
+      method: 'post',
+      path: THREAD_PATH,
+      params: { parent_id: 'parent-1' },
+      body: { conversation_id: THREAD_ID, ...body },
+    });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    createThread = jest.fn().mockResolvedValue(thread);
+    executeAgent = jest.fn().mockResolvedValue({ executionId: 'exec-1' });
+
+    const getInternalServices = jest.fn().mockReturnValue({
+      conversations: {
+        getScopedClient: jest.fn().mockResolvedValue({ createThread }),
+      },
+      execution: { executeAgent },
+    });
+
+    const routeHandlers: Record<string, (ctx: any, req: any, res: any) => Promise<any>> = {};
+
+    const router = {
+      post: jest
+        .fn()
+        .mockImplementation(
+          (config: { path: string }, handler: (ctx: any, req: any, res: any) => Promise<any>) => {
+            routeHandlers[config.path] = handler;
+          }
+        ),
+      patch: jest.fn(),
+      get: jest.fn(),
+    } as unknown as IRouter;
+
+    registerInternalConversationRoutes({
+      router,
+      getInternalServices,
+      logger: loggingSystemMock.createLogger(),
+    } as unknown as RouteDependencies);
+
+    routeHandler = routeHandlers[THREAD_PATH];
+  });
+
+  it('answers not found while the threads setting is off', async () => {
+    const response = await routeHandler(
+      createMockContext({ featureFlagEnabled: false }) as any,
+      createRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(404);
+    expect(createThread).not.toHaveBeenCalled();
+  });
+
+  it('creates the thread without starting a run', async () => {
+    const response = await routeHandler(
+      createMockContext() as any,
+      createRequest({ cut_event_id: 'r1::user_message' }),
+      kibanaResponseFactory
+    );
+
+    expect(createThread).toHaveBeenCalledWith(
+      { parentId: 'parent-1', threadId: THREAD_ID, cutEventId: 'r1::user_message' },
+      { source: 'http_api' }
+    );
+    expect(executeAgent).not.toHaveBeenCalled();
+    expect(response.payload).toEqual(thread);
+  });
+
+  it('lets the server choose the id, and passes the title', async () => {
+    await routeHandler(
+      createMockContext() as any,
+      httpServerMock.createKibanaRequest({
+        method: 'post',
+        path: THREAD_PATH,
+        params: { parent_id: 'parent-1' },
+        body: { title: 'Side question' },
+      }),
+      kibanaResponseFactory
+    );
+
+    expect(createThread).toHaveBeenCalledWith(
+      { parentId: 'parent-1', title: 'Side question' },
+      { source: 'http_api' }
+    );
+  });
+
+  it('answers conflict on a resend', async () => {
+    createThread.mockRejectedValue(
+      createConversationAlreadyExistsError({ conversationId: THREAD_ID })
+    );
+
+    const response = await routeHandler(
+      createMockContext() as any,
+      createRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(409);
+    expect(executeAgent).not.toHaveBeenCalled();
   });
 });
