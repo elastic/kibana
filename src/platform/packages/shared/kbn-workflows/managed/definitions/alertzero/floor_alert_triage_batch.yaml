@@ -1554,8 +1554,10 @@ steps:
                     *Reply constructed for the demo: no Worker contacts users today.*
                     {% endif %}
                     {%- for item in steps.recall_soc_runbook.output.recalled %}{% if foreach.item.rationale contains item.id %}
-                    **SOC runbook line cited:** `{{ item.id }}`, written by the SOC:
-                    > {{ item.content }}
+                    {%- assign summary_parts = item.content | split: '## Summary' -%}
+                    {%- if summary_parts.size > 1 -%}{%- assign quoted = summary_parts[1] | strip | newline_to_br | split: '<br />' | first | strip_newlines -%}{%- else -%}{%- assign quoted = item.content | truncate: 300 | strip_newlines -%}{%- endif %}
+                    **SOC runbook cited:** `{{ item.id }}`
+                    > {{ quoted }}
                     {% endif %}{% endfor %}
               headers:
                 kbn-xsrf: string
@@ -1637,8 +1639,10 @@ steps:
                 *Reply constructed for the demo: no Worker contacts users today.*
                 {% endif %}
                 {%- for item in steps.recall_soc_runbook.output.recalled %}{% if foreach.item.rationale contains item.id %}
-                **SOC runbook line cited:** `{{ item.id }}`, written by the SOC:
-                > {{ item.content }}
+                {%- assign summary_parts = item.content | split: '## Summary' -%}
+                {%- if summary_parts.size > 1 -%}{%- assign quoted = summary_parts[1] | strip | newline_to_br | split: '<br />' | first | strip_newlines -%}{%- else -%}{%- assign quoted = item.content | truncate: 300 | strip_newlines -%}{%- endif %}
+                **SOC runbook cited:** `{{ item.id }}`
+                > {{ quoted }}
                 {% endif %}{% endfor %}
           headers:
             kbn-xsrf: string
