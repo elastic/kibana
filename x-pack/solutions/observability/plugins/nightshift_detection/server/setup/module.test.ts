@@ -17,15 +17,20 @@ import type { DetectionSignal } from '../../common/detection_signal';
 import { NIGHTSHIFT_DETECTION_TIERED_FEATURES } from '../../common/constants';
 import { module } from '..';
 import { AvailabilityService } from '../lib/availability/availability_service';
-import { DetectionEngineSystemClient } from '../lib/engine/es_client_tokens';
+import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
 import { ScopedTickRunner } from '../lib/engine/scoped_tick_runner';
+import { ScopedReconcileRunner } from '../lib/reconcile/scoped_reconcile_runner';
+import { SpaceReconcileLock } from '../lib/reconcile/space_reconcile_lock';
+import { getStrategyTag, MANAGED_RULE_TAG } from '../lib/rules/rule_identity';
+import { EngineHealthService } from '../lib/health/engine_health_service';
 import { DetectionAccountService } from '../lib/service_account/detection_account';
 import { DetectionSetupService } from '../lib/service_account/setup_service';
 import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
 import { WorkflowInstaller } from '../lib/workflows/workflow_installer';
 import { DetectionSignalStore } from '../lib/signals/signal_store';
 import { DetectionStateClient, detectionStateSavedObjectType } from '../lib/state';
+import { DetectionStrategy } from '../lib/strategies/detection_strategy';
 import { StrategyCatalog } from '../lib/strategies/strategy_catalog';
 import { InMemorySavedObjectsRepository } from '../test_utils/in_memory_saved_objects_repository';
 import { DETECTION_ENGINE_WORKLOAD_TYPE } from '../lib/service_account/workload';
@@ -41,6 +46,8 @@ function createContainer() {
   container.bind(CoreSetup('savedObjects')).toConstantValue(coreSetup.savedObjects);
   container.bind(CoreStart('savedObjects')).toConstantValue(core.savedObjects);
   container.bind(CoreStart('elasticsearch')).toConstantValue(core.elasticsearch);
+  container.bind(CoreStart('dataStreams')).toConstantValue(core.dataStreams);
+  container.bind(CoreSetup('dataStreams')).toConstantValue(coreSetup.dataStreams);
   container.bind(CoreStart('featureFlags')).toConstantValue(core.featureFlags);
   container.bind(Logger).toConstantValue(loggingSystemMock.createLogger());
   container.bind(CoreStart('pricing')).toConstantValue(core.pricing);
@@ -53,6 +60,9 @@ function createContainer() {
   const createSignalEvent = jest.fn().mockResolvedValue({ group_hash: 'hash' });
   const alerting = {
     getAlertEventsClientWithRequest: jest.fn().mockResolvedValue({ createSignalEvent }),
+    getRulesClientWithRequestInSpace: jest
+      .fn()
+      .mockResolvedValue({ findRules: async () => ({ items: [], total: 0 }) }),
   } as unknown as AlertingServerStart;
   const spaces = {
     spacesService: { getSpaceId: jest.fn().mockReturnValue('default') },
@@ -66,10 +76,17 @@ function createContainer() {
   container.bind(PluginStart('nightshiftSources')).toConstantValue({
     getSourcesClient: async () => ({ list: async () => ({ sources: [], total: 0 }) }),
   });
+  container.bind(PluginStart('significantEvents')).toConstantValue({
+    getKnowledgeIndicatorReader: () => ({
+      listQueries: async () => [],
+      listFeatures: async () => [],
+    }),
+  });
   container.bind(PluginStart('workflowsExtensions')).toConstantValue({});
   container.bind(PluginSetup('workflowsExtensions')).toConstantValue({
     registerManagedWorkflowOwner: jest.fn(),
   });
+  container.bind(PluginSetup('nightshiftSources')).toConstantValue({ onSourceChange: jest.fn() });
   container.bind(PluginSetup('workflowsManagement')).toConstantValue({});
   container.load(module);
 
@@ -101,6 +118,9 @@ describe('module', () => {
     container.get(ScopedTickRunner);
     container.get(SpaceRunLock);
     container.get(SpaceSetupLock);
+    container.get(ScopedReconcileRunner);
+    container.get(SpaceReconcileLock);
+    container.get(EngineHealthService);
     container.getAll(OnStart);
     container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
 
@@ -120,8 +140,11 @@ describe('module', () => {
 
   // The runner is bound in a scope forked per tick, which no route test reaches, so this is where a
   // missing token between the runner and the module shows up.
-  it('runs a tick through a forked scope', async () => {
-    const { container } = createContainer();
+  /** A container that runs ticks through the real scope, with the given lock and a stored-entries spy. */
+  const createTickContainer = async (lock: Pick<SpaceRunLock, 'run'>) => {
+    const { container, core } = createContainer();
+    const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
+    core.dataStreams.initializeClient.mockResolvedValue({ create } as never);
     jest
       .spyOn(container.get(AvailabilityService), 'getUnavailableReason')
       .mockResolvedValue(undefined);
@@ -131,21 +154,131 @@ describe('module', () => {
       .toConstantValue(
         new DetectionStateClient(new InMemorySavedObjectsRepository().asRepository())
       );
-    // The real lock writes to Elasticsearch; this test is about the scope, not the lock.
+    // The real lock writes to Elasticsearch; these tests are about the scope, not the lock.
     await container.unbind(SpaceRunLock);
-    const lock: Pick<SpaceRunLock, 'run'> = {
-      run: async ({ callback }) => ({ ran: true, result: await callback() }),
-    };
     container.bind(SpaceRunLock).toConstantValue(lock as unknown as SpaceRunLock);
 
-    const result = await container.get(ScopedTickRunner).run({
+    const runTick = () =>
+      container.get(ScopedTickRunner).run({
+        accountRequest: httpServerMock.createKibanaRequest(),
+        spaceId: 'default',
+        skipBacklog: false,
+        abortSignal: new AbortController().signal,
+      });
+
+    return { runTick, create };
+  };
+
+  it('runs a tick through a forked scope', async () => {
+    const { runTick, create } = await createTickContainer({
+      run: async ({ callback }) => ({ ran: true, result: await callback() }),
+    });
+
+    const result = await runTick();
+
+    // Known failures is due on a first tick and finds nothing: no managed rule, no knowledge.
+    expect(result).toMatchObject({
+      status: 'completed',
+      strategies: [expect.objectContaining({ id: 'known_failures', signals: 0, notes: [] })],
+    });
+    // A failed strategy also stores nothing and leaves no note; only `error` tells them apart.
+    expect(result).not.toHaveProperty('strategies.0.error');
+    // The tick's entries carry the run id it answers with, the one the activity log is queried by.
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documents: [
+          expect.objectContaining({ step: 'generate', run_id: result.run_id }),
+          expect.objectContaining({ step: 'write', run_id: result.run_id }),
+        ],
+      })
+    );
+  });
+
+  it('stores what a tick recorded when the tick throws', async () => {
+    const { runTick, create } = await createTickContainer({
+      run: async ({ callback }) => {
+        await callback();
+        throw new Error('the lock was lost');
+      },
+    });
+
+    await expect(runTick()).rejects.toThrow('the lock was lost');
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documents: [
+          expect.objectContaining({ step: 'generate' }),
+          expect.objectContaining({ step: 'write' }),
+        ],
+      })
+    );
+  });
+
+  // Same reason as the tick: the reconciler and its rule reader are bound in the fork.
+  it('reconciles rules through a forked scope and reports a strategy whose resources fail', async () => {
+    const { container, core, alerting } = createContainer();
+    const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
+    core.dataStreams.initializeClient.mockResolvedValue({ create } as never);
+    // A rule of a strategy that is gone: nobody wants it, so it is deleted.
+    jest.mocked(alerting.getRulesClientWithRequestInSpace).mockResolvedValue({
+      findRules: async () => ({
+        items: [
+          {
+            id: 'orphan',
+            enabled: true,
+            created_at: '2026-11-13T10:00:00.000Z',
+            metadata: { name: 'Gone: orphan', tags: [MANAGED_RULE_TAG, getStrategyTag('gone')] },
+          },
+        ],
+        total: 1,
+      }),
+      bulkDeleteRules: async () => ({ affected_count: 1, errors: [] }),
+    } as never);
+    // Reported, the reconciler keeps the strategy's rules; dropped, it would delete them all.
+    container.bind(DetectionStrategy).toConstantValue({
+      descriptor: {
+        id: 'flaky',
+        version: 1,
+        name: 'Flaky',
+        description: 'Cannot read its knowledge',
+        cadence_minutes: 1,
+        settle_minutes: 0,
+        daily_new_event_cap: 1,
+      },
+      generator: {} as DetectionStrategy['generator'],
+      resources: async () => {
+        throw new Error('knowledge unreadable');
+      },
+    });
+    await container.unbind(SpaceReconcileLock);
+    const lock: Pick<SpaceReconcileLock, 'run'> = {
+      run: async ({ callback }) => ({ ran: true, result: await callback() }),
+    };
+    container.bind(SpaceReconcileLock).toConstantValue(lock as unknown as SpaceReconcileLock);
+
+    const result = await container.get(ScopedReconcileRunner).run({
       accountRequest: httpServerMock.createKibanaRequest(),
       spaceId: 'default',
-      skipBacklog: false,
       abortSignal: new AbortController().signal,
     });
 
-    expect(result).toMatchObject({ status: 'completed', strategies: [] });
+    expect(result).toMatchObject({
+      status: 'completed',
+      created: 0,
+      deleted: 1,
+      failures: [],
+      strategy_errors: [{ strategy: 'flaky', message: 'knowledge unreadable' }],
+    });
+    // The reconciliation's entries are flushed once it is done, under the run id it answers with.
+    const runId = result.status === 'completed' ? result.run_id : undefined;
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documents: [
+          expect.objectContaining({ action: 'strategy_error', strategy: 'flaky', run_id: runId }),
+          expect.objectContaining({ action: 'deleted', rule_id: 'orphan', run_id: runId }),
+        ],
+      })
+    );
   });
 
   it('gives every tick scope the signal store of its own request', async () => {

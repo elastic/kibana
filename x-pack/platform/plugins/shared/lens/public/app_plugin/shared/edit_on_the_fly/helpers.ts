@@ -6,11 +6,15 @@
  */
 import {
   getIndexPatternFromESQLQuery,
-  getESQLResults,
   formatESQLColumns,
   mapVariableToColumn,
 } from '@kbn/esql-utils';
-import { type AggregateQuery, buildEsQuery, isOfAggregateQueryType } from '@kbn/es-query';
+import {
+  type AggregateQuery,
+  buildEsQuery,
+  getTimeZoneFromSettings,
+  isOfAggregateQueryType,
+} from '@kbn/es-query';
 import type { CoreStart, IUiSettingsClient } from '@kbn/core/public';
 import { getEsQueryConfig, UI_SETTINGS } from '@kbn/data-plugin/public';
 import type { ESQLControlVariable } from '@kbn/esql-types';
@@ -67,11 +71,12 @@ export const buildDisplayRowsFromEsqlValues = ({
 const getDSLFilter = (
   queryService: DataPublicPluginStart['query'],
   uiSettings: IUiSettingsClient,
-  timeFieldName?: string
+  timeFieldName?: string,
+  ignoreGlobalFilters = false
 ) => {
   const esQueryConfigs = getEsQueryConfig(uiSettings);
-  const kqlQuery = queryService.queryString.getQuery();
-  const filters = queryService.filterManager.getFilters();
+  const kqlQuery = ignoreGlobalFilters ? undefined : queryService.queryString.getQuery();
+  const filters = ignoreGlobalFilters ? [] : queryService.filterManager.getFilters();
   const timeFilter =
     queryService.timefilter.timefilter.getTime() &&
     getTime(undefined, queryService.timefilter.timefilter.getTime(), {
@@ -94,7 +99,8 @@ export const getGridAttrs = async (
   uiSettings: IUiSettingsClient,
   abortController?: AbortController,
   esqlVariables: ESQLControlVariable[] = [],
-  approximation?: boolean
+  approximation?: boolean,
+  ignoreGlobalFilters = false
 ): Promise<ESQLDataGridAttrs> => {
   const indexPattern = getIndexPatternFromESQLQuery(query.esql);
   const dataViewSpec = adHocDataViews.find((adHoc) => {
@@ -113,22 +119,25 @@ export const getGridAttrs = async (
         http,
       });
 
-  const filter = getDSLFilter(data.query, uiSettings, dataView.timeFieldName);
+  const filter = getDSLFilter(data.query, uiSettings, dataView.timeFieldName, ignoreGlobalFilters);
   const timezone = uiSettings.get<'Browser' | string>(UI_SETTINGS.DATEFORMAT_TZ);
-  const results = await getESQLResults({
-    esqlQuery: query.esql,
-    search: data.search.search,
-    signal: abortController?.signal,
-    filter,
-    dropNullColumns: true,
-    timeRange: data.query.timefilter.timefilter.getAbsoluteTime(),
-    variables: esqlVariables,
-    timezone,
-    ...(approximation !== undefined ? { approximation } : {}),
-    includeColumnMetadata: true,
-  });
-
-  const { all_columns: allColumns = [], columns: valueColumns = [], values } = results.response;
+  const {
+    rawResponse: { all_columns: allColumns = [], columns: valueColumns = [], values },
+  } = await data.search.esql(
+    {
+      query: query.esql,
+      filter,
+      dropNullColumns: true,
+      columnMetadata: true,
+      timeZone: timezone ? getTimeZoneFromSettings(timezone) : undefined,
+      ...(approximation !== undefined ? { approximation } : {}),
+      kibanaQueryContext: {
+        timeRange: data.query.timefilter.timefilter.getAbsoluteTime(),
+        esqlVariables,
+      },
+    },
+    { abortSignal: abortController?.signal }
+  );
   // Use `all_columns` property if it exists in the payload,
   // which has all columns regardless if they have data or not
   const displayColumns = allColumns.length > 0 ? allColumns : valueColumns;

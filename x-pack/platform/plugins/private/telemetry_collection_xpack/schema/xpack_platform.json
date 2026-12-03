@@ -10899,6 +10899,18 @@
             "description": "Is the deploymend owned by an Elastician"
           }
         },
+        "isFedrampHigh": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Is the deployment running on FedRAMP High?"
+          }
+        },
+        "isElasticCloudHosted": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Is the deployment running on Elastic Cloud Hosted (ECH)? False on ECE and self-managed."
+          }
+        },
         "organizationId": {
           "type": "keyword",
           "_meta": {
@@ -14711,6 +14723,22 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "workflows_library": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Whether the workflowsManagement:library:enabled setting is on"
+          }
+        },
+        "source": {
+          "type": "keyword",
+          "_meta": {
+            "description": "Where the Workflow Template library reads its catalog: default_registry, custom_registry or bundle"
           }
         }
       }

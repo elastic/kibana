@@ -24,14 +24,22 @@ const mockGetUrlForApp = jest.fn((appId: string, options?: { path?: string }) =>
 const mockDocTitleChange = jest.fn();
 const mockFindItems = jest.fn();
 
+const mockUseSetBreadcrumbs = jest.fn();
+
 jest.mock('../../application/breadcrumb_context', () => ({
-  useSetBreadcrumbs: () => jest.fn(),
+  // The page calls this once per render, so its calls count the renders of the page.
+  useSetBreadcrumbs: () => {
+    mockUseSetBreadcrumbs();
+    return jest.fn();
+  },
 }));
 
 let mockAgentBuilderShow = true;
 let mockExperimentalFeaturesEnabled = true;
 let mockAlertingV2ExperimentalFeaturesEnabled = true;
 let mockCanWriteRules = true;
+let mockUnifiedRuleCreationEnabled = false;
+const mockOpenChat = jest.fn();
 
 jest.mock('@kbn/core-di-browser', () => {
   const { UserCapabilities: ActualUserCapabilities } = jest.requireActual(
@@ -50,6 +58,10 @@ jest.mock('@kbn/core-di-browser', () => {
         };
       }
 
+      if (token === Symbol.for('plugin.start.agentBuilder')) {
+        return { openChat: mockOpenChat };
+      }
+
       const services: Record<string, unknown> = {
         application: {
           navigateToUrl: mockNavigateToUrl,
@@ -64,8 +76,14 @@ jest.mock('@kbn/core-di-browser', () => {
             id === 'agentBuilder:experimentalFeatures'
               ? mockExperimentalFeaturesEnabled
               : id === 'alerting:v2:experimentalFeatures'
-              ? mockAlertingV2ExperimentalFeaturesEnabled
-              : undefined,
+                ? mockAlertingV2ExperimentalFeaturesEnabled
+                : undefined,
+        },
+        featureFlags: {
+          useBooleanValue: (flagName: string, fallback: boolean) =>
+            flagName === 'alertingV2.unifiedRuleCreation.enabled'
+              ? mockUnifiedRuleCreationEnabled
+              : fallback,
         },
         chrome: { docTitle: { change: mockDocTitleChange } },
         http: { basePath: { prepend: (p: string) => p } },
@@ -98,11 +116,13 @@ jest.mock('@kbn/alerting-v2-rule-form', () => {
       onClose,
       onHistoryBack,
       closeRequestRef,
+      builderType,
     }: {
       onCreateRule: (payload: unknown) => void;
       onClose: () => void;
       onHistoryBack: () => void;
       closeRequestRef?: { current: (() => void) | null };
+      builderType?: string;
     }) => {
       latestComposeHistoryBack = onHistoryBack;
       ReactActual.useEffect(() => {
@@ -116,7 +136,12 @@ jest.mock('@kbn/alerting-v2-rule-form', () => {
       }, [closeRequestRef, onClose]);
       return ReactActual.createElement(
         'button',
-        { 'data-test-subj': 'composeDiscoverFlyout', onClick: () => onCreateRule({}) },
+        {
+          'data-test-subj': 'composeDiscoverFlyout',
+          // Both the ES|QL and the builder modes render this flyout, so the mode is exposed.
+          'data-builder-type': builderType ?? 'esql',
+          onClick: () => onCreateRule({}),
+        },
         'Compose Discover flyout'
       );
     },
@@ -200,7 +225,7 @@ const createRule = (overrides: Partial<RuleApiResponse> = {}): RuleApiResponse =
     updatedBy: 'elastic',
     updatedAt: '2026-01-02T03:04:05.000Z',
     ...overrides,
-  } as RuleApiResponse);
+  }) as RuleApiResponse;
 
 const mockRules: RuleApiResponse[] = [
   createRule(),
@@ -258,6 +283,7 @@ describe('RulesListPage', () => {
     mockExperimentalFeaturesEnabled = true;
     mockAlertingV2ExperimentalFeaturesEnabled = true;
     mockCanWriteRules = true;
+    mockUnifiedRuleCreationEnabled = false;
     latestComposeHistoryBack = undefined;
     mockUseDeleteRule.mockReturnValue({
       mutate: mockDeleteMutate,
@@ -655,6 +681,139 @@ describe('RulesListPage', () => {
     expect(mockNavigateToUrl).not.toHaveBeenCalled();
   });
 
+  it('does not show the create rule search when unified rule creation is disabled', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+
+    expect(screen.getByTestId('ruleCreateOptionsFlyout')).toBeInTheDocument();
+    expect(screen.queryByTestId('ruleCreateSearchInput')).not.toBeInTheDocument();
+  });
+
+  it('shows the create rule search above the options when unified rule creation is enabled', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+
+    expect(screen.getByTestId('ruleCreateSearchInput')).toBeInTheDocument();
+    expect(screen.getByText('ES|QL rule')).toBeInTheDocument();
+  });
+
+  it('sends the typed text to a new side chat conversation and closes the flyout', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+
+    fireEvent.change(screen.getByTestId('ruleCreateSearchInput'), {
+      target: { value: 'alert on cpu' },
+    });
+    fireEvent.click(await screen.findByTestId('ruleCreateSearchSendToAgent'));
+
+    expect(mockOpenChat).toHaveBeenCalledWith({
+      newConversation: true,
+      initialMessage: expect.stringContaining('alert on cpu'),
+      autoSendInitialMessage: true,
+    });
+    expect(screen.queryByTestId('ruleCreateOptionsFlyout')).not.toBeInTheDocument();
+    expect(mockNavigateToApp).not.toHaveBeenCalled();
+  });
+
+  it('makes the create rule search search-only without Agent Builder access', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    mockAgentBuilderShow = false;
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+
+    fireEvent.change(screen.getByTestId('ruleCreateSearchInput'), {
+      target: { value: 'alert on cpu' },
+    });
+
+    await screen.findAllByText('No matching builders, templates, or Classic rule types');
+    expect(screen.queryByTestId('ruleCreateSearchSendToAgent')).not.toBeInTheDocument();
+  });
+
+  it('searches Universal options in the create rule flyout and opens the selected flow', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+
+    fireEvent.change(screen.getByTestId('ruleCreateSearchInput'), {
+      target: { value: 'esql' },
+    });
+
+    const esqlItem = await screen.findByTestId('ruleCreateSearchItem-universal-esql');
+    expect(esqlItem).toHaveTextContent('Write ES|QL query');
+
+    fireEvent.click(esqlItem);
+
+    expect(screen.getByTestId('composeDiscoverFlyout')).toHaveAttribute(
+      'data-builder-type',
+      'esql'
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId('ruleCreateSearchItem-universal-esql')).not.toBeInTheDocument();
+    });
+  });
+
+  it('does not re-render the rules list page while typing in the create rule search', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+    const searchInput = await screen.findByTestId('ruleCreateSearchInput');
+    const rendersBeforeTyping = mockUseSetBreadcrumbs.mock.calls.length;
+
+    fireEvent.change(searchInput, { target: { value: 'esql' } });
+    await screen.findByTestId('ruleCreateSearchItem-universal-esql');
+
+    expect(mockUseSetBreadcrumbs).toHaveBeenCalledTimes(rendersBeforeTyping);
+  });
+
+  it('opens the threshold builder when Threshold is selected from the create rule search', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+
+    fireEvent.change(screen.getByTestId('ruleCreateSearchInput'), {
+      target: { value: 'threshold' },
+    });
+
+    fireEvent.click(await screen.findByTestId('ruleCreateSearchItem-universal-threshold'));
+
+    expect(screen.getByTestId('composeDiscoverFlyout')).toHaveAttribute(
+      'data-builder-type',
+      'threshold'
+    );
+  });
+
+  it('navigates to the sequence builder when selected from the create rule search', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    const locators = createMockLocators();
+    render(
+      <ListPageTestProviders locators={locators}>
+        <RulesListPage />
+      </ListPageTestProviders>
+    );
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+
+    fireEvent.change(screen.getByTestId('ruleCreateSearchInput'), {
+      target: { value: 'sequence' },
+    });
+
+    fireEvent.click(await screen.findByTestId('ruleCreateSearchItem-universal-sequence'));
+
+    expect(screen.queryByTestId('ruleCreateOptionsFlyout')).not.toBeInTheDocument();
+    expect(locators.rulesLocators.navigateSync).toHaveBeenCalledWith({ page: 'sequence_create' });
+  });
+
   it('closes create rule options flyout without navigating', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
@@ -708,7 +867,10 @@ describe('RulesListPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /threshold rule/i }));
 
     expect(screen.getByTestId('ruleCreateOptionsFlyout')).toBeInTheDocument();
-    expect(screen.getByTestId('composeDiscoverFlyout')).toBeInTheDocument();
+    expect(screen.getByTestId('composeDiscoverFlyout')).toHaveAttribute(
+      'data-builder-type',
+      'threshold'
+    );
   });
 
   it('stays on the rules list after creating a rule from the flyout', async () => {

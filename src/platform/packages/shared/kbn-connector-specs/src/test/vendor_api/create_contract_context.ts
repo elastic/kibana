@@ -123,6 +123,10 @@ const placeholdersFor = (key: string): readonly string[] => [
   ...(key in DECODED_PLACEHOLDERS ? [DECODED_PLACEHOLDERS[key]()] : []),
   `contract-mock-${key}`,
   'https://contract-mock.invalid/',
+  // For schemas that fix the path of a URL, such as ThreatQ's `/api/token`.
+  'https://contract-mock.invalid/api/token',
+  // For schemas that fix the host and path of a URL, such as PingOne's token URL.
+  'https://auth.pingone.com/00000000-0000-4000-8000-000000000000/as/token',
   'contract-mock@example.com',
   samplePrivateKey(),
 ];

@@ -5,248 +5,458 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   EuiBasicTable,
+  type EuiBasicTableColumn,
   EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
   EuiCode,
-  EuiConfirmModal,
   EuiCopy,
   EuiEmptyPrompt,
+  EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
   EuiText,
-  EuiTitle,
   EuiToolTip,
-  useGeneratedHtmlId,
+  type CriteriaWithPagination,
+  type EuiTableSelectionType,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { getEbtProps } from '@kbn/ebt-click';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { SlackChannelBinding } from '@kbn/significant-events-plugin/common';
 import {
   formatChannelLabel,
-  useRelayAppBindings,
+  useAllRelayAppBindings,
   useUnbindChannel,
+  useUnbindChannels,
 } from '../../../../data/relay_apps/use_relay_app_bindings';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 import { ChannelLabel } from '../../../../components/ui/channel_label';
+import { ConfirmModal } from '../../../../components/ui/confirm_modal';
 import { ChannelAffectedAutomationsWarning } from './affected_automations';
-import { ConnectChannelModal } from './connect_channel_modal';
 
-interface SlackConnectionBindingsProps {
-  canEdit: boolean;
-}
+const PAGE_SIZE = 8;
+const SEARCH_THRESHOLD = 5;
+
+export const connectChannelsLabel = i18n.translate(
+  'xpack.nightshift.settings.apps.slackConnectChannels',
+  { defaultMessage: 'Connect channels' }
+);
 
 const labels = {
-  connectChannels: i18n.translate('xpack.nightshift.settings.apps.slackConnectChannels', {
-    defaultMessage: 'Connect channels',
-  }),
-  scope: i18n.translate('xpack.nightshift.settings.apps.slackChannelsScope', {
-    defaultMessage: '@Elastic answers only in channels connected to this project.',
+  searchChannels: i18n.translate('xpack.nightshift.settings.apps.slackChannelsSearch', {
+    defaultMessage: 'Search channels',
   }),
 };
 
-export function SlackConnectionBindings({ canEdit }: SlackConnectionBindingsProps) {
-  // Cursor-based pagination: `cursors[i]` is the opaque cursor used to fetch page `i`
-  // (undefined for the first page). The Relay only exposes forward `nextCursor` values, so
-  // we remember the cursors we've visited to allow stepping back and forth.
-  const [cursors, setCursors] = useState<Array<string | undefined>>([undefined]);
-  const [pageIndex, setPageIndex] = useState(0);
-  const [isConnectOpen, setIsConnectOpen] = useState(false);
+interface SlackConnectionBindingsProps {
+  canEdit: boolean;
+  onOpenConnect: () => void;
+}
 
-  const { bindings, isLoading, isFetching, nextCursor } = useRelayAppBindings(
-    true,
-    cursors[pageIndex]
-  );
+export function SlackConnectionBindings({ canEdit, onOpenConnect }: SlackConnectionBindingsProps) {
+  const { bindings, isLoading, isError } = useAllRelayAppBindings();
 
-  const resetToFirstPage = useCallback(() => {
-    setCursors([undefined]);
-    setPageIndex(0);
-  }, []);
-
-  const onNextPage = () => {
-    if (nextCursor == null || isFetching) {
-      return;
-    }
-    // Record the next page's cursor the first time we advance to it; revisiting a page we've
-    // already paged through keeps the existing stack.
-    setCursors((prev) => (pageIndex + 1 < prev.length ? prev : [...prev, nextCursor]));
-    setPageIndex((index) => index + 1);
-  };
-
-  const onPreviousPage = () => {
-    if (pageIndex === 0 || isFetching) {
-      return;
-    }
-    setPageIndex((index) => index - 1);
-  };
-
-  const columns = useMemo(
-    () => [
-      {
-        field: 'channel' as const,
-        name: i18n.translate('xpack.nightshift.settings.apps.slackTableChannel', {
-          defaultMessage: 'Channel',
-        }),
-        render: (_: unknown, binding: SlackChannelBinding) => <ChannelCell binding={binding} />,
-      },
-      {
-        field: 'actions' as const,
-        name: i18n.translate('xpack.nightshift.settings.apps.slackTableActions', {
-          defaultMessage: 'Actions',
-        }),
-        align: 'right' as const,
-        width: '80px',
-        render: (_: unknown, binding: SlackChannelBinding) => (
-          <BindingActionCell
-            binding={binding}
-            canEdit={canEdit}
-            onDisconnected={resetToFirstPage}
-          />
-        ),
-      },
-    ],
-    [canEdit, resetToFirstPage]
-  );
-
-  const isSinglePage = pageIndex === 0 && nextCursor == null;
-  const showPagination = !isSinglePage;
-  const isEmpty = !isLoading && isSinglePage && bindings.length === 0;
-
-  const connectButton = (
-    <EuiButton
+  const errorCallout = (
+    <KbnDangerCallout
+      announceOnMount
       size="s"
-      iconType="plus"
-      isDisabled={!canEdit}
-      onClick={() => setIsConnectOpen(true)}
-      data-test-subj="streamsSlackAppOpenConnectChannelButton"
-    >
-      {labels.connectChannels}
-    </EuiButton>
+      data-test-subj="streamsSlackAppBindingsError"
+      title={i18n.translate('xpack.nightshift.settings.apps.listBindingsError', {
+        defaultMessage: 'Failed to load connected Slack channels',
+      })}
+    />
   );
+
+  // A failed refetch keeps the cached rows, so the table and its selection stay.
+  if (isError && bindings.length === 0) {
+    return errorCallout;
+  }
+
+  if (!isLoading && bindings.length === 0) {
+    return (
+      <EuiEmptyPrompt
+        iconType="users"
+        paddingSize="m"
+        titleSize="xs"
+        title={
+          <h4>
+            {i18n.translate('xpack.nightshift.settings.apps.slackNoChannelsTitle', {
+              defaultMessage: 'Connect Slack channels to this project',
+            })}
+          </h4>
+        }
+        body={
+          <p data-test-subj="streamsSlackAppNoChannels">
+            {i18n.translate('xpack.nightshift.settings.apps.slackNoChannelsBody', {
+              defaultMessage:
+                '@Elastic answers only in channels connected to this project. Invite @Elastic to a channel in Slack, then connect it here.',
+            })}
+          </p>
+        }
+        actions={
+          <EuiButton
+            size="s"
+            iconType="plus"
+            isDisabled={!canEdit}
+            onClick={onOpenConnect}
+            data-test-subj="streamsSlackAppOpenConnectChannelButton"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.OPEN_CONNECT_SLACK_CHANNEL,
+              element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+            })}
+          >
+            {connectChannelsLabel}
+          </EuiButton>
+        }
+      />
+    );
+  }
 
   return (
     <>
-      {isEmpty ? (
-        <EuiEmptyPrompt
-          iconType="users"
-          paddingSize="m"
-          titleSize="xs"
-          title={
-            <h4>
-              {i18n.translate('xpack.nightshift.settings.apps.slackNoChannelsTitle', {
-                defaultMessage: 'Connect Slack channels to this project',
-              })}
-            </h4>
-          }
-          body={
-            <p data-test-subj="streamsSlackAppNoChannels">
-              {i18n.translate('xpack.nightshift.settings.apps.slackNoChannelsBody', {
-                defaultMessage:
-                  '@Elastic answers only in channels connected to this project. Invite @Elastic to a channel in Slack, then connect it here.',
-              })}
-            </p>
-          }
-          actions={connectButton}
-        />
-      ) : (
+      {isError && (
         <>
-          <EuiFlexGroup gutterSize="m" alignItems="flexStart" justifyContent="spaceBetween">
-            <EuiFlexItem>
-              <EuiTitle size="xxs">
-                <h5>
-                  {isSinglePage
-                    ? i18n.translate('xpack.nightshift.settings.apps.slackChannelsTitleCount', {
-                        defaultMessage: 'Channels ({count})',
-                        values: { count: bindings.length },
-                      })
-                    : i18n.translate('xpack.nightshift.settings.apps.slackChannelsTitle', {
-                        defaultMessage: 'Channels',
-                      })}
-                </h5>
-              </EuiTitle>
-              <EuiText size="xs" color="subdued">
-                {labels.scope}
-              </EuiText>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>{connectButton}</EuiFlexItem>
-          </EuiFlexGroup>
-          <EuiSpacer size="m" />
-          <EuiBasicTable
-            css={{ width: '100%' }}
-            items={bindings}
-            columns={columns}
-            loading={isLoading || isFetching}
-            tableLayout="auto"
-            tableCaption={i18n.translate(
-              'xpack.nightshift.settings.apps.slackChannelsTableCaption',
-              { defaultMessage: 'Slack channels bound to this deployment' }
-            )}
-          />
-          {showPagination && (
-            <>
-              <EuiSpacer size="s" />
-              <EuiFlexGroup
-                gutterSize="s"
-                alignItems="center"
-                justifyContent="flexEnd"
-                responsive={false}
-              >
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    size="s"
-                    iconType="chevronSingleLeft"
-                    isDisabled={pageIndex === 0 || isFetching}
-                    onClick={onPreviousPage}
-                    data-test-subj="streamsSlackAppChannelsPreviousPage"
-                  >
-                    {i18n.translate('xpack.nightshift.settings.apps.slackChannelsPreviousPage', {
-                      defaultMessage: 'Previous',
-                    })}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiText
-                    size="xs"
-                    color="subdued"
-                    data-test-subj="streamsSlackAppChannelsPageLabel"
-                  >
-                    {i18n.translate('xpack.nightshift.settings.apps.slackChannelsPageLabel', {
-                      defaultMessage: 'Page {page}',
-                      values: { page: pageIndex + 1 },
-                    })}
-                  </EuiText>
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    size="s"
-                    iconType="chevronSingleRight"
-                    iconSide="right"
-                    isDisabled={nextCursor == null || isFetching}
-                    onClick={onNextPage}
-                    data-test-subj="streamsSlackAppChannelsNextPage"
-                  >
-                    {i18n.translate('xpack.nightshift.settings.apps.slackChannelsNextPage', {
-                      defaultMessage: 'Next',
-                    })}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            </>
-          )}
+          {errorCallout}
+          <EuiSpacer size="s" />
         </>
       )}
-      {isConnectOpen && (
-        <ConnectChannelModal
-          onClose={() => setIsConnectOpen(false)}
-          onConnected={() => {
-            setIsConnectOpen(false);
-            resetToFirstPage();
-          }}
+      <ChannelsTable bindings={bindings} isLoading={isLoading} canEdit={canEdit} />
+    </>
+  );
+}
+
+const matchesQuery = ({ displayName, channel }: SlackChannelBinding, query: string): boolean =>
+  `${displayName ?? ''} ${channel ?? ''}`.toLowerCase().includes(query);
+
+interface ChannelsTableProps {
+  bindings: SlackChannelBinding[];
+  isLoading: boolean;
+  canEdit: boolean;
+}
+
+function ChannelsTable({ bindings, isLoading, canEdit }: ChannelsTableProps) {
+  const [search, setSearch] = useState('');
+  const [pageIndex, setPageIndex] = useState(0);
+  const [selected, setSelected] = useState<SlackChannelBinding[]>([]);
+  const [isBulkConfirmOpen, setIsBulkConfirmOpen] = useState(false);
+  const { unbindAll, isLoading: isBulkUnbinding } = useUnbindChannels();
+
+  const query = search.trim().replace(/^#/, '').toLowerCase();
+  const filtered = useMemo(
+    () => (query ? bindings.filter((binding) => matchesQuery(binding, query)) : bindings),
+    [bindings, query]
+  );
+  // EUI writes the row id into the checkbox's id and data-test-subj, and Kibana's click
+  // telemetry collects every attribute, so rows get an opaque key instead of the channel ID.
+  // EUI also keys rows by it, so a channel keeps its key across refreshes.
+  // https://github.com/elastic/eui/blob/v123.6.0/packages/eui/src/components/basic_table/basic_table.tsx#L1186-L1200
+  const rowKeys = useRef(new Map<string | undefined, string>());
+  const rowKey = (channel?: string): string => {
+    const key = rowKeys.current.get(channel) ?? `row-${rowKeys.current.size}`;
+    rowKeys.current.set(channel, key);
+    return key;
+  };
+  // A channel disconnected elsewhere drops out of the selection.
+  const selection = useMemo(
+    () => selected.filter(({ channel }) => bindings.some((binding) => binding.channel === channel)),
+    [bindings, selected]
+  );
+
+  const lastPageIndex = Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1);
+  const currentPageIndex = Math.min(pageIndex, lastPageIndex);
+  const pageItems = filtered.slice(
+    currentPageIndex * PAGE_SIZE,
+    (currentPageIndex + 1) * PAGE_SIZE
+  );
+  const isPaged = bindings.length > PAGE_SIZE;
+
+  // Keep the tallest height seen while paged, so a short page or search result doesn't make the
+  // settings page jump.
+  const tableRef = useRef<HTMLDivElement>(null);
+  const [minHeight, setMinHeight] = useState<number>();
+  useLayoutEffect(() => {
+    if (!isPaged) {
+      setMinHeight(undefined);
+      return;
+    }
+    const height = tableRef.current?.offsetHeight ?? 0;
+    setMinHeight((previous) => Math.max(previous ?? 0, height));
+  }, [isPaged, pageItems.length]);
+
+  const columns: Array<EuiBasicTableColumn<SlackChannelBinding>> = [
+    {
+      field: 'channel',
+      name: i18n.translate('xpack.nightshift.settings.apps.slackTableChannel', {
+        defaultMessage: 'Channel',
+      }),
+      render: (_: unknown, binding: SlackChannelBinding) => <ChannelCell binding={binding} />,
+    },
+    {
+      field: 'actions',
+      name: i18n.translate('xpack.nightshift.settings.apps.slackTableActions', {
+        defaultMessage: 'Actions',
+      }),
+      align: 'right',
+      width: '80px',
+      render: (_: unknown, binding: SlackChannelBinding) => (
+        <BindingActionCell binding={binding} canEdit={canEdit} />
+      ),
+    },
+  ];
+
+  const onBulkDisconnect = () => {
+    const channelIds = selection.flatMap(({ channel }) => (channel != null ? [channel] : []));
+    void unbindAll(channelIds)
+      .then((failed) =>
+        setSelected(selection.filter(({ channel }) => channel != null && failed.includes(channel)))
+      )
+      .catch(() => undefined)
+      .finally(() => setIsBulkConfirmOpen(false));
+  };
+
+  const hasSearch = bindings.length > SEARCH_THRESHOLD || search !== '';
+  const hasSelection = selection.length > 0;
+
+  // The search field stays next to the bulk bar, so an active filter is never hidden.
+  const toolbar = (hasSearch || hasSelection) && (
+    <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
+      {hasSearch && (
+        <EuiFlexItem>
+          <EuiFieldSearch
+            fullWidth
+            compressed
+            incremental
+            isClearable
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPageIndex(0);
+              setSelected([]);
+            }}
+            placeholder={labels.searchChannels}
+            aria-label={labels.searchChannels}
+            append={
+              query
+                ? i18n.translate('xpack.nightshift.settings.apps.slackChannelsSearchCount', {
+                    defaultMessage: '{shown} of {total}',
+                    values: { shown: filtered.length, total: bindings.length },
+                  })
+                : undefined
+            }
+            data-test-subj="streamsSlackAppChannelsSearch"
+          />
+        </EuiFlexItem>
+      )}
+      {hasSelection && (
+        <EuiFlexItem grow={false}>
+          <BulkBar
+            count={selection.length}
+            isDisabled={!canEdit || isBulkUnbinding}
+            onDisconnect={() => setIsBulkConfirmOpen(true)}
+            onClear={() => setSelected([])}
+          />
+        </EuiFlexItem>
+      )}
+    </EuiFlexGroup>
+  );
+
+  const tableSelection: EuiTableSelectionType<SlackChannelBinding> = {
+    // No selectableMessage: EUI puts it in the checkbox aria-label, which click telemetry
+    // collects, so channel names would leak. EUI's default "Select row N" is used instead.
+    selectable: () => canEdit,
+    onSelectionChange: setSelected,
+    selected: selection,
+  };
+  const tableProps = {
+    css: { width: '100%' },
+    items: pageItems,
+    itemId: (binding: SlackChannelBinding) => rowKey(binding.channel),
+    columns,
+    loading: isLoading,
+    tableLayout: 'auto' as const,
+    selection: tableSelection,
+  };
+  const tableCaption = i18n.translate('xpack.nightshift.settings.apps.slackChannelsTableCaption', {
+    defaultMessage: 'Slack channels bound to this deployment',
+  });
+
+  return (
+    <>
+      {toolbar && (
+        <>
+          {toolbar}
+          <EuiSpacer size="s" />
+        </>
+      )}
+      <div ref={tableRef} css={minHeight ? { minHeight } : undefined}>
+        {filtered.length > PAGE_SIZE ? (
+          <EuiBasicTable
+            {...tableProps}
+            tableCaption={tableCaption}
+            pagination={{
+              pageIndex: currentPageIndex,
+              pageSize: PAGE_SIZE,
+              totalItemCount: filtered.length,
+              showPerPageOptions: false,
+            }}
+            onChange={({ page }: CriteriaWithPagination<SlackChannelBinding>) => {
+              if (page.index === currentPageIndex) return;
+              // EUI keeps only the current page's rows selected.
+              setSelected([]);
+              setPageIndex(page.index);
+            }}
+          />
+        ) : (
+          <EuiBasicTable {...tableProps} tableCaption={tableCaption} />
+        )}
+      </div>
+      {isBulkConfirmOpen && (
+        <BulkDisconnectModal
+          channels={selection}
+          isLoading={isBulkUnbinding}
+          onCancel={() => setIsBulkConfirmOpen(false)}
+          onConfirm={onBulkDisconnect}
         />
       )}
     </>
+  );
+}
+
+interface BulkBarProps {
+  count: number;
+  isDisabled: boolean;
+  onDisconnect: () => void;
+  onClear: () => void;
+}
+
+function BulkBar({ count, isDisabled, onDisconnect, onClear }: BulkBarProps) {
+  return (
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems="center"
+      responsive={false}
+      data-test-subj="streamsSlackAppChannelsBulkBar"
+    >
+      <EuiFlexItem grow={false}>
+        <EuiText size="s">
+          <strong>
+            {i18n.translate('xpack.nightshift.settings.apps.slackChannelsSelected', {
+              defaultMessage: '{count} selected',
+              values: { count },
+            })}
+          </strong>
+        </EuiText>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiButton
+          size="s"
+          color="danger"
+          iconType="linkSlash"
+          isDisabled={isDisabled}
+          onClick={onDisconnect}
+          data-test-subj="streamsSlackAppBulkDisconnectButton"
+          {...getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.OPEN_DISCONNECT_SLACK_CHANNELS,
+            element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+          })}
+        >
+          {i18n.translate('xpack.nightshift.settings.apps.slackBulkDisconnect', {
+            defaultMessage: 'Disconnect',
+          })}
+        </EuiButton>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiButtonEmpty
+          size="s"
+          onClick={onClear}
+          data-test-subj="streamsSlackAppClearSelectionButton"
+          {...getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.CLEAR_SLACK_CHANNEL_SELECTION,
+            element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+          })}
+        >
+          {i18n.translate('xpack.nightshift.settings.apps.slackClearSelection', {
+            defaultMessage: 'Clear selection',
+          })}
+        </EuiButtonEmpty>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+}
+
+interface BulkDisconnectModalProps {
+  channels: SlackChannelBinding[];
+  isLoading: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function BulkDisconnectModal({
+  channels,
+  isLoading,
+  onCancel,
+  onConfirm,
+}: BulkDisconnectModalProps) {
+  const refs = channels.flatMap(({ channel, displayName }) =>
+    channel != null ? [{ id: channel, displayName }] : []
+  );
+
+  return (
+    <ConfirmModal
+      title={i18n.translate('xpack.nightshift.settings.apps.slackBulkDisconnectTitle', {
+        defaultMessage: 'Disconnect {count, plural, one {# channel} other {# channels}}?',
+        values: { count: channels.length },
+      })}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+      cancelButtonText={i18n.translate('xpack.nightshift.settings.apps.slackBulkDisconnectCancel', {
+        defaultMessage: 'Cancel',
+      })}
+      confirmButtonText={i18n.translate(
+        'xpack.nightshift.settings.apps.slackBulkDisconnectConfirm',
+        {
+          defaultMessage: 'Disconnect {count, plural, one {channel} other {channels}}',
+          values: { count: channels.length },
+        }
+      )}
+      confirmEbt={{
+        action: NIGHTSHIFT_EBT_ACTIONS.DISCONNECT_SLACK_CHANNELS,
+        element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+      }}
+      cancelEbt={{
+        action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_DISCONNECT_SLACK_CHANNELS,
+        element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+      }}
+      buttonColor="danger"
+      isLoading={isLoading}
+      data-test-subj="streamsSlackAppBulkDisconnectModal"
+    >
+      <EuiText size="s">
+        <p>
+          {i18n.translate('xpack.nightshift.settings.apps.slackBulkDisconnectBody', {
+            defaultMessage:
+              "@Elastic stops answering in these channels for this project. It stays in them until someone removes it in Slack, and replies that the channel isn't connected when it's @mentioned.",
+          })}
+        </p>
+        <ul data-test-subj="streamsSlackAppBulkDisconnectList">
+          {channels.map((binding) => (
+            <li key={binding.channel}>
+              <ChannelLabel
+                label={formatChannelLabel(binding)}
+                channelId={binding.channel}
+                isPrivate={isPrivateChannel(binding)}
+              />
+            </li>
+          ))}
+        </ul>
+      </EuiText>
+      <ChannelAffectedAutomationsWarning channels={refs} />
+    </ConfirmModal>
   );
 }
 
@@ -262,7 +472,7 @@ function ChannelCell({ binding }: { binding: SlackChannelBinding }) {
   });
 
   return (
-    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
       <EuiFlexItem grow={false}>
         <EuiText size="s">
           <ChannelLabel
@@ -304,13 +514,11 @@ function ChannelCell({ binding }: { binding: SlackChannelBinding }) {
 interface BindingActionCellProps {
   binding: SlackChannelBinding;
   canEdit: boolean;
-  onDisconnected: () => void;
 }
 
-function BindingActionCell({ binding, canEdit, onDisconnected }: BindingActionCellProps) {
+function BindingActionCell({ binding, canEdit }: BindingActionCellProps) {
   const { unbind, isLoading: isUnbinding } = useUnbindChannel();
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const modalTitleId = useGeneratedHtmlId();
 
   const channelName = formatChannelLabel(binding);
   const isPrivate = isPrivateChannel(binding);
@@ -328,10 +536,14 @@ function BindingActionCell({ binding, canEdit, onDisconnected }: BindingActionCe
           onClick={() => setConfirmOpen(true)}
           aria-label={disconnectLabel}
           data-test-subj="streamsSlackAppUnbindChannelButton"
+          {...getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.OPEN_DISCONNECT_SLACK_CHANNEL,
+            element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+          })}
         />
       </EuiToolTip>
       {confirmOpen && (
-        <EuiConfirmModal
+        <ConfirmModal
           title={
             isPrivate
               ? i18n.translate('xpack.nightshift.settings.apps.slackUnbindPrivateConfirmTitle', {
@@ -346,7 +558,6 @@ function BindingActionCell({ binding, canEdit, onDisconnected }: BindingActionCe
           onConfirm={() => {
             if (binding.channel != null) {
               unbind(binding.channel)
-                .then(() => onDisconnected())
                 // Failure is surfaced via a toast in useUnbindChannel; swallow here so the
                 // modal still closes without an unhandled rejection.
                 .catch(() => undefined)
@@ -360,9 +571,15 @@ function BindingActionCell({ binding, canEdit, onDisconnected }: BindingActionCe
             { defaultMessage: 'Cancel' }
           )}
           confirmButtonText={disconnectLabel}
+          confirmEbt={{
+            action: NIGHTSHIFT_EBT_ACTIONS.DISCONNECT_SLACK_CHANNEL,
+            element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+          }}
+          cancelEbt={{
+            action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_DISCONNECT_SLACK_CHANNEL,
+            element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+          }}
           buttonColor="danger"
-          aria-labelledby={modalTitleId}
-          titleProps={{ id: modalTitleId }}
           data-test-subj="streamsSlackAppUnbindConfirmModal"
         >
           <EuiText size="s">
@@ -380,10 +597,10 @@ function BindingActionCell({ binding, canEdit, onDisconnected }: BindingActionCe
           </EuiText>
           {binding.channel != null && (
             <ChannelAffectedAutomationsWarning
-              channel={{ id: binding.channel, displayName: binding.displayName }}
+              channels={[{ id: binding.channel, displayName: binding.displayName }]}
             />
           )}
-        </EuiConfirmModal>
+        </ConfirmModal>
       )}
     </>
   );

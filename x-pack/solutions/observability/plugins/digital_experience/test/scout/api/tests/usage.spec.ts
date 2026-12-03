@@ -23,13 +23,23 @@ const {
 
 const EMPTY_USAGE = {
   topPages: [],
-  breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [] },
+  breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [], countries: [] },
+  hasCountryVitals: false,
   topClicks: [],
   totalClicks: 0,
+  frustration: { rageClicks: 0, deadClicks: 0, errorClicks: 0, total: 0, sessions: 0 },
+  frustratedElements: [],
+  frustratedPages: [],
 };
 
-const usagePath = (serviceName: string, environment?: string) => {
-  return applicationTabPath(serviceName, 'usage', environment);
+/** `withSegments` also reads the countries and the vitals of every breakdown row, as the Overview does. */
+const usagePath = (serviceName: string, environment?: string, withSegments = false) => {
+  return applicationTabPath(
+    serviceName,
+    'usage',
+    environment,
+    withSegments ? { withSegments: 'true' } : {}
+  );
 };
 
 apiTest.describe('Digital Experience usage API', { tag: DIGITAL_EXPERIENCE_TAGS }, () => {
@@ -46,7 +56,7 @@ apiTest.describe('Digital Experience usage API', { tag: DIGITAL_EXPERIENCE_TAGS 
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
-      const response = await apiClient.get(usagePath(OTEL_APPS.shop), {
+      const response = await apiClient.get(usagePath(OTEL_APPS.shop, undefined, true), {
         headers: { ...COMMON_HEADERS, ...cookieHeader },
         responseType: 'json',
       });
@@ -55,8 +65,35 @@ apiTest.describe('Digital Experience usage API', { tag: DIGITAL_EXPERIENCE_TAGS 
       const usage = response.body as ApplicationUsageResponse;
       expect(usage.topPages).toStrictEqual(OTEL_SHOP_USAGE.topPages);
       expect(usage.breakdowns).toStrictEqual(OTEL_SHOP_USAGE.breakdowns);
+      expect(usage.hasCountryVitals).toBe(OTEL_SHOP_USAGE.hasCountryVitals);
       expect(usage.topClicks).toStrictEqual(OTEL_SHOP_USAGE.topClicks);
       expect(usage.totalClicks).toBe(OTEL_SHOP_USAGE.totalClicks);
+      expect(usage.frustration).toStrictEqual(OTEL_SHOP_USAGE.frustration);
+      expect(usage.frustratedElements).toStrictEqual(OTEL_SHOP_USAGE.frustratedElements);
+      expect(usage.frustratedPages).toStrictEqual(OTEL_SHOP_USAGE.frustratedPages);
+      expect(usage.serviceName).toBe(OTEL_APPS.shop);
+      expect(usage.environments).toStrictEqual(['production']);
+    }
+  );
+
+  apiTest(
+    'leaves the countries and the vitals of the breakdown rows out unless asked for them',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(usagePath(OTEL_APPS.shop), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      const usage = response.body as ApplicationUsageResponse;
+      // What the Frustration page reads is there, and what only the Overview shows is not.
+      expect(usage.topPages).toStrictEqual(OTEL_SHOP_USAGE.topPages);
+      expect(usage.frustration).toStrictEqual(OTEL_SHOP_USAGE.frustration);
+      expect(usage.breakdowns.browsers.map(({ name }) => name)).toStrictEqual(['Chrome', 'Safari']);
+      expect(usage.breakdowns.countries).toStrictEqual([]);
+      expect(usage.hasCountryVitals).toBe(false);
     }
   );
 
@@ -71,7 +108,11 @@ apiTest.describe('Digital Experience usage API', { tag: DIGITAL_EXPERIENCE_TAGS 
       });
 
       expect(response).toHaveStatusCode(200);
-      expect(response.body).toStrictEqual(EMPTY_USAGE);
+      expect(response.body).toStrictEqual({
+        serviceName: 'no-such-application',
+        ...EMPTY_USAGE,
+        environments: [],
+      });
     }
   );
 
@@ -97,7 +138,12 @@ apiTest.describe('Digital Experience usage API', { tag: DIGITAL_EXPERIENCE_TAGS 
       });
 
       expect(response).toHaveStatusCode(200);
-      expect(response.body).toStrictEqual(EMPTY_USAGE);
+      // The picker still lists the application's environments.
+      expect(response.body).toStrictEqual({
+        serviceName: OTEL_APPS.shop,
+        ...EMPTY_USAGE,
+        environments: ['production'],
+      });
     });
   });
 
