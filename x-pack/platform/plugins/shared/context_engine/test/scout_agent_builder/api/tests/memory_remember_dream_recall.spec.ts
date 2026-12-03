@@ -12,6 +12,7 @@ import { CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID } from '@kbn/management-settin
 import type { ApiClientFixture, RoleApiCredentials } from '@kbn/scout';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
+import { describeIncompleteDelete } from '../../../../scripts/memory_smoke/cleanup';
 import { createMemorySmokeScenario } from '../../../../scripts/memory_smoke/scenario';
 import type { FlowSend, MemorySmokeFlow } from '../../../../scripts/memory_smoke/flow';
 import { createMemorySmokeFlow } from '../../../../scripts/memory_smoke/flow';
@@ -248,16 +249,17 @@ apiTest.describe(
         await attempt(() =>
           client.indices.refresh({ index: SESSION_MEMORY_DATA_STREAM }, { ignore: [404] })
         );
-        await attempt(() =>
-          client.deleteByQuery(
+        await attempt(async () => {
+          const outcome = await client.deleteByQuery(
             {
               index: SESSION_MEMORY_DATA_STREAM,
               query: { term: { session_id: scenario.sessionId } },
               refresh: true,
             },
             { ignore: [404] }
-          )
-        );
+          );
+          expect(describeIncompleteDelete(outcome)).toBeUndefined();
+        });
       }
       if (aiIndexRegistered) {
         await attempt(async () => {

@@ -31,6 +31,29 @@ export const isAiIndexNotFound = (aiIndexId: string, response: FlowResponse): bo
 export const keptSharedBackingStore = (errors: string[] | undefined): boolean =>
   (errors ?? []).some((message) => message.startsWith('Did not delete the backing store'));
 
+/** The parts of a delete-by-query response that tell whether it deleted everything. */
+export interface DeleteByQueryOutcome {
+  timed_out?: boolean;
+  version_conflicts?: number;
+  failures?: unknown[];
+}
+
+/** The parts of an invalidate API key response that tell whether it revoked the key. */
+export interface InvalidateApiKeyOutcome {
+  error_count?: number;
+  error_details?: unknown[];
+}
+
+/** A description of what a delete-by-query left behind, or undefined when it finished cleanly. */
+export const describeIncompleteDelete = (outcome: DeleteByQueryOutcome): string | undefined => {
+  const problems = [
+    outcome.timed_out ? 'timed out' : undefined,
+    outcome.version_conflicts ? `${outcome.version_conflicts} version conflicts` : undefined,
+    outcome.failures?.length ? `failures: ${JSON.stringify(outcome.failures)}` : undefined,
+  ].filter(Boolean);
+  return problems.length > 0 ? problems.join(', ') : undefined;
+};
+
 export interface CleanupEsClient {
   indices: {
     delete: (params: { index: string }, options: { ignore: number[] }) => Promise<unknown>;
@@ -42,11 +65,11 @@ export interface CleanupEsClient {
   deleteByQuery: (
     params: { index: string; query: object; refresh: boolean },
     options: { ignore: number[]; headers: Record<string, string> }
-  ) => Promise<unknown>;
+  ) => Promise<DeleteByQueryOutcome>;
   security: {
     invalidateApiKey: (
       params: { ids: string[] } | { name: string; owner: boolean }
-    ) => Promise<unknown>;
+    ) => Promise<InvalidateApiKeyOutcome>;
   };
 }
 
@@ -187,7 +210,7 @@ export const createCleanup = ({
         esClient.indices.refresh({ index: SESSION_MEMORY_DATA_STREAM }, { ignore: [404], headers })
       );
       try {
-        await esClient.deleteByQuery(
+        const outcome = await esClient.deleteByQuery(
           {
             index: SESSION_MEMORY_DATA_STREAM,
             query: { term: { session_id: scenario.sessionId } },
@@ -195,6 +218,15 @@ export const createCleanup = ({
           },
           { ignore: [404], headers }
         );
+        const incomplete = describeIncompleteDelete(outcome ?? {});
+        if (incomplete) {
+          log.warning(
+            `Deleting the session memory documents did not finish (${incomplete}). ` +
+              `Leftovers in ${SESSION_MEMORY_DATA_STREAM}: session ${scenario.sessionId}, memory ${
+                state.rememberId ?? 'none'
+              }.`
+          );
+        }
       } catch (error) {
         log.warning(
           `Could not delete the session memory documents (${describeError(error)}). ` +
@@ -209,11 +241,18 @@ export const createCleanup = ({
     }
     if (state.apiKeyAttempted) {
       const keyId = state.apiKeyId;
-      await step('invalidate the API key', () =>
-        esClient.security.invalidateApiKey(
+      await step('invalidate the API key', async () => {
+        const outcome = await esClient.security.invalidateApiKey(
           keyId ? { ids: [keyId] } : { name: apiKeyName, owner: true }
-        )
-      );
+        );
+        if (outcome?.error_count) {
+          log.warning(
+            `The temporary API key may still be usable until it expires (${
+              outcome.error_count
+            } errors: ${JSON.stringify(outcome.error_details ?? [])}).`
+          );
+        }
+      });
     }
   };
 

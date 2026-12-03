@@ -314,6 +314,70 @@ describe('memory smoke cleanup', () => {
       ]);
     });
 
+    it.each([
+      ['timed out', { timed_out: true }],
+      ['version conflicts', { version_conflicts: 2 }],
+      ['failures', { failures: [{ cause: { reason: 'shard unavailable' } }] }],
+    ])('warns when the session memory delete-by-query reports %s', async (_name, outcome) => {
+      const { cleanup, esClient, warnings } = setup({
+        deleteAiIndex: [aiIndexNotFound],
+        state: { rememberId: 'mem-1' },
+      });
+      esClient.deleteByQuery.mockResolvedValue(outcome);
+
+      await expect(cleanup()).resolves.toBeUndefined();
+
+      expect(
+        warnings.filter((message) => message.includes('Deleting the session memory documents'))
+      ).toHaveLength(1);
+      expect(warnings.some((message) => message.includes('session memory'))).toBe(true);
+    });
+
+    it('does not warn when the session memory delete-by-query finished cleanly', async () => {
+      const { cleanup, esClient, warnings } = setup({
+        deleteAiIndex: [aiIndexNotFound],
+        state: { rememberId: 'mem-1' },
+      });
+      esClient.deleteByQuery.mockResolvedValue({
+        timed_out: false,
+        version_conflicts: 0,
+        failures: [],
+      });
+
+      await cleanup();
+
+      expect(warnings).toEqual([]);
+    });
+
+    it('warns when invalidating the API key reports errors', async () => {
+      const { cleanup, esClient, warnings } = setup({
+        deleteAiIndex: [aiIndexNotFound],
+        state: { apiKeyAttempted: true, apiKeyId: 'key-1' },
+      });
+      esClient.security.invalidateApiKey.mockResolvedValue({
+        error_count: 1,
+        error_details: [{ type: 'exception', reason: 'cluster block' }],
+      });
+
+      await expect(cleanup()).resolves.toBeUndefined();
+
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('may still be usable');
+      expect(warnings[0]).toContain('cluster block');
+    });
+
+    it('does not warn when the API key was invalidated without errors', async () => {
+      const { cleanup, esClient, warnings } = setup({
+        deleteAiIndex: [aiIndexNotFound],
+        state: { apiKeyAttempted: true, apiKeyId: 'key-1' },
+      });
+      esClient.security.invalidateApiKey.mockResolvedValue({ error_count: 0 });
+
+      await cleanup();
+
+      expect(warnings).toEqual([]);
+    });
+
     it('restores the saved settings once, in reverse order', async () => {
       const first = { path: '/a', id: 'first', previous: undefined };
       const second = { path: '/b', id: 'second', previous: true };
