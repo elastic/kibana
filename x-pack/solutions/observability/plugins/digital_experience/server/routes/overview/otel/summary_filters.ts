@@ -12,7 +12,7 @@ import {
   type OverviewFilterName,
   type OverviewFilters,
 } from '../../../../common/overview_filters';
-import { SESSION_FACET_FIELDS } from '../../sessions/list_sessions';
+import { SESSION_FACET_FIELDS, sessionScopeFilters } from '../../sessions/list_sessions';
 
 /**
  * The summary field of each Overview filter the session summaries have too, which they fill from
@@ -43,3 +43,37 @@ export const summaryFilterClauses = (filters: OverviewFilters): QueryDslQueryCon
  */
 export const canReadSummaries = (filters: OverviewFilters, kuery: unknown): boolean =>
   !kuery && PAGE_FILTER_NAMES.every((name) => (filters[name] ?? []).length === 0);
+
+/** The summaries of an application's sessions that a summaries query reads. */
+export interface SummariesScope {
+  serviceName: string;
+  start: number;
+  end: number;
+  environment?: string;
+  /** Only the filters the summaries have too (`canReadSummaries`) narrow the sessions. */
+  filters?: OverviewFilters;
+}
+
+/**
+ * The sessions of the application that overlap the period, in the environment and narrowed by the
+ * filters the summaries have, as the `filter` of a summaries query.
+ */
+export const summariesScopeQuery = ({
+  serviceName,
+  start,
+  end,
+  environment,
+  filters = {},
+}: SummariesScope): QueryDslQueryContainer => ({
+  bool: {
+    filter: [
+      ...sessionScopeFilters({
+        serviceName,
+        start: new Date(start).toISOString(),
+        end: new Date(end).toISOString(),
+        environment,
+      }),
+      ...summaryFilterClauses(filters),
+    ],
+  },
+});

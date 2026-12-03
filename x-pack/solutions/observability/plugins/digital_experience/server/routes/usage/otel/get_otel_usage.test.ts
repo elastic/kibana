@@ -6,7 +6,10 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { createTracedEsClientMock } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
+import {
+  createTracedEsClientMock,
+  esqlResponse,
+} from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { termsAggregate } from '../../../lib/helpers/aggregate_fixtures.test_helpers';
 import { getOtelUsage } from './get_otel_usage';
 
@@ -99,37 +102,47 @@ describe('getOtelUsage', () => {
       summaries: { until: NOW - 2 * MINUTE, lagThresholdMs: 5 * MINUTE },
     };
 
-    // A row, `crossing` of its page loads from the sessions crossing the period's edges.
-    const row = (key: string, pageLoads: number, lcp: number, crossing = 0) => ({
-      key,
-      doc_count: 1,
-      pageLoads: { value: pageLoads },
-      jsErrors: { value: 2 },
-      lcpSamples: { value: pageLoads },
-      inpSamples: { value: pageLoads },
-      lcp: { values: [{ key: 75, value: lcp }] },
-      inp: { values: [{ key: 75, value: 120 }] },
-      crossingEdges: {
-        pageLoads: { value: crossing },
-        jsErrors: { value: 0 },
-        lcpSamples: { value: 0 },
-        inpSamples: { value: 0 },
-      },
+    /** A row of a breakdown, `crossing` of its page loads from the sessions crossing the edges. */
+    const row = (
+      breakdown: string,
+      name: string,
+      pageLoads: number,
+      lcp: number,
+      crossing = 0
+    ) => ({
+      breakdown,
+      name,
+      page_loads: pageLoads,
+      crossing_page_loads: crossing,
+      js_errors: 2,
+      crossing_js_errors: 0,
+      lcp_samples: pageLoads,
+      crossing_lcp_samples: 0,
+      inp_samples: pageLoads,
+      crossing_inp_samples: 0,
+      lcp,
+      inp: 120,
+      recorded_sessions: null,
+      country_vitals: null,
     });
 
-    /** The summaries, with Chrome's row as given. */
-    const sessionsResponse = (sessions: number, chrome = row('Chrome', 20, 2100)) => ({
-      hits: { total: { value: sessions, relation: 'eq' }, hits: [] },
-      aggregations: {
-        pageLoads: { value: 30 },
-        crossingEdges: { pageLoads: { value: 0 } },
-        browsers: { buckets: [chrome, row('Safari', 10, 1900), row('Opera', 0, 0)] },
-        operatingSystems: { buckets: [row('Android', 30, 2000)] },
-        devices: { buckets: [row('Mobile', 30, 2000)] },
-        countries: { buckets: [row('ES', 30, 2000)] },
-        countryVitals: { doc_count: 3 },
+    /** The summaries' `FORK` rows: the totals, then each breakdown's, Chrome's as given. */
+    const sessionsRows = (sessions: number, chrome = row('browsers', 'Chrome', 20, 2100)) => [
+      {
+        ...row('total', '', 30, 0),
+        name: null,
+        lcp: null,
+        inp: null,
+        recorded_sessions: sessions,
+        country_vitals: 3,
       },
-    });
+      // Not in order: FORK keeps no order across its branches.
+      row('browsers', 'Safari', 10, 1900),
+      chrome,
+      row('operatingSystems', 'Android', 30, 2000),
+      row('devices', 'Mobile', 30, 2000),
+      row('countries', 'ES', 30, 2000),
+    ];
 
     beforeEach(() => {
       jest.spyOn(Date, 'now').mockReturnValue(NOW);
@@ -139,84 +152,86 @@ describe('getOtelUsage', () => {
       jest.restoreAllMocks();
     });
 
-    /** The summaries' search answers first, then the logs'. */
-    const setup = (sessions: unknown) => {
+    /** The summaries answer the ES|QL query, and the logs the search. */
+    const setup = (rows: Array<Record<string, unknown>>) => {
       const { client, esClient } = createTracedEsClientMock();
-      client.search.mockResolvedValueOnce(sessions as never).mockResolvedValueOnce({} as never);
+      client.esql.query.mockResolvedValue(esqlResponse(rows) as never);
+      client.search.mockResolvedValue({} as never);
       return { client, esClient };
     };
 
     it('reads the breakdowns and their segments from the summaries, and leaves them out of the logs search', async () => {
-      const { client, esClient } = setup(sessionsResponse(4));
+      const { client, esClient } = setup(sessionsRows(4));
 
       const usage = await getOtelUsage({ esClient, ...OVERVIEW });
 
       expect(usage.breakdowns.pageLoads).toBe(30);
-      // A browser whose sessions loaded no page is no row.
+      // By page loads, whatever the order of the rows.
       expect(usage.breakdowns.browsers).toEqual([
         { name: 'Chrome', pageLoads: 20, lcpP75Ms: 2100, inpP75Ms: 120, jsErrors: 2 },
         { name: 'Safari', pageLoads: 10, lcpP75Ms: 1900, inpP75Ms: 120, jsErrors: 2 },
       ]);
+      expect(usage.breakdowns.countries).toEqual([
+        { name: 'ES', pageLoads: 30, lcpP75Ms: 2000, inpP75Ms: 120, jsErrors: 2 },
+      ]);
       expect(usage.hasCountryVitals).toBe(true);
       expect(JSON.stringify(usage.summariesQuery)).toContain('"service.name":"shop"');
-      const [[sessionsRequest], [logsRequest]] = client.search.mock.calls;
-      expect(sessionsRequest?.index).toBe('digital-experience-sessions-browser-*');
-      expect(sessionsRequest?.query).toEqual(usage.summariesQuery);
-      const logsAggs = JSON.stringify(logsRequest?.aggs);
+      const [[{ query, filter }]] = client.esql.query.mock.calls;
+      expect(query).toContain('FROM digital-experience-sessions-browser-*');
+      expect(query).toContain('| FORK');
+      // The sessions' histograms merge, cast for ES|QL's PERCENTILE.
+      expect(query).toContain('lcp = PERCENTILE(web_vital_histograms.lcp::TDIGEST, 75)');
+      expect(query).toContain('BY name = `user_agent`.browser');
+      expect(filter).toEqual(usage.summariesQuery);
+      const logsAggs = JSON.stringify(client.search.mock.calls[0][0]?.aggs);
       expect(logsAggs).not.toContain('"browsers"');
       expect(logsAggs).not.toContain('segmentSignals');
     });
 
     it('keeps a row under 50 page loads, which one session moves by more than 2%', async () => {
       // 5 of Chrome's 20 page loads.
-      const { client, esClient } = setup(sessionsResponse(4, row('Chrome', 20, 2100, 5)));
+      const { esClient } = setup(sessionsRows(4, row('browsers', 'Chrome', 20, 2100, 5)));
 
       const { summariesQuery } = await getOtelUsage({ esClient, ...OVERVIEW });
 
       expect(summariesQuery).not.toBeNull();
-      const [[sessionsRequest]] = client.search.mock.calls;
-      expect(JSON.stringify(sessionsRequest?.aggs)).toContain('"crossingEdges"');
     });
 
     it('reads the breakdowns from the logs when the sessions crossing the edges hold more than 2% of a row', async () => {
       // 5 of Chrome's 200 page loads.
-      const { client, esClient } = setup(sessionsResponse(4, row('Chrome', 200, 2100, 5)));
+      const { client, esClient } = setup(sessionsRows(4, row('browsers', 'Chrome', 200, 2100, 5)));
 
       const { summariesQuery } = await getOtelUsage({ esClient, ...OVERVIEW });
 
       expect(summariesQuery).toBeNull();
-      const [, [logsRequest]] = client.search.mock.calls;
-      expect(JSON.stringify(logsRequest?.aggs)).toContain('"browsers"');
+      expect(JSON.stringify(client.search.mock.calls[0][0]?.aggs)).toContain('"browsers"');
     });
 
     it('reads the breakdowns from the logs when the period has no session', async () => {
-      const { client, esClient } = setup(sessionsResponse(0));
+      const { client, esClient } = setup(sessionsRows(0));
 
       const { summariesQuery } = await getOtelUsage({ esClient, ...OVERVIEW });
 
       expect(summariesQuery).toBeNull();
-      const [, [logsRequest]] = client.search.mock.calls;
-      expect(JSON.stringify(logsRequest?.aggs)).toContain('"browsers"');
+      expect(JSON.stringify(client.search.mock.calls[0][0]?.aggs)).toContain('"browsers"');
     });
 
     it('reads the breakdowns from the logs when the user cannot read the summaries', async () => {
-      const { client, esClient } = createTracedEsClientMock();
-      client.search
-        .mockRejectedValueOnce(
-          new errors.ResponseError({
-            statusCode: 403,
-            body: { error: { type: 'security_exception', reason: 'unauthorized' } },
-            headers: {},
-            meta: {} as never,
-            warnings: [],
-          })
-        )
-        .mockResolvedValueOnce({} as never);
+      const { client, esClient } = setup([]);
+      client.esql.query.mockRejectedValue(
+        new errors.ResponseError({
+          statusCode: 403,
+          body: { error: { type: 'security_exception', reason: 'unauthorized' } },
+          headers: {},
+          meta: {} as never,
+          warnings: [],
+        })
+      );
 
       const { summariesQuery } = await getOtelUsage({ esClient, ...OVERVIEW });
 
       expect(summariesQuery).toBeNull();
-      expect(client.search).toHaveBeenCalledTimes(2);
+      expect(client.search).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -226,12 +241,12 @@ describe('getOtelUsage', () => {
       ['a page filter', { filters: { pageUrl: [{ value: '/cart', exclude: false }] } }],
       ['summaries that are not there or are rebuilt', { summaries: null }],
     ])('reads the breakdowns from the logs alone for %s', async (_name, narrowing) => {
-      const { client, esClient } = createTracedEsClientMock();
-      client.search.mockResolvedValue({} as never);
+      const { client, esClient } = setup(sessionsRows(4));
 
       const { summariesQuery } = await getOtelUsage({ esClient, ...OVERVIEW, ...narrowing });
 
       expect(summariesQuery).toBeNull();
+      expect(client.esql.query).not.toHaveBeenCalled();
       expect(client.search).toHaveBeenCalledTimes(1);
     });
   });

@@ -137,14 +137,11 @@ describe('AudienceMapPanel', () => {
     const { attributes } = lastProps();
     const state = stateOf(lastProps());
     expect(attributes.visualizationType).toBe('lnsChoropleth');
-    expect(state).toContain('"sourceField":"web_vital_histograms.lcp"');
-    expect(state).toContain('"operationType":"percentile"');
-    expect(state).toContain('"sourceField":"geo.country_iso"');
-    expect(state).not.toContain('esql');
+    expect(state).toContain('FROM digital-experience-sessions-browser-*');
+    expect(state).toContain('PERCENTILE(web_vital_histograms.lcp::tdigest, 75)');
+    expect(state).not.toContain('FROM logs-');
+    // The usage's query scopes the summaries, which have no time field.
     expect(JSON.stringify(attributes.state.filters)).toContain('"service.name":"shop"');
-    expect(JSON.stringify(attributes.state.adHocDataViews)).toContain(
-      'digital-experience-sessions-browser-*'
-    );
   });
 
   it('waits for the usage, which tells whether the map reads the summaries or the events', () => {

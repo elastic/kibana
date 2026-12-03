@@ -5,36 +5,24 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
+import { esql, type ComposerQuery } from '@elastic/esql';
+import { escapeStringValue } from '@kbn/esql-utils';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import type { OverviewFilters } from '../../../../common/overview_filters';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
 import type { BreakdownItem, Breakdowns } from '../../../../common/types/usage';
+import { runEsql } from '../../../lib/esql';
 import {
-  getPercentile,
-  p75Of,
-  sumOf,
-  type PercentilesAggregation,
-} from '../../../lib/helpers/aggregations';
-import {
-  crossingEdgesFilter,
+  crossingEdgesCondition,
   withinEdgeShare,
   type EdgeCount,
 } from '../../../services/sessions/summaries_cover';
-import { summaryFilterClauses } from '../../overview/otel/summary_filters';
-import { SESSION_FACET_FIELDS, sessionScopeFilters } from '../../sessions/list_sessions';
+import { summariesScopeQuery, type SummariesScope } from '../../overview/otel/summary_filters';
+import { SESSION_FACET_FIELDS } from '../../sessions/list_sessions';
 import { USAGE_SESSIONS_BREAKDOWNS_SPAN_NAME } from '../constants';
 
-export interface SessionsBreakdownsParams {
-  serviceName: string;
-  start: number;
-  end: number;
-  environment?: string;
-  /** Only the filters the summaries have too (`canReadSummaries`) narrow the sessions. */
-  filters?: OverviewFilters;
-}
+export type SessionsBreakdownsParams = SummariesScope;
 
 /** The summary field of each breakdown, and how many rows it lists, as the events' do. */
 const BREAKDOWN_FIELDS = {
@@ -48,150 +36,108 @@ type BreakdownName = keyof typeof BREAKDOWN_FIELDS;
 
 const BREAKDOWN_NAMES = Object.keys(BREAKDOWN_FIELDS) as BreakdownName[];
 
-const PAGE_LOADS = sumOf('page_load_count');
+/** The row of the totals, in the `breakdown` column. */
+const TOTAL = 'total';
 
 /** The counts of a row the bound applies to: its page loads, JS errors and LCP and INP samples. */
-const ROW_COUNTS = {
-  pageLoads: PAGE_LOADS,
-  jsErrors: sumOf('js_error_count'),
-  lcpSamples: sumOf('web_vital_samples.lcp.count'),
-  inpSamples: sumOf('web_vital_samples.inp.count'),
+const ROW_COUNTS = [
+  ['page_loads', 'page_load_count'],
+  ['js_errors', 'js_error_count'],
+  ['lcp_samples', 'web_vital_samples.lcp.count'],
+  ['inp_samples', 'web_vital_samples.inp.count'],
+] as const;
+
+type RowCount = (typeof ROW_COUNTS)[number][0];
+
+/** A row of `sessionsBreakdownsQuery`: the totals, or one value of a breakdown. */
+type SessionsBreakdownsRow = Record<RowCount | `crossing_${RowCount}`, number | null> & {
+  breakdown: BreakdownName | typeof TOTAL;
+  name: string | null;
+  lcp: number | null;
+  inp: number | null;
+  recorded_sessions: number | null;
+  country_vitals: number | null;
 };
 
-type RowCount = keyof typeof ROW_COUNTS;
+const COLUMN_SEPARATOR = ',\n          ';
 
-const ROW_COUNT_NAMES = Object.keys(ROW_COUNTS) as RowCount[];
-
-/** What the sessions crossing the period's edges hold of the counts. */
-const crossingEdgesAgg = (
-  { start, end }: Pick<SessionsBreakdownsParams, 'start' | 'end'>,
-  counts: Record<string, object>
-) => ({ filter: crossingEdgesFilter(start, end), aggs: counts });
-
-const atLeastOne = (field: string): estypes.QueryDslQueryContainer => ({
-  range: { [field]: { gte: 1 } },
-});
-
-/**
- * The sessions of the application that overlap the period, in the environment and narrowed by the
- * filters the summaries have: what the breakdowns read, and the country map too.
- */
-export const sessionsBreakdownsQuery = ({
-  serviceName,
-  start,
-  end,
-  environment,
-  filters = {},
-}: SessionsBreakdownsParams): estypes.QueryDslQueryContainer => ({
-  bool: {
-    filter: [
-      ...sessionScopeFilters({
-        serviceName,
-        start: new Date(start).toISOString(),
-        end: new Date(end).toISOString(),
-        environment,
-      }),
-      ...summaryFilterClauses(filters),
-    ],
-  },
-});
+/** The page loads and the bounded counts of rows, and what the crossing sessions hold of them. */
+const rowCountStats = (counts: ReadonlyArray<(typeof ROW_COUNTS)[number]>) =>
+  counts.flatMap(([name, field]) => [
+    `${name} = SUM(${field})`,
+    `crossing_${name} = SUM(${field}) WHERE is_crossing`,
+  ]);
 
 /**
  * The breakdowns and their segments from the session summaries, of the sessions that overlap the
- * period with all their page loads, vitals and JS errors, as the KPI row reads them. A row's LCP
- * and INP merge its sessions' histograms, so every row has them, not only the rows with the most
- * vitals as on the events.
+ * period (the request's `filter`, `summariesScopeQuery`) with all their page loads, vitals and JS
+ * errors, as the KPI row reads them, in one query: a `FORK` branch for the totals and one per
+ * breakdown, each row tagged by its `breakdown`. A row's LCP and INP merge its sessions'
+ * histograms, cast to `tdigest` for ES|QL's `PERCENTILE`, so every row has them, not only the rows
+ * with the most vitals as on the events. A value whose sessions loaded no page is no row, as on
+ * the events, which count page loads. The `crossing_` columns are what the sessions crossing the
+ * period's edges hold, which bounds what the summaries count beyond the events.
  */
-export const sessionsBreakdownsSearch = (params: SessionsBreakdownsParams) => ({
-  index: SESSIONS_INDEX_PATTERN,
-  size: 0,
-  // Whether there is a session at all.
-  track_total_hits: 1,
-  // Before sessions are set up there is no index, and no sessions.
-  ignore_unavailable: true,
-  allow_no_indices: true,
-  // A shard that fails fails the search, so a failure is never shown as fewer page loads.
-  allow_partial_search_results: false,
-  query: sessionsBreakdownsQuery(params),
-  aggs: {
-    pageLoads: PAGE_LOADS,
-    crossingEdges: crossingEdgesAgg(params, { pageLoads: PAGE_LOADS }),
-    ...Object.fromEntries(
-      BREAKDOWN_NAMES.map((name) => {
-        const [field, size] = BREAKDOWN_FIELDS[name];
-        return [
-          name,
-          {
-            terms: { field, size, order: { pageLoads: 'desc' as const } },
-            aggs: {
-              ...ROW_COUNTS,
-              lcp: p75Of('web_vital_histograms.lcp'),
-              inp: p75Of('web_vital_histograms.inp'),
-              // A row bounds its own counts: one long session can weigh on a row and not on all.
-              crossingEdges: crossingEdgesAgg(params, ROW_COUNTS),
-            },
-          },
-        ];
-      })
-    ),
+export const sessionsBreakdownsQuery = ({
+  start,
+  end,
+}: Pick<SessionsBreakdownsParams, 'start' | 'end'>): ComposerQuery => {
+  const totals = [
+    'recorded_sessions = COUNT(*)',
+    ...rowCountStats(ROW_COUNTS.slice(0, 1)),
     // What the country map draws: a session with a country and an LCP or INP.
-    countryVitals: {
-      filter: {
-        bool: {
-          filter: [{ exists: { field: SESSION_FACET_FIELDS.countries } }],
-          should: [
-            atLeastOne('web_vital_samples.lcp.count'),
-            atLeastOne('web_vital_samples.inp.count'),
-          ],
-          minimum_should_match: 1,
-        },
-      },
-    },
-  },
+    `country_vitals = COUNT(*) WHERE ${SESSION_FACET_FIELDS.countries} IS NOT NULL AND (web_vital_samples.lcp.count >= 1 OR web_vital_samples.inp.count >= 1)`,
+  ];
+  const rows = [
+    ...rowCountStats(ROW_COUNTS),
+    'lcp = PERCENTILE(web_vital_histograms.lcp::tdigest, 75)',
+    'inp = PERCENTILE(web_vital_histograms.inp::tdigest, 75)',
+  ];
+  const branch = (name: BreakdownName) => {
+    const [field, size] = BREAKDOWN_FIELDS[name];
+    return `(WHERE ${field} IS NOT NULL
+        | STATS ${rows.join(COLUMN_SEPARATOR)}
+          BY name = ${field}
+        | WHERE page_loads > 0
+        | SORT page_loads DESC, name ASC
+        | LIMIT ${size}
+        | EVAL breakdown = ${escapeStringValue(name)})`;
+  };
+  return esql(
+    [
+      `FROM ${SESSIONS_INDEX_PATTERN}`,
+      `| EVAL is_crossing = ${crossingEdgesCondition(start, end)}`,
+      `| FORK (STATS ${totals.join(COLUMN_SEPARATOR)}
+        | EVAL breakdown = ${escapeStringValue(TOTAL)})
+       ${BREAKDOWN_NAMES.map(branch).join('\n       ')}`,
+    ].join('\n')
+  );
+};
+
+const valueOf = (value: number | null | undefined): number => value ?? 0;
+
+const toItem = ({
+  name,
+  page_loads: pageLoads,
+  lcp,
+  inp,
+  js_errors: jsErrors,
+}: SessionsBreakdownsRow): BreakdownItem => ({
+  name: String(name),
+  pageLoads: valueOf(pageLoads),
+  lcpP75Ms: lcp,
+  inpP75Ms: inp,
+  jsErrors: valueOf(jsErrors),
 });
 
-type RowCounts = Record<RowCount, { value: number | null }>;
-
-type BreakdownBucket = RowCounts & {
-  key: string | number;
-  lcp: PercentilesAggregation;
-  inp: PercentilesAggregation;
-  crossingEdges: RowCounts;
-};
-
-type SessionsBreakdownsAggregations = Record<BreakdownName, { buckets: BreakdownBucket[] }> & {
-  pageLoads: { value: number | null };
-  crossingEdges: { pageLoads: { value: number | null } };
-  countryVitals: { doc_count: number };
-};
-
 /** The total page loads and each count of every row, with what the crossing sessions hold. */
-const edgeCountsOf = (aggregations: SessionsBreakdownsAggregations): EdgeCount[] => [
-  {
-    total: aggregations.pageLoads.value ?? 0,
-    crossing: aggregations.crossingEdges.pageLoads.value ?? 0,
-  },
-  ...BREAKDOWN_NAMES.flatMap((name) =>
-    aggregations[name].buckets.flatMap((bucket) =>
-      ROW_COUNT_NAMES.map((count) => ({
-        total: bucket[count].value ?? 0,
-        crossing: bucket.crossingEdges[count].value ?? 0,
-      }))
-    )
-  ),
-];
-
-// A value whose sessions loaded no page is no row, as on the events, which count page loads.
-const toItems = ({ buckets }: { buckets: BreakdownBucket[] }): BreakdownItem[] =>
-  buckets
-    .filter(({ pageLoads }) => (pageLoads.value ?? 0) > 0)
-    .map(({ key, pageLoads, lcp, inp, jsErrors }) => ({
-      name: String(key),
-      pageLoads: pageLoads.value ?? 0,
-      lcpP75Ms: getPercentile(lcp),
-      inpP75Ms: getPercentile(inp),
-      jsErrors: jsErrors.value ?? 0,
-    }));
+const edgeCountsOf = (rows: readonly SessionsBreakdownsRow[]): EdgeCount[] =>
+  rows.flatMap((row) =>
+    (row.breakdown === TOTAL ? ROW_COUNTS.slice(0, 1) : ROW_COUNTS).map(([count]) => ({
+      total: valueOf(row[count]),
+      crossing: valueOf(row[`crossing_${count}`]),
+    }))
+  );
 
 /** The breakdowns of the Overview, and whether the country map has anything to draw. */
 export interface SessionsBreakdowns {
@@ -200,20 +146,26 @@ export interface SessionsBreakdowns {
 }
 
 const toSessionsBreakdowns = (
-  aggregations: SessionsBreakdownsAggregations
-): SessionsBreakdowns => ({
-  breakdowns: {
-    pageLoads: aggregations.pageLoads.value ?? 0,
-    browsers: toItems(aggregations.browsers),
-    operatingSystems: toItems(aggregations.operatingSystems),
-    devices: toItems(aggregations.devices),
-    countries: toItems(aggregations.countries),
-  },
-  hasCountryVitals: aggregations.countryVitals.doc_count > 0,
-});
-
-const hasHits = ({ hits }: estypes.SearchResponse<unknown>): boolean =>
-  (typeof hits.total === 'number' ? hits.total : (hits.total?.value ?? 0)) > 0;
+  total: SessionsBreakdownsRow,
+  rows: readonly SessionsBreakdownsRow[]
+): SessionsBreakdowns => {
+  // `FORK` keeps no order across its branches' rows, so each breakdown is sorted again.
+  const itemsOf = (name: BreakdownName) =>
+    rows
+      .filter(({ breakdown }) => breakdown === name)
+      .map(toItem)
+      .sort((a, b) => b.pageLoads - a.pageLoads);
+  return {
+    breakdowns: {
+      pageLoads: valueOf(total.page_loads),
+      browsers: itemsOf('browsers'),
+      operatingSystems: itemsOf('operatingSystems'),
+      devices: itemsOf('devices'),
+      countries: itemsOf('countries'),
+    },
+    hasCountryVitals: valueOf(total.country_vitals) > 0,
+  };
+};
 
 /**
  * The breakdowns from the session summaries, or `undefined` when they can't answer: the user can't
@@ -226,15 +178,15 @@ export const getSessionsBreakdowns = async (
   params: SessionsBreakdownsParams
 ): Promise<SessionsBreakdowns | undefined> => {
   try {
-    const response = await esClient.search(
+    const rows = await runEsql<SessionsBreakdownsRow>(
+      esClient,
       USAGE_SESSIONS_BREAKDOWNS_SPAN_NAME,
-      sessionsBreakdownsSearch(params)
+      sessionsBreakdownsQuery(params),
+      summariesScopeQuery(params)
     );
-    const aggregations = response.aggregations as unknown as
-      | SessionsBreakdownsAggregations
-      | undefined;
-    return hasHits(response) && aggregations && withinEdgeShare(edgeCountsOf(aggregations))
-      ? toSessionsBreakdowns(aggregations)
+    const total = rows.find(({ breakdown }) => breakdown === TOTAL);
+    return total && valueOf(total.recorded_sessions) > 0 && withinEdgeShare(edgeCountsOf(rows))
+      ? toSessionsBreakdowns(total, rows)
       : undefined;
   } catch (error) {
     // The usage route asks for the Overview's privileges, not the read of the summaries.

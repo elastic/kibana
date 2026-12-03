@@ -10,99 +10,66 @@ import { withSpan } from '@kbn/apm-utils';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../../common/core_web_vitals';
-import type { OverviewFilters } from '../../../../common/overview_filters';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import type { WebVitals } from '../../../../common/types/applications';
-import { p75Of, sumOf, type PercentilesAggregation } from '../../../lib/helpers/aggregations';
+import { toSummedVitalAggregation, toWebVitals } from '../../../lib/helpers/web_vitals';
 import {
-  summedVitalAggs,
-  toSummedVitalAggregation,
-  toWebVitals,
-  type SummedVitalBucket,
-} from '../../../lib/helpers/web_vitals';
-import { crossingEdgesFilter, withinEdgeShare } from '../../../services/sessions/summaries_cover';
-import { sessionScopeFilters } from '../../sessions/list_sessions';
+  crossingEdgesCondition,
+  withinEdgeShare,
+} from '../../../services/sessions/summaries_cover';
 import { OVERVIEW_SESSIONS_WEB_VITALS_SPAN_NAME } from '../constants';
-import { summaryFilterClauses } from './summary_filters';
+import { summariesScopeQuery, type SummariesScope } from './summary_filters';
 
-export interface SessionsWebVitalsParams {
-  serviceName: string;
-  start: number;
-  end: number;
-  environment?: string;
-  /** Only the filters the summaries have too (`canReadSummaries`) narrow the sessions. */
-  filters?: OverviewFilters;
-}
+export type SessionsWebVitalsParams = SummariesScope;
+
+/** The columns of one vital in `sessionsWebVitalsQuery`'s row. */
+type VitalColumn = 'samples' | 'good' | 'needs_improvement' | 'p75' | 'crossing_samples';
+
+type SessionsWebVitalsRow = Record<`${CoreWebVital}_${VitalColumn}`, number | null> & {
+  recorded_sessions: number;
+};
 
 /**
- * The web vitals of the sessions that overlap the period, from their summaries: a session counts
- * with all its samples, as in the KPI row. The ratings add up the samples of every session, and
- * the p75 merges their histograms into one distribution, which their own p75s can't give.
+ * The web vitals of the sessions that overlap the period (the request's `filter`,
+ * `summariesScopeQuery`), from their summaries: a session counts with all its samples, as in the
+ * KPI row. The ratings add up the samples of every session, and the p75 merges their histograms,
+ * cast to `tdigest` for ES|QL's `PERCENTILE`, into one distribution, which their own p75s can't
+ * give. The `crossing_samples` of a vital are those of the sessions crossing the period's edges,
+ * which bound those the summaries have beyond the events.
  */
-export const sessionsWebVitalsSearch = ({
-  serviceName,
+export const sessionsWebVitalsQuery = ({
   start,
   end,
-  environment,
-  filters = {},
-}: SessionsWebVitalsParams): estypes.SearchRequest => ({
-  index: SESSIONS_INDEX_PATTERN,
-  size: 0,
-  // Whether there is a session at all.
-  track_total_hits: 1,
-  // Before sessions are set up there is no index, and no sessions.
-  ignore_unavailable: true,
-  allow_no_indices: true,
-  // A shard that fails fails the search, so a failure is never shown as better or missing vitals.
-  allow_partial_search_results: false,
-  query: {
-    bool: {
-      filter: [
-        ...sessionScopeFilters({
-          serviceName,
-          start: new Date(start).toISOString(),
-          end: new Date(end).toISOString(),
-          environment,
-        }),
-        ...summaryFilterClauses(filters),
-      ],
-    },
-  },
-  aggs: Object.fromEntries(
-    CORE_WEB_VITALS.map((vital) => [
-      vital,
-      summedVitalAggs(vital, {
-        p75: p75Of(`web_vital_histograms.${vital}`),
-        // The samples of the sessions crossing the period's edges, which bound those the
-        // summaries have beyond the events.
-        crossingEdges: {
-          filter: crossingEdgesFilter(start, end),
-          aggs: { samples: sumOf(`web_vital_samples.${vital}.count`) },
-        },
-      }),
-    ])
-  ),
-});
+}: Pick<SessionsWebVitalsParams, 'start' | 'end'>) =>
+  [
+    `FROM ${SESSIONS_INDEX_PATTERN}`,
+    `| EVAL is_crossing = ${crossingEdgesCondition(start, end)}`,
+    `| STATS ${[
+      'recorded_sessions = COUNT(*)',
+      ...CORE_WEB_VITALS.flatMap((vital) => [
+        `${vital}_samples = SUM(web_vital_samples.${vital}.count)`,
+        `${vital}_good = SUM(web_vital_samples.${vital}.good)`,
+        `${vital}_needs_improvement = SUM(web_vital_samples.${vital}.needs_improvement)`,
+        `${vital}_p75 = PERCENTILE(web_vital_histograms.${vital}::tdigest, 75)`,
+        `${vital}_crossing_samples = SUM(web_vital_samples.${vital}.count) WHERE is_crossing`,
+      ]),
+    ].join(',\n       ')}`,
+  ].join('\n');
 
-type SessionsWebVitalsAggregations = Record<
-  CoreWebVital,
-  SummedVitalBucket & {
-    p75: PercentilesAggregation;
-    crossingEdges: { samples: { value: number | null } };
-  }
->;
+const valueOf = (value: number | null | undefined): number => value ?? 0;
 
-const isWithinEdgeShare = (aggregations: SessionsWebVitalsAggregations): boolean =>
-  withinEdgeShare(
-    CORE_WEB_VITALS.map((vital) => ({
-      total: aggregations[vital].samples.value,
-      crossing: aggregations[vital].crossingEdges.samples.value ?? 0,
-    }))
-  );
-
-const toSessionsWebVitals = (aggregations: SessionsWebVitalsAggregations): WebVitals => {
-  const vitalOf = (vital: CoreWebVital) =>
-    toSummedVitalAggregation(aggregations[vital], aggregations[vital].p75);
+const toSessionsWebVitals = (row: SessionsWebVitalsRow): WebVitals => {
+  const vitalOf = (vital: CoreWebVital) => {
+    const p75 = row[`${vital}_p75`];
+    return toSummedVitalAggregation(
+      {
+        samples: { value: valueOf(row[`${vital}_samples`]) },
+        good: { value: valueOf(row[`${vital}_good`]) },
+        needsImprovement: { value: valueOf(row[`${vital}_needs_improvement`]) },
+      },
+      { values: p75 === null ? [] : [{ key: 75, value: p75 }] }
+    );
+  };
   return toWebVitals({
     lcp: vitalOf('lcp'),
     inp: vitalOf('inp'),
@@ -112,8 +79,21 @@ const toSessionsWebVitals = (aggregations: SessionsWebVitalsAggregations): WebVi
   });
 };
 
-const hasHits = ({ hits }: estypes.SearchResponse<unknown>): boolean =>
-  (typeof hits.total === 'number' ? hits.total : (hits.total?.value ?? 0)) > 0;
+const isWithinEdgeShare = (row: SessionsWebVitalsRow): boolean =>
+  withinEdgeShare(
+    CORE_WEB_VITALS.map((vital) => ({
+      total: valueOf(row[`${vital}_samples`]),
+      crossing: valueOf(row[`${vital}_crossing_samples`]),
+    }))
+  );
+
+/** The one row of the query's columns and values. */
+const firstRow = ({ columns, values }: estypes.EsqlEsqlResult): SessionsWebVitalsRow | undefined =>
+  values[0]
+    ? (Object.fromEntries(
+        columns.map(({ name }, index) => [name, values[0][index]])
+      ) as SessionsWebVitalsRow)
+    : undefined;
 
 /**
  * The web vitals of the period from the session summaries, or `undefined` when they can't answer:
@@ -128,12 +108,18 @@ export const getSessionsWebVitals = (
 ): Promise<WebVitals | undefined> =>
   withSpan(OVERVIEW_SESSIONS_WEB_VITALS_SPAN_NAME, async () => {
     try {
-      const response = await esClient.search(sessionsWebVitalsSearch(params), { signal });
-      const aggregations = response.aggregations as unknown as
-        | SessionsWebVitalsAggregations
-        | undefined;
-      return hasHits(response) && aggregations && isWithinEdgeShare(aggregations)
-        ? toSessionsWebVitals(aggregations)
+      const row = firstRow(
+        await esClient.esql.query(
+          {
+            query: sessionsWebVitalsQuery(params),
+            filter: summariesScopeQuery(params),
+            allow_partial_results: false,
+          },
+          { signal }
+        )
+      );
+      return row && row.recorded_sessions > 0 && isWithinEdgeShare(row)
+        ? toSessionsWebVitals(row)
         : undefined;
     } catch (error) {
       // The Overview route asks for the Overview's privileges, not the read of the summaries.

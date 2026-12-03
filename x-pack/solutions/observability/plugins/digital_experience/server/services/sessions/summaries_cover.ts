@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
+import { escapeStringValue } from '@kbn/esql-utils';
 import { getPreviousPeriod } from '../../../common/mobile/kpis';
 import { isWithinSessionsRetention, SESSIONS_LOOKBACK_DAYS } from '../../../common/sessions';
 import type { SummariesReach } from './summaries_reach';
@@ -32,23 +32,16 @@ export const MAX_EDGE_SHARE = 0.02;
  */
 export const MIN_BOUNDED_COUNT = 50;
 
+const esqlDate = (time: number): string =>
+  `TO_DATETIME(${escapeStringValue(new Date(time).toISOString())})`;
+
 /**
- * The summaries of the sessions that cross the range's edges: those that started before it or end
- * after it. They are the only ones with events outside the range, so what they hold bounds what the
- * summaries count beyond the events.
+ * The ES|QL condition of the summaries of the sessions that cross the range's edges: those that
+ * started before it or end after it. They are the only ones with events outside the range, so what
+ * they hold bounds what the summaries count beyond the events.
  */
-export const crossingEdgesFilter = (
-  start: number,
-  end: number
-): estypes.QueryDslQueryContainer => ({
-  bool: {
-    should: [
-      { range: { start_time: { lt: new Date(start).toISOString() } } },
-      { range: { end_time: { gt: new Date(end).toISOString() } } },
-    ],
-    minimum_should_match: 1,
-  },
-});
+export const crossingEdgesCondition = (start: number, end: number): string =>
+  `start_time < ${esqlDate(start)} OR end_time > ${esqlDate(end)}`;
 
 /** A count of the summaries, and the part of it from the sessions crossing the range's edges. */
 export interface EdgeCount {

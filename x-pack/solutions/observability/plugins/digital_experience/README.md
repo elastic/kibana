@@ -820,21 +820,28 @@ Summaries being rebuilt for another version, a page filter or a KQL query read t
 scorecard always reads the events: its baseline reaches back further than the summaries are kept,
 and its periods compare only on the same source.
 
-Read from the summaries by those rules, of the sessions that overlap the range:
+Read from the summaries by those rules, of the sessions that overlap the range, each with one ES|QL
+query whose `filter` is the scope of the summaries (`summariesScopeQuery`):
 
-- The KPI row.
+- The KPI row (`sessions_kpis.ts`): each summary counts as the `1 / session.sampling_rate` sessions
+  it stands for, summed in the query.
 - The Core Web Vitals panel: the p75 of each vital merges the sessions' `web_vital_histograms`, and
   the ratings add up their `web_vital_samples`. The logs search then leaves the vitals out
   (`withWebVitals`).
 - The breakdowns and their segments (`sessions_breakdowns.ts`): the page loads, LCP and INP p75 and
-  JS errors of each browser, system, device and country. The usage search then leaves them out
-  (`withBreakdowns`), and the usage response carries the summaries' query (`summariesQuery`).
-- The country map, which takes that query: a Lens region map on a data view of the summaries, with
-  the p75 of `web_vital_histograms`. ES|QL takes a percentile of a `histogram` field only cast to
-  `tdigest` or `exponential_histogram` (`PERCENTILE(field::tdigest, 75)`, Elasticsearch 9.4), which
-  gave the same p75s within 1.3%; without the cast, the p75 of the sessions' own p75s was 3% to 6%
-  off at the median and up to 88% for a country. The map waits for the usage to know which source
-  to draw.
+  JS errors of each browser, system, device and country, a `FORK` branch each and one for the
+  totals. The usage search then leaves them out (`withBreakdowns`), and the usage response carries
+  the scope of the summaries (`summariesQuery`).
+- The country map, which takes that scope as the filter of its ES|QL Lens query
+  (`audienceMapSummariesQuery`). The map waits for the usage to know which source to draw.
+
+ES|QL takes a percentile of a `histogram` field only cast to `tdigest` or `exponential_histogram`
+(`PERCENTILE(field::tdigest, 75)`, Elasticsearch 9.4); without the cast, the p75 of the sessions'
+own p75s was 3% to 6% off at the median and up to 88% for a country. Against the `percentiles`
+aggregation the queries replaced, on synthtrace data: every count and sum was the same, the KPI and
+vital p75s within 1%, and the p75 of a breakdown row or a country within 0.5% at the median but up
+to 7% to 23% for a small one, which the aggregation had closer to the events. The ES|QL queries took
+3 to 4 times as long, 5 to 60 ms against 1 to 26 ms on a local node.
 
 How far the summaries are from the events depends on how long the sessions last, which is why the
 gate measures it instead of trusting a range length. On 48 hours of synthtrace data, two apps,

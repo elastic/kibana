@@ -26,6 +26,7 @@ import { overviewDiscoverQueries } from './discover_queries';
 import {
   overviewKpiCountsQuery,
   overviewKpisQuery,
+  type KpiCounts,
   type OverviewKpiCountsRow,
   type OverviewKpisRow,
 } from './kpis_query';
@@ -44,9 +45,6 @@ const ratioOf = (count: number, total: number): number | null => (total > 0 ? co
  */
 const errorFreeShareOf = (sessions: number, sessionsWithErrors: number): number =>
   1 - Math.min(sessionsWithErrors, sessions) / sessions;
-
-/** The counts of one period, over every session. */
-type KpiCounts = Required<Omit<OverviewKpiCountsRow, 'session_rate'>>;
 
 /** The counts of the events per session rate, extrapolated to all sessions. */
 const extrapolatedCounts = (countRows: readonly OverviewKpiCountsRow[]): KpiCounts => {
@@ -246,8 +244,8 @@ const getSummariesKpis = async ({
         load_time_samples: loadTimeSamples,
         request_latency_ms: requestLatencyMs,
       },
-      // Each sampled session stands for `1 / rate` sessions, as in the events' counts.
-      extrapolatedCounts(counts)
+      // Scaled up by the sessions' rates in the query, as the events' counts are.
+      counts
     );
   return { current: toPeriodKpis(sessions.current), previous: toPeriodKpis(sessions.previous) };
 };

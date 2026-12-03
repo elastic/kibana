@@ -6,7 +6,7 @@
  */
 
 import {
-  crossingEdgesFilter,
+  crossingEdgesCondition,
   summariesCover,
   summariesCoverPeriod,
   withinEdgeShare,
@@ -76,17 +76,11 @@ describe('summariesCover', () => {
   });
 });
 
-describe('crossingEdgesFilter', () => {
-  it('selects the sessions that started before the range or end after it', () => {
-    expect(crossingEdgesFilter(DAY, 2 * DAY)).toEqual({
-      bool: {
-        should: [
-          { range: { start_time: { lt: new Date(DAY).toISOString() } } },
-          { range: { end_time: { gt: new Date(2 * DAY).toISOString() } } },
-        ],
-        minimum_should_match: 1,
-      },
-    });
+describe('crossingEdgesCondition', () => {
+  it('matches the sessions that started before the range or end after it', () => {
+    expect(crossingEdgesCondition(DAY, 2 * DAY)).toBe(
+      'start_time < TO_DATETIME("1970-01-02T00:00:00.000Z") OR end_time > TO_DATETIME("1970-01-03T00:00:00.000Z")'
+    );
   });
 });
 

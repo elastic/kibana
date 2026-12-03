@@ -9,7 +9,10 @@ import React, { useMemo, useState } from 'react';
 import type { estypes } from '@elastic/elasticsearch';
 import { EuiButtonGroup, EuiFlexGroup, EuiFlexItem, EuiPagination, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { audienceMapQuery } from '../../../../../common/audience_map_esql';
+import {
+  audienceMapQuery,
+  audienceMapSummariesQuery,
+} from '../../../../../common/audience_map_esql';
 import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
 import type { Breakdowns } from '../../../../../common/types/usage';
@@ -24,11 +27,7 @@ import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { usePersistedChoice } from '../../../../hooks/use_persisted_choice';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
-import {
-  audienceMapAttributes,
-  audienceMapConfig,
-  audienceMapSummariesConfig,
-} from '../utils/audience_map_lens';
+import { audienceMapAttributes, audienceMapConfig } from '../utils/audience_map_lens';
 import { Breakdown, breakdownItems, type BreakdownFilterName } from './breakdown_list';
 import { FILTER_LABELS } from './overview_filter_labels';
 
@@ -181,13 +180,13 @@ export function AudienceMapPanel({
   const attributes = useMemo(
     () =>
       audienceMapAttributes(
-        summariesQuery
-          ? audienceMapSummariesConfig({ vital, title: chartTitle(vital), query: summariesQuery })
-          : audienceMapConfig({
-              vital,
-              title: chartTitle(vital),
-              query: audienceMapQuery(vital, { serviceName, environment, filters }),
-            })
+        audienceMapConfig({
+          vital,
+          title: chartTitle(vital),
+          ...(summariesQuery
+            ? { query: audienceMapSummariesQuery(vital), scope: summariesQuery }
+            : { query: audienceMapQuery(vital, { serviceName, environment, filters }) }),
+        })
       ),
     [vital, serviceName, environment, filters, summariesQuery]
   );
@@ -243,8 +242,8 @@ export function AudienceMapPanel({
       data-test-subj="digitalExperienceOverviewAudienceMap"
     >
       {isMap && EmbeddableComponent ? (
-        // Mounted anew for another vital or source: the embeddable keeps the title and data source
-        // it was mounted with.
+        // Mounted anew for another vital or source: the embeddable keeps the title and filters it
+        // was mounted with.
         <EmbeddableComponent
           key={`${vital}-${summariesQuery ? 'summaries' : 'events'}`}
           id={`digitalExperienceOverviewAudienceMap-${vital}`}

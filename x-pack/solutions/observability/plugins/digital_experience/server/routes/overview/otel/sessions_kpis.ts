@@ -5,207 +5,139 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
+import { esql, type ComposerQuery } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import type { OverviewFilters, OverviewPercentile } from '../../../../common/overview_filters';
+import type { OverviewPercentile } from '../../../../common/overview_filters';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import { runEsql } from '../../../lib/esql';
 import {
-  getPercentile,
-  percentileOf,
-  sumOf,
-  type PercentilesAggregation,
-} from '../../../lib/helpers/aggregations';
-import {
-  crossingEdgesFilter,
+  crossingEdgesCondition,
   withinEdgeShare,
   type EdgeCount,
 } from '../../../services/sessions/summaries_cover';
-import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { OVERVIEW_SESSIONS_KPIS_SPAN_NAME } from '../constants';
-import type { OverviewKpiCountsRow, OverviewKpisRow } from './kpis_query';
-import { summaryFilterClauses } from './summary_filters';
+import type { KpiCounts } from './kpis_query';
+import { summariesScopeQuery, type SummariesScope } from './summary_filters';
 
-export interface SessionsKpisParams {
-  serviceName: string;
-  start: number;
-  end: number;
-  environment?: string;
-  /** Only the filters the summaries have too (`canReadSummaries`) narrow the sessions. */
-  filters?: OverviewFilters;
+export interface SessionsKpisParams extends SummariesScope {
   /** The percentile of the load time. */
   percentile: OverviewPercentile;
 }
 
-const LOAD_TIME_HISTOGRAM = 'load_time.histogram';
-const SAMPLING_RATE = 'session.sampling_rate';
+/** The counts each sampled session scales up, by the summary field they add up. */
+const COUNT_FIELDS = [
+  ['page_loads', 'page_load_count'],
+  ['js_errors', 'js_error_count'],
+  ['http_requests', 'http_request_count'],
+  ['failed_http_requests', 'http_failed_request_count'],
+] as const;
 
-/**
- * The most sampling rates the counts are split by. A rate is EDOT Browser configuration, so an
- * application has a few, one per release that changed it at most.
- */
-const MAX_SAMPLING_RATES = 100;
+/** The counts of the recorded samples, which the timings average or take a percentile over. */
+const SAMPLE_FIELDS = [
+  ['load_time_samples', 'load_time.count'],
+  ['timed_http_requests', 'http_request_duration.count'],
+] as const;
 
-/** The counts the bound applies to, by their summary field. */
-const BOUNDED_COUNTS = {
-  pageLoads: 'page_load_count',
-  jsErrors: 'js_error_count',
-  httpRequests: 'http_request_count',
-  failedHttpRequests: 'http_failed_request_count',
-  loadTimeSamples: 'load_time.count',
-  timedHttpRequests: 'http_request_duration.count',
-} as const;
+/** The columns the bound compares, and the `crossing_` column of each. */
+const BOUNDED_COLUMNS = [
+  'sessions',
+  ...COUNT_FIELDS.map(([name]) => name),
+  ...SAMPLE_FIELDS.map(([name]) => name),
+] as const;
 
-type BoundedCount = keyof typeof BOUNDED_COUNTS;
+type BoundedColumn = (typeof BOUNDED_COLUMNS)[number];
 
-const atLeastOne = (field: string): estypes.QueryDslQueryContainer => ({
-  range: { [field]: { gte: 1 } },
-});
-
-/**
- * The KPIs the session summaries hold, of the sessions that overlap the period, as the
- * Applications list reads them: a session counts with all its events, also those outside the
- * period. A session without a JS error or a failed HTTP request has none of the two counts. The
- * counts are per sampling rate, which the caller scales up as the events' (`extrapolatedCount`);
- * the timings are of the recorded sessions as they are.
- */
-export const sessionsKpisSearch = ({
-  serviceName,
-  start,
-  end,
-  environment,
-  filters = {},
-  percentile,
-}: SessionsKpisParams) => ({
-  index: SESSIONS_INDEX_PATTERN,
-  size: 0,
-  track_total_hits: false,
-  // Before sessions are set up there is no index, and no sessions.
-  ignore_unavailable: true,
-  allow_no_indices: true,
-  // A shard that fails fails the search, so a failure is never shown as lower or zero metrics.
-  allow_partial_search_results: false,
-  query: {
-    bool: {
-      filter: [
-        ...sessionScopeFilters({
-          serviceName,
-          start: new Date(start).toISOString(),
-          end: new Date(end).toISOString(),
-          environment,
-        }),
-        ...summaryFilterClauses(filters),
-      ],
-    },
-  },
-  aggs: {
-    byRate: {
-      terms: { field: SAMPLING_RATE, size: MAX_SAMPLING_RATES },
-      aggs: {
-        sessionsWithErrors: {
-          filter: {
-            bool: {
-              should: [atLeastOne('js_error_count'), atLeastOne('http_failed_request_count')],
-              minimum_should_match: 1,
-            },
-          },
-        },
-        pageLoads: sumOf('page_load_count'),
-        jsErrors: sumOf('js_error_count'),
-        httpRequests: sumOf('http_request_count'),
-        failedHttpRequests: sumOf('http_failed_request_count'),
-      },
-    },
-    loadTimeSamples: sumOf('load_time.count'),
-    requestDurationMs: sumOf('http_request_duration.sum_ms'),
-    timedHttpRequests: sumOf('http_request_duration.count'),
-    // The load times of every session as one distribution, which a summary's own p75 can't give.
-    loadTime: percentileOf(LOAD_TIME_HISTOGRAM, percentile),
-    // What the sessions crossing the period's edges hold, which bounds what the summaries count
-    // beyond the events.
-    crossingEdges: {
-      filter: crossingEdgesFilter(start, end),
-      aggs: Object.fromEntries(
-        Object.entries(BOUNDED_COUNTS).map(([name, field]) => [name, sumOf(field)])
-      ),
-    },
-  },
-});
-
-interface RateBucket {
-  /** The sampling rate. */
-  key: number;
-  /** The sessions recorded at it. */
-  doc_count: number;
-  sessionsWithErrors: { doc_count: number };
-  pageLoads: { value: number | null };
-  jsErrors: { value: number | null };
-  httpRequests: { value: number | null };
-  failedHttpRequests: { value: number | null };
-}
-
-interface SessionsKpisAggregations {
-  byRate: { buckets: RateBucket[] };
-  loadTimeSamples: { value: number | null };
-  requestDurationMs: { value: number | null };
-  timedHttpRequests: { value: number | null };
-  loadTime: PercentilesAggregation;
-  crossingEdges: { doc_count: number } & Record<BoundedCount, { value: number | null }>;
-}
-
-/**
- * The columns of `OverviewKpisRow` that the summaries have, their counts and the request latency.
- */
-export type SessionsKpisRow = Omit<OverviewKpisRow, 'request_duration'> & {
-  /** The counts of the sessions of each sampling rate, as the events' `overviewKpiCountsQuery`. */
-  counts: OverviewKpiCountsRow[];
-  /** The average duration of the HTTP requests that report one, `null` without any. */
-  request_latency_ms: number | null;
-  /** The sessions and each count, and what the sessions crossing the period's edges hold of them. */
-  edge_counts: EdgeCount[];
+/** The columns of `sessionsKpisQuery`'s row. */
+type SessionsKpisEsqlRow = Record<BoundedColumn | `crossing_${BoundedColumn}`, number | null> & {
+  recorded_sessions: number;
+  sessions_with_errors: number | null;
+  load_time: number | null;
+  request_duration_ms: number | null;
 };
 
-const toRow = (response: estypes.SearchResponse<unknown>): SessionsKpisRow => {
-  const aggregations = response.aggregations as unknown as SessionsKpisAggregations | undefined;
-  const timedHttpRequests = aggregations?.timedHttpRequests.value ?? 0;
-  const buckets = aggregations?.byRate.buckets ?? [];
-  const crossing = aggregations?.crossingEdges;
-  const totalOf = (name: 'pageLoads' | 'jsErrors' | 'httpRequests' | 'failedHttpRequests') =>
-    buckets.reduce((sum, bucket) => sum + (bucket[name].value ?? 0), 0);
-  const totals: Record<BoundedCount, number> = {
-    pageLoads: totalOf('pageLoads'),
-    jsErrors: totalOf('jsErrors'),
-    httpRequests: totalOf('httpRequests'),
-    failedHttpRequests: totalOf('failedHttpRequests'),
-    loadTimeSamples: aggregations?.loadTimeSamples.value ?? 0,
-    timedHttpRequests,
-  };
+const COLUMN_SEPARATOR = ',\n       ';
+
+/**
+ * The KPIs the session summaries hold, of the sessions that overlap the period (the request's
+ * `filter`, `summariesScopeQuery`), as the Applications list reads them: a session counts with all
+ * its events, also those outside the period. Each counts as the `1 / session.sampling_rate`
+ * sessions it stands for, as the events' counts are scaled; the timings are of the recorded
+ * sessions as they are. The load time merges the sessions' histograms, cast to `tdigest` for
+ * ES|QL's `PERCENTILE`. The `crossing_` columns are what the sessions crossing the period's edges
+ * hold, which bounds what the summaries count beyond the events.
+ */
+export const sessionsKpisQuery = ({
+  start,
+  end,
+  percentile,
+}: Pick<SessionsKpisParams, 'start' | 'end' | 'percentile'>): ComposerQuery => {
+  const counts = (where = '') =>
+    COUNT_FIELDS.map(
+      ([name, field]) => `${where ? 'crossing_' : ''}${name} = SUM(${field} * weight)${where}`
+    );
+  const samples = (where = '') =>
+    SAMPLE_FIELDS.map(
+      ([name, field]) => `${where ? 'crossing_' : ''}${name} = SUM(${field})${where}`
+    );
+  const crossing = ' WHERE is_crossing';
+  return esql(
+    [
+      `FROM ${SESSIONS_INDEX_PATTERN}`,
+      `| EVAL weight = 1 / TO_DOUBLE(session.sampling_rate),
+       has_error = js_error_count >= 1 OR http_failed_request_count >= 1,
+       is_crossing = ${crossingEdgesCondition(start, end)}`,
+      `| STATS ${[
+        'recorded_sessions = COUNT(*)',
+        'sessions = SUM(weight)',
+        'sessions_with_errors = SUM(weight) WHERE has_error',
+        ...counts(),
+        ...samples(),
+        `load_time = PERCENTILE(load_time.histogram::tdigest, ${percentile})`,
+        'request_duration_ms = SUM(http_request_duration.sum_ms)',
+        `crossing_sessions = SUM(weight)${crossing}`,
+        ...counts(crossing),
+        ...samples(crossing),
+      ].join(COLUMN_SEPARATOR)}`,
+    ].join('\n')
+  );
+};
+
+/** The KPIs of one period from the session summaries. */
+export interface SessionsKpisRow {
+  /** Every count, scaled up as the events' are. */
+  counts: KpiCounts;
+  load_time: number | null;
+  load_time_samples: number;
+  /** The average duration of the HTTP requests that report one, `null` without any. */
+  request_latency_ms: number | null;
+  /** The summaries the period has, as recorded. */
+  recorded_sessions: number;
+  /** The sessions and each count, and what the sessions crossing the period's edges hold of them. */
+  edge_counts: EdgeCount[];
+}
+
+const toRow = (row: SessionsKpisEsqlRow | undefined): SessionsKpisRow => {
+  const countOf = (value: number | null | undefined) => Math.round(value ?? 0);
+  const timedHttpRequests = row?.timed_http_requests ?? 0;
   return {
-    counts: (aggregations?.byRate.buckets ?? []).map((bucket) => ({
-      session_rate: bucket.key,
-      sessions: bucket.doc_count,
-      sessions_with_errors: bucket.sessionsWithErrors.doc_count,
-      page_loads: bucket.pageLoads.value ?? 0,
-      js_errors: bucket.jsErrors.value ?? 0,
-      http_requests: bucket.httpRequests.value ?? 0,
-      failed_http_requests: bucket.failedHttpRequests.value ?? 0,
-    })),
-    load_time_samples: aggregations?.loadTimeSamples.value ?? 0,
-    load_time: aggregations ? getPercentile(aggregations.loadTime) : null,
+    counts: {
+      sessions: countOf(row?.sessions),
+      sessions_with_errors: countOf(row?.sessions_with_errors),
+      page_loads: countOf(row?.page_loads),
+      js_errors: countOf(row?.js_errors),
+      http_requests: countOf(row?.http_requests),
+      failed_http_requests: countOf(row?.failed_http_requests),
+    },
+    load_time: row?.load_time ?? null,
+    load_time_samples: row?.load_time_samples ?? 0,
     request_latency_ms:
-      timedHttpRequests > 0
-        ? (aggregations?.requestDurationMs.value ?? 0) / timedHttpRequests
-        : null,
-    edge_counts: [
-      {
-        total: buckets.reduce((sum, bucket) => sum + bucket.doc_count, 0),
-        crossing: crossing?.doc_count ?? 0,
-      },
-      ...(Object.keys(BOUNDED_COUNTS) as BoundedCount[]).map((name) => ({
-        total: totals[name],
-        crossing: crossing?.[name].value ?? 0,
-      })),
-    ],
+      timedHttpRequests > 0 ? (row?.request_duration_ms ?? 0) / timedHttpRequests : null,
+    recorded_sessions: row?.recorded_sessions ?? 0,
+    edge_counts: BOUNDED_COLUMNS.map((column) => ({
+      total: row?.[column] ?? 0,
+      crossing: row?.[`crossing_${column}`] ?? 0,
+    })),
   };
 };
 
@@ -222,12 +154,17 @@ export const getSessionsKpis = async (
 ): Promise<{ current: SessionsKpisRow; previous: SessionsKpisRow } | undefined> => {
   try {
     const [current, previous] = await Promise.all(
-      [params, { ...params, ...previousPeriod }].map(async (period) =>
-        toRow(await esClient.search(OVERVIEW_SESSIONS_KPIS_SPAN_NAME, sessionsKpisSearch(period)))
-      )
+      [params, { ...params, ...previousPeriod }].map(async (period) => {
+        const [row] = await runEsql<SessionsKpisEsqlRow>(
+          esClient,
+          OVERVIEW_SESSIONS_KPIS_SPAN_NAME,
+          sessionsKpisQuery(period),
+          summariesScopeQuery(period)
+        );
+        return toRow(row);
+      })
     );
-    // A rate has a bucket only with sessions.
-    const hasSessions = current.counts.length > 0 || previous.counts.length > 0;
+    const hasSessions = current.recorded_sessions > 0 || previous.recorded_sessions > 0;
     return hasSessions &&
       [current, previous].every(({ edge_counts: edges }) => withinEdgeShare(edges))
       ? { current, previous }
