@@ -25,6 +25,10 @@ steps:
       kuery: '{{ consts.kuery }}'
       lookback_days: __LOOKBACK_DAYS__
       time_zone: __TIME_ZONE__
+  - name: scorecard_pdf
+    type: digital-experience.renderScorecardPdf
+    with:
+      report: ${{ steps.scorecard.output.report }}
   - name: send_email
     type: email
     connector-id: __CONNECTOR_ID__
@@ -32,3 +36,5 @@ steps:
       to: __RECIPIENTS__
       subject: '{{ consts.email_subject }}'
       message: '{{ steps.scorecard.output.summary }}'
+      attachments:
+        - ${{ steps.scorecard_pdf.output }}

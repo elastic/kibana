@@ -72,6 +72,11 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
           },
         },
         {
+          name: 'scorecard_pdf',
+          type: 'digital-experience.renderScorecardPdf',
+          with: { report: '${{ steps.scorecard.output.report }}' },
+        },
+        {
           name: 'send_email',
           type: 'email',
           'connector-id': 'email-connector-1',
@@ -79,6 +84,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
             to: ['team@example.com'],
             subject: '{{ consts.email_subject }}',
             message: '{{ steps.scorecard.output.summary }}',
+            attachments: ['${{ steps.scorecard_pdf.output }}'],
           },
         },
       ],
@@ -179,7 +185,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
       email_subject: 'Report: {{ env }} "prod"',
     });
     expect(parsed.triggers[0].with.rrule.freq).toBe('WEEKLY\nsteps: []');
-    expect(parsed.steps).toHaveLength(2);
+    expect(parsed.steps).toHaveLength(3);
   });
 
   it('passes filters and kuery via consts when provided', () => {
