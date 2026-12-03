@@ -11,6 +11,15 @@ import type { ProtectionModes } from '../../../../../../common/endpoint/types';
 
 export type PolicyOs = 'windows' | 'mac' | 'linux';
 
+/** Save sends PUT /api/fleet/package_policies/{id}, in the worker's space. */
+const PACKAGE_POLICY_UPDATE_PATH = /\/api\/fleet\/package_policies\/[^/]+$/;
+
+/**
+ * Fleet can be slow while it sets up a new space. Shorter than the test timeout (60 s local, 90 s
+ * on Cloud), so this wait fails first and its message, with the status and body, is reported.
+ */
+const SAVE_TIMEOUT_MS = 30_000;
+
 /** Settings tab of the endpoint policy details page. Actions and locators only. */
 export class PolicySettingsPage {
   readonly saveButton: Locator;
@@ -75,7 +84,22 @@ export class PolicySettingsPage {
   /** Saves the form through the confirm modal and waits for the success toast, then closes it. */
   async save(): Promise<void> {
     await this.saveButton.click();
+    // Register the wait before Confirm so a fast response cannot be missed.
+    const saveResponse = this.page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' &&
+        PACKAGE_POLICY_UPDATE_PATH.test(new URL(response.url()).pathname),
+      { timeout: SAVE_TIMEOUT_MS }
+    );
+    // If Confirm fails first, the unawaited wait would reject later as an unhandled rejection.
+    saveResponse.catch(() => undefined);
     await this.confirmModalConfirmButton.click();
+    const response = await saveResponse;
+    if (response.status() !== 200) {
+      throw new Error(
+        `Saving the policy returned status ${response.status()}: ${await response.text()}`
+      );
+    }
     await this.successToast.waitFor({ state: 'visible' });
     // The toast can cover the form; close it so later actions and reads are not blocked.
     await this.successToast.getByTestId('toastCloseButton').click();
