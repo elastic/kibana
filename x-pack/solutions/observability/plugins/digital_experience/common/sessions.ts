@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { JsonObject } from '@kbn/utility-types';
 import type { CoreWebVital } from './core_web_vitals';
 import type { FrustrationCounts } from './frustration';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
@@ -102,6 +103,19 @@ export const SESSIONS_JOURNEY_URL_CANDIDATES = 3 * SESSIONS_JOURNEY_SIZE;
 export const SESSIONS_FRUSTRATION_VALUES = 20;
 /** Frustrated URLs collected per session, as URLs that differ in their query or hash share a page. */
 export const SESSIONS_FRUSTRATION_URL_CANDIDATES = 3 * SESSIONS_FRUSTRATION_VALUES;
+/**
+ * Load times and web vital samples kept per session for its histograms, the latest ones. A session
+ * with more keeps its latest, scaled up to all its samples so it weighs as much as it should
+ * across sessions. ES|QL `TOP` reserves memory for this many values per session and metric: with 50 a
+ * summary query of 5,000 sessions peaks at about 55 MB instead of 28 MB, with 1,000 one of 2,500
+ * sessions at about 195 MB.
+ */
+export const SESSIONS_HISTOGRAM_MAX_SAMPLES = 50;
+/**
+ * The ratio between two buckets of a session's histograms: a sample is stored as the bucket it
+ * falls in, at most 1% off, so a long session stays a few dozen buckets.
+ */
+export const SESSIONS_HISTOGRAM_BUCKET_RATIO = 1.02;
 /** The longest value the summaries index as a keyword (`ignore_above`). */
 export const SESSIONS_MAX_KEYWORD_LENGTH = 1024;
 
@@ -489,6 +503,16 @@ export interface SessionVisitDetail {
   eventsTruncated: boolean;
   requests: SessionRequest[];
   requestsTruncated: boolean;
+}
+
+/**
+ * One page of the recording of a session, as the rrweb events it is made of, in recording order.
+ * The events are the parsed JSON of what the browser recorded.
+ */
+export interface SessionReplayEventsResponse {
+  events: JsonObject[];
+  /** Passed back to read the page after this one; absent after the last page. */
+  nextCursor?: string;
 }
 
 export interface SessionVisitsResponse {
