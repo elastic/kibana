@@ -53,7 +53,7 @@ export class VisualizationsPlugin implements Plugin<
     core.savedObjects.registerType(getVisualizationSavedObjectType(getSearchSourceMigrations));
     core.capabilities.registerProvider(capabilitiesProvider);
 
-    plugins.embeddable.registerEmbeddableFactory(
+    plugins.embeddable.registerLegacyPersistableState(
       makeVisualizeEmbeddableFactory(getSearchSourceMigrations)()
     );
 
