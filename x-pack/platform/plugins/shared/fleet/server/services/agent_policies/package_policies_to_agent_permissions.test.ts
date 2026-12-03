@@ -798,32 +798,28 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
     });
 
     it('does not use stream dynamic flags for an otelcol stream when the manifest does not set them', async () => {
-      const permissions = (await storedPackagePoliciesToAgentPermissions(
-        packageInfoCache,
-        'test',
-        [
-          {
-            ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
-            inputs: [
-              {
-                type: 'otelcol',
-                enabled: true,
-                streams: [
-                  {
-                    id: 'otel-logs',
-                    enabled: true,
-                    data_stream: {
-                      type: 'logs',
-                      dataset: 'some-logs',
-                      elasticsearch: { dynamic_dataset: true, dynamic_namespace: true },
-                    },
+      const permissions = (await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', [
+        {
+          ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
+          inputs: [
+            {
+              type: 'otelcol',
+              enabled: true,
+              streams: [
+                {
+                  id: 'otel-logs',
+                  enabled: true,
+                  data_stream: {
+                    type: 'logs',
+                    dataset: 'some-logs',
+                    elasticsearch: { dynamic_dataset: true, dynamic_namespace: true },
                   },
-                ],
-              },
-            ],
-          },
-        ]
-      )) as Record<string, { indices: Array<{ names: string[]; privileges: string[] }> }>;
+                },
+              ],
+            },
+          ],
+        },
+      ])) as Record<string, { indices: Array<{ names: string[]; privileges: string[] }> }>;
       const indices = permissions['package-policy-uuid-test-123'].indices;
       expect(indices).toHaveLength(1);
       expect(indices[0].names.some((name) => name.includes('*'))).toBe(false);
