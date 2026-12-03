@@ -262,6 +262,15 @@ describe('tail sampling routes', () => {
       expect(apply).not.toHaveBeenCalled();
     });
 
+    it('returns 400 and writes nothing for an empty policy list', async () => {
+      const apply = jest.spyOn(getControlApi(), 'apply');
+      await expect(
+        route.handler(getSaveResources({ body: saveBody({ config: { policies: [] } }) }))
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(store.save).not.toHaveBeenCalled();
+      expect(apply).not.toHaveBeenCalled();
+    });
+
     it('saves when the version matches', async () => {
       const first = await store.save(stored);
       const result = await route.handler(
