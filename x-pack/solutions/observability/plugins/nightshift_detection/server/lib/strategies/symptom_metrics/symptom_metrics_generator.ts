@@ -111,16 +111,19 @@ const toSeries = (rule: CompiledRule, rows: RuleRow[], lookbackMinutes: number):
 const toPoints = (values: Map<number, number | null> | undefined): Point[] =>
   [...(values ?? new Map<number, number | null>())].sort(([a], [b]) => a - b).map(([minute, value]) => ({ minute, value }));
 
-/** The request series a latency definition is judged with: same field, entity and series key. */
-const findLatencyPair = (definition: MetricDefinition, all: StoredDefinition[]): StoredDefinition | undefined =>
-  all.find(
-    ({ definition: other }) =>
-      other.read.recipe === 'histogram_count_rate' &&
-      other.field === definition.field &&
-      other.entity.name_field === definition.entity.name_field &&
-      JSON.stringify([...other.series_key].sort()) === JSON.stringify([...definition.series_key].sort()) &&
-      other.filters === null
-  );
+/**
+ * The request series a latency definition is judged with: a traffic definition on the same entity and
+ * series key and filter, preferring the same field (a histogram's own count).
+ */
+const findLatencyPair = (definition: MetricDefinition, all: StoredDefinition[]): StoredDefinition | undefined => {
+  const sameKey = (other: MetricDefinition) =>
+    other.symptom_class === 'traffic' &&
+    JSON.stringify(other.filters) === JSON.stringify(definition.filters) &&
+    other.entity.name_field === definition.entity.name_field &&
+    JSON.stringify([...other.series_key].sort()) === JSON.stringify([...definition.series_key].sort());
+  const candidates = all.filter(({ definition: other }) => sameKey(other));
+  return candidates.find(({ definition: other }) => other.field === definition.field) ?? candidates[0];
+};
 
 const IMPORTANCE: Readonly<Record<string, number>> = { error_ratio: 70, latency: 60, silence: 60, band: 40 };
 
