@@ -6,8 +6,8 @@
  */
 import { capitalize, sortBy } from 'lodash';
 
-import { schema } from '@kbn/config-schema';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { spaceId as spaceIdSchema, z } from '@kbn/zod/v4';
 
 import type { InternalRouteDeps } from '.';
 import { wrapError } from '../../../lib/errors';
@@ -44,15 +44,10 @@ export function initGetSpaceContentSummaryApi(deps: InternalRouteDeps) {
         },
       },
       validate: {
-        params: schema.object({
-          spaceId: schema.string({
-            validate: (value) => {
-              if (!SPACE_ID_REGEX.test(value)) {
-                return `lower case, a-z, 0-9, "_", and "-" are allowed.`;
-              }
-            },
-            minLength: 1,
-          }),
+        params: z.strictObject({
+          spaceId: spaceIdSchema
+            .warn({ minLength: 1 })
+            .regex(SPACE_ID_REGEX, 'lower case, a-z, 0-9, "_", and "-" are allowed.'),
         }),
       },
     },
