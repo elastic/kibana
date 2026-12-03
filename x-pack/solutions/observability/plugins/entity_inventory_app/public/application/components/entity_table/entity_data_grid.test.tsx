@@ -430,8 +430,11 @@ describe('EntityDataGrid', () => {
       );
     });
 
+    // The user cleared the sort, so the rows keep the server order.
+    const SERVER_ORDER: EntityTablePreferences = { sortingColumns: [] };
+
     it('shows the count of each entity, and 0 for an entity the counts leave out', () => {
-      renderWidgetTable(NO_PREFERENCES, listWithCounts(COUNTS));
+      renderWidgetTable(SERVER_ORDER, listWithCounts(COUNTS));
 
       expect(getAlertCountCells(3).map((cell) => cell.textContent)).toEqual(
         [0, 10, 2].map(getActiveAlertsBadgeLabel)
@@ -446,7 +449,7 @@ describe('EntityDataGrid', () => {
 
     it('shows the counts when they may be incomplete', () => {
       renderWidgetTable(
-        NO_PREFERENCES,
+        SERVER_ORDER,
         listWithCounts(
           alertCounts(COUNTS.byEntityId, [countError('partial'), countError('limitReached')])
         )
@@ -500,6 +503,85 @@ describe('EntityDataGrid', () => {
       );
 
       expect(getNames(4)).toEqual(['gear', 'cog', 'sprocket', 'anonymous']);
+    });
+
+    describe('default sort', () => {
+      // cog and bolt tie on 2 alerts; the server returned cog first.
+      const tiedList = (counts?: AlertCounts): ListResponse => {
+        const list = listWithCounts(counts);
+        return { ...list, rows: [...list.rows, widgetRow('widget:bolt', 'bolt')] };
+      };
+      const TIED_COUNTS = alertCounts({ 'widget:gear': 10, 'widget:cog': 2, 'widget:bolt': 2 });
+      const SERVER_NAMES = ['sprocket', 'gear', 'cog', 'bolt'];
+
+      const renderStatefulWidgetTable = (list: ListResponse) =>
+        render(
+          <I18nProvider>
+            <KibanaContextProvider services={createAppServicesMock()}>
+              <StatefulEntityDataGrid entityType={WIDGET_TYPE} list={list} />
+            </KibanaContextProvider>
+          </I18nProvider>
+        );
+
+      const sortNameAscending = () => {
+        const sortAscending = within(openColumnActions('widget.name'))
+          .getAllByRole('button')
+          .find((button) => button.textContent?.startsWith('Sort'));
+        if (!sortAscending) {
+          throw new Error('No sort action');
+        }
+        fireEvent.click(sortAscending);
+      };
+
+      it('sorts by the count, most first, with ties in the server order', () => {
+        renderWidgetTable(NO_PREFERENCES, tiedList(TIED_COUNTS));
+
+        expect(getNames(4)).toEqual(['gear', 'cog', 'bolt', 'sprocket']);
+      });
+
+      it('shows the default sort in the column header', () => {
+        renderWidgetTable(NO_PREFERENCES, tiedList(TIED_COUNTS));
+
+        expect(screen.getByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)).toHaveAttribute(
+          'aria-sort',
+          'descending'
+        );
+      });
+
+      it('uses the sort the user chose instead', () => {
+        renderWidgetTable(
+          { sortingColumns: [{ id: 'widget.name', direction: 'asc' }] },
+          tiedList(TIED_COUNTS)
+        );
+
+        expect(getNames(4)).toEqual(['bolt', 'cog', 'gear', 'sprocket']);
+      });
+
+      it('keeps the server order when the user cleared the sort', () => {
+        renderWidgetTable(SERVER_ORDER, tiedList(TIED_COUNTS));
+
+        expect(getNames(4)).toEqual(SERVER_NAMES);
+        expect(
+          screen.getByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)
+        ).not.toHaveAttribute('aria-sort');
+      });
+
+      it('keeps the server order when the counts are unknown', () => {
+        renderWidgetTable(NO_PREFERENCES, tiedList(undefined));
+
+        expect(getNames(4)).toEqual(SERVER_NAMES);
+      });
+
+      it('returns to the default sort on reset', async () => {
+        renderStatefulWidgetTable(tiedList(TIED_COUNTS));
+        // EuiDataGrid adds a column's sort after the shown ones, so the name only breaks the tie.
+        sortNameAscending();
+        await waitFor(() => expect(getNames(4)).toEqual(['gear', 'bolt', 'cog', 'sprocket']));
+
+        fireEvent.click(screen.getByRole('button', { name: RESET_TO_DEFAULT_LABEL }));
+
+        await waitFor(() => expect(getNames(4)).toEqual(['gear', 'cog', 'bolt', 'sprocket']));
+      });
     });
 
     it('hides the column when the user hid it', () => {

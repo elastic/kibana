@@ -1,0 +1,73 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { act, renderHook } from '@testing-library/react';
+import type { EuiDataGridSorting } from '@elastic/eui';
+import type { EntityTablePreferences } from './use_entity_table_state';
+import { NO_PREFERENCES, useEntityTableState } from './use_entity_table_state';
+
+const ROWS = [{ 'entity.id': 'a' }];
+const DEFAULT_SORT: EuiDataGridSorting['columns'] = [{ id: 'alert_count', direction: 'desc' }];
+const USER_SORT: EuiDataGridSorting['columns'] = [{ id: 'name', direction: 'asc' }];
+
+const renderState = (
+  preferences: EntityTablePreferences,
+  defaultSortingColumns?: EuiDataGridSorting['columns']
+) => {
+  const onPreferencesChange = jest.fn();
+  const hook = renderHook(
+    ({ nextPreferences }: { nextPreferences: EntityTablePreferences }) =>
+      useEntityTableState({
+        defaultVisibleColumns: ['name'],
+        defaultSortingColumns,
+        rows: ROWS,
+        preferences: nextPreferences,
+        onPreferencesChange,
+      }),
+    { initialProps: { nextPreferences: preferences } }
+  );
+  return { ...hook, onPreferencesChange };
+};
+
+describe('useEntityTableState sorting', () => {
+  it('has no sort without a user sort or a default', () => {
+    const { result } = renderState(NO_PREFERENCES);
+
+    expect(result.current.sortingColumns).toEqual([]);
+  });
+
+  it('uses the default sort when the user has not chosen one', () => {
+    const { result } = renderState(NO_PREFERENCES, DEFAULT_SORT);
+
+    expect(result.current.sortingColumns).toEqual(DEFAULT_SORT);
+  });
+
+  it('uses the user sort over the default', () => {
+    const { result } = renderState({ sortingColumns: USER_SORT }, DEFAULT_SORT);
+
+    expect(result.current.sortingColumns).toEqual(USER_SORT);
+  });
+
+  it('keeps no sort when the user cleared the sort', () => {
+    const { result } = renderState({ sortingColumns: [] }, DEFAULT_SORT);
+
+    expect(result.current.sortingColumns).toEqual([]);
+  });
+
+  it('returns to the default sort on reset', () => {
+    const { result, rerender, onPreferencesChange } = renderState(
+      { sortingColumns: USER_SORT },
+      DEFAULT_SORT
+    );
+
+    act(() => result.current.reset());
+    const [[nextPreferences]] = onPreferencesChange.mock.calls;
+    rerender({ nextPreferences });
+
+    expect(result.current.sortingColumns).toEqual(DEFAULT_SORT);
+  });
+});

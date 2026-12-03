@@ -9,6 +9,7 @@ import React, { useCallback, useMemo } from 'react';
 import type {
   EuiDataGridColumn,
   EuiDataGridCellValueElementProps,
+  EuiDataGridSorting,
   EuiDataGridStyle,
   EuiDataGridToolBarVisibilityOptions,
 } from '@elastic/eui';
@@ -56,6 +57,11 @@ const withAlertColumn = <T,>(shown: readonly T[], alertColumn: T): T[] => [
   ...shown.slice(ALERT_COLUMN_INDEX),
 ];
 
+/** Most alerts first, the design's default; the server order breaks ties. */
+const ALERT_COUNT_SORT: EuiDataGridSorting['columns'] = [
+  { id: ALERT_COUNT_COLUMN_ID, direction: 'desc' },
+];
+
 const ALERT_COLUMN: EuiDataGridColumn = {
   id: ALERT_COUNT_COLUMN_ID,
   displayAsText: ALERTS_COLUMN_LABEL,
@@ -73,7 +79,7 @@ export interface EntityDataGridProps {
 /**
  * One entity type's results as a data grid, with the columns of the response in response order,
  * except the entity id column, which is not shown, and the entities' active alert counts third.
- * Sorting and pagination run over the loaded rows.
+ * Sorting and pagination run over the loaded rows, most alerts first until the user sorts.
  */
 export const EntityDataGrid = ({
   entityType,
@@ -104,6 +110,11 @@ export const EntityDataGrid = ({
     () => withAlertCounts(list.rows, list.alertCounts),
     [list.rows, list.alertCounts]
   );
+  // Unknown counts are null on every row; the default sort then gives way to the server order.
+  const areCountsKnown = useMemo(
+    () => rows.some((row) => row[ALERT_COUNT_COLUMN_ID] !== null),
+    [rows]
+  );
   const {
     visibleColumns,
     setVisibleColumns,
@@ -116,6 +127,7 @@ export const EntityDataGrid = ({
     reset,
   } = useEntityTableState({
     defaultVisibleColumns,
+    defaultSortingColumns: areCountsKnown ? ALERT_COUNT_SORT : undefined,
     rows,
     preferences,
     onPreferencesChange,

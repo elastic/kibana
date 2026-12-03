@@ -30,15 +30,18 @@ export const NO_PREFERENCES: EntityTablePreferences = {};
 /**
  * Column visibility, sorting and pagination of one results table. The choices live in
  * `preferences`, kept by the caller and not persisted beyond it (#6330). The table goes back to
- * its first page whenever the rows, the sort or the page size change.
+ * its first page whenever the rows, the sort or the page size change. `defaultSortingColumns`
+ * applies only until the user sorts; a user who clears the sort gets no sort.
  */
 export const useEntityTableState = ({
   defaultVisibleColumns,
+  defaultSortingColumns = [],
   rows,
   preferences,
   onPreferencesChange,
 }: {
   defaultVisibleColumns: string[];
+  defaultSortingColumns?: SortingColumns;
   rows: readonly InventoryRow[];
   preferences: EntityTablePreferences;
   onPreferencesChange: (preferences: EntityTablePreferences) => void;
@@ -46,7 +49,7 @@ export const useEntityTableState = ({
   // No sort keeps the server order: last seen, newest first.
   const {
     visibleColumns = defaultVisibleColumns,
-    sortingColumns = [],
+    sortingColumns = defaultSortingColumns,
     pageSize = DEFAULT_PAGE_SIZE,
   } = preferences;
   const [pageIndex, setPageIndex] = useState(0);
