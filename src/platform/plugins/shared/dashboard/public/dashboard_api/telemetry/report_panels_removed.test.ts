@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-
 import { usageCollectionService } from '../../services/kibana_services';
 import { logger } from '../../services/logger';
 import { reportPanelsRemoved } from './report_panels_removed';
@@ -18,13 +17,13 @@ describe('reportPanelsRemoved', () => {
   });
 
   it('reports one counter event per removed panel', () => {
-    reportPanelsRemoved(['lens', 'search', 'lens']);
+    reportPanelsRemoved(['vis', 'map', 'vis']);
 
-    expect(usageCollectionService?.reportUiCounter).toHaveBeenCalledWith(
-      'dashboard',
-      'click',
-      ['lens:panel_remove', 'search:panel_remove', 'lens:panel_remove']
-    );
+    expect(usageCollectionService?.reportUiCounter).toHaveBeenCalledWith('dashboard', 'count', [
+      'panel_remove_vis',
+      'panel_remove_map',
+      'panel_remove_vis',
+    ]);
   });
 
   it('does not report when no panels were removed', () => {

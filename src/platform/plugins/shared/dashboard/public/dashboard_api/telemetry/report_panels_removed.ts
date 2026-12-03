@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-
 import { METRIC_TYPE } from '@kbn/analytics';
 import { usageCollectionService } from '../../services/kibana_services';
 import { logger } from '../../services/logger';
@@ -20,7 +19,7 @@ export const reportPanelsRemoved = (panelTypes: readonly string[]): void => {
     usageCollectionService?.reportUiCounter(
       DASHBOARD_UI_METRIC_ID,
       METRIC_TYPE.COUNT,
-      panelTypes.map((panelType) => `${panelType}:panel_remove`)
+      panelTypes.map((panelType) => `panel_remove_${panelType}`)
     );
   } catch (error) {
     logger.warn(`Failed to report panels removed: ${error}`);
