@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-export { getVegaSpecText, parseVegaSpec } from '@kbn/agent-builder-dashboards-common';
+export { getVegaSpecText, parseVegaSpec } from './vis';
 export type { VisPanelResolutionRequest } from './vis';
 export type {
   CustomContentPanelAddRequest,
@@ -18,10 +18,10 @@ export {
   findPanelKind,
   getConfigPanelContentType,
   getConfigPanelReferences,
+  getRequestPanelEmbeddableType,
   getInlinePanelKindGuidance,
   getPanelTypeSelection,
   getRequestPanelContentType,
-  getRequestPanelEmbeddableType,
   isRequestPanelType,
   requiresRegisteredSchema,
   upsertPanelContentSchema,

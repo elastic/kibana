@@ -6,13 +6,10 @@
  */
 
 import { SupportedChartType } from '@kbn/agent-builder-common/tools/tool_result';
-import {
-  readsDataVegaEditsCannotKeep,
-  type AttachmentPanel,
-} from '@kbn/agent-builder-dashboards-common';
+import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
-import { lensPanelContentSchema, vegaPanelContentSchema } from '.';
+import { lensPanelContentSchema, readsDataVegaEditsCannotKeep, vegaPanelContentSchema } from '.';
 
 const baseRequest = {
   type: 'vis' as const,

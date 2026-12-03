@@ -6,11 +6,9 @@
  */
 
 import { SupportedChartType } from '@kbn/agent-builder-common/tools/tool_result';
-import {
-  isEsqlLensPanel,
-  readsDataVegaEditsCannotKeep,
-} from '@kbn/agent-builder-dashboards-common';
+import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
+import { parseSpec } from '@kbn/vega-utils';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { PanelResolutionRequestBase } from '../../resolve_panel';
@@ -112,6 +110,85 @@ export const vegaPanelContentSchema = lazySchema(() =>
   })
 );
 
+const isEsqlDataSourceCarrier = (carrier: unknown): boolean => {
+  const dataSource = (carrier as { data_source?: { type?: unknown } } | null)?.data_source;
+  return dataSource?.type === 'esql';
+};
+
+/**
+ * Whether a Lens panel reads its data through ES|QL. Only those can be edited; other Lens panels
+ * (data views, by reference) cannot.
+ */
+export const isEsqlLensPanel = ({ type, config }: AttachmentPanel): boolean => {
+  if (type !== LENS_EMBEDDABLE_TYPE) {
+    return false;
+  }
+  const { layers } = (config ?? {}) as { layers?: unknown };
+  return (Array.isArray(layers) ? layers : [config]).some(isEsqlDataSourceCarrier);
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** Unwraps a native Vega panel spec (`{ format, value }`) to its HJSON string or JSON object. */
+const unwrapVegaSpec = (spec: unknown): unknown =>
+  isRecord(spec) && (spec.format === 'hjson' || spec.format === 'json') ? spec.value : spec;
+
+/** Parses a Vega panel spec into its object form; `undefined` when HJSON does not parse to an object. */
+export const parseVegaSpec = (spec: unknown): unknown => {
+  const value = unwrapVegaSpec(spec);
+  return typeof value === 'string' ? parseSpec({ format: 'hjson', value }) : value;
+};
+
+/** Serializes a Vega panel spec to the text an author edits, keeping HJSON as written. */
+export const getVegaSpecText = (spec: unknown): string | undefined => {
+  const value = unwrapVegaSpec(spec);
+  if (typeof value === 'string') {
+    return value;
+  }
+  return isRecord(value) ? JSON.stringify(value) : undefined;
+};
+
+/** Vega-Lite keys that hold nested views, whose own `data` the Vega author drops. */
+const CHILD_VIEW_KEYS = ['spec', 'layer', 'concat', 'hconcat', 'vconcat'] as const;
+
+/** The keys of the ES|QL `url` the Vega author writes: `%type%`, `query`, and `%context%: true`. */
+const ESQL_URL_KEYS_EDITS_KEEP = new Set(['%type%', 'query', '%context%']);
+
+const isEsqlUrlEditsKeep = (url: unknown): boolean =>
+  isRecord(url) &&
+  url['%type%'] === 'esql' &&
+  (url['%context%'] === undefined || url['%context%'] === true) &&
+  Object.keys(url).every((key) => ESQL_URL_KEYS_EDITS_KEEP.has(key));
+
+const isRootDataEditsKeep = (data: unknown): boolean =>
+  data === undefined ||
+  (isRecord(data) && Object.keys(data).length === 1 && isEsqlUrlEditsKeep(data.url));
+
+const nestedViewDeclaresData = (view: Record<string, unknown>): boolean =>
+  CHILD_VIEW_KEYS.flatMap((key) => [view[key]].flat())
+    .filter(isRecord)
+    .some((child) => 'data' in child || nestedViewDeclaresData(child));
+
+/**
+ * Whether a Vega panel reads data that an edit cannot keep. The Vega author replaces the root
+ * `data` with one ES|QL `url` and drops `data` from nested views, so a panel is editable only when
+ * its root `data` is absent or just an ES|QL `url` with no options beyond `%context%: true`, and no
+ * nested view declares its own `data`. Query DSL, map files, external urls, inline `values`, a
+ * `format`, other url options, Vega `data` arrays and nested view sources would be lost. A lookup's `from.data` is kept, so it does not block an edit. A panel whose spec
+ * does not parse is blocked too, since its data sources are unknown.
+ */
+export const readsDataVegaEditsCannotKeep = ({ type, config }: AttachmentPanel): boolean => {
+  if (type !== VEGA_EMBEDDABLE_TYPE) {
+    return false;
+  }
+  const spec = parseVegaSpec(config?.spec);
+  if (!isRecord(spec)) {
+    return true;
+  }
+  return !isRootDataEditsKeep(spec.data) || nestedViewDeclaresData(spec);
+};
+
 export const lensPanelKind = defineRequestPanelKind({
   type: 'vis',
   embeddableType: LENS_EMBEDDABLE_TYPE,
@@ -120,10 +197,8 @@ export const lensPanelKind = defineRequestPanelKind({
     priority: 1,
     whenToUse: 'metrics, time series, bar, line, pie, area, and data tables.',
   },
-  uneditable: {
-    matches: (panel) => !isEsqlLensPanel(panel),
-    description: 'Lens panel that is not backed by ES|QL',
-  },
+  canEdit: isEsqlLensPanel,
+  uneditableDescription: 'Lens panel that is not backed by ES|QL',
   contentSchema: lensPanelContentSchema,
 });
 
@@ -136,10 +211,8 @@ export const vegaPanelKind = defineRequestPanelKind({
     whenToUse:
       'scatter/bubble plots, small multiples/faceting, layered or combination charts, custom encodings, or when the user asks for Vega.',
   },
-  uneditable: {
-    matches: readsDataVegaEditsCannotKeep,
-    description:
-      'Vega panel that reads data other than one top-level ES|QL query (such as an Elasticsearch query, a map file, inline values, or several sources)',
-  },
+  canEdit: (panel) => !readsDataVegaEditsCannotKeep(panel),
+  uneditableDescription:
+    'Vega panel that reads data other than one top-level ES|QL query (such as an Elasticsearch query, a map file, inline values, or several sources)',
   contentSchema: vegaPanelContentSchema,
 });

@@ -49,10 +49,3 @@ export type {
 } from './dashboard_panel_attachment';
 
 export { getPanelLabel, findPanelById } from './panel_label';
-
-export {
-  getVegaSpecText,
-  isEsqlLensPanel,
-  parseVegaSpec,
-  readsDataVegaEditsCannotKeep,
-} from './panel_editability';
