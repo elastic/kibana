@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { pick } from 'lodash';
 import type { Payload } from '@hapi/boom';
 import Boom from '@hapi/boom';
 import { isNotFoundFromUnsupportedServer } from '@kbn/core-elasticsearch-server-internal';
@@ -34,6 +35,7 @@ import {
   type SavedObjectsGetOptions,
 } from '@kbn/core-saved-objects-api-server';
 import { includedFields } from '../utils';
+import { checkReadableObjects } from '../access_rules/object_checks';
 import { getSavedObjectFromSource, rawDocExistsInNamespaces } from './utils';
 import type { ApiExecutionContext } from './types';
 
@@ -56,7 +58,7 @@ export const performBulkGet = async <T>(
     validation: validationHelper,
     migration: migrationHelper,
   } = helpers;
-  const { securityExtension, spacesExtension } = extensions;
+  const { securityExtension, spacesExtension, accessRulesExtension } = extensions;
 
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
   const { migrationVersionCompatibility } = options;
@@ -123,7 +125,8 @@ export const performBulkGet = async <T>(
       return right({
         type,
         id,
-        fields: getFields(fields),
+        // Access rules need the full object; requested fields are applied after the check.
+        fields: accessRulesExtension?.hasReadRules(type) ? undefined : getFields(fields),
         namespaces,
         esRequestIndex: bulkGetRequestIndexCounter++,
       });
@@ -228,7 +231,33 @@ export const performBulkGet = async <T>(
     );
   }
 
+  if (!accessRulesExtension) {
+    return { saved_objects: results };
+  }
+
+  const readable = await checkReadableObjects({
+    accessRulesExtension,
+    objects: results.map((result) => (isSavedObjectErrorResult(result) ? undefined : result)),
+    namespace,
+  });
+
   return {
-    saved_objects: results,
+    saved_objects: results.map((result, index) => {
+      if (isSavedObjectErrorResult(result) || !accessRulesExtension.hasReadRules(result.type)) {
+        return result;
+      }
+      const { type, id } = result;
+      if (!readable[index]) {
+        return {
+          id,
+          type,
+          error: errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id)),
+        };
+      }
+      const { fields } = objects[index];
+      return fields?.length
+        ? { ...result, attributes: pick(result.attributes, fields) as T }
+        : result;
+    }),
   };
 };

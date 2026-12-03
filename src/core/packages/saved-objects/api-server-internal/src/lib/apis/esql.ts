@@ -20,6 +20,7 @@ import type {
 } from '@kbn/core-saved-objects-api-server';
 import type { ApiExecutionContext } from './types';
 import { getNamespacesBoolFilter } from '../search';
+import { getAccessRuleReadFilters } from '../access_rules/read_filters';
 
 export interface PerformEsqlParams {
   options: SavedObjectsEsqlOptions;
@@ -34,9 +35,9 @@ const EMPTY_ESQL_RESPONSE: SavedObjectsEsqlResponse = {
 
 export async function performEsql(
   { options, rawClient }: PerformEsqlParams,
-  { registry, helpers, allowedTypes, extensions = {} }: ApiExecutionContext
+  { registry, helpers, allowedTypes, extensions = {}, mappings, logger }: ApiExecutionContext
 ): Promise<SavedObjectsEsqlResponse> {
-  const { securityExtension, spacesExtension } = extensions;
+  const { securityExtension, spacesExtension, accessRulesExtension } = extensions;
   const { namespaces: requestedNamespaces, type, pipeline, metadata, ...esqlOptions } = options;
 
   if (requestedNamespaces.length === 0) {
@@ -84,11 +85,24 @@ export async function performEsql(
     }
   }
 
+  const { deniedTypes, typeToAccessFilterMap } = await getAccessRuleReadFilters({
+    accessRulesExtension,
+    types,
+    namespace: helpers.common.getCurrentNamespace(),
+    mappings,
+    logger,
+  });
+  const searchableTypes = types.filter((t) => !deniedTypes.has(t));
+  if (searchableTypes.length === 0) {
+    return EMPTY_ESQL_RESPONSE;
+  }
+
   const namespacesBoolFilter = getNamespacesBoolFilter({
     namespaces,
     registry,
-    types,
+    types: searchableTypes,
     typeToNamespacesMap,
+    typeToAccessFilterMap,
   });
 
   const filter = mergeUserFilterWithNamespacesBool(esqlOptions.filter, namespacesBoolFilter);

@@ -15,7 +15,9 @@ import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-m
 import { loggerMock } from '@kbn/logging-mocks';
 import type {
   ISavedObjectsSecurityExtension,
+  SavedObject,
   SavedObjectAccessControl,
+  SavedObjectsRawDoc,
 } from '@kbn/core-saved-objects-server';
 import { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server-internal';
 import {
@@ -482,6 +484,175 @@ describe('changeObjectAccessControl', () => {
           { type: ACCESS_CONTROL_TYPE, id: 'id-1', error: BULK_ERROR },
         ]);
       });
+    });
+  });
+
+  describe('access rules', () => {
+    const DENIED_ID = 'id-denied';
+    const ALLOWED_ID = 'id-allowed';
+
+    const createAccessRules = () => {
+      const accessRulesExtension = savedObjectsExtensionsMock.createAccessRulesExtension();
+      accessRulesExtension.hasWriteRules.mockImplementation((type) => type === ACCESS_CONTROL_TYPE);
+      accessRulesExtension.canWrite.mockImplementation(async ({ objects }) =>
+        objects.map(({ id }) => id !== DENIED_ID)
+      );
+      const toStoredObject = jest.fn(
+        (type: string, id: string, doc: SavedObjectsRawDoc): SavedObject => ({
+          type,
+          id,
+          attributes: { stored: true },
+          references: [],
+          namespaces: doc._source.namespaces,
+        })
+      );
+      return { accessRulesExtension, toStoredObject };
+    };
+
+    const foundDoc = (id: string) => ({
+      found: true as const,
+      namespaces: ['default'],
+      type: ACCESS_CONTROL_TYPE,
+      id,
+      accessControl: { owner: 'u_owner_version', accessMode: 'default' as const },
+    });
+
+    beforeEach(() => {
+      mockRawDocExistsInNamespace.mockReturnValue(true);
+      mockSecurityExt.authorizeChangeAccessControl.mockResolvedValueOnce({
+        status: 'fully_authorized',
+        typeMap: new Map(),
+      });
+    });
+
+    it.each([
+      ['changeOwnership' as const, { newOwnerProfileUid: 'u_unittestuser_version' }],
+      ['changeAccessMode' as const, { accessMode: 'write_restricted' as const }],
+    ])(
+      '%s checks stored objects in one batch and reports denied ones as not found',
+      async (actionType, actionOptions) => {
+        const params = setup({
+          objects: [
+            { type: ACCESS_CONTROL_TYPE, id: DENIED_ID },
+            { type: ACCESS_CONTROL_TYPE, id: ALLOWED_ID },
+          ],
+        });
+        const { accessRulesExtension, toStoredObject } = createAccessRules();
+        mockMgetResults([foundDoc(DENIED_ID), foundDoc(ALLOWED_ID)]);
+        mockBulkResults({ error: false });
+
+        const result = await changeObjectAccessControl({
+          ...params,
+          accessRulesExtension,
+          toStoredObject,
+          options: { ...actionOptions, namespace: 'default' },
+          actionType,
+          currentUserProfileUid: mockUserProfileId,
+        });
+
+        // the full stored document is loaded for ruled types
+        const [[{ docs }]] = client.mget.mock.calls as unknown as Array<
+          [{ docs: Array<{ _source: unknown }> }]
+        >;
+        expect(docs.map(({ _source }) => _source)).toEqual([true, true]);
+
+        expect(accessRulesExtension.canWrite).toHaveBeenCalledTimes(1);
+        expect(accessRulesExtension.canWrite).toHaveBeenCalledWith({
+          operation: 'change_access_control',
+          objects: [
+            expect.objectContaining({ id: DENIED_ID, attributes: { stored: true } }),
+            expect.objectContaining({ id: ALLOWED_ID, attributes: { stored: true } }),
+          ],
+          namespace: 'default',
+        });
+
+        expect(result.objects[0]).toEqual({
+          type: ACCESS_CONTROL_TYPE,
+          id: DENIED_ID,
+          error: expect.objectContaining({
+            output: expect.objectContaining({ statusCode: 404 }),
+          }),
+        });
+        expect(result.objects[1]).toEqual({
+          type: ACCESS_CONTROL_TYPE,
+          id: ALLOWED_ID,
+          version: encodeHitVersion(UPDATED_VERSION_PROPS),
+        });
+
+        // only the allowed object is written
+        const [[{ operations }]] = client.bulk.mock.calls as unknown as Array<
+          [{ operations: Array<{ update?: { _id: string } }> }]
+        >;
+        expect(operations.flatMap(({ update }) => (update ? [update._id] : []))).toEqual([
+          `${ACCESS_CONTROL_TYPE}:${ALLOWED_ID}`,
+        ]);
+      }
+    );
+
+    it('does not write anything when every object is denied', async () => {
+      const params = setup({ objects: [{ type: ACCESS_CONTROL_TYPE, id: DENIED_ID }] });
+      const { accessRulesExtension, toStoredObject } = createAccessRules();
+      mockMgetResults([foundDoc(DENIED_ID)]);
+
+      const result = await changeObjectAccessControl({
+        ...params,
+        accessRulesExtension,
+        toStoredObject,
+        options: { accessMode: 'write_restricted', namespace: 'default' },
+        actionType: 'changeAccessMode',
+        currentUserProfileUid: mockUserProfileId,
+      });
+
+      expect(client.bulk).not.toHaveBeenCalled();
+      expect(result.objects[0].error).toEqual(
+        expect.objectContaining({ output: expect.objectContaining({ statusCode: 404 }) })
+      );
+    });
+
+    it('does not hand missing objects to the rule and reports them as not found', async () => {
+      const params = setup({ objects: [{ type: ACCESS_CONTROL_TYPE, id: ALLOWED_ID }] });
+      const { accessRulesExtension, toStoredObject } = createAccessRules();
+      mockMgetResults([{ found: false }]);
+
+      const result = await changeObjectAccessControl({
+        ...params,
+        accessRulesExtension,
+        toStoredObject,
+        options: { accessMode: 'write_restricted', namespace: 'default' },
+        actionType: 'changeAccessMode',
+        currentUserProfileUid: mockUserProfileId,
+      });
+
+      expect(toStoredObject).not.toHaveBeenCalled();
+      expect(accessRulesExtension.canWrite).not.toHaveBeenCalled();
+      expect(client.bulk).not.toHaveBeenCalled();
+      expect(result.objects[0].error).toEqual(
+        expect.objectContaining({ output: expect.objectContaining({ statusCode: 404 }) })
+      );
+    });
+
+    it('keeps the narrow source and skips the rule for types without write rules', async () => {
+      const params = setup({ objects: [{ type: ACCESS_CONTROL_TYPE, id: ALLOWED_ID }] });
+      const { accessRulesExtension, toStoredObject } = createAccessRules();
+      accessRulesExtension.hasWriteRules.mockReturnValue(false);
+      mockMgetResults([foundDoc(ALLOWED_ID)]);
+      mockBulkResults({ error: false });
+
+      const result = await changeObjectAccessControl({
+        ...params,
+        accessRulesExtension,
+        toStoredObject,
+        options: { accessMode: 'write_restricted', namespace: 'default' },
+        actionType: 'changeAccessMode',
+        currentUserProfileUid: mockUserProfileId,
+      });
+
+      const [[{ docs }]] = client.mget.mock.calls as unknown as Array<
+        [{ docs: Array<{ _source: unknown }> }]
+      >;
+      expect(docs[0]._source).toEqual(['type', 'namespaces', 'accessControl']);
+      expect(accessRulesExtension.canWrite).not.toHaveBeenCalled();
+      expect(result.objects[0]).not.toHaveProperty('error');
     });
   });
 });

@@ -10,6 +10,7 @@
 import type { ISavedObjectsEncryptionExtension } from './encryption';
 import type { ISavedObjectsSecurityExtension } from './security';
 import type { ISavedObjectsSpacesExtension } from './spaces';
+import type { ISavedObjectsAccessRulesExtension } from './access_rules';
 
 /**
  * The SavedObjectsExtensions interface contains the intefaces for three
@@ -24,8 +25,11 @@ export interface SavedObjectsExtensions {
   securityExtension?: ISavedObjectsSecurityExtension;
   /** The spaces extension - handles retrieving the current space and retrieving available spaces */
   spacesExtension?: ISavedObjectsSpacesExtension;
+  /** The access rules extension - evaluates per-object access rules declared by saved object types */
+  accessRulesExtension?: ISavedObjectsAccessRulesExtension;
 }
 
 export const ENCRYPTION_EXTENSION_ID = 'encryptedSavedObjects' as const;
 export const SECURITY_EXTENSION_ID = 'security' as const;
 export const SPACES_EXTENSION_ID = 'spaces' as const;
+export const ACCESS_RULES_EXTENSION_ID = 'accessRules' as const;

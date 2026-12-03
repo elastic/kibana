@@ -18,6 +18,7 @@ import {
   isSavedObjectsChangeOwnershipOptions,
 } from './internals/change_object_access_control';
 import type { ApiExecutionContext } from './types';
+import { toStoredObject } from '../access_rules/object_checks';
 
 export interface PerformChangeOwnershipParams {
   objects: SavedObjectsChangeAccessControlObject[];
@@ -29,7 +30,7 @@ export const performChangeOwnership = async (
   { registry, helpers, allowedTypes, client, serializer, extensions = {} }: ApiExecutionContext
 ): Promise<SavedObjectsChangeAccessControlResponse> => {
   const { common: commonHelper, user: userHelper } = helpers;
-  const { securityExtension } = extensions;
+  const { securityExtension, accessRulesExtension } = extensions;
   const currentUserProfileUid = userHelper.getCurrentUserProfileUid();
 
   if (!currentUserProfileUid) {
@@ -50,6 +51,8 @@ export const performChangeOwnership = async (
     objects,
     options: { ...options, namespace },
     securityExtension,
+    accessRulesExtension,
+    toStoredObject: (type, id, doc) => toStoredObject({ registry, helpers }, type, id, doc),
     actionType: 'changeOwnership',
     currentUserProfileUid,
   });

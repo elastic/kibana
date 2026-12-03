@@ -11,6 +11,7 @@ import type {
   ISavedObjectsEncryptionExtension,
   ISavedObjectsSecurityExtension,
   ISavedObjectsSpacesExtension,
+  ISavedObjectsAccessRulesExtension,
 } from '@kbn/core-saved-objects-server';
 import type { Either } from '@kbn/core-saved-objects-api-server';
 import type { Payload } from '@hapi/boom';
@@ -67,10 +68,27 @@ const createSpacesExtension = (): jest.Mocked<ISavedObjectsSpacesExtension> => (
   asScopedToNamespace: jest.fn().mockImplementation(createSpacesExtension),
 });
 
+const createAccessRulesExtension = (): jest.Mocked<ISavedObjectsAccessRulesExtension> => ({
+  hasReadRules: jest.fn().mockReturnValue(false),
+  hasWriteRules: jest.fn().mockReturnValue(false),
+  getReadFilters: jest.fn().mockResolvedValue(new Map()),
+  canRead: jest
+    .fn()
+    .mockImplementation(({ objects }: { objects: unknown[] }) =>
+      Promise.resolve(objects.map(() => true))
+    ),
+  canWrite: jest
+    .fn()
+    .mockImplementation(({ objects }: { objects: unknown[] }) =>
+      Promise.resolve(objects.map(() => true))
+    ),
+});
+
 const create = () => ({
   encryptionExtension: createEncryptionExtension(),
   securityExtension: createSecurityExtension(),
   spacesExtension: createSpacesExtension(),
+  accessRulesExtension: createAccessRulesExtension(),
 });
 
 export const savedObjectsExtensionsMock = {
@@ -78,4 +96,5 @@ export const savedObjectsExtensionsMock = {
   createEncryptionExtension,
   createSecurityExtension,
   createSpacesExtension,
+  createAccessRulesExtension,
 };

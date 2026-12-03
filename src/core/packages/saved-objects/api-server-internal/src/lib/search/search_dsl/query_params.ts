@@ -133,6 +133,8 @@ interface QueryParams {
   namespaces?: string[];
   type?: string | string[];
   typeToNamespacesMap?: Map<string, string[] | undefined>;
+  /** Per-type filters from access rules, applied only to objects of that type. */
+  typeToAccessFilterMap?: Map<string, estypes.QueryDslQueryContainer>;
   search?: string;
   defaultSearchOperator?: SearchOperator;
   searchFields?: string[];
@@ -161,7 +163,11 @@ export function getNamespacesBoolFilter({
   registry,
   types,
   typeToNamespacesMap,
-}: Pick<QueryParams, 'namespaces' | 'registry' | 'typeToNamespacesMap'> & {
+  typeToAccessFilterMap,
+}: Pick<
+  QueryParams,
+  'namespaces' | 'registry' | 'typeToNamespacesMap' | 'typeToAccessFilterMap'
+> & {
   types: string[];
 }): NamespacesBoolFilter {
   return {
@@ -170,7 +176,9 @@ export function getNamespacesBoolFilter({
         const deduplicatedNamespaces = uniqNamespaces(
           typeToNamespacesMap ? typeToNamespacesMap.get(shouldType) : namespaces
         );
-        return getClauseForType(registry, deduplicatedNamespaces, shouldType);
+        const clause = getClauseForType(registry, deduplicatedNamespaces, shouldType);
+        const accessFilter = typeToAccessFilterMap?.get(shouldType);
+        return accessFilter ? { bool: { ...clause.bool, filter: [accessFilter] } } : clause;
       }),
       minimum_should_match: 1,
     },
@@ -189,6 +197,7 @@ export function getQueryParams({
   namespaces,
   type,
   typeToNamespacesMap,
+  typeToAccessFilterMap,
   search,
   searchFields: searchFieldsParam = [],
   rootSearchFields,
@@ -228,7 +237,13 @@ export function getQueryParams({
             }),
           ]
         : []),
-      getNamespacesBoolFilter({ namespaces, registry, types, typeToNamespacesMap }),
+      getNamespacesBoolFilter({
+        namespaces,
+        registry,
+        types,
+        typeToNamespacesMap,
+        typeToAccessFilterMap,
+      }),
     ],
   };
 

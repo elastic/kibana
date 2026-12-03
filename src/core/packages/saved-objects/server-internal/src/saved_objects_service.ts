@@ -63,6 +63,7 @@ import type { DeprecationRegistryProvider } from '@kbn/core-deprecations-server'
 import type { NodeInfo } from '@kbn/core-node-server';
 import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import type { SavedObjectsAccessControlTransforms } from '@kbn/core-saved-objects-server/src/contracts';
+import type { SecurityServiceStart } from '@kbn/core-security-server';
 import { registerRoutes } from './routes';
 import { calculateStatus$ } from './status';
 import { registerCoreObjectTypes } from './object_types';
@@ -109,6 +110,8 @@ export interface SavedObjectsSetupDeps {
 /** @internal */
 export interface SavedObjectsStartDeps {
   elasticsearch: InternalElasticsearchServiceStart;
+  /** Used to resolve the current user passed to saved object type access rules. */
+  security: Pick<SecurityServiceStart, 'authc'>;
   pluginsInitialized?: boolean;
   docLinks: DocLinksServiceStart;
   node: NodeInfo;
@@ -254,6 +257,7 @@ export class SavedObjectsService implements CoreService<
     pluginsInitialized = true,
     docLinks,
     node,
+    security,
   }: SavedObjectsStartDeps): Promise<InternalSavedObjectsServiceStart> {
     if (!this.setupDeps || !this.config) {
       throw new Error('#setup() needs to be run first');
@@ -385,6 +389,8 @@ export class SavedObjectsService implements CoreService<
       encryptionExtensionFactory: this.encryptionExtensionFactory,
       securityExtensionFactory: this.securityExtensionFactory,
       spacesExtensionFactory: this.spacesExtensionFactory,
+      getCurrentUser: (request) => security.authc.getCurrentUser(request),
+      logger: this.logger,
     });
 
     if (this.clientFactoryProvider) {

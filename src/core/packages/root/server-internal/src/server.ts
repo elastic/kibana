@@ -597,6 +597,7 @@ export class Server {
             pluginsInitialized: this.#pluginsInitialized,
             docLinks: docLinkStart,
             node: await this.node.start(),
+            security: securityStart,
           });
           this.uptimePerStep.savedObjects = {
             migrationTime: _savedObjectsStart.metrics.migrationDuration,

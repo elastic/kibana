@@ -23,6 +23,7 @@ import type { CreateRequest } from '@elastic/elasticsearch/lib/api/types';
 import { type IndexRequest } from '@elastic/elasticsearch/lib/api/types';
 import { DEFAULT_REFRESH_SETTING } from '../constants';
 import type { PreflightCheckForCreateResult } from './internals/preflight_check_for_create';
+import { assertWritable, loadStoredObjectsForWriteRules } from '../access_rules/object_checks';
 import { getSavedObjectNamespaces, getCurrentTime, normalizeNamespace, setManaged } from './utils';
 import type { ApiExecutionContext } from './types';
 import { setAccessControl } from './utils/internal_utils';
@@ -54,7 +55,7 @@ export const performCreate = async <T>(
     migration: migrationHelper,
     user: userHelper,
   } = helpers;
-  const { securityExtension } = extensions;
+  const { securityExtension, accessRulesExtension } = extensions;
 
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
   const {
@@ -153,6 +154,27 @@ export const performCreate = async <T>(
     throw SavedObjectsErrorHelpers.createConflictError(type, id);
   }
 
+  // Overwriting an existing object is subject to the type's write rule, checked against the
+  // stored object. A plain create of a new object is not.
+  const checkWriteRules = overwrite && accessRulesExtension?.hasWriteRules(type) === true;
+  let storedObject: SavedObject | undefined;
+  if (checkWriteRules) {
+    [storedObject] = await loadStoredObjectsForWriteRules(
+      { registry, helpers, client, serializer, extensions },
+      [{ type, id, namespace: savedObjectNamespace }]
+    );
+    await assertWritable({
+      accessRulesExtension,
+      operation: 'overwrite',
+      object: storedObject,
+      namespace,
+    });
+  }
+  // When rules were checked, pin the write to what was checked: the checked version if the object
+  // existed, or create-only if it did not (so an object created concurrently is never overwritten).
+  const pinnedVersion = version ?? (checkWriteRules ? storedObject?.version : undefined);
+  const useIndex = Boolean(id && overwrite) && !(checkWriteRules && !storedObject);
+
   // 1. If the originId has been *explicitly set* in the options (defined or undefined), respect that.
   // 2. Otherwise, preserve the originId of the existing object that is being overwritten, if any.
   const originId = Object.keys(options).includes('originId') ? options.originId : existingOriginId;
@@ -195,14 +217,13 @@ export const performCreate = async <T>(
     index: commonHelper.getIndexForType(type),
     refresh,
     document: raw._source,
-    ...(overwrite && version ? decodeRequestVersion(version) : {}),
+    ...(overwrite && pinnedVersion ? decodeRequestVersion(pinnedVersion) : {}),
     require_alias: true,
   };
 
-  const { body, statusCode, headers } =
-    id && overwrite
-      ? await client.index(requestParams as IndexRequest, { meta: true })
-      : await client.create(requestParams as CreateRequest, { meta: true });
+  const { body, statusCode, headers } = useIndex
+    ? await client.index(requestParams as IndexRequest, { meta: true })
+    : await client.create(requestParams as CreateRequest, { meta: true });
 
   // throw if we can't verify a 404 response is from Elasticsearch
   if (isNotFoundFromUnsupportedServer({ statusCode, headers })) {

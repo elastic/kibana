@@ -26,7 +26,7 @@ export const performGet = async <T>(
   { registry, helpers, allowedTypes, client, serializer, extensions = {} }: ApiExecutionContext
 ): Promise<SavedObject<T>> => {
   const { common: commonHelper, migration: migrationHelper } = helpers;
-  const { securityExtension } = extensions;
+  const { securityExtension, accessRulesExtension } = extensions;
 
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
   const { migrationVersionCompatibility } = options;
@@ -74,8 +74,17 @@ export const performGet = async <T>(
     migrationVersionCompatibility,
   });
 
-  return await migrationHelper.migrateAndDecryptStorageDocument({
+  const result = await migrationHelper.migrateAndDecryptStorageDocument({
     document,
     typeMap: authorizationResult?.typeMap,
   });
+
+  if (accessRulesExtension?.hasReadRules(type)) {
+    const [allowed] = await accessRulesExtension.canRead({ objects: [result], namespace });
+    if (!allowed) {
+      throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
+    }
+  }
+
+  return result;
 };

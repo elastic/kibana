@@ -13,6 +13,7 @@ import type {
   SavedObjectsUpdateObjectsSpacesResponse,
 } from '@kbn/core-saved-objects-api-server';
 import type { ApiExecutionContext } from './types';
+import { toStoredObject } from '../access_rules/object_checks';
 import { updateObjectsSpaces } from './internals/update_objects_spaces';
 
 export interface PerformCreateParams<T = unknown> {
@@ -36,7 +37,7 @@ export const performUpdateObjectsSpaces = async <T>(
   }: ApiExecutionContext
 ): Promise<SavedObjectsUpdateObjectsSpacesResponse> => {
   const { common: commonHelper } = helpers;
-  const { securityExtension } = extensions;
+  const { securityExtension, accessRulesExtension } = extensions;
 
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
   return updateObjectsSpaces({
@@ -48,6 +49,8 @@ export const performUpdateObjectsSpaces = async <T>(
     logger,
     getIndexForType: commonHelper.getIndexForType.bind(commonHelper),
     securityExtension,
+    accessRulesExtension,
+    toStoredObject: (type, id, doc) => toStoredObject({ registry, helpers }, type, id, doc),
     objects,
     spacesToAdd,
     spacesToRemove,

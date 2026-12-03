@@ -36,6 +36,10 @@ import {
   setManaged,
 } from './utils';
 import { getSavedObjectNamespaces } from './utils';
+import {
+  checkWritableObjects,
+  loadStoredObjectsForWriteRules,
+} from '../access_rules/object_checks';
 import type { PreflightCheckForCreateObject } from './internals/preflight_check_for_create';
 import type { ApiExecutionContext } from './types';
 import { setAccessControl } from './utils/internal_utils';
@@ -80,7 +84,7 @@ export const performBulkCreate = async <T>(
     migration: migrationHelper,
     user: userHelper,
   } = helpers;
-  const { securityExtension } = extensions;
+  const { securityExtension, accessRulesExtension } = extensions;
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
 
   const {
@@ -229,6 +233,38 @@ export const performBulkCreate = async <T>(
     'bulk_create'
   );
 
+  const authorizedResults = expectedAuthorizedResults ?? expectedResults;
+
+  // Overwrites of existing objects are subject to the type's write rule, checked in one batch
+  // against the stored objects. Plain creates of new objects are not.
+  const isRuledOverwrite = (result: ExpectedResult) =>
+    isRight(result) &&
+    result.value.method === 'index' &&
+    accessRulesExtension?.hasWriteRules(result.value.type) === true;
+  const storedObjects = await loadStoredObjectsForWriteRules(
+    { registry, helpers, client, serializer, extensions },
+    authorizedResults.map((result) => {
+      if (isLeft(result) || !isRuledOverwrite(result)) {
+        return undefined;
+      }
+      const { type, id, initialNamespaces } = result.value.object;
+      return {
+        type,
+        id,
+        namespace:
+          registry.isSingleNamespace(type) && initialNamespaces
+            ? normalizeNamespace(initialNamespaces[0])
+            : namespace,
+      };
+    })
+  );
+  const writable = await checkWritableObjects({
+    accessRulesExtension,
+    operation: 'overwrite',
+    objects: storedObjects,
+    namespace,
+  });
+
   let bulkRequestIndexCounter = 0;
   const bulkCreateParams: object[] = [];
   type ExpectedBulkResult = Either<
@@ -236,10 +272,18 @@ export const performBulkCreate = async <T>(
     { esRequestIndex: number; requestedId: string; rawMigratedDoc: SavedObjectsRawDoc }
   >;
   const expectedBulkResults = await Promise.all(
-    (expectedAuthorizedResults ?? expectedResults).map<Promise<ExpectedBulkResult>>(
-      async (expectedBulkGetResult) => {
+    authorizedResults.map<Promise<ExpectedBulkResult>>(
+      async (expectedBulkGetResult, resultIndex) => {
         if (isLeft(expectedBulkGetResult)) {
           return expectedBulkGetResult;
+        }
+        if (!writable[resultIndex]) {
+          const { type, id } = expectedBulkGetResult.value;
+          return left({
+            id,
+            type,
+            error: errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id)),
+          });
         }
 
         let savedObjectNamespace: string | undefined;
@@ -249,9 +293,15 @@ export const performBulkCreate = async <T>(
         let accessControl: SavedObjectAccessControl | undefined;
         const {
           esRequestIndex,
-          object: { initialNamespaces, version, ...object },
-          method,
+          object: { initialNamespaces, version: requestedVersion, ...object },
+          method: requestedMethod,
         } = expectedBulkGetResult.value;
+        // When rules were checked, pin the write to what was checked: the checked version if the
+        // object existed, or create-only if it did not.
+        const ruledOverwrite = isRuledOverwrite(expectedBulkGetResult);
+        const storedObject = storedObjects[resultIndex];
+        const method = ruledOverwrite && !storedObject ? 'create' : requestedMethod;
+        const version = requestedVersion ?? (ruledOverwrite ? storedObject?.version : undefined);
         if (esRequestIndex !== undefined) {
           const preflightResult = preflightCheckResponse[esRequestIndex];
           const { type, id, existingDocument, error } = preflightResult;

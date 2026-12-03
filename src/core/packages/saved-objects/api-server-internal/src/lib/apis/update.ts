@@ -27,6 +27,7 @@ import type { CreateRequest, IndexRequest } from '@elastic/elasticsearch/lib/api
 import { DEFAULT_REFRESH_SETTING, DEFAULT_RETRY_COUNT } from '../constants';
 import { isValidRequest } from '../utils';
 import { getCurrentTime, getSavedObjectFromSource, mergeForUpdate } from './utils';
+import { assertWritable } from '../access_rules/object_checks';
 import type { ApiExecutionContext } from './types';
 import { setAccessControl } from './utils/internal_utils';
 
@@ -87,7 +88,7 @@ export const executeUpdate = async <T>(
     validation: validationHelper,
     user: userHelper,
   } = helpers;
-  const { securityExtension } = extensions;
+  const { securityExtension, accessRulesExtension } = extensions;
   const typeDefinition = registry.getType(type)!;
   const {
     version,
@@ -164,6 +165,14 @@ export const executeUpdate = async <T>(
         'Failed to migrate document to the latest version.'
       );
     }
+    // Access rules are checked against the stored object, after type and space authorization.
+    // The write below is pinned to the version that was checked.
+    await assertWritable({
+      accessRulesExtension,
+      operation: 'update',
+      object: migrated,
+      namespace,
+    });
   }
   // END ALL PRE_CLIENT CALL CHECKS && MIGRATE EXISTING DOC;
 

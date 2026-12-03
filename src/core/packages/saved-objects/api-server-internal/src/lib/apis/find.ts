@@ -36,6 +36,7 @@ import {
   validateAndConvertAggregations,
 } from '../search';
 import { includedFields } from '../utils';
+import { getAccessRuleReadFilters } from '../access_rules/read_filters';
 
 export interface PerformFindParams {
   options: SavedObjectsFindOptions;
@@ -51,6 +52,7 @@ export const performFind = async <T = unknown, A = unknown>(
     mappings,
     client,
     extensions = {},
+    logger,
   }: ApiExecutionContext
 ): Promise<SavedObjectsFindResponse<T, A>> => {
   const {
@@ -59,7 +61,7 @@ export const performFind = async <T = unknown, A = unknown>(
     migration: migrationHelper,
     encryption: encryptionHelper,
   } = helpers;
-  const { securityExtension, spacesExtension } = extensions;
+  const { securityExtension, spacesExtension, accessRulesExtension } = extensions;
   let namespaces!: string[];
   const { disableExtensions } = internalOptions;
   if (disableExtensions || !spacesExtension) {
@@ -187,6 +189,25 @@ export const performFind = async <T = unknown, A = unknown>(
     }
   }
 
+  // Access rules can only narrow what was authorized above: denied types are dropped, and
+  // restricted types get an extra clause applied to objects of that type only.
+  const { deniedTypes, typeToAccessFilterMap } = await getAccessRuleReadFilters({
+    accessRulesExtension: disableExtensions ? undefined : accessRulesExtension,
+    types: allowedTypes,
+    namespace: commonHelper.getCurrentNamespace(),
+    mappings,
+    logger,
+  });
+  const searchableTypes = allowedTypes.filter((t) => !deniedTypes.has(t));
+  if (typeToNamespacesMap) {
+    for (const deniedType of deniedTypes) {
+      typeToNamespacesMap.delete(deniedType);
+    }
+  }
+  if (searchableTypes.length === 0 || (deniedTypes.size > 0 && typeToNamespacesMap?.size === 0)) {
+    return SavedObjectsUtils.createEmptyFindResponse<T, A>(options);
+  }
+
   const esOptions = {
     // If `pit` is provided, we drop the `index`, otherwise ES returns 400.
     index: pit ? undefined : commonHelper.getIndicesForTypes(allowedTypes),
@@ -204,13 +225,14 @@ export const performFind = async <T = unknown, A = unknown>(
       searchFields,
       pit,
       rootSearchFields,
-      type: allowedTypes,
+      type: searchableTypes,
       searchAfter,
       sortField,
       sortOrder,
       sort: requestedSort,
       namespaces,
       typeToNamespacesMap, // If defined, this takes precedence over the `type` and `namespaces` fields
+      typeToAccessFilterMap,
       hasReference,
       hasReferenceOperator,
       hasNoReference,

@@ -29,6 +29,8 @@
     "@kbn/core-usage-data-base-server-internal",
     "@kbn/core-deprecations-server",
     "@kbn/core-node-server",
+    "@kbn/core-security-server",
+    "@kbn/core-security-server-mocks",
     "@kbn/core-saved-objects-migration-server-mocks",
     "@kbn/core-saved-objects-api-server-mocks",
     "@kbn/core-saved-objects-base-server-mocks",

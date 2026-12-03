@@ -24,6 +24,7 @@ import type { ApiExecutionContext } from './types';
 import { getNamespacesBoolFilter } from '../search';
 import type { NamespacesBoolFilter } from '../search/search_dsl/query_params';
 import { getRootFields } from '../utils';
+import { getAccessRuleReadFilters } from '../access_rules/read_filters';
 
 export interface PerformSearchParams {
   options: SavedObjectsSearchOptions;
@@ -43,7 +44,16 @@ function createEmptySearchResponse<
 
 export async function performSearch<T extends SavedObjectsRawDocSource, A = unknown>(
   { options }: PerformSearchParams,
-  { registry, helpers, serializer, allowedTypes, client, extensions = {} }: ApiExecutionContext
+  {
+    registry,
+    helpers,
+    serializer,
+    allowedTypes,
+    client,
+    extensions = {},
+    mappings,
+    logger,
+  }: ApiExecutionContext
 ): Promise<SavedObjectsSearchResponse<T, A>> {
   const {
     common: commonHelper,
@@ -51,7 +61,7 @@ export async function performSearch<T extends SavedObjectsRawDocSource, A = unkn
     migration: migrationHelper,
     serializer: serializerHelper,
   } = helpers;
-  const { securityExtension, spacesExtension } = extensions;
+  const { securityExtension, spacesExtension, accessRulesExtension } = extensions;
   const { namespaces: requestedNamespaces, type, ...esOptions } = options;
   if (requestedNamespaces.length === 0)
     throw SavedObjectsErrorHelpers.createBadRequestError(
@@ -119,9 +129,27 @@ export async function performSearch<T extends SavedObjectsRawDocSource, A = unkn
     }
   }
 
+  const { deniedTypes, typeToAccessFilterMap } = await getAccessRuleReadFilters({
+    accessRulesExtension,
+    types,
+    namespace: helpers.common.getCurrentNamespace(),
+    mappings,
+    logger,
+  });
+  const searchableTypes = types.filter((t) => !deniedTypes.has(t));
+  if (searchableTypes.length === 0) {
+    return createEmptySearchResponse();
+  }
+
   const query = mergeUserQueryWithNamespacesBool(
     esOptions.query,
-    getNamespacesBoolFilter({ namespaces, registry, types, typeToNamespacesMap })
+    getNamespacesBoolFilter({
+      namespaces,
+      registry,
+      types: searchableTypes,
+      typeToNamespacesMap,
+      typeToAccessFilterMap,
+    })
   );
 
   const result = await client.search<T, A>(

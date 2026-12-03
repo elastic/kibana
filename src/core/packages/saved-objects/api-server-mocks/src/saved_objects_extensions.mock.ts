@@ -11,6 +11,7 @@ import type {
   ISavedObjectsEncryptionExtension,
   ISavedObjectsSecurityExtension,
   ISavedObjectsSpacesExtension,
+  ISavedObjectsAccessRulesExtension,
   SavedObjectsExtensions,
 } from '@kbn/core-saved-objects-server';
 import { lazyObject } from '@kbn/lazy-object';
@@ -59,11 +60,21 @@ const createSpacesExtension = (): jest.Mocked<ISavedObjectsSpacesExtension> =>
     asScopedToNamespace: jest.fn().mockImplementation(createSpacesExtension),
   });
 
+const createAccessRulesExtension = (): jest.Mocked<ISavedObjectsAccessRulesExtension> =>
+  lazyObject({
+    hasReadRules: jest.fn().mockReturnValue(false),
+    hasWriteRules: jest.fn().mockReturnValue(false),
+    getReadFilters: jest.fn().mockResolvedValue(new Map()),
+    canRead: jest.fn(),
+    canWrite: jest.fn(),
+  });
+
 const create = (): jest.Mocked<SavedObjectsExtensions> =>
   lazyObject({
     encryptionExtension: createEncryptionExtension(),
     securityExtension: createSecurityExtension(),
     spacesExtension: createSpacesExtension(),
+    accessRulesExtension: createAccessRulesExtension(),
   });
 
 export const savedObjectsExtensionsMock = {
@@ -71,4 +82,5 @@ export const savedObjectsExtensionsMock = {
   createEncryptionExtension,
   createSecurityExtension,
   createSpacesExtension,
+  createAccessRulesExtension,
 };

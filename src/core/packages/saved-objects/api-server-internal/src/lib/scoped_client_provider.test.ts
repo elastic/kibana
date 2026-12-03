@@ -9,8 +9,10 @@
 
 import type { Optional } from 'utility-types';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { loggerMock } from '@kbn/logging-mocks';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
 import { SavedObjectsClientProvider } from './scoped_client_provider';
+import { AccessRulesExtension } from './access_rules/access_rules_extension';
 import {
   type ISavedObjectTypeRegistry,
   type SavedObjectsClientFactory,
@@ -20,6 +22,7 @@ import {
   ENCRYPTION_EXTENSION_ID,
   SECURITY_EXTENSION_ID,
   SPACES_EXTENSION_ID,
+  ACCESS_RULES_EXTENSION_ID,
 } from '@kbn/core-saved-objects-server';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { savedObjectsExtensionsMock } from '../mocks/saved_objects_extensions.mock';
@@ -45,6 +48,8 @@ function createClientProvider(
     encryptionExtensionFactory: undefined,
     securityExtensionFactory: undefined,
     spacesExtensionFactory: undefined,
+    getCurrentUser: () => null,
+    logger: loggerMock.create(),
     ...params,
   });
 }
@@ -142,7 +147,12 @@ describe(`allows extensions to be excluded`, () => {
     const request = httpServerMock.createKibanaRequest();
 
     clientProvider.getClient(request, {
-      excludedExtensions: [ENCRYPTION_EXTENSION_ID, SECURITY_EXTENSION_ID, SPACES_EXTENSION_ID],
+      excludedExtensions: [
+        ENCRYPTION_EXTENSION_ID,
+        SECURITY_EXTENSION_ID,
+        SPACES_EXTENSION_ID,
+        ACCESS_RULES_EXTENSION_ID,
+      ],
     });
 
     expect(defaultClientFactoryMock).toHaveBeenCalledWith(
@@ -151,6 +161,7 @@ describe(`allows extensions to be excluded`, () => {
           encryptionExtension: undefined,
           securityExtension: undefined,
           spacesExtension: undefined,
+          accessRulesExtension: undefined,
         },
       })
     );
@@ -169,12 +180,13 @@ describe(`allows extensions to be excluded`, () => {
           encryptionExtension: undefined,
           securityExtension: mockSecurityExt,
           spacesExtension: undefined,
+          accessRulesExtension: expect.any(AccessRulesExtension),
         },
       })
     );
   });
 
-  test(`calls client factory with one extension excluded`, async () => {
+  test(`keeps access rules when only the security extension is excluded`, async () => {
     const request = httpServerMock.createKibanaRequest();
 
     clientProvider.getClient(request, {
@@ -187,6 +199,7 @@ describe(`allows extensions to be excluded`, () => {
           encryptionExtension: mockEncryptionExt,
           securityExtension: undefined,
           spacesExtension: mockSpacesExt,
+          accessRulesExtension: expect.any(AccessRulesExtension),
         },
       })
     );
@@ -205,6 +218,7 @@ describe(`allows extensions to be excluded`, () => {
           encryptionExtension: mockEncryptionExt,
           securityExtension: mockSecurityExt,
           spacesExtension: mockSpacesExt,
+          accessRulesExtension: expect.any(AccessRulesExtension),
         },
       })
     );

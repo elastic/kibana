@@ -20,6 +20,7 @@ import type {
   SavedObjectsModelVersionMapProvider,
 } from './model_version';
 import type { SavedObjectUnsanitizedDoc } from './serialization';
+import type { SavedObjectsTypeAccessRules } from './saved_objects_access_rules';
 
 /**
  * Definition of a type of savedObject.
@@ -208,6 +209,12 @@ export interface SavedObjectsType<Attributes = any> {
    * in server_types.ts.
    */
   supportsAccessControl?: boolean;
+
+  /**
+   * Optional per-object access rules that narrow which objects of this type the current user can
+   * read or write through a scoped client. See {@link SavedObjectsTypeAccessRules}.
+   */
+  accessRules?: SavedObjectsTypeAccessRules<Attributes>;
 
   /**
    * An optional function that, given a document without a `typeMigrationVersion`, returns an

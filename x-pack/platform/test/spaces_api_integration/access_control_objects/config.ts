@@ -28,6 +28,7 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
       // Main access control tests (split into separate files)
       resolve(__dirname, './apis/access_control_apis/index.ts'),
       resolve(__dirname, './apis/spaces/import_export.ts'),
+      resolve(__dirname, './apis/access_rules/index.ts'),
     ],
     services: {
       ...kibanaAPITestsConfig.get('services'),

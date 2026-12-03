@@ -133,11 +133,21 @@ export type {
   SetAccessControlToWriteParams,
 } from './src/extensions/security';
 export type { ISavedObjectsSpacesExtension } from './src/extensions/spaces';
+export type {
+  ISavedObjectsAccessRulesExtension,
+  SavedObjectsAccessRulesReadFilter,
+} from './src/extensions/access_rules';
+export type {
+  SavedObjectsAccessRuleContext,
+  SavedObjectsAccessRuleWriteOperation,
+  SavedObjectsTypeAccessRules,
+} from './src/saved_objects_access_rules';
 export type { SavedObjectsExtensions } from './src/extensions/extensions';
 export {
   ENCRYPTION_EXTENSION_ID,
   SECURITY_EXTENSION_ID,
   SPACES_EXTENSION_ID,
+  ACCESS_RULES_EXTENSION_ID,
 } from './src/extensions/extensions';
 export {
   SavedObjectsErrorHelpers,

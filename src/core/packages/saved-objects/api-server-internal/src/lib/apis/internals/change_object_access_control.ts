@@ -11,8 +11,10 @@ import { isNotFoundFromUnsupportedServer } from '@kbn/core-elasticsearch-server-
 import { encodeHitVersion } from '@kbn/core-saved-objects-base-server-internal';
 import {
   type ISavedObjectTypeRegistry,
+  type ISavedObjectsAccessRulesExtension,
   type ISavedObjectsSecurityExtension,
   type ISavedObjectsSerializer,
+  type SavedObject,
   SavedObjectsErrorHelpers,
   type SavedObjectsRawDoc,
   type SavedObjectsRawDocSource,
@@ -36,7 +38,12 @@ import {
   rawDocExistsInNamespace,
 } from '../utils';
 import type { ApiExecutionContext } from '../types';
-import { type GetBulkOperationErrorRawResponse, isMgetError } from '../utils/internal_utils';
+import {
+  type GetBulkOperationErrorRawResponse,
+  isMgetDoc,
+  isMgetError,
+} from '../utils/internal_utils';
+import { checkWritableObjects } from '../../access_rules/object_checks';
 
 export type ChangeAccessControlActionType = 'changeOwnership' | 'changeAccessMode';
 
@@ -49,6 +56,9 @@ export interface ChangeAccessControlParams {
   objects: SavedObjectsChangeAccessControlObject[];
   options: SavedObjectsChangeAccessControlOptions;
   securityExtension?: ISavedObjectsSecurityExtension;
+  accessRulesExtension?: ISavedObjectsAccessRulesExtension;
+  /** Converts a stored raw document to the object handed to write rules. */
+  toStoredObject?: (type: string, id: string, doc: SavedObjectsRawDoc) => SavedObject;
   actionType: ChangeAccessControlActionType;
   currentUserProfileUid: string;
 }
@@ -155,6 +165,8 @@ export const changeObjectAccessControl = async (
     getIndexForType,
     objects,
     securityExtension,
+    accessRulesExtension,
+    toStoredObject,
   } = params;
 
   if (!securityExtension) {
@@ -215,7 +227,10 @@ export const changeObjectAccessControl = async (
   const bulkGetDocs = validObjects.map<estypes.MgetOperation>((x) => ({
     _id: serializer.generateRawId(undefined, x.value.type, x.value.id),
     _index: getIndexForType(x.value.type),
-    _source: ['type', 'namespaces', 'accessControl'],
+    // access rules need the full stored object
+    _source: accessRulesExtension?.hasWriteRules(x.value.type)
+      ? true
+      : ['type', 'namespaces', 'accessControl'],
   }));
 
   const bulkGetResponse = await client.mget<SavedObjectsRawDocSource>(
@@ -256,6 +271,28 @@ export const changeObjectAccessControl = async (
     actionType
   );
 
+  // Access rules are checked in one batch against the stored objects loaded above.
+  const storedObjects = expectedBulkGetResults.map((expectedResult) => {
+    if (
+      isLeft(expectedResult) ||
+      !toStoredObject ||
+      !accessRulesExtension?.hasWriteRules(expectedResult.value.type)
+    ) {
+      return undefined;
+    }
+    const { type, id, esRequestIndex } = expectedResult.value;
+    const doc = bulkGetResponse.body.docs[esRequestIndex];
+    return isMgetDoc(doc) && doc.found
+      ? toStoredObject(type, id, doc as unknown as SavedObjectsRawDoc)
+      : undefined;
+  });
+  const writable = await checkWritableObjects({
+    accessRulesExtension,
+    operation: 'change_access_control',
+    objects: storedObjects,
+    namespace,
+  });
+
   const time = new Date().toISOString();
   let bulkOperationRequestIndexCounter = 0;
   const bulkOperationParams: estypes.BulkRequest['operations'] = [];
@@ -269,12 +306,16 @@ export const changeObjectAccessControl = async (
         doc: estypes.GetGetResult<SavedObjectsRawDocSource>;
       }
     >
-  > = expectedBulkGetResults.map((expectedBulkGetResult) => {
+  > = expectedBulkGetResults.map((expectedBulkGetResult, resultIndex) => {
     if (isLeft(expectedBulkGetResult)) {
       return expectedBulkGetResult;
     }
 
     const { id, type, esRequestIndex } = expectedBulkGetResult.value;
+    if (!writable[resultIndex]) {
+      const error = SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
+      return left({ id, type, error });
+    }
     const { version } = objects[esRequestIndex];
     const rawDoc = bulkGetResponse!.body.docs[esRequestIndex];
 

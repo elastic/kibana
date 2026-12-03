@@ -28,6 +28,7 @@ import type { SavedObjectsType } from '@kbn/core-saved-objects-server';
 import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
 import { nodeServiceMock } from '@kbn/core-node-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
 import type {
@@ -124,6 +125,7 @@ describe('SavedObjectsService', () => {
       elasticsearch: elasticsearchServiceMock.createInternalStart(),
       docLinks: docLinksServiceMock.createStartContract(),
       node: nodeServiceMock.createInternalStartContract(),
+      security: securityServiceMock.createStart(),
     };
   };
 

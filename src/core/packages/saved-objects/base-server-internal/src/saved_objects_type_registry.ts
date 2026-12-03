@@ -175,7 +175,40 @@ export class SavedObjectTypeRegistry implements ISavedObjectTypeRegistryInternal
   }
 }
 
-const validateType = ({ name, management, hidden, hiddenFromHttpApis }: SavedObjectsType) => {
+const ACCESS_RULE_KEYS = ['getReadFilter', 'canRead', 'canWrite'] as const;
+
+const validateAccessRules = ({ name, accessRules }: SavedObjectsType) => {
+  if (accessRules === undefined) {
+    return;
+  }
+  if (accessRules === null || typeof accessRules !== 'object') {
+    throw new Error(`Type ${name}: 'accessRules' must be an object`);
+  }
+  const unknownKeys = Object.keys(accessRules).filter(
+    (key) => !(ACCESS_RULE_KEYS as readonly string[]).includes(key)
+  );
+  if (unknownKeys.length > 0) {
+    throw new Error(`Type ${name}: unknown 'accessRules' keys: ${unknownKeys.join(', ')}`);
+  }
+  const declared = ACCESS_RULE_KEYS.filter((key) => accessRules[key] !== undefined);
+  if (declared.length === 0) {
+    throw new Error(`Type ${name}: 'accessRules' must declare at least one rule`);
+  }
+  for (const key of declared) {
+    if (typeof accessRules[key] !== 'function') {
+      throw new Error(`Type ${name}: 'accessRules.${key}' must be a function`);
+    }
+  }
+  if ((accessRules.getReadFilter === undefined) !== (accessRules.canRead === undefined)) {
+    throw new Error(
+      `Type ${name}: 'accessRules.getReadFilter' and 'accessRules.canRead' must be declared together`
+    );
+  }
+};
+
+const validateType = (type: SavedObjectsType) => {
+  const { name, management, hidden, hiddenFromHttpApis } = type;
+  validateAccessRules(type);
   if (management) {
     if (management.onExport && !management.importableAndExportable) {
       throw new Error(

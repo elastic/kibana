@@ -8,14 +8,16 @@
  */
 
 import { isNotFoundFromUnsupportedServer } from '@kbn/core-elasticsearch-server-internal';
-import type { SavedObjectsRawDocSource } from '@kbn/core-saved-objects-server';
+import type { estypes } from '@elastic/elasticsearch';
+import type { SavedObjectsRawDoc, SavedObjectsRawDocSource } from '@kbn/core-saved-objects-server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { ALL_NAMESPACES_STRING } from '@kbn/core-saved-objects-utils-server';
 import type { SavedObjectsDeleteOptions } from '@kbn/core-saved-objects-api-server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { DEFAULT_REFRESH_SETTING } from '../constants';
 import { deleteLegacyUrlAliases } from './internals/delete_legacy_url_aliases';
-import { getExpectedVersionProperties } from './utils';
+import { getExpectedVersionProperties, isFoundGetResponse } from './utils';
+import { assertWritable, toStoredObject } from '../access_rules/object_checks';
 import type { PreflightCheckNamespacesResult } from './helpers';
 import type { ApiExecutionContext } from './types';
 
@@ -39,7 +41,7 @@ export const performDelete = async <T>(
   }: ApiExecutionContext
 ): Promise<{}> => {
   const { common: commonHelper, preflight: preflightHelper } = helpers;
-  const { securityExtension } = extensions;
+  const { securityExtension, accessRulesExtension } = extensions;
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
 
   if (!allowedTypes.includes(type)) {
@@ -47,6 +49,8 @@ export const performDelete = async <T>(
   }
 
   const { refresh = DEFAULT_REFRESH_SETTING, force } = options;
+  const hasWriteRules = accessRulesExtension?.hasWriteRules(type) ?? false;
+  let storedDoc: estypes.GetResponse<SavedObjectsRawDocSource> | undefined;
 
   if (securityExtension) {
     const nameAttribute = registry.getNameAttribute(type);
@@ -55,13 +59,17 @@ export const performDelete = async <T>(
       {
         index: commonHelper.getIndexForType(type),
         id: serializer.generateRawId(namespace, type, id),
-        _source_includes: [
-          ...SavedObjectsUtils.getIncludedNameFields(type, nameAttribute),
-          'accessControl',
-        ],
+        // access rules need the full stored object, so reuse this read for them
+        ...(!hasWriteRules && {
+          _source_includes: [
+            ...SavedObjectsUtils.getIncludedNameFields(type, nameAttribute),
+            'accessControl',
+          ],
+        }),
       },
       { ignore: [404], meta: true }
     );
+    storedDoc = savedObjectResponse.body;
 
     const saveObject = { attributes: savedObjectResponse.body._source?.[type] };
     const name = securityExtension.includeSavedObjectNames()
@@ -74,6 +82,29 @@ export const performDelete = async <T>(
       namespace,
       object: { type, id, name, accessControl },
     });
+  }
+
+  let checkedDoc: SavedObjectsRawDoc | undefined;
+  if (hasWriteRules) {
+    if (!storedDoc) {
+      const { body } = await client.get<SavedObjectsRawDocSource>(
+        {
+          index: commonHelper.getIndexForType(type),
+          id: serializer.generateRawId(namespace, type, id),
+        },
+        { ignore: [404], meta: true }
+      );
+      storedDoc = body;
+    }
+    if (isFoundGetResponse(storedDoc)) {
+      checkedDoc = storedDoc as SavedObjectsRawDoc;
+      await assertWritable({
+        accessRulesExtension,
+        operation: 'delete',
+        object: toStoredObject({ registry, helpers }, type, id, checkedDoc),
+        namespace,
+      });
+    }
   }
 
   const rawId = serializer.generateRawId(namespace, type, id);
@@ -107,7 +138,8 @@ export const performDelete = async <T>(
     {
       id: rawId,
       index: commonHelper.getIndexForType(type),
-      ...getExpectedVersionProperties(undefined),
+      // pin the delete to the version checked by access rules, if any
+      ...getExpectedVersionProperties(undefined, checkedDoc),
       refresh,
     },
     { ignore: [404], meta: true }

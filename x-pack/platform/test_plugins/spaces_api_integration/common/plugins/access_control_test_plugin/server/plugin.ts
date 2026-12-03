@@ -8,12 +8,15 @@
 import { schema } from '@kbn/config-schema';
 import type { CoreSetup, Plugin } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
+import { registerAccessRulesTestType } from './access_rules_type';
 
 export const ACCESS_CONTROL_TYPE = 'access_control_type';
 export const NON_ACCESS_CONTROL_TYPE = 'non_access_control_type';
 
 export class AccessControlTestPlugin implements Plugin {
   public setup(core: CoreSetup) {
+    registerAccessRulesTestType(core);
+
     core.savedObjects.registerType({
       name: ACCESS_CONTROL_TYPE,
       hidden: false,

@@ -33,6 +33,10 @@ import {
   rawDocExistsInNamespace,
 } from './utils';
 import type { ApiExecutionContext } from './types';
+import {
+  checkWritableObjects,
+  loadStoredObjectsForWriteRules,
+} from '../access_rules/object_checks';
 import { deleteLegacyUrlAliases } from './internals/delete_legacy_url_aliases';
 import type {
   BulkDeleteExpectedBulkGetResult,
@@ -141,6 +145,12 @@ export const performBulkDelete = async <T>(
     );
   } else expectedResults = expectedMultiNamespaceResults;
 
+  const { results: writableResults, checkedVersions } = await applyWriteRules(expectedResults, {
+    namespace,
+    context: { registry, helpers, client, serializer, extensions },
+  });
+  expectedResults = writableResults;
+
   // Filter valid objects
   const validObjects = expectedResults.filter(isRight);
   if (validObjects.length === 0) {
@@ -162,7 +172,10 @@ export const performBulkDelete = async <T>(
           expectedResult.value.id
         ),
         _index: commonHelper.getIndexForType(expectedResult.value.type),
-        ...getExpectedVersionProperties(undefined),
+        // pin the delete to the version checked by access rules, if any
+        ...getExpectedVersionProperties(
+          checkedVersions.get(`${expectedResult.value.type}:${expectedResult.value.id}`)
+        ),
       },
     });
   });
@@ -249,6 +262,62 @@ export const performBulkDelete = async <T>(
 
   return { statuses: [...savedObjects] };
 };
+
+/**
+ * Checks the access rules of the objects that are still to be deleted against their stored version.
+ * Denied objects become not found errors; the remaining ones are re-indexed so `esRequestIndex`
+ * keeps matching their position in the bulk request.
+ */
+async function applyWriteRules(
+  expectedResults: ExpectedBulkDeleteResult[],
+  {
+    namespace,
+    context,
+  }: {
+    namespace: string | undefined;
+    context: Parameters<typeof loadStoredObjectsForWriteRules>[0];
+  }
+): Promise<{ results: ExpectedBulkDeleteResult[]; checkedVersions: Map<string, string> }> {
+  const checkedVersions = new Map<string, string>();
+  const rights = expectedResults.filter(isRight);
+  const storedObjects = await loadStoredObjectsForWriteRules(
+    context,
+    rights.map(({ value: { type, id } }) => ({ type, id, namespace }))
+  );
+  if (!storedObjects.some(Boolean)) {
+    return { results: expectedResults, checkedVersions };
+  }
+
+  const writable = await checkWritableObjects({
+    accessRulesExtension: context.extensions?.accessRulesExtension,
+    operation: 'delete',
+    objects: storedObjects,
+    namespace,
+  });
+
+  let rightPosition = 0;
+  let esRequestIndex = 0;
+  const results = expectedResults.map<ExpectedBulkDeleteResult>((expectedResult) => {
+    if (isLeft(expectedResult)) {
+      return expectedResult;
+    }
+    const position = rightPosition++;
+    const { type, id } = expectedResult.value;
+    if (!writable[position]) {
+      return left({
+        type,
+        id,
+        error: errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id)),
+      });
+    }
+    const version = storedObjects[position]?.version;
+    if (version) {
+      checkedVersions.set(`${type}:${id}`, version);
+    }
+    return right({ ...expectedResult.value, esRequestIndex: esRequestIndex++ });
+  });
+  return { results, checkedVersions };
+}
 
 /**
  * Performs initial checks on object type validity and flags multi-namespace objects for preflight checks by adding an `esRequestIndex`

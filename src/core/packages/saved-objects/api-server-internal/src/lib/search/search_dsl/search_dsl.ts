@@ -36,6 +36,7 @@ interface GetSearchDslOptions {
   namespaces?: string[];
   pit?: SavedObjectsPitParams;
   typeToNamespacesMap?: Map<string, string[] | undefined>;
+  typeToAccessFilterMap?: Map<string, estypes.QueryDslQueryContainer>;
   hasReference?: SavedObjectTypeIdTuple | SavedObjectTypeIdTuple[];
   hasReferenceOperator?: SearchOperator;
   hasNoReference?: SavedObjectTypeIdTuple | SavedObjectTypeIdTuple[];
@@ -61,6 +62,7 @@ export function getSearchDsl(
     namespaces,
     pit,
     typeToNamespacesMap,
+    typeToAccessFilterMap,
     hasReference,
     hasReferenceOperator,
     hasNoReference,
@@ -86,6 +88,7 @@ export function getSearchDsl(
       namespaces,
       type,
       typeToNamespacesMap,
+      typeToAccessFilterMap,
       search,
       searchFields,
       rootSearchFields,

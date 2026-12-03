@@ -8,6 +8,8 @@
  */
 
 import type { KibanaRequest } from '@kbn/core-http-server';
+import type { Logger } from '@kbn/logging';
+import type { AuthenticatedUser } from '@kbn/core-security-common';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import type {
   ISavedObjectTypeRegistry,
@@ -23,7 +25,9 @@ import {
   ENCRYPTION_EXTENSION_ID,
   SECURITY_EXTENSION_ID,
   SPACES_EXTENSION_ID,
+  ACCESS_RULES_EXTENSION_ID,
 } from '@kbn/core-saved-objects-server';
+import { AccessRulesExtension } from './access_rules/access_rules_extension';
 
 /**
  * @internal
@@ -45,6 +49,8 @@ export class SavedObjectsClientProvider {
   private readonly securityExtensionFactory?: SavedObjectsSecurityExtensionFactory;
   private readonly spacesExtensionFactory?: SavedObjectsSpacesExtensionFactory;
   private readonly _typeRegistry: ISavedObjectTypeRegistry;
+  private readonly getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
+  private readonly accessRulesLogger: Logger;
 
   constructor({
     defaultClientFactory,
@@ -52,13 +58,20 @@ export class SavedObjectsClientProvider {
     encryptionExtensionFactory,
     securityExtensionFactory,
     spacesExtensionFactory,
+    getCurrentUser,
+    logger,
   }: {
     defaultClientFactory: SavedObjectsClientFactory;
     typeRegistry: ISavedObjectTypeRegistry;
     encryptionExtensionFactory?: SavedObjectsEncryptionExtensionFactory;
     securityExtensionFactory?: SavedObjectsSecurityExtensionFactory;
     spacesExtensionFactory?: SavedObjectsSpacesExtensionFactory;
+    /** Resolves the user of a request, passed to access rules. */
+    getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
+    logger: Logger;
   }) {
+    this.getCurrentUser = getCurrentUser;
+    this.accessRulesLogger = logger.get('access-rules');
     this._originalClientFactory = this._clientFactory = defaultClientFactory;
     this._typeRegistry = typeRegistry;
     this.encryptionExtensionFactory = encryptionExtensionFactory;
@@ -98,6 +111,14 @@ export class SavedObjectsClientProvider {
       encryptionExtension: createExt(ENCRYPTION_EXTENSION_ID, this.encryptionExtensionFactory),
       securityExtension: createExt(SECURITY_EXTENSION_ID, this.securityExtensionFactory),
       spacesExtension: createExt(SPACES_EXTENSION_ID, this.spacesExtensionFactory),
+      accessRulesExtension: excludedExtensions.includes(ACCESS_RULES_EXTENSION_ID)
+        ? undefined
+        : new AccessRulesExtension({
+            typeRegistry: this._typeRegistry,
+            request,
+            getCurrentUser: this.getCurrentUser,
+            logger: this.accessRulesLogger,
+          }),
     };
   }
 }

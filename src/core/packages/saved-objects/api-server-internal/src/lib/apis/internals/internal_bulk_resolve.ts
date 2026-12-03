@@ -51,6 +51,7 @@ import {
 } from '../utils';
 import type { ApiExecutionContext } from '../types';
 import type { RepositoryEsClient } from '../../repository_es_client';
+import { checkReadableObjects } from '../../access_rules/object_checks';
 
 const MAX_CONCURRENT_RESOLVE = 10;
 
@@ -89,7 +90,7 @@ export async function internalBulkResolve<T>(
 
   const { registry, allowedTypes, client, serializer } = apiExecutionContext;
   const { common: commonHelper, migration: migrationHelper } = apiExecutionContext.helpers;
-  const { securityExtension } = apiExecutionContext.extensions;
+  const { securityExtension, accessRulesExtension } = apiExecutionContext.extensions;
 
   if (objects.length === 0) {
     return { resolved_objects: [] };
@@ -262,16 +263,34 @@ export async function internalBulkResolve<T>(
     { refresh: false }
   ).catch(() => {}); // if the call fails for some reason, intentionally swallow the error
 
-  if (!securityExtension) {
-    return { resolved_objects: resolvedObjects };
-  }
+  const authorizedObjects = securityExtension
+    ? await securityExtension.authorizeAndRedactInternalBulkResolve({
+        namespace,
+        objects: resolvedObjects,
+      })
+    : resolvedObjects;
 
-  const redactedObjects = await securityExtension.authorizeAndRedactInternalBulkResolve({
+  // The rule is checked against the object actually returned (the exact or the alias match).
+  const readable = await checkReadableObjects({
+    accessRulesExtension,
+    objects: authorizedObjects.map((result) =>
+      SavedObjectsErrorHelpers.isBulkResolveError(result) ||
+      isSavedObjectErrorResult(result.saved_object)
+        ? undefined
+        : result.saved_object
+    ),
     namespace,
-    objects: resolvedObjects,
   });
 
-  return { resolved_objects: redactedObjects };
+  return {
+    resolved_objects: authorizedObjects.map((result, index) => {
+      if (readable[index] || SavedObjectsErrorHelpers.isBulkResolveError(result)) {
+        return result;
+      }
+      const { type, id } = objects[index];
+      return { type, id, error: SavedObjectsErrorHelpers.createGenericNotFoundError(type, id) };
+    }),
+  };
 }
 
 /** Separates valid and invalid object types */

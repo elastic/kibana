@@ -27,9 +27,11 @@ import {
 import type {
   SavedObject,
   AuthorizeObjectWithExistingSpaces,
+  ISavedObjectsAccessRulesExtension,
   ISavedObjectsSecurityExtension,
   ISavedObjectTypeRegistry,
   ISavedObjectsSerializer,
+  SavedObjectsRawDoc,
   SavedObjectsRawDocSource,
 } from '@kbn/core-saved-objects-server';
 import { ALL_NAMESPACES_STRING } from '@kbn/core-saved-objects-utils-server';
@@ -38,9 +40,11 @@ import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal'
 import {
   getBulkOperationError,
   getExpectedVersionProperties,
+  isMgetDoc,
   rawDocExistsInNamespace,
 } from '../utils';
 import { DEFAULT_REFRESH_SETTING } from '../../constants';
+import { checkWritableObjects } from '../../access_rules/object_checks';
 import type { RepositoryEsClient } from '../../repository_es_client';
 import {
   deleteLegacyUrlAliases,
@@ -61,6 +65,9 @@ export interface UpdateObjectsSpacesParams {
   logger: Logger;
   getIndexForType: (type: string) => string;
   securityExtension: ISavedObjectsSecurityExtension | undefined;
+  accessRulesExtension?: ISavedObjectsAccessRulesExtension;
+  /** Converts a stored raw document to the object handed to write rules. */
+  toStoredObject?: (type: string, id: string, doc: SavedObjectsRawDoc) => SavedObject;
   objects: SavedObjectsUpdateObjectsSpacesObject[];
   spacesToAdd: string[];
   spacesToRemove: string[];
@@ -91,6 +98,8 @@ export async function updateObjectsSpaces({
   logger,
   getIndexForType,
   securityExtension,
+  accessRulesExtension,
+  toStoredObject,
   objects,
   spacesToAdd,
   spacesToRemove,
@@ -151,7 +160,8 @@ export async function updateObjectsSpaces({
   const bulkGetDocs = validObjects.map<estypes.MgetOperation>((x) => ({
     _id: serializer.generateRawId(undefined, x.value.type, x.value.id),
     _index: getIndexForType(x.value.type),
-    _source: ['type', 'namespaces'],
+    // access rules need the full stored object
+    _source: accessRulesExtension?.hasWriteRules(x.value.type) ? true : ['type', 'namespaces'],
   }));
   const bulkGetResponse = bulkGetDocs.length
     ? await client.mget<SavedObjectsRawDocSource>(
@@ -188,6 +198,28 @@ export async function updateObjectsSpaces({
     objects: authObjects,
   });
 
+  // Access rules are checked in one batch against the stored objects loaded above.
+  const storedObjects = expectedBulkGetResults.map((expectedResult) => {
+    if (
+      isLeft(expectedResult) ||
+      !toStoredObject ||
+      !accessRulesExtension?.hasWriteRules(expectedResult.value.type)
+    ) {
+      return undefined;
+    }
+    const { type, id, esRequestIndex } = expectedResult.value;
+    const doc = bulkGetResponse?.body.docs[esRequestIndex];
+    return isMgetDoc(doc) && doc.found
+      ? toStoredObject(type, id, doc as SavedObjectsRawDoc)
+      : undefined;
+  });
+  const writable = await checkWritableObjects({
+    accessRulesExtension,
+    operation: 'update_spaces',
+    objects: storedObjects,
+    namespace,
+  });
+
   const time = new Date().toISOString();
   let bulkOperationRequestIndexCounter = 0;
   const bulkOperationParams: estypes.BulkOperationContainer[] = [];
@@ -197,12 +229,16 @@ export async function updateObjectsSpaces({
       SavedObjectsUpdateObjectsSpacesResponseObject,
       { type: string; id: string; updatedSpaces: string[]; esRequestIndex?: number }
     >
-  > = expectedBulkGetResults.map((expectedBulkGetResult) => {
+  > = expectedBulkGetResults.map((expectedBulkGetResult, resultIndex) => {
     if (isLeft(expectedBulkGetResult)) {
       return expectedBulkGetResult;
     }
 
     const { id, type, version, esRequestIndex } = expectedBulkGetResult.value;
+    if (!writable[resultIndex]) {
+      const error = errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id));
+      return left({ id, type, spaces: [], error });
+    }
     const doc = bulkGetResponse!.body.docs[esRequestIndex];
     if (
       isMgetError(doc) ||

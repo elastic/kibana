@@ -27,6 +27,74 @@ describe('SavedObjectTypeRegistry', () => {
   });
 
   describe('#registerType', () => {
+    describe('accessRules', () => {
+      const allowAll = async (_context: unknown, objects: unknown[]) => objects.map(() => true);
+      const noFilter = async () => undefined;
+
+      it('accepts read rules declared together, and a write rule alone', () => {
+        expect(() =>
+          registry.registerType(
+            createType({
+              name: 'read',
+              accessRules: { getReadFilter: noFilter, canRead: allowAll },
+            })
+          )
+        ).not.toThrow();
+        expect(() =>
+          registry.registerType(
+            createType({
+              name: 'write',
+              accessRules: {
+                canWrite: (context, _operation, objects) => allowAll(context, objects),
+              },
+            })
+          )
+        ).not.toThrow();
+        expect(registry.getType('read')?.accessRules?.canRead).toBe(allowAll);
+      });
+
+      it('throws when only one of getReadFilter and canRead is declared', () => {
+        expect(() =>
+          registry.registerType(createType({ name: 'a', accessRules: { canRead: allowAll } }))
+        ).toThrowErrorMatchingInlineSnapshot(
+          `"Type a: 'accessRules.getReadFilter' and 'accessRules.canRead' must be declared together"`
+        );
+        expect(() =>
+          registry.registerType(createType({ name: 'b', accessRules: { getReadFilter: noFilter } }))
+        ).toThrow(/must be declared together/);
+      });
+
+      it('throws when no rule is declared', () => {
+        expect(() =>
+          registry.registerType(createType({ name: 'a', accessRules: {} }))
+        ).toThrowErrorMatchingInlineSnapshot(
+          `"Type a: 'accessRules' must declare at least one rule"`
+        );
+      });
+
+      it('throws on unknown keys and non-function rules', () => {
+        expect(() =>
+          registry.registerType(
+            createType({
+              name: 'a',
+              accessRules: {
+                canWrite: allowAll,
+                grant: allowAll,
+              } as unknown as SavedObjectsType['accessRules'],
+            })
+          )
+        ).toThrowErrorMatchingInlineSnapshot(`"Type a: unknown 'accessRules' keys: grant"`);
+        expect(() =>
+          registry.registerType(
+            createType({
+              name: 'b',
+              accessRules: { canWrite: true } as unknown as SavedObjectsType['accessRules'],
+            })
+          )
+        ).toThrowErrorMatchingInlineSnapshot(`"Type b: 'accessRules.canWrite' must be a function"`);
+      });
+    });
+
     it('allows to register types', () => {
       registry.registerType(createType({ name: 'typeA' }));
       registry.registerType(createType({ name: 'typeB' }));

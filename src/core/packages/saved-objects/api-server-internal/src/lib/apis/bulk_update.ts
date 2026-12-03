@@ -47,6 +47,7 @@ import {
   mergeForUpdate,
 } from './utils';
 import type { ApiExecutionContext } from './types';
+import { checkWritableObjects, toStoredObject } from '../access_rules/object_checks';
 
 export interface PerformUpdateParams<T = unknown> {
   objects: Array<SavedObjectsBulkUpdateObject<T>>;
@@ -91,7 +92,7 @@ export const performBulkUpdate = async <T>(
     user: userHelper,
     validation: validationHelper,
   } = helpers;
-  const { securityExtension } = extensions;
+  const { securityExtension, accessRulesExtension } = extensions;
   const { migrationVersionCompatibility } = options;
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
   const updatedBy = userHelper.getCurrentUserProfileUid();
@@ -240,14 +241,43 @@ export const performBulkUpdate = async <T>(
     'bulk_update'
   );
 
+  const authorizedResults = expectedAuthorizedResults ?? expectedBulkGetResults;
+
+  // Access rules are checked in one batch against the stored objects loaded above.
+  const storedObjects = authorizedResults.map((expectedResult) => {
+    if (isLeft(expectedResult) || !accessRulesExtension?.hasWriteRules(expectedResult.value.type)) {
+      return undefined;
+    }
+    const { type, id, esRequestIndex } = expectedResult.value;
+    const doc =
+      bulkGetResponse?.statusCode !== 404 ? bulkGetResponse?.body.docs[esRequestIndex] : undefined;
+    return isMgetDoc(doc) && doc.found
+      ? toStoredObject({ registry, helpers }, type, id, doc as SavedObjectsRawDoc)
+      : undefined;
+  });
+  const writable = await checkWritableObjects({
+    accessRulesExtension,
+    operation: 'update',
+    objects: storedObjects,
+    namespace,
+  });
+
   let bulkUpdateRequestIndexCounter = 0;
   const bulkUpdateParams: object[] = [];
 
   const expectedBulkUpdateResults = await Promise.all(
-    (expectedAuthorizedResults ?? expectedBulkGetResults).map<Promise<ExpectedBulkUpdateResult>>(
-      async (expectedBulkGetResult) => {
+    authorizedResults.map<Promise<ExpectedBulkUpdateResult>>(
+      async (expectedBulkGetResult, resultIndex) => {
         if (isLeft(expectedBulkGetResult)) {
           return expectedBulkGetResult;
+        }
+        if (!writable[resultIndex]) {
+          const { type, id } = expectedBulkGetResult.value;
+          return left({
+            id,
+            type,
+            error: errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id)),
+          });
         }
 
         const {
@@ -260,7 +290,13 @@ export const performBulkUpdate = async <T>(
           mergeAttributes,
         } = expectedBulkGetResult.value;
 
-        const versionProperties = getExpectedVersionProperties(version);
+        // pin the write to the checked version when access rules applied
+        const versionProperties = storedObjects[resultIndex]
+          ? getExpectedVersionProperties(
+              version,
+              bulkGetResponse?.body.docs[esRequestIndex] as SavedObjectsRawDoc
+            )
+          : getExpectedVersionProperties(version);
         const indexFound = bulkGetResponse?.statusCode !== 404;
         const actualResult = indexFound ? bulkGetResponse?.body.docs[esRequestIndex] : undefined;
         const docFound = indexFound && isMgetDoc(actualResult) && actualResult.found;
