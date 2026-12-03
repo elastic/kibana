@@ -13,6 +13,7 @@ import type {
   FormBasedPrivateState,
   FramePublicAPI,
   GenericIndexPatternColumn,
+  IndexPattern,
   VisualizationState,
   LensDatasourceId,
   TypedLensSerializedState,
@@ -120,6 +121,36 @@ const makeNonConvertibleLayer = (
   failureReason,
 });
 
+/**
+ * Inlines panel query/filters into a generated ES|QL string and maps injection
+ * failures to conversion reasons. Callers decide whether to invoke this.
+ */
+const inlinePanelSearchIntoEsql = ({
+  esql,
+  panelQuery,
+  panelFilters,
+  indexPattern,
+}: {
+  esql: string;
+  panelQuery: Query | undefined;
+  panelFilters: Filter[];
+  indexPattern: IndexPattern;
+}): { success: true; esql: string } | { success: false; reason: EsqlConversionFailureReason } => {
+  const injectResult = injectPanelQueryIntoEsql({
+    esql,
+    panelQuery,
+    filters: panelFilters,
+    indexPattern,
+  });
+  if (!injectResult.success) {
+    return {
+      success: false,
+      reason: panelQueryInjectionFailureToReason[injectResult.reason],
+    };
+  }
+  return { success: true, esql: injectResult.esql };
+};
+
 export const useEsqlConversionCheck = (
   showConvertToEsqlButton: boolean,
   {
@@ -191,8 +222,7 @@ export const useEsqlConversionCheck = (
     // Panel filter pills are not loaded into Redux during inline editing — read them
     // from the panel attributes.
     const panelFilters: Filter[] = attributes.state.filters ?? [];
-    const shouldInlinePanelSearch =
-      hasNonEmptyPanelQuery(panelQuery) || panelFilters.length > 0;
+    const shouldInlinePanelSearch = hasNonEmptyPanelQuery(panelQuery) || panelFilters.length > 0;
 
     const hasNonStaticReferenceLine = layerIds.some((layerId) => {
       const layerType = activeVisualization.getLayerType(layerId, state) ?? layerTypes.DATA;
@@ -285,27 +315,17 @@ export const useEsqlConversionCheck = (
 
       let esqlQuery = esqlLayer.esql;
       if (shouldInlinePanelSearch) {
-        if (!indexPattern) {
-          convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, 'unknown'));
-          continue;
-        }
-        const withPanelQuery = injectPanelQueryIntoEsql({
+        const inlined = inlinePanelSearchIntoEsql({
           esql: esqlQuery,
           panelQuery,
-          filters: panelFilters,
+          panelFilters,
           indexPattern,
         });
-        if (!withPanelQuery.success) {
-          convertibleLayers.push(
-            makeNonConvertibleLayer(
-              layerId,
-              layerTypes.DATA,
-              panelQueryInjectionFailureToReason[withPanelQuery.reason]
-            )
-          );
+        if (!inlined.success) {
+          convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, inlined.reason));
           continue;
         }
-        esqlQuery = withPanelQuery.esql;
+        esqlQuery = inlined.esql;
       }
 
       convertibleLayers.push({
@@ -500,22 +520,16 @@ function tryConvertTrendlineLayer(
 
     let esqlQuery = esqlLayer.esql;
     if (shouldInlinePanelSearch) {
-      if (!indexPattern) {
-        return { success: false, reason: 'unknown' };
-      }
-      const withPanelQuery = injectPanelQueryIntoEsql({
+      const inlined = inlinePanelSearchIntoEsql({
         esql: esqlQuery,
         panelQuery,
-        filters: panelFilters,
+        panelFilters,
         indexPattern,
       });
-      if (!withPanelQuery.success) {
-        return {
-          success: false,
-          reason: panelQueryInjectionFailureToReason[withPanelQuery.reason],
-        };
+      if (!inlined.success) {
+        return { success: false, reason: inlined.reason };
       }
-      esqlQuery = withPanelQuery.esql;
+      esqlQuery = inlined.esql;
     }
 
     return {
