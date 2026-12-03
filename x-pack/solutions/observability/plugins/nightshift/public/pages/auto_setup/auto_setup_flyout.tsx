@@ -7,38 +7,38 @@
 
 import React, { useState } from 'react';
 import {
+  EuiAvatar,
   EuiBadge,
   EuiButton,
   EuiCallOut,
   EuiCheckbox,
-  EuiFieldNumber,
-  EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyoutBody,
   EuiFlyoutFooter,
   EuiFlyoutHeader,
   EuiFlyoutResizable,
-  EuiFormRow,
+  EuiIcon,
   EuiLoadingSpinner,
   EuiPanel,
-  EuiSelect,
   EuiSpacer,
   EuiText,
-  EuiTextArea,
   EuiTitle,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type {
   AutoSetupAutomation,
+  AutoSetupChange,
   AutoSetupOutput,
   AutoSetupRule,
 } from '@kbn/nightshift-investigations-plugin/common';
 import {
   useApplyAutoSetup,
   useAutoSetup,
+  type ExistingRule,
   type ItemResult,
 } from '../../data/auto_setup/use_auto_setup';
+import { useInvestigationQuotas } from '../../data/run_quotas/use_investigation_quotas';
 
 const labels = {
   title: i18n.translate('xpack.nightshift.autoSetup.title', { defaultMessage: 'Auto-setup' }),
@@ -67,36 +67,130 @@ const labels = {
     defaultMessage: 'Investigation limits (replaces the current limits)',
   }),
   none: i18n.translate('xpack.nightshift.autoSetup.none', { defaultMessage: 'No suggestions.' }),
-  name: i18n.translate('xpack.nightshift.autoSetup.name', { defaultMessage: 'Name' }),
-  prompt: i18n.translate('xpack.nightshift.autoSetup.prompt', { defaultMessage: 'Prompt' }),
-  trigger: i18n.translate('xpack.nightshift.autoSetup.trigger', { defaultMessage: 'Trigger' }),
-  alertRules: i18n.translate('xpack.nightshift.autoSetup.alertRules', {
-    defaultMessage: 'Alert rule names (comma separated)',
+  summaryTitle: i18n.translate('xpack.nightshift.autoSetup.summaryTitle', {
+    defaultMessage: 'Nightshift suggests',
   }),
-  schedule: i18n.translate('xpack.nightshift.autoSetup.schedule', { defaultMessage: 'Schedule' }),
-  time: i18n.translate('xpack.nightshift.autoSetup.time', { defaultMessage: 'Time (HH:mm)' }),
-  dailyDispatchLimit: i18n.translate('xpack.nightshift.autoSetup.dailyDispatchLimit', {
-    defaultMessage: 'Daily dispatch limit',
+  summary: ({
+    automations,
+    rules,
+    change,
+    current,
+    suggested,
+  }: {
+    automations: number;
+    rules: number;
+    change: 'increase' | 'decrease' | 'keep';
+    current: string;
+    suggested: string;
+  }) =>
+    i18n.translate('xpack.nightshift.autoSetup.summary', {
+      defaultMessage:
+        'Add {automations} automations, add {rules} alert rules, and {change, select, increase {increase} decrease {decrease} other {keep}} the investigation limits from {current} to {suggested} per day.',
+      values: { automations, rules, change, current, suggested },
+    }),
+  why: i18n.translate('xpack.nightshift.autoSetup.why', { defaultMessage: 'Why' }),
+  benefit: i18n.translate('xpack.nightshift.autoSetup.benefit', { defaultMessage: 'Benefit' }),
+  basedOn: i18n.translate('xpack.nightshift.autoSetup.basedOn', { defaultMessage: 'Based on' }),
+  runsWhen: (rules: string) =>
+    i18n.translate('xpack.nightshift.autoSetup.runsWhen', {
+      defaultMessage: 'Runs when {rules} fire',
+      values: { rules },
+    }),
+  runsOn: (preset: string, time: string) =>
+    i18n.translate('xpack.nightshift.autoSetup.runsOn', {
+      defaultMessage: 'Runs {preset} at {time}',
+      values: { preset, time },
+    }),
+  runsPerDay: (count: number) =>
+    i18n.translate('xpack.nightshift.autoSetup.runsPerDay', {
+      defaultMessage: 'Up to {count, plural, one {# run} other {# runs}} per day',
+      values: { count },
+    }),
+  reviewTitle: i18n.translate('xpack.nightshift.autoSetup.reviewTitle', {
+    defaultMessage: 'Review setup',
   }),
-  index: i18n.translate('xpack.nightshift.autoSetup.index', { defaultMessage: 'Index' }),
-  query: i18n.translate('xpack.nightshift.autoSetup.query', {
-    defaultMessage: 'Query (Query DSL)',
+  addAutomations: (count: number) =>
+    i18n.translate('xpack.nightshift.autoSetup.addAutomations', {
+      defaultMessage: 'Add {count, plural, one {# automation} other {# automations}}',
+      values: { count },
+    }),
+  addRules: (count: number) =>
+    i18n.translate('xpack.nightshift.autoSetup.addRules', {
+      defaultMessage: 'Add {count, plural, one {# alert rule} other {# alert rules}}',
+      values: { count },
+    }),
+  updateItems: (count: number) =>
+    i18n.translate('xpack.nightshift.autoSetup.updateItems', {
+      defaultMessage: 'Update {count, plural, one {# item} other {# items}}',
+      values: { count },
+    }),
+  disableItems: (count: number) =>
+    i18n.translate('xpack.nightshift.autoSetup.disableItems', {
+      defaultMessage: 'Disable {count, plural, one {# item} other {# items}}',
+      values: { count },
+    }),
+  removeItems: (count: number) =>
+    i18n.translate('xpack.nightshift.autoSetup.removeItems', {
+      defaultMessage: 'Remove {count, plural, one {# item} other {# items}}',
+      values: { count },
+    }),
+  limitsChange: (change: 'increase' | 'decrease' | 'keep', current: string, suggested: string) =>
+    i18n.translate('xpack.nightshift.autoSetup.limitsChange', {
+      defaultMessage:
+        '{change, select, increase {Increase} decrease {Decrease} other {Keep}} the investigation limits from {current} to {suggested} per day',
+      values: { change, current, suggested },
+    }),
+  changes: i18n.translate('xpack.nightshift.autoSetup.changes', {
+    defaultMessage: 'Changes to your setup',
   }),
-  threshold: i18n.translate('xpack.nightshift.autoSetup.threshold', {
-    defaultMessage: 'Fires above this many matches',
+  actionUpdate: i18n.translate('xpack.nightshift.autoSetup.actionUpdate', {
+    defaultMessage: 'Update',
   }),
-  windowSize: i18n.translate('xpack.nightshift.autoSetup.windowSize', {
-    defaultMessage: 'Time window size',
+  actionDisable: i18n.translate('xpack.nightshift.autoSetup.actionDisable', {
+    defaultMessage: 'Disable',
   }),
-  automatic: i18n.translate('xpack.nightshift.autoSetup.automatic', {
-    defaultMessage: 'Automatic investigations per day',
+  actionRemove: i18n.translate('xpack.nightshift.autoSetup.actionRemove', {
+    defaultMessage: 'Remove',
   }),
-  manual: i18n.translate('xpack.nightshift.autoSetup.manual', {
-    defaultMessage: 'Manual investigations per day',
+  updated: i18n.translate('xpack.nightshift.autoSetup.updated', { defaultMessage: 'Updated' }),
+  disabled: i18n.translate('xpack.nightshift.autoSetup.disabled', { defaultMessage: 'Disabled' }),
+  removed: i18n.translate('xpack.nightshift.autoSetup.removed', { defaultMessage: 'Removed' }),
+  threshold: (from: string, to: number) =>
+    i18n.translate('xpack.nightshift.autoSetup.thresholdChange', {
+      defaultMessage: 'Threshold {from} → {to}',
+      values: { from, to },
+    }),
+  window: (from: string, to: string) =>
+    i18n.translate('xpack.nightshift.autoSetup.windowChange', {
+      defaultMessage: 'Window {from} → {to}',
+      values: { from, to },
+    }),
+  dailyLimit: (from: string, to: number) =>
+    i18n.translate('xpack.nightshift.autoSetup.dailyLimitChange', {
+      defaultMessage: 'Daily limit {from} → {to}',
+      values: { from, to },
+    }),
+  promptUpdated: i18n.translate('xpack.nightshift.autoSetup.promptUpdated', {
+    defaultMessage: 'Prompt updated',
   }),
-  total: i18n.translate('xpack.nightshift.autoSetup.total', {
-    defaultMessage: 'Total investigations per day',
+  queryUpdated: i18n.translate('xpack.nightshift.autoSetup.queryUpdated', {
+    defaultMessage: 'Query updated',
   }),
+  watches: (index: string) =>
+    i18n.translate('xpack.nightshift.autoSetup.watches', {
+      defaultMessage: 'Watches {index}',
+      values: { index },
+    }),
+  firesAbove: (threshold: number, window: string) =>
+    i18n.translate('xpack.nightshift.autoSetup.firesAbove', {
+      defaultMessage: 'Fires above {threshold} matches in {window}',
+      values: { threshold, window },
+    }),
+  limitsValues: (automatic: number, manual: number, total: number) =>
+    i18n.translate('xpack.nightshift.autoSetup.limitsValues', {
+      defaultMessage: 'Automatic {automatic}, manual {manual}, total {total} per day',
+      values: { automatic, manual, total },
+    }),
   apply: i18n.translate('xpack.nightshift.autoSetup.apply', { defaultMessage: 'Apply' }),
   created: i18n.translate('xpack.nightshift.autoSetup.created', { defaultMessage: 'Created' }),
   failed: (message: string) =>
@@ -111,252 +205,299 @@ const labels = {
     }),
 };
 
-const presetOptions = [
-  { value: 'hourly', text: 'hourly' },
-  { value: 'daily', text: 'daily' },
-  { value: 'weekly', text: 'weekly' },
-];
-
 interface Entry<T> {
   checked: boolean;
   value: T;
 }
 
-const patchAt = <T,>(list: Array<Entry<T>>, index: number, patch: Partial<Entry<T>>) =>
-  list.map((entry, i) => (i === index ? { ...entry, ...patch } : entry));
+const patchAt = <T,>(list: Array<Entry<T>>, index: number, checked: boolean) =>
+  list.map((entry, i) => (i === index ? { ...entry, checked } : entry));
 
-const patchValue = <T,>(list: Array<Entry<T>>, index: number, patch: Partial<T>) =>
-  list.map((entry, i) => (i === index ? { ...entry, value: { ...entry.value, ...patch } } : entry));
-
-const ResultBadge = ({ result }: { result?: ItemResult }) => {
+const ResultBadge = ({
+  result,
+  successLabel = labels.created,
+}: {
+  result?: ItemResult;
+  successLabel?: string;
+}) => {
   if (!result) return null;
-  if (result.status === 'success') return <EuiBadge color="success">{labels.created}</EuiBadge>;
+  if (result.status === 'success') return <EuiBadge color="success">{successLabel}</EuiBadge>;
   if (result.status === 'skipped') {
     return <EuiBadge color="warning">{labels.skipped(result.message)}</EuiBadge>;
   }
   return <EuiBadge color="danger">{labels.failed(result.message)}</EuiBadge>;
 };
 
-const ItemHeader = ({
-  id,
-  checked,
-  disabled,
-  label,
-  result,
-  onChange,
-}: {
-  id: string;
-  checked: boolean;
-  disabled?: boolean;
-  label: string;
-  result?: ItemResult;
-  onChange: (checked: boolean) => void;
-}) => (
-  <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+const Detail = ({ icon, label, children }: { icon: string; label: string; children: string }) => (
+  <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
     <EuiFlexItem grow={false}>
-      <EuiCheckbox
-        id={id}
-        data-test-subj={`nightshiftAutoSetup-${id}`}
-        label={label}
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-      />
+      <EuiIcon type={icon} color="subdued" aria-hidden={true} />
     </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <ResultBadge result={result} />
+    <EuiFlexItem>
+      <EuiText size="s">
+        <strong>{label}</strong> {children}
+      </EuiText>
     </EuiFlexItem>
   </EuiFlexGroup>
 );
 
-const Rationale = ({ text }: { text: string }) => (
-  <>
-    <EuiSpacer size="xs" />
-    <EuiText size="xs" color="subdued">
-      {text}
-    </EuiText>
-    <EuiSpacer size="m" />
-  </>
-);
-
-const NumberField = ({
-  label,
-  value,
+const SuggestionCard = ({
+  id,
+  icon,
+  title,
+  checked,
+  result,
+  why,
+  benefit,
+  basedOn,
+  props,
+  tag,
+  successLabel,
   onChange,
 }: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
+  id: string;
+  icon: string;
+  title: string;
+  checked: boolean;
+  result?: ItemResult;
+  tag?: string;
+  successLabel?: string;
+  why: string;
+  benefit: string;
+  basedOn: string[];
+  props: string[];
+  onChange: (checked: boolean) => void;
 }) => (
-  <EuiFormRow label={label} display="rowCompressed">
-    <EuiFieldNumber
-      data-test-subj="nightshiftNumberFieldFieldNumber"
-      compressed
-      value={value}
-      onChange={(event) => onChange(Number(event.target.value))}
-    />
-  </EuiFormRow>
+  <EuiPanel hasBorder paddingSize="l" css={{ marginTop: 16 }}>
+    <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
+      <EuiFlexItem grow={false}>
+        <EuiAvatar name={title} iconType={icon} color="subdued" size="l" />
+      </EuiFlexItem>
+      <EuiFlexItem>
+        <EuiCheckbox
+          id={id}
+          data-test-subj={`nightshiftAutoSetup-${id}`}
+          label={title}
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+      </EuiFlexItem>
+      {tag && (
+        <EuiFlexItem grow={false}>
+          <EuiBadge color="warning">{tag}</EuiBadge>
+        </EuiFlexItem>
+      )}
+      <EuiFlexItem grow={false}>
+        <ResultBadge result={result} successLabel={successLabel} />
+      </EuiFlexItem>
+    </EuiFlexGroup>
+    <EuiSpacer size="m" />
+    <Detail icon="question" label={labels.why}>
+      {why}
+    </Detail>
+    <EuiSpacer size="s" />
+    <Detail icon="sparkles" label={labels.benefit}>
+      {benefit}
+    </Detail>
+    <EuiSpacer size="s" />
+    <Detail icon="database" label={labels.basedOn}>
+      {basedOn.join(', ')}
+    </Detail>
+    <EuiSpacer size="m" />
+    <EuiFlexGroup gutterSize="s" wrap responsive={false}>
+      {props.map((text) => (
+        <EuiFlexItem key={text} grow={false}>
+          <EuiBadge color="hollow">{text}</EuiBadge>
+        </EuiFlexItem>
+      ))}
+    </EuiFlexGroup>
+  </EuiPanel>
 );
 
-const AutomationFields = ({
-  automation,
-  onChange,
+const SectionTitle = ({ icon, title }: { icon: string; title: string }) => (
+  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+    <EuiFlexItem grow={false}>
+      <EuiIcon type={icon} aria-hidden={true} />
+    </EuiFlexItem>
+    <EuiFlexItem>
+      <EuiTitle size="xs">
+        <h3>{title}</h3>
+      </EuiTitle>
+    </EuiFlexItem>
+  </EuiFlexGroup>
+);
+
+const automationProps = ({
+  triggerKind,
+  ruleNames,
+  schedulePreset,
+  time,
+  dailyDispatchLimit,
+}: AutoSetupAutomation) => [
+  triggerKind === 'alert'
+    ? labels.runsWhen(ruleNames.join(', '))
+    : labels.runsOn(schedulePreset, time),
+  labels.runsPerDay(dailyDispatchLimit),
+];
+
+const ruleProps = ({ index, threshold, timeWindowSize, timeWindowUnit }: AutoSetupRule) => [
+  labels.watches(index),
+  labels.firesAbove(threshold, `${timeWindowSize}${timeWindowUnit}`),
+];
+
+interface AutomationSummary {
+  id: string;
+  runtime?: { dailyDispatchLimit?: number | null };
+}
+
+const ACTION_VIEW = {
+  edit: { icon: 'pencil', tag: () => labels.actionUpdate, done: () => labels.updated },
+  disable: { icon: 'eyeClosed', tag: () => labels.actionDisable, done: () => labels.disabled },
+  delete: { icon: 'trash', tag: () => labels.actionRemove, done: () => labels.removed },
+} as const;
+
+const changeProps = (
+  change: AutoSetupChange,
+  existing: { rules: ExistingRule[]; automations: AutomationSummary[] }
+): string[] => {
+  if (change.action !== 'edit') return [];
+  if (change.kind === 'rule') {
+    const { params } = existing.rules.find(({ id }) => id === change.id) ?? {};
+    return [
+      ...(change.threshold === undefined
+        ? []
+        : [labels.threshold(String(params?.threshold?.[0] ?? '?'), change.threshold)]),
+      ...(change.timeWindowSize === undefined && change.timeWindowUnit === undefined
+        ? []
+        : [
+            labels.window(
+              `${params?.timeWindowSize ?? '?'}${params?.timeWindowUnit ?? ''}`,
+              `${change.timeWindowSize ?? params?.timeWindowSize ?? '?'}${
+                change.timeWindowUnit ?? params?.timeWindowUnit ?? ''
+              }`
+            ),
+          ]),
+      ...(change.esQuery === undefined ? [] : [labels.queryUpdated]),
+    ];
+  }
+  const current = existing.automations.find(({ id }) => id === change.id);
+  return [
+    ...(change.dailyDispatchLimit === undefined
+      ? []
+      : [
+          labels.dailyLimit(
+            String(current?.runtime?.dailyDispatchLimit ?? '?'),
+            change.dailyDispatchLimit
+          ),
+        ]),
+    ...(change.promptTemplate === undefined ? [] : [labels.promptUpdated]),
+  ];
+};
+
+const toCurrentLimits = (
+  limits?: Record<
+    'automatic_investigation' | 'manual_investigation' | 'total_investigation',
+    number | null
+  >
+) => {
+  if (!limits) return undefined;
+  const { automatic_investigation: automatic, manual_investigation: manual } = limits;
+  const { total_investigation: total } = limits;
+  if (automatic === null || manual === null || total === null) return undefined;
+  return { automatic, manual, total };
+};
+
+const Summary = ({
+  suggestions,
+  current,
+  isReview,
 }: {
-  automation: AutoSetupAutomation;
-  onChange: (patch: Partial<AutoSetupAutomation>) => void;
+  suggestions: AutoSetupOutput;
+  current?: { automatic: number; manual: number; total: number };
+  isReview: boolean;
 }) => {
-  const [ruleNamesText, setRuleNamesText] = useState(automation.ruleNames.join(', '));
+  const { quotas, changes } = suggestions;
+  const suggested = `${quotas.automatic_investigation}/${quotas.manual_investigation}/${quotas.total_investigation}`;
+  const suggestedSum =
+    quotas.automatic_investigation + quotas.manual_investigation + quotas.total_investigation;
+  const currentSum = current ? current.automatic + current.manual + current.total : suggestedSum;
+  const change =
+    suggestedSum > currentSum ? 'increase' : suggestedSum < currentSum ? 'decrease' : 'keep';
+  const currentText = current
+    ? `${current.automatic}/${current.manual}/${current.total}`
+    : suggested;
+  const countOf = (action: AutoSetupChange['action']) =>
+    changes.filter((item) => item.action === action).length;
+  const parts = [
+    [suggestions.automations.length, labels.addAutomations],
+    [suggestions.rules.length, labels.addRules],
+    [countOf('edit'), labels.updateItems],
+    [countOf('disable'), labels.disableItems],
+    [countOf('delete'), labels.removeItems],
+  ] as const;
+  const sentence = isReview
+    ? `${[
+        ...parts.flatMap(([count, format]) => (count > 0 ? [format(count)] : [])),
+        labels.limitsChange(change, currentText, suggested),
+      ].join(', ')}.`
+    : labels.summary({
+        automations: suggestions.automations.length,
+        rules: suggestions.rules.length,
+        change,
+        current: currentText,
+        suggested,
+      });
+
   return (
-    <>
-      <EuiFormRow label={labels.name} fullWidth>
-        <EuiFieldText
-          data-test-subj="nightshiftAutomationFieldsFieldText"
-          compressed
-          fullWidth
-          value={automation.name}
-          onChange={(event) => onChange({ name: event.target.value })}
-        />
-      </EuiFormRow>
-      <EuiSpacer size="m" />
-      <EuiFormRow label={labels.prompt} fullWidth>
-        <EuiTextArea
-          data-test-subj="nightshiftAutomationFieldsTextArea"
-          compressed
-          fullWidth
-          rows={4}
-          value={automation.promptTemplate}
-          onChange={(event) => onChange({ promptTemplate: event.target.value })}
-        />
-      </EuiFormRow>
-      <EuiSpacer size="m" />
-      {automation.triggerKind === 'alert' ? (
-        <EuiFormRow label={labels.alertRules} fullWidth>
-          <EuiFieldText
-            data-test-subj="nightshiftAutomationFieldsFieldText"
-            compressed
-            fullWidth
-            value={ruleNamesText}
-            onChange={(event) => {
-              setRuleNamesText(event.target.value);
-              onChange({
-                ruleNames: event.target.value
-                  .split(',')
-                  .map((name) => name.trim())
-                  .filter(Boolean),
-              });
-            }}
+    <EuiPanel
+      color="subdued"
+      hasShadow={false}
+      paddingSize="l"
+      data-test-subj="nightshiftAutoSetupSummary"
+    >
+      <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiAvatar
+            name={isReview ? labels.reviewTitle : labels.summaryTitle}
+            iconType="sparkles"
+            color="plain"
+            size="xl"
           />
-        </EuiFormRow>
-      ) : (
-        <EuiFlexGroup gutterSize="m">
-          <EuiFlexItem>
-            <EuiFormRow label={labels.schedule}>
-              <EuiSelect
-                data-test-subj="nightshiftAutomationFieldsSelect"
-                compressed
-                options={presetOptions}
-                value={automation.schedulePreset}
-                onChange={(event) => {
-                  const { value } = event.target;
-                  onChange({
-                    schedulePreset: value === 'hourly' || value === 'weekly' ? value : 'daily',
-                  });
-                }}
-              />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <EuiFormRow label={labels.time}>
-              <EuiFieldText
-                data-test-subj="nightshiftAutomationFieldsFieldText"
-                compressed
-                value={automation.time}
-                onChange={(event) => onChange({ time: event.target.value })}
-              />
-            </EuiFormRow>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      )}
-      <EuiSpacer size="m" />
-      <NumberField
-        label={labels.dailyDispatchLimit}
-        value={automation.dailyDispatchLimit}
-        onChange={(dailyDispatchLimit) => onChange({ dailyDispatchLimit })}
-      />
-    </>
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <EuiTitle size="s">
+            <h3>{isReview ? labels.reviewTitle : labels.summaryTitle}</h3>
+          </EuiTitle>
+          <EuiSpacer size="xs" />
+          <EuiText size="s">{sentence}</EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    </EuiPanel>
   );
 };
 
-const RuleFields = ({
-  rule,
-  onChange,
+const Suggestions = ({
+  suggestions,
+  isReview,
+  existing,
 }: {
-  rule: AutoSetupRule;
-  onChange: (patch: Partial<AutoSetupRule>) => void;
-}) => (
-  <>
-    <EuiFormRow label={labels.name} fullWidth>
-      <EuiFieldText
-        data-test-subj="nightshiftRuleFieldsFieldText"
-        compressed
-        fullWidth
-        value={rule.name}
-        onChange={(event) => onChange({ name: event.target.value })}
-      />
-    </EuiFormRow>
-    <EuiSpacer size="m" />
-    <EuiFormRow label={labels.index} fullWidth>
-      <EuiFieldText
-        data-test-subj="nightshiftRuleFieldsFieldText"
-        compressed
-        fullWidth
-        value={rule.index}
-        onChange={(event) => onChange({ index: event.target.value })}
-      />
-    </EuiFormRow>
-    <EuiSpacer size="m" />
-    <EuiFormRow label={labels.query} fullWidth>
-      <EuiTextArea
-        data-test-subj="nightshiftRuleFieldsTextArea"
-        compressed
-        fullWidth
-        rows={3}
-        value={rule.esQuery}
-        onChange={(event) => onChange({ esQuery: event.target.value })}
-      />
-    </EuiFormRow>
-    <EuiSpacer size="m" />
-    <EuiFlexGroup gutterSize="m">
-      <EuiFlexItem>
-        <NumberField
-          label={labels.threshold}
-          value={rule.threshold}
-          onChange={(threshold) => onChange({ threshold })}
-        />
-      </EuiFlexItem>
-      <EuiFlexItem>
-        <NumberField
-          label={labels.windowSize}
-          value={rule.timeWindowSize}
-          onChange={(timeWindowSize) => onChange({ timeWindowSize })}
-        />
-      </EuiFlexItem>
-    </EuiFlexGroup>
-  </>
-);
-
-const Suggestions = ({ suggestions }: { suggestions: AutoSetupOutput }) => {
+  suggestions: AutoSetupOutput;
+  isReview: boolean;
+  existing: { rules: ExistingRule[]; automations: AutomationSummary[] };
+}) => {
   const { apply, results, isApplying } = useApplyAutoSetup();
+  const { data: quotaData } = useInvestigationQuotas();
   const [rules, setRules] = useState(() =>
     suggestions.rules.map((value): Entry<AutoSetupRule> => ({ checked: true, value }))
   );
   const [automations, setAutomations] = useState(() =>
     suggestions.automations.map((value): Entry<AutoSetupAutomation> => ({ checked: true, value }))
   );
-  const [quotas, setQuotas] = useState<Entry<AutoSetupOutput['quotas']>>({
-    checked: true,
-    value: suggestions.quotas,
-  });
+  const [changes, setChanges] = useState(() =>
+    suggestions.changes.map((value): Entry<AutoSetupChange> => ({ checked: true, value }))
+  );
+  const [quotasChecked, setQuotasChecked] = useState(true);
+  const { quotas } = suggestions;
 
   const isPending = (key: string) => results[key]?.status !== 'success';
 
@@ -371,7 +512,10 @@ const Suggestions = ({ suggestions }: { suggestions: AutoSetupOutput }) => {
           ? [{ key: `automation:${i}`, automation: value }]
           : []
       ),
-      quotas: quotas.checked && isPending('quotas') ? quotas.value : undefined,
+      changes: changes.flatMap(({ checked, value }, i) =>
+        checked && isPending(`change:${i}`) ? [{ key: `change:${i}`, change: value }] : []
+      ),
+      quotas: quotasChecked && isPending('quotas') ? quotas : undefined,
       uncreatedRuleNames: rules.flatMap(({ checked, value }, i) =>
         checked || !isPending(`rule:${i}`) ? [] : [value.name]
       ),
@@ -381,9 +525,97 @@ const Suggestions = ({ suggestions }: { suggestions: AutoSetupOutput }) => {
   return (
     <>
       <EuiFlyoutBody>
-        <EuiTitle size="xs">
-          <h3>{labels.sampled}</h3>
-        </EuiTitle>
+        <Summary
+          suggestions={suggestions}
+          current={toCurrentLimits(quotaData?.limits)}
+          isReview={isReview}
+        />
+
+        {changes.length > 0 && (
+          <>
+            <EuiSpacer size="xl" />
+            <SectionTitle icon="pencil" title={labels.changes} />
+            {changes.map(({ checked, value }, i) => (
+              <SuggestionCard
+                key={`change:${i}`}
+                id={`change-${i}`}
+                icon={ACTION_VIEW[value.action].icon}
+                title={value.name}
+                tag={ACTION_VIEW[value.action].tag()}
+                successLabel={ACTION_VIEW[value.action].done()}
+                checked={checked}
+                result={results[`change:${i}`]}
+                why={value.rationale}
+                benefit={value.benefit}
+                basedOn={value.basedOn}
+                props={changeProps(value, existing)}
+                onChange={(next) => setChanges(patchAt(changes, i, next))}
+              />
+            ))}
+          </>
+        )}
+
+        <EuiSpacer size="xl" />
+        <SectionTitle icon="bolt" title={labels.automations} />
+        {automations.length === 0 && <EuiText size="s">{labels.none}</EuiText>}
+        {automations.map(({ checked, value }, i) => (
+          <SuggestionCard
+            key={`automation:${i}`}
+            id={`automation-${i}`}
+            icon={value.triggerKind === 'alert' ? 'bell' : 'clock'}
+            title={value.name}
+            checked={checked}
+            result={results[`automation:${i}`]}
+            why={value.rationale}
+            benefit={value.benefit}
+            basedOn={value.basedOn}
+            props={automationProps(value)}
+            onChange={(next) => setAutomations(patchAt(automations, i, next))}
+          />
+        ))}
+
+        <EuiSpacer size="xl" />
+        <SectionTitle icon="bell" title={labels.rules} />
+        {rules.length === 0 && <EuiText size="s">{labels.none}</EuiText>}
+        {rules.map(({ checked, value }, i) => (
+          <SuggestionCard
+            key={`rule:${i}`}
+            id={`rule-${i}`}
+            icon="warning"
+            title={value.name}
+            checked={checked}
+            result={results[`rule:${i}`]}
+            why={value.rationale}
+            benefit={value.benefit}
+            basedOn={value.basedOn}
+            props={ruleProps(value)}
+            onChange={(next) => setRules(patchAt(rules, i, next))}
+          />
+        ))}
+
+        <EuiSpacer size="xl" />
+        <SuggestionCard
+          id="quotas"
+          icon="visGauge"
+          title={labels.limits}
+          checked={quotasChecked}
+          result={results.quotas}
+          why={quotas.rationale}
+          benefit={quotas.benefit}
+          basedOn={quotas.basedOn}
+          props={[
+            labels.limitsValues(
+              quotas.automatic_investigation,
+              quotas.manual_investigation,
+              quotas.total_investigation
+            ),
+          ]}
+          onChange={setQuotasChecked}
+        />
+
+        <EuiSpacer size="xl" />
+        <SectionTitle icon="database" title={labels.sampled} />
+        <EuiSpacer size="s" />
         <EuiText size="s" data-test-subj="nightshiftAutoSetupSampled">
           {suggestions.sampled.length === 0 ? (
             labels.noSamples
@@ -397,91 +629,6 @@ const Suggestions = ({ suggestions }: { suggestions: AutoSetupOutput }) => {
             </ul>
           )}
         </EuiText>
-
-        <EuiSpacer size="xl" />
-        <EuiTitle size="xs">
-          <h3>{labels.automations}</h3>
-        </EuiTitle>
-        {automations.length === 0 && <EuiText size="s">{labels.none}</EuiText>}
-        {automations.map(({ checked, value }, i) => (
-          <EuiPanel key={`automation:${i}`} hasBorder paddingSize="l" css={{ marginTop: 16 }}>
-            <ItemHeader
-              id={`automation-${i}`}
-              checked={checked}
-              label={value.name}
-              result={results[`automation:${i}`]}
-              onChange={(next) => setAutomations(patchAt(automations, i, { checked: next }))}
-            />
-            <Rationale text={value.rationale} />
-            <AutomationFields
-              automation={value}
-              onChange={(patch) => setAutomations(patchValue(automations, i, patch))}
-            />
-          </EuiPanel>
-        ))}
-
-        <EuiSpacer size="xl" />
-        <EuiTitle size="xs">
-          <h3>{labels.rules}</h3>
-        </EuiTitle>
-        {rules.length === 0 && <EuiText size="s">{labels.none}</EuiText>}
-        {rules.map(({ checked, value }, i) => (
-          <EuiPanel key={`rule:${i}`} hasBorder paddingSize="l" css={{ marginTop: 16 }}>
-            <ItemHeader
-              id={`rule-${i}`}
-              checked={checked}
-              label={value.name}
-              result={results[`rule:${i}`]}
-              onChange={(next) => setRules(patchAt(rules, i, { checked: next }))}
-            />
-            <Rationale text={value.rationale} />
-            <RuleFields rule={value} onChange={(patch) => setRules(patchValue(rules, i, patch))} />
-          </EuiPanel>
-        ))}
-
-        <EuiSpacer size="xl" />
-        <EuiTitle size="xs">
-          <h3>{labels.limits}</h3>
-        </EuiTitle>
-        <EuiPanel hasBorder paddingSize="l" css={{ marginTop: 16 }}>
-          <ItemHeader
-            id="quotas"
-            checked={quotas.checked}
-            label={labels.limits}
-            result={results.quotas}
-            onChange={(checked) => setQuotas({ ...quotas, checked })}
-          />
-          <Rationale text={quotas.value.rationale} />
-          <EuiFlexGroup gutterSize="m">
-            <EuiFlexItem>
-              <NumberField
-                label={labels.automatic}
-                value={quotas.value.automatic_investigation}
-                onChange={(automatic_investigation) =>
-                  setQuotas({ ...quotas, value: { ...quotas.value, automatic_investigation } })
-                }
-              />
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <NumberField
-                label={labels.manual}
-                value={quotas.value.manual_investigation}
-                onChange={(manual_investigation) =>
-                  setQuotas({ ...quotas, value: { ...quotas.value, manual_investigation } })
-                }
-              />
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <NumberField
-                label={labels.total}
-                value={quotas.value.total_investigation}
-                onChange={(total_investigation) =>
-                  setQuotas({ ...quotas, value: { ...quotas.value, total_investigation } })
-                }
-              />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiPanel>
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
         <EuiButton
@@ -498,7 +645,7 @@ const Suggestions = ({ suggestions }: { suggestions: AutoSetupOutput }) => {
 };
 
 export const AutoSetupFlyout = ({ onClose }: { onClose: () => void }) => {
-  const { suggestions, error } = useAutoSetup();
+  const { suggestions, isReview, existing, error } = useAutoSetup();
 
   return (
     <EuiFlyoutResizable
@@ -513,7 +660,7 @@ export const AutoSetupFlyout = ({ onClose }: { onClose: () => void }) => {
         </EuiTitle>
       </EuiFlyoutHeader>
       {suggestions ? (
-        <Suggestions suggestions={suggestions} />
+        <Suggestions suggestions={suggestions} isReview={isReview} existing={existing} />
       ) : (
         <EuiFlyoutBody>
           {error ? (

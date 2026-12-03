@@ -320,6 +320,7 @@ export {
   autoSetupOutputSchema,
   MAX_AUTO_SETUP_EXISTING_LENGTH,
   type AutoSetupAutomation,
+  type AutoSetupChange,
   type AutoSetupExecution,
   type AutoSetupOutput,
   type AutoSetupRule,

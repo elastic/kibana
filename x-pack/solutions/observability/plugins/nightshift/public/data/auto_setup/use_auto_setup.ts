@@ -10,15 +10,17 @@ import { isHttpFetchError } from '@kbn/core-http-browser';
 import { useQuery } from '@kbn/react-query';
 import type {
   AutoSetupAutomation,
+  AutoSetupChange,
   AutoSetupOutput,
   AutoSetupRule,
 } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../hooks/use_kibana';
 import { useFetchAutomations } from '../automations/use_automations';
+import { useInvestigationQuotas } from '../run_quotas/use_investigation_quotas';
 
 const POLL_INTERVAL_MS = 3_000;
 const WEEKDAYS = [1, 2, 3, 4, 5];
-const MAX_EXISTING_ITEMS = 100;
+const MAX_EXISTING_ITEMS = 40;
 
 export type ItemResult =
   | { status: 'success' }
@@ -28,6 +30,7 @@ export type ItemResult =
 export interface ApplyInput {
   rules: Array<{ key: string; rule: AutoSetupRule }>;
   automations: Array<{ key: string; automation: AutoSetupAutomation }>;
+  changes: Array<{ key: string; change: AutoSetupChange }>;
   quotas?: AutoSetupOutput['quotas'];
   uncreatedRuleNames: string[];
 }
@@ -40,6 +43,29 @@ const toLimits = ({
   automatic_investigation,
   manual_investigation,
   total_investigation,
+});
+
+export interface ExistingRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  params: {
+    index?: string[];
+    esQuery?: string;
+    threshold?: number[];
+    timeWindowSize?: number;
+    timeWindowUnit?: string;
+  };
+}
+
+const toExistingRule = ({ id, name, enabled, params }: ExistingRule) => ({
+  id,
+  name: name.slice(0, 100),
+  enabled,
+  index: params.index,
+  query: params.esQuery?.slice(0, 300),
+  threshold: params.threshold?.[0],
+  window: params.timeWindowSize ? `${params.timeWindowSize}${params.timeWindowUnit}` : undefined,
 });
 
 const toMessage = (error: unknown): string => {
@@ -58,27 +84,41 @@ export const useAutoSetup = () => {
   const rulesQuery = useQuery({
     queryKey: ['nightshift.autoSetup.existingRules'],
     queryFn: () =>
-      http.get<{ data: Array<{ name: string }> }>('/api/alerting/rules/_find', {
-        query: { per_page: MAX_EXISTING_ITEMS, fields: ['name'] },
+      http.get<{ data: ExistingRule[] }>('/api/alerting/rules/_find', {
+        query: { per_page: MAX_EXISTING_ITEMS },
       }),
   });
   const automationsQuery = useFetchAutomations();
+  const quotasQuery = useInvestigationQuotas();
   const [executionId, setExecutionId] = useState<string>();
   const [startError, setStartError] = useState<string>();
   const started = useRef(false);
 
   const existingRules = rulesQuery.data?.data;
   const existingAutomations = automationsQuery.data?.automations;
-  const isContextReady = existingRules !== undefined && existingAutomations !== undefined;
+  const existingLimits = quotasQuery.data?.limits;
+  const isContextReady =
+    existingRules !== undefined &&
+    existingAutomations !== undefined &&
+    (quotasQuery.data !== undefined || quotasQuery.isError);
+  const isReview = Boolean(existingRules?.length || existingAutomations?.length);
 
   useEffect(() => {
     if (!isContextReady || !investigationsClient || started.current) return;
     started.current = true;
     const existing = JSON.stringify({
-      rules: existingRules.slice(0, MAX_EXISTING_ITEMS).map(({ name }) => name.slice(0, 100)),
+      rules: existingRules.slice(0, MAX_EXISTING_ITEMS).map(toExistingRule),
       automations: existingAutomations
         .slice(0, MAX_EXISTING_ITEMS)
-        .map(({ name, trigger }) => ({ name: name.slice(0, 100), trigger })),
+        .map(({ id, name, trigger, execution, runtime, isEnabled }) => ({
+          id,
+          name: name.slice(0, 100),
+          enabled: isEnabled,
+          trigger,
+          prompt: execution?.promptTemplate?.slice(0, 300),
+          dailyDispatchLimit: runtime?.dailyDispatchLimit,
+        })),
+      limits: existingLimits,
     });
     investigationsClient
       .fetch('POST /internal/nightshift/auto_setup', {
@@ -87,7 +127,7 @@ export const useAutoSetup = () => {
       })
       .then(({ execution_id: id }) => setExecutionId(id))
       .catch((error) => setStartError(toMessage(error)));
-  }, [isContextReady, investigationsClient, existingRules, existingAutomations]);
+  }, [isContextReady, investigationsClient, existingRules, existingAutomations, existingLimits]);
 
   const query = useQuery({
     queryKey: ['nightshift.autoSetup', executionId],
@@ -117,6 +157,8 @@ export const useAutoSetup = () => {
 
   return {
     suggestions: execution?.status === 'succeeded' ? execution.suggestions : undefined,
+    isReview,
+    existing: { rules: existingRules ?? [], automations: existingAutomations ?? [] },
     error: failure,
   };
 };
@@ -134,8 +176,103 @@ export const useApplyAutoSetup = () => {
   const [results, setResults] = useState<Record<string, ItemResult>>({});
   const [isApplying, setIsApplying] = useState(false);
 
+  const applyChange = useCallback(
+    async ({
+      kind,
+      id,
+      action,
+      threshold,
+      timeWindowSize,
+      timeWindowUnit,
+      esQuery,
+      promptTemplate,
+      dailyDispatchLimit,
+    }: AutoSetupChange) => {
+      if (!investigationsClient) return;
+      if (kind === 'rule') {
+        const path = `/api/alerting/rule/${encodeURIComponent(id)}`;
+        if (action === 'delete') {
+          await http.delete(path);
+          return;
+        }
+        if (action === 'disable') {
+          await http.post(`${path}/_disable`);
+          return;
+        }
+        const current = await http.get<{
+          name: string;
+          tags: string[];
+          schedule: { interval: string };
+          params: Record<string, unknown>;
+          actions: Array<Record<string, unknown>>;
+        }>(path);
+        await http.put(path, {
+          body: JSON.stringify({
+            name: current.name,
+            tags: current.tags,
+            schedule: current.schedule,
+            actions: current.actions.map(
+              ({ group, id: actionId, params, frequency, uuid, alerts_filter: alertsFilter }) => ({
+                group,
+                id: actionId,
+                params,
+                frequency,
+                uuid,
+                alerts_filter: alertsFilter,
+              })
+            ),
+            params: {
+              ...current.params,
+              ...(threshold === undefined ? {} : { threshold: [threshold] }),
+              ...(timeWindowSize === undefined ? {} : { timeWindowSize }),
+              ...(timeWindowUnit === undefined ? {} : { timeWindowUnit }),
+              ...(esQuery === undefined ? {} : { esQuery }),
+            },
+          }),
+        });
+        return;
+      }
+      if (action === 'delete') {
+        await investigationsClient.fetch('DELETE /internal/nightshift/automations/{id}', {
+          signal: null,
+          params: { path: { id } },
+        });
+        return;
+      }
+      if (action === 'disable') {
+        await investigationsClient.fetch('PUT /internal/nightshift/automations/{id}', {
+          signal: null,
+          params: { path: { id }, body: { isEnabled: false } },
+        });
+        return;
+      }
+      const current = await investigationsClient.fetch(
+        'GET /internal/nightshift/automations/{id}',
+        {
+          signal: null,
+          params: { path: { id } },
+        }
+      );
+      await investigationsClient.fetch('PUT /internal/nightshift/automations/{id}', {
+        signal: null,
+        params: {
+          path: { id },
+          body: {
+            ...(promptTemplate === undefined
+              ? {}
+              : { execution: { ...current.execution, promptTemplate } }),
+            ...(dailyDispatchLimit === undefined
+              ? {}
+              : { runtime: { ...current.runtime, dailyDispatchLimit } }),
+          },
+        },
+      });
+    },
+    [http, investigationsClient]
+  );
+
   const apply = useCallback(
-    async ({ rules, automations, quotas, uncreatedRuleNames }: ApplyInput) => {
+    async ({ rules, automations, changes, quotas, uncreatedRuleNames }: ApplyInput) => {
       if (!investigationsClient) return;
       setIsApplying(true);
       const record = (key: string, result: ItemResult) =>
@@ -171,6 +308,15 @@ export const useApplyAutoSetup = () => {
           record(key, { status: 'success' });
         } catch (error) {
           failedRuleNames.add(rule.name);
+          record(key, { status: 'error', message: toMessage(error) });
+        }
+      }
+
+      for (const { key, change } of changes) {
+        try {
+          await applyChange(change);
+          record(key, { status: 'success' });
+        } catch (error) {
           record(key, { status: 'error', message: toMessage(error) });
         }
       }
@@ -222,7 +368,7 @@ export const useApplyAutoSetup = () => {
       }
       setIsApplying(false);
     },
-    [http, investigationsClient]
+    [http, investigationsClient, applyChange]
   );
 
   return { apply, results, isApplying };

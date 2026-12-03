@@ -22,6 +22,8 @@ const ruleSchema = lazySchema(() =>
     timeWindowSize: z.number(),
     timeWindowUnit: z.enum(['m', 'h', 'd']),
     rationale: z.string(),
+    benefit: z.string(),
+    basedOn: z.array(z.string()),
   })
 );
 
@@ -36,6 +38,26 @@ const automationSchema = lazySchema(() =>
     time: z.string(),
     dailyDispatchLimit: z.number(),
     rationale: z.string(),
+    benefit: z.string(),
+    basedOn: z.array(z.string()),
+  })
+);
+
+const changeSchema = lazySchema(() =>
+  z.object({
+    kind: z.enum(['rule', 'automation']),
+    id: z.string(),
+    name: z.string(),
+    action: z.enum(['edit', 'disable', 'delete']),
+    threshold: z.number().optional(),
+    timeWindowSize: z.number().optional(),
+    timeWindowUnit: z.enum(['m', 'h', 'd']).optional(),
+    esQuery: z.string().optional(),
+    promptTemplate: z.string().optional(),
+    dailyDispatchLimit: z.number().optional(),
+    rationale: z.string(),
+    benefit: z.string(),
+    basedOn: z.array(z.string()),
   })
 );
 
@@ -45,6 +67,8 @@ const quotasSchema = lazySchema(() =>
     manual_investigation: z.number(),
     total_investigation: z.number(),
     rationale: z.string(),
+    benefit: z.string(),
+    basedOn: z.array(z.string()),
   })
 );
 
@@ -54,12 +78,14 @@ export const autoSetupOutputSchema = lazySchema(() =>
     rules: z.array(ruleSchema),
     automations: z.array(automationSchema),
     quotas: quotasSchema,
+    changes: z.array(changeSchema),
   })
 );
 
 export type AutoSetupOutput = z.infer<typeof autoSetupOutputSchema>;
 export type AutoSetupRule = AutoSetupOutput['rules'][number];
 export type AutoSetupAutomation = AutoSetupOutput['automations'][number];
+export type AutoSetupChange = AutoSetupOutput['changes'][number];
 
 export type AutoSetupStatus = 'running' | 'succeeded' | 'failed';
 
