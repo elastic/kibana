@@ -7,21 +7,22 @@
 
 import React, { useCallback, useMemo } from 'react';
 import { css } from '@emotion/react';
-import { EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
 import { useHistory, useLocation } from 'react-router-dom';
 import type { CoreStart } from '@kbn/core/public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { PROPOSALS_UI_CAPABILITY_SHOW } from '@kbn/proposals-common';
-import type { TrailRange } from '@kbn/alertzero-common';
+import { KbnInfoCallout } from '@kbn/ui-callout';
+import { MAX_TRAIL_VERDICT_SCAN, TRAIL_RUN_GROUPS } from '@kbn/alertzero-common';
+import type { TrailRange, TrailRunGroup } from '@kbn/alertzero-common';
 import { AlertZeroPageHeader } from '../../components/alertzero_page_header';
 import { useAppHeadingTitle } from '../../components/app_chrome';
 import { AlertZeroPageSection } from '../../components/layout/alertzero_page_section';
 import { ALERTZERO_PAGE_CONTENT_WIDTH } from '../../components/layout/constants';
 import { useAlertZeroDocTitle } from '../../hooks/use_alertzero_doc_title';
-import { useTrails } from '../../hooks/use_trails_api';
 import { TrailFlyout } from './trail_flyout';
-import { TrailList } from './trail_list';
 import { TrailRangePanel } from './trail_range_panel';
+import { TrailRunsPanel } from './trail_runs_panel';
 import {
   buildTrailUrlSearch,
   getEffectivePin,
@@ -30,13 +31,21 @@ import {
 } from './trail_url_state';
 import type { TrailUrlState, TrailView } from './trail_url_state';
 import {
+  getRunsTruncatedNote,
+  LIST_CAPTION,
   MISSING_PROPOSALS_PRIVILEGES_DESCRIPTION,
   MISSING_PROPOSALS_PRIVILEGES_TITLE,
   PAGE_SUBTITLE,
   PAGE_TITLE,
 } from './translations';
+import { useTrailRunTotals } from './use_trail_run_totals';
 
-const TRAILS_PER_PAGE = 20;
+/** The URL param of each panel's page. */
+const PAGE_PARAMS = {
+  true_positive: 'tpPage',
+  false_positive: 'fpPage',
+  other: 'otherPage',
+} as const satisfies Record<TrailRunGroup, keyof TrailUrlState>;
 
 export interface TrailsFlyoutProps {
   batchExecutionId?: string;
@@ -83,8 +92,9 @@ export const TrailsPage: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
 };
 
 /**
- * Lists the alert triage runs of a time range. The range, page and open trail live in the URL, so
- * a link opens the same view and Back steps through it.
+ * Lists the alert triage runs of a time range in a panel per verdict group. The range, the page of
+ * each panel and the open trail live in the URL, so a link opens the same view and Back steps
+ * through it.
  */
 const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
   useAlertZeroDocTitle(PAGE_TITLE);
@@ -92,14 +102,14 @@ const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
 
   const history = useHistory();
   const { pathname, search } = useLocation();
-  const { range, trail, alert, proposal, pin, onlyPath, page, view } = useMemo(
+  const { range, trail, alert, proposal, pin, onlyPath, tpPage, fpPage, otherPage, view } = useMemo(
     () => parseTrailUrlState(search),
     [search]
   );
   const pinnedAlertId = getEffectivePin({ pin, alert, proposal });
 
   const navigate = useCallback(
-    (next: Partial<TrailUrlState>) => {
+    (next: Partial<TrailUrlState>, { replace = false }: { replace?: boolean } = {}) => {
       const nextSearch = buildTrailUrlSearch({
         range,
         trail,
@@ -107,29 +117,53 @@ const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
         proposal,
         pin,
         onlyPath,
-        page,
+        tpPage,
+        fpPage,
+        otherPage,
         view,
         ...next,
       });
-      history.push({ pathname, search: nextSearch ? `?${nextSearch}` : '' });
+      const location = { pathname, search: nextSearch ? `?${nextSearch}` : '' };
+      if (replace) {
+        history.replace(location);
+      } else {
+        history.push(location);
+      }
     },
-    [alert, history, onlyPath, page, pathname, pin, proposal, range, trail, view]
+    [
+      alert,
+      fpPage,
+      history,
+      onlyPath,
+      otherPage,
+      pathname,
+      pin,
+      proposal,
+      range,
+      tpPage,
+      trail,
+      view,
+    ]
   );
 
   const getTrailHref = useCallback(
     (batchExecutionId: string) =>
       history.createHref({
         pathname,
-        search: `?${buildTrailUrlSearch({ range, page, trail: batchExecutionId })}`,
+        search: `?${buildTrailUrlSearch({ range, tpPage, fpPage, otherPage, trail: batchExecutionId })}`,
       }),
-    [history, page, pathname, range]
+    [fpPage, history, otherPage, pathname, range, tpPage]
   );
 
   const onRangeChange = useCallback(
-    (nextRange: TrailRange) => navigate({ range: nextRange, page: 1 }),
+    (nextRange: TrailRange) => navigate({ range: nextRange, tpPage: 1, fpPage: 1, otherPage: 1 }),
     [navigate]
   );
-  const onPageChange = useCallback((nextPage: number) => navigate({ page: nextPage }), [navigate]);
+  const getPageChangeHandler = useCallback(
+    (group: TrailRunGroup) => (nextPage: number, options?: { replace?: boolean }) =>
+      navigate({ [PAGE_PARAMS[group]]: nextPage }, options),
+    [navigate]
+  );
   const onSelect = useCallback(
     (batchExecutionId: string) =>
       navigate({
@@ -169,12 +203,12 @@ const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
     [navigate]
   );
 
-  // `isPreviousData`: the rows of the previous range or page stay on screen while the next ones load.
-  const { data, isLoading, isPreviousData, error } = useTrails({
-    range,
-    page,
-    perPage: TRAILS_PER_PAGE,
-  });
+  const { truncated } = useTrailRunTotals(range);
+  const pages: Record<TrailRunGroup, number> = {
+    true_positive: tpPage,
+    false_positive: fpPage,
+    other: otherPage,
+  };
 
   return (
     <AlertZeroPageSection
@@ -195,15 +229,31 @@ const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
           <TrailRangePanel range={range} onRangeChange={onRangeChange} />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <TrailList
-            data={data}
-            isLoading={isLoading || isPreviousData}
-            error={error}
-            onPageChange={onPageChange}
-            getTrailHref={getTrailHref}
-            onSelect={onSelect}
-          />
+          <EuiText size="s" color="subdued" data-test-subj="trailsListCaption">
+            <p>{LIST_CAPTION}</p>
+          </EuiText>
         </EuiFlexItem>
+        {truncated ? (
+          <EuiFlexItem grow={false}>
+            <KbnInfoCallout
+              size="s"
+              title={getRunsTruncatedNote(MAX_TRAIL_VERDICT_SCAN)}
+              data-test-subj="trailRunsTruncatedNote"
+            />
+          </EuiFlexItem>
+        ) : null}
+        {TRAIL_RUN_GROUPS.map((group) => (
+          <EuiFlexItem grow={false} key={group}>
+            <TrailRunsPanel
+              group={group}
+              range={range}
+              page={pages[group]}
+              onPageChange={getPageChangeHandler(group)}
+              onOpenTrail={onSelect}
+              getTrailHref={getTrailHref}
+            />
+          </EuiFlexItem>
+        ))}
       </EuiFlexGroup>
       {trail || alert
         ? (renderFlyout?.({

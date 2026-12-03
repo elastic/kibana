@@ -18,6 +18,7 @@ import type {
   TrailListResponse,
   TrailRange,
   TrailResolution,
+  TrailRunGroup,
   TrailSummary,
 } from '@kbn/alertzero-common';
 import { getExecutionStatusKind, isPendingStatus } from '../pages/trails/trail_status';
@@ -26,8 +27,12 @@ import { queryKeys } from '../query_keys';
 
 interface UseTrailsParams {
   range: TrailRange;
+  /** Lists only the runs of this group; the response then also carries the totals per group. */
+  verdict?: TrailRunGroup;
   page: number;
   perPage: number;
+  /** `false` makes no request (a collapsed panel). Defaults to `true`. */
+  enabled?: boolean;
 }
 
 /** How often a list or trail that still has work in progress is read again. */
@@ -48,16 +53,17 @@ const pollWhile =
   (data?: TData): number | false =>
     isUnsettled(data) ? TRAIL_POLL_INTERVAL_MS : false;
 
-export const useTrails = ({ range, page, perPage }: UseTrailsParams) => {
+export const useTrails = ({ range, verdict, page, perPage, enabled = true }: UseTrailsParams) => {
   const { services } = useKibana();
 
   return useQuery({
-    queryKey: queryKeys.trails.list(range, page, perPage),
+    queryKey: queryKeys.trails.list(range, page, perPage, verdict),
     queryFn: async (): Promise<TrailListResponse> =>
       services.http!.get<TrailListResponse>(ALERTZERO_TRAILS_URL, {
         version: API_VERSIONS.internal.v1,
-        query: { range, page, perPage },
+        query: { range, page, perPage, ...(verdict ? { verdict } : {}) },
       }),
+    enabled,
     // Paging keeps the current rows on screen until the next page arrives.
     keepPreviousData: true,
     // A running row finishes by itself; read the page again until none is running.

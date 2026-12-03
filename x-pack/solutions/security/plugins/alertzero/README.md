@@ -215,7 +215,7 @@ that route privilege is the only gate on proposal data; executions, alerts and I
 
 | Method | Path | Privileges | Returns |
 |--------|------|------------|---------|
-| GET | `/internal/alertzero/trails?range=&page=&perPage=` | `alertzero_read` | Batch runs started in the range, newest first (`range`: `24h` default, `7d`, `30d`; `page` max 200, `perPage` max 50) |
+| GET | `/internal/alertzero/trails?range=&page=&perPage=&verdict=` | `alertzero_read` | Batch runs started in the range, newest first (`range`: `24h` default, `7d`, `30d`; `page` max 200, `perPage` max 50). With `verdict` (`true_positive`, `false_positive` or `other`) only the runs of that group among the newest `MAX_TRAIL_VERDICT_SCAN` runs, and the response also carries `verdictTotals` (runs per group) and `truncated` |
 | GET | `/internal/alertzero/trails/summary?range=` | `alertzero_read` + proposals read | Alerts in the range counted by triage outcome tag (the `az:` verdict tags and the triage-failed tag, by alert `@timestamp`), plus the number of pending proposals |
 | GET | `/internal/alertzero/trails/batch/{batch_execution_id}?focusAlertId=` | `alertzero_read` + proposals read | The trail of one batch run; the optional `focusAlertId` is the alert the trail is opened for (it marks that alert in its group cards and picks the initial view). An execution of another workflow (a review run id, for example) is `not_found` |
 | GET | `/internal/alertzero/trails/alert/{alert_id}` | `alertzero_read` + proposals read | The trail of the batch run that triaged the alert, with that alert as the focus |
@@ -392,10 +392,37 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
 ### UI
 
 - **Trails page** (`/app/alertzero/trails`, left-rail entry after Watches): a range selector (kept in the URL), five
-  tiles (true positive, false positive, inconclusive, failed, pending proposals) and the list of runs, with a caption
-  explaining that each row is one triage run. Columns: Triage run (start time as the link; rule name and the first 8
-  characters of the run id under it), Alerts, Verdicts (a badge per non-zero count, a dash for none) and Status. An
-  empty range shows an empty state.
+  tiles (true positive, false positive, inconclusive, failed, pending proposals), a caption explaining that each row
+  is one triage run, and the runs in three collapsible panels, each a data grid (`trail_runs_panel.tsx`,
+  `trail_runs_grid.tsx`).
+  - **Groups.** A run is in every group it has alerts in (`getTrailRunGroups` in `@kbn/alertzero-common`, the one place
+    that decides it, used by the server filter and the UI): **True positive** when it has true-positive alerts,
+    **False positive** when it has false-positive alerts, **Other** when it has inconclusive or no-verdict alerts, when
+    it has no readable classify output (failed, in progress, skipped, cancelled), or when all its counts are zero. So
+    every run is in at least one panel, and a run with mixed verdicts is in each of its panels. A panel's title shows
+    its number of runs (the `verdictTotals` of the list response).
+  - **Grid.** Columns: Triage run (the start time to the second, the link that opens the trail), Detection rule,
+    Alerts (the run's alerts in that panel's group: true positives, false positives, or inconclusive plus no-verdict
+    for Other; a dash when the run's counts are unknown), Verdicts (a badge per non-zero count of all verdicts, a dash
+    for none) and Status. A leading Actions column has icon buttons, each with an accessible name and a tooltip: open
+    the trail (always), open the detection rule (when the run has a rule id) and open the run's workflow execution
+    (when the user can read managed workflow executions), the last two in a new tab. The server sorts newest first, so
+    column sorting is off. Each panel has its own loading, empty (a message per group), and error state (with a
+    retry), its own pagination (10, 20 or 50 runs per page, 20 by default, kept in the panel, not the URL) and an
+    `aria-label`.
+  - **Lazy Other panel.** True positive and False positive load on mount. Other starts collapsed and makes no request
+    until it is expanded; its title count still shows as soon as any panel has loaded, because the totals are read
+    from the query cache (`use_trail_run_totals.ts`), keyed by range, not from the panel's own request.
+  - **URL.** `range`, one page param per panel (`tpPage`, `fpPage`, `otherPage`; each defaults to 1 and is bounded
+    like the old `page`), and `trail`, `alert`, `proposal`, `pin`, `only`, `view`. Changing the range resets the three
+    pages. The old `page` param is ignored: an old shared URL still opens its trail. Whether the Other panel is
+    expanded and the page size are local state. A page beyond the last page of a panel (a stale URL such as
+    `tpPage=9`) moves to the last page, replacing the stale history entry so Back is not trapped; a group without
+    runs shows its empty message.
+  - **Scan cap.** Grouping by verdict needs each run's classify output, so the server reads the newest runs of the
+    range up to `MAX_TRAIL_VERDICT_SCAN` (500) and groups, counts and pages those. When the range holds more runs
+    the response is `truncated` and the page shows one note above the panels: the panels list the newest runs of the
+    range.
 - **Flyout tabs**: the flyout has two tabs over the one trail it loaded: **Summary** (the default) and **Full trail**
   (the graph below). The selected tab is the optional `view` URL parameter: `view=graph` selects Full trail, and any
   other value or none selects Summary, so existing links open on the Summary. The parameter is written only for the

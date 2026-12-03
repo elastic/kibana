@@ -30,6 +30,16 @@ export const MAX_TRAIL_URL_ID_LENGTH = 128;
 /** The server's last servable page: `page * perPage` stays inside Elasticsearch's result window. */
 const MAX_TRAIL_URL_PAGE = 200;
 
+/**
+ * The URL params of the page of each run panel (true positive, false positive, other). The legacy
+ * single `page` param is not read: an old shared URL still opens its trail, on the first pages.
+ */
+export const TRAIL_PAGE_PARAMS = {
+  tpPage: 'tpPage',
+  fpPage: 'fpPage',
+  otherPage: 'otherPage',
+} as const;
+
 /** What the open flyout shows: the plain-language summary of the run, or its full graph. */
 export type TrailView = 'summary' | 'graph';
 
@@ -50,7 +60,12 @@ export interface TrailUrlState {
   pin?: string;
   /** Only the pinned alert's path is drawn. Always false without an effective pin. */
   onlyPath: boolean;
-  page: number;
+  /** Page of the True positive panel, 1-based. */
+  tpPage: number;
+  /** Page of the False positive panel, 1-based. */
+  fpPage: number;
+  /** Page of the Other panel, 1-based. */
+  otherPage: number;
   view: TrailView;
 }
 
@@ -100,7 +115,9 @@ export const parseTrailUrlState = (search: string): TrailUrlState => {
     onlyPath:
       getEffectivePin({ pin, alert, proposal }) !== undefined &&
       params.get(TRAIL_ONLY_PARAM) === ONLY_PATH_VALUE,
-    page: toPage(params.get('page')),
+    tpPage: toPage(params.get(TRAIL_PAGE_PARAMS.tpPage)),
+    fpPage: toPage(params.get(TRAIL_PAGE_PARAMS.fpPage)),
+    otherPage: toPage(params.get(TRAIL_PAGE_PARAMS.otherPage)),
     // The view belongs to an open trail: without one, a stale `view=graph` must not outlive it.
     view: isOpen && params.get(TRAIL_VIEW_PARAM) === 'graph' ? 'graph' : DEFAULT_TRAIL_VIEW,
   };
@@ -108,7 +125,7 @@ export const parseTrailUrlState = (search: string): TrailUrlState => {
 
 /**
  * The query string for a Trails page state, without the leading `?` and empty for the defaults.
- * Keys come out as range, page, trail, alert, proposal, pin, only, view.
+ * Keys come out as range, tpPage, fpPage, otherPage, trail, alert, proposal, pin, only, view.
  * `view` is written only for the graph, and `proposal`, `pin` and `only` only while a trail or an
  * alert is open (`only` also needs an effective pin).
  */
@@ -119,7 +136,9 @@ export const buildTrailUrlSearch = ({
   proposal,
   pin,
   onlyPath = false,
-  page = 1,
+  tpPage = 1,
+  fpPage = 1,
+  otherPage = 1,
   view = DEFAULT_TRAIL_VIEW,
 }: {
   range?: TrailRange;
@@ -128,7 +147,9 @@ export const buildTrailUrlSearch = ({
   proposal?: string;
   pin?: string;
   onlyPath?: boolean;
-  page?: number;
+  tpPage?: number;
+  fpPage?: number;
+  otherPage?: number;
   view?: TrailView;
 }): string => {
   const params = new URLSearchParams();
@@ -139,7 +160,9 @@ export const buildTrailUrlSearch = ({
   const boundedProposal = isOpen ? toBoundedId(proposal) : undefined;
 
   if (range !== DEFAULT_TRAIL_RANGE) params.set('range', range);
-  if (page !== 1) params.set('page', String(page));
+  if (tpPage !== 1) params.set(TRAIL_PAGE_PARAMS.tpPage, String(tpPage));
+  if (fpPage !== 1) params.set(TRAIL_PAGE_PARAMS.fpPage, String(fpPage));
+  if (otherPage !== 1) params.set(TRAIL_PAGE_PARAMS.otherPage, String(otherPage));
   if (boundedTrail) params.set('trail', boundedTrail);
   if (boundedAlert) params.set(TRAIL_ALERT_PARAM, boundedAlert);
   if (boundedProposal) params.set(TRAIL_PROPOSAL_PARAM, boundedProposal);

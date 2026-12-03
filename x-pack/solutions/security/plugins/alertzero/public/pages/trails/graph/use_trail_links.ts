@@ -23,6 +23,13 @@ export interface TrailLinks {
   getNodeHref: (node: TrailNode) => string | undefined;
   /** The Alerts page showing the given alerts, or `undefined` for none or too many for a URL. */
   getAlertsHref: (alertIds: readonly string[], createdAt?: string) => string | undefined;
+  /** The Security rule details page of a rule, or `undefined` without a rule id. */
+  getRuleHref: (ruleId?: string) => string | undefined;
+  /**
+   * The workflow execution page of a triage run, or `undefined` without an id or when the user
+   * cannot open managed workflow executions.
+   */
+  getRunHref: (workflowId: string, executionId: string) => string | undefined;
 }
 
 /**
@@ -65,6 +72,10 @@ export const useTrailLinks = (): TrailLinks => {
           })
         : undefined;
 
+    // Without a workflow id there is no workflow page to open, as for a review run.
+    const getRunHref = (workflowId: string, executionId: string): string | undefined =>
+      workflowId ? getExecutionHref(workflowId, executionId) : undefined;
+
     const getNodeHref = (node: TrailNode): string | undefined => {
       // An unavailable node has nothing to open.
       if (node.status === 'unavailable') return undefined;
@@ -98,6 +109,6 @@ export const useTrailLinks = (): TrailLinks => {
       return getUrl(SECURITY_APP_ID, { deepLinkId: SecurityPageName.alerts, path });
     };
 
-    return { getNodeHref, getAlertsHref };
+    return { getNodeHref, getAlertsHref, getRuleHref, getRunHref };
   }, [application, canOpenExecutions, getChatHref]);
 };

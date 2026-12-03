@@ -88,17 +88,13 @@ export const SUMMARY_TILE_LABELS = {
 /* Trail list                                                                 */
 /* -------------------------------------------------------------------------- */
 
-export const LIST_TABLE_CAPTION = i18n.translate('xpack.alertzero.trails.list.caption', {
-  defaultMessage: 'Alert triage trails, newest first',
-});
-
 export const LIST_COLUMN_RUN = i18n.translate('xpack.alertzero.trails.list.column.run', {
   defaultMessage: 'Triage run',
 });
 
 export const LIST_CAPTION = i18n.translate('xpack.alertzero.trails.listCaption', {
   defaultMessage:
-    'Each row is one triage run: a sweep triages the pending alerts of a rule in one batch. The same rule appears again when it is triaged in a later sweep.',
+    'Each row is one triage run: a sweep triages the pending alerts of a rule in one batch. A run appears in every panel that holds some of its alerts.',
 });
 
 export const LIST_COLUMN_ALERTS = i18n.translate('xpack.alertzero.trails.list.column.alerts', {
@@ -123,21 +119,90 @@ export const LIST_LOADING = i18n.translate('xpack.alertzero.trails.list.loading'
   defaultMessage: 'Loading trails…',
 });
 
-export const LIST_EMPTY_TITLE = i18n.translate('xpack.alertzero.trails.list.emptyTitle', {
-  defaultMessage: 'No trails in this range',
-});
-
-export const LIST_EMPTY_BODY = i18n.translate('xpack.alertzero.trails.list.emptyBody', {
-  defaultMessage:
-    'No alert triage runs started in this time range. Try a longer range, or check back after the next triage run.',
-});
-
 export const LIST_ERROR_TITLE = i18n.translate('xpack.alertzero.trails.list.errorTitle', {
   defaultMessage: "The trails couldn't be loaded",
 });
 
 export const LIST_ERROR_BODY = i18n.translate('xpack.alertzero.trails.list.errorBody', {
   defaultMessage: 'Try again in a moment.',
+});
+
+export const LIST_COLUMN_RULE = i18n.translate('xpack.alertzero.trails.list.column.rule', {
+  defaultMessage: 'Detection rule',
+});
+
+export const RUNS_COLUMN_ACTIONS = i18n.translate('xpack.alertzero.trails.runs.column.actions', {
+  defaultMessage: 'Actions',
+});
+
+export const RUNS_PANEL_TITLES = {
+  true_positive: i18n.translate('xpack.alertzero.trails.runs.title.truePositive', {
+    defaultMessage: 'True positive',
+  }),
+  false_positive: i18n.translate('xpack.alertzero.trails.runs.title.falsePositive', {
+    defaultMessage: 'False positive',
+  }),
+  other: i18n.translate('xpack.alertzero.trails.runs.title.other', {
+    defaultMessage: 'Other',
+  }),
+} as const;
+
+export const RUNS_GRID_ARIA_LABELS = {
+  true_positive: i18n.translate('xpack.alertzero.trails.runs.gridAriaLabel.truePositive', {
+    defaultMessage: 'Triage runs with true positive alerts',
+  }),
+  false_positive: i18n.translate('xpack.alertzero.trails.runs.gridAriaLabel.falsePositive', {
+    defaultMessage: 'Triage runs with false positive alerts',
+  }),
+  other: i18n.translate('xpack.alertzero.trails.runs.gridAriaLabel.other', {
+    defaultMessage: 'Other triage runs',
+  }),
+} as const;
+
+export const RUNS_EMPTY = {
+  true_positive: i18n.translate('xpack.alertzero.trails.runs.empty.truePositive', {
+    defaultMessage: 'No triage runs with true positive alerts in this range.',
+  }),
+  false_positive: i18n.translate('xpack.alertzero.trails.runs.empty.falsePositive', {
+    defaultMessage: 'No triage runs with false positive alerts in this range.',
+  }),
+  other: i18n.translate('xpack.alertzero.trails.runs.empty.other', {
+    defaultMessage:
+      'No other triage runs in this range: runs with inconclusive or no-verdict alerts, and runs that failed or are still in progress.',
+  }),
+} as const;
+
+export const getRunsCountLabel = (count: number): string =>
+  i18n.translate('xpack.alertzero.trails.runs.count', {
+    defaultMessage: '{count, plural, one {# run} other {# runs}}',
+    values: { count },
+  });
+
+export const RUNS_COUNT_LOADING = i18n.translate('xpack.alertzero.trails.runs.countLoading', {
+  defaultMessage: 'Loading the number of runs',
+});
+
+export const RUNS_RETRY = i18n.translate('xpack.alertzero.trails.runs.retry', {
+  defaultMessage: 'Try again',
+});
+
+export const getRunsTruncatedNote = (count: number): string =>
+  i18n.translate('xpack.alertzero.trails.runs.truncatedNote', {
+    defaultMessage:
+      'This range has more runs than can be grouped by verdict: the panels list the newest {count, plural, one {# run} other {# runs}} of the range.',
+    values: { count },
+  });
+
+export const RUNS_ACTION_OPEN_TRAIL = i18n.translate('xpack.alertzero.trails.runs.openTrail', {
+  defaultMessage: 'Open trail',
+});
+
+export const RUNS_ACTION_OPEN_RULE = i18n.translate('xpack.alertzero.trails.runs.openRule', {
+  defaultMessage: 'Open detection rule',
+});
+
+export const RUNS_ACTION_OPEN_RUN = i18n.translate('xpack.alertzero.trails.runs.openRun', {
+  defaultMessage: 'Open workflow execution',
 });
 
 export const getOpenTrailLabel = (startedAt: string, ruleName?: string): string =>

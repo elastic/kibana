@@ -59,9 +59,99 @@ describe('useTrails', () => {
       queryKeys.trails.list('7d', 1, 20),
       queryKeys.trails.list('24h', 2, 20),
       queryKeys.trails.list('24h', 1, 50),
+      queryKeys.trails.list('24h', 1, 20, 'true_positive'),
+      queryKeys.trails.list('24h', 1, 20, 'false_positive'),
+      queryKeys.trails.list('24h', 1, 20, 'other'),
     ].map((key) => JSON.stringify(key));
 
-    expect(new Set(keys).size).toBe(4);
+    expect(new Set(keys).size).toBe(7);
+  });
+
+  it('sends the verdict with the request', async () => {
+    http.get.mockResolvedValue({ items: [], total: 0, page: 1, perPage: 10 });
+    const { Wrapper } = createWrapper();
+
+    const { result } = renderHook(
+      () => useTrails({ range: '24h', verdict: 'false_positive', page: 1, perPage: 10 }),
+      { wrapper: Wrapper }
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(http.get).toHaveBeenCalledWith(ALERTZERO_TRAILS_URL, {
+      version: '1',
+      query: { range: '24h', page: 1, perPage: 10, verdict: 'false_positive' },
+    });
+  });
+
+  it('sends no verdict key without a verdict', async () => {
+    http.get.mockResolvedValue({ items: [], total: 0, page: 1, perPage: 20 });
+
+    const { result } = renderHook(() => useTrails({ range: '24h', page: 1, perPage: 20 }), {
+      wrapper: createWrapper().Wrapper,
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(http.get.mock.calls[0][1].query).not.toHaveProperty('verdict');
+  });
+
+  it('does not share a cache entry between two verdicts', async () => {
+    const truePositives = { items: [], total: 1, page: 1, perPage: 20 };
+    const falsePositives = { items: [], total: 2, page: 1, perPage: 20 };
+    http.get.mockImplementation(async (_url: string, { query }: { query: { verdict?: string } }) =>
+      query.verdict === 'true_positive' ? truePositives : falsePositives
+    );
+    const { Wrapper, queryClient } = createWrapper();
+
+    const { result } = renderHook(
+      () => ({
+        tp: useTrails({ range: '24h', verdict: 'true_positive', page: 1, perPage: 20 }),
+        fp: useTrails({ range: '24h', verdict: 'false_positive', page: 1, perPage: 20 }),
+      }),
+      { wrapper: Wrapper }
+    );
+
+    await waitFor(() =>
+      expect(result.current.tp.isSuccess && result.current.fp.isSuccess).toBe(true)
+    );
+    expect(http.get).toHaveBeenCalledTimes(2);
+    expect(result.current.tp.data).toEqual(truePositives);
+    expect(result.current.fp.data).toEqual(falsePositives);
+    expect(queryClient.getQueryData(queryKeys.trails.list('24h', 1, 20, 'true_positive'))).toEqual(
+      truePositives
+    );
+    expect(queryClient.getQueryData(queryKeys.trails.list('24h', 1, 20, 'false_positive'))).toEqual(
+      falsePositives
+    );
+  });
+
+  it('makes no request while disabled and requests once enabled', async () => {
+    http.get.mockResolvedValue({ items: [], total: 0, page: 1, perPage: 10 });
+    const { Wrapper } = createWrapper();
+
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useTrails({ range: '24h', verdict: 'other', page: 1, perPage: 10, enabled }),
+      { wrapper: Wrapper, initialProps: { enabled: false } }
+    );
+
+    expect(result.current.fetchStatus).toBe('idle');
+    expect(http.get).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(http.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests by default, so a caller that passes no enabled keeps working', async () => {
+    http.get.mockResolvedValue({ items: [], total: 0, page: 1, perPage: 20 });
+
+    const { result } = renderHook(() => useTrails({ range: '24h', page: 1, perPage: 20 }), {
+      wrapper: createWrapper().Wrapper,
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(http.get).toHaveBeenCalledTimes(1);
   });
 });
 

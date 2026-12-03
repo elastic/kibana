@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { TrailRange } from '@kbn/alertzero-common';
+import type { TrailRange, TrailRunGroup } from '@kbn/alertzero-common';
 import { queryKeys as platformQueryKeys } from '@kbn/proposals-plugin/public';
 
 /** Absent without a filter, so an unfiltered key stays the prefix of every filtered one. */
@@ -53,8 +53,9 @@ export const queryKeys = {
   /** Alert triage trails: the run list, the range summary and one resolved trail. */
   trails: {
     all: ['alertzero', 'trails'] as const,
-    list: (range: TrailRange, page: number, perPage: number) =>
-      [...queryKeys.trails.all, 'list', range, page, perPage] as const,
+    /** The verdict is a trailing segment, so the unfiltered key is the prefix of every filtered one. */
+    list: (range: TrailRange, page: number, perPage: number, verdict?: TrailRunGroup) =>
+      [...queryKeys.trails.all, 'list', range, page, perPage, ...entitySegment(verdict)] as const,
     summary: (range: TrailRange) => [...queryKeys.trails.all, 'summary', range] as const,
     byBatch: (batchExecutionId: string | undefined, focusAlertId: string | undefined) =>
       [...queryKeys.trails.all, 'batch', batchExecutionId, focusAlertId] as const,
