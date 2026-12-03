@@ -6,8 +6,7 @@
  */
 
 /**
- * Shared types for the "Elastic Slack App" connection surfaced under Significant
- * Events settings. The connection binds a Kibana deployment to the Nightshift
+ * Types for the "Elastic Slack App" connection. The connection binds a Kibana deployment to the
  * Relay service so the Relay can call Agent Builder on behalf of the deployment.
  */
 
