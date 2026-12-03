@@ -10,13 +10,16 @@ import type { Logger } from '@kbn/core/server';
 import { TaskStatus } from '../task';
 import type { TaskStore } from '../task_store';
 
-// How often a wait re-reads the task document. Not configurable: there's no evidence yet that it
-// needs tuning, and every wait is independent so raising it only trades latency for load.
+// Default for how often a wait re-reads the task document; callers can override it per wait.
 export const TASK_COMPLETION_POLL_INTERVAL_MS = 500;
+// Floor for a caller-supplied interval, so a tiny value can't turn the wait into a busy loop.
+export const MIN_TASK_COMPLETION_POLL_INTERVAL_MS = 50;
 
 export interface WaitForTaskCompletionOptions {
   signal?: AbortSignal;
   timeoutMs: number;
+  /** How often to re-read the task. Defaults to 500ms and is raised to at least 50ms. */
+  intervalMs?: number;
 }
 
 /**
@@ -73,8 +76,12 @@ export function createWaitForTaskCompletion({
     return task.status === TaskStatus.Failed || task.status === TaskStatus.Unrecognized;
   };
 
-  return async function waitForTaskCompletion(taskId, { signal, timeoutMs }) {
+  return async function waitForTaskCompletion(taskId, { signal, timeoutMs, intervalMs }) {
     const deadline = Date.now() + timeoutMs;
+    const pollIntervalMs = Math.max(
+      intervalMs ?? TASK_COMPLETION_POLL_INTERVAL_MS,
+      MIN_TASK_COMPLETION_POLL_INTERVAL_MS
+    );
 
     while (!signal?.aborted) {
       if (await hasFinished(taskId, deadline, signal)) {
@@ -86,7 +93,7 @@ export function createWaitForTaskCompletion({
         return false;
       }
 
-      await delay(Math.min(TASK_COMPLETION_POLL_INTERVAL_MS, remainingMs), signal);
+      await delay(Math.min(pollIntervalMs, remainingMs), signal);
     }
 
     return false;

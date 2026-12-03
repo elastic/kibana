@@ -11,6 +11,7 @@ import { TaskStatus } from '../task';
 import type { ConcreteTaskInstance } from '../task';
 import {
   createWaitForTaskCompletion,
+  MIN_TASK_COMPLETION_POLL_INTERVAL_MS,
   TASK_COMPLETION_POLL_INTERVAL_MS,
 } from './wait_for_task_completion';
 
@@ -142,6 +143,35 @@ describe('createWaitForTaskCompletion', () => {
     controller.abort();
     await jest.advanceTimersByTimeAsync(0);
 
+    await expect(promise).resolves.toBe(false);
+  });
+
+  it('polls at the caller-supplied interval', async () => {
+    get.mockResolvedValue(taskOf({ status: TaskStatus.Idle }));
+
+    const promise = waitForTaskCompletion('id', { timeoutMs: 10_000, intervalMs: 2_000 });
+
+    await jest.advanceTimersByTimeAsync(1_999);
+    expect(get).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(get).toHaveBeenCalledTimes(2);
+
+    get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'id'));
+    await jest.advanceTimersByTimeAsync(2_000);
+    await expect(promise).resolves.toBe(true);
+  });
+
+  it('raises a tiny interval to the minimum', async () => {
+    get.mockResolvedValue(taskOf({ status: TaskStatus.Idle }));
+
+    const promise = waitForTaskCompletion('id', { timeoutMs: 1_000, intervalMs: 0 });
+
+    await jest.advanceTimersByTimeAsync(MIN_TASK_COMPLETION_POLL_INTERVAL_MS - 1);
+    expect(get).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(get).toHaveBeenCalledTimes(2);
+
+    await jest.advanceTimersByTimeAsync(1_000);
     await expect(promise).resolves.toBe(false);
   });
 
