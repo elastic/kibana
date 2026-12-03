@@ -337,17 +337,22 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
   // fetches that page itself, so the flyout does not run a second search.
   const [tablePageIndex, setTablePageIndex] = useState(0);
 
-  // `sort` is controlled. Keep the user's choice here so the table query stays
-  // in the order they picked.
-  // The table ignores its saved configuration when `sort` is controlled, so restore it here.
-  const [liftedSort, setLiftedSort] = useState<GetSecurityAlertsTableProp<'sort'>>(
-    () =>
-      tablePropsOverrides.sort ??
-      readSavedSort(
-        configurationStorage,
-        id ?? `detection-engine-alert-table-${tableType}-${tableView}`
-      ) ??
-      sort
+  // `sort` is controlled, and a controlled table ignores its saved configuration. So the saved sort
+  // is restored here, for the table id in use: switching view mode remounts the table with another id
+  // (and another saved configuration). The user's choice is kept for the id it was made for.
+  const tableConfigId = id ?? `detection-engine-alert-table-${tableType}-${tableView}`;
+  const [chosenSort, setChosenSort] = useState<
+    { id: string; sort: GetSecurityAlertsTableProp<'sort'> } | undefined
+  >();
+  const initialSort = useMemo<GetSecurityAlertsTableProp<'sort'>>(
+    () => tablePropsOverrides.sort ?? readSavedSort(configurationStorage, tableConfigId) ?? sort,
+    [configurationStorage, tableConfigId, tablePropsOverrides.sort]
+  );
+  const liftedSort = chosenSort?.id === tableConfigId ? chosenSort.sort : initialSort;
+  const setLiftedSort = useCallback(
+    (newSort: GetSecurityAlertsTableProp<'sort'>) =>
+      setChosenSort({ id: tableConfigId, sort: newSort }),
+    [tableConfigId]
   );
 
   // The new document details flyout must render alert field cell actions on the details-flyout

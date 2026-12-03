@@ -43,7 +43,7 @@ jest.mock('../../../common/lib/kibana', () => ({
   useKibana: jest.fn(() => ({
     services: {
       data: {},
-      http: {},
+      http: { basePath: { get: () => '' } },
       notifications: {},
       rendering: {},
       fieldFormats: {},

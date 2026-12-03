@@ -79,10 +79,11 @@ export const useAlertsTableConfiguration = ({
         // user overrides
         const parsedConfig = !newConfig ? null : alertsTableConfigurationSchema.parse(newConfig);
         if (parsedConfig === null) {
-          // If the new config is null, remove the saved configuration
+          // If the new config is null, remove the saved configuration. State is only committed once
+          // the storage call succeeded, so a failed removal can be retried.
+          configurationStorage.remove(id);
           configurationRef.current = parsedConfig;
           setConfigurationState(parsedConfig);
-          configurationStorage.remove(id);
           return;
         }
 
@@ -93,9 +94,10 @@ export const useAlertsTableConfiguration = ({
           return;
         }
 
+        // Commit only after the save succeeded: when it throws, the same change must not look like a no-op
+        configurationStorage.set(id, serializedConfig);
         configurationRef.current = parsedConfig;
         setConfigurationState(parsedConfig);
-        configurationStorage.set(id, serializedConfig);
       } catch {
         toasts.addWarning({
           title: i18n.translate('xpack.responseOpsAlertsTable.saveConfigurationError', {

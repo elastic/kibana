@@ -22,7 +22,19 @@ describe('readSavedSort', () => {
     ['invalid JSON', storageWith('{'), undefined],
     ['no sort', storageWith('{"columns":[]}'), undefined],
     ['empty sort', storageWith('{"sort":[]}'), undefined],
+    ['malformed entries', storageWith('{"sort":[{"a":"asc"}]}'), undefined],
+    ['unknown order', storageWith('{"sort":[{"a":{"order":"up"}}]}'), undefined],
+    ['non-object entries', storageWith('{"sort":["a"]}'), undefined],
   ])('returns undefined for %s', (_name, storage, expected) => {
     expect(readSavedSort(storage, 'id')).toBe(expected);
+  });
+
+  it('reads localStorage when there is no storage wrapper, like the table does', () => {
+    const sort = [{ a: { order: 'desc' } }];
+    window.localStorage.setItem('id', JSON.stringify({ sort }));
+
+    expect(readSavedSort(undefined, 'id')).toEqual(sort);
+
+    window.localStorage.removeItem('id');
   });
 });

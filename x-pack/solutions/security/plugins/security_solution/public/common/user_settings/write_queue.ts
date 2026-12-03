@@ -74,6 +74,7 @@ const OUTBOX_STORAGE_KEY = 'securitySolution.userSettings.outbox';
 const OUTBOX_MAX_AGE_MS = 5 * 60 * 1000;
 
 interface OutboxEntry {
+  key: string;
   value: unknown;
   /** Server value at the time of the change. */
   base?: unknown;
@@ -84,7 +85,10 @@ interface OutboxEntry {
   at: number;
 }
 
+/** Keyed by space and setting key, so the same setting in two spaces never shares an entry. */
 type Outbox = Record<string, OutboxEntry>;
+
+const getOutboxId = (context: string, key: string): string => `${context}\u0000${key}`;
 
 /** Reads, updates and saves the outbox. Storage failures are ignored: the in-memory queue still works. */
 const updateOutbox = (update: (outbox: Outbox) => void): void => {
@@ -148,10 +152,12 @@ export class UserSettingsWriteQueue {
     if (onSaved) this.savedCallbacks.set(key, onSaved);
     else this.savedCallbacks.delete(key);
     const base = this.writer.peek?.(key);
+    const id = getOutboxId(this.context, key);
     updateOutbox((outbox) => {
       // keep the base of the first unsaved change: it is what the server holds
-      const previousBase = outbox[key] ? outbox[key].base : base;
-      outbox[key] = {
+      const previousBase = outbox[id] ? outbox[id].base : base;
+      outbox[id] = {
+        key,
         value,
         base: previousBase,
         context: this.context,
@@ -171,14 +177,15 @@ export class UserSettingsWriteQueue {
   public setUser(user: string): void {
     this.user = user;
     updateOutbox((outbox) => {
-      Object.entries(outbox).forEach(([key, entry]) => {
+      Object.entries(outbox).forEach(([id, entry]) => {
+        if (entry.context !== this.context) return;
         if (entry.user === undefined) {
           entry.user = user;
         } else if (entry.user !== user) {
-          delete outbox[key];
-          if (this.replayed.delete(key)) {
-            this.pending.delete(key);
-            this.changesSubject.next(key);
+          delete outbox[id];
+          if (this.replayed.delete(entry.key)) {
+            this.pending.delete(entry.key);
+            this.changesSubject.next(entry.key);
           }
         }
       });
@@ -192,9 +199,9 @@ export class UserSettingsWriteQueue {
   public replayOutbox(): void {
     const now = Date.now();
     updateOutbox((outbox) => {
-      Object.entries(outbox).forEach(([key, { value, base, context, at }]) => {
+      Object.entries(outbox).forEach(([id, { key, value, base, context, at }]) => {
         if (now - at > OUTBOX_MAX_AGE_MS) {
-          delete outbox[key];
+          delete outbox[id];
           return;
         }
         // another space: leave it for the page that wrote it
@@ -202,7 +209,7 @@ export class UserSettingsWriteQueue {
         const current = this.writer.peek?.(key);
         // the server already has it, or changed since (for example from another browser): drop it
         if (this.writer.peek && (isEqual(current, value) || !isEqual(current, base))) {
-          delete outbox[key];
+          delete outbox[id];
           return;
         }
         this.pending.set(key, value);
@@ -251,9 +258,18 @@ export class UserSettingsWriteQueue {
       if (result === 'saved') this.savedCallbacks.get(key)?.();
       if (result === 'saved' || result === 'rejected') {
         this.savedCallbacks.delete(key);
-        // done with this value, unless another page wrote a newer one to the outbox meanwhile
+        const id = getOutboxId(this.context, key);
         updateOutbox((outbox) => {
-          if (JSON.stringify(outbox[key]?.value) === JSON.stringify(value)) delete outbox[key];
+          const entry = outbox[id];
+          if (!entry) return;
+          if (JSON.stringify(entry.value) === JSON.stringify(value)) {
+            // done with this value
+            delete outbox[id];
+          } else if (result === 'saved') {
+            // a newer value is waiting: the server now holds the one just written, so that is what
+            // the newer change is based on (replay must not mistake this write for an outside change)
+            entry.base = value;
+          }
         });
       }
       this.inFlight.delete(key);

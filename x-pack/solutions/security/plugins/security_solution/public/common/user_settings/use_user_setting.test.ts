@@ -167,6 +167,19 @@ describe('useUserSetting', () => {
       expect(services.localStorageData.has(LEGACY_KEY)).toBe(true);
     });
 
+    it('is removed once the server has a value, even if the import was saved by a previous page', async () => {
+      const services = createServices({ serverValue: 'legacy-tab' });
+      services.localStorageData.set(LEGACY_KEY, 'legacy-tab');
+      mockServices(services);
+
+      renderHook(() => useUserSetting(KEY, '', { legacyLocalStorageKey: LEGACY_KEY }));
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+      expect(services.localStorageData.has(LEGACY_KEY)).toBe(false);
+    });
+
     it('is ignored when the server already has a value', async () => {
       const services = createServices({ serverValue: 'server-tab' });
       services.localStorageData.set(LEGACY_KEY, 'legacy-tab');

@@ -12,10 +12,36 @@ const OUTBOX_STORAGE_KEY = 'securitySolution.userSettings.outbox';
 const httpError = (status: number) =>
   Object.assign(new Error(`HTTP ${status}`), { body: { statusCode: status } });
 
-const readOutbox = () => JSON.parse(window.sessionStorage.getItem(OUTBOX_STORAGE_KEY) ?? '{}');
+interface StoredEntry {
+  key: string;
+  value?: unknown;
+  base?: unknown;
+  user?: string;
+}
 
-const seedOutbox = (outbox: Record<string, unknown>) =>
-  window.sessionStorage.setItem(OUTBOX_STORAGE_KEY, JSON.stringify(outbox));
+/** The stored outbox by setting key (entries are stored under space + key). */
+const readOutbox = (): Record<string, StoredEntry> =>
+  Object.fromEntries(
+    Object.values(
+      JSON.parse(window.sessionStorage.getItem(OUTBOX_STORAGE_KEY) ?? '{}') as Record<
+        string,
+        StoredEntry
+      >
+    ).map((entry) => [entry.key, entry])
+  );
+
+const seedOutbox = (outbox: Record<string, { context: string } & Record<string, unknown>>) =>
+  window.sessionStorage.setItem(
+    OUTBOX_STORAGE_KEY,
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(outbox).map(([key, entry]) => [
+          `${entry.context}\u0000${key}`,
+          { key, ...entry },
+        ])
+      )
+    )
+  );
 
 describe('UserSettingsWriteQueue', () => {
   let set: jest.Mock;
@@ -242,6 +268,47 @@ describe('UserSettingsWriteQueue', () => {
       expect(queue.getPending('a')).toBe(1);
       expect(queue.getPending('b')).toBe(2);
       expect(readOutbox().b.user).toBe('alice');
+    });
+
+    it('keeps entries for the same setting in two spaces apart', () => {
+      const spaceA = new UserSettingsWriteQueue({ set }, '/s/a');
+      const spaceB = new UserSettingsWriteQueue({ set }, '/s/b');
+
+      spaceA.enqueue('cols', 'in-a');
+      spaceB.enqueue('cols', 'in-b');
+
+      const stored = Object.values(
+        JSON.parse(window.sessionStorage.getItem(OUTBOX_STORAGE_KEY) ?? '{}') as Record<
+          string,
+          { value: string }
+        >
+      ).map(({ value }) => value);
+      expect(stored.sort()).toEqual(['in-a', 'in-b']);
+    });
+
+    it('rebases a newer unsaved value on what an earlier write put on the server', async () => {
+      let finishFirstWrite: () => void = () => {};
+      set.mockImplementationOnce(
+        (_key: string, value: unknown) =>
+          new Promise((resolve) => {
+            finishFirstWrite = () => resolve(value);
+          })
+      );
+      // the second write never finishes, so its outbox entry stays
+      set.mockImplementation(() => new Promise(() => {}));
+      const queue = new UserSettingsWriteQueue({ set, peek: () => 'old' });
+
+      queue.enqueue('a', 'first');
+      await jest.advanceTimersByTimeAsync(1000); // 'first' is now in flight
+      queue.enqueue('a', 'second');
+      expect(readOutbox().a.base).toBe('old');
+
+      finishFirstWrite();
+      await jest.advanceTimersByTimeAsync(0);
+
+      // a reload now must not read the server's 'first' as a change made elsewhere
+      expect(readOutbox().a.value).toBe('second');
+      expect(readOutbox().a.base).toBe('first');
     });
 
     it('still works when sessionStorage is unavailable', async () => {

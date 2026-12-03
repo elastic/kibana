@@ -37,9 +37,10 @@ const getQueue = (
   // Values a previous page (for example one that was just reloaded) did not get to save.
   if (client.isAvailable()) queue.replayOutbox();
   // Replayed values left by another user (logout and login in the same tab) are dropped once known.
-  security?.authc
-    .getCurrentUser()
-    .then((user) => queue.setUser(user.profile_uid ?? user.username))
+  Promise.resolve(security?.authc.getCurrentUser())
+    .then((user) => {
+      if (user) queue.setUser(user.profile_uid ?? user.username);
+    })
     .catch(() => {});
 
   if (typeof document !== 'undefined') {
@@ -52,20 +53,23 @@ const getQueue = (
     // already in flight is harmless.
     window.addEventListener('pagehide', () => {
       // One request after the other: the keys share a document that is saved with a version check, so
-      // parallel writes conflict. Whatever does not get sent stays in the outbox for the next page.
-      queue
-        .getUnsaved()
-        .reduce(
-          (previous, [key, value]) =>
-            previous.then(() =>
-              http.put(`${USER_STORAGE_PATH}/${encodeURIComponent(key)}`, {
+      // parallel writes conflict. A failed request does not stop the ones after it, and whatever does
+      // not get sent stays in the outbox for the next page.
+      queue.getUnsaved().reduce(
+        (previous, [key, value]) =>
+          previous.then(() =>
+            http
+              .put(`${USER_STORAGE_PATH}/${encodeURIComponent(key)}`, {
                 body: JSON.stringify({ value }),
                 keepalive: true,
               })
-            ),
-          Promise.resolve<unknown>(undefined)
-        )
-        .catch(() => {});
+              .then(
+                () => undefined,
+                () => undefined
+              )
+          ),
+        Promise.resolve<void>(undefined)
+      );
     });
   }
   return queue;
@@ -149,12 +153,14 @@ export const useUserSetting = <T>(
     userStorage
       .get<T>(key, stableDefault)
       .then((serverValue) => {
-        if (
-          cancelled ||
-          !isEqual(serverValue, stableDefault) ||
-          queue.getPending(key) !== undefined
-        )
+        if (cancelled || queue.getPending(key) !== undefined) return;
+        if (!isEqual(serverValue, stableDefault)) {
+          // The server already has a value (for example the import was saved by the previous page, which
+          // is gone and could not remove the legacy key): the migration is done.
+          if (!keepLegacyKey) storage.remove(legacyLocalStorageKey);
+          legacyRef.current = null;
           return;
+        }
         const imported: T | null = storage.get(legacyLocalStorageKey);
         if (imported == null) return;
         if (isEqual(imported, stableDefault)) {
