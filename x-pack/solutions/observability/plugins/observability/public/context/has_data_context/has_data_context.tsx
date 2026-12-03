@@ -199,7 +199,6 @@ export function HasDataContextProvider({ children }: { children: React.ReactNode
 
   useEffect(() => {
     async function fetchAlerts() {
-      // The section shows when rules or alerts exist, so users who can read alerts but not rules still see it.
       const settled = await Promise.allSettled([
         getObservabilityAlerts({ http }).then((rules) => rules.length > 0),
         hasClassicObservabilityAlerts({ http }),

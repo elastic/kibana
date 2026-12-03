@@ -200,7 +200,6 @@ test.describe(
       });
 
       await test.step('shows the alerts section on the overview', async () => {
-        // Section visibility comes from an alerts-authorized presence check, not a rules lookup.
         await expect(pageObjects.overviewPage.alertsSection).toBeVisible();
         await expect(pageObjects.overviewPage.noDataPrompt).toBeHidden();
       });

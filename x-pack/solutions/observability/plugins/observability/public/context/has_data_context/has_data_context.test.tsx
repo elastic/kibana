@@ -849,7 +849,9 @@ describe('HasDataContextProvider', () => {
       it('reports no alert data when the universal alerts query hits a security exception', async () => {
         hasUniversalAlertingAlertsMock.mockRejectedValue(
           Object.assign(new Error('security_exception'), {
-            attributes: { error: { type: 'security_exception' } },
+            original: Object.assign(new Error('security_exception'), {
+              attributes: { error: { type: 'security_exception' } },
+            }),
           })
         );
 
