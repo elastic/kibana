@@ -11,7 +11,7 @@ applies_to:
 
 The MongoDB connector provides access to MongoDB collections using the native MongoDB driver. AI agents use it to query documents, run aggregation pipelines, and discover collection structure through the read-only actions (find, aggregate, count, listCollections). The write actions (insertOne, updateOne, deleteOne) are never exposed to agents. You can use them in workflows. It supports any MongoDB deployment reachable through a connection URI, using either the `mongodb://` or `mongodb+srv://` (DNS seedlist) scheme: replica sets, sharded clusters, and standalone instances.
 
-You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**.
 
 :::{include} _snippets/native-driver-memory-note.md
 :::
@@ -38,6 +38,9 @@ Password
 You can test connectors when you create or edit the connector in {{kib}}. The test verifies connectivity by pinging the MongoDB deployment.
 
 ## Connector actions [mongodb-connector-actions]
+
+:::{include} _snippets/actions-not-exposed-to-agents.md
+:::
 
 List collections
 :   List all collections in a database. Returns collection names and types. Use this first to discover what data is available before calling find, aggregate, or count.
@@ -73,22 +76,22 @@ Follow the discovery pattern before querying: *List collections* → *Find* with
 
 The following actions are never exposed to agents. You can use them in workflows:
 
-Insert one
-:   Insert a single document into a MongoDB collection. Use this to create a new record, such as logging an event or saving a processed result. Returns the inserted document ID and whether the write was acknowledged. Not exposed to agents.
+Insert one _(Not exposed to agents)_
+:   Insert a single document into a MongoDB collection. Use this to create a new record, such as logging an event or saving a processed result. Returns the inserted document ID and whether the write was acknowledged.
     - `collection` (required): Name of the collection to insert into.
     - `database` (optional): Database to write to. Defaults to the database in the connection URI path if omitted.
     - `document` (required): Document to insert. Don't include `_id` unless you want to set it explicitly. Example: `{"name": "Alice", "status": "active"}`.
 
-Update one
-:   Update the first document matching a filter in a MongoDB collection. Use this to modify an existing record, such as changing a status field or applying a partial update. Returns matched and modified counts, the upserted document ID (if any), and whether the write was acknowledged. Not exposed to agents.
+Update one _(Not exposed to agents)_
+:   Update the first document matching a filter in a MongoDB collection. Use this to modify an existing record, such as changing a status field or applying a partial update. Returns matched and modified counts, the upserted document ID (if any), and whether the write was acknowledged.
     - `collection` (required): Name of the collection to update.
     - `database` (optional): Database to write to. Defaults to the database in the connection URI path if omitted.
     - `filter` (required): Filter to match the document to update. Example: `{"_id": "abc"}`.
     - `update` (required): Update operators or replacement document. Example: `{"$set": {"status": "inactive"}}`.
     - `upsert` (optional): If `true`, insert a new document when no document matches the filter.
 
-Delete one
-:   Delete the first document matching a filter from a MongoDB collection. Use this to remove a single record, such as cleaning up a processed item. Returns the number of documents deleted and whether the write was acknowledged. Not exposed to agents.
+Delete one _(Not exposed to agents)_
+:   Delete the first document matching a filter from a MongoDB collection. Use this to remove a single record, such as cleaning up a processed item. Returns the number of documents deleted and whether the write was acknowledged.
     - `collection` (required): Name of the collection to delete from.
     - `database` (optional): Database to write to. Defaults to the database in the connection URI path if omitted.
     - `filter` (required): Filter to match the document to delete. Example: `{"_id": "abc"}`.

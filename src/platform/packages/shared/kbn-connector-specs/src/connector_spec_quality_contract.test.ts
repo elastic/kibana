@@ -30,8 +30,12 @@ const AVAILABILITY_STATEMENTS = {
   workflowsOnly: /\*\*Workflows\*\* only/i,
 };
 type Availability = keyof typeof AVAILABILITY_STATEMENTS;
-const API_ONLY_MARKERS = ['_(API only)_'];
-const NOT_YET_AVAILABLE_MARKERS = ['_(not yet available)_', ...API_ONLY_MARKERS];
+const NOT_EXPOSED_TO_AGENTS_MARKERS = ['_(Not exposed to agents)_'];
+const NOT_YET_AVAILABLE_MARKERS = [
+  '_(not yet available)_',
+  '_(API only)_',
+  ...NOT_EXPOSED_TO_AGENTS_MARKERS,
+];
 const stripMarkers = (line: string): string =>
   NOT_YET_AVAILABLE_MARKERS.reduce((text, marker) => text.split(marker).join(''), line);
 const WORKFLOW_USE_CLAIM =
@@ -282,8 +286,10 @@ describe('connector spec quality contracts', () => {
             .filter(([, action]) => !action.isTool)
             .map(([actionName]) => toHeadingKey(actionName))
         );
-        // Once workflows are supported, only the API only marker remains valid.
-        const allowedMarkers = supportsWorkflows ? API_ONLY_MARKERS : NOT_YET_AVAILABLE_MARKERS;
+        // Once workflows are supported, only the not-exposed-to-agents marker remains valid.
+        const allowedMarkers = supportsWorkflows
+          ? NOT_EXPOSED_TO_AGENTS_MARKERS
+          : NOT_YET_AVAILABLE_MARKERS;
         const wronglyMarked = fs
           .readFileSync(docsPagePath, 'utf8')
           .split('\n')

@@ -11,7 +11,7 @@ applies_to:
 
 The GraphQL connector lets AI agents run queries and introspect the schema of any GraphQL API endpoint.
 
-You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Create connectors in {{kib}} [define-graphql-ui]
 
@@ -49,6 +49,9 @@ You can test connectors as you're creating or editing the connector in {{kib}}. 
 
 ## Actions [graphql-actions]
 
+:::{include} _snippets/actions-not-exposed-to-agents.md
+:::
+
 The GraphQL connector provides the following actions:
 
 Introspect
@@ -61,7 +64,7 @@ Query
     - **Variables** (optional): A key/value map of variables to pass to the query. Example: `{ "id": "123" }`.
     - **Operation name** (optional): The name of the operation to execute when the document contains multiple named operations.
 
-Mutation
+Mutation _(Not exposed to agents)_
 :   Runs a GraphQL mutation to create, update, or delete data. Not exposed as an agent tool. Returns the `data` field from the GraphQL response. Throws if the server returns any GraphQL `errors`.
     - **Mutation** (required): The GraphQL mutation document string. Example: `mutation CreateUser($name: String!) { createUser(name: $name) { id name } }`.
     - **Variables** (optional): A key/value map of variables to pass to the mutation. Example: `{ "name": "Alice" }`.

@@ -11,7 +11,7 @@ applies_to:
 
 The MySQL connector connects directly to a MySQL database so you can search, query, and explore schema from chat conversations.
 
-You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**.
 
 :::{include} _snippets/native-driver-memory-note.md
 :::
@@ -67,6 +67,9 @@ You can test connectors as you're creating or editing the connector in {{kib}}.
 
 ## MySQL Connector actions [mysql-connector-actions]
 
+:::{include} _snippets/actions-not-exposed-to-agents.md
+:::
+
 The MySQL connector has the following actions:
 
 Query
@@ -93,8 +96,8 @@ Search Rows
     - **maxRows** (optional): Maximum number of rows to return (1-1000, default: 100).
     - **database** (optional): The database name. Uses the configured default if omitted.
 
-Execute SQL
-:   Run any SQL statement against the MySQL database. No restrictions — `INSERT`, `UPDATE`, `DELETE`, `DROP`, and DDL are all permitted. Use only when a write or destructive operation is explicitly required. Not exposed to agents. Prefer **Query** for read-only access.
+Execute SQL _(Not exposed to agents)_
+:   Run any SQL statement against the MySQL database. No restrictions — `INSERT`, `UPDATE`, `DELETE`, `DROP`, and DDL are all permitted. Use only when a write or destructive operation is explicitly required. Prefer **Query** for read-only access.
     - **sql** (required): The SQL statement to execute.
 
 
