@@ -12,7 +12,7 @@ applies_to:
 The Redis connector connects directly to a Redis server so you can browse keys, read values, and inspect the server from chat conversations.
 
 ::::{note}
-This connector is available in **Agent Builder** only. Actions marked _(not yet available)_ are not exposed to agents, and you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+This connector is available in **Agent Builder** only. Actions marked _(not yet available)_ are not exposed to agents, and you can only run them through the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 :::{include} _snippets/native-driver-memory-note.md

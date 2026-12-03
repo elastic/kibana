@@ -461,15 +461,15 @@ export class MapApp extends React.Component<Props, State> {
       return;
     }
 
-    const sharingSavedObjectProps = this.props.savedMap.getSharingSavedObjectProps();
+    const resolve = this.props.savedMap.getResolve();
     const spaces = getSpacesApi();
-    if (spaces && sharingSavedObjectProps?.outcome === 'aliasMatch') {
+    if (spaces && resolve?.outcome === 'aliasMatch') {
       // We found this object by a legacy URL alias from its old ID; redirect the user to the page with its new ID, preserving any URL hash
-      const newObjectId = sharingSavedObjectProps.aliasTargetId!; // This is always defined if outcome === 'aliasMatch'
+      const newObjectId = resolve.aliasTargetId!; // This is always defined if outcome === 'aliasMatch'
       const newPath = `${getEditPath(newObjectId)}${this.props.history.location.hash}`;
       await spaces.ui.redirectLegacyUrl({
         path: newPath,
-        aliasPurpose: sharingSavedObjectProps.aliasPurpose,
+        aliasPurpose: resolve.aliasPurpose,
         objectNoun: MAP_EMBEDDABLE_NAME,
       });
       return;
@@ -623,14 +623,14 @@ export class MapApp extends React.Component<Props, State> {
   };
 
   _renderLegacyUrlConflict() {
-    const sharingSavedObjectProps = this.props.savedMap.getSharingSavedObjectProps();
+    const resolve = this.props.savedMap.getResolve();
     const spaces = getSpacesApi();
-    return spaces && sharingSavedObjectProps?.outcome === 'conflict'
+    return spaces && resolve?.outcome === 'conflict'
       ? spaces.ui.components.getLegacyUrlConflict({
           objectNoun: MAP_EMBEDDABLE_NAME,
           currentObjectId: this.props.savedMap.getSavedObjectId()!,
-          otherObjectId: sharingSavedObjectProps.aliasTargetId!,
-          otherObjectPath: `${getEditPath(sharingSavedObjectProps.aliasTargetId!)}${
+          otherObjectId: resolve.aliasTargetId!,
+          otherObjectPath: `${getEditPath(resolve.aliasTargetId!)}${
             this.props.history.location.hash
           }`,
         })
