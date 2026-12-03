@@ -48,10 +48,9 @@ export interface EmbeddableSetup extends PersistableStateService<EmbeddableState
   /**
    * Registers legacy persistable state handlers (migrations, inject, extract, telemetry)
    * for an embeddable type.
-   * Embeddable state is stored inside other saved objects (for example by-value dashboard panels),
-   * so those saved objects' migrations call getAllMigrations to run the migrations registered here.
-   * Registration is still required so that saved objects migrated or imported from older versions
-   * have their embedded state migrated.
+   * Embeddable state can be stored inside other saved objects (for example dashboard). Those
+   * container saved objects' migrations run the embeddable migrations, so registration is still
+   * required for saved objects migrated or imported from older versions.
    * @deprecated Since 8.10.0. New saved object migrations are no longer allowed
    * (see globalSwitchToModelVersionAt), so do not register new handlers. Existing
    * registrations only support state stored by older versions.
