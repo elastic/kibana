@@ -7,16 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AxiosInstance } from 'axios';
+import { AxiosHeaders, type AxiosInstance } from 'axios';
 import type { z } from '@kbn/zod/v4';
 import type { ActionContext } from '../../connector_spec';
 import { OneLogin } from './onelogin';
-import {
-  GetEventsInputSchema,
-  ListUsersInputSchema,
-  LockUserInputSchema,
-  SetPasswordCleartextInputSchema,
-} from './types';
+import { GetEventsInputSchema, ListUsersInputSchema, LockUserInputSchema } from './types';
 
 const BASE = 'https://acme.onelogin.com';
 
@@ -29,7 +24,7 @@ const httpError = (status: number, data: unknown = {}) =>
 const ok = (data: unknown, headers: Record<string, string> = {}) => ({
   status: 200,
   data,
-  headers,
+  headers: new AxiosHeaders(headers),
 });
 
 const runAction = (name: string, ctx: ActionContext, input: unknown) => {
@@ -139,12 +134,11 @@ describe('OneLogin connector', () => {
   });
 
   describe('input schemas', () => {
-    it('listUsers checks userIds, limit and the status codes', () => {
+    it('listUsers checks userIds and limit', () => {
       expect(ListUsersInputSchema.safeParse({ userIds: '12345678,23456789' }).success).toBe(true);
       expect(ListUsersInputSchema.safeParse({ userIds: '1, 2' }).success).toBe(false);
       expect(ListUsersInputSchema.safeParse({ userIds: '1&email=x' }).success).toBe(false);
       expect(ListUsersInputSchema.safeParse({ limit: 51 }).success).toBe(false);
-      expect(ListUsersInputSchema.safeParse({ status: 6 }).success).toBe(false);
     });
 
     it('getEvents checks the event type ids and the time window', () => {
@@ -160,18 +154,6 @@ describe('OneLogin connector', () => {
     it('lockUser bounds lockedUntil to 0..525600 minutes', () => {
       expect(LockUserInputSchema.safeParse({ userId: 1, lockedUntil: 525600 }).success).toBe(true);
       expect(LockUserInputSchema.safeParse({ userId: 1, lockedUntil: 525601 }).success).toBe(false);
-    });
-
-    it('setPasswordCleartext rejects a mismatch without echoing either value', () => {
-      const result = SetPasswordCleartextInputSchema.safeParse({
-        userId: 1,
-        password: 'Secret-One-1!',
-        passwordConfirmation: 'Secret-Two-2!',
-      });
-      const text = JSON.stringify(result.error?.issues);
-      expect(text).toContain('passwordConfirmation does not match password');
-      expect(text).not.toContain('Secret-One-1!');
-      expect(text).not.toContain('Secret-Two-2!');
     });
   });
 
@@ -224,7 +206,7 @@ describe('OneLogin connector', () => {
       });
     });
 
-    it('listUsers keeps only the requested status and returns null on the last page', async () => {
+    it('listUsers returns every user of the page with its status and null on the last page', async () => {
       get.mockResolvedValue(
         ok([
           { id: 1, status: 1 },
@@ -232,8 +214,11 @@ describe('OneLogin connector', () => {
         ])
       );
 
-      await expect(runAction('listUsers', ctx, { status: 3 })).resolves.toEqual({
-        users: [{ id: 2, status: 3 }],
+      await expect(runAction('listUsers', ctx, {})).resolves.toEqual({
+        users: [
+          { id: 1, status: 1 },
+          { id: 2, status: 3 },
+        ],
         nextCursor: null,
         totalCount: null,
       });
@@ -251,17 +236,12 @@ describe('OneLogin connector', () => {
       });
     });
 
-    it('getUserRoles returns only the id and role ids, defaulting to an empty list', async () => {
-      get.mockResolvedValueOnce(ok({ id: 42, email: 'jane@example.com', role_ids: [3, 4] }));
-      get.mockResolvedValueOnce(ok({ id: 43, role_ids: null }));
+    it('getUserRoles returns only the id and role ids', async () => {
+      get.mockResolvedValue(ok({ id: 42, email: 'jane@example.com', role_ids: [3, 4] }));
 
       await expect(runAction('getUserRoles', ctx, { userId: 42 })).resolves.toEqual({
         id: 42,
         role_ids: [3, 4],
-      });
-      await expect(runAction('getUserRoles', ctx, { userId: 43 })).resolves.toEqual({
-        id: 43,
-        role_ids: [],
       });
     });
 
@@ -343,7 +323,7 @@ describe('OneLogin connector', () => {
       );
     });
 
-    it('setPasswordCleartext sends the password fields and returns no secret', async () => {
+    it('setPasswordCleartext sends the password as both fields and returns no secret', async () => {
       put.mockResolvedValue(
         ok({ id: 42, status: 1, password_changed_at: '2026-11-25T10:00:00Z', email: 'x' })
       );
@@ -351,7 +331,6 @@ describe('OneLogin connector', () => {
       const result = await runAction('setPasswordCleartext', ctx, {
         userId: 42,
         password: 'New-Secret-1!',
-        passwordConfirmation: 'New-Secret-1!',
       });
 
       expect(put).toHaveBeenCalledWith(`${BASE}/api/2/users/42`, {

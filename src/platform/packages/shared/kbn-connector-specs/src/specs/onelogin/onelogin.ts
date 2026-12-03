@@ -17,7 +17,7 @@
  * https://developers.onelogin.com/api-docs/2/getting-started/dev-overview
  */
 
-import type { AxiosError } from 'axios';
+import type { AxiosError, AxiosHeaders, AxiosHeaderValue } from 'axios';
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
@@ -25,7 +25,6 @@ import {
   apiUrl,
   assertV1Success,
   getBaseUrl,
-  getHeader,
   SUBDOMAIN_PATTERN,
   userPath,
   userPathV1,
@@ -87,25 +86,22 @@ const tokenUrlSchema = lazySchema(() =>
     })
 );
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const parseCount = (value: string | undefined): number | null => {
-  const count = value === undefined ? NaN : Number(value);
+const parseCount = (value: AxiosHeaderValue | undefined): number | null => {
+  const count = value === undefined || value === null ? NaN : Number(value);
   return Number.isInteger(count) ? count : null;
 };
 
 // OneLogin sends the After-Cursor header URL-encoded (for example ...%3D) and the HTTP client
 // encodes the cursor query parameter again, so the cursor is returned decoded. A value that is
 // not valid percent-encoding is returned as it is.
-const decodeCursor = (value: string | undefined): string | null => {
-  if (value === undefined) {
+const decodeCursor = (value: AxiosHeaderValue | undefined): string | null => {
+  if (value === undefined || value === null || value === '') {
     return null;
   }
   try {
-    return decodeURIComponent(value);
+    return decodeURIComponent(String(value));
   } catch {
-    return value;
+    return String(value);
   }
 };
 
@@ -200,7 +196,7 @@ export const OneLogin: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Find OneLogin users by email, username or a list of user ids, optionally keeping only one account status. Returns users (with their numeric id), nextCursor (null on the last page) and totalCount. Use it to turn an email from an alert into the user id the other actions take.',
+        'Find OneLogin users by email, username or a list of user ids. Returns users (with their numeric id and account status), nextCursor (null on the last page) and totalCount. Use it to turn an email from an alert into the user id the other actions take.',
       input: ListUsersInputSchema,
       handler: async (ctx, input: ListUsersInput) => {
         const response = await ctx.client
@@ -214,15 +210,11 @@ export const OneLogin: ConnectorSpec = {
             },
           })
           .catch(withVendorMessage);
-        const page: unknown[] = Array.isArray(response.data) ? response.data : [];
-        const users =
-          input.status === undefined
-            ? page
-            : page.filter((user) => isRecord(user) && user.status === input.status);
+        const headers = response.headers as AxiosHeaders;
         return {
-          users,
-          nextCursor: decodeCursor(getHeader(response.headers, 'after-cursor')),
-          totalCount: parseCount(getHeader(response.headers, 'total-count')),
+          users: response.data,
+          nextCursor: decodeCursor(headers.get('after-cursor')),
+          totalCount: parseCount(headers.get('total-count')),
         };
       },
     },
@@ -253,11 +245,7 @@ export const OneLogin: ConnectorSpec = {
         const { data } = await ctx.client
           .get(apiUrl(ctx, userPath(input.userId)))
           .catch(withVendorMessage);
-        const user = isRecord(data) ? data : {};
-        return {
-          id: user.id ?? input.userId,
-          role_ids: Array.isArray(user.role_ids) ? user.role_ids : [],
-        };
+        return { id: data.id, role_ids: data.role_ids };
       },
     },
 
@@ -311,8 +299,7 @@ export const OneLogin: ConnectorSpec = {
         const { data } = await ctx.client
           .post(apiUrl(ctx, userPath(input.userId, '/unlock')))
           .catch(withVendorMessage);
-        const message = isRecord(data) && typeof data.message === 'string' ? data.message : null;
-        return { userId: input.userId, unlocked: true, message };
+        return { userId: input.userId, unlocked: true, message: data.message };
       },
     },
 
@@ -341,15 +328,10 @@ export const OneLogin: ConnectorSpec = {
         const { data } = await ctx.client
           .put(apiUrl(ctx, userPath(input.userId)), {
             password: input.password,
-            password_confirmation: input.passwordConfirmation,
+            password_confirmation: input.password,
           })
           .catch(withVendorMessage);
-        const user = isRecord(data) ? data : {};
-        return {
-          id: user.id ?? input.userId,
-          status: user.status ?? null,
-          password_changed_at: user.password_changed_at ?? null,
-        };
+        return { id: data.id, status: data.status, password_changed_at: data.password_changed_at };
       },
     },
 

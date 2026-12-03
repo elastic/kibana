@@ -27,9 +27,6 @@ const MAX_CURSOR_LENGTH = 2048;
 // OneLogin documents no maximum password length; 256 is above any realistic policy.
 const MAX_PASSWORD_LENGTH = 256;
 
-/** OneLogin account status codes (https://developers.onelogin.com/api-docs/2/users/user-resource). */
-export const USER_STATUS_CODES = [0, 1, 2, 3, 4, 5, 7, 8] as const;
-
 const CommaSeparatedIdsPattern = /^\d+(,\d+)*$/;
 
 const UserIdSchema = lazySchema(() =>
@@ -73,12 +70,6 @@ export const ListUsersInputSchema = lazySchema(() =>
       .regex(CommaSeparatedIdsPattern, 'userIds must be comma-separated numeric ids, e.g. 1,2,3')
       .optional()
       .describe('Comma-separated numeric user ids without spaces, for example 12345678,23456789.'),
-    status: z
-      .literal(USER_STATUS_CODES)
-      .optional()
-      .describe(
-        'Keep only users with this account status: 0 Unactivated, 1 Active, 2 Suspended, 3 Locked, 4 Password expired, 5 Awaiting password reset, 7 Password pending, 8 Security questions required. Applied to each returned page, so a page can be short while nextCursor still points to more.'
-      ),
     limit: z
       .number()
       .int()
@@ -213,27 +204,16 @@ export const LogUserOutInputSchema = lazySchema(() =>
 export type LogUserOutInput = z.infer<typeof LogUserOutInputSchema>;
 
 export const SetPasswordCleartextInputSchema = lazySchema(() =>
-  z
-    .object({
-      userId: UserIdSchema,
-      password: z
-        .string()
-        .min(1)
-        .max(MAX_PASSWORD_LENGTH)
-        .describe(
-          "The new password. It must meet the user's OneLogin password policy. It is saved with the workflow step or the API call, like every action input."
-        ),
-      passwordConfirmation: z
-        .string()
-        .min(1)
-        .max(MAX_PASSWORD_LENGTH)
-        .describe('The new password again. Must equal password.'),
-    })
-    // The message must never echo either value.
-    .refine((input) => input.password === input.passwordConfirmation, {
-      path: ['passwordConfirmation'],
-      message: 'passwordConfirmation does not match password',
-    })
+  z.object({
+    userId: UserIdSchema,
+    password: z
+      .string()
+      .min(1)
+      .max(MAX_PASSWORD_LENGTH)
+      .describe(
+        "The new password. It must meet the user's OneLogin password policy. It is saved with the workflow step or the API call, like every action input."
+      ),
+  })
 );
 export type SetPasswordCleartextInput = z.infer<typeof SetPasswordCleartextInputSchema>;
 

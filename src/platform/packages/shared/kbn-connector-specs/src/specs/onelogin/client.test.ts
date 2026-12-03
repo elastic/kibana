@@ -8,28 +8,13 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import {
-  assertV1Success,
-  getBaseUrl,
-  getHeader,
-  userPath,
-  userPathV1,
-  withVendorMessage,
-} from './client';
+import { assertV1Success, getBaseUrl, userPath, userPathV1, withVendorMessage } from './client';
 
 const ctxWith = (config: Record<string, unknown>) => ({ config }) as unknown as ActionContext;
 
 describe('getBaseUrl', () => {
-  it('builds the OneLogin host from the subdomain, lowercased and trimmed', () => {
-    expect(getBaseUrl(ctxWith({ subdomain: ' Acme-Corp ' }))).toBe(
-      'https://acme-corp.onelogin.com'
-    );
-  });
-
-  it.each(['', 'acme.evil.com', '-acme', 'acme/x'])('rejects the subdomain %j', (subdomain) => {
-    expect(() => getBaseUrl(ctxWith({ subdomain }))).toThrow(
-      'OneLogin subdomain must contain only letters, digits and hyphens'
-    );
+  it('builds the OneLogin host from the subdomain', () => {
+    expect(getBaseUrl(ctxWith({ subdomain: 'acme-corp' }))).toBe('https://acme-corp.onelogin.com');
   });
 });
 
@@ -38,24 +23,6 @@ describe('user paths', () => {
     expect(userPath(42)).toBe('/api/2/users/42');
     expect(userPath(42, '/apps')).toBe('/api/2/users/42/apps');
     expect(userPathV1(42, '/logout')).toBe('/api/1/users/42/logout');
-  });
-});
-
-describe('getHeader', () => {
-  it('reads plain objects case-insensitively', () => {
-    expect(getHeader({ 'After-Cursor': 'abc' }, 'after-cursor')).toBe('abc');
-  });
-
-  it('uses a get() method when present', () => {
-    expect(getHeader({ get: (name: string) => `value-of-${name}` }, 'total-count')).toBe(
-      'value-of-total-count'
-    );
-  });
-
-  it('returns undefined for missing or empty values', () => {
-    expect(getHeader({}, 'after-cursor')).toBeUndefined();
-    expect(getHeader({ 'after-cursor': '' }, 'after-cursor')).toBeUndefined();
-    expect(getHeader(undefined, 'after-cursor')).toBeUndefined();
   });
 });
 

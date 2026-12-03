@@ -14,17 +14,8 @@ import type { ActionContext } from '../../connector_spec';
 export const SUBDOMAIN_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** `https://{subdomain}.onelogin.com`, the API host of the configured OneLogin account. */
-export const getBaseUrl = (ctx: ActionContext): string => {
-  const subdomain = String(ctx.config?.subdomain ?? '')
-    .trim()
-    .toLowerCase();
-  if (!SUBDOMAIN_PATTERN.test(subdomain)) {
-    throw new Error(
-      'OneLogin subdomain must contain only letters, digits and hyphens, for example acme for https://acme.onelogin.com.'
-    );
-  }
-  return `https://${subdomain}.onelogin.com`;
-};
+export const getBaseUrl = (ctx: ActionContext): string =>
+  `https://${ctx.config?.subdomain}.onelogin.com`;
 
 /** The absolute URL of an API path, for example `/api/2/users`. */
 export const apiUrl = (ctx: ActionContext, path: string): string => `${getBaseUrl(ctx)}${path}`;
@@ -34,21 +25,6 @@ export const userPath = (userId: number, suffix = ''): string =>
 
 export const userPathV1 = (userId: number, suffix: string): string =>
   `/api/1/users/${encodeURIComponent(String(userId))}${suffix}`;
-
-/** Reads a response header from an AxiosHeaders instance or a plain object. */
-export const getHeader = (headers: unknown, name: string): string | undefined => {
-  if (!headers || typeof headers !== 'object') {
-    return undefined;
-  }
-  const getter = (headers as { get?: unknown }).get;
-  const value =
-    typeof getter === 'function'
-      ? getter.call(headers, name)
-      : Object.entries(headers as Record<string, unknown>).find(
-          ([key]) => key.toLowerCase() === name.toLowerCase()
-        )?.[1];
-  return value === undefined || value === null || value === '' ? undefined : String(value);
-};
 
 /**
  * Adds OneLogin's own error text to a failed request and rethrows the same error, so its HTTP

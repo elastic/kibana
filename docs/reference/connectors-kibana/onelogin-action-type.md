@@ -70,11 +70,10 @@ The OneLogin connector exposes the following actions. Every action that acts on 
 ### Investigate a user
 
 `listUsers`
-:   Find users by email, username, or a list of user IDs. Returns `users`, `nextCursor` (`null` on the last page), and `totalCount`.
+:   Find users by email, username, or a list of user IDs. Returns `users` (each with its account `status`), `nextCursor` (`null` on the last page), and `totalCount`.
     - `email` (optional): Email address to match exactly, or a pattern with `*` as a wildcard, for example `jane*`.
     - `username` (optional): Username to match exactly.
     - `userIds` (optional): Comma-separated numeric user IDs without spaces, for example `12345678,23456789`.
-    - `status` (optional): Keep only users with this account status: `0` Unactivated, `1` Active, `2` Suspended, `3` Locked, `4` Password expired, `5` Awaiting password reset, `7` Password pending, or `8` Security questions required. The filter applies to each returned page, so a page can hold fewer users than `limit` while `nextCursor` still points to more.
     - `limit` (optional): Users per page, from 1 to 50.
     - `cursor` (optional): The `nextCursor` value from the previous page. Keep the other parameters unchanged.
 
@@ -115,7 +114,6 @@ The OneLogin connector exposes the following actions. Every action that acts on 
 :   Set a new password for a user, replacing a compromised one. OneLogin rejects a password that does not meet the user's password policy. The action does not force the user to set another password at the next sign-in. Returns `id`, `status`, and `password_changed_at`. Needs the **Manage All** scope.
     - `userId` (required): Numeric OneLogin user ID.
     - `password` (required): The new password. Like every action input, it is saved with the workflow step or the API call, so set a temporary password and have the user change it.
-    - `passwordConfirmation` (required): The new password again. Must match `password`.
 
 `deleteUser`
 :   Permanently delete a user. You cannot undo this action. Returns `deleted: true`, or `deleted: false` and `notFound: true` when the user does not exist.
