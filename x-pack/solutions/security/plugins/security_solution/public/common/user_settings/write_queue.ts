@@ -127,10 +127,18 @@ export class UserSettingsWriteQueue {
   /** Emits a key whenever its pending value changes or settles. */
   public readonly changes$: Observable<string>;
 
-  /** @param context identifies the space the page runs in; outbox entries from another one are ignored. */
-  constructor(writer: UserSettingsWriter, context: string = '') {
+  /** True until the current user is known (see `setUser`), when `requireUser` is set. */
+  private waitingForUser: boolean;
+
+  /**
+   * @param context identifies the space the page runs in; outbox entries from another one are ignored.
+   * @param requireUser hold all writes until `setUser` or `userUnknown` is called, so values replayed
+   *   from the outbox are never sent for a user other than the one who made them.
+   */
+  constructor(writer: UserSettingsWriter, context: string = '', requireUser: boolean = false) {
     this.writer = writer;
     this.context = context;
+    this.waitingForUser = requireUser;
     this.changes$ = this.changesSubject.asObservable();
   }
 
@@ -176,6 +184,7 @@ export class UserSettingsWriteQueue {
    */
   public setUser(user: string): void {
     this.user = user;
+    this.waitingForUser = false;
     updateOutbox((outbox) => {
       Object.entries(outbox).forEach(([id, entry]) => {
         if (entry.context !== this.context) return;
@@ -190,6 +199,26 @@ export class UserSettingsWriteQueue {
         }
       });
     });
+    if (this.pending.size > 0) this.schedule();
+  }
+
+  /**
+   * The current user could not be determined: values replayed from the outbox cannot be attributed
+   * to this user, so they are dropped. Writes are released for what the page itself changed.
+   */
+  public userUnknown(): void {
+    this.waitingForUser = false;
+    updateOutbox((outbox) => {
+      Object.entries(outbox).forEach(([id, entry]) => {
+        if (entry.context === this.context && this.replayed.has(entry.key)) delete outbox[id];
+      });
+    });
+    this.replayed.forEach((key) => {
+      this.pending.delete(key);
+      this.changesSubject.next(key);
+    });
+    this.replayed.clear();
+    if (this.pending.size > 0) this.schedule();
   }
 
   /**
@@ -239,6 +268,8 @@ export class UserSettingsWriteQueue {
 
   /** One drain loop at a time: this is what serializes writes. */
   private drain(): Promise<void> {
+    // nothing is sent before the owner of the replayed values is known
+    if (this.waitingForUser) return Promise.resolve();
     if (!this.draining) {
       this.draining = this.run().finally(() => {
         this.draining = undefined;

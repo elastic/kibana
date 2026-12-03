@@ -311,6 +311,40 @@ describe('UserSettingsWriteQueue', () => {
       expect(readOutbox().a.base).toBe('first');
     });
 
+    describe('when it waits for the current user', () => {
+      it('sends nothing until the user is known, then drops what another user left', async () => {
+        seedOutbox({
+          mine: { value: 1, context: '', user: 'bob', at: Date.now() },
+          theirs: { value: 2, context: '', user: 'alice', at: Date.now() },
+        });
+        const queue = new UserSettingsWriteQueue({ set }, '', true);
+        queue.replayOutbox();
+
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(set).not.toHaveBeenCalled();
+
+        queue.setUser('bob');
+        await jest.advanceTimersByTimeAsync(1000);
+
+        expect(set).toHaveBeenCalledTimes(1);
+        expect(set).toHaveBeenCalledWith('mine', 1);
+      });
+
+      it('drops replayed values but still saves its own when the user cannot be determined', async () => {
+        seedOutbox({ old: { value: 1, context: '', user: 'alice', at: Date.now() } });
+        const queue = new UserSettingsWriteQueue({ set }, '', true);
+        queue.replayOutbox();
+        queue.enqueue('own', 2);
+
+        queue.userUnknown();
+        await jest.advanceTimersByTimeAsync(1000);
+
+        expect(queue.getPending('old')).toBeUndefined();
+        expect(set).toHaveBeenCalledTimes(1);
+        expect(set).toHaveBeenCalledWith('own', 2);
+      });
+    });
+
     it('still works when sessionStorage is unavailable', async () => {
       const spy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
         throw new Error('quota exceeded');

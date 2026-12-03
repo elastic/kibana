@@ -16,12 +16,15 @@ describe('readSavedSort', () => {
     expect(readSavedSort(storageWith(JSON.stringify({ columns: [], sort })), 'id')).toEqual(sort);
   });
 
+  it('keeps an empty sort: the user removed the last sort', () => {
+    expect(readSavedSort(storageWith('{"sort":[]}'), 'id')).toEqual([]);
+  });
+
   it.each([
     ['no storage', undefined, undefined],
     ['nothing saved', storageWith(null), undefined],
     ['invalid JSON', storageWith('{'), undefined],
     ['no sort', storageWith('{"columns":[]}'), undefined],
-    ['empty sort', storageWith('{"sort":[]}'), undefined],
     ['malformed entries', storageWith('{"sort":[{"a":"asc"}]}'), undefined],
     ['unknown order', storageWith('{"sort":[{"a":{"order":"up"}}]}'), undefined],
     ['non-object entries', storageWith('{"sort":["a"]}'), undefined],

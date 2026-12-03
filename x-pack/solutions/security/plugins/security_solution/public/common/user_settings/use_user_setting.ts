@@ -31,17 +31,22 @@ const getQueue = (
 
   const queue = new UserSettingsWriteQueue(
     { set: (key, value) => client.set(key, value), peek: (key) => client.peek(key, undefined) },
-    http.basePath.get()
+    http.basePath.get(),
+    // no write goes out before we know whose values were replayed from the outbox
+    security !== undefined
   );
   queues.set(client, queue);
   // Values a previous page (for example one that was just reloaded) did not get to save.
   if (client.isAvailable()) queue.replayOutbox();
   // Replayed values left by another user (logout and login in the same tab) are dropped once known.
-  Promise.resolve(security?.authc.getCurrentUser())
-    .then((user) => {
-      if (user) queue.setUser(user.profile_uid ?? user.username);
-    })
-    .catch(() => {});
+  // Writes wait for this, so nothing is sent for the wrong user; if it fails, replayed values are dropped.
+  if (security) {
+    Promise.resolve(security.authc.getCurrentUser())
+      .then((user) =>
+        user ? queue.setUser(user.profile_uid ?? user.username) : queue.userUnknown()
+      )
+      .catch(() => queue.userUnknown());
+  }
 
   if (typeof document !== 'undefined') {
     // Tab hidden (switched away or closing): send what is pending now.
@@ -52,24 +57,17 @@ const getQueue = (
     // unsaved values with `keepalive`. The writes are idempotent, so overlapping a request that was
     // already in flight is harmless.
     window.addEventListener('pagehide', () => {
-      // One request after the other: the keys share a document that is saved with a version check, so
-      // parallel writes conflict. A failed request does not stop the ones after it, and whatever does
-      // not get sent stays in the outbox for the next page.
-      queue.getUnsaved().reduce(
-        (previous, [key, value]) =>
-          previous.then(() =>
-            http
-              .put(`${USER_STORAGE_PATH}/${encodeURIComponent(key)}`, {
-                body: JSON.stringify({ value }),
-                keepalive: true,
-              })
-              .then(
-                () => undefined,
-                () => undefined
-              )
-          ),
-        Promise.resolve<void>(undefined)
-      );
+      // All requests start now: once the page unloads no more code runs, so a chain would only send
+      // the first one. The keys share a document saved with a version check, so these can conflict;
+      // Saved Objects retries such conflicts, and on a reload the outbox covers what is lost.
+      queue.getUnsaved().forEach(([key, value]) => {
+        http
+          .put(`${USER_STORAGE_PATH}/${encodeURIComponent(key)}`, {
+            body: JSON.stringify({ value }),
+            keepalive: true,
+          })
+          .catch(() => {});
+      });
     });
   }
   return queue;

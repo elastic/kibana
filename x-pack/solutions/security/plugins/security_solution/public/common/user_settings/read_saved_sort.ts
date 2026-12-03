@@ -17,7 +17,7 @@ const isSortOrder = (value: unknown): value is { order: 'asc' | 'desc' } =>
 /** Same shape the table accepts: a list of `{ [field]: { order } }`. */
 const isSavedSort = (sort: unknown): sort is SavedSort =>
   Array.isArray(sort) &&
-  sort.length > 0 &&
+  // an empty list is a valid choice: the user removed the last sort
   sort.every(
     (entry) =>
       typeof entry === 'object' &&
