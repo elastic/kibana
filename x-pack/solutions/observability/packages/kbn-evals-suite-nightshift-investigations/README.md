@@ -1194,6 +1194,27 @@ version (`v2/`), uploaded without overwriting and pinned in `ORCA_RUBRICS_RELEAS
 rubrics are CC BY 4.0, (c) the ORCA-bench authors; keep that attribution when sharing results or
 the rubrics.
 
+To cut a new version, from a Harbor download of `orca-bench/orca-bench` (see the parity commands
+above): collect each task's `tests/rubrics/<event_id>.json` into one file, print its digest, upload
+it without overwriting, then pin `uri`, `rubrics` and `sha256` in `ORCA_RUBRICS_RELEASE` and run the
+parity test against the new rubrics with `ORCA_PARITY_FIXTURES` set.
+
+```bash
+python3 -I -c '
+import json, pathlib, sys
+rubrics = {}
+for path in sorted(pathlib.Path(sys.argv[1]).glob("*/tests/rubrics/*.json")):
+    rubric = json.loads(path.read_text())
+    assert rubrics.setdefault(path.stem, rubric) == rubric, path
+pathlib.Path("rubrics.json").write_text(json.dumps(dict(sorted(rubrics.items())), indent=1) + "\n")
+print(len(rubrics), "rubrics")' <orca-bench dir>
+node -r @kbn/setup-node-env -e '
+const { readFileSync } = require("fs");
+const { getOrcaRubricsHash } = require("./x-pack/solutions/observability/packages/kbn-evals-suite-nightshift-investigations/evals/investigation/orca/rubrics");
+console.log(getOrcaRubricsHash(new Map(Object.entries(JSON.parse(readFileSync(process.argv[1], "utf8"))))));' rubrics.json
+gcloud storage cp --if-generation-match=0 rubrics.json gs://nightshift-datasets/orca-bench/rubrics/v2/rubrics.json
+```
+
 The judge is `eis-openai-gpt-5-4`, the paper's judge model, not the agent connector (Customer-0's
 judges bind to `eis-openai-gpt-6-sol`). An incident's
 judge gets ORCA's prompt for its rubrics (one per `metadata.orca_expected.events[].event_id`, in
