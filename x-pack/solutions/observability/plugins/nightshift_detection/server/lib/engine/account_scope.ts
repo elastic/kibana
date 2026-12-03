@@ -16,6 +16,7 @@ import type { NightshiftSourcesServerStart } from '@kbn/nightshift-sources-plugi
 import type { SignificantEventsServerStart } from '@kbn/significant-events-plugin/server';
 import { ActivityLog, DataStreamActivityLog } from '../activity/activity_log';
 import { EngineHttpError } from '../errors/engine_http_error';
+import { getTooManySourcesMessage } from '../error_messages';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { getErrorMessage } from '../errors/get_error_message';
 import { DetectionRulesClient } from '../rules/tokens';
@@ -28,9 +29,10 @@ const MAX_LISTED_SOURCES = 10_000;
 type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
 
 /**
- * Runs a tick or a rule reconciliation in its own scope: it forks the container, binds what is read
- * as the account behind a request, so the services resolved in it know no identity, and releases the
- * scope once the work is done.
+ * Runs work done as the space's account, such as a tick, a rule reconciliation or a read of its
+ * rules, in its own scope: it forks the container, binds what is read as the account behind a
+ * request, so the services resolved in it know no identity, and releases the scope once the work is
+ * done.
  */
 @injectable()
 export class AccountScope {
@@ -152,10 +154,7 @@ export class AccountScope {
     });
 
     if (total > sources.length) {
-      throw new EngineHttpError(
-        `The space has ${total} sources, more than the ${MAX_LISTED_SOURCES} the engine reads.`,
-        400
-      );
+      throw new EngineHttpError(getTooManySourcesMessage({ total, max: MAX_LISTED_SOURCES }), 400);
     }
 
     return sources;

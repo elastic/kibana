@@ -16,7 +16,7 @@ const getMockLogger = () =>
     error: sinon.spy(),
   }) as unknown as Logger;
 
-describe(__filename, () => {
+describe('fetch_monitored_clusters', () => {
   describe('fetchMonitoringClusters', () => {
     test('it should send multiple search queries', async () => {
       const searchFn = jest.fn().mockResolvedValue({

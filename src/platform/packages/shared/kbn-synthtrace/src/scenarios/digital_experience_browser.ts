@@ -174,9 +174,10 @@
  * - replaySize (`light`, `typical` or `heavy`, default: `typical`): about 50 KB, 0.5 MB and 4 to 5 MB
  *   of uncompressed rrweb events per recorded session. Replay is about 10 times the bytes of the
  *   rest of the data: use `--workers` and a lower `replayRate` for volume runs
- * - sessionLength (`typical`, `long` or `marathon`, default: `typical`): 1 to 5 page views of seconds
- *   to a few minutes, 15 to 40 page views over mostly 15 to 40 minutes, or 60 to 120 page views over
- *   mostly 30 minutes to 2 hours. Replay grows with it: a marathon session has about 4,000 to 14,000
+ * - sessionLength (`typical`, `long`, `marathon` or `day`, default: `typical`): 1 to 5 page views of
+ *   seconds to a few minutes, 15 to 40 page views over mostly 15 to 40 minutes, 60 to 120 page views
+ *   over mostly 30 minutes to 2 hours, or 500 to 700 page views over most of a day (with more events
+ *   than the session page shows: use `--from=now-30h`, and no replay). Replay grows with it: a marathon session has about 4,000 to 14,000
  *   replay events at `light` and up to 8 times that at `heavy`. A session's replay is built in
  *   memory before it is written, and a `heavy` marathon session weighs 90 MB at the median and up to
  *   175 MB: use `light` or `typical` with long sessions, or fewer `--workers`. A session ends at the
@@ -185,8 +186,8 @@
  *   and write its events as they happen, instead of ending it there. With `--live`, a session then
  *   grows minute by minute for as long as it runs, like real traffic, instead of showing up whole
  *   when it ends. The run starts with the sessions in progress at `--from`: each run, and each
- *   worker, first simulates the sessions started up to 2, 3 or 5 hours before it (`typical`, `long`
- *   or `marathon`) to find them, and keeps the ones in progress in memory
+ *   worker, first simulates the sessions started up to 2, 3, 5 or 30 hours before it (`typical`,
+ *   `long`, `marathon` or `day`) to find them, and keeps the ones in progress in memory
  * - signedInRate (number from 0 to 1, default: each app's share above): share of sessions with a
  *   signed-in user in every app. Users need sessions: with `withSessionId=false` there are none
  * - frustration (boolean, default: true): report rage, dead and error clicks, like EDOT Browser

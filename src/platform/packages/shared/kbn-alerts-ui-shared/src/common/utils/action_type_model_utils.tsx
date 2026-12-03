@@ -55,7 +55,7 @@ export async function fetchConnectorSpec(
 ): Promise<ConnectorSpecResponse> {
   const wire = await http.get<ConnectorSpecWireResponse>(
     `/internal/actions/connector_types/${encodeURIComponent(connectorTypeId)}/spec`,
-    { signal, ...(specVersion !== undefined ? { query: { spec_version: specVersion } } : {}) }
+    { signal, ...(specVersion !== undefined ? { query: { version: specVersion } } : {}) }
   );
   return transformConnectorSpecResponse(wire);
 }

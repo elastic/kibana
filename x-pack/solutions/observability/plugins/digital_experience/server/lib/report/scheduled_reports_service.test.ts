@@ -10,7 +10,7 @@ import { WorkflowsConnectorFeatureId } from '@kbn/actions-plugin/common';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import type { KibanaRequest } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import { DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID } from '@kbn/workflows/managed';

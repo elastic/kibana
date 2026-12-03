@@ -20,11 +20,15 @@ import {
   SESSIONS_LIST_MAX_PER_PAGE,
   SESSIONS_LIST_MAX_SEARCH_LENGTH,
   SESSIONS_MAX_ID_LENGTH,
+  SESSION_ACTIVITY_KINDS,
   SESSION_SORT_FIELDS,
+  SESSION_VISITS_MAX_PER_REQUEST,
   type SessionDetailResponse,
   type SessionListResponse,
   type SessionsStatus,
   type SessionsStatusResponse,
+  type SessionVisitMatchesResponse,
+  type SessionVisitsResponse,
 } from '../../../common/sessions';
 import {
   NO_ENCRYPTION_KEY_MESSAGE,
@@ -50,7 +54,7 @@ import { describeError } from '../../lib/helpers/errors';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
 import { serviceNameParam } from '../params';
-import { getSession } from './get_session';
+import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
 import { listSessions } from './list_sessions';
 
 export const SESSIONS_STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
@@ -60,6 +64,10 @@ export const SESSIONS_LIST_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions';
 export const SESSION_DETAIL_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}';
+export const SESSION_VISITS_ENDPOINT =
+  'POST /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/visits';
+export const SESSION_VISIT_MATCHES_ENDPOINT =
+  'POST /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/visit_matches';
 
 const ENABLE_FAILED_MESSAGE = i18n.translate('xpack.digitalExperience.sessions.api.enableFailed', {
   defaultMessage: 'Could not enable sessions. Check the Kibana server logs for details.',
@@ -471,6 +479,78 @@ const detailRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/** What happened in some of a session's page visits, loaded as the user opens them. */
+const visitsRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSION_VISITS_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        serviceName: serviceNameParam(),
+        sessionId: z.string().min(1).max(SESSIONS_MAX_ID_LENGTH),
+      }),
+      body: z.object({
+        /** The `startTime` of each page visit, which names it. */
+        startTimes: z.array(z.string().min(1).max(64)).min(1).max(SESSION_VISITS_MAX_PER_REQUEST),
+      }),
+    })
+  ),
+  handler: async ({ context, params, logger }): Promise<SessionVisitsResponse> => {
+    const { elasticsearch } = await context.core;
+    let visits: SessionVisitsResponse | null;
+    try {
+      visits = await getSessionVisits(
+        elasticsearch.client.asCurrentUser,
+        params.path,
+        params.body.startTimes
+      );
+    } catch (error) {
+      throw toReadError(error, logger, `the page visits of session [${params.path.sessionId}]`);
+    }
+    if (!visits) {
+      throw notFound(sessionNotFoundMessage(params.path.sessionId));
+    }
+    return visits;
+  },
+});
+
+/** Which of a session's page visits have activity matching a search, across the whole session. */
+const visitMatchesRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSION_VISIT_MATCHES_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        serviceName: serviceNameParam(),
+        sessionId: z.string().min(1).max(SESSIONS_MAX_ID_LENGTH),
+      }),
+      body: z.object({
+        search: z.string().min(1).max(SESSIONS_LIST_MAX_SEARCH_LENGTH),
+        kinds: z.array(z.enum(SESSION_ACTIVITY_KINDS)).max(SESSION_ACTIVITY_KINDS.length),
+      }),
+    })
+  ),
+  handler: async ({ context, params, logger }): Promise<SessionVisitMatchesResponse> => {
+    const { elasticsearch } = await context.core;
+    let matches: SessionVisitMatchesResponse | null;
+    try {
+      matches = await getSessionVisitMatches(
+        elasticsearch.client.asCurrentUser,
+        params.path,
+        params.body
+      );
+    } catch (error) {
+      throw toReadError(error, logger, `a search of session [${params.path.sessionId}]`);
+    }
+    if (!matches) {
+      throw notFound(sessionNotFoundMessage(params.path.sessionId));
+    }
+    return matches;
+  },
+});
+
 /** The sessions routes, keyed by endpoint; `plugin.ts` registers them. */
 export const sessionsRouteRepository = {
   ...statusRoute,
@@ -478,4 +558,6 @@ export const sessionsRouteRepository = {
   ...disableRoute,
   ...listRoute,
   ...detailRoute,
+  ...visitsRoute,
+  ...visitMatchesRoute,
 };

@@ -1270,6 +1270,30 @@ describe('ProposalsService', () => {
       );
     });
 
+    it('should not request a fast resume unless the release opts in', async () => {
+      const { service, workflowsApi } = createService(createStorage(baseDocument()));
+
+      await service.releaseGate('proposal-1', releaseParams());
+
+      expect(workflowsApi.resumeWorkflowExecution.mock.calls[0][4]).not.toHaveProperty(
+        'fastResume'
+      );
+    });
+
+    it('should pass a fast resume opt-in to the engine', async () => {
+      const { service, workflowsApi } = createService(createStorage(baseDocument()));
+
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
+
+      expect(workflowsApi.resumeWorkflowExecution).toHaveBeenCalledWith(
+        EXECUTION_ID,
+        SPACE_ID,
+        { approved: true },
+        expect.anything(),
+        expect.objectContaining({ fastResume: true })
+      );
+    });
+
     it('should reject an approval whose action input no longer matches the record', async () => {
       const storage = createStorage(baseDocument());
       const { service, workflowsApi } = createService(storage);
@@ -3528,6 +3552,68 @@ describe('ProposalsService', () => {
         { revision: { order: 'asc' } },
         { supersededBy: { order: 'asc', missing: '_first' } },
       ]);
+    });
+
+    describe('action metadata', () => {
+      const listTwoActions = () => {
+        const storage = createStorage();
+        storage.search.mockResolvedValue({
+          hits: {
+            hits: [
+              searchHit(baseDocument({ actionWorkflowId: 'action-a' }), 'proposal-1'),
+              // A closed proposal still costs a lookup, because the page holds it.
+              searchHit(
+                baseDocument({
+                  actionWorkflowId: 'action-b',
+                  status: 'no_action',
+                  decision: 'dismissed',
+                }),
+                'proposal-2'
+              ),
+            ],
+            total: { value: 2 },
+          },
+        });
+        const { service, workflowsApi } = createService(storage);
+        workflowsApi.getWorkflow.mockResolvedValue({
+          definition: {
+            consts: {
+              actionMetadata: {
+                name: 'Create rule',
+                category: 'tune',
+                approvalPolicy: 'autonomy-dependent',
+              },
+            },
+          },
+        });
+        return { service, workflowsApi };
+      };
+
+      it('should look up the workflow of each distinct action on the page', async () => {
+        const { service, workflowsApi } = listTwoActions();
+
+        const { proposals } = await service.list(listQuery(), SPACE_ID, request);
+
+        expect(workflowsApi.getWorkflow).toHaveBeenCalledTimes(2);
+        expect(proposals.map(({ action }) => action?.name)).toEqual(['Create rule', 'Create rule']);
+      });
+
+      it('should skip the action lookups when the caller asks for the state only', async () => {
+        const { service, workflowsApi } = listTwoActions();
+
+        const { proposals, total } = await service.list(
+          listQuery({ includeActionMetadata: false }),
+          SPACE_ID,
+          request
+        );
+
+        expect(workflowsApi.getWorkflow).not.toHaveBeenCalled();
+        expect(proposals.map(({ id, status, action }) => ({ id, status, action }))).toEqual([
+          { id: 'proposal-1', status: 'pending', action: undefined },
+          { id: 'proposal-2', status: 'no_action', action: undefined },
+        ]);
+        expect(total).toBe(2);
+      });
     });
 
     it('should keep ranking by priority unless a newest-first order is asked for', async () => {
