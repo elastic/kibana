@@ -70,7 +70,6 @@ export const RulesTable = ({
           name={PROFILE_NAME_LABEL}
           width="18em"
           minWidth="12em"
-          sortable
           render={(item) => getRule(item)?.boost_profile}
         />
       )}
@@ -78,21 +77,18 @@ export const RulesTable = ({
         id="index_pattern"
         name={RULE_COLUMNS.targets}
         width="14em"
-        sortable
         render={(item) => <EuiCode>{getRule(item)?.index_pattern}</EuiCode>}
       />
       <Column
         id="priority"
         name={RULE_COLUMNS.priority}
         width="7em"
-        sortable
         render={(item) => getRule(item)?.priority}
       />
       <Column
         id="appliesTo"
         name={RULE_COLUMNS.appliesTo}
         width="12em"
-        sortable
         render={(item) => {
           const rule = getRule(item);
           return (
@@ -107,7 +103,6 @@ export const RulesTable = ({
           id="storageSizeInBytes"
           name={STORAGE_SIZE_LABEL}
           width="9em"
-          sortable
           render={(item) => {
             const rule = getRule(item);
             return rule && formatStorageSize(rule.storageSizeInBytes);
