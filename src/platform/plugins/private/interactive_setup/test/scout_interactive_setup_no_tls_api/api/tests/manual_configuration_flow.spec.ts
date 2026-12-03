@@ -33,6 +33,25 @@ apiTest.describe(
       elasticsearchHost = config.hosts.elasticsearch;
     });
 
+    apiTest(
+      'rejects invalid request bodies before handling setup routes',
+      async ({ apiClient }) => {
+        for (const [path, body] of [
+          [CONFIGURE_ROUTE, { host: 'https://localhost:9200' }],
+          [CONFIGURE_ROUTE, { host: 'http://localhost:9200', password: 'password' }],
+          ['/internal/interactive_setup/ping', { host: 'ftp://localhost:9200' }],
+          [
+            '/internal/interactive_setup/enroll',
+            { hosts: ['http://localhost:9200'], apiKey: 'key', caFingerprint: 'a'.repeat(64) },
+          ],
+          ['/internal/interactive_setup/verify', { code: 123456 }],
+        ] as const) {
+          const response = await apiClient.post(path, { headers: INTERNAL_API_HEADERS, body });
+          expect(response).toHaveStatusCode(400);
+        }
+      }
+    );
+
     apiTest('rejects configuration with an invalid verification code', async ({ apiClient }) => {
       const response = await apiClient.post(CONFIGURE_ROUTE, {
         headers: INTERNAL_API_HEADERS,
