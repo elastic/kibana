@@ -8,6 +8,7 @@
 import {
   getFileAttachmentInfo,
   getFileAttachmentKind,
+  getFileInputAccept,
   getFileMimeType,
   getFileName,
   getFileTypeLabel,
@@ -136,5 +137,17 @@ describe('getFileAttachmentInfo', () => {
     ['an image', { type: 'image', data: { name: 'a.png' }, description: 'a.png' }],
   ])('returns undefined for %s', (_, attachment) => {
     expect(getFileAttachmentInfo(attachment)).toBeUndefined();
+  });
+});
+
+describe('getFileInputAccept', () => {
+  it('lists the mime types and the extensions that name them', () => {
+    expect(getFileInputAccept(['image/png', 'text/markdown', 'text/csv'])).toBe(
+      'image/png,text/markdown,text/csv,.md,.markdown,.csv'
+    );
+  });
+
+  it('adds no extension for a mime type that is not a file type', () => {
+    expect(getFileInputAccept(['image/png'])).toBe('image/png');
   });
 });

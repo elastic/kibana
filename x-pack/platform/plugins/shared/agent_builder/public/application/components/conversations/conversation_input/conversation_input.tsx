@@ -16,6 +16,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { CHAT_MESSAGE_MAX_LENGTH, STEER_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
+import { SUPPORTED_IMAGE_MIME_TYPES } from '@kbn/agent-builder-common/attachments';
 import { i18n } from '@kbn/i18n';
 import type { PropsWithChildren } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -58,6 +59,7 @@ import { useConversationContext } from '../../../context/conversation/conversati
 import { AttachmentPillsRow } from './attachment_pills_row';
 import { useAttachmentUploads } from './use_attachment_uploads';
 import { attachFiles } from './message_editor/attach_files';
+import { getFileInputAccept } from './file_type';
 import { FileDropZone } from './file_drop/file_drop_zone';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
@@ -415,6 +417,16 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isAwaitingPrompt ||
     isCreatingConversation ||
     isSendingUserMessage;
+  const handleFiles = (files: File[]) => {
+    attachFiles({
+      files,
+      onPasteFile,
+      onUnsupportedFile: handleUnsupportedFile,
+      acceptedFileMimeTypes,
+      insertPlaceholder: messageEditorController.insertAttachmentPlaceholder,
+    });
+    handleAfterInput();
+  };
   const isMessageTooLong = overLimitCharacterCount > 0;
   const isSubmitDisabled =
     messageEditorController.isEmpty ||
@@ -656,16 +668,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       <FileDropZone
         disabled={!upsertAttachments || isInputDisabled}
         isRefused={shouldRefuseImages}
-        onDropFiles={(files) => {
-          attachFiles({
-            files,
-            onPasteFile,
-            onUnsupportedFile: handleUnsupportedFile,
-            acceptedFileMimeTypes,
-            insertPlaceholder: messageEditorController.insertAttachmentPlaceholder,
-          });
-          handleAfterInput();
-        }}
+        onDropFiles={handleFiles}
       />
       {(visibleAttachments.length > 0 || isUploading) && (
         <EuiFlexItem grow={false}>
@@ -725,6 +728,12 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           onTriggerModeChange={setTriggerMode}
           onMentionClick={canMention ? handleMentionClick : undefined}
           isMentionDisabled={isInputDisabled}
+          onAttachFiles={upsertAttachments ? handleFiles : undefined}
+          attachAccept={getFileInputAccept([
+            ...SUPPORTED_IMAGE_MIME_TYPES,
+            ...acceptedFileMimeTypes,
+          ])}
+          isAttachDisabled={isInputDisabled}
         />
       )}
     </InputContainer>

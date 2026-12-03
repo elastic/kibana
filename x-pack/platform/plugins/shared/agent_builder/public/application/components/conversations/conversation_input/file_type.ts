@@ -67,6 +67,14 @@ export const getFileMimeType = ({
   return MIME_TYPE_BY_EXTENSION.get(extension);
 };
 
+/** The `accept` value of a file input: the mime types, and the extensions that name them. */
+export const getFileInputAccept = (mimeTypes: readonly string[]): string => {
+  const extensions = [...MIME_TYPE_BY_EXTENSION]
+    .filter(([, mimeType]) => mimeTypes.includes(mimeType))
+    .map(([extension]) => `.${extension}`);
+  return [...mimeTypes, ...extensions].join(',');
+};
+
 export const getFileAttachmentKind = (mimeType: FileMimeType): 'binary' | 'text' =>
   isSupportedBinaryMimeType(mimeType) ? 'binary' : 'text';
 
