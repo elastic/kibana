@@ -9,8 +9,8 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 
-jest.mock('../../../../..', () => ({
-  // Fleet's badge shows its tooltip on hover; the mock renders the extra content right away.
+jest.mock('../../../../lazy_fleet_components', () => ({
+  ...jest.requireActual('../../../../lazy_fleet_components'),
   LazyAgentStatusBadge: ({
     agent,
     tooltipExtraContent,
