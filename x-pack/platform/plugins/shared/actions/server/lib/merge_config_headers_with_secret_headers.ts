@@ -18,3 +18,15 @@ export function mergeConfigHeadersWithSecretHeaders(
 /** Returns the names of a connector's secret headers, so redirects can drop them. */
 export const getSecretHeaderNames = (secretHeaders?: Record<string, string> | null): string[] =>
   Object.keys(secretHeaders ?? {});
+
+/**
+ * Returns the names of the secret headers a request actually sends with their secret value, so a
+ * redirect does not drop a public header that only shares its name with an unused secret header.
+ */
+export const getSentSecretHeaderNames = (
+  secretHeaders: Record<string, string> | null | undefined,
+  sentHeaders: Record<string, unknown> | null | undefined
+): string[] =>
+  Object.entries(secretHeaders ?? {})
+    .filter(([name, value]) => sentHeaders?.[name] === value)
+    .map(([name]) => name);

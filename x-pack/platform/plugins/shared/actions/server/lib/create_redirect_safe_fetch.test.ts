@@ -148,6 +148,21 @@ describe('createRedirectSafeFetch', () => {
     expect(sentInit(0).signal?.aborted).toBe(true);
   });
 
+  test('aborts only after a body error has reached the caller', async () => {
+    const body = new PassThrough();
+    fetch.mockResolvedValueOnce(new Response(body, { status: 200 }));
+    const safeFetch = createRedirectSafeFetch({ configurationUtilities, logger, fetch });
+
+    await safeFetch('https://api.example.com/v1', { signal: new AbortController().signal });
+    const abortedWhenCallerSawError: boolean[] = [];
+    body.on('error', () => abortedWhenCallerSawError.push(sentInit(0).signal?.aborted ?? false));
+    body.emit('error', new Error('socket hang up'));
+
+    expect(abortedWhenCallerSawError).toEqual([false]);
+    await new Promise(setImmediate);
+    expect(sentInit(0).signal?.aborted).toBe(true);
+  });
+
   test('does not abort the final request after its body ends cleanly', async () => {
     const body = new PassThrough();
     fetch.mockResolvedValueOnce(new Response(body, { status: 200 }));

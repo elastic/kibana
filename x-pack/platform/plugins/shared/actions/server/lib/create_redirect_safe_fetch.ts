@@ -108,21 +108,31 @@ export const createRedirectSafeFetch = ({
         return response;
       }
       let settled = false;
-      const settle = (cleanEnd: boolean) => {
+      const settle = (cleanEnd: boolean): boolean => {
         if (settled) {
-          return;
+          return false;
         }
         settled = true;
         detach();
         if (!cleanEnd) {
           // node-fetch reports the abort as another error on the body.
           body.on('error', () => {});
-          hop.abort();
         }
+        return !cleanEnd;
       };
       body.once('end', () => settle(true));
-      body.once('close', () => settle(false));
-      body.once('error', () => settle(false));
+      body.once('close', () => {
+        if (settle(false)) {
+          hop.abort();
+        }
+      });
+      body.once('error', () => {
+        // node-fetch emits the abort on the body as an AbortError. Aborting only after this error
+        // has reached every listener keeps the caller from seeing a cancellation instead of it.
+        if (settle(false)) {
+          setImmediate(() => hop.abort());
+        }
+      });
       return response;
     }
 
