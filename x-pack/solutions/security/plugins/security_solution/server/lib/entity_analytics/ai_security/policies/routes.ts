@@ -22,11 +22,13 @@ import {
   AI_POLICIES_FINDINGS_URL,
   AI_POLICIES_PREVIEW_URL,
   AI_POLICIES_RECORD_URL,
+  AI_RISK_INPUTS_URL,
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { readPolicyFindings } from './policy_findings';
 import { previewPolicy } from './policy_preview';
 import { readSourceRecord } from './source_record';
+import { readLatestRiskInputs } from './risk_inputs';
 
 interface RouteArgs<Body> {
   readonly body: Body;
@@ -111,5 +113,9 @@ export const registerAiPoliciesRoutes = ({
     z.object({ index: z.string(), id: z.string() }),
     ({ body, esClient, spaceId }) =>
       readSourceRecord({ esClient, spaceId, index: body.index, id: body.id })
+  );
+
+  add(AI_RISK_INPUTS_URL, z.object({ entityName: z.string() }), ({ body, esClient, spaceId }) =>
+    readLatestRiskInputs({ esClient, spaceId, entityName: body.entityName })
   );
 };

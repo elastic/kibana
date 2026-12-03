@@ -21,16 +21,3 @@ export const buildPersonGroupQuery = (spaceId: string, targetId: string): string
     '| KEEP entity.id, entity.namespace, user.email',
     '| LIMIT 100',
   ].join('\n');
-
-/** The alert IDs in the latest risk score of an entity: what its risk is made of. */
-export const buildLatestRiskInputsQuery = (spaceId: string, entityId: string): string =>
-  [
-    SET_UNMAPPED_NULLIFY,
-    `FROM risk-score.risk-score-${spaceId}`,
-    `| WHERE user.name == ${escapeStringValue(entityId)} OR host.name == ${escapeStringValue(
-      entityId
-    )}`,
-    '| SORT @timestamp DESC',
-    '| LIMIT 1',
-    '| KEEP @timestamp, user.risk.inputs.id, host.risk.inputs.id',
-  ].join('\n');

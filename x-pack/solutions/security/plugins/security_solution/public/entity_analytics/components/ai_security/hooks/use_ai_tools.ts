@@ -7,16 +7,34 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@kbn/react-query';
+import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
+import {
+  AI_RISK_INPUTS_URL,
+  type RiskInputsResponse,
+} from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { AI_AGENTS_QUERY_KEYS } from '../constants';
-import { buildLatestRiskInputsQuery, buildPersonGroupQuery } from '../queries/ai_tools_queries';
+import { buildPersonGroupQuery } from '../queries/ai_tools_queries';
 import type { SessionsFilter } from '../../../../../common/entity_analytics/ai_security/sessions/sessions_filter';
 import { firstString, toStringArray } from '../utils';
-import { esqlRecords, isMissingIndexError } from './esql';
+import { esqlRecords } from './esql';
 import { useSessionsRead } from './use_session_summaries';
 
 /** The sessions that match the filter, newest first, read through the sessions route. */
+/**
+ * A risk input names the alert's alias (`.alerts-security.alerts-demo`) and an alert read from a search
+ * names its backing index (`.internal.alerts-security.alerts-demo-000001`). Both reduce to the alias.
+ */
+const toAlertAlias = (index: string): string =>
+  index.replace(
+    /^\.(?:internal\.)?alerts-security\.alerts-(.+?)(?:-\d{6})?$/,
+    '.alerts-security.alerts-$1'
+  );
+
+/** One alert in a risk score's inputs: its index and its ID, never the ID alone. */
+export const riskInputKey = (index: string, id: string): string => `${toAlertAlias(index)}|${id}`;
+
 export const useAiToolSessions = (filter: SessionsFilter | undefined, enabled = true) => {
   const read = useSessionsRead(filter, enabled && !!filter);
   return {
@@ -70,34 +88,23 @@ export const usePersonAiAccounts = (entityRecord: unknown) => {
   });
 };
 
-/** The alert IDs in the entity's latest risk score. */
+/** The alerts in the entity's latest risk score, each as `index|id`. An alert counts only when both match. */
 export const useLatestRiskInputIds = (entityId: string | undefined) => {
-  const { data } = useKibana().services;
+  const { http } = useKibana().services;
   const spaceId = useSpaceId();
   return useQuery({
     queryKey: [AI_AGENTS_QUERY_KEYS.riskInputIds, spaceId, entityId],
     enabled: !!spaceId && !!entityId,
     queryFn: async ({ signal }): Promise<ReadonlySet<string>> => {
-      try {
-        const [row] = await esqlRecords(
-          data.search,
-          buildLatestRiskInputsQuery(spaceId ?? 'default', entityId ?? ''),
-          'risk_input_ids',
-          signal
-        );
-        return toSet(
-          toStringArray(row?.['user.risk.inputs.id']),
-          toStringArray(row?.['host.risk.inputs.id'])
-        );
-      } catch (error) {
-        if (!signal?.aborted && isMissingIndexError(error)) return new Set();
-        throw error;
-      }
+      const { inputs } = await http.post<RiskInputsResponse>(AI_RISK_INPUTS_URL, {
+        version: API_VERSIONS.internal.v1,
+        body: JSON.stringify({ entityName: entityId }),
+        signal,
+      });
+      return new Set(inputs.map(({ index, id }) => riskInputKey(index, id)));
     },
   });
 };
-
-const toSet = (...lists: string[][]): ReadonlySet<string> => new Set(lists.flat());
 
 /** Keeps the dependency list of a filter stable between renders. */
 export const useStableFilter = (filter: SessionsFilter | undefined): SessionsFilter | undefined =>

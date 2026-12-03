@@ -1,0 +1,48 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ElasticsearchClient } from '@kbn/core/server';
+import type { RiskInputsResponse } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
+
+interface RiskDoc {
+  user?: { risk?: { inputs?: Array<{ id?: string; index?: string }> } };
+  host?: { risk?: { inputs?: Array<{ id?: string; index?: string }> } };
+}
+
+/**
+ * The alerts in an entity's latest risk score, from the score document's own inputs, each with the index
+ * and ID it names. An alert counts as in the score only when both match, so this reads \`_source\` and
+ * not a flattened column, which would pair indices and IDs by position.
+ */
+export const readLatestRiskInputs = async ({
+  esClient,
+  spaceId,
+  entityName,
+}: {
+  esClient: ElasticsearchClient;
+  spaceId: string;
+  entityName: string;
+}): Promise<RiskInputsResponse> => {
+  const response = await esClient.search<RiskDoc>({
+    index: `risk-score.risk-score-${spaceId}`,
+    ignore_unavailable: true,
+    size: 1,
+    sort: [{ '@timestamp': 'desc' }],
+    query: {
+      bool: {
+        should: [{ term: { 'user.name': entityName } }, { term: { 'host.name': entityName } }],
+        minimum_should_match: 1,
+      },
+    },
+    _source: ['user.risk.inputs', 'host.risk.inputs'],
+  });
+  const doc = response.hits.hits[0]?._source;
+  const inputs = [...(doc?.user?.risk?.inputs ?? []), ...(doc?.host?.risk?.inputs ?? [])];
+  return {
+    inputs: inputs.flatMap(({ id, index }) => (id && index ? [{ id, index }] : [])),
+  };
+};

@@ -22,7 +22,12 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedRelativePreferenceDate } from '../../../../../common/components/formatted_date';
 import { useFlyoutApi } from '../../../../use_flyout_api';
-import { useApprovedLists } from '../../../../../entity_analytics/components/ai_security/hooks/use_policies';
+import {
+  useApprovedLists,
+  usePolicyFindings,
+} from '../../../../../entity_analytics/components/ai_security/hooks/use_policies';
+import { riskInputKey } from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_tools';
+import { getPolicy } from '../../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import { useSessionAlerts } from '../../../../../entity_analytics/components/ai_security/sessions/use_session_alerts';
 import { placeAlertsInSessions } from '../../../../../entity_analytics/components/ai_security/sessions/build_session_list';
 import { getKindCounts } from '../../../../../entity_analytics/components/ai_security/sessions/agent_groups';
@@ -72,6 +77,20 @@ const ALERTS_TITLE = i18n.translate('xpack.securitySolution.flyout.entity.aiTool
 const IN_RISK = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.inRisk', {
   defaultMessage: 'In latest risk score',
 });
+const FINDINGS_TITLE = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.findings', {
+  defaultMessage: 'Policy findings on these accounts',
+});
+const FINDING_NOT_IN_RISK = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiTools.findingNotInRisk',
+  { defaultMessage: 'Not in risk score' }
+);
+const FINDING_NOT_IN_RISK_WHY = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiTools.findingNotInRiskWhy',
+  {
+    defaultMessage:
+      "Policy findings come from Universal Alerting. Risk scoring reads Security alerts, so a finding adds to no one's score.",
+  }
+);
 const NOT_IN_RISK = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.notInRisk', {
   defaultMessage: 'Not in the score’s returned inputs',
 });
@@ -91,7 +110,7 @@ interface ToolRow {
 
 export interface AiToolsSectionProps {
   readonly sessions: readonly SessionRecord[];
-  /** Alert IDs in the latest risk score of the entity, where it has one. Absent where there is no score to compare. */
+  /** The alerts in the latest risk score of the entity, as `index|id`. Absent where there is no score to compare. */
   readonly riskInputIds?: ReadonlySet<string>;
   /** A line under the title: how the sessions were found. */
   readonly note?: string;
@@ -112,6 +131,7 @@ export const AiToolsSection = ({
   const { openAiAgentSessionFlyout } = useFlyoutApi();
   const approved = useApprovedLists();
   const alerts = useSessionAlerts();
+  const policyFindings = usePolicyFindings();
   const rows = useMemo((): ToolRow[] => {
     const byKey = new Map<
       string,
@@ -149,6 +169,14 @@ export const AiToolsSection = ({
       }))
     );
   }, [sessions, alerts.data]);
+
+  // A policy finding on one of these accounts, by the email its rule event recorded.
+  const emails = new Set(
+    sessions.flatMap(({ requesterEmail }) => requesterEmail?.toLowerCase() ?? [])
+  );
+  const findings = (policyFindings.data?.findings ?? []).filter(
+    ({ account }) => !!account && emails.has(account.toLowerCase())
+  );
 
   if (sessions.length === 0) return null;
 
@@ -256,10 +284,14 @@ export const AiToolsSection = ({
                 {riskInputIds && (
                   <EuiFlexItem grow={false}>
                     <EuiBadge
-                      color={riskInputIds.has(alert.id) ? 'primary' : 'hollow'}
+                      color={
+                        riskInputIds.has(riskInputKey(alert.index, alert.id)) ? 'primary' : 'hollow'
+                      }
                       data-test-subj="aiToolsSectionInRisk"
                     >
-                      {riskInputIds.has(alert.id) ? IN_RISK : NOT_IN_RISK}
+                      {riskInputIds.has(riskInputKey(alert.index, alert.id))
+                        ? IN_RISK
+                        : NOT_IN_RISK}
                     </EuiBadge>
                   </EuiFlexItem>
                 )}
@@ -270,6 +302,7 @@ export const AiToolsSection = ({
                         sessionId: session.id,
                         entityName: getAgentDisplayName(session.agentName),
                         scopeId: AI_SECURITY_SCOPE_ID,
+                        alertId: alert.id,
                       })
                     }
                     data-test-subj="aiToolsSectionOpenSession"
@@ -279,6 +312,64 @@ export const AiToolsSection = ({
                 </EuiFlexItem>
               </EuiFlexGroup>
             ))}
+          </>
+        )}
+        {findings.length > 0 && (
+          <>
+            <EuiSpacer size="m" />
+            <EuiText size="xs">
+              <strong>{FINDINGS_TITLE}</strong>
+            </EuiText>
+            <EuiSpacer size="xs" />
+            {findings.map((finding) => {
+              const session = sessions.find(
+                ({ vendorSessionId, processEntityId }) =>
+                  (!!finding.conversationId && vendorSessionId === finding.conversationId) ||
+                  (!!finding.processEntityId && processEntityId === finding.processEntityId)
+              );
+              return (
+                <EuiFlexGroup
+                  key={`${finding.policyId}-${finding.actionKey}`}
+                  gutterSize="s"
+                  alignItems="center"
+                  responsive={false}
+                  wrap
+                  data-test-subj="aiToolsSectionFinding"
+                >
+                  <EuiFlexItem grow={false}>
+                    <EuiToolTip content={FINDING_NOT_IN_RISK_WHY}>
+                      <EuiBadge
+                        color="default"
+                        tabIndex={0}
+                        data-test-subj="aiToolsSectionFindingNotInRisk"
+                      >
+                        {FINDING_NOT_IN_RISK}
+                      </EuiBadge>
+                    </EuiToolTip>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiText size="s">{getPolicy(finding.policyId)?.name}</EuiText>
+                  </EuiFlexItem>
+                  {session && (
+                    <EuiFlexItem grow={false}>
+                      <EuiLink
+                        onClick={() =>
+                          openAiAgentSessionFlyout({
+                            sessionId: session.id,
+                            entityName: getAgentDisplayName(session.agentName),
+                            scopeId: AI_SECURITY_SCOPE_ID,
+                            actionKey: finding.actionKey,
+                          })
+                        }
+                        data-test-subj="aiToolsSectionOpenFinding"
+                      >
+                        {OPEN_SESSION}
+                      </EuiLink>
+                    </EuiFlexItem>
+                  )}
+                </EuiFlexGroup>
+              );
+            })}
           </>
         )}
       </EuiAccordion>

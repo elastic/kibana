@@ -13,6 +13,13 @@ export const AI_POLICIES_PREVIEW_URL = '/internal/security_solution/ai_security/
 export const AI_POLICIES_FINDINGS_URL = '/internal/security_solution/ai_security/policies/findings';
 export const AI_POLICIES_RECORD_URL = '/internal/security_solution/ai_security/policies/record';
 
+/** The alerts in an entity's latest risk score, each by its concrete index and ID. */
+export const AI_RISK_INPUTS_URL = '/internal/security_solution/ai_security/risk_inputs';
+
+export interface RiskInputsResponse {
+  readonly inputs: ReadonlyArray<{ readonly index: string; readonly id: string }>;
+}
+
 /** The index of every Universal Alerting rule event. It is shared by every space, so reads filter on the space. */
 export const RULE_EVENTS_INDEX = '.rule-events';
 
