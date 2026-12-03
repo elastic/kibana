@@ -21,7 +21,8 @@ import type {
   TypedLensSerializedState,
   ValueFormatConfig,
 } from '@kbn/lens-common';
-import { getChartScopedFilterQuery } from '@kbn/lens-common';
+import { convertFiltersToESQLExpression } from '@kbn/esql-utils';
+import { EMPTY_KQL_QUERY } from '@kbn/lens-common';
 
 import { operationDefinitionMap } from '../../../datasources/form_based/operations';
 import type {
@@ -250,6 +251,11 @@ export function convertFormBasedToTextBasedLayer({
   );
   const hasRemainingFormBasedLayers = Object.keys(remainingFormBasedLayers).length > 0;
 
+  // Chart-scoped query/filters are inlined into each layer's ES|QL before this runs
+  // (see useEsqlConversionCheck). Clear the query slot and drop translated filter pills
+  // so they are not double-applied; keep only filters that could not be expressed in ES|QL.
+  const { untranslatableFilters } = convertFiltersToESQLExpression(attributes.state.filters ?? []);
+
   // Build new attributes with converted layers in the text-based datasource and preserve
   // non-data helper layers (reference lines/annotations) in the form-based datasource.
   // Callers must not pass a subset of data layers: leaving a form-based data layer
@@ -258,9 +264,8 @@ export function convertFormBasedToTextBasedLayer({
     ...attributes,
     state: {
       ...attributes.state,
-      // ES|QL lives exclusively on the text-based layers; keep only a
-      // chart-scoped KQL/Lucene filter in the top-level slot (if any).
-      query: getChartScopedFilterQuery(attributes.state.query),
+      query: EMPTY_KQL_QUERY,
+      filters: untranslatableFilters,
       datasourceStates: {
         ...(hasRemainingFormBasedLayers
           ? { formBased: { ...formBasedState, layers: remainingFormBasedLayers } }

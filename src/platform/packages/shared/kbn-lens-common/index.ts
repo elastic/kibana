@@ -497,6 +497,7 @@ export {
   esqlConversionFailureTitle,
   getFailureTooltip,
   getFailureTooltipText,
+  panelQueryInjectionFailureToReason,
 } from './esql/to_esql_failure_reasons';
 export type { CreateEsAggsIdMapEntryParams } from './esql/create_es_aggs_id_map_entry';
 export type { GetDefaultLabelFn } from './esql/operations';
@@ -534,7 +535,10 @@ export type {
   InjectPanelQueryIntoEsqlResult,
   PanelQueryInjectionFailureReason,
 } from './esql/inject_panel_query_into_esql';
-export { injectPanelQueryIntoEsql } from './esql/inject_panel_query_into_esql';
+export {
+  hasNonEmptyPanelQuery,
+  injectPanelQueryIntoEsql,
+} from './esql/inject_panel_query_into_esql';
 export {
   extractAggId,
   generateEsqlQuery,

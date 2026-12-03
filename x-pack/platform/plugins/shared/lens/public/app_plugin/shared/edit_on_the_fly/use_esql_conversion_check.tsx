@@ -22,12 +22,17 @@ import type {
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 
+import type { Filter, Query } from '@kbn/es-query';
 import {
   annotationConversionFailureToReason,
   convertQueryAnnotationsToEsql,
   generateEsqlQuery,
+  getChartScopedFilterQuery,
   getFailureTooltipText,
+  hasNonEmptyPanelQuery,
+  injectPanelQueryIntoEsql,
   isEsqlQuerySuccess,
+  panelQueryInjectionFailureToReason,
   type EsqlConversionFailureReason,
   type ColumnRoles,
 } from '@kbn/lens-common';
@@ -37,7 +42,7 @@ import type { ConvertibleLayer } from './esql_conversion_types';
 import { operationDefinitionMap } from '../../../datasources/form_based/operations';
 import type { LensPluginStartDependencies } from '../../../plugin';
 import { layerTypes } from '../../..';
-import { useLensSelector, selectPersistedDoc } from '../../../state_management';
+import { useLensSelector, selectPersistedDoc, selectQuery } from '../../../state_management';
 import { convertFormBasedToTextBasedLayer } from './convert_to_text_based_layer';
 
 interface EsqlConversionSettings {
@@ -143,6 +148,10 @@ export const useEsqlConversionCheck = (
   // Get datasourceStates from Redux
   const { datasourceStates } = useLensSelector((state) => state.lens);
   const persistedDoc = useLensSelector(selectPersistedDoc);
+  // Live chart-scoped query from the editor query bar. `useCurrentAttributes` does not
+  // sync Redux `query` into attributes, so reading `attributes.state.query` would miss
+  // what the user typed (and what the chart is currently filtering by).
+  const editorQuery = useLensSelector(selectQuery);
 
   return useMemo(() => {
     const datasourceState = datasourceStates[datasourceId]?.state as FormBasedPrivateState;
@@ -172,6 +181,18 @@ export const useEsqlConversionCheck = (
     }
 
     const layers = datasourceState.layers as Record<string, FormBasedLayer>;
+    // Prefer the live editor query; fall back to persisted attributes (edit-on-the-fly
+    // flyout has no query bar, so the panel's saved `state.query` is authoritative).
+    const editorPanelQuery = getChartScopedFilterQuery(editorQuery);
+    const attributesPanelQuery = getChartScopedFilterQuery(attributes.state.query);
+    const panelQuery = hasNonEmptyPanelQuery(editorPanelQuery)
+      ? editorPanelQuery
+      : attributesPanelQuery;
+    // Panel filter pills are not loaded into Redux during inline editing — read them
+    // from the panel attributes.
+    const panelFilters: Filter[] = attributes.state.filters ?? [];
+    const shouldInlinePanelSearch =
+      hasNonEmptyPanelQuery(panelQuery) || panelFilters.length > 0;
 
     const hasNonStaticReferenceLine = layerIds.some((layerId) => {
       const layerType = activeVisualization.getLayerType(layerId, state) ?? layerTypes.DATA;
@@ -239,12 +260,14 @@ export const useEsqlConversionCheck = (
           col.operationType !== 'static_value'
       );
 
+      const indexPattern = framePublicAPI.dataViews.indexPatterns[layer.indexPatternId];
+
       let esqlLayer;
       try {
         esqlLayer = generateEsqlQuery(
           esAggEntries,
           layer,
-          framePublicAPI.dataViews.indexPatterns[layer.indexPatternId],
+          indexPattern,
           coreStart.uiSettings,
           framePublicAPI.dateRange,
           startDependencies.data.nowProvider.get(),
@@ -260,12 +283,37 @@ export const useEsqlConversionCheck = (
         continue;
       }
 
+      let esqlQuery = esqlLayer.esql;
+      if (shouldInlinePanelSearch) {
+        if (!indexPattern) {
+          convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, 'unknown'));
+          continue;
+        }
+        const withPanelQuery = injectPanelQueryIntoEsql({
+          esql: esqlQuery,
+          panelQuery,
+          filters: panelFilters,
+          indexPattern,
+        });
+        if (!withPanelQuery.success) {
+          convertibleLayers.push(
+            makeNonConvertibleLayer(
+              layerId,
+              layerTypes.DATA,
+              panelQueryInjectionFailureToReason[withPanelQuery.reason]
+            )
+          );
+          continue;
+        }
+        esqlQuery = withPanelQuery.esql;
+      }
+
       convertibleLayers.push({
         id: layerId,
         icon: 'layers',
         name: getConvertibleLayerName(layerId),
         type: layerTypes.DATA,
-        query: esqlLayer.esql,
+        query: esqlQuery,
         isConvertibleToEsql: true,
         conversionData: {
           esAggsIdMap: esqlLayer.esAggsIdMap,
@@ -282,14 +330,17 @@ export const useEsqlConversionCheck = (
           framePublicAPI,
           coreStart,
           startDependencies,
-          columnRoles
+          columnRoles,
+          panelQuery,
+          panelFilters,
+          shouldInlinePanelSearch
         )
       : undefined;
 
     // If a trendline layer exists but failed to convert, disable the button
     // rather than silently dropping the trendline
     if (trendlineLayerId && trendlineResult && !trendlineResult.success) {
-      return getEsqlConversionDisabledSettings('trendline_not_supported');
+      return getEsqlConversionDisabledSettings(trendlineResult.reason ?? 'trendline_not_supported');
     }
 
     // Guard: converting only a subset of data layers would leave a form-based data
@@ -348,6 +399,7 @@ export const useEsqlConversionCheck = (
     coreStart,
     datasourceId,
     datasourceStates,
+    editorQuery,
     framePublicAPI,
     layerIds,
     showConvertToEsqlButton,
@@ -384,7 +436,10 @@ function tryConvertTrendlineLayer(
   framePublicAPI: FramePublicAPI,
   coreStart: CoreStart,
   startDependencies: LensPluginStartDependencies,
-  columnRoles: ColumnRoles
+  columnRoles: ColumnRoles,
+  panelQuery: Query | undefined,
+  panelFilters: Filter[],
+  shouldInlinePanelSearch: boolean
 ):
   | { success: true; layer: ConvertibleLayer }
   | { success: false; reason?: EsqlConversionFailureReason } {
@@ -433,7 +488,7 @@ function tryConvertTrendlineLayer(
     const esqlLayer = generateEsqlQuery(
       esAggEntries,
       { ...layer, columns },
-      framePublicAPI.dataViews.indexPatterns[layer.indexPatternId],
+      indexPattern,
       coreStart.uiSettings,
       framePublicAPI.dateRange,
       startDependencies.data.nowProvider.get(),
@@ -443,6 +498,26 @@ function tryConvertTrendlineLayer(
       return { success: false, reason: esqlLayer?.reason };
     }
 
+    let esqlQuery = esqlLayer.esql;
+    if (shouldInlinePanelSearch) {
+      if (!indexPattern) {
+        return { success: false, reason: 'unknown' };
+      }
+      const withPanelQuery = injectPanelQueryIntoEsql({
+        esql: esqlQuery,
+        panelQuery,
+        filters: panelFilters,
+        indexPattern,
+      });
+      if (!withPanelQuery.success) {
+        return {
+          success: false,
+          reason: panelQueryInjectionFailureToReason[withPanelQuery.reason],
+        };
+      }
+      esqlQuery = withPanelQuery.esql;
+    }
+
     return {
       success: true,
       layer: {
@@ -450,7 +525,7 @@ function tryConvertTrendlineLayer(
         icon: 'layers',
         name: 'Trendline',
         type: layerTypes.DATA,
-        query: esqlLayer.esql,
+        query: esqlQuery,
         isConvertibleToEsql: true,
         conversionData: {
           esAggsIdMap: esqlLayer.esAggsIdMap,
