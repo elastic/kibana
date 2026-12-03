@@ -10,8 +10,8 @@
 import type { KeyboardEvent, MouseEvent, ReactElement, ReactNode } from 'react';
 import type { IconType } from '@elastic/eui';
 
-export const POPOVER_WIDTH_PX = 360;
-export const SELECTABLE_ROW_HEIGHT_PX = 40;
+
+export type PopoverViewId = 'root' | 'environment' | 'spaces';
 
 export interface SpaceItem {
   id: string;
