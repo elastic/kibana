@@ -96,6 +96,7 @@ export function StepFieldRow({
   field,
   value,
   showValidation,
+  accuseEmptyRequired = false,
   referenceCatalog,
   showOptionalMarker,
   onRemove,
@@ -107,6 +108,8 @@ export function StepFieldRow({
   field: StepFormField;
   value: unknown;
   showValidation: boolean;
+  /** Starts a required field that is empty on mount as already flagged, instead of waiting for blur. */
+  accuseEmptyRequired?: boolean;
   referenceCatalog: ReturnType<typeof buildDataReferenceCatalog>;
   showOptionalMarker: boolean;
   onRemove?: () => void;
@@ -121,7 +124,9 @@ export function StepFieldRow({
 }) {
   const { euiTheme } = useEuiTheme();
   const switchId = useGeneratedHtmlId({ prefix: `workflowStepConfigSwitch-${fieldId(field)}` });
-  const [accused, setAccused] = useState(false);
+  const [accused, setAccused] = useState(
+    accuseEmptyRequired && field.required && isEmptyFieldValue(value)
+  );
   const [jsonDraftError, setJsonDraftError] = useState<string | undefined>();
   const fixedOnly = field.templatable === false;
   const testSubj = `workflowStepConfigField-${field.path.join('.')}`;

@@ -32,6 +32,7 @@ export function StepForm({
   hasSchema,
   step,
   showValidation,
+  accuseEmptyRequired = false,
   referenceCatalog,
   onChange,
   onDraftErrorChange,
@@ -44,6 +45,8 @@ export function StepForm({
   hasSchema: boolean;
   step: ParsedStepFragment;
   showValidation: boolean;
+  /** Flags a required field that is already empty when the form opens. */
+  accuseEmptyRequired?: boolean;
   referenceCatalog: ReturnType<typeof buildDataReferenceCatalog>;
   onChange: (field: StepFormField, value: unknown) => void;
   onDraftErrorChange: (id: string, error: string | undefined) => void;
@@ -151,6 +154,7 @@ export function StepForm({
         field={field}
         value={step.read(field.path)}
         showValidation={showValidation}
+        accuseEmptyRequired={accuseEmptyRequired}
         referenceCatalog={referenceCatalog}
         showOptionalMarker={options.showOptionalMarker ?? !field.required}
         onRemove={options.removable && !readOnly ? () => removeOptionalField(field) : undefined}
