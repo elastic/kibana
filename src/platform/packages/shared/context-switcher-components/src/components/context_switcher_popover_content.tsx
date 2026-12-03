@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-
 import {
   EuiAvatar,
   EuiButtonEmpty,
@@ -155,9 +154,7 @@ const ContextSwitcherContextMenu = ({
     ];
   }, [spacesRow, footerLinks, environmentLinks, environmentFooterLinks, spacesView]);
 
-  return (
-    <EuiContextMenu css={contextMenuStyles} initialPanelId={ROOT_PANEL_ID} panels={panels} />
-  );
+  return <EuiContextMenu css={contextMenuStyles} initialPanelId={ROOT_PANEL_ID} panels={panels} />;
 };
 
 interface ContextSwitcherPopoverContentProps {
@@ -171,7 +168,8 @@ export const ContextSwitcherPopoverContent = ({
   footerLinks,
   spacesConfig,
 }: ContextSwitcherPopoverContentProps) => {
-  const { environmentContext, spaces, activeSpaceId, allowSpaceSolutionVisibility } = useContextSwitcherState();
+  const { environmentContext, spaces, activeSpaceId, allowSpaceSolutionVisibility } =
+    useContextSwitcherState();
   const activeSpace = useMemo(
     () => spaces.find((space) => space.id === activeSpaceId),
     [spaces, activeSpaceId]
@@ -182,7 +180,10 @@ export const ContextSwitcherPopoverContent = ({
   const { onSelect, search, isLoading, headerAction, footerAction } = spacesConfig;
 
   const selectableItems = useMemo(
-    () => spaces.map((space) => mapSpaceToSelectableItem(space, activeSpaceId, allowSpaceSolutionVisibility)),
+    () =>
+      spaces.map((space) =>
+        mapSpaceToSelectableItem(space, activeSpaceId, allowSpaceSolutionVisibility)
+      ),
     [spaces, activeSpaceId, allowSpaceSolutionVisibility]
   );
 

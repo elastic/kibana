@@ -58,7 +58,7 @@ export const ContextSwitcherTriggerButton = ({
     if (state.spaces.length <= 1) {
       return state.environmentContext.name;
     }
-    
+
     return `${state.environmentContext.name}: ${activeSpace?.name ?? ''}`;
   }, [activeSpace, state.environmentContext, state.spaces]);
 
@@ -75,9 +75,7 @@ export const ContextSwitcherTriggerButton = ({
       css={styles.button}
     >
       <EuiIcon type={solutionIcon} size="m" aria-hidden={true} />
-      <span css={styles.label}>
-        {label}
-      </span>
+      <span css={styles.label}>{label}</span>
     </EuiButtonEmpty>
   );
 };

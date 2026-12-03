@@ -7,6 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-
 export const SEARCH_THRESHOLD = 15;
 export const POPOVER_WIDTH_PX = 360;

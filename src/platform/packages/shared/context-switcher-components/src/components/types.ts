@@ -10,7 +10,6 @@
 import type { KeyboardEvent, MouseEvent, ReactElement, ReactNode } from 'react';
 import type { IconType } from '@elastic/eui';
 
-
 export type PopoverViewId = 'root' | 'environment' | 'spaces';
 
 export interface SpaceItem {

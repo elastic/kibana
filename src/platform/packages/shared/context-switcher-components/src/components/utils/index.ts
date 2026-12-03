@@ -7,13 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-
 import type { ContextSwitcherEnvironmentConfig } from '../types';
 
-export  function isProjectType(environmentContext?: ContextSwitcherEnvironmentConfig) {
-    return environmentContext?.environmentType === 'project';
-  }
-  
+export function isProjectType(environmentContext?: ContextSwitcherEnvironmentConfig) {
+  return environmentContext?.environmentType === 'project';
+}
+
 export function isDeploymentType(environmentContext?: ContextSwitcherEnvironmentConfig) {
-    return environmentContext?.environmentType === 'deployment';
-  }
+  return environmentContext?.environmentType === 'deployment';
+}

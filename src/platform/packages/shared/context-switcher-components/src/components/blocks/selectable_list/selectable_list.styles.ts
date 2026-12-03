@@ -7,17 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-
 import type { UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 
 export const createStyles = ({ euiTheme }: Pick<UseEuiTheme, 'euiTheme'>) => ({
-    selectableStyles: css`
+  selectableStyles: css`
     /* badges: no background + no border */
     .euiSelectableListItem__append .euiBadge:not(.euiSelectableListItem__onFocusBadge) {
       --euiBadgeTextColor: ${euiTheme.colors.textSubdued};
       background-color: transparent;
       border: 0;
     }
-    `
+  `,
 });

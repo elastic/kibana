@@ -8,9 +8,7 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import {
-  EuiPopover,
-} from '@elastic/eui';
+import { EuiPopover } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { ContextSwitcherTriggerButton } from './context_switcher_trigger_button';
 import { ContextSwitcherPopoverContent } from './context_switcher_popover_content';
@@ -48,19 +46,15 @@ export const ContextSwitcher = ({
   const closePopover = useCallback(() => setIsOpen(false), []);
 
   return (
-    <ContextSwitcherStoreProvider 
-      spaces={spaces.items} 
-      activeSpaceId={spaces.active.id} 
+    <ContextSwitcherStoreProvider
+      spaces={spaces.items}
+      activeSpaceId={spaces.active.id}
       environmentContext={environmentContext}
-      allowSpaceSolutionVisibility={allowSpaceSolutionVisibility}>
+      allowSpaceSolutionVisibility={allowSpaceSolutionVisibility}
+    >
       <EuiPopover
         aria-label={CONTEXT_SWITCHER_ARIA_LABEL}
-        button={
-          <ContextSwitcherTriggerButton
-            onClick={togglePopover}
-            isSelected={isOpen}
-          />
-        }
+        button={<ContextSwitcherTriggerButton onClick={togglePopover} isSelected={isOpen} />}
         isOpen={isOpen}
         closePopover={closePopover}
         anchorPosition="downLeft"
@@ -71,9 +65,9 @@ export const ContextSwitcher = ({
         repositionOnScroll
         data-test-subj="contextSwitcherPopover"
       >
-       <ContextSwitcherPopoverContent 
+        <ContextSwitcherPopoverContent
           closePopover={closePopover}
-          footerLinks={footerLinks} 
+          footerLinks={footerLinks}
           spacesConfig={spaces}
         />
       </EuiPopover>
