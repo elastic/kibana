@@ -2460,6 +2460,37 @@ describe('ConversationClient', () => {
 
       await expect(client.delete('conversation-1')).rejects.toBe(serverError);
     });
+
+    it('deletes child conversations before the parent', async () => {
+      const parentConversation = {
+        id: 'conversation-1',
+        relation: ConversationParentRelation.subagent,
+      };
+      mockGetDocumentResponseOnce(createConversationDocument());
+      mockGetDocumentResponseOnce(
+        createConversationDocument({ id: 'conversation-child', parentConversation })
+      );
+      mockEsClient.search
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              { _id: 'conversation-child', _source: { parent_conversation: parentConversation } },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({ hits: { hits: [] } });
+      mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
+
+      await expect(client.delete('conversation-1')).resolves.toBe(true);
+
+      expect(mockEsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({ _source: ['parent_conversation.id'] })
+      );
+      expect(mockEsClient.delete.mock.calls).toEqual([
+        [{ id: 'conversation-child' }],
+        [{ id: 'conversation-1' }],
+      ]);
+    });
   });
 
   // ---------------------------------------------------------------------------

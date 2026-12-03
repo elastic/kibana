@@ -160,11 +160,15 @@ export function transformSpecToActionTypeModel(
         />
       );
 
+      // Keeps `config.selectedActions` registered (value and validation) while rendering nothing.
+      const HiddenConnectorActionSelectorField = () => null;
+
       function SpecConnectorFormFields({
         readOnly,
         isEdit,
         authMode,
         hiddenAuthTypes,
+        hiddenSections,
       }: ActionConnectorFieldsProps) {
         const hiddenAuthTypesKey = hiddenAuthTypes?.length ? hiddenAuthTypes.join('\0') : '';
         const narrowedSchema = useMemo(
@@ -184,10 +188,11 @@ export function transformSpecToActionTypeModel(
         if (specActions.length <= 1) {
           return configFields;
         }
+        const isActionsHidden = hiddenSections?.includes('actions') ?? false;
         return (
           <>
             {configFields}
-            <EuiSpacer size="m" />
+            {isActionsHidden ? null : <EuiSpacer size="m" />}
             <UseField
               path="config.selectedActions"
               config={{
@@ -206,7 +211,9 @@ export function transformSpecToActionTypeModel(
                   },
                 ],
               }}
-              component={ConnectorActionSelectorField}
+              component={
+                isActionsHidden ? HiddenConnectorActionSelectorField : ConnectorActionSelectorField
+              }
               componentProps={{ actions: specActions, readOnly }}
             />
           </>

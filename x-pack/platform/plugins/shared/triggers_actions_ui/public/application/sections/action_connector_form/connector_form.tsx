@@ -15,7 +15,7 @@ import {
   useFormIsModified,
 } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { EuiSpacer } from '@elastic/eui';
-import type { ConnectorFormSchema } from '@kbn/alerts-ui-shared';
+import type { ConnectorFormHiddenSection, ConnectorFormSchema } from '@kbn/alerts-ui-shared';
 import { connectorTypePublishesKeys } from '@kbn/connector-specs';
 import type { ActionTypeModel, ConnectorValidationFunc } from '../../../types';
 import { ConnectorFormFields } from './connector_form_fields';
@@ -56,6 +56,10 @@ interface Props {
   authMode?: 'shared' | 'per-user';
   /** Auth type IDs to hide from the authentication picker. */
   hiddenAuthTypes?: readonly string[];
+  /** Optional action rendered at the end of the Connector settings title row. */
+  settingsTitleAction?: ReactNode;
+  /** Sections of the connector fields to hide. */
+  hiddenSections?: ConnectorFormHiddenSection[];
   /** The add modal creates and closes, so it cannot reveal a one-time ingest token. */
   showInboundEvents?: boolean;
 }
@@ -70,6 +74,8 @@ const ConnectorFormComponent: React.FC<Props> = ({
   settingsContent,
   authMode,
   hiddenAuthTypes,
+  settingsTitleAction,
+  hiddenSections,
   showInboundEvents = true,
 }) => {
   const { form } = useForm({
@@ -119,6 +125,8 @@ const ConnectorFormComponent: React.FC<Props> = ({
         registerPreSubmitValidator={registerPreSubmitValidator}
         authMode={authMode ?? connector.authMode}
         hiddenAuthTypes={hiddenAuthTypes}
+        settingsTitleAction={settingsTitleAction}
+        hiddenSections={hiddenSections}
         settingsContent={
           connectorTypePublishesKeys(connector.actionTypeId) ? (
             <>

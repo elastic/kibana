@@ -1,5 +1,5 @@
 {
-  "sha1": "001a016a63bd81d22b7f2977d157a67ed5a39c79",
+  "sha1": "96f705e35c19acc87b10753b218fa7fc5d12a65b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/agent_tamper_protection_tier_access.spec.ts",
-        "line": 67,
-        "column": 27
+        "line": 55,
+        "column": 42
       }
     },
     {
@@ -56,8 +56,358 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/agent_tamper_protection_tier_access.spec.ts",
-        "line": 84,
-        "column": 19
+        "line": 71,
+        "column": 38
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-35692911d31bbdc",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies isolate",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-9682c6576273eab",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies kill-process",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-69d265b40659dc5",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies suspend-process",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-8d6785d8b6dc139",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies running-processes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-a5e1b47f5bf81da",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies get-file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-8796223f2124f40",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies execute",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-7889e1b8873eba4",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies upload",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-624fa2e73743902",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies scan",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-3b9a79c15bc2642",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies memory-dump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-c24e755a69fc8cf",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst releases a host past the authz check",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 53,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-e2096b3195d7a6a",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies isolate",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-4ae6893d835ddcb",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies kill-process",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-1746281d9beadf4",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies suspend-process",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-981287aaf5d3987",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies running-processes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-cff0f15f7bc2343",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies get-file",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-2074abbea9711f4",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies execute",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-f751c496ab5b339",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies upload",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-b638a6dddb66bec",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies scan",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-cdf50f458dcc0dd",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies memory-dump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 48,
+        "column": 17
+      }
+    },
+    {
+      "id": "92e7b4d284dc19b-7bd02d85259f27a",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin releases a host past the authz check",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
+        "line": 53,
+        "column": 17
+      }
+    },
+    {
+      "id": "c10239bffd694d2-74fa29c5afdf6d4",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siem privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 107,
+        "column": 26
+      }
+    },
+    {
+      "id": "c10239bffd694d2-604b49811ef9f5c",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siemV2 privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 107,
+        "column": 26
+      }
+    },
+    {
+      "id": "c10239bffd694d2-ea82614579fb6ac",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siemV3 privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 107,
+        "column": 26
+      }
+    },
+    {
+      "id": "c10239bffd694d2-5951a506d8f4785",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siemV4 privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 107,
+        "column": 26
+      }
+    },
+    {
+      "id": "c10239bffd694d2-dd2c744f602070f",
+      "title": "deprecated `siem` versions keep their app: and api: actions keeps the actions the endpoint list relies on in every deprecated version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 134,
+        "column": 36
       }
     },
     {
@@ -72,8 +422,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 223,
-        "column": 11
+        "line": 197,
+        "column": 55
       }
     },
     {
@@ -88,8 +438,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 223,
-        "column": 11
+        "line": 197,
+        "column": 55
       }
     },
     {
@@ -104,8 +454,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 223,
-        "column": 11
+        "line": 197,
+        "column": 55
       }
     },
     {
@@ -120,8 +470,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 223,
-        "column": 11
+        "line": 197,
+        "column": 55
       }
     },
     {

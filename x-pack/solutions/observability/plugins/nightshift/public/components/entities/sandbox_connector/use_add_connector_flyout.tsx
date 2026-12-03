@@ -17,6 +17,12 @@ import {
 } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { getInitialSandboxConnector } from './initial_sandbox_connector';
 
+const EXTERNAL_ELASTICSEARCH_TYPE_ID = '.elasticsearch';
+
+// The investigation agent only needs the connector's credentials, so its actions are hidden.
+const getElasticsearchFlyoutProps = (actionType: ActionType) =>
+  actionType.id === EXTERNAL_ELASTICSEARCH_TYPE_ID ? { hiddenSections: ['actions' as const] } : {};
+
 export function useAddConnectorFlyout({
   onCreated,
 }: {
@@ -40,6 +46,7 @@ export function useAddConnectorFlyout({
       // Nightshift runs autonomously as a service account with no user profile, so per-user
       // credentials (such as OAuth authorization code) cannot be used in the sandbox.
       authMode: 'shared',
+      ...getElasticsearchFlyoutProps(addingType),
       onTestConnector: noop,
       onConnectorCreated: (connector) => {
         assign(connector);
