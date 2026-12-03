@@ -21,7 +21,7 @@ export const SESSION_MEMORY_TYPE = 'memory.session';
 
 const titleOf = (content: string): string => labelOf(content) ?? '';
 
-const toMemory = (
+export const toMemory = (
   { id, sessionId, content, attributes, revisedAt }: SessionMemory,
   spaceId: string
 ): ReadSessionMemoriesOutput['memories'][number] => ({

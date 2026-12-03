@@ -20,6 +20,22 @@ const USER_ERRORS_EXCEPTIONS = [
   'security_exception',
 ];
 
+// A rule run that exceeds its timeout is almost always caused by the rule's own workload (an
+// expensive query, a large time range, a cluster too small for the rule schedule), which the rule
+// owner can fix and Kibana cannot. These messages identify an Elasticsearch request from the rule
+// executor that did not complete before the rule timed out, so they are classified as user errors.
+const TIMEOUT_REASON_SUBSTRINGS = [
+  // Thrown by the Alerting Framework's scoped cluster client wrappers when Task Manager cancels the run
+  'ES|QL search has been aborted due to cancelled execution',
+  'EQL search has been aborted due to cancelled execution',
+  'Search has been aborted due to cancelled execution',
+  // Thrown by esql/esql_request.ts when it notices the cancellation between two poll requests
+  'Rule execution cancelled due to timeout',
+  // ES client TimeoutError. Matched bare because the rule type wrapper logs it without a prefix,
+  // and a run is only a user error when every logged error is.
+  'Request timed out',
+];
+
 // illegal_argument_exception and query_shard_exception are too broad to classify as user
 // errors globally (ES itself can produce them from framework-generated queries). These reason
 // substrings identify cases that ES only produces when evaluating user-supplied query text
@@ -36,6 +52,7 @@ const USER_ERROR_REASON_SUBSTRINGS = [
   // Elasticsearch before 9.7 rejects wildcard queries on a key of a flattened field. Remove this
   // entry once 9.7 is the minimum Elasticsearch version supported for rule searches.
   '[wildcard] queries are not currently supported on keyed [flattened] fields',
+  ...TIMEOUT_REASON_SUBSTRINGS,
 ];
 
 // Fielddata errors can also be emitted for framework-generated aggregations and sorts, so they

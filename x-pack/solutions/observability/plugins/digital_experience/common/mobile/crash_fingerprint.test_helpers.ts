@@ -36,6 +36,10 @@ const applyRules = (input: string, kind: CrashKind): string =>
 export const isIosReportOf = ({ stacktrace }: CrashFields): boolean =>
   stacktrace?.startsWith(IOS_REPORT_MARKER) ?? false;
 
+/** Whether `isJavascriptCrash` holds for a crash, computed in JavaScript. */
+export const isJavascriptCrashOf = ({ type, source }: CrashFields): boolean =>
+  (type?.endsWith(JAVASCRIPT_EXCEPTION_SUFFIX) ?? false) || source === JAVASCRIPT_EXCEPTION_SOURCE;
+
 /** The frames `crashFrames` computes in ES|QL, computed in JavaScript from the same rules. */
 export const crashFramesOf = ({
   type,
@@ -50,7 +54,7 @@ export const crashFramesOf = ({
   if (javascriptStack !== '') {
     return javascriptStack;
   }
-  if (type?.endsWith(JAVASCRIPT_EXCEPTION_SUFFIX) || source === JAVASCRIPT_EXCEPTION_SOURCE) {
+  if (isJavascriptCrashOf({ type, source })) {
     return message === undefined ? null : applyRules(message, 'javascript');
   }
   if (stacktrace === undefined) {

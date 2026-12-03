@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import {
   REPORT_EMAIL_CONNECTORS_ENDPOINT,
@@ -131,9 +131,25 @@ describe('scheduledReportsRouteRepository', () => {
       { path: { serviceName: 'shop' }, body: { ...validBody, name: 'Weekly {% if x %}' } },
       { path: { serviceName: 'shop' }, body: { ...validBody, environment: 'prod {{ x' } },
       { path: { serviceName: 'shop' }, body: { ...validBody, connectorId: 'conn-{%' } },
+      { path: { serviceName: 'shop' }, body: { ...validBody, kuery: 'url.path : "{{ x"' } },
+      { path: { serviceName: 'shop' }, body: { ...validBody, filters: 'not-valid-rison' } },
+      { path: { serviceName: 'shop' }, body: { ...validBody, kuery: 'browser.* : "Chrome"' } },
     ]) {
       expect(schema.safeParse(invalid).success).toBe(false);
     }
+
+    // Accepts valid Overview filters and KQL queries.
+    expect(
+      schema.safeParse({
+        path: { serviceName: 'shop' },
+        body: {
+          ...validBody,
+          filters:
+            '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+          kuery: 'user_agent.name : "Chrome"',
+        },
+      }).success
+    ).toBe(true);
 
     // Listing still allows arbitrary service names.
     expect(
