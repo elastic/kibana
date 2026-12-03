@@ -250,8 +250,7 @@ describe('FieldSuggestions', () => {
     });
 
     it('should round timefilter `to` value', async () => {
-      // The expected values are New York times. Set the timezone here instead of relying on another
-      // module having loaded moment-timezone, whose Jest mock sets it.
+      // The expected values are New York times.
       moment.tz.setDefault('America/New_York');
       getTimeMock.mockReturnValue({ from: '2022-10-27||/d', to: '2022-10-27||/d' });
 

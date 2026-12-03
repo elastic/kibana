@@ -35,16 +35,7 @@ import {
   INITIALIZATION_FLOW_INIT_PREBUILT_RULES,
 } from '../../../../../../../../common/api/initialization';
 
-let mockKibanaContextProvider: ReturnType<typeof createKibanaContextProviderMock> | undefined;
-
-/**
- * Creates the Kibana context provider mock once per test file. Creating it initializes
- * `KibanaServices` with the mocked services, so call it before reading `KibanaServices.get()`.
- */
-export const getMockKibanaContextProvider = () => {
-  mockKibanaContextProvider ??= createKibanaContextProviderMock();
-  return mockKibanaContextProvider;
-};
+const MockKibanaContextProvider = createKibanaContextProviderMock();
 
 const mockInitializationContextValue: InitializationContextValue = {
   settledState: {
@@ -72,7 +63,6 @@ function UpsellingProviderMock({ children }: React.PropsWithChildren<{}>): JSX.E
  * `useKibana()` custom mocks also used in `MlCapabilitiesProvider`.
  */
 export function RuleUpgradeTestProviders({ children }: PropsWithChildren<{}>): JSX.Element {
-  const MockKibanaContextProvider = getMockKibanaContextProvider();
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {

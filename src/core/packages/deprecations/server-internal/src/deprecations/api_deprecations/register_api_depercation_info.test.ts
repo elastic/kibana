@@ -46,8 +46,7 @@ describe('#registerApiDeprecationsInfo', () => {
 
   beforeAll(() => {
     jest.useFakeTimers().setSystemTime(new Date('2024-10-17T12:06:41.224Z'));
-    // The expected messages are New York times. Set the timezone here instead of relying on another
-    // module having loaded moment-timezone, whose Jest mock sets it.
+    // The expected messages are New York times.
     moment.tz.setDefault('America/New_York');
   });
 

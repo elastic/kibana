@@ -35,8 +35,7 @@ describe('getTotalDays', () => {
 
 describe('getChartData', () => {
   test('should return views bucketed by week', () => {
-    // The expected buckets are New York times. Set the timezone here instead of relying on another
-    // module having loaded moment-timezone, whose Jest mock sets it.
+    // The expected buckets are New York times.
     moment.tz.setDefault('America/New_York');
     const data = getChartData({
       from: '2024-05-01T00:00:00.000Z',

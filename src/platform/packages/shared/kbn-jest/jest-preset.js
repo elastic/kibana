@@ -14,4 +14,4 @@ const { createJestPreset } = require('./src/create_jest_preset');
 const { getLazyRequireMode } = require('./src/lazy_require_mode');
 
 /** @type {import("@jest/types").Config.InitialOptions} */
-module.exports = createJestPreset({ lazyRequire: getLazyRequireMode() });
+module.exports = createJestPreset({ lazyRequire: getLazyRequireMode(), environment: 'jsdom' });

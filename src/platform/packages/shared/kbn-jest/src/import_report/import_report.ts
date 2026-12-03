@@ -9,7 +9,7 @@
 
 import Path from 'path';
 
-/** What `import_report_runtime.js` writes for one test file. */
+/** What the import report runtime (`create_import_report_runtime.js`) writes for one test file. */
 export interface ImportRecord {
   testPath: string;
   /** [module path, path of the module that first loaded it or null for setup and test files], in load order */

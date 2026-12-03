@@ -34,9 +34,12 @@ const { parseSync } = require('@swc/core');
 const { createTransformer } = require('@swc/jest');
 const { getJestSwcConfig } = require('@kbn/swc-config/jest');
 const { getNodeRegisterParserConfig } = require('@kbn/swc-config/node_register');
-const { assertLazyRequireMode } = require('../../lazy_require_mode');
+const { getLazyImportSources, getLazyRequireOption } = require('./lazy_imports');
 
-const THIS_FILE = Fs.readFileSync(__filename);
+// The transform's output depends on this file and the lazy import selection it delegates to.
+const TRANSFORM_SOURCES = [__filename, require.resolve('./lazy_imports')].map((path) =>
+  Fs.readFileSync(path)
+);
 const DEPENDENCY_VERSIONS = [
   ['@swc/core', require('@swc/core/package.json').version],
   ['@swc/jest', require('@swc/jest/package.json').version],
@@ -70,26 +73,6 @@ const EMOTION_USAGE = /@emotion|\bcss\b|styled|keyframes/;
 
 const SWC_EXTENSIONS = ['.js', '.mjs', '.ts', '.tsx'];
 
-// Presets pass the lazy-require mode (see src/lazy_require_mode.js) as the transformer option
-// `lazyRequire`; without it the transform keeps every import eager. SWC's `module.lazy: true` never
-// defers relative imports, so both lazy modes pass the sources to defer as a list, file by file.
-// Side-effect imports and `export *` stay eager in both.
-const getLazyRequireOption = (transformOptions) => {
-  const lazyRequire = transformOptions?.transformerConfig?.lazyRequire ?? 'off';
-  assertLazyRequireMode(lazyRequire, 'The lazyRequire transformer option');
-  return lazyRequire;
-};
-
-// Test files, their `*.test.mock(s)` companions, `__mocks__` directories and test helper
-// directories keep their imports eager, so what a test file uses loads while Jest collects the
-// tests, as it does without lazy requires, instead of inside the first test and its timeouts, and
-// mock files that call jest.mock() register those mocks when they load; the modules beneath them
-// load lazily. Third-party modules that Jest transforms only for their ESM syntax keep their own
-// load order too: some, like monaco-editor, fill registries at load and fail when that order
-// changes.
-const EAGER_FILE =
-  /\.test(\.mocks?)?\.(js|mjs|ts|tsx)$|[\\/](node_modules|test_utils|test_helpers|__jest__|__mocks__)[\\/]/;
-
 function getSwcConfig(extension, withEmotion, lazy) {
   const config = getJestSwcConfig(`/__kbn_jest_transformer__${extension}`);
   const { experimental } = config.jsc;
@@ -113,57 +96,17 @@ const createSwcTransformers = (withEmotion) =>
 const swcTransformers = createSwcTransformers(true);
 const swcTransformersWithoutEmotion = createSwcTransformers(false);
 
-// The Jest setup mocks moment-timezone so that loading it sets moment's default timezone. Modules
-// that import it keep loading it with themselves, so the default changes when it did before.
-const EAGER_IMPORTS = new Set(['moment-timezone']);
-
-function getLazyImportSources(code, sourcePath, lazyRequire) {
-  const statements = parseSync(code, getNodeRegisterParserConfig(sourcePath)).body.filter(
-    (statement) =>
-      (statement.type === 'ImportDeclaration' || statement.type === 'ExportNamedDeclaration') &&
-      statement.source &&
-      !statement.typeOnly
-  );
-  // SWC 1.15 compiles a lazy `export * as ns from 'x'` to a getter that returns the lazy loader
-  // function instead of the namespace, so those sources stay eager. So do sources the file also
-  // imports for their side effects (`import 'x'`): SWC's list is per source, so listing one would
-  // defer that import too.
-  const eagerSources = new Set(
-    statements
-      .filter(
-        ({ type, specifiers }) =>
-          (type === 'ImportDeclaration' && specifiers.length === 0) ||
-          specifiers.some((specifier) => specifier.type === 'ExportNamespaceSpecifier')
-      )
-      .map(({ source }) => source.value)
-  );
-
-  return statements
-    .map(({ source }) => source.value)
-    .filter(
-      (source) =>
-        (lazyRequire === 'all' || !source.startsWith('.')) &&
-        !eagerSources.has(source) &&
-        !EAGER_IMPORTS.has(source)
-    );
-}
-
 function getSwcTransformer(sourcePath, code, lazyRequire) {
   const withEmotion = EMOTION_USAGE.test(code);
-  const extension = Path.extname(sourcePath);
+  const sourceExtension = Path.extname(sourcePath);
+  const extension = SWC_EXTENSIONS.includes(sourceExtension) ? sourceExtension : '.js';
+  const lazyImportSources = getLazyImportSources(code, sourcePath, lazyRequire);
 
-  if (lazyRequire !== 'off' && !EAGER_FILE.test(sourcePath)) {
-    return createTransformer(
-      getSwcConfig(
-        SWC_EXTENSIONS.includes(extension) ? extension : '.js',
-        withEmotion,
-        getLazyImportSources(code, sourcePath, lazyRequire)
-      )
-    );
+  if (lazyImportSources) {
+    return createTransformer(getSwcConfig(extension, withEmotion, lazyImportSources));
   }
 
-  const transformers = withEmotion ? swcTransformers : swcTransformersWithoutEmotion;
-  return transformers.get(extension) ?? transformers.get('.js');
+  return (withEmotion ? swcTransformers : swcTransformersWithoutEmotion).get(extension);
 }
 
 // --- AST helpers -------------------------------------------------------------------------------
@@ -1667,7 +1610,7 @@ const transformer = {
     const hash = Crypto.createHash('sha256');
 
     for (const part of [
-      THIS_FILE,
+      ...TRANSFORM_SOURCES,
       DEPENDENCY_VERSIONS,
       JSON.stringify(getJestSwcConfig(sourcePath)),
       serializeJestTransformConfig(config),

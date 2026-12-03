@@ -30,7 +30,6 @@ jest.mock('./fetch_index_patterns', () => ({
   fetchIndexPatterns: mockFetchIndexPatterns,
 }));
 
-// Override only the debounce method in lodash
 jest.mock('lodash', () => ({
   ...jest.requireActual('lodash'),
   debounce: (func: any) => {

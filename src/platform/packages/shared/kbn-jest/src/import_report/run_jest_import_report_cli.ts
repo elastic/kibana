@@ -75,6 +75,11 @@ const formatReport = ({ modules, testFiles, packages }: ImportReport, top: numbe
   ].join('\n');
 };
 
+const formatTestFiles = (testFiles: string[]) =>
+  testFiles.length === 1
+    ? testFiles[0]
+    : `${fmt(testFiles.length)} test files, e.g. ${testFiles[0]}`;
+
 const formatChains = (packageName: string, chains: ImportChain[], testFileCount: number) => {
   const loadedBy = chains.reduce((sum, { testFiles }) => sum + testFiles.length, 0);
   if (loadedBy === 0) {
@@ -84,21 +89,13 @@ const formatChains = (packageName: string, chains: ImportChain[], testFileCount:
   return [
     `Why ${packageName} is loaded (${fmt(loadedBy)} of ${fmt(testFileCount)} test files):`,
     ...chains.map(({ chain, testFiles }) =>
-      [
-        '',
-        `  ${
-          testFiles.length === 1
-            ? testFiles[0]
-            : `${fmt(testFiles.length)} test files, e.g. ${testFiles[0]}`
-        }`,
-        ...chain.map((path) => `  → ${path}`),
-      ].join('\n')
+      ['', `  ${formatTestFiles(testFiles)}`, ...chain.map((path) => `  → ${path}`)].join('\n')
     ),
   ].join('\n');
 };
 
 /** Runs a Jest config and reports the modules each test file loads and why a given package is loaded. */
-export function runJestImportReportCli() {
+export function runJestImportReportCli(): void {
   run(
     async ({ flagsReader, log }) => {
       const config = flagsReader.requiredString('config');

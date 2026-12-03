@@ -127,8 +127,8 @@ jest.doMock('@kbn/core-application-browser-internal', () => ({
 }));
 
 export const MockDocLinksService = docLinksServiceMock.create();
-// `docLinksServiceMock` builds its start contract with the real `DocLinksService`, so build it
-// before `@kbn/core-doc-links-browser-internal` is mocked below.
+// `docLinksServiceMock` builds its start contract lazily from the real `DocLinksService`, so build
+// it before `@kbn/core-doc-links-browser-internal` is mocked below.
 MockDocLinksService.start.mockReturnValue(docLinksServiceMock.createStartContract());
 export const DocLinksServiceConstructor = jest.fn().mockImplementation(() => MockDocLinksService);
 jest.doMock('@kbn/core-doc-links-browser-internal', () => ({

@@ -178,8 +178,7 @@ describe('esaggs expression function - public', () => {
   });
 
   test('calculates timerange bounds for tabify', async () => {
-    // The expected bounds are New York times. Set the timezone here instead of relying on another
-    // module having loaded moment-timezone, whose Jest mock sets it.
+    // The expected bounds are New York times.
     moment.tz.setDefault('America/New_York');
     await handleRequest({
       ...mockParams,

@@ -171,6 +171,7 @@ describe('persistTimeline', () => {
 
     beforeAll(() => {
       jest.resetAllMocks();
+
       (KibanaServices.get as jest.Mock).mockReturnValue({
         http: {
           fetch: fetchMock.mockRejectedValue({
@@ -431,6 +432,7 @@ describe('cleanDraftTimeline', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+
     (KibanaServices.get as jest.Mock).mockReturnValue({
       http: {
         post: postMock.mockImplementation(() => Promise.resolve(mockPatchTimelineResponse)),
@@ -500,6 +502,7 @@ describe('copyTimeline', () => {
 
   beforeAll(() => {
     jest.resetAllMocks();
+
     (KibanaServices.get as jest.Mock).mockReturnValue({
       http: {
         post: postMock.mockReturnValue(mockPostTimelineResponse),

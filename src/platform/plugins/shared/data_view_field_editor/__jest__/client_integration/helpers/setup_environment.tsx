@@ -9,9 +9,8 @@
 
 // eslint-disable-next-line max-classes-per-file
 import './jest.mocks';
-// Run the EUI and code editor mocks from jest.mocks, which load EUI and Monaco, with the test file
-// rather than inside the first test that renders the editor, where loading counts against the
-// test's timeout.
+// Load EUI and Monaco, through the mocks in jest.mocks, with the test file rather than inside the
+// first test that renders the editor, where loading counts against the test's timeout.
 import '@elastic/eui';
 import '@kbn/code-editor';
 
