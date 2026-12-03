@@ -28,7 +28,6 @@ const session = (overrides: Partial<SessionRecord> & { id: string }): SessionRec
 const alert = (overrides: Partial<ReviewAlert> & { id: string }): ReviewAlert => ({
   timestamp: '2026-12-01T10:01:00.000Z',
   ancestry: [],
-  agentIds: ['ai_agent:avery@example.org@claude_code'],
   sourceIds: [],
   workflowStatus: 'open',
   severity: 'high',

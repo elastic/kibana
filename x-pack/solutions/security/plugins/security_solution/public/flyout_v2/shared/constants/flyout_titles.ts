@@ -64,15 +64,6 @@ export const SERVICE_TITLE = i18n.translate('xpack.securitySolution.flyoutV2.tit
   defaultMessage: 'Service',
 });
 
-export const AI_AGENT_TITLE = i18n.translate('xpack.securitySolution.flyoutV2.titles.aiAgent', {
-  defaultMessage: 'AI agent',
-});
-
-export const AI_AGENT_SESSION_TITLE = i18n.translate(
-  'xpack.securitySolution.flyoutV2.titles.aiAgentSession',
-  { defaultMessage: 'AI agent session' }
-);
-
 export const GENERIC_ENTITY_TITLE = i18n.translate(
   'xpack.securitySolution.flyoutV2.titles.genericEntity',
   { defaultMessage: 'Entity' }
@@ -258,4 +249,9 @@ export const INVESTIGATION_SECTION_TITLE = i18n.translate(
 export const VISUALIZATION_SECTION_TITLE = i18n.translate(
   'xpack.securitySolution.flyout.document.visualizations.sectionTitle',
   { defaultMessage: 'Visualizations' }
+);
+
+export const AI_AGENT_SESSION_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.titles.aiAgentSession',
+  { defaultMessage: 'AI agent session' }
 );

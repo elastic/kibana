@@ -8,15 +8,15 @@
 import { useQuery } from '@kbn/react-query';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
-import { AI_AGENT_ID_PREFIX, AI_AGENTS_QUERY_KEYS } from '../constants';
+import { AI_AGENTS_QUERY_KEYS } from '../constants';
 import { getSessionsWindow } from '../activity/build_agent_sessions';
 import {
   buildDefendAlertSessionsQuery,
   buildSessionAlertsQuery,
   buildTelemetryAlertSessionsQuery,
 } from '../queries/session_review_queries';
-import { isDefined } from '../queries/parse_rows';
-import { optionalRecords, recordsIfIndexExists } from '../hooks/use_ai_agents';
+import { isDefined } from '../utils';
+import { optionalRecords, recordsIfIndexExists } from '../hooks/esql';
 import { firstString, isMockRow, toNumber, toStringArray } from '../utils';
 import { toDefendEvidence, toTelemetryEvidence } from './alert_evidence';
 import type { ReviewAlert } from './build_session_list';
@@ -40,10 +40,6 @@ const toReviewAlert = (row: EsqlRecord): ReviewAlert | undefined => {
     riskScore: toNumber(row['kibana.alert.risk_score']),
     ruleName: firstString(row['kibana.alert.rule.name']),
     ruleUuid: firstString(row['kibana.alert.rule.uuid']),
-    // The store's stamp, which an alert only has when the store holds the agent's row. Sessions don't use it.
-    agentIds: toStringArray(row['kibana.alert.entity.id']).filter((entityId) =>
-      entityId.startsWith(AI_AGENT_ID_PREFIX)
-    ),
     sourceIds: toStringArray(row['kibana.alert.ancestors.id']),
     sessionId: firstString(row.vendor_session_id),
     processName: firstString(row['process.name']),
@@ -53,7 +49,7 @@ const toReviewAlert = (row: EsqlRecord): ReviewAlert | undefined => {
 };
 
 /**
- * The alerts stamped to an agent, each with the session ID in its source and what matched. An alert
+ * The alerts in the window, each with the session ID in its source and what matched. An alert
  * with a process is Defend's, so its session comes from the process. Any other is a telemetry
  * rule's, so its session comes from the source event.
  */

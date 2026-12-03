@@ -36,7 +36,7 @@ describe('HuntAiAgentsButton', () => {
       autoSendInitialMessage: false,
       sessionTag: 'security',
     });
-    expect(HUNT_AI_AGENTS_PROMPT).toContain('Unsanctioned AI agents');
+    expect(HUNT_AI_AGENTS_PROMPT).toContain('approved lists');
   });
 
   it('is hidden where the home page Hunt with AI button is hidden', () => {

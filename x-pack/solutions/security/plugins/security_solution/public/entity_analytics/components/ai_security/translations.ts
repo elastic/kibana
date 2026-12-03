@@ -574,3 +574,90 @@ export const SESSION_OPEN_NO_AGENT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.openNoAgent',
   { defaultMessage: 'Show what the summary holds' }
 );
+
+export const COLUMN_GROUPED_BY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.groupedBy',
+  { defaultMessage: 'Grouped by' }
+);
+
+export const GROUPED_BY_ACCOUNT = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.groupedBy.account',
+  { defaultMessage: 'Tool and account' }
+);
+
+export const GROUPED_BY_INSTALL = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.groupedBy.install',
+  { defaultMessage: 'Tool, machine and OS user' }
+);
+
+export const GROUPED_BY_HOSTED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.groupedBy.hosted',
+  { defaultMessage: 'Vendor agent ID' }
+);
+
+export const COLUMN_PERSON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.person',
+  { defaultMessage: 'Person' }
+);
+
+export const COLUMN_PERSON_RISK = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.personRisk',
+  { defaultMessage: 'Person’s risk' }
+);
+
+export const COLUMN_PERSON_RISK_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.personRiskTooltip',
+  {
+    defaultMessage:
+      'The risk of the person the account is linked to in Entity Store. It includes alerts from their other accounts.',
+  }
+);
+
+export const NO_PERSON_REASON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.noPersonReason',
+  { defaultMessage: 'Not linked to a person' }
+);
+
+export const SESSION_KIND_COUNT = (
+  kind: 'conversation' | 'agent_run' | 'mcp_connection' | 'endpoint_launch',
+  count: number
+): string => {
+  switch (kind) {
+    case 'conversation':
+      return i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.kind.conversation', {
+        defaultMessage: '{count, plural, one {# conversation} other {# conversations}}',
+        values: { count },
+      });
+    case 'agent_run':
+      return i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.kind.agentRun', {
+        defaultMessage: '{count, plural, one {# agent run} other {# agent runs}}',
+        values: { count },
+      });
+    case 'mcp_connection':
+      return i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.kind.mcpConnection', {
+        defaultMessage: '{count, plural, one {# MCP connection} other {# MCP connections}}',
+        values: { count },
+      });
+    case 'endpoint_launch':
+      return i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.kind.launch', {
+        defaultMessage: '{count, plural, one {# launch} other {# launches}}',
+        values: { count },
+      });
+  }
+};
+
+export const OPEN_SESSIONS_OF_GROUP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.openSessionsOfGroup',
+  { defaultMessage: 'Show the sessions' }
+);
+
+export const SHOWING_SESSIONS_OF = (name: string): string =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.showingSessionsOf', {
+    defaultMessage: 'Sessions of {name}',
+    values: { name },
+  });
+
+export const CLEAR_GROUP_FILTER = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.clearGroupFilter',
+  { defaultMessage: 'Show every session' }
+);

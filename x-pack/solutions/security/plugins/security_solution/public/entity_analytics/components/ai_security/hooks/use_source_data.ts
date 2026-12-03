@@ -15,7 +15,7 @@ import {
   type AiSecuritySource,
 } from '../queries/source_queries';
 import { toNumber } from '../utils';
-import { optionalRecords } from './use_ai_agents';
+import { optionalRecords } from './esql';
 
 /**
  * Which of the three integrations sent data for an AI agent to this space in the last 30 days.

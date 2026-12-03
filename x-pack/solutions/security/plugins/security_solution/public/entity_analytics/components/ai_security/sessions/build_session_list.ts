@@ -18,9 +18,8 @@ const SEVERITY_ORDER: Readonly<Record<string, number>> = {
 export const severityRank = (severity: string | undefined): number =>
   (severity && SEVERITY_ORDER[severity.toLowerCase()]) || 0;
 
-/** An alert stamped to an agent, with the places its source says which session it is in. */
+/** An alert, with the places its source says which session it is in. */
 export interface ReviewAlert extends RunAlertRecord {
-  readonly agentIds: readonly string[];
   /** The source documents of the alert (`kibana.alert.ancestors.id`). */
   readonly sourceIds: readonly string[];
   /** What matched, from the alert's source event or process. */

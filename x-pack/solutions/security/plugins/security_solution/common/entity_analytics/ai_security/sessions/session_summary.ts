@@ -26,6 +26,12 @@ export const MAX_COMMAND_NAMES = 20;
 /** The first prompt is cut at this many characters. */
 export const MAX_FIRST_PROMPT_LENGTH = 2000;
 
+/**
+ * What kind of group a summary is, as its source says. A count never adds two kinds together:
+ * a conversation, an agent run, an MCP connection and a launch Defend saw are different units.
+ */
+export type SessionKind = 'conversation' | 'agent_run' | 'mcp_connection' | 'endpoint_launch';
+
 /** Which source saw the session: Elastic Defend, or the vendor's telemetry. */
 export type SessionSource = 'endpoint' | 'claude_code' | 'cursor';
 

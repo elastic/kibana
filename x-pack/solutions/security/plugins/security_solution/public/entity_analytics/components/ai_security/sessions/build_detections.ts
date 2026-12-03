@@ -5,14 +5,14 @@
  * 2.0.
  */
 
-import type { AgentInventoryRow } from '../types';
+import type { AgentGroupRow } from '../types';
 import { severityRank } from './build_session_list';
 
 /** The strip shows at most this many rules. */
 export const DETECTIONS_STRIP_MAX = 5;
 
 export interface DetectionCount {
-  readonly agentId: string;
+  readonly groupKey: string;
   readonly rule: string;
   readonly severity?: string;
   readonly alerts: number;
@@ -47,21 +47,21 @@ const compareSeverity = (
 ): number => severityRank(b.severity) - severityRank(a.severity) || b.alerts - a.alerts;
 
 /**
- * Rolls per-agent counts up to the rows the page lists.
+ * Rolls per-grouping counts up to the rows the page lists.
  */
 export const buildDetections = (
   counts: readonly DetectionCount[],
-  rows: readonly AgentInventoryRow[]
+  rows: readonly AgentGroupRow[]
 ): Detections => {
   const rowOf = new Map<string, string>();
   rows.forEach((row) => {
-    rowOf.set(row.entityId, row.entityId);
+    rowOf.set(row.key, row.key);
   });
 
   const byRule = new Map<string, { severity?: string; alerts: number; rowIds: Set<string> }>();
   const byRow = new Map<string, Map<string, TopDetection>>();
-  counts.forEach(({ agentId, rule, severity, alerts }) => {
-    const rowId = rowOf.get(agentId);
+  counts.forEach(({ groupKey, rule, severity, alerts }) => {
+    const rowId = rowOf.get(groupKey);
     if (!rowId) return;
     const summary = byRule.get(rule) ?? { alerts: 0, rowIds: new Set<string>() };
     byRule.set(rule, {

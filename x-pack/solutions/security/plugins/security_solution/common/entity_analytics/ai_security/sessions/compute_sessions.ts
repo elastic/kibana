@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import { buildAgentSessions } from '../activity/build_agent_sessions';
 import { mergeProcessEvents } from '../activity/process_records';
 import { buildRunReach, type SideEffects } from '../activity/run_reach';
@@ -89,39 +88,6 @@ const telemetryFacts = (summary: TelemetrySummary) => ({
 });
 
 /**
- * The agent's ID, from the store's own function applied to one of the session's events, so a
- * session and its agent row can't disagree. The event is shaped as Defend or telemetry would have
- * sent it.
- */
-export const getSessionAgentId = (event: {
-  readonly agentName: string;
-  readonly email?: string;
-  readonly hostId?: string;
-  readonly userName?: string;
-  readonly telemetrySessionId?: string;
-}): string | undefined => {
-  const definition = getBuiltInEntityDefinition('ai_agent');
-  return (
-    euid.getEuidFromObject(definition, {
-      process: {
-        ai_agent: {
-          name: event.agentName,
-          is_descendant: false,
-          ...(event.email && { email: event.email }),
-        },
-      },
-      ...(event.hostId && { host: { id: event.hostId } }),
-      ...(event.userName && {
-        user: { name: event.userName, ...(event.email && { email: event.email }) },
-      }),
-      ...(event.telemetrySessionId && {
-        claude_code: { events: { session: { id: event.telemetrySessionId } } },
-      }),
-    }) ?? undefined
-  );
-};
-
-/**
  * The session summaries of one install: one per Defend launch, joined to the vendor's telemetry by
  * session ID where the vendor has one. A rerun on the same events gives the same summaries.
  */
@@ -196,13 +162,6 @@ export const computeInstallSessions = ({
       ...descendantEvents.map((event) => event.email),
       ...events.map((event) => event.email),
     ]);
-    const agentId = getSessionAgentId({
-      agentName: adapter.name,
-      email,
-      hostId: host.id,
-      userName,
-      telemetrySessionId: vendorSessionId,
-    });
     const reach =
       sideEffects &&
       buildRunReach(
@@ -227,10 +186,7 @@ export const computeInstallSessions = ({
       '@timestamp': start,
       event: { start, ...(end && { end }) },
       gen_ai: {
-        agent: {
-          id: agentId ?? `ai_agent:${adapter.name}@${host.id}@${userName}@local`,
-          name: adapter.name,
-        },
+        agent: { name: adapter.name },
         ...facts.gen_ai,
       },
       host: { id: host.id, ...(host.name && { name: host.name }) },
@@ -266,8 +222,7 @@ export const computeInstallSessions = ({
 };
 
 /**
- * Sessions only telemetry saw: no Defend launch, so no host and no OS user. The agent is the
- * person's, from the account email on the telemetry.
+ * Sessions only telemetry saw: no Defend launch, so no host and no OS user. 
  */
 export const computeTelemetrySessions = (
   adapter: VendorAdapter & { readonly commandName?: (commandLine: string) => string | undefined },
@@ -280,12 +235,6 @@ export const computeTelemetrySessions = (
     );
     if (events.length === 0) return [];
     const email = first(events.map((event) => event.email));
-    // No account email means no agent ID. The session stays, and nothing invents an agent for it.
-    const agentId = getSessionAgentId({
-      agentName: adapter.name,
-      email,
-      telemetrySessionId: sessionId,
-    });
     const summary = adapter.summariseTelemetry(events);
     const facts = telemetryFacts(summary);
     const { names, count } = distinctCount(
@@ -296,7 +245,7 @@ export const computeTelemetrySessions = (
       {
         '@timestamp': start,
         event: { start, end: events[events.length - 1].timestamp },
-        gen_ai: { agent: { ...(agentId && { id: agentId }), name: adapter.name }, ...facts.gen_ai },
+        gen_ai: { agent: { name: adapter.name }, ...facts.gen_ai },
         ai_agent_session: {
           ...buildSessionIdFields(sessionId, [adapter.name as SessionSource]),
           headless: false,

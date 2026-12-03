@@ -90,7 +90,7 @@ describe('computeInstallSessions', () => {
     const [doc] = computeInstallSessions({ ...base, telemetry: new Map() });
     expect(doc).toMatchObject({
       event: { start: '2026-12-01T10:00:00.000Z', end: '2026-12-01T10:05:00.000Z' },
-      gen_ai: { agent: { id: 'ai_agent:avery@example.org@claude_code', name: 'claude_code' } },
+      gen_ai: { agent: { name: 'claude_code' } },
       host,
       user: { name: 'ec2-user' },
       process: {
@@ -168,7 +168,7 @@ describe('computeInstallSessions', () => {
     expect(getSessionId(doc)).toBeUndefined();
     expect(doc.process?.entity_id).toBe('cursor-root');
     expect(getSessionDocId(doc)).toBe('cursor:cursor-root');
-    expect(doc.gen_ai.agent.id).toBe('ai_agent:cursor@host-1@ec2-user@local');
+    expect(doc.gen_ai.agent.id).toBeUndefined();
     expect(doc.ai_agent_session.permission_prompts_off).toBe(true);
     expect(doc.event.end).toBeUndefined();
   });
@@ -311,7 +311,7 @@ describe('computeTelemetrySessions', () => {
     );
     expect(doc).toMatchObject({
       event: { start: '2026-12-01T10:00:00.000Z', end: '2026-12-01T10:00:09.000Z' },
-      gen_ai: { agent: { id: 'ai_agent:avery@example.org@claude_code' } },
+      gen_ai: { agent: { name: 'claude_code' } },
       ai_agent_session: {
         id: 's1',
         sources: ['claude_code'],

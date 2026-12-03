@@ -62,8 +62,6 @@ components:
           $ref: "#/components/schemas/EntityAfterKey"
         generic:
           $ref: "#/components/schemas/EntityAfterKey"
-        ai_agent:
-          $ref: "#/components/schemas/EntityAfterKey"
       example:
         host:
           "host.name": "example.host"
@@ -110,7 +108,6 @@ components:
         - user
         - service
         - generic
-        - ai_agent
 
     EntityViewMode:
       type: string
@@ -323,8 +320,6 @@ components:
                   $ref: "#/components/schemas/RiskScoreEntityIdentifierWeights"
                 generic:
                   $ref: "#/components/schemas/RiskScoreEntityIdentifierWeights"
-                ai_agent:
-                  $ref: "#/components/schemas/RiskScoreEntityIdentifierWeights"
 
         - allOf:
             - $ref: "#/components/schemas/RiskScoreWeightGlobalShared"
@@ -340,8 +335,6 @@ components:
                   $ref: "#/components/schemas/RiskScoreEntityIdentifierWeights"
                 generic:
                   $ref: "#/components/schemas/RiskScoreEntityIdentifierWeights"
-                ai_agent:
-                  $ref: "#/components/schemas/RiskScoreEntityIdentifierWeights"
         - allOf:
             - $ref: "#/components/schemas/RiskScoreWeightGlobalShared"
             - type: object
@@ -355,8 +348,6 @@ components:
                 service:
                   $ref: "#/components/schemas/RiskScoreEntityIdentifierWeights"
                 generic:
-                  $ref: "#/components/schemas/RiskScoreEntityIdentifierWeights"
-                ai_agent:
                   $ref: "#/components/schemas/RiskScoreEntityIdentifierWeights"
     RiskScoreWeights:
       description: "A list of weights to be applied to the scoring calculation."

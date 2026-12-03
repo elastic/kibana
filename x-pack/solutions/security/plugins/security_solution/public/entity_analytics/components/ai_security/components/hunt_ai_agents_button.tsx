@@ -9,18 +9,17 @@ import React, { useCallback } from 'react';
 import { AiButton } from '@kbn/shared-ux-ai-components';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useHuntWithAiAvailability } from '../../home/use_hunt_with_ai_availability';
-import { UNSANCTIONED_AI_AGENTS_WATCHLIST_NAME } from '../../../../../common/entity_analytics/watchlists/constants';
 import { HUNT_WITH_AI } from '../translations';
 
 export const HUNT_AI_AGENTS_BUTTON_TEST_ID = 'aiSecurityHuntWithAiButton';
 
-export const HUNT_AI_AGENTS_PROMPT = `Review the AI coding agent installs in the Entity Store (entity type ai_agent) for this space.
+export const HUNT_AI_AGENTS_PROMPT = `Review the AI tool sessions summarised in the AI security session index for this space.
 
-Which installs run unattended, from a scheduled job or a headless run, on hosts with high or extreme impact asset criticality? Which installs are on the "${UNSANCTIONED_AI_AGENTS_WATCHLIST_NAME}" watchlist?
+Which sessions ran unattended, from a scheduled job or a headless run? Which sessions used a tool or an account that is not on the approved lists? Which sessions have open alerts?
 
-For each install, give the agent, the host, the account it is signed in with, its risk score and a concrete first step to investigate it. Respond in markdown.`;
+For each, give the tool, the account, the machine where there is one and a concrete first step to investigate it. Respond in markdown.`;
 
-/** "Hunt with AI" from the Entity Analytics home page, with a posture prompt about AI agent installs. */
+/** "Hunt with AI" from the Entity Analytics home page, with a posture prompt about AI tool sessions. */
 export const HuntAiAgentsButton: React.FC = () => {
   const { agentBuilder } = useKibana().services;
   const isHuntWithAiAvailable = useHuntWithAiAvailability();

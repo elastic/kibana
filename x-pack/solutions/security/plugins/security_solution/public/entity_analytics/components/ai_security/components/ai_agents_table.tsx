@@ -7,271 +7,144 @@
 
 import React, { memo, useMemo } from 'react';
 import {
-  EuiBadge,
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHealth,
   EuiIcon,
   EuiInMemoryTable,
   EuiText,
   EuiToolTip,
-  useEuiTheme,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { RiskScoreCell } from '../../home/entities_table/risk_score_cell';
-import { getCriticalityLevelColor } from '../../asset_criticality/asset_criticality_badge';
-import { CRITICALITY_LEVEL_TITLE } from '../../asset_criticality/translations';
-import { TruncatedBadgeList } from '../../../../flyout_v2/entity/shared/components/entity_source_value';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
-import { useWatchlistLookup } from '../hooks/use_watchlist_lookup';
-import type { AgentInventoryRow, AgentSessionStats, SignedInAccount } from '../types';
-import { getAccountEmails, getAccountLabel, getAgentDisplayName, getMachines } from '../utils';
-import {
-  getAgentRiskSortValue,
-  getRowApproval,
-  getSessionsSortValue,
-  hasSuspiciousActivity,
-  isUnsanctioned,
-  runsUnattended,
-} from './agent_filters';
-import { getAgentIconType } from './agent_logo';
-import {
-  COLUMN_AGENT,
-  COLUMN_AGENT_RISK,
-  COLUMN_AGENT_RISK_TOOLTIP,
-  COLUMN_ALERTS,
-  COLUMN_MACHINES,
-  COLUMN_SEEN_BY,
-  COLUMN_LAST_SEEN,
-  COLUMN_SESSIONS,
-  COLUMN_SESSIONS_TOOLTIP,
-  ALERTS_UNREADABLE_REASON,
-  NO_ACCOUNT_REASON,
-  NO_LAST_SEEN_REASON,
-  SESSIONS_ERROR_REASON,
-  SESSIONS_LOADING_REASON,
-  SESSIONS_MISSING_REASON,
-  SESSIONS_OFF_REASON,
-  SESSIONS_TOOLTIP,
-  NO_RISK_REASON,
-  NO_SESSIONS_REASON,
-  NO_WATCHLISTS_REASON,
-  COLUMN_WATCHLISTS,
-  HOST_CRITICALITY_TOOLTIP,
-  LINK_REPORTED_BY_DEFEND,
-  OPEN_FLYOUT,
-  WATCHLISTS_OVERFLOW_TITLE,
-} from '../translations';
-import type { SessionsState } from '../sessions/sessions_state';
-import { TopDetectionBadge } from './detection_badge';
-import { EmptyReason, getNoMachinesReason } from './empty_reason';
+import type { ApprovedLists } from '../../../../../common/entity_analytics/ai_security/approved/approval';
+import type { AgentGroupRow } from '../types';
+import { getAgentDisplayName } from '../utils';
+import { getKindCounts } from '../sessions/agent_groups';
 import type { TopDetection } from '../sessions/build_detections';
+import { getRowApproval, hasSuspiciousActivity, runsUnattended } from './agent_filters';
+import { getAgentIconType } from './agent_logo';
+import { TopDetectionBadge } from './detection_badge';
+import { EmptyReason } from './empty_reason';
 import { SeenByCell } from './seen_by_cell';
 import {
   NotApprovedBadge,
   PersonalAccountBadge,
   SuspiciousActivityBadge,
   UnattendedBadge,
-  UnsanctionedBadge,
 } from './agent_status_badges';
-import type { ApprovedLists } from '../../../../../common/entity_analytics/ai_security/approved/approval';
+import {
+  ALERTS_UNREADABLE_REASON,
+  COLUMN_AGENT,
+  COLUMN_ALERTS,
+  COLUMN_GROUPED_BY,
+  COLUMN_LAST_SEEN,
+  COLUMN_PERSON,
+  COLUMN_PERSON_RISK,
+  COLUMN_PERSON_RISK_TOOLTIP,
+  COLUMN_SEEN_BY,
+  COLUMN_SESSIONS,
+  COLUMN_SESSIONS_TOOLTIP,
+  GROUPED_BY_ACCOUNT,
+  GROUPED_BY_HOSTED,
+  GROUPED_BY_INSTALL,
+  NO_LAST_SEEN_REASON,
+  NO_PERSON_REASON,
+  OPEN_SESSIONS_OF_GROUP,
+  SESSION_KIND_COUNT,
+} from '../translations';
 
 export const AI_AGENTS_TABLE_TEST_ID = 'aiAgentsTable';
 
 const LAST_SEEN_RELATIVE_HOURS = 24 * 7;
 
-/** The newest event seen on the row, or the newest session of the agent. */
-const getLastSeen = (row: AgentInventoryRow): string | undefined =>
-  [row.lastSeen, row.sessionStats?.lastSessionAt]
-    .filter((value): value is string => !!value)
-    .sort()
-    .pop();
-
-const accountTooltip = (account: SignedInAccount): string => {
-  const emails = getAccountEmails(account).join(', ');
-  const text = account.person && emails ? `${account.person.name} (${emails})` : emails;
-  return account.hasAccountRow ? text : `${text}. ${LINK_REPORTED_BY_DEFEND}`;
+const GROUPED_BY: Readonly<Record<AgentGroupRow['kind'], string>> = {
+  account: GROUPED_BY_ACCOUNT,
+  install: GROUPED_BY_INSTALL,
+  hosted: GROUPED_BY_HOSTED,
 };
 
-/** Who the agent belongs to: the first account, and a count of the rest. Part of the Agent cell. */
-const PersonText = ({ accounts }: { accounts: readonly SignedInAccount[] }) => {
-  const [first, ...rest] = accounts;
-  if (first == null) return <EmptyReason text={NO_ACCOUNT_REASON} />;
-  return (
-    <>
-      <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
-        <EuiToolTip content={accountTooltip(first)} display="block">
-          <EuiText
-            size="s"
-            className="eui-textTruncate"
-            tabIndex={0}
-            data-test-subj="aiAgentsTableSignedInAs"
-          >
-            {getAccountLabel(first)}
-          </EuiText>
-        </EuiToolTip>
-      </EuiFlexItem>
-      {rest.length > 0 && (
-        <EuiFlexItem grow={false}>
-          <EuiToolTip content={rest.map(accountTooltip).join(', ')}>
-            <EuiBadge color="hollow" tabIndex={0}>{`+${rest.length}`}</EuiBadge>
-          </EuiToolTip>
-        </EuiFlexItem>
-      )}
-    </>
-  );
-};
-
-/** The host's criticality as an `AssetCriticalityBadge` dot, with the level in a tooltip. */
-const CriticalityDot = ({ level }: { level: CriticalityLevelWithUnassigned }) => {
-  const { euiTheme } = useEuiTheme();
-  const title = HOST_CRITICALITY_TOOLTIP(CRITICALITY_LEVEL_TITLE[level]);
-  return (
-    <EuiToolTip content={title}>
-      <EuiHealth
-        color={getCriticalityLevelColor(euiTheme, level)}
-        tabIndex={0}
-        aria-label={title}
-        data-test-subj="aiAgentsTableHostCriticality"
-      />
-    </EuiToolTip>
-  );
-};
-
-/**
- * Sessions in the last 30 days, from the agent's session summaries. Where there are none the cell
- * says why: the maintainer is off for the space, or the agent had no session in the window.
- */
-const SESSIONS_REASONS: Record<SessionsState, string> = {
-  off: SESSIONS_OFF_REASON,
-  loading: SESSIONS_LOADING_REASON,
-  missing: SESSIONS_MISSING_REASON,
-  error: SESSIONS_ERROR_REASON,
-  ready: NO_SESSIONS_REASON,
-};
-
-const SessionsCell = ({
-  row,
-  sessionsState,
-}: {
-  row: AgentInventoryRow;
-  sessionsState: SessionsState;
-}) => {
-  const summary = row.sessionStats;
-  if (!summary) {
-    return (
-      <span data-test-subj="aiAgentsTableSessions">
-        <EmptyReason text={SESSIONS_REASONS[sessionsState]} />
-      </span>
-    );
-  }
-  return (
-    <EuiToolTip content={SESSIONS_TOOLTIP(summary.unattendedSessions)}>
-      <span tabIndex={0} data-test-subj="aiAgentsTableSessions">
-        {summary.sessions}
-      </span>
-    </EuiToolTip>
-  );
-};
+/** What names the grouping next to its tool: the account, the OS user and machine, or the vendor's agent ID. */
+export const getGroupLabel = (row: AgentGroupRow): string =>
+  row.kind === 'hosted'
+    ? row.agentId ?? ''
+    : row.kind === 'account'
+    ? row.person?.name ?? row.accountEmail ?? ''
+    : `${row.userName ?? ''}@${row.hostName ?? row.hostId ?? ''}`;
 
 export interface AiAgentsTableProps {
-  readonly rows: readonly AgentInventoryRow[];
-  /** The most severe open detection of each row, by row ID. */
+  readonly rows: readonly AgentGroupRow[];
+  /** The most severe open detection of each row, by row key. */
   readonly topDetections?: ReadonlyMap<string, TopDetection>;
   readonly loading: boolean;
   readonly alertsUnavailable: boolean;
-  /** The session summaries couldn't be read, because the maintainer is off for the space. */
-  readonly sessionsState?: SessionsState;
-  readonly unsanctionedWatchlistId: string;
-  /**
-   * Entity Store is installed in the space. Without it the watchlists and risk columns have nothing
-   * to show, so they are left out rather than shown empty.
-   */
+  /** Entity Store is installed. Without it the person columns have nothing to show, so they are left out. */
   readonly storeInstalled?: boolean;
-  /** The store holds agent rows. Without them there is no agent risk or watchlist to show. */
-  readonly storeHasAgents?: boolean;
-  /** The approved lists, once set up. They give the Not approved and Personal account badges, and replace the watchlist's. */
+  /** The approved lists, once set up. They give the Not approved and Personal account badges. */
   readonly approvedLists?: ApprovedLists;
-  readonly onOpenAgent: (row: AgentInventoryRow) => void;
+  readonly onOpenGroup: (row: AgentGroupRow) => void;
   readonly initialPageSize?: number;
   readonly 'data-test-subj'?: string;
 }
 
-/** One row per install. "Runs as" is the OS user, not an owner: most runners are shared accounts. */
+/** One row per grouping. A count of sessions is never a sum of different kinds. */
 export const AiAgentsTable = memo(
   ({
     rows,
     topDetections,
-    sessionsState = 'ready',
     loading,
     alertsUnavailable,
-    unsanctionedWatchlistId,
-    storeInstalled = true,
-    storeHasAgents = true,
+    storeInstalled = false,
     approvedLists,
-    onOpenAgent,
+    onOpenGroup,
     initialPageSize = 25,
     'data-test-subj': dataTestSubj = AI_AGENTS_TABLE_TEST_ID,
   }: AiAgentsTableProps) => {
-    const watchlistLookup = useWatchlistLookup();
-    const columns = useMemo<Array<EuiBasicTableColumn<AgentInventoryRow>>>(() => {
-      const allColumns: Array<EuiBasicTableColumn<AgentInventoryRow>> = [
+    const columns = useMemo<Array<EuiBasicTableColumn<AgentGroupRow>>>(() => {
+      const base: Array<EuiBasicTableColumn<AgentGroupRow>> = [
         {
           name: '',
           width: '40px',
-          render: (row: AgentInventoryRow) => (
-            <EuiToolTip content={OPEN_FLYOUT} disableScreenReaderOutput>
+          render: (row: AgentGroupRow) => (
+            <EuiToolTip content={OPEN_SESSIONS_OF_GROUP} disableScreenReaderOutput>
               <EuiButtonIcon
                 iconType="maximize"
-                aria-label={OPEN_FLYOUT}
+                aria-label={OPEN_SESSIONS_OF_GROUP}
                 onClick={(event: React.MouseEvent) => {
                   event.stopPropagation();
-                  onOpenAgent(row);
+                  onOpenGroup(row);
                 }}
-                data-test-subj="aiAgentsTableOpenFlyout"
+                data-test-subj="aiAgentsTableOpenSessions"
               />
             </EuiToolTip>
           ),
         },
         {
-          field: 'agentName',
+          field: 'toolName',
           name: COLUMN_AGENT,
-          width: '22%',
+          width: '26%',
           truncateText: true,
           sortable: true,
-          render: (agentName: string, row: AgentInventoryRow) => {
+          render: (toolName: string, row: AgentGroupRow) => {
+            const top = topDetections?.get(row.key);
+            const approval = getRowApproval(row, approvedLists);
             const badges = [
-              topDetections?.get(row.entityId) && (
-                <TopDetectionBadge
-                  key="detection"
-                  {...(topDetections.get(row.entityId) as TopDetection)}
-                />
-              ),
-              !topDetections?.get(row.entityId) && hasSuspiciousActivity(row) && (
+              top && <TopDetectionBadge key="detection" {...top} />,
+              !top && hasSuspiciousActivity(row) && (
                 <SuspiciousActivityBadge
                   key="suspicious"
-                  count={row.recentSevereAlertCount}
+                  count={row.recentSevereAlerts}
                   data-test-subj="aiAgentsTableSuspiciousActivityBadge"
                 />
               ),
-              approvedLists && getRowApproval(row, approvedLists).notApproved && (
-                <NotApprovedBadge
-                  key="notApproved"
-                  data-test-subj="aiAgentsTableNotApprovedBadge"
-                />
+              approvedLists && approval.notApproved && (
+                <NotApprovedBadge key="notApproved" data-test-subj="aiAgentsTableNotApprovedBadge" />
               ),
-              approvedLists && getRowApproval(row, approvedLists).personalAccount && (
+              approvedLists && approval.personalAccount && (
                 <PersonalAccountBadge
                   key="personalAccount"
                   data-test-subj="aiAgentsTablePersonalAccountBadge"
-                />
-              ),
-              !approvedLists && isUnsanctioned(row, unsanctionedWatchlistId) && (
-                <UnsanctionedBadge
-                  key="unsanctioned"
-                  data-test-subj="aiAgentsTableUnsanctionedBadge"
                 />
               ),
               runsUnattended(row) && (
@@ -288,25 +161,18 @@ export const AiAgentsTable = memo(
                 <EuiFlexItem grow={false}>
                   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
                     <EuiFlexItem grow={false}>
-                      <EuiIcon type={getAgentIconType(agentName)} aria-hidden={true} />
+                      <EuiIcon type={getAgentIconType(toolName)} aria-hidden={true} />
                     </EuiFlexItem>
                     <EuiFlexItem grow={false} className="eui-textNoWrap">
-                      <strong>{getAgentDisplayName(agentName)}</strong>
+                      <strong>{getAgentDisplayName(toolName)}</strong>
                     </EuiFlexItem>
-                    <PersonText accounts={row.accounts} />
+                    <EuiFlexItem css={{ minWidth: 0 }}>
+                      <EuiText size="s" className="eui-textTruncate" data-test-subj="aiAgentsTableLabel">
+                        {getGroupLabel(row)}
+                      </EuiText>
+                    </EuiFlexItem>
                   </EuiFlexGroup>
                 </EuiFlexItem>
-                {storeInstalled && row.accounts[0] && !row.accounts[0].hasAccountRow && (
-                  <EuiFlexItem grow={false}>
-                    <EuiText
-                      size="xs"
-                      color="subdued"
-                      data-test-subj="aiAgentsTableReportedByDefend"
-                    >
-                      {LINK_REPORTED_BY_DEFEND}
-                    </EuiText>
-                  </EuiFlexItem>
-                )}
                 {badges.length > 0 && (
                   <EuiFlexItem grow={false}>
                     <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
@@ -323,45 +189,34 @@ export const AiAgentsTable = memo(
           },
         },
         {
-          name: COLUMN_SEEN_BY,
-          width: '20%',
+          field: 'kind',
+          name: COLUMN_GROUPED_BY,
+          width: '14%',
           truncateText: true,
-          render: (row: AgentInventoryRow) => <SeenByCell row={row} />,
+          sortable: true,
+          render: (kind: AgentGroupRow['kind']) => (
+            <span data-test-subj="aiAgentsTableGroupedBy">{GROUPED_BY[kind]}</span>
+          ),
         },
         {
-          name: COLUMN_MACHINES,
-          width: '8%',
+          name: COLUMN_SEEN_BY,
+          width: '16%',
           truncateText: true,
-          sortable: (row: AgentInventoryRow) => getMachines(row).length,
-          render: (row: AgentInventoryRow) => {
-            const machines = getMachines(row);
-            if (machines.length === 0) {
-              return (
-                <EmptyReason
-                  text={getNoMachinesReason(row)}
-                  data-test-subj="aiAgentsTableNoMachines"
-                />
-              );
-            }
-            const criticality =
-              machines.length === 1 ? row.storeContext?.hostCriticality : undefined;
-            return (
-              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
-                <EuiFlexItem grow={false}>
-                  <EuiToolTip content={machines.map((m) => m.hostName ?? m.hostId).join(', ')}>
-                    <EuiText size="s" tabIndex={0} data-test-subj="aiAgentsTableMachines">
-                      {machines.length}
-                    </EuiText>
-                  </EuiToolTip>
+          render: (row: AgentGroupRow) => <SeenByCell row={row} />,
+        },
+        {
+          name: COLUMN_SESSIONS,
+          width: '16%',
+          nameTooltip: { content: COLUMN_SESSIONS_TOOLTIP },
+          render: (row: AgentGroupRow) => (
+            <EuiFlexGroup direction="column" gutterSize="none" data-test-subj="aiAgentsTableSessions">
+              {getKindCounts(row.counts).map(({ kind, count }) => (
+                <EuiFlexItem key={kind} grow={false}>
+                  <EuiText size="s">{SESSION_KIND_COUNT(kind, count)}</EuiText>
                 </EuiFlexItem>
-                {criticality && criticality !== 'unassigned' && (
-                  <EuiFlexItem grow={false}>
-                    <CriticalityDot level={criticality} />
-                  </EuiFlexItem>
-                )}
-              </EuiFlexGroup>
-            );
-          },
+              ))}
+            </EuiFlexGroup>
+          ),
         },
         {
           field: 'lastSeen',
@@ -369,9 +224,8 @@ export const AiAgentsTable = memo(
           width: '9%',
           truncateText: true,
           sortable: true,
-          render: (_value: string | undefined, row: AgentInventoryRow) => {
-            const value = getLastSeen(row);
-            return value ? (
+          render: (value: string | undefined) =>
+            value ? (
               <span className="eui-textNoWrap">
                 <FormattedRelativePreferenceDate
                   value={value}
@@ -380,22 +234,10 @@ export const AiAgentsTable = memo(
               </span>
             ) : (
               <EmptyReason text={NO_LAST_SEEN_REASON} />
-            );
-          },
+            ),
         },
         {
-          field: 'sessionStats',
-          name: COLUMN_SESSIONS,
-          width: '8%',
-          truncateText: true,
-          nameTooltip: { content: COLUMN_SESSIONS_TOOLTIP },
-          sortable: getSessionsSortValue,
-          render: (_summary: AgentSessionStats | undefined, row: AgentInventoryRow) => (
-            <SessionsCell row={row} sessionsState={sessionsState} />
-          ),
-        },
-        {
-          field: 'alertCount',
+          field: 'openAlerts',
           name: COLUMN_ALERTS,
           width: '7%',
           truncateText: true,
@@ -407,72 +249,53 @@ export const AiAgentsTable = memo(
               <span data-test-subj="aiAgentsTableAlertCount">{count}</span>
             ),
         },
-        {
-          field: 'watchlistIds',
-          name: COLUMN_WATCHLISTS,
-          width: '9%',
-          truncateText: true,
-          render: (watchlistIds: readonly string[]) =>
-            watchlistIds.length === 0 ? (
-              <EmptyReason text={NO_WATCHLISTS_REASON} />
-            ) : (
-              <TruncatedBadgeList
-                values={watchlistLookup(watchlistIds).map(({ name }) => name)}
-                overflowTooltipTitle={WATCHLISTS_OVERFLOW_TITLE}
-                showValueTooltip
-                textSize="xs"
-                data-test-subj="aiAgentsTableWatchlists"
-              />
-            ),
-        },
-        {
-          field: 'riskScore',
-          name: COLUMN_AGENT_RISK,
-          width: '10%',
-          nameTooltip: { content: COLUMN_AGENT_RISK_TOOLTIP },
-          sortable: getAgentRiskSortValue,
-          render: (score: number | undefined) =>
-            score == null ? (
-              <EmptyReason text={NO_RISK_REASON} />
-            ) : (
-              <RiskScoreCell riskScore={score} />
-            ),
-        },
       ];
-      // The watchlists and the agent's risk are Entity Store's. Without the store they would be empty columns.
-      return storeHasAgents
-        ? allColumns
-        : allColumns.filter(
-            (column) =>
-              !(
-                'field' in column &&
-                (column.field === 'watchlistIds' || column.field === 'riskScore')
-              )
-          );
-    }, [
-      alertsUnavailable,
-      approvedLists,
-      onOpenAgent,
-      sessionsState,
-      storeHasAgents,
-      storeInstalled,
-      topDetections,
-      unsanctionedWatchlistId,
-      watchlistLookup,
-    ]);
+      // The person and their risk are Entity Store's. Without the store they would be empty columns.
+      const store: Array<EuiBasicTableColumn<AgentGroupRow>> = storeInstalled
+        ? [
+            {
+              name: COLUMN_PERSON,
+              width: '12%',
+              truncateText: true,
+              render: (row: AgentGroupRow) =>
+                row.kind !== 'account' ? (
+                  <span>{'-'}</span>
+                ) : row.person ? (
+                  <span data-test-subj="aiAgentsTablePerson">{row.person.name}</span>
+                ) : (
+                  <EmptyReason text={NO_PERSON_REASON} />
+                ),
+            },
+            {
+              field: 'personRisk',
+              name: COLUMN_PERSON_RISK,
+              width: '10%',
+              nameTooltip: { content: COLUMN_PERSON_RISK_TOOLTIP },
+              sortable: ({ personRisk }: AgentGroupRow) => personRisk?.score ?? -1,
+              render: (_risk: unknown, row: AgentGroupRow) =>
+                row.personRisk ? (
+                  <RiskScoreCell riskScore={row.personRisk.score} />
+                ) : (
+                  <span>{'-'}</span>
+                ),
+            },
+          ]
+        : [];
+      return [...base, ...store];
+    }, [alertsUnavailable, approvedLists, onOpenGroup, storeInstalled, topDetections]);
 
     const items = useMemo(() => [...rows], [rows]);
 
     return (
-      <EuiInMemoryTable<AgentInventoryRow>
+      <EuiInMemoryTable<AgentGroupRow>
         items={items}
         columns={columns}
         loading={loading}
-        sorting={{ sort: { field: storeHasAgents ? 'riskScore' : 'lastSeen', direction: 'desc' } }}
+        sorting={{ sort: { field: 'lastSeen', direction: 'desc' } }}
         pagination={{ initialPageSize, pageSizeOptions: [10, 25, 50, 100] }}
         rowProps={(row) => ({
-          onClick: () => onOpenAgent(row),
-          'data-test-subj': `aiAgentsTableRow-${row.entityId}`,
+          onClick: () => onOpenGroup(row),
+          'data-test-subj': `aiAgentsTableRow-${row.key}`,
         })}
         tableLayout="fixed"
         data-test-subj={dataTestSubj}

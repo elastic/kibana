@@ -8,6 +8,7 @@
 import {
   SESSION_ID_FIELD,
   SESSION_SOURCES_FIELD,
+  type SessionKind,
 } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { firstString, toBoolean, toNumber, toStringArray } from '../utils';
 
@@ -18,6 +19,8 @@ export interface SessionRecord {
   readonly id: string;
   /** The vendor's session ID, which alerts, telemetry and Defend all hold. Absent for a Defend launch. */
   readonly vendorSessionId?: string;
+  /** What the summary is, as its source says. */
+  readonly kind: SessionKind;
   readonly sources: readonly string[];
   readonly start: string;
   /** Absent while the session is running, and absent for one only telemetry has seen end. */
@@ -91,6 +94,8 @@ export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | u
   return {
     id,
     vendorSessionId,
+    // Until the job writes `ai_agent_session.kind` (stage 3), a row with no vendor session ID is a Defend launch.
+    kind: vendorSessionId ? 'conversation' : 'endpoint_launch',
     sources: toStringArray(row[SESSION_SOURCES_FIELD]),
     start,
     end: firstString(row['event.end']),

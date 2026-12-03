@@ -8,6 +8,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   EuiButton,
+  EuiButtonEmpty,
   EuiEmptyPrompt,
   EuiFieldSearch,
   EuiFlexGroup,
@@ -26,15 +27,12 @@ import { SecuritySolutionPageWrapper } from '../../common/components/page_wrappe
 import { HeaderPage } from '../../common/components/header_page';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useKibana } from '../../common/lib/kibana';
-import { useSpaceId } from '../../common/hooks/use_space_id';
 import { ENTITY_ANALYTICS } from '../../app/translations';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
-import { getUnsanctionedAiAgentsWatchlistSavedObjectId } from '../../../common/entity_analytics/watchlists/constants';
 import { useApprovedLists } from '../components/ai_security/hooks/use_approved_lists';
 import { ApprovedToolsControl } from '../components/ai_security/components/approved_tools_control';
 import { getEmailDomain } from '../../../common/entity_analytics/ai_security/sessions/session_summary';
-import { useAgentInventory } from '../components/ai_security/hooks/use_agent_inventory';
-import { useWatchlistLookup } from '../components/ai_security/hooks/use_watchlist_lookup';
+import { useAgentGroups } from '../components/ai_security/hooks/use_agent_groups';
 import { AiAgentsTable } from '../components/ai_security/components/ai_agents_table';
 import { AiAgentTiles } from '../components/ai_security/components/ai_agent_tiles';
 import { IntegrationCards } from '../components/ai_security/components/integration_cards';
@@ -42,11 +40,8 @@ import { useSourceData } from '../components/ai_security/hooks/use_source_data';
 import { DetectionsStrip } from '../components/ai_security/components/detections_strip';
 import { useDetections } from '../components/ai_security/hooks/use_detections';
 import { HuntAiAgentsButton } from '../components/ai_security/components/hunt_ai_agents_button';
-import { UnsanctionedSetupCallout } from '../components/ai_security/components/unsanctioned_setup_callout';
-import { useUnsanctionedSourcesDescription } from '../components/ai_security/hooks/use_unsanctioned_watchlist_setup';
 import {
   filterBySearch,
-  isUnsanctioned,
   matchesTile,
   type AiAgentTileId,
   type TileContext,
@@ -64,8 +59,10 @@ import {
   useSessionsEnabled,
 } from '../components/ai_security/hooks/use_session_summaries';
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
-import type { AgentInventoryRow } from '../components/ai_security/types';
-import { getAgentDisplayName, getAgentTitle } from '../components/ai_security/utils';
+import type { AgentGroupRow } from '../components/ai_security/types';
+import { getAgentDisplayName } from '../components/ai_security/utils';
+import { getSessionGroup } from '../components/ai_security/sessions/agent_groups';
+import { getGroupLabel } from '../components/ai_security/components/ai_agents_table';
 import {
   AGENTS_EMPTY_BODY,
   AGENTS_EMPTY_TITLE,
@@ -73,7 +70,8 @@ import {
   AGENTS_SHOWN,
   LOAD_ERROR,
   STORE_ADDS_LINE,
-  STORE_ONLY_AGENTS,
+  SHOWING_SESSIONS_OF,
+  CLEAR_GROUP_FILTER,
   PAGE_DESCRIPTION,
   PAGE_TITLE,
   POC_BADGE,
@@ -98,20 +96,13 @@ export const AI_SECURITY_PAGE_TEST_ID = 'entityAnalyticsAiSecurityPage';
 
 type PageTab = 'sessions' | 'agents';
 
-/** The tile that doesn't need Entity Store, for a space where it isn't installed. */
 const STORE_FREE_TILES: readonly AiAgentTileId[] = ['suspiciousActivity'];
 
-/**
- * AI security page (proof of concept). Sessions lists the sessions an alert fired in, and Agents
- * is one row per agent from the Entity Store.
- */
 export const EntityAnalyticsAiSecurityPage = () => {
-  const spaceId = useSpaceId();
-  const inventory = useAgentInventory();
+  const inventory = useAgentGroups();
   const approved = useApprovedLists();
-  const { rows, isLoading, isError, storeInstalled, storeHasAgents, storeOnlyCount } = inventory;
-  const { openAiAgentFlyout, openAiAgentSessionFlyout } = useFlyoutApi();
-  const watchlistLookup = useWatchlistLookup();
+  const { rows, isLoading, isError, storeInstalled } = inventory;
+  const { openAiAgentSessionFlyout } = useFlyoutApi();
   const sourceData = useSourceData();
   const sourcesMissingData = [...(sourceData.data?.values() ?? [])].some((sending) => !sending);
   const { application } = useKibana().services;
@@ -120,7 +111,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
   });
   const sessionsEnabled = useSessionsEnabled();
   const statsState = inventory.sessionsState;
-  const agentsById = useMemo(() => new Map(rows.map((row) => [row.entityId, row])), [rows]);
+  const groupsByKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
   const sessionRecords = useSessionRecords();
   const sessionAlerts = useSessionAlerts();
   const listState = getSessionsState({
@@ -129,39 +120,32 @@ export const EntityAnalyticsAiSecurityPage = () => {
     isError: sessionRecords.isError,
     missing: sessionRecords.data?.missing,
   });
-  const sessionRows = useMemo(
+  const allSessionRows = useMemo(
     () => buildSessionList(sessionRecords.data?.data ?? [], sessionAlerts.data ?? []),
     [sessionRecords.data, sessionAlerts.data]
-  );
-  const unsanctionedWatchlistId = getUnsanctionedAiAgentsWatchlistSavedObjectId(
-    spaceId ?? 'default'
   );
 
   const [activeTile, setActiveTile] = useState<AiAgentTileId | null>(null);
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<PageTab>('agents');
   const [activeDetection, setActiveDetection] = useState<string | null>(null);
+  // A grouping whose sessions the Sessions tab shows. Set by opening a row of the Agents tab.
+  const [sessionGroup, setSessionGroup] = useState<AgentGroupRow | null>(null);
   const detections = useDetections(rows, inventory.detectionCounts);
 
-  const unsanctionedDescription = useUnsanctionedSourcesDescription(unsanctionedWatchlistId);
-  const tileDescriptions = useMemo(
-    () => ({ unsanctioned: unsanctionedDescription }),
-    [unsanctionedDescription]
-  );
-  const tileContext = useMemo(
-    (): TileContext => ({ unsanctionedWatchlistId, approvedLists: approved.lists }),
-    [unsanctionedWatchlistId, approved.lists]
-  );
-  // The tools and account domains the summaries show, for the switches.
-  const toolsSeen = useMemo(
-    () => [...new Set(rows.map(({ agentName }) => agentName))].sort(),
-    [rows]
-  );
-  const domainsSeen = useMemo(
+  const sessionRows = useMemo(
     () =>
-      [
-        ...new Set(rows.flatMap(({ accountEmails }) => getEmailDomain(accountEmails[0]) ?? [])),
-      ].sort(),
+      sessionGroup
+        ? allSessionRows.filter(({ session }) => getSessionGroup(session)?.key === sessionGroup.key)
+        : allSessionRows,
+    [allSessionRows, sessionGroup]
+  );
+
+  const tileContext = useMemo((): TileContext => ({ approvedLists: approved.lists }), [approved.lists]);
+  // The tools and account domains the sessions show, for the switches.
+  const toolsSeen = useMemo(() => [...new Set(rows.map(({ toolName }) => toolName))].sort(), [rows]);
+  const domainsSeen = useMemo(
+    () => [...new Set(rows.flatMap(({ accountEmail }) => getEmailDomain(accountEmail) ?? []))].sort(),
     [rows]
   );
   const shownRows = useMemo(() => {
@@ -172,14 +156,10 @@ export const EntityAnalyticsAiSecurityPage = () => {
       ? new Set(detections.strip.find(({ rule }) => rule === activeDetection)?.rowIds)
       : undefined;
     const detectionRows = detectionRowIds
-      ? tileRows.filter(({ entityId }) => detectionRowIds.has(entityId))
+      ? tileRows.filter(({ key }) => detectionRowIds.has(key))
       : tileRows;
-    return filterBySearch(detectionRows, search, watchlistLookup);
-  }, [rows, activeTile, activeDetection, detections.strip, tileContext, search, watchlistLookup]);
-  const hasUnsanctionedRows = useMemo(
-    () => rows.some((row) => isUnsanctioned(row, unsanctionedWatchlistId)),
-    [rows, unsanctionedWatchlistId]
-  );
+    return filterBySearch(detectionRows, search);
+  }, [rows, activeTile, activeDetection, detections.strip, tileContext, search]);
 
   const onToggleTile = useCallback(
     (tileId: AiAgentTileId) => setActiveTile((current) => (current === tileId ? null : tileId)),
@@ -190,32 +170,21 @@ export const EntityAnalyticsAiSecurityPage = () => {
     []
   );
 
-  const onOpenAgent = useCallback(
-    (row: AgentInventoryRow) =>
-      openAiAgentFlyout({
-        entityId: row.entityId,
-        entityName: getAgentTitle(row, row.hostName, row.accounts[0]?.person?.name),
-        scopeId: AI_SECURITY_SCOPE_ID,
-      }),
-    [openAiAgentFlyout]
-  );
+  // A grouping opens its own evidence: its sessions, in the Sessions tab.
+  const onOpenGroup = useCallback((row: AgentGroupRow) => {
+    setSessionGroup(row);
+    setTab('sessions');
+  }, []);
 
-  // A session opens in its agent's flyout, focused, and one with no agent opens on its own.
+  // A session opens on its own. Nothing about it needs a grouping, an agent or the store.
   const onOpenSession = useCallback(
     ({ session }: SessionListRow) =>
-      session.agentId
-        ? openAiAgentFlyout({
-            entityId: session.agentId,
-            entityName: getAgentDisplayName(session.agentName),
-            scopeId: AI_SECURITY_SCOPE_ID,
-            sessionId: session.id,
-          })
-        : openAiAgentSessionFlyout({
-            sessionId: session.id,
-            entityName: getAgentDisplayName(session.agentName),
-            scopeId: AI_SECURITY_SCOPE_ID,
-          }),
-    [openAiAgentFlyout, openAiAgentSessionFlyout]
+      openAiAgentSessionFlyout({
+        sessionId: session.id,
+        entityName: getAgentDisplayName(session.agentName),
+        scopeId: AI_SECURITY_SCOPE_ID,
+      }),
+    [openAiAgentSessionFlyout]
   );
 
   return (
@@ -245,7 +214,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
           onClick={() => setTab('sessions')}
           append={
             listState === 'ready' ? (
-              <EuiNotificationBadge color="subdued">{sessionRows.length}</EuiNotificationBadge>
+              <EuiNotificationBadge color="subdued">{allSessionRows.length}</EuiNotificationBadge>
             ) : undefined
           }
           data-test-subj="aiSecurityTab-sessions"
@@ -282,7 +251,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
             body={<p>{SESSIONS_MISSING_BODY}</p>}
             data-test-subj="aiSecuritySessionsMissing"
           />
-        ) : listState === 'ready' && sessionRows.length === 0 ? (
+        ) : listState === 'ready' && allSessionRows.length === 0 ? (
           <EuiEmptyPrompt
             iconType="sparkles"
             title={<h2>{SESSIONS_EMPTY_TITLE}</h2>}
@@ -301,10 +270,33 @@ export const EntityAnalyticsAiSecurityPage = () => {
                 sessionRows.filter(({ detection }) => !!detection).length
               )}
             </EuiText>
+            {sessionGroup && (
+              <>
+                <EuiSpacer size="s" />
+                <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                  <EuiFlexItem grow={false}>
+                    <EuiText size="s" data-test-subj="aiSecuritySessionsOfGroup">
+                      {SHOWING_SESSIONS_OF(
+                        `${getAgentDisplayName(sessionGroup.toolName)} ${getGroupLabel(sessionGroup)}`
+                      )}
+                    </EuiText>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiButtonEmpty
+                      size="xs"
+                      onClick={() => setSessionGroup(null)}
+                      data-test-subj="aiSecurityClearGroupFilter"
+                    >
+                      {CLEAR_GROUP_FILTER}
+                    </EuiButtonEmpty>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              </>
+            )}
             <EuiSpacer size="s" />
             <SessionsTable
               rows={sessionRows}
-              agentsById={agentsById}
+              groupsByKey={groupsByKey}
               loading={listState === 'loading'}
               onOpenSession={onOpenSession}
             />
@@ -349,19 +341,12 @@ export const EntityAnalyticsAiSecurityPage = () => {
           </EuiTitle>
           <EuiSpacer size="s" />
           <AiAgentTiles
-            tileIds={
-              storeHasAgents
-                ? undefined
-                : approved.lists
-                ? [...STORE_FREE_TILES, 'unsanctioned']
-                : STORE_FREE_TILES
-            }
+            tileIds={approved.lists ? [...STORE_FREE_TILES, 'unsanctioned'] : STORE_FREE_TILES}
             rows={rows}
             isLoading={isLoading}
             context={tileContext}
             activeTile={activeTile}
             onToggleTile={onToggleTile}
-            descriptions={tileDescriptions}
           />
           <EuiSpacer size="l" />
           <DetectionsStrip
@@ -401,12 +386,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
             }
           />
           <EuiSpacer size="m" />
-          {storeHasAgents && !approved.lists && !isLoading && (
-            <UnsanctionedSetupCallout
-              watchlistId={unsanctionedWatchlistId}
-              hasMemberRows={hasUnsanctionedRows}
-            />
-          )}
           {inventory.alertsUnavailable && (
             <>
               <KbnWarningCallout announceOnMount size="s" title={ALERTS_UNAVAILABLE} />
@@ -438,21 +417,10 @@ export const EntityAnalyticsAiSecurityPage = () => {
               topDetections={detections.topByRow}
               loading={isLoading}
               alertsUnavailable={inventory.alertsUnavailable}
-              sessionsState={statsState}
               storeInstalled={storeInstalled}
-              storeHasAgents={storeHasAgents}
               approvedLists={approved.lists}
-              unsanctionedWatchlistId={unsanctionedWatchlistId}
-              onOpenAgent={onOpenAgent}
+              onOpenGroup={onOpenGroup}
             />
-            {storeInstalled && storeOnlyCount > 0 && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiText size="xs" color="subdued" data-test-subj="aiSecurityStoreOnlyAgents">
-                  {STORE_ONLY_AGENTS(storeOnlyCount)}
-                </EuiText>
-              </>
-            )}
           </EuiPanel>
         </>
       )}

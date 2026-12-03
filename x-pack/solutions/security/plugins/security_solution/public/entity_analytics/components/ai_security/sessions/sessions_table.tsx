@@ -21,8 +21,10 @@ import { FormattedRelativePreferenceDate } from '../../../../common/components/f
 import { getAgentIconType } from '../components/agent_logo';
 import { DetectionSeverityBadge, getShortRuleName } from '../components/detection_badge';
 import { EmptyReason } from '../components/empty_reason';
-import type { AgentInventoryRow } from '../types';
-import { getAccountLabel, getAgentDisplayName } from '../utils';
+import type { AgentGroupRow } from '../types';
+import { getAgentDisplayName } from '../utils';
+import { getSessionGroup } from './agent_groups';
+import type { SessionRecord } from './session_records';
 import {
   COLUMN_AGENT,
   COLUMN_COMMANDS,
@@ -54,22 +56,24 @@ export const SESSIONS_TABLE_TEST_ID = 'aiSecuritySessionsTable';
 
 export interface SessionsTableProps {
   readonly rows: readonly SessionListRow[];
-  /** The agents the page lists, by ID, to name whose session it is. */
-  readonly agentsById: ReadonlyMap<string, AgentInventoryRow>;
+  /** The groupings the page lists, by key, to name whose session it is. */
+  readonly groupsByKey: ReadonlyMap<string, AgentGroupRow>;
   readonly loading: boolean;
   readonly onOpenSession: (row: SessionListRow) => void;
 }
 
-const agentLabel = (agentId: string | undefined, agent?: AgentInventoryRow): string | undefined =>
-  agentId === undefined
-    ? undefined
-    : agent?.accounts[0]
-    ? getAccountLabel(agent.accounts[0])
-    : agentId.replace(/^ai_agent:/, '');
+/** Whose session it is: the person where the store knows them, else the account as the source reported it. */
+const sessionOwner = (
+  session: SessionRecord,
+  groupsByKey: ReadonlyMap<string, AgentGroupRow>
+): string | undefined => {
+  const group = getSessionGroup(session);
+  return (group && groupsByKey.get(group.key)?.person?.name) ?? session.requesterEmail;
+};
 
 /** Every session in the window, those an alert fired in first. */
 export const SessionsTable = memo(
-  ({ rows, agentsById, loading, onOpenSession }: SessionsTableProps) => {
+  ({ rows, groupsByKey, loading, onOpenSession }: SessionsTableProps) => {
     const columns = useMemo<Array<EuiBasicTableColumn<SessionListRow>>>(
       () => [
         {
@@ -197,15 +201,12 @@ export const SessionsTable = memo(
                   <EuiFlexItem css={{ minWidth: 0 }}>
                     <EuiText size="s" className="eui-textTruncate">
                       <strong>{getAgentDisplayName(session.agentName)}</strong>{' '}
-                      {agentLabel(
-                        session.agentId,
-                        session.agentId ? agentsById.get(session.agentId) : undefined
-                      )}
+                      {sessionOwner(session, groupsByKey)}
                     </EuiText>
                   </EuiFlexItem>
                 </EuiFlexGroup>
               </EuiFlexItem>
-              {!session.agentId && (
+              {!session.requesterEmail && !session.agentId && (
                 <EuiFlexItem grow={false}>
                   <EuiText size="xs" color="subdued" data-test-subj="aiSecuritySessionNoAccount">
                     {ACCOUNT_NOT_REPORTED}
@@ -297,7 +298,7 @@ export const SessionsTable = memo(
             ),
         },
       ],
-      [agentsById, onOpenSession]
+      [groupsByKey, onOpenSession]
     );
     const items = useMemo(() => [...rows], [rows]);
     return (

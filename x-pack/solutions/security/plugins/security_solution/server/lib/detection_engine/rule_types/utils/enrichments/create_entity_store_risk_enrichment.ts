@@ -69,44 +69,8 @@ const listEntitiesForEuidChunk = async ({
     return { entities: [], fields: [] };
   }
 };
-
-export type EntityStoreEnrichmentType = 'host' | 'user' | 'service' | 'ai_agent';
-
 /**
- * Fields only the telemetry branch's `when` reads. They are not identity source fields, so without
- * them a Claude Code telemetry alert never matches that branch and stamps no agent ID.
- */
-const AI_AGENT_BRANCH_GATE_FIELDS = [
-  'claude_code.events.session.id',
-  'cursor.conversation.id',
-  'event.dataset',
-];
-
-/**
- * Resolves the agent EUID from the agent fields alone, so a descendant
- * (`process.ai_agent.is_descendant: true`) resolves to the agent that spawned it. The agent
- * definition's documents filter rejects descendants, because they must not create agents.
- *
- * `ancestorUserName` is the OS user of the agent process the descendant descends from. It replaces
- * the alert's own `user.name`, which for a `sudo` child is root rather than the agent's user.
- */
-export const getAiAgentEuidFromAlert = <T extends DetectionAlertLatest>(
-  event: EventsForEnrichment<T>,
-  ancestorUserName?: string
-): string | undefined => {
-  const definition = getBuiltInEntityDefinition('ai_agent');
-  const { identitySourceFields } = euid.getEuidSourceFields(definition);
-  const identityDoc = Object.fromEntries(
-    [...identitySourceFields, ...AI_AGENT_BRANCH_GATE_FIELDS].map((field) => [
-      field,
-      field === 'user.name' && ancestorUserName ? ancestorUserName : getEventValue(event, field),
-    ])
-  );
-  return euid.getEuidFromObjectForSearch(definition, identityDoc);
-};
-
-/**
- * The user ID of the account an AI agent works for, from the alert itself. A Defend alert carries the
+ * The user ID of the account an AI tool's user works with, from the alert itself. A Defend alert carries the
  * account email and the tool on `process.ai_agent` (an alert from a session summary has them as
  * `ai_agent_session.requester_email` and `gen_ai.agent.name`), and the user definition makes the ID from them
  * as it does for the vendor's own documents: the tool is the namespace and the email is lower-cased.
@@ -115,7 +79,6 @@ export const getAiAgentEuidFromAlert = <T extends DetectionAlertLatest>(
 export const getAiAgentRequesterEuidFromAlert = <T extends DetectionAlertLatest>(
   event: EventsForEnrichment<T>
 ): string | undefined => {
-  // An alert from a session summary names them on the summary's own fields.
   const tool =
     getEventValue(event, 'process.ai_agent.name') ?? getEventValue(event, 'gen_ai.agent.name');
   const email =
@@ -130,14 +93,6 @@ export const getAiAgentRequesterEuidFromAlert = <T extends DetectionAlertLatest>
   });
 };
 
-const getEuidForEntityType = <T extends DetectionAlertLatest>(
-  entityType: EntityStoreEnrichmentType,
-  event: EventsForEnrichment<T>
-): string | undefined =>
-  entityType === 'ai_agent'
-    ? getAiAgentEuidFromAlert(event)
-    : euid.getEuidFromObjectForSearch(getBuiltInEntityDefinition(entityType), event._source);
-
 /**
  * Enriches alert events with data from the entity store V2, using the EUID translation
  * layer to identify entities. Queries via the entity store's `listEntities` API with a
@@ -149,9 +104,6 @@ const getEuidForEntityType = <T extends DetectionAlertLatest>(
  * and `createEnrichmentFunction` is called with the matching document's fields
  * (in dot-notation `{ 'entity.risk.calculated_level': [value], … }` format) to
  * produce the per-event mutation.
- *
- * Host, user and service EUIDs are stamped whether or not the entity is in the store. Agent EUIDs
- * are stamped only for agents in the store (see {@link ALERT_ENTITY_ID}).
  */
 export const createEntityStoreEnrichment = async <T extends DetectionAlertLatest>({
   name,
@@ -161,10 +113,11 @@ export const createEntityStoreEnrichment = async <T extends DetectionAlertLatest
   events,
   enrichmentFields,
   createEnrichmentFunction,
-  getEuid = (event) => getEuidForEntityType(entityType, event),
+  getEuid = (event) =>
+    euid.getEuidFromObjectForSearch(getBuiltInEntityDefinition(entityType), event._source),
 }: {
   name: string;
-  entityType: EntityStoreEnrichmentType;
+  entityType: 'host' | 'user' | 'service';
   entityStoreCrudClient: EntityStoreCRUDClient;
   logger: IRuleExecutionLogForExecutors;
   events: Array<EventsForEnrichment<T>>;
@@ -176,19 +129,15 @@ export const createEntityStoreEnrichment = async <T extends DetectionAlertLatest
   try {
     logger.debug(`Enrichment ${name}: started`);
 
-    const stampRequiresStoredEntity = entityType === 'ai_agent';
-
-    // Compute the EUID for each event and group events by EUID. Types that don't require store
-    // membership for the stamp are stamped immediately.
+    // Compute the EUID for each event and group events by EUID. Stamp all events with a derivable
+    // EUID immediately — store membership is not required for the stamp.
     const eventsMapByEuid: Record<string, Array<EventsForEnrichment<T>>> = {};
     const eventsMapById: EventsMapByEnrichments = {};
     for (const event of events) {
       const computedEuid = getEuid(event);
       if (computedEuid) {
         (eventsMapByEuid[computedEuid] ??= []).push(event);
-        if (!stampRequiresStoredEntity) {
-          eventsMapById[event._id] = [buildEuidStampEnrichment(computedEuid)];
-        }
+        eventsMapById[event._id] = [buildEuidStampEnrichment(computedEuid)];
       }
     }
 
@@ -215,18 +164,14 @@ export const createEntityStoreEnrichment = async <T extends DetectionAlertLatest
       enrichableEntities
         .flatMap(({ entityId, fields }) => {
           const enrichmentFn = createEnrichmentFunction(fields);
-          const enrichmentFns = [
-            ...(stampRequiresStoredEntity ? [buildEuidStampEnrichment(entityId)] : []),
-            ...(enrichmentFn ? [enrichmentFn] : []),
-          ];
-          if (enrichmentFns.length === 0) return [];
+          if (!enrichmentFn) return [];
           return (eventsMapByEuid[entityId] ?? []).map((event) => ({
             event,
-            enrichmentFns,
+            enrichmentFn,
           }));
         })
-        .forEach(({ event, enrichmentFns }) => {
-          eventsMapById[event._id] = [...(eventsMapById[event._id] ?? []), ...enrichmentFns];
+        .forEach(({ event, enrichmentFn }) => {
+          eventsMapById[event._id] = [...(eventsMapById[event._id] ?? []), enrichmentFn];
         });
     }
 

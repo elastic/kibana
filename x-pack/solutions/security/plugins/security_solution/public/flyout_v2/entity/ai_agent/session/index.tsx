@@ -13,7 +13,7 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 import type { AgentIdentity } from '../../../../entity_analytics/components/ai_security/types';
 import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
-import { SingleSession } from '../main/components/agent_activity';
+import { SingleSession } from '../../../../entity_analytics/components/ai_security/session_view/agent_activity';
 
 export const AI_AGENT_SESSION_TEST_IDS = {
   root: 'aiAgentSessionFlyout',

@@ -10,11 +10,6 @@ export const ENTITY_ANALYTICS_AI_SECURITY_PATH = '/entity_analytics_ai_security'
 
 export const AI_SECURITY_SCOPE_ID = 'entity-analytics-ai-security';
 
-/** Entity Store engine type of AI agent rows. */
-export const AI_AGENT_ENGINE_TYPE = 'ai_agent';
-
-export const AI_AGENT_ID_PREFIX = 'ai_agent:';
-
 /**
  * Source data streams for one namespace. The PoC treats the space ID as the namespace, so a space
  * reads only its own events, as the Entity Store and alerts reads already do. The wildcard also

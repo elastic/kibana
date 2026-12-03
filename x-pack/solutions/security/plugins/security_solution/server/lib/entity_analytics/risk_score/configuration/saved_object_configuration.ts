@@ -41,7 +41,7 @@ export const getDefaultRiskEngineConfiguration = ({
   excludeAlertStatuses: ['closed'],
   _meta: {
     // Upgrade this property when changing mappings
-    mappingsVersion: 9,
+    mappingsVersion: 8,
   },
 });
 

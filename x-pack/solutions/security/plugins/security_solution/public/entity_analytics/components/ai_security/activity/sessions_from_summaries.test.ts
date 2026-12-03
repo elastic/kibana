@@ -33,7 +33,6 @@ const alert = (overrides: Partial<ReviewAlert>): ReviewAlert => ({
   id: 'alert-1',
   timestamp: '2026-12-02T10:05:00.000Z',
   ancestry: [],
-  agentIds: ['ai_agent:avery@example.org@claude_code'],
   sourceIds: [],
   ...overrides,
 });

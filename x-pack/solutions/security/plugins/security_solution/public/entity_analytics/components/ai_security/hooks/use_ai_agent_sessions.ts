@@ -16,7 +16,6 @@ import {
   buildOwnProcessesQuery,
   buildProcessSideEffectsQuery,
 } from '../queries/activity_queries';
-import { isDefined } from '../queries/parse_rows';
 import { toOtelRecord, toProcessEvent, toSideEffects } from '../activity/build_agent_activity';
 import { buildSessionDetail, getSessionWindow } from '../activity/build_agent_sessions';
 import {
@@ -34,44 +33,12 @@ import type { SessionCommands } from '../activity/session_commands';
 import { useSessionAlerts } from '../sessions/use_session_alerts';
 import type { SessionsState } from '../sessions/sessions_state';
 import { getSessionsState } from '../sessions/sessions_state';
-import type { AgentIdentity, AgentRow } from '../types';
-import { isClaudeCode } from '../utils';
-import { fetchOrderedArgs, optionalRecords, recordsIfIndexExists } from './use_ai_agents';
-import {
-  useAgentSessionRecords,
-  useSessionRecords,
-  useSessionsEnabled,
-} from './use_session_summaries';
+import type { AgentIdentity } from '../types';
+import { isClaudeCode, isDefined } from '../utils';
+import { fetchOrderedArgs, optionalRecords, recordsIfIndexExists } from './esql';
+import { useSessionRecords, useSessionsEnabled } from './use_session_summaries';
 
 const NO_ALERTS: never[] = [];
-
-/**
- * The agent's sessions in the last 30 days, newest first, from its session summaries: across every
- * machine and source, with the machine on each row. `state` says why there are none when the
- * setting is off, the read is loading, the index isn't there yet or the read failed.
- */
-export const useAiAgentSessions = (agent: AgentRow | AgentIdentity | undefined) => {
-  const records = useAgentSessionRecords(agent?.entityId);
-  const alerts = useSessionAlerts();
-  const enabled = useSessionsEnabled();
-  const state: SessionsState = getSessionsState({
-    enabled,
-    isLoading: records.isLoading || (!!agent && enabled && alerts.isLoading),
-    isError: records.isError,
-    missing: records.data?.missing,
-  });
-  const agentId = agent?.entityId;
-  const data = useMemo((): AgentSessions | undefined => {
-    if (!agentId || state !== 'ready' || !records.data) return undefined;
-    return buildSessionsFromSummaries({
-      records: records.data.data,
-      // Each alert finds its session by the session ID or process in its own source, so no store stamp is read.
-      alerts: alerts.data ?? NO_ALERTS,
-      now: records.dataUpdatedAt,
-    });
-  }, [agentId, state, records.data, records.dataUpdatedAt, alerts.data]);
-  return { data, state, isLoading: state === 'loading', isError: state === 'error' };
-};
 
 /**
  * One session by its summary ID, whether or not it has an agent or an account. It is built the same
@@ -102,14 +69,14 @@ export const useAiAgentSession = (sessionId: string) => {
 
 /** The commands each session ran, for the session rows, from the session summaries. */
 export const useAiAgentSessionCommands = (
-  _agent: AgentRow | AgentIdentity,
+  _agent: AgentIdentity,
   sessions: AgentSessions | undefined
 ): { data: Map<string, SessionCommands> | undefined } => ({
   data: useMemo(() => (sessions ? getSessionCommands(sessions) : undefined), [sessions]),
 });
 
 export interface UseAiAgentSessionDetailParams {
-  readonly agent: AgentRow | AgentIdentity;
+  readonly agent: AgentIdentity;
   readonly sessions: AgentSessions;
   readonly session: AgentSession;
 }

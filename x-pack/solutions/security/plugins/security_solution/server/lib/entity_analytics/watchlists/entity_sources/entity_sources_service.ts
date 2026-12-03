@@ -409,13 +409,7 @@ export const createEntitySourcesService = ({
             [
               {
                 source,
-                entityStoreEntityIdsByType: {
-                  user: [],
-                  host: [],
-                  service: [],
-                  generic: [],
-                  ai_agent: [],
-                },
+                entityStoreEntityIdsByType: { user: [], host: [], service: [], generic: [] },
                 correlationMap: new Map(),
                 watchlistsByEuid: lastWatchlistsByEuid,
                 pageRange: prevMaxEntityId ? { gt: prevMaxEntityId } : undefined,

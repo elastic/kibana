@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
-import type { AgentInventoryRow } from '../types';
+import type { AgentGroupRow } from '../types';
 import { SourceBadge } from './source_badge';
 import type { SourceKey } from './source_badge_config';
 import { getSourceKey } from './source_badge_config';
@@ -41,6 +41,6 @@ export const AgentSources = ({
 };
 
 /** The Seen by column: each source as its integration icon and name. They wrap if the column is narrow. */
-export const SeenByCell = ({ row }: { row: AgentInventoryRow }) => (
-  <AgentSources dataSources={row.dataSources} />
+export const SeenByCell = ({ row }: { row: AgentGroupRow }) => (
+  <AgentSources dataSources={row.sources} />
 );

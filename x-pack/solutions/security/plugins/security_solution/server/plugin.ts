@@ -156,8 +156,6 @@ import { communicatesWithMaintainer } from './lib/entity_analytics/maintainers/c
 import { administersMaintainer } from './lib/entity_analytics/maintainers/administers';
 import { supervisesMaintainer } from './lib/entity_analytics/maintainers/supervises';
 import { ownsMaintainer } from './lib/entity_analytics/maintainers/owns';
-import { ownsInferredMaintainer } from './lib/entity_analytics/maintainers/owns_inferred';
-import { aiAgentContextMaintainer } from './lib/entity_analytics/maintainers/ai_agent_context';
 import { registerAiAgentSessionTask } from './lib/entity_analytics/ai_security/session_job/task';
 import { registerAiAgentSessionRunRoute } from './lib/entity_analytics/ai_security/session_job/route';
 import { registerProtectionUpdatesNoteRoutes } from './endpoint/routes/protection_updates_note';
@@ -446,9 +444,7 @@ export class Plugin implements ISecuritySolutionPlugin {
     plugins.entityStore?.registerEntityMaintainer(administersMaintainer);
     plugins.entityStore?.registerEntityMaintainer(supervisesMaintainer);
     plugins.entityStore?.registerEntityMaintainer(ownsMaintainer);
-    plugins.entityStore?.registerEntityMaintainer(ownsInferredMaintainer);
-    plugins.entityStore?.registerEntityMaintainer(aiAgentContextMaintainer);
-    // The session job is a task of its own, so it runs in a space whether or not Entity Store is installed there.
+    // The session job is a task of its own: it never needs Entity Store.
     registerAiAgentSessionTask({
       taskManager: plugins.taskManager,
       getStartServices: core.getStartServices,

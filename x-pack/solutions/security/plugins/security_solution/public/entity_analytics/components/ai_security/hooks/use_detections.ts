@@ -11,7 +11,7 @@ import {
   type DetectionCount,
   type Detections,
 } from '../sessions/build_detections';
-import type { AgentInventoryRow } from '../types';
+import type { AgentGroupRow } from '../types';
 
 const EMPTY: Detections = { strip: [], topByRow: new Map() };
 
@@ -20,7 +20,7 @@ const EMPTY: Detections = { strip: [], topByRow: new Map() };
  * The counts come from the session route, so they don't depend on Entity Store.
  */
 export const useDetections = (
-  rows: readonly AgentInventoryRow[],
+  rows: readonly AgentGroupRow[],
   counts: readonly DetectionCount[]
 ): Detections =>
   useMemo(() => (counts.length > 0 ? buildDetections(counts, rows) : EMPTY), [counts, rows]);
