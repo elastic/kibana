@@ -17,10 +17,12 @@ export const isDataViewOnlyField = (indexPattern: IndexPattern, fieldName: strin
   return Boolean(field?.runtime || field?.scripted);
 };
 
-const getDataViewOnlyFieldNames = (indexPattern: IndexPattern): string[] =>
-  indexPattern.fields
-    .filter((field) => isDataViewOnlyField(indexPattern, field.name))
-    .map((field) => field.name);
+const getDataViewOnlyFieldNames = (indexPattern: IndexPattern): Set<string> =>
+  new Set(
+    indexPattern.fields
+      .filter((field) => field.runtime || field.scripted)
+      .map((field) => field.name)
+  );
 
 /** Unparseable KQL yields undefined, which callers treat as "cannot verify". */
 const getKqlFieldNamesOrUndefined = (queryText: string): string[] | undefined => {
@@ -44,16 +46,16 @@ export const queryUsesDataViewOnlyField = (
     return false;
   }
   const dataViewOnlyFieldNames = getDataViewOnlyFieldNames(indexPattern);
-  if (dataViewOnlyFieldNames.length === 0) {
+  if (dataViewOnlyFieldNames.size === 0) {
     return false;
   }
   const queryText = typeof query.query === 'string' ? query.query : JSON.stringify(query.query);
   if (query.language === 'kuery') {
     return (
       getKqlFieldNamesOrUndefined(queryText)?.some((fieldName) =>
-        dataViewOnlyFieldNames.includes(fieldName)
+        dataViewOnlyFieldNames.has(fieldName)
       ) ?? true
     );
   }
-  return dataViewOnlyFieldNames.some((fieldName) => queryText.includes(fieldName));
+  return [...dataViewOnlyFieldNames].some((fieldName) => queryText.includes(fieldName));
 };
