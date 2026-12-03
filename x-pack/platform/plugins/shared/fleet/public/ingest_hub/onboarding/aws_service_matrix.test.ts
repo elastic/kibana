@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { AWS_ONBOARDING_PACKAGE_NAMES } from '../../../common/constants';
+import {
+  AWS_ONBOARDING_PACKAGE_NAMES,
+  LEGACY_AWS_ONBOARDING_PACKAGE_NAMES,
+} from '../../../common/constants';
 import type { AwsServiceMatrixEntry, DeploymentMethod, SignalType } from './aws_service_matrix';
 import {
   AWS_SERVICES_STATIC,
@@ -67,7 +70,9 @@ const BUILT_MATRIX = buildAwsServiceMatrix(MOCK_PACKAGES, AWS_SERVICES_STATIC);
 describe('AWS service matrix', () => {
   it('should cover the packages Fleet marks as part of the AWS onboarding flow', () => {
     expect([...new Set(AWS_SERVICES_STATIC.map((s) => s.packageName))].sort()).toEqual(
-      [...AWS_ONBOARDING_PACKAGE_NAMES].sort()
+      AWS_ONBOARDING_PACKAGE_NAMES.filter(
+        (name) => !LEGACY_AWS_ONBOARDING_PACKAGE_NAMES.includes(name)
+      ).sort()
     );
   });
 

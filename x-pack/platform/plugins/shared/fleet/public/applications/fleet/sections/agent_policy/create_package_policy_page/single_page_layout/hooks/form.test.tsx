@@ -1584,7 +1584,7 @@ describe('useOnSubmit', () => {
       };
       const cloudwatchIntegrations = [
         {
-          name: 'aws_cloudwatch_input_otel',
+          name: 'aws_otel',
           policyTemplates: [{ name: 'aws', enabledInputs: ['cloudwatch'] }],
         },
       ];
@@ -1659,9 +1659,9 @@ describe('useOnSubmit', () => {
         jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
           item: {
             id: 'policy-1',
-            name: 'aws_cloudwatch_input_otel-1',
+            name: 'aws_otel-1',
             namespace: 'default',
-            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            package: { name: 'aws_otel', title: 'AWS', version: '0.5.0' },
             cloud_connector: { cloud_connector_id: 'connector-1' },
           },
         } as any);
@@ -1678,9 +1678,9 @@ describe('useOnSubmit', () => {
         jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
           item: {
             id: 'policy-1',
-            name: 'aws_cloudwatch_input_otel-1',
+            name: 'aws_otel-1',
             namespace: 'default',
-            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            package: { name: 'aws_otel', title: 'AWS', version: '0.5.0' },
             cloud_connector: { cloud_connector_id: 'connector-1' },
           },
         } as any);
@@ -1693,7 +1693,7 @@ describe('useOnSubmit', () => {
               cloudConnectorId: 'connector-2',
               integrations: [
                 {
-                  name: 'aws_cloudwatch_input_otel',
+                  name: 'aws_otel',
                   policyTemplates: [{ name: 'aws', enabledInputs: [] }],
                 },
               ],
@@ -1713,9 +1713,9 @@ describe('useOnSubmit', () => {
         jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
           item: {
             id: 'policy-1',
-            name: 'aws_cloudwatch_input_otel-1',
+            name: 'aws_otel-1',
             namespace: 'default',
-            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            package: { name: 'aws_otel', title: 'AWS', version: '0.5.0' },
             cloud_connector: { cloud_connector_id: 'connector-1' },
           },
         } as any);
@@ -1727,7 +1727,7 @@ describe('useOnSubmit', () => {
               cloudConnectorId: 'connector-1',
               integrations: [
                 {
-                  name: 'aws_cloudwatch_input_otel',
+                  name: 'aws_otel',
                   policyTemplates: [{ name: 'aws', enabledInputs: [] }],
                 },
               ],
@@ -1747,9 +1747,9 @@ describe('useOnSubmit', () => {
         jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
           item: {
             id: 'policy-1',
-            name: 'aws_cloudwatch_input_otel-1',
+            name: 'aws_otel-1',
             namespace: 'default',
-            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            package: { name: 'aws_otel', title: 'AWS', version: '0.5.0' },
             cloud_connector: { cloud_connector_id: 'connector-1' },
           },
         } as any);
