@@ -119,12 +119,15 @@ export const decidePendingProposal = async ({
   decidedIds = [],
   timeoutMs,
   onPoll,
+  beforeDecision,
 }: RuleTuningSpaceArgs & {
   conversationId: string;
   decision: 'approve' | 'dismiss';
   decidedIds?: string[];
   timeoutMs: number;
   onPoll?: PollHook;
+  /** Runs once the proposal is listed, right before the decision is sent. */
+  beforeDecision?: () => void | Promise<void>;
 }): Promise<string> => {
   let lastConflict: string | undefined;
   try {
@@ -150,6 +153,7 @@ export const decidePendingProposal = async ({
         if (!proposal) {
           return undefined;
         }
+        await beforeDecision?.();
         const body: ApproveProposalRequest | DismissProposalRequest =
           decision === 'approve' ? {} : { dismissReason: 'no_reason' };
         const decided = await apiClient.post(
@@ -206,7 +210,7 @@ export const driveReview = async ({
   decisionTimeoutMs?: number;
   /** Runs before each poll of every wait. */
   onPoll?: PollHook;
-  /** Runs before the decision at `index` is looked for, e.g. to check what has not happened yet. */
+  /** Runs once the proposal of the decision at `index` is listed, right before the decision is sent. */
   beforeDecision?: (index: number) => void | Promise<void>;
   /** Called with the review's id as soon as it is known, so a failed case can still cancel it. */
   onExecutionId?: (executionId: string) => void;
@@ -226,7 +230,6 @@ export const driveReview = async ({
   });
   const decidedIds: string[] = [];
   for (const [index, decision] of decisions.entries()) {
-    await beforeDecision?.(index);
     decidedIds.push(
       await decidePendingProposal({
         ...space,
@@ -236,6 +239,7 @@ export const driveReview = async ({
         decidedIds,
         timeoutMs: decisionTimeoutMs,
         onPoll,
+        beforeDecision: () => beforeDecision?.(index),
       })
     );
   }

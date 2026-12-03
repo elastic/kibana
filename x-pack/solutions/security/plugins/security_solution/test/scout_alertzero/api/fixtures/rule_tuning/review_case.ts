@@ -68,7 +68,7 @@ export interface ReviewCaseInput {
   }) => Promise<(() => void) | undefined>;
   /** Runs before each poll of every wait. */
   onPoll?: () => void | Promise<void>;
-  /** Runs before the decision at `index` is looked for. */
+  /** Runs once the proposal of the decision at `index` is listed, right before it is sent. */
   beforeDecision?: (index: number) => void | Promise<void>;
   /** Checks the ended review, before its status is asserted. */
   verifyReview?: (review: WorkflowExecutionDto) => void;
