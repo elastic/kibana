@@ -73,6 +73,22 @@ describe('observable_type_rows', () => {
       );
     });
 
+    it('keeps the stored order of the custom types, also for keys that look like integers', () => {
+      const rows = toObservableTypeRows({
+        observableTypes: [
+          { key: 'abc', label: 'Abc' },
+          { key: '7', label: 'Seven' },
+        ],
+        observableTypeSettings: [],
+      });
+
+      expect(rows.map(({ key }) => key)).toEqual([
+        ...Object.keys(DEFAULT_OBSERVABLE_TYPES),
+        'abc',
+        '7',
+      ]);
+    });
+
     it('ignores the settings of a type that does not exist', () => {
       const rows = toObservableTypeRows({
         observableTypes: [],
@@ -140,6 +156,24 @@ describe('observable_type_rows', () => {
       });
 
       expect(toObservableTypeSettings(rows)).toEqual(settings);
+    });
+
+    it('stores the pattern of a new custom type that has no fields', () => {
+      const rows = withObservableTypeFormValue(
+        toObservableTypeRows({ observableTypes: [], observableTypeSettings: [] }),
+        { key: 'badge', label: 'Badge', valuePattern: '^B\\d+$' }
+      );
+
+      expect(toObservableTypeSettings(rows)).toEqual([{ key: 'badge', valuePattern: '^B\\d+$' }]);
+    });
+
+    it('stores a pattern with its spaces as typed', () => {
+      const rows = withObservableTypeFormValue(
+        toObservableTypeRows({ observableTypes: [], observableTypeSettings: [] }),
+        { key: 'badge', label: 'Badge', valuePattern: ' ^B$ ' }
+      );
+
+      expect(toObservableTypeSettings(rows)).toEqual([{ key: 'badge', valuePattern: ' ^B$ ' }]);
     });
 
     it('returns the stored settings after a round trip', () => {

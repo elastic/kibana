@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import { act, renderHook } from '@testing-library/react';
+import React from 'react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { OBSERVABLE_TYPE_AGENT_ID } from '../../../common/constants/observables';
-import { TestProviders } from '../../common/mock';
+import { renderWithTestingProviders, TestProviders } from '../../common/mock';
 import { useGetCaseConfiguration } from '../../containers/configure/use_get_case_configuration';
 import { usePersistConfiguration } from '../../containers/configure/use_persist_configuration';
 import { useGetActionTypes } from '../../containers/configure/use_action_types';
@@ -124,5 +126,98 @@ describe('useConfigureCasesController', () => {
     const [[request]] = persistCaseConfigure.mock.calls;
     expect(request.observableTypes).toEqual([]);
     expect(request).not.toHaveProperty('observableTypeSettings');
+  });
+
+  describe('the add and edit flyout', () => {
+    const storedCustomSettings = {
+      key: 'employee-id',
+      valuePattern: '^E\\d{6}$',
+      paths: [{ path: 'user.employee_id', enabled: true, excludedValues: ['E000000'] }],
+    };
+
+    const Harness = () => {
+      const { onEditObservableType, AddOrEditObservableTypeFlyout, setFlyOutVisibility } =
+        useConfigureCasesController();
+
+      return (
+        <>
+          <button
+            type="button"
+            data-test-subj="edit-type"
+            onClick={() => onEditObservableType('employee-id')}
+          />
+          <button
+            type="button"
+            data-test-subj="add-type"
+            onClick={() => setFlyOutVisibility({ type: 'observableTypes', visible: true })}
+          />
+          {AddOrEditObservableTypeFlyout}
+        </>
+      );
+    };
+
+    beforeEach(() => {
+      useGetCaseConfigurationMock.mockReturnValue({
+        ...useCaseConfigureResponse,
+        data: {
+          ...useCaseConfigureResponse.data,
+          id: 'config-id',
+          version: 'config-version',
+          observableTypes: [customType],
+          observableTypeSettings: [...storedSettings, storedCustomSettings],
+        },
+      });
+    });
+
+    it('opens the edit flyout with the stored pattern', async () => {
+      renderWithTestingProviders(<Harness />);
+
+      await userEvent.click(screen.getByTestId('edit-type'));
+
+      expect(await screen.findByTestId('observable-type-value-pattern-input')).toHaveValue(
+        '^E\\d{6}$'
+      );
+    });
+
+    it('keeps the fields, the pattern and the other settings when the user edits only the label', async () => {
+      renderWithTestingProviders(<Harness />);
+
+      await userEvent.click(screen.getByTestId('edit-type'));
+      const labelInput = await screen.findByTestId('observable-type-label-input');
+      await userEvent.clear(labelInput);
+      await userEvent.type(labelInput, 'Employee number');
+      await userEvent.click(screen.getByTestId('common-flyout-save'));
+
+      await waitFor(() => expect(persistCaseConfigure).toHaveBeenCalledTimes(1));
+      expect(persistCaseConfigure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'config-id',
+          version: 'config-version',
+          observableTypes: [{ key: 'employee-id', label: 'Employee number' }],
+          observableTypeSettings: [...storedSettings, storedCustomSettings],
+        })
+      );
+    });
+
+    it('stores the pattern of a new custom type next to the existing settings', async () => {
+      renderWithTestingProviders(<Harness />);
+
+      await userEvent.click(screen.getByTestId('add-type'));
+      await userEvent.type(await screen.findByTestId('observable-type-label-input'), 'Badge');
+      await userEvent.type(screen.getByTestId('observable-type-value-pattern-input'), '^B\\d+$');
+      await userEvent.click(screen.getByTestId('common-flyout-save'));
+
+      await waitFor(() => expect(persistCaseConfigure).toHaveBeenCalledTimes(1));
+      const [[request]] = persistCaseConfigure.mock.calls;
+      expect(request.observableTypes).toEqual([
+        customType,
+        { key: expect.any(String), label: 'Badge' },
+      ]);
+      expect(request.observableTypeSettings).toEqual([
+        ...storedSettings,
+        storedCustomSettings,
+        { key: request.observableTypes[1].key, valuePattern: '^B\\d+$' },
+      ]);
+    });
   });
 });

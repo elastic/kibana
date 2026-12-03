@@ -10,6 +10,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
+  MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES,
   MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH,
   MAX_OBSERVABLE_TYPE_PATHS,
 } from '../../../common/constants';
@@ -52,6 +53,21 @@ describe('ObservableTypePathsTable', () => {
     expect(screen.getByText('No')).toBeInTheDocument();
   });
 
+  it('names each switch with the field and shows the state as text', () => {
+    renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+    expect(screen.getByRole('switch', { name: 'Extract values from source.ip' })).toBeChecked();
+    expect(
+      screen.getByRole('switch', { name: 'Extract values from destination.ip' })
+    ).not.toBeChecked();
+  });
+
+  it('gives the actions column a name for screen readers', () => {
+    renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+  });
+
   it('turns a field off and keeps the other fields as they are', async () => {
     renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 
@@ -59,7 +75,7 @@ describe('ObservableTypePathsTable', () => {
       screen.getByTestId('observable-type-path-switch-observable-type-ipv4-source.ip')
     );
 
-    expect(props.onChange).toHaveBeenCalledWith([
+    expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
       { path: 'source.ip', enabled: false },
       { path: 'destination.ip', enabled: false, excludedValues: ['127.0.0.1'] },
     ]);
@@ -72,7 +88,7 @@ describe('ObservableTypePathsTable', () => {
       screen.getByTestId('observable-type-path-switch-observable-type-ipv4-destination.ip')
     );
 
-    expect(props.onChange).toHaveBeenCalledWith([
+    expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
       { path: 'source.ip', enabled: true },
       { path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] },
     ]);
@@ -103,10 +119,27 @@ describe('ObservableTypePathsTable', () => {
       await userEvent.type(getInput(), 'client.ip');
       await userEvent.click(getAddButton());
 
-      expect(props.onChange).toHaveBeenCalledWith([
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
         ...props.paths,
         { path: 'client.ip', enabled: true },
       ]);
+    });
+
+    it('keeps the typed name until the saved field is in the list', async () => {
+      const { rerender } = renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client.ip');
+      await userEvent.click(getAddButton());
+
+      expect(getInput()).toHaveValue('client.ip');
+
+      rerender(
+        <ObservableTypePathsTable
+          {...props}
+          paths={[...props.paths, { path: 'client.ip', enabled: true }]}
+        />
+      );
+
       expect(getInput()).toHaveValue('');
     });
 
@@ -115,7 +148,7 @@ describe('ObservableTypePathsTable', () => {
 
       await userEvent.type(getInput(), 'client.ip{Enter}');
 
-      expect(props.onChange).toHaveBeenCalledWith([
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
         ...props.paths,
         { path: 'client.ip', enabled: true },
       ]);
@@ -127,7 +160,7 @@ describe('ObservableTypePathsTable', () => {
       await userEvent.type(getInput(), '  client.ip  ');
       await userEvent.click(getAddButton());
 
-      expect(props.onChange).toHaveBeenCalledWith([
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
         ...props.paths,
         { path: 'client.ip', enabled: true },
       ]);
@@ -152,6 +185,26 @@ describe('ObservableTypePathsTable', () => {
       await userEvent.type(getInput(), '{Enter}');
 
       expect(props.onChange).not.toHaveBeenCalled();
+    });
+
+    it('adds a field when the type has one field less than the maximum', async () => {
+      const paths = Array.from({ length: MAX_OBSERVABLE_TYPE_PATHS - 1 }, (_, index) => ({
+        path: `field.${index}`,
+        enabled: true,
+      }));
+
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
+
+      await userEvent.type(getInput(), 'client.ip');
+
+      expect(getAddButton()).toBeEnabled();
+
+      await userEvent.click(getAddButton());
+
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
+        ...paths,
+        { path: 'client.ip', enabled: true },
+      ]);
     });
 
     it('does not add a field when the type has the maximum number of fields', () => {
@@ -192,7 +245,7 @@ describe('ObservableTypePathsTable', () => {
         screen.getByTestId('observable-type-path-remove-observable-type-ipv4-source.ip')
       );
 
-      expect(props.onChange).toHaveBeenCalledWith([
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
         { path: 'destination.ip', enabled: false, excludedValues: ['127.0.0.1'] },
       ]);
     });
@@ -215,7 +268,7 @@ describe('ObservableTypePathsTable', () => {
 
       await userEvent.type(getCombo('source.ip'), '  10.0.0.1  {Enter}');
 
-      expect(props.onChange).toHaveBeenCalledWith([
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
         { path: 'source.ip', enabled: true, excludedValues: ['  10.0.0.1  '] },
         props.paths[1],
       ]);
@@ -227,21 +280,30 @@ describe('ObservableTypePathsTable', () => {
 
       await userEvent.type(getCombo('user.id'), 'employee-42{Enter}');
 
-      expect(props.onChange).toHaveBeenCalledWith([
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
         { path: 'user.id', enabled: true, excludedValues: ['Employee-42', 'employee-42'] },
       ]);
     });
 
-    it('does not add an empty or duplicate value', async () => {
+    it('does not add an empty value and shows no message', async () => {
       renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 
       await userEvent.type(getCombo('destination.ip'), '   {Enter}');
+
+      expect(props.onChange).not.toHaveBeenCalled();
+      expect(screen.queryByText('This value is already excluded.')).not.toBeInTheDocument();
+    });
+
+    it('does not add a duplicate value and says why', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
       await userEvent.type(getCombo('destination.ip'), '127.0.0.1{Enter}');
 
       expect(props.onChange).not.toHaveBeenCalled();
+      expect(screen.getByText('This value is already excluded.')).toBeInTheDocument();
     });
 
-    it('does not add a value that is too long', async () => {
+    it('does not add a value that is too long and says why', async () => {
       renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 
       await userEvent.click(getCombo('source.ip'));
@@ -249,6 +311,38 @@ describe('ObservableTypePathsTable', () => {
       await userEvent.keyboard('{Enter}');
 
       expect(props.onChange).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(
+          `A value can have at most ${MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH} characters.`
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('does not add a value when the field has the maximum number of values and says why', async () => {
+      const excludedValues = Array.from(
+        { length: MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES },
+        (_, index) => `value-${index}`
+      );
+      const paths = [{ path: 'user.id', enabled: true, excludedValues }];
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
+
+      await userEvent.type(getCombo('user.id'), 'one-more{Enter}');
+
+      expect(props.onChange).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(
+          `Maximum number of ${MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES} excluded values reached.`
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('clears the message when the user types again', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getCombo('destination.ip'), '127.0.0.1{Enter}');
+      await userEvent.type(getCombo('destination.ip'), '1');
+
+      expect(screen.queryByText('This value is already excluded.')).not.toBeInTheDocument();
     });
 
     it('removes the excluded values key when the last value is removed', async () => {
@@ -256,7 +350,7 @@ describe('ObservableTypePathsTable', () => {
 
       await userEvent.click(screen.getByTitle('Remove 127.0.0.1 from selection in this group'));
 
-      expect(props.onChange).toHaveBeenCalledWith([
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
         props.paths[0],
         { path: 'destination.ip', enabled: false },
       ]);
