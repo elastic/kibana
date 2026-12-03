@@ -93,7 +93,9 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const { analytics, http } = useStartServices();
 
-  const isCheckEnabled = isIacProvisionerEnabled && integrations.length > 0;
+  // A policy being edited is checked even with every input off: the identity may then grant less.
+  const isCheckEnabled =
+    isIacProvisionerEnabled && (integrations.length > 0 || packagePolicyId !== undefined);
 
   const { data, isInitialLoading } = useVerifyIacKey({
     cloudConnectorId,

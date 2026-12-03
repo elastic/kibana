@@ -726,6 +726,22 @@ describe('verifyCloudConnectorIacKey', () => {
       });
     };
 
+    it('writes nothing for a check that replaced the edited policy, which is not saved yet', async () => {
+      soClient.get.mockResolvedValueOnce(
+        connector({ iac_key: 'sha256:old', iac_upgrade_status: 'upgrade_available' })
+      );
+      mockedRender.mockResolvedValueOnce(rendered(false, 'sha256:old'));
+
+      await verifyCloudConnectorIacKey(soClient, 'cc-1', [], {
+        excludePackagePolicyId: 'policy-1',
+      });
+
+      expect(soClient.update).not.toHaveBeenCalled();
+      expect(reportIacProvisionerKeyVerificationCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ surface: 'onboarding' })
+      );
+    });
+
     it('writes the status only, never the checked-at stamp, which belongs to the daily task', async () => {
       // A re-check that stamped the time would make it look as if the task had just run.
       soClient.get.mockResolvedValueOnce(connector({ iac_key: 'sha256:same' }));

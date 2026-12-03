@@ -13,6 +13,8 @@ import { i18n } from '@kbn/i18n';
 import type { UpdateCloudConnectorRequest } from '../../../../common/types/rest_spec/cloud_connector';
 import { CLOUD_CONNECTOR_API_ROUTES } from '../../../constants';
 
+import { VERIFY_IAC_KEY_QUERY_KEY } from './use_verify_iac_key';
+
 interface CloudConnector {
   id: string;
   name: string;
@@ -69,6 +71,8 @@ export const useUpdateCloudConnector = (
         // Invalidate relevant queries
         queryClient.invalidateQueries(['get-cloud-connectors']);
         queryClient.invalidateQueries(['cloud-connector-usage', cloudConnectorId]);
+        // A changed identity (a stack ARN added, for example) is checked again where it is shown.
+        queryClient.invalidateQueries([VERIFY_IAC_KEY_QUERY_KEY, cloudConnectorId]);
 
         notifications?.toasts.addSuccess({
           title: i18n.translate('xpack.fleet.cloudConnector.updateSuccess', {

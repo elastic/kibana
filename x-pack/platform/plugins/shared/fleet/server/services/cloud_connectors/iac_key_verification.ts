@@ -301,8 +301,10 @@ export const verifyCloudConnectorIacKey = async (
   const startTime = Date.now();
   // An empty array is the flyout asking about the connector as it stands, same as omitting it.
   const isAddingIntegrations = Boolean(newIntegrations?.length);
-  // Only the AWS onboarding adds integrations, so the telemetry surface follows the set.
-  const surface: IacKeySurface = isAddingIntegrations ? 'onboarding' : 'flyout';
+  // A check that adds integrations, or replaces the edited policy's saved ones, describes a set the
+  // user has not saved yet; only a plain re-check describes the connector as it is stored.
+  const isUnsavedSet = isAddingIntegrations || excludePackagePolicyId !== undefined;
+  const surface: IacKeySurface = isUnsavedSet ? 'onboarding' : 'flyout';
 
   // SO reads propagate (the route maps them to 404/500); only the render call fails open —
   // answering "up to date" during an SO outage would be the worse lie.
@@ -370,7 +372,7 @@ export const verifyCloudConnectorIacKey = async (
       });
   // Only a plain re-check describes the connector as it is stored; an onboarding check
   // carries integrations the user has not saved yet, so its verdict must not be written down.
-  if (!isAddingIntegrations) {
+  if (!isUnsavedSet) {
     await persistUpgradeStatus(
       soClient,
       cloudConnectorId,

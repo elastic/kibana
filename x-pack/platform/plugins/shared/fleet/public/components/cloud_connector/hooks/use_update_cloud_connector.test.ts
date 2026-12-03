@@ -12,6 +12,8 @@ import React from 'react';
 
 import { CLOUD_CONNECTOR_API_ROUTES } from '../../../constants';
 
+import { VERIFY_IAC_KEY_QUERY_KEY } from './use_verify_iac_key';
+
 import { useUpdateCloudConnector } from './use_update_cloud_connector';
 
 jest.mock('@kbn/kibana-react-plugin/public');
@@ -93,6 +95,19 @@ describe('useUpdateCloudConnector', () => {
       CLOUD_CONNECTOR_API_ROUTES.UPDATE_PATTERN.replace('{cloudConnectorId}', 'connector-123'),
       { body: JSON.stringify({ name: 'Updated Name' }) }
     );
+  });
+
+  it('re-checks the identity template after an update, for example a stack ARN added', async () => {
+    mockHttp.put.mockResolvedValue({ item: mockCloudConnector });
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
+
+    const { result } = renderHook(() => useUpdateCloudConnector('connector-123'), { wrapper });
+    act(() => {
+      result.current.mutate({ name: 'Updated Name' });
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(invalidate).toHaveBeenCalledWith([VERIFY_IAC_KEY_QUERY_KEY, 'connector-123']);
   });
 
   it('should show success toast on successful update', async () => {

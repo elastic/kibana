@@ -155,7 +155,9 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   // and while its first verdict is pending. Readiness therefore starts pessimistic exactly when
   // a check will run (same condition IacKeyCheck uses), so Deploy cannot be pressed during the
   // verify round-trip; with no check coming, nothing would ever flip it back to true.
-  const willRunIacCheck = isIacProvisionerEnabled && (integrations?.length ?? 0) > 0;
+  // The edited policy is checked even with every input off (its identity may then grant less).
+  const hasCheckableSet = (integrations?.length ?? 0) > 0 || packagePolicyId !== undefined;
+  const willRunIacCheck = isIacProvisionerEnabled && hasCheckableSet;
   // Stable identity of the set, for the check key below.
   const integrationsKey = useMemo(() => JSON.stringify(integrations ?? []), [integrations]);
   const initialCheckValidity = !willRunIacCheck;
@@ -700,7 +702,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
             accountType={accountType}
             packageName={packageName}
           />
-          {integrations && integrations.length > 0 && (
+          {integrations && hasCheckableSet && (
             <>
               <EuiSpacer size="m" />
               {/* Keyed per identity AND integration set so the check's change-only reporting,

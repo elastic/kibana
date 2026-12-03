@@ -104,8 +104,10 @@ async function mockVerify(page: ScoutPage, coverage: Record<string, IdentityCove
         .flatMap(({ policyTemplates }) => policyTemplates ?? [])
         .filter(({ name }) => name === 'cloudwatch')
         .flatMap(({ enabledInputs }) => enabledInputs ?? []);
+      // Without the policy id the server merges this policy's saved inputs (both on) back in.
       const coversRequest =
-        cloudwatchInputs.includes('aws-cloudwatch') && cloudwatchInputs.includes('aws/metrics');
+        !requests.at(-1)?.packagePolicyId ||
+        (cloudwatchInputs.includes('aws-cloudwatch') && cloudwatchInputs.includes('aws/metrics'));
       await route.fulfill({
         json: coversRequest
           ? { ...base, matches: true, outcome: 'matches' }
@@ -208,12 +210,15 @@ async function mockAgentlessPolicy(
   return saved;
 }
 
+/** Answers the stack-update launch; returns the render requests, which carry the set the template grants. */
 async function mockUpdateLaunch(page: ScoutPage) {
+  const renders: Array<Record<string, any>> = [];
   await page.route(callbackAvailabilityRoute, (route) =>
     route.fulfill({ json: { available: true, kibana_url: 'https://kibana.example.com' } })
   );
-  await page.route(renderTemplateRoute, (route) =>
-    route.fulfill({
+  await page.route(renderTemplateRoute, (route, request) => {
+    renders.push((request.postDataJSON() as Record<string, any>) ?? {});
+    return route.fulfill({
       json: {
         render: true,
         templateSha: 'sha256:test-template',
@@ -221,13 +226,14 @@ async function mockUpdateLaunch(page: ScoutPage) {
         expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
         blueprint: { id: 'aws/workload_identity_federation', version: '1.4.0' },
       },
-    })
-  );
+    });
+  });
   await page
     .context()
     .route(awsConsole, (route) =>
       route.fulfill({ contentType: 'text/html', body: '<html><body>AWS console</body></html>' })
     );
+  return renders;
 }
 
 async function openEdit(page: ScoutPage) {
@@ -382,7 +388,7 @@ test.describe(
           deployedForCloudwatchLogsAndMetrics: true,
         },
       });
-      await mockUpdateLaunch(page);
+      const renders = await mockUpdateLaunch(page);
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a', {
         cloudwatch: true,
       });
@@ -398,6 +404,9 @@ test.describe(
       expect(verifyRequests.at(-1)).toMatchObject({ packagePolicyId: policyId });
 
       await launchUpdate(page, stackArnA);
+      // The update renders the smaller set: the metrics input is no longer granted.
+      expect(JSON.stringify(renders.at(-1)?.integrations)).toContain('aws-cloudwatch');
+      expect(JSON.stringify(renders.at(-1)?.integrations)).not.toContain('aws/metrics');
       await expect(page.getByTestId(saveButton)).toBeEnabled();
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });

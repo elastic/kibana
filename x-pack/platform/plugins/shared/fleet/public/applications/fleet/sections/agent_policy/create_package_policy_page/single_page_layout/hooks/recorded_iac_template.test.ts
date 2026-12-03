@@ -11,6 +11,16 @@ const guardDutyIntegrations = [
   { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['httpjson'] }] },
 ];
 
+describe('getIdentityFederationIntegrations', () => {
+  it('is empty when no input is enabled, so no package without templates is checked', () => {
+    expect(
+      getIdentityFederationIntegrations('aws', [
+        { type: 'httpjson', policy_template: 'guardduty', enabled: false, streams: [] },
+      ])
+    ).toEqual([]);
+  });
+});
+
 describe('toRecordedIacTemplate', () => {
   it('tags the rendered template with the identity and integrations key it was launched for', () => {
     expect(

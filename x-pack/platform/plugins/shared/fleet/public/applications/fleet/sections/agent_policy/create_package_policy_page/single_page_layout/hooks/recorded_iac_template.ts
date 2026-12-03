@@ -13,11 +13,14 @@ import type {
 } from '../../../../../../../components/cloud_connector/components/iac_key_check';
 import type { GuardedCloudConnectorIac } from '../../../../../../../hooks/use_request/pending_cloud_connector_iac';
 
-/** The integration set the shared AWS setup renders and checks templates for. */
+/** The integration set the shared AWS setup renders and checks templates for; empty with no input on. */
 export const getIdentityFederationIntegrations = (
   packageName: string,
   inputs: NewPackagePolicy['inputs']
-) => [{ name: packageName, policyTemplates: getEnabledInputsByPolicyTemplate({ inputs }) }];
+) => {
+  const policyTemplates = getEnabledInputsByPolicyTemplate({ inputs });
+  return policyTemplates.length > 0 ? [{ name: packageName, policyTemplates }] : [];
+};
 
 /**
  * Template details from an Existing Identity stack-update launch, tagged with what it was for, so

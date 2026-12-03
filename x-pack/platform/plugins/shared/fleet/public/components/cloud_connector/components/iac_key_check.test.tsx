@@ -342,6 +342,16 @@ describe('IacKeyCheck', () => {
     );
   });
 
+  it('still checks a policy being edited with every input turned off', () => {
+    mockVerifyResult({ matches: true, outcome: 'matches', integrations: [] });
+
+    renderWithIntl(<IacKeyCheck {...defaultProps} integrations={[]} packagePolicyId="policy-1" />);
+
+    expect(mockUseVerifyIacKey).toHaveBeenLastCalledWith(
+      expect.objectContaining({ integrations: [], packagePolicyId: 'policy-1', enabled: true })
+    );
+  });
+
   describe('actions', () => {
     it('clicking Update reports telemetry and invokes launchButtonProps.onClick', async () => {
       mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });

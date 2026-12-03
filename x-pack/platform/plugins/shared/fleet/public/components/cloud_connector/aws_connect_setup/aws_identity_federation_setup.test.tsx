@@ -1574,6 +1574,19 @@ describe('AwsIdentityFederationSetup', () => {
       expect(lastReadyValue(onReadyChange)).toBe(true);
     });
 
+    it('keeps checking, and blocks until a verdict, when every input of the edited policy is off', async () => {
+      renderSetup({
+        cloud,
+        integrations: [],
+        isEditPage: true,
+        initialConnectorId: 'connector-1',
+        packagePolicyId: 'policy-1',
+      });
+
+      await waitFor(() => expect(lastIacKeyCheckProps()?.packagePolicyId).toBe('policy-1'));
+      expect(lastReadyValue(onReadyChange)).toBe(false);
+    });
+
     it('passes the package policy being edited to the check', async () => {
       renderSetup({
         cloud,
