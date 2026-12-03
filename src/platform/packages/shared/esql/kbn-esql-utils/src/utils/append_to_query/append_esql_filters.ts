@@ -12,14 +12,7 @@ import { convertEsqlFiltersToESQLExpression } from '../convert_filters_to_esql';
 import { getComputedColumnsInOutput } from '../get_query_summary';
 import { injectWhereClauseBeforeTrailingSortAndLimit } from '../inject_where_after_source';
 
-/**
- * Adds the filters on columns created by an ES|QL query (`kind: 'esql'`) as a WHERE at the end of the query,
- * before the SORT and LIMIT that end it. Only the filters of columns that the query outputs are applied,
- * the others are for other queries.
- * @param query The ES|QL query.
- * @param filters The filters, the ones that are not ES|QL ones are ignored.
- * @returns The query with the WHERE, or the same query when there is nothing to apply.
- */
+/** Adds the ES|QL filters on the columns that the query outputs as a WHERE at its end, before a trailing SORT and LIMIT. */
 export const appendEsqlFiltersToESQLQuery = async (
   query: string,
   filters: Filter[]

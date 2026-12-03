@@ -382,14 +382,21 @@ describe('createFiltersFromClickEvent', () => {
           });
         });
 
-        test('keeps a date that is already text', async () => {
-          table.rows[0][table.columns[0].id] = '2023-11-14T22:13:20.000Z';
+        test('keeps a date that is already text as it is', async () => {
+          // not in the format of toISOString, so converting it would change it
+          table.rows[0][table.columns[0].id] = '2023-11-14T22:13:20Z';
 
           const filter = await createFilterESQL(table, 0, 0);
 
-          expect(filter[0].query).toEqual({
-            match_phrase: { message: '2023-11-14T22:13:20.000Z' },
-          });
+          expect(filter[0].query).toEqual({ match_phrase: { message: '2023-11-14T22:13:20Z' } });
+        });
+
+        test('keeps a number that is not a valid epoch, instead of failing', async () => {
+          table.rows[0][table.columns[0].id] = 1e20;
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter[0].query).toEqual({ match_phrase: { message: 1e20 } });
         });
 
         test('writes every date of several values as text', async () => {

@@ -201,10 +201,13 @@ const invertedRawValueMap: InvertedRawValueMap = new Map(
 );
 
 /** Builds a getLegendAction component for the given layer. */
-const buildComponent = (layer: DataLayerConfig): React.ComponentType<LegendActionProps> =>
+const buildComponent = (
+  layer: DataLayerConfig,
+  onFilter: jest.Mock = jest.fn()
+): React.ComponentType<LegendActionProps> =>
   getLegendAction(
     [layer],
-    jest.fn(),
+    onFilter,
     [legendCellValueActions],
     {
       first: {
@@ -297,6 +300,25 @@ describe('getLegendAction', () => {
     await user.click(screen.getByRole('button', { name: /legend actions/i }));
     await waitFor(() => expect(screen.queryByTitle(/filter options/)).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: /legend actions/i })).toBeInTheDocument();
+  });
+
+  it('calls onFilter with the clicked value, and negated for Filter out', async () => {
+    const onFilter = jest.fn();
+    const Component = buildComponent(sampleLayer, onFilter);
+
+    const { user } = await renderAndOpen(Component, makeSeriesProps("Women's Accessories"));
+    await user.click(await screen.findByRole('menuitem', { name: 'Filter for' }));
+    expect(onFilter).toHaveBeenLastCalledWith({
+      data: [expect.objectContaining({ value: "Women's Accessories" })],
+      negate: undefined,
+    });
+
+    await user.click(screen.getByRole('button', { name: /legend actions/i }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Filter out' }));
+    expect(onFilter).toHaveBeenLastCalledWith({
+      data: [expect.objectContaining({ value: "Women's Accessories" })],
+      negate: true,
+    });
   });
 
   it('closes on Escape or outside click and returns focus to the trigger', async () => {

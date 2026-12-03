@@ -241,17 +241,10 @@ export function isComputedColumn(fieldName: string, summary: ESQLCommandSummary)
   return summary.newColumns.has(fieldName) || Boolean(summary.metadataColumns?.has(fieldName));
 }
 
-/**
- * Returns the columns that the query creates (EVAL, STATS, DISSECT, ...) and that are part of its output.
- * Each command knows the columns that it leaves (`columnsAfter`), so STATS, KEEP, DROP or RENAME are considered.
- * The fields of the sources are not asked for, so there are no requests and the index fields are not included,
- * except the ones that STATS groups by.
- * A query with syntax errors has no columns, Elasticsearch reports its errors when it runs.
- * @param query The ES|QL query.
- * @returns The names of the columns.
- */
+/** Returns the names of the columns that the query creates and outputs, without asking for the fields of its sources. */
 export async function getComputedColumnsInOutput(query: string): Promise<ReadonlySet<string>> {
   const { root, errors } = parseEsqlCached(query);
+  // Elasticsearch reports the errors of the query when it runs
   if (errors.length > 0) {
     return new Set();
   }

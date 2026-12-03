@@ -42,11 +42,7 @@ export function injectWhereClauseAfterSourceCommand(esql: string, whereExpressio
 // the commands that only order or limit the rows, so they don't change the columns
 const TRAILING_COMMANDS = ['sort', 'limit'];
 
-/**
- * Injects a WHERE clause before the SORT and LIMIT commands that end the query, so they apply to the
- * rows that match, instead of the WHERE filtering the rows that they kept. When the query does not end
- * with them, the WHERE goes at the end of the query.
- */
+/** Injects a WHERE clause before the SORT and LIMIT commands that end the query, or at its end when it has none. */
 export function injectWhereClauseBeforeTrailingSortAndLimit(
   esql: string,
   whereExpression: string
@@ -55,6 +51,7 @@ export function injectWhereClauseBeforeTrailingSortAndLimit(
     return esql;
   }
   const { root } = parseEsqlCached(esql);
+  // so the SORT and LIMIT apply to the rows that match, not the WHERE to the rows that they kept
   const lastCommand = [...root.commands]
     .reverse()
     .find(({ name }) => !TRAILING_COMMANDS.includes(name));

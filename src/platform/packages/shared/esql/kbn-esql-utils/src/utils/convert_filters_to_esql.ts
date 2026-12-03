@@ -83,11 +83,7 @@ export const convertFiltersToESQLExpression = (filters: Filter[]): FilterTransla
   };
 };
 
-/**
- * Converts the filters on the columns that an ES|QL query creates (`kind: 'esql'`) to a WHERE expression
- * for the end of that query, where the columns exist. The other filters are ignored.
- * The match operator is not used as it can't be used on the columns that a query creates.
- */
+/** Converts the `kind: 'esql'` filters to a WHERE expression for the end of a query, where its created columns exist. */
 export const convertEsqlFiltersToESQLExpression = (filters: Filter[]): string => {
   const expressions: string[] = [];
 
