@@ -53,7 +53,7 @@ export const getStreamsUnitHealthRoute = createServerRoute({
     return {
       liveness: await unitStatsClient.getUnitLiveness({
         unitId: params.path.id,
-        createdAt: metadata.created_at,
+        firstPublishedAt: metadata.first_published_at,
         canReport: canUnitReport(unit),
       }),
     };

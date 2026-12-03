@@ -18,12 +18,12 @@ jest.mock('../../../lib/saved_objects/streams_unit_service', () => ({
 
 const liveness = { state: 'up', last_seen: '2026-11-25T18:37:31.248Z' };
 
-const createdAt = '2026-11-25T10:00:00.000Z';
+const firstPublishedAt = '2026-11-25T10:00:00.000Z';
 
 const storedUnit = (destinations: Array<{ id: string; type: string }>) => ({
   unit: { sources: [], destinations, pipelines: [] },
   ui_metadata: {},
-  metadata: { created_at: createdAt },
+  metadata: { first_published_at: firstPublishedAt },
 });
 
 const route = getStreamsUnitHealthRoute['GET /internal/streams/unit/{id}/_health'];
@@ -50,12 +50,12 @@ describe('GET /internal/streams/unit/{id}/_health handler', () => {
     mockGetUnitLiveness.mockReset().mockResolvedValue(liveness);
   });
 
-  it('returns the liveness of the unit, given when it was created and that it can report', async () => {
+  it('returns the liveness of the unit, given when it was first published and that it can report', async () => {
     const response = await callHandler();
 
     expect(mockGetUnitLiveness).toHaveBeenCalledWith({
       unitId: 'default',
-      createdAt,
+      firstPublishedAt,
       canReport: true,
     });
     expect(response).toEqual({ liveness });

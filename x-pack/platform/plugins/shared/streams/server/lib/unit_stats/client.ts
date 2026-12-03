@@ -185,18 +185,18 @@ export class UnitStatsClient {
   }
 
   /**
-   * Whether the unit is up, from its newest heartbeat and when the unit was created, read relative
+   * Whether the unit is up, from its newest heartbeat and when the unit was first published, read relative
    * to now. A unit that has not reported yet has no stream, so it has no heartbeat and the query
    * is skipped. A failure throws as a `UnitStatsError`.
    */
   async getUnitLiveness({
     unitId,
-    createdAt,
+    firstPublishedAt,
     canReport,
     now = new Date(),
   }: {
     unitId: string;
-    createdAt: string | undefined;
+    firstPublishedAt: string | undefined;
     canReport: boolean;
     now?: Date;
   }): Promise<StreamsUnit.HealthResponse['liveness']> {
@@ -207,7 +207,7 @@ export class UnitStatsClient {
         ? readHeartbeatLastSeen(await this.runQuery(buildUnitHeartbeatQuery({ unitId, now })))
         : null;
 
-      return toUnitLiveness({ lastSeen, createdAt, canReport, now });
+      return toUnitLiveness({ lastSeen, firstPublishedAt, canReport, now });
     } catch (error) {
       const failure = toSearchError(error, what);
       this.logFailure(failure, { unitId, what });

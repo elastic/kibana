@@ -38,12 +38,12 @@ describe('readHeartbeatLastSeen', () => {
 describe('toUnitLiveness', () => {
   const liveness = (input: {
     lastSeen?: string | null;
-    createdAt?: string | undefined;
+    firstPublishedAt?: string | undefined;
     canReport?: boolean;
   }) =>
     toUnitLiveness({
       lastSeen: null,
-      createdAt: ago(OLD_MS),
+      firstPublishedAt: ago(OLD_MS),
       canReport: true,
       now,
       ...input,
@@ -66,9 +66,9 @@ describe('toUnitLiveness', () => {
     it('is up whatever the creation time says', () => {
       const lastSeen = ago(30_000);
 
-      expect(liveness({ lastSeen, createdAt: ago(1_000) }).state).toBe('up');
-      expect(liveness({ lastSeen, createdAt: ago(OLD_MS) }).state).toBe('up');
-      expect(liveness({ lastSeen, createdAt: undefined }).state).toBe('up');
+      expect(liveness({ lastSeen, firstPublishedAt: ago(1_000) }).state).toBe('up');
+      expect(liveness({ lastSeen, firstPublishedAt: ago(OLD_MS) }).state).toBe('up');
+      expect(liveness({ lastSeen, firstPublishedAt: undefined }).state).toBe('up');
     });
 
     it('is up for a unit that cannot report but sends a heartbeat', () => {
@@ -92,23 +92,23 @@ describe('toUnitLiveness', () => {
     it('is no heartbeat however old or recent the creation time is', () => {
       const expected = { state: 'no_heartbeat', last_seen: null };
 
-      expect(liveness({ canReport: false, createdAt: ago(1_000) })).toEqual(expected);
-      expect(liveness({ canReport: false, createdAt: ago(OLD_MS) })).toEqual(expected);
+      expect(liveness({ canReport: false, firstPublishedAt: ago(1_000) })).toEqual(expected);
+      expect(liveness({ canReport: false, firstPublishedAt: ago(OLD_MS) })).toEqual(expected);
     });
   });
 
   describe('the come-up period', () => {
-    it('is no heartbeat for a recently created unit with no heartbeat', () => {
-      expect(liveness({ createdAt: ago(1_000) })).toEqual({
+    it('is no heartbeat for a unit first published within the period, with no heartbeat', () => {
+      expect(liveness({ firstPublishedAt: ago(1_000) })).toEqual({
         state: 'no_heartbeat',
         last_seen: null,
       });
     });
 
-    it('is no heartbeat, keeping the old heartbeat time, for a stale unit that was just saved', () => {
+    it('is no heartbeat, keeping the old heartbeat time, for a stale unit first published just now', () => {
       const lastSeen = ago(STALE_MS);
 
-      expect(liveness({ lastSeen, createdAt: ago(1_000) })).toEqual({
+      expect(liveness({ lastSeen, firstPublishedAt: ago(1_000) })).toEqual({
         state: 'no_heartbeat',
         last_seen: lastSeen,
       });
@@ -117,19 +117,21 @@ describe('toUnitLiveness', () => {
     it('ends at the come-up period, and not before', () => {
       const lastSeen = ago(STALE_MS);
 
-      expect(liveness({ lastSeen, createdAt: ago(NEW_UNIT_COME_UP_PERIOD_MS - 1) }).state).toBe(
-        'no_heartbeat'
+      expect(
+        liveness({ lastSeen, firstPublishedAt: ago(NEW_UNIT_COME_UP_PERIOD_MS - 1) }).state
+      ).toBe('no_heartbeat');
+      expect(liveness({ lastSeen, firstPublishedAt: ago(NEW_UNIT_COME_UP_PERIOD_MS) }).state).toBe(
+        'down'
       );
-      expect(liveness({ lastSeen, createdAt: ago(NEW_UNIT_COME_UP_PERIOD_MS) }).state).toBe('down');
     });
 
-    it('gives a re-saved stale unit no heartbeat until the period ends, then down', () => {
+    it('gives a stale new unit no heartbeat until the period ends, then down', () => {
       const lastSeen = ago(STALE_MS);
-      const savedAt = new Date(now.getTime() - 1_000);
+      const publishedAt = new Date(now.getTime() - 1_000);
       const at = (elapsedMs: number) =>
         toUnitLiveness({
           lastSeen,
-          createdAt: savedAt.toISOString(),
+          firstPublishedAt: publishedAt.toISOString(),
           canReport: true,
           now: new Date(now.getTime() + elapsedMs),
         });
@@ -154,8 +156,8 @@ describe('toUnitLiveness', () => {
       const lastSeen = ago(STALE_MS);
       const expected = { state: 'down', last_seen: lastSeen };
 
-      expect(liveness({ lastSeen, createdAt: undefined })).toEqual(expected);
-      expect(liveness({ lastSeen, createdAt: 'not a date' })).toEqual(expected);
+      expect(liveness({ lastSeen, firstPublishedAt: undefined })).toEqual(expected);
+      expect(liveness({ lastSeen, firstPublishedAt: 'not a date' })).toEqual(expected);
     });
   });
 
@@ -167,8 +169,8 @@ describe('toUnitLiveness', () => {
     it('is no heartbeat when the creation time is missing or not a date', () => {
       const expected = { state: 'no_heartbeat', last_seen: null };
 
-      expect(liveness({ createdAt: undefined })).toEqual(expected);
-      expect(liveness({ createdAt: 'not a date' })).toEqual(expected);
+      expect(liveness({ firstPublishedAt: undefined })).toEqual(expected);
+      expect(liveness({ firstPublishedAt: 'not a date' })).toEqual(expected);
     });
   });
 });

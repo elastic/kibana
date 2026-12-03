@@ -1307,12 +1307,14 @@ describe('UnitStatsClient.getUnitLiveness', () => {
   const heartbeatEsql = (respond: () => EsqlResponse = () => heartbeatAgo(30_000)) =>
     jest.fn(async ({ query }: { query: string }) => (isProbe(query) ? responses.probe : respond()));
 
-  const oldCreatedAt = new Date(now.getTime() - NEW_UNIT_COME_UP_PERIOD_MS * 100).toISOString();
+  const oldFirstPublishedAt = new Date(
+    now.getTime() - NEW_UNIT_COME_UP_PERIOD_MS * 100
+  ).toISOString();
 
   const getLiveness = (
     esql: jest.Mock,
     logger = loggingSystemMock.createLogger(),
-    { createdAt = oldCreatedAt, canReport = true } = {}
+    { firstPublishedAt = oldFirstPublishedAt, canReport = true } = {}
   ) =>
     new UnitStatsClient({
       esClient: {
@@ -1320,7 +1322,7 @@ describe('UnitStatsClient.getUnitLiveness', () => {
         security: { hasPrivileges },
       } as unknown as ElasticsearchClient,
       logger,
-    }).getUnitLiveness({ unitId: 'default', createdAt, canReport, now });
+    }).getUnitLiveness({ unitId: 'default', firstPublishedAt, canReport, now });
 
   beforeEach(() => {
     hasPrivileges.mockReset().mockResolvedValue({ has_all_requested: true });
@@ -1357,15 +1359,15 @@ describe('UnitStatsClient.getUnitLiveness', () => {
     expect(query).toContain(`@timestamp < "${now.toISOString()}"`);
   });
 
-  it('is no heartbeat, keeping the heartbeat time, for a stale unit created within the come-up period', async () => {
+  it('is no heartbeat, keeping the heartbeat time, for a stale unit first published within the come-up period', async () => {
     const stale = UNIT_HEARTBEAT_DOWN_THRESHOLD_MS + 1;
-    const createdAt = new Date(now.getTime() - 1_000).toISOString();
+    const firstPublishedAt = new Date(now.getTime() - 1_000).toISOString();
 
     await expect(
       getLiveness(
         heartbeatEsql(() => heartbeatAgo(stale)),
         undefined,
-        { createdAt }
+        { firstPublishedAt }
       )
     ).resolves.toEqual({
       state: 'no_heartbeat',
