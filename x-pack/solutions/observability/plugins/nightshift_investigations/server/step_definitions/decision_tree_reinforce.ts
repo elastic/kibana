@@ -167,7 +167,7 @@ export const decisionTreeReinforceStepDefinition = ({
       submissions_json: z
         .string()
         .describe(
-          'JSON array of nightshift_submit_optimizer_result arguments, in call order. A rejected call carries `rejected_tree_ids` (the trees it did not save), or `rejected: true` when its error names no trees. Empty when the agent did not submit.'
+          'JSON array of nightshift_submit_optimizer_result arguments, in call order. Empty when the agent did not submit.'
         ),
     }),
     handler: async (context) => {
