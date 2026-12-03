@@ -9,7 +9,7 @@ import type { FunctionComponent } from 'react';
 import React, { useCallback, useMemo, useState } from 'react';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import type { DataSetWithName, DataSource } from '../common';
+import type { DataSetWithName, DataSource, ResourceStateAction } from '../common';
 import { ConfirmDeleteDataSetModal } from './confirm_delete_data_set_modal';
 import { ConfirmDeleteDataSetsModal } from './confirm_delete_data_sets_modal';
 import { DatasetsTable, type DataSetListRow } from './datasets_table';
@@ -42,6 +42,7 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
   >(null);
   const [isDeletingDataSets, setIsDeletingDataSets] = useState(false);
   const [deleteDataSetsError, setDeleteDataSetsError] = useState<string | null>(null);
+  const [isUpdatingState, setIsUpdatingState] = useState(false);
 
   const dataSetItems: DataSetListRow[] = useMemo(() => {
     const sourceByName = new Map(dataSources.map((ds) => [ds.name, ds] as const));
@@ -63,6 +64,47 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
       });
     }
   }, [loadDataSets, toasts]);
+
+  const setDataSetsState = useCallback(
+    async (items: readonly DataSetListRow[], action: ResourceStateAction) => {
+      if (items.length === 0) {
+        return;
+      }
+
+      setIsUpdatingState(true);
+      try {
+        await datasetsClient.setState(
+          items.map((item) => item.name),
+          action
+        );
+        reportUiCounter?.(
+          action === 'open' ? UI_COUNTER_EVENTS.datasetOpen : UI_COUNTER_EVENTS.datasetClose,
+          items.length
+        );
+        setSelectedDataSets([]);
+      } catch (e) {
+        toasts.addDanger({
+          title:
+            action === 'open'
+              ? mainTranslations.setState.openErrorTitle
+              : mainTranslations.setState.closeErrorTitle,
+          text: getFlyoutSaveErrorMessage(e),
+        });
+      } finally {
+        setIsUpdatingState(false);
+        // Some datasets of a bulk request may have changed state even when another failed.
+        void refreshDataSets();
+      }
+    },
+    [datasetsClient, refreshDataSets, reportUiCounter, toasts]
+  );
+
+  const handleSetDataSetsState = useCallback(
+    (items: DataSetListRow[], action: ResourceStateAction) => {
+      void setDataSetsState(items, action);
+    },
+    [setDataSetsState]
+  );
 
   const handleDeleteDataSet = useCallback((item: DataSetListRow) => {
     setPendingDeleteDataSet(item);
@@ -145,7 +187,9 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
         items={dataSetItems}
         selectedItems={selectedDataSets}
         dataSourceNames={dataSourceNames}
+        isUpdatingState={isUpdatingState}
         onSelectionChange={setSelectedDataSets}
+        onSetState={handleSetDataSetsState}
         onDelete={handleDeleteDataSet}
         onDeleteSelected={handleDeleteSelectedDataSets}
       />

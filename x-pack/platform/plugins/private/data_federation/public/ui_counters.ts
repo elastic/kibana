@@ -17,9 +17,13 @@ export const UI_COUNTER_EVENTS = {
   datasourceCreate: 'datasource_create',
   datasourceUpdate: 'datasource_update',
   datasourceDelete: 'datasource_delete',
+  datasourceOpen: 'datasource_open',
+  datasourceClose: 'datasource_close',
   datasetCreate: 'dataset_create',
   datasetUpdate: 'dataset_update',
   datasetDelete: 'dataset_delete',
+  datasetOpen: 'dataset_open',
+  datasetClose: 'dataset_close',
 } as const;
 
 type DatasourceCreateByTypeEvent = `${typeof UI_COUNTER_EVENTS.datasourceCreate}_${DataSourceType}`;

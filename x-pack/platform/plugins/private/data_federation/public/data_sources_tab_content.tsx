@@ -6,10 +6,15 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import type { DataSetWithName, DataSourceWithSecrets, DataSource } from '../common';
+import type {
+  DataSetWithName,
+  DataSourceWithSecrets,
+  DataSource,
+  ResourceStateAction,
+} from '../common';
 import { CreateDataSourceFlyout } from './create_data_source_flyout';
 import { dataSourceFromListItem } from './create_data_source_flyout/data_source_flyout_initial_values';
 import { ConfirmDeleteDataSourceModal } from './confirm_delete_data_source_modal';
@@ -29,12 +34,14 @@ export interface DataSourcesTabContentProps {
   dataSources: DataSource[];
   dataSets: DataSetWithName[];
   loadDataSources: () => Promise<void>;
+  loadDataSets: () => Promise<void>;
 }
 
 export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps> = ({
   dataSources,
   dataSets,
   loadDataSources,
+  loadDataSets,
 }) => {
   const [flyout, setFlyout] = useState<DataSourceFlyoutState>({ mode: 'closed' });
   const [pendingDeleteDataSource, setPendingDeleteDataSource] = useState<DataSource | null>(null);
@@ -45,6 +52,7 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
   >(null);
   const [isDeletingDataSources, setIsDeletingDataSources] = useState(false);
   const [deleteDataSourcesError, setDeleteDataSourcesError] = useState<string | null>(null);
+  const [isUpdatingState, setIsUpdatingState] = useState(false);
   const {
     services: { dataSourcesClient, toasts, reportUiCounter },
   } = useKibana<DataFederationKibanaServices>();
@@ -71,15 +79,59 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
     return counts;
   }, [dataSets]);
 
-  useEffect(() => {
-    const filteredSelection = selectedDataSources.filter(
-      (item) => (dataSetsCountByDataSource.get(item.name) ?? 0) === 0
-    );
-    if (filteredSelection.length === selectedDataSources.length) {
-      return;
+  const refreshDataSets = useCallback(async () => {
+    try {
+      await loadDataSets();
+    } catch (e) {
+      toasts.addDanger({
+        title: mainTranslations.refreshDataSetsErrorTitle,
+        text: getFlyoutSaveErrorMessage(e),
+      });
     }
-    setSelectedDataSources(filteredSelection);
-  }, [dataSetsCountByDataSource, selectedDataSources]);
+  }, [loadDataSets, toasts]);
+
+  const setDataSourcesState = useCallback(
+    async (items: readonly DataSource[], action: ResourceStateAction) => {
+      if (items.length === 0) {
+        return;
+      }
+
+      setIsUpdatingState(true);
+      try {
+        await dataSourcesClient.setState(
+          items.map((item) => item.name),
+          action
+        );
+        reportUiCounter?.(
+          action === 'open' ? UI_COUNTER_EVENTS.datasourceOpen : UI_COUNTER_EVENTS.datasourceClose,
+          items.length
+        );
+        setSelectedDataSources([]);
+      } catch (e) {
+        toasts.addDanger({
+          title:
+            action === 'open'
+              ? mainTranslations.setState.openErrorTitle
+              : mainTranslations.setState.closeErrorTitle,
+          text: getFlyoutSaveErrorMessage(e),
+        });
+      } finally {
+        setIsUpdatingState(false);
+        // Some data sources of a bulk request may have changed state even when another failed,
+        // and a data source's state decides whether its datasets are effectively closed.
+        void refreshDataSources();
+        void refreshDataSets();
+      }
+    },
+    [dataSourcesClient, refreshDataSets, refreshDataSources, reportUiCounter, toasts]
+  );
+
+  const handleSetDataSourcesState = useCallback(
+    (items: DataSource[], action: ResourceStateAction) => {
+      void setDataSourcesState(items, action);
+    },
+    [setDataSourcesState]
+  );
 
   const onClose = useCallback(
     (result?: { savedChanges?: boolean }) => {
@@ -218,6 +270,8 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
         }
         onDelete={handleDeleteDataSource}
         onDeleteSelected={handleDeleteSelectedDataSources}
+        isUpdatingState={isUpdatingState}
+        onSetState={handleSetDataSourcesState}
       />
       {flyout.mode !== 'closed' ? (
         <CreateDataSourceFlyout

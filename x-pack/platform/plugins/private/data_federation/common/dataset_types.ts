@@ -5,12 +5,16 @@
  * 2.0.
  */
 
+import type { ResourceState } from './resource_state';
+
 export interface Dataset {
   data_source: string;
   resource: string;
   description?: string;
-  /** Treated as enabled when omitted. */
-  enabled?: boolean;
+  /** The dataset's own state, returned by `GET`. Changed only through `_open` / `_close`, never `PUT`. */
+  state?: ResourceState;
+  /** Whether queries can read the dataset; `closed` when the dataset or its data source is closed. */
+  effective_state?: ResourceState;
   settings?: DatasetSettings;
   /**
    * Optional dataset mapping declaration. When provided, it controls exposed column names and types.

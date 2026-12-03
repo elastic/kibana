@@ -68,6 +68,7 @@ describe('DatasetsTable', () => {
               selectedItems={[]}
               dataSourceNames={['ds1']}
               onSelectionChange={jest.fn()}
+              onSetState={jest.fn()}
               onDelete={jest.fn()}
               onDeleteSelected={jest.fn()}
               {...props}
@@ -91,15 +92,146 @@ describe('DatasetsTable', () => {
     );
   });
 
-  it('loads health as disabled for a dataset with enabled set to false', async () => {
+  it('loads health as disabled for a dataset whose effective state is closed', async () => {
     renderTable({
-      items: [{ ...createDataSetRow({ name: 'off', dataSource: 'ds1' }), enabled: false }],
+      items: [
+        {
+          ...createDataSetRow({ name: 'off', dataSource: 'ds1' }),
+          state: 'open',
+          effective_state: 'closed',
+        },
+      ],
     });
 
     expect(loadHealthStatus).toHaveBeenLastCalledWith(
       { name: 'off', itemType: 'dataset', disabled: true },
       expect.any(AbortSignal)
     );
+  });
+
+  describe('WHEN toggling a dataset from the row actions menu', () => {
+    it('SHOULD offer Close for an open dataset and request a close', async () => {
+      const onSetState = jest.fn();
+      const item = {
+        ...createDataSetRow({ name: 'set1', dataSource: 'ds1' }),
+        state: 'open' as const,
+      };
+      const { getByTestId, queryByTestId } = renderTable({ items: [item], onSetState });
+
+      fireEvent.click(getByTestId('dataSetsSetsActionsButton'));
+      expect(queryByTestId('dataSetsSetsOpenButton')).not.toBeInTheDocument();
+      fireEvent.click(getByTestId('dataSetsSetsCloseButton'));
+
+      expect(onSetState).toHaveBeenCalledWith([item], 'close');
+    });
+
+    it('SHOULD offer Open for a closed dataset and request an open', async () => {
+      const onSetState = jest.fn();
+      const item = {
+        ...createDataSetRow({ name: 'set1', dataSource: 'ds1' }),
+        state: 'closed' as const,
+      };
+      const { getByTestId, queryByTestId } = renderTable({ items: [item], onSetState });
+
+      fireEvent.click(getByTestId('dataSetsSetsActionsButton'));
+      expect(queryByTestId('dataSetsSetsCloseButton')).not.toBeInTheDocument();
+      fireEvent.click(getByTestId('dataSetsSetsOpenButton'));
+
+      expect(onSetState).toHaveBeenCalledWith([item], 'open');
+    });
+  });
+
+  describe('WHEN datasets are selected', () => {
+    const openItem = {
+      ...createDataSetRow({ name: 'set1', dataSource: 'ds1' }),
+      state: 'open' as const,
+    };
+    const closedItem = {
+      ...createDataSetRow({ name: 'set2', dataSource: 'ds1' }),
+      state: 'closed' as const,
+    };
+
+    const openBulkActionsMenu = (props: Partial<React.ComponentProps<typeof DatasetsTable>>) => {
+      const view = renderTable({ items: [openItem, closedItem], ...props });
+      fireEvent.click(view.getByTestId('dataSetsSetsBulkActionsButton'));
+      return view;
+    };
+
+    it('SHOULD let every dataset be selected, open or closed', async () => {
+      const { getAllByRole } = renderTable({ items: [openItem, closedItem] });
+
+      const rowCheckboxes = getAllByRole('checkbox').filter((checkbox) =>
+        checkbox.getAttribute('data-test-subj')?.startsWith('checkboxSelectRow')
+      );
+      expect(rowCheckboxes).toHaveLength(2);
+      rowCheckboxes.forEach((checkbox) => expect(checkbox).toBeEnabled());
+    });
+
+    it('SHOULD show a single manage button labeled with the selection count', async () => {
+      const { getByTestId } = renderTable({
+        items: [openItem, closedItem],
+        selectedItems: [openItem, closedItem],
+      });
+
+      expect(getByTestId('dataSetsSetsBulkActionsButton')).toHaveTextContent('Manage 2 datasets');
+    });
+
+    it('SHOULD offer delete, close, and open for a mixed selection', async () => {
+      const { getByTestId } = openBulkActionsMenu({ selectedItems: [openItem, closedItem] });
+
+      expect(getByTestId('dataSetsSetsBulkCloseButton')).toHaveTextContent('Close datasets');
+      expect(getByTestId('dataSetsSetsBulkOpenButton')).toHaveTextContent('Open datasets');
+      expect(getByTestId('dataSetsSetsDeleteButton')).toHaveTextContent('Delete datasets');
+    });
+
+    it('SHOULD omit open when every selected dataset is open', async () => {
+      const { getByTestId, queryByTestId } = openBulkActionsMenu({ selectedItems: [openItem] });
+
+      expect(getByTestId('dataSetsSetsBulkCloseButton')).toHaveTextContent('Close dataset');
+      expect(queryByTestId('dataSetsSetsBulkOpenButton')).not.toBeInTheDocument();
+      expect(getByTestId('dataSetsSetsDeleteButton')).toBeInTheDocument();
+    });
+
+    it('SHOULD omit close when every selected dataset is closed', async () => {
+      const { getByTestId, queryByTestId } = openBulkActionsMenu({ selectedItems: [closedItem] });
+
+      expect(getByTestId('dataSetsSetsBulkOpenButton')).toBeInTheDocument();
+      expect(queryByTestId('dataSetsSetsBulkCloseButton')).not.toBeInTheDocument();
+      expect(getByTestId('dataSetsSetsDeleteButton')).toBeInTheDocument();
+    });
+
+    it('SHOULD open only the closed selected datasets', async () => {
+      const onSetState = jest.fn();
+      const { getByTestId } = openBulkActionsMenu({
+        selectedItems: [openItem, closedItem],
+        onSetState,
+      });
+
+      fireEvent.click(getByTestId('dataSetsSetsBulkOpenButton'));
+      expect(onSetState).toHaveBeenCalledWith([closedItem], 'open');
+    });
+
+    it('SHOULD close only the open selected datasets', async () => {
+      const onSetState = jest.fn();
+      const { getByTestId } = openBulkActionsMenu({
+        selectedItems: [openItem, closedItem],
+        onSetState,
+      });
+
+      fireEvent.click(getByTestId('dataSetsSetsBulkCloseButton'));
+      expect(onSetState).toHaveBeenCalledWith([openItem], 'close');
+    });
+
+    it('SHOULD request deleting every selected dataset', async () => {
+      const onDeleteSelected = jest.fn();
+      const { getByTestId } = openBulkActionsMenu({
+        selectedItems: [openItem, closedItem],
+        onDeleteSelected,
+      });
+
+      fireEvent.click(getByTestId('dataSetsSetsDeleteButton'));
+      expect(onDeleteSelected).toHaveBeenCalledWith([openItem, closedItem]);
+    });
   });
 
   it('links the add dataset button to the create wizard', async () => {
@@ -234,17 +366,15 @@ describe('DatasetsTable', () => {
     expect(queryByTestId('dataSetsSetsDiscoverButton')).not.toBeInTheDocument();
   });
 
-  it('shows bulk delete when selection is non-empty and calls onDeleteSelected', async () => {
-    const onDeleteSelected = jest.fn();
+  it('shows the manage button only when selection is non-empty', async () => {
     const selectedItems = [createDataSetRow({ name: 'set1', dataSource: 'ds1' })];
-    const { getByTestId } = renderTable({
-      items: [...selectedItems, createDataSetRow({ name: 'set2', dataSource: 'ds1' })],
-      selectedItems,
-      onDeleteSelected,
-    });
+    const items = [...selectedItems, createDataSetRow({ name: 'set2', dataSource: 'ds1' })];
 
-    fireEvent.click(getByTestId('dataSetsSetsDeleteButton'));
-    expect(onDeleteSelected).toHaveBeenCalledTimes(1);
-    expect(onDeleteSelected).toHaveBeenCalledWith(selectedItems);
+    const { queryByTestId, unmount } = renderTable({ items });
+    expect(queryByTestId('dataSetsSetsBulkActionsButton')).not.toBeInTheDocument();
+    unmount();
+
+    const { getByTestId } = renderTable({ items, selectedItems });
+    expect(getByTestId('dataSetsSetsBulkActionsButton')).toHaveTextContent('Manage dataset');
   });
 });

@@ -8,13 +8,19 @@
 import type { HttpStart } from '@kbn/core/public';
 
 import type { DataSourceWithSecrets } from '../common';
-import { DATA_SOURCES_LIST_ROUTE_PATH, getDataSourceByIdApiPath, type DataSource } from '../common';
+import {
+  DATA_SOURCES_LIST_ROUTE_PATH,
+  getDataSourceByIdApiPath,
+  getDataSourceStateApiPath,
+  type DataSource,
+} from '../common';
 import { DataSourcesClient } from './data_sources_client';
 
-const createHttpMock = (): Pick<HttpStart, 'get' | 'put' | 'delete'> => ({
+const createHttpMock = (): Pick<HttpStart, 'get' | 'put' | 'delete' | 'post'> => ({
   get: jest.fn(),
   put: jest.fn(),
   delete: jest.fn(),
+  post: jest.fn(),
 });
 
 describe('DataSourcesClient', () => {
@@ -420,6 +426,32 @@ describe('DataSourcesClient', () => {
       await expect(client.delete(['a', 'b'])).resolves.toBeUndefined();
       expect(http.delete).toHaveBeenNthCalledWith(1, getDataSourceByIdApiPath('a'));
       expect(http.delete).toHaveBeenNthCalledWith(2, getDataSourceByIdApiPath('b'));
+    });
+  });
+
+  describe('setState', () => {
+    it.each(['open', 'close'] as const)(
+      'POSTs to the %s route for a single name',
+      async (action) => {
+        const http = createHttpMock();
+        const client = new DataSourcesClient(http as unknown as HttpStart);
+
+        (http.post as jest.Mock).mockResolvedValue(undefined);
+
+        await expect(client.setState('a', action)).resolves.toBeUndefined();
+        expect(http.post).toHaveBeenCalledWith(getDataSourceStateApiPath('a', action));
+      }
+    );
+
+    it('POSTs once for each name in the list', async () => {
+      const http = createHttpMock();
+      const client = new DataSourcesClient(http as unknown as HttpStart);
+
+      (http.post as jest.Mock).mockResolvedValue(undefined);
+
+      await expect(client.setState(['a', 'b'], 'close')).resolves.toBeUndefined();
+      expect(http.post).toHaveBeenNthCalledWith(1, getDataSourceStateApiPath('a', 'close'));
+      expect(http.post).toHaveBeenNthCalledWith(2, getDataSourceStateApiPath('b', 'close'));
     });
   });
 });

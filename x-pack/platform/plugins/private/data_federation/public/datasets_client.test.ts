@@ -8,12 +8,17 @@
 import type { HttpStart } from '@kbn/core/public';
 
 import type { DataSetWithName } from '../common';
-import { DATA_SETS_LIST_ROUTE_PATH, getDataSetByIdApiPath } from '../common';
+import {
+  DATA_SETS_LIST_ROUTE_PATH,
+  getDataSetByIdApiPath,
+  getDataSetStateApiPath,
+} from '../common';
 import { DatasetsClient } from './datasets_client';
 
-const createHttpMock = (): Pick<HttpStart, 'get' | 'put' | 'delete'> => ({
+const createHttpMock = (): Pick<HttpStart, 'get' | 'put' | 'post' | 'delete'> => ({
   get: jest.fn(),
   put: jest.fn(),
+  post: jest.fn(),
   delete: jest.fn(),
 });
 
@@ -141,6 +146,32 @@ describe('DatasetsClient', () => {
       await expect(client.delete(['a', 'b'])).resolves.toBeUndefined();
       expect(http.delete).toHaveBeenNthCalledWith(1, getDataSetByIdApiPath('a'));
       expect(http.delete).toHaveBeenNthCalledWith(2, getDataSetByIdApiPath('b'));
+    });
+  });
+
+  describe('setState', () => {
+    it.each(['open', 'close'] as const)(
+      'POSTs to the %s route for a single name',
+      async (action) => {
+        const http = createHttpMock();
+        const client = new DatasetsClient(http as unknown as HttpStart);
+
+        (http.post as jest.Mock).mockResolvedValue(undefined);
+
+        await expect(client.setState('a', action)).resolves.toBeUndefined();
+        expect(http.post).toHaveBeenCalledWith(getDataSetStateApiPath('a', action));
+      }
+    );
+
+    it('POSTs once for each name in the list', async () => {
+      const http = createHttpMock();
+      const client = new DatasetsClient(http as unknown as HttpStart);
+
+      (http.post as jest.Mock).mockResolvedValue(undefined);
+
+      await expect(client.setState(['a', 'b'], 'close')).resolves.toBeUndefined();
+      expect(http.post).toHaveBeenNthCalledWith(1, getDataSetStateApiPath('a', 'close'));
+      expect(http.post).toHaveBeenNthCalledWith(2, getDataSetStateApiPath('b', 'close'));
     });
   });
 });

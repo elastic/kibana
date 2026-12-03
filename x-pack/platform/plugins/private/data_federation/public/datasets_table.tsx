@@ -12,8 +12,9 @@ import { EuiButton, EuiInMemoryTable, EuiTextBlockTruncate } from '@elastic/eui'
 import { useHistory } from 'react-router-dom';
 import { reactRouterNavigate, useKibana } from '@kbn/kibana-react-plugin/public';
 
-import type { DataSetWithName, DataSource } from '../common';
+import type { DataSetWithName, DataSource, ResourceStateAction } from '../common';
 import { CREATE_DATASET_PATH, getEditDatasetPath } from './app_paths';
+import { BulkActionsMenu, isClosed } from './bulk_actions_menu';
 import { DatasetRowActions } from './dataset_row_actions';
 import { getDataSourceTypeVerbose } from './get_data_source_type_label';
 import { getDatasetEsqlQuery } from './get_dataset_esql_query';
@@ -28,7 +29,9 @@ export interface DatasetsTableProps {
   items: DataSetListRow[];
   selectedItems: DataSetListRow[];
   dataSourceNames: string[];
+  isUpdatingState?: boolean;
   onSelectionChange: (next: DataSetListRow[]) => void;
+  onSetState: (items: DataSetListRow[], action: ResourceStateAction) => void;
   onDelete: (item: DataSetListRow) => void;
   onDeleteSelected: (items: DataSetListRow[]) => void;
 }
@@ -37,7 +40,9 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
   items,
   selectedItems,
   dataSourceNames,
+  isUpdatingState = false,
   onSelectionChange,
+  onSetState,
   onDelete,
   onDeleteSelected,
 }) => {
@@ -59,8 +64,8 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
       {
         name: mainTranslations.columns.health.name,
         width: '10%',
-        render: ({ name, enabled }: DataSetListRow) => (
-          <HealthCell name={name} itemType="dataset" disabled={enabled === false} />
+        render: ({ name, effective_state: effectiveState }: DataSetListRow) => (
+          <HealthCell name={name} itemType="dataset" disabled={effectiveState === 'closed'} />
         ),
         'data-test-subj': 'dataSetsSetsColHealth',
       },
@@ -125,7 +130,9 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
             render: (item: DataSetListRow, enabled: boolean) => (
               <DatasetRowActions
                 disabled={!enabled}
+                isClosed={isClosed(item)}
                 onEdit={() => history.push(getEditDatasetPath(item.name))}
+                onSetState={(action) => onSetState([item], action)}
                 onDelete={() => onDelete(item)}
               />
             ),
@@ -133,7 +140,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         ],
       },
     ],
-    [discoverLocator, history, onDelete]
+    [discoverLocator, history, onDelete, onSetState]
   );
 
   return (
@@ -172,16 +179,14 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         ],
         toolsLeft:
           selectedItems.length > 0 ? (
-            <EuiButton
-              color="danger"
-              data-test-subj="dataSetsSetsDeleteButton"
-              iconType="trash"
-              onClick={() => {
-                onDeleteSelected(selectedItems);
-              }}
-            >
-              {mainTranslations.actions.deleteButtonLabel}
-            </EuiButton>
+            <BulkActionsMenu
+              selectedItems={selectedItems}
+              translations={mainTranslations.dataSetBulkActions}
+              testSubjPrefix="dataSetsSets"
+              isLoading={isUpdatingState}
+              onSetState={onSetState}
+              onDelete={onDeleteSelected}
+            />
           ) : undefined,
         toolsRight: (
           <EuiButton

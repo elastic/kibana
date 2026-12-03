@@ -8,13 +8,14 @@
 import type { HttpStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { isNil, omit, omitBy } from 'lodash';
-import type { DataSourceType, DataSourceWithSecrets } from '../common';
+import type { DataSourceType, DataSourceWithSecrets, ResourceStateAction } from '../common';
 import {
   DATA_SOURCES_LIST_ROUTE_PATH,
   ES_REDACTED_SECRET_VALUE,
   SECRET_FIELDS_BY_TYPE,
   UI_MANAGED_SECRET_FIELDS_BY_TYPE,
   getDataSourceByIdApiPath,
+  getDataSourceStateApiPath,
   validateIndexNameRules,
   type DataSource,
 } from '../common';
@@ -163,5 +164,14 @@ export class DataSourcesClient {
   public async delete(names: string | readonly string[]): Promise<void> {
     const list = typeof names === 'string' ? [names] : names;
     await Promise.all(list.map((name) => this.http.delete(getDataSourceByIdApiPath(name))));
+  }
+
+  /** Opens (`open`) or closes (`close`) each data source whose `name` matches the given name(s). */
+  public async setState(
+    names: string | readonly string[],
+    action: ResourceStateAction
+  ): Promise<void> {
+    const list = typeof names === 'string' ? [names] : names;
+    await Promise.all(list.map((name) => this.http.post(getDataSourceStateApiPath(name, action))));
   }
 }

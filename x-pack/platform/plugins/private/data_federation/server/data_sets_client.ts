@@ -7,7 +7,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 
-import type { DataSetWithName, Dataset } from '../common';
+import type { DataSetWithName, Dataset, ResourceStateAction } from '../common';
 
 const path = '/_query/dataset';
 /**
@@ -58,6 +58,17 @@ export class DataSetsClient {
     return this.esClient.transport.request({
       method: 'DELETE',
       path: `${path}/${encoded}`,
+    });
+  }
+
+  /**
+   * Calls Elasticsearch `POST /_query/dataset/{id}/_open` or `POST /_query/dataset/{id}/_close`.
+   */
+  public async setState(id: string, action: ResourceStateAction): Promise<void> {
+    const encoded = encodeURIComponent(id);
+    return this.esClient.transport.request({
+      method: 'POST',
+      path: `${path}/${encoded}/_${action}`,
     });
   }
 }

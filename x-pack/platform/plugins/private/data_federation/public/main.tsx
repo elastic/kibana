@@ -167,6 +167,7 @@ export const Main: FunctionComponent = () => {
               dataSources={dataSources}
               dataSets={dataSets}
               loadDataSources={reloadDataSources}
+              loadDataSets={reloadDataSets}
             />
           )}
         />

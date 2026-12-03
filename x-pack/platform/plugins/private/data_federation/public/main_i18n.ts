@@ -74,6 +74,12 @@ export const mainTranslations = {
             'To delete a data source, you must first delete all datasets that read from it.',
         }
       ),
+      openActionDescription: i18n.translate('xpack.dataFederation.table.openActionDescription', {
+        defaultMessage: 'Open data source',
+      }),
+      closeActionDescription: i18n.translate('xpack.dataFederation.table.closeActionDescription', {
+        defaultMessage: 'Close data source',
+      }),
       caption: i18n.translate('xpack.dataFederation.table.caption', {
         defaultMessage: 'Data sources',
       }),
@@ -115,6 +121,12 @@ export const mainTranslations = {
       }),
       deleteAction: i18n.translate('xpack.dataFederation.setsTable.deleteAction', {
         defaultMessage: 'Delete',
+      }),
+      openAction: i18n.translate('xpack.dataFederation.setsTable.openAction', {
+        defaultMessage: 'Open',
+      }),
+      closeAction: i18n.translate('xpack.dataFederation.setsTable.closeAction', {
+        defaultMessage: 'Close',
       }),
       discoverAction: i18n.translate('xpack.dataFederation.setsTable.discoverAction', {
         defaultMessage: 'Open in Discover',
@@ -275,6 +287,77 @@ export const mainTranslations = {
     }),
     errorTitle: i18n.translate('xpack.dataFederation.confirmDeleteDataSets.errorTitle', {
       defaultMessage: 'Delete failed',
+    }),
+  },
+
+  dataSetBulkActions: {
+    manageButtonLabel: (count: number) =>
+      i18n.translate('xpack.dataFederation.dataSetBulkActions.manageButtonLabel', {
+        defaultMessage: 'Manage {count, plural, one {dataset} other {# datasets}}',
+        values: { count },
+      }),
+    menuAriaLabel: i18n.translate('xpack.dataFederation.dataSetBulkActions.menuAriaLabel', {
+      defaultMessage: 'Dataset actions menu',
+    }),
+    panelTitle: (count: number) =>
+      i18n.translate('xpack.dataFederation.dataSetBulkActions.panelTitle', {
+        defaultMessage: '{count, plural, one {Dataset} other {Datasets}} options',
+        values: { count },
+      }),
+    open: (count: number) =>
+      i18n.translate('xpack.dataFederation.dataSetBulkActions.open', {
+        defaultMessage: 'Open {count, plural, one {dataset} other {datasets}}',
+        values: { count },
+      }),
+    close: (count: number) =>
+      i18n.translate('xpack.dataFederation.dataSetBulkActions.close', {
+        defaultMessage: 'Close {count, plural, one {dataset} other {datasets}}',
+        values: { count },
+      }),
+    delete: (count: number) =>
+      i18n.translate('xpack.dataFederation.dataSetBulkActions.delete', {
+        defaultMessage: 'Delete {count, plural, one {dataset} other {datasets}}',
+        values: { count },
+      }),
+  },
+
+  dataSourceBulkActions: {
+    manageButtonLabel: (count: number) =>
+      i18n.translate('xpack.dataFederation.dataSourceBulkActions.manageButtonLabel', {
+        defaultMessage: 'Manage {count, plural, one {data source} other {# data sources}}',
+        values: { count },
+      }),
+    menuAriaLabel: i18n.translate('xpack.dataFederation.dataSourceBulkActions.menuAriaLabel', {
+      defaultMessage: 'Data source actions menu',
+    }),
+    panelTitle: (count: number) =>
+      i18n.translate('xpack.dataFederation.dataSourceBulkActions.panelTitle', {
+        defaultMessage: '{count, plural, one {Data source} other {Data sources}} options',
+        values: { count },
+      }),
+    open: (count: number) =>
+      i18n.translate('xpack.dataFederation.dataSourceBulkActions.open', {
+        defaultMessage: 'Open {count, plural, one {data source} other {data sources}}',
+        values: { count },
+      }),
+    close: (count: number) =>
+      i18n.translate('xpack.dataFederation.dataSourceBulkActions.close', {
+        defaultMessage: 'Close {count, plural, one {data source} other {data sources}}',
+        values: { count },
+      }),
+    delete: (count: number) =>
+      i18n.translate('xpack.dataFederation.dataSourceBulkActions.delete', {
+        defaultMessage: 'Delete {count, plural, one {data source} other {data sources}}',
+        values: { count },
+      }),
+  },
+
+  setState: {
+    openErrorTitle: i18n.translate('xpack.dataFederation.setState.openErrorTitle', {
+      defaultMessage: 'Open failed',
+    }),
+    closeErrorTitle: i18n.translate('xpack.dataFederation.setState.closeErrorTitle', {
+      defaultMessage: 'Close failed',
     }),
   },
 

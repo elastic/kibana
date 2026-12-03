@@ -18,7 +18,7 @@ import type { DataFederationKibanaServices } from './types';
 import { UI_COUNTER_EVENTS } from './ui_counters';
 
 type MockDataSourcesClient = Partial<
-  Pick<DataFederationKibanaServices['dataSourcesClient'], 'add' | 'update' | 'delete'>
+  Pick<DataFederationKibanaServices['dataSourcesClient'], 'add' | 'update' | 'delete' | 'setState'>
 >;
 
 jest.mock('./data_sources_table', () => ({
@@ -48,6 +48,14 @@ jest.mock('./data_sources_table', () => ({
         <button
           data-test-subj="mockDeleteAll"
           onClick={() => (props.onDeleteSelected as any)(dataSources)}
+        />
+        <button
+          data-test-subj="mockCloseAll"
+          onClick={() => (props.onSetState as any)(dataSources, 'close')}
+        />
+        <button
+          data-test-subj="mockOpenFirst"
+          onClick={() => (props.onSetState as any)([dataSources[0]], 'open')}
         />
         <div data-test-subj="mockSelectedCount">{String(selectedDataSources.length)}</div>
       </div>
@@ -124,14 +132,16 @@ const createDataSet = (dataSourceName: string): DataSetWithName => ({
 const createServicesMock = ({
   dataSourcesClient,
   reportUiCounter,
+  addDanger = jest.fn(),
 }: {
   dataSourcesClient: MockDataSourcesClient;
   reportUiCounter?: jest.Mock;
+  addDanger?: jest.Mock;
 }): DataFederationKibanaServices =>
   ({
     dataSourcesClient,
     datasetsClient: { get: jest.fn() },
-    toasts: { addDanger: jest.fn(), addSuccess: jest.fn() },
+    toasts: { addDanger, addSuccess: jest.fn() },
     reportUiCounter,
     docLinks: docLinksMock,
   }) as unknown as DataFederationKibanaServices;
@@ -141,21 +151,28 @@ const renderComponent = async ({
   dataSets,
   dataSourcesClient,
   loadDataSources,
+  loadDataSets = jest.fn().mockResolvedValue(undefined),
   reportUiCounter,
+  addDanger,
 }: {
   dataSources: DataSource[];
   dataSets: DataSetWithName[];
   dataSourcesClient: MockDataSourcesClient;
   loadDataSources: () => Promise<void>;
+  loadDataSets?: () => Promise<void>;
   reportUiCounter?: jest.Mock;
+  addDanger?: jest.Mock;
 }) => {
   return render(
     <EuiProvider>
-      <KibanaContextProvider services={createServicesMock({ dataSourcesClient, reportUiCounter })}>
+      <KibanaContextProvider
+        services={createServicesMock({ dataSourcesClient, reportUiCounter, addDanger })}
+      >
         <DataSourcesTabContent
           dataSources={dataSources}
           dataSets={dataSets}
           loadDataSources={loadDataSources}
+          loadDataSets={loadDataSets}
         />
       </KibanaContextProvider>
     </EuiProvider>
@@ -217,7 +234,6 @@ describe('DataSourcesTabContent', () => {
       loadDataSources,
     });
 
-    // Bypass UI selection filtering by directly passing "all" to onDeleteSelected.
     fireEvent.click(document.querySelector('[data-test-subj="mockDeleteAll"]') as Element);
     expect(
       document.querySelector('[data-test-subj="mockConfirmDeleteDataSourcesModal"]')
@@ -230,6 +246,99 @@ describe('DataSourcesTabContent', () => {
       expect(document.querySelector('[data-test-subj="mockDeleteManyError"]')?.textContent).toBe(
         mainTranslations.confirmDeleteDataSources.hasRelatedDataSetsError
       );
+    });
+  });
+
+  it('keeps data sources with related datasets in the selection', async () => {
+    await renderComponent({
+      dataSources: [createDataSource('connected')],
+      dataSets: [createDataSet('connected')],
+      dataSourcesClient: {},
+      loadDataSources: jest.fn().mockResolvedValue(undefined),
+    });
+
+    fireEvent.click(document.querySelector('[data-test-subj="mockSelectFirst"]') as Element);
+
+    expect(document.querySelector('[data-test-subj="mockSelectedCount"]')?.textContent).toBe('1');
+  });
+
+  describe('WHEN changing the state of data sources', () => {
+    const twoDataSources = [createDataSource('ds1'), createDataSource('ds2')];
+
+    it('SHOULD close the data sources via the client, report the close counter, and reload both lists', async () => {
+      const loadDataSources = jest.fn().mockResolvedValue(undefined);
+      const loadDataSets = jest.fn().mockResolvedValue(undefined);
+      const setState = jest.fn().mockResolvedValue(undefined);
+      const reportUiCounter = jest.fn();
+
+      await renderComponent({
+        dataSources: twoDataSources,
+        dataSets: [],
+        dataSourcesClient: { setState },
+        loadDataSources,
+        loadDataSets,
+        reportUiCounter,
+      });
+
+      fireEvent.click(document.querySelector('[data-test-subj="mockCloseAll"]') as Element);
+
+      await waitFor(() => {
+        expect(setState).toHaveBeenCalledWith(['ds1', 'ds2'], 'close');
+        expect(reportUiCounter).toHaveBeenCalledWith(UI_COUNTER_EVENTS.datasourceClose, 2);
+        expect(loadDataSources).toHaveBeenCalledTimes(1);
+        expect(loadDataSets).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('SHOULD open a data source via the client and report the open counter', async () => {
+      const setState = jest.fn().mockResolvedValue(undefined);
+      const reportUiCounter = jest.fn();
+
+      await renderComponent({
+        dataSources: twoDataSources,
+        dataSets: [],
+        dataSourcesClient: { setState },
+        loadDataSources: jest.fn().mockResolvedValue(undefined),
+        reportUiCounter,
+      });
+
+      fireEvent.click(document.querySelector('[data-test-subj="mockOpenFirst"]') as Element);
+
+      await waitFor(() => {
+        expect(setState).toHaveBeenCalledWith(['ds1'], 'open');
+        expect(reportUiCounter).toHaveBeenCalledWith(UI_COUNTER_EVENTS.datasourceOpen, 1);
+      });
+    });
+
+    it('SHOULD show an error toast, keep the selection, and still reload on failure', async () => {
+      const loadDataSources = jest.fn().mockResolvedValue(undefined);
+      const loadDataSets = jest.fn().mockResolvedValue(undefined);
+      const addDanger = jest.fn();
+      const reportUiCounter = jest.fn();
+
+      await renderComponent({
+        dataSources: twoDataSources,
+        dataSets: [],
+        dataSourcesClient: { setState: jest.fn().mockRejectedValue(new Error('cannot close')) },
+        loadDataSources,
+        loadDataSets,
+        addDanger,
+        reportUiCounter,
+      });
+
+      fireEvent.click(document.querySelector('[data-test-subj="mockSelectFirst"]') as Element);
+      fireEvent.click(document.querySelector('[data-test-subj="mockCloseAll"]') as Element);
+
+      await waitFor(() => {
+        expect(addDanger).toHaveBeenCalledWith({
+          title: mainTranslations.setState.closeErrorTitle,
+          text: 'cannot close',
+        });
+        expect(loadDataSources).toHaveBeenCalledTimes(1);
+        expect(loadDataSets).toHaveBeenCalledTimes(1);
+      });
+      expect(reportUiCounter).not.toHaveBeenCalled();
+      expect(document.querySelector('[data-test-subj="mockSelectedCount"]')?.textContent).toBe('1');
     });
   });
 

@@ -29,6 +29,26 @@ const createDataSource = (name: string, type: DataSource['type'] | string): Data
     settings: {},
   }) as unknown as DataSource;
 
+const renderTable = (props: Partial<React.ComponentProps<typeof DataSourcesTable>> = {}) =>
+  render(
+    <EuiProvider>
+      <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+        <DataSourcesTable
+          dataSources={[createDataSource('ds1', 's3')]}
+          selectedDataSources={[]}
+          dataSetsCountByDataSource={new Map()}
+          onSelectionChange={jest.fn()}
+          onCreate={jest.fn()}
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onDeleteSelected={jest.fn()}
+          onSetState={jest.fn()}
+          {...props}
+        />
+      </KibanaContextProvider>
+    </EuiProvider>
+  );
+
 describe('DataSourcesTable', () => {
   const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
     const [first] = args;
@@ -44,22 +64,9 @@ describe('DataSourcesTable', () => {
   it('renders the loaded health status in the health column', async () => {
     jest.mocked(loadHealthStatus).mockResolvedValueOnce('disabled');
 
-    const { getByRole, findByTestId } = render(
-      <EuiProvider>
-        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
-          <DataSourcesTable
-            dataSources={[{ ...createDataSource('ds1', 's3'), enabled: false }]}
-            selectedDataSources={[]}
-            dataSetsCountByDataSource={new Map()}
-            onSelectionChange={jest.fn()}
-            onCreate={jest.fn()}
-            onEdit={jest.fn()}
-            onDelete={jest.fn()}
-            onDeleteSelected={jest.fn()}
-          />
-        </KibanaContextProvider>
-      </EuiProvider>
-    );
+    const { getByRole, findByTestId } = renderTable({
+      dataSources: [{ ...createDataSource('ds1', 's3'), state: 'closed' }],
+    });
 
     expect(getByRole('columnheader', { name: 'Health' })).toBeInTheDocument();
     expect(await findByTestId('dataFederationHealth-disabled')).toHaveTextContent('Disabled');
@@ -69,25 +76,18 @@ describe('DataSourcesTable', () => {
     );
   });
 
+  it('loads health as enabled for an open data source', async () => {
+    renderTable({ dataSources: [{ ...createDataSource('ds1', 's3'), state: 'open' }] });
+
+    expect(loadHealthStatus).toHaveBeenLastCalledWith(
+      { name: 'ds1', itemType: 'data_source', disabled: false },
+      expect.any(AbortSignal)
+    );
+  });
+
   it('calls onCreate when the add button is clicked', async () => {
     const onCreate = jest.fn();
-
-    const { getByTestId } = render(
-      <EuiProvider>
-        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
-          <DataSourcesTable
-            dataSources={[createDataSource('ds1', 's3')]}
-            selectedDataSources={[]}
-            dataSetsCountByDataSource={new Map()}
-            onSelectionChange={jest.fn()}
-            onCreate={onCreate}
-            onEdit={jest.fn()}
-            onDelete={jest.fn()}
-            onDeleteSelected={jest.fn()}
-          />
-        </KibanaContextProvider>
-      </EuiProvider>
-    );
+    const { getByTestId } = renderTable({ onCreate });
 
     fireEvent.click(getByTestId('dataSetsCreateButton'));
     expect(onCreate).toHaveBeenCalledTimes(1);
@@ -95,26 +95,10 @@ describe('DataSourcesTable', () => {
 
   it('disables the edit action for a data source with an unsupported type', async () => {
     const onEdit = jest.fn();
-
-    const { getAllByTestId } = render(
-      <EuiProvider>
-        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
-          <DataSourcesTable
-            dataSources={[
-              createDataSource('supported', 's3'),
-              createDataSource('unsupported', 'http'),
-            ]}
-            selectedDataSources={[]}
-            dataSetsCountByDataSource={new Map()}
-            onSelectionChange={jest.fn()}
-            onCreate={jest.fn()}
-            onEdit={onEdit}
-            onDelete={jest.fn()}
-            onDeleteSelected={jest.fn()}
-          />
-        </KibanaContextProvider>
-      </EuiProvider>
-    );
+    const { getAllByTestId } = renderTable({
+      dataSources: [createDataSource('supported', 's3'), createDataSource('unsupported', 'http')],
+      onEdit,
+    });
 
     const editButtons = getAllByTestId('dataSetsEditButton');
     expect(editButtons).toHaveLength(2);
@@ -127,30 +111,16 @@ describe('DataSourcesTable', () => {
     expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ name: 'supported' }));
   });
 
-  it('disables the delete action and checkbox when a data source has connected datasets', async () => {
+  it('disables the delete action when a data source has connected datasets', async () => {
     const onDelete = jest.fn();
-
-    const dataSetsCountByDataSource = new Map<string, number>([
-      ['Source A', 1],
-      ['Source B', 0],
-    ]);
-
-    const { getAllByTestId, getByText } = render(
-      <EuiProvider>
-        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
-          <DataSourcesTable
-            dataSources={[createDataSource('Source A', 's3'), createDataSource('Source B', 's3')]}
-            selectedDataSources={[]}
-            dataSetsCountByDataSource={dataSetsCountByDataSource}
-            onSelectionChange={jest.fn()}
-            onCreate={jest.fn()}
-            onEdit={jest.fn()}
-            onDelete={onDelete}
-            onDeleteSelected={jest.fn()}
-          />
-        </KibanaContextProvider>
-      </EuiProvider>
-    );
+    const { getAllByTestId } = renderTable({
+      dataSources: [createDataSource('Source A', 's3'), createDataSource('Source B', 's3')],
+      dataSetsCountByDataSource: new Map([
+        ['Source A', 1],
+        ['Source B', 0],
+      ]),
+      onDelete,
+    });
 
     const deleteButtons = getAllByTestId('dataSetsDeleteIconButton');
     expect(deleteButtons).toHaveLength(2);
@@ -164,40 +134,146 @@ describe('DataSourcesTable', () => {
     fireEvent.click(deleteButtons[1]);
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ name: 'Source B' }));
-
-    const rowA = getByText('Source A').closest('tr') as HTMLElement;
-    const rowB = getByText('Source B').closest('tr') as HTMLElement;
-
-    const checkboxA = rowA.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    const checkboxB = rowB.querySelector('input[type="checkbox"]') as HTMLInputElement;
-
-    expect(checkboxA).toBeDisabled();
-    expect(checkboxB).toBeEnabled();
   });
 
-  it('shows bulk delete when selection is non-empty and calls onDeleteSelected', async () => {
-    const onDeleteSelected = jest.fn();
-    const selectedDataSources = [createDataSource('selected', 's3')];
+  describe('WHEN toggling a data source from the row actions', () => {
+    it('SHOULD offer Close for an open data source and request a close', async () => {
+      const onSetState = jest.fn();
+      const item = { ...createDataSource('ds1', 's3'), state: 'open' as const };
+      const { getByTestId, queryByTestId } = renderTable({ dataSources: [item], onSetState });
 
-    const { getByTestId } = render(
-      <EuiProvider>
-        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
-          <DataSourcesTable
-            dataSources={[...selectedDataSources, createDataSource('other', 's3')]}
-            selectedDataSources={selectedDataSources}
-            dataSetsCountByDataSource={new Map()}
-            onSelectionChange={jest.fn()}
-            onCreate={jest.fn()}
-            onEdit={jest.fn()}
-            onDelete={jest.fn()}
-            onDeleteSelected={onDeleteSelected}
-          />
-        </KibanaContextProvider>
-      </EuiProvider>
-    );
+      expect(queryByTestId('dataSetsOpenIconButton')).not.toBeInTheDocument();
+      fireEvent.click(getByTestId('dataSetsCloseIconButton'));
+      expect(onSetState).toHaveBeenCalledWith([item], 'close');
+    });
 
-    fireEvent.click(getByTestId('dataSetsDeleteButton'));
-    expect(onDeleteSelected).toHaveBeenCalledTimes(1);
-    expect(onDeleteSelected).toHaveBeenCalledWith(selectedDataSources);
+    it('SHOULD offer Open for a closed data source and request an open', async () => {
+      const onSetState = jest.fn();
+      const item = { ...createDataSource('ds1', 's3'), state: 'closed' as const };
+      const { getByTestId, queryByTestId } = renderTable({ dataSources: [item], onSetState });
+
+      expect(queryByTestId('dataSetsCloseIconButton')).not.toBeInTheDocument();
+      fireEvent.click(getByTestId('dataSetsOpenIconButton'));
+      expect(onSetState).toHaveBeenCalledWith([item], 'open');
+    });
+
+    it('SHOULD disable the toggle while a state change is in flight', async () => {
+      const { getByTestId } = renderTable({ isUpdatingState: true });
+
+      expect(getByTestId('dataSetsCloseIconButton')).toBeDisabled();
+    });
+  });
+
+  describe('WHEN data sources are selected', () => {
+    const openItem = { ...createDataSource('open_source', 's3'), state: 'open' as const };
+    const closedItem = { ...createDataSource('closed_source', 's3'), state: 'closed' as const };
+
+    const openBulkActionsMenu = (props: Partial<React.ComponentProps<typeof DataSourcesTable>>) => {
+      const view = renderTable({ dataSources: [openItem, closedItem], ...props });
+      fireEvent.click(view.getByTestId('dataSetsBulkActionsButton'));
+      return view;
+    };
+
+    it('SHOULD let every data source be selected, including ones with datasets', async () => {
+      const { getAllByRole } = renderTable({
+        dataSources: [openItem, closedItem],
+        dataSetsCountByDataSource: new Map([[openItem.name, 2]]),
+      });
+
+      const rowCheckboxes = getAllByRole('checkbox').filter((checkbox) =>
+        checkbox.getAttribute('data-test-subj')?.startsWith('checkboxSelectRow')
+      );
+      expect(rowCheckboxes).toHaveLength(2);
+      rowCheckboxes.forEach((checkbox) => expect(checkbox).toBeEnabled());
+    });
+
+    it('SHOULD show the manage button only when the selection is non-empty', async () => {
+      const { queryByTestId } = renderTable({ dataSources: [openItem, closedItem] });
+
+      expect(queryByTestId('dataSetsBulkActionsButton')).not.toBeInTheDocument();
+    });
+
+    it('SHOULD show a single manage button labeled with the selection count', async () => {
+      const { getByTestId } = renderTable({
+        dataSources: [openItem, closedItem],
+        selectedDataSources: [openItem, closedItem],
+      });
+
+      expect(getByTestId('dataSetsBulkActionsButton')).toHaveTextContent('Manage 2 data sources');
+    });
+
+    it('SHOULD offer delete, close, and open for a mixed selection', async () => {
+      const { getByTestId } = openBulkActionsMenu({ selectedDataSources: [openItem, closedItem] });
+
+      expect(getByTestId('dataSetsBulkCloseButton')).toHaveTextContent('Close data sources');
+      expect(getByTestId('dataSetsBulkOpenButton')).toHaveTextContent('Open data sources');
+      expect(getByTestId('dataSetsDeleteButton')).toHaveTextContent('Delete data sources');
+    });
+
+    it('SHOULD omit open when every selected data source is open', async () => {
+      const { getByTestId, queryByTestId } = openBulkActionsMenu({
+        selectedDataSources: [openItem],
+      });
+
+      expect(getByTestId('dataSetsBulkCloseButton')).toHaveTextContent('Close data source');
+      expect(queryByTestId('dataSetsBulkOpenButton')).not.toBeInTheDocument();
+      expect(getByTestId('dataSetsDeleteButton')).toBeInTheDocument();
+    });
+
+    it('SHOULD omit close when every selected data source is closed', async () => {
+      const { getByTestId, queryByTestId } = openBulkActionsMenu({
+        selectedDataSources: [closedItem],
+      });
+
+      expect(getByTestId('dataSetsBulkOpenButton')).toBeInTheDocument();
+      expect(queryByTestId('dataSetsBulkCloseButton')).not.toBeInTheDocument();
+      expect(getByTestId('dataSetsDeleteButton')).toBeInTheDocument();
+    });
+
+    it('SHOULD open only the closed selected data sources', async () => {
+      const onSetState = jest.fn();
+      const { getByTestId } = openBulkActionsMenu({
+        selectedDataSources: [openItem, closedItem],
+        onSetState,
+      });
+
+      fireEvent.click(getByTestId('dataSetsBulkOpenButton'));
+      expect(onSetState).toHaveBeenCalledWith([closedItem], 'open');
+    });
+
+    it('SHOULD close only the open selected data sources', async () => {
+      const onSetState = jest.fn();
+      const { getByTestId } = openBulkActionsMenu({
+        selectedDataSources: [openItem, closedItem],
+        onSetState,
+      });
+
+      fireEvent.click(getByTestId('dataSetsBulkCloseButton'));
+      expect(onSetState).toHaveBeenCalledWith([openItem], 'close');
+    });
+
+    it('SHOULD request deleting every selected data source', async () => {
+      const onDeleteSelected = jest.fn();
+      const { getByTestId } = openBulkActionsMenu({
+        selectedDataSources: [openItem, closedItem],
+        onDeleteSelected,
+      });
+
+      fireEvent.click(getByTestId('dataSetsDeleteButton'));
+      expect(onDeleteSelected).toHaveBeenCalledWith([openItem, closedItem]);
+    });
+
+    it('SHOULD disable delete when a selected data source has datasets', async () => {
+      const onDeleteSelected = jest.fn();
+      const { getByTestId } = openBulkActionsMenu({
+        selectedDataSources: [openItem, closedItem],
+        dataSetsCountByDataSource: new Map([[closedItem.name, 1]]),
+        onDeleteSelected,
+      });
+
+      expect(getByTestId('dataSetsDeleteButton')).toBeDisabled();
+      fireEvent.click(getByTestId('dataSetsDeleteButton'));
+      expect(onDeleteSelected).not.toHaveBeenCalled();
+    });
   });
 });

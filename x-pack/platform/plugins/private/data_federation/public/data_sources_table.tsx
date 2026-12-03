@@ -8,17 +8,12 @@
 import type { FunctionComponent } from 'react';
 import React, { useMemo } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
-import {
-  EuiButton,
-  EuiButtonIcon,
-  EuiInMemoryTable,
-  EuiLink,
-  EuiTextBlockTruncate,
-  EuiToolTip,
-} from '@elastic/eui';
+import { EuiButton, EuiInMemoryTable, EuiLink, EuiTextBlockTruncate } from '@elastic/eui';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 
-import { ALL_DATA_SOURCE_TYPES, type DataSource } from '../common';
+import { ALL_DATA_SOURCE_TYPES, type DataSource, type ResourceStateAction } from '../common';
+import { BulkActionsMenu, isClosed } from './bulk_actions_menu';
+import { DataSourceRowActions } from './data_source_row_actions';
 import { getDataSourceTypeVerbose } from './get_data_source_type_label';
 import { HealthCell } from './health_cell';
 import { mainTranslations } from './main_i18n';
@@ -33,6 +28,8 @@ export interface DataSourcesTableProps {
   onEdit: (item: DataSource) => void;
   onDelete: (item: DataSource) => void;
   onDeleteSelected: (items: readonly DataSource[]) => void;
+  isUpdatingState?: boolean;
+  onSetState: (items: DataSource[], action: ResourceStateAction) => void;
 }
 
 export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
@@ -44,6 +41,8 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
   onEdit,
   onDelete,
   onDeleteSelected,
+  isUpdatingState = false,
+  onSetState,
 }) => {
   const {
     services: { docLinks },
@@ -72,8 +71,8 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
       {
         name: mainTranslations.columns.health.name,
         width: '10%',
-        render: ({ name, enabled }: DataSource) => (
-          <HealthCell name={name} itemType="data_source" disabled={enabled === false} />
+        render: (item: DataSource) => (
+          <HealthCell name={item.name} itemType="data_source" disabled={isClosed(item)} />
         ),
         'data-test-subj': 'dataSetsColHealth',
       },
@@ -107,64 +106,26 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
         width: '8%',
         actions: [
           {
-            enabled: (item) => ALL_DATA_SOURCE_TYPES.includes(item.type),
-            render: (item: DataSource, isSupportedType: boolean) => (
-              // EUI's default item action can't show a tooltip on a disabled icon button
-              // (aria-disabled sets pointer-events: none, which blocks hover), so this
-              // wraps the button manually to explain why editing is disabled.
-              <EuiToolTip
-                content={
-                  isSupportedType
-                    ? mainTranslations.columns.dataSources.editActionDescription
-                    : mainTranslations.columns.dataSources.editActionUnsupportedTypeDescription
-                }
-              >
-                <span tabIndex={0}>
-                  <EuiButtonIcon
-                    aria-label={mainTranslations.columns.dataSources.editAction}
-                    iconType="pencil"
-                    isDisabled={!isSupportedType}
-                    onClick={() => onEdit(item)}
-                    data-test-subj="dataSetsEditButton"
-                    data-telemetry-id="dataFederation-dataSources-editButton"
-                  />
-                </span>
-              </EuiToolTip>
+            render: (item: DataSource) => (
+              <DataSourceRowActions
+                isSupportedType={ALL_DATA_SOURCE_TYPES.includes(item.type)}
+                hasDataSets={(dataSetsCountByDataSource.get(item.name) ?? 0) > 0}
+                isClosed={isClosed(item)}
+                isUpdatingState={isUpdatingState}
+                onEdit={() => onEdit(item)}
+                onSetState={(action) => onSetState([item], action)}
+                onDelete={() => onDelete(item)}
+              />
             ),
-          },
-          {
-            // Same limitation as the edit action above: EUI can't show a tooltip on a
-            // disabled default action icon, so this renders the button manually to explain
-            // why deleting is disabled.
-            render: (item: DataSource) => {
-              const hasDataSets = (dataSetsCountByDataSource.get(item.name) ?? 0) > 0;
-              return (
-                <EuiToolTip
-                  content={
-                    hasDataSets
-                      ? mainTranslations.columns.dataSources.deleteActionHasDataSetsDescription
-                      : mainTranslations.columns.dataSources.deleteActionDescription
-                  }
-                >
-                  <span tabIndex={0}>
-                    <EuiButtonIcon
-                      aria-label={mainTranslations.columns.dataSources.deleteAction}
-                      iconType="trash"
-                      color="danger"
-                      isDisabled={hasDataSets}
-                      onClick={() => onDelete(item)}
-                      data-test-subj="dataSetsDeleteIconButton"
-                      data-telemetry-id="dataFederation-dataSources-deleteButton"
-                    />
-                  </span>
-                </EuiToolTip>
-              );
-            },
           },
         ],
       },
     ],
-    [dataSetsCountByDataSource, onDelete, onEdit]
+    [dataSetsCountByDataSource, isUpdatingState, onDelete, onEdit, onSetState]
+  );
+
+  const anySelectedHasDataSets = selectedDataSources.some(
+    ({ name }) => (dataSetsCountByDataSource.get(name) ?? 0) > 0
   );
 
   return (
@@ -188,17 +149,19 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
           },
           toolsLeft:
             selectedDataSources.length > 0 ? (
-              <EuiButton
-                color="danger"
-                data-test-subj="dataSetsDeleteButton"
-                data-telemetry-id="dataFederation-dataSources-bulkDeleteButton"
-                iconType="trash"
-                onClick={() => {
-                  onDeleteSelected(selectedDataSources);
-                }}
-              >
-                {mainTranslations.actions.deleteButtonLabel}
-              </EuiButton>
+              <BulkActionsMenu
+                selectedItems={selectedDataSources}
+                translations={mainTranslations.dataSourceBulkActions}
+                testSubjPrefix="dataSets"
+                isLoading={isUpdatingState}
+                deleteDisabledReason={
+                  anySelectedHasDataSets
+                    ? mainTranslations.columns.dataSources.deleteActionHasDataSetsDescription
+                    : undefined
+                }
+                onSetState={onSetState}
+                onDelete={onDeleteSelected}
+              />
             ) : undefined,
           toolsRight: (
             <EuiButton
@@ -216,11 +179,6 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
         selection={{
           selected: selectedDataSources,
           onSelectionChange,
-          selectable: (row) => (dataSetsCountByDataSource.get(row.name) ?? 0) === 0,
-          selectableMessage: (selectable) =>
-            selectable
-              ? ''
-              : mainTranslations.columns.dataSources.deleteActionHasDataSetsDescription,
         }}
         sorting
         pagination={{

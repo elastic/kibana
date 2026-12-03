@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { ResourceState } from './resource_state';
+
 /**
  * Fields accepted when creating or updating a data source (Elasticsearch
  * `PUT /_query/datasource/{id}` and the internal Kibana proxy route).
@@ -15,8 +17,8 @@ export interface DataSourceCommon<T extends DataSourceType, S extends {}> {
   description: string;
   name: string;
   settings: S;
-  /** Treated as enabled when omitted. */
-  enabled?: boolean;
+  /** Returned by `GET`. Changed only through `_open` / `_close`, never `PUT`. */
+  state?: ResourceState;
 }
 
 export type DataSource = S3DataSource | GCSDataSource | AzureDataSource;

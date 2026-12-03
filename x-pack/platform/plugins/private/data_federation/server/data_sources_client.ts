@@ -8,7 +8,7 @@
 import type { TypeOf } from '@kbn/config-schema';
 import type { ElasticsearchClient } from '@kbn/core/server';
 
-import type { DataSource } from '../common';
+import type { DataSource, ResourceStateAction } from '../common';
 import type { putDataSourceBodySchema } from './routes/data_sources/data_source_schema';
 
 /**
@@ -61,6 +61,17 @@ export class DataSourcesClient {
     return this.esClient.transport.request({
       method: 'DELETE',
       path: `${path}/${encoded}`,
+    });
+  }
+
+  /**
+   * Calls Elasticsearch `POST /_query/data_source/{id}/_open` or `POST /_query/data_source/{id}/_close`.
+   */
+  public async setState(id: string, action: ResourceStateAction): Promise<void> {
+    const encoded = encodeURIComponent(id);
+    return this.esClient.transport.request({
+      method: 'POST',
+      path: `${path}/${encoded}/_${action}`,
     });
   }
 }

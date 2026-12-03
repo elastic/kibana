@@ -8,10 +8,11 @@
 import type { HttpStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 
-import type { DataSetWithName } from '../common';
+import type { DataSetWithName, ResourceStateAction } from '../common';
 import {
   DATA_SETS_LIST_ROUTE_PATH,
   getDataSetByIdApiPath,
+  getDataSetStateApiPath,
   validateIndexNameRules,
 } from '../common';
 import { buildDatasetRequestBody } from './dataset_request';
@@ -60,5 +61,14 @@ export class DatasetsClient {
   public async delete(names: string | readonly string[]): Promise<void> {
     const list = typeof names === 'string' ? [names] : [...names];
     await Promise.all(list.map((name) => this.http.delete(getDataSetByIdApiPath(name))));
+  }
+
+  /** Opens (`open`) or closes (`close`) each data set whose `name` matches the given name(s). */
+  public async setState(
+    names: string | readonly string[],
+    action: ResourceStateAction
+  ): Promise<void> {
+    const list = typeof names === 'string' ? [names] : [...names];
+    await Promise.all(list.map((name) => this.http.post(getDataSetStateApiPath(name, action))));
   }
 }

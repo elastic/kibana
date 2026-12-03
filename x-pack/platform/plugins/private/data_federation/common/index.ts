@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import type { LicenseType } from '@kbn/licensing-types';
+import type { ResourceStateAction } from './resource_state';
 
 export type { DataSource, DataSourceType, DataSourceWithSecrets } from './datasource_types';
 export {
@@ -48,6 +49,17 @@ export function getDataSourceByIdApiPath(id: string): string {
   return DATA_SOURCE_BY_ID_ROUTE_PATH.replace('{id}', encodeURIComponent(id));
 }
 
+/** POST — open or close a data source (proxies to Elasticsearch `POST /_query/data_source/{id}/_open|_close`). */
+export const DATA_SOURCE_STATE_ROUTE_PATHS = {
+  open: `${DATA_SOURCE_BY_ID_ROUTE_PATH}/_open`,
+  close: `${DATA_SOURCE_BY_ID_ROUTE_PATH}/_close`,
+} as const satisfies Record<ResourceStateAction, string>;
+
+/** Resolves the open or close route for a data source with a URL-encoded id segment. */
+export function getDataSourceStateApiPath(id: string, action: ResourceStateAction): string {
+  return DATA_SOURCE_STATE_ROUTE_PATHS[action].replace('{id}', encodeURIComponent(id));
+}
+
 /** GET — list data sets (proxies to Elasticsearch `GET /_query/data_set`). */
 export const DATA_SETS_LIST_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/dataset` as const;
 
@@ -62,6 +74,17 @@ export const DATA_SET_BY_ID_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/dataset/{id}
 /** Resolves `DATA_SET_BY_ID_ROUTE_PATH` with a URL-encoded id segment. */
 export function getDataSetByIdApiPath(id: string): string {
   return DATA_SET_BY_ID_ROUTE_PATH.replace('{id}', encodeURIComponent(id));
+}
+
+/** POST — open or close a data set (proxies to Elasticsearch `POST /_query/dataset/{id}/_open|_close`). */
+export const DATA_SET_STATE_ROUTE_PATHS = {
+  open: `${DATA_SET_BY_ID_ROUTE_PATH}/_open`,
+  close: `${DATA_SET_BY_ID_ROUTE_PATH}/_close`,
+} as const satisfies Record<ResourceStateAction, string>;
+
+/** Resolves the open or close route for a data set with a URL-encoded id segment. */
+export function getDataSetStateApiPath(id: string, action: ResourceStateAction): string {
+  return DATA_SET_STATE_ROUTE_PATHS[action].replace('{id}', encodeURIComponent(id));
 }
 
 /** Quote/escape character value Elasticsearch reads (case-insensitively) as "turned off". */
@@ -180,6 +203,7 @@ export const getConflictingCsvCharacterSettings = (
 };
 
 export type { Dataset, DataSetWithName, DatasetSettings } from './dataset_types';
+export type { ResourceState, ResourceStateAction } from './resource_state';
 export type {
   DatasetMappings,
   DatasetMappingProperty,
