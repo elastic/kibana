@@ -540,7 +540,7 @@ describe('CsvESQLGenerator', () => {
       expect(mockDataClient.search).toHaveBeenCalledWith(
         {
           params: expect.objectContaining({
-            query: `${query.esql}\n| WHERE \`size\` == 1\n| LIMIT 500`,
+            query: `${query.esql}\n| WHERE MV_INTERSECTS(TO_DOUBLE(\`size\`), TO_DOUBLE([1]))\n| LIMIT 500`,
             filter: { bool: { filter: [], must: [], must_not: [], should: [] } },
           }),
         },

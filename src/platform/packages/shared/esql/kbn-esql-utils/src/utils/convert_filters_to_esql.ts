@@ -111,19 +111,20 @@ const translateEsqlFilter = (filter: Filter, negate: boolean): string | null => 
     return translateExistsFilter(filter, negate);
   }
 
-  let expression: string | null = null;
-  if (isPhrasesFilter(filter)) {
-    expression = translatePhrasesFilter(filter, 'exact');
-  } else if (isPhraseFilter(filter)) {
-    expression = translatePhraseFilter(filter, 'exact');
-  }
-  if (!expression || !negate) {
-    return expression;
+  const values = isPhrasesFilter(filter)
+    ? filter.meta?.params
+    : isPhraseFilter(filter)
+      ? [getPhraseFilterValue(filter)]
+      : undefined;
+  if (!Array.isArray(values) || values.length === 0 || !values.every(isESQLLiteral)) {
+    return null;
   }
 
+  const escapedField = escapeFieldName(field);
+  const expression = getMultiValueCheck(escapedField, values);
   // The NOT of ES|QL drops the rows without a value, but a negated DSL filter keeps the documents
   // without the field, so the rows without a value are kept
-  return `(${escapeFieldName(field)} IS NULL OR NOT (${expression}))`;
+  return negate ? `(${escapedField} IS NULL OR NOT (${expression}))` : expression;
 };
 
 const translateSingleFilter = (filter: Filter, negate: boolean): string | null => {
@@ -202,16 +203,7 @@ const getMultiValueCheck = (
   return checks.length === 1 ? checks[0] : `(${checks.join(' OR ')})`;
 };
 
-/**
- * `match` uses the match operator, that works on the fields of the index right after the source command.
- * `exact` is for the columns that a query creates, where the match operator can't be used.
- */
-type PhraseTranslationMode = 'match' | 'exact';
-
-const translatePhraseFilter = (
-  filter: PhraseFilter,
-  mode: PhraseTranslationMode = 'match'
-): string | null => {
+const translatePhraseFilter = (filter: PhraseFilter): string | null => {
   const field = getPhraseFilterField(filter);
   if (!field) {
     return null;
@@ -222,14 +214,10 @@ const translatePhraseFilter = (
     return null;
   }
 
-  const escapedField = escapeFieldName(field);
-  return `${escapedField} ${mode === 'exact' ? '==' : ':'} ${formatESQLValue(value)}`;
+  return `${escapeFieldName(field)} : ${formatESQLValue(value)}`;
 };
 
-const translatePhrasesFilter = (
-  filter: PhrasesFilter,
-  mode: PhraseTranslationMode = 'match'
-): string | null => {
+const translatePhrasesFilter = (filter: PhrasesFilter): string | null => {
   const field = filter.meta?.key;
   if (!field) {
     return null;
@@ -241,10 +229,6 @@ const translatePhrasesFilter = (
   }
 
   const escapedField = escapeFieldName(field);
-
-  if (mode === 'exact') {
-    return getMultiValueCheck(escapedField, values);
-  }
 
   if (values.length === 1) {
     return `${escapedField} : ${formatESQLValue(values[0])}`;

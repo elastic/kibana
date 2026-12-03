@@ -70,7 +70,9 @@ describe('getChangePointGridDiscoverLocatorParams', () => {
       },
     });
 
-    expect(params.query).toEqual({ esql: `${esqlWithColumn}\n| WHERE \`size\` == 1` });
+    expect(params.query).toEqual({
+      esql: `${esqlWithColumn}\n| WHERE MV_INTERSECTS(TO_DOUBLE(\`size\`), TO_DOUBLE([1]))`,
+    });
   });
 
   it('includes ES|QL controls from the parent dashboard', async () => {

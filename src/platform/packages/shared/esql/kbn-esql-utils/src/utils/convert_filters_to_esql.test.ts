@@ -472,8 +472,10 @@ describe('ES|QL filters', () => {
   });
 
   describe('convertEsqlFiltersToESQLExpression', () => {
-    it('does not use the match operator, which does not work on columns that a query creates', () => {
-      expect(convertEsqlFiltersToESQLExpression([esqlFilter])).toBe('`size` == "big"');
+    it('checks a single value with MV_INTERSECTS too, as == evaluates to null on a multivalued column', () => {
+      expect(convertEsqlFiltersToESQLExpression([esqlFilter])).toBe(
+        'MV_INTERSECTS(TO_STRING(`size`), ["big"])'
+      );
     });
 
     describe('several values', () => {
@@ -526,7 +528,7 @@ describe('ES|QL filters', () => {
         convertEsqlFiltersToESQLExpression([
           { ...esqlFilter, meta: { ...esqlFilter.meta, negate: true } },
         ])
-      ).toBe('(`size` IS NULL OR NOT (`size` == "big"))');
+      ).toBe('(`size` IS NULL OR NOT (MV_INTERSECTS(TO_STRING(`size`), ["big"])))');
       expect(convertEsqlFiltersToESQLExpression([getPhrases(['a', 'b'], { negate: true })])).toBe(
         '(`size` IS NULL OR NOT (MV_INTERSECTS(TO_STRING(`size`), ["a", "b"])))'
       );
@@ -554,7 +556,9 @@ describe('ES|QL filters', () => {
             query: { match_phrase: { c: 3 } },
           },
         ])
-      ).toBe('`size` == "big" AND `c` == 3');
+      ).toBe(
+        'MV_INTERSECTS(TO_STRING(`size`), ["big"]) AND MV_INTERSECTS(TO_DOUBLE(`c`), TO_DOUBLE([3]))'
+      );
     });
 
     it('ignores the disabled filters and the ones that are not ES|QL ones', () => {
@@ -591,7 +595,7 @@ describe('ES|QL filters', () => {
           convertEsqlFiltersToESQLExpression([
             { ...esqlFilter, query: { match_phrase: { size: 'a"b | KEEP x' } } },
           ])
-        ).toBe('`size` == "a\\"b | KEEP x"');
+        ).toBe('MV_INTERSECTS(TO_STRING(`size`), ["a\\"b | KEEP x"])');
       });
 
       it('does not translate them with the match operator either', () => {

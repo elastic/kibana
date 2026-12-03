@@ -26,24 +26,26 @@ const getFilter = (meta: Partial<Filter['meta']> = {}): Filter => {
 describe('appendEsqlFiltersToESQLQuery', () => {
   it('appends a WHERE at the end of the queries that have the column', async () => {
     expect(await appendEsqlFiltersToESQLQuery(query, [getFilter()])).toBe(
-      `${query}\n| WHERE \`size\` == "big"`
+      `${query}\n| WHERE MV_INTERSECTS(TO_STRING(\`size\`), ["big"])`
     );
   });
 
   it('negates the filter', async () => {
     expect(await appendEsqlFiltersToESQLQuery(query, [getFilter({ negate: true })])).toBe(
-      `${query}\n| WHERE (\`size\` IS NULL OR NOT (\`size\` == "big"))`
+      `${query}\n| WHERE (\`size\` IS NULL OR NOT (MV_INTERSECTS(TO_STRING(\`size\`), ["big"])))`
     );
   });
 
-  it('does not cast the column, so numbers and booleans can be compared', async () => {
+  it('casts the numbers to double, and compares the booleans as they are', async () => {
     const numeric = getFilter({ key: 'requests', params: { query: 8037.66 } });
     const bool = getFilter({ key: 'requests', params: { query: true } });
 
     expect(await appendEsqlFiltersToESQLQuery(query, [numeric])).toMatch(
-      /WHERE `requests` == 8037.66$/
+      /WHERE MV_INTERSECTS\(TO_DOUBLE\(`requests`\), TO_DOUBLE\(\[8037.66\]\)\)$/
     );
-    expect(await appendEsqlFiltersToESQLQuery(query, [bool])).toMatch(/WHERE `requests` == true$/);
+    expect(await appendEsqlFiltersToESQLQuery(query, [bool])).toMatch(
+      /WHERE MV_INTERSECTS\(`requests`, \[true\]\)$/
+    );
   });
 
   it('supports several values of a multivalued column', async () => {
@@ -58,7 +60,7 @@ describe('appendEsqlFiltersToESQLQuery', () => {
     const withTrailingCommands = `${query} | SORT requests DESC | LIMIT 10`;
 
     expect(await appendEsqlFiltersToESQLQuery(withTrailingCommands, [getFilter()])).toBe(
-      `${query}\n| WHERE \`size\` == "big" | SORT requests DESC | LIMIT 10`
+      `${query}\n| WHERE MV_INTERSECTS(TO_STRING(\`size\`), ["big"]) | SORT requests DESC | LIMIT 10`
     );
   });
 
@@ -102,6 +104,8 @@ describe('appendEsqlFiltersToESQLQuery', () => {
       getFilter({ key: 'requests', params: { query: 3 } }),
     ]);
 
-    expect(result).toMatch(/WHERE `size` == "big" AND `requests` == 3$/);
+    expect(result).toMatch(
+      /WHERE MV_INTERSECTS\(TO_STRING\(`size`\), \["big"\]\) AND MV_INTERSECTS\(TO_DOUBLE\(`requests`\), TO_DOUBLE\(\[3\]\)\)$/
+    );
   });
 });

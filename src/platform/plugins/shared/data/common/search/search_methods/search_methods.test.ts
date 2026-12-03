@@ -751,7 +751,7 @@ describe('SearchMethodsService', () => {
           const { query, filter } = getRequestParams();
           // before the LIMIT, so it keeps the rows that match
           expect(query).toBe(
-            'FROM logs | EVAL size = CASE(bytes > 100, "big", "small") | STATS c = COUNT(*) BY size\n| WHERE `size` == "big" | LIMIT 10'
+            'FROM logs | EVAL size = CASE(bytes > 100, "big", "small") | STATS c = COUNT(*) BY size\n| WHERE MV_INTERSECTS(TO_STRING(`size`), ["big"]) | LIMIT 10'
           );
           const filterJson = JSON.stringify(filter);
           expect(filterJson).toContain('fromFilterPill');
