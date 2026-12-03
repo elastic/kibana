@@ -40252,7 +40252,6 @@
     "xpack.lens.shared.legendAlignmentLabel": "对齐方式",
     "xpack.lens.shared.legendInsideColumnsLabel": "列数目",
     "xpack.lens.shared.legendInsideLocationAlignmentLabel": "对齐方式",
-    "xpack.lens.shared.legendLabel": "图例",
     "xpack.lens.shared.legendLayout.grid": "网格",
     "xpack.lens.shared.legendLayout.list": "列表",
     "xpack.lens.shared.legendLayoutLabel": "布局",
