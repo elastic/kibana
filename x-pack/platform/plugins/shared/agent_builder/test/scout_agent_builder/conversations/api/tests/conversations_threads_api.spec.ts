@@ -206,6 +206,21 @@ apiTest.describe(
       track(threadId);
     });
 
+    apiTest('deleting the parent deletes its threads', async ({ asAdmin }) => {
+      const parent = await asAdmin.post(CONVERSATIONS_PATH, { body: {}, responseType: 'json' });
+      const deletedParentId = track((parent.body as CreateConversationResponse).id);
+      const threadId = uuidv4();
+      expect(
+        await asAdmin.post(THREAD_PATH(deletedParentId), { body: { conversation_id: threadId } })
+      ).toHaveStatusCode(200);
+      track(threadId);
+
+      expect(await asAdmin.delete(CONVERSATION_PATH(deletedParentId))).toHaveStatusCode(200);
+
+      expect(await asAdmin.get(CONVERSATION_PATH(deletedParentId))).toHaveStatusCode(404);
+      expect(await asAdmin.get(CONVERSATION_PATH(threadId))).toHaveStatusCode(404);
+    });
+
     apiTest('refuses to start a thread from a thread', async ({ asAdmin }) => {
       const threadId = uuidv4();
       await asAdmin.post(THREAD_PATH(parentId), { body: { conversation_id: threadId } });

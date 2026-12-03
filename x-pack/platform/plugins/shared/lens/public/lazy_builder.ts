@@ -8,7 +8,7 @@
 import type { Class } from 'utility-types';
 
 import type { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 
 import { getLensFeatureFlags } from './get_feature_flags';
 import type { LensFeatureFlags } from '../common';

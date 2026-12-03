@@ -6,6 +6,7 @@
  */
 
 import { getPreviousPeriod } from '../../../common/mobile/kpis';
+import { URL_FILTER_NAMES } from '../../../common/overview_filters';
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import {
   getOtelOverviewKpis,
@@ -77,8 +78,9 @@ export const averageBaselineKpis = (periods: PeriodKpis[]): BaselineKpis => {
  */
 export const getScorecardReport = async ({
   esClient,
+  includeFilterOptions = false,
   ...search
-}: ApplicationSearch): Promise<ScorecardReport> => {
+}: ApplicationSearch & { includeFilterOptions?: boolean }): Promise<ScorecardReport> => {
   const { serviceName, start, end, environment } = search;
   const previousPeriod = getPreviousPeriod(start, end);
   const periodLength = end - start;
@@ -89,19 +91,27 @@ export const getScorecardReport = async ({
     end: baselinePeriod.start + (index + 1) * periodLength,
   }));
 
-  const webVitalsOf = async (periodStart: number, periodEnd: number) => {
+  const webVitalsOf = async (periodStart: number, periodEnd: number, withFilterOptions = false) => {
     const { aggregations } = await esClient.search(
       WEB_VITALS_SEARCH_SPAN_NAME,
-      webVitalsSearch({ ...search, start: periodStart, end: periodEnd })
+      webVitalsSearch({
+        ...search,
+        start: periodStart,
+        end: periodEnd,
+        includeFilterOptions: withFilterOptions,
+      })
     );
-    return toWebVitalsResult(aggregations as unknown as WebVitalsAggregations | undefined);
+    return toWebVitalsResult(
+      aggregations as unknown as WebVitalsAggregations | undefined,
+      withFilterOptions
+    );
   };
 
   const [kpis, current, previous, baselineKpis, baseline] = await Promise.all([
     // From the events like the baseline, which reaches back further than the session summaries
     // are kept: the two sources count differently, so the periods compare only on the same one.
     getOtelOverviewKpis({ ...search, esClient, summaries: null }),
-    webVitalsOf(start, end),
+    webVitalsOf(start, end, includeFilterOptions),
     webVitalsOf(previousPeriod.start, previousPeriod.end),
     Promise.all(
       baselinePeriods.map((period) =>
@@ -116,7 +126,11 @@ export const getScorecardReport = async ({
     webVitalsOf(baselinePeriod.start, baselinePeriod.end),
   ]);
 
-  return buildScorecard({
+  const hasUrlTextFilter = URL_FILTER_NAMES.some(
+    (name) => (search.filters?.[name]?.length ?? 0) > 0
+  );
+
+  const scorecard = buildScorecard({
     kpis,
     serviceName,
     webVitals: current.webVitals,
@@ -133,5 +147,8 @@ export const getScorecardReport = async ({
     previousPeriod,
     baselinePeriod,
     generatedAt: Date.now(),
+    suppressJsErrorsPer100: hasUrlTextFilter,
   });
+
+  return current.filterOptions ? { ...scorecard, filterOptions: current.filterOptions } : scorecard;
 };

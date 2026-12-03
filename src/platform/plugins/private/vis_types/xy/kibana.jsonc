@@ -19,7 +19,6 @@
       "dataViews"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "visDefaultEditor"
     ],
     "extraPublicDirs": [
