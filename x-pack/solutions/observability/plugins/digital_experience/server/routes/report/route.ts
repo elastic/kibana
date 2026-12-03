@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SCORECARD_PDF_PATH } from '../../../common/report_routes';
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import { getScorecardReport } from '../../lib/report/get_scorecard_report';
 import { toPdfFileName, toPdfResponseOptions } from '../../lib/report/pdf/pdf_file';
@@ -20,8 +21,7 @@ import { createDigitalExperienceServerRoute } from '../create_digital_experience
 export const APPLICATION_SCORECARD_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/report/scorecard' as const;
 
-export const APPLICATION_SCORECARD_PDF_ENDPOINT =
-  'GET /internal/digital_experience/applications/{serviceName}/report/scorecard/pdf' as const;
+export const APPLICATION_SCORECARD_PDF_ENDPOINT = `GET ${SCORECARD_PDF_PATH}` as const;
 
 const scorecardRoute = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_SCORECARD_ENDPOINT,
