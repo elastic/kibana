@@ -218,6 +218,8 @@ export const validateSourceQuery = (esql: string): string | undefined => {
   return undefined;
 };
 
+const TS_SOURCE_UNSUPPORTED_MESSAGE = "Metrics sources can't use TS yet. Use FROM instead.";
+
 /** A derived type, or the reason the query cannot be one. */
 export type SourceTypeAnalysis = { type: SourceType } | { error: string };
 
@@ -258,7 +260,6 @@ const classifySourceQuery = ({ esql }: { esql: string }): SourceTypeAnalysis => 
     return { error: unscopedWildcardMessage(unscoped.name) };
   }
 
-  const isTimeSeries = firstCommand.name === 'ts';
   const namesByType: Record<SourceType, string[]> = {
     logs: [],
     metrics: [],
@@ -270,13 +271,8 @@ const classifySourceQuery = ({ esql }: { esql: string }): SourceTypeAnalysis => 
     if (matched.length > 1) {
       return { error: ambiguousIndexMessage(name, matched) };
     }
-    // `matchSourceTypes` never returns `unknown`. FROM leaves a miss `unknown`. TS only reads
-    // time series data, so a miss is metrics.
-    namesByType[matched[0] ?? (isTimeSeries ? 'metrics' : 'unknown')].push(name);
-  }
-  // TS is metrics even when every named index classified as something else.
-  if (isTimeSeries && namesByType.metrics.length === 0) {
-    namesByType.metrics.push('TS');
+    // `matchSourceTypes` never returns `unknown`, so a miss is `unknown`.
+    namesByType[matched[0] ?? 'unknown'].push(name);
   }
 
   const present = SOURCE_TYPES.filter((type) => namesByType[type].length > 0);
@@ -299,6 +295,13 @@ export const analyzeSourceQuery = ({ esql }: { esql: string }): SourceTypeAnalys
   const error = validateSourceQuery(esql);
   if (error) {
     return { error };
+  }
+  // `validateSourceQuery` still accepts TS so a query can be previewed. A source is stored as an
+  // ES|QL view, and ES rejects a view that starts with TS and has no STATS after it
+  // (elastic/elasticsearch#162011). A source query cannot hold STATS, so no TS source can be saved.
+  // Allowing TS again also needs `classifySourceQuery` to type a TS source as metrics.
+  if (Parser.parse(esql).root.commands[0]?.name === 'ts') {
+    return { error: TS_SOURCE_UNSUPPORTED_MESSAGE };
   }
   return classifySourceQuery({ esql });
 };
