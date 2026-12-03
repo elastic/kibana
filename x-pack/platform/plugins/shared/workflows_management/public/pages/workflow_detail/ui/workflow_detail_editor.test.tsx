@@ -304,6 +304,18 @@ describe('WorkflowDetailEditor', () => {
       expect(getByTestId('workflowBottomBarDocumentation')).toBeInTheDocument();
     });
 
+    it('hides the bottom-bar actions menu in graph view, where it would drive the hidden YAML editor', () => {
+      mockUseWorkflowUrlState.mockReturnValue({
+        ...mockUseWorkflowUrlState(),
+        editorView: 'graph',
+      });
+
+      const { queryByTestId, getByTestId } = renderEditor();
+
+      expect(queryByTestId('workflowBottomBarActionsMenu')).not.toBeInTheDocument();
+      expect(getByTestId('workflowBottomBarDocumentation')).toBeInTheDocument();
+    });
+
     it('shows the read-only badge for managed workflows', () => {
       mockUseSelector.mockImplementation((selector: any) => {
         if (selector === selectWorkflow) return { managed: true };
@@ -559,11 +571,11 @@ describe('WorkflowDetailEditor', () => {
 
     it('floats above the validation panel docked under the YAML editor', () => {
       const { getByTestId } = renderEditor();
-      expect(getBottomBarOffset(getByTestId)).toBe('12px');
+      expect(getBottomBarOffset(getByTestId)).toBe('16px');
 
       fireEvent.click(getByTestId('report-validation-panel-height'));
 
-      expect(getBottomBarOffset(getByTestId)).toBe('60px');
+      expect(getBottomBarOffset(getByTestId)).toBe('64px');
     });
 
     it('ignores the validation panel height in graph view', () => {
@@ -575,7 +587,7 @@ describe('WorkflowDetailEditor', () => {
 
       fireEvent.click(getByTestId('report-validation-panel-height'));
 
-      expect(getBottomBarOffset(getByTestId)).toBe('12px');
+      expect(getBottomBarOffset(getByTestId)).toBe('16px');
     });
   });
 

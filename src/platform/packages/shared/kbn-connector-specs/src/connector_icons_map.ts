@@ -215,6 +215,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconHubspot" */ './specs/hubspot/icon')),
   ],
   [
+    '.mattermost',
+    lazy(() => import(/* webpackChunkName: "connectorIconMattermost" */ './specs/mattermost/icon')),
+  ],
+  [
     '.microsoft-teams',
     lazy(
       () =>
@@ -523,6 +527,10 @@ export const ConnectorIconsMap: Map<
     lazy(
       () => import(/* webpackChunkName: "connectorIconcrowdstrike2" */ './specs/crowdstrike2/icon')
     ),
+  ],
+  [
+    '.cisco_duo',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoDuo" */ './specs/cisco_duo/icon')),
   ],
 
   [

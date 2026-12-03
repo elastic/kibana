@@ -7,7 +7,7 @@
 
 import { esql } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
-import { mobileColumn } from './fields';
+import { mobileColumn, nonEmpty } from './fields';
 
 /** A regex replacement of every match, in the syntax Java (ES|QL `REPLACE`) and JavaScript share. */
 export interface CrashFrameRule {
@@ -86,6 +86,15 @@ export const MAX_CRASH_TYPE_LENGTH = 1024;
 export const JAVASCRIPT_EXCEPTION_SUFFIX = 'JavascriptException';
 /** `elastic.exception.source` of the JavaScript errors EDOT React Native reports itself. */
 export const JAVASCRIPT_EXCEPTION_SOURCE = 'javascript';
+
+/**
+ * Whether a crash is a JavaScript error of React Native, reported through the native SDKs or by
+ * EDOT React Native itself. `NULL` when neither field is set.
+ */
+export const isJavascriptCrash = (): ESQLAstExpression =>
+  esql.exp`${mobileColumn('exceptionType')} LIKE ${`*${JAVASCRIPT_EXCEPTION_SUFFIX}`}
+    OR ${mobileColumn('exceptionSource')} == ${JAVASCRIPT_EXCEPTION_SOURCE}`;
+
 /**
  * The release in a PLCrashReporter report's `Version:` line, e.g. `8.4.0` of `8.4.0 (840)`, or an
  * empty string without one. EDOT iOS sends a crash on the next launch, with that launch's resource,
@@ -142,6 +151,15 @@ const fromIosReport = (rule: CrashFrameRule): ESQLAstExpression =>
  */
 export const reportRelease = (): ESQLAstExpression => fromIosReport(IOS_REPORT_RELEASE_RULE);
 
+/**
+ * The release a document shows ran, given its `reportRelease`: `serviceVersion` unless it's an EDOT
+ * iOS report, and none for a report without a `Version:` line.
+ */
+export const sightedRelease = (
+  crashRelease: ESQLAstExpression,
+  serviceVersion: ESQLAstExpression = mobileColumn('serviceVersion')
+): ESQLAstExpression =>
+  esql.exp`CASE(${crashRelease} IS NULL, ${serviceVersion}, ${nonEmpty(crashRelease)})`;
 /** The OS version in an EDOT iOS report's `OS Version:` line, as `reportRelease` reads its release. */
 export const reportOsVersion = (): ESQLAstExpression => fromIosReport(IOS_REPORT_OS_VERSION_RULE);
 
@@ -158,8 +176,7 @@ export const crashFrames = (): ESQLAstExpression => {
   return esql.exp`CASE(
     ${isJavascriptSource} AND ${javascriptStack} != "",
     ${javascriptStack},
-    ${mobileColumn('exceptionType')} LIKE ${`*${JAVASCRIPT_EXCEPTION_SUFFIX}`}
-      OR ${isJavascriptSource},
+    ${isJavascriptCrash()},
     ${withRules(mobileColumn('exceptionMessage'), 'javascript')},
     ${isIosReport()},
     ${withRules(mobileColumn('exceptionStacktrace'), 'ios')},

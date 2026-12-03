@@ -6,7 +6,7 @@
  */
 
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import { ExecutionError } from '@kbn/workflows/server';
 import type { ScorecardReport } from '../../common/types/scorecard';

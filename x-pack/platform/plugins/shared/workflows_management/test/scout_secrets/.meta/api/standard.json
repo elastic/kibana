@@ -1,0 +1,164 @@
+{
+  "sha1": "4f75328b471349ad80b757ea6e864407a444fbed",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "e6b29dff60eceab-52d99d30538fc93",
+      "title": "Workflow secrets routes registers the Manage Secrets privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 157,
+        "column": 9
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-47ae9d3f04a7733",
+      "title": "Workflow secrets routes a user who can only read workflows can neither list nor change secrets",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 173,
+        "column": 12
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-fe3257413572b4e",
+      "title": "Workflow secrets routes a user who can create workflows lists secrets but cannot change them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 173,
+        "column": 12
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-7da87c230a19240",
+      "title": "Workflow secrets routes a user who can update workflows lists secrets but cannot change them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 173,
+        "column": 12
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-7ad2a7fe08962ea",
+      "title": "Workflow secrets routes a user who can only manage secrets lists and changes them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 173,
+        "column": 12
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-192356f037cb9e0",
+      "title": "Workflow secrets routes a user with all Workflows privileges lists and changes secrets",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 173,
+        "column": 12
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-4fd86d7e2984027",
+      "title": "Workflow secrets routes a user who manages secrets in one space cannot list or change them in another",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 191,
+        "column": 25
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-ec6f80b68902f57",
+      "title": "Workflow secrets routes keeps a secret in the space it was created in",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 224,
+        "column": 63
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-be1ca4c81721dba",
+      "title": "Workflow secrets routes refuses to list or create secrets in a space that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 242,
+        "column": 22
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-f1430e6e87f3538",
+      "title": "Workflow secrets routes never returns a value, records the profile of who created and updated a secret, saves an update and deletes it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 252,
+        "column": 86
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-84102372cf7a779",
+      "title": "Workflow secrets routes reports a broken rule, a name already taken and a missing secret",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 303,
+        "column": 22
+      }
+    },
+    {
+      "id": "e6b29dff60eceab-fe1ffa7fa1b02d8",
+      "title": "Workflow secrets routes refuses a request that does not match its schema",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
+        "line": 333,
+        "column": 16
+      }
+    }
+  ]
+}

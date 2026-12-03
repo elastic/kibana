@@ -128,6 +128,7 @@ describe('ScorecardReport', () => {
     jest.mocked(useFormatters).mockReturnValue({
       formatNumber: (value) => String(value),
       formatPercent: (share) => `${(share * 100).toFixed(1)}%`,
+      formatPrecisePercent: (share) => `${(share * 100).toFixed(2)}%`,
       formatErrorRate: (rate) => String(rate),
       formatDecimal: (value, decimals) => value.toFixed(decimals),
       formatKpiPercent: (share) => `${(share * 100).toFixed(1)}%`,

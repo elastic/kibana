@@ -167,6 +167,11 @@ export interface AuthTypeSpec<T extends Record<string, unknown>> extends AuthTyp
   usesRelayTransport?: boolean;
   /** Kibana manages these credentials: the UI hides the auth type and create/update rejects it, but connectors Kibana already provisioned keep executing. */
   isKibanaManaged?: boolean;
+  /**
+   * When true, declarative (YAML) connectors may not use this auth type.
+   * Per-request signing or other programmatic hooks are required for it to work.
+   */
+  programmaticOnly?: boolean;
 }
 
 export type NormalizedAuthType = AuthTypeSpec<Record<string, unknown>>;

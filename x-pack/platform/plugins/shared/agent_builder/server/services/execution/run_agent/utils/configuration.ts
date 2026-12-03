@@ -15,12 +15,12 @@ import { resolveAiIndexCatalog } from './resolve_ai_index_catalog';
 export const resolveConfiguration = async (
   configuration: AgentConfiguration,
   {
-    aiIndicesEnabled,
+    memoryToolsEnabled,
     request,
     resolver,
     logger,
   }: {
-    aiIndicesEnabled: boolean;
+    memoryToolsEnabled: boolean;
     request: KibanaRequest;
     resolver?: AiIndexResolver;
     logger?: Logger;
@@ -36,7 +36,7 @@ export const resolveConfiguration = async (
     },
   };
 
-  if (!aiIndicesEnabled) return base;
+  if (!memoryToolsEnabled) return base;
 
   return {
     ...base,
