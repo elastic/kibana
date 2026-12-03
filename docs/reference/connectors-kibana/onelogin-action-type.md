@@ -142,4 +142,4 @@ An action that the scope does not allow fails with `401 Insufficient Permission`
 ## Usage notes [onelogin-usage-notes]
 
 - OneLogin limits API calls per account. `lockUser` and `logUserOut` count toward the account-wide limit of 5,000 API version 1 calls per hour, which every API credential in the account shares.
-- A failed request fails the action with the HTTP status that OneLogin returned. The connector doesn't retry.
+- A failed request fails the action with the HTTP status and the error message that OneLogin returned, for example `Request failed with status code 422: User cannot be unlocked`. The connector doesn't retry.

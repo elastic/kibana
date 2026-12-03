@@ -29,6 +29,7 @@ import {
   SUBDOMAIN_PATTERN,
   userPath,
   userPathV1,
+  withVendorMessage,
 } from './client';
 import {
   DeleteUserInputSchema,
@@ -188,7 +189,9 @@ export const OneLogin: ConnectorSpec = {
         'Get one OneLogin user by numeric user id: profile (email, username, name) and account state, including status (0 Unactivated, 1 Active, 2 Suspended, 3 Locked, 4 Password expired, 5 Awaiting password reset, 7 Password pending, 8 Security questions required), locked_until, last_login, password_changed_at and role_ids. Call listUsers first when you only have an email or username.',
       input: GetUserInputSchema,
       handler: async (ctx, input: GetUserInput) => {
-        const { data } = await ctx.client.get(apiUrl(ctx, userPath(input.userId)));
+        const { data } = await ctx.client
+          .get(apiUrl(ctx, userPath(input.userId)))
+          .catch(withVendorMessage);
         return data;
       },
     },
@@ -200,15 +203,17 @@ export const OneLogin: ConnectorSpec = {
         'Find OneLogin users by email, username or a list of user ids, optionally keeping only one account status. Returns users (with their numeric id), nextCursor (null on the last page) and totalCount. Use it to turn an email from an alert into the user id the other actions take.',
       input: ListUsersInputSchema,
       handler: async (ctx, input: ListUsersInput) => {
-        const response = await ctx.client.get(apiUrl(ctx, '/api/2/users'), {
-          params: {
-            email: input.email,
-            username: input.username,
-            user_ids: input.userIds,
-            limit: input.limit,
-            cursor: input.cursor,
-          },
-        });
+        const response = await ctx.client
+          .get(apiUrl(ctx, '/api/2/users'), {
+            params: {
+              email: input.email,
+              username: input.username,
+              user_ids: input.userIds,
+              limit: input.limit,
+              cursor: input.cursor,
+            },
+          })
+          .catch(withVendorMessage);
         const page: unknown[] = Array.isArray(response.data) ? response.data : [];
         const users =
           input.status === undefined
@@ -229,9 +234,11 @@ export const OneLogin: ConnectorSpec = {
         "List the apps assigned to a OneLogin user by numeric user id: app id, name, the user's login id in the app and provisioning status. Returns the whole list.",
       input: GetUserAppsInputSchema,
       handler: async (ctx, input: GetUserAppsInput) => {
-        const { data } = await ctx.client.get(apiUrl(ctx, userPath(input.userId, '/apps')), {
-          params: { ignore_visibility: input.ignoreVisibility },
-        });
+        const { data } = await ctx.client
+          .get(apiUrl(ctx, userPath(input.userId, '/apps')), {
+            params: { ignore_visibility: input.ignoreVisibility },
+          })
+          .catch(withVendorMessage);
         return data;
       },
     },
@@ -243,7 +250,9 @@ export const OneLogin: ConnectorSpec = {
         'Get the ids of the roles assigned to a OneLogin user, by numeric user id. Returns id and role_ids (empty when the user has no roles).',
       input: GetUserRolesInputSchema,
       handler: async (ctx, input: GetUserRolesInput) => {
-        const { data } = await ctx.client.get(apiUrl(ctx, userPath(input.userId)));
+        const { data } = await ctx.client
+          .get(apiUrl(ctx, userPath(input.userId)))
+          .catch(withVendorMessage);
         const user = isRecord(data) ? data : {};
         return {
           id: user.id ?? input.userId,
@@ -259,16 +268,18 @@ export const OneLogin: ConnectorSpec = {
         'List OneLogin activity events (sign-ins, failed logins, password and account changes), newest first, filtered by the user acted upon, event type ids and a time window. Returns data and pagination; while pagination.has_more is true, pass pagination.next_cursor as afterCursor with the same filters to read the next page.',
       input: GetEventsInputSchema,
       handler: async (ctx, input: GetEventsInput) => {
-        const { data } = await ctx.client.get(apiUrl(ctx, '/api/2/events'), {
-          params: {
-            user_id: input.userId,
-            event_type_id: input.eventTypeId,
-            since: input.since,
-            until: input.until,
-            limit: input.limit,
-            after_cursor: input.afterCursor,
-          },
-        });
+        const { data } = await ctx.client
+          .get(apiUrl(ctx, '/api/2/events'), {
+            params: {
+              user_id: input.userId,
+              event_type_id: input.eventTypeId,
+              since: input.since,
+              until: input.until,
+              limit: input.limit,
+              after_cursor: input.afterCursor,
+            },
+          })
+          .catch(withVendorMessage);
         return data;
       },
     },
@@ -280,9 +291,11 @@ export const OneLogin: ConnectorSpec = {
         "Lock a OneLogin user's account by numeric user id so the user cannot sign in, for lockedUntil minutes. The lock can take a few minutes to show as status 3 in getUser. Needs the Manage All scope.",
       input: LockUserInputSchema,
       handler: async (ctx, input: LockUserInput) => {
-        const { data } = await ctx.client.put(apiUrl(ctx, userPathV1(input.userId, '/lock_user')), {
-          locked_until: input.lockedUntil,
-        });
+        const { data } = await ctx.client
+          .put(apiUrl(ctx, userPathV1(input.userId, '/lock_user')), {
+            locked_until: input.lockedUntil,
+          })
+          .catch(withVendorMessage);
         const message = assertV1Success(data);
         return { userId: input.userId, lockedUntil: input.lockedUntil, success: true, message };
       },
@@ -295,7 +308,9 @@ export const OneLogin: ConnectorSpec = {
         "Unlock a locked OneLogin user's account by numeric user id, so the user can sign in again before the lock period ends. Use it to undo lockUser, for example after a false positive. OneLogin rejects the call when the user cannot be unlocked. Returns userId, unlocked and OneLogin's message.",
       input: UnlockUserInputSchema,
       handler: async (ctx, input: UnlockUserInput) => {
-        const { data } = await ctx.client.post(apiUrl(ctx, userPath(input.userId, '/unlock')));
+        const { data } = await ctx.client
+          .post(apiUrl(ctx, userPath(input.userId, '/unlock')))
+          .catch(withVendorMessage);
         const message = isRecord(data) && typeof data.message === 'string' ? data.message : null;
         return { userId: input.userId, unlocked: true, message };
       },
@@ -308,7 +323,9 @@ export const OneLogin: ConnectorSpec = {
         "End a OneLogin user's OneLogin session by numeric user id, so the user must sign in again before starting new single sign-on logins. Sessions already open in other apps are not ended. Succeeds when the user has no session.",
       input: LogUserOutInputSchema,
       handler: async (ctx, input: LogUserOutInput) => {
-        const { data } = await ctx.client.put(apiUrl(ctx, userPathV1(input.userId, '/logout')));
+        const { data } = await ctx.client
+          .put(apiUrl(ctx, userPathV1(input.userId, '/logout')))
+          .catch(withVendorMessage);
         const message = assertV1Success(data);
         return { userId: input.userId, success: true, message };
       },
@@ -321,10 +338,12 @@ export const OneLogin: ConnectorSpec = {
         "Set a new password for a OneLogin user by numeric user id, replacing a compromised one. OneLogin rejects a password that breaks the user's password policy. It does not force a change at next sign-in. Returns id, status and password_changed_at. Needs the Manage All scope.",
       input: SetPasswordCleartextInputSchema,
       handler: async (ctx, input: SetPasswordCleartextInput) => {
-        const { data } = await ctx.client.put(apiUrl(ctx, userPath(input.userId)), {
-          password: input.password,
-          password_confirmation: input.passwordConfirmation,
-        });
+        const { data } = await ctx.client
+          .put(apiUrl(ctx, userPath(input.userId)), {
+            password: input.password,
+            password_confirmation: input.passwordConfirmation,
+          })
+          .catch(withVendorMessage);
         const user = isRecord(data) ? data : {};
         return {
           id: user.id ?? input.userId,
@@ -342,7 +361,7 @@ export const OneLogin: ConnectorSpec = {
       input: DeleteUserInputSchema,
       handler: async (ctx, input: DeleteUserInput) => {
         try {
-          await ctx.client.delete(apiUrl(ctx, userPath(input.userId)));
+          await ctx.client.delete(apiUrl(ctx, userPath(input.userId))).catch(withVendorMessage);
         } catch (error) {
           if ((error as AxiosError).response?.status === 404) {
             return { userId: input.userId, deleted: false, notFound: true };
@@ -382,7 +401,9 @@ export const OneLogin: ConnectorSpec = {
         'Requests an access token and reads one user to confirm the API credential works.',
     }),
     handler: async (ctx) => {
-      await ctx.client.get(apiUrl(ctx, '/api/2/users'), { params: { limit: 1 } });
+      await ctx.client
+        .get(apiUrl(ctx, '/api/2/users'), { params: { limit: 1 } })
+        .catch(withVendorMessage);
       return { message: `Connected to OneLogin at ${getBaseUrl(ctx)}` };
     },
   },

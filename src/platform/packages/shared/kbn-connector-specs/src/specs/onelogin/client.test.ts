@@ -8,7 +8,14 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import { assertV1Success, getBaseUrl, getHeader, userPath, userPathV1 } from './client';
+import {
+  assertV1Success,
+  getBaseUrl,
+  getHeader,
+  userPath,
+  userPathV1,
+  withVendorMessage,
+} from './client';
 
 const ctxWith = (config: Record<string, unknown>) => ({ config }) as unknown as ActionContext;
 
@@ -64,5 +71,29 @@ describe('assertV1Success', () => {
     expect(() =>
       assertV1Success({ status: { error: true, code: 400, message: 'Lock period too short' } })
     ).toThrow('OneLogin rejected the request (400): Lock period too short');
+  });
+});
+
+describe('withVendorMessage', () => {
+  const axiosError = (data: unknown) =>
+    Object.assign(new Error('Request failed with status code 422'), {
+      isAxiosError: true,
+      response: { status: 422, data },
+    });
+
+  it("adds OneLogin's v2 and v1 error text and keeps the error", () => {
+    const v2 = axiosError({ message: 'The password must be at least 15 characters long' });
+    expect(() => withVendorMessage(v2)).toThrow(
+      'Request failed with status code 422: The password must be at least 15 characters long'
+    );
+    const v1 = axiosError({ status: { error: true, code: 422, message: 'Invalid lock time' } });
+    expect(() => withVendorMessage(v1)).toThrow(v1);
+    expect(v1.message).toBe('Request failed with status code 422: Invalid lock time');
+  });
+
+  it('leaves the message as it is when there is no text', () => {
+    const empty = axiosError('');
+    expect(() => withVendorMessage(empty)).toThrow('Request failed with status code 422');
+    expect(empty.message).toBe('Request failed with status code 422');
   });
 });

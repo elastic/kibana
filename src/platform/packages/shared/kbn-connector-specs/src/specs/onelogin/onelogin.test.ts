@@ -20,9 +20,10 @@ import {
 
 const BASE = 'https://acme.onelogin.com';
 
-const httpError = (status: number) =>
+const httpError = (status: number, data: unknown = {}) =>
   Object.assign(new Error(`Request failed with status code ${status}`), {
-    response: { status, data: {}, headers: {} },
+    isAxiosError: true,
+    response: { status, data, headers: {} },
   });
 
 const ok = (data: unknown, headers: Record<string, string> = {}) => ({
@@ -183,11 +184,19 @@ describe('OneLogin connector', () => {
       expect(get).toHaveBeenCalledWith(`${BASE}/api/2/users/42`);
     });
 
-    it('getUser throws the error with the status for an unknown user', async () => {
-      get.mockRejectedValue(httpError(404));
-      await expect(runAction('getUser', ctx, { userId: 42 })).rejects.toThrow(
-        'Request failed with status code 404'
+    it("getUser throws the error with the status and OneLogin's message for an unknown user", async () => {
+      get.mockRejectedValue(
+        httpError(404, {
+          name: 'NotFoundError',
+          message: 'The resource with the given id could not be found',
+          statusCode: 404,
+        })
       );
+      await expect(runAction('getUser', ctx, { userId: 42 })).rejects.toMatchObject({
+        message:
+          'Request failed with status code 404: The resource with the given id could not be found',
+        response: { status: 404 },
+      });
     });
 
     it('listUsers sends the filters and returns the users, the decoded cursor and the count', async () => {
@@ -308,9 +317,9 @@ describe('OneLogin connector', () => {
     });
 
     it('unlockUser throws the error with the status when OneLogin cannot unlock the user', async () => {
-      post.mockRejectedValue(httpError(422));
+      post.mockRejectedValue(httpError(422, { message: 'User cannot be unlocked' }));
       await expect(runAction('unlockUser', ctx, { userId: 42 })).rejects.toThrow(
-        'Request failed with status code 422'
+        'Request failed with status code 422: User cannot be unlocked'
       );
     });
 

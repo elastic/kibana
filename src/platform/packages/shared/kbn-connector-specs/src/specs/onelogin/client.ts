@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { isAxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
 
 // Letters, digits and hyphens; no leading or trailing hyphen (DNS label rules).
@@ -47,6 +48,23 @@ export const getHeader = (headers: unknown, name: string): string | undefined =>
           ([key]) => key.toLowerCase() === name.toLowerCase()
         )?.[1];
   return value === undefined || value === null || value === '' ? undefined : String(value);
+};
+
+/**
+ * Adds OneLogin's own error text to a failed request and rethrows the same error, so its HTTP
+ * status is kept. API v2 sends `{ message }`, API v1 sends `{ status: { message } }`.
+ */
+export const withVendorMessage = (error: unknown): never => {
+  if (isAxiosError(error)) {
+    const data = error.response?.data as
+      | { message?: unknown; status?: { message?: unknown } }
+      | undefined;
+    const text = typeof data?.message === 'string' ? data.message : data?.status?.message;
+    if (typeof text === 'string' && text.trim() !== '') {
+      error.message = `${error.message}: ${text.trim()}`;
+    }
+  }
+  throw error;
 };
 
 /** API v1 can answer 200 with `status.error: true`; that is a failure, not a success. */
