@@ -6,7 +6,9 @@ instead. Jest tests can read fixtures and other files directly, regardless of
 extension, so an extension allowlist can silently miss an input. The unit task
 keeps docs as inputs because some unit tests read their own README or markdown
 files, and excludes other runners' specs and configs. The upstream, integration,
-and Scout tasks exclude README, CHANGELOG, and markdown files at any depth. The
+and Scout tasks exclude README docs (`.md`, `.mdx`, `.asciidoc`, `.txt`), CHANGELOG,
+and markdown files at any depth; rendered templates such as `README.md.ejs` stay
+inputs. The
 upstream task additionally excludes test files and snapshots, so changes to a
 project's own tests do not invalidate its dependents' test tasks. Shared test support, including fixtures,
 can affect downstream projects that import it.

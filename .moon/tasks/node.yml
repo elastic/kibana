@@ -22,7 +22,7 @@ tasks:
     inputs:
       - '@group(default)'
       # Docs never change runtime behavior for downstream consumers.
-      - '!**/README*'
+      - '!**/README.{md,mdx,asciidoc,txt}'
       - '!**/CHANGELOG*'
       - '!**/*.md'
       - '!jest.config.{js,cjs,json}'

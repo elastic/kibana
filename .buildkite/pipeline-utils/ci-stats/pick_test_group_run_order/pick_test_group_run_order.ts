@@ -263,20 +263,26 @@ export async function pickTestGroupRunOrder() {
   if (aggregateWaitStep) bk.uploadSteps([aggregateWaitStep]);
 }
 
-/**
- * Throws an error if the variable's value is missing at runtime.
- */
 /** Queries every requested Moon Jest tag once, on first use, and logs how long it took. */
 function createMoonJestQuery(
   changedFiles: string[],
   tags: readonly MoonTestTag[]
 ): (tag: MoonTestTag) => MoonTestSelection {
   let selections: Map<MoonTestTag, MoonTestSelection> | undefined;
+  // Remember a failed query so later tags rethrow instead of waiting on Moon again.
+  let failure: Error | undefined;
   return (tag) => {
+    if (failure) throw failure;
     if (!selections) {
       const start = Date.now();
-      selections = queryMoonTestSelections(changedFiles, tags);
-      console.log(`Moon Jest shadow query took ${((Date.now() - start) / 1000).toFixed(1)}s`);
+      try {
+        selections = queryMoonTestSelections(changedFiles, tags);
+      } catch (error) {
+        failure = error instanceof Error ? error : new Error(String(error));
+        throw failure;
+      } finally {
+        console.log(`Moon Jest shadow query took ${((Date.now() - start) / 1000).toFixed(1)}s`);
+      }
     }
     const selection = selections.get(tag);
     if (!selection) throw new Error(`Moon returned no selection for ${tag}`);
@@ -284,6 +290,9 @@ function createMoonJestQuery(
   };
 }
 
+/**
+ * Throws an error if the variable's value is missing at runtime.
+ */
 function requireVariable(value: string | undefined, envName: string): string {
   if (!value) {
     throw new Error(`Missing required environment variable "${envName}"`);
