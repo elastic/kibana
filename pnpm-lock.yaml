@@ -4271,6 +4271,9 @@ importers:
       '@kbn/xstate-utils':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-xstate-utils
+      '@kbn/xyflow-styles':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/kbn-xyflow-styles
       '@kbn/yaml-loader':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-yaml-loader
@@ -8577,6 +8580,8 @@ importers:
   src/platform/packages/shared/kbn-workspaces: {}
 
   src/platform/packages/shared/kbn-xstate-utils: {}
+
+  src/platform/packages/shared/kbn-xyflow-styles: {}
 
   src/platform/packages/shared/kbn-yaml-loader: {}
 

@@ -167,7 +167,8 @@
     "@kbn/ftr-llm-proxy",
     "@kbn/code-editor",
     "@kbn/code-editor-mock",
-    "@kbn/kibana-utils-browser"
+    "@kbn/kibana-utils-browser",
+    "@kbn/xyflow-styles"
   ],
   "exclude": ["target/**/*", ".storybook/**/*.js"]
 }

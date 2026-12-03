@@ -43,7 +43,7 @@ import {
   type NodeTypes,
   type ViewportStore,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import { SubjectList } from '../../subjects/attachments/subject_view';
 import { HypothesisDetail } from '../attachments/hypotheses_view';

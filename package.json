@@ -1446,6 +1446,7 @@
     "@kbn/workflows-ui": "workspace:*",
     "@kbn/workflows-yaml": "workspace:*",
     "@kbn/xstate-utils": "workspace:*",
+    "@kbn/xyflow-styles": "workspace:*",
     "@kbn/yaml-loader": "workspace:*",
     "@kbn/yaml-rule-editor": "workspace:*",
     "@kbn/zod": "workspace:*",

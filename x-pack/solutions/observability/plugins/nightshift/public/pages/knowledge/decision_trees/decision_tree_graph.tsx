@@ -18,7 +18,7 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { EuiText, useEuiTheme, type EuiThemeComputed } from '@elastic/eui';
 import { css } from '@emotion/css';
 import type {

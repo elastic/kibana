@@ -23,7 +23,7 @@ import {
   type NodeMouseHandler,
   type NodeTypes,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 
 import { useNotifications } from '../../../../contexts/kibana';
 import {

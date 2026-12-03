@@ -16,7 +16,7 @@ import {
 } from '@xyflow/react';
 import { useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import type { ServiceMapAttachmentData } from '../../../common/agent_builder/attachments';
 import {
   getEdgeMetrics,

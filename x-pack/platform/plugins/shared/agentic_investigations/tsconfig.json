@@ -68,7 +68,8 @@
     "@kbn/rule-data-utils",
     "@kbn/alerting-types",
     "@kbn/charts-plugin",
-    "@kbn/flyout-template"
+    "@kbn/flyout-template",
+    "@kbn/xyflow-styles"
   ],
   "exclude": ["target/**/*"]
 }

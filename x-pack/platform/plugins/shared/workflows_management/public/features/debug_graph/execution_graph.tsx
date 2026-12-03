@@ -17,7 +17,7 @@ import { ExecutionGraphEdge, ExecutionGraphNode } from './nodes';
 import { atomicNodes, mainScopeNodes, secondaryScopeNodes } from './nodes/types';
 import { convertWorkflowGraphToReactFlow } from './workflow_graph_layout';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { selectWorkflowGraph } from '../../entities/workflows/store';
 
 const nodeTypes = [...mainScopeNodes, ...secondaryScopeNodes, ...atomicNodes].reduce(

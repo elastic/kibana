@@ -13,7 +13,7 @@ import type { RelationshipNodeViewModel } from '../../types';
 import { GlobalStylesStorybookDecorator } from '../../../../.storybook/decorators';
 import { GlobalGraphStyles } from '../../graph/styles';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 
 const meta: Meta<RelationshipNodeViewModel> = {
   title: 'Components/Graph Components/Relationship Node',

@@ -27,7 +27,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import {
   layoutSequence,
   recoveryTrackedStepIndices,

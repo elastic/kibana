@@ -25,7 +25,7 @@ import { EuiButtonIcon, EuiFlexGroup, EuiPanel, EuiToolTip, useEuiTheme } from '
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import type { ApmPluginStartDeps, ApmServices } from '../../../../plugin';
 import type {
   ServiceMapEdge as ServiceMapEdgeType,

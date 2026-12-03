@@ -35,7 +35,7 @@ import {
   type OnNodesDelete,
   type OnReconnect,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import {
   FIT_VIEW_PADDING,
   GRID_SIZE,

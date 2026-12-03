@@ -31,7 +31,7 @@ import {
   type ReactFlowInstance,
   type XYPosition,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import type { CSSProperties } from 'react';
 import React, { useEffect, useMemo, useState } from 'react';
 import {

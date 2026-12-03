@@ -39,7 +39,7 @@ import type {
   WorkflowYaml,
 } from '@kbn/workflows';
 import { TRIGGER_STEP_TYPES } from '@kbn/workflows';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { useWorkflowLayout } from './use_workflow_layout';
 import { type RenderStepIcon, WorkflowGraphActionsContext } from './workflow_graph_actions_context';
 import { WorkflowGraphBypassLaneNode } from './workflow_graph_bypass_lane_node';
