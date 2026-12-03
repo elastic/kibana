@@ -4916,7 +4916,6 @@
     "esqlEditor.lookupIndex.view": "查看查找索引",
     "esqlEditor.menu.exampleQueries": "建议的查询",
     "esqlEditor.menu.helpLabel": "ES|QL 帮助",
-    "esqlEditor.menu.quickReference": "帮助",
     "esqlEditor.menu.searchTooltipLabel": "使用 KQL 搜索您的数据",
     "esqlEditor.menu.searchWithNlTooltipLabel": "使用 KQL 或自然语言搜索您的数据",
     "esqlEditor.placeholder": "开始输入 ES|QL，或在 // 注释中描述您要查找的内容，然后按 {commandKey}+J 生成查询",

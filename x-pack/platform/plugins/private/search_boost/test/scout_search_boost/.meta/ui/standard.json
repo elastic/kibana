@@ -1,5 +1,5 @@
 {
-  "sha1": "e5a837f58cfa596d10db1855c27f0920c54c55a6",
+  "sha1": "b2c988d574f142f7379cd277635c4efa91d65537",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -93,6 +93,19 @@
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_lists.spec.ts",
         "line": 37,
         "column": 13
+      }
+    },
+    {
+      "id": "628d89c65ecb75a-eae88038e2538c5",
+      "title": "Search boost project defaults shows what each default applies to",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/project_defaults.spec.ts",
+        "line": 88,
+        "column": 8
       }
     },
     {
