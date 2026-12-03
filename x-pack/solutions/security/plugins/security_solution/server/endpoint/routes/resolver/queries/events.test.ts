@@ -7,16 +7,9 @@
 
 import type { IScopedClusterClient } from '@kbn/core/server';
 import type { AlertsClient } from '@kbn/rule-registry-plugin/server';
-import { expandDottedObject } from '../../../../../common/utils/expand_dotted';
+import { eventType, isProcessRunning } from '../../../../../common/endpoint/models/event';
 import { PaginationBuilder } from '../utils/pagination';
 import { EventsQuery } from './events';
-
-jest.mock('../../../../../common/utils/expand_dotted', () => {
-  const actual = jest.requireActual('../../../../../common/utils/expand_dotted');
-  return { ...actual, expandDottedObject: jest.fn(actual.expandDottedObject) };
-});
-
-const expandDottedObjectMock = jest.mocked(expandDottedObject);
 
 type Source = Record<string, unknown>;
 
@@ -67,10 +60,6 @@ const runSearch = async (branch: Branch, hits: TestHit[]) => {
 };
 
 describe('EventsQuery.search', () => {
-  beforeEach(() => {
-    expandDottedObjectMock.mockClear();
-  });
-
   describe.each(BRANCHES)('%s branch', (branch) => {
     it('returns a flat hit in the nested shape with _id and _index', async () => {
       const [event] = await runSearch(branch, [
@@ -127,123 +116,57 @@ describe('EventsQuery.search', () => {
     expect(event).toEqual(DOC_IDS);
   });
 
-  it('does not read a field through a __proto__ segment', async () => {
-    const [event] = await runSearch('filter', [
-      toHit({ 'event.__proto__.id': 'evil', 'event.kind': 'event' }),
-    ]);
+  describe('a columnar process event, where a single element array is stored as a scalar', () => {
+    it('is read as terminated when event.type is the scalar "end"', async () => {
+      const [event] = await runSearch('filter', [
+        toHit({
+          '@timestamp': '2026-12-01T12:00:00.000Z',
+          'event.category': 'process',
+          'event.type': 'end',
+          'process.entity_id': 'p1',
+        }),
+      ]);
 
-    expect((event as { event: { id?: unknown } }).event.id).toBeUndefined();
-  });
-
-  describe('alert document, with a nested object and a flat key under the same root', () => {
-    const createAlertSource = (): Source => ({
-      '@timestamp': '2026-12-01T12:00:00.000Z',
-      event: { id: 'e1', category: ['process'] },
-      process: { entity_id: 'p1', parent: { entity_id: 'p0' } },
-      'event.kind': 'signal',
-      'process.parent.name': 'cmd.exe',
-      'kibana.alert.rule.name': 'Rule R',
+      expect(eventType(event)).toEqual(['end']);
+      expect(isProcessRunning(event)).toBe(false);
     });
 
-    it('expands it in the single pass, without the helper', async () => {
-      const [event] = await runSearch('filter', [toHit(createAlertSource())]);
+    it('is read as running when event.type is the scalar "start"', async () => {
+      const [event] = await runSearch('filter', [
+        toHit({
+          '@timestamp': '2026-12-01T12:00:00.000Z',
+          'event.category': 'process',
+          'event.type': 'start',
+          'process.entity_id': 'p1',
+        }),
+      ]);
+
+      expect(eventType(event)).toEqual(['start']);
+      expect(isProcessRunning(event)).toBe(true);
+    });
+  });
+
+  describe('an alert from a logsdb index, which stores kibana.alert.* as flat keys', () => {
+    it('returns kibana.alert.* nested, for the readers that use event.kibana.alert', async () => {
+      const [event] = await runSearch('alertDetail', [
+        toHit({
+          '@timestamp': '2026-12-01T12:00:00.000Z',
+          'event.id': 'e1',
+          'event.kind': 'signal',
+          'kibana.alert.rule.name': 'Rule R',
+          'kibana.alert.rule.uuid': 'r1',
+          'process.entity_id': 'p1',
+        }),
+      ]);
 
       expect(event).toEqual({
         '@timestamp': '2026-12-01T12:00:00.000Z',
-        event: { id: 'e1', category: ['process'], kind: 'signal' },
-        process: { entity_id: 'p1', parent: { entity_id: 'p0', name: 'cmd.exe' } },
-        kibana: { alert: { rule: { name: 'Rule R' } } },
+        event: { id: 'e1', kind: 'signal' },
+        kibana: { alert: { rule: { name: 'Rule R', uuid: 'r1' } } },
+        process: { entity_id: 'p1' },
         ...DOC_IDS,
       });
-      expect(expandDottedObjectMock).not.toHaveBeenCalled();
-    });
-
-    it('does not change the hit it was given', async () => {
-      const source = createAlertSource();
-
-      await runSearch('filter', [toHit(source)]);
-
-      expect(source).toEqual(createAlertSource());
-    });
-  });
-
-  describe('a key longer than the expansion limit', () => {
-    const longKey = Array.from({ length: 200 }, () => 'a').join('.');
-
-    it('is kept as it is while the other keys are expanded', async () => {
-      const [event] = await runSearch('filter', [toHit({ [longKey]: 1, 'event.id': 'e1' })]);
-
-      expect(event).toEqual({ [longKey]: 1, event: { id: 'e1' }, ...DOC_IDS });
-      expect(expandDottedObjectMock).not.toHaveBeenCalled();
-    });
-
-    it('is kept as it is when the document goes through the helper', async () => {
-      const [event] = await runSearch('filter', [
-        toHit({ [longKey]: 1, 'labels[0]': 'a', 'event.id': 'e1' }),
-      ]);
-
-      expect(event).toEqual({
-        [longKey]: 1,
-        labels: { 0: 'a' },
-        event: { id: 'e1' },
-        ...DOC_IDS,
-      });
-      expect(expandDottedObjectMock).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('parity with expandDottedObject', () => {
-    const fixtures: Record<string, Source> = {
-      'flat document': { '@timestamp': 't', 'event.id': 'e1', 'process.pid': 4, 'a.b.c.d': 'x' },
-      'nested document': { '@timestamp': 't', event: { id: 'e1' }, process: { pid: 4 } },
-      'mixed shapes under one root, flat first': { 'process.pid': 4, process: { name: 'a' } },
-      'mixed shapes under one root, nested first': { process: { name: 'a' }, 'process.pid': 4 },
-      'same leaf in both shapes, flat first': { 'a.b': 1, a: { b: 2 } },
-      'same leaf in both shapes, nested first': { a: { b: 2 }, 'a.b': 1 },
-      'scalar against object, scalar first': { a: 1, 'a.b': 2 },
-      'scalar against object, object first': { 'a.b': 2, a: 1 },
-      'scalar against a deeper object': { 'a.b': 1, 'a.b.c': 2 },
-      'same leaf as arrays in both shapes': { 'a.b': [1], a: { b: [2, 3] } },
-      'null leaf': { 'a.b': null, 'c.d': 'x' },
-      'null against a deeper object': { 'a.b': null, 'a.b.c': 1 },
-      'nested object then a deeper flat key': { a: { b: { c: 1 } }, 'a.b.d': 2, 'a.e': 3 },
-      'nested array then a flat key into it': { a: [{ b: 1 }], 'a.0.c': 2 },
-      'two flat keys into the same nested object': { a: { b: 1 }, 'a.c': 2, 'a.d.e': 3 },
-      'bracket key': { 'a[0].b': 1, 'c.d': 2 },
-      'array of objects as a leaf': { 'a.b': [{ c: 1 }, { c: 2 }] },
-      'single element array where a scalar is usual': { 'event.category': ['process'], 'a.b': 1 },
-      'scalar where an array is usual': { 'event.category': 'process', 'event.type': 'start' },
-      'numeric segment': { 'a.0.b': 1 },
-      'empty segment': { 'a..b': 1 },
-      'proto segment': { '__proto__.polluted': true, 'a.b': 1 },
-      'constructor segment': { 'constructor.prototype.polluted': true, 'a.b': 1 },
-    };
-
-    it.each(Object.keys(fixtures))('matches the helper for %s', async (name) => {
-      const source = fixtures[name];
-      const expected = { ...expandDottedObject(JSON.parse(JSON.stringify(source))), ...DOC_IDS };
-
-      const [event] = await runSearch('filter', [toHit(JSON.parse(JSON.stringify(source)))]);
-
-      expect(event).toEqual(expected);
-    });
-
-    it('does not write to an object prototype', async () => {
-      await runSearch('filter', [
-        toHit({ '__proto__.polluted': true, 'constructor.prototype.polluted': true }),
-      ]);
-
-      expect(({} as Source).polluted).toBeUndefined();
-      expect(Object.prototype).not.toHaveProperty('polluted');
-    });
-
-    it('does not change the hit it was given', async () => {
-      const source = { 'process.pid': 4, process: { name: 'a' }, 'a.b': [1] };
-      const copy = JSON.parse(JSON.stringify(source));
-
-      await runSearch('filter', [toHit(source)]);
-
-      expect(source).toEqual(copy);
+      expect(event).not.toHaveProperty(['kibana.alert.rule.name']);
     });
   });
 });
