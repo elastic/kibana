@@ -366,47 +366,59 @@ const ChangedCell = ({ window, actor, changeSummary, action }: VersionInsight) =
 const SummaryBar = ({
   latest,
   baseline,
+  hasMore,
   metricDefinitions,
 }: {
   readonly latest: VersionInsight;
   readonly baseline: VersionInsight | undefined;
+  readonly hasMore: boolean;
   readonly metricDefinitions: readonly MetricDefinition[];
-}) => (
-  <EuiPanel hasBorder paddingSize="m" data-test-subj="changeHistoryInsightsSummary">
-    <EuiText size="xs" color="subdued">
-      {baseline
-        ? i18n.translate('xpack.changeHistoryInsights.summary.comparedWithPrevious', {
-            defaultMessage: '{latest} compared with {previous}',
-            values: {
-              latest: getVersionLabel(latest.window),
-              previous: getVersionLabel(baseline.window),
-            },
-          })
-        : i18n.translate('xpack.changeHistoryInsights.summary.noPrevious', {
-            defaultMessage: '{latest}, no earlier version to compare with',
-            values: { latest: getVersionLabel(latest.window) },
-          })}
-    </EuiText>
-    <EuiSpacer size="s" />
-    <EuiFlexGroup gutterSize="l" wrap responsive={false}>
-      {metricDefinitions.map((metric) => {
-        const metricValue = getMetric(latest, metric.id);
-        return (
-          <EuiFlexItem grow={false} key={metric.id}>
-            <EuiStat
-              title={formatMetricValue(metricValue.value, metric.format)}
-              description={metric.label}
-              titleSize="s"
-              reverse
-            >
-              <ComparisonIndicator metric={metricValue} />
-            </EuiStat>
-          </EuiFlexItem>
-        );
-      })}
-    </EuiFlexGroup>
-  </EuiPanel>
-);
+}) => {
+  const latestLabel = getVersionLabel(latest.window);
+  const subtitle = baseline
+    ? i18n.translate('xpack.changeHistoryInsights.summary.comparedWithPrevious', {
+        defaultMessage: '{latest} compared with {previous}',
+        values: {
+          latest: latestLabel,
+          previous: getVersionLabel(baseline.window),
+        },
+      })
+    : hasMore
+      ? i18n.translate('xpack.changeHistoryInsights.summary.noPreviousInView', {
+          defaultMessage: '{latest}, no earlier active version in this view',
+          values: { latest: latestLabel },
+        })
+      : i18n.translate('xpack.changeHistoryInsights.summary.noPrevious', {
+          defaultMessage: '{latest}, no earlier version to compare with',
+          values: { latest: latestLabel },
+        });
+
+  return (
+    <EuiPanel hasBorder paddingSize="m" data-test-subj="changeHistoryInsightsSummary">
+      <EuiText size="xs" color="subdued">
+        {subtitle}
+      </EuiText>
+      <EuiSpacer size="s" />
+      <EuiFlexGroup gutterSize="l" wrap responsive={false}>
+        {metricDefinitions.map((metric) => {
+          const metricValue = getMetric(latest, metric.id);
+          return (
+            <EuiFlexItem grow={false} key={metric.id}>
+              <EuiStat
+                title={formatMetricValue(metricValue.value, metric.format)}
+                description={metric.label}
+                titleSize="s"
+                reverse
+              >
+                <ComparisonIndicator metric={metricValue} />
+              </EuiStat>
+            </EuiFlexItem>
+          );
+        })}
+      </EuiFlexGroup>
+    </EuiPanel>
+  );
+};
 
 const InsightsContent = ({
   data: { objectTitle, metricDefinitions, versions, hasMore },
@@ -518,6 +530,7 @@ const InsightsContent = ({
               <SummaryBar
                 latest={latest}
                 baseline={baseline}
+                hasMore={hasMore}
                 metricDefinitions={metricDefinitions}
               />
               <EuiSpacer size="m" />

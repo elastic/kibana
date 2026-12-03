@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import type {
@@ -519,6 +519,88 @@ describe('ChangeHistoryInsightsView', () => {
         '/internal/change_history_insights/providers/alerting-v2-rule/objects/rule-2',
         expect.anything()
       );
+    });
+
+    it('notes when no earlier active version is in the current view because more history exists', () => {
+      const singleVersion: ObjectInsightsResponse = {
+        ...insights,
+        versions: [
+          {
+            ...insights.versions[0],
+            baselineVersionId: undefined,
+            metrics: {
+              executions: { value: 10, perDay: 10 },
+              failures: { value: 5, perDay: 5 },
+              successRate: { value: 0.9, perDay: null },
+            },
+          },
+        ],
+        hasMore: true,
+      };
+
+      const { rerender } = render(<ChangeHistoryInsightsView data={singleVersion} />);
+      expect(screen.getByTestId('changeHistoryInsightsSummary')).toHaveTextContent(
+        'v4, no earlier active version in this view'
+      );
+
+      rerender(<ChangeHistoryInsightsView data={{ ...singleVersion, hasMore: false }} />);
+      expect(screen.getByTestId('changeHistoryInsightsSummary')).toHaveTextContent(
+        'v4, no earlier version to compare with'
+      );
+    });
+
+    it('ignores a stale resolution from an aborted request', async () => {
+      let resolveStale!: (value: ObjectInsightsResponse) => void;
+      http.get.mockReturnValueOnce(
+        new Promise<ObjectInsightsResponse>((resolve) => {
+          resolveStale = resolve;
+        })
+      );
+      http.get.mockResolvedValueOnce({
+        ...insights,
+        objectId: 'rule-2',
+        objectTitle: 'Rule two',
+      });
+
+      const { rerender } = render(<ChangeHistoryInsightsView {...fetchProps} />);
+      rerender(<ChangeHistoryInsightsView {...fetchProps} objectId="rule-2" />);
+
+      expect(await screen.findByText('Rule two')).toBeInTheDocument();
+
+      await act(async () => {
+        resolveStale({ ...insights, objectTitle: 'Stale rule one' });
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText('Rule two')).toBeInTheDocument();
+      expect(screen.queryByText('Stale rule one')).not.toBeInTheDocument();
+    });
+
+    it('ignores a stale rejection from an aborted request', async () => {
+      let rejectStale!: (error: Error) => void;
+      http.get.mockReturnValueOnce(
+        new Promise<ObjectInsightsResponse>((_resolve, reject) => {
+          rejectStale = reject;
+        })
+      );
+      http.get.mockResolvedValueOnce({
+        ...insights,
+        objectId: 'rule-2',
+        objectTitle: 'Rule two',
+      });
+
+      const { rerender } = render(<ChangeHistoryInsightsView {...fetchProps} />);
+      rerender(<ChangeHistoryInsightsView {...fetchProps} objectId="rule-2" />);
+
+      expect(await screen.findByText('Rule two')).toBeInTheDocument();
+
+      await act(async () => {
+        rejectStale(new Error('Stale failure'));
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText('Rule two')).toBeInTheDocument();
+      expect(screen.queryByTestId('changeHistoryInsightsError')).not.toBeInTheDocument();
     });
   });
 });
