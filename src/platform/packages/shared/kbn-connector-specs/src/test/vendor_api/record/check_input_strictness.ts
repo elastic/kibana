@@ -209,15 +209,36 @@ const leavesOf = (value: unknown, prefix = ''): Array<[string, unknown]> => {
   return prefix === '' ? [] : [[prefix, value]];
 };
 
-/** The schema of one dotted path in the action's input, following `properties` and `items`. */
+/**
+ * The schema a key of an object schema has: from its `properties`, else its `additionalProperties`
+ * (a `z.record`), and through the branches of a union, as zod writes a nullable object and a
+ * discriminated union. Branches that agree on the key give one schema; several give their union.
+ */
+const propertyOf = (node: unknown, key: string): unknown => {
+  if (!isJsonObject(node)) {
+    return undefined;
+  }
+  if (isJsonObject(node.properties) && node.properties[key] !== undefined) {
+    return node.properties[key];
+  }
+  const branches = ['anyOf', 'oneOf'].flatMap((combinator) => {
+    const list = node[combinator];
+    return Array.isArray(list) ? list.flatMap((branch) => propertyOf(branch, key) ?? []) : [];
+  });
+  if (branches.length > 0) {
+    return branches.length === 1 ? branches[0] : { anyOf: branches };
+  }
+  return isJsonObject(node.additionalProperties) ? node.additionalProperties : undefined;
+};
+
+/** The schema of one dotted path in the action's input, following objects, records and arrays. */
 const schemaAt = (schema: unknown, path: string): unknown => {
   let node: unknown = schema;
   for (const segment of path.split('.')) {
-    node = unwrapArray(node);
-    if (!isJsonObject(node) || !isJsonObject(node.properties)) {
+    node = propertyOf(unwrapArray(node), segment);
+    if (node === undefined) {
       return undefined;
     }
-    node = node.properties[segment];
   }
   return unwrapArray(node);
 };
@@ -364,7 +385,10 @@ export const checkInputStrictness = ({
       if (!matched || !('method' in matched)) {
         continue;
       }
-      const document = documents[matched.source ?? ''] ?? Object.values(documents)[0];
+      // A call without a source comes from a connector with a single spec; one naming a source
+      // this check wasn't given (a GraphQL or MCP spec) has nothing to compare with.
+      const document =
+        matched.source === undefined ? Object.values(documents)[0] : documents[matched.source];
       if (document === undefined) {
         continue;
       }

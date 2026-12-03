@@ -8,7 +8,9 @@
  */
 
 import type { ContractCall, OpenApiDocument } from '@kbn/connector-emulate';
+import { z } from '@kbn/zod/v4';
 import { checkInputStrictness } from './check_input_strictness';
+import { toInputJsonSchema } from './generate_action_inputs';
 
 const call = (method: string, path: string, url: string, source = 'v1'): ContractCall =>
   ({
@@ -389,5 +391,128 @@ describe('checkInputStrictness', () => {
         },
       })
     ).toMatchObject([{ input: 'tags', gap: { keyword: 'maxLength', vendor: '30' } }]);
+  });
+
+  describe('with the JSON Schema zod writes', () => {
+    const bodyDocument = (properties: Record<string, unknown>) => ({
+      v1: document({
+        '/items': {
+          post: {
+            requestBody: {
+              content: {
+                'application/json': { schema: { type: 'object', properties } },
+              },
+            },
+          },
+        },
+      }),
+    });
+    const check = (input: z.ZodType, value: unknown, properties: Record<string, unknown>) =>
+      checkInputStrictness({
+        inputSchema: toInputJsonSchema({ input }),
+        runs: [{ input: value, calls: [call('post', '/items', 'https://x.test/items')] }],
+        documents: bodyDocument(properties),
+      });
+
+    it('compares an input inside a nullable object', () => {
+      expect(
+        check(
+          z.object({ filter: z.object({ query: z.string() }).nullable() }),
+          { filter: { query: 'x' } },
+          { filter: { type: 'object', properties: { query: { type: 'string', maxLength: 10 } } } }
+        )
+      ).toMatchObject([{ input: 'filter.query', gap: { keyword: 'maxLength', vendor: '10' } }]);
+    });
+
+    it('compares the values of a record', () => {
+      expect(
+        check(
+          z.object({ labels: z.record(z.string(), z.string()) }),
+          { labels: { value: 'x' } },
+          { value: { type: 'string', maxLength: 63 } }
+        )
+      ).toMatchObject([{ input: 'labels.value', gap: { keyword: 'maxLength', vendor: '63' } }]);
+    });
+
+    it('compares an input in either branch of a discriminated union', () => {
+      const input = z.object({
+        target: z.discriminatedUnion('kind', [
+          z.object({ kind: z.literal('id'), id: z.string() }),
+          z.object({ kind: z.literal('name'), name: z.string().max(10) }),
+        ]),
+      });
+      expect(
+        check(
+          input,
+          { target: { kind: 'id', id: 'x' } },
+          { id: { type: 'string', format: 'uuid' } }
+        )
+      ).toMatchObject([{ input: 'target.id', gap: { keyword: 'format', vendor: 'uuid' } }]);
+    });
+
+    it("takes zod's positive integer for the vendor's minimum of 1", () => {
+      expect(
+        check(
+          z.object({ limit: z.number().int().positive().max(100) }),
+          { limit: 5 },
+          {
+            limit: { type: 'integer', minimum: 1, maximum: 100 },
+          }
+        )
+      ).toEqual([]);
+    });
+
+    it("takes zod's uuid and guid for the vendor's uuid format", () => {
+      for (const id of [z.string().uuid(), z.guid()]) {
+        expect(
+          check(
+            z.object({ id }),
+            { id: '3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b' },
+            {
+              id: { type: 'string', format: 'uuid' },
+            }
+          )
+        ).toEqual([]);
+      }
+    });
+
+    it('reports a nullable input as loose as its non-null half', () => {
+      expect(
+        check(
+          z.object({ note: z.string().max(500).nullable() }),
+          { note: 'x' },
+          {
+            note: { type: 'string', maxLength: 100 },
+          }
+        )
+      ).toMatchObject([
+        { input: 'note', gap: { keyword: 'maxLength', vendor: '100', connector: '500' } },
+      ]);
+    });
+  });
+
+  it('skips a call whose source it was not given, rather than comparing with another spec', () => {
+    expect(
+      checkInputStrictness({
+        inputSchema: { type: 'object', properties: { jobId: { type: 'string' } } },
+        runs: [
+          {
+            input: { jobId: 'x' },
+            calls: [call('get', '/v3/jobs/{job_id}', 'https://x.test/v3/jobs/x', 'graphql')],
+          },
+        ],
+        documents: {
+          v1: document({
+            '/v3/jobs/{job_id}': {
+              get: {
+                parameters: [
+                  { name: 'job_id', in: 'path', schema: { type: 'string', format: 'uuid' } },
+                ],
+              },
+            },
+          }),
+        },
+      })
+    ).toEqual([]);
   });
 });

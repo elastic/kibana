@@ -14,8 +14,14 @@
  * value happens to be valid.
  */
 
+import type { JsonObject } from '../json_pointer';
+import { isJsonObject } from '../json_pointer';
+
 export interface StrictnessGap {
-  /** The keyword the vendor constrains and the connector doesn't match, e.g. `format`. */
+  /**
+   * The keyword the vendor constrains and the connector doesn't match, e.g. `format`, or `anyOf`
+   * when the vendor offers several shapes and the connector restates none of them.
+   */
   readonly keyword: string;
   /** The vendor's constraint, printed. */
   readonly vendor: string;
@@ -23,7 +29,7 @@ export interface StrictnessGap {
   readonly connector: string;
 }
 
-type JsonSchema = Record<string, unknown>;
+type JsonSchema = JsonObject;
 
 const NOTHING = 'nothing';
 
@@ -54,9 +60,6 @@ const CHECKED_FORMATS = new Set([
   'uuid',
 ]);
 
-const isSchema = (value: unknown): value is JsonSchema =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 const numberAt = (schema: JsonSchema, keyword: string): number | undefined => {
   const value = schema[keyword];
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
@@ -71,16 +74,43 @@ const enumAt = (schema: JsonSchema): readonly unknown[] | undefined =>
   Array.isArray(schema.enum) ? schema.enum : undefined;
 
 /**
- * The branches a union offers, so a connector that declares `z.union([...])` is read as the
- * widest of them: a gap has to hold for every branch to be one.
+ * A pattern built only of anchors and wildcards, such as `.+` or `^.*$`. It describes no shape,
+ * so the vendor's asks nothing an author could act on, and the connector's restates nothing.
+ */
+const isWildcard = (pattern: string) => /^[\^$.*+()\s]*$/.test(pattern);
+
+/** The schema's `pattern`, unless it is a wildcard that constrains nothing. */
+const shapingPattern = (schema: JsonSchema): string | undefined => {
+  const pattern = stringAt(schema, 'pattern');
+  return pattern === undefined || isWildcard(pattern) ? undefined : pattern;
+};
+
+const typesOf = (schema: JsonSchema): string[] => {
+  const { type } = schema;
+  if (typeof type === 'string') return [type];
+  return Array.isArray(type)
+    ? type.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+};
+
+/** A branch that only accepts `null`, as OpenAPI 3.1 and zod both spell the nullable half. */
+const isNullOnly = (schema: JsonSchema): boolean => {
+  const types = typesOf(schema);
+  return types.length > 0 && types.every((type) => type === 'null');
+};
+
+/**
+ * The branches a union offers, without the ones that only accept `null`: whether an input may be
+ * null is not what this compares, and a null branch would otherwise match anything.
  */
 const branchesOf = (schema: JsonSchema): JsonSchema[] => {
   for (const key of ['anyOf', 'oneOf'] as const) {
     const branches = schema[key];
     if (Array.isArray(branches)) {
-      const schemas = branches.filter(isSchema);
-      if (schemas.length > 0) {
-        return schemas;
+      const schemas = branches.filter(isJsonObject);
+      const valued = schemas.filter((branch) => !isNullOnly(branch));
+      if (valued.length > 0) {
+        return valued;
       }
     }
   }
@@ -89,7 +119,7 @@ const branchesOf = (schema: JsonSchema): JsonSchema[] => {
 
 /** `allOf` parts constrain the same value, so their keywords are merged before comparing. */
 const flattened = (schema: JsonSchema): JsonSchema => {
-  const parts = Array.isArray(schema.allOf) ? schema.allOf.filter(isSchema) : [];
+  const parts = Array.isArray(schema.allOf) ? schema.allOf.filter(isJsonObject) : [];
   if (parts.length === 0) {
     return schema;
   }
@@ -101,30 +131,88 @@ const flattened = (schema: JsonSchema): JsonSchema => {
   return merged;
 };
 
-/** `maximum`, and `exclusiveMaximum` read as the tightest bound either spells. */
-const upperBound = (schema: JsonSchema): number | undefined => {
-  const inclusive = numberAt(schema, 'maximum');
-  // OpenAPI 3.0 writes `exclusiveMaximum: true` next to `maximum`; 3.1 gives it the value.
-  const exclusive = numberAt(schema, 'exclusiveMaximum');
-  if (inclusive !== undefined && exclusive !== undefined) {
-    return Math.min(inclusive, exclusive);
-  }
-  return inclusive ?? exclusive;
+interface Bound {
+  readonly value: number;
+  readonly exclusive: boolean;
+}
+
+type Side = 'upper' | 'lower';
+
+const KEYWORDS: Record<Side, { inclusive: string; exclusive: string }> = {
+  upper: { inclusive: 'maximum', exclusive: 'exclusiveMaximum' },
+  lower: { inclusive: 'minimum', exclusive: 'exclusiveMinimum' },
 };
 
-const lowerBound = (schema: JsonSchema): number | undefined => {
-  const inclusive = numberAt(schema, 'minimum');
-  const exclusive = numberAt(schema, 'exclusiveMinimum');
-  if (inclusive !== undefined && exclusive !== undefined) {
-    return Math.max(inclusive, exclusive);
+/** Whether `left` admits fewer values than `right` on that side. */
+const tighter = (side: Side, left: Bound, right: Bound): boolean =>
+  left.value === right.value
+    ? left.exclusive && !right.exclusive
+    : side === 'upper'
+      ? left.value < right.value
+      : left.value > right.value;
+
+/**
+ * The tightest numeric bound a schema spells on one side. OpenAPI 3.0 marks `maximum` exclusive
+ * with `exclusiveMaximum: true`; 3.1 and zod give `exclusiveMaximum` the value. An integer's
+ * exclusive bound is read as the inclusive one next to it, so zod's `.positive()`
+ * (`exclusiveMinimum: 0`) matches a vendor's `minimum: 1`.
+ */
+const boundOf = (schema: JsonSchema, side: Side): Bound | undefined => {
+  const keywords = KEYWORDS[side];
+  const inclusive = numberAt(schema, keywords.inclusive);
+  const exclusive = numberAt(schema, keywords.exclusive);
+  const candidates: Bound[] = [
+    ...(inclusive === undefined
+      ? []
+      : [{ value: inclusive, exclusive: schema[keywords.exclusive] === true }]),
+    ...(exclusive === undefined ? [] : [{ value: exclusive, exclusive: true }]),
+  ].map((bound) =>
+    bound.exclusive && typesOf(schema).includes('integer')
+      ? { value: side === 'upper' ? bound.value - 1 : bound.value + 1, exclusive: false }
+      : bound
+  );
+  return candidates.reduce<Bound | undefined>(
+    (best, bound) => (best === undefined || tighter(side, bound, best) ? bound : best),
+    undefined
+  );
+};
+
+const printBound = ({ value, exclusive }: Bound): string =>
+  exclusive ? `${value} (exclusive)` : `${value}`;
+
+/** Whether a value lies outside a bound. */
+const outside = (side: Side, bound: Bound, value: number): boolean =>
+  side === 'upper'
+    ? value > bound.value || (bound.exclusive && value === bound.value)
+    : value < bound.value || (bound.exclusive && value === bound.value);
+
+/**
+ * A numeric bound the connector must not be looser than. A `minimum` of 0 rules out negatives,
+ * so unlike a length floor of 0 it still counts.
+ */
+const boundGap = (
+  side: Side,
+  vendor: JsonSchema,
+  connector: JsonSchema
+): StrictnessGap | undefined => {
+  const wanted = boundOf(vendor, side);
+  if (wanted === undefined) {
+    return undefined;
   }
-  return inclusive ?? exclusive;
+  const keyword = KEYWORDS[side].inclusive;
+  const declared = boundOf(connector, side);
+  if (declared === undefined) {
+    return { keyword, vendor: printBound(wanted), connector: NOTHING };
+  }
+  return tighter(side, wanted, declared)
+    ? { keyword, vendor: printBound(wanted), connector: printBound(declared) }
+    : undefined;
 };
 
 const print = (value: unknown): string =>
   typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
 
-/** A ceiling the connector must not exceed: `maxLength`, `maximum`, `maxItems`. */
+/** A size ceiling the connector must not exceed: `maxLength`, `maxItems`. */
 const ceilingGap = (
   keyword: string,
   vendor: number | undefined,
@@ -141,17 +229,13 @@ const ceilingGap = (
     : undefined;
 };
 
-/**
- * A floor the connector must not fall below: `minLength`, `minimum`, `minItems`. A length or
- * size floor of 0 allows everything, so it asks nothing of the connector; a `minimum` of 0 does
- * rule out negatives, so it still counts.
- */
+/** A size floor the connector must not fall below: `minLength`, `minItems`. 0 allows everything. */
 const floorGap = (
   keyword: string,
   vendor: number | undefined,
   connector: number | undefined
 ): StrictnessGap | undefined => {
-  if (vendor === undefined || (vendor === 0 && keyword !== 'minimum')) {
+  if (vendor === undefined || vendor === 0) {
     return undefined;
   }
   if (connector === undefined) {
@@ -172,11 +256,7 @@ const formatGap = (vendor: JsonSchema, connector: JsonSchema): StrictnessGap | u
     return undefined;
   }
   // A `pattern` can enforce the same shape as a format, so a connector that has one is trusted.
-  if (stringAt(connector, 'pattern') !== undefined) {
-    return undefined;
-  }
-  // So can an enum, whose values are checked against the vendor's constraints in their own right.
-  if (enumAt(connector) !== undefined) {
+  if (shapingPattern(connector) !== undefined) {
     return undefined;
   }
   return { keyword: 'format', vendor: wanted, connector: declared ?? NOTHING };
@@ -188,58 +268,32 @@ const formatGap = (vendor: JsonSchema, connector: JsonSchema): StrictnessGap | u
  * of the ids a vendor parameter describes one at a time. So a connector that constrains the
  * shape at all is left to review, and only one that constrains it not at all is reported.
  */
-/**
- * A pattern built only of anchors and wildcards, such as `.+` or `^.*$`. It describes no shape
- * an input could restate, so asking for one would say nothing an author could act on.
- */
-const isWildcard = (pattern: string) => /^[\^$.*+()\s]*$/.test(pattern);
-
 const patternGap = (vendor: JsonSchema, connector: JsonSchema): StrictnessGap | undefined => {
-  const wanted = stringAt(vendor, 'pattern');
+  const wanted = shapingPattern(vendor);
   if (
     wanted === undefined ||
-    isWildcard(wanted) ||
-    stringAt(connector, 'pattern') !== undefined ||
-    stringAt(connector, 'format') !== undefined ||
-    enumAt(connector) !== undefined
+    shapingPattern(connector) !== undefined ||
+    stringAt(connector, 'format') !== undefined
   ) {
     return undefined;
   }
   return { keyword: 'pattern', vendor: wanted, connector: NOTHING };
 };
 
-const enumGap = (vendor: JsonSchema, connector: JsonSchema): StrictnessGap | undefined => {
+/** A vendor enum the connector, which has no fixed values of its own here, doesn't restate. */
+const enumGap = (vendor: JsonSchema): StrictnessGap | undefined => {
   const allowed = enumAt(vendor);
-  if (allowed === undefined) {
-    return undefined;
-  }
-  const declared = enumAt(connector);
-  if (declared === undefined) {
-    const constant = 'const' in connector ? [connector.const] : undefined;
-    if (constant === undefined) {
-      return { keyword: 'enum', vendor: print(allowed), connector: NOTHING };
-    }
-    return allowed.includes(constant[0])
-      ? undefined
-      : { keyword: 'enum', vendor: print(allowed), connector: print(constant) };
-  }
-  const extra = declared.filter((value) => !allowed.includes(value));
-  return extra.length === 0
+  return allowed === undefined
     ? undefined
-    : { keyword: 'enum', vendor: print(allowed), connector: print(extra) };
+    : { keyword: 'enum', vendor: print(allowed), connector: NOTHING };
 };
 
-const typeOf = (schema: JsonSchema): string | undefined => {
-  const { type } = schema;
-  if (typeof type === 'string') {
-    return type === 'integer' ? 'number' : type;
-  }
-  // A union with `null`, as OpenAPI 3.1 and zod both spell a nullable value.
-  if (Array.isArray(type)) {
-    const named = type.filter((entry) => typeof entry === 'string' && entry !== 'null');
-    return named.length === 1 ? String(named[0]).replace('integer', 'number') : undefined;
-  }
-  return undefined;
+/** The kind of value a schema describes, with `integer` counted as a number and `null` left out. */
+const kindOf = (schema: JsonSchema): string | undefined => {
+  const named = typesOf(schema)
+    .filter((type) => type !== 'null')
+    .map((type) => (type === 'integer' ? 'number' : type));
+  return new Set(named).size === 1 ? named[0] : undefined;
 };
 
 /**
@@ -248,8 +302,8 @@ const typeOf = (schema: JsonSchema): string | undefined => {
  * and the vendor's rules say nothing about what the input may be.
  */
 const sameKind = (vendor: JsonSchema, connector: JsonSchema): boolean => {
-  const wanted = typeOf(vendor);
-  const declared = typeOf(connector);
+  const wanted = kindOf(vendor);
+  const declared = kindOf(connector);
   return wanted === undefined || declared === undefined || wanted === declared;
 };
 
@@ -261,20 +315,19 @@ const sameKind = (vendor: JsonSchema, connector: JsonSchema): boolean => {
 const gapsForValues = (vendor: JsonSchema, values: readonly unknown[]): StrictnessGap[] => {
   const strings = values.filter((value): value is string => typeof value === 'string');
   const numbers = values.filter((value): value is number => typeof value === 'number');
-  const print_ = (value: unknown) => print(value);
-  const breaks = (broken: unknown[], keyword: string, vendorText: string) =>
+  const breaks = (broken: readonly unknown[], keyword: string, vendorText: string) =>
     broken.length === 0
       ? undefined
-      : { keyword, vendor: vendorText, connector: print(broken.map(print_)) };
+      : { keyword, vendor: vendorText, connector: print(broken.map(print)) };
 
   const maxLength = numberAt(vendor, 'maxLength');
   const minLength = numberAt(vendor, 'minLength');
-  const pattern = stringAt(vendor, 'pattern');
+  const pattern = shapingPattern(vendor);
   const allowed = enumAt(vendor);
-  const upper = upperBound(vendor);
-  const lower = lowerBound(vendor);
+  const upper = boundOf(vendor, 'upper');
+  const lower = boundOf(vendor, 'lower');
   const matcher = (() => {
-    if (pattern === undefined || isWildcard(pattern)) {
+    if (pattern === undefined) {
       return undefined;
     }
     try {
@@ -308,7 +361,7 @@ const gapsForValues = (vendor: JsonSchema, values: readonly unknown[]): Strictne
       : breaks(
           strings.filter((value) => !matcher.test(value)),
           'pattern',
-          pattern as string
+          matcher.source
         ),
     allowed === undefined
       ? undefined
@@ -320,16 +373,16 @@ const gapsForValues = (vendor: JsonSchema, values: readonly unknown[]): Strictne
     upper === undefined
       ? undefined
       : breaks(
-          numbers.filter((value) => value > upper),
+          numbers.filter((value) => outside('upper', upper, value)),
           'maximum',
-          `${upper}`
+          printBound(upper)
         ),
     lower === undefined
       ? undefined
       : breaks(
-          numbers.filter((value) => value < lower),
+          numbers.filter((value) => outside('lower', lower, value)),
           'minimum',
-          `${lower}`
+          printBound(lower)
         ),
   ].filter((gap): gap is StrictnessGap => gap !== undefined);
 };
@@ -345,35 +398,45 @@ const gapsBetween = (vendor: JsonSchema, connector: JsonSchema): StrictnessGap[]
   const gaps: Array<StrictnessGap | undefined> = [
     formatGap(vendor, connector),
     patternGap(vendor, connector),
-    enumGap(vendor, connector),
+    enumGap(vendor),
     ceilingGap('maxLength', numberAt(vendor, 'maxLength'), numberAt(connector, 'maxLength')),
     floorGap('minLength', numberAt(vendor, 'minLength'), numberAt(connector, 'minLength')),
-    ceilingGap('maximum', upperBound(vendor), upperBound(connector)),
-    floorGap('minimum', lowerBound(vendor), lowerBound(connector)),
+    boundGap('upper', vendor, connector),
+    boundGap('lower', vendor, connector),
     ceilingGap('maxItems', numberAt(vendor, 'maxItems'), numberAt(connector, 'maxItems')),
     floorGap('minItems', numberAt(vendor, 'minItems'), numberAt(connector, 'minItems')),
   ];
   return gaps.filter((gap): gap is StrictnessGap => gap !== undefined);
 };
 
+/** One vendor branch's gaps as a single shape, e.g. `format uuid and maxLength 36`. */
+const describeBranch = (gaps: readonly StrictnessGap[]): string =>
+  gaps.map(({ keyword, vendor }) => `${keyword} ${vendor}`).join(' and ');
+
 /**
  * The ways the connector's schema is looser than the vendor's. Empty when the connector is at
  * least as strict, which is all the rule asks: it may be stricter.
  *
  * A union on either side is read as its widest reading, so a gap is reported only when it holds
- * however the value is taken.
+ * however the value is taken. When the vendor offers several shapes and the connector restates
+ * none of them, the one gap names them all, so an author doesn't tighten the input to just one.
  */
 export const compareInputStrictness = (
   vendorSchema: unknown,
   connectorSchema: unknown
 ): StrictnessGap[] => {
-  if (!isSchema(vendorSchema) || !isSchema(connectorSchema)) {
+  if (!isJsonObject(vendorSchema) || !isJsonObject(connectorSchema)) {
     return [];
   }
-  const vendorBranches = branchesOf(flattened(vendorSchema)).map(flattened);
   const connectorBranches = branchesOf(flattened(connectorSchema)).map(flattened);
-  // The vendor accepts a value that any of its branches accepts, so the loosest branch is the
-  // contract. The connector is loose only where every one of its branches is.
+  const allVendorBranches = branchesOf(flattened(vendorSchema)).map(flattened);
+  // A vendor branch of another kind (a number where the input is a string) is a shape the
+  // connector doesn't send, so it can't be the one the input is written for.
+  const comparable = allVendorBranches.filter((vendor) =>
+    connectorBranches.some((connector) => sameKind(vendor, connector))
+  );
+  const vendorBranches = comparable.length > 0 ? comparable : allVendorBranches;
+  // The connector is loose only where every one of its branches is.
   const perVendorBranch = vendorBranches.map((vendor) => {
     const perConnectorBranch = connectorBranches.map((connector) => gapsBetween(vendor, connector));
     const sharedKeywords = perConnectorBranch.reduce<string[]>(
@@ -382,6 +445,18 @@ export const compareInputStrictness = (
     );
     return perConnectorBranch[0].filter(({ keyword }) => sharedKeywords.includes(keyword));
   });
-  // Fewest gaps wins: the vendor branch the connector matches best is the one it is written for.
-  return perVendorBranch.reduce((best, gaps) => (gaps.length < best.length ? gaps : best));
+  // The vendor accepts a value any of its branches accepts, so the input is fine when it fits one.
+  if (perVendorBranch.some((gaps) => gaps.length === 0)) {
+    return [];
+  }
+  if (perVendorBranch.length === 1) {
+    return perVendorBranch[0];
+  }
+  return [
+    {
+      keyword: 'anyOf',
+      vendor: perVendorBranch.map(describeBranch).join(' | '),
+      connector: [...new Set(perVendorBranch.flat().map(({ connector }) => connector))].join(', '),
+    },
+  ];
 };

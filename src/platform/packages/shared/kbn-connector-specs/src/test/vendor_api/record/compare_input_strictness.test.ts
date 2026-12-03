@@ -86,6 +86,21 @@ describe('compareInputStrictness', () => {
         )
       ).toEqual([]);
     });
+
+    it("doesn't take an input's wildcard pattern for a shape", () => {
+      expect(
+        compareInputStrictness(
+          { type: 'string', format: 'uuid' },
+          { type: 'string', pattern: '.*' }
+        )
+      ).toEqual([{ keyword: 'format', vendor: 'uuid', connector: 'nothing' }]);
+      expect(
+        compareInputStrictness(
+          { type: 'string', pattern: '^[0-9a-f]{24}$' },
+          { type: 'string', pattern: '^.+$' }
+        )
+      ).toEqual([{ keyword: 'pattern', vendor: '^[0-9a-f]{24}$', connector: 'nothing' }]);
+    });
   });
 
   describe('enum', () => {
@@ -136,13 +151,52 @@ describe('compareInputStrictness', () => {
       ).toEqual([{ keyword: 'minimum', vendor: '1', connector: '0' }]);
     });
 
-    it('reads an exclusive bound as the tighter one', () => {
+    it("reads an integer's exclusive bound as the inclusive one next to it", () => {
       expect(
         compareInputStrictness(
           { type: 'integer', exclusiveMaximum: 100 },
           { type: 'integer', maximum: 150 }
         )
-      ).toEqual([{ keyword: 'maximum', vendor: '100', connector: '150' }]);
+      ).toEqual([{ keyword: 'maximum', vendor: '99', connector: '150' }]);
+      expect(
+        compareInputStrictness(
+          { type: 'integer', minimum: 1 },
+          { type: 'integer', exclusiveMinimum: 0 }
+        )
+      ).toEqual([]);
+    });
+
+    it("reports an inclusive bound at a number's exclusive one", () => {
+      expect(
+        compareInputStrictness(
+          { type: 'number', exclusiveMaximum: 10 },
+          { type: 'number', maximum: 10 }
+        )
+      ).toEqual([{ keyword: 'maximum', vendor: '10 (exclusive)', connector: '10' }]);
+      expect(
+        compareInputStrictness(
+          { type: 'number', exclusiveMaximum: 10 },
+          { type: 'number', exclusiveMaximum: 10 }
+        )
+      ).toEqual([]);
+    });
+
+    it("reads OpenAPI 3.0's boolean exclusiveMaximum as making maximum exclusive", () => {
+      expect(
+        compareInputStrictness(
+          { type: 'number', maximum: 10, exclusiveMaximum: true },
+          { type: 'number', maximum: 10 }
+        )
+      ).toEqual([{ keyword: 'maximum', vendor: '10 (exclusive)', connector: '10' }]);
+    });
+
+    it('takes the tighter of an inclusive and an exclusive bound', () => {
+      expect(
+        compareInputStrictness(
+          { type: 'number', maximum: 10, exclusiveMaximum: 5 },
+          { type: 'number', maximum: 7 }
+        )
+      ).toEqual([{ keyword: 'maximum', vendor: '5 (exclusive)', connector: '7' }]);
     });
 
     it('ignores a length or size floor of zero, which allows everything', () => {
@@ -180,6 +234,61 @@ describe('compareInputStrictness', () => {
     it('takes the vendor branch the input matches best', () => {
       const vendor = { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'integer' }] };
       expect(compareInputStrictness(vendor, { type: 'integer' })).toEqual([]);
+    });
+
+    it('compares a string input only with the vendor branches that take a string', () => {
+      const vendor = { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'integer' }] };
+      expect(compareInputStrictness(vendor, { type: 'string' })).toEqual([
+        { keyword: 'format', vendor: 'uuid', connector: 'nothing' },
+      ]);
+    });
+
+    it('leaves out the null branch of a nullable vendor field', () => {
+      expect(
+        compareInputStrictness(
+          { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },
+          { type: 'string' }
+        )
+      ).toEqual([{ keyword: 'format', vendor: 'uuid', connector: 'nothing' }]);
+    });
+
+    it('leaves out the null branch of a nullable input', () => {
+      expect(
+        compareInputStrictness(
+          { type: 'string', maxLength: 10 },
+          { anyOf: [{ type: 'string', maxLength: 20 }, { type: 'null' }] }
+        )
+      ).toEqual([{ keyword: 'maxLength', vendor: '10', connector: '20' }]);
+    });
+
+    it('names every shape the vendor offers when the input restates none of them', () => {
+      const vendor = {
+        anyOf: [
+          { type: 'string', format: 'uuid' },
+          { type: 'string', pattern: '^[a-z0-9_-]+$' },
+        ],
+      };
+      expect(compareInputStrictness(vendor, { type: 'string', maxLength: 100 })).toEqual([
+        { keyword: 'anyOf', vendor: 'format uuid | pattern ^[a-z0-9_-]+$', connector: 'nothing' },
+      ]);
+    });
+
+    it('accepts an input that restates one of the shapes the vendor offers', () => {
+      const vendor = {
+        anyOf: [
+          { type: 'string', format: 'uuid' },
+          { type: 'string', pattern: '^[a-z0-9_-]+$' },
+        ],
+      };
+      expect(compareInputStrictness(vendor, { type: 'string', format: 'uuid' })).toEqual([]);
+      expect(
+        compareInputStrictness(vendor, {
+          anyOf: [
+            { type: 'string', format: 'uuid' },
+            { type: 'string', pattern: '^[a-z0-9_-]+$' },
+          ],
+        })
+      ).toEqual([]);
     });
 
     it('reports a gap only when every branch of the input has it', () => {
