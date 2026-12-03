@@ -83,8 +83,6 @@ apiTest.describe(
               DISMISSED_TAG
             );
             expect(alertTags.flat()).not.toContain(APPLIED_TAG);
-              false
-            );
           }
         );
       }
