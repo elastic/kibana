@@ -4904,7 +4904,6 @@
     "esqlEditor.lookupIndex.view": "Afficher l'index de recherche",
     "esqlEditor.menu.exampleQueries": "Requêtes recommandées",
     "esqlEditor.menu.helpLabel": "Aide sur ES|QL",
-    "esqlEditor.menu.quickReference": "Aide",
     "esqlEditor.menu.searchTooltipLabel": "Recherchez vos données avec KQL",
     "esqlEditor.menu.searchWithNlTooltipLabel": "Recherchez vos données avec KQL ou en langage naturel",
     "esqlEditor.placeholder": "Commencez à saisir le code ES|QL, ou décrivez ce que vous cherchez dans un commentaire //, puis appuyez sur {commandKey}+ J pour générer la requête",
