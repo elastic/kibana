@@ -330,6 +330,23 @@ describe('UserSettingsWriteQueue', () => {
         expect(set).toHaveBeenCalledWith('mine', 1);
       });
 
+      it('leaves replayed values out of the unsaved list until the user is known', () => {
+        seedOutbox({ old: { value: 1, context: '', user: 'alice', at: Date.now() } });
+        const queue = new UserSettingsWriteQueue({ set }, '', true);
+        queue.replayOutbox();
+        queue.enqueue('own', 2);
+
+        expect(queue.getUnsaved()).toEqual([['own', 2]]);
+
+        queue.setUser('alice');
+        expect(queue.getUnsaved()).toEqual(
+          expect.arrayContaining([
+            ['old', 1],
+            ['own', 2],
+          ])
+        );
+      });
+
       it('drops replayed values but still saves its own when the user cannot be determined', async () => {
         seedOutbox({ old: { value: 1, context: '', user: 'alice', at: Date.now() } });
         const queue = new UserSettingsWriteQueue({ set }, '', true);

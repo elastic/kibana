@@ -149,9 +149,14 @@ export class UserSettingsWriteQueue {
     return undefined;
   }
 
-  /** Every value the server may not have yet (pending or in flight), latest per key. */
+  /**
+   * Every value the server may not have yet (pending or in flight), latest per key. While the current
+   * user is unknown, values replayed from the outbox are left out: they may belong to someone else.
+   */
   public getUnsaved(): Array<[string, unknown]> {
-    return [...new Map([...this.inFlight, ...this.pending])];
+    return [...new Map([...this.inFlight, ...this.pending])].filter(
+      ([key]) => !(this.waitingForUser && this.replayed.has(key))
+    );
   }
 
   /** `onSaved` runs when the server confirmed this value (not when a newer one replaced it first). */
