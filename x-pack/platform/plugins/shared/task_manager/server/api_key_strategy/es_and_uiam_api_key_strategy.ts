@@ -128,8 +128,10 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
     const uiamOnlyRequest = (mintsFreshUiamKey || isUiamServiceAccount) && opts?.onEsKey !== true;
 
     if (uiamOnlyRequest) {
-      // The UIAM key is the only credential the task gets on this branch, so a refused grant
-      // must surface UIAM's own error to the caller rather than the generic one below.
+      // The UIAM key is the only credential the task gets on this branch, so a refused copy
+      // must surface its own error to the caller rather than the generic one below: UIAM's
+      // error, or the server error `grantOrClone` throws when UIAM refuses to clone with a 401,
+      // 403 or 404.
       const uiamOnlyKeys = await this.grantUiamApiKeys(
         taskInstances,
         request,
@@ -146,7 +148,7 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
         // Fail loud, matching the ES path (`createApiKey` throws). A missing key here
         // would otherwise schedule a task that can never authenticate at run time.
         if (!uiamKey) {
-          throw new Error(`Failed to grant UIAM API key for task "${task.id}"`);
+          throw new Error(`Failed to create UIAM API key for task "${task.id}"`);
         }
         uiamOnlyResult.set(task.id!, {
           uiamApiKey: uiamKey.apiKey,

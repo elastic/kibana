@@ -10,6 +10,7 @@
 /** UIAM error codes that Kibana handles, named after UIAM's ErrorCode constants. */
 export const UIAM_ERROR_CODES = {
   APIKEY_MISSING: '0x28D520',
+  APIKEY_EXPIRED: '0xE436AE',
   APIKEY_REVOKED: '0xD38358',
   TOKEN_EXPIRED: '0x7E0116',
   CREATE_SA_RESULTS_IN_NO_PRIVS: '0x138916',

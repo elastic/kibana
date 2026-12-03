@@ -155,6 +155,8 @@ apiTest.describe(
   { tag: tags.serverless.observability.complete },
   () => {
     const taskIdsToCleanup: string[] = [];
+    // Deleting a task only invalidates its own copy, so the keys the tests grant are revoked here.
+    const sourceKeysToCleanup: Array<{ id: string; apiKey: string }> = [];
     let cosmosAgent: Agent;
 
     apiTest.beforeAll(() => {
@@ -165,6 +167,15 @@ apiTest.describe(
       const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
       for (const taskId of taskIdsToCleanup) {
         await deleteTaskManagerTaskSilently(apiClient, cookieHeader, taskId);
+      }
+      for (const { id, apiKey } of sourceKeysToCleanup) {
+        const invalidated = await apiClient.post('test_endpoints/uiam/api_keys/_invalidate', {
+          headers: COMMON_HEADERS,
+          responseType: 'json',
+          body: { id, authcScheme: 'ApiKey', credential: apiKey },
+        });
+        expect(invalidated).toHaveStatusCode(200);
+        expect(invalidated.body.error_count).toBe(0);
       }
       await cosmosAgent.close();
     });
@@ -185,6 +196,7 @@ apiTest.describe(
       expect(grantResponse).toHaveStatusCode(200);
       const { id: sourceId, api_key: sourceApiKey }: { id: string; api_key: string } =
         grantResponse.body;
+      sourceKeysToCleanup.push({ id: sourceId, apiKey: sourceApiKey });
       const sourceCreator = await getCreatorOfKey(cosmosAgent, sourceId);
       expect(sourceCreator.creator_type).toBe('user');
 
