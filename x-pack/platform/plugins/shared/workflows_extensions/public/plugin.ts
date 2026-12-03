@@ -42,6 +42,7 @@ export class WorkflowsExtensionsPublicPlugin implements Plugin<
 
     return {
       registerStepDefinition: (definition) => this.stepRegistry.register(definition),
+      registerStepDefinitions: (loader) => this.stepRegistry.registerMany(loader),
       registerTriggerDefinition: (definition) => this.triggerRegistry.register(definition),
     };
   }

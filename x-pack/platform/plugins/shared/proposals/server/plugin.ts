@@ -111,6 +111,9 @@ export class ProposalsPlugin implements Plugin<
     registerStepDefinitions({
       workflowsExtensions,
       getProposalsService: () => this.requireProposalsService(),
+      // From the execution's fake request, never the step context: a step test
+      // can override `workflow.spaceId`, and the privilege check reads this one.
+      getSpaceId: (request) => this.getSpaceId(request),
       resolveUser: (request) => this.requireUserResolver()(request),
       resolveWorkerUser: (params) => this.requireWorkerUserResolver()(params),
       // Steps register during setup but only run once Kibana has started, so

@@ -19,6 +19,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { CRASH_NEW_LOOKBACK_DAYS } from '../../../../common/mobile/crash_groups';
+import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../../../../common/sessions';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import type { CrashGroupSeen, MobileCrashGroup } from '../../../../common/types/mobile';
 import { DataPanel } from '../../../components/data_panel';
@@ -40,15 +41,16 @@ const TITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.table.title
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.table.subtitle', {
   defaultMessage:
-    'Crashes grouped by type and stack trace, line numbers and memory addresses aside, ranked by affected users so a device stuck in a crash loop does not lead.',
+    'Crashes grouped by type and stack trace, line numbers and memory addresses aside, ranked by affected users so a device stuck in a crash loop does not lead. A crash sent more than {hours} hours after it happened is not counted.',
+  values: { hours: MOBILE_MAX_CRASH_DELAY_HOURS },
 });
 
 const TRUNCATED_SUBTITLE = i18n.translate(
   'xpack.digitalExperience.mobile.crashes.table.truncatedSubtitle',
   {
     defaultMessage:
-      'The {max} groups that affected the most users. Narrow the time range or filters to see the others.',
-    values: { max: ERROR_GROUPS_ROWS },
+      'The {max} groups that affected the most users. Narrow the time range or filters to see the others. A crash sent more than {hours} hours after it happened is not counted.',
+    values: { max: ERROR_GROUPS_ROWS, hours: MOBILE_MAX_CRASH_DELAY_HOURS },
   }
 );
 
@@ -58,7 +60,7 @@ const CRASH_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.table
 
 const CRASH_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.crashes.table.crashTooltip', {
   defaultMessage:
-    '"New in" marks a group only the newest release had in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer. Groups of iOS crash reports are never marked: their frames are unsymbolicated addresses, which each build changes.',
+    '"New in" marks a group only the newest release had in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer. Groups with an unsymbolicated iOS crash report are never marked: its frames are addresses, which each build changes. Other iOS crashes, such as a SIGKILL without a report, can be.',
   values: { days: CRASH_NEW_LOOKBACK_DAYS },
 });
 
@@ -171,7 +173,11 @@ export function MobileCrashGroupsTable({
               </EuiLink>
             </EuiFlexItem>
             {newInRelease && (
-              <EuiFlexItem grow={false}>
+              // Kept whole while the type can shrink, and only cut to leave the type 6em.
+              <EuiFlexItem
+                grow={false}
+                css={{ flexShrink: 0, minWidth: 0, maxWidth: 'calc(100% - 6em)' }}
+              >
                 <EuiBadge
                   color="warning"
                   title={NEW_IN_RELEASE_TOOLTIP}
@@ -244,6 +250,7 @@ export function MobileCrashGroupsTable({
         items={crashGroups}
         itemId="fingerprint"
         columns={columns}
+        tableLayout="fixed"
         sorting={{ sort }}
         // A second click reverses the order rather than dropping it.
         allowNeutralSort={false}

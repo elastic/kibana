@@ -59,6 +59,7 @@ export {
   asHttpRequestExecutionSource,
   asNotificationExecutionSource,
   asAgentBuilderExecutionSource,
+  asWorkflowExecutionSource,
   isNotificationExecutionSource,
   getBasicAuthHeader,
   NOTIFICATIONS_REQUESTER_ID,

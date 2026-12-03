@@ -983,21 +983,23 @@ describe('AiIndexDetailPage', () => {
     expect(new Set(requests.map((request) => JSON.stringify(request))).size).toBe(1);
   });
 
-  it('keeps the chart next to the empty recent documents panel when there are no documents', async () => {
+  it('keeps the chart next to the empty recent documents panel for a managed AI index with no documents', async () => {
     mockUseListKi.mockImplementation(() => ({
       ...defaultListKiMock,
       total: 0,
       summary: { total: 0, countsByType: [] },
     }));
     const services = createServices();
-    services.http.get.mockResolvedValue(aiIndex);
+    services.http.get.mockResolvedValue({ ...aiIndex, managed: true });
 
     renderWithProviders(services);
 
-    await waitForAiIndexDetailLoaded();
+    await screen.findByTestId('contextAiIndexDetailManagedBadge');
 
+    expect(screen.getByTestId('contextOverviewStatCards')).toBeInTheDocument();
     expect(screen.getByTestId('contextOverviewRecentDocumentsEmpty')).toBeInTheDocument();
     expect(screen.getByTestId('contextOverviewDocumentsChart')).toBeInTheDocument();
+    expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
   });
 
   it('shows no knowledge documents count when the summary request fails', async () => {
@@ -1034,6 +1036,7 @@ describe('AiIndexDetailPage', () => {
     await waitForAiIndexDetailLoaded();
 
     expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextOverviewStatCards')).toBeInTheDocument();
   });
 
   it('does not show the previous AI index summary while the new one loads', async () => {
@@ -1690,7 +1693,7 @@ describe('AiIndexDetailPage', () => {
     expect(screen.getByTestId('contextSelectedSource-esql-0')).toBeInTheDocument();
   });
 
-  describe('onboarding panel', () => {
+  describe('setup-only Overview (0 knowledge documents)', () => {
     const withEmptyKi = () =>
       mockUseListKi.mockImplementation(() => ({
         ...defaultListKiMock,
@@ -1702,7 +1705,19 @@ describe('AiIndexDetailPage', () => {
       document.execCommand = jest.fn(() => true);
     });
 
-    it('shows the onboarding panel when there are no sources, automations, or KIs', async () => {
+    const expectOnlySetupOnOverview = () => {
+      expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextOverviewStatCards')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextOverviewRecentDocuments')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextOverviewDocumentsChart')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextAutomationsLocked')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextAiIndexAutomationsEmpty')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextAiIndexAutomationRow')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextAiIndexSpendPanel')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextOverviewLearnMore')).not.toBeInTheDocument();
+    };
+
+    it('shows only the onboarding panel when there are no sources, automations, or KIs', async () => {
       withEmptyKi();
       const services = createServices();
       services.http.get.mockResolvedValue({ ...aiIndex, sources: [], automations: [] });
@@ -1711,10 +1726,12 @@ describe('AiIndexDetailPage', () => {
 
       await waitForAiIndexDetailLoaded();
 
-      expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+      expectOnlySetupOnOverview();
+      expect(screen.getByTestId('contextAiIndexDetailTab-sources')).toBeInTheDocument();
+      expect(screen.getByTestId('contextAiIndexDetailTab-settings')).toBeInTheDocument();
     });
 
-    it('keeps the onboarding panel visible when sources exist but no knowledge indicators', async () => {
+    it('shows only the onboarding panel when sources exist but no knowledge indicators', async () => {
       withEmptyKi();
       const services = createServices();
       services.http.get.mockResolvedValue(aiIndex);
@@ -1723,10 +1740,102 @@ describe('AiIndexDetailPage', () => {
 
       await waitForAiIndexDetailLoaded();
 
-      expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+      expectOnlySetupOnOverview();
     });
 
-    it('hides the onboarding panel once a knowledge indicator exists', async () => {
+    it('shows the AI index created callout above the onboarding panel', async () => {
+      withEmptyKi();
+      const services = createServices();
+      services.http.get.mockResolvedValue({ ...aiIndex, sources: [] });
+
+      renderWithProviders(services, AI_INDEX_CREATED_LOCATION_STATE);
+
+      // The callout also shows on the full Overview while the AI index loads.
+      await screen.findByTestId('contextOnboardingConnectAgentPanel');
+      expect(screen.getByTestId('contextAiIndexCreatedCallout')).toBeInTheDocument();
+      expectOnlySetupOnOverview();
+    });
+
+    it('still warns about a failed automation run next to the onboarding panel', async () => {
+      withEmptyKi();
+      const services = createServices();
+      services.http.get.mockResolvedValue({
+        ...aiIndex,
+        automations: [{ type: 'workflow', value: 'wf-1' }],
+      });
+      mockMgetWorkflows.mockResolvedValue([
+        { id: 'wf-1', name: 'My workflow', enabled: true, definition: { name: 'My workflow' } },
+      ]);
+      mockGetWorkflowExecutions.mockImplementation(async (_workflowId, query) => ({
+        results: query.statuses
+          ? []
+          : [
+              {
+                id: 'run-1',
+                status: ExecutionStatus.FAILED,
+                error: { type: 'Error', message: 'boom' },
+              },
+            ],
+      }));
+
+      renderWithProviders(services);
+
+      expect(await screen.findByTestId('contextOverviewFailedRunsMessage')).toHaveTextContent(
+        'My workflow: boom'
+      );
+      expectOnlySetupOnOverview();
+    });
+
+    it('opens the automations on the Settings tab when several runs failed', async () => {
+      withEmptyKi();
+      const services = createServices();
+      services.http.get.mockResolvedValue({
+        ...aiIndex,
+        automations: [
+          { type: 'workflow', value: 'wf-1' },
+          { type: 'workflow', value: 'wf-2' },
+        ],
+      });
+      mockMgetWorkflows.mockResolvedValue([
+        { id: 'wf-1', name: 'First', enabled: true, definition: { name: 'First' } },
+        { id: 'wf-2', name: 'Second', enabled: true, definition: { name: 'Second' } },
+      ]);
+      mockGetWorkflowExecutions.mockImplementation(async (workflowId, query) => ({
+        results: query.statuses
+          ? []
+          : [
+              {
+                id: `${workflowId}-run`,
+                status: ExecutionStatus.FAILED,
+                error: { type: 'Error', message: 'boom' },
+              },
+            ],
+      }));
+
+      renderWithProviders(services);
+
+      const viewAutomationsLink = await screen.findByTestId(
+        'contextOverviewFailedRunsViewAutomationsLink'
+      );
+      expect(viewAutomationsLink).toHaveAttribute(
+        'href',
+        `/app/${CONTEXT_ENGINE_APP_ID}${getAiIndexAutomationsPath(aiIndex.id)}`
+      );
+      fireEvent.click(viewAutomationsLink);
+
+      expect(services.application.navigateToApp).toHaveBeenCalledWith(
+        CONTEXT_ENGINE_APP_ID,
+        expect.objectContaining({ path: getAiIndexAutomationsPath(aiIndex.id) })
+      );
+      const settingsTab = await screen.findByTestId('contextAiIndexSettingsTab');
+      expect(await within(settingsTab).findAllByTestId('contextAiIndexAutomationRow')).toHaveLength(
+        2
+      );
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+      expect(within(settingsTab).getByRole('heading', { name: 'Automations' })).toHaveFocus();
+    });
+
+    it('shows the full Overview without the onboarding panel once a knowledge indicator exists', async () => {
       const services = createServices();
       services.http.get.mockResolvedValue({ ...aiIndex, sources: [], automations: [] });
 
@@ -1735,6 +1844,9 @@ describe('AiIndexDetailPage', () => {
       await waitForAiIndexDetailLoaded();
 
       expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('contextOverviewStatCards')).toBeInTheDocument();
+      expect(screen.getByTestId('contextOverviewDocumentsChart')).toBeInTheDocument();
+      expect(screen.getByTestId('contextOverviewLearnMore')).toBeInTheDocument();
     });
 
     it('templates the onboarding prompt with the AI index id and dest', async () => {
