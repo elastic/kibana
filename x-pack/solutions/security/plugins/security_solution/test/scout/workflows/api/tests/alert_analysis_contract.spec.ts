@@ -8,7 +8,8 @@
 import fs from 'fs';
 import path from 'path';
 import { expect } from '@kbn/scout-security/api';
-import { apiTest, tags, testData } from '../fixtures';
+import { getPlaywrightTagsFor } from '@kbn/scout-security';
+import { apiTest, testData } from '../fixtures';
 import {
   ORIGINAL_TARGET,
   createContractContext,
@@ -44,9 +45,12 @@ const sortKeys = <T>(value: T): T =>
         ) as T)
       : value;
 
+// Local only: the mock model listens on the runner's loopback address, which a Cloud Kibana cannot reach.
+const LOCAL_STATEFUL_TAGS = getPlaywrightTagsFor('stateful', 'classic', 'local');
+
 apiTest.describe(
   'Alert Analysis workflow contract (mocked model)',
-  { tag: [...tags.stateful.classic] },
+  { tag: [...LOCAL_STATEFUL_TAGS] },
   () => {
     let headers: Record<string, string>;
     let mockModel: MockModel;
