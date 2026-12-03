@@ -31,6 +31,7 @@ import { generateActionInputs, toInputJsonSchema } from './generate_action_input
 import type { ManifestCall, ManifestOperation } from '../manifest';
 import { matchesPathTemplate } from '../manifest';
 import { matchedOperationOf, operationLabel } from '../matched_operation';
+import { recordedActionsOf } from '../recorded_actions';
 import { errorMessage } from '../values';
 
 const SAFE_METHODS = new Set(['get', 'head', 'options']);
@@ -350,12 +351,10 @@ export const recordActions = async ({
   const invalidOperations = new Map<string, Emulator['invalidOperations'][number]>();
   const brokenAuthTypes = new Map<string, BrokenAuthType>();
 
-  for (const action of Object.keys(connector.actions).sort()) {
+  const actions = recordedActionsOf(connector);
+  for (const action of Object.keys(actions).sort()) {
     const fixture = fixtures[action] ?? {};
-    const { inputs, rejected } = await generateFixtureInputs(
-      connector.actions[action],
-      fixture.input
-    );
+    const { inputs, rejected } = await generateFixtureInputs(actions[action], fixture.input);
     if (inputs.length === 0) {
       findings.push({ kind: 'no-input', action, rejected });
     }
@@ -471,7 +470,7 @@ export const recordActions = async ({
       }
     }
 
-    const isRead = connector.actions[action].scope === 'read';
+    const isRead = actions[action].scope === 'read';
     const queries = fixture.queries ?? [];
     const usedQueries = new Set<QueryOperation>();
     for (const call of calls) {
@@ -516,7 +515,7 @@ export const recordActions = async ({
       findings.push({ kind: 'unused-query', action, operation });
     }
     const strictness = checkInputStrictness({
-      inputSchema: toInputJsonSchema(connector.actions[action]),
+      inputSchema: toInputJsonSchema(actions[action]),
       runs,
       documents: openApiDocuments,
       allowed: fixture.looseInputs?.inputs,

@@ -27,7 +27,8 @@ They cover the docs page location, the availability statement and workflow claim
 internal wording in the docs page,
 navigation links, action and parameter descriptions, and `.max()` bounds on input strings and arrays.
 The vendor API contract test covers whether the connector's `vendor_api/` artifacts are current, and
-whether any action sends a request its vendor spec rejects, including at every schema bound and enum value.
+whether any action, or the connectivity `test` (recorded as `_test`), sends a request its vendor spec
+rejects, including at every schema bound and enum value.
 The checklist below is for what a test cannot judge: whether those descriptions and limits are *right*,
 and whether the vendor API artifacts are trustworthy.
 
@@ -171,7 +172,7 @@ See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/tes
   Each such input should have a row in `src/connector_spec_input_formats.test.ts` whose values come
   from the vendor's docs or real responses.
 - **Snapshot and manifest diffs**: on a PR that changes the connector, operations added to or removed
-  from `manifest.json` should match the handler changes. A snapshot diff means the vendor's spec changed
+  from `manifest.json` should match the handler changes, including the `test` handler's under `_test`. A snapshot diff means the vendor's spec changed
   (`--refresh`); check whether the connector needs to follow.
 
 ### Vendor API Correctness

@@ -31,6 +31,7 @@ import {
   operationLabel,
   sameOperation,
 } from '../matched_operation';
+import { recordedActionsOf } from '../recorded_actions';
 import { toStableJson } from '../stable_json';
 import { errorMessage } from '../values';
 
@@ -672,7 +673,8 @@ const runChecks = async ({
   const connectorConfig = config ?? (await sampleConfig(connector));
   const authTypes = authType === undefined ? authTypeIdsOf(connector) : [authType];
 
-  for (const action of Object.keys(connector.actions).sort()) {
+  const actions = recordedActionsOf(connector);
+  for (const action of Object.keys(actions).sort()) {
     const fixture = fixtures[action] ?? {};
     // A reason opts the action out of the check; `{ reason, operations }` only those operations.
     const enabled = (mode: ResponseCheckMode) =>
@@ -680,7 +682,7 @@ const runChecks = async ({
     if (!ALL_MODES.some(enabled)) {
       continue;
     }
-    const { inputs } = await generateFixtureInputs(connector.actions[action], fixture.input);
+    const { inputs } = await generateFixtureInputs(actions[action], fixture.input);
     if (inputs.length === 0) {
       continue;
     }
@@ -760,7 +762,7 @@ const runChecks = async ({
       findings.push(...optOuts.unused('pagination'));
     }
     if (enabled('errors')) {
-      const { scope } = connector.actions[action];
+      const { scope } = actions[action];
       findings.push(...(await checkErrors(underCheck, discovered, scope, optOuts)));
       findings.push(...optOuts.unused('errors'));
     }

@@ -58,6 +58,7 @@ import type { DiffSpecs, OasdiffEntry } from './run_oasdiff';
 import { createOasdiff } from './run_oasdiff';
 import type { NewerVersion } from './newer_version';
 import { findNewerVersion, newerUrlOf } from './newer_version';
+import { recordedActionsOf } from '../recorded_actions';
 import { toStableJson } from '../stable_json';
 import type { UpdateVendorApiResult, VendorApiLog } from '../record/update_vendor_api';
 import { updateVendorApi } from '../record/update_vendor_api';
@@ -987,7 +988,7 @@ export const detectDrift = async ({
     sourcesOf: Readonly<Record<string, SourceDrift>>
   ): ConnectorDrift => {
     const latestSpecs = comparison?.result?.specs;
-    const actions = Object.keys(connector.actions)
+    const actions = Object.keys(recordedActionsOf(connector))
       .sort()
       .map((action) =>
         describeAction({

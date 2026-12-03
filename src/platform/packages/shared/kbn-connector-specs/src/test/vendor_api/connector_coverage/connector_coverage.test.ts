@@ -101,6 +101,18 @@ describe('getRecordedApiTypeActions', () => {
     ).toEqual({ html: 1 });
   });
 
+  it("leaves out the connector's test, which isn't an action", () => {
+    expect(
+      getRecordedApiTypeActions(
+        recorded({
+          sources: { v1: 'openapi' },
+          operations: { search: ['v1'], _test: ['v1'] },
+          unmatched: { _test: [mcpRequest] },
+        })
+      )
+    ).toEqual({ openapi: 1 });
+  });
+
   it('counts an action once per kind of API, however many operations it calls', () => {
     expect(
       getRecordedApiTypeActions(

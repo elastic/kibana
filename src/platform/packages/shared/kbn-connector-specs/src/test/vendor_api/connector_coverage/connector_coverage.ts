@@ -12,6 +12,7 @@ import { connectorSpecHasEvents } from '../../../connector_spec_has_events';
 import type { ExemptApiType, VendorApiExemption } from '../exemptions';
 import type { ManifestSource, VendorApiManifest } from '../manifest';
 import { isHtmlFormat, isMarkdownFormat } from '../manifest';
+import { isTestAction } from '../recorded_actions';
 
 export type CoverageDirection = 'outbound' | 'inbound' | 'both';
 
@@ -308,10 +309,11 @@ export const getRecordedApiTypeActions = (manifest: VendorApiManifest): ApiTypeA
   for (const { format } of Object.values(manifest.sources)) {
     counts[toApiType(format)] ??= 0;
   }
-  const actions = new Set([
-    ...Object.keys(manifest.operations),
-    ...Object.keys(manifest.unmatched ?? {}),
-  ]);
+  const actions = new Set(
+    [...Object.keys(manifest.operations), ...Object.keys(manifest.unmatched ?? {})].filter(
+      (action) => !isTestAction(action)
+    )
+  );
   for (const action of actions) {
     const types = new Set<CoverageApiType>();
     for (const { source } of manifest.operations[action] ?? []) {

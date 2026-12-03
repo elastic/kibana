@@ -312,8 +312,10 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
    and Google Discovery documents all work.
    The script runs every action against a mock built from the spec, under each auth type, with inputs
    generated from its schema: without and with optional properties, at every upper bound, and with each
-   enum value. After changing the connector, rerun it without `--source` to record offline against the
-   committed snapshots.
+   enum value. The connector's enabled `test` handler runs too, as the `_test` action, so the operation
+   **Test** calls is recorded and served by the emulator; its problems are reported, and fixed in
+   `fixtures.json` and `manifest.json`, under `_test` like an action's. After changing the connector,
+   rerun it without `--source` to record offline against the committed snapshots.
 2. **Fix every problem it reports.** Fix the connector first; correct the spec only with evidence:
    - *breaks the spec*: the action sent something the vendor rejects. A *String is too long* or
      *exceeds maximum* error usually means the action's schema is looser than the vendor's; tighten the
