@@ -56,7 +56,7 @@ const ANR: MobileFreezeRatesResponse['anr'] = {
 };
 
 const renderChart = (anr: MobileFreezeRatesResponse['anr'] = ANR) =>
-  render(<AnrRateChart anr={anr} />, {
+  render(<AnrRateChart anr={anr} onTimeRangeSelect={jest.fn()} />, {
     wrapper: ({ children }) => (
       <I18nProvider>
         <EuiProvider>{children}</EuiProvider>

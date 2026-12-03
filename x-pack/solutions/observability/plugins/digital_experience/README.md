@@ -296,10 +296,12 @@ on serverless and stateful.
   so an Android release of an application whose iOS SDK reports hangs isn't a confident 0%. Unlike
   Google Play's ANR rate, it counts sessions rather than daily users, and every ANR, seen by the
   user or not. A release with no session on such a platform reads "—" (`freezesReported`), and one
-  with fewer than 100 of them "Not enough data". The crash
+  with fewer than 100 of them "Not enough data". If the freeze-report lookup fails, the route logs it
+  and the releases keep their other columns, with `freezesReported: null` and no freeze rate. The crash
   group routes take `kind=freezes` (`CRASH_GROUP_KINDS`; crashes by default) to group the freezes
   instead, fingerprinted as crashes are: an ANR by its JVM frames, line numbers aside, and a hang by
-  its main thread's frames without their addresses and offsets (the `hang` rule of
+  its main thread's frames without their load addresses: an unsymbolicated frame keeps its offset
+  into the image, a symbolicated one its symbol without the offset into it (the `hang` rule of
   `CRASH_FRAME_RULES`), which an ingest-time fingerprint must apply too. A freeze is sent as it
   happens, so it's dated at its `@timestamp`, never sent late, and read only up to the range's end
   (`crashScanEnd`); the newest-release lookup behind "New in" still reads the crashes sent up to 24

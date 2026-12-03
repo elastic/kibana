@@ -131,6 +131,14 @@ const FREEZES_NOT_REPORTED_TOOLTIP = i18n.translate(
   }
 );
 
+const FREEZES_UNAVAILABLE_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.freezesUnavailableTooltip',
+  {
+    defaultMessage:
+      "Couldn't check whether EDOT reports this application's freezes, so there's no freeze rate. Reload the page to try again.",
+  }
+);
+
 const filterLabel = (release: string, isSelected: boolean): string =>
   isSelected
     ? i18n.translate('xpack.digitalExperience.mobile.releases.table.removeFilter', {
@@ -290,7 +298,11 @@ const releaseColumns = ({
     render: (freezeRate: number | null, { freezesReported }: MobileReleaseRow) => {
       if (!freezesReported) {
         return (
-          <EuiToolTip content={FREEZES_NOT_REPORTED_TOOLTIP}>
+          <EuiToolTip
+            content={
+              freezesReported === null ? FREEZES_UNAVAILABLE_TOOLTIP : FREEZES_NOT_REPORTED_TOOLTIP
+            }
+          >
             <span tabIndex={0}>
               <EmptyCellValue />
             </span>

@@ -61,12 +61,14 @@ export const CRASH_FRAME_RULES = {
     // Without a `|`, which would let a crash of another type hash the same
     { pattern: '^$', replacement: 'ios:' },
   ],
-  // EDOT iOS hangs: the main thread's frames under a `Thread 0 (main thread):` line, unsymbolicated,
-  // so their addresses and offsets move with every launch and build
+  // EDOT iOS hangs: the main thread's frames under a `Thread 0 (main thread):` line. An
+  // unsymbolicated frame's load addresses move with every launch, but its offset into the image is
+  // the only thing telling where it blocked. A symbolicated frame keeps its symbol, without the
+  // offset into it, which moves as the main thread spins in the same function
   hang: [
     { pattern: '^[^\\n]*\\n?', replacement: '' },
-    { pattern: '0x[0-9a-fA-F]+ ', replacement: '' },
-    { pattern: ' \\+ \\d+$', replacement: '', multiline: true },
+    { pattern: '0x[0-9a-fA-F]+ 0x[0-9a-fA-F]+ ', replacement: '' },
+    { pattern: '0x[0-9a-fA-F]+ (.*) \\+ \\d+$', replacement: '$1', multiline: true },
     { pattern: ' +', replacement: ' ' },
   ],
   // JVM traces, and EDOT Android ANRs: the first line repeats the message, a cause's message and how

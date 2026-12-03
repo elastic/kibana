@@ -70,7 +70,19 @@ describe('crash fingerprint rules', () => {
     );
   });
 
-  it('groups hangs by the frames the main thread was blocked in, addresses and offsets aside', () => {
+  it('groups unsymbolicated hangs by the offsets the main thread was blocked at, load addresses aside', () => {
+    expect(fingerprintOf('hangUnsymbolicatedLaunchA')).toBe(
+      fingerprintOf('hangUnsymbolicatedLaunchB')
+    );
+    expect(fingerprintOf('hangUnsymbolicatedOtherOffset')).not.toBe(
+      fingerprintOf('hangUnsymbolicatedLaunchA')
+    );
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.hangUnsymbolicatedLaunchA)).toBe(
+      '0 RideIos + 112\n1 CoreFoundation + 28'
+    );
+  });
+
+  it('groups symbolicated hangs by the frames the main thread was blocked in, addresses and offsets aside', () => {
     expect(fingerprintOf('hangLaunchA')).toBe(fingerprintOf('hangLaunchB'));
     expect(fingerprintOf('hangOtherFrame')).not.toBe(fingerprintOf('hangLaunchA'));
     expect(crashFramesOf(CRASH_FINGERPRINT_CASES.hangLaunchA)).toBe(
@@ -273,7 +285,7 @@ describe('crashFingerprint', () => {
 
   it('reads a hang with its own rules, its kind read as a string, and anything else as a JVM trace', () => {
     expect(printed).toContain(
-      'TO_STRING(`attributes.elastic.error.kind`) == "hang", REPLACE(REPLACE(REPLACE(REPLACE(`attributes.exception.stacktrace`, "^[^\\\\n]*\\\\n?", ""), "0x[0-9a-fA-F]+ ", ""), "(?m) \\\\+ \\\\d+$", ""), " +", " ")'
+      'TO_STRING(`attributes.elastic.error.kind`) == "hang", REPLACE(REPLACE(REPLACE(REPLACE(`attributes.exception.stacktrace`, "^[^\\\\n]*\\\\n?", ""), "0x[0-9a-fA-F]+ 0x[0-9a-fA-F]+ ", ""), "(?m)0x[0-9a-fA-F]+ (.*) \\\\+ \\\\d+$", "$1"), " +", " ")'
     );
   });
 

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/core/server';
 import { lazySchema, type z } from '@kbn/zod/v4';
 import type { MobileKpisResponse } from '../../../common/types/mobile';
 import {
@@ -48,7 +49,7 @@ type MobileSeriesHandlerResources = DigitalExperienceRouteHandlerResources & {
 };
 
 const mobileSeriesRoute = <TResponse>(
-  fetchSeries: (params: MobileSeriesSearch) => Promise<TResponse>
+  fetchSeries: (params: MobileSeriesSearch & { logger: Logger }) => Promise<TResponse>
 ) => ({
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
@@ -73,6 +74,7 @@ const mobileSeriesRoute = <TResponse>(
       end,
       environment,
       timeZone,
+      logger,
     });
   },
 });

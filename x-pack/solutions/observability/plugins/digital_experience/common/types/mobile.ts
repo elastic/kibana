@@ -21,9 +21,10 @@ export interface MobileReleaseRow {
   errorRate: number | null;
   /**
    * Whether the release has sessions on a platform whose SDK reported a freeze of its kind (an ANR
-   * on Android, a hang on iOS) in the range or `FREEZE_REPORTS_LOOKBACK_MS` before its end.
+   * on Android, a hang on iOS) in the range or `FREEZE_REPORTS_LOOKBACK_MS` before its end; `null`
+   * when that couldn't be read, so the rest of the release's health still shows.
    */
-  freezesReported: boolean;
+  freezesReported: boolean | null;
   /**
    * Share of the sessions on those platforms with an ANR or a hang, 0 to 1; `null` below the
    * session floor, or without `freezesReported`, as the SDKs may not detect freezes.

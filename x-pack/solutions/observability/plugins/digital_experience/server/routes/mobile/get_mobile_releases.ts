@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import type { Logger } from '@kbn/core/server';
 import { termsQuery } from '@kbn/es-query';
 import { groupBy, orderBy, sortBy } from 'lodash';
 import { toAppStart } from '../../../common/mobile/app_starts';
@@ -37,7 +38,7 @@ import type {
 import { CRASH_EVENTS } from '../../../common/otel_data';
 import { mobileTimeFilter, runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
-import { getFreezeReports } from './get_freeze_reports';
+import { getFreezeReports, type FreezeReports } from './get_freeze_reports';
 import {
   allBucketTimestamps,
   fillBuckets,
@@ -100,7 +101,8 @@ export const getMobileReleases = async ({
   end,
   environment,
   timeZone,
-}: MobileSeriesSearch): Promise<MobileReleasesResponse> => {
+  logger,
+}: MobileSeriesSearch & { logger: Logger }): Promise<MobileReleasesResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
   // A new query each time: `pipe` adds to the query it's called on.
   const query = () => mobilePanelRangeQuery(filters, start, end);
@@ -175,10 +177,19 @@ export const getMobileReleases = async ({
     return { statsRows, ...(await detailsOf(releases, rows.length > TOP_RELEASES)) };
   };
 
+  // Without it, the releases lose their freeze rates only, not their whole health
+  const fetchFreezeReports = (): Promise<FreezeReports | null> =>
+    getFreezeReports({ esClient, serviceName: filters.serviceName, start, end, environment }).catch(
+      (error: Error) => {
+        logger.warn(`Couldn't read whether ${filters.serviceName} reports freezes: ${error.message}`);
+        return null;
+      }
+    );
+
   const [{ statsRows, otherRows, seriesRows, seenRows, bucketTimestamps }, freezeReports] =
     await Promise.all([
       filters.release ? fetchRelease(filters.release) : fetchTopReleases(),
-      getFreezeReports({ esClient, serviceName: filters.serviceName, start, end, environment }),
+      fetchFreezeReports(),
     ]);
   if (statsRows.length === 0) {
     return { histogram, releases: [], series: [], markers: [] };
@@ -188,7 +199,7 @@ export const getMobileReleases = async ({
     const sessions = kpis[RESULT_COLUMNS.sessions] ?? 0;
     const coldStart = toAppStart(kpis, 'cold');
     // Not a confident 0% for a platform whose SDK may not detect freezes
-    const freezes = reportedFreezeSessions(kpis, freezeReports);
+    const freezes = freezeReports && reportedFreezeSessions(kpis, freezeReports);
     return {
       release,
       isOther: release === OTHER_RELEASE_KEY,
@@ -202,9 +213,9 @@ export const getMobileReleases = async ({
         sessions >= MIN_RELEASE_SESSIONS
           ? errorRateOf(sessions, kpis[RESULT_COLUMNS.exceptions] ?? 0)
           : null,
-      freezesReported: freezes.sessions > 0,
+      freezesReported: freezes ? freezes.sessions > 0 : null,
       freezeRate:
-        freezes.sessions >= MIN_RELEASE_SESSIONS
+        freezes && freezes.sessions >= MIN_RELEASE_SESSIONS
           ? shareOf(freezes.sessions, freezes.freezeSessions)
           : null,
       // The same floor as the rates, so a release's row is all shown or all held back

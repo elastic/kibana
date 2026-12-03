@@ -248,6 +248,39 @@ describe('ReleaseTable', () => {
     ).toHaveTextContent('1.25%');
   });
 
+  it("says why there's no freeze rate when whether the application reports freezes couldn't be read", async () => {
+    const releases = RELEASES.map((release) => ({
+      ...release,
+      freezesReported: null,
+      freezeRate: null,
+    }));
+    render(
+      <SortedTable
+        releases={releases}
+        colors={getReleaseColors(releases, TEST_VIS_COLORS)}
+        selectedRelease={undefined}
+        onSelectRelease={onSelectRelease}
+      />,
+      {
+        wrapper: ({ children }) => (
+          <I18nProvider>
+            <EuiProvider>{children}</EuiProvider>
+          </I18nProvider>
+        ),
+      }
+    );
+
+    const freezeRate = within(row('2.0.0')).getByTestId('digitalExperienceMobileReleaseFreezeRate');
+    expect(freezeRate).not.toHaveTextContent('%');
+    fireEvent.mouseOver(freezeRate.querySelector('[tabindex="0"]') as Element);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      "Couldn't check whether EDOT reports this application's freezes"
+    );
+    expect(within(row('2.0.0')).getByTestId('digitalExperienceMobileReleaseCrashRate')).toHaveTextContent(
+      '0.50%'
+    );
+  });
+
   it('shows the share of sessions with a freeze with two decimals, and "Not enough data" below the floor', async () => {
     renderTable();
 

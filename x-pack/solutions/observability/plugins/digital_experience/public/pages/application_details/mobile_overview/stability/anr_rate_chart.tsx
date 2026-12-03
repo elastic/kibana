@@ -25,6 +25,8 @@ import { ANR_RATE_THRESHOLD, MIN_DAY_USERS } from '../../../../../common/mobile/
 import type { MobileFreezeRatesResponse } from '../../../../../common/types/mobile';
 import { PartialBucketsEndzones } from '../../../../components/partial_buckets_endzones';
 import { useFormatters } from '../../../../hooks/use_formatters';
+import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
+import { onBrushTimeRange } from '../../../../utils/brush_time_range';
 import { getTimeChartXDomain } from '../../../../utils/histogram_interval';
 import { ChartPanel } from '../chart_panel';
 import { ANR_RATE_DESCRIPTION } from './freeze_rate_labels';
@@ -65,7 +67,8 @@ const THRESHOLD_VALUES = [{ dataValue: ANR_RATE_THRESHOLD, details: THRESHOLD_LA
 /** The Android user-perceived ANR rate per day, against Google Play's bad behavior threshold. */
 export function AnrRateChart({
   anr: { isDaily, points, histogram },
-}: Pick<MobileFreezeRatesResponse, 'anr'>) {
+  onTimeRangeSelect,
+}: Pick<MobileFreezeRatesResponse, 'anr'> & { onTimeRangeSelect: TimeRangeSelect }) {
   const baseTheme = useElasticChartsTheme();
   const { euiTheme } = useEuiTheme();
   const { formatDate, formatPrecisePercent, timeZone } = useFormatters();
@@ -73,6 +76,7 @@ export function AnrRateChart({
     () => getTimeChartXDomain({ points, histogram, timeZone, hasBars: true }),
     [points, histogram, timeZone]
   );
+  const onBrushEnd = useMemo(() => onBrushTimeRange(onTimeRangeSelect), [onTimeRangeSelect]);
   const headerFormatter = useCallback<NonNullable<TooltipProps['headerFormatter']>>(
     ({ value }) => formatDate(value),
     [formatDate]
@@ -95,7 +99,12 @@ export function AnrRateChart({
       emptyMessage={isDaily ? NOT_ENOUGH_USERS : SHORT_RANGE}
     >
       <Chart size={CHART_SIZE}>
-        <Settings baseTheme={baseTheme} locale={i18n.getLocale()} xDomain={xDomain} />
+        <Settings
+          baseTheme={baseTheme}
+          locale={i18n.getLocale()}
+          xDomain={xDomain}
+          onBrushEnd={onBrushEnd}
+        />
         <Tooltip headerFormatter={headerFormatter} />
         <PartialBucketsEndzones xDomain={xDomain} />
         <Axis id="time" position={Position.Bottom} style={HIDDEN_AXIS_LINES} />

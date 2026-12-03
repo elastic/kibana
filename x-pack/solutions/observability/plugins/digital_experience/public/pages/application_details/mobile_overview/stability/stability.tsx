@@ -12,6 +12,7 @@ import { KbnInfoCallout } from '@kbn/ui-callout';
 import { FREEZE_KINDS } from '../../../../../common/mobile/fields';
 import type { MobileFreezeRatesResponse } from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
+import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
 import { MobileSectionBody, MobileSectionFrame } from '../mobile_section';
 import { AnrRateChart } from './anr_rate_chart';
 import { CrashRateChart } from './crash_rate_chart';
@@ -115,7 +116,7 @@ export function Stability({
         loadingLabel={FREEZE_RATES_LOADING_LABEL}
         testSubjPrefix="digitalExperienceMobileFreezeRates"
       >
-        {(response) => <FreezeRatesContent {...response} />}
+        {(response) => <FreezeRatesContent {...response} onTimeRangeSelect={setTimeRange} />}
       </MobileSectionBody>
     </MobileSectionFrame>
   );
@@ -131,7 +132,8 @@ function FreezeRatesContent({
   devices,
   hangDurations,
   hangThresholds,
-}: MobileFreezeRatesResponse) {
+  onTimeRangeSelect,
+}: MobileFreezeRatesResponse & { onTimeRangeSelect: TimeRangeSelect }) {
   const hasAndroid = anr.hasUsers;
   const hasIos = hang.users > 0 || hang.sessions > 0;
   if (!hasAndroid && !hasIos) {
@@ -172,7 +174,7 @@ function FreezeRatesContent({
         {showsAndroid && (
           <>
             <EuiFlexItem>
-              <AnrRateChart anr={anr} />
+              <AnrRateChart anr={anr} onTimeRangeSelect={onTimeRangeSelect} />
             </EuiFlexItem>
             {devices.length > 0 && (
               <EuiFlexItem>

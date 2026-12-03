@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -43,13 +44,19 @@ const setup = ({
   buckets = [],
   // The application reports freezes unless a test says otherwise
   reports = [{ anrs: 1, hangs: 0 }],
+  failsReports = false,
   ...rows
-}: Partial<Record<QueryKind, Row[]>> & { buckets?: number[] }) => {
+}: Partial<Record<QueryKind, Row[]>> & { buckets?: number[]; failsReports?: boolean }) => {
   const { client, esClient } = createTracedEsClientMock();
+  const logger = loggingSystemMock.createLogger();
   const rowsOf: Partial<Record<QueryKind, Row[]>> = { reports, ...rows };
-  client.esql.query.mockImplementation(
-    async (request) => esqlResponse(rowsOf[kindOf(String(request.query))] ?? []) as never
-  );
+  client.esql.query.mockImplementation(async (request) => {
+    const kind = kindOf(String(request.query));
+    if (failsReports && kind === 'reports') {
+      throw new Error('search timed out');
+    }
+    return esqlResponse(rowsOf[kind] ?? []) as never;
+  });
   client.search.mockResolvedValue({
     aggregations: { buckets: { buckets: buckets.map((key) => ({ key, doc_count: 0 })) } },
   } as never);
@@ -61,12 +68,13 @@ const setup = ({
       end: END,
       environment: 'production',
       timeZone: 'America/New_York',
+      logger,
     });
   const requests = (kind: QueryKind) =>
     client.esql.query.mock.calls
       .map(([request]) => request)
       .filter((request) => kindOf(String(request.query)) === kind);
-  return { client, run, requests };
+  return { client, run, requests, logger };
 };
 
 /** A row of the stats query: a release of Android sessions, first seen in the range unless set. */
@@ -312,6 +320,24 @@ describe('getMobileReleases', () => {
     const [request] = requests('reports');
     expect(request.params).toEqual([{ service_name: 'shop-mobile' }]);
     expect(JSON.stringify(request.filter)).toContain(`"gte":${END - 30 * DAY}`);
+  });
+
+  it("keeps the release health without freeze rates when whether the application reports them can't be read", async () => {
+    const { run, logger } = setup({
+      failsReports: true,
+      stats: [{ ...stats('1', 400, { crashedSessions: 4 }), anr_sessions: 8 }],
+    });
+
+    const { releases } = await run();
+
+    expect(
+      releases.map(({ crashRate, freezesReported, freezeRate }) => [
+        crashRate,
+        freezesReported,
+        freezeRate,
+      ])
+    ).toEqual([[0.01, null, null]]);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('search timed out'));
   });
 
   it("holds a release's cold start back below 100 sessions, as its error rate", async () => {

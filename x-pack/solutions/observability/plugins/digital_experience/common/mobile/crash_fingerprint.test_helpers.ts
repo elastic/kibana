@@ -231,6 +231,21 @@ const iosHang = (symbol: string, slide: number): string =>
     )} __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 28`,
   ].join('\n');
 
+/** An unsymbolicated EDOT iOS hang, blocked `offset` bytes into the app's image. */
+const iosUnsymbolicatedHang = (offset: number, slide: number): string => {
+  const appImage = 0x1039fc000 + slide;
+  const runLoopImage = 0x1a1b6c4f8 + slide;
+  return [
+    'Thread 0 (main thread):',
+    `0   RideIos                     0x${(appImage + offset).toString(16)} 0x${appImage.toString(
+      16
+    )} + ${offset}`,
+    `1   CoreFoundation              0x${(runLoopImage + 28).toString(
+      16
+    )} 0x${runLoopImage.toString(16)} + 28`,
+  ].join('\n');
+};
+
 const anr = (stacktrace: string): CrashFields => ({
   type: 'ApplicationNotResponding',
   errorKind: FREEZE_KINDS.anr,
@@ -362,6 +377,9 @@ export const CRASH_FINGERPRINT_CASES = {
   hangLaunchA: hang(iosHang('RouteRenderer.drawPolyline', 0x4000)),
   hangLaunchB: hang(iosHang('RouteRenderer.drawPolyline', 0x2c8000)),
   hangOtherFrame: hang(iosHang('PricingCache.recompute', 0x4000)),
+  hangUnsymbolicatedLaunchA: hang(iosUnsymbolicatedHang(112, 0x4000)),
+  hangUnsymbolicatedLaunchB: hang(iosUnsymbolicatedHang(112, 0x2c8000)),
+  hangUnsymbolicatedOtherOffset: hang(iosUnsymbolicatedHang(2384, 0x4000)),
   stored: { ...javascriptCrash('TypeError: anything'), storedFingerprint: 'ingest-fingerprint' },
 } satisfies Record<string, CrashFields>;
 
@@ -414,5 +432,8 @@ export const EXPECTED_CRASH_FINGERPRINTS: Record<keyof typeof CRASH_FINGERPRINT_
   hangLaunchA: '251e8cd043394869abbf8ff7a9f80e2b30aad75457c0ab52ced2a35eb759823e',
   hangLaunchB: '251e8cd043394869abbf8ff7a9f80e2b30aad75457c0ab52ced2a35eb759823e',
   hangOtherFrame: '75d651ad3dc5456c6b52034c0f28815c3ad56d9f429776019eadf0e02a7f6e47',
+  hangUnsymbolicatedLaunchA: 'ce6ff5f11e5e8c265aa2b096ed18e161c55882564a4260db1c347d837db6e7d3',
+  hangUnsymbolicatedLaunchB: 'ce6ff5f11e5e8c265aa2b096ed18e161c55882564a4260db1c347d837db6e7d3',
+  hangUnsymbolicatedOtherOffset: 'ccd9cb009816acacdd88ff25e758530d879511429fe978a3cf4aee8fb6f42060',
   stored: 'ingest-fingerprint',
 };
