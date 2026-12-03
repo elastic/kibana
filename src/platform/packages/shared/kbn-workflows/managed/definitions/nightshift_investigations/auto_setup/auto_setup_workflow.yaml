@@ -98,20 +98,21 @@ steps:
           "@timestamp"), esQuery (a JSON string with a "query" object, for example
           "{\"query\":{\"bool\":{\"filter\":[{\"match\":{\"log.level\":\"error\"}}]}}}"),
           threshold (fires when the match count is above it), timeWindowSize and timeWindowUnit
-          (m, h or d). Base them on error spikes or latency you saw.
+          (m, h or d). Base them on error spikes or latency you saw. Add rationale to each: one or two short
+          sentences on why you suggest it, citing what you saw in the data.
         - automations: 1 to 4 Nightshift automations worth creating. Each has name, description,
           promptTemplate (what the investigation agent should do when it runs, naming the
-          concrete services and indices, max 800 characters), reasoningMode ("investigate" to
-          dig into the cause, "observe" to report only), triggerKind ("alert" or "schedule"),
-          ruleNames (for "alert": names of the alert rules it reacts to, either from your new
-          rules or from the existing ones; empty for "schedule"), schedulePreset ("hourly",
-          "daily" or "weekly") and time ("HH:mm", used by daily and weekly) for "schedule",
-          dailyDispatchLimit (1 to 50), timeoutSeconds (300 to 1800), dedupeWindowSeconds
-          (0 to 3600) and overlapPolicy ("drop", "cancel_in_progress" or "queue").
+          concrete services and indices, max 800 characters), triggerKind ("alert" or
+          "schedule"), ruleNames (for "alert": names of the alert rules it reacts to, either
+          from your new rules or from the existing ones; empty for "schedule"), schedulePreset
+          ("hourly", "daily" or "weekly") and time ("HH:mm", used by daily and weekly) for
+          "schedule", dailyDispatchLimit (1 to 50) and rationale (one or two short sentences:
+          why you suggest it, citing what you saw in the data).
           Always fill every field, with sensible values for the ones that do not apply.
         - quotas: daily investigation limits scaled from the data volume you saw:
           automatic_investigation, manual_investigation and total_investigation, integers from 1
-          to 10000. Small cluster: 5, 10, 15. Busy cluster: 50, 20, 70.
+          to 10000. Small cluster: 5, 10, 15. Busy cluster: 50, 20, 70. Add rationale: one or two
+          short sentences on why these limits fit the volume you saw.
       schema:
         type: object
         properties:
@@ -159,6 +160,9 @@ steps:
                 timeWindowUnit:
                   type: string
                   enum: [m, h, d]
+                rationale:
+                  type: string
+                  maxLength: 300
               required:
                 - name
                 - description
@@ -168,6 +172,7 @@ steps:
                 - threshold
                 - timeWindowSize
                 - timeWindowUnit
+                - rationale
           automations:
             type: array
             maxItems: 4
@@ -183,9 +188,6 @@ steps:
                 promptTemplate:
                   type: string
                   maxLength: 1000
-                reasoningMode:
-                  type: string
-                  enum: [investigate, observe]
                 triggerKind:
                   type: string
                   enum: [alert, schedule]
@@ -205,30 +207,19 @@ steps:
                   type: integer
                   minimum: 1
                   maximum: 50
-                timeoutSeconds:
-                  type: integer
-                  minimum: 300
-                  maximum: 1800
-                dedupeWindowSeconds:
-                  type: integer
-                  minimum: 0
-                  maximum: 3600
-                overlapPolicy:
+                rationale:
                   type: string
-                  enum: [drop, cancel_in_progress, queue]
+                  maxLength: 300
               required:
                 - name
                 - description
                 - promptTemplate
-                - reasoningMode
                 - triggerKind
                 - ruleNames
                 - schedulePreset
                 - time
                 - dailyDispatchLimit
-                - timeoutSeconds
-                - dedupeWindowSeconds
-                - overlapPolicy
+                - rationale
           quotas:
             type: object
             properties:
@@ -244,7 +235,11 @@ steps:
                 type: integer
                 minimum: 1
                 maximum: 10000
-            required: [automatic_investigation, manual_investigation, total_investigation]
+              rationale:
+                type: string
+                maxLength: 300
+            required:
+              [automatic_investigation, manual_investigation, total_investigation, rationale]
         required: [sampled, rules, automations, quotas]
 
   - name: output_suggestions

@@ -37,7 +37,6 @@ import type {
 import {
   useApplyAutoSetup,
   useAutoSetup,
-  type AutoSetupConnector,
   type ItemResult,
 } from '../../data/auto_setup/use_auto_setup';
 
@@ -70,15 +69,6 @@ const labels = {
   none: i18n.translate('xpack.nightshift.autoSetup.none', { defaultMessage: 'No suggestions.' }),
   name: i18n.translate('xpack.nightshift.autoSetup.name', { defaultMessage: 'Name' }),
   prompt: i18n.translate('xpack.nightshift.autoSetup.prompt', { defaultMessage: 'Prompt' }),
-  reasoningMode: i18n.translate('xpack.nightshift.autoSetup.reasoningMode', {
-    defaultMessage: 'Reasoning mode',
-  }),
-  connector: i18n.translate('xpack.nightshift.autoSetup.connector', {
-    defaultMessage: 'Connector',
-  }),
-  noConnector: i18n.translate('xpack.nightshift.autoSetup.noConnector', {
-    defaultMessage: 'Create a connector first',
-  }),
   trigger: i18n.translate('xpack.nightshift.autoSetup.trigger', { defaultMessage: 'Trigger' }),
   alertRules: i18n.translate('xpack.nightshift.autoSetup.alertRules', {
     defaultMessage: 'Alert rule names (comma separated)',
@@ -87,15 +77,6 @@ const labels = {
   time: i18n.translate('xpack.nightshift.autoSetup.time', { defaultMessage: 'Time (HH:mm)' }),
   dailyDispatchLimit: i18n.translate('xpack.nightshift.autoSetup.dailyDispatchLimit', {
     defaultMessage: 'Daily dispatch limit',
-  }),
-  timeoutSeconds: i18n.translate('xpack.nightshift.autoSetup.timeoutSeconds', {
-    defaultMessage: 'Timeout (seconds)',
-  }),
-  dedupeWindowSeconds: i18n.translate('xpack.nightshift.autoSetup.dedupeWindowSeconds', {
-    defaultMessage: 'Dedupe window (seconds)',
-  }),
-  overlapPolicy: i18n.translate('xpack.nightshift.autoSetup.overlapPolicy', {
-    defaultMessage: 'Overlap policy',
   }),
   index: i18n.translate('xpack.nightshift.autoSetup.index', { defaultMessage: 'Index' }),
   query: i18n.translate('xpack.nightshift.autoSetup.query', {
@@ -130,15 +111,6 @@ const labels = {
     }),
 };
 
-const modeOptions = [
-  { value: 'investigate', text: 'investigate' },
-  { value: 'observe', text: 'observe' },
-];
-const overlapOptions = [
-  { value: 'drop', text: 'drop' },
-  { value: 'cancel_in_progress', text: 'cancel_in_progress' },
-  { value: 'queue', text: 'queue' },
-];
 const presetOptions = [
   { value: 'hourly', text: 'hourly' },
   { value: 'daily', text: 'daily' },
@@ -197,6 +169,16 @@ const ItemHeader = ({
   </EuiFlexGroup>
 );
 
+const Rationale = ({ text }: { text: string }) => (
+  <>
+    <EuiSpacer size="xs" />
+    <EuiText size="xs" color="subdued">
+      {text}
+    </EuiText>
+    <EuiSpacer size="m" />
+  </>
+);
+
 const NumberField = ({
   label,
   value,
@@ -235,50 +217,18 @@ const AutomationFields = ({
           onChange={(event) => onChange({ name: event.target.value })}
         />
       </EuiFormRow>
+      <EuiSpacer size="m" />
       <EuiFormRow label={labels.prompt} fullWidth>
         <EuiTextArea
           data-test-subj="nightshiftAutomationFieldsTextArea"
           compressed
           fullWidth
-          rows={3}
+          rows={4}
           value={automation.promptTemplate}
           onChange={(event) => onChange({ promptTemplate: event.target.value })}
         />
       </EuiFormRow>
-      <EuiFlexGroup gutterSize="s">
-        <EuiFlexItem>
-          <EuiFormRow label={labels.reasoningMode}>
-            <EuiSelect
-              data-test-subj="nightshiftAutomationFieldsSelect"
-              compressed
-              options={modeOptions}
-              value={automation.reasoningMode}
-              onChange={(event) =>
-                onChange({
-                  reasoningMode: event.target.value === 'observe' ? 'observe' : 'investigate',
-                })
-              }
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem>
-          <EuiFormRow label={labels.overlapPolicy}>
-            <EuiSelect
-              data-test-subj="nightshiftAutomationFieldsSelect"
-              compressed
-              options={overlapOptions}
-              value={automation.overlapPolicy}
-              onChange={(event) => {
-                const { value } = event.target;
-                onChange({
-                  overlapPolicy:
-                    value === 'cancel_in_progress' || value === 'queue' ? value : 'drop',
-                });
-              }}
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <EuiSpacer size="m" />
       {automation.triggerKind === 'alert' ? (
         <EuiFormRow label={labels.alertRules} fullWidth>
           <EuiFieldText
@@ -298,7 +248,7 @@ const AutomationFields = ({
           />
         </EuiFormRow>
       ) : (
-        <EuiFlexGroup gutterSize="s">
+        <EuiFlexGroup gutterSize="m">
           <EuiFlexItem>
             <EuiFormRow label={labels.schedule}>
               <EuiSelect
@@ -327,29 +277,12 @@ const AutomationFields = ({
           </EuiFlexItem>
         </EuiFlexGroup>
       )}
-      <EuiFlexGroup gutterSize="s">
-        <EuiFlexItem>
-          <NumberField
-            label={labels.dailyDispatchLimit}
-            value={automation.dailyDispatchLimit}
-            onChange={(dailyDispatchLimit) => onChange({ dailyDispatchLimit })}
-          />
-        </EuiFlexItem>
-        <EuiFlexItem>
-          <NumberField
-            label={labels.timeoutSeconds}
-            value={automation.timeoutSeconds}
-            onChange={(timeoutSeconds) => onChange({ timeoutSeconds })}
-          />
-        </EuiFlexItem>
-        <EuiFlexItem>
-          <NumberField
-            label={labels.dedupeWindowSeconds}
-            value={automation.dedupeWindowSeconds}
-            onChange={(dedupeWindowSeconds) => onChange({ dedupeWindowSeconds })}
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <EuiSpacer size="m" />
+      <NumberField
+        label={labels.dailyDispatchLimit}
+        value={automation.dailyDispatchLimit}
+        onChange={(dailyDispatchLimit) => onChange({ dailyDispatchLimit })}
+      />
     </>
   );
 };
@@ -371,6 +304,7 @@ const RuleFields = ({
         onChange={(event) => onChange({ name: event.target.value })}
       />
     </EuiFormRow>
+    <EuiSpacer size="m" />
     <EuiFormRow label={labels.index} fullWidth>
       <EuiFieldText
         data-test-subj="nightshiftRuleFieldsFieldText"
@@ -380,6 +314,7 @@ const RuleFields = ({
         onChange={(event) => onChange({ index: event.target.value })}
       />
     </EuiFormRow>
+    <EuiSpacer size="m" />
     <EuiFormRow label={labels.query} fullWidth>
       <EuiTextArea
         data-test-subj="nightshiftRuleFieldsTextArea"
@@ -390,7 +325,8 @@ const RuleFields = ({
         onChange={(event) => onChange({ esQuery: event.target.value })}
       />
     </EuiFormRow>
-    <EuiFlexGroup gutterSize="s">
+    <EuiSpacer size="m" />
+    <EuiFlexGroup gutterSize="m">
       <EuiFlexItem>
         <NumberField
           label={labels.threshold}
@@ -409,22 +345,13 @@ const RuleFields = ({
   </>
 );
 
-const Suggestions = ({
-  suggestions,
-  connectors,
-}: {
-  suggestions: AutoSetupOutput;
-  connectors: AutoSetupConnector[];
-}) => {
+const Suggestions = ({ suggestions }: { suggestions: AutoSetupOutput }) => {
   const { apply, results, isApplying } = useApplyAutoSetup();
   const [rules, setRules] = useState(() =>
     suggestions.rules.map((value): Entry<AutoSetupRule> => ({ checked: true, value }))
   );
   const [automations, setAutomations] = useState(() =>
-    suggestions.automations.map((value): Entry<AutoSetupAutomation & { connectorId: string }> => ({
-      checked: connectors.length > 0,
-      value: { ...value, connectorId: connectors[0]?.id ?? '' },
-    }))
+    suggestions.automations.map((value): Entry<AutoSetupAutomation> => ({ checked: true, value }))
   );
   const [quotas, setQuotas] = useState<Entry<AutoSetupOutput['quotas']>>({
     checked: true,
@@ -441,7 +368,7 @@ const Suggestions = ({
       ),
       automations: automations.flatMap(({ checked, value }, i) =>
         checked && isPending(`automation:${i}`)
-          ? [{ key: `automation:${i}`, automation: value, connectorId: value.connectorId }]
+          ? [{ key: `automation:${i}`, automation: value }]
           : []
       ),
       quotas: quotas.checked && isPending('quotas') ? quotas.value : undefined,
@@ -471,60 +398,35 @@ const Suggestions = ({
           )}
         </EuiText>
 
-        <EuiSpacer />
+        <EuiSpacer size="xl" />
         <EuiTitle size="xs">
           <h3>{labels.automations}</h3>
         </EuiTitle>
         {automations.length === 0 && <EuiText size="s">{labels.none}</EuiText>}
         {automations.map(({ checked, value }, i) => (
-          <EuiPanel key={`automation:${i}`} hasBorder paddingSize="s" css={{ marginTop: 8 }}>
+          <EuiPanel key={`automation:${i}`} hasBorder paddingSize="l" css={{ marginTop: 16 }}>
             <ItemHeader
               id={`automation-${i}`}
               checked={checked}
-              disabled={connectors.length === 0}
               label={value.name}
               result={results[`automation:${i}`]}
               onChange={(next) => setAutomations(patchAt(automations, i, { checked: next }))}
             />
-            {connectors.length === 0 ? (
-              <EuiText size="xs" color="danger">
-                {labels.noConnector}
-              </EuiText>
-            ) : (
-              connectors.length > 1 && (
-                <EuiFormRow label={labels.connector}>
-                  <EuiSelect
-                    data-test-subj="nightshiftSuggestionsSelect"
-                    compressed
-                    options={connectors.map(({ id, name }) => ({ value: id, text: name }))}
-                    value={value.connectorId}
-                    onChange={(event) =>
-                      setAutomations(
-                        patchValue(automations, i, { connectorId: event.target.value })
-                      )
-                    }
-                  />
-                </EuiFormRow>
-              )
-            )}
+            <Rationale text={value.rationale} />
             <AutomationFields
               automation={value}
-              onChange={(patch) =>
-                setAutomations(
-                  patchValue<AutoSetupAutomation & { connectorId: string }>(automations, i, patch)
-                )
-              }
+              onChange={(patch) => setAutomations(patchValue(automations, i, patch))}
             />
           </EuiPanel>
         ))}
 
-        <EuiSpacer />
+        <EuiSpacer size="xl" />
         <EuiTitle size="xs">
           <h3>{labels.rules}</h3>
         </EuiTitle>
         {rules.length === 0 && <EuiText size="s">{labels.none}</EuiText>}
         {rules.map(({ checked, value }, i) => (
-          <EuiPanel key={`rule:${i}`} hasBorder paddingSize="s" css={{ marginTop: 8 }}>
+          <EuiPanel key={`rule:${i}`} hasBorder paddingSize="l" css={{ marginTop: 16 }}>
             <ItemHeader
               id={`rule-${i}`}
               checked={checked}
@@ -532,15 +434,16 @@ const Suggestions = ({
               result={results[`rule:${i}`]}
               onChange={(next) => setRules(patchAt(rules, i, { checked: next }))}
             />
+            <Rationale text={value.rationale} />
             <RuleFields rule={value} onChange={(patch) => setRules(patchValue(rules, i, patch))} />
           </EuiPanel>
         ))}
 
-        <EuiSpacer />
+        <EuiSpacer size="xl" />
         <EuiTitle size="xs">
           <h3>{labels.limits}</h3>
         </EuiTitle>
-        <EuiPanel hasBorder paddingSize="s" css={{ marginTop: 8 }}>
+        <EuiPanel hasBorder paddingSize="l" css={{ marginTop: 16 }}>
           <ItemHeader
             id="quotas"
             checked={quotas.checked}
@@ -548,7 +451,8 @@ const Suggestions = ({
             result={results.quotas}
             onChange={(checked) => setQuotas({ ...quotas, checked })}
           />
-          <EuiFlexGroup gutterSize="s">
+          <Rationale text={quotas.value.rationale} />
+          <EuiFlexGroup gutterSize="m">
             <EuiFlexItem>
               <NumberField
                 label={labels.automatic}
@@ -594,7 +498,7 @@ const Suggestions = ({
 };
 
 export const AutoSetupFlyout = ({ onClose }: { onClose: () => void }) => {
-  const { suggestions, connectors, error } = useAutoSetup();
+  const { suggestions, error } = useAutoSetup();
 
   return (
     <EuiFlyoutResizable
@@ -609,7 +513,7 @@ export const AutoSetupFlyout = ({ onClose }: { onClose: () => void }) => {
         </EuiTitle>
       </EuiFlyoutHeader>
       {suggestions ? (
-        <Suggestions suggestions={suggestions} connectors={connectors} />
+        <Suggestions suggestions={suggestions} />
       ) : (
         <EuiFlyoutBody>
           {error ? (

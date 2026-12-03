@@ -21,6 +21,7 @@ const ruleSchema = lazySchema(() =>
     threshold: z.number(),
     timeWindowSize: z.number(),
     timeWindowUnit: z.enum(['m', 'h', 'd']),
+    rationale: z.string(),
   })
 );
 
@@ -29,15 +30,12 @@ const automationSchema = lazySchema(() =>
     name: z.string(),
     description: z.string(),
     promptTemplate: z.string(),
-    reasoningMode: z.enum(['investigate', 'observe']),
     triggerKind: z.enum(['alert', 'schedule']),
     ruleNames: z.array(z.string()),
     schedulePreset: z.enum(['hourly', 'daily', 'weekly']),
     time: z.string(),
     dailyDispatchLimit: z.number(),
-    timeoutSeconds: z.number(),
-    dedupeWindowSeconds: z.number(),
-    overlapPolicy: z.enum(['drop', 'cancel_in_progress', 'queue']),
+    rationale: z.string(),
   })
 );
 
@@ -46,6 +44,7 @@ const quotasSchema = lazySchema(() =>
     automatic_investigation: z.number(),
     manual_investigation: z.number(),
     total_investigation: z.number(),
+    rationale: z.string(),
   })
 );
 

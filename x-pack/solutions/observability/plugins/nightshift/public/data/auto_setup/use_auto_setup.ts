@@ -17,14 +17,8 @@ import { useKibana } from '../../hooks/use_kibana';
 import { useFetchAutomations } from '../automations/use_automations';
 
 const POLL_INTERVAL_MS = 3_000;
-const LLM_CONNECTOR_TYPES = ['.gen-ai', '.bedrock', '.gemini', '.inference'];
 const WEEKDAYS = [1, 2, 3, 4, 5];
 const MAX_EXISTING_ITEMS = 100;
-
-export interface AutoSetupConnector {
-  id: string;
-  name: string;
-}
 
 export type ItemResult =
   | { status: 'success' }
@@ -33,10 +27,20 @@ export type ItemResult =
 
 export interface ApplyInput {
   rules: Array<{ key: string; rule: AutoSetupRule }>;
-  automations: Array<{ key: string; automation: AutoSetupAutomation; connectorId: string }>;
+  automations: Array<{ key: string; automation: AutoSetupAutomation }>;
   quotas?: AutoSetupOutput['quotas'];
   uncreatedRuleNames: string[];
 }
+
+const toLimits = ({
+  automatic_investigation,
+  manual_investigation,
+  total_investigation,
+}: AutoSetupOutput['quotas']) => ({
+  automatic_investigation,
+  manual_investigation,
+  total_investigation,
+});
 
 const toMessage = (error: unknown): string => {
   if (isHttpFetchError(error)) {
@@ -59,32 +63,13 @@ export const useAutoSetup = () => {
       }),
   });
   const automationsQuery = useFetchAutomations();
-  const [connectors, setConnectors] = useState<AutoSetupConnector[]>();
   const [executionId, setExecutionId] = useState<string>();
   const [startError, setStartError] = useState<string>();
   const started = useRef(false);
 
-  useEffect(() => {
-    http
-      .get<
-        Array<AutoSetupConnector & { connector_type_id: string; config?: { taskType?: string } }>
-      >('/api/actions/connectors')
-      .then((all) =>
-        setConnectors(
-          all.filter(
-            ({ connector_type_id: typeId, config }) =>
-              LLM_CONNECTOR_TYPES.includes(typeId) &&
-              (typeId !== '.inference' || config?.taskType === 'chat_completion')
-          )
-        )
-      )
-      .catch((error) => setStartError(toMessage(error)));
-  }, [http]);
-
   const existingRules = rulesQuery.data?.data;
   const existingAutomations = automationsQuery.data?.automations;
-  const isContextReady =
-    existingRules !== undefined && existingAutomations !== undefined && connectors !== undefined;
+  const isContextReady = existingRules !== undefined && existingAutomations !== undefined;
 
   useEffect(() => {
     if (!isContextReady || !investigationsClient || started.current) return;
@@ -94,7 +79,6 @@ export const useAutoSetup = () => {
       automations: existingAutomations
         .slice(0, MAX_EXISTING_ITEMS)
         .map(({ name, trigger }) => ({ name: name.slice(0, 100), trigger })),
-      connectors: connectors.map(({ name }) => name),
     });
     investigationsClient
       .fetch('POST /internal/nightshift/auto_setup', {
@@ -103,7 +87,7 @@ export const useAutoSetup = () => {
       })
       .then(({ execution_id: id }) => setExecutionId(id))
       .catch((error) => setStartError(toMessage(error)));
-  }, [isContextReady, investigationsClient, existingRules, existingAutomations, connectors]);
+  }, [isContextReady, investigationsClient, existingRules, existingAutomations]);
 
   const query = useQuery({
     queryKey: ['nightshift.autoSetup', executionId],
@@ -132,7 +116,6 @@ export const useAutoSetup = () => {
     (execution?.status === 'failed' ? (execution.error ?? 'The analysis failed') : undefined);
 
   return {
-    connectors: connectors ?? [],
     suggestions: execution?.status === 'succeeded' ? execution.suggestions : undefined,
     error: failure,
   };
@@ -192,7 +175,7 @@ export const useApplyAutoSetup = () => {
         }
       }
 
-      for (const { key, automation, connectorId } of automations) {
+      for (const { key, automation } of automations) {
         const failedDependency =
           automation.triggerKind === 'alert'
             ? automation.ruleNames.find((name) => failedRuleNames.has(name))
@@ -212,15 +195,10 @@ export const useApplyAutoSetup = () => {
                 trigger: { rows: [toTriggerRow(automation)] },
                 execution: {
                   promptTemplate: automation.promptTemplate,
-                  reasoningMode: automation.reasoningMode,
-                  connectorId,
                 },
                 completions: [],
                 runtime: {
                   dailyDispatchLimit: automation.dailyDispatchLimit,
-                  timeoutSeconds: automation.timeoutSeconds,
-                  dedupeWindowSeconds: automation.dedupeWindowSeconds,
-                  overlapPolicy: automation.overlapPolicy,
                 },
               },
             },
@@ -235,7 +213,7 @@ export const useApplyAutoSetup = () => {
         try {
           await investigationsClient.fetch('PUT /internal/nightshift/investigation_quotas', {
             signal: null,
-            params: { body: { limits: quotas } },
+            params: { body: { limits: toLimits(quotas) } },
           });
           record('quotas', { status: 'success' });
         } catch (error) {

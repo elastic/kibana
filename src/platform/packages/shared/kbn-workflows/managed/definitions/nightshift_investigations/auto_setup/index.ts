@@ -20,7 +20,7 @@ export const NIGHTSHIFT_AUTO_SETUP_WORKFLOW_ID = 'system-nightshift-auto-setup';
 export const NIGHTSHIFT_AUTO_SETUP_WORKFLOW = {
   id: NIGHTSHIFT_AUTO_SETUP_WORKFLOW_ID,
   pluginId: 'nightshiftInvestigations',
-  version: 1,
+  version: 2,
   billable: false,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'auto_setup_workflow.yaml');
