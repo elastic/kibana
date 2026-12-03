@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { HOME_PATHS } from '../../common/constants';
-import type { WizardHomeCard } from './types';
+import type { WizardDocumentationEntry, WizardHomeCard } from './types';
 
 export const UPLOAD_FILE_HOME_CARD: WizardHomeCard = {
   key: 'uploadFile',
@@ -20,3 +20,28 @@ export const UPLOAD_FILE_HOME_CARD: WizardHomeCard = {
       defaultMessage: 'Start searching quickly by uploading a file directly to an index.',
     }),
 };
+
+export const UPLOAD_FILE_DOCUMENTATION: readonly WizardDocumentationEntry[] = [
+  {
+    id: 'elasticsearchHomeUploadFileDocsIngest',
+    title: i18n.translate('xpack.elasticsearchHome.uploadFileWizard.docs.ingestTitle', {
+      defaultMessage: 'Ingest for search use cases',
+    }),
+    description: i18n.translate('xpack.elasticsearchHome.uploadFileWizard.docs.ingestDescription', {
+      defaultMessage:
+        'Your choice of ingestion method depends on where your content lives and how you need to access it. Explore the methods for ingesting data into Elasticsearch.',
+    }),
+    href: (links) => links.serverlessSearch.gettingStartedIngest,
+  },
+  {
+    id: 'elasticsearchHomeUploadFileDocsApis',
+    title: i18n.translate('xpack.elasticsearchHome.uploadFileWizard.docs.apisTitle', {
+      defaultMessage: 'Ingestion APIs',
+    }),
+    description: i18n.translate('xpack.elasticsearchHome.uploadFileWizard.docs.apisDescription', {
+      defaultMessage:
+        'After the file is loaded, use the ingestion APIs to keep the index current from your own application.',
+    }),
+    href: (links) => links.enterpriseSearch.ingestionApis,
+  },
+];
