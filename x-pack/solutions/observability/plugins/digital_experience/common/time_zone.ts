@@ -21,6 +21,9 @@ export const toElasticsearchTimeZone = (timeZone: string): string =>
 
 /** The midnight that starts the day of `timestamp` in `timeZone`, a moment-timezone name or a UTC offset. */
 export const startOfDayIn = (timestamp: number, timeZone: string): number =>
-  (moment.tz.zone(timeZone) ? moment.tz(timestamp, timeZone) : moment(timestamp).utcOffset(timeZone))
+  (moment.tz.zone(timeZone)
+    ? moment.tz(timestamp, timeZone)
+    : moment(timestamp).utcOffset(timeZone)
+  )
     .startOf('day')
     .valueOf();
