@@ -17,6 +17,7 @@ import { formatFallbackSummary } from '../domain/format_fallback_summary';
 import type { ProviderRegistry } from '../registry/provider_registry';
 import type {
   ChangeHistoryScope,
+  GetObjectInsightsParams,
   InsightsProvider,
   ProviderRequestContext,
   RawVersionMetrics,
@@ -69,11 +70,7 @@ export class InsightsService {
 
   async getObjectInsights(
     ctx: ProviderRequestContext,
-    {
-      providerId,
-      objectId,
-      limit = DEFAULT_INSIGHTS_LIMIT,
-    }: { readonly providerId: string; readonly objectId: string; readonly limit?: number }
+    { providerId, objectId, limit = DEFAULT_INSIGHTS_LIMIT }: GetObjectInsightsParams
   ): Promise<ObjectInsightsResponse> {
     const provider = await this.getUsableProvider(ctx, providerId);
     const authorized = await authorizeObject(provider, ctx, objectId);

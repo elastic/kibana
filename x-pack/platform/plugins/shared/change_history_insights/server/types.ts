@@ -13,7 +13,7 @@ import type {
 } from '@kbn/core/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import type { MetricDefinition, VersionWindow } from '../common';
+import type { MetricDefinition, ObjectInsightsResponse, VersionWindow } from '../common';
 
 /** The `(module, dataset, objectType)` tuple that locates an object's history in `.kibana_change_history`. */
 export interface ChangeHistoryScope {
@@ -74,7 +74,19 @@ export interface ChangeHistoryInsightsPluginSetup {
   registerProvider(provider: InsightsProvider): void;
 }
 
-export type ChangeHistoryInsightsPluginStart = Record<string, never>;
+export interface GetObjectInsightsParams {
+  readonly providerId: string;
+  readonly objectId: string;
+  readonly limit?: number;
+}
+
+export interface ChangeHistoryInsightsPluginStart {
+  /** Returns insights for `objectId` as the request's user and space; throws a Boom error (such as 403 or 404) when access is denied. */
+  getObjectInsights(
+    request: KibanaRequest,
+    params: GetObjectInsightsParams
+  ): Promise<ObjectInsightsResponse>;
+}
 
 export type ChangeHistoryInsightsSetupDependencies = Record<string, never>;
 

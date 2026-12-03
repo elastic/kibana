@@ -32,6 +32,7 @@ export class ChangeHistoryInsightsPlugin implements Plugin<
   private readonly logger: Logger;
   private readonly kibanaVersion: string;
   private readonly registry = new ProviderRegistry();
+  private insights?: InsightsService;
 
   constructor(initializerContext: PluginInitializerContext) {
     this.logger = initializerContext.logger.get();
@@ -42,19 +43,12 @@ export class ChangeHistoryInsightsPlugin implements Plugin<
     core: CoreSetup<ChangeHistoryInsightsStartDependencies, ChangeHistoryInsightsPluginStart>,
     _deps: ChangeHistoryInsightsSetupDependencies
   ): ChangeHistoryInsightsPluginSetup {
-    const services = core.getStartServices().then(([coreStart, { security, spaces }]) => ({
-      insights: new InsightsService({
-        registry: this.registry,
-        pool: new ChangeHistoryClientPool({
-          logger: this.logger,
-          kibanaVersion: this.kibanaVersion,
-          internalEsClient: coreStart.elasticsearch.client.asInternalUser,
-          userProfileService: coreStart.userProfile,
-        }),
-        security,
-      }),
-      spaces,
-    }));
+    const services = core.getStartServices().then(([, { spaces }]) => {
+      if (!this.insights) {
+        throw new Error('Change history insights are not available before the plugin starts');
+      }
+      return { insights: this.insights, spaces };
+    });
     registerRoutes({ router: core.http.createRouter(), getServices: () => services });
 
     return {
@@ -66,11 +60,34 @@ export class ChangeHistoryInsightsPlugin implements Plugin<
   }
 
   start(
-    _core: CoreStart,
-    _deps: ChangeHistoryInsightsStartDependencies
+    core: CoreStart,
+    { security, spaces }: ChangeHistoryInsightsStartDependencies
   ): ChangeHistoryInsightsPluginStart {
     this.registry.seal();
-    return {};
+    const insights = new InsightsService({
+      registry: this.registry,
+      pool: new ChangeHistoryClientPool({
+        logger: this.logger,
+        kibanaVersion: this.kibanaVersion,
+        internalEsClient: core.elasticsearch.client.asInternalUser,
+        userProfileService: core.userProfile,
+      }),
+      security,
+    });
+    this.insights = insights;
+
+    return {
+      getObjectInsights: (request, params) =>
+        insights.getObjectInsights(
+          {
+            request,
+            spaceId: spaces?.spacesService.getSpaceId(request) ?? 'default',
+            esClient: { asCurrentUser: core.elasticsearch.client.asScoped(request).asCurrentUser },
+            savedObjectsClient: core.savedObjects.getScopedClient(request),
+          },
+          params
+        ),
+    };
   }
 
   stop() {}

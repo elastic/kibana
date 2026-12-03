@@ -19,6 +19,7 @@ export type {
   ChangeHistoryInsightsPluginSetup,
   ChangeHistoryInsightsPluginStart,
   ChangeHistoryScope,
+  GetObjectInsightsParams,
   InsightsProvider,
   ProviderRequestContext,
   RawVersionMetrics,
@@ -30,6 +31,7 @@ export type {
   MetricComparisonVerdict,
   MetricDefinition,
   MetricFormat,
+  ObjectInsightsResponse,
   VersionWindow,
   VersionWindowState,
 } from '../common';
