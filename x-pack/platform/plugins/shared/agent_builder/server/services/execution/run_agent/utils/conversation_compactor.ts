@@ -39,6 +39,7 @@ import { compactionSummaryMessages } from './to_langchain_messages';
 import {
   buildContextView,
   renderUnit,
+  researchDynamicToolDefinitions,
   roundUserMessage,
   type VisibleContextDeps,
 } from './visible_context';
@@ -207,8 +208,8 @@ export const compactContext = async (
     }
   }
 
-  const tokensBefore =
-    rendered.reduce((sum, { tokens }) => sum + tokens, 0) + (existingSummary?.token_count ?? 0);
+  const existingSummaryTokens = await visibleSummaryTokens({ conversation, run }, deps);
+  const tokensBefore = rendered.reduce((sum, { tokens }) => sum + tokens, 0) + existingSummaryTokens;
   if (!cursor || tokensBefore < COMPACTION_TAIL_FLOOR_TOKENS) {
     deps.logger.debug(
       `[compactor] no-op: units=${rendered.length} covered=${coveredCount} tokensBefore=${tokensBefore} tailCap=${tailCapTokens} floor=${COMPACTION_TAIL_FLOOR_TOKENS}`
@@ -220,9 +221,7 @@ export const compactContext = async (
   deps.logger.debug(
     `[compactor] covering ${covered.length}/${
       rendered.length
-    } cycle(s) tokensBefore=${tokensBefore} existingSummaryTokens=${
-      existingSummary?.token_count ?? 0
-    }`
+    } cycle(s) tokensBefore=${tokensBefore} existingSummaryTokens=${existingSummaryTokens}`
   );
 
   const added = extractProgrammaticSummary(
@@ -293,6 +292,31 @@ export const compactContext = async (
     tokensAfter: preserved.reduce((sum, { tokens }) => sum + tokens, 0) + summary.token_count,
     summarizedCycleCount: covered.length,
   };
+};
+
+/**
+ * What the prompt spends now on the existing summary and on the dynamic tools notice ahead of the
+ * history. Not the summary's stored `token_count`: that counts the whole snapshot, while the
+ * notice leaves out the tools no longer registered and adds the bound tools no event announces
+ * (which it carries without a summary too).
+ */
+const visibleSummaryTokens = async (
+  { conversation, run }: Pick<CompactContextInput, 'conversation' | 'run'>,
+  deps: CompactContextDeps
+): Promise<number> => {
+  const { toolManager } = deps;
+  const noticeDefinitions = await researchDynamicToolDefinitions(conversation, run, {
+    ...deps,
+    ...(toolManager
+      ? { isDynamicToolRegistered: (toolId: string) => toolManager.hasDynamicTool(toolId) }
+      : {}),
+  });
+  const summaryTokens = run.compactionSummary
+    ? estimateTokens(serializeCompactionSummary(run.compactionSummary.structured_data))
+    : 0;
+  const noticeTokens =
+    noticeDefinitions.length > 0 ? estimateTokens(formatDynamicToolsNotice(noticeDefinitions)) : 0;
+  return summaryTokens + noticeTokens;
 };
 
 /**

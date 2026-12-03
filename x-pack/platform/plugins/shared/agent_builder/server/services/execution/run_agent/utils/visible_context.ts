@@ -159,7 +159,7 @@ export const renderVisibleContext = async (
  * snapshot does not already carry (a summary stored before bound tools were dynamic lacks them).
  * Resolved now, as the run's tools may have changed the attachments.
  */
-const researchDynamicToolDefinitions = async (
+export const researchDynamicToolDefinitions = async (
   conversation: ProcessedConversation,
   run: CurrentRun,
   { isDynamicToolRegistered = () => true }: VisibleContextDeps
