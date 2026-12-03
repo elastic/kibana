@@ -11,13 +11,15 @@ For now, only the `grpc`, `http` (OTLP/HTTP JSON), and `proto` (OTLP/HTTP protob
 ```yaml
 telemetry.metrics:
   enabled: true
-  # Optional: defaults to 30s. Export timeout follows this interval unless telemetry.metrics.timeout is set.
+  interval: 30s # Optional, defaults to 30s
   exporters:
     - grpc:
         url: https://my-ingest-host:my-ingest-port
         headers:
           authorization: "ApiKey [REDACTED]"
 ```
+
+The export timeout defaults to `interval`. Set `telemetry.metrics.timeout` to keep exports short while reporting less often.
 
 #### Special case: Monitoring Collection
 
