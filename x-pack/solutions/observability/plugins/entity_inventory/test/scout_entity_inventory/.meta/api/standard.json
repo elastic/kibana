@@ -1,5 +1,5 @@
 {
-  "sha1": "13f5935e87377cedb4c1fccb5cd43f442b889a5c",
+  "sha1": "f3a6d78facf70c20534f2b727a2e159c3a47b3c8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -816,8 +816,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 48,
-        "column": 18
+        "line": 64,
+        "column": 29
       }
     },
     {
@@ -832,8 +832,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 61,
-        "column": 14
+        "line": 76,
+        "column": 63
       }
     },
     {
@@ -848,8 +848,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 73,
-        "column": 62
+        "line": 94,
+        "column": 92
+      }
+    },
+    {
+      "id": "ae4e9e8902d076f-eed46816f00a561",
+      "title": "GET /internal/entity_inventory/types returns the default columns of k8s.deployment and the built-in host",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
+        "line": 102,
+        "column": 13
       }
     },
     {
@@ -864,8 +880,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 84,
-        "column": 18
+        "line": 116,
+        "column": 15
       }
     },
     {
@@ -880,8 +896,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 90,
-        "column": 55
+        "line": 125,
+        "column": 13
       }
     },
     {
@@ -896,8 +912,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 105,
-        "column": 7
+        "line": 137,
+        "column": 71
       }
     }
   ]

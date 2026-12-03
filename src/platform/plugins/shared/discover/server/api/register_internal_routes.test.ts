@@ -163,7 +163,7 @@ describe('registerInternalRoutes', () => {
     } as unknown as RequestHandlerContext;
   });
 
-  const getVersion = (method: 'get' | 'post' | 'put', path: string) => {
+  const getVersion = (method: 'get' | 'post' | 'put' | 'delete', path: string) => {
     const version = router.versioned.getRoute(method, path).versions[
       DISCOVER_SESSION_INTERNAL_API_VERSION
     ];
@@ -178,7 +178,7 @@ describe('registerInternalRoutes', () => {
   };
 
   const callRoute = async (
-    method: 'get' | 'post' | 'put',
+    method: 'get' | 'post' | 'put' | 'delete',
     path: string,
     request: { params?: { id: string }; body?: DiscoverSessionInternalData }
   ) => {
@@ -201,6 +201,7 @@ describe('registerInternalRoutes', () => {
       { params: discoverSessionInternalParamsSchema, body: discoverSessionInternalDataSchema },
     ],
     ['get', SESSION_PATH, { params: discoverSessionInternalParamsSchema }],
+    ['delete', SESSION_PATH, { params: discoverSessionInternalParamsSchema }],
   ] as const)('registers %s with internal access and validation', (method, path, requestSchema) => {
     const { config } = router.versioned.getRoute(method, path);
 
@@ -510,6 +511,47 @@ describe('registerInternalRoutes', () => {
       await expect(
         callRoute('get', SESSION_PATH, { params: { id: 'session-id' } })
       ).rejects.toStrictEqual(error);
+    });
+  });
+
+  describe('DELETE', () => {
+    it('deletes the session with this exact ID and tracks the deletion', async () => {
+      core.savedObjects.client.get.mockResolvedValue(savedObject);
+
+      const response = await callRoute('delete', SESSION_PATH, { params: { id: 'session-id' } });
+
+      expect(core.savedObjects.client.get).toHaveBeenCalledWith(SavedSearchType, 'session-id');
+      expect(core.savedObjects.client.delete).toHaveBeenCalledWith(SavedSearchType, 'session-id');
+      expect(core.savedObjects.client.resolve).not.toHaveBeenCalled();
+      expect(response.noContent).toHaveBeenCalledWith();
+      expect(userActivity.trackUserAction).toHaveBeenCalledTimes(1);
+      expect(userActivity.trackUserAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: { action: 'discover_session_delete', type: ['deletion'] },
+          object: {
+            id: 'session-id',
+            name: sessionData.title,
+            type: 'discover_session',
+            tags: ['tag-1'],
+          },
+        })
+      );
+    });
+
+    it('returns 404 for a missing session without deleting anything', async () => {
+      core.savedObjects.client.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(SavedSearchType, 'missing-session')
+      );
+
+      const response = await callRoute('delete', SESSION_PATH, {
+        params: { id: 'missing-session' },
+      });
+
+      expect(response.notFound).toHaveBeenCalledWith({
+        body: { message: 'A Discover session with ID [missing-session] was not found.' },
+      });
+      expect(core.savedObjects.client.delete).not.toHaveBeenCalled();
+      expect(userActivity.trackUserAction).not.toHaveBeenCalled();
     });
   });
 

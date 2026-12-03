@@ -72,11 +72,23 @@ export const mobileCrashGroupsPath = (
     query
   );
 
+/** The crash rate over time route of a mobile application in `TIME_RANGE`. */
+export const mobileCrashRatePath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'crash_rate', query);
+
 /** The app starts route of a mobile application in `TIME_RANGE`. */
 export const mobileAppStartsPath = (
   serviceName: string,
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'app_starts', query);
+
+/** The freezes route of a mobile application in `TIME_RANGE`. */
+export const mobileFreezesPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'freezes', query);
 
 export const APPLICATIONS_IN_TIME_RANGE_PATH = `${APPLICATIONS_PATH}?start=${TIME_RANGE.rangeFrom}&end=${TIME_RANGE.rangeTo}`;
 

@@ -18,6 +18,7 @@ import type { ReactElement } from 'react';
 export enum AppMenuActionId {
   new = 'new',
   open = 'open',
+  deleteSession = 'deleteSession',
   share = 'share',
   export = 'export',
   alerts = 'alerts',
