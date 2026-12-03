@@ -1,5 +1,5 @@
 {
-  "sha1": "552a2cf52f2e4cd1499d0f959da78e841436efbf",
+  "sha1": "56175c6bf81e3e0bf0063da8232c881b8dbe6e32",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1372,8 +1372,24 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 172,
+        "line": 170,
         "column": 29
+      }
+    },
+    {
+      "id": "7f6e5f5e0a18156-de4e9589de8484f",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads deleting the parent deletes its threads",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 178,
+        "column": 24
       }
     },
     {
@@ -1388,8 +1404,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 180,
-        "column": 24
+        "line": 192,
+        "column": 62
       }
     },
     {
@@ -1404,8 +1420,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 194,
-        "column": 39
+        "line": 203,
+        "column": 15
       }
     },
     {
@@ -1420,8 +1436,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 199,
-        "column": 69
+        "line": 209,
+        "column": 65
       }
     },
     {
@@ -1436,8 +1452,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 207,
-        "column": 14
+        "line": 216,
+        "column": 22
       }
     },
     {
@@ -1452,8 +1468,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 213,
-        "column": 76
+        "line": 226,
+        "column": 26
       }
     }
   ]

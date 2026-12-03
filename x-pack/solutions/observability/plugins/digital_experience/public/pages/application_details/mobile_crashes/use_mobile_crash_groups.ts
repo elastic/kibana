@@ -6,6 +6,7 @@
  */
 
 import { useAbortableAsync } from '@kbn/react-hooks';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import type { MobileCrashGroupsResponse } from '../../../../common/types/mobile';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useMobileFiltersQuery } from '../mobile_overview/use_mobile_filters_query';
@@ -20,12 +21,15 @@ export interface MobileCrashGroupsState {
   refresh: () => void;
 }
 
-/** A mobile application's crash groups, over the URL's filters and range. */
-export const useMobileCrashGroups = (serviceName: string): MobileCrashGroupsState => {
+/** A mobile application's crash or freeze groups, over the URL's filters and range. */
+export const useMobileCrashGroups = (
+  serviceName: string,
+  kind: CrashGroupKind = 'crashes'
+): MobileCrashGroupsState => {
   const apiClient = useApiClient();
   const { toQuery, key } = useMobileFiltersQuery();
   // The URL's params, not the times they resolve to, so a refresh resolves "now" again.
-  const paramsKey = JSON.stringify([serviceName, key]);
+  const paramsKey = JSON.stringify([serviceName, kind, key]);
 
   const {
     value: fetched,
@@ -41,12 +45,12 @@ export const useMobileCrashGroups = (serviceName: string): MobileCrashGroupsStat
           signal,
           params: {
             path: { serviceName },
-            query: toQuery(),
+            query: { ...toQuery(), kind },
           },
         }
       ),
     }),
-    [apiClient, serviceName, toQuery, paramsKey],
+    [apiClient, serviceName, kind, toQuery, paramsKey],
     { unsetValueOnError: true }
   );
   // Loading from the render the params change in, so no frame shows the last response's rows.
