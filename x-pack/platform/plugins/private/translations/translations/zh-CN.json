@@ -6552,7 +6552,6 @@
     "filesManagement.table.description": "管理 Kibana 中存储的文件。",
     "filesManagement.table.sizeColumnName": "大小",
     "filesManagement.table.title": "文件",
-    "filesManagement.table.titleColumnName": "名称",
     "flot.pie.unableToDrawLabelsInsideCanvasErrorMessage": "无法用画布内包含的标签绘制饼图",
     "flot.time.aprLabel": "四月",
     "flot.time.augLabel": "八月",

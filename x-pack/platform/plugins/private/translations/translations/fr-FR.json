@@ -6539,7 +6539,6 @@
     "filesManagement.table.description": "Gérez les fichiers stockés dans Kibana.",
     "filesManagement.table.sizeColumnName": "Taille",
     "filesManagement.table.title": "Fichiers",
-    "filesManagement.table.titleColumnName": "Nom",
     "flot.pie.unableToDrawLabelsInsideCanvasErrorMessage": "Impossible de dessiner un graphique avec les étiquettes contenues dans la toile",
     "flot.time.aprLabel": "Avr",
     "flot.time.augLabel": "Août",
