@@ -27,6 +27,8 @@ const CACHE_CONTROL_10_MINUTES_HEADER: HttpResponseOptions['headers'] = {
 // Allowed media types (by file extension) mapped to the canonical Content-Type header we serve.
 // The type is derived from the requested file path only: values stored in the asset saved object
 // or returned by the registry are never trusted nor echoed back.
+// Note: `application/yaml` is kept for completeness but is not reachable via `mime.lookup`, as both
+// `.yml` and `.yaml` resolve to `text/yaml`.
 const ALLOWED_CONTENT_TYPES: Record<string, string> = {
   'image/svg+xml': 'image/svg+xml',
   'image/jpeg': 'image/jpeg',
@@ -51,9 +53,7 @@ function resolveContentType(assetPath: string): ResolvedContentType {
   const header = mediaType ? ALLOWED_CONTENT_TYPES[mediaType] : undefined;
   if (!mediaType || !header) {
     throw new FleetError(
-      `File content type "${
-        mediaType ? mime.contentType(mediaType) : 'unknown'
-      }" is not allowed to be retrieved`,
+      `File content type "${mediaType || 'unknown'}" is not allowed to be retrieved`,
       400
     );
   }
@@ -87,6 +87,10 @@ export const getFileHandler: FleetRequestHandler<
   const isPackageInstalled = pkgVersion === installation?.version;
   const assetPath = `${pkgName}-${pkgVersion}/${filePath}`;
 
+  // Resolve (and validate) the content type from the file extension up front, so a disallowed
+  // extension is rejected before any saved-object read, bundled unpack or registry fetch.
+  const resolved = resolveContentType(assetPath);
+
   if (isPackageInstalled) {
     const storedAsset = await getAsset({ savedObjectsClient, path: assetPath });
 
@@ -97,7 +101,6 @@ export const getFileHandler: FleetRequestHandler<
       });
     }
 
-    const resolved = resolveContentType(assetPath);
     let buffer = storedAsset.data_utf8
       ? Buffer.from(storedAsset.data_utf8, 'utf8')
       : Buffer.from(storedAsset.data_base64, 'base64');
@@ -133,7 +136,6 @@ export const getFileHandler: FleetRequestHandler<
     // if storedAsset is not available, fileBuffer *must* be
     // b/c we error if we don't have at least one, and storedAsset is the least likely
     let buffer = fileBuffer;
-    const resolved = resolveContentType(assetPath);
     buffer = sanitize(resolved.mediaType, buffer);
 
     return response.custom({
@@ -149,11 +151,9 @@ export const getFileHandler: FleetRequestHandler<
         statusCode: 400,
       });
 
-    const resolved = resolveContentType(assetPath);
-
-    // SVG must be sanitized, so it cannot be streamed through as is
+    // SVG must be sanitized, so it cannot be streamed through as is.
     const body =
-      resolved.mediaType === SVG_MEDIA_TYPE && registryResponse.status === 200
+      resolved.mediaType === SVG_MEDIA_TYPE
         ? sanitize(resolved.mediaType, Buffer.from(await registryResponse.arrayBuffer()))
         : registryResponse.body;
 

@@ -471,4 +471,27 @@ describe('getFileHandler', () => {
     expect(arg.headers).toEqual(expect.objectContaining({ 'content-type': 'image/svg+xml' }));
     expect(arg.body?.toString()).not.toContain('script');
   });
+
+  it('should sanitize a registry SVG even on a non-2xx response', async () => {
+    const response = httpServerMock.createResponseFactory();
+    mockedGetFile.mockResolvedValue({
+      status: 404,
+      arrayBuffer: async () =>
+        Buffer.from('<svg><script>alert(1)</script><circle cx="1" cy="1" r="1"/></svg>'),
+      headers: new Headers({ 'content-type': 'text/html' }),
+    } as any);
+
+    await getFileHandler(
+      mockContext(),
+      httpServerMock.createKibanaRequest({
+        params: { pkgName: 'test', pkgVersion: '1.0.0', filePath: 'img/a.svg' },
+      }),
+      response
+    );
+
+    const arg = response.custom.mock.calls[0][0];
+    expect(arg.statusCode).toEqual(404);
+    expect(arg.headers).toEqual(expect.objectContaining({ 'content-type': 'image/svg+xml' }));
+    expect(arg.body?.toString()).not.toContain('script');
+  });
 });
