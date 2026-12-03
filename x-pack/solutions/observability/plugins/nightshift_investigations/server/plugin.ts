@@ -70,7 +70,7 @@ import {
   memoryJudges,
   recoveryDueDiligenceJudges,
   referenceFreeJudges,
-  wikiJudges,
+  knowledgeUseJudges,
 } from './online_evals/judges';
 import { obtainSandboxStepDefinition } from './step_definitions/obtain_sandbox';
 import { composeHydrateNotificationsStepDefinition } from './step_definitions/compose_hydrate_notifications';
@@ -282,7 +282,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       ...referenceFreeJudges,
       ...alertOutcomeJudges,
       ...recoveryDueDiligenceJudges,
-      ...wikiJudges,
+      ...knowledgeUseJudges,
       ...memoryJudges,
     ]) {
       plugins.evals?.registerEvaluator(judge);
@@ -779,8 +779,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             telemetry,
             logger: this.logger.get('online_evals'),
             isEnabled: () => this.wikiEnabled || this.memoryEnabled || this.decisionTreesEnabled,
-            isWikiEnabled: () => this.wikiEnabled,
-            isDecisionTreesEnabled: () => this.decisionTreesEnabled,
           })
         );
       }

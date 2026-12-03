@@ -8,7 +8,7 @@
 import { renderHook } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 import { encodeOverviewFilters } from '../../common/overview_filters_param';
-import { digitalExperienceRouter } from '../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../route_definitions';
 import { useApplicationLinks } from './use_application_links';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useDigitalExperienceRouter } from './use_digital_experience_router';

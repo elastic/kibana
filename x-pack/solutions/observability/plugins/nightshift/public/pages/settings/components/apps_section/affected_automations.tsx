@@ -148,16 +148,19 @@ const BindingsAwareWarning = ({
 };
 
 /**
- * Warns which automations stop triggering once a channel is disconnected. Shows a loading line
+ * Warns which automations stop triggering once channels are disconnected. Shows a loading line
  * while it checks, and nothing on error or when none are affected, so it never blocks the
  * disconnect.
  */
-export const ChannelAffectedAutomationsWarning = ({ channel }: { channel: ChannelRef }) => (
+export const ChannelAffectedAutomationsWarning = ({ channels }: { channels: ChannelRef[] }) => (
   <BindingsAwareWarning
-    toChange={(connected) => ({
-      removed: [channel],
-      remaining: connected.filter(({ id }) => id !== channel.id),
-    })}
+    toChange={(connected) => {
+      const removedIds = new Set(channels.map(({ id }) => id));
+      return {
+        removed: channels,
+        remaining: connected.filter(({ id }) => !removedIds.has(id)),
+      };
+    }}
   />
 );
 
