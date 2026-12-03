@@ -22,12 +22,7 @@ import {
   canStartThreadAt,
   createBadRequestError,
   isThreadStartedEvent,
-  isTimelineEvent,
 } from '@kbn/agent-builder-common';
-import {
-  coveredRoundIds,
-  legacyEligibleRoundIds,
-} from '../../execution/run_agent/utils/compaction_coverage';
 import { eventsToRounds } from './events_to_rounds';
 
 export interface ThreadCopy {
@@ -56,36 +51,21 @@ export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: stri
   return index + 1;
 };
 
-const summaryFitsCopy = ({
-  summary,
-  parent,
-  copiedEventIds,
-  copiedRoundIds,
-}: {
-  summary: CompactionSummary;
-  parent: Conversation;
-  copiedEventIds: ReadonlySet<string>;
-  copiedRoundIds: ReadonlySet<string>;
-}): boolean => {
-  const covered = coveredRoundIds({
-    summary,
-    rounds: parent.rounds,
-    legacyEligibleIds: legacyEligibleRoundIds((parent.events ?? []).filter(isTimelineEvent)),
-  });
-
-  if (![...covered].every((roundId) => copiedRoundIds.has(roundId))) {
-    return false;
-  }
-
+/** Whether the summary covers only copied history: its cursor is in the copy. A legacy summary without one is dropped. */
+const summaryFitsCopy = (
+  summary: CompactionSummary,
+  events: ConversationEvent[],
+  rounds: ConversationRound[]
+): boolean => {
   const cursor = summary.summarized_up_to;
 
   if (!cursor) {
-    return true;
+    return false;
   }
 
   return 'event_id' in cursor
-    ? copiedEventIds.has(cursor.event_id)
-    : copiedRoundIds.has(cursor.round_id);
+    ? events.some(({ id }) => id === cursor.event_id)
+    : rounds.some(({ id }) => id === cursor.round_id);
 };
 
 /** The part of the parent a thread starts with: its events up to the cut, their rounds and, when it fits, its compaction summary. */
@@ -95,17 +75,9 @@ export const copyForThread = (parent: Conversation, cutEventId?: string): Thread
 
   // Built from the copied events, so a round never carries steps past the cut.
   const rounds = eventsToRounds(events);
-  const copiedRoundIds = new Set(rounds.map(({ id }) => id));
 
   const summary = parent.state?.compaction_summary;
-  const keepSummary =
-    summary !== undefined &&
-    summaryFitsCopy({
-      summary,
-      parent,
-      copiedEventIds: new Set(events.map(({ id }) => id)),
-      copiedRoundIds,
-    });
+  const keepSummary = summary !== undefined && summaryFitsCopy(summary, events, rounds);
 
   return {
     events,

@@ -179,7 +179,7 @@ describe('copyForThread', () => {
     expect(copyForThread(conversationOf([]))).toEqual({ events: [], rounds: [] });
   });
 
-  it('keeps the compaction summary when every round it covers is copied', () => {
+  it('keeps the compaction summary when its cursor is copied', () => {
     const summary = summaryOf({
       covered_round_ids: ['r1'],
       summarized_up_to: { event_id: terminalOf(twoRounds, 'r1').id },
@@ -190,12 +190,20 @@ describe('copyForThread', () => {
     expect(copy.compactionSummary).toBe(summary);
   });
 
-  it('drops the compaction summary when it covers a round past the cut', () => {
+  it('drops the compaction summary when its cursor is past the cut', () => {
     const summary = summaryOf({
       summarized_round_count: 2,
       covered_round_ids: ['r1', 'r2'],
       summarized_up_to: { event_id: terminalOf(twoRounds, 'r2').id },
     });
+
+    const copy = copyForThread(conversationOf(twoRounds, summary), 'r1::execution_terminated');
+
+    expect(copy.compactionSummary).toBeUndefined();
+  });
+
+  it('drops a legacy compaction summary without a cursor', () => {
+    const summary = summaryOf({ covered_round_ids: ['r1'] });
 
     const copy = copyForThread(conversationOf(twoRounds, summary), 'r1::execution_terminated');
 
