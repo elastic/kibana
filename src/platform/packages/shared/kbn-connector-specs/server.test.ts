@@ -17,7 +17,7 @@ const getSerializedFields = (schema: z.ZodObject): Record<string, BaseMetadata> 
   (z.toJSONSchema(schema).properties ?? {}) as Record<string, BaseMetadata>;
 
 describe('auth type contracts', () => {
-  it('registers the same auth types on the client and server', () => {
+  it('exports the same auth type names from both package entry points', () => {
     expect(Object.keys(serverAuthTypeSpecs).sort()).toEqual(
       Object.keys(authTypeDefinitions).sort()
     );
@@ -33,7 +33,7 @@ describe('auth type contracts', () => {
   describe.each(Object.entries(serverAuthTypeSpecs))('%s', (exportName, serverSpec) => {
     const definition = authTypeDefinitions[exportName as keyof typeof authTypeDefinitions];
 
-    it('uses the same ID, schema and credential mode on the client and server', () => {
+    it('keeps the ID, schema and credential mode consistent across both exports', () => {
       expect(serverSpec.id).toMatch(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
       expect(serverSpec.id).toBe(definition.id);
       expect(serverSpec.schema).toBe(definition.schema);
