@@ -122,6 +122,29 @@ describe('createWaitForTaskCompletion', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  it('resolves false at the deadline even if a read never returns', async () => {
+    get.mockReturnValue(new Promise(() => {}));
+
+    const promise = waitForTaskCompletion('id', { timeoutMs: 1_000 });
+
+    await jest.advanceTimersByTimeAsync(1_000);
+
+    await expect(promise).resolves.toBe(false);
+  });
+
+  it('resolves false on abort even if a read never returns', async () => {
+    get.mockReturnValue(new Promise(() => {}));
+    const controller = new AbortController();
+
+    const promise = waitForTaskCompletion('id', { signal: controller.signal, timeoutMs: 60_000 });
+
+    await jest.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await jest.advanceTimersByTimeAsync(0);
+
+    await expect(promise).resolves.toBe(false);
+  });
+
   it('resolves false immediately for an already-aborted signal', async () => {
     const controller = new AbortController();
     controller.abort();

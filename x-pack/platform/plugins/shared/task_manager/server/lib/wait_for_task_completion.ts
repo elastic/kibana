@@ -39,10 +39,21 @@ export function createWaitForTaskCompletion({
   taskStore: TaskStore;
   logger: Logger;
 }): WaitForTaskCompletion {
-  const hasFinished = async (taskId: string): Promise<boolean> => {
+  const hasFinished = async (
+    taskId: string,
+    deadline: number,
+    signal?: AbortSignal
+  ): Promise<boolean> => {
     let task;
     try {
-      task = await taskStore.get(taskId, { decryptApiKeys: false });
+      task = await raceWithDeadline(
+        taskStore.get(taskId, { decryptApiKeys: false }),
+        deadline - Date.now(),
+        signal
+      );
+      if (task === undefined) {
+        return false;
+      }
     } catch (err) {
       if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
         return true;
@@ -66,7 +77,7 @@ export function createWaitForTaskCompletion({
     const deadline = Date.now() + timeoutMs;
 
     while (!signal?.aborted) {
-      if (await hasFinished(taskId)) {
+      if (await hasFinished(taskId, deadline, signal)) {
         return true;
       }
 
@@ -97,5 +108,35 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
     };
     const timeout = setTimeout(finish, ms);
     signal?.addEventListener('abort', finish, { once: true });
+  });
+}
+
+/** Resolves with `promise`'s result, or `undefined` once `ms` elapses or `signal` aborts first. */
+function raceWithDeadline<T>(
+  promise: Promise<T>,
+  ms: number,
+  signal?: AbortSignal
+): Promise<T | undefined> {
+  return new Promise<T | undefined>((resolve, reject) => {
+    const finish = (result?: T, error?: unknown) => {
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', onGiveUp);
+      if (error !== undefined) {
+        reject(error);
+      } else {
+        resolve(result);
+      }
+    };
+    const onGiveUp = () => finish(undefined);
+    const timeout = setTimeout(onGiveUp, Math.max(ms, 0));
+    if (signal?.aborted) {
+      onGiveUp();
+      return;
+    }
+    signal?.addEventListener('abort', onGiveUp, { once: true });
+    promise.then(
+      (result) => finish(result),
+      (error) => finish(undefined, error ?? new Error('unknown error'))
+    );
   });
 }

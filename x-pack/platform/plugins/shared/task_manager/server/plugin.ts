@@ -575,7 +575,7 @@ export class TaskManagerPlugin implements Plugin<
       fetch: (opts: SearchOpts): Promise<FetchResult> => taskStore.fetch(opts),
       aggregate: (opts: AggregationOpts): Promise<estypes.SearchResponse<ConcreteTaskInstance>> =>
         taskStore.aggregate(opts),
-      get: (id: string) => taskStore.get(id),
+      get: (...args) => taskStore.get(...args),
       waitForTaskCompletion: createWaitForTaskCompletion({ taskStore, logger: this.logger }),
       bulkGet: (...args) => taskStore.bulkGet(...args),
       remove: (id: string) => taskStore.remove(id),
