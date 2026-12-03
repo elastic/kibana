@@ -273,3 +273,16 @@ export interface AttributeValuesResponse {
   truncated: boolean;
   errors: AttributeValuesSourceError[];
 }
+
+/** One point of a metric series: `x` is the bucket start as an ISO timestamp, `y` the metric value in that bucket. */
+export interface MetricSeriesPoint {
+  x: string;
+  y: number;
+}
+
+/** The series of one metric of one entity, points in ascending `x`. */
+export interface EntityMetricSeries {
+  entityId: string;
+  metric: string;
+  series: MetricSeriesPoint[];
+}
