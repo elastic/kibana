@@ -148,6 +148,15 @@ const BOOKKEEPING_DIMENSIONS = new Set([
 ]);
 
 const INSTANCE_FIELDS = ['service_instance_id'];
+/** Series identities that always split, even when cardinality is unknown. */
+const IDENTITY_FIELDS = [
+  'service_instance_id',
+  'k8s_pod_uid',
+  'kubernetes_pod_uid',
+  'container_id',
+  'k8s_container_name',
+  'kubernetes_container_name',
+];
 
 /** Unit suffixes on a canonical field name, most specific first. */
 const UNIT_SUFFIXES: ReadonlyArray<readonly [RegExp, Unit]> = [
@@ -180,6 +189,27 @@ const DECLARED_UNITS: Readonly<Record<string, Unit>> = {
   percent: 'percent',
   '%': 'percent',
   Cel: 'celsius',
+};
+
+/**
+ * OpenTelemetry semantic convention names carry no unit suffix; their last segments name the
+ * quantity, and the conventions fix its unit (durations and CPU time in seconds, IO and memory in
+ * bytes, utilization as a ratio). Applied to dotted names only, after the suffix rules.
+ */
+const SEMCONV_SEGMENT_UNITS: ReadonlyArray<readonly [RegExp, Unit]> = [
+  [/(^|\.)cpu\.time$/, 's'],
+  [/(^|\.)(duration|uptime)$/, 's'],
+  [/(^|\.)(memory|filesystem|fs|volume)\.(usage|available|capacity|rss|working_set|limit|request|used|free)$/, 'bytes'],
+  [/(^|\.)memory\.(page_faults|major_page_faults)$/, 'count'],
+  [/(^|\.)(network|disk)\.io$/, 'bytes'],
+  [/(^|\.)(utilization|limit_utilization|request_utilization)$/, 'ratio'],
+  [/(^|\.)(errors|dropped|restarts|count|operations|packets)$/, 'count'],
+];
+
+const semconvUnit = (field: string): Unit | undefined => {
+  const name = field.replace(/^(metrics\.)/, '');
+  if (!name.includes('.') || /_/.test(name.split('.').pop() ?? '')) return undefined;
+  return SEMCONV_SEGMENT_UNITS.find(([pattern]) => pattern.test(name))?.[1];
 };
 
 const canonicalDeclaredUnit = (unit: string): Unit | undefined => {
@@ -263,7 +293,10 @@ const decideUnit = (
   let basis: Basis = fromCatalog ? 'convention' : 'name';
   if (!unit) {
     const name = canonicalName(evidence.field);
-    unit = UNIT_SUFFIXES.find(([pattern]) => pattern.test(name))?.[1];
+    const dotted = semconvUnit(evidence.field);
+    // A dotted semconv name decides first: its suffix words are quantities, not unit suffixes.
+    unit = dotted ?? UNIT_SUFFIXES.find(([pattern]) => pattern.test(name))?.[1];
+    if (dotted) basis = 'convention';
   }
   if (!unit && metricType === 'counter') unit = 'count';
   if (!unit) return { unit: 'other', source: 'none', basis: 'default', flags };
@@ -445,7 +478,7 @@ export const describeField = (evidence: FieldEvidence, hint?: CatalogUnitHint): 
       dimension !== entity.name_field &&
       !seriesKey.includes(dimension) &&
       !BOOKKEEPING_DIMENSIONS.has(canonicalName(dimension)) &&
-      (evidence.varyingDimensions === undefined ||
+      ((evidence.varyingDimensions === undefined && IDENTITY_FIELDS.includes(canonicalName(dimension))) ||
         varying.has(dimension) ||
         // A process instance is its own series even while only one instance runs.
         INSTANCE_FIELDS.includes(canonicalName(dimension)))

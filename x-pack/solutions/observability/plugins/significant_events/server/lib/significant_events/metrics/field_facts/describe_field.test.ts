@@ -117,6 +117,21 @@ describe('describeField', () => {
       });
     });
 
+    it.each([
+      ['metrics.k8s.pod.cpu.time', 's'],
+      ['metrics.container.cpu.time', 's'],
+      ['metrics.k8s.pod.memory.usage', 'bytes'],
+      ['metrics.k8s.node.filesystem.available', 'bytes'],
+      ['metrics.k8s.pod.network.io', 'bytes'],
+      ['metrics.k8s.container.restarts', 'count'],
+      ['metrics.system.network.errors', 'count'],
+    ])('infers %s as %s from the semantic convention name', (field, unit) => {
+      expect(describeField(evidence({ field, timeSeriesMetric: 'counter' }))).toMatchObject({
+        unit,
+        unit_basis: 'convention',
+      });
+    });
+
     it('prefers the mapping unit', () => {
       expect(
         describeField(evidence({ field: 'metrics.latency_seconds', mappingUnit: 'ms' }))
@@ -202,6 +217,15 @@ describe('describeField', () => {
         type: 'service',
         name_field: 'attributes.container_name',
       });
+    });
+
+    it('splits only on series identities when cardinality is unknown', () => {
+      const facts = describeField(
+        evidence({
+          dimensions: ['resource.attributes.k8s.pod.name', 'resource.attributes.k8s.pod.uid', 'resource.attributes.host.ip', 'resource.attributes.os.description'],
+        })
+      );
+      expect(facts.series_split).toEqual(['resource.attributes.k8s.pod.uid']);
     });
 
     it('always splits on the service instance', () => {
