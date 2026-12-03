@@ -7,7 +7,7 @@
 
 import type { ReactNode } from 'react';
 import { css } from '@emotion/react';
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBasicTable,
@@ -46,7 +46,7 @@ export interface ObservableTypesTableProps {
   onEditObservableType: (key: string) => void;
   onDeleteObservableType: (key: string) => void;
   /** Shows the fields of each type. An owner without auto-extraction has no use for them. */
-  showFields?: boolean;
+  showFields: boolean;
 }
 
 const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
@@ -55,7 +55,7 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
   onChangeRows,
   onEditObservableType,
   onDeleteObservableType,
-  showFields = true,
+  showFields,
 }) => {
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
   const [typeToReset, setTypeToReset] = useState<ObservableTypeRow | null>(null);
@@ -95,10 +95,16 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
     });
   }, []);
 
+  // The ref keeps `onChangePaths` stable, so a paths table re-renders only when its own props change.
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+
   const onChangePaths = useCallback(
     (changedKey: string, paths: ObservableTypePath[]) =>
-      onChangeRows(rows.map((row) => (row.key === changedKey ? { ...row, paths } : row))),
-    [onChangeRows, rows]
+      onChangeRows(
+        rowsRef.current.map((row) => (row.key === changedKey ? { ...row, paths } : row))
+      ),
+    [onChangeRows]
   );
 
   const onConfirmDelete = useCallback(() => {
@@ -118,105 +124,103 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
     setTypeToReset(null);
   }, [onChangePaths, typeToReset]);
 
-  const allColumns: Array<EuiBasicTableColumn<ObservableTypeRow>> = useMemo(
-    () => [
-      {
-        isExpander: true,
-        width: '40px',
-        name: (
-          <EuiScreenReaderOnly>
-            <span>{i18n.FIELDS_COLUMN}</span>
-          </EuiScreenReaderOnly>
-        ),
-        render: (row: ObservableTypeRow) => {
-          const isExpanded = expandedKeys.has(row.key);
-          const ariaLabel = isExpanded ? i18n.HIDE_FIELDS(row.label) : i18n.SHOW_FIELDS(row.label);
+  const columns: Array<EuiBasicTableColumn<ObservableTypeRow>> = useMemo(() => {
+    const expanderColumn: EuiBasicTableColumn<ObservableTypeRow> = {
+      isExpander: true,
+      width: '40px',
+      name: (
+        <EuiScreenReaderOnly>
+          <span>{i18n.FIELDS_COLUMN}</span>
+        </EuiScreenReaderOnly>
+      ),
+      render: (row: ObservableTypeRow) => {
+        const isExpanded = expandedKeys.has(row.key);
+        const ariaLabel = isExpanded ? i18n.HIDE_FIELDS(row.label) : i18n.SHOW_FIELDS(row.label);
 
-          return (
-            <EuiToolTip content={ariaLabel} disableScreenReaderOutput>
-              <EuiButtonIcon
-                iconType={isExpanded ? 'chevronSingleDown' : 'chevronSingleRight'}
-                aria-label={ariaLabel}
-                aria-expanded={isExpanded}
-                onClick={() => toggleRow(row.key)}
-                data-test-subj={`observable-type-expand-${row.key}`}
-              />
-            </EuiToolTip>
-          );
-        },
+        return (
+          <EuiToolTip content={ariaLabel} disableScreenReaderOutput>
+            <EuiButtonIcon
+              iconType={isExpanded ? 'chevronSingleDown' : 'chevronSingleRight'}
+              aria-label={ariaLabel}
+              aria-expanded={isExpanded}
+              onClick={() => toggleRow(row.key)}
+              data-test-subj={`observable-type-expand-${row.key}`}
+            />
+          </EuiToolTip>
+        );
       },
-      {
-        field: 'label',
-        name: i18n.NAME_COLUMN,
-      },
-      {
-        name: i18n.VALUE_PATTERN_COLUMN,
-        render: (row: ObservableTypeRow) => (
-          <span data-test-subj={`observable-type-value-pattern-${row.key}`}>
-            {row.valuePattern ? <EuiCode>{row.valuePattern}</EuiCode> : i18n.NO_VALUE_PATTERN}
-          </span>
-        ),
-      },
-      {
-        name: i18n.FIELDS_COLUMN,
-        render: (row: ObservableTypeRow) => (
-          <span data-test-subj={`observable-type-fields-count-${row.key}`}>
-            {i18n.EXTRACTION_STATUS(
-              row.paths.filter(({ enabled }) => enabled).length,
-              row.paths.length
-            )}
-          </span>
-        ),
-      },
-      {
-        name: '',
-        width: '80px',
-        render: (row: ObservableTypeRow) =>
-          row.isBuiltin ? null : (
-            <EuiFlexGroup gutterSize="xs" responsive={false} justifyContent="flexEnd">
-              <EuiFlexItem grow={false}>
-                <EuiToolTip
-                  content={configureCasesI18n.EDIT_OBSERVABLE_TYPE}
-                  disableScreenReaderOutput
-                >
-                  <EuiButtonIcon
-                    iconType="pencil"
-                    aria-label={configureCasesI18n.EDIT_OBSERVABLE_TYPE}
-                    isDisabled={disabled}
-                    onClick={() => onEditObservableType(row.key)}
-                    data-test-subj={`${row.key}-observable-type-edit`}
-                  />
-                </EuiToolTip>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiToolTip content={i18n.DELETE} disableScreenReaderOutput>
-                  <EuiButtonIcon
-                    iconType="minusCircle"
-                    color="danger"
-                    aria-label={i18n.DELETE}
-                    isDisabled={disabled}
-                    onClick={() => setTypeToDelete(row)}
-                    data-test-subj={`${row.key}-observable-type-delete`}
-                  />
-                </EuiToolTip>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          ),
-      },
-    ],
-    [disabled, expandedKeys, onEditObservableType, toggleRow]
-  );
+    };
 
-  const columns = useMemo(
-    () =>
-      showFields
-        ? allColumns
-        : allColumns.filter(
-            (column) =>
-              !('isExpander' in column && column.isExpander) && column.name !== i18n.FIELDS_COLUMN
-          ),
-    [allColumns, showFields]
-  );
+    const nameColumn: EuiBasicTableColumn<ObservableTypeRow> = {
+      field: 'label',
+      name: i18n.NAME_COLUMN,
+    };
+
+    const valuePatternColumn: EuiBasicTableColumn<ObservableTypeRow> = {
+      name: i18n.VALUE_PATTERN_COLUMN,
+      render: (row: ObservableTypeRow) => (
+        <span data-test-subj={`observable-type-value-pattern-${row.key}`}>
+          {row.valuePattern ? <EuiCode>{row.valuePattern}</EuiCode> : i18n.NO_VALUE_PATTERN}
+        </span>
+      ),
+    };
+
+    const fieldsColumn: EuiBasicTableColumn<ObservableTypeRow> = {
+      name: i18n.FIELDS_COLUMN,
+      render: (row: ObservableTypeRow) => (
+        <span data-test-subj={`observable-type-fields-count-${row.key}`}>
+          {i18n.EXTRACTION_STATUS(
+            row.paths.filter(({ enabled }) => enabled).length,
+            row.paths.length
+          )}
+        </span>
+      ),
+    };
+
+    const actionsColumn: EuiBasicTableColumn<ObservableTypeRow> = {
+      name: (
+        <EuiScreenReaderOnly>
+          <span>{i18n.ACTIONS_COLUMN}</span>
+        </EuiScreenReaderOnly>
+      ),
+      width: '80px',
+      render: (row: ObservableTypeRow) =>
+        row.isBuiltin ? null : (
+          <EuiFlexGroup gutterSize="xs" responsive={false} justifyContent="flexEnd">
+            <EuiFlexItem grow={false}>
+              <EuiToolTip
+                content={configureCasesI18n.EDIT_OBSERVABLE_TYPE}
+                disableScreenReaderOutput
+              >
+                <EuiButtonIcon
+                  iconType="pencil"
+                  aria-label={configureCasesI18n.EDIT_OBSERVABLE_TYPE}
+                  isDisabled={disabled}
+                  onClick={() => onEditObservableType(row.key)}
+                  data-test-subj={`${row.key}-observable-type-edit`}
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiToolTip content={i18n.DELETE} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  iconType="minusCircle"
+                  color="danger"
+                  aria-label={i18n.DELETE}
+                  isDisabled={disabled}
+                  onClick={() => setTypeToDelete(row)}
+                  data-test-subj={`${row.key}-observable-type-delete`}
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ),
+    };
+
+    return showFields
+      ? [expanderColumn, nameColumn, valuePatternColumn, fieldsColumn, actionsColumn]
+      : [nameColumn, valuePatternColumn, actionsColumn];
+  }, [disabled, expandedKeys, onEditObservableType, showFields, toggleRow]);
 
   const itemIdToExpandedRowMap = useMemo(
     () =>
@@ -250,7 +254,7 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
                 paths={row.paths}
                 defaultPaths={DEFAULT_PATHS_BY_KEY.get(row.key)}
                 disabled={disabled}
-                onChange={(paths) => onChangePaths(row.key, paths)}
+                onChange={onChangePaths}
               />
             </div>,
           ])

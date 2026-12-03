@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { css } from '@emotion/react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
@@ -17,8 +17,10 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormRow,
+  EuiScreenReaderOnly,
   EuiSpacer,
   EuiSwitch,
+  EuiText,
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
@@ -37,12 +39,86 @@ export interface ObservableTypePathsTableProps {
   /** The fields that the user cannot delete, because they are the defaults of a built-in type. */
   defaultPaths?: ReadonlySet<string>;
   disabled: boolean;
-  onChange: (paths: ObservableTypePath[]) => void;
+  onChange: (typeKey: string, paths: ObservableTypePath[]) => void;
 }
 
 const fullWidthCss = css`
   inline-size: 100%;
 `;
+
+interface ExcludedValuesFieldProps {
+  path: string;
+  typeKey: string;
+  excludedValues: readonly string[];
+  disabled: boolean;
+  onChange: (path: string, excludedValues: string[]) => void;
+}
+
+const ExcludedValuesField: React.FC<ExcludedValuesFieldProps> = ({
+  path,
+  typeKey,
+  excludedValues,
+  disabled,
+  onChange,
+}) => {
+  const [error, setError] = useState<string | undefined>();
+
+  const onCreateOption = useCallback(
+    (value: string) => {
+      // Extraction compares excluded values exactly, so the value keeps its spaces.
+      if (value.trim().length === 0) {
+        setError(undefined);
+        return;
+      }
+      if (value.length > MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH) {
+        setError(i18n.EXCLUDED_VALUE_TOO_LONG(MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH));
+        return;
+      }
+      if (excludedValues.length >= MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES) {
+        setError(i18n.EXCLUDED_VALUES_LIMIT(MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES));
+        return;
+      }
+      setError(undefined);
+      onChange(path, [...excludedValues, value]);
+    },
+    [excludedValues, onChange, path]
+  );
+
+  return (
+    <EuiFormRow fullWidth isInvalid={error !== undefined} error={error}>
+      <EuiComboBox
+        aria-label={i18n.EXCLUDED_VALUES_FOR_FIELD(path)}
+        placeholder={i18n.EXCLUDED_VALUES_PLACEHOLDER}
+        compressed
+        fullWidth
+        isDisabled={disabled}
+        isInvalid={error !== undefined}
+        noSuggestions
+        isCaseSensitive
+        selectedOptions={excludedValues.map((value) => ({ label: value }))}
+        onChange={(options) => {
+          setError(undefined);
+          onChange(
+            path,
+            options.map(({ label }) => label)
+          );
+        }}
+        onSearchChange={(searchValue) => {
+          // The combo box ignores an exact duplicate, so the message appears while the user types.
+          if (searchValue.length > 0) {
+            setError(
+              excludedValues.includes(searchValue) ? i18n.EXCLUDED_VALUE_DUPLICATE : undefined
+            );
+          }
+        }}
+        onCreateOption={onCreateOption}
+        data-test-subj={`observable-type-path-excluded-values-${typeKey}-${path}`}
+      />
+    </EuiFormRow>
+  );
+};
+
+ExcludedValuesField.displayName = 'ExcludedValuesField';
 
 const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps> = ({
   typeKey,
@@ -52,6 +128,11 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
   onChange,
 }) => {
   const [newPath, setNewPath] = useState('');
+  const [pendingPath, setPendingPath] = useState<string | undefined>();
+  const changePaths = useCallback(
+    (nextPaths: ObservableTypePath[]) => onChange(typeKey, nextPaths),
+    [onChange, typeKey]
+  );
 
   const trimmedNewPath = newPath.trim();
   const isDuplicate = paths.some(({ path }) => path === trimmedNewPath);
@@ -62,13 +143,21 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
     if (!canAddPath) {
       return;
     }
-    onChange([...paths, { path: trimmedNewPath, enabled: true }]);
-    setNewPath('');
-  }, [canAddPath, onChange, paths, trimmedNewPath]);
+    changePaths([...paths, { path: trimmedNewPath, enabled: true }]);
+    setPendingPath(trimmedNewPath);
+  }, [canAddPath, changePaths, paths, trimmedNewPath]);
+
+  // The input keeps the typed field until the saved field appears in the list, so a failed save loses nothing.
+  useEffect(() => {
+    if (pendingPath !== undefined && paths.some(({ path }) => path === pendingPath)) {
+      setNewPath('');
+      setPendingPath(undefined);
+    }
+  }, [paths, pendingPath]);
 
   const updateExcludedValues = useCallback(
     (path: string, excludedValues: string[]) =>
-      onChange(
+      changePaths(
         paths.map((entry) => {
           if (entry.path !== path) {
             return entry;
@@ -77,7 +166,7 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
           return excludedValues.length > 0 ? { ...rest, excludedValues } : rest;
         })
       ),
-    [onChange, paths]
+    [changePaths, paths]
   );
 
   const { euiTheme } = useEuiTheme();
@@ -102,60 +191,50 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
         name: i18n.EXTRACT_COLUMN,
         width: '110px',
         render: ({ path, enabled }: ObservableTypePath) => (
-          <EuiSwitch
-            label={enabled ? i18n.EXTRACTION_ON : i18n.EXTRACTION_OFF}
-            aria-label={i18n.EXTRACT_FROM_FIELD(path)}
-            checked={enabled}
-            disabled={disabled}
-            compressed
-            onChange={(event) =>
-              onChange(
-                paths.map((entry) =>
-                  entry.path === path ? { ...entry, enabled: event.target.checked } : entry
-                )
-              )
-            }
-            data-test-subj={`observable-type-path-switch-${typeKey}-${path}`}
-          />
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiSwitch
+                showLabel={false}
+                label={i18n.EXTRACT_FROM_FIELD(path)}
+                checked={enabled}
+                disabled={disabled}
+                compressed
+                onChange={(event) =>
+                  changePaths(
+                    paths.map((entry) =>
+                      entry.path === path ? { ...entry, enabled: event.target.checked } : entry
+                    )
+                  )
+                }
+                data-test-subj={`observable-type-path-switch-${typeKey}-${path}`}
+              />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" aria-hidden="true">
+                {enabled ? i18n.EXTRACTION_ON : i18n.EXTRACTION_OFF}
+              </EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
         ),
       },
       {
         name: i18n.EXCLUDED_VALUES_COLUMN,
         render: ({ path, excludedValues = [] }: ObservableTypePath) => (
-          <EuiComboBox
-            aria-label={i18n.EXCLUDED_VALUES_FOR_FIELD(path)}
-            placeholder={i18n.EXCLUDED_VALUES_PLACEHOLDER}
-            compressed
-            fullWidth
-            isDisabled={disabled}
-            noSuggestions
-            isCaseSensitive
-            selectedOptions={excludedValues.map((value) => ({ label: value }))}
-            onChange={(options) =>
-              updateExcludedValues(
-                path,
-                options.map(({ label }) => label)
-              )
-            }
-            onCreateOption={(input) => {
-              // Extraction compares excluded values exactly, so the value keeps its spaces.
-              const value = input;
-              if (
-                value.trim().length === 0 ||
-                value.length > MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH ||
-                excludedValues.length >= MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES ||
-                excludedValues.includes(value)
-              ) {
-                return;
-              }
-              updateExcludedValues(path, [...excludedValues, value]);
-            }}
-            data-test-subj={`observable-type-path-excluded-values-${typeKey}-${path}`}
+          <ExcludedValuesField
+            path={path}
+            typeKey={typeKey}
+            excludedValues={excludedValues}
+            disabled={disabled}
+            onChange={updateExcludedValues}
           />
         ),
       },
       {
-        name: '',
+        name: (
+          <EuiScreenReaderOnly>
+            <span>{i18n.ACTIONS_COLUMN}</span>
+          </EuiScreenReaderOnly>
+        ),
         width: '48px',
         render: ({ path }: ObservableTypePath) =>
           defaultPaths?.has(path) ? null : (
@@ -165,14 +244,14 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
                 color="danger"
                 aria-label={i18n.REMOVE_FIELD(path)}
                 isDisabled={disabled}
-                onClick={() => onChange(paths.filter((entry) => entry.path !== path))}
+                onClick={() => changePaths(paths.filter((entry) => entry.path !== path))}
                 data-test-subj={`observable-type-path-remove-${typeKey}-${path}`}
               />
             </EuiToolTip>
           ),
       },
     ],
-    [defaultPaths, disabled, onChange, paths, typeKey, updateExcludedValues]
+    [changePaths, defaultPaths, disabled, paths, typeKey, updateExcludedValues]
   );
 
   return (
@@ -210,7 +289,10 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
               maxLength={MAX_OBSERVABLE_TYPE_PATH_LENGTH}
               disabled={disabled || isLimitReached}
               isInvalid={isDuplicate && trimmedNewPath.length > 0}
-              onChange={(event) => setNewPath(event.target.value)}
+              onChange={(event) => {
+                setNewPath(event.target.value);
+                setPendingPath(undefined);
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault();

@@ -55,13 +55,24 @@ export const toObservableTypeRows = ({
     observableTypeSettings
   );
 
-  return Object.values(resolvedTypes).map(({ key, label, paths, valuePattern }) => ({
-    key,
-    label,
-    isBuiltin: isBuiltinKey(key),
-    paths: paths.map(toPath),
-    ...(valuePattern !== undefined && !isBuiltinKey(key) && { valuePattern }),
-  }));
+  // An object lists integer-like keys first, so the order comes from the key lists.
+  const orderedKeys = new Set([
+    ...Object.keys(DEFAULT_OBSERVABLE_TYPES),
+    ...observableTypes.map(({ key }) => key),
+  ]);
+
+  return Array.from(orderedKeys)
+    .filter((key) => Object.hasOwn(resolvedTypes, key))
+    .map((key) => {
+      const { label, paths, valuePattern } = resolvedTypes[key];
+      return {
+        key,
+        label,
+        isBuiltin: isBuiltinKey(key),
+        paths: paths.map(toPath),
+        ...(valuePattern !== undefined && !isBuiltinKey(key) && { valuePattern }),
+      };
+    });
 };
 
 /**

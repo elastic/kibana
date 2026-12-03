@@ -681,4 +681,71 @@ describe('ConfigureCases', () => {
     expect(screen.queryByTestId('cases-observable-types-section')).not.toBeInTheDocument();
     expect(screen.queryByTestId('add-observable-type')).not.toBeInTheDocument();
   });
+
+  describe('observable type fields', () => {
+    const ipv4Key = 'observable-type-ipv4';
+
+    const expandIpv4 = async () => {
+      await userEvent.click(await screen.findByTestId(`observable-type-expand-${ipv4Key}`));
+    };
+
+    it('enables the fields when the configuration has been fetched', async () => {
+      renderWithTestingProviders(<ConfigureCases />);
+
+      await expandIpv4();
+
+      expect(screen.getByTestId(`observable-type-path-switch-${ipv4Key}-source.ip`)).toBeEnabled();
+      expect(screen.getByTestId(`observable-type-path-input-${ipv4Key}`)).toBeEnabled();
+    });
+
+    it('disables the fields until the configuration has been fetched', async () => {
+      useGetCaseConfigurationMock.mockImplementation(() => ({
+        ...useCaseConfigureResponse,
+        isLoading: false,
+        isFetching: true,
+        isFetched: false,
+      }));
+
+      renderWithTestingProviders(<ConfigureCases />);
+
+      await expandIpv4();
+
+      expect(screen.getByTestId(`observable-type-path-switch-${ipv4Key}-source.ip`)).toBeDisabled();
+      expect(screen.getByTestId(`observable-type-path-input-${ipv4Key}`)).toBeDisabled();
+    });
+
+    it('disables the fields when the configuration GET fails', async () => {
+      useGetCaseConfigurationMock.mockImplementation(() => ({
+        ...useCaseConfigureResponse,
+        isLoading: false,
+        isFetching: false,
+        isError: true,
+      }));
+
+      renderWithTestingProviders(<ConfigureCases />);
+
+      await expandIpv4();
+
+      expect(screen.getByTestId(`observable-type-path-switch-${ipv4Key}-source.ip`)).toBeDisabled();
+      expect(screen.getByTestId(`observable-type-path-input-${ipv4Key}`)).toBeDisabled();
+    });
+
+    it('saves the whole settings list when the user turns a field off', async () => {
+      renderWithTestingProviders(<ConfigureCases />);
+
+      await expandIpv4();
+      await userEvent.click(screen.getByTestId(`observable-type-path-switch-${ipv4Key}-source.ip`));
+
+      expect(persistCaseConfigure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          observableTypeSettings: [
+            expect.objectContaining({
+              key: ipv4Key,
+              paths: expect.arrayContaining([{ path: 'source.ip', enabled: false }]),
+            }),
+          ],
+        })
+      );
+    });
+  });
 });

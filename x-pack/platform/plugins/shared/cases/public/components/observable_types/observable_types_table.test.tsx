@@ -27,6 +27,7 @@ describe('ObservableTypesTable', () => {
       ],
     }),
     disabled: false,
+    showFields: true,
     onChangeRows: jest.fn(),
     onEditObservableType: jest.fn(),
     onDeleteObservableType: jest.fn(),

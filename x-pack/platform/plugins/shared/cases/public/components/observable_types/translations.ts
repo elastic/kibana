@@ -87,6 +87,10 @@ export const FIELD_NAME_ARIA_LABEL = i18n.translate(
   }
 );
 
+export const ACTIONS_COLUMN = i18n.translate('xpack.cases.observableTypes.actionsColumn', {
+  defaultMessage: 'Actions',
+});
+
 export const EXTRACT_FROM_FIELD = (fieldName: string) =>
   i18n.translate('xpack.cases.observableTypes.extractFromField', {
     values: { fieldName },
@@ -251,4 +255,23 @@ export const EXCLUDED_VALUES_FOR_FIELD = (fieldName: string) =>
   i18n.translate('xpack.cases.observableTypes.excludedValuesForField', {
     values: { fieldName },
     defaultMessage: 'Excluded values for {fieldName}',
+  });
+
+export const EXCLUDED_VALUE_DUPLICATE = i18n.translate(
+  'xpack.cases.observableTypes.excludedValueDuplicate',
+  {
+    defaultMessage: 'This value is already excluded.',
+  }
+);
+
+export const EXCLUDED_VALUE_TOO_LONG = (maxLength: number) =>
+  i18n.translate('xpack.cases.observableTypes.excludedValueTooLong', {
+    values: { maxLength },
+    defaultMessage: 'A value can have at most {maxLength} characters.',
+  });
+
+export const EXCLUDED_VALUES_LIMIT = (maxValues: number) =>
+  i18n.translate('xpack.cases.observableTypes.excludedValuesLimit', {
+    values: { maxValues },
+    defaultMessage: 'Maximum number of {maxValues} excluded values reached.',
   });
