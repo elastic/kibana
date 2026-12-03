@@ -15,9 +15,11 @@
  *
  * - Trust: Nightshift's confirmation rule (`statusAfterCorroboration` and the independence check in
  *   `nightshift_investigations/server/wiki/optimize.ts`). An item starts tentative and becomes
- *   established when a decision other than the one that wrote it confirms it. A distinct decision
- *   stands in for Nightshift's distinct conversation. Stands in for a trust status and counting by
- *   source (requirements draft, needs 6 and 9).
+ *   established when a second approval of the decision behind it, from another Alert Triage
+ *   investigation, confirms it. An approval's investigation stands in for Nightshift's distinct
+ *   conversation. Approvals of different decisions never add up: two patterns that share a host or
+ *   a program do not confirm each other. Stands in for a trust status and counting by source
+ *   (requirements draft, needs 6 and 9).
  * - Contested: while an alert of a decision's exact pattern carries Alert Triage's true positive
  *   verdict, the items that state the decision are marked contested. It follows the verdict, not
  *   the most recent sighting, so a later approval does not clear it. Stands in for need 16.
@@ -37,7 +39,7 @@ const CONVERSATION_URI_PREFIX = 'conversation://';
 const RELATIONSHIP_TYPE = 'memory.relationship';
 const FACT_TYPE_PREFIX = 'fact.';
 const EDITED_BY_ATTRIBUTE = 'memory.edited_by';
-const ESTABLISHED_AFTER_DECISIONS = 2;
+const ESTABLISHED_AFTER_APPROVALS = 2;
 
 type AttributeValue = string | number | boolean | string[];
 
@@ -51,14 +53,20 @@ export interface LearnedItem {
   expires_at?: string | null;
 }
 
+/** One analyst approval of a decision, from the decision's `approvals` list. */
+export interface ApprovalRecord {
+  investigation_id: string;
+  decided_at?: string;
+}
+
 export interface DecisionRecord {
   id: string;
   memory_id?: string;
   key_hash?: string;
   expires_at?: string;
   revoked: boolean;
-  investigation_id?: string;
-  decided_at?: string;
+  /** Oldest first. */
+  approvals: ApprovalRecord[];
 }
 
 export interface PlannedUpdate {
@@ -108,17 +116,24 @@ const endsOf = (item: LearnedItem): string[] => {
 
 const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** A link to the Investigation behind each decision; Context Engine's knowledge page opens it. */
-const decisionReferences = (decisions: DecisionRecord[]) =>
-  decisions
-    .filter(({ investigation_id: investigationId }) => investigationId)
-    .map(({ id, investigation_id: investigationId, decided_at: decidedAt }) => ({
-      uri: `${CONVERSATION_URI_PREFIX}${investigationId}`,
-      relation: 'relates_to',
-      description: `The Alert Triage Investigation behind analyst decision ${id}${
-        decidedAt ? `, approved ${decidedAt}` : ''
-      }.`,
-    }));
+/** A decision's approvals, one per investigation: a re-approval in the same one adds nothing. */
+const independentApprovals = ({ approvals }: DecisionRecord): ApprovalRecord[] => [
+  ...new Map(approvals.map((approval) => [approval.investigation_id, approval])).values(),
+];
+
+/** A link to the Investigation behind each approval; Context Engine's knowledge page opens it. */
+const approvalReferences = (decisions: DecisionRecord[]) =>
+  decisions.flatMap((decision) =>
+    independentApprovals(decision).map(
+      ({ investigation_id: investigationId, decided_at: decidedAt }) => ({
+        uri: `${CONVERSATION_URI_PREFIX}${investigationId}`,
+        relation: 'relates_to',
+        description: `The Alert Triage Investigation behind an approval of analyst decision ${
+          decision.id
+        }${decidedAt ? `, approved ${decidedAt}` : ''}.`,
+      })
+    )
+  );
 
 export const planAdjustments = ({
   items,
@@ -185,14 +200,20 @@ export const planAdjustments = ({
           ),
         ]
       : [];
+    const counted = standing
+      .map(independentApprovals)
+      .reduce<ApprovalRecord[]>((most, next) => (next.length > most.length ? next : most), []);
     const desired: Record<string, AttributeValue> = {
       [ATTR.trust]:
         standing.length === 0
           ? 'unsupported'
-          : standing.length >= ESTABLISHED_AFTER_DECISIONS
+          : counted.length >= ESTABLISHED_AFTER_APPROVALS
             ? 'established'
             : 'tentative',
       [ATTR.trustDecisions]: standing.map(({ id }) => id).sort(),
+      [ATTR.trustApprovals]: counted.map(
+        ({ investigation_id: investigationId }) => investigationId
+      ),
       [ATTR.contested]: contestedBy.length > 0,
       [ATTR.contestedByAlerts]: contestedBy.sort(),
       [ATTR.needsReview]: standing.length === 0 && personEdited,
@@ -210,7 +231,7 @@ export const planAdjustments = ({
     if (!sameValue(item.expires_at ?? null, expiresAt)) reasons.push(`expires_at → ${expiresAt}`);
 
     const existing = item.references ?? [];
-    const links = decisionReferences(standing).filter(
+    const links = approvalReferences(standing).filter(
       ({ uri }) => !existing.some((reference) => reference.uri === uri)
     );
     if (links.length > 0) reasons.push(`linked ${links.length} decision Investigation(s)`);

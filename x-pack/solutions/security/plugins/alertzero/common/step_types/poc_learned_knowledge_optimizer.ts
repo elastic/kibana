@@ -17,6 +17,7 @@ export const POC_PLAN_LEARNED_KNOWLEDGE_ADJUSTMENTS_STEP_ID =
 export const OPTIMIZER_ATTRIBUTES = {
   trust: 'alertzero.trust',
   trustDecisions: 'alertzero.trust_decisions',
+  trustApprovals: 'alertzero.trust_approvals',
   contested: 'alertzero.contested',
   contestedByAlerts: 'alertzero.contested_by_alerts',
   needsReview: 'alertzero.needs_review',

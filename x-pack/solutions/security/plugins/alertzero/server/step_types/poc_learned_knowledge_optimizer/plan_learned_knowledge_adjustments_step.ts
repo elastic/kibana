@@ -9,7 +9,8 @@
  * POC, AlertZero memory demo: AlertZero's optimizer. Not product code.
  *
  * Reads, as the run's identity, an AI index's learned items, the Alert Triage decisions whose
- * memories they cite, and the true positive verdicts on those decisions' patterns, then plans the
+ * memories they cite with each decision's approvals, and the true positive verdicts on those
+ * decisions' patterns, then plans the
  * adjustments in `plan_adjustments.ts`. It writes nothing: the workflow applies the plan with
  * Context Engine's own KI steps, so every write is recorded as that workflow's. Stands in for an
  * optimizer AlertZero would run inside dreaming once Context Engine's "flexible dreaming" exists.
@@ -22,7 +23,12 @@ import { pocPlanLearnedKnowledgeAdjustmentsStepCommonDefinition } from '../../..
 import { TRIAGE_DECISIONS_AI_INDEX_DEST } from '../../../common/step_types/triage_decisions_index';
 import { readLifecycle } from '../../alert_triage/fp_decisions';
 import { TRIAGE_STRICT_KEY_TAG_PREFIX } from '../../alert_triage/constants';
-import { planAdjustments, type DecisionRecord, type LearnedItem } from './plan_adjustments';
+import {
+  planAdjustments,
+  type ApprovalRecord,
+  type DecisionRecord,
+  type LearnedItem,
+} from './plan_adjustments';
 
 const MAX_ITEMS = 1000;
 const MAX_DECISIONS = 200;
@@ -39,6 +45,23 @@ const attributesOf = (source: Source): Record<string, unknown> =>
 
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
+
+/** A decision's approvals; one stored before Alert Triage kept them counts as its own one. */
+const approvalsOf = (attributes: Record<string, unknown>): ApprovalRecord[] => {
+  const listed = Array.isArray(attributes.approvals)
+    ? attributes.approvals.flatMap((approval: Record<string, unknown> | null) => {
+        const investigationId = text(approval?.investigation_id);
+        return investigationId
+          ? [{ investigation_id: investigationId, decided_at: text(approval?.decided_at) }]
+          : [];
+      })
+    : [];
+  if (listed.length > 0) return listed;
+  const investigationId = text(attributes.investigation_id);
+  return investigationId
+    ? [{ investigation_id: investigationId, decided_at: text(attributes.decided_at) }]
+    : [];
+};
 
 const tagsOf = (source: Source): string[] => {
   const tags =
@@ -126,8 +149,7 @@ export const getPocPlanLearnedKnowledgeAdjustmentsStepDefinition = ({
           key_hash: text(attributes.key_hash),
           expires_at: text(source.expires_at),
           revoked: readLifecycle(source) === 'deleted',
-          investigation_id: text(attributes.investigation_id),
-          decided_at: text(attributes.decided_at),
+          approvals: approvalsOf(attributes),
         };
       });
 

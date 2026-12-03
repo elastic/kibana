@@ -3,7 +3,7 @@ name: "Memory demo: AlertZero's optimizer (POC)"
 description: >-
   POC, AlertZero memory demo; not product code. Runs after dreaming and adjusts what Context Engine
   learned from Alert Triage's decisions, using what Alert Triage knows: a trust attribute following
-  Nightshift's confirmation rule, a contested marker that follows a true positive verdict on the
+  Nightshift's confirmation rule over a decision's approvals, a contested marker that follows a true positive verdict on the
   decision's pattern, `expires_at` from the decision's expiry, and retraction of items whose
   decisions were all revoked. The plan is read-only; Context Engine's KI steps apply it, so every
   write is recorded as this workflow's. Stands in for an optimizer AlertZero would run inside

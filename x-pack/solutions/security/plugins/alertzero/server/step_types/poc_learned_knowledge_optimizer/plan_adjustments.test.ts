@@ -18,7 +18,7 @@ const decision = (overrides: Partial<DecisionRecord> & { id: string }): Decision
   key_hash: `hash-${overrides.id}`,
   expires_at: FUTURE,
   revoked: false,
-  investigation_id: `investigation-${overrides.id}`,
+  approvals: [{ investigation_id: `investigation-${overrides.id}` }],
   ...overrides,
 });
 
@@ -61,6 +61,7 @@ describe('planAdjustments', () => {
         attributes: expect.objectContaining({
           [ATTR.trust]: 'tentative',
           [ATTR.trustDecisions]: ['a'],
+          [ATTR.trustApprovals]: ['investigation-a'],
           [ATTR.contested]: false,
         }),
       }),
@@ -70,13 +71,55 @@ describe('planAdjustments', () => {
     );
   });
 
-  it('establishes an item that a second, distinct decision confirms, and keeps the later expiry', () => {
+  it('establishes an item when its decision is approved again in another investigation, linking both', () => {
+    const { updates } = plan(
+      [item('entity-pattern', ['memory-a'], { type: 'entity.approved_pattern' })],
+      [
+        decision({
+          id: 'a',
+          approvals: [
+            { investigation_id: 'investigation-1' },
+            { investigation_id: 'investigation-2' },
+          ],
+        }),
+      ]
+    );
+
+    expect(updates[0].attributes[ATTR.trust]).toBe('established');
+    expect(updates[0].attributes[ATTR.trustApprovals]).toEqual([
+      'investigation-1',
+      'investigation-2',
+    ]);
+    expect(updates[0].references.map(({ uri }) => uri)).toEqual(
+      expect.arrayContaining(['conversation://investigation-1', 'conversation://investigation-2'])
+    );
+  });
+
+  it('counts a repeat approval in the same investigation once', () => {
+    const { updates } = plan(
+      [item('fact-1', ['memory-a'])],
+      [
+        decision({
+          id: 'a',
+          approvals: [
+            { investigation_id: 'investigation-1' },
+            { investigation_id: 'investigation-1' },
+          ],
+        }),
+      ]
+    );
+
+    expect(updates[0].attributes[ATTR.trust]).toBe('tentative');
+  });
+
+  it('keeps an item two different decisions rest on tentative, and keeps the later expiry', () => {
     const { updates } = plan(
       [item('entity-program', ['memory-a', 'memory-b'], { type: 'entity.program' })],
       [decision({ id: 'a' }), decision({ id: 'b', expires_at: LATER })]
     );
 
-    expect(updates[0].attributes[ATTR.trust]).toBe('established');
+    expect(updates[0].attributes[ATTR.trust]).toBe('tentative');
+    expect(updates[0].attributes[ATTR.trustDecisions]).toEqual(['a', 'b']);
     expect(updates[0].expires_at).toBe(LATER);
   });
 
@@ -194,6 +237,7 @@ describe('planAdjustments', () => {
       attributes: {
         [ATTR.trust]: 'tentative',
         [ATTR.trustDecisions]: ['a'],
+        [ATTR.trustApprovals]: ['investigation-a'],
         [ATTR.contested]: false,
         [ATTR.contestedByAlerts]: [],
         [ATTR.needsReview]: false,
