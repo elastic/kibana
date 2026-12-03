@@ -21,7 +21,6 @@ import {
   EuiForm,
   EuiFormRow,
   EuiHorizontalRule,
-  EuiLink,
   EuiSelect,
   EuiSpacer,
   EuiSwitch,
@@ -56,11 +55,13 @@ import {
   DEFAULT_REPORT_LOOKBACK_DAYS,
   MAX_REPORT_RECIPIENTS,
   MAX_SCHEDULED_REPORT_NAME_LENGTH,
+  REPORT_DELIVERY_CHANNELS,
   REPORT_FREQUENCIES,
   REPORT_TYPES,
   REPORT_WEEKDAYS,
   SCHEDULED_REPORTS_CREATE_ENDPOINT,
   SCHEDULED_REPORT_UPDATE_ENDPOINT,
+  type ReportDeliveryChannel,
   type ReportFrequency,
   type ReportType,
   type ReportWeekday,
@@ -85,7 +86,15 @@ import {
   resolveDefaultTimeZone,
   validateRecipientEmails,
 } from './describe_schedule';
-import { useEmailConnectors } from './use_email_connectors';
+import { DeliveryConnectorField, isChannelUsable } from './delivery_connector_field';
+import {
+  DeliveryChannelPicker,
+  SlackChannelField,
+  describeChannelDelivery,
+  slackConnectorTakesChannel,
+} from './delivery_channel_fields';
+import { getReportChannels } from './delivery_channels';
+import { useDeliveryConnectors } from './use_delivery_connectors';
 
 export interface ScheduleReportFlyoutProps {
   serviceName: string;
@@ -176,19 +185,17 @@ export function ScheduleReportFlyout({
   const showReportTypeSelector = REPORT_TYPES.length > 1 && (!reportType || isEditing);
   const apiClient = useApiClient();
   const {
-    application,
     notifications: { toasts },
     validateEmailAddresses,
   } = useKibanaServices();
   const { timeZone: defaultTimeZone } = useFormatters();
   const {
     available: schedulesAvailable,
-    emailEnabled,
-    emailConnectors,
+    channels: channelConnectors,
     isLoading: isLoadingConnectors,
     error: connectorsError,
     refresh: refreshConnectors,
-  } = useEmailConnectors(true);
+  } = useDeliveryConnectors(true);
 
   const titleId = useGeneratedHtmlId({ prefix: 'dexScheduleReportTitle' });
   const formId = useGeneratedHtmlId({ prefix: 'dexScheduleReportForm' });
@@ -219,9 +226,19 @@ export function ScheduleReportFlyout({
   const [timeZone, setTimeZone] = useState<string>(
     () => report?.schedule.timeZone ?? resolveDefaultTimeZone(defaultTimeZone)
   );
+  const [channels, setChannels] = useState<ReportDeliveryChannel[]>(() =>
+    report ? getReportChannels(report) : ['email']
+  );
   const [connectorId, setConnectorId] = useState<string>(() => report?.connectorId ?? '');
   const [recipients, setRecipients] = useState<string[]>(() => report?.recipients ?? []);
   const [recipientInput, setRecipientInput] = useState('');
+  const [slackConnectorId, setSlackConnectorId] = useState<string>(
+    () => report?.slack?.connectorId ?? ''
+  );
+  const [slackChannel, setSlackChannel] = useState<string>(() => report?.slack?.channel ?? '');
+  const [teamsConnectorId, setTeamsConnectorId] = useState<string>(
+    () => report?.teams?.connectorId ?? ''
+  );
   const [filters, setFilters] = useState<OverviewFilters>(() =>
     readOverviewFilters(report?.filters ?? defaultFilters)
   );
@@ -237,20 +254,33 @@ export function ScheduleReportFlyout({
   const [submitError, setSubmitError] = useState<string | undefined>();
   const [isSaving, setIsSaving] = useState(false);
 
-  const sortedConnectors = useMemo(
-    () =>
-      [...emailConnectors].sort(
+  // Auto-select the first non-deprecated connector of a channel when creating a new schedule.
+  const firstConnectorIds = Object.fromEntries(
+    REPORT_DELIVERY_CHANNELS.map((channel) => [
+      channel,
+      [...channelConnectors[channel].connectors].sort(
         (a, b) => Number(Boolean(a.isDeprecated)) - Number(Boolean(b.isDeprecated))
-      ),
-    [emailConnectors]
+      )[0]?.id,
+    ])
   );
-
-  // Auto-select the first non-deprecated email connector when creating a new schedule.
+  const firstEmailConnectorId = firstConnectorIds.email;
+  const firstSlackConnectorId = firstConnectorIds.slack;
+  const firstTeamsConnectorId = firstConnectorIds.teams;
   useEffect(() => {
-    if (!isEditing && !connectorId && sortedConnectors.length > 0) {
-      setConnectorId(sortedConnectors[0].id);
+    if (!isEditing && !connectorId && firstEmailConnectorId) {
+      setConnectorId(firstEmailConnectorId);
     }
-  }, [isEditing, connectorId, sortedConnectors]);
+  }, [isEditing, connectorId, firstEmailConnectorId]);
+  useEffect(() => {
+    if (!isEditing && !slackConnectorId && firstSlackConnectorId) {
+      setSlackConnectorId(firstSlackConnectorId);
+    }
+  }, [isEditing, slackConnectorId, firstSlackConnectorId]);
+  useEffect(() => {
+    if (!isEditing && !teamsConnectorId && firstTeamsConnectorId) {
+      setTeamsConnectorId(firstTeamsConnectorId);
+    }
+  }, [isEditing, teamsConnectorId, firstTeamsConnectorId]);
 
   const handleClose = () => {
     if (!isSaving) {
@@ -369,37 +399,15 @@ export function ScheduleReportFlyout({
       .map((value) => ({ value: String(value), text: String(value).padStart(2, '0') }));
   }, [minute]);
 
-  const connectorExists = sortedConnectors.some(({ id }) => id === connectorId);
-  const missingSavedConnector =
-    !isLoadingConnectors && !connectorsError && Boolean(connectorId) && !connectorExists;
-
-  const connectorOptions = useMemo(() => {
-    const options = sortedConnectors.map(({ id, name: connectorName, isDeprecated }) => ({
-      value: id,
-      text: isDeprecated
-        ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.deprecatedConnector', {
-            defaultMessage: '{name} (deprecated)',
-            values: { name: connectorName },
-          })
-        : connectorName,
-    }));
-    if (!connectorId || missingSavedConnector) {
-      return [
-        {
-          value: '',
-          text: i18n.translate('xpack.digitalExperience.reports.scheduleForm.selectConnector', {
-            defaultMessage: 'Select an email connector',
-          }),
-        },
-        ...options,
-      ];
-    }
-    return options;
-  }, [sortedConnectors, connectorId, missingSavedConnector]);
-
-  const connectorsUrl = application.getUrlForApp('management', {
-    path: '/insightsAndAlerting/triggersActionsConnectors',
-  });
+  const hasConnector = (channel: ReportDeliveryChannel, id: string): boolean =>
+    channelConnectors[channel].connectors.some((connector) => connector.id === id);
+  const emailChosen = channels.includes('email');
+  const slackChosen = channels.includes('slack');
+  const teamsChosen = channels.includes('teams');
+  const selectedSlackConnectorTypeId = channelConnectors.slack.connectors.find(
+    ({ id }) => id === slackConnectorId
+  )?.connectorTypeId;
+  const slackTakesChannel = slackConnectorTakesChannel(selectedSlackConnectorTypeId);
 
   const nameError =
     submitted && name.trim().length === 0
@@ -408,20 +416,40 @@ export function ScheduleReportFlyout({
         })
       : undefined;
 
-  const connectorValidationError = missingSavedConnector
-    ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.connectorMissing', {
-        defaultMessage:
-          'The previously selected email connector is no longer available. Choose another connector.',
-      })
-    : submitted && !connectorExists
-      ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.connectorRequired', {
-          defaultMessage: 'Select an email connector.',
+  const channelsError =
+    submitted && channels.length === 0
+      ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.channelsRequired', {
+          defaultMessage: 'Choose at least one way to deliver the report.',
         })
       : undefined;
 
+  const slackChannelIssue = (): string | undefined => {
+    const trimmed = slackChannel.trim();
+    if (!slackTakesChannel) {
+      return undefined;
+    }
+    if (!trimmed) {
+      return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelRequired', {
+        defaultMessage: 'Enter the Slack channel to post to.',
+      });
+    }
+    if (LIQUID_DELIMITER.test(trimmed)) {
+      return i18n.translate('xpack.digitalExperience.reports.scheduleForm.liquidDelimiterError', {
+        defaultMessage: "Must not contain template delimiters ('{{' or '{%').",
+      });
+    }
+    if (selectedSlackConnectorTypeId === '.slack2' && trimmed.startsWith('#')) {
+      return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelIdOnly', {
+        defaultMessage: 'Use the ID of the channel, like C0123456789, instead of its name.',
+      });
+    }
+    return undefined;
+  };
+  const slackChannelError = submitted && slackChosen ? slackChannelIssue() : undefined;
+
   const recipientsValidationError =
     recipientError ??
-    (submitted && recipients.length === 0
+    (submitted && emailChosen && recipients.length === 0
       ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.recipientsRequired', {
           defaultMessage: 'Add at least one recipient email address.',
         })
@@ -558,9 +586,11 @@ export function ScheduleReportFlyout({
     setSubmitError(undefined);
 
     // Commit any email address or filter value left typed in the input when Save is clicked directly.
-    const effectiveRecipients = recipientInput.trim()
-      ? parseAndAppendRecipients(recipientInput)
-      : recipients;
+    const effectiveRecipients = !emailChosen
+      ? []
+      : recipientInput.trim()
+        ? parseAndAppendRecipients(recipientInput)
+        : recipients;
     const effectiveFilters = filterValueInput.trim()
       ? handleAddFilterValue(filterValueInput)
       : filters;
@@ -583,11 +613,14 @@ export function ScheduleReportFlyout({
 
     if (
       schedulesAvailable === false ||
-      emailEnabled === false ||
+      channels.length === 0 ||
       !trimmedName ||
-      !connectorExists ||
-      !effectiveRecipients ||
-      effectiveRecipients.length === 0 ||
+      (emailChosen &&
+        (!hasConnector('email', connectorId) ||
+          !effectiveRecipients ||
+          effectiveRecipients.length === 0)) ||
+      (slackChosen && (!hasConnector('slack', slackConnectorId) || Boolean(slackChannelIssue()))) ||
+      (teamsChosen && !hasConnector('teams', teamsConnectorId)) ||
       !effectiveFilters ||
       Boolean(kueryIssue) ||
       Boolean(filtersIssue)
@@ -610,8 +643,17 @@ export function ScheduleReportFlyout({
         minute,
         timeZone,
       },
-      connectorId,
-      recipients: effectiveRecipients,
+      ...(emailChosen ? { connectorId } : {}),
+      recipients: effectiveRecipients ?? [],
+      ...(slackChosen
+        ? {
+            slack: {
+              connectorId: slackConnectorId,
+              ...(slackTakesChannel ? { channel: slackChannel.trim() } : {}),
+            },
+          }
+        : {}),
+      ...(teamsChosen ? { teams: { connectorId: teamsConnectorId } } : {}),
       enabled,
     };
 
@@ -1079,7 +1121,7 @@ export function ScheduleReportFlyout({
           <EuiTitle size="xs">
             <h3>
               {i18n.translate('xpack.digitalExperience.reports.scheduleForm.deliveryHeading', {
-                defaultMessage: 'Email delivery',
+                defaultMessage: 'Delivery',
               })}
             </h3>
           </EuiTitle>
@@ -1090,7 +1132,7 @@ export function ScheduleReportFlyout({
               announceOnMount
               title={i18n.translate(
                 'xpack.digitalExperience.reports.scheduleForm.connectorsErrorTitle',
-                { defaultMessage: 'Could not load email connectors' }
+                { defaultMessage: 'Could not load connectors' }
               )}
               text={<p>{httpErrorMessage(connectorsError)}</p>}
               actionProps={{
@@ -1128,130 +1170,112 @@ export function ScheduleReportFlyout({
                 </p>
               }
             />
-          ) : !isLoadingConnectors && emailEnabled === false ? (
-            <KbnWarningCallout
-              announceOnMount
-              title={i18n.translate(
-                'xpack.digitalExperience.reports.scheduleForm.emailDisabledTitle',
-                { defaultMessage: 'Email connectors are disabled' }
-              )}
-              data-test-subj="digitalExperienceScheduleReportEmailDisabled"
-              text={
-                <p>
-                  {i18n.translate(
-                    'xpack.digitalExperience.reports.scheduleForm.emailDisabledBody',
-                    {
-                      defaultMessage:
-                        'The Email connector type is disabled in Kibana configuration. Contact an administrator to enable it.',
-                    }
-                  )}
-                </p>
-              }
-            />
-          ) : !isLoadingConnectors && emailConnectors.length === 0 ? (
-            <KbnWarningCallout
-              announceOnMount
-              title={i18n.translate(
-                'xpack.digitalExperience.reports.scheduleForm.noConnectorsTitle',
-                { defaultMessage: 'No email connectors configured' }
-              )}
-              data-test-subj="digitalExperienceScheduleReportNoConnectors"
-              text={
-                <p>
-                  {i18n.translate('xpack.digitalExperience.reports.scheduleForm.noConnectorsBody', {
-                    defaultMessage:
-                      'Create an Email connector in Stack Management to deliver scheduled reports.',
-                  })}{' '}
-                  <EuiLink
-                    data-test-subj="digitalExperienceScheduleReportFlyoutOpenConnectorsLink"
-                    {...getEbtProps({
-                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_CONNECTORS,
-                      element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CONNECTORS_OPEN,
-                    })}
-                    href={connectorsUrl}
-                    external
-                  >
-                    {i18n.translate(
-                      'xpack.digitalExperience.reports.scheduleForm.openConnectorsLink',
-                      { defaultMessage: 'Open Connectors' }
-                    )}
-                  </EuiLink>
-                </p>
-              }
-              actionProps={{
-                primary: {
-                  'data-test-subj': 'digitalExperienceScheduleReportFlyoutRefreshConnectorsButton',
-                  ...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.RETRY_LOAD,
-                    element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CONNECTORS_REFRESH,
-                  }),
-                  onClick: refreshConnectors,
-                  children: i18n.translate(
-                    'xpack.digitalExperience.reports.scheduleForm.refreshConnectors',
-                    { defaultMessage: 'Refresh connectors' }
-                  ),
-                },
-              }}
-            />
           ) : (
-            <EuiFormRow
-              label={i18n.translate('xpack.digitalExperience.reports.scheduleForm.connectorLabel', {
-                defaultMessage: 'Email connector',
-              })}
-              isInvalid={Boolean(connectorValidationError)}
-              error={connectorValidationError}
-              fullWidth
-            >
-              <EuiSelect
-                fullWidth
-                isLoading={isLoadingConnectors}
-                disabled={isLoadingConnectors}
-                options={connectorOptions}
-                value={connectorExists ? connectorId : ''}
-                isInvalid={Boolean(connectorValidationError)}
-                onChange={(event) => setConnectorId(event.target.value)}
-                data-test-subj="digitalExperienceScheduleReportConnector"
+            <>
+              <DeliveryChannelPicker
+                selected={channels}
+                onChange={setChannels}
+                error={channelsError}
               />
-            </EuiFormRow>
+
+              {emailChosen ? (
+                <>
+                  <EuiSpacer size="m" />
+                  <DeliveryConnectorField
+                    channel="email"
+                    connectors={channelConnectors.email}
+                    isLoading={isLoadingConnectors}
+                    value={connectorId}
+                    onChange={setConnectorId}
+                    submitted={submitted}
+                    onRefresh={refreshConnectors}
+                  />
+
+                  <EuiSpacer size="m" />
+
+                  <EuiFormRow
+                    label={i18n.translate(
+                      'xpack.digitalExperience.reports.scheduleForm.recipientsLabel',
+                      { defaultMessage: 'Recipients' }
+                    )}
+                    helpText={i18n.translate(
+                      'xpack.digitalExperience.reports.scheduleForm.recipientsHelp',
+                      { defaultMessage: 'Enter email addresses and press Enter after each.' }
+                    )}
+                    isInvalid={Boolean(recipientsValidationError)}
+                    error={recipientsValidationError}
+                    fullWidth
+                  >
+                    <EuiComboBox
+                      fullWidth
+                      noSuggestions
+                      placeholder={i18n.translate(
+                        'xpack.digitalExperience.reports.scheduleForm.recipientsPlaceholder',
+                        { defaultMessage: 'name@example.com' }
+                      )}
+                      selectedOptions={recipients.map((email) => ({ label: email }))}
+                      onChange={(selected) => {
+                        setRecipientError(undefined);
+                        setRecipients(selected.map(({ label }) => label));
+                      }}
+                      onSearchChange={(searchValue) => {
+                        setRecipientInput(searchValue);
+                        if (recipientError) {
+                          setRecipientError(undefined);
+                        }
+                      }}
+                      onCreateOption={handleCreateRecipient}
+                      isInvalid={Boolean(recipientsValidationError)}
+                      data-test-subj="digitalExperienceScheduleReportRecipients"
+                    />
+                  </EuiFormRow>
+                </>
+              ) : null}
+
+              {slackChosen ? (
+                <>
+                  <EuiSpacer size="m" />
+                  <DeliveryConnectorField
+                    channel="slack"
+                    connectors={channelConnectors.slack}
+                    isLoading={isLoadingConnectors}
+                    value={slackConnectorId}
+                    onChange={setSlackConnectorId}
+                    submitted={submitted}
+                    onRefresh={refreshConnectors}
+                    helpText={describeChannelDelivery('slack', selectedSlackConnectorTypeId)}
+                  />
+                  {selectedSlackConnectorTypeId ? (
+                    <>
+                      <EuiSpacer size="m" />
+                      <SlackChannelField
+                        connectorTypeId={selectedSlackConnectorTypeId}
+                        value={slackChannel}
+                        onChange={setSlackChannel}
+                        error={slackChannelError}
+                      />
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+
+              {teamsChosen ? (
+                <>
+                  <EuiSpacer size="m" />
+                  <DeliveryConnectorField
+                    channel="teams"
+                    connectors={channelConnectors.teams}
+                    isLoading={isLoadingConnectors}
+                    value={teamsConnectorId}
+                    onChange={setTeamsConnectorId}
+                    submitted={submitted}
+                    onRefresh={refreshConnectors}
+                    helpText={describeChannelDelivery('teams')}
+                  />
+                </>
+              ) : null}
+            </>
           )}
-
-          <EuiSpacer size="m" />
-
-          <EuiFormRow
-            label={i18n.translate('xpack.digitalExperience.reports.scheduleForm.recipientsLabel', {
-              defaultMessage: 'Recipients',
-            })}
-            helpText={i18n.translate(
-              'xpack.digitalExperience.reports.scheduleForm.recipientsHelp',
-              { defaultMessage: 'Enter email addresses and press Enter after each.' }
-            )}
-            isInvalid={Boolean(recipientsValidationError)}
-            error={recipientsValidationError}
-            fullWidth
-          >
-            <EuiComboBox
-              fullWidth
-              noSuggestions
-              placeholder={i18n.translate(
-                'xpack.digitalExperience.reports.scheduleForm.recipientsPlaceholder',
-                { defaultMessage: 'name@example.com' }
-              )}
-              selectedOptions={recipients.map((email) => ({ label: email }))}
-              onChange={(selected) => {
-                setRecipientError(undefined);
-                setRecipients(selected.map(({ label }) => label));
-              }}
-              onSearchChange={(searchValue) => {
-                setRecipientInput(searchValue);
-                if (recipientError) {
-                  setRecipientError(undefined);
-                }
-              }}
-              onCreateOption={handleCreateRecipient}
-              isInvalid={Boolean(recipientsValidationError)}
-              data-test-subj="digitalExperienceScheduleReportRecipients"
-            />
-          </EuiFormRow>
 
           <EuiSpacer size="m" />
 
@@ -1295,9 +1319,9 @@ export function ScheduleReportFlyout({
               isLoading={isSaving}
               disabled={
                 isLoadingConnectors ||
+                Boolean(connectorsError) ||
                 schedulesAvailable === false ||
-                emailEnabled === false ||
-                emailConnectors.length === 0
+                channels.some((channel) => !isChannelUsable(channelConnectors[channel]))
               }
               data-test-subj="digitalExperienceScheduleReportSave"
               {...getEbtProps({

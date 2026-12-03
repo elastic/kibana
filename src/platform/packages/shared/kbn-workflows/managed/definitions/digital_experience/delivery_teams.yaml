@@ -1,0 +1,5 @@
+  - name: send_teams
+    type: teams
+    connector-id: __TEAMS_CONNECTOR_ID__
+    with:
+      message: '{{ steps.scorecard.output.teams_summary }}'

@@ -123,7 +123,12 @@ describe('digital-experience.getScorecardReport', () => {
       end: Date.UTC(2026, 10, 20, 0, 0),
     });
     expect(result).toEqual({
-      output: { report: REPORT, summary: expect.stringContaining('scorecard: shop') },
+      output: {
+        report: REPORT,
+        summary: expect.stringContaining('scorecard: shop'),
+        slack_summary: expect.stringContaining('*Digital Experience scorecard: shop*'),
+        teams_summary: expect.stringContaining('**Digital Experience scorecard: shop**'),
+      },
     });
   });
 
@@ -226,6 +231,18 @@ describe('digital-experience.getScorecardReport', () => {
     expect(result.output?.summary).toContain(
       '[View full scorecard in Kibana](https://kibana.example.com/s/ops/app/digital_experience/shop/reports/scorecard?environment=production&rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z&source=otel)'
     );
+  });
+
+  it('links to the scorecard in the Slack and Teams messages as well', async () => {
+    const { result } = await run(
+      { service_name: 'shop', lookback_days: 3 },
+      { kibanaUrl: 'https://kibana.example.com', spaceId: 'ops' }
+    );
+    const url =
+      'https://kibana.example.com/s/ops/app/digital_experience/shop/reports/scorecard?rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z&source=otel';
+
+    expect(result.output?.slack_summary).toContain(`<${url}|View full scorecard in Kibana>`);
+    expect(result.output?.teams_summary).toContain(`[View full scorecard in Kibana](${url})`);
   });
 
   it('omits the space prefix in the Kibana link for the default space', async () => {

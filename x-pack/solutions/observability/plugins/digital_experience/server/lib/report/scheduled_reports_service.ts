@@ -21,6 +21,7 @@ import {
 } from '@kbn/workflows/common/errors';
 import {
   DIGITAL_EXPERIENCE_REPORT_FREQUENCIES,
+  DIGITAL_EXPERIENCE_REPORT_SLACK_CONNECTOR_TYPES,
   DIGITAL_EXPERIENCE_REPORT_WEEKDAYS,
   DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
   type DigitalExperienceScorecardReportTemplateValues,
@@ -35,8 +36,9 @@ import type { WorkflowsManagementApi } from '@kbn/workflows-management-plugin/se
 import { z, lazySchema } from '@kbn/zod/v4';
 import type {
   DeleteScheduledReportResponse,
-  EmailConnectorOption,
-  EmailConnectorsResponse,
+  DeliveryChannelConnectors,
+  DeliveryConnectorOption,
+  DeliveryConnectorsResponse,
   ReportType,
   RunScheduledReportResponse,
   ScheduledReport,
@@ -46,17 +48,20 @@ import type {
   ScheduledReportUpdateInput,
   ScheduledReportsListResponse,
   SetScheduledReportEnabledResponse,
+  SlackConnectorTypeId,
 } from '../../../common/types/scheduled_reports';
 import {
   DEFAULT_REPORT_LOOKBACK_DAYS,
+  EMAIL_CONNECTOR_TYPE_ID,
   MAX_SCHEDULED_REPORTS_PER_APPLICATION,
+  SLACK_CONNECTOR_TYPE_IDS,
+  TEAMS_CONNECTOR_TYPE_ID,
 } from '../../../common/types/scheduled_reports';
 import { encodeOverviewFilters, readOverviewFilters } from '../../../common/overview_filters_param';
 import { describeError } from '../helpers/errors';
 
 export const MANAGED_WORKFLOW_OWNER = 'digitalExperience';
 
-const EMAIL_CONNECTOR_TYPE_ID = '.email';
 const EXECUTION_FETCH_CONCURRENCY = 5;
 
 const REPORT_TYPE_WORKFLOW_IDS = {
@@ -113,6 +118,9 @@ const normalizeKuery = (value: unknown): string | undefined => {
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
 };
+
+const normalizeRecipients = (recipients: string[]): string[] =>
+  Array.from(new Set(recipients.map((entry) => entry.trim())));
 
 const disabledRunError = () =>
   badRequest(
@@ -181,20 +189,53 @@ const templateValuesSchema = lazySchema(
       hour: z.number(),
       minute: z.number(),
       timeZone: z.string(),
-      connectorId: z.string(),
-      recipients: z.array(z.string()),
+      connectorId: z.string().optional(),
+      recipients: z.array(z.string()).optional(),
+      slack: z
+        .object({
+          connectorId: z.string(),
+          connectorTypeId: z.enum(DIGITAL_EXPERIENCE_REPORT_SLACK_CONNECTOR_TYPES),
+          channel: z.string().optional(),
+        })
+        .optional(),
+      teams: z.object({ connectorId: z.string() }).optional(),
     } satisfies Record<keyof DigitalExperienceScorecardReportTemplateValues, z.ZodType>;
 
     return z
       .object(shape)
-      .transform(({ environment, filters, kuery, weekday, monthday, ...rest }) => ({
-        ...rest,
-        ...(environment !== undefined ? { environment } : {}),
-        ...(filters !== undefined ? { filters } : {}),
-        ...(kuery !== undefined ? { kuery } : {}),
-        ...(weekday !== undefined ? { weekday } : {}),
-        ...(monthday !== undefined ? { monthday } : {}),
-      }));
+      .transform(
+        ({
+          environment,
+          filters,
+          kuery,
+          weekday,
+          monthday,
+          connectorId,
+          recipients,
+          slack,
+          teams,
+          ...rest
+        }) => ({
+          ...rest,
+          ...(environment !== undefined ? { environment } : {}),
+          ...(filters !== undefined ? { filters } : {}),
+          ...(kuery !== undefined ? { kuery } : {}),
+          ...(weekday !== undefined ? { weekday } : {}),
+          ...(monthday !== undefined ? { monthday } : {}),
+          ...(connectorId !== undefined ? { connectorId } : {}),
+          ...(recipients !== undefined ? { recipients } : {}),
+          ...(slack !== undefined
+            ? {
+                slack: {
+                  connectorId: slack.connectorId,
+                  connectorTypeId: slack.connectorTypeId,
+                  ...(slack.channel !== undefined ? { channel: slack.channel } : {}),
+                },
+              }
+            : {}),
+          ...(teams !== undefined ? { teams: { connectorId: teams.connectorId } } : {}),
+        })
+      );
   }
 );
 
@@ -218,12 +259,14 @@ const toSchedule = (
 
 const toTemplateValues = (
   serviceName: string,
-  input: ScheduledReportInput
+  input: ScheduledReportInput,
+  delivery: ResolvedDelivery
 ): DigitalExperienceScorecardReportTemplateValues => {
   const environment = normalizeEnvironment(input.environment);
   const filters = normalizeFilters(input.filters);
   const kuery = normalizeKuery(input.kuery);
-  const recipients = Array.from(new Set(input.recipients.map((entry) => entry.trim())));
+  const recipients = normalizeRecipients(input.recipients);
+  const slackChannel = input.slack?.channel?.trim();
   const { schedule } = input;
   return {
     name: input.name.trim(),
@@ -238,8 +281,20 @@ const toTemplateValues = (
     hour: schedule.hour,
     minute: schedule.minute,
     timeZone: schedule.timeZone,
-    connectorId: input.connectorId,
-    recipients,
+    ...(delivery.email ? { connectorId: delivery.email.id, recipients } : {}),
+    ...(delivery.slack
+      ? {
+          slack: {
+            connectorId: delivery.slack.id,
+            connectorTypeId: delivery.slack.connectorTypeId,
+            // The webhook connector posts to the channel of its webhook.
+            ...(slackChannel && delivery.slack.connectorTypeId !== '.slack'
+              ? { channel: slackChannel }
+              : {}),
+          },
+        }
+      : {}),
+    ...(delivery.teams ? { teams: { connectorId: delivery.teams.id } } : {}),
   };
 };
 
@@ -249,7 +304,7 @@ const toScheduledReport = ({
   values,
   enabled,
   version,
-  connectorName,
+  connectorNames,
   lastRun,
 }: {
   id: string;
@@ -257,25 +312,55 @@ const toScheduledReport = ({
   values: DigitalExperienceScorecardReportTemplateValues;
   enabled: boolean;
   version?: number | null;
-  connectorName?: string;
+  /** The display names of the connectors, by connector ID, that exist in the current space. */
+  connectorNames: ReadonlyMap<string, string>;
   lastRun?: ScheduledReportLastRun;
-}): ScheduledReport => ({
-  id,
-  reportType,
-  serviceName: values.serviceName,
-  name: values.name,
-  ...(values.environment ? { environment: values.environment } : {}),
-  ...(values.filters ? { filters: values.filters } : {}),
-  ...(values.kuery ? { kuery: values.kuery } : {}),
-  lookbackDays: values.lookbackDays,
-  schedule: toSchedule(values),
-  connectorId: values.connectorId,
-  ...(version != null ? { version } : {}),
-  ...(connectorName ? { connectorName } : {}),
-  recipients: values.recipients,
-  enabled,
-  ...(lastRun ? { lastRun } : {}),
-});
+}): ScheduledReport => {
+  const emailConnectorName = values.connectorId
+    ? connectorNames.get(values.connectorId)
+    : undefined;
+  const slackConnectorName = values.slack
+    ? connectorNames.get(values.slack.connectorId)
+    : undefined;
+  const teamsConnectorName = values.teams
+    ? connectorNames.get(values.teams.connectorId)
+    : undefined;
+  return {
+    id,
+    reportType,
+    serviceName: values.serviceName,
+    name: values.name,
+    ...(values.environment ? { environment: values.environment } : {}),
+    ...(values.filters ? { filters: values.filters } : {}),
+    ...(values.kuery ? { kuery: values.kuery } : {}),
+    lookbackDays: values.lookbackDays,
+    schedule: toSchedule(values),
+    ...(values.connectorId ? { connectorId: values.connectorId } : {}),
+    ...(version != null ? { version } : {}),
+    ...(emailConnectorName ? { connectorName: emailConnectorName } : {}),
+    recipients: values.recipients ?? [],
+    ...(values.slack
+      ? {
+          slack: {
+            connectorId: values.slack.connectorId,
+            connectorTypeId: values.slack.connectorTypeId,
+            ...(values.slack.channel ? { channel: values.slack.channel } : {}),
+            ...(slackConnectorName ? { connectorName: slackConnectorName } : {}),
+          },
+        }
+      : {}),
+    ...(values.teams
+      ? {
+          teams: {
+            connectorId: values.teams.connectorId,
+            ...(teamsConnectorName ? { connectorName: teamsConnectorName } : {}),
+          },
+        }
+      : {}),
+    enabled,
+    ...(lastRun ? { lastRun } : {}),
+  };
+};
 
 const resolveActiveServices = async (
   services: ScheduledReportsWorkflowsServices,
@@ -335,15 +420,26 @@ const persistFailedError = () =>
     })
   );
 
-// Fail upfront if the caller lacks email connector execute privileges instead of later in Task Manager.
-const assertCanExecuteEmailConnector = async (
+// Fail upfront if the caller lacks execute privileges on a connector type instead of later in Task Manager.
+const assertCanExecuteConnectorTypes = async (
   actions: ActionsPluginStart,
-  request: KibanaRequest
+  request: KibanaRequest,
+  connectorTypeIds: readonly string[]
 ): Promise<void> => {
-  await actions
-    .getActionsAuthorizationWithRequest(request)
-    .ensureAuthorized({ operation: 'execute', actionTypeId: EMAIL_CONNECTOR_TYPE_ID });
+  const authorization = actions.getActionsAuthorizationWithRequest(request);
+  for (const actionTypeId of new Set(connectorTypeIds)) {
+    await authorization.ensureAuthorized({ operation: 'execute', actionTypeId });
+  }
 };
+
+/** The connector types a report delivers through, which the user running it must be able to execute. */
+const getDeliveryConnectorTypeIds = (
+  values: DigitalExperienceScorecardReportTemplateValues
+): string[] => [
+  ...(values.connectorId ? [EMAIL_CONNECTOR_TYPE_ID] : []),
+  ...(values.slack ? [values.slack.connectorTypeId] : []),
+  ...(values.teams ? [TEAMS_CONNECTOR_TYPE_ID] : []),
+];
 
 const assertAllowedRecipients = (
   validateEmailAddresses: ((addresses: string[]) => string | undefined) | undefined,
@@ -355,10 +451,16 @@ const assertAllowedRecipients = (
   }
 };
 
-const fetchEmailConnectors = async (
+const CHANNEL_CONNECTOR_TYPE_IDS = {
+  email: [EMAIL_CONNECTOR_TYPE_ID],
+  slack: SLACK_CONNECTOR_TYPE_IDS,
+  teams: [TEAMS_CONNECTOR_TYPE_ID],
+} as const;
+
+const fetchDeliveryConnectors = async (
   actions: ActionsPluginStart,
   request: KibanaRequest
-): Promise<{ enabled: boolean; connectors: EmailConnectorOption[] }> => {
+): Promise<Omit<DeliveryConnectorsResponse, 'available'>> => {
   const actionsClient = await actions.getActionsClientWithRequest(request);
   const [actionTypes, connectors] = await Promise.all([
     actionsClient.listTypes({
@@ -368,46 +470,167 @@ const fetchEmailConnectors = async (
     actionsClient.getAll({ includeSystemActions: false }),
   ]);
 
-  const emailType = actionTypes.find((type) => type.id === EMAIL_CONNECTOR_TYPE_ID);
-  if (!emailType?.enabled) {
-    return { enabled: false, connectors: [] };
-  }
+  const enabledTypeIds = new Set(actionTypes.filter(({ enabled }) => enabled).map(({ id }) => id));
 
-  return {
-    enabled: true,
+  const forChannel = (connectorTypeIds: readonly string[]): DeliveryChannelConnectors => ({
+    enabled: connectorTypeIds.some((typeId) => enabledTypeIds.has(typeId)),
     connectors: connectors
-      .filter((connector) => connector.actionTypeId === EMAIL_CONNECTOR_TYPE_ID)
-      .map(({ id, name, isPreconfigured, isDeprecated }) => ({
+      .filter(
+        ({ actionTypeId }) =>
+          connectorTypeIds.includes(actionTypeId) && enabledTypeIds.has(actionTypeId)
+      )
+      .map(({ id, name, actionTypeId, isPreconfigured, isDeprecated }) => ({
         id,
         name,
+        connectorTypeId: actionTypeId,
         ...(isPreconfigured !== undefined ? { isPreconfigured } : {}),
         ...(isDeprecated !== undefined ? { isDeprecated } : {}),
       })),
+  });
+
+  return {
+    email: forChannel(CHANNEL_CONNECTOR_TYPE_IDS.email),
+    slack: forChannel(CHANNEL_CONNECTOR_TYPE_IDS.slack),
+    teams: forChannel(CHANNEL_CONNECTOR_TYPE_IDS.teams),
   };
 };
 
-const assertValidEmailConnector = async (
-  actions: ActionsPluginStart,
-  request: KibanaRequest,
-  connectorId: string
-): Promise<EmailConnectorOption> => {
-  const { enabled, connectors } = await fetchEmailConnectors(actions, request);
+const toConnectorNames = (
+  channels: Omit<DeliveryConnectorsResponse, 'available'>
+): Map<string, string> =>
+  new Map(
+    [channels.email, channels.slack, channels.teams].flatMap(({ connectors }) =>
+      connectors.map(({ id, name }) => [id, name] as const)
+    )
+  );
+
+/** The connectors a report delivers through, as they exist in the caller's space. */
+interface ResolvedDelivery {
+  email?: DeliveryConnectorOption;
+  slack?: DeliveryConnectorOption & { connectorTypeId: SlackConnectorTypeId };
+  teams?: DeliveryConnectorOption;
+}
+
+const toDeliveryConnectorNames = ({ email, slack, teams }: ResolvedDelivery): Map<string, string> =>
+  new Map(
+    [email, slack, teams].flatMap((connector) =>
+      connector ? [[connector.id, connector.name] as const] : []
+    )
+  );
+
+const isSlackConnectorTypeId = (typeId: string): typeId is SlackConnectorTypeId =>
+  SLACK_CONNECTOR_TYPE_IDS.some((slackTypeId) => slackTypeId === typeId);
+
+const deliveryChannelDisabledError = (channelName: string) =>
+  badRequest(
+    i18n.translate('xpack.digitalExperience.api.scheduledReportChannelDisabled', {
+      defaultMessage: '{channelName} connectors are disabled.',
+      values: { channelName },
+    })
+  );
+
+const deliveryConnectorNotFoundError = (channelName: string) =>
+  badRequest(
+    i18n.translate('xpack.digitalExperience.api.scheduledReportConnectorNotFound', {
+      defaultMessage: 'The selected {channelName} connector was not found in this space.',
+      values: { channelName },
+    })
+  );
+
+const findDeliveryConnector = (
+  { enabled, connectors }: DeliveryChannelConnectors,
+  connectorId: string,
+  channelName: string
+): DeliveryConnectorOption => {
   if (!enabled) {
-    throw badRequest(
-      i18n.translate('xpack.digitalExperience.api.scheduledReportEmailConnectorDisabled', {
-        defaultMessage: 'Email connectors are disabled.',
-      })
-    );
+    throw deliveryChannelDisabledError(channelName);
   }
   const matched = connectors.find((connector) => connector.id === connectorId);
   if (!matched) {
+    throw deliveryConnectorNotFoundError(channelName);
+  }
+  return matched;
+};
+
+// A Slack (v2) channel is named by its ID: uploading the PDF cannot resolve a name.
+const assertValidSlackChannel = (connectorTypeId: SlackConnectorTypeId, channel?: string): void => {
+  if (connectorTypeId === '.slack') {
+    return;
+  }
+  if (!channel?.trim()) {
     throw badRequest(
-      i18n.translate('xpack.digitalExperience.api.scheduledReportConnectorNotFound', {
-        defaultMessage: 'The selected email connector was not found in this space.',
+      i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelRequired', {
+        defaultMessage: 'Enter the Slack channel to post to.',
       })
     );
   }
-  return matched;
+  if (connectorTypeId === '.slack2' && channel.trim().startsWith('#')) {
+    throw badRequest(
+      i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelId', {
+        defaultMessage: 'Use the ID of the Slack channel, like C0123456789, instead of its name.',
+      })
+    );
+  }
+};
+
+/**
+ * Checks the delivery of a report: a channel at least, and for each channel one of the connectors
+ * of this space and what the channel needs besides, like the recipients of an email.
+ */
+const resolveDelivery = async ({
+  active,
+  request,
+  input,
+}: {
+  active: ActiveWorkflowsServices;
+  request: KibanaRequest;
+  input: ScheduledReportInput;
+}): Promise<ResolvedDelivery> => {
+  const recipients = normalizeRecipients(input.recipients);
+  if (Boolean(input.connectorId) !== recipients.length > 0) {
+    throw badRequest(
+      i18n.translate('xpack.digitalExperience.api.scheduledReportEmailIncomplete', {
+        defaultMessage: 'Choose an email connector and add at least one recipient.',
+      })
+    );
+  }
+  if (!input.connectorId && !input.slack && !input.teams) {
+    throw badRequest(
+      i18n.translate('xpack.digitalExperience.api.scheduledReportNoChannel', {
+        defaultMessage: 'Choose at least one way to deliver the report.',
+      })
+    );
+  }
+
+  const channels = await fetchDeliveryConnectors(active.actions, request);
+  const delivery: ResolvedDelivery = {};
+
+  if (input.connectorId) {
+    assertAllowedRecipients(active.validateEmailAddresses, recipients);
+    delivery.email = findDeliveryConnector(channels.email, input.connectorId, 'Email');
+  }
+  if (input.slack) {
+    const connector = findDeliveryConnector(channels.slack, input.slack.connectorId, 'Slack');
+    if (!isSlackConnectorTypeId(connector.connectorTypeId)) {
+      throw deliveryConnectorNotFoundError('Slack');
+    }
+    assertValidSlackChannel(connector.connectorTypeId, input.slack.channel);
+    delivery.slack = { ...connector, connectorTypeId: connector.connectorTypeId };
+  }
+  if (input.teams) {
+    delivery.teams = findDeliveryConnector(
+      channels.teams,
+      input.teams.connectorId,
+      'Microsoft Teams'
+    );
+  }
+
+  await assertCanExecuteConnectorTypes(active.actions, request, [
+    ...(delivery.email ? [delivery.email.connectorTypeId] : []),
+    ...(delivery.slack ? [delivery.slack.connectorTypeId] : []),
+    ...(delivery.teams ? [delivery.teams.connectorTypeId] : []),
+  ]);
+  return delivery;
 };
 
 interface OwnedSchedule {
@@ -539,20 +762,21 @@ const fetchLatestExecutions = async (
   return results;
 };
 
-/** Lists email connectors in the caller's space when Workflows is available. */
-export const listEmailConnectors = async ({
+const NO_CONNECTORS: DeliveryChannelConnectors = { enabled: false, connectors: [] };
+
+/** Lists the connectors a report can be delivered through in the caller's space when Workflows is available. */
+export const listDeliveryConnectors = async ({
   services,
   request,
 }: {
   services: ScheduledReportsWorkflowsServices;
   request: KibanaRequest;
-}): Promise<EmailConnectorsResponse> => {
+}): Promise<DeliveryConnectorsResponse> => {
   const active = await resolveActiveServices(services, request);
   if (!active) {
-    return { available: false, emailEnabled: false, emailConnectors: [] };
+    return { available: false, email: NO_CONNECTORS, slack: NO_CONNECTORS, teams: NO_CONNECTORS };
   }
-  const { enabled, connectors } = await fetchEmailConnectors(active.actions, request);
-  return { available: true, emailEnabled: enabled, emailConnectors: connectors };
+  return { available: true, ...(await fetchDeliveryConnectors(active.actions, request)) };
 };
 
 /** Lists the scheduled scorecard reports of one application in the caller's space. */
@@ -583,10 +807,10 @@ export const listScheduledReports = async ({
     withMappedWorkflowError(() =>
       active.workflowsManagement.getWorkflowsByIds(workflowIds, spaceId, request)
     ),
-    fetchEmailConnectors(active.actions, request)
-      .then(({ connectors }) => new Map(connectors.map(({ id, name }) => [id, name])))
+    fetchDeliveryConnectors(active.actions, request)
+      .then(toConnectorNames)
       .catch((error) => {
-        logger.debug(`Could not resolve email connector names: ${describeError(error)}`);
+        logger.debug(`Could not resolve connector names: ${describeError(error)}`);
         return new Map<string, string>();
       }),
   ]);
@@ -613,7 +837,7 @@ export const listScheduledReports = async ({
         values,
         enabled: workflow.enabled,
         version: documentVersion,
-        connectorName: connectorNames.get(values.connectorId),
+        connectorNames,
         lastRun: lastRuns.get(workflowId),
       }),
     }))
@@ -642,12 +866,10 @@ export const createScheduledReport = async ({
 }): Promise<ScheduledReport> => {
   const active = await requireActiveServices(services, request);
   const spaceId = getSpaceId(request);
-  await assertCanExecuteEmailConnector(active.actions, request);
 
   const definitionId = REPORT_TYPE_WORKFLOW_IDS[input.reportType];
-  const values = toTemplateValues(serviceName, input);
-  assertAllowedRecipients(active.validateEmailAddresses, values.recipients);
-  const connector = await assertValidEmailConnector(active.actions, request, input.connectorId);
+  const delivery = await resolveDelivery({ active, request, input });
+  const values = toTemplateValues(serviceName, input, delivery);
 
   const existingStates = await listMatchingStates(active.managedWorkflows, spaceId, serviceName);
   if (existingStates.length >= MAX_SCHEDULED_REPORTS_PER_APPLICATION) {
@@ -716,7 +938,7 @@ export const createScheduledReport = async ({
     values,
     enabled: input.enabled,
     version: latest?.documentVersion ?? installed.documentVersion,
-    connectorName: connector.name,
+    connectorNames: toDeliveryConnectorNames(delivery),
   });
 };
 
@@ -761,11 +983,9 @@ export const updateScheduledReport = async ({
       })
     );
   }
-  await assertCanExecuteEmailConnector(active.actions, request);
 
-  const values = toTemplateValues(serviceName, input);
-  assertAllowedRecipients(active.validateEmailAddresses, values.recipients);
-  const connector = await assertValidEmailConnector(active.actions, request, input.connectorId);
+  const delivery = await resolveDelivery({ active, request, input });
+  const values = toTemplateValues(serviceName, input, delivery);
   const expectedDocumentVersion = input.expectedVersion ?? owned.documentVersion;
 
   await withMappedWorkflowError(() =>
@@ -834,7 +1054,7 @@ export const updateScheduledReport = async ({
     values,
     enabled: input.enabled,
     version: latest?.documentVersion ?? installed.documentVersion,
-    connectorName: connector.name,
+    connectorNames: toDeliveryConnectorNames(delivery),
   });
 };
 
@@ -861,7 +1081,11 @@ export const setScheduledReportEnabled = async ({
     serviceName
   );
   if (enabled) {
-    await assertCanExecuteEmailConnector(active.actions, request);
+    await assertCanExecuteConnectorTypes(
+      active.actions,
+      request,
+      getDeliveryConnectorTypeIds(owned.values)
+    );
   }
   await withMappedWorkflowError(() =>
     active.workflowsManagement.updateWorkflow(scheduleId, { enabled }, spaceId, request)
@@ -903,7 +1127,11 @@ export const runScheduledReport = async ({
     spaceId,
     serviceName
   );
-  await assertCanExecuteEmailConnector(active.actions, request);
+  await assertCanExecuteConnectorTypes(
+    active.actions,
+    request,
+    getDeliveryConnectorTypeIds(owned.values)
+  );
 
   const workflow = await withMappedWorkflowError(() =>
     active.workflowsManagement.getWorkflow(scheduleId, spaceId, request)

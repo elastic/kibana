@@ -158,6 +158,12 @@ export const OutputSchema = lazySchema(() =>
   z.object({
     report: ScorecardReportSchema,
     summary: z.string().describe('The key numbers and their change, as email Markdown.'),
+    slack_summary: z
+      .string()
+      .describe('The key numbers and their change, as a short Slack message (mrkdwn).'),
+    teams_summary: z
+      .string()
+      .describe('The key numbers and their change, as a short Microsoft Teams message (Markdown).'),
   })
 );
 
@@ -181,10 +187,12 @@ export const getScorecardReportStepCommonDefinition: CommonStepDefinition<
   documentation: {
     details: i18n.translate('xpack.digitalExperience.workflows.getScorecardReport.details', {
       defaultMessage:
-        'Returns the scorecard as data in {report} and as an email Markdown {summary}, for the last {lookbackDays} full days ending yesterday in {timeZone} compared with the same number of days before them. It reads the data as the user the workflow runs as.',
+        'Returns the scorecard as data in {report}, as an email Markdown {summary} and as the shorter messages {slackSummary} and {teamsSummary}, for the last {lookbackDays} full days ending yesterday in {timeZone} compared with the same number of days before them. It reads the data as the user the workflow runs as.',
       values: {
         report: '`report`',
         summary: '`summary`',
+        slackSummary: '`slack_summary`',
+        teamsSummary: '`teams_summary`',
         lookbackDays: '`lookback_days`',
         timeZone: '`time_zone`',
       },
@@ -200,7 +208,7 @@ export const getScorecardReportStepCommonDefinition: CommonStepDefinition<
     lookback_days: 7
     time_zone: "UTC"
 \`\`\`
-Use \`{{ steps.scorecard.output.summary }}\` as the message of an email step.`,
+Use \`{{ steps.scorecard.output.summary }}\` as the message of an email step, \`{{ steps.scorecard.output.slack_summary }}\` as the text of a Slack step and \`{{ steps.scorecard.output.teams_summary }}\` as the message of a Microsoft Teams step.`,
     ],
   },
   inputSchema: InputSchema,

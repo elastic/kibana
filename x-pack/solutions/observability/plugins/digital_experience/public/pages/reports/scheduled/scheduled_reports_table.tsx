@@ -36,6 +36,7 @@ import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
+import { getChannelLabel, getReportChannels } from './delivery_channels';
 import { describeSchedule, REPORT_TYPE_LABELS } from './describe_schedule';
 import { ScheduleReportFlyout } from './schedule_report_flyout';
 import { useScheduledReportActions } from './use_scheduled_report_actions';
@@ -160,6 +161,31 @@ const renderRecipients = (recipients: string[]): React.ReactNode => {
     <EuiToolTip content={recipients.join(', ')}>
       <span tabIndex={0}>{summary}</span>
     </EuiToolTip>
+  );
+};
+
+/** Where a report goes: its recipients when it is emailed, and a line for each chat channel. */
+const renderDelivery = (report: ScheduledReport): React.ReactNode => {
+  const channels = getReportChannels(report);
+  // A report that goes by email alone is described by its recipients, as before there were more channels.
+  if (channels.length === 1 && channels[0] === 'email') {
+    return renderRecipients(report.recipients);
+  }
+  return (
+    <EuiFlexGroup direction="column" gutterSize="none" data-test-subj="scheduledReportDelivery">
+      {channels.map((channel) => (
+        <EuiFlexItem key={channel} grow={false}>
+          <span>
+            <strong>{getChannelLabel(channel)}</strong>{' '}
+            {channel === 'email'
+              ? renderRecipients(report.recipients)
+              : channel === 'slack'
+                ? (report.slack?.channel ?? report.slack?.connectorName ?? '')
+                : (report.teams?.connectorName ?? '')}
+          </span>
+        </EuiFlexItem>
+      ))}
+    </EuiFlexGroup>
   );
 };
 
@@ -365,10 +391,10 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
     },
     {
       field: 'recipients',
-      name: i18n.translate('xpack.digitalExperience.reports.scheduled.recipientsColumn', {
-        defaultMessage: 'Recipients',
+      name: i18n.translate('xpack.digitalExperience.reports.scheduled.deliveryColumn', {
+        defaultMessage: 'Delivery',
       }),
-      render: (recipients: string[]) => renderRecipients(recipients),
+      render: (_recipients: string[], report: ScheduledReport) => renderDelivery(report),
     },
     {
       field: 'enabled',

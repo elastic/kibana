@@ -276,6 +276,47 @@ describe('ScheduledReports', () => {
     expect(screen.getByText('a@example.com (+2)')).toBeInTheDocument();
   });
 
+  it('lists every channel of a report that is delivered to more than one', () => {
+    mockScheduledReports({
+      reports: [
+        {
+          ...REPORT,
+          slack: {
+            connectorId: 'slack2-1',
+            connectorTypeId: '.slack2',
+            channel: 'C0123456789',
+            connectorName: 'Slack workspace',
+          },
+          teams: { connectorId: 'teams-1', connectorName: 'Ops Teams' },
+        },
+      ],
+    });
+
+    renderTable();
+
+    const delivery = screen.getByTestId('scheduledReportDelivery');
+    expect(delivery).toHaveTextContent('Emailteam@example.com');
+    expect(delivery).toHaveTextContent('SlackC0123456789');
+    expect(delivery).toHaveTextContent('Microsoft TeamsOps Teams');
+  });
+
+  it('shows a report that only posts to Slack by its channel, with no recipients', () => {
+    mockScheduledReports({
+      reports: [
+        {
+          ...REPORT,
+          connectorId: undefined,
+          recipients: [],
+          slack: { connectorId: 'slack-1', connectorTypeId: '.slack', connectorName: 'Ops hook' },
+        },
+      ],
+    });
+
+    renderTable();
+
+    expect(screen.getByTestId('scheduledReportDelivery')).toHaveTextContent('SlackOps hook');
+  });
+
   it('shows a read-only empty state without prompting to schedule a report', () => {
     setCapabilities(false);
     mockScheduledReports({ reports: [] });

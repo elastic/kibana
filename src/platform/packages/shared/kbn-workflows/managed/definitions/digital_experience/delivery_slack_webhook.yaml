@@ -1,0 +1,5 @@
+  - name: send_slack
+    type: slack
+    connector-id: __SLACK_CONNECTOR_ID__
+    with:
+      message: '{{ steps.scorecard.output.slack_summary }}'

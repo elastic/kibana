@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-export const REPORT_EMAIL_CONNECTORS_ENDPOINT =
-  'GET /internal/digital_experience/report/email_connectors' as const;
+export const REPORT_DELIVERY_CONNECTORS_ENDPOINT =
+  'GET /internal/digital_experience/report/delivery_connectors' as const;
 export const SCHEDULED_REPORTS_LIST_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/report/schedules' as const;
 export const SCHEDULED_REPORTS_CREATE_ENDPOINT =
@@ -29,6 +29,18 @@ export type ReportFrequency = (typeof REPORT_FREQUENCIES)[number];
 export const REPORT_WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'] as const;
 export type ReportWeekday = (typeof REPORT_WEEKDAYS)[number];
 
+export const REPORT_DELIVERY_CHANNELS = ['email', 'slack', 'teams'] as const;
+export type ReportDeliveryChannel = (typeof REPORT_DELIVERY_CHANNELS)[number];
+
+export const EMAIL_CONNECTOR_TYPE_ID = '.email' as const;
+/**
+ * The Slack connector types a report can post to. Slack (v2) attaches the PDF; the legacy Slack API
+ * and webhook connectors post the summary with a link to the live scorecard.
+ */
+export const SLACK_CONNECTOR_TYPE_IDS = ['.slack2', '.slack_api', '.slack'] as const;
+export type SlackConnectorTypeId = (typeof SLACK_CONNECTOR_TYPE_IDS)[number];
+export const TEAMS_CONNECTOR_TYPE_ID = '.teams' as const;
+
 export const DEFAULT_REPORT_LOOKBACK_DAYS = 7;
 export const MIN_REPORT_LOOKBACK_DAYS = 1;
 export const MAX_REPORT_LOOKBACK_DAYS = 30;
@@ -37,6 +49,7 @@ export const MAX_SCHEDULED_REPORTS_PER_APPLICATION = 20;
 export const MAX_SCHEDULED_REPORT_NAME_LENGTH = 200;
 export const MAX_TIME_ZONE_LENGTH = 64;
 export const MAX_RECIPIENT_LENGTH = 320;
+export const MAX_SLACK_CHANNEL_LENGTH = 200;
 export const MAX_SCHEDULE_ID_LENGTH = 200;
 
 export interface ScheduledReportSchedule {
@@ -63,9 +76,28 @@ export interface ScheduledReportInput {
   kuery?: string;
   lookbackDays: number;
   schedule: ScheduledReportSchedule;
-  connectorId: string;
+  /** The email connector. A report is emailed when this is set along with `recipients`. */
+  connectorId?: string;
+  /** Email addresses to send the report to; empty when it is not emailed. */
   recipients: string[];
+  /** Posts the summary, and the PDF where the connector can attach one, to Slack. */
+  slack?: ScheduledReportSlackInput;
+  /** Posts the summary and a link to the live scorecard to Microsoft Teams. */
+  teams?: ScheduledReportTeamsInput;
   enabled: boolean;
+}
+
+export interface ScheduledReportSlackInput {
+  connectorId: string;
+  /**
+   * The conversation to post to: its ID (`C0123456789`), or `#name` for the Slack API connector.
+   * Not used by the webhook connector, which posts to the channel its webhook belongs to.
+   */
+  channel?: string;
+}
+
+export interface ScheduledReportTeamsInput {
+  connectorId: string;
 }
 
 export interface ScheduledReportUpdateInput extends ScheduledReportInput {
@@ -78,6 +110,17 @@ export interface ScheduledReportLastRun {
   startedAt: string;
 }
 
+export interface ScheduledReportSlack extends ScheduledReportSlackInput {
+  connectorTypeId: SlackConnectorTypeId;
+  /** Display name of the connector when it exists in the current space. */
+  connectorName?: string;
+}
+
+export interface ScheduledReportTeams extends ScheduledReportTeamsInput {
+  /** Display name of the connector when it exists in the current space. */
+  connectorName?: string;
+}
+
 export interface ScheduledReport extends ScheduledReportInput {
   id: string;
   serviceName: string;
@@ -85,14 +128,24 @@ export interface ScheduledReport extends ScheduledReportInput {
   version?: number;
   /** Display name of the email connector when it exists in the current space. */
   connectorName?: string;
+  slack?: ScheduledReportSlack;
+  teams?: ScheduledReportTeams;
   lastRun?: ScheduledReportLastRun;
 }
 
-export interface EmailConnectorOption {
+export interface DeliveryConnectorOption {
   id: string;
   name: string;
+  /** The connector type, like `.email` or `.slack2`. */
+  connectorTypeId: string;
   isPreconfigured?: boolean;
   isDeprecated?: boolean;
+}
+
+export interface DeliveryChannelConnectors {
+  /** False when no connector type of the channel is enabled by Kibana configuration or license. */
+  enabled: boolean;
+  connectors: DeliveryConnectorOption[];
 }
 
 export interface ScheduledReportsListResponse {
@@ -101,12 +154,12 @@ export interface ScheduledReportsListResponse {
   reports: ScheduledReport[];
 }
 
-export interface EmailConnectorsResponse {
+export interface DeliveryConnectorsResponse {
   /** False when Workflows is not installed or licensed on this cluster. */
   available: boolean;
-  /** False when the `.email` connector type is disabled by Kibana configuration. */
-  emailEnabled: boolean;
-  emailConnectors: EmailConnectorOption[];
+  email: DeliveryChannelConnectors;
+  slack: DeliveryChannelConnectors;
+  teams: DeliveryChannelConnectors;
 }
 
 export interface SetScheduledReportEnabledResponse {

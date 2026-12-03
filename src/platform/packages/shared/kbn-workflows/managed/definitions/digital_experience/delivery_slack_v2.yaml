@@ -1,0 +1,14 @@
+  - name: send_slack_message
+    type: slack2.sendMessage
+    connector-id: __SLACK_CONNECTOR_ID__
+    with:
+      channel: __SLACK_CHANNEL__
+      text: '{{ steps.scorecard.output.slack_summary }}'
+  - name: send_slack_pdf
+    type: slack2.uploadFile
+    connector-id: __SLACK_CONNECTOR_ID__
+    with:
+      channel: __SLACK_CHANNEL__
+      filename: ${{ steps.scorecard_pdf.output.filename }}
+      content: ${{ steps.scorecard_pdf.output.content }}
+      encoding: base64

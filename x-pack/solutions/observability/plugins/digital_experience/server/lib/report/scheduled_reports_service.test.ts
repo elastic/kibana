@@ -28,7 +28,7 @@ import {
   MANAGED_WORKFLOW_OWNER,
   createScheduledReport,
   deleteScheduledReport,
-  listEmailConnectors,
+  listDeliveryConnectors,
   listScheduledReports,
   runScheduledReport,
   setScheduledReportEnabled,
@@ -124,6 +124,9 @@ const makeServices = ({
     listTypes: jest.fn().mockResolvedValue([
       { id: '.email', enabled: emailTypeEnabled },
       { id: '.slack', enabled: true },
+      { id: '.slack2', enabled: true },
+      { id: '.slack_api', enabled: true },
+      { id: '.teams', enabled: true },
     ]),
     getAll: jest.fn().mockResolvedValue([
       {
@@ -138,6 +141,10 @@ const makeServices = ({
         actionTypeId: '.slack',
         isPreconfigured: false,
       },
+      { id: 'slack2-1', name: 'Slack v2', actionTypeId: '.slack2', isPreconfigured: false },
+      { id: 'slack-api-1', name: 'Slack API', actionTypeId: '.slack_api', isPreconfigured: false },
+      { id: 'teams-1', name: 'Ops Teams', actionTypeId: '.teams', isPreconfigured: false },
+      { id: 'http-1', name: 'Some webhook', actionTypeId: '.webhook', isPreconfigured: false },
     ]),
   };
   const ensureAuthorized = jest.fn().mockImplementation(async () => {
@@ -180,32 +187,79 @@ const makeServices = ({
 describe('scheduled_reports_service', () => {
   const logger = loggingSystemMock.create().get();
 
-  describe('listEmailConnectors', () => {
+  describe('listDeliveryConnectors', () => {
+    const NONE = { enabled: false, connectors: [] };
+
     it('returns unavailable when Workflows is disabled or unlicensed', async () => {
       const { services } = makeServices({ available: false });
-      await expect(listEmailConnectors({ services, request: makeRequest() })).resolves.toEqual({
+      await expect(listDeliveryConnectors({ services, request: makeRequest() })).resolves.toEqual({
         available: false,
-        emailEnabled: false,
-        emailConnectors: [],
+        email: NONE,
+        slack: NONE,
+        teams: NONE,
       });
     });
 
     it('returns unavailable when the license is expired', async () => {
       const { services } = makeServices({ licenseActive: false });
-      await expect(listEmailConnectors({ services, request: makeRequest() })).resolves.toEqual({
+      await expect(listDeliveryConnectors({ services, request: makeRequest() })).resolves.toEqual({
         available: false,
-        emailEnabled: false,
-        emailConnectors: [],
+        email: NONE,
+        slack: NONE,
+        teams: NONE,
       });
     });
 
-    it('lists email connector instances via the request-scoped Actions client', async () => {
+    it('lists the connectors of each channel via the request-scoped Actions client', async () => {
       const { services, actions, actionsClient } = makeServices();
       const request = makeRequest('marketing');
-      await expect(listEmailConnectors({ services, request })).resolves.toEqual({
+      await expect(listDeliveryConnectors({ services, request })).resolves.toEqual({
         available: true,
-        emailEnabled: true,
-        emailConnectors: [{ id: 'email-1', name: 'SMTP Primary', isPreconfigured: false }],
+        email: {
+          enabled: true,
+          connectors: [
+            {
+              id: 'email-1',
+              name: 'SMTP Primary',
+              connectorTypeId: '.email',
+              isPreconfigured: false,
+            },
+          ],
+        },
+        slack: {
+          enabled: true,
+          connectors: [
+            {
+              id: 'slack-1',
+              name: 'Ops Slack',
+              connectorTypeId: '.slack',
+              isPreconfigured: false,
+            },
+            {
+              id: 'slack2-1',
+              name: 'Slack v2',
+              connectorTypeId: '.slack2',
+              isPreconfigured: false,
+            },
+            {
+              id: 'slack-api-1',
+              name: 'Slack API',
+              connectorTypeId: '.slack_api',
+              isPreconfigured: false,
+            },
+          ],
+        },
+        teams: {
+          enabled: true,
+          connectors: [
+            {
+              id: 'teams-1',
+              name: 'Ops Teams',
+              connectorTypeId: '.teams',
+              isPreconfigured: false,
+            },
+          ],
+        },
       });
       expect(actions.getActionsClientWithRequest).toHaveBeenCalledWith(request);
       expect(actionsClient.listTypes).toHaveBeenCalledWith({
@@ -215,22 +269,28 @@ describe('scheduled_reports_service', () => {
       expect(actionsClient.getAll).toHaveBeenCalledWith({ includeSystemActions: false });
     });
 
-    it('returns emailEnabled false and no connectors when the .email connector type is disabled', async () => {
-      const { services } = makeServices({ emailTypeEnabled: false });
-      await expect(listEmailConnectors({ services, request: makeRequest() })).resolves.toEqual({
-        available: true,
-        emailEnabled: false,
-        emailConnectors: [],
-      });
+    it('reports a channel as disabled with no connectors when its connector types are disabled', async () => {
+      const { services, actionsClient } = makeServices({ emailTypeEnabled: false });
+      actionsClient.listTypes.mockResolvedValue([
+        { id: '.email', enabled: false },
+        { id: '.slack2', enabled: true },
+      ]);
+
+      const result = await listDeliveryConnectors({ services, request: makeRequest() });
+
+      expect(result.email).toEqual(NONE);
+      expect(result.teams).toEqual(NONE);
+      expect(result.slack.enabled).toBe(true);
+      expect(result.slack.connectors.map(({ id }) => id)).toEqual(['slack2-1']);
     });
 
     it('propagates 403 when the caller lacks Actions read privileges', async () => {
       const { services, actionsClient } = makeServices();
       actionsClient.getAll.mockRejectedValueOnce(forbidden('Unauthorized to get actions'));
 
-      await expect(listEmailConnectors({ services, request: makeRequest() })).rejects.toMatchObject(
-        { output: { statusCode: 403 } }
-      );
+      await expect(
+        listDeliveryConnectors({ services, request: makeRequest() })
+      ).rejects.toMatchObject({ output: { statusCode: 403 } });
     });
   });
 
@@ -309,6 +369,49 @@ describe('scheduled_reports_service', () => {
           },
         ],
       });
+    });
+
+    it('returns the Slack and Teams delivery of a schedule with the names of its connectors', async () => {
+      const { services, managedWorkflows, workflowsManagement } = makeServices();
+      const id = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-1`;
+      managedWorkflows.listInstalledWorkflowStates.mockResolvedValue([
+        makeState(id, {
+          templateValues: {
+            name: 'Weekly scorecard: shop',
+            serviceName: 'shop',
+            lookbackDays: 7,
+            frequency: 'WEEKLY',
+            weekday: 'MO',
+            hour: 9,
+            minute: 0,
+            timeZone: 'UTC',
+            slack: { connectorId: 'slack2-1', connectorTypeId: '.slack2', channel: 'C0123456789' },
+            teams: { connectorId: 'teams-1' },
+          },
+        }),
+      ]);
+      workflowsManagement.getWorkflowsByIds.mockResolvedValue([
+        { id, enabled: true, lastUpdatedAt: '2026-11-20T09:00:00.000Z' },
+      ]);
+
+      const { reports } = await listScheduledReports({
+        services,
+        request: makeRequest(),
+        serviceName: 'shop',
+        logger,
+      });
+
+      expect(reports[0]).toMatchObject({
+        recipients: [],
+        slack: {
+          connectorId: 'slack2-1',
+          connectorTypeId: '.slack2',
+          channel: 'C0123456789',
+          connectorName: 'Slack v2',
+        },
+        teams: { connectorId: 'teams-1', connectorName: 'Ops Teams' },
+      });
+      expect(reports[0].connectorId).toBeUndefined();
     });
 
     it('omits connectorName without failing when caller lacks Actions read access', async () => {
@@ -462,6 +565,208 @@ describe('scheduled_reports_service', () => {
         'ops',
         request
       );
+    });
+
+    describe('delivery channels', () => {
+      const createWith = async (input: ScheduledReportInput) => {
+        const ctx = makeServices();
+        ctx.managedWorkflows.getInstalledWorkflowState.mockImplementation(
+          async (workflowId: string) => makeState(workflowId)
+        );
+        const created = await createScheduledReport({
+          services: ctx.services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          input,
+          logger,
+        }).catch((error) => error);
+        return { ...ctx, created };
+      };
+
+      const slackOnly = (slack: ScheduledReportInput['slack']) =>
+        makeInput({ connectorId: undefined, recipients: [], slack });
+
+      it('posts to Slack (v2) by channel ID without sending any email', async () => {
+        const { created, requestManagedWorkflows, ensureAuthorized } = await createWith(
+          slackOnly({ connectorId: 'slack2-1', channel: ' C0123456789 ' })
+        );
+
+        expect(created.slack).toEqual({
+          connectorId: 'slack2-1',
+          connectorTypeId: '.slack2',
+          channel: 'C0123456789',
+          connectorName: 'Slack v2',
+        });
+        expect(created.connectorId).toBeUndefined();
+        expect(created.recipients).toEqual([]);
+        expect(ensureAuthorized).toHaveBeenCalledTimes(1);
+        expect(ensureAuthorized).toHaveBeenCalledWith({
+          operation: 'execute',
+          actionTypeId: '.slack2',
+        });
+        const { values } = requestManagedWorkflows.install.mock.calls[0][2];
+        expect(values).toEqual(
+          expect.objectContaining({
+            slack: { connectorId: 'slack2-1', connectorTypeId: '.slack2', channel: 'C0123456789' },
+          })
+        );
+        expect(values).not.toHaveProperty('connectorId');
+        expect(values).not.toHaveProperty('recipients');
+      });
+
+      it('accepts a channel name for the Slack API connector and none for a webhook', async () => {
+        const byName = await createWith(slackOnly({ connectorId: 'slack-api-1', channel: '#web' }));
+        expect(byName.created.slack).toMatchObject({
+          connectorTypeId: '.slack_api',
+          channel: '#web',
+        });
+
+        const webhook = await createWith(
+          slackOnly({ connectorId: 'slack-1', channel: '#ignored' })
+        );
+        expect(webhook.created.slack).toEqual({
+          connectorId: 'slack-1',
+          connectorTypeId: '.slack',
+          connectorName: 'Ops Slack',
+        });
+      });
+
+      it('requires a channel for Slack (v2) and the Slack API, as an ID for the former', async () => {
+        const missing = await createWith(slackOnly({ connectorId: 'slack2-1' }));
+        expect(missing.created).toMatchObject({
+          output: { statusCode: 400 },
+          message: 'Enter the Slack channel to post to.',
+        });
+        expect(missing.requestManagedWorkflows.install).not.toHaveBeenCalled();
+
+        const byName = await createWith(slackOnly({ connectorId: 'slack2-1', channel: '#web' }));
+        expect(byName.created).toMatchObject({
+          output: { statusCode: 400 },
+          message: 'Use the ID of the Slack channel, like C0123456789, instead of its name.',
+        });
+
+        const apiMissing = await createWith(slackOnly({ connectorId: 'slack-api-1' }));
+        expect(apiMissing.created).toMatchObject({ output: { statusCode: 400 } });
+      });
+
+      it('posts to Microsoft Teams', async () => {
+        const { created, requestManagedWorkflows, ensureAuthorized } = await createWith(
+          makeInput({ connectorId: undefined, recipients: [], teams: { connectorId: 'teams-1' } })
+        );
+
+        expect(created.teams).toEqual({ connectorId: 'teams-1', connectorName: 'Ops Teams' });
+        expect(ensureAuthorized).toHaveBeenCalledWith({
+          operation: 'execute',
+          actionTypeId: '.teams',
+        });
+        expect(requestManagedWorkflows.install.mock.calls[0][2].values.teams).toEqual({
+          connectorId: 'teams-1',
+        });
+      });
+
+      it('delivers to several channels and checks the privileges of each connector type', async () => {
+        const { created, ensureAuthorized } = await createWith(
+          makeInput({
+            slack: { connectorId: 'slack2-1', channel: 'C0123456789' },
+            teams: { connectorId: 'teams-1' },
+          })
+        );
+
+        expect(created).toMatchObject({
+          connectorId: 'email-1',
+          connectorName: 'SMTP Primary',
+          recipients: ['team@example.com'],
+          slack: { connectorId: 'slack2-1' },
+          teams: { connectorId: 'teams-1' },
+        });
+        expect(ensureAuthorized.mock.calls.map(([{ actionTypeId }]) => actionTypeId)).toEqual([
+          '.email',
+          '.slack2',
+          '.teams',
+        ]);
+      });
+
+      it('rejects a report that is delivered nowhere', async () => {
+        const { created, requestManagedWorkflows } = await createWith(
+          makeInput({ connectorId: undefined, recipients: [] })
+        );
+
+        expect(created).toMatchObject({
+          output: { statusCode: 400 },
+          message: 'Choose at least one way to deliver the report.',
+        });
+        expect(requestManagedWorkflows.install).not.toHaveBeenCalled();
+      });
+
+      it('rejects an email connector without recipients and recipients without a connector', async () => {
+        const withoutRecipients = await createWith(
+          makeInput({ recipients: [], teams: { connectorId: 'teams-1' } })
+        );
+        const withoutConnector = await createWith(makeInput({ connectorId: undefined }));
+
+        for (const { created } of [withoutRecipients, withoutConnector]) {
+          expect(created).toMatchObject({
+            output: { statusCode: 400 },
+            message: 'Choose an email connector and add at least one recipient.',
+          });
+        }
+      });
+
+      it('rejects a connector of another channel or type, whichever channel names it', async () => {
+        const slackWithEmail = await createWith(
+          slackOnly({ connectorId: 'email-1', channel: 'C1' })
+        );
+        const teamsWithWebhook = await createWith(
+          makeInput({ connectorId: undefined, recipients: [], teams: { connectorId: 'http-1' } })
+        );
+        const emailWithSlack = await createWith(makeInput({ connectorId: 'slack-1' }));
+
+        expect(slackWithEmail.created).toMatchObject({
+          output: { statusCode: 400 },
+          message: 'The selected Slack connector was not found in this space.',
+        });
+        expect(teamsWithWebhook.created).toMatchObject({
+          output: { statusCode: 400 },
+          message: 'The selected Microsoft Teams connector was not found in this space.',
+        });
+        expect(emailWithSlack.created).toMatchObject({
+          output: { statusCode: 400 },
+          message: 'The selected Email connector was not found in this space.',
+        });
+      });
+
+      it('rejects a channel whose connector types are all disabled', async () => {
+        const ctx = makeServices();
+        ctx.actionsClient.listTypes.mockResolvedValue([{ id: '.email', enabled: true }]);
+
+        await expect(
+          createScheduledReport({
+            services: ctx.services,
+            request: makeRequest(),
+            serviceName: 'shop',
+            input: slackOnly({ connectorId: 'slack2-1', channel: 'C0123456789' }),
+            logger,
+          })
+        ).rejects.toMatchObject({
+          output: { statusCode: 400 },
+          message: 'Slack connectors are disabled.',
+        });
+      });
+
+      it('rejects a caller who cannot execute the Slack connector type', async () => {
+        const ctx = makeServices({ canExecuteActions: false });
+
+        await expect(
+          createScheduledReport({
+            services: ctx.services,
+            request: makeRequest(),
+            serviceName: 'shop',
+            input: slackOnly({ connectorId: 'slack2-1', channel: 'C0123456789' }),
+            logger,
+          })
+        ).rejects.toMatchObject({ output: { statusCode: 403 } });
+        expect(ctx.requestManagedWorkflows.install).not.toHaveBeenCalled();
+      });
     });
 
     it('rejects callers lacking connector execute privileges with 403', async () => {

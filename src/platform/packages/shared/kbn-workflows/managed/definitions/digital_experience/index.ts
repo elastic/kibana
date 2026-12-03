@@ -28,6 +28,32 @@ export const DIGITAL_EXPERIENCE_REPORT_WEEKDAYS = [
 ] as const;
 export type DigitalExperienceReportWeekday = (typeof DIGITAL_EXPERIENCE_REPORT_WEEKDAYS)[number];
 
+/**
+ * The Slack connector types a report can post to. Slack (v2) posts the summary and attaches the
+ * PDF; the legacy Slack API and webhook connectors post the summary and a link to the live view.
+ */
+export const DIGITAL_EXPERIENCE_REPORT_SLACK_CONNECTOR_TYPES = [
+  '.slack2',
+  '.slack_api',
+  '.slack',
+] as const;
+export type DigitalExperienceReportSlackConnectorType =
+  (typeof DIGITAL_EXPERIENCE_REPORT_SLACK_CONNECTOR_TYPES)[number];
+
+export interface DigitalExperienceReportSlackDelivery {
+  connectorId: string;
+  connectorTypeId: DigitalExperienceReportSlackConnectorType;
+  /**
+   * The conversation to post to: its ID, or `#name` for the Slack API connector. Not used by the
+   * webhook connector, which posts to the channel its webhook belongs to.
+   */
+  channel?: string;
+}
+
+export interface DigitalExperienceReportTeamsDelivery {
+  connectorId: string;
+}
+
 export interface DigitalExperienceScorecardReportTemplateValues extends ManagedWorkflowTemplateValues {
   name: string;
   serviceName: string;
@@ -48,8 +74,13 @@ export interface DigitalExperienceScorecardReportTemplateValues extends ManagedW
   minute: number;
   /** IANA time zone name (e.g. `'UTC'`). */
   timeZone: string;
-  connectorId: string;
-  recipients: string[];
+  /** The email connector. The report is emailed to `recipients` when both are set. */
+  connectorId?: string;
+  recipients?: string[];
+  /** Posts the report to Slack when set. */
+  slack?: DigitalExperienceReportSlackDelivery;
+  /** Posts the report to Microsoft Teams when set. */
+  teams?: DigitalExperienceReportTeamsDelivery;
 }
 
 // Mirrors `@kbn/apm-types`, which `@kbn/workflows` does not depend on.
@@ -71,6 +102,15 @@ const describeScope = (serviceName: string, environment?: string): string => {
   return `${serviceName} (${label})`;
 };
 
+const SLACK_DELIVERY_FILES = {
+  '.slack2': 'delivery_slack_v2.yaml',
+  '.slack_api': 'delivery_slack_api.yaml',
+  '.slack': 'delivery_slack_webhook.yaml',
+} as const satisfies Record<DigitalExperienceReportSlackConnectorType, string>;
+
+const joinWithAnd = (items: string[]): string =>
+  items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
 const renderScorecardReportYaml = ({
   name,
   serviceName,
@@ -87,6 +127,8 @@ const renderScorecardReportYaml = ({
   connectorId,
   // Default for registry-wide tests that render every yamlTemplate with placeholder values.
   recipients = [],
+  slack,
+  teams,
 }: DigitalExperienceScorecardReportTemplateValues): string => {
   const rrule = {
     freq: frequency,
@@ -98,29 +140,66 @@ const renderScorecardReportYaml = ({
     byminute: [minute],
   };
 
+  const sendsEmail = Boolean(connectorId) && recipients.length > 0;
+  const channels = [
+    ...(sendsEmail ? ['email'] : []),
+    ...(slack ? ['Slack'] : []),
+    ...(teams ? ['Microsoft Teams'] : []),
+  ];
+
   // User-supplied strings live in `consts` so Liquid does not evaluate template syntax at runtime;
   // every token is JSON-encoded so invalid values cannot change YAML structure.
-  return renderJsonTemplate(readManagedWorkflowYaml(__dirname, 'scorecard_report.yaml'), {
-    __NAME__: name,
-    __DESCRIPTION__: `Emails the Digital Experience scorecard of ${describeScope(serviceName, environment)}`,
-    __SERVICE_NAME__: serviceName,
-    __ENVIRONMENT__: environment || ENVIRONMENT_ALL_VALUE,
-    __FILTERS__: filters ?? '',
-    __KUERY__: kuery ?? '',
-    __EMAIL_SUBJECT__: name,
-    __RRULE__: rrule,
-    __LOOKBACK_DAYS__: lookbackDays,
-    __TIME_ZONE__: timeZone,
-    __CONNECTOR_ID__: connectorId,
-    __RECIPIENTS__: recipients,
-  });
+  const render = (fileName: string, values: Record<string, unknown>): string =>
+    renderJsonTemplate(readManagedWorkflowYaml(__dirname, fileName), values);
+
+  const slackChannel = slack?.channel ?? '';
+  return [
+    render('scorecard_report.yaml', {
+      __NAME__: name,
+      __DESCRIPTION__: `Sends the Digital Experience scorecard of ${describeScope(
+        serviceName,
+        environment
+      )}${channels.length > 0 ? ` by ${joinWithAnd(channels)}` : ''}`,
+      __SERVICE_NAME__: serviceName,
+      __ENVIRONMENT__: environment || ENVIRONMENT_ALL_VALUE,
+      __FILTERS__: filters ?? '',
+      __KUERY__: kuery ?? '',
+      __EMAIL_SUBJECT__: name,
+      __RRULE__: rrule,
+      __LOOKBACK_DAYS__: lookbackDays,
+      __TIME_ZONE__: timeZone,
+    }),
+    // A channel's steps run in the order of this list: email, Slack, then Teams.
+    ...(sendsEmail
+      ? [
+          render('delivery_email.yaml', {
+            __EMAIL_CONNECTOR_ID__: connectorId,
+            __EMAIL_RECIPIENTS__: recipients,
+          }),
+        ]
+      : []),
+    ...(slack
+      ? [
+          render(SLACK_DELIVERY_FILES[slack.connectorTypeId], {
+            __SLACK_CONNECTOR_ID__: slack.connectorId,
+            __SLACK_CHANNEL__: slackChannel,
+            // The Slack API connector takes a channel name or an ID, each in its own field.
+            __SLACK_CHANNEL_FIELD__: slackChannel.startsWith('#') ? 'channelNames' : 'channelIds',
+            __SLACK_CHANNEL_LIST__: [slackChannel],
+          }),
+        ]
+      : []),
+    ...(teams
+      ? [render('delivery_teams.yaml', { __TEAMS_CONNECTOR_ID__: teams.connectorId })]
+      : []),
+  ].join('');
 };
 
 // `restorable` preserves enablement (and its Task Manager schedule) across managed upgrades.
 export const DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW = {
   id: DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
   pluginId: 'digitalExperience',
-  version: 1,
+  version: 2,
   billable: false,
   yamlTemplate: renderScorecardReportYaml,
   management: {

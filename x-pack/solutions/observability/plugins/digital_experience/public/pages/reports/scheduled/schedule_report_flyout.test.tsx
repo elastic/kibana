@@ -14,18 +14,20 @@ import { I18nProvider } from '@kbn/i18n-react';
 import {
   SCHEDULED_REPORTS_CREATE_ENDPOINT,
   SCHEDULED_REPORT_UPDATE_ENDPOINT,
+  type DeliveryChannelConnectors,
+  type ReportDeliveryChannel,
   type ScheduledReport,
 } from '../../../../common/types/scheduled_reports';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { ScheduleReportFlyout, type ScheduleReportFlyoutProps } from './schedule_report_flyout';
-import { useEmailConnectors } from './use_email_connectors';
+import { useDeliveryConnectors } from './use_delivery_connectors';
 
 jest.mock('../../../hooks/use_api_client');
 jest.mock('../../../hooks/use_formatters');
 jest.mock('../../../hooks/use_kibana_services');
-jest.mock('./use_email_connectors');
+jest.mock('./use_delivery_connectors');
 
 const fetchMock = jest.fn();
 const addSuccess = jest.fn();
@@ -50,6 +52,48 @@ const EXISTING_REPORT: ScheduledReport = {
   connectorName: 'SMTP Primary',
   recipients: ['team@example.com'],
   enabled: true,
+};
+
+const NO_CONNECTORS = { enabled: true, connectors: [] };
+
+const mockConnectors = (
+  overrides: {
+    available?: boolean;
+    isLoading?: boolean;
+    error?: Error;
+    channels?: Partial<Record<ReportDeliveryChannel, DeliveryChannelConnectors>>;
+  } = {}
+) => {
+  const { channels, ...rest } = overrides;
+  jest.mocked(useDeliveryConnectors).mockReturnValue({
+    available: true,
+    channels: {
+      email: {
+        enabled: true,
+        connectors: [
+          { id: 'email-1', name: 'SMTP Primary', connectorTypeId: '.email' },
+          { id: 'email-2', name: 'SMTP Backup', connectorTypeId: '.email' },
+        ],
+      },
+      slack: {
+        enabled: true,
+        connectors: [
+          { id: 'slack2-1', name: 'Slack workspace', connectorTypeId: '.slack2' },
+          { id: 'slack-api-1', name: 'Slack bot', connectorTypeId: '.slack_api' },
+          { id: 'slack-1', name: 'Slack hook', connectorTypeId: '.slack' },
+        ],
+      },
+      teams: {
+        enabled: true,
+        connectors: [{ id: 'teams-1', name: 'Ops Teams', connectorTypeId: '.teams' }],
+      },
+      ...channels,
+    },
+    isLoading: false,
+    error: undefined,
+    refresh: refreshConnectors,
+    ...rest,
+  });
 };
 
 const renderFlyout = (props: Partial<ScheduleReportFlyoutProps> = {}) =>
@@ -79,17 +123,7 @@ describe('ScheduleReportFlyout', () => {
       },
       notifications: { toasts: { addSuccess, addError: jest.fn() } },
     } as never);
-    jest.mocked(useEmailConnectors).mockReturnValue({
-      available: true,
-      emailEnabled: true,
-      emailConnectors: [
-        { id: 'email-1', name: 'SMTP Primary' },
-        { id: 'email-2', name: 'SMTP Backup' },
-      ],
-      isLoading: false,
-      error: undefined,
-      refresh: refreshConnectors,
-    });
+    mockConnectors();
   });
 
   it('creates a scheduled report with selected cadence, connector, and recipients', async () => {
@@ -177,14 +211,7 @@ describe('ScheduleReportFlyout', () => {
   });
 
   it('shows a warning callout and disables Save when no email connectors exist', () => {
-    jest.mocked(useEmailConnectors).mockReturnValue({
-      available: true,
-      emailEnabled: true,
-      emailConnectors: [],
-      isLoading: false,
-      error: undefined,
-      refresh: refreshConnectors,
-    });
+    mockConnectors({ channels: { email: NO_CONNECTORS } });
 
     renderFlyout();
 
@@ -196,14 +223,7 @@ describe('ScheduleReportFlyout', () => {
   });
 
   it('shows a disabled-type warning without the Connectors link when .email is disabled', () => {
-    jest.mocked(useEmailConnectors).mockReturnValue({
-      available: true,
-      emailEnabled: false,
-      emailConnectors: [],
-      isLoading: false,
-      error: undefined,
-      refresh: refreshConnectors,
-    });
+    mockConnectors({ channels: { email: { enabled: false, connectors: [] } } });
 
     renderFlyout();
 
@@ -215,13 +235,13 @@ describe('ScheduleReportFlyout', () => {
   });
 
   it('shows an unavailable warning and disables Save when Workflows is unavailable', () => {
-    jest.mocked(useEmailConnectors).mockReturnValue({
+    mockConnectors({
       available: false,
-      emailEnabled: false,
-      emailConnectors: [],
-      isLoading: false,
-      error: undefined,
-      refresh: refreshConnectors,
+      channels: {
+        email: { enabled: false, connectors: [] },
+        slack: { enabled: false, connectors: [] },
+        teams: { enabled: false, connectors: [] },
+      },
     });
 
     renderFlyout();
@@ -343,16 +363,16 @@ describe('ScheduleReportFlyout', () => {
   });
 
   it('sorts deprecated connectors last, marks them, and auto-selects a non-deprecated one', () => {
-    jest.mocked(useEmailConnectors).mockReturnValue({
-      available: true,
-      emailEnabled: true,
-      emailConnectors: [
-        { id: 'old-1', name: 'Legacy SMTP', isDeprecated: true },
-        { id: 'new-1', name: 'Active SMTP', isDeprecated: false },
-      ],
-      isLoading: false,
-      error: undefined,
-      refresh: refreshConnectors,
+    mockConnectors({
+      channels: {
+        email: {
+          enabled: true,
+          connectors: [
+            { id: 'old-1', name: 'Legacy SMTP', connectorTypeId: '.email', isDeprecated: true },
+            { id: 'new-1', name: 'Active SMTP', connectorTypeId: '.email', isDeprecated: false },
+          ],
+        },
+      },
     });
 
     renderFlyout();
@@ -488,5 +508,219 @@ describe('ScheduleReportFlyout', () => {
         }),
       })
     );
+  });
+  describe('delivery channels', () => {
+    const channelButton = (channel: 'email' | 'slack' | 'teams') =>
+      screen.getByTestId(`digitalExperienceScheduleReportChannel-${channel}`);
+
+    it('starts with email chosen and opens the fields of a channel when it is chosen', () => {
+      renderFlyout();
+
+      expect(channelButton('email')).toHaveAttribute('aria-pressed', 'true');
+      expect(channelButton('slack')).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.queryByTestId('digitalExperienceScheduleReportSlackConnector')).toBeNull();
+
+      fireEvent.click(channelButton('slack'));
+      fireEvent.click(channelButton('teams'));
+
+      expect(screen.getByTestId('digitalExperienceScheduleReportSlackConnector')).toBeVisible();
+      expect(screen.getByTestId('digitalExperienceScheduleReportTeamsConnector')).toBeVisible();
+      expect(screen.getByTestId('digitalExperienceScheduleReportRecipients')).toBeVisible();
+
+      fireEvent.click(channelButton('email'));
+      expect(screen.queryByTestId('digitalExperienceScheduleReportRecipients')).toBeNull();
+    });
+
+    it('schedules a report to Slack (v2) by channel ID, which attaches the PDF', async () => {
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      renderFlyout();
+
+      fireEvent.click(channelButton('email'));
+      fireEvent.click(channelButton('slack'));
+
+      expect(screen.getByText('Posts the summary and attaches the PDF.')).toBeInTheDocument();
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+        target: { value: ' C0123456789 ' },
+      });
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      const { body } = fetchMock.mock.calls[0][1].params;
+      expect(body).toEqual(
+        expect.objectContaining({
+          recipients: [],
+          slack: { connectorId: 'slack2-1', channel: 'C0123456789' },
+        })
+      );
+      expect(body).not.toHaveProperty('connectorId');
+      expect(body).not.toHaveProperty('teams');
+    });
+
+    it('explains that a legacy Slack connector cannot attach the PDF and takes a channel name', async () => {
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      renderFlyout();
+      fireEvent.click(channelButton('email'));
+      fireEvent.click(channelButton('slack'));
+
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackConnector'), {
+        target: { value: 'slack-api-1' },
+      });
+
+      expect(screen.getByText(/This connector cannot attach the PDF/)).toBeInTheDocument();
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+        target: { value: '#web-performance' },
+      });
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][1].params.body.slack).toEqual({
+        connectorId: 'slack-api-1',
+        channel: '#web-performance',
+      });
+    });
+
+    it('asks for no channel with a Slack webhook connector, which posts where its webhook does', async () => {
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      renderFlyout();
+      fireEvent.click(channelButton('email'));
+      fireEvent.click(channelButton('slack'));
+
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackConnector'), {
+        target: { value: 'slack-1' },
+      });
+
+      expect(screen.queryByTestId('digitalExperienceScheduleReportSlackChannel')).toBeNull();
+      expect(screen.getByTestId('digitalExperienceScheduleReportSlackWebhook')).toBeVisible();
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][1].params.body.slack).toEqual({ connectorId: 'slack-1' });
+    });
+
+    it('requires the ID of a Slack (v2) channel, not its name, before calling the API', () => {
+      renderFlyout();
+      fireEvent.click(channelButton('email'));
+      fireEvent.click(channelButton('slack'));
+
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+      expect(screen.getByText('Enter the Slack channel to post to.')).toBeInTheDocument();
+
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+        target: { value: '#general' },
+      });
+      expect(
+        screen.getByText('Use the ID of the channel, like C0123456789, instead of its name.')
+      ).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('schedules a report to Microsoft Teams, which gets a link and no file', async () => {
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      renderFlyout();
+      fireEvent.click(channelButton('email'));
+      fireEvent.click(channelButton('teams'));
+
+      expect(
+        screen.getByText(/Microsoft Teams connectors cannot attach files/)
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][1].params.body).toEqual(
+        expect.objectContaining({ recipients: [], teams: { connectorId: 'teams-1' } })
+      );
+    });
+
+    it('schedules a report to email, Slack and Teams together', async () => {
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      renderFlyout();
+
+      const recipientInput = within(
+        screen.getByTestId('digitalExperienceScheduleReportRecipients')
+      ).getByRole('combobox');
+      fireEvent.change(recipientInput, { target: { value: 'team@example.com' } });
+      fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+      fireEvent.click(channelButton('slack'));
+      fireEvent.click(channelButton('teams'));
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+        target: { value: 'C0123456789' },
+      });
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][1].params.body).toEqual(
+        expect.objectContaining({
+          connectorId: 'email-1',
+          recipients: ['team@example.com'],
+          slack: { connectorId: 'slack2-1', channel: 'C0123456789' },
+          teams: { connectorId: 'teams-1' },
+        })
+      );
+    });
+
+    it('requires at least one channel', () => {
+      renderFlyout();
+      fireEvent.click(channelButton('email'));
+
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      expect(
+        screen.getByText('Choose at least one way to deliver the report.')
+      ).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('opens an existing report with the channels it is delivered to, and drops one that is unchosen', async () => {
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      renderFlyout({
+        report: {
+          ...EXISTING_REPORT,
+          slack: { connectorId: 'slack2-1', connectorTypeId: '.slack2', channel: 'C0123456789' },
+          teams: { connectorId: 'teams-1' },
+        },
+      });
+
+      expect(channelButton('email')).toHaveAttribute('aria-pressed', 'true');
+      expect(channelButton('slack')).toHaveAttribute('aria-pressed', 'true');
+      expect(channelButton('teams')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('digitalExperienceScheduleReportSlackChannel')).toHaveValue(
+        'C0123456789'
+      );
+
+      fireEvent.click(channelButton('teams'));
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      const { body } = fetchMock.mock.calls[0][1].params;
+      expect(body.slack).toEqual({ connectorId: 'slack2-1', channel: 'C0123456789' });
+      expect(body).not.toHaveProperty('teams');
+    });
+
+    it('warns about a chosen channel that has no connector and keeps Save disabled until it is unchosen', () => {
+      mockConnectors({ channels: { slack: NO_CONNECTORS } });
+      renderFlyout();
+
+      fireEvent.click(channelButton('slack'));
+
+      expect(
+        screen.getByTestId('digitalExperienceScheduleReportNoSlackConnectors')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeDisabled();
+
+      fireEvent.click(channelButton('slack'));
+      expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeEnabled();
+    });
+
+    it('warns about a channel whose connector types are disabled', () => {
+      mockConnectors({ channels: { teams: { enabled: false, connectors: [] } } });
+      renderFlyout();
+
+      fireEvent.click(channelButton('teams'));
+
+      expect(
+        screen.getByTestId('digitalExperienceScheduleReportTeamsDisabled')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeDisabled();
+    });
   });
 });
