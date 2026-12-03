@@ -6,7 +6,11 @@
  */
 
 import type { EntityInventoryApiClient } from '../inventory_api/client';
-import { buildListResponseFixture, TYPES_RESPONSE_FIXTURE } from './inventory_data';
+import {
+  buildAlertCountsFixture,
+  buildListResponseFixture,
+  TYPES_RESPONSE_FIXTURE,
+} from './inventory_data';
 
 const createAbortError = (): Error => {
   const error = new Error('The request was aborted');
@@ -26,13 +30,15 @@ export const createFixtureEntityInventoryApiClient = (): EntityInventoryApiClien
     throwIfAborted(signal);
     return TYPES_RESPONSE_FIXTURE;
   },
-  getEntities: async (type, _request, { signal }) => {
+  getEntities: async (type, { includeAlertCounts }, { signal }) => {
     throwIfAborted(signal);
     const response = buildListResponseFixture(type);
     if (!response) {
       throw new Error(`Entity type "${type}" not found`);
     }
-    return response;
+    return includeAlertCounts
+      ? { ...response, alertCounts: buildAlertCountsFixture(response.rows) }
+      : response;
   },
   getFilterValues: async (_body, { signal }) => {
     throwIfAborted(signal);

@@ -6,6 +6,7 @@
  */
 
 import type {
+  AlertCounts,
   GetTypesResponse,
   InventoryRow,
   InventoryType,
@@ -193,6 +194,20 @@ export const LIST_FIXTURES_BY_TYPE: Readonly<
 };
 
 export const NORMAL_ROW_COUNT = 120;
+
+/**
+ * Deterministic alert counts for `rows`: every third entity has from 1 to 4 active alerts, and the
+ * rest have none, so they are absent, as the server leaves them out.
+ */
+export const buildAlertCountsFixture = (rows: readonly InventoryRow[]): AlertCounts => ({
+  byEntityId: Object.fromEntries(
+    rows
+      .map((row, index) => [String(row['entity.id']), 1 + (index % 4)] as const)
+      .filter((_, index) => index % 3 === 0)
+  ),
+  query: null,
+  errors: [],
+});
 
 /** Builds the complete list response of `type`, or `undefined` for an unknown type. */
 export const buildListResponseFixture = (type: string): ListResponse | undefined => {

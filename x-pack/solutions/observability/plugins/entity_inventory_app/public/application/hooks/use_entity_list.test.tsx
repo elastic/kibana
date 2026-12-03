@@ -60,6 +60,17 @@ describe('useEntityList', () => {
     expect(result.current.result.error).toBeUndefined();
   });
 
+  it('asks for the active alert counts of the listed entities', async () => {
+    const inventoryApi = createClientMock();
+    const { result } = renderUseEntityList(inventoryApi);
+
+    await waitFor(() => expect(result.current.result.loading).toBe(false));
+
+    const [[, request]] = inventoryApi.getEntities.mock.calls;
+    expect(request.includeAlertCounts).toBe(true);
+    expect(result.current.result.data.alertCounts?.errors).toEqual([]);
+  });
+
   it('surfaces a failed request as the error', async () => {
     const failWith = new Error('Request failed');
     const { result } = renderUseEntityList(createScenarioEntityInventoryApiClient({ failWith }));
