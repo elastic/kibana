@@ -99,6 +99,10 @@
 
 - [Sublime Security](/reference/connectors-kibana/sublime-security-action-type.md): Search flagged email, get verdicts, and quarantine, trash, or restore message groups in Sublime Security.
 
+**Network security**
+
+- [Cisco ISE](/reference/connectors-kibana/cisco-ise-action-type.md): Look up network sessions, quarantine endpoints with ANC policies, disconnect or re-authenticate sessions, and read endpoints, groups, and network devices in Cisco Identity Services Engine.
+
 **Threat intelligence**
 
 - [AbuseIPDB](/reference/connectors-kibana/abuseipdb-action-type.md): Check IP reputation and report abusive IPs.

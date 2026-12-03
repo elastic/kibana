@@ -109,4 +109,5 @@ export * from './specs/microsoft_sql_server/microsoft_sql_server';
 export * from './specs/trend_vision_one/trend_vision_one';
 export * from './specs/crowdstrike2/crowdstrike2';
 export * from './specs/cisco_duo/cisco_duo';
+export * from './specs/cisco_ise/cisco_ise';
 export * from './specs/pingone/pingone';
