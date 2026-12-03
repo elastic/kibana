@@ -12,16 +12,11 @@ import { mobilePanelQuery } from '../../../common/mobile/filters';
 import {
   FREEZE_REPORTS_LOOKBACK_MS,
   withFreezeReports,
+  type FreezeReports,
   type FreezeReportsRow,
 } from '../../../common/mobile/freezes';
 import { OTEL_LOGS_INDEX } from '../../../common/otel_data';
 import { runEsql, timeFilter } from '../../lib/esql';
-
-/** Whether the application reported an ANR (EDOT Android) and a hang (EDOT iOS). */
-export interface FreezeReports {
-  anr: boolean;
-  hang: boolean;
-}
 
 /**
  * Whether the application reported each kind of freeze in the range or `FREEZE_REPORTS_LOOKBACK_MS`

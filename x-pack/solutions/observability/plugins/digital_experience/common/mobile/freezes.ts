@@ -143,8 +143,41 @@ export const withFreezeSeries = (
     .pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
 };
 
+type FreezeSessionsColumn = 'androidSessions' | 'iosSessions' | 'anrSessions' | 'hangSessions';
+
+/** Per kind of freeze: the platform whose SDK reports it, and the columns of their sessions. */
+const FREEZE_SESSIONS = {
+  anr: {
+    platform: MOBILE_PLATFORM.android,
+    platformSessions: 'androidSessions',
+    freezeSessions: 'anrSessions',
+  },
+  hang: {
+    platform: MOBILE_PLATFORM.ios,
+    platformSessions: 'iosSessions',
+    freezeSessions: 'hangSessions',
+  },
+} as const satisfies Record<
+  FreezeKind,
+  { platform: string; platformSessions: FreezeSessionsColumn; freezeSessions: FreezeSessionsColumn }
+>;
+
+/** Whether an application's SDKs reported each kind of freeze: ANRs on Android, hangs on iOS. */
+export type FreezeReports = Readonly<Record<FreezeKind, boolean>>;
+
+const reportedKinds = (reports: FreezeReports): FreezeKind[] =>
+  Object.values(FREEZE_KINDS).filter((kind) => reports[kind]);
+
+/**
+ * The kind of `kinds` when it's the only one: only then are its platform's sessions counted apart,
+ * as with both kinds they're every session. An aggregation filtered on every document costs about
+ * as much as all the other release stats.
+ */
+const onlyKindOf = (kinds: readonly FreezeKind[]): FreezeKind | undefined =>
+  kinds.length === 1 ? kinds[0] : undefined;
+
 const sessionsWhere = (
-  column: 'androidSessions' | 'iosSessions' | 'anrSessions' | 'hangSessions',
+  column: FreezeSessionsColumn,
   condition: ESQLAstExpression
 ): ESQLSingleAstItem =>
   Builder.expression.where([
@@ -153,17 +186,31 @@ const sessionsWhere = (
   ]);
 
 /**
- * Distinct sessions (`session.id`, case-insensitive) per platform, and those with an ANR or a
- * hang, as `STATS` fields: a freeze rate counts only the platforms whose SDK reports its freezes.
+ * Distinct sessions (`session.id`, case-insensitive) with each reported kind of freeze, as `STATS`
+ * fields, and those of its platform when it's the only kind reported: a freeze rate counts only the
+ * platforms whose SDK reports their freezes.
  */
-export const freezeSessionStats = (): ESQLSingleAstItem[] => [
-  sessionsWhere('androidSessions', esql.exp`${resultColumn('platform')} == ${MOBILE_PLATFORM.android}`),
-  sessionsWhere('iosSessions', esql.exp`${resultColumn('platform')} == ${MOBILE_PLATFORM.ios}`),
-  sessionsWhere('anrSessions', isFreezeOfKind(FREEZE_KINDS.anr)),
-  sessionsWhere('hangSessions', isFreezeOfKind(FREEZE_KINDS.hang)),
-];
+export const freezeSessionStats = (reports: FreezeReports): ESQLSingleAstItem[] => {
+  const kinds = reportedKinds(reports);
+  const onlyKind = onlyKindOf(kinds);
+  const platformStats = onlyKind
+    ? [
+        sessionsWhere(
+          FREEZE_SESSIONS[onlyKind].platformSessions,
+          esql.exp`${resultColumn('platform')} == ${FREEZE_SESSIONS[onlyKind].platform}`
+        ),
+      ]
+    : [];
+  return [
+    ...platformStats,
+    ...kinds.map((kind) =>
+      sessionsWhere(FREEZE_SESSIONS[kind].freezeSessions, isFreezeOfKind(kind))
+    ),
+  ];
+};
 
 export interface FreezeSessionsRow {
+  [RESULT_COLUMNS.sessions]?: number;
   [RESULT_COLUMNS.androidSessions]?: number;
   [RESULT_COLUMNS.iosSessions]?: number;
   [RESULT_COLUMNS.anrSessions]?: number;
@@ -172,21 +219,26 @@ export interface FreezeSessionsRow {
 
 /**
  * The sessions of the platforms whose SDK reported a freeze of its kind (ANRs on Android, hangs
- * on iOS), and those of them with one; a platform is disjoint from the other, so they add up.
+ * on iOS), and those of them with one, from a row of `freezeSessionStats` of the same `reports`.
  */
 export const reportedFreezeSessions = (
   row: FreezeSessionsRow,
-  reports: { anr: boolean; hang: boolean }
+  reports: FreezeReports
 ): { sessions: number; freezeSessions: number } => {
-  const countOf = (column: keyof FreezeSessionsRow, isReported: boolean) =>
-    isReported ? (row[column] ?? 0) : 0;
+  const kinds = reportedKinds(reports);
+  if (kinds.length === 0) {
+    return { sessions: 0, freezeSessions: 0 };
+  }
+  const countOf = (column: FreezeSessionsColumn | 'sessions'): number =>
+    row[RESULT_COLUMNS[column]] ?? 0;
+  const onlyKind = onlyKindOf(kinds);
   return {
-    sessions:
-      countOf(RESULT_COLUMNS.androidSessions, reports.anr) +
-      countOf(RESULT_COLUMNS.iosSessions, reports.hang),
-    freezeSessions:
-      countOf(RESULT_COLUMNS.anrSessions, reports.anr) +
-      countOf(RESULT_COLUMNS.hangSessions, reports.hang),
+    sessions: countOf(onlyKind ? FREEZE_SESSIONS[onlyKind].platformSessions : 'sessions'),
+    // A session runs on one platform, so its ANRs and hangs don't overlap
+    freezeSessions: kinds.reduce(
+      (total, kind) => total + countOf(FREEZE_SESSIONS[kind].freezeSessions),
+      0
+    ),
   };
 };
 

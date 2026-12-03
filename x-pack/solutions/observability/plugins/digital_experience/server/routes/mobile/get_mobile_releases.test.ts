@@ -267,6 +267,24 @@ describe('getMobileReleases', () => {
     );
   });
 
+  it('reads the freeze reports first, so the stats skip the platform split when both kinds are reported', async () => {
+    const { client, run, requests } = setup({
+      reports: [{ anrs: 1, hangs: 2 }],
+      stats: [{ ...stats('1', 400), anr_sessions: 6, hang_sessions: 2 }],
+    });
+
+    const { releases } = await run();
+
+    expect(
+      releases.map(({ freezesReported, freezeRate }) => [freezesReported, freezeRate])
+    ).toEqual([[true, 0.02]]);
+    expect(kindOf(String(client.esql.query.mock.calls[0][0].query))).toBe('reports');
+    const [{ query }] = requests('stats');
+    expect(query).not.toContain('android_sessions');
+    expect(query).not.toContain('ios_sessions');
+    expect(query).toContain('hang_sessions = COUNT_DISTINCT(');
+  });
+
   it('counts only the sessions of the platforms whose SDK reported their freezes', async () => {
     const { run } = setup({
       // Hangs on iOS, but never an ANR on Android

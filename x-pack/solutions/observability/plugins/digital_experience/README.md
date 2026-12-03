@@ -290,10 +290,12 @@ on serverless and stateful.
   `elastic.error.threshold` values they were reported with, as a lower threshold reports more,
   shorter hangs. Both attributes are proposed to the SDKs and read with `TO_DOUBLE`. The release
   table's **Freeze rate** is the share of a release's sessions (case-insensitive) with an ANR or a
-  hang, on the platforms whose SDK reported a freeze of their kind as above: the release stats
-  query counts the Android and iOS sessions and those with an ANR or a hang
-  (`freezeSessionStats`), and the route adds up the reported platforms (`reportedFreezeSessions`),
-  so an Android release of an application whose iOS SDK reports hangs isn't a confident 0%. Unlike
+  hang, on the platforms whose SDK reported a freeze of their kind as above. The route reads those
+  reports first, then the release stats count the sessions with each reported kind
+  (`freezeSessionStats`), and the sessions of its platform only when one kind is reported: a
+  filtered aggregation over every document cost about 2 seconds of 6 on 3 days of synthtrace data.
+  `reportedFreezeSessions` picks the sessions of the reported platforms, so an Android release of an
+  application whose iOS SDK reports hangs isn't a confident 0%. Unlike
   Google Play's ANR rate, it counts sessions rather than daily users, and every ANR, seen by the
   user or not. A release with no session on such a platform reads "—" (`freezesReported`), and one
   with fewer than 100 of them "Not enough data". If the freeze-report lookup fails, the route logs it

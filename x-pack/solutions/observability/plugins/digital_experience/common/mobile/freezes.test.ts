@@ -50,25 +50,47 @@ describe('withFreezeSeries', () => {
 });
 
 describe('freezeSessionStats', () => {
-  it('counts the sessions per platform, and those with an ANR or a hang, case-insensitive', () => {
-    const sessions =
-      'COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL)))';
-    expect(
-      normalized(
-        mobilePanelQuery({ serviceName: 'shop-mobile' }).pipe`STATS ${freezeSessionStats()}`.print(
-          'basic'
-        )
-      )
-    ).toContain(
-      `| STATS android_sessions = ${sessions} WHERE platform == "android", ios_sessions = ${sessions} WHERE platform == "ios", anr_sessions = ${sessions} WHERE TO_STRING(\`attributes.elastic.error.kind\`) == "anr", hang_sessions = ${sessions} WHERE TO_STRING(\`attributes.elastic.error.kind\`) == "hang"`
+  const sessions =
+    'COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL)))';
+  const anrSessions = `anr_sessions = ${sessions} WHERE TO_STRING(\`attributes.elastic.error.kind\`) == "anr"`;
+  const hangSessions = `hang_sessions = ${sessions} WHERE TO_STRING(\`attributes.elastic.error.kind\`) == "hang"`;
+  const printed = (reports: { anr: boolean; hang: boolean }) =>
+    normalized(
+      mobilePanelQuery({ serviceName: 'shop-mobile' }).pipe`STATS ${freezeSessionStats(
+        reports
+      )}, n = COUNT(*)`.print('basic')
     );
+
+  it('counts the sessions with each kind of freeze, case-insensitive, without splitting the platforms when both kinds are reported', () => {
+    expect(printed({ anr: true, hang: true })).toContain(
+      `| STATS ${anrSessions}, ${hangSessions}, n = COUNT(*)`
+    );
+  });
+
+  it('counts the sessions of the platform of the only kind reported', () => {
+    expect(printed({ anr: true, hang: false })).toContain(
+      `| STATS android_sessions = ${sessions} WHERE platform == "android", ${anrSessions}, n = COUNT(*)`
+    );
+    expect(printed({ anr: false, hang: true })).toContain(
+      `| STATS ios_sessions = ${sessions} WHERE platform == "ios", ${hangSessions}, n = COUNT(*)`
+    );
+  });
+
+  it('counts nothing without reports', () => {
+    expect(freezeSessionStats({ anr: false, hang: false })).toEqual([]);
   });
 });
 
 describe('reportedFreezeSessions', () => {
-  const row = { android_sessions: 300, ios_sessions: 200, anr_sessions: 6, hang_sessions: 4 };
+  const row = {
+    sessions: 500,
+    android_sessions: 300,
+    ios_sessions: 200,
+    anr_sessions: 6,
+    hang_sessions: 4,
+  };
 
-  it('adds up the platforms whose freezes are reported', () => {
+  it('counts every session when both kinds are reported', () => {
     expect(reportedFreezeSessions(row, { anr: true, hang: true })).toEqual({
       sessions: 500,
       freezeSessions: 10,
@@ -76,6 +98,10 @@ describe('reportedFreezeSessions', () => {
   });
 
   it("leaves out a platform whose SDK hasn't reported its freezes", () => {
+    expect(reportedFreezeSessions(row, { anr: true, hang: false })).toEqual({
+      sessions: 300,
+      freezeSessions: 6,
+    });
     expect(reportedFreezeSessions(row, { anr: false, hang: true })).toEqual({
       sessions: 200,
       freezeSessions: 4,
@@ -87,7 +113,7 @@ describe('reportedFreezeSessions', () => {
   });
 
   it('counts the columns ES|QL drops as none', () => {
-    expect(reportedFreezeSessions({ android_sessions: 120 }, { anr: true, hang: true })).toEqual({
+    expect(reportedFreezeSessions({ sessions: 120 }, { anr: true, hang: true })).toEqual({
       sessions: 120,
       freezeSessions: 0,
     });
