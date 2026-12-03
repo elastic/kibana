@@ -20,8 +20,13 @@ import {
 
 describe('policy definitions', () => {
   it('gives each policy its own rule id and finds the policy back from it', () => {
-    AI_POLICIES.forEach(({ id }) => expect(getPolicyIdFromRuleId(getPolicyRuleId(id))).toBe(id));
-    expect(getPolicyIdFromRuleId('something-else')).toBeUndefined();
+    AI_POLICIES.forEach(({ id }) =>
+      expect(getPolicyIdFromRuleId(getPolicyRuleId(id, 'demo'), 'demo')).toBe(id)
+    );
+    expect(getPolicyIdFromRuleId('something-else', 'demo')).toBeUndefined();
+    expect(getPolicyRuleId('tool-not-approved', 'a')).not.toBe(
+      getPolicyRuleId('tool-not-approved', 'b')
+    );
   });
 
   it('keeps only valid values, trimmed, lower-cased and once', () => {

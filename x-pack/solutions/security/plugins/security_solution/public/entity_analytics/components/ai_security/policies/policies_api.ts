@@ -63,14 +63,14 @@ const readLastRun = async (http: HttpSetup, ruleId: string): Promise<PolicyState
 };
 
 /** The three policies in this space: each rule where it exists, its approved values and its last run. */
-export const readPolicies = async (http: HttpSetup): Promise<PolicyState[]> => {
+export const readPolicies = async (http: HttpSetup, spaceId: string): Promise<PolicyState[]> => {
   const { items } = await http.get<{ items: PolicyRule[] }>(RULES, {
     version: PUBLIC,
     query: { per_page: 100 },
   });
   return Promise.all(
     AI_POLICIES.map(async ({ id }) => {
-      const rule = items.find((item) => item.id === getPolicyRuleId(id));
+      const rule = items.find((item) => item.id === getPolicyRuleId(id, spaceId));
       return {
         policyId: id,
         rule,
@@ -89,7 +89,7 @@ export const setUpPolicies = async (http: HttpSetup, spaceId: string, existing: 
         http.post(RULES, {
           version: PUBLIC,
           body: JSON.stringify({
-            id: getPolicyRuleId(policy.id),
+            id: getPolicyRuleId(policy.id, spaceId),
             ...buildPolicyRuleBody({
               id: policy.id,
               space: spaceId,
@@ -113,16 +113,26 @@ export const publishPolicy = async (
     space: spaceId,
     approved,
   });
-  return http.patch<PolicyRule>(`${RULES}/${encodeURIComponent(getPolicyRuleId(policyId))}`, {
-    version: PUBLIC,
-    body: JSON.stringify({ metadata, schedule, query, grouping }),
-  });
+  return http.patch<PolicyRule>(
+    `${RULES}/${encodeURIComponent(getPolicyRuleId(policyId, spaceId))}`,
+    {
+      version: PUBLIC,
+      body: JSON.stringify({ metadata, schedule, query, grouping }),
+    }
+  );
 };
 
 /** Turns the rule on or off. The engine also raises the rule's version for this, so the revision rises too. */
-export const setPolicyEnabled = async (http: HttpSetup, policyId: AiPolicyId, enabled: boolean) =>
+export const setPolicyEnabled = async (
+  http: HttpSetup,
+  spaceId: string,
+  policyId: AiPolicyId,
+  enabled: boolean
+) =>
   http.post(
-    `${RULES}/${encodeURIComponent(getPolicyRuleId(policyId))}/${enabled ? '_enable' : '_disable'}`,
+    `${RULES}/${encodeURIComponent(getPolicyRuleId(policyId, spaceId))}/${
+      enabled ? '_enable' : '_disable'
+    }`,
     {
       version: PUBLIC,
     }
@@ -179,6 +189,7 @@ export interface PolicyRevision {
 /** The engine's change history of a policy's rule, newest first, each entry the revision it made. */
 export const readPolicyRevisions = async (
   http: HttpSetup,
+  spaceId: string,
   policyId: AiPolicyId
 ): Promise<PolicyRevision[]> => {
   const { items } = await http.get<{
@@ -189,7 +200,7 @@ export const readPolicyRevisions = async (
       action: string;
       actor?: { name?: string };
     }>;
-  }>(CHANGES, { version: INTERNAL, query: { rule_id: getPolicyRuleId(policyId) } });
+  }>(CHANGES, { version: INTERNAL, query: { rule_id: getPolicyRuleId(policyId, spaceId) } });
   return items.map((item) => ({
     version: item.version,
     changedAt: item.created_at,
@@ -201,12 +212,13 @@ export const readPolicyRevisions = async (
 /** The rule as it was at one revision. */
 export const readPolicyRevisionSnapshot = async (
   http: HttpSetup,
+  spaceId: string,
   policyId: AiPolicyId,
   version: number
 ): Promise<PolicyRule | undefined> => {
   const { items } = await http.get<{ items: Array<{ id: string; version: number }> }>(CHANGES, {
     version: INTERNAL,
-    query: { rule_id: getPolicyRuleId(policyId) },
+    query: { rule_id: getPolicyRuleId(policyId, spaceId) },
   });
   const change = items.find((item) => item.version === version);
   if (!change) return undefined;

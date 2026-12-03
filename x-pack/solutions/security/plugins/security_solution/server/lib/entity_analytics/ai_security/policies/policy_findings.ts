@@ -60,7 +60,7 @@ export const readPolicyFindings = async ({
         bool: {
           filter: [{ term: { space_id: spaceId } }, { term: { status: 'breached' } }],
           should: AI_POLICIES.map(({ id }) => {
-            const ruleId = getPolicyRuleId(id);
+            const ruleId = getPolicyRuleId(id, spaceId);
             return {
               bool: {
                 filter: [
@@ -104,13 +104,14 @@ export const readPolicyFindings = async ({
     )?.actions;
     if (!actions) break;
     for (const bucket of actions.buckets) {
-      const policyId = getPolicyIdFromRuleId(bucket.key.rule);
+      const policyId = getPolicyIdFromRuleId(bucket.key.rule, spaceId);
       const data = bucket.first.hits.hits[0]?._source?.data;
       if (policyId && data) {
         ruleEvents += bucket.doc_count;
         findings.push(
           toFinding({
             policyId,
+            spaceId,
             row: data,
             revision: bucket.first_revision.value,
             latestRevision: bucket.last_revision.value,

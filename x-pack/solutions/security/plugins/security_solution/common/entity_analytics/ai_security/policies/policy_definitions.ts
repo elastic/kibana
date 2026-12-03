@@ -76,11 +76,15 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
 export const getPolicy = (id: string): AiPolicyDefinition | undefined =>
   AI_POLICIES.find((policy) => policy.id === id);
 
-/** The id of the policy's rule in the space. */
-export const getPolicyRuleId = (id: AiPolicyId): string => `ai-security-${id}`;
+/**
+ * The id of the policy's rule in the space. Universal Alerting rule IDs are unique across spaces on this
+ * build (a second space creating the same ID gets a 409), so the space is part of the ID.
+ */
+export const getPolicyRuleId = (id: AiPolicyId, space: string): string =>
+  `ai-security-${space}-${id}`;
 
-export const getPolicyIdFromRuleId = (ruleId: string): AiPolicyId | undefined =>
-  AI_POLICIES.find((policy) => getPolicyRuleId(policy.id) === ruleId)?.id;
+export const getPolicyIdFromRuleId = (ruleId: string, space: string): AiPolicyId | undefined =>
+  AI_POLICIES.find((policy) => getPolicyRuleId(policy.id, space) === ruleId)?.id;
 
 /** How far back a rule reads on each run, and the window the preview reads. */
 export const POLICY_LOOKBACK = '7d';

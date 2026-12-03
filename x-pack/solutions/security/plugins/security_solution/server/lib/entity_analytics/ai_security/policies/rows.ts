@@ -67,19 +67,21 @@ export const toPreviewAction = (row: Row): PolicyPreviewAction => {
 
 export const toFinding = ({
   policyId,
+  spaceId,
   row,
   revision,
   latestRevision,
   evaluations,
 }: {
   policyId: AiPolicyId;
+  spaceId: string;
   row: Row;
   revision: number;
   latestRevision: number;
   evaluations: number;
 }): PolicyFinding => ({
   policyId,
-  ruleId: getPolicyRuleId(policyId),
+  ruleId: getPolicyRuleId(policyId, spaceId),
   revision,
   latestRevision,
   evaluations,

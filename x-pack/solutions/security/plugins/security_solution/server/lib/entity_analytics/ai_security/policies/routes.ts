@@ -87,7 +87,7 @@ export const registerAiPoliciesRoutes = ({
     async ({ body, spaceId }) => ({
       policies: AI_POLICIES.map((policy) => ({
         id: policy.id,
-        ruleId: getPolicyRuleId(policy.id),
+        ruleId: getPolicyRuleId(policy.id, spaceId),
         body: buildPolicyRuleBody({
           id: policy.id,
           space: spaceId,

@@ -53,7 +53,7 @@ describe('readPolicyFindings', () => {
         actions: {
           buckets: [
             {
-              key: { rule: 'ai-security-claude-code-outside-domain', action: 'c|1' },
+              key: { rule: 'ai-security-demo-claude-code-outside-domain', action: 'c|1' },
               doc_count: 4,
               first: {
                 hits: {

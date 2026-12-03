@@ -42,7 +42,7 @@ export const usePolicies = () => {
   const policies = useQuery({
     queryKey,
     enabled: !!spaceId,
-    queryFn: () => readPolicies(http),
+    queryFn: () => readPolicies(http, spaceId ?? 'default'),
   });
   const refresh = useCallback(() => {
     queryClient.invalidateQueries([AI_AGENTS_QUERY_KEYS.policies]);
@@ -59,7 +59,7 @@ export const usePolicies = () => {
   );
   const toggle = useMutation(
     ({ policyId, enabled }: { policyId: AiPolicyId; enabled: boolean }) =>
-      setPolicyEnabled(http, policyId, enabled),
+      setPolicyEnabled(http, spaceId ?? 'default', policyId, enabled),
     { onSuccess: refresh }
   );
   return {
@@ -140,10 +140,15 @@ export const useFindingEvidence = (finding: PolicyFinding | undefined) => {
     queryFn: async () => ({
       snapshot: await readPolicyRevisionSnapshot(
         http,
+        spaceId ?? 'default',
         finding?.policyId as AiPolicyId,
         finding?.revision as number
       ),
-      changes: await readPolicyRevisions(http, finding?.policyId as AiPolicyId),
+      changes: await readPolicyRevisions(
+        http,
+        spaceId ?? 'default',
+        finding?.policyId as AiPolicyId
+      ),
     }),
   });
   return { record, revision };
