@@ -15,7 +15,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { getRouterLinkProps } from '@kbn/router-utils';
-import { PanelMessageAction, PanelMessageProps, PanelMessageSeverity } from './types';
+import type { PanelMessageAction, PanelMessageProps, PanelMessageSeverity } from './types';
 
 const SEVERITY_ICONS: Readonly<
   Record<

@@ -26,13 +26,10 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { EmbeddableApiContext } from '@kbn/presentation-publishing';
 import { useStateFromPublishingSubject } from '@kbn/presentation-publishing';
 import { useErrorTextStyle } from '@kbn/react-hooks';
-import { renderSearchError } from '@kbn/search-errors';
+import { EsError, renderSearchError } from '@kbn/search-errors';
 import { Markdown } from '@kbn/shared-ux-markdown';
 import type { ActionExecutionMeta } from '@kbn/ui-actions-plugin/public';
-import {
-  PanelMessage,
-  PresentationPanelError as PresentationPanelMessageError,
-} from '@kbn/presentation-panel-message';
+import { PanelMessage, resolvePanelMessage } from '@kbn/presentation-panel-message';
 
 import { ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { triggers } from '@kbn/ui-actions-plugin/public';
@@ -147,6 +144,15 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     };
   }, [api]);
 
+  const panelMessage = useMemo(() => {
+    const resolved = resolvePanelMessage(error);
+    if (!resolved || resolved.onViewDetails) return resolved;
+    // Offer "View details" when the message was built from an Elasticsearch error.
+    return error.cause instanceof EsError
+      ? { ...resolved, onViewDetails: error.cause.openInInspector }
+      : resolved;
+  }, [error]);
+
   const searchErrorDisplay = renderSearchError(error);
 
   const actions = searchErrorDisplay?.actions ?? [];
@@ -175,8 +181,8 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     >
       {isNarrow ? (
         <NarrowError error={error} />
-      ) : error instanceof PresentationPanelMessageError ? (
-        <PanelMessage {...error.panelMessage} />
+      ) : panelMessage ? (
+        <PanelMessage {...panelMessage} />
       ) : (
         <EuiFlexGroup direction="column" gutterSize="l" css={styles.innerWrapperStyles}>
           <EuiFlexItem grow={false}>

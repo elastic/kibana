@@ -7,11 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
-
-import { i18n } from '@kbn/i18n';
 import type { MouseEvent, ReactNode } from 'react';
-import { FormattedMessage } from '@kbn/i18n-react';
 
 export type PanelMessageSeverity = 'error' | 'warning' | 'info';
 
@@ -52,14 +48,4 @@ export interface PanelMessageProps {
   /** Adds a "View details" link to the end of the body, used to reveal the raw Elasticsearch error. */
   readonly onViewDetails?: () => void;
   readonly 'data-test-subj'?: string;
-}
-
-export class PresentationPanelError extends Error {
-  public readonly panelMessage: PanelMessageProps;
-
-  constructor(panelMessage: PanelMessageProps) {
-    super(panelMessage.title);
-    this.name = 'PresentationPanelMessage';
-    this.panelMessage = panelMessage;
-  }
 }

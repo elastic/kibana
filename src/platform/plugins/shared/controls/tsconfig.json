@@ -39,6 +39,7 @@
     "@kbn/controls-constants",
     "@kbn/controls-schemas",
     "@kbn/presentation-util",
+    "@kbn/presentation-panel-message",
     "@kbn/kql",
     "@kbn/control-group-renderer",
     "@kbn/utility-types",

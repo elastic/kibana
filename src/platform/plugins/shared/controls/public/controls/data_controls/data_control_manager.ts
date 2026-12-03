@@ -37,6 +37,7 @@ import { type StateComparators } from '@kbn/presentation-publishing';
 import { initializeStateManager } from '@kbn/presentation-publishing/state_manager';
 import type { StateManager, WithAllKeys } from '@kbn/presentation-publishing/state_manager/types';
 
+import { MissingDataSourceError } from '@kbn/presentation-panel-message';
 import { dataService, dataViewsService } from '../../services/kibana_services';
 import { openDataControlEditor } from './open_data_control_editor';
 import type { DataControlApi, DataControlFieldFormatter, ValuesSourceFetchPlan } from './types';
@@ -44,7 +45,6 @@ import { initializeLabelManager, defaultControlLabelComparators } from '../contr
 import { getESQLSingleColumnValues } from '../../../common/options_list';
 import { getControlsTimezone } from '../utils';
 import { getDataViewIdFromESQLQuery } from '../utils/get_data_view_id_from_esql_query';
-import { MissingDataViewError } from '@kbn/presentation-panel-message';
 
 export const defaultDataControlComparators: StateComparators<DataControlState> = {
   ...defaultControlLabelComparators,
@@ -144,8 +144,12 @@ export const initializeDataControlManager = async <EditorState extends object = 
           dataSource = await dataViewsService.get(currentDataViewId ?? '');
           return { dataSource };
         } catch (error) {
-          console.log({ error });
-          return { error: new MissingDataViewError(currentDataViewId ?? '') };
+          return {
+            error: new MissingDataSourceError(
+              { kind: 'dataView', names: [currentDataViewId ?? ''] },
+              { cause: error }
+            ),
+          };
         }
       })
     )
