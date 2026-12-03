@@ -471,6 +471,16 @@ describe('ActionsMenu — insertion context', () => {
     expect(screen.queryByText('Triggers')).not.toBeInTheDocument();
   });
 
+  it('trigger mode finds a trigger leaf when searching', () => {
+    renderComponent({ insertionContext: { mode: 'trigger' } });
+    fireEvent.change(screen.getByPlaceholderText('Search step, command or # to go to a step'), {
+      target: { value: 'manu' },
+    });
+    const optionTexts = screen.queryAllByRole('option').map((option) => option.textContent);
+    expect(optionTexts.some((text) => text?.includes('Manual'))).toBe(true);
+    expect(optionTexts.some((text) => text?.includes('Alert'))).toBe(false);
+  });
+
   it('trigger mode hides Manual when it is listed in disabledTriggerIds', () => {
     renderComponent({ insertionContext: { mode: 'trigger' }, disabledTriggerIds: ['manual'] });
     expect(screen.queryByText('Manual')).not.toBeInTheDocument();
