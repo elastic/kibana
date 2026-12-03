@@ -199,7 +199,7 @@ const renderScorecardReportYaml = ({
 export const DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW = {
   id: DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
   pluginId: 'digitalExperience',
-  version: 2,
+  version: 1,
   billable: false,
   yamlTemplate: renderScorecardReportYaml,
   management: {
