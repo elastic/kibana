@@ -67,11 +67,13 @@ custom:
 });
 
 describe('serverless project roles', () => {
-  const roleFiles = readdirSync(SERVERLESS_ROLES_ROOT_PATH, { recursive: true, encoding: 'utf8' })
-    .filter((path) => path.endsWith('roles.yml'))
-    .map((path) => resolve(SERVERLESS_ROLES_ROOT_PATH, path));
+  const roleFiles = readdirSync(SERVERLESS_ROLES_ROOT_PATH, {
+    recursive: true,
+    encoding: 'utf8',
+  }).filter((path) => path.endsWith('roles.yml'));
 
-  it.each(roleFiles)('%s can be read as role names and API-ready descriptors', (roleFile) => {
+  it.each(roleFiles)('%s can be read as role names and API-ready descriptors', (relativePath) => {
+    const roleFile = resolve(SERVERLESS_ROLES_ROOT_PATH, relativePath);
     expect(readRolesFromResource(roleFile).length).toBeGreaterThan(0);
 
     const descriptors = Object.values(readRolesDescriptorsFromResource(roleFile)) as Array<{
@@ -84,7 +86,8 @@ describe('serverless project roles', () => {
 
   // Serverless Elasticsearch only exposes a predefined role through the Query Role API when it is
   // marked `_public`, as in the elasticsearch-controller role definitions these files mirror.
-  it.each(roleFiles)('%s marks predefined roles as public and reserved', (roleFile) => {
+  it.each(roleFiles)('%s marks predefined roles as public and reserved', (relativePath) => {
+    const roleFile = resolve(SERVERLESS_ROLES_ROOT_PATH, relativePath);
     const roles = parseYaml(readFileSync(roleFile, 'utf8')) as Record<
       string,
       { metadata?: Record<string, unknown> }

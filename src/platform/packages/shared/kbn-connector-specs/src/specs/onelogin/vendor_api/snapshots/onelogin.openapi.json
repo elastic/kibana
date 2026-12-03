@@ -1,0 +1,952 @@
+{
+  "components": {
+    "schemas": {
+      "Error": {
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "getUserApps_200_response_inner": {
+        "properties": {
+          "extension": {
+            "type": "boolean"
+          },
+          "icon_url": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "login_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provisioning_enabled": {
+            "type": "boolean"
+          },
+          "provisioning_state": {
+            "enum": [
+              "unknown",
+              "provisioning",
+              "modifying",
+              "deleting",
+              "provisioning_pending_approval",
+              "deleting_pending_approval",
+              "modifying_pending_approval",
+              "linking",
+              "provisioned",
+              "deleted",
+              "modifying_failed",
+              "provisioning_failed",
+              "deleting_failed",
+              "linking_failed",
+              "disabled",
+              "nonexistent",
+              "modifying_pending_approval_then_disabled"
+            ],
+            "type": "string"
+          },
+          "provisioning_status": {
+            "enum": [
+              "enabling",
+              "disabling",
+              "enabling_pending_approval",
+              "disabling_pendding_approval",
+              "enabled",
+              "disabled",
+              "disabling_failed",
+              "enabling_failed"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "id": {
+        "type": "integer"
+      },
+      "lockAccountUser_request": {
+        "properties": {
+          "locked_until": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "locked_until"
+        ],
+        "type": "object"
+      },
+      "user": {
+        "properties": {
+          "activated_at": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "department": {
+            "type": "string"
+          },
+          "directory_id": {
+            "type": "integer"
+          },
+          "distinguished_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "firstname": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "invalid_login_attempts": {
+            "type": "integer"
+          },
+          "invitation_sent_at": {
+            "type": "string"
+          },
+          "last_login": {
+            "type": "string"
+          },
+          "lastname": {
+            "type": "string"
+          },
+          "locked_until": {
+            "type": "string"
+          },
+          "manager_ad_id": {
+            "type": "string"
+          },
+          "manager_user_id": {
+            "type": "string"
+          },
+          "member_of": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "password_algorithm": {
+            "type": "string"
+          },
+          "password_changed_at": {
+            "type": "string"
+          },
+          "password_confirmation": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "preferred_locale_code": {
+            "type": "string"
+          },
+          "role_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minLength": 1,
+            "type": "array"
+          },
+          "salt": {
+            "type": "string"
+          },
+          "samaccountname": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              7,
+              8
+            ],
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "trusted_idp_id": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "userprincipalname": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "OAuth2": {
+        "flows": {
+          "clientCredentials": {
+            "scopes": {
+              "Authentication Only": "Gives the credential pair the ability to generate an access token that can perform POST calls only to authentication endpoints, providing least privileged access to authentication code. These endpoints include:\n  - Verify Factor (SAML Assertion)\n  - Generate SAML Assertion\n  - Verify Factor (Login)\n  - Create Session Login Token\n  - Log User Out",
+              "Manage All": "Gives the credential pair the ability to generate an access token that can perform GET, POST, PUT, and DELETE calls for all available API resources, including the ability to set passwords and assign and remove roles.",
+              "Manage users": "Gives the credential pair the ability to generate an access token that can perform GET, POST, PUT, and DELETE calls available for the User, Role, and Group API resources, with the exception of setting passwords and assigning and removing roles",
+              "Read All": "Gives the credential pair the ability to generate an access token that can perform GET calls available for all API resources.",
+              "Read Users": "Gives the credential pair the ability to generate an access token that can perform GET calls available for the User, Role, and Group API resources."
+            },
+            "tokenUrl": "https://your-api-subdomain.onelogin.com/auth/oauth2/v2/token"
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "title": "OneLogin API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/api/1/users/{user_id}/lock_user": {
+      "put": {
+        "operationId": "lockAccountUser",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/id"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/lockAccountUser_request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2": [
+              "Manage All"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/1/users/{user_id}/logout": {
+      "put": {
+        "operationId": "logOutUser",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/id"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2": [
+              "Manage users",
+              "Manage All",
+              "Authentication Only"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/2/users": {
+      "get": {
+        "operationId": "listUsers2",
+        "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "created_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "created_until",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "updated_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "updated_until",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "last_login_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "last_login_until",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "firstname",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "lastname",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "email",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "username",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "samaccountname",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "directory_id",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "external_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "user_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "custom_attributes.{attribute_name}",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "enum": [
+                "apps",
+                "users",
+                "admins"
+              ],
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "app_id",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/user"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2": [
+              "Manage users",
+              "Manage All",
+              "Read All",
+              "Read Users"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/2/users/{user_id}": {
+      "delete": {
+        "operationId": "deleteUser2",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/id"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2": [
+              "Manage users",
+              "Manage All"
+            ]
+          }
+        ]
+      },
+      "get": {
+        "operationId": "getUser2",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/id"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/user"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2": [
+              "Manage users",
+              "Manage All",
+              "Read All",
+              "Read Users"
+            ]
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateUser2",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/id"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "mappings",
+            "required": false,
+            "schema": {
+              "enum": [
+                "async",
+                "sync",
+                "disabled"
+              ],
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "validate_policy",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "style": "form"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/user"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/user"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/2/users/{user_id}/apps": {
+      "get": {
+        "operationId": "getUserApps2",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/id"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "ignore_visibility",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/getUserApps_200_response_inner"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2": [
+              "Manage users",
+              "Manage All",
+              "Read All",
+              "Read Users"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://your-api-subdomain.onelogin.com"
+    }
+  ]
+}

@@ -1,0 +1,492 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { EuiProvider } from '@elastic/eui';
+import { InvalidEmailReason } from '@kbn/actions-plugin/common';
+import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
+import { I18nProvider } from '@kbn/i18n-react';
+import {
+  SCHEDULED_REPORTS_CREATE_ENDPOINT,
+  SCHEDULED_REPORT_UPDATE_ENDPOINT,
+  type ScheduledReport,
+} from '../../../../common/types/scheduled_reports';
+import { useApiClient } from '../../../hooks/use_api_client';
+import { useFormatters } from '../../../hooks/use_formatters';
+import { useKibanaServices } from '../../../hooks/use_kibana_services';
+import { ScheduleReportFlyout, type ScheduleReportFlyoutProps } from './schedule_report_flyout';
+import { useEmailConnectors } from './use_email_connectors';
+
+jest.mock('../../../hooks/use_api_client');
+jest.mock('../../../hooks/use_formatters');
+jest.mock('../../../hooks/use_kibana_services');
+jest.mock('./use_email_connectors');
+
+const fetchMock = jest.fn();
+const addSuccess = jest.fn();
+const refreshConnectors = jest.fn();
+
+const EXISTING_REPORT: ScheduledReport = {
+  id: 'system-digital-experience-scorecard-report-1',
+  reportType: 'scorecard',
+  serviceName: 'shop',
+  name: 'Monday checkout scorecard',
+  environment: 'production',
+  lookbackDays: 7,
+  schedule: {
+    frequency: 'WEEKLY',
+    weekday: 'MO',
+    hour: 9,
+    minute: 0,
+    timeZone: 'UTC',
+  },
+  connectorId: 'email-1',
+  version: 3,
+  connectorName: 'SMTP Primary',
+  recipients: ['team@example.com'],
+  enabled: true,
+};
+
+const renderFlyout = (props: Partial<ScheduleReportFlyoutProps> = {}) =>
+  render(
+    <I18nProvider>
+      <EuiProvider>
+        <ScheduleReportFlyout
+          serviceName="shop"
+          environments={['production', 'staging']}
+          onClose={jest.fn()}
+          {...props}
+        />
+      </EuiProvider>
+    </I18nProvider>
+  );
+
+describe('ScheduleReportFlyout', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(useApiClient).mockReturnValue({ fetch: fetchMock } as never);
+    jest.mocked(useFormatters).mockReturnValue({ timeZone: 'Europe/Berlin' } as never);
+    jest.mocked(useKibanaServices).mockReturnValue({
+      application: {
+        getUrlForApp: jest.fn(
+          (_appId: string, options?: { path?: string }) => `/app/management${options?.path ?? ''}`
+        ),
+      },
+      notifications: { toasts: { addSuccess, addError: jest.fn() } },
+    } as never);
+    jest.mocked(useEmailConnectors).mockReturnValue({
+      available: true,
+      emailEnabled: true,
+      emailConnectors: [
+        { id: 'email-1', name: 'SMTP Primary' },
+        { id: 'email-2', name: 'SMTP Backup' },
+      ],
+      isLoading: false,
+      error: undefined,
+      refresh: refreshConnectors,
+    });
+  });
+
+  it('creates a scheduled report with selected cadence, connector, and recipients', async () => {
+    const onClose = jest.fn();
+    const onSaved = jest.fn();
+    fetchMock.mockResolvedValue({
+      ...EXISTING_REPORT,
+      name: 'Weekly Scorecard: shop (production)',
+    });
+
+    renderFlyout({ defaultEnvironment: 'production', onClose, onSaved });
+
+    const recipientsBox = screen.getByTestId('digitalExperienceScheduleReportRecipients');
+    const recipientInput = within(recipientsBox).getByRole('combobox');
+    fireEvent.change(recipientInput, { target: { value: 'alerts@example.com' } });
+    fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith(SCHEDULED_REPORTS_CREATE_ENDPOINT, {
+      params: {
+        path: { serviceName: 'shop' },
+        body: expect.objectContaining({
+          reportType: 'scorecard',
+          name: 'Weekly Scorecard: shop (production)',
+          environment: 'production',
+          lookbackDays: 7,
+          connectorId: 'email-1',
+          recipients: ['alerts@example.com'],
+          enabled: true,
+          schedule: expect.objectContaining({
+            frequency: 'WEEKLY',
+            weekday: 'MO',
+            hour: 9,
+            minute: 0,
+            timeZone: 'Europe/Berlin',
+          }),
+        }),
+      },
+    });
+    expect(addSuccess).toHaveBeenCalled();
+    expect(onSaved).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('edits an existing scheduled report and switches frequency to monthly', async () => {
+    const onClose = jest.fn();
+    const onSaved = jest.fn();
+    fetchMock.mockResolvedValue({ ...EXISTING_REPORT, name: 'Monthly summary' });
+
+    renderFlyout({ report: EXISTING_REPORT, onClose, onSaved });
+
+    fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportName'), {
+      target: { value: 'Monthly summary' },
+    });
+    fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportFrequency'), {
+      target: { value: 'MONTHLY' },
+    });
+    fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportMonthday'), {
+      target: { value: '15' },
+    });
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith(SCHEDULED_REPORT_UPDATE_ENDPOINT, {
+      params: {
+        path: { serviceName: 'shop', scheduleId: EXISTING_REPORT.id },
+        body: expect.objectContaining({
+          reportType: 'scorecard',
+          name: 'Monthly summary',
+          expectedVersion: 3,
+          schedule: expect.objectContaining({
+            frequency: 'MONTHLY',
+            monthday: 15,
+            hour: 9,
+            minute: 0,
+            timeZone: 'UTC',
+          }),
+        }),
+      },
+    });
+    expect(onSaved).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('shows a warning callout and disables Save when no email connectors exist', () => {
+    jest.mocked(useEmailConnectors).mockReturnValue({
+      available: true,
+      emailEnabled: true,
+      emailConnectors: [],
+      isLoading: false,
+      error: undefined,
+      refresh: refreshConnectors,
+    });
+
+    renderFlyout();
+
+    expect(screen.getByTestId('digitalExperienceScheduleReportNoConnectors')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('digitalExperienceScheduleReportFlyoutOpenConnectorsLink')
+    ).toHaveAttribute('href', '/app/management/insightsAndAlerting/triggersActionsConnectors');
+    expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeDisabled();
+  });
+
+  it('shows a disabled-type warning without the Connectors link when .email is disabled', () => {
+    jest.mocked(useEmailConnectors).mockReturnValue({
+      available: true,
+      emailEnabled: false,
+      emailConnectors: [],
+      isLoading: false,
+      error: undefined,
+      refresh: refreshConnectors,
+    });
+
+    renderFlyout();
+
+    expect(screen.getByTestId('digitalExperienceScheduleReportEmailDisabled')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceScheduleReportFlyoutOpenConnectorsLink')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeDisabled();
+  });
+
+  it('shows an unavailable warning and disables Save when Workflows is unavailable', () => {
+    jest.mocked(useEmailConnectors).mockReturnValue({
+      available: false,
+      emailEnabled: false,
+      emailConnectors: [],
+      isLoading: false,
+      error: undefined,
+      refresh: refreshConnectors,
+    });
+
+    renderFlyout();
+
+    expect(screen.getByTestId('digitalExperienceScheduleReportUnavailable')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeDisabled();
+  });
+
+  it('keeps the flyout open and surfaces the HTTP response body message when saving fails', async () => {
+    const onClose = jest.fn();
+    const httpError = Object.assign(new Error('Bad Request'), {
+      body: { message: 'This application already has 20 scheduled reports.' },
+    });
+    fetchMock.mockRejectedValue(httpError);
+
+    renderFlyout({ report: EXISTING_REPORT, onClose });
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('digitalExperienceScheduleReportError')).toHaveTextContent(
+        'This application already has 20 scheduled reports.'
+      )
+    );
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps the environment text field editable when no known environments are passed', async () => {
+    fetchMock.mockResolvedValue({ ...EXISTING_REPORT, environment: 'staging' });
+
+    renderFlyout({ environments: undefined });
+
+    const envInput = screen.getByTestId('digitalExperienceScheduleReportEnvironment');
+    expect(envInput.tagName).toBe('INPUT');
+    fireEvent.change(envInput, { target: { value: 's' } });
+    expect(screen.getByTestId('digitalExperienceScheduleReportEnvironment').tagName).toBe('INPUT');
+    fireEvent.change(envInput, { target: { value: 'staging' } });
+
+    const recipientsBox = screen.getByTestId('digitalExperienceScheduleReportRecipients');
+    const recipientInput = within(recipientsBox).getByRole('combobox');
+    fireEvent.change(recipientInput, { target: { value: 'team@example.com' } });
+    fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith(
+      SCHEDULED_REPORTS_CREATE_ENDPOINT,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          body: expect.objectContaining({ environment: 'staging' }),
+        }),
+      })
+    );
+  });
+
+  it('deduplicates recipients case-insensitively and preserves invalid input for correction', async () => {
+    fetchMock.mockResolvedValue(EXISTING_REPORT);
+
+    renderFlyout();
+
+    const recipientsBox = screen.getByTestId('digitalExperienceScheduleReportRecipients');
+    const recipientInput = within(recipientsBox).getByRole('combobox');
+
+    fireEvent.change(recipientInput, { target: { value: 'not-an-email' } });
+    fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+    expect(screen.getByText('"not-an-email" is not a valid email address.')).toBeInTheDocument();
+    expect(recipientInput).toHaveValue('not-an-email');
+
+    fireEvent.change(recipientInput, { target: { value: 'Team@example.com, team@example.com' } });
+    expect(
+      screen.queryByText('"not-an-email" is not a valid email address.')
+    ).not.toBeInTheDocument();
+    fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith(
+      SCHEDULED_REPORTS_CREATE_ENDPOINT,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          body: expect.objectContaining({ recipients: ['Team@example.com'] }),
+        }),
+      })
+    );
+  });
+
+  it('keeps a typed environment selected when known environments load later', () => {
+    const { rerender } = renderFlyout({ environments: undefined });
+
+    fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportEnvironment'), {
+      target: { value: 'qa' },
+    });
+
+    rerender(
+      <I18nProvider>
+        <EuiProvider>
+          <ScheduleReportFlyout
+            serviceName="shop"
+            environments={['production', 'staging']}
+            onClose={jest.fn()}
+          />
+        </EuiProvider>
+      </I18nProvider>
+    );
+
+    const envSelect = screen.getByTestId('digitalExperienceScheduleReportEnvironment');
+    expect(envSelect.tagName).toBe('SELECT');
+    expect(envSelect).toHaveValue('qa');
+  });
+
+  it('validates empty recipients before calling the API', () => {
+    renderFlyout();
+
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByText('Add at least one recipient email address.')).toBeInTheDocument();
+  });
+
+  it('sorts deprecated connectors last, marks them, and auto-selects a non-deprecated one', () => {
+    jest.mocked(useEmailConnectors).mockReturnValue({
+      available: true,
+      emailEnabled: true,
+      emailConnectors: [
+        { id: 'old-1', name: 'Legacy SMTP', isDeprecated: true },
+        { id: 'new-1', name: 'Active SMTP', isDeprecated: false },
+      ],
+      isLoading: false,
+      error: undefined,
+      refresh: refreshConnectors,
+    });
+
+    renderFlyout();
+
+    const select = screen.getByTestId(
+      'digitalExperienceScheduleReportConnector'
+    ) as HTMLSelectElement;
+    expect(select.value).toBe('new-1');
+    expect(Array.from(select.options).map((option) => option.text)).toEqual([
+      'Active SMTP',
+      'Legacy SMTP (deprecated)',
+    ]);
+  });
+
+  it('updates default name and lookback on frequency/environment changes until edited by the user', () => {
+    renderFlyout({
+      environments: ['production', ENVIRONMENT_NOT_DEFINED_VALUE],
+    });
+
+    const nameInput = screen.getByTestId('digitalExperienceScheduleReportName');
+    const envSelect = screen.getByTestId(
+      'digitalExperienceScheduleReportEnvironment'
+    ) as HTMLSelectElement;
+    const lookbackSelect = screen.getByTestId('digitalExperienceScheduleReportLookback');
+    const frequencySelect = screen.getByTestId('digitalExperienceScheduleReportFrequency');
+
+    expect(Array.from(envSelect.options).map((option) => option.text)).toContain('Not defined');
+
+    fireEvent.change(frequencySelect, { target: { value: 'DAILY' } });
+    expect(lookbackSelect).toHaveValue('1');
+    expect(nameInput).toHaveValue('Daily Scorecard: shop');
+
+    fireEvent.change(envSelect, { target: { value: ENVIRONMENT_NOT_DEFINED_VALUE } });
+    expect(nameInput).toHaveValue('Daily Scorecard: shop (Not defined)');
+
+    // Once customized, changing frequency leaves the custom name and lookback intact.
+    fireEvent.change(nameInput, { target: { value: 'Custom scorecard' } });
+    fireEvent.change(lookbackSelect, { target: { value: '14' } });
+    fireEvent.change(frequencySelect, { target: { value: 'MONTHLY' } });
+    expect(nameInput).toHaveValue('Custom scorecard');
+    expect(lookbackSelect).toHaveValue('14');
+  });
+
+  it('surfaces email domain allowlist rejections from Actions validateEmailAddresses', () => {
+    jest.mocked(useKibanaServices).mockReturnValue({
+      application: {
+        getUrlForApp: jest.fn(() => '/app/management'),
+      },
+      notifications: { toasts: { addSuccess, addError: jest.fn() } },
+      validateEmailAddresses: jest.fn((emails: string[]) =>
+        emails.map((address) => ({
+          address,
+          valid: false,
+          reason: InvalidEmailReason.notAllowed,
+        }))
+      ),
+    } as never);
+
+    renderFlyout();
+
+    const recipientsBox = screen.getByTestId('digitalExperienceScheduleReportRecipients');
+    const recipientInput = within(recipientsBox).getByRole('combobox');
+    fireEvent.change(recipientInput, { target: { value: 'outside@blocked.test' } });
+    fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+
+    expect(
+      screen.getByText('"outside@blocked.test" is not allowed by the email domain allowlist.')
+    ).toBeInTheDocument();
+  });
+
+  it('disables Cancel and prevents closing while a save is in flight', async () => {
+    const onClose = jest.fn();
+    let resolveSave!: (report: ScheduledReport) => void;
+    fetchMock.mockReturnValue(
+      new Promise<ScheduledReport>((resolve) => {
+        resolveSave = resolve;
+      })
+    );
+
+    renderFlyout({ report: EXISTING_REPORT, onClose });
+
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+    const cancelButton = screen.getByTestId('digitalExperienceScheduleReportFlyoutCancelButton');
+    expect(cancelButton).toBeDisabled();
+    fireEvent.click(cancelButton);
+    expect(onClose).not.toHaveBeenCalled();
+
+    resolveSave(EXISTING_REPORT);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('adds attribute filters and KQL and validates invalid KQL before saving', async () => {
+    fetchMock.mockResolvedValue(EXISTING_REPORT);
+    renderFlyout({
+      defaultKuery: 'user_agent.name : "Chrome"',
+    });
+
+    const filterValueBox = screen.getByTestId('digitalExperienceScheduleReportFilterValue');
+    const filterInput = within(filterValueBox).getByRole('combobox');
+    fireEvent.change(filterInput, { target: { value: 'Mobile' } });
+    fireEvent.keyDown(filterInput, { key: 'Enter', code: 'Enter' });
+
+    expect(screen.getByTestId('digitalExperienceOverviewPill-device-Mobile')).toHaveTextContent(
+      'Device: Mobile'
+    );
+
+    const recipientsBox = screen.getByTestId('digitalExperienceScheduleReportRecipients');
+    const recipientInput = within(recipientsBox).getByRole('combobox');
+    fireEvent.change(recipientInput, { target: { value: 'team@example.com' } });
+    fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+
+    // Invalid KQL with wildcard field blocks submission.
+    const kueryInput = screen.getByTestId('digitalExperienceScheduleReportKuery');
+    fireEvent.change(kueryInput, { target: { value: 'browser.* : "Chrome"' } });
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Valid KQL submits both filters and kuery.
+    fireEvent.change(kueryInput, { target: { value: 'user_agent.name : "Chrome"' } });
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith(
+      SCHEDULED_REPORTS_CREATE_ENDPOINT,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          body: expect.objectContaining({
+            filters:
+              '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+            kuery: 'user_agent.name : "Chrome"',
+          }),
+        }),
+      })
+    );
+  });
+});

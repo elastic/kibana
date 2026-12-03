@@ -1,5 +1,5 @@
 {
-  "sha1": "1e3b5ffb98a996ea673eb414f5c0671c753de512",
+  "sha1": "7ed199a7fadc4d0d0431ed393419625bd22e2cfe",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -222,7 +222,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/ui/tests/overview_save_lens_visualization.spec.ts",
-        "line": 14,
+        "line": 17,
         "column": 11
       }
     },

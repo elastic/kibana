@@ -6,9 +6,10 @@
  */
 
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import { ExecutionError } from '@kbn/workflows/server';
+import { encodeOverviewFilters } from '../../common/overview_filters_param';
 import type { ScorecardReport } from '../../common/types/scorecard';
 import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
 import { getScorecardReport } from '../lib/report/get_scorecard_report';
@@ -50,12 +51,15 @@ const run = async (
   input: {
     service_name: string;
     environment?: string;
+    filters?: string;
+    kuery?: string;
     lookback_days?: number;
     time_zone?: string;
   } = {
     service_name: 'shop',
     lookback_days: 7,
-  }
+  },
+  options: { kibanaUrl?: string; spaceId?: string } = {}
 ) => {
   const abortSignal = new AbortController().signal;
   const coreLogger = loggingSystemMock.createLogger();
@@ -65,7 +69,14 @@ const run = async (
   );
   const result = await definition.handler({
     input,
-    contextManager: { getScopedEsClient: () => scopedEsClient, getFakeRequest: () => request },
+    contextManager: {
+      getContext: () => ({
+        kibanaUrl: options.kibanaUrl,
+        workflow: options.spaceId ? { spaceId: options.spaceId } : undefined,
+      }),
+      getScopedEsClient: () => scopedEsClient,
+      getFakeRequest: () => ({ ...request, spaceId: options.spaceId }),
+    },
     abortSignal,
     logger: loggingSystemMock.createLogger(),
   } as unknown as Parameters<typeof definition.handler>[0]);
@@ -198,5 +209,67 @@ describe('digital-experience.getScorecardReport', () => {
 
     expect(checkPrivileges).not.toHaveBeenCalled();
     expect(getScorecardReportMock).toHaveBeenCalled();
+  });
+
+  it('links to the scorecard in Kibana using the workflow context URL and space', async () => {
+    getScorecardReportMock.mockResolvedValue({ ...REPORT, environment: 'production' });
+
+    const { result } = await run(
+      { service_name: 'shop', environment: 'production', lookback_days: 3 },
+      { kibanaUrl: 'https://kibana.example.com/', spaceId: 'ops' }
+    );
+
+    expect(result.output?.summary).toContain(
+      '[View full scorecard in Kibana](https://kibana.example.com/s/ops/app/digital_experience/shop/reports/scorecard?environment=production&rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z)'
+    );
+  });
+
+  it('omits the space prefix in the Kibana link for the default space', async () => {
+    const { result } = await run(
+      { service_name: 'shop', lookback_days: 3 },
+      { kibanaUrl: 'https://kibana.example.com', spaceId: 'default' }
+    );
+
+    expect(result.output?.summary).toContain(
+      '[View full scorecard in Kibana](https://kibana.example.com/app/digital_experience/shop/reports/scorecard?rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z)'
+    );
+  });
+
+  it('passes filters and kuery to getScorecardReport, summary, and Kibana link', async () => {
+    const encodedFilters = encodeOverviewFilters({
+      device: [{ value: 'Mobile', exclude: false }],
+    });
+    const { result } = await run(
+      {
+        service_name: 'shop',
+        filters: encodedFilters,
+        kuery: 'user_agent.name : "Chrome"',
+        lookback_days: 3,
+      },
+      { kibanaUrl: 'https://kibana.example.com', spaceId: 'default' }
+    );
+
+    expect(getScorecardReportMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filters: { device: [{ value: 'Mobile', exclude: false }] },
+        kuery: expect.objectContaining({ bool: expect.anything() }),
+      })
+    );
+    expect(result.output?.summary).toContain(
+      'Filters: Device: Mobile · KQL: user_agent.name : "Chrome"'
+    );
+    expect(result.output?.summary).toContain('filters=');
+    expect(result.output?.summary).toContain('kuery=');
+  });
+
+  it('rejects invalid filters or KQL with ValidationError', async () => {
+    const badFilters = await run({ service_name: 'shop', filters: 'not-valid-rison' });
+    expect(badFilters.result.error).toBeInstanceOf(ExecutionError);
+    expect((badFilters.result.error as ExecutionError).type).toBe('ValidationError');
+
+    const badKuery = await run({ service_name: 'shop', kuery: 'browser.* : "Chrome"' });
+    expect(badKuery.result.error).toBeInstanceOf(ExecutionError);
+    expect((badKuery.result.error as ExecutionError).type).toBe('ValidationError');
+    expect(getScorecardReportMock).not.toHaveBeenCalled();
   });
 });
