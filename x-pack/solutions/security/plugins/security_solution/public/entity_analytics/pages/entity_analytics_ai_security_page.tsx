@@ -33,6 +33,7 @@ import { useApprovedLists } from '../components/ai_security/hooks/use_approved_l
 import { ApprovedToolsControl } from '../components/ai_security/components/approved_tools_control';
 import { getEmailDomain } from '../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { useAgentGroups } from '../components/ai_security/hooks/use_agent_groups';
+import { useStartSessionJob } from '../components/ai_security/hooks/use_start_session_job';
 import { AiAgentsTable } from '../components/ai_security/components/ai_agents_table';
 import { AiAgentTiles } from '../components/ai_security/components/ai_agent_tiles';
 import { IntegrationCards } from '../components/ai_security/components/integration_cards';
@@ -120,6 +121,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
     isError: sessionRecords.isError,
     missing: sessionRecords.data?.missing,
   });
+  useStartSessionJob({ enabled: sessionsEnabled, missing: listState === 'missing' });
   const allSessionRows = useMemo(
     () => buildSessionList(sessionRecords.data?.data ?? [], sessionAlerts.data ?? []),
     [sessionRecords.data, sessionAlerts.data]
