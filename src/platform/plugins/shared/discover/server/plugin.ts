@@ -85,6 +85,7 @@ export class DiscoverServerPlugin implements Plugin<
 
     registerRoutes(
       core.http,
+      core.getStartServices,
       core.userActivity,
       this.logger,
       plugins.usageCollection?.createUsageCounter('discover_sessions_api')

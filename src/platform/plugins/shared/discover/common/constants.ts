@@ -77,3 +77,4 @@ export const DISCOVER_SESSION_INTERNAL_API_BASE_PATH = '/internal/discover_sessi
 export const DISCOVER_SESSION_API_ACCESS = 'public' as const;
 export const DISCOVER_SESSION_API_VERSION = '2023-10-31';
 export const DISCOVER_SESSION_INTERNAL_API_VERSION = '1';
+export const DISCOVER_SESSION_HISTORY_API_PATH = `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/{id}/history`;

@@ -16,9 +16,11 @@ import { registerInternalRoutes } from './register_internal_routes';
 import { registerUpsertRoute } from './register_upsert_route';
 import { registerSearchRoute } from './register_search_route';
 import { registerSanitizeRoute } from './register_sanitize_route';
+import { registerChangeHistoryRoutes } from '../change_history/register_routes';
 
 export const registerRoutes = (
   http: HttpServiceSetup,
+  getStartServices: CoreSetup['getStartServices'],
   userActivity: CoreSetup['userActivity'],
   logger: Logger,
   usageCounter: UsageCounter | undefined
@@ -32,4 +34,5 @@ export const registerRoutes = (
   registerDeleteRoute(versioned, userActivity, logger, usageCounter);
   registerSanitizeRoute(versioned, logger);
   registerInternalRoutes(versioned, userActivity, logger);
+  registerChangeHistoryRoutes(versioned, getStartServices, logger);
 };
