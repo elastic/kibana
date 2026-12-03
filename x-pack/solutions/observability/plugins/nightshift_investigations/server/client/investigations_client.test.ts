@@ -87,6 +87,7 @@ const conversations = {
   bulkGet: jest.fn(),
   create: jest.fn(),
   patchMetadata: jest.fn(),
+  delete: jest.fn(),
   addEvents: jest.fn(),
 };
 
@@ -246,6 +247,7 @@ beforeEach(() => {
   conversations.patchMetadata.mockResolvedValue({ conversation: {}, changedFields: ['status'] });
   conversations.get.mockResolvedValue({ events: [] });
   conversations.addEvents.mockResolvedValue([]);
+  conversations.delete.mockResolvedValue(true);
   subjectsClient.upsertSubjects.mockResolvedValue([]);
   subjectsClient.findConversationIdsBySubjects.mockResolvedValue([]);
   subjectsClient.listByConversationIds.mockResolvedValue([]);
@@ -843,7 +845,7 @@ describe('NightshiftInvestigationsClient.start()', () => {
     ['alert', { type: 'alert' as const, id: 'alert-1' }, alertContext],
     ['significant event', { type: 'significant_event' as const, id: 'event-1' }, undefined],
   ])(
-    'denies an automatic %s investigation before installation, launch, or persistence',
+    'denies an automatic %s investigation before installation, launch, or persistence, and gives its claim back',
     async (_label, subject, context) => {
       mockManagement.getWorkflow.mockResolvedValue(mockWorkflow);
       investigationQuotaCallback.mockResolvedValue({ allowed: false });
@@ -860,7 +862,7 @@ describe('NightshiftInvestigationsClient.start()', () => {
       expect(investigationQuotaCallback).toHaveBeenCalledTimes(1);
       expect(installInvestigationAgentMock).not.toHaveBeenCalled();
       expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
-      expect(subjectsClient.claimSubjects).not.toHaveBeenCalled();
+      expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
     }
   );
 
@@ -936,7 +938,6 @@ describe('NightshiftInvestigationsClient.start()', () => {
 
     expect(telemetry.reportInvestigationStarted).toHaveBeenCalledWith(
       expect.objectContaining({
-        workflow_execution_id: 'exec-1',
         automation_id: 'a1',
         event_id: 'event-1',
         source_workflow_execution_id: 'discovery-exec',
@@ -1020,7 +1021,6 @@ describe('NightshiftInvestigationsClient.start()', () => {
 
     expect(telemetry.reportInvestigationStarted).toHaveBeenCalledWith(
       expect.objectContaining({
-        workflow_execution_id: 'investigation-exec',
         source_workflow_execution_id: 'alert-producer-exec',
       })
     );
@@ -1548,12 +1548,15 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
     mockManagement.runWorkflow.mockResolvedValue('exec-1');
   });
 
-  it('claims the subjects, runs the workflow, and leaves recording the subjects to it', async () => {
+  it('claims the subjects, records them on the new conversation, and runs the workflow', async () => {
     await expect(startAlerts('alert-1', 'alert-2')).resolves.toEqual({
       investigation_id: 'inv-new',
     });
 
-    expect(subjectsClient.upsertSubjects).not.toHaveBeenCalled();
+    expect(subjectsClient.upsertSubjects).toHaveBeenCalledWith('inv-new', [
+      expect.objectContaining({ type: 'alert', id: 'alert-1' }),
+      expect.objectContaining({ type: 'alert', id: 'alert-2' }),
+    ]);
     expect(subjectsClient.claimSubjects).toHaveBeenCalledWith(
       expect.objectContaining({
         conversationId: 'inv-new',
@@ -1572,39 +1575,87 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
     });
   });
 
-  it('creates the conversation of a new investigation once the start is accepted, with the run recorded', async () => {
+  it('creates the conversation and its subjects after the claim and records the run after the launch', async () => {
     await expect(startAlerts('alert-1')).resolves.toEqual({ investigation_id: 'inv-new' });
 
-    // The run is recorded in the creating write, so the investigation never reads as not in
-    // progress between its creation and a separate metadata patch.
     expect(conversations.create).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'inv-new',
         templateId: 'investigation',
-        metadata: { severity: 'medium', workflow_execution_ids: ['exec-1'] },
+        metadata: { severity: 'medium' },
       })
     );
-    expect(conversations.patchMetadata).not.toHaveBeenCalled();
-    // After the claim and the run, so a denied or failed start creates nothing.
+    expect(subjectsClient.upsertSubjects).toHaveBeenCalledWith('inv-new', [
+      expect.objectContaining({ type: 'alert', id: 'alert-1' }),
+    ]);
+    expect(conversations.patchMetadata).toHaveBeenCalledWith('inv-new', {
+      workflow_execution_ids: ['exec-1'],
+    });
     expect(subjectsClient.claimSubjects.mock.invocationCallOrder[0]).toBeLessThan(
       conversations.create.mock.invocationCallOrder[0]
     );
-    expect(mockManagement.runWorkflow.mock.invocationCallOrder[0]).toBeLessThan(
-      conversations.create.mock.invocationCallOrder[0]
+    expect(conversations.create.mock.invocationCallOrder[0]).toBeLessThan(
+      mockManagement.runWorkflow.mock.invocationCallOrder[0]
     );
   });
 
-  it('does not record the run again when the workflow created the conversation first', async () => {
-    withConversations(makeConversation({ id: 'inv-new', workflowExecutionIds: ['exec-1'] }));
+  it.each([
+    {
+      name: 'another run recorded itself first',
+      existing: ['exec-0'],
+      patched: ['exec-0', 'exec-1'],
+    },
+    { name: 'the run is already recorded', existing: ['exec-1'], patched: undefined },
+  ])('appends the run without overwriting when $name', async ({ existing, patched }) => {
+    conversations.bulkGet
+      .mockResolvedValueOnce(new Map())
+      .mockResolvedValue(
+        new Map([['inv-new', makeConversation({ id: 'inv-new', workflowExecutionIds: existing })]])
+      );
 
-    await expect(startAlerts('alert-1')).resolves.toEqual({ investigation_id: 'inv-new' });
+    await startAlerts('alert-1');
 
-    expect(conversations.create).not.toHaveBeenCalled();
-    expect(conversations.patchMetadata).not.toHaveBeenCalled();
+    const runPatches = conversations.patchMetadata.mock.calls.filter(
+      ([, patch]) => patch.workflow_execution_ids
+    );
+    expect(runPatches.map(([, patch]) => patch.workflow_execution_ids)).toEqual(
+      patched ? [patched] : []
+    );
   });
 
-  it('still starts the investigation when creating its conversation fails', async () => {
-    conversations.create.mockRejectedValueOnce(new Error('boom'));
+  describe('the started event', () => {
+    const telemetry = { reportInvestigationStarted: jest.fn() };
+    const startWithTelemetry = () =>
+      makeClient({ telemetry: telemetry as never }).start(
+        {
+          title: 'Latency is too high',
+          subject: { type: 'alert', id: 'alert-1' },
+          trigger_type: 'automatic',
+          context: { alerts: [makeAlert('alert-1')] },
+        },
+        { entryPoint: 'start_api' }
+      );
+
+    it('is reported once after the launch, with the execution id', async () => {
+      await startWithTelemetry();
+
+      expect(telemetry.reportInvestigationStarted).toHaveBeenCalledTimes(1);
+      expect(telemetry.reportInvestigationStarted).toHaveBeenCalledWith(
+        expect.objectContaining({ investigation_id: 'inv-new', workflow_execution_id: 'exec-1' })
+      );
+    });
+
+    it('is not reported when the launch fails', async () => {
+      mockManagement.runWorkflow.mockRejectedValueOnce(new Error('Workflow launch failed'));
+
+      await expect(startWithTelemetry()).rejects.toThrow('Workflow launch failed');
+
+      expect(telemetry.reportInvestigationStarted).not.toHaveBeenCalled();
+    });
+  });
+
+  it('still starts the investigation when recording the run fails', async () => {
+    conversations.patchMetadata.mockRejectedValueOnce(new Error('boom'));
 
     await expect(startAlerts('alert-1')).resolves.toEqual({ investigation_id: 'inv-new' });
 
@@ -1612,18 +1663,36 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
     expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
   });
 
-  it('creates no conversation when a start fails to run the workflow', async () => {
+  it('removes the conversation of a new investigation when the workflow fails to launch', async () => {
     mockManagement.runWorkflow.mockRejectedValueOnce(new Error('Workflow launch failed'));
 
     await expect(startAlerts('alert-1')).rejects.toThrow('Workflow launch failed');
 
-    expect(conversations.create).not.toHaveBeenCalled();
+    expect(conversations.delete).toHaveBeenCalledWith('inv-new');
+    expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
   });
 
-  it('creates no conversation for a follow-up', async () => {
-    subjectsClient.claimSubjects.mockResolvedValue({ claimed: false, heldBy: 'inv-pending' });
+  it('keeps the conversation and the claims when a run recorded itself before the launch failed', async () => {
+    conversations.bulkGet
+      .mockResolvedValueOnce(new Map())
+      .mockResolvedValue(
+        new Map([
+          ['inv-new', makeConversation({ id: 'inv-new', workflowExecutionIds: ['exec-0'] })],
+        ])
+      );
+    mockManagement.runWorkflow.mockRejectedValueOnce(new Error('Workflow launch failed'));
 
-    await expect(startAlerts('alert-1')).resolves.toEqual({ investigation_id: 'inv-pending' });
+    await expect(startAlerts('alert-1')).rejects.toThrow('Workflow launch failed');
+
+    expect(conversations.delete).not.toHaveBeenCalled();
+    expect(subjectsClient.releaseClaims).not.toHaveBeenCalled();
+  });
+
+  it('creates no conversation for a follow-up whose conversation exists', async () => {
+    subjectsClient.claimSubjects.mockResolvedValue({ claimed: false, heldBy: 'inv-holder' });
+    withConversations(makeConversation({ id: 'inv-holder' }));
+
+    await expect(startAlerts('alert-1')).resolves.toEqual({ investigation_id: 'inv-holder' });
 
     expect(conversations.create).not.toHaveBeenCalled();
     expect(conversations.patchMetadata).not.toHaveBeenCalled();
@@ -1707,24 +1776,24 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
     expect(runInputs().subjects).toEqual([expect.objectContaining({ id: 'alert-2' })]);
   });
 
-  it('charges the automatic quota after matching and before claiming a new investigation', async () => {
+  it('charges the automatic quota after matching and claiming a new investigation', async () => {
     await startAlerts('alert-1');
 
     expect(investigationQuotaCallback).toHaveBeenCalledTimes(1);
     expect(agenticInvestigationsClient.findOpenBySubjects.mock.invocationCallOrder[0]).toBeLessThan(
-      investigationQuotaCallback.mock.invocationCallOrder[0]
-    );
-    expect(investigationQuotaCallback.mock.invocationCallOrder[0]).toBeLessThan(
       subjectsClient.claimSubjects.mock.invocationCallOrder[0]
+    );
+    expect(subjectsClient.claimSubjects.mock.invocationCallOrder[0]).toBeLessThan(
+      investigationQuotaCallback.mock.invocationCallOrder[0]
     );
   });
 
-  it('denies a new automatic investigation over quota without claiming its subjects', async () => {
+  it('denies a new automatic investigation over quota and gives its claim back', async () => {
     investigationQuotaCallback.mockResolvedValue({ allowed: false });
 
     await expect(startAlerts('alert-1')).rejects.toThrow(InvestigationQuotaDeniedError);
 
-    expect(subjectsClient.claimSubjects).not.toHaveBeenCalled();
+    expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
     expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
   });
 
@@ -1739,7 +1808,7 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
     ).rejects.toThrow('The daily limit for all investigations has been reached');
 
     expect(investigationQuotaCallback).toHaveBeenCalledWith('manual');
-    expect(subjectsClient.claimSubjects).not.toHaveBeenCalled();
+    expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
     expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
   });
 
@@ -1781,14 +1850,14 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
       await expect(startWithBudget(1)).rejects.toBeInstanceOf(InvestigationQuotaDeniedError);
 
       expect(await usage()).toBe(0);
-      expect(subjectsClient.claimSubjects).not.toHaveBeenCalled();
+      expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
     });
 
     it('does not charge the global quota when the automation budget denies the start', async () => {
       await expect(startWithBudget(0)).rejects.toBeInstanceOf(AutomationDailyLimitReachedError);
 
       expect(investigationQuotaCallback).not.toHaveBeenCalled();
-      expect(subjectsClient.claimSubjects).not.toHaveBeenCalled();
+      expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
     });
 
     it('admits one of two starts racing for the last slot', async () => {
@@ -1811,13 +1880,13 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
         investigationQuotaCallback.mockResolvedValue({ allowed: true, release });
       });
 
-      it('releases both slots when the start loses the claim and continues the holder', async () => {
+      it('charges neither slot when the start finds the claim held and continues the holder', async () => {
         subjectsClient.claimSubjects.mockResolvedValue({ claimed: false, heldBy: 'inv-holder' });
         withConversations(makeConversation({ id: 'inv-holder' }));
 
         await expect(startWithBudget(1)).resolves.toEqual({ investigation_id: 'inv-holder' });
 
-        expect(release).toHaveBeenCalledTimes(1);
+        expect(investigationQuotaCallback).not.toHaveBeenCalled();
         expect(await usage()).toBe(0);
       });
 
@@ -1829,12 +1898,12 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
         expect(await usage()).toBe(0);
       });
 
-      it('gives both slots back when the claim attempt fails', async () => {
+      it('charges nothing when the claim attempt fails', async () => {
         subjectsClient.claimSubjects.mockRejectedValue(new Error('claim conflict'));
 
         await expect(startWithBudget(1)).rejects.toThrow('claim conflict');
 
-        expect(release).toHaveBeenCalledTimes(1);
+        expect(investigationQuotaCallback).not.toHaveBeenCalled();
         expect(await usage()).toBe(0);
       });
 
@@ -2054,6 +2123,179 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
       })
     ).rejects.toThrow(InvestigationUnavailableError);
     expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
+  });
+});
+
+describe('NightshiftInvestigationsClient.open()', () => {
+  const release = jest.fn().mockResolvedValue(undefined);
+  const telemetry = {
+    reportInvestigationStarted: jest.fn(),
+    reportInvestigationSkipped: jest.fn(),
+  };
+  const alert = {
+    id: 'alert-1',
+    rule_id: 'rule-1',
+    rule_name: 'Latency is too high',
+    rule_type_id: 'apm.transaction_duration',
+    rule_category: 'Latency threshold',
+    reason: 'Latency is 2.5s',
+    status: 'active',
+    start: '2026-08-24T12:00:00.000Z',
+  };
+  const openAlert = (client = makeClient({ telemetry: telemetry as never })) =>
+    client.open(
+      {
+        title: 'Latency is too high',
+        subject: { type: 'alert', id: 'alert-1' },
+        trigger_type: 'manual',
+        context: { alerts: [alert] },
+      },
+      { entryPoint: 'start_api' }
+    );
+  const writtenRunIds = () => [
+    ...conversations.create.mock.calls.map(([{ metadata }]) => metadata?.workflow_execution_ids),
+    ...conversations.patchMetadata.mock.calls.map(([, patch]) => patch.workflow_execution_ids),
+  ];
+
+  beforeEach(() => {
+    release.mockClear();
+    investigationQuotaCallback.mockResolvedValue({ allowed: true, release });
+    mockNewInvestigationId.mockReturnValue('inv-new');
+    mockManagement.getWorkflow.mockResolvedValue({
+      id: BOUND_WORKFLOW_ID,
+      enabled: true,
+      valid: true,
+      definition: BOUND_DEFINITION,
+    });
+    mockManagement.runWorkflow.mockResolvedValue('exec-1');
+  });
+
+  describe('never launches, reports a start or writes a workflow execution id', () => {
+    it.each([
+      {
+        name: 'a new investigation',
+        arrange: () => {},
+        expected: { investigationId: 'inv-new', outcome: 'opened' },
+      },
+      {
+        name: 'a continued investigation',
+        arrange: () => {
+          agenticInvestigationsClient.findOpenBySubjects.mockResolvedValue([{ id: 'inv-open' }]);
+          withConversations(makeConversation({ id: 'inv-open' }));
+        },
+        expected: { investigationId: 'inv-open', outcome: 'continued' },
+      },
+      {
+        name: 'a claim holder without a conversation',
+        arrange: () => {
+          subjectsClient.claimSubjects.mockResolvedValue({ claimed: false, heldBy: 'inv-held' });
+        },
+        expected: { investigationId: 'inv-held', outcome: 'continued' },
+      },
+    ])('for $name', async ({ arrange, expected }) => {
+      arrange();
+
+      const opened = await openAlert();
+
+      expect(opened).toMatchObject(expected);
+      expect('release' in opened).toBe(expected.outcome === 'opened');
+      expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
+      expect(telemetry.reportInvestigationStarted).not.toHaveBeenCalled();
+      expect(writtenRunIds().filter((ids) => ids !== undefined)).toEqual([]);
+    });
+  });
+
+  it('reopens an investigation closed after the lookup', async () => {
+    agenticInvestigationsClient.findOpenBySubjects.mockResolvedValue([{ id: 'inv-closing' }]);
+    conversations.bulkGet
+      .mockResolvedValueOnce(new Map([['inv-closing', makeConversation({ id: 'inv-closing' })]]))
+      .mockResolvedValue(
+        new Map([['inv-closing', makeConversation({ id: 'inv-closing', status: 'closed' })]])
+      );
+
+    await openAlert();
+
+    expect(conversations.patchMetadata).toHaveBeenCalledWith('inv-closing', { status: 'open' });
+  });
+
+  describe('a redelivery, at a full quota,', () => {
+    it.each([
+      {
+        name: 'after the first attempt opened the investigation',
+        arrange: () => {
+          agenticInvestigationsClient.findOpenBySubjects.mockResolvedValue([{ id: 'inv-first' }]);
+          withConversations(makeConversation({ id: 'inv-first' }));
+        },
+        created: 0,
+      },
+      {
+        name: 'after the first attempt died before recording the subjects',
+        arrange: () => {
+          subjectsClient.claimSubjects.mockResolvedValue({ claimed: false, heldBy: 'inv-first' });
+          withConversations(makeConversation({ id: 'inv-first' }));
+        },
+        created: 0,
+      },
+      {
+        name: 'after the first attempt died between claiming and creating the conversation',
+        arrange: () => {
+          subjectsClient.claimSubjects.mockResolvedValue({ claimed: false, heldBy: 'inv-first' });
+        },
+        created: 1,
+      },
+    ])('$name continues the same investigation with no charge', async (testCase) => {
+      investigationQuotaCallback.mockResolvedValue({ allowed: false, limit: 1 });
+      testCase.arrange();
+
+      await expect(openAlert()).resolves.toMatchObject({
+        investigationId: 'inv-first',
+        outcome: 'continued',
+      });
+
+      expect(investigationQuotaCallback).not.toHaveBeenCalled();
+      expect(conversations.create).toHaveBeenCalledTimes(testCase.created);
+    });
+  });
+
+  it('gives the claim back when the charge is refused after it', async () => {
+    investigationQuotaCallback.mockResolvedValue({ allowed: false, limit: 1 });
+
+    await expect(openAlert()).rejects.toThrow(InvestigationQuotaDeniedError);
+
+    expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
+    expect(conversations.create).not.toHaveBeenCalled();
+  });
+
+  describe('release', () => {
+    it.each([
+      { name: 'no run recorded itself', executionIds: undefined, rolledBack: true },
+      { name: 'a run recorded itself', executionIds: ['exec-9'], rolledBack: false },
+    ])('of an opened investigation when $name', async ({ executionIds, rolledBack }) => {
+      conversations.bulkGet
+        .mockResolvedValueOnce(new Map())
+        .mockResolvedValue(
+          new Map([
+            ['inv-new', makeConversation({ id: 'inv-new', workflowExecutionIds: executionIds })],
+          ])
+        );
+      const { release: rollBack } = await openAlert();
+
+      await rollBack?.();
+
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(conversations.delete).toHaveBeenCalledTimes(rolledBack ? 1 : 0);
+      expect(subjectsClient.releaseClaims).toHaveBeenCalledTimes(rolledBack ? 1 : 0);
+    });
+  });
+
+  it('gives back the charge, the claims and the conversation when open fails', async () => {
+    subjectsClient.upsertSubjects.mockRejectedValueOnce(new Error('subjects unavailable'));
+
+    await expect(openAlert()).rejects.toThrow('subjects unavailable');
+
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
+    expect(conversations.delete).toHaveBeenCalledWith('inv-new');
   });
 });
 
