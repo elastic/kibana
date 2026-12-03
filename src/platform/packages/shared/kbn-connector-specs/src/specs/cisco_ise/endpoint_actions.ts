@@ -8,7 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { ersRequest, filterParam, pageParams, type SearchResultBody } from './client';
+import { ersRequest, filterParam, type SearchResultBody } from './client';
 import {
   GetEndpointInputSchema,
   ListEndpointGroupsInputSchema,
@@ -20,7 +20,6 @@ import {
   type GetEndpointInput,
   type ListEndpointGroupsInput,
   type ListEndpointsInput,
-  type ListIseNodesInput,
   type ListNetworkDevicesInput,
   type UpdateEndpointGroupInput,
   type UpdateEndpointInput,
@@ -33,7 +32,7 @@ const listParams = (input: {
   filterField?: string;
   filterOperator?: string;
   filterValue?: string;
-}) => ({ ...pageParams(input), ...filterParam(input) });
+}) => ({ size: input.size, page: input.page, ...filterParam(input) });
 
 /** What a partial update answers with, next to the fields ISE reports it changed. */
 const updated = (id: string, body: unknown, extra: Record<string, unknown> = {}) => ({
@@ -110,14 +109,13 @@ export const endpointActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the nodes of the ISE deployment. ISE answers with every node in one list and ignores size and page. Use it to find the policy service node name that terminateSession and reauthenticateEndpoint take.',
+      'List the nodes of the ISE deployment. ISE answers with every node in one list. Use it to find the policy service node name that terminateSession and reauthenticateEndpoint take.',
     input: ListIseNodesInputSchema,
-    handler: async (ctx, input: ListIseNodesInput) =>
+    handler: async (ctx) =>
       ersRequest<SearchResultBody>(ctx, {
         action: 'listIseNodes',
         method: 'GET',
         path: '/node',
-        params: pageParams(input),
       }),
   },
 

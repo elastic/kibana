@@ -102,7 +102,7 @@ The Cisco ISE connector exposes the following actions:
 
 ### Resolve a session [cisco-ise-resolve-session]
 
-`getSessionByIp`
+`getSession`
 :   Look up the active network session behind an IP or MAC address: who authenticated, the device, the network access device it came through, and the policy service node that owns it. Returns `found: false`, not an error, when ISE has no session for the address.
 
 `listActiveSessions`
@@ -131,10 +131,10 @@ The Cisco ISE connector exposes the following actions:
 :   List the network access devices ISE knows about, such as switches and wireless controllers, one page per call, optionally filtered by name. Use it to put a session in context: which device an endpoint connected through.
 
 `listIseNodes`
-:   List the nodes of the ISE deployment. ISE answers with every node in one list and ignores `size` and `page`. Use it to find the policy service node name that `terminateSession` and `reauthenticateEndpoint` take.
+:   List the nodes of the ISE deployment. ISE answers with every node in one list. Use it to find the policy service node name that `terminateSession` and `reauthenticateEndpoint` take.
 
 ## Filtering and paging [cisco-ise-filtering]
 
-The list actions that read the configuration API take a page `size` between 1 and 100, which defaults to 20, and a page number that starts at 1. For `listEndpoints`, `listEndpointGroups`, and `listNetworkDevices`, ISE returns HTTP 400 for a page beyond the last one; `listAncEndpoints` returns an empty list instead. `listIseNodes` is the exception: ISE returns every node in one answer whatever the page. Filter with `filterField`, `filterOperator`, and `filterValue` together, for example `name`, `EQ`, and `Android`; the connector sends them to ISE as `name.EQ.Android`. The operators are `EQ`, `NEQ`, `CONTAINS`, `NCONTAINS`, `STARTSW`, `NSTARTSW`, `ENDSW`, `NENDSW`, `GT`, and `LT`.
+The list actions that read the configuration API take a page `size` between 1 and 100, which defaults to 20, and a page number that starts at 1. For `listEndpoints`, `listEndpointGroups`, and `listNetworkDevices`, ISE returns HTTP 400 for a page beyond the last one; `listAncEndpoints` returns an empty list instead. `listIseNodes` takes no page inputs: ISE returns every node in one answer. Filter with `filterField`, `filterOperator`, and `filterValue` together, for example `name`, `EQ`, and `Android`; the connector sends them to ISE as `name.EQ.Android`. The operators are `EQ`, `NEQ`, `CONTAINS`, `NCONTAINS`, `STARTSW`, `NSTARTSW`, `ENDSW`, `NENDSW`, `GT`, and `LT`.
 
 `listActiveSessions` reads the Monitoring API, which returns the whole list in one answer and takes no page parameter. Use `maxItems` to cap what the action returns.

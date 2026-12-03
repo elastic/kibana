@@ -8,13 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import {
-  encodeSegment,
-  ersRequest,
-  isIseRefusal,
-  pageParams,
-  type SearchResultBody,
-} from './client';
+import { encodeSegment, ersRequest, isIseRefusal, type SearchResultBody } from './client';
 import {
   ApplyAncPolicyInputSchema,
   ClearAncPolicyInputSchema,
@@ -127,7 +121,7 @@ export const ancActions: ConnectorSpec['actions'] = {
         action: 'listAncEndpoints',
         method: 'GET',
         path: '/ancendpoint',
-        params: pageParams(input),
+        params: { size: input.size, page: input.page },
       }),
   },
 
@@ -156,7 +150,7 @@ export const ancActions: ConnectorSpec['actions'] = {
         action: 'listAncPolicies',
         method: 'GET',
         path: '/ancpolicy',
-        params: pageParams(input),
+        params: { size: input.size, page: input.page },
       }),
   },
 

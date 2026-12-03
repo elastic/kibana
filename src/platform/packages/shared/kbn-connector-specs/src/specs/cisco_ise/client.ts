@@ -123,12 +123,6 @@ export const ersRequest = async <T>(ctx: ActionContext, opts: ErsRequestOptions)
   }
 };
 
-/** `size` and `page` as the configuration API takes them. */
-export const pageParams = (input: { size: number; page: number }) => ({
-  size: input.size,
-  page: input.page,
-});
-
 /** The three filter inputs as the one `field.OPERATOR.value` value ISE expects. */
 export const filterParam = (input: {
   filterField?: string;

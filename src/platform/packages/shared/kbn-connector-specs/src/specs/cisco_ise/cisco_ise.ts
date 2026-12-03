@@ -105,7 +105,7 @@ export const CiscoIse: ConnectorSpec = {
     'Find out who and what is behind an address on the network, then contain the endpoint.',
     '',
     '### Investigate',
-    '- `getSessionByIp` takes an IP or a MAC address and answers `found: false` when there is no active session, rather than failing.',
+    '- `getSession` takes an IP or a MAC address and answers `found: false` when there is no active session, rather than failing.',
     '- `listActiveSessions` is the whole active list in one answer, capped by `maxItems`; it is the heaviest call on a busy deployment.',
     '- `getEndpoint` takes an endpoint identifier or a MAC address; `listEndpoints`, `listEndpointGroups` and `listNetworkDevices` take an optional filter, given as `filterField`, `filterOperator` and `filterValue` together.',
     '',

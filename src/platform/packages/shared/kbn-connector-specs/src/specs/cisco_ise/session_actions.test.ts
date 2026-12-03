@@ -39,10 +39,10 @@ const NO_SESSION =
   'Error in generating XML output. Error message = Session data is not available for 192.0.2.10.';
 
 describe('Cisco ISE session actions', () => {
-  describe('getSessionByIp', () => {
+  describe('getSession', () => {
     it('reads the session behind an IP address and parses the XML record', async () => {
       const ctx = mockCtx({ request: jest.fn().mockResolvedValue(xmlResponse(SESSION_XML)) });
-      const result = await runAction('getSessionByIp', ctx, { ip: '192.0.2.10' });
+      const result = await runAction('getSession', ctx, { ip: '192.0.2.10' });
 
       expect(sentRequests(ctx)).toEqual([
         {
@@ -56,13 +56,13 @@ describe('Cisco ISE session actions', () => {
 
     it('reads the session behind a MAC address on the MAC route', async () => {
       const ctx = mockCtx({ request: jest.fn().mockResolvedValue(xmlResponse(SESSION_XML)) });
-      await runAction('getSessionByIp', ctx, { macAddress: MAC });
+      await runAction('getSession', ctx, { macAddress: MAC });
       expect(sentRequests(ctx)[0].url).toBe(`${MNT}/Session/MACAddress/${MAC}`);
     });
 
     it('answers found false when ISE says session data is not available', async () => {
       const ctx = mockCtx({ request: jest.fn().mockRejectedValue(mntError(NO_SESSION)) });
-      expect(await runAction('getSessionByIp', ctx, { ip: '192.0.2.10' })).toEqual({
+      expect(await runAction('getSession', ctx, { ip: '192.0.2.10' })).toEqual({
         found: false,
         session: null,
       });
@@ -72,15 +72,15 @@ describe('Cisco ISE session actions', () => {
       const ctx = mockCtx({
         request: jest.fn().mockRejectedValue(mntError('Monitoring database is not reachable')),
       });
-      await expect(runAction('getSessionByIp', ctx, { ip: '192.0.2.10' })).rejects.toMatchObject({
+      await expect(runAction('getSession', ctx, { ip: '192.0.2.10' })).rejects.toMatchObject({
         message:
-          'Cisco ISE getSessionByIp failed with status code 500: Monitoring database is not reachable',
+          'Cisco ISE getSession failed with status code 500: Monitoring database is not reachable',
         response: { status: 500 },
       });
     });
 
     it('needs exactly one of ip and macAddress', () => {
-      expectInputs('getSessionByIp', [
+      expectInputs('getSession', [
         [{ ip: '192.0.2.10' }, true],
         [{ ip: '2001:db8::1' }, true],
         [{ ip: '192.0.2.10', macAddress: MAC }, false],
@@ -154,7 +154,6 @@ describe('Cisco ISE session actions', () => {
         `${MNT}/CoA/Disconnect/ise-psn-1/${MAC}/1/192.0.2.1/192.0.2.10`,
       ]);
       expect(result).toEqual({
-        results: true,
         requestType: 'disconnect',
         macAddress: MAC,
         psnHostname: 'ise-psn-1',
@@ -176,7 +175,7 @@ describe('Cisco ISE session actions', () => {
       expect(sentRequests(ctx).map((r) => r.url)).toEqual([
         `${MNT}/CoA/Disconnect/ise-psn-2/${MAC}/0/10.0.0.1/10.0.0.2`,
       ]);
-      expect(result.results).toBe(true);
+      expect(result.psnHostname).toBe('ise-psn-2');
     });
 
     it('fails when ISE reports that the disconnect did not run', async () => {
@@ -274,7 +273,6 @@ describe('Cisco ISE session actions', () => {
         `${MNT}/CoA/Reauth/ise-psn-1/${MAC}/2`,
       ]);
       expect(result).toEqual({
-        results: true,
         requestType: 'reauth',
         macAddress: MAC,
         psnHostname: 'ise-psn-1',

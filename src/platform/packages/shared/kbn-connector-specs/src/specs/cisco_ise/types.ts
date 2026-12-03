@@ -260,7 +260,7 @@ export type ListEndpointGroupsInput = z.infer<typeof ListEndpointGroupsInputSche
 export const ListNetworkDevicesInputSchema = ListInputSchema;
 export type ListNetworkDevicesInput = z.infer<typeof ListNetworkDevicesInputSchema>;
 
-export const ListIseNodesInputSchema = PagedInputSchema;
+export const ListIseNodesInputSchema = lazySchema(() => z.object({}).strict());
 export type ListIseNodesInput = z.infer<typeof ListIseNodesInputSchema>;
 
 export const UpdateEndpointInputSchema = lazySchema(() =>
@@ -315,7 +315,7 @@ export type UpdateEndpointGroupInput = z.infer<typeof UpdateEndpointGroupInputSc
 // Sessions and change of authorization
 // =============================================================================
 
-export const GetSessionByIpInputSchema = lazySchema(() =>
+export const GetSessionInputSchema = lazySchema(() =>
   z
     .object({
       ip: IpAddressSchema.optional().describe(
@@ -330,7 +330,7 @@ export const GetSessionByIpInputSchema = lazySchema(() =>
       message: 'Give either ip or macAddress, not both and not neither.',
     })
 );
-export type GetSessionByIpInput = z.infer<typeof GetSessionByIpInputSchema>;
+export type GetSessionInput = z.infer<typeof GetSessionInputSchema>;
 
 export const ListActiveSessionsInputSchema = lazySchema(() =>
   z

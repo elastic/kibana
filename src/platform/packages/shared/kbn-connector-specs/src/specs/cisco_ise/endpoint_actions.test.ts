@@ -117,7 +117,6 @@ describe('Cisco ISE endpoint actions', () => {
     it.each([
       ['listEndpointGroups', '/endpointgroup'],
       ['listNetworkDevices', '/networkdevice'],
-      ['listIseNodes', '/node'],
     ])('%s reads one page from %s', async (action, path) => {
       const ctx = mockCtx({ request: jest.fn().mockResolvedValue(searchResult([{ id: ID }])) });
       const result = await runAction(action, ctx, { size: 10, page: 3 });
@@ -131,9 +130,22 @@ describe('Cisco ISE endpoint actions', () => {
       expect(result).toEqual({ SearchResult: { total: 1, resources: [{ id: ID }] } });
     });
 
-    it('listIseNodes takes no filter', () => {
+    it('listIseNodes reads every node with no page or filter', async () => {
+      const ctx = mockCtx({ request: jest.fn().mockResolvedValue(searchResult([{ id: ID }])) });
+      const result = await runAction('listIseNodes', ctx, {});
+
+      expect(sentRequests(ctx)[0]).toEqual({
+        method: 'GET',
+        url: `${ERS}/node`,
+        headers: { Accept: 'application/json' },
+      });
+      expect(result).toEqual({ SearchResult: { total: 1, resources: [{ id: ID }] } });
+    });
+
+    it('listIseNodes takes no inputs', () => {
       expectInputs('listIseNodes', [
-        [{ size: 1 }, true],
+        [{}, true],
+        [{ size: 1 }, false],
         [{ filterField: 'name', filterOperator: 'EQ', filterValue: 'ise-psn-1' }, false],
       ]);
     });

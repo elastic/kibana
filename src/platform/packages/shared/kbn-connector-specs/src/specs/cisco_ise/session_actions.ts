@@ -10,13 +10,13 @@
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { isNoSessionData, mntRequest, mntRoot, toArray } from './client';
 import {
-  GetSessionByIpInputSchema,
+  GetSessionInputSchema,
   IpAddressSchema,
   ListActiveSessionsInputSchema,
   PsnHostnameSchema,
   ReauthenticateEndpointInputSchema,
   TerminateSessionInputSchema,
-  type GetSessionByIpInput,
+  type GetSessionInput,
   type ListActiveSessionsInput,
   type ReauthenticateEndpointInput,
   type TerminateSessionInput,
@@ -76,26 +76,26 @@ const lookupSession = async (
   } catch (error) {
     if (!isNoSessionData(error)) throw error;
     throw new Error(
-      `Cisco ISE ${action}: ISE has no active session for ${macAddress}, so ${missing} cannot be looked up. Give ${missing} on the call, or check the address with getSessionByIp.`
+      `Cisco ISE ${action}: ISE has no active session for ${macAddress}, so ${missing} cannot be looked up. Give ${missing} on the call, or check the address with getSession.`
     );
   }
 };
 
 export const sessionActions: ConnectorSpec['actions'] = {
-  getSessionByIp: {
+  getSession: {
     isTool: true,
     scope: 'read',
     description:
       'Look up the active network session behind an IP or MAC address: who authenticated, the device, the network access device it came through and the policy service node that owns it. Returns found false, not an error, when ISE has no session for the address.',
-    input: GetSessionByIpInputSchema,
-    handler: async (ctx, input: GetSessionByIpInput) => {
+    input: GetSessionInputSchema,
+    handler: async (ctx, input: GetSessionInput) => {
       // Addresses are validated as an IP or a MAC, so each is one safe path segment as given.
       const path =
         input.ip === undefined
           ? `/Session/MACAddress/${input.macAddress}`
           : `/Session/EndPointIPAddress/${input.ip}`;
       try {
-        return { found: true, session: mntRoot(await mntRequest(ctx, 'getSessionByIp', path)) };
+        return { found: true, session: mntRoot(await mntRequest(ctx, 'getSession', path)) };
       } catch (error) {
         if (isNoSessionData(error)) return { found: false, session: null };
         throw error;
@@ -162,7 +162,6 @@ export const sessionActions: ConnectorSpec['actions'] = {
         input.macAddress
       );
       return {
-        results: isTrue(root.results),
         requestType: text(root.requestType) ?? null,
         macAddress: input.macAddress,
         psnHostname,
@@ -202,7 +201,6 @@ export const sessionActions: ConnectorSpec['actions'] = {
         input.macAddress
       );
       return {
-        results: isTrue(root.results),
         requestType: text(root.requestType) ?? null,
         macAddress: input.macAddress,
         psnHostname,
