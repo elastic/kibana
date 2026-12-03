@@ -34,8 +34,4 @@ export const CLIENT_REGISTRATION_EXCEPTIONS: readonly string[] = [
   'nightshift.sweepInvestigationFailures',
   'nightshift.wikiHydrate',
   'nightshift.wikiOptimize',
-
-  // @elastic/nightshift — significant_events
-  'significantEvents.classifyDetections',
-  'significantEvents.resolveModel',
 ];
