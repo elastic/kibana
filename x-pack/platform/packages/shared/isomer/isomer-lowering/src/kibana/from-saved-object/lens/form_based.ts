@@ -499,7 +499,7 @@ export const synthesizeFromFormBased = (
       parts.push(
         `SORT ${escapeField(ranking.sortColumn)} ${ranking.direction}${
           ranking.nullsLast ? ' NULLS LAST' : ''
-        }`
+        }${ranking.tieBreak ? `, ${escapeField(ranking.tieBreak)} ASC` : ''}`
       );
       if (ranking.size !== undefined) {
         parts.push(`LIMIT ${ranking.size}`);
@@ -533,6 +533,8 @@ interface TermsMetricRanking {
   nullsLast?: boolean;
   /** Lens's custom ranking metric, computed beside the columns and dropped after the sort. */
   orderAgg?: string;
+  /** A terms aggregation breaks ties in a metric ranking by key, ascending. */
+  tieBreak?: string;
 }
 
 /**
@@ -567,16 +569,16 @@ const termsMetricRanking = (
   if (type === 'custom' || orderAgg) {
     const expression = orderAgg && formBasedOpToEsql(orderAgg);
     return expression
-      ? { sortColumn: `${terms.id}-orderAgg`, orderAgg: expression, ...sized }
+      ? { sortColumn: `${terms.id}-orderAgg`, orderAgg: expression, tieBreak: terms.id, ...sized }
       : { unsupported: `custom ranking by ${orderAgg?.operationType ?? 'an unknown metric'}` };
   }
   if (type === 'column') {
     return typeof columnId === 'string' &&
       (metrics.some((entry) => entry.id === columnId) ||
         buckets.some((entry) => entry.id === columnId))
-      ? { sortColumn: columnId, ...sized }
+      ? { sortColumn: columnId, ...(columnId === terms.id ? {} : { tieBreak: terms.id }), ...sized }
       : byKey;
   }
   const sortColumn = metrics[0]?.id;
-  return sortColumn ? { sortColumn, ...sized } : undefined;
+  return sortColumn ? { sortColumn, tieBreak: terms.id, ...sized } : undefined;
 };

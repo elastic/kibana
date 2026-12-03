@@ -31,6 +31,10 @@ const paletteColors = (paletteId: string | undefined, count: number): string[] |
   return colors && Array.from({ length: count }, (_, index) => colors[index % colors.length]!);
 };
 
+/** Lens's `getDefaultPalette`: line series take the line-optimized palette. */
+const defaultXyPalette = (seriesType: string | undefined): string =>
+  seriesType === 'line' ? 'elastic_line_optimized' : 'default';
+
 interface ColorMapping {
   paletteId?: string;
   assignments?: Array<{
@@ -130,16 +134,17 @@ const xyHints = (visualization: Json, node: ChartNode): Json => {
   const seriesColors: Record<string, string> = {};
   const layer = layers[0];
   const mapping = layer?.colorMapping as ColorMapping | undefined;
+  // A dashboard's by-value panel round-trips through Lens's API format, which keeps no palette on a layer without a
+  // split, so Lens draws it in `getDefaultPalette(seriesType)`.
+  const paletteName = split
+    ? ((layer?.palette as Json | undefined)?.name as string | undefined)
+    : defaultXyPalette(
+        (layer?.seriesType ?? visualization.preferredSeriesType) as string | undefined
+      );
   const fromPalette = mapping
     ? colorMappingColors(mapping, keys)
     : Object.fromEntries(
-        keys.map((key, index) => [
-          key,
-          paletteColors(
-            (layer?.palette as Json | undefined)?.name as string | undefined,
-            keys.length
-          )![index]!,
-        ])
+        keys.map((key, index) => [key, paletteColors(paletteName, keys.length)![index]!])
       );
   Object.assign(seriesColors, fromPalette);
   if (!split) {
@@ -171,9 +176,7 @@ const xyHints = (visualization: Json, node: ChartNode): Json => {
     seriesColors,
     colorSource: mapping
       ? `colorMapping ${mapping.paletteId ?? 'default'}`
-      : `palette ${
-          ((layer?.palette as Json | undefined)?.name as string | undefined) ?? 'default'
-        }`,
+      : `palette ${paletteName ?? 'default'}`,
     ...(visualization.curveType ? { curve: visualization.curveType } : {}),
     ...(visualization.fittingFunction ? { fitting: visualization.fittingFunction } : {}),
     ...(visualization.fillOpacity !== undefined ? { fillOpacity: visualization.fillOpacity } : {}),

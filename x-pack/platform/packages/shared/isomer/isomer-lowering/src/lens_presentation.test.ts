@@ -117,6 +117,35 @@ describe('presentationHints', () => {
       (presentationHints(colored, xyNode(false), {}) as { seriesColors: unknown }).seriesColors
     ).toEqual({ a: '#123456' });
   });
+
+  it("colors series without a split by Lens's default palette for the series type", () => {
+    const node = {
+      type: 'xyChart',
+      series: [
+        { key: 'a', label: 'a', points: [{ x: 1, y: 1 }] },
+        { key: 'b', label: 'b', points: [{ x: 1, y: 2 }] },
+      ],
+    };
+    const colorsFor = (seriesType: string) =>
+      (
+        presentationHints(
+          xyLens({
+            layers: [
+              {
+                layerType: 'data',
+                seriesType,
+                accessors: ['a', 'b'],
+                palette: { type: 'palette', name: 'default' },
+              },
+            ],
+          }),
+          node,
+          {}
+        ) as { seriesColors: Record<string, string> }
+      ).seriesColors;
+    expect(colorsFor('line')).toEqual({ a: '#16C5C0', b: '#61A2FF' });
+    expect(colorsFor('bar')).toEqual({ a: '#16C5C0', b: '#A6EDEA' });
+  });
 });
 
 describe('date histograms', () => {

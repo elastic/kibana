@@ -454,7 +454,7 @@ describe('fromKibanaSavedObject (Datatable terms ranking)', () => {
 
     expect(lens?.query.esql).toContain('`col-path-orderAgg` = MAX(bytes) BY `col-path`');
     expect(lens?.query.esql).toContain(
-      'SORT `col-path-orderAgg` DESC | LIMIT 20 | DROP `col-path-orderAgg`'
+      'SORT `col-path-orderAgg` DESC, `col-path` ASC | LIMIT 20 | DROP `col-path-orderAgg`'
     );
   });
 

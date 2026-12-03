@@ -232,7 +232,7 @@
         "id": "alembic-top-hosts",
         "label": "Top hosts",
         "query": {
-          "esql": "FROM kibana_sample_data_logs | WHERE `@timestamp` >= NOW() - 24 hour AND `@timestamp` < NOW() | EVAL `col-host` = `host.keyword` | STATS `col-count` = COUNT(*), `col-bytes` = AVG(bytes) BY `col-host` | SORT `col-count` DESC | LIMIT 5",
+          "esql": "FROM kibana_sample_data_logs | WHERE `@timestamp` >= NOW() - 24 hour AND `@timestamp` < NOW() | EVAL `col-host` = `host.keyword` | STATS `col-count` = COUNT(*), `col-bytes` = AVG(bytes) BY `col-host` | SORT `col-count` DESC, `col-host` ASC | LIMIT 5",
           "indexPattern": "kibana_sample_data_logs",
           "params": {
             "_tend": "now",
@@ -282,7 +282,7 @@
         "id": "alembic-requests-by-os",
         "label": "Requests by OS",
         "query": {
-          "esql": "FROM kibana_sample_data_logs | WHERE `@timestamp` >= NOW() - 24 hour AND `@timestamp` < NOW() | EVAL `col-os` = `machine.os.keyword` | STATS `col-count` = COUNT(*) BY `col-os` | SORT `col-count` DESC | LIMIT 5",
+          "esql": "FROM kibana_sample_data_logs | WHERE `@timestamp` >= NOW() - 24 hour AND `@timestamp` < NOW() | EVAL `col-os` = `machine.os.keyword` | STATS `col-count` = COUNT(*) BY `col-os` | SORT `col-count` DESC, `col-os` ASC | LIMIT 5",
           "indexPattern": "kibana_sample_data_logs",
           "params": {
             "_tend": "now",
