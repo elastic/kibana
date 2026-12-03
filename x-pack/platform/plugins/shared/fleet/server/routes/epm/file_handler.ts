@@ -82,14 +82,15 @@ export const getFileHandler: FleetRequestHandler<
 > = async (context, request, response) => {
   const { pkgName, pkgVersion, filePath } = request.params;
   const savedObjectsClient = (await context.fleet).internalSoClient;
-
-  const installation = await getInstallation({ savedObjectsClient, pkgName });
-  const isPackageInstalled = pkgVersion === installation?.version;
   const assetPath = `${pkgName}-${pkgVersion}/${filePath}`;
 
   // Resolve (and validate) the content type from the file extension up front, so a disallowed
-  // extension is rejected before any saved-object read, bundled unpack or registry fetch.
+  // extension is rejected before the installation lookup, any saved-object read, bundled unpack
+  // or registry fetch.
   const resolved = resolveContentType(assetPath);
+
+  const installation = await getInstallation({ savedObjectsClient, pkgName });
+  const isPackageInstalled = pkgVersion === installation?.version;
 
   if (isPackageInstalled) {
     const storedAsset = await getAsset({ savedObjectsClient, path: assetPath });
