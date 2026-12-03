@@ -586,7 +586,7 @@ export class NightshiftInvestigationsClient {
     request: StartInvestigationRequest,
     options: OpenInvestigationOptions
   ): Promise<StartInvestigationResponse> {
-    const prepared = await this.openForRun(request, options);
+    const prepared = await this.prepare(request, options, { createConversation: false });
     const { executionId } = await this.run(prepared);
     this.telemetry?.reportInvestigationStarted({
       ...prepared.startedEvent,
@@ -598,16 +598,19 @@ export class NightshiftInvestigationsClient {
     };
   }
 
-  /** Opens or continues an investigation, recording no workflow execution id: only `run` does. */
+  /** Opens or continues an investigation without a run, so it never writes `workflow_execution_ids`. */
   async open(
     request: StartInvestigationRequest,
     options: OpenInvestigationOptions
   ): Promise<OpenedInvestigation> {
-    const { investigationId, outcome, release } = await this.openForRun(request, options);
+    const { investigationId, outcome, release } = await this.prepare(request, options, {
+      createConversation: true,
+    });
     return { investigationId, outcome, ...(release ? { release } : {}) };
   }
 
-  private async openForRun(
+  /** `start` leaves the conversation to its run: one created before the launch races the run's `_ensure` write. */
+  private async prepare(
     {
       subject,
       title,
@@ -620,7 +623,8 @@ export class NightshiftInvestigationsClient {
       notificationDestinations,
       slack_thread: slackThread,
     }: StartInvestigationRequest,
-    { automationBudget, automationId, automationName, entryPoint }: OpenInvestigationOptions
+    { automationBudget, automationId, automationName, entryPoint }: OpenInvestigationOptions,
+    { createConversation }: { createConversation: boolean }
   ): Promise<PreparedInvestigation> {
     // First, before anything is installed: the failure sweep workflow is ensured below, and the
     // agent installers further down would otherwise be what refuses, leaving a sweep workflow
@@ -691,7 +695,10 @@ export class NightshiftInvestigationsClient {
     let claimedNew = false;
     let createdConversation = false;
     const abandon = async () => {
-      if (claimedNew && !(await this.hasRecordedRun(conversations, investigationId))) {
+      if (
+        claimedNew &&
+        !(createConversation && (await this.hasRecordedRun(conversations, investigationId)))
+      ) {
         if (createdConversation) {
           await this.deleteConversation(conversations, investigationId);
         }
@@ -738,17 +745,19 @@ export class NightshiftInvestigationsClient {
       await this.installAgents(agentBuilder, spaceId);
 
       newSubjects = withoutRecordedSubjects(subjects, recorded);
-      const conversation = await getOrCreateInvestigationConversation({
-        conversations,
-        id: investigationId,
-      });
-      createdConversation = conversation.created && !isFollowUp;
-      await this.recordOnConversation({
-        conversations,
-        agenticInvestigations,
-        conversation,
-        subjects: newSubjects,
-      });
+      if (createConversation) {
+        const conversation = await getOrCreateInvestigationConversation({
+          conversations,
+          id: investigationId,
+        });
+        createdConversation = conversation.created && !isFollowUp;
+        await this.recordOnConversation({
+          conversations,
+          agenticInvestigations,
+          conversation,
+          subjects: newSubjects,
+        });
+      }
     } catch (error) {
       await abandon();
       throw error;
@@ -834,7 +843,7 @@ export class NightshiftInvestigationsClient {
     }
 
     if (!isFollowUp) {
-      await this.recordRun({ conversations, investigationId, executionId });
+      await this.createAcceptedInvestigation({ conversations, investigationId, executionId });
     }
     this.logger.info(
       `${
@@ -881,7 +890,8 @@ export class NightshiftInvestigationsClient {
     }
   }
 
-  private async recordRun({
+  /** Never patches an existing conversation: if the run's `_ensure` step created it first, it recorded itself. */
+  private async createAcceptedInvestigation({
     conversations,
     investigationId,
     executionId,
@@ -891,16 +901,14 @@ export class NightshiftInvestigationsClient {
     executionId: string;
   }): Promise<void> {
     try {
-      const current = await findInvestigationConversation(conversations, investigationId);
-      const recorded = current?.workflowExecutionIds ?? [];
-      if (!recorded.includes(executionId)) {
-        await conversations.patchMetadata(investigationId, {
-          workflow_execution_ids: [...recorded, executionId],
-        });
-      }
+      await getOrCreateInvestigationConversation({
+        conversations,
+        id: investigationId,
+        workflowExecutionId: executionId,
+      });
     } catch (error) {
       this.logger.warn(
-        `Could not record run "${executionId}" on investigation "${investigationId}"; its run records it: ${
+        `Could not create the conversation of investigation "${investigationId}" on start; its run creates it: ${
           error instanceof Error ? error.message : String(error)
         }`
       );

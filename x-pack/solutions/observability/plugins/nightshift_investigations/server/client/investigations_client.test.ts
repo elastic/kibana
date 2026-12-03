@@ -1548,15 +1548,12 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
     mockManagement.runWorkflow.mockResolvedValue('exec-1');
   });
 
-  it('claims the subjects, records them on the new conversation, and runs the workflow', async () => {
+  it('claims the subjects and passes them to the run, which records them', async () => {
     await expect(startAlerts('alert-1', 'alert-2')).resolves.toEqual({
       investigation_id: 'inv-new',
     });
 
-    expect(subjectsClient.upsertSubjects).toHaveBeenCalledWith('inv-new', [
-      expect.objectContaining({ type: 'alert', id: 'alert-1' }),
-      expect.objectContaining({ type: 'alert', id: 'alert-2' }),
-    ]);
+    expect(subjectsClient.upsertSubjects).not.toHaveBeenCalled();
     expect(subjectsClient.claimSubjects).toHaveBeenCalledWith(
       expect.objectContaining({
         conversationId: 'inv-new',
@@ -1575,52 +1572,32 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
     });
   });
 
-  it('creates the conversation and its subjects after the claim and records the run after the launch', async () => {
+  it('creates the conversation only after the launch, with the run recorded in the creating write', async () => {
     await expect(startAlerts('alert-1')).resolves.toEqual({ investigation_id: 'inv-new' });
 
+    expect(conversations.create).toHaveBeenCalledTimes(1);
     expect(conversations.create).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'inv-new',
         templateId: 'investigation',
-        metadata: { severity: 'medium' },
+        metadata: expect.objectContaining({ workflow_execution_ids: ['exec-1'] }),
       })
     );
-    expect(subjectsClient.upsertSubjects).toHaveBeenCalledWith('inv-new', [
-      expect.objectContaining({ type: 'alert', id: 'alert-1' }),
-    ]);
-    expect(conversations.patchMetadata).toHaveBeenCalledWith('inv-new', {
-      workflow_execution_ids: ['exec-1'],
-    });
-    expect(subjectsClient.claimSubjects.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(mockManagement.runWorkflow.mock.invocationCallOrder[0]).toBeLessThan(
       conversations.create.mock.invocationCallOrder[0]
     );
-    expect(conversations.create.mock.invocationCallOrder[0]).toBeLessThan(
-      mockManagement.runWorkflow.mock.invocationCallOrder[0]
-    );
+    expect(conversations.patchMetadata).not.toHaveBeenCalled();
   });
 
-  it.each([
-    {
-      name: 'another run recorded itself first',
-      existing: ['exec-0'],
-      patched: ['exec-0', 'exec-1'],
-    },
-    { name: 'the run is already recorded', existing: ['exec-1'], patched: undefined },
-  ])('appends the run without overwriting when $name', async ({ existing, patched }) => {
-    conversations.bulkGet
-      .mockResolvedValueOnce(new Map())
-      .mockResolvedValue(
-        new Map([['inv-new', makeConversation({ id: 'inv-new', workflowExecutionIds: existing })]])
-      );
+  it('never patches the run onto a conversation the run created first', async () => {
+    conversations.bulkGet.mockResolvedValue(
+      new Map([['inv-new', makeConversation({ id: 'inv-new', workflowExecutionIds: ['exec-0'] })]])
+    );
 
     await startAlerts('alert-1');
 
-    const runPatches = conversations.patchMetadata.mock.calls.filter(
-      ([, patch]) => patch.workflow_execution_ids
-    );
-    expect(runPatches.map(([, patch]) => patch.workflow_execution_ids)).toEqual(
-      patched ? [patched] : []
-    );
+    expect(conversations.create).not.toHaveBeenCalled();
+    expect(conversations.patchMetadata).not.toHaveBeenCalled();
   });
 
   describe('the started event', () => {
@@ -1654,8 +1631,8 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
     });
   });
 
-  it('still starts the investigation when recording the run fails', async () => {
-    conversations.patchMetadata.mockRejectedValueOnce(new Error('boom'));
+  it('still starts the investigation when creating the conversation fails', async () => {
+    conversations.create.mockRejectedValueOnce(new Error('boom'));
 
     await expect(startAlerts('alert-1')).resolves.toEqual({ investigation_id: 'inv-new' });
 
@@ -1663,29 +1640,14 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
     expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
   });
 
-  it('removes the conversation of a new investigation when the workflow fails to launch', async () => {
+  it('releases the claims and creates no conversation when the workflow fails to launch', async () => {
     mockManagement.runWorkflow.mockRejectedValueOnce(new Error('Workflow launch failed'));
 
     await expect(startAlerts('alert-1')).rejects.toThrow('Workflow launch failed');
 
-    expect(conversations.delete).toHaveBeenCalledWith('inv-new');
-    expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
-  });
-
-  it('keeps the conversation and the claims when a run recorded itself before the launch failed', async () => {
-    conversations.bulkGet
-      .mockResolvedValueOnce(new Map())
-      .mockResolvedValue(
-        new Map([
-          ['inv-new', makeConversation({ id: 'inv-new', workflowExecutionIds: ['exec-0'] })],
-        ])
-      );
-    mockManagement.runWorkflow.mockRejectedValueOnce(new Error('Workflow launch failed'));
-
-    await expect(startAlerts('alert-1')).rejects.toThrow('Workflow launch failed');
-
+    expect(conversations.create).not.toHaveBeenCalled();
     expect(conversations.delete).not.toHaveBeenCalled();
-    expect(subjectsClient.releaseClaims).not.toHaveBeenCalled();
+    expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
   });
 
   it('creates no conversation for a follow-up whose conversation exists', async () => {
