@@ -22,7 +22,7 @@ import {
   WEB_CRAWL_MAX_URL_LENGTH,
 } from '../../common/constants';
 import type { WebCrawlerServerStartDependencies } from '../types';
-import type { CrawlDocument } from './crawl_storage';
+import type { CrawlDocument, StoredCrawl } from './crawl_storage';
 import { createCrawlStorage } from './crawl_storage';
 import type { CrawlProgress } from './crawler';
 import { crawlSite } from './crawler';
@@ -134,6 +134,12 @@ export const registerWebCrawlTask = ({ core, taskManager, logger }: RegisterWebC
           let purgedCount = 0;
           let wasCanceled = false;
           let pendingRecord: Promise<void> | undefined;
+          const stopIfRequested = (crawl: StoredCrawl | undefined) => {
+            if (crawl?.cancel_requested) {
+              wasCanceled = true;
+              stopCrawl();
+            }
+          };
           const toProgressPatch = (): Partial<CrawlDocument> => ({
             documents_count: progress.documentsCount,
             failed_count: progress.failedCount,
@@ -147,12 +153,7 @@ export const registerWebCrawlTask = ({ core, taskManager, logger }: RegisterWebC
           const recordProgress = () => {
             pendingRecord ??= storage
               .update(crawlId, toProgressPatch())
-              .then((crawl) => {
-                if (crawl?.cancel_requested) {
-                  wasCanceled = true;
-                  stopCrawl();
-                }
-              })
+              .then(stopIfRequested)
               .catch((progressError: Error) => {
                 logger.debug(
                   `Web crawl ${crawlId} could not record its progress: ${progressError.message}`
@@ -162,6 +163,13 @@ export const registerWebCrawlTask = ({ core, taskManager, logger }: RegisterWebC
                 pendingRecord = undefined;
               });
           };
+          // A stop can be requested while the task waits to run
+          await storage
+            .get(crawlId)
+            .then(stopIfRequested)
+            .catch((readError: Error) => {
+              logger.debug(`Web crawl ${crawlId} could not read its state: ${readError.message}`);
+            });
           const progressTimer = setInterval(recordProgress, PROGRESS_INTERVAL_MS);
 
           let error: string | undefined;

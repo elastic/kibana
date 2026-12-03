@@ -34,6 +34,7 @@ export const INTERRUPTED_ERROR = 'The crawl was interrupted before it finished';
  * task, it was interrupted, for example by a Kibana restart.
  */
 export const INTERRUPTED_AFTER_MS = 60_000;
+const MAX_LISTED_INDICES = 1000;
 
 export class WebCrawlError extends Error {
   constructor(
@@ -175,12 +176,17 @@ export const getCrawl = async (deps: CrawlServiceDeps, id: string): Promise<Stor
 };
 
 export const listCrawls = async (deps: CrawlServiceDeps): Promise<StoredCrawl[]> => {
-  const crawls = await deps.storage.find({ size: WEB_CRAWLS_LIST_SIZE });
-  const indexNames = [...new Set(crawls.map((crawl) => crawl.index_name))];
+  const indexNames = await deps.storage.findIndexNames(MAX_LISTED_INDICES);
   const canRead = await getIndexPrivileges(deps.esClient, indexNames, 'read');
-  const reconciled = await Promise.all(
-    crawls.filter((crawl) => canRead[crawl.index_name]).map((crawl) => reconcileCrawl(deps, crawl))
-  );
+  const readableIndexNames = indexNames.filter((indexName) => canRead[indexName]);
+  if (readableIndexNames.length === 0) {
+    return [];
+  }
+  const crawls = await deps.storage.find({
+    indexNames: readableIndexNames,
+    size: WEB_CRAWLS_LIST_SIZE,
+  });
+  const reconciled = await Promise.all(crawls.map((crawl) => reconcileCrawl(deps, crawl)));
   return reconciled.filter((crawl): crawl is StoredCrawl => crawl !== undefined);
 };
 
@@ -189,7 +195,7 @@ const normalizeRequestedUrls = (rawUrls: string[] = []): string[] | null => {
   return urls.every((url): url is string => url !== null) ? [...new Set(urls)] : null;
 };
 
-/** Only one crawl per index runs at a time */
+/** Only one crawl per index runs at a time, whichever alias it was started through */
 export const startCrawl = async (
   deps: CrawlServiceDeps,
   {
@@ -263,7 +269,8 @@ export const startCrawl = async (
     await assertIndexPrivilege(esClient, indexName, 'write');
   }
 
-  const findActiveCrawls = () => storage.find({ indexName, statuses: ['running'], size: 10 });
+  const targetIndices = indexMappings ? Object.keys(indexMappings) : [indexName];
+  const findActiveCrawls = () => storage.find({ targetIndices, statuses: ['running'], size: 10 });
   const activeCrawls = await Promise.all(
     (await findActiveCrawls()).map((crawl) => reconcileCrawl(deps, crawl))
   );
@@ -293,6 +300,7 @@ export const startCrawl = async (
   const document: CrawlDocument = {
     url,
     index_name: indexName,
+    target_indices: targetIndices,
     inference_id: inferenceId,
     status: 'running',
     max_depth: maxDepth,

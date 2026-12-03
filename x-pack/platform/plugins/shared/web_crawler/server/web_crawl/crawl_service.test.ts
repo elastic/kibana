@@ -70,6 +70,7 @@ const msAgo = (ms: number): string => new Date(NOW - ms).toISOString();
 const RUNNING: CrawlDocument = {
   url: CRAWL_URL,
   index_name: INDEX_NAME,
+  target_indices: [INDEX_NAME],
   status: 'running',
   max_depth: 2,
   max_documents: 500,
@@ -122,13 +123,26 @@ const createFakeStorage = () => {
       documents.set(id, { ...current, ...patch });
       return toStored(id);
     }),
-    find: jest.fn(async ({ indexName, statuses, size }) =>
+    find: jest.fn(async ({ indexNames, targetIndices, statuses, size }) =>
       [...documents.keys()]
         .flatMap((id) => toStored(id) ?? [])
-        .filter((crawl) => !indexName || crawl.index_name === indexName)
+        .filter((crawl) => !indexNames || indexNames.includes(crawl.index_name))
+        .filter(
+          (crawl) =>
+            !targetIndices || crawl.target_indices.some((index) => targetIndices.includes(index))
+        )
         .filter((crawl) => !statuses || statuses.includes(crawl.status))
         .sort((left, right) => right.started_at.localeCompare(left.started_at))
         .slice(0, size)
+    ),
+    findIndexNames: jest.fn(async (size) =>
+      [
+        ...new Set(
+          [...documents.values()]
+            .sort((left, right) => right.started_at.localeCompare(left.started_at))
+            .map((crawl) => crawl.index_name)
+        ),
+      ].slice(0, size)
     ),
     delete: jest.fn(async (id) => documents.delete(id)),
   };
@@ -404,6 +418,7 @@ describe('crawl service', () => {
         const expectedDocument: CrawlDocument = {
           url: CRAWL_URL,
           index_name: INDEX_NAME,
+          target_indices: [INDEX_NAME],
           inference_id: INFERENCE_ID,
           status: 'running',
           max_depth: 3,
@@ -564,9 +579,9 @@ describe('crawl service', () => {
         expect(getPrivilegeChecks()).toEqual([
           [{ names: [CUSTOM_INDEX_NAME], privileges: ['write'] }],
         ]);
-        expect(storage.find.mock.calls.map(([{ indexName }]) => indexName)).toEqual([
-          CUSTOM_INDEX_NAME,
-          CUSTOM_INDEX_NAME,
+        expect(storage.find.mock.calls.map(([{ targetIndices }]) => targetIndices)).toEqual([
+          [CUSTOM_INDEX_NAME],
+          [CUSTOM_INDEX_NAME],
         ]);
       });
     });
@@ -663,7 +678,7 @@ describe('crawl service', () => {
         await expectWebCrawlError(start(), 409, ALREADY_RUNNING);
 
         expect(storage.find).toHaveBeenCalledWith({
-          indexName: INDEX_NAME,
+          targetIndices: [INDEX_NAME],
           statuses: ['running'],
           size: 10,
         });
@@ -689,6 +704,26 @@ describe('crawl service', () => {
         expect(crawl.id).not.toBe(CRAWL_ID);
         expect(documents.get(crawl.id)?.status).toBe('running');
         expect(taskManager.schedule.mock.calls.map(([{ id }]) => id)).toEqual([crawl.id]);
+      });
+
+      it('applies to an index crawled through an alias, and to an alias of a crawled index', async () => {
+        const ALIAS = 'docs-alias';
+        crawlIndices.add(INDEX_NAME);
+        esClient.indices.getMapping.mockImplementation(async () => ({
+          [INDEX_NAME]: { mappings: { properties: CRAWL_FIELDS } },
+        }));
+
+        const first = await start({ indexName: ALIAS });
+        expect(documents.get(first.id)?.target_indices).toEqual([INDEX_NAME]);
+        await expectWebCrawlError(start(), 409, ALREADY_RUNNING);
+
+        documents.clear();
+        await start();
+        await expectWebCrawlError(
+          start({ indexName: ALIAS }),
+          409,
+          `A crawl into ${ALIAS} is already running`
+        );
       });
 
       it('applies to the index, not to the site', async () => {
@@ -725,7 +760,7 @@ describe('crawl service', () => {
       });
 
       it('does not give way to a crawl into another index that was recorded at the same time', async () => {
-        recordCompetitor({ index_name: OTHER_INDEX_NAME });
+        recordCompetitor({ index_name: OTHER_INDEX_NAME, target_indices: [OTHER_INDEX_NAME] });
 
         await expect(start()).resolves.toEqual(expect.objectContaining({ status: 'running' }));
 
@@ -903,7 +938,35 @@ describe('crawl service', () => {
         { ...COMPLETED, started_at: msAgo(60 * 60_000), id: 'older' },
       ]);
 
-      expect(storage.find).toHaveBeenCalledWith({ size: WEB_CRAWLS_LIST_SIZE });
+      expect(storage.find).toHaveBeenCalledWith({
+        indexNames: [INDEX_NAME],
+        size: WEB_CRAWLS_LIST_SIZE,
+      });
+    });
+
+    it('lists the crawls a user can read when newer crawls of others fill the list', async () => {
+      for (let count = 0; count < WEB_CRAWLS_LIST_SIZE; count++) {
+        documents.set(`hidden-${count}`, {
+          ...COMPLETED,
+          started_at: msAgo(count),
+          index_name: OTHER_INDEX_NAME,
+        });
+      }
+      documents.set('mine', { ...COMPLETED, started_at: msAgo(60 * 60_000) });
+      unreadable.add(OTHER_INDEX_NAME);
+
+      const crawls = await listCrawls(deps);
+
+      expect(crawls.map(({ id }) => id)).toEqual(['mine']);
+    });
+
+    it('searches for no crawls when the user can read none of the indices', async () => {
+      documents.set('hidden', { ...COMPLETED, index_name: OTHER_INDEX_NAME });
+      unreadable.add(OTHER_INDEX_NAME);
+
+      await expect(listCrawls(deps)).resolves.toEqual([]);
+
+      expect(storage.find).not.toHaveBeenCalled();
     });
 
     it('leaves out crawls into indices the user cannot read, with a single privilege check', async () => {

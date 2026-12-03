@@ -75,6 +75,7 @@ const STORED: StoredCrawl = {
   id: CRAWL_ID,
   url: CRAWL_URL,
   index_name: 'web-crawl-example.com',
+  target_indices: ['web-crawl-example.com'],
   inference_id: '.jina-reader',
   status: 'running',
   max_depth: 2,
@@ -252,6 +253,7 @@ describe('registerWebCrawlRoutes', () => {
       get: jest.fn(),
       update: jest.fn(),
       find: jest.fn(),
+      findIndexNames: jest.fn(),
       delete: jest.fn(),
     };
     getStartServices = jest.fn().mockResolvedValue([coreMock.createStart(), { taskManager }, {}]);

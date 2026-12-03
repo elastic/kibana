@@ -97,7 +97,8 @@ cannot tell a removed page from one it did not get to.
 A crawl runs as a Task Manager task, so it survives the request, runs on background task nodes
 where a deployment has them, and stays off the request path. By default it writes to
 `web-crawl-<host>` for the host of its URL; a crawl can name another index, which is how several
-sites end up in the same one. One crawl at a time runs into an index.
+sites end up in the same one. One crawl at a time runs into an index, including when crawls
+name it through different aliases.
 
 Every crawl is one document in the `.kibana_web_crawls` index, written when the crawl starts and
 updated in place until it ends, so the same index holds the crawls in progress and the history. A

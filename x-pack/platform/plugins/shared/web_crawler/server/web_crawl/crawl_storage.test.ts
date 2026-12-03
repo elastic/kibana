@@ -24,6 +24,7 @@ const BACKING_INDEX = `${WEB_CRAWLS_INDEX_NAME}-000001`;
 const DOCUMENT: CrawlDocument = {
   url: 'https://example.com/',
   index_name: 'web-crawl-example.com',
+  target_indices: ['web-crawl-example.com'],
   status: 'running',
   max_depth: 2,
   max_documents: 500,
@@ -82,6 +83,7 @@ describe('createCrawlStorage', () => {
     expect(settings.name).toBe('.kibana_web_crawls');
     expect(settings.schema.properties).toMatchObject({
       index_name: { type: 'keyword' },
+      target_indices: { type: 'keyword' },
       status: { type: 'keyword' },
       started_at: { type: 'date' },
       cancel_requested: { type: 'boolean' },
@@ -204,18 +206,19 @@ describe('createCrawlStorage', () => {
       });
     });
 
-    it('filters by target index, by status, or by both', async () => {
+    it('filters by index names, by the indices behind them, by status, or by several', async () => {
       mockSearchHits([]);
-      const { index_name: indexName } = DOCUMENT;
+      const indexNames = [DOCUMENT.index_name, 'docs-alias'];
+      const targetIndices = ['docs-000001'];
 
-      await storage.find({ indexName, size: 10 });
+      await storage.find({ indexNames, size: 10 });
       await storage.find({ statuses: ['failed', 'canceled'], size: 10 });
-      await storage.find({ indexName, statuses: ['running'], size: 10 });
+      await storage.find({ targetIndices, statuses: ['running'], size: 10 });
 
       expect(storageClient.search.mock.calls.map(([{ query }]) => query.bool.filter)).toEqual([
-        [{ term: { index_name: indexName } }],
+        [{ terms: { index_name: indexNames } }],
         [{ terms: { status: ['failed', 'canceled'] } }],
-        [{ term: { index_name: indexName } }, { terms: { status: ['running'] } }],
+        [{ terms: { target_indices: targetIndices } }, { terms: { status: ['running'] } }],
       ]);
     });
 
@@ -232,6 +235,34 @@ describe('createCrawlStorage', () => {
         { ...DOCUMENT, id: 'crawl-2' },
         { ...older, id: 'crawl-1' },
       ]);
+    });
+  });
+
+  describe('findIndexNames', () => {
+    it('returns the index names crawls wrote to, most recently crawled first', async () => {
+      storageClient.search.mockResolvedValue({
+        hits: { hits: [] },
+        aggregations: { index_names: { buckets: [{ key: 'newer' }, { key: 'older' }] } },
+      });
+
+      await expect(storage.findIndexNames(1000)).resolves.toEqual(['newer', 'older']);
+
+      expect(storageClient.search).toHaveBeenCalledWith({
+        size: 0,
+        track_total_hits: false,
+        aggs: {
+          index_names: {
+            terms: { field: 'index_name', size: 1000, order: { last_started_at: 'desc' } },
+            aggs: { last_started_at: { max: { field: 'started_at' } } },
+          },
+        },
+      });
+    });
+
+    it('returns nothing when no crawl was recorded', async () => {
+      mockSearchHits([]);
+
+      await expect(storage.findIndexNames(1000)).resolves.toEqual([]);
     });
   });
 

@@ -66,6 +66,7 @@ const STORED: StoredCrawl = {
   id: TASK_ID,
   url: PARAMS.url,
   index_name: PARAMS.indexName,
+  target_indices: [PARAMS.indexName],
   status: 'running',
   max_depth: PARAMS.maxDepth,
   max_documents: PARAMS.maxDocuments,
@@ -223,9 +224,10 @@ describe('registerWebCrawlTask', () => {
     crawl = createDeferred<CrawlResult>();
     storage = {
       create: jest.fn(),
-      get: jest.fn(),
+      get: jest.fn().mockResolvedValue(STORED),
       update: jest.fn().mockResolvedValue(STORED),
       find: jest.fn(),
+      findIndexNames: jest.fn(),
       delete: jest.fn(),
     };
 
@@ -521,6 +523,29 @@ describe('registerWebCrawlTask', () => {
           },
           { refresh: true },
         ]);
+      });
+
+      it('starts the crawl already stopped when a stop was requested before the task ran', async () => {
+        storage.get.mockResolvedValue({ ...STORED, cancel_requested: true });
+        const { outcome } = await startRun();
+
+        expect(storage.get).toHaveBeenCalledWith(TASK_ID);
+        expect(getCrawlOptions().signal.aborted).toBe(true);
+        crawl.resolve(toAbortedResult());
+
+        expect((await outcome).value).toEqual({ state: {} });
+        const [, patch] = getFinalWrite();
+        expect(patch.status).toBe('canceled');
+        expect(patch).not.toHaveProperty('error');
+      });
+
+      it('crawls when its state cannot be read before it starts', async () => {
+        storage.get.mockRejectedValue(new Error('cluster is busy'));
+
+        await startRun();
+
+        expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('cluster is busy'));
+        expect(getCrawlOptions().signal.aborted).toBe(false);
       });
 
       it('records a canceled crawl as canceled when stopping it made it throw', async () => {

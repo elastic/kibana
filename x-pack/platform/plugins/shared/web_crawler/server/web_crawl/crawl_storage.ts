@@ -24,6 +24,7 @@ const crawlStorageSettings = {
     properties: {
       url: types.keyword({ ignore_above: 2048 }),
       index_name: types.keyword({}),
+      target_indices: types.keyword({}),
       inference_id: types.keyword({}),
       status: types.keyword({}),
       max_depth: types.long({}),
@@ -54,6 +55,8 @@ const crawlStorageSettings = {
 export interface CrawlDocument {
   url: string;
   index_name: string;
+  /** The indices behind `index_name`, which can be an alias */
+  target_indices: string[];
   inference_id?: string;
   status: WebCrawlStatus;
   max_depth: number;
@@ -100,10 +103,13 @@ export interface CrawlStorage {
     options?: { refresh?: boolean }
   ) => Promise<StoredCrawl | undefined>;
   find: (options: {
-    indexName?: string;
+    indexNames?: string[];
+    targetIndices?: string[];
     statuses?: WebCrawlStatus[];
     size: number;
   }) => Promise<StoredCrawl[]>;
+  /** The names crawls were given to write to, most recently crawled first */
+  findIndexNames: (size: number) => Promise<string[]>;
   delete: (id: string) => Promise<boolean>;
 }
 
@@ -148,7 +154,7 @@ export const createCrawlStorage = (esClient: ElasticsearchClient, logger: Logger
       return response?.get?._source ? { ...response.get._source, id } : undefined;
     },
 
-    find: async ({ indexName, statuses, size }) => {
+    find: async ({ indexNames, targetIndices, statuses, size }) => {
       const { hits } = await client.search({
         size,
         track_total_hits: false,
@@ -156,7 +162,8 @@ export const createCrawlStorage = (esClient: ElasticsearchClient, logger: Logger
         query: {
           bool: {
             filter: [
-              ...(indexName ? [{ term: { index_name: indexName } }] : []),
+              ...(indexNames ? [{ terms: { index_name: indexNames } }] : []),
+              ...(targetIndices ? [{ terms: { target_indices: targetIndices } }] : []),
               ...(statuses ? [{ terms: { status: statuses } }] : []),
             ],
           },
@@ -165,6 +172,20 @@ export const createCrawlStorage = (esClient: ElasticsearchClient, logger: Logger
       return hits.hits.flatMap(({ _id: id, _source: document }) =>
         id && document ? [{ ...document, id }] : []
       );
+    },
+
+    findIndexNames: async (size) => {
+      const { aggregations } = await client.search({
+        size: 0,
+        track_total_hits: false,
+        aggs: {
+          index_names: {
+            terms: { field: 'index_name', size, order: { last_started_at: 'desc' } },
+            aggs: { last_started_at: { max: { field: 'started_at' } } },
+          },
+        },
+      });
+      return aggregations?.index_names.buckets.map(({ key }) => String(key)) ?? [];
     },
 
     delete: async (id) => {
