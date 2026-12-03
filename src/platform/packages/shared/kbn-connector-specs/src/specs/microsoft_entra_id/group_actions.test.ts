@@ -75,6 +75,16 @@ describe('Microsoft Entra ID group actions', () => {
       [`${GRAPH}/users/${USER_ID}/transitiveMemberOf?$skiptoken=a`, USER_ID, true],
       [`${GRAPH}/users/${USER_ID.toUpperCase()}/transitiveMemberOf?$skiptoken=a`, USER_ID, true],
       [`${GRAPH}/users('%24svc%40contoso.com')/memberOf?$skiptoken=a`, '$svc@contoso.com', true],
+      [
+        `${GRAPH}/users('%24o''brien%40contoso.com')/memberOf?$skiptoken=a`,
+        "$o'brien@contoso.com",
+        true,
+      ],
+      [
+        `${GRAPH}/users('%24o''brien%40contoso.com')/memberOf?$skiptoken=a`,
+        '$obrien@contoso.com',
+        false,
+      ],
       [`${GRAPH}/users/${USER_ID}/transitiveMemberOf?$skiptoken=a`, 'jdoe@contoso.com', true],
       [`${GRAPH}/users/${OTHER_ID}/transitiveMemberOf?$skiptoken=a`, USER_ID, false],
       [`${GRAPH}/users/other%40contoso.com/transitiveMemberOf?$skiptoken=a`, USER_ID, false],

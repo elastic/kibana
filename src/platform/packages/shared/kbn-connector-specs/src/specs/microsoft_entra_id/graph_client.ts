@@ -280,7 +280,8 @@ export const checkNextLinkTarget = (
   const match = new URL(nextLinkUrl).pathname.match(
     kind === 'user' ? USER_LINK_KEY : GROUP_LINK_KEY
   );
-  const raw = match?.[1] ?? match?.[2] ?? '';
+  // The quoted key form is an OData string literal: a doubled apostrophe stands for one.
+  const raw = match?.[1] ?? match?.[2]?.replace(/''/g, "'") ?? '';
   const key = (decodeSegment(raw) ?? raw).toLowerCase();
   const wanted = wantedId.toLowerCase();
   if (key === wanted || (kind === 'user' && !GUID.test(wanted) && GUID.test(key))) return;
