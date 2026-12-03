@@ -413,7 +413,13 @@
       "matchDepNames": [
         "monaco-yaml",
         "monaco-editor",
-        "monaco-promql"
+        "monaco-promql",
+        "@codemirror/autocomplete",
+        "@codemirror/language",
+        "@codemirror/lint",
+        "@codemirror/state",
+        "@codemirror/view",
+        "@lezer/common"
       ],
       "reviewers": ["team:appex-sharedux"],
       "matchBaseBranches": ["main"],
@@ -534,16 +540,19 @@
     },
     {
       "groupName": "@elastic/contextual-security-apps dependencies",
-      "matchDepNames": [
-        "@msw/serve",
-        "@types/byte-size",
-        "byte-size",
-        "msw",
-        "@xterm/xterm"
-      ],
+      "matchDepNames": ["@types/byte-size", "byte-size", "@xterm/xterm"],
       "reviewers": ["team:contextual-security-apps", "team:siem-beacon"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Cloud Security"],
+      "enabled": true,
+      "minimumReleaseAge": "14 days"
+    },
+    {
+      "groupName": "msw",
+      "matchDepNames": ["@msw/serve", "msw"],
+      "reviewers": ["team:contextual-security-apps", "team:siem-beacon"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Cloud Security"],
       "enabled": true,
       "minimumReleaseAge": "14 days"
     },
@@ -691,7 +700,7 @@
     },
     {
       "groupName": "react-virtualized",
-      "matchDepNames": ["react-virtualized", "@types/react-virtualized"],
+      "matchDepNames": ["react-virtualized"],
       "reviewers": ["team:kibana-management", "team:streams-ui"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Kibana Management", "Team:Monitoring"],
@@ -793,7 +802,8 @@
         "elastic-apm-node",
         "@elastic/apm-rum",
         "@elastic/apm-rum-react",
-        "@elastic/apm-rum-core"
+        "@elastic/apm-rum-core",
+        "@elastic/opentelemetry-browser"
       ],
       "reviewers": ["team:kibana-core"],
       "matchBaseBranches": ["main"],
@@ -951,21 +961,6 @@
       "enabled": true
     },
     {
-      "groupName": "prettier",
-      "matchDepNames": [
-        "prettier",
-        "eslint-plugin-prettier",
-        "eslint-config-prettier",
-        "@types/prettier"
-      ],
-      "reviewers": ["team:kibana-operations"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Operations"],
-      "minimumReleaseAge": "14 days",
-      "allowedVersions": "<3.0",
-      "enabled": true
-    },
-    {
       "groupName": "eslint",
       "matchDepNames": [
         "@typescript-eslint/eslint-plugin",
@@ -979,15 +974,11 @@
         "@eslint-community/eslint-plugin-eslint-comments",
         "eslint-plugin-formatjs",
         "eslint-plugin-import",
-        "eslint-plugin-jest",
-        "eslint-plugin-jsx-a11y",
         "eslint-plugin-mocha",
         "eslint-plugin-no-unsanitized",
         "eslint-plugin-n",
         "eslint-plugin-playwright",
         "eslint-plugin-react",
-        "eslint-plugin-react-hooks",
-        "eslint-plugin-react-perf",
         "eslint-plugin-testing-library",
         "@types/eslint"
       ],
@@ -1369,15 +1360,6 @@
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Operations"],
-      "minimumReleaseAge": "14 days",
-      "enabled": true
-    },
-    {
-      "groupName": "dnd-kit",
-      "matchDepNames": ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"],
-      "reviewers": ["team:kibana-dashboards"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -2436,7 +2418,7 @@
     },
     {
       "groupName": "oxlint",
-      "matchDepNames": ["oxlint", "@oxlint/plugins"],
+      "matchDepNames": ["oxlint", "@oxlint/plugins", "oxfmt"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Operations"],
@@ -2571,6 +2553,15 @@
       "enabled": true
     },
     {
+      "groupName": "ioredis",
+      "matchDepNames": ["ioredis"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "mssql",
       "matchDepNames": ["mssql", "@types/mssql"],
       "reviewers": ["team:response-ops"],
@@ -2604,6 +2595,11 @@
       "addLabels": ["Team:EUI"],
       "minimumReleaseAge": "14 days",
       "enabled": true
+    },
+    {
+      "description": "Replacement PRs rebase on every Renovate run and never pass CI without manual code changes",
+      "matchUpdateTypes": ["replacement"],
+      "enabled": false
     }
   ],
   "customManagers": [

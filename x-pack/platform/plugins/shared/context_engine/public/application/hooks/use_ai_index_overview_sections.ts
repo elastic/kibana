@@ -16,10 +16,9 @@ interface UseAiIndexOverviewSectionsParams {
 
 export interface AiIndexOverviewSections {
   hideEditControls: boolean;
-  showOnboardingPanel: boolean;
+  /** Not managed, loaded and 0 knowledge documents. */
+  showNoDocsOverview: boolean;
   showAutomationsPanel: boolean;
-  showSignalsSection: boolean;
-  showSignalsPanel: boolean;
 }
 
 /** Progressive disclosure for Overview tab sections on the AI index detail page. */
@@ -35,10 +34,8 @@ export const useAiIndexOverviewSections = ({
 
   return {
     hideEditControls: isLoading || isManaged,
-    showOnboardingPanel:
+    showNoDocsOverview:
       !isManaged && !isLoading && !isKnowledgeIndicatorsLoading && !hasKnowledgeIndicators,
     showAutomationsPanel: isManaged || isLoading || hasSources || hasAutomations,
-    showSignalsSection: false,
-    showSignalsPanel: false,
   };
 };

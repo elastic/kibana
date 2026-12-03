@@ -32,6 +32,12 @@ import {
   resolveLocalElasticsearchUrl,
 } from './local_elasticsearch_connector';
 import { parseSuggestions } from './parse_suggestions';
+import {
+  getConnectorsUnavailableMessage,
+  getDependencyUnavailableMessage,
+  getOnboardingWorkflowNotInstalledMessage,
+  getWorkflowsUnavailableMessage,
+} from '../routes/error_messages';
 
 export { OnboardingUnavailableError };
 
@@ -121,7 +127,7 @@ export const createOnboardingClient = ({
   const getWorkflowsManagement = (): WorkflowsServerPluginSetup => {
     const { workflowsManagement } = getDeps();
     if (!workflowsManagement) {
-      throw new OnboardingUnavailableError('Workflows are not available');
+      throw new OnboardingUnavailableError(getWorkflowsUnavailableMessage());
     }
     return workflowsManagement;
   };
@@ -197,7 +203,7 @@ export const createOnboardingClient = ({
         esHosts,
       } = getDeps();
       if (!agentBuilder || !agentAvailability) {
-        throw new OnboardingUnavailableError('Agent Builder is not available');
+        throw new OnboardingUnavailableError(getDependencyUnavailableMessage('Agent Builder'));
       }
 
       const spaceId = getSpaceId(request);
@@ -214,7 +220,7 @@ export const createOnboardingClient = ({
 
       try {
         if (!actions || !elasticsearch) {
-          throw new OnboardingUnavailableError('Connectors are not available');
+          throw new OnboardingUnavailableError(getConnectorsUnavailableMessage());
         }
         const url = resolveLocalElasticsearchUrl({ cloud, elasticsearch, esHosts });
         const actionsClient = await actions.getActionsClientWithRequest(request);
@@ -270,7 +276,7 @@ export const createOnboardingClient = ({
         request
       );
       if (!workflow?.definition) {
-        throw new OnboardingUnavailableError('The onboarding workflow is not installed');
+        throw new OnboardingUnavailableError(getOnboardingWorkflowNotInstalledMessage());
       }
       const assignedIds = await getAssignedConnectorIds(request);
       const executionId = await management.runWorkflow(
