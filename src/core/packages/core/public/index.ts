@@ -42,8 +42,10 @@ export type {
   FeatureFlagsStart,
 } from '@kbn/core-feature-flags-browser';
 export type {
-  UiSettingsState,
+  UiSettingsRuntimeState,
+  UiSettingsMetadataState,
   IUiSettingsClient,
+  IUiSettingsMetadataClient,
   PublicUiSettingsParams,
 } from '@kbn/core-ui-settings-browser';
 export type { Capabilities } from '@kbn/core-capabilities-common';
@@ -52,6 +54,8 @@ export type {
   NotificationsStart,
   FeedbackStart,
   ToursStart,
+  ScreenReaderStart,
+  ScreenReaderNotifyOptions,
 } from '@kbn/core-notifications-browser';
 export type {
   ChromeBadge,

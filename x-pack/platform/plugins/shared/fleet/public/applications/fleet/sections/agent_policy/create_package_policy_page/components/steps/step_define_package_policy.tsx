@@ -39,24 +39,18 @@ import type {
   NewPackagePolicy,
   RegistryVarsEntry,
   AgentPolicy,
+  CloudProvider,
 } from '../../../../../types';
 
 import { Loading } from '../../../../../components';
 import {
-  useDisabledIdentityFederationProviders,
   useGetEpmDatastreams,
   useGetIlmPoliciesQuery,
   useStartServices,
   useVarGroupCloudConnector,
 } from '../../../../../hooks';
 
-import {
-  isAdvancedVar,
-  shouldShowVar,
-  isVarRequiredByVarGroup,
-  getHiddenVarGroupOptionsForDisabledProviders,
-  mergeHiddenVarGroupOptions,
-} from '../../services';
+import { isAdvancedVar, shouldShowVar, isVarRequiredByVarGroup } from '../../services';
 import type { PackagePolicyValidationResults } from '../../services';
 
 import { OTEL_COLLECTOR_INPUT_TYPE } from '../../../../../../../../common/constants/epm';
@@ -65,9 +59,12 @@ import {
   PackagePolicyConditionField,
   PackagePolicyInputVarField,
   VarGroupSelector,
-  useVarGroupSelections,
 } from './components';
-import { useOutputs } from './components/hooks';
+import { useOutputs, type PackagePolicyVarGroupsState } from './components/hooks';
+import type { AwsIdentityFederationSetupProps } from '../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
+
+import { PackagePolicyAwsIdentityFederationSetup } from './components/package_policy_aws_identity_federation_setup';
+import { PackagePolicyOutputSelect } from './components/package_policy_output_select';
 import { useNamespaceCustomization } from './use_namespace_customization';
 
 // on smaller screens, fields should be displayed in one column
@@ -94,7 +91,12 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
   onIlmPolicyChange?: (ilmPolicy: string | undefined, isInit?: boolean) => void;
   packagePolicyId?: string;
   deploymentSelector?: React.ReactNode;
-  hideInVarGroupOptions?: Record<string, string[]>;
+  packageVarGroups: PackagePolicyVarGroupsState;
+  identityFederation?: {
+    provider: CloudProvider;
+    onReadyChange: (isReady: boolean) => void;
+    onIacTemplateRecorded?: AwsIdentityFederationSetupProps['onIacTemplateRecorded'];
+  };
 }> = memo(
   ({
     namespacePlaceholder,
@@ -111,7 +113,8 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     onIlmPolicyChange,
     packagePolicyId,
     deploymentSelector,
-    hideInVarGroupOptions,
+    packageVarGroups,
+    identityFederation,
   }) => {
     const { docLinks, cloud } = useStartServices();
     const varGroups = packageInfo.var_groups;
@@ -125,37 +128,11 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     // Form show/hide states
     const [isShowingAdvanced, setIsShowingAdvanced] = useState<boolean>(noAdvancedToggle);
 
-    // Identity federation options for CSPs switched off via LaunchDarkly are hidden alongside
-    // any options the caller already hides (e.g. unsupported by the scoped policy template).
-    const disabledIdentityFederationProviders = useDisabledIdentityFederationProviders();
-    const effectiveHideInVarGroupOptions = useMemo(
-      () =>
-        mergeHiddenVarGroupOptions(
-          hideInVarGroupOptions,
-          getHiddenVarGroupOptionsForDisabledProviders(
-            varGroups,
-            disabledIdentityFederationProviders,
-            packagePolicy.var_group_selections
-          )
-        ),
-      [
-        hideInVarGroupOptions,
-        varGroups,
-        disabledIdentityFederationProviders,
-        packagePolicy.var_group_selections,
-      ]
-    );
-
-    const { selections: varGroupSelections, handleSelectionChange: handleVarGroupSelectionChange } =
-      useVarGroupSelections({
-        varGroups,
-        savedSelections: packagePolicy.var_group_selections,
-        isAgentlessEnabled: isAgentlessSelected,
-        onSelectionsChange: updatePackagePolicy,
-        packagePolicy,
-        hideInVarGroupOptions: effectiveHideInVarGroupOptions,
-        isEditPage,
-      });
+    const {
+      selections: varGroupSelections,
+      handleSelectionChange: handleVarGroupSelectionChange,
+      effectiveHideInVarGroupOptions,
+    } = packageVarGroups;
 
     const {
       isSelected: isCloudConnectorSelected,
@@ -210,26 +187,6 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
       allowedOutputs,
       inheritedOutputName,
     } = useOutputs(packagePolicy, packageInfo.name, agentPolicies);
-
-    // An unset output_id means "use the output of the parent agent policy". EuiSelect cannot
-    // hold null, so that state is represented by an empty value — label it explicitly, since
-    // an unlabelled option reads as "no output configured".
-    const inheritedOutputText = useMemo(
-      () =>
-        inheritedOutputName
-          ? i18n.translate(
-              'xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyOutputInheritedWithNameOption',
-              {
-                defaultMessage: 'Inherited from agent policy (currently {outputName})',
-                values: { outputName: inheritedOutputName },
-              }
-            )
-          : i18n.translate(
-              'xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyOutputInheritedOption',
-              { defaultMessage: 'Inherited from agent policy' }
-            ),
-      [inheritedOutputName]
-    );
 
     const { data: epmDatastreamsRes } = useGetEpmDatastreams();
 
@@ -533,22 +490,22 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                                 }
                               )
                             : !isNamespacePrefixAllowed
-                            ? i18n.translate(
-                                'xpack.fleet.createPackagePolicy.namespaceCustomization.disabledPrefix',
-                                {
-                                  defaultMessage:
-                                    'This namespace does not match an allowed prefix for this space, so namespace index templates cannot be enabled.',
-                                }
-                              )
-                            : isManaged
-                            ? i18n.translate(
-                                'xpack.fleet.createPackagePolicy.namespaceCustomization.disabledManaged',
-                                {
-                                  defaultMessage:
-                                    'Namespace index templates cannot be enabled on a managed integration policy.',
-                                }
-                              )
-                            : undefined
+                              ? i18n.translate(
+                                  'xpack.fleet.createPackagePolicy.namespaceCustomization.disabledPrefix',
+                                  {
+                                    defaultMessage:
+                                      'This namespace does not match an allowed prefix for this space, so namespace index templates cannot be enabled.',
+                                  }
+                                )
+                              : isManaged
+                                ? i18n.translate(
+                                    'xpack.fleet.createPackagePolicy.namespaceCustomization.disabledManaged',
+                                    {
+                                      defaultMessage:
+                                        'Namespace index templates cannot be enabled on a managed integration policy.',
+                                    }
+                                  )
+                                : undefined
                         }
                       >
                         <EuiSwitch
@@ -651,59 +608,14 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                   {/* Output */}
                   {canUseOutputPerIntegration && (
                     <EuiFlexItem>
-                      <EuiFormRow
-                        label={
-                          <>
-                            <FormattedMessage
-                              id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyOutputInputLabel"
-                              defaultMessage="Output"
-                            />
-                            {isOutputDisabled && (
-                              <>
-                                {' '}
-                                <EuiIconTip
-                                  type="question"
-                                  color="subdued"
-                                  content={
-                                    <FormattedMessage
-                                      id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyOutputDisabledTooltip"
-                                      defaultMessage="Output cannot be modified because this integration is used by a managed agent policy."
-                                    />
-                                  }
-                                />
-                              </>
-                            )}
-                          </>
-                        }
-                        helpText={
-                          <FormattedMessage
-                            id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyOutputHelpLabel"
-                            defaultMessage="Change the default output inherited from the parent agent policy. This setting changes where the integration's data is sent."
-                          />
-                        }
-                      >
-                        <EuiSelect
-                          disabled={isOutputDisabled}
-                          data-test-subj="packagePolicyOutputInput"
-                          isLoading={isOutputsLoading}
-                          options={[
-                            {
-                              value: '',
-                              text: inheritedOutputText,
-                            },
-                            ...allowedOutputs.map((output) => ({
-                              value: output.id,
-                              text: output.name,
-                            })),
-                          ]}
-                          value={packagePolicy.output_id || ''}
-                          onChange={(e) => {
-                            updatePackagePolicy({
-                              output_id: e.target.value.trim() || null,
-                            });
-                          }}
-                        />
-                      </EuiFormRow>
+                      <PackagePolicyOutputSelect
+                        outputId={packagePolicy.output_id}
+                        onChange={(outputId) => updatePackagePolicy({ output_id: outputId })}
+                        allowedOutputs={allowedOutputs}
+                        inheritedOutputName={inheritedOutputName}
+                        isLoading={isOutputsLoading}
+                        isDisabled={isOutputDisabled}
+                      />
                     </EuiFlexItem>
                   )}
 
@@ -966,18 +878,32 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                       {/* Cloud connector and required credential vars follow in the same right column */}
                       {isLastGroup && isCloudConnectorSelected && cloudProvider && (
                         <EuiFlexItem>
-                          <CloudConnectorSetup
-                            newPolicy={packagePolicy}
-                            packageInfo={packageInfo}
-                            updatePolicy={handleCloudConnectorUpdate}
-                            isEditPage={isEditPage}
-                            hasInvalidRequiredVars={submitAttempted && !!validationResults?.vars}
-                            cloud={cloud}
-                            cloudProvider={cloudProvider}
-                            templateName={packageInfo.name}
-                            iacTemplateUrl={iacTemplateUrl}
-                            accountType={accountType}
-                          />
+                          {cloudProvider === 'aws' &&
+                          identityFederation?.provider === cloudProvider ? (
+                            <PackagePolicyAwsIdentityFederationSetup
+                              packageInfo={packageInfo}
+                              packagePolicy={packagePolicy}
+                              updatePolicy={handleCloudConnectorUpdate}
+                              accountType={accountType}
+                              cloud={cloud}
+                              iacTemplateUrl={iacTemplateUrl}
+                              onReadyChange={identityFederation.onReadyChange}
+                              onIacTemplateRecorded={identityFederation.onIacTemplateRecorded}
+                            />
+                          ) : (
+                            <CloudConnectorSetup
+                              newPolicy={packagePolicy}
+                              packageInfo={packageInfo}
+                              updatePolicy={handleCloudConnectorUpdate}
+                              isEditPage={isEditPage}
+                              hasInvalidRequiredVars={submitAttempted && !!validationResults?.vars}
+                              cloud={cloud}
+                              cloudProvider={cloudProvider}
+                              templateName={packageInfo.name}
+                              iacTemplateUrl={iacTemplateUrl}
+                              accountType={accountType}
+                            />
+                          )}
                         </EuiFlexItem>
                       )}
 

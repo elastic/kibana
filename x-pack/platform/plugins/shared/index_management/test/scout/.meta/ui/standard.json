@@ -1,5 +1,5 @@
 {
-  "sha1": "9cc16345f082b56d39683264c69ce98044d04a08",
+  "sha1": "250f6fd0e80166bd5474c8207faaa9bd89785335",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -127,7 +127,7 @@
     {
       "id": "ab141bdc9191bd5-e5f8be59926ea89",
       "title": "Data streams index mode shows standard index mode in the details flyout",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -140,14 +140,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/data_streams/data_streams_index_mode.spec.ts",
-        "line": 71,
-        "column": 5
+        "line": 72,
+        "column": 8
       }
     },
     {
       "id": "ab141bdc9191bd5-0d2fe0e25ea3d83",
       "title": "Data streams index mode shows logsdb index mode in the details flyout",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -161,13 +161,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/data_streams/data_streams_index_mode.spec.ts",
         "line": 75,
-        "column": 11
+        "column": 5
       }
     },
     {
       "id": "ab141bdc9191bd5-14ce718d79c4c66",
       "title": "Data streams index mode allows to upgrade data stream from standard to logsdb index mode",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -180,14 +180,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/data_streams/data_streams_index_mode.spec.ts",
-        "line": 94,
-        "column": 17
+        "line": 93,
+        "column": 29
       }
     },
     {
       "id": "ab141bdc9191bd5-989f2abedb34998",
       "title": "Data streams index mode allows to downgrade data stream from logsdb to standard index mode",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -200,14 +200,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/data_streams/data_streams_index_mode.spec.ts",
-        "line": 110,
-        "column": 11
+        "line": 109,
+        "column": 56
       }
     },
     {
       "id": "ab141bdc9191bd5-7ff0a40e4afd8cb",
       "title": "Data streams index mode allows to upgrade data stream from time series to logsdb index mode",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -221,13 +221,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/data_streams/data_streams_index_mode.spec.ts",
         "line": 132,
-        "column": 13
+        "column": 5
       }
     },
     {
-      "id": "ab141bdc9191bd5-5cb9a65537172d2",
-      "title": "Data streams index mode allows to downgrade data stream from logsdb to time series index mode",
-      "expectedStatus": "skipped",
+      "id": "ab141bdc9191bd5-324e34f2be8de9f",
+      "title": "Data streams index mode allows to upgrade data stream from standard to time series index mode",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -241,7 +241,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/data_streams/data_streams_index_mode.spec.ts",
         "line": 156,
-        "column": 8
+        "column": 9
       }
     },
     {
@@ -671,6 +671,20 @@
       }
     },
     {
+      "id": "127d61c4eaba378-1b38e4bb6f6fa0f",
+      "title": "Index details page stats tab Stats tab has no a11y violations for a fresh index",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/index_details_page_stats.spec.ts",
+        "line": 27,
+        "column": 44
+      }
+    },
+    {
       "id": "8b2302c844751d9-97a3b7268ab4789",
       "title": "Index details page Navigates to the index details page from the home page",
       "expectedStatus": "passed",
@@ -704,24 +718,6 @@
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/index_details_page.spec.ts",
         "line": 31,
         "column": 98
-      }
-    },
-    {
-      "id": "8b2302c844751d9-57ef077c07b8c42",
-      "title": "Index details page Stats tab has no a11y violations for a fresh index",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/index_details_page.spec.ts",
-        "line": 89,
-        "column": 13
       }
     },
     {

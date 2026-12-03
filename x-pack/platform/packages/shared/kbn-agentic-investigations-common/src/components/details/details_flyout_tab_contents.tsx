@@ -6,15 +6,16 @@
  */
 
 import React, { memo } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiMarkdownFormat } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { Investigation } from '../../types';
 import type { FlyoutGroupedAttachmentsRegistry } from '../grouped_attachments';
 import { DetailsBlock } from './detail_block';
 import { ImpactSection } from './impact_section';
 import { DETAILS_FLYOUT_LABELS } from './translations';
-import { OVERVIEW_SECTION_LABELS } from './overview_translations';
+import { OverviewLoadingSection } from './overview_loading_section';
 import { WhatsHappenedBlock } from './whats_happened_block';
+import { TimeAwareMarkdown } from '../markdown_time/time_aware_markdown';
 
 export interface OverviewTabProps {
   investigation: Investigation;
@@ -34,11 +35,16 @@ export interface OverviewTabProps {
   sections?: OverviewSections;
   /** Shown beside the "Proposed actions" heading; owned by the same host as the content. */
   proposedActionsCount?: React.ReactNode;
+  /**
+   * Whether the tab ends in a skeleton section, saying more is coming. A host shows it while an
+   * agent works on an investigation that has nothing to show yet.
+   */
+  showLoadingSection?: boolean;
 }
 
 /** Host-rendered overview sections, in the order the tab shows them. */
 export interface OverviewSections {
-  /** What the investigation is about. Shown above the subject attachments. */
+  /** Trigger / subject card. Shown under "What's happened", with no section heading. */
   subjects?: React.ReactNode;
   /**
    * Replaces the impact read from the conversation's `investigation_impact` attachment, for a
@@ -63,24 +69,24 @@ export const OverviewTab = memo<OverviewTabProps>(
     proposedActionsContent,
     proposedActionsCount,
     sections = {},
+    showLoadingSection = false,
   }) => {
     const { subjects, impact, conclusion, reasoning } = sections;
 
     return (
       <EuiFlexGroup direction="column" gutterSize="m">
-        {subjects && (
-          <EuiFlexItem data-test-subj="investigationOverviewSubjects">
-            <DetailsBlock title={OVERVIEW_SECTION_LABELS.subjects}>{subjects}</DetailsBlock>
-          </EuiFlexItem>
-        )}
-
         <EuiFlexItem grow={false}>
           <WhatsHappenedBlock
             summary={investigation.summary}
             attachments={attachments}
             groupedAttachments={groupedAttachments}
+            isLoading={showLoadingSection}
           />
         </EuiFlexItem>
+
+        {subjects && (
+          <EuiFlexItem data-test-subj="investigationOverviewSubjects">{subjects}</EuiFlexItem>
+        )}
 
         {impact ? (
           <EuiFlexItem data-test-subj="investigationOverviewImpact">
@@ -93,7 +99,7 @@ export const OverviewTab = memo<OverviewTabProps>(
         {conclusion && (
           <EuiFlexItem data-test-subj="investigationOverviewConclusion">
             <DetailsBlock title={DETAILS_FLYOUT_LABELS.sections.conclusion}>
-              <EuiMarkdownFormat textSize="s">{conclusion}</EuiMarkdownFormat>
+              <TimeAwareMarkdown textSize="s">{conclusion}</TimeAwareMarkdown>
             </DetailsBlock>
           </EuiFlexItem>
         )}
@@ -106,7 +112,7 @@ export const OverviewTab = memo<OverviewTabProps>(
           </EuiFlexItem>
         )}
 
-        {proposedActionsContent && (
+        {proposedActionsContent && !showLoadingSection && (
           <EuiFlexItem>
             <DetailsBlock
               title={DETAILS_FLYOUT_LABELS.sections.proposedActions}
@@ -114,6 +120,12 @@ export const OverviewTab = memo<OverviewTabProps>(
             >
               {proposedActionsContent}
             </DetailsBlock>
+          </EuiFlexItem>
+        )}
+
+        {showLoadingSection && (
+          <EuiFlexItem grow={false}>
+            <OverviewLoadingSection />
           </EuiFlexItem>
         )}
       </EuiFlexGroup>

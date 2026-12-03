@@ -22,6 +22,7 @@ dependsOn:
   - '@kbn/management-plugin'
   - '@kbn/i18n'
   - '@kbn/core-http-browser'
+  - '@kbn/core-http-browser-mocks'
   - '@kbn/cloud-plugin'
   - '@kbn/shared-ux-router'
   - '@kbn/features-plugin'
@@ -44,12 +45,14 @@ dependsOn:
   - '@kbn/usage-collection-plugin'
   - '@kbn/analytics'
   - '@kbn/scout'
+  - '@kbn/es-errors'
 tags:
   - plugin
   - prod
   - group-platform
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -58,6 +61,4 @@ fileGroups:
     - .storybook/**/*
     - test/scout_data_federation/api/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

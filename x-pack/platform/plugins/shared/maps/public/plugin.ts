@@ -124,15 +124,12 @@ export type MapsPluginSetup = ReturnType<MapsPlugin['setup']>;
 export type MapsPluginStart = ReturnType<MapsPlugin['start']>;
 
 /** @internal */
-export class MapsPlugin
-  implements
-    Plugin<
-      MapsPluginSetup,
-      MapsPluginStart,
-      MapsPluginSetupDependencies,
-      MapsPluginStartDependencies
-    >
-{
+export class MapsPlugin implements Plugin<
+  MapsPluginSetup,
+  MapsPluginStart,
+  MapsPluginSetupDependencies,
+  MapsPluginStartDependencies
+> {
   readonly _initializerContext: PluginInitializerContext<MapsXPackConfig>;
 
   constructor(initializerContext: PluginInitializerContext<MapsXPackConfig>) {
@@ -265,6 +262,13 @@ export class MapsPlugin
     return {
       createLayerDescriptors,
       suggestEMSTermJoinConfig,
+      getMap: async (id: string) => {
+        const { mapsLibraryClient } = await import('./library');
+        const {
+          data: { tags, ...attributes },
+        } = await mapsLibraryClient.get(id);
+        return attributes;
+      },
       Map: MapRendererLazy,
       PassiveMap: PassiveMapLazy,
     };

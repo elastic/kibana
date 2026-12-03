@@ -599,10 +599,7 @@ export class DashboardPageControls extends FtrService {
 
   public async optionsListWaitForLoading(controlId: string) {
     this.log.debug(`wait for ${controlId} to load`);
-    const enabled = await this.testSubjects.waitForEnabled(`optionsList-control-${controlId}`);
-    if (!enabled) {
-      throw new Error(`${controlId} did not finish loading within the given time limit`);
-    }
+    await this.testSubjects.waitForEnabled(`optionsList-control-${controlId}`);
   }
 
   public async optionsListPopoverWaitForLoading() {
@@ -774,7 +771,7 @@ export class DashboardPageControls extends FtrService {
   public async rangeSliderEnsurePopoverIsClosed(controlId: string) {
     this.log.debug(`Closing popover for Range Slider: ${controlId}`);
     const controlLabel = await this.find.byCssSelector(
-      `li:has([data-control-id='${controlId}']) .controlFrame__dragHandle`
+      `[data-test-subj='control-frame']:has([data-control-id='${controlId}']) .controlFrame__dragHandle`
     );
     await controlLabel.click();
     await this.testSubjects.waitForDeleted(`rangeSlider__slider`);

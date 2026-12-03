@@ -95,6 +95,21 @@ describe('Cloud Plugin', () => {
         });
       });
 
+      it('forwards isFedrampHigh and isElasticCloudHosted from config', () => {
+        const { setup } = setupPlugin({
+          isFedrampHigh: true,
+          isElasticCloudHosted: true,
+        });
+        expect(setup.isFedrampHigh).toBe(true);
+        expect(setup.isElasticCloudHosted).toBe(true);
+      });
+
+      it('leaves isFedrampHigh and isElasticCloudHosted undefined when unset', () => {
+        const { setup } = setupPlugin();
+        expect(setup.isFedrampHigh).toBeUndefined();
+        expect(setup.isElasticCloudHosted).toBeUndefined();
+      });
+
       it('exposes cloudId', () => {
         const { setup } = setupPlugin();
         expect(setup.cloudId).toBe('cloudId');
@@ -229,6 +244,23 @@ describe('Cloud Plugin', () => {
             },
           });
           expect(setup.serverless.projectType).toBe('security');
+        });
+
+        describe('createdAt', () => {
+          it('is the parsed `created_at`', () => {
+            const { setup } = setupPlugin({ created_at: '2026-11-04T14:16:56.000Z' });
+            expect(setup.createdAt).toEqual(new Date('2026-11-04T14:16:56.000Z'));
+          });
+
+          it('is undefined when `created_at` is not set', () => {
+            const { setup } = setupPlugin({});
+            expect(setup.createdAt).toBeUndefined();
+          });
+
+          it('is undefined when `created_at` cannot be parsed', () => {
+            const { setup } = setupPlugin({ created_at: 'not-a-date' });
+            expect(setup.createdAt).toBeUndefined();
+          });
         });
         describe('exposes isInTrial', () => {
           it('is `true` when `serverless.in_trial` is set', () => {

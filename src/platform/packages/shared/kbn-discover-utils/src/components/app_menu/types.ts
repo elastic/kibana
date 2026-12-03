@@ -18,6 +18,7 @@ import type { ReactElement } from 'react';
 export enum AppMenuActionId {
   new = 'new',
   open = 'open',
+  deleteSession = 'deleteSession',
   share = 'share',
   export = 'export',
   alerts = 'alerts',
@@ -25,7 +26,6 @@ export enum AppMenuActionId {
   switchLanguageMode = 'switchLanguageMode',
   createRule = 'createRule',
   backgroundsearch = 'backgroundSearch',
-  manageRulesAndConnectors = 'manageRulesAndConnectors',
 }
 
 /**

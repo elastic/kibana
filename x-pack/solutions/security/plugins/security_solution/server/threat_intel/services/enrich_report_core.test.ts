@@ -9,15 +9,22 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { ChatCompletionErrorCode, InferenceTaskError } from '@kbn/inference-common';
 import type { ExtractedIoc } from './extract_iocs';
+import { z } from '@kbn/zod/v4';
+import {
+  ENRICH_REPORT_CORE_MAX_ARTIFACTS as MAX_REPORT_ARTIFACTS,
+  ENRICH_REPORT_CORE_MAX_BEHAVIORS as MAX_REPORT_BEHAVIORS,
+  enrichReportCoreResponseSchema,
+} from '../../../common/threat_intel';
 import {
   enrichReportCore,
+  iocAdjudicationOnlySchema,
   reportCoreModelOutputSchema,
   type ReportCoreModelOutput,
 } from './enrich_report_core';
 import { hashIocSet } from './adjudicate_iocs';
 
 const URL = 'https://evil.example/PAYLOAD/Stage2.exe';
-const HASH = 'A'.repeat(64);
+const HASH = 'a'.repeat(64);
 const iocs: ExtractedIoc[] = [
   {
     type: 'url',
@@ -32,7 +39,9 @@ const iocs: ExtractedIoc[] = [
     value: HASH,
     tier: 'discriminating',
     tier_heuristic: 'discriminating',
-    tier_basis: 'test',
+    // Only prose hashes are reviewed; section and defanged hashes stay deterministic.
+    tier_basis: 'hash_high_entropy',
+    context: `Payload hash ${HASH}.`,
   },
 ];
 
@@ -78,6 +87,51 @@ describe('reportCoreModelOutputSchema', () => {
     ]);
   });
 
+  // `withStructuredOutput` sends `z.toJSONSchema(schema, { io: 'input' })` as the tool schema.
+  // Gemini answers 400 to this schema when its arrays carry `maxItems`, so the caps are
+  // applied after parsing instead.
+  const collectKeys = (node: unknown, found: Set<string> = new Set()): Set<string> => {
+    if (Array.isArray(node)) {
+      node.forEach((child) => collectKeys(child, found));
+    } else if (node && typeof node === 'object') {
+      for (const [key, value] of Object.entries(node)) {
+        found.add(key);
+        collectKeys(value, found);
+      }
+    }
+    return found;
+  };
+
+  it.each([
+    ['reportCoreModelOutputSchema', reportCoreModelOutputSchema],
+    ['iocAdjudicationOnlySchema', iocAdjudicationOnlySchema],
+  ])('sends %s to the model without maxItems or minItems', (_name, schema) => {
+    const keys = collectKeys(z.toJSONSchema(schema, { io: 'input' }));
+
+    expect(keys.has('maxItems')).toBe(false);
+    expect(keys.has('minItems')).toBe(false);
+  });
+
+  it('keeps every approved id the model returns, including repeats', () => {
+    const ids = [...Array.from({ length: 400 }, () => 7), 0];
+
+    expect(
+      reportCoreModelOutputSchema.parse({ ...OUTPUT, approved_ioc_candidate_ids: ids })
+        .approved_ioc_candidate_ids
+    ).toEqual(ids);
+    expect(
+      iocAdjudicationOnlySchema.parse({ approved_ioc_candidate_ids: ids })
+        .approved_ioc_candidate_ids
+    ).toEqual(ids);
+  });
+
+  it('keeps rejecting out-of-range candidate ids', () => {
+    expect(
+      reportCoreModelOutputSchema.safeParse({ ...OUTPUT, approved_ioc_candidate_ids: [5_000] })
+        .success
+    ).toBe(false);
+  });
+
   it('clears malformed ATT&CK technique ids', () => {
     const parsed = reportCoreModelOutputSchema.parse({
       ...OUTPUT,
@@ -92,7 +146,10 @@ describe('enrichReportCore', () => {
   const logger = loggingSystemMock.createLogger();
 
   it('returns exact deterministic IOC values selected by candidate id', async () => {
-    const invoke = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+    const invoke = jest.fn().mockResolvedValue({
+      raw: { response_metadata: {} },
+      parsed: { ...OUTPUT, approved_ioc_candidate_ids: [0, 1] },
+    });
     const result = await enrichReportCore(buildModel(invoke), logger, {
       text: `The attacker downloaded ${URL}. Payload hash ${HASH}.`,
       iocs,
@@ -112,6 +169,109 @@ describe('enrichReportCore', () => {
       })
     );
     expect(result.context.mode).toBe('full');
+  });
+
+  it('caps behaviors and artifacts in model order and logs a warning when it drops any', async () => {
+    const warnLogger = loggingSystemMock.createLogger();
+    const invoke = jest.fn().mockResolvedValue({
+      raw: { response_metadata: {} },
+      parsed: {
+        ...OUTPUT,
+        behaviors: Array.from({ length: MAX_REPORT_BEHAVIORS + 5 }, (_, index) => ({
+          ...OUTPUT.behaviors[0],
+          description: `behavior ${index}`,
+        })),
+        artifacts: Array.from({ length: MAX_REPORT_ARTIFACTS + 5 }, (_, index) => ({
+          ...OUTPUT.artifacts[0],
+          value: `artifact-${index}`,
+        })),
+      },
+    });
+    const result = await enrichReportCore(buildModel(invoke), warnLogger, {
+      text: `The attacker downloaded ${URL}. Payload hash ${HASH}.`,
+      iocs,
+    });
+
+    // The capped result must still pass the route's response validation.
+    expect(() => enrichReportCoreResponseSchema.validate(result)).not.toThrow();
+    expect(result.behaviors).toHaveLength(MAX_REPORT_BEHAVIORS);
+    expect(result.behaviors[0].description).toBe('behavior 0');
+    expect(result.artifacts).toHaveLength(MAX_REPORT_ARTIFACTS);
+    expect(result.artifacts[MAX_REPORT_ARTIFACTS - 1].value).toBe(
+      `artifact-${MAX_REPORT_ARTIFACTS - 1}`
+    );
+    expect(warnLogger.warn).toHaveBeenCalledWith(
+      `enrich_report_core returned ${
+        MAX_REPORT_BEHAVIORS + 5
+      } behaviors; keeping the first ${MAX_REPORT_BEHAVIORS}`
+    );
+    expect(warnLogger.warn).toHaveBeenCalledWith(
+      `enrich_report_core returned ${
+        MAX_REPORT_ARTIFACTS + 5
+      } artifacts; keeping the first ${MAX_REPORT_ARTIFACTS}`
+    );
+  });
+
+  it('does not warn when behaviors and artifacts are within the caps', async () => {
+    const quietLogger = loggingSystemMock.createLogger();
+    const invoke = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+    await enrichReportCore(buildModel(invoke), quietLogger, {
+      text: `The attacker downloaded ${URL}. Payload hash ${HASH}.`,
+      iocs,
+    });
+
+    expect(quietLogger.warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps approved ids listed after many repeats and ignores ids from a later batch', async () => {
+    const invoke = jest.fn().mockImplementation((prompt: string) => {
+      const isCore = String(prompt).includes('taxonomy');
+      return Promise.resolve({
+        raw: { response_metadata: {} },
+        parsed: isCore
+          ? // 305 is a real candidate, but it belongs to the second batch.
+            {
+              ...OUTPUT,
+              approved_ioc_candidate_ids: [...Array.from({ length: 400 }, () => 0), 305, 1],
+            }
+          : { approved_ioc_candidate_ids: [] },
+      });
+    });
+    const manyIocs = Array.from({ length: 320 }, (_, index) => ({
+      type: 'url' as const,
+      value: `https://evil.example/payload-${index}`,
+      defanged: `https://evil.example/payload-${index}`,
+      tier: 'discriminating' as const,
+      tier_heuristic: 'discriminating' as const,
+      tier_basis: 'url_path_entropy',
+      context: `C2 fetched https://evil.example/payload-${index}.`,
+    }));
+    const text = manyIocs.map((ioc) => `C2 fetched ${ioc.value}.`).join(' ');
+
+    const result = await enrichReportCore(buildModel(invoke), logger, { text, iocs: manyIocs });
+
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(result.iocs[0].tier_basis).toContain('semantic_indicator:');
+    expect(result.iocs[1].tier_basis).toContain('semantic_indicator:');
+    // The second batch reviewed 305 and left it unapproved; the core call's verdict must not carry over.
+    expect(result.iocs[305].tier).toBe('reference');
+  });
+
+  it('downgrades an unapproved hash candidate to reference', async () => {
+    const invoke = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+    const result = await enrichReportCore(buildModel(invoke), logger, {
+      text: `The attacker downloaded ${URL}. Payload hash ${HASH}.`,
+      iocs,
+    });
+
+    expect(result.anchor_iocs.map(({ value }) => value)).toEqual([URL]);
+    expect(result.iocs[1]).toEqual(
+      expect.objectContaining({
+        value: HASH,
+        tier: 'reference',
+        tier_basis: 'semantic_reference',
+      })
+    );
   });
 
   it('retries with evenly distributed degraded context only after overflow', async () => {
@@ -407,5 +567,60 @@ describe('enrichReportCore', () => {
     expect(String(invoke.mock.calls[0][0])).toContain(uniqueMarker);
     expect(String(invoke.mock.calls[1][0])).not.toContain(uniqueMarker);
     expect(String(invoke.mock.calls[1][0])).not.toContain('\nSource:\n');
+  });
+
+  describe('prose email candidates', () => {
+    const manyEmails = Array.from({ length: 320 }, (_, index) => ({
+      type: 'email' as const,
+      value: `actor${index}@evil-corp.com`,
+      tier: 'uncertain' as const,
+      tier_heuristic: 'uncertain' as const,
+      tier_basis: 'uncertain_default',
+      context: `The phishing sender was actor${index}@evil-corp.com.`,
+    }));
+    const emailText = manyEmails.map((ioc) => `The phishing sender was ${ioc.value}.`).join(' ');
+
+    it('names email addresses in both the core and the follow-up adjudication prompts', async () => {
+      const invoke = jest.fn().mockImplementation((prompt: string) =>
+        Promise.resolve({
+          raw: { response_metadata: {} },
+          parsed: String(prompt).includes('taxonomy')
+            ? { ...OUTPUT, approved_ioc_candidate_ids: [0] }
+            : { approved_ioc_candidate_ids: [300] },
+        })
+      );
+
+      await enrichReportCore(buildModel(invoke), logger, { text: emailText, iocs: manyEmails });
+
+      expect(invoke).toHaveBeenCalledTimes(2);
+      for (const [prompt] of invoke.mock.calls) {
+        expect(String(prompt)).toContain('URLs, domains, file hashes, or email addresses');
+        expect(String(prompt)).toContain('phishing or');
+        expect(String(prompt)).toContain('contact, reporting, support, or press addresses');
+        expect(String(prompt)).toContain('victim or recipient addresses');
+        expect(String(prompt)).not.toMatch(/reject an address .*(log|header)/i);
+      }
+    });
+
+    it('leaves a prose email deferred and out of anchors when a follow-up batch fails', async () => {
+      const invoke = jest.fn().mockImplementation((prompt: string) =>
+        String(prompt).includes('taxonomy')
+          ? Promise.resolve({
+              raw: { response_metadata: {} },
+              parsed: { ...OUTPUT, approved_ioc_candidate_ids: [0] },
+            })
+          : Promise.reject(new Error('model returned an unparseable response'))
+      );
+
+      const result = await enrichReportCore(buildModel(invoke), logger, {
+        text: emailText,
+        iocs: manyEmails,
+      });
+
+      expect(result.severity.level).toBe('high');
+      expect(result.iocs[300].tier).toBe('uncertain');
+      expect(result.iocs[300].deferred_unreviewed).toBe(true);
+      expect(result.anchor_iocs.some((ioc) => ioc.value === 'actor300@evil-corp.com')).toBe(false);
+    });
   });
 });

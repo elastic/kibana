@@ -52,7 +52,12 @@ import {
 import type { PackagePolicyClient } from '../package_policy_service';
 
 import { agentPolicyService } from '../agent_policy';
-import { getInstallation, getPackageInfo } from '../epm/packages';
+import {
+  getInstallation,
+  getPackageInfo,
+  getPackagePoliciesUpgradeBreakingChanges,
+  packagePolicyBreakingChangesToError,
+} from '../epm/packages';
 import { runWithCache } from '../epm/packages/cache';
 import { appContextService, cloudConnectorService } from '..';
 import { FleetError, FleetNotFoundError, PackagePolicyRequestError } from '../../errors';
@@ -109,7 +114,8 @@ export interface AgentlessPoliciesService {
 
   bulkUpgradeAgentlessPolicies: (
     policyIds: string[],
-    request?: KibanaRequest
+    request?: KibanaRequest,
+    options?: { acknowledgeBreakingChanges?: boolean }
   ) => Promise<BulkUpgradeAgentlessPoliciesResponse>;
 
   getAgentlessPolicyUpgradeDryRunDiff: (
@@ -172,6 +178,9 @@ export const packagePolicyToAgentlessPolicy = (packagePolicy: PackagePolicy): Ag
     created_by: packagePolicy.created_by,
     updated_at: packagePolicy.updated_at,
     updated_by: packagePolicy.updated_by,
+    ...(packagePolicy.onboarding_deployment_id
+      ? { onboarding_deployment_id: packagePolicy.onboarding_deployment_id }
+      : {}),
   };
 };
 
@@ -569,7 +578,7 @@ export class AgentlessPoliciesServiceImpl implements AgentlessPoliciesService {
         var_group_selections: data.var_group_selections ?? {},
         supports_cloud_connector: cloudConnectorEnabled,
         cloud_connector_id: cloudConnectorEnabled
-          ? data.cloud_connector?.cloud_connector_id ?? null
+          ? (data.cloud_connector?.cloud_connector_id ?? null)
           : null,
       };
 
@@ -837,7 +846,8 @@ export class AgentlessPoliciesServiceImpl implements AgentlessPoliciesService {
 
   async bulkUpgradeAgentlessPolicies(
     policyIds: string[],
-    request?: KibanaRequest
+    request?: KibanaRequest,
+    options?: { acknowledgeBreakingChanges?: boolean }
   ): Promise<BulkUpgradeAgentlessPoliciesResponse> {
     this.logger.debug(`Bulk upgrading ${policyIds.length} agentless policies`);
 
@@ -847,9 +857,8 @@ export class AgentlessPoliciesServiceImpl implements AgentlessPoliciesService {
 
     // Batched agentless guard: missing or non-agentless ids become per-policy 404
     // failures rather than failing the whole batch
-    const { agentlessPackagePolicies, guardFailures } = await this.partitionAgentlessPolicyIds(
-      policyIds
-    );
+    const { agentlessPackagePolicies, guardFailures } =
+      await this.partitionAgentlessPolicyIds(policyIds);
 
     const results: BulkUpgradeAgentlessPolicyResult[] = [...guardFailures];
 
@@ -858,10 +867,32 @@ export class AgentlessPoliciesServiceImpl implements AgentlessPoliciesService {
     }
 
     // Skip already-latest policies: report `success: true` without the engine's needless SO re-persist + redeploy churn.
-    const { upgradeIds, noopResults } = await this.partitionAlreadyLatestPolicies(
-      agentlessPackagePolicies
-    );
+    const { upgradeIds: candidateUpgradeIds, noopResults } =
+      await this.partitionAlreadyLatestPolicies(agentlessPackagePolicies);
     results.push(...noopResults);
+
+    // Policies whose upgrade includes unacknowledged breaking changes become per-policy 400
+    // failures and are left unchanged.
+    let upgradeIds = candidateUpgradeIds;
+    if (!options?.acknowledgeBreakingChanges && candidateUpgradeIds.length > 0) {
+      const candidateIdSet = new Set(candidateUpgradeIds);
+      const breakingChangesResults = await getPackagePoliciesUpgradeBreakingChanges(
+        agentlessPackagePolicies.filter(({ id }) => candidateIdSet.has(id))
+      );
+      const rejectedIds = new Set<string>();
+      for (const breakingChangesResult of breakingChangesResults) {
+        const { packagePolicy } = breakingChangesResult;
+        rejectedIds.add(packagePolicy.id);
+        results.push({
+          id: packagePolicy.id,
+          name: packagePolicy.name,
+          success: false,
+          statusCode: 400,
+          body: { message: packagePolicyBreakingChangesToError(breakingChangesResult).message },
+        });
+      }
+      upgradeIds = candidateUpgradeIds.filter((id) => !rejectedIds.has(id));
+    }
 
     if (upgradeIds.length > 0) {
       // Reuse the package-policy bulk upgrade engine: it migrates the config and persists the
@@ -897,9 +928,8 @@ export class AgentlessPoliciesServiceImpl implements AgentlessPoliciesService {
   ): Promise<AgentlessPolicyUpgradeDryRunResponse> {
     this.logger.debug(`Computing upgrade dry-run for ${policyIds.length} agentless policies`);
 
-    const { agentlessPackagePolicies, guardFailures } = await this.partitionAgentlessPolicyIds(
-      policyIds
-    );
+    const { agentlessPackagePolicies, guardFailures } =
+      await this.partitionAgentlessPolicyIds(policyIds);
 
     // A guard failure (missing / non-agentless) is surfaced as a dry-run item with
     // `hasErrors: true` plus the per-policy statusCode/body, keeping the response a flat

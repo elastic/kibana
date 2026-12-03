@@ -65,10 +65,11 @@ export interface CommonAttachmentViewProps {
   permissions: CasesPermissions;
 }
 
-/** The confirmation counts attachments, so use it only when each attachment references 1 id. */
-export interface AttachmentRemovalRequest {
-  savedObjectIds: string[];
-}
+/**
+ * Saved object ids, or ids that this list's type references (grouped attachments keep the rest).
+ * The confirmation counts ids, so use `savedObjectIds` only when each attachment references 1 id.
+ */
+export type AttachmentRemovalRequest = { savedObjectIds: string[] } | { attachmentIds: string[] };
 
 export interface AttachmentRemovalOptions {
   /** Called once the attachments are removed, e.g. to clear a table selection. */
@@ -110,7 +111,7 @@ interface UnifiedAttachmentViewPropsBase extends CommonAttachmentViewProps {
 export interface UnifiedReferenceAttachmentViewProps<
   Metadata = ReferenceMetadata,
   Id = AttachmentId,
-  Data = ReferenceData
+  Data = ReferenceData,
 > extends UnifiedAttachmentViewPropsBase {
   attachmentId: Id;
   data?: Data;
@@ -118,8 +119,9 @@ export interface UnifiedReferenceAttachmentViewProps<
 }
 
 /** Value attachments store all renderable content directly on the case comment. */
-export interface UnifiedValueAttachmentViewProps<Data = ValueData>
-  extends UnifiedAttachmentViewPropsBase {
+export interface UnifiedValueAttachmentViewProps<
+  Data = ValueData,
+> extends UnifiedAttachmentViewPropsBase {
   data: Data;
 }
 
@@ -127,7 +129,7 @@ export interface UnifiedValueAttachmentViewProps<Data = ValueData>
 export interface UnifiedHybridAttachmentViewProps<
   Data = HybridData,
   Metadata = ReferenceMetadata,
-  Id = AttachmentId
+  Id = AttachmentId,
 > extends UnifiedAttachmentViewPropsBase {
   attachmentId?: Id;
   metadata?: Metadata;
@@ -152,8 +154,22 @@ export interface AttachmentWorkflow {
   getActivityLabel: (props: WorkflowActivityLabelProps) => React.ReactNode;
 }
 
-export interface CountLabelProps {
+export interface CountProps {
   count: number;
+}
+
+export interface RelatedRemovalOptions {
+  /** Whether the related attachments leave the case too. */
+  includeRelated: boolean;
+}
+
+export interface RelatedRemovalChoice {
+  /** Which related attachments can leave the case with the removed ones. */
+  description: string;
+  /** Label of the button that removes only the selected attachments. */
+  removeOnlyLabel: string;
+  /** Label of the button that also removes the related attachments. */
+  removeWithRelatedLabel: string;
 }
 
 export interface AttachmentType<Props> {
@@ -163,7 +179,12 @@ export interface AttachmentType<Props> {
   getCreationActivity: (props: Props) => AttachmentCreationActivity<Props>;
   getRemovalActivity?: (props: Props) => AttachmentRemovalActivity<Props>;
   /** Counted noun for `count` attachments of this type, e.g. "2 files". Lowercase except brand names. */
-  getCountLabel?: (props: CountLabelProps) => string;
+  getCountLabel?: (props: CountProps) => string;
+  /**
+   * Lets the removal prompt offer to keep the attachments the server would remove with `count`
+   * attachments of this type, e.g. the alerts an attack brought to the case.
+   */
+  getRelatedRemoval?: (props: CountProps) => RelatedRemovalChoice;
   getAttachmentList?: (
     props?: CommonAttachmentListViewProps
   ) => AttachmentList<CommonAttachmentListViewProps>;
@@ -194,7 +215,7 @@ type UnifiedAttachmentRegistration<Props> = AttachmentType<Props> & UnifiedAttac
 export type UnifiedReferenceAttachmentType<
   Metadata = ReferenceMetadata,
   Id = AttachmentId,
-  Data = ReferenceData
+  Data = ReferenceData,
 > = UnifiedAttachmentRegistration<UnifiedReferenceAttachmentViewProps<Metadata, Id, Data>>;
 
 export type UnifiedValueAttachmentType<Data = ValueData> = UnifiedAttachmentRegistration<
@@ -204,7 +225,7 @@ export type UnifiedValueAttachmentType<Data = ValueData> = UnifiedAttachmentRegi
 export type UnifiedHybridAttachmentType<
   Data = HybridData,
   Metadata = ReferenceMetadata,
-  Id = AttachmentId
+  Id = AttachmentId,
 > = UnifiedAttachmentRegistration<UnifiedHybridAttachmentViewProps<Data, Metadata, Id>>;
 
 export type RegisteredUnifiedAttachmentType =

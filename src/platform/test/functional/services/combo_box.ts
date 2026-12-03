@@ -93,12 +93,12 @@ export class ComboBoxService extends FtrService {
 
     // Find options by visible text content.
     const optionsWithText = await Promise.all(
-      (
-        await this.find.allByCssSelector(`.euiComboBoxOption`, this.WAIT_FOR_EXISTS_TIME)
-      ).map(async (e) => {
-        const text = (await e.getVisibleText()) ?? '';
-        return { element: e, text, formattedText: text.toLowerCase().trim() };
-      })
+      (await this.find.allByCssSelector(`.euiComboBoxOption`, this.WAIT_FOR_EXISTS_TIME)).map(
+        async (e) => {
+          const text = (await e.getVisibleText()) ?? '';
+          return { element: e, text, formattedText: text.toLowerCase().trim() };
+        }
+      )
     );
 
     const exactMatch = optionsWithText.find(({ formattedText }) => formattedText === trimmedValue);
@@ -351,7 +351,9 @@ export class ComboBoxService extends FtrService {
     const isOptionListClosed = await this.retry.tryForTime(
       5000,
       async () => {
-        const isOpen = await this.testSubjects.exists('~comboBoxOptionsList');
+        // Unlike the options list panel, the input is not remounted while the list re-renders.
+        const input = await comboBoxElement.findByTagName('input');
+        const isOpen = (await input.getAttribute('aria-expanded')) === 'true';
 
         return !isOpen;
       },

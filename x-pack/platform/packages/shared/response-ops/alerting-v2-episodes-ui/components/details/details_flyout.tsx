@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Suspense, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiFlexGroup,
@@ -15,6 +15,8 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import { css, Global } from '@emotion/react';
+import { alertAttachmentConverter, useManualAddToChat } from '@kbn/alerting-v2-browser-shared';
+import type { FocusedEpisode } from '@kbn/alerting-v2-browser-shared';
 import { parseEpisodeDataJson } from '@kbn/alerting-v2-utils';
 import { FlyoutTemplate } from '@kbn/flyout-template';
 // We use this instead of FlyoutTemplate.Body.Accordion because the latter omits `hasBorder`
@@ -28,8 +30,8 @@ import { useEpisodeDetailsHeaderData } from '../../hooks/use_episode_details_hea
 import { isRuleLoaded } from '../../types/rule_state';
 import { isEpisodeSnoozed } from '../../utils/is_episode_snoozed';
 import { isSupportedEpisodeSeverity, normalizeEpisodeSeverity } from '../severity/severity_utils';
-import { AlertEpisodeSeverityHealth } from '../severity/episode_severity_health';
-import { EPISODE_STATUS_BADGE_COLORS, getEpisodeStatusBadgeLabel } from '../status/status_badge';
+import { AlertEpisodeSeverityBadge } from '../severity/episode_severity_badge';
+import { AlertEpisodeStatusHealth } from '../status/status_badge';
 import { AlertEpisodeAssigneeCell } from '../assignee_cell';
 import { UserProfileDisplay } from '../user_profile_display';
 import { CopyableShortId } from '../copyable_short_id';
@@ -42,7 +44,7 @@ import { AlertEpisodeRunbookSection } from './runbook_section';
 import { AlertEpisodeTimelineSection } from './timeline_section';
 import { AlertEpisodeMetadataSection } from './metadata_section';
 import { DOC_VIEWER_FLEX_HEIGHT_SENTINEL } from './metadata_layout';
-import { EpisodeFooterActionMenu } from './footer_action_menu';
+import { buildEpisodeMenuPanels } from './build_episode_menu_panels';
 import { EMPTY_VALUE } from '../../constants';
 import { getConnectorSource, useEpisodeSource } from '../../source_labels';
 import { formatDateTime } from '../../utils/format_date_time';
@@ -179,6 +181,7 @@ export const AlertEpisodeDetailsFlyout = ({
     severity,
     episodeAction,
     groupAction,
+    isActionStateLoaded,
     isFlapping,
   } = useEpisodeDetailsHeaderData({ episodeId, groupHash, services });
   const { label: systemLabel, icon: systemIcon } = useEpisodeSource(sourceId);
@@ -192,29 +195,63 @@ export const AlertEpisodeDetailsFlyout = ({
   // Related episodes are matched by rule or external source. Until the episode loads the
   // section renders its own loading or error state, so the panel stays.
   const showRelated = !episode || Boolean(episode['rule.id']) || connectorSource !== undefined;
-  const episodes = useMemo(() => (episode ? [episode] : []), [episode]);
+  // The actions depend on the action state, so they wait for it to load.
+  const episodes = useMemo(
+    () => (episode && isActionStateLoaded ? [episode] : []),
+    [episode, isActionStateLoaded]
+  );
   const compatibleActions = useMemo(
     () => (actions && episodes.length ? actions.filter((a) => a.isCompatible({ episodes })) : []),
+    [actions, episodes]
+  );
+  const menuActions = useMemo(
+    () =>
+      actions && episodes.length
+        ? actions.filter(
+            (action) =>
+              action.isCompatible({ episodes }) || Boolean(action.showWhenDisabled?.({ episodes }))
+          )
+        : [],
     [actions, episodes]
   );
 
   const initialWidth = useAlertDetailsFlyoutWidth();
 
-  // Footer "Take action" popover anchor, captured from the PrimaryAction button's onClick.
-  const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const viewDetailsHref = getEpisodeDetailsHref(episodeId);
+  const loadedRule = isRuleLoaded(ruleState) ? ruleState.rule : undefined;
+  const focusedEpisode = useMemo<FocusedEpisode | undefined>(() => {
+    if (!episode) {
+      return undefined;
+    }
+    const { rule_name: episodeDataRuleName } = parseEpisodeDataJson(episode.episode_data);
+    return {
+      episode,
+      ruleName:
+        loadedRule?.metadata.name ??
+        (typeof episodeDataRuleName === 'string' ? episodeDataRuleName : undefined),
+      groupingFields: loadedRule?.grouping?.fields,
+    };
+  }, [episode, loadedRule]);
+  const { addToChat, isAddToChatAvailable } = useManualAddToChat(
+    focusedEpisode,
+    alertAttachmentConverter,
+    { agentBuilder: services.agentBuilder, application: services.application }
+  );
+  const takeActionPanels = useMemo(
+    () =>
+      buildEpisodeMenuPanels({
+        actions: menuActions,
+        episodes,
+        viewDetailsHref,
+        onSuccess: invalidateEpisodeQueries,
+      }),
+    [menuActions, episodes, viewDetailsHref, invalidateEpisodeQueries]
+  );
   const [isRunbookOpen, setIsRunbookOpen] = useState(false);
 
   const handleTabChange = (tabId: string) => {
     setTab(tabId as TabId);
-    // Close the action menu when switching tabs so its anchor cannot
-    // be removed while the popover is still open.
-    setIsMenuOpen(false);
   };
-
-  // Metadata tab is only available when the rule is loaded.
-  // Fall back to overview silently rather than leaving the user on a blank tab.
-  const effectiveTab: TabId = !showRuleDependentTabs && tab === 'metadata' ? 'overview' : tab;
 
   const tabs = [
     {
@@ -227,29 +264,25 @@ export const AlertEpisodeDetailsFlyout = ({
       label: i18n.FLYOUT_TAB_TIMELINE,
       'data-test-subj': 'alertingV2EpisodeFlyoutTabTimeline',
     },
-    ...(showRuleDependentTabs
-      ? [
-          {
-            id: 'metadata' as const,
-            label: i18n.FLYOUT_TAB_METADATA,
-            'data-test-subj': 'alertingV2EpisodeFlyoutTabMetadata',
-          },
-        ]
-      : []),
+    {
+      id: 'metadata' as const,
+      label: i18n.FLYOUT_TAB_METADATA,
+      'data-test-subj': 'alertingV2EpisodeFlyoutTabMetadata',
+    },
   ];
 
   // Header badge data
   const isAcked = episodeAction?.lastAckAction === ALERT_EPISODE_ACTION_TYPE.ACK;
   const isResolved = episodeAction?.lastDeactivateAction === ALERT_EPISODE_ACTION_TYPE.DEACTIVATE;
   const isSnoozed = isEpisodeSnoozed(groupAction?.lastSnoozeAction, groupAction?.snoozedUntil);
-  const tags = groupAction?.tags ?? [];
+  const tags = episodeAction?.tags ?? [];
 
   // Header title: show skeleton while loading, fall back to generic label if rule not found.
   const ruleName = isRuleLoaded(ruleState) ? ruleState.rule.metadata.name : undefined;
   const titleNode = isLoading ? (
     <EuiSkeletonTitle size="xs" />
   ) : (
-    ruleName ?? i18n.HEADER_EPISODE_TITLE_FALLBACK
+    (ruleName ?? i18n.HEADER_EPISODE_TITLE_FALLBACK)
   );
 
   // Header description: triggered timestamp.
@@ -259,11 +292,11 @@ export const AlertEpisodeDetailsFlyout = ({
 
   // Info block values
   const durationMs = episode?.duration;
-  const assigneeUid = episode?.last_assignee_uid ?? undefined;
+  const assigneeUid = episodeAction?.lastAssigneeUid ?? undefined;
   const episodeData = parseEpisodeDataJson(episode?.episode_data);
   const rawAlertUrl =
-    typeof episodeData.alert_url === 'string' && episodeData.alert_url.length > 0
-      ? episodeData.alert_url
+    typeof episodeData.source_alert_url === 'string' && episodeData.source_alert_url.length > 0
+      ? episodeData.source_alert_url
       : undefined;
   const alertUrl = rawAlertUrl && /^https?:\/\//i.test(rawAlertUrl) ? rawAlertUrl : undefined;
 
@@ -300,14 +333,13 @@ export const AlertEpisodeDetailsFlyout = ({
         data-test-subj={FLYOUT_TEST_SUBJ}
         onClose={onClose}
         tabs={tabs}
-        selectedTabId={effectiveTab}
+        selectedTabId={tab}
         onTabChange={handleTabChange}
       >
         <FlyoutTemplate.Header title={titleNode} description={descriptionNode}>
-          {/* Status badge */}
           {status && (
-            <FlyoutTemplate.Header.Badge color={EPISODE_STATUS_BADGE_COLORS[status]}>
-              {getEpisodeStatusBadgeLabel(status)}
+            <FlyoutTemplate.Header.Badge color="hollow">
+              <AlertEpisodeStatusHealth status={status} />
             </FlyoutTemplate.Header.Badge>
           )}
 
@@ -362,13 +394,11 @@ export const AlertEpisodeDetailsFlyout = ({
             </Suspense>
           </FlyoutTemplate.Header.InfoBlock>
 
-          {/* Severity. The dot carries the color, so the value text stays default. */}
           {normalizedSeverity && (
             <FlyoutTemplate.Header.InfoBlock title={i18n.FLYOUT_INFO_BLOCK_SEVERITY}>
-              <AlertEpisodeSeverityHealth
-                severity={normalizedSeverity}
-                data-test-subj="alertingV2EpisodeFlyoutSeverity"
-              />
+              <span data-test-subj="alertingV2EpisodeFlyoutSeverity">
+                <AlertEpisodeSeverityBadge severity={normalizedSeverity} />
+              </span>
             </FlyoutTemplate.Header.InfoBlock>
           )}
 
@@ -520,51 +550,45 @@ export const AlertEpisodeDetailsFlyout = ({
           <FlyoutTemplate.Body.TabPanel tabId="timeline">
             <AlertEpisodeTimelineSection
               episodeId={episodeId}
-              seriesId={episode ? episode.series_id ?? null : undefined}
+              seriesId={episode ? (episode.series_id ?? null) : undefined}
               groupHash={episode?.group_hash}
               services={services}
             />
           </FlyoutTemplate.Body.TabPanel>
 
-          {/* Metadata tab, only mounted when the rule is loaded */}
-          {showRuleDependentTabs && (
-            <FlyoutTemplate.Body.TabPanel
-              tabId="metadata"
-              data-test-subj={METADATA_PANEL_TEST_SUBJ}
+          {/* Metadata tab. Without a rule the field types are guessed from the data. */}
+          <FlyoutTemplate.Body.TabPanel tabId="metadata" data-test-subj={METADATA_PANEL_TEST_SUBJ}>
+            <Global styles={metadataBodyStyles} />
+            <div
+              className={METADATA_SCOPE_CLASS}
+              css={metadataTabStyles}
+              data-test-subj="alertingV2EpisodeFlyoutMetadataScope"
             >
-              <Global styles={metadataBodyStyles} />
-              <div
-                className={METADATA_SCOPE_CLASS}
-                css={metadataTabStyles}
-                data-test-subj="alertingV2EpisodeFlyoutMetadataScope"
-              >
-                <AlertEpisodeMetadataSection
-                  episodeId={episodeId}
-                  services={services}
-                  decreaseAvailableHeightBy={DOC_VIEWER_FLEX_HEIGHT_SENTINEL}
-                  calloutMarginSize="m"
-                  controlsPaddingSize="m"
-                />
-              </div>
-            </FlyoutTemplate.Body.TabPanel>
-          )}
+              <AlertEpisodeMetadataSection
+                episodeId={episodeId}
+                services={services}
+                decreaseAvailableHeightBy={DOC_VIEWER_FLEX_HEIGHT_SENTINEL}
+                calloutMarginSize="m"
+                controlsPaddingSize="m"
+              />
+            </div>
+          </FlyoutTemplate.Body.TabPanel>
         </FlyoutTemplate.Body>
 
         <FlyoutTemplate.Footer data-test-subj={FLYOUT_FOOTER_TEST_SUBJ}>
-          <FlyoutTemplate.Footer.SecondaryAction
-            label={i18n.FLYOUT_CLOSE}
-            onClick={onClose}
-            data-test-subj="alertingV2EpisodeFlyoutCloseButton"
-          />
-          <FlyoutTemplate.Footer.PrimaryAction
+          {isAddToChatAvailable && (
+            <FlyoutTemplate.Footer.SecondaryAction
+              variant="ai"
+              iconType="addToChat"
+              onClick={addToChat}
+              data-test-subj="alertingV2EpisodeFlyoutAddToChatButton"
+            />
+          )}
+          <FlyoutTemplate.Footer.PrimaryActionMenu
             label={i18n.FLYOUT_TAKE_ACTION}
-            iconType={isMenuOpen ? 'chevronSingleUp' : 'chevronSingleDown'}
-            iconSide="right"
+            aria-label={i18n.FLYOUT_TAKE_ACTION}
+            panels={takeActionPanels}
             data-test-subj="alertingV2EpisodeFlyoutTakeActionButton"
-            onClick={(event) => {
-              menuAnchorRef.current = event.currentTarget as HTMLButtonElement;
-              setIsMenuOpen((prev) => !prev);
-            }}
           />
         </FlyoutTemplate.Footer>
       </FlyoutTemplate>
@@ -591,20 +615,6 @@ export const AlertEpisodeDetailsFlyout = ({
             <AlertEpisodeRunbookSection episodeId={episodeId} services={services} />
           </FlyoutTemplate.Body>
         </FlyoutTemplate>
-      )}
-
-      {/* The menu is rendered as a sibling of FlyoutTemplate so EuiWrappingPopover portals
-          outside the flyout's stacking context (preventing it rendering behind the flyout). */}
-      {menuAnchorRef.current && (
-        <EpisodeFooterActionMenu
-          anchor={menuAnchorRef.current}
-          isOpen={isMenuOpen}
-          onClose={() => setIsMenuOpen(false)}
-          actions={compatibleActions}
-          episodes={episodes}
-          viewDetailsHref={getEpisodeDetailsHref(episodeId)}
-          onSuccess={invalidateEpisodeQueries}
-        />
       )}
     </>
   );

@@ -17,6 +17,7 @@ project:
   owner: '@elastic/rna-project-team'
   sourceRoot: x-pack/platform/plugins/shared/alerting_v2
 dependsOn:
+  - '@kbn/actions-plugin'
   - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/core'
   - '@kbn/task-manager-plugin'
@@ -28,9 +29,11 @@ dependsOn:
   - '@kbn/config-schema'
   - '@kbn/core-saved-objects-server'
   - '@kbn/core-http-server'
+  - '@kbn/core-http-common'
   - '@kbn/logging'
   - '@kbn/core-di'
   - '@kbn/core-di-browser'
+  - '@kbn/connector-specs'
   - '@kbn/core-di-server'
   - '@kbn/esql'
   - '@kbn/esql-utils'
@@ -51,6 +54,7 @@ dependsOn:
   - '@kbn/safer-lodash-set'
   - '@kbn/core-di-internal'
   - '@kbn/i18n'
+  - '@kbn/ui-ai-components'
   - '@kbn/ui-callout'
   - '@kbn/zod-helpers'
   - '@kbn/core-saved-objects-api-server-mocks'
@@ -62,7 +66,6 @@ dependsOn:
   - '@kbn/es-mappings'
   - '@kbn/std'
   - '@kbn/eval-kql'
-  - '@kbn/alerting-plugin'
   - '@kbn/react-query'
   - '@kbn/core-security-server'
   - '@kbn/encrypted-saved-objects-plugin'
@@ -99,8 +102,6 @@ dependsOn:
   - '@kbn/flyout-template'
   - '@kbn/charts-plugin'
   - '@kbn/unified-data-table'
-  - '@kbn/unified-histogram'
-  - '@kbn/data-source'
   - '@kbn/cell-actions'
   - '@kbn/discover-utils'
   - '@kbn/shared-ux-page-kibana-template'
@@ -108,6 +109,7 @@ dependsOn:
   - '@kbn/utility-types'
   - '@kbn/usage-collection-plugin'
   - '@kbn/share-plugin'
+  - '@kbn/router-utils'
   - '@kbn/deeplinks-analytics'
   - '@kbn/deeplinks-agent-builder'
   - '@kbn/deeplinks-observability'
@@ -123,6 +125,7 @@ dependsOn:
   - '@kbn/agent-builder-browser'
   - '@kbn/agent-builder-sml-plugin'
   - '@kbn/core-saved-objects-api-server'
+  - '@kbn/core-saved-objects-utils-server'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/core-user-profile-browser'
@@ -139,6 +142,7 @@ dependsOn:
   - '@kbn/core-application-browser-mocks'
   - '@kbn/alerts-ui-shared'
   - '@kbn/es-types'
+  - '@kbn/resizable-layout'
   - '@kbn/app-header'
   - '@kbn/flyout-template'
   - '@kbn/flyout-sections'
@@ -157,21 +161,23 @@ dependsOn:
   - '@kbn/content-list-common'
   - '@kbn/core-ui-settings-server'
   - '@kbn/licensing-plugin'
-  - '@kbn/response-ops-alerts-table'
   - '@kbn/licensing-types'
   - '@kbn/workflows-yaml'
   - '@kbn/tooling-log'
   - '@kbn/test'
   - '@kbn/cloud-plugin'
-  - '@kbn/core-overlays-browser-mocks'
-  - '@kbn/core-rendering-browser-mocks'
   - '@kbn/announcement-banner'
+  - '@kbn/ftr-llm-proxy'
+  - '@kbn/code-editor'
+  - '@kbn/code-editor-mock'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - jest-integration-tests
+  - scout-tests
 fileGroups:
   src:
     - .storybook/**/*
@@ -180,9 +186,7 @@ fileGroups:
     - server/**/*.json
     - public/**/*
     - test/scout/**/*
-    - test/scout_alerting_v2/**/*
+    - test/scout_alerting_v2_custom_config/**/*
     - '!target/**/*'
     - '!.storybook/**/*.js'
-  jest-config:
-    - jest.config.js
 tasks: {}

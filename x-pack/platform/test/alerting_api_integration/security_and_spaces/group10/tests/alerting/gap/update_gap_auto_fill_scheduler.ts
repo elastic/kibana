@@ -7,18 +7,26 @@
 
 import expect from '@kbn/expect';
 import moment from 'moment';
+import { INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH } from '@kbn/alerting-plugin/common';
 import {
   UserAtSpaceScenarios,
   ManageRuleSettingsOnlyUserAtSpace1,
   AllWithoutManageRuleSettingsUserAtSpace1,
   SuperuserAtSpace1,
+  Space1,
 } from '../../../../scenarios';
 import type { FtrProviderContext } from '../../../../../common/ftr_provider_context';
+import type { TaskManagerDoc } from '../../../../../common/lib';
 import { getUrlPrefix, ObjectRemover, getTestRuleData } from '../../../../../common/lib';
 import { getFindGaps } from '../../../../rule_gaps_utils';
 
 export default function updateGapAutoFillSchedulerTests({ getService }: FtrProviderContext) {
   const supertest = getService('supertest');
+  const es = getService('es');
+  const getSchedulerTaskSpaceId = async (id: string) => {
+    const doc = await es.get<TaskManagerDoc>({ id: `task:${id}`, index: '.kibana_task_manager' });
+    return JSON.parse(doc._source!.task.params).spaceId;
+  };
   const supertestWithoutAuth = getService('supertestWithoutAuth');
   const logger = getService('log');
   const retry = getService('retry');
@@ -261,6 +269,105 @@ export default function updateGapAutoFillSchedulerTests({ getService }: FtrProvi
           const gap = gapsResp.body.data[0];
           expect(gap?.in_progress_intervals?.length ?? 0).to.eql(0);
         });
+      });
+    });
+
+    // Task ids are global while scheduler saved objects are space-scoped, so a scheduler in another
+    // space can share an id with this space's scheduler. These paths depend on task manager state the
+    // unit tests mock, so they run once against the real task store.
+    describe('cross-space task ownership (runs once)', () => {
+      const otherSpaceId = 'default';
+      const ownerSpaceId = Space1.id;
+      let schedulerId: string;
+
+      const schedulerBody = (overrides: Record<string, unknown> = {}) => ({
+        name: 'cross-space-update',
+        schedule: { interval: '1m' },
+        gap_fill_range: 'now-30d',
+        max_backfills: 10,
+        num_retries: 1,
+        scope: ['test-scope'],
+        rule_types: [{ type: 'test.patternFiringAutoRecoverFalse', consumer: 'alertsFixture' }],
+        ...overrides,
+      });
+
+      beforeEach(async () => {
+        schedulerId = `cross-space-update-${Date.now()}`;
+
+        // A disabled scheduler in the other space has no task of its own
+        await supertest
+          .post(
+            `${getUrlPrefix(otherSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}`
+          )
+          .set('kbn-xsrf', 'foo')
+          .send(schedulerBody({ id: schedulerId, enabled: false }))
+          .expect(200);
+
+        // The enabled scheduler in the owner space creates the task with that id
+        await supertest
+          .post(
+            `${getUrlPrefix(ownerSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}`
+          )
+          .set('kbn-xsrf', 'foo')
+          .send(schedulerBody({ id: schedulerId, enabled: true }))
+          .expect(200);
+
+        expect(await getSchedulerTaskSpaceId(schedulerId)).to.eql(ownerSpaceId);
+      });
+
+      afterEach(async () => {
+        // Delete through the API first so each space removes the task it owns
+        for (const spaceId of [ownerSpaceId, otherSpaceId]) {
+          await supertest
+            .delete(
+              `${getUrlPrefix(spaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${schedulerId}`
+            )
+            .set('kbn-xsrf', 'foo');
+          await supertest
+            .post(`${getUrlPrefix(spaceId)}/_test/gap_auto_fill_scheduler/_delete_all`)
+            .set('kbn-xsrf', 'foo')
+            .send({});
+        }
+      });
+
+      it('returns 409 when enabling and the task belongs to a scheduler in another space', async () => {
+        const updateResp = await supertest
+          .put(
+            `${getUrlPrefix(otherSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${schedulerId}`
+          )
+          .set('kbn-xsrf', 'foo')
+          .send(schedulerBody({ enabled: true }));
+        expect(updateResp.statusCode).to.eql(409);
+
+        // The other space's scheduler is unchanged and its task was not re-pointed
+        const getResp = await supertest
+          .get(
+            `${getUrlPrefix(ownerSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${schedulerId}`
+          )
+          .expect(200);
+        expect(getResp.body.enabled).to.eql(true);
+        expect(await getSchedulerTaskSpaceId(schedulerId)).to.eql(ownerSpaceId);
+      });
+
+      it('does not remove the task of a scheduler in another space when disabling', async () => {
+        const updateResp = await supertest
+          .put(
+            `${getUrlPrefix(otherSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${schedulerId}`
+          )
+          .set('kbn-xsrf', 'foo')
+          .send(schedulerBody({ enabled: false, name: 'cross-space-update-disabled' }));
+        expect(updateResp.statusCode).to.eql(200);
+        expect(updateResp.body.enabled).to.eql(false);
+        expect(updateResp.body.name).to.eql('cross-space-update-disabled');
+
+        // The other space's task still exists and still belongs to that space
+        expect(await getSchedulerTaskSpaceId(schedulerId)).to.eql(ownerSpaceId);
+        const getResp = await supertest
+          .get(
+            `${getUrlPrefix(ownerSpaceId)}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${schedulerId}`
+          )
+          .expect(200);
+        expect(getResp.body.enabled).to.eql(true);
       });
     });
 

@@ -6,6 +6,7 @@
  */
 
 import type { SerializableRecord } from '@kbn/utility-types';
+import { getByteLength, MAX_INDEX_NAME_BYTES } from '../../common';
 import type {
   DataSetWithName,
   DatasetSettings,
@@ -29,7 +30,9 @@ const mappingsToEditorValue = (mappings: DatasetMappings | undefined): MappingEd
   const fields = Object.entries(mappings.properties ?? {}).map(([name, prop], idx) => ({
     id: String(idx),
     name,
-    path: prop.path ?? '',
+    // A mapping without a path reads the source field of the same name; the timestamp
+    // field requires that source path to be filled in.
+    path: prop.path ?? (name === TIMESTAMP_LOGICAL_FIELD_NAME ? name : ''),
     type: prop.type,
     format: prop.format ?? '',
   }));
@@ -67,6 +70,7 @@ export const emptyDatasetFormValues = (): CreateDatasetFormValues => ({
     formatWasAutoDetected: false,
     additionalCommonSettingsIsOpen: true,
     additionalAdvancedSettingsIsOpen: false,
+    createdDataSourceNames: [],
     modeIsValid: true,
     headerRowIsValid: true,
     trimSpacesIsValid: true,
@@ -74,6 +78,7 @@ export const emptyDatasetFormValues = (): CreateDatasetFormValues => ({
     errorModeIsValid: true,
     schemaResolutionIsValid: true,
     unmanagedSettings: {},
+    fileExclusionsExplicitlyEmpty: false,
   },
   mappings: {
     ...emptyMappingEditorValue,
@@ -149,6 +154,7 @@ export const dataSetToFormValues = (data: DataSetWithName): CreateDatasetFormVal
     formatWasAutoDetected: false,
     additionalCommonSettingsIsOpen: true,
     additionalAdvancedSettingsIsOpen: false,
+    createdDataSourceNames: [],
     modeIsValid: true,
     headerRowIsValid: true,
     trimSpacesIsValid: true,
@@ -156,6 +162,31 @@ export const dataSetToFormValues = (data: DataSetWithName): CreateDatasetFormVal
     errorModeIsValid: true,
     schemaResolutionIsValid: true,
     unmanagedSettings: getUnmanagedDatasetSettings(data.settings),
+    fileExclusionsExplicitlyEmpty: data.settings?.file_exclusions?.length === 0,
   },
   mappings: mappingsToEditorValue(data.mappings),
+});
+
+export const CLONED_DATASET_NAME_SUFFIX = '-copy';
+
+const truncateToByteLength = (value: string, maxBytes: number): string => {
+  let truncated = '';
+  for (const character of value) {
+    if (getByteLength(truncated + character) > maxBytes) break;
+    truncated += character;
+  }
+  return truncated;
+};
+
+/** Appends the copy suffix, shortening the source name so the result stays within the name byte limit. */
+export const getClonedDatasetName = (name: string): string =>
+  `${truncateToByteLength(
+    name,
+    MAX_INDEX_NAME_BYTES - getByteLength(CLONED_DATASET_NAME_SUFFIX)
+  )}${CLONED_DATASET_NAME_SUFFIX}`;
+
+/** Maps a saved dataset to form initial state for creating a copy of it under a new name. */
+export const cloneDataSetToFormValues = (data: DataSetWithName): CreateDatasetFormValues => ({
+  ...dataSetToFormValues(data),
+  name: getClonedDatasetName(data.name),
 });

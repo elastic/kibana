@@ -10,6 +10,7 @@ import { EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import type { AggregateQuery, Query } from '@kbn/es-query';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import { getRepresentativeQuery } from '@kbn/lens-common';
+import type { TextBasedPersistedState } from '@kbn/lens-common';
 import type { DatatableColumn } from '@kbn/expressions-plugin/public';
 import { useFetchContext } from '@kbn/presentation-publishing';
 import type { CoreStart, IUiSettingsClient } from '@kbn/core/public';
@@ -32,6 +33,7 @@ import { getActiveDataFromDatatable } from '../../../state_management/shared_log
 import { useLensSelector, selectSearchSessionId } from '../../../state_management';
 import type { ESQLDataGridAttrs } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
 import { getGridAttrs, getSuggestions } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
+import { withEsqlLayerDataViewSpecs } from '../../../data_views_service/esql_layer_data_view_specs';
 import { addColumnsToCache } from '../../../datasources/text_based/fieldlist_cache';
 import { useESQLVariables } from '../../../app_plugin/shared/edit_on_the_fly/use_esql_variables';
 import { MAX_NUM_OF_COLUMNS } from '../../../datasources/text_based/utils';
@@ -73,6 +75,40 @@ export type ESQLEditorProps = Simplify<
     | 'onTextBasedQueryStateChange'
   >
 >;
+
+interface DataViewTimeInfo {
+  title: string;
+  timeFieldName?: string;
+}
+
+/**
+ * The data view of the layer, once it is loaded in the frame. It is the one of the query of the
+ * layer, which is not the submitted query when that did not update the layer (e.g. no suggestion).
+ */
+const getLoadedLayerDataView = ({
+  attributes,
+  layerId,
+  indexPatterns,
+  submittedQuery,
+}: {
+  attributes: ESQLEditorProps['attributes'] | undefined;
+  layerId: string;
+  indexPatterns: ESQLEditorProps['framePublicAPI']['dataViews']['indexPatterns'];
+  submittedQuery: AggregateQuery | Query;
+}): DataViewTimeInfo | undefined => {
+  const textBasedState = attributes?.state.datasourceStates?.textBased as
+    | TextBasedPersistedState
+    | undefined;
+  const layer = textBasedState?.layers?.[layerId];
+
+  return layer?.index && isEqual(layer.query, submittedQuery)
+    ? indexPatterns[layer.index]
+    : undefined;
+};
+
+/** The data view has a source (it has none for e.g. ROW) but no time field. */
+const hasSourceWithoutTimeField = (dataView: DataViewTimeInfo | undefined): boolean =>
+  Boolean(dataView?.title) && !dataView?.timeFieldName;
 
 /**
  * This is a wrapper around the Monaco ESQL editor for Lens
@@ -127,6 +163,10 @@ export function ESQLEditor({
 
   const [errors, setErrors] = useState<Error[]>([]);
   const [submittedQuery, setSubmittedQuery] = useState<AggregateQuery | Query>(initialQuery);
+  // The last successful run of the layer query, with the data view it returned
+  const [layerQueryRun, setLayerQueryRun] = useState<
+    { query: AggregateQuery | Query; dataView: DataView } | undefined
+  >();
   const [isLayerAccordionOpen, setIsLayerAccordionOpen] = useState(true);
   const [suggestsLimitedColumns, setSuggestsLimitedColumns] = useState(false);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
@@ -157,10 +197,34 @@ export function ESQLEditor({
 
   const adHocDataViews = useMemo(() => {
     if (attributes && attributes.state.adHocDataViews) {
-      return Object.values(attributes.state.adHocDataViews);
+      const textBasedState = attributes.state.datasourceStates?.textBased as
+        | TextBasedPersistedState
+        | undefined;
+      return Object.values(
+        withEsqlLayerDataViewSpecs(
+          attributes.state.adHocDataViews,
+          textBasedState?.layers,
+          attributes.references
+        )
+      );
     }
     return Object.values(framePublicAPI.dataViews.indexPatterns).map((index) => index.spec);
   }, [attributes, framePublicAPI.dataViews.indexPatterns]);
+
+  const submittedQueryDataView = isEqual(layerQueryRun?.query, submittedQuery)
+    ? layerQueryRun?.dataView
+    : undefined;
+  const hasNoTimeField =
+    isEqual(query, submittedQuery) &&
+    hasSourceWithoutTimeField(
+      submittedQueryDataView ??
+        getLoadedLayerDataView({
+          attributes: currentAttributes,
+          layerId,
+          indexPatterns: framePublicAPI.dataViews.indexPatterns,
+          submittedQuery,
+        })
+    );
 
   const lensAdaptersRef = useRef(lensAdapters);
   lensAdaptersRef.current = lensAdapters;
@@ -214,6 +278,7 @@ export function ESQLEditor({
           setDataGridAttrs({ ...gridAttrs, columns });
           prevQuery.current = q;
           setSubmittedQuery(q);
+          setLayerQueryRun({ query: q, dataView: gridAttrs.dataView });
         } catch (error) {
           if (!abortController?.signal.aborted) {
             setErrors([error instanceof Error ? error : new Error(String(error))]);
@@ -433,6 +498,7 @@ export function ESQLEditor({
         setQuery={setQuery}
         runQuery={runQuery}
         adHocDataViews={adHocDataViews}
+        hasNoTimeField={hasNoTimeField}
         errors={errors}
         setErrors={setErrors}
         suggestsLimitedColumns={suggestsLimitedColumns}
@@ -490,6 +556,7 @@ type InnerEditorProps = Simplify<
     setIsVisualizationLoading: (status: boolean) => void;
     suggestsLimitedColumns: boolean;
     adHocDataViews: DataViewSpec[];
+    hasNoTimeField: boolean;
     esqlVariables: ESQLControlVariable[] | undefined;
     queryStats?: ESQLQueryStats;
     showTopBorder: boolean;
@@ -499,6 +566,7 @@ type InnerEditorProps = Simplify<
 function InnerESQLEditor({
   query,
   adHocDataViews,
+  hasNoTimeField,
   errors,
   setErrors,
   suggestsLimitedColumns,
@@ -552,6 +620,7 @@ function InnerESQLEditor({
           }
           editorIsInline
           enableCreateView
+          showNoTimeFieldWarning={hasNoTimeField}
           onTextLangQuerySubmit={async (q, a) => {
             // do not run the suggestions if the query is the same as the previous one
             if (q && !isEqual(q, prevQuery.current)) {

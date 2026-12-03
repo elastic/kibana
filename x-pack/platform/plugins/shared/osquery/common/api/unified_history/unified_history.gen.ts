@@ -36,6 +36,7 @@ export const OsqueryGetUnifiedHistoryRequestQuery = lazySchema(() =>
      */
     nextPage: z
       .string()
+      .max(4096)
       .optional()
       .describe(
         'A base64-encoded cursor for pagination. Use the value from the previous response to fetch the next page.'
@@ -45,6 +46,7 @@ export const OsqueryGetUnifiedHistoryRequestQuery = lazySchema(() =>
      */
     kuery: z
       .string()
+      .max(65536)
       .optional()
       .describe('A search string to filter history entries by pack name, query text, or query ID.'),
     /**
@@ -52,25 +54,41 @@ export const OsqueryGetUnifiedHistoryRequestQuery = lazySchema(() =>
      */
     userIds: z
       .string()
+      .max(65536)
       .optional()
       .describe('Comma-separated list of user IDs to filter live query history.'),
     /**
-     * Comma-separated list of source types to include. Valid values are `live`, `rule`, and `scheduled`.
+     * A JSON-encoded array of tags to filter live query history. A comma-separated list is also accepted when the value is not valid JSON. Scheduled query runs have no tags, so they are left out when this filter is set.
+     */
+    tags: z
+      .string()
+      .max(65536)
+      .optional()
+      .describe(
+        'A JSON-encoded array of tags to filter live query history. A comma-separated list is also accepted when the value is not valid JSON. Scheduled query runs have no tags, so they are left out when this filter is set.'
+      ),
+    /**
+     * Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.
      */
     sourceFilters: z
       .string()
+      .max(64)
       .optional()
       .describe(
-        'Comma-separated list of source types to include. Valid values are `live`, `rule`, and `scheduled`.'
+        'Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.'
       ),
     /**
      * The start of the time range filter (ISO 8601).
      */
-    startDate: z.string().optional().describe('The start of the time range filter (ISO 8601).'),
+    startDate: z
+      .string()
+      .max(64)
+      .optional()
+      .describe('The start of the time range filter (ISO 8601).'),
     /**
      * The end of the time range filter (ISO 8601).
      */
-    endDate: z.string().optional().describe('The end of the time range filter (ISO 8601).'),
+    endDate: z.string().max(64).optional().describe('The end of the time range filter (ISO 8601).'),
   })
 );
 export type OsqueryGetUnifiedHistoryRequestQuery = z.infer<

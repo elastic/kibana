@@ -2937,6 +2937,48 @@ describe('xy_visualization', () => {
   });
 
   describe('#getUserMessages', () => {
+    it.each([
+      {
+        description: 'multiple rows',
+        rows: [{ threshold: 10 }, { threshold: 20 }],
+        expectedWarningId: 'xy_esql_reference_multiple_rows',
+      },
+      {
+        description: 'no numeric value',
+        rows: [{ threshold: null }],
+        expectedWarningId: 'xy_esql_reference_invalid_value',
+      },
+    ])(
+      'warns when an ES|QL reference query returns $description',
+      ({ rows, expectedWarningId }) => {
+        const frame = createMockFramePublicAPI();
+        const datasource = createMockDatasource();
+        datasource.publicAPIMock.isTextBasedLanguage.mockReturnValue(true);
+        frame.datasourceLayers = { reference: datasource.publicAPIMock };
+        frame.activeData = {
+          reference: {
+            type: 'datatable',
+            columns: [{ id: 'threshold', name: 'threshold', meta: { type: 'number' } }],
+            rows,
+          },
+        };
+        const state = {
+          ...exampleState(),
+          layers: [
+            { layerId: 'reference', layerType: 'referenceLine' as const, accessors: ['threshold'] },
+          ],
+        };
+        expect(xyVisualization.getUserMessages!(state, { frame })).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              uniqueId: expectedWarningId,
+              severity: 'warning',
+            }),
+          ])
+        );
+      }
+    );
+
     describe('errors', () => {
       let mockDatasource: ReturnType<typeof createMockDatasource>;
       let frame: ReturnType<typeof createMockFramePublicAPI>;
@@ -4027,6 +4069,43 @@ describe('xy_visualization', () => {
       `);
     });
 
+    it('round-trips ES|QL annotations through persisted state', () => {
+      const state = exampleState();
+      const layer: XYByValueAnnotationLayerConfig = {
+        layerId: 'layer-id',
+        layerType: 'annotations',
+        // ES|QL charts give annotation layers the chart's ad hoc data view
+        indexPatternId: 'esql-adhoc-data-view',
+        ignoreGlobalFilters: true,
+        annotations: [
+          {
+            id: 'deployments',
+            type: 'esql',
+            query: { esql: 'FROM deployments | KEEP @timestamp, version' },
+            timeField: '@timestamp',
+            timeColumn: '@timestamp',
+            textColumn: 'version',
+            key: { type: 'point_in_time' },
+            label: 'Deployments',
+            textVisibility: true,
+          },
+        ],
+      };
+      state.layers = [layer];
+
+      const { state: persistedState, references } = xyVisualization.getPersistableState!(state);
+      const restored = xyVisualization.initialize(
+        () => 'unused',
+        persistedState,
+        undefined,
+        {},
+        {},
+        references
+      );
+
+      expect(restored.layers).toEqual([expect.objectContaining(layer)]);
+    });
+
     it('should extract annotation group ids from by-reference annotation layers', () => {
       const state = exampleState();
       const layers: XYByReferenceAnnotationLayerConfig[] = (
@@ -4465,7 +4544,7 @@ describe('xy_visualization', () => {
         ).toEqual({ data: true, appearance: false });
       });
 
-      it('should expose no data settings for an annotation layer on an ES|QL chart', () => {
+      it('should expose data settings for an annotation layer on an ES|QL chart', () => {
         const baseState = exampleState();
         expect(
           xyVisualization.hasLayerSettings?.({
@@ -4489,7 +4568,7 @@ describe('xy_visualization', () => {
             }),
             layerId: 'annotation',
           })
-        ).toEqual({ data: false, appearance: false });
+        ).toEqual({ data: true, appearance: false });
       });
     });
   });

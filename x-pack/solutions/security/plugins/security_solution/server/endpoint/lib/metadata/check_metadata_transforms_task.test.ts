@@ -79,7 +79,7 @@ const buildUnitedTransformResponse = ({
         ...(meta ? { _meta: meta } : {}),
       },
     ],
-  } as unknown as TransformGetTransformResponse);
+  }) as unknown as TransformGetTransformResponse;
 
 describe('check metadata transforms task', () => {
   const { createSetup: coreSetupMock } = coreMock;
@@ -184,7 +184,7 @@ describe('check metadata transforms task', () => {
             },
           ],
         },
-      } as unknown as TransportResult<TransformGetTransformStatsResponse>);
+      }) as unknown as TransportResult<TransformGetTransformStatsResponse>;
 
     it('should not run if task is outdated', async () => {
       const result = await runTask({ ...MOCK_TASK_INSTANCE, id: 'old-id' });

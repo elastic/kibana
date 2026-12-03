@@ -10,7 +10,7 @@ import { EuiIconTip, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { find, getOr } from 'lodash/fp';
 import type { Alert } from '@kbn/alerting-types';
 import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
-import type { TimelineNonEcsData } from '@kbn/timelines-plugin/common';
+import type { TimelineNonEcsData } from '@kbn/securitysolution-timeline-common';
 import { useKibana } from '../../../common/lib/kibana';
 import { expandDottedObject } from '../../../../common/utils/expand_dotted';
 import { defaultRowRenderers } from '../../../timelines/components/timeline/body/renderers';
@@ -51,7 +51,6 @@ export type RenderCellValueProps = Pick<
 export const CellValue = memo(function RenderCellValue({
   columnId,
   rowIndex,
-  pageScope,
   tableId,
   tableType,
   header,
@@ -167,7 +166,7 @@ export const CellValue = memo(function RenderCellValue({
         colIndex={colIndex}
         rowRenderers={rowRenderers ?? defaultRowRenderers}
         setCellProps={setCellProps}
-        scopeId={pageScope}
+        scopeId={tableType}
         truncate={truncate}
         asPlainText={false}
         context={userProfiles}
@@ -189,7 +188,7 @@ export const CellValue = memo(function RenderCellValue({
     colIndex,
     rowRenderers,
     setCellProps,
-    pageScope,
+    tableType,
     truncate,
     userProfiles,
   ]);

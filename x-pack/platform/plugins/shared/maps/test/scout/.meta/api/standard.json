@@ -1,5 +1,5 @@
 {
-  "sha1": "b1bc115b3f0909b306a9e94fe6288011807ceca8",
+  "sha1": "a3152f36a29b140e71cc90333dd83e90349a1285",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -254,6 +254,62 @@
         "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/get_indexes_matching_pattern.spec.ts",
         "line": 30,
         "column": 18
+      }
+    },
+    {
+      "id": "09bce1be9fddc0f-a74fdf83a40ed61",
+      "title": "Maps - get map should return 200 with the map state, tags and meta",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/get_map.spec.ts",
+        "line": 40,
+        "column": 62
+      }
+    },
+    {
+      "id": "09bce1be9fddc0f-f9492d376cc3215",
+      "title": "Maps - get map should return resolve outcome headers",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/get_map.spec.ts",
+        "line": 58,
+        "column": 7
+      }
+    },
+    {
+      "id": "09bce1be9fddc0f-9b3f0276932b48d",
+      "title": "Maps - get map should return 404 for a non-existing map",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/get_map.spec.ts",
+        "line": 65,
+        "column": 70
+      }
+    },
+    {
+      "id": "09bce1be9fddc0f-9286608d595ea4e",
+      "title": "Maps - get map should return 400 when the version header is unsupported",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/get_map.spec.ts",
+        "line": 75,
+        "column": 16
       }
     },
     {

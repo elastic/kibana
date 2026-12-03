@@ -30,6 +30,7 @@ export const ESQL_CONVERSION_DATASETS: Record<EsqlConversionDatasetId, EsqlConve
     fieldTypes: {
       timestamp: 'date',
       bytes: 'number',
+      memory: 'number',
       'host.keyword': 'string',
       'machine.os.keyword': 'string',
       'geo.src': 'string',
@@ -82,6 +83,7 @@ export const createEsqlConversionInput = (conversionCase: EsqlConversionCase) =>
       indexPatternId: conversionCase.dataset.index,
       columns,
       columnOrder: [...conversionCase.columnOrder],
+      sampling: conversionCase.sampling,
     },
     indexPattern: createEsqlConversionIndexPattern(conversionCase.dataset),
     uiSettings: createEsqlConversionUiSettings(),
