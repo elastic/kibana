@@ -99,24 +99,33 @@ export const createArtifact = async ({
     return artifactPath;
   };
 
-  writeArtifact(getSecurityLabsArtifactName({ version, inferenceId, encrypted: true }), true);
+  const encryptedArtifactPath = writeArtifact(
+    getSecurityLabsArtifactName({ version, inferenceId, encrypted: true }),
+    true
+  );
 
   const artifactName = getSecurityLabsArtifactName({ version, inferenceId });
   const artifactPath = writeArtifact(artifactName, false);
 
-  // ELSER-only legacy date alias for Kibana 9.3-9.5 BWC (#246099).
+  // ELSER-only legacy date aliases for Kibana 9.3-9.5 BWC (#246099), which only parse
+  // date-only names. The encrypted alias is for 9.4/9.5 patches that read encrypted artifacts.
   // Same naming rules as getSecurityLabsArtifactName: default ELSER has no `--` suffix.
   const legacyDateVersion = getSecurityLabsLegacyDateVersion(version);
   const isDefaultElserArtifact = artifactName === getSecurityLabsArtifactName({ version });
   if (legacyDateVersion && isDefaultElserArtifact) {
-    const legacyArtifactName = getSecurityLabsArtifactName({
-      version: legacyDateVersion,
-    });
-    const legacyArtifactPath = Path.join(targetFolder, legacyArtifactName);
-    await Fs.copyFile(artifactPath, legacyArtifactPath);
-    log.info(
-      `Also wrote legacy date-only ELSER alias [${legacyArtifactName}] for Kibana 9.3-9.5 BWC`
-    );
+    for (const [sourcePath, encrypted] of [
+      [artifactPath, false],
+      [encryptedArtifactPath, true],
+    ] as const) {
+      const legacyArtifactName = getSecurityLabsArtifactName({
+        version: legacyDateVersion,
+        encrypted,
+      });
+      await Fs.copyFile(sourcePath, Path.join(targetFolder, legacyArtifactName));
+      log.info(
+        `Also wrote legacy date-only ELSER alias [${legacyArtifactName}] for Kibana 9.3-9.5 BWC`
+      );
+    }
   }
 
   // Dev-friendly local repository index for `file://` testing.

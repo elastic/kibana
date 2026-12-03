@@ -21,8 +21,8 @@ This uses sensible defaults:
 - **Elasticsearch**: `http://localhost:9200` with `elastic/changeme` credentials
 - **Output**: `{REPO_ROOT}/build/kb-artifacts/` — each build writes an encrypted
   `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}.zip` and a plaintext `security-labs-{YYYY.MM.DD-HHMMSS}.zip`.
-  ELSER timestamped builds also write a legacy plaintext `security-labs-{YYYY.MM.DD}.zip` alias for Kibana
-  **9.3–9.5** BWC (date-only parsers from [#246099](https://github.com/elastic/kibana/pull/246099)). See
+  ELSER timestamped builds also write legacy date-only `security-labs-{YYYY.MM.DD}.zip` and
+  `security-labs-encrypted-{YYYY.MM.DD}.zip` aliases for Kibana **9.3–9.5** BWC (date-only parsers from [#246099](https://github.com/elastic/kibana/pull/246099)). See
   [Artifact Structure](#artifact-structure).
 
 Security Labs articles are published from [Contentstack](https://www.contentstack.com/) (the `elastic/security-labs-elastic-co` repository was archived in October 2026). To build from the published content instead of a local checkout, omit `--localContentPath` and provide the stack API key and a read-only delivery token:
@@ -197,7 +197,7 @@ curl -u elastic:changeme http://localhost:9200/_inference/.elser-2-elasticsearch
 
 ## Artifact Structure
 
-Each publish typically produces five CDN objects (when both ELSER and Jina are built):
+Each publish typically produces six CDN objects (when both ELSER and Jina are built):
 
 | Object | Purpose |
 |--------|---------|
@@ -206,6 +206,7 @@ Each publish typically produces five CDN objects (when both ELSER and Jina are b
 | `security-labs-{YYYY.MM.DD-HHMMSS}.zip` | Plaintext ELSER artifact for releases that cannot read encrypted artifacts |
 | `security-labs-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Plaintext Jina variant |
 | `security-labs-{YYYY.MM.DD}.zip` | Plaintext ELSER alias (same bytes) for Kibana **9.3–9.5** BWC — those releases only parse date-only names from [#246099](https://github.com/elastic/kibana/pull/246099) |
+| `security-labs-encrypted-{YYYY.MM.DD}.zip` | Encrypted ELSER alias (same bytes) for 9.4/9.5 patches that read encrypted artifacts but still only parse date-only names |
 
 > **Why the artifacts are encrypted:** Security Labs articles are malware research and quote real attack commands. Antivirus software can flag the plaintext NDJSON as malware, which gets in the way of anyone who mirrors the CDN to host the artifacts themselves (e.g. for air-gapped installs). Encrypted artifacts store each content file as `content/content-N.ndjson.enc`: the gzipped NDJSON, AES-256-ECB encrypted with the SHA-256 of `ELASTIC` — the same obfuscation the bundled `@kbn/ai-security-labs-content` files use. It is not a security boundary. The `encrypted-` prefix keeps these names invisible to older parsers, which keep installing the plaintext artifacts. Stop publishing plaintext artifacts once every supported release reads encrypted ones.
 

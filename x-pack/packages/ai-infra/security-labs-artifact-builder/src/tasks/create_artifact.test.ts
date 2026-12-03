@@ -53,7 +53,7 @@ describe('createArtifact', () => {
     await Fs.rm(targetFolder, { recursive: true, force: true });
   });
 
-  it('writes the timestamped ELSER artifact and a legacy date-only alias', async () => {
+  it('writes the timestamped ELSER artifacts and legacy date-only aliases', async () => {
     const log = createLog();
 
     await createArtifact({
@@ -69,18 +69,24 @@ describe('createArtifact', () => {
       'security-labs-2026.07.15-231254.zip',
       'security-labs-2026.07.15.zip',
       'security-labs-encrypted-2026.07.15-231254.zip',
+      'security-labs-encrypted-2026.07.15.zip',
     ]);
 
-    const timestamped = await Fs.readFile(
-      Path.join(targetFolder, 'security-labs-2026.07.15-231254.zip')
-    );
-    const legacy = await Fs.readFile(Path.join(targetFolder, 'security-labs-2026.07.15.zip'));
+    const readArtifact = (name: string) => Fs.readFile(Path.join(targetFolder, name));
+    const [timestamped, legacy, encryptedTimestamped, encryptedLegacy] = await Promise.all([
+      readArtifact('security-labs-2026.07.15-231254.zip'),
+      readArtifact('security-labs-2026.07.15.zip'),
+      readArtifact('security-labs-encrypted-2026.07.15-231254.zip'),
+      readArtifact('security-labs-encrypted-2026.07.15.zip'),
+    ]);
     expect(legacy.equals(timestamped)).toBe(true);
+    expect(encryptedLegacy.equals(encryptedTimestamped)).toBe(true);
 
     const indexXml = await Fs.readFile(Path.join(targetFolder, 'index.xml'), 'utf-8');
     expect(indexXml).toContain('<Key>security-labs-2026.07.15-231254.zip</Key>');
     expect(indexXml).toContain('<Key>security-labs-2026.07.15.zip</Key>');
     expect(indexXml).toContain('<Key>security-labs-encrypted-2026.07.15-231254.zip</Key>');
+    expect(indexXml).toContain('<Key>security-labs-encrypted-2026.07.15.zip</Key>');
   });
 
   it('writes plaintext content files to the plaintext artifact and encrypted ones to the encrypted artifact', async () => {
