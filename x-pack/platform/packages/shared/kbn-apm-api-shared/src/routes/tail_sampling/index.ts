@@ -24,8 +24,4 @@ export type {
   TailSamplingResponse,
   ValidateTailSamplingResponse,
 } from './types';
-export {
-  MAX_TAIL_SAMPLING_POLICIES,
-  MAX_TAIL_SAMPLING_POLICY_NAME_LENGTH,
-  TAIL_SAMPLING_PROCESSOR,
-} from './types';
+export { MAX_TAIL_SAMPLING_POLICY_NAME_LENGTH, TAIL_SAMPLING_PROCESSOR } from './types';

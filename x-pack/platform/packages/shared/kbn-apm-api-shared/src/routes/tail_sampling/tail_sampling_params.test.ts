@@ -7,7 +7,7 @@
 import { expectParseError, expectParseSuccess } from '@kbn/zod-helpers/v4';
 import { validateTailSamplingRoute } from './validate_tail_sampling';
 import { saveTailSamplingRoute } from './save_tail_sampling';
-import { MAX_TAIL_SAMPLING_POLICIES, MAX_TAIL_SAMPLING_POLICY_NAME_LENGTH } from './types';
+import { MAX_TAIL_SAMPLING_POLICY_NAME_LENGTH } from './types';
 
 const keepErrors = {
   name: 'keep-errors',
@@ -70,12 +70,12 @@ describe('validateTailSamplingRoute params', () => {
     );
   });
 
-  it('rejects more than the maximum number of policies', () => {
-    const policies = Array.from({ length: MAX_TAIL_SAMPLING_POLICIES + 1 }, (_, i) => ({
+  it('does not limit the number of policies', () => {
+    const policies = Array.from({ length: 101 }, (_, i) => ({
       ...keepErrors,
       name: `p-${i}`,
     }));
-    expectParseError(validateTailSamplingRoute.params!.safeParse({ body: settings(policies) }));
+    expectParseSuccess(validateTailSamplingRoute.params!.safeParse({ body: settings(policies) }));
   });
 
   it('rejects a processor setting other than policies', () => {

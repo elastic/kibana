@@ -51,7 +51,6 @@ export type * from './src/routes/source_maps';
 export type * from './src/routes/agent_configuration';
 export type * from './src/routes/tail_sampling';
 export {
-  MAX_TAIL_SAMPLING_POLICIES,
   MAX_TAIL_SAMPLING_POLICY_NAME_LENGTH,
   TAIL_SAMPLING_PROCESSOR,
 } from './src/routes/tail_sampling';

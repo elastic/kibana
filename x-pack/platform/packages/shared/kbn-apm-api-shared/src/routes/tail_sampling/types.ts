@@ -6,7 +6,6 @@
  */
 import { z, lazySchema } from '@kbn/zod/v4';
 
-export const MAX_TAIL_SAMPLING_POLICIES = 100;
 export const MAX_TAIL_SAMPLING_POLICY_NAME_LENGTH = 256;
 export const MAX_TAIL_SAMPLING_POLICY_TYPE_LENGTH = 64;
 
@@ -37,9 +36,11 @@ export const tailSamplingPolicySchema = lazySchema(() =>
   })
 );
 
-export const tailSamplingPoliciesSchema = lazySchema(() =>
-  z.array(tailSamplingPolicySchema).max(MAX_TAIL_SAMPLING_POLICIES)
-);
+/**
+ * No limit on the number of policies: policies can be nested, so a count would not
+ * bound the size. The control API enforces a size limit on the whole config.
+ */
+export const tailSamplingPoliciesSchema = lazySchema(() => z.array(tailSamplingPolicySchema));
 
 /** The config of the `tail_sampling` processor. */
 export interface TailSamplingConfig {
