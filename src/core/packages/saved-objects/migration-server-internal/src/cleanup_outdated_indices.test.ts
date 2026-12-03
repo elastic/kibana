@@ -124,7 +124,7 @@ describe('getOutdatedIndices', () => {
         '.kibana_9.8.0_001': aliases('.kibana_9.8.0'),
       },
       indexPrefixes: ['.kibana'],
-      kibanaVersion: '9.7.0-SNAPSHOT',
+      kibanaVersion: '9.7.0',
     });
 
     expect(outdated).toEqual([]);

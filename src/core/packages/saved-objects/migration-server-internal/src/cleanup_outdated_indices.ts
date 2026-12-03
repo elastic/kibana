@@ -49,10 +49,9 @@ export const getOutdatedIndices = ({
   indexPrefixes,
   kibanaVersion,
 }: GetOutdatedIndicesParams): OutdatedIndicesResult => {
-  const currentVersion = Semver.coerce(kibanaVersion)?.version ?? kibanaVersion;
   const currentAliases = new Set([
     ...indexPrefixes,
-    ...indexPrefixes.map((prefix) => `${prefix}_${currentVersion}`),
+    ...indexPrefixes.map((prefix) => `${prefix}_${kibanaVersion}`),
   ]);
 
   const indexNames = Object.keys(indices);
@@ -82,8 +81,8 @@ export const getOutdatedIndices = ({
       if (versions.length === 0) {
         continue; // not an index left behind by a migration of this prefix
       }
-      if (versions.some((version) => !Semver.lt(version, currentVersion))) {
-        skipped.push({ index, reason: `its version is not older than ${currentVersion}` });
+      if (versions.some((version) => !Semver.lt(version, kibanaVersion))) {
+        skipped.push({ index, reason: `its version is not older than ${kibanaVersion}` });
         continue;
       }
       // Besides version aliases, ES system index migrations add the original index name as an
