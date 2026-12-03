@@ -45,6 +45,7 @@ import { createSessionsSetUpBackoff } from './services/sessions/sessions_set_up_
 import { createSessionsSettingsGetter } from './services/sessions/sessions_settings';
 import { registerSessionsTask } from './services/sessions/sessions_task';
 import { getScorecardReportStepDefinition } from './step_types/get_scorecard_report_step';
+import { renderScorecardPdfStepDefinition } from './step_types/render_scorecard_pdf_step';
 
 interface DigitalExperienceSetupDeps {
   features: FeaturesPluginSetup;
@@ -103,6 +104,7 @@ export class Plugin implements PluginType<
         return pluginsStart.security?.authz;
       })
     );
+    plugins.workflowsExtensions?.registerStepDefinition(renderScorecardPdfStepDefinition());
 
     const { taskManager, encryptedSavedObjects } = plugins;
     const canEncrypt = encryptedSavedObjects?.canEncrypt === true;
