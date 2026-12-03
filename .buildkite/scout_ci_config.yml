@@ -20,6 +20,7 @@ plugins:
     - content_management
     - context_engine
     - context_engine_agent_builder
+    - controls
     - cross_cluster_replication
     - custom_branding
     - custom_content
