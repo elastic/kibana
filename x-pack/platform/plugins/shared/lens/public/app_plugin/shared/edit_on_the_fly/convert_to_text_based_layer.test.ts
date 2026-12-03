@@ -484,6 +484,84 @@ describe('convertFormBasedToTextBasedLayer', () => {
     expect(columns?.slice(1).every((c) => c.inMetricDimension === true)).toBe(true);
   });
 
+  it('appends esAggsIdMap columns missing from columnOrder', () => {
+    // Stale/incomplete order: orphan metric is in the map + columns, but not columnOrder.
+    const layer = {
+      indexPatternId: 'test-index-pattern',
+      columnOrder: ['row1', 'metric1'],
+      columns: {
+        row1: {
+          operationType: 'terms',
+          sourceField: 'extension.keyword',
+          label: 'Top values of extension.keyword',
+          dataType: 'string',
+          isBucketed: true,
+          scale: 'ordinal',
+        },
+        metric1: {
+          operationType: 'average',
+          sourceField: 'bytes',
+          label: 'Average of bytes',
+          dataType: 'number',
+          isBucketed: false,
+          scale: 'ratio',
+        },
+        orphanMetric: {
+          operationType: 'max',
+          sourceField: 'bytes',
+          label: 'Maximum of bytes',
+          dataType: 'number',
+          isBucketed: false,
+          scale: 'ratio',
+        },
+      },
+    };
+
+    const result = convertFormBasedToTextBasedLayer({
+      layersToConvert: [
+        createConvertibleLayer(
+          'FROM test-index | STATS AVG(bytes), MAX(bytes) BY extension.keyword',
+          {
+            'AVG(bytes)': createColumnMapping('metric1', 'Average of bytes', 'number', {
+              operationType: 'average',
+              sourceField: 'bytes',
+            }),
+            'MAX(bytes)': createColumnMapping('orphanMetric', 'Maximum of bytes', 'number', {
+              operationType: 'max',
+              sourceField: 'bytes',
+            }),
+            'extension.keyword': createColumnMapping(
+              'row1',
+              'Top values of extension.keyword',
+              'string',
+              { operationType: 'terms', sourceField: 'extension.keyword' }
+            ),
+          }
+        ),
+      ],
+      attributes: mockAttributes,
+      visualizationState: {
+        layerId,
+        layerType: 'data',
+        columns: [{ columnId: 'row1' }, { columnId: 'metric1' }, { columnId: 'orphanMetric' }],
+      },
+      datasourceStates: {
+        formBased: {
+          state: {
+            layers: { [layerId]: layer },
+            currentIndexPatternId: 'test-index-pattern',
+          } as unknown as FormBasedPrivateState,
+          isLoading: false,
+        },
+      },
+      framePublicAPI: createFrameAPI(),
+    });
+
+    expect(
+      result?.state.datasourceStates.textBased?.layers[layerId]?.columns.map((c) => c.columnId)
+    ).toEqual(['row1', 'metric1', 'orphanMetric']);
+  });
+
   it('creates one column per original column when several share one ES|QL column', () => {
     // A primary and a secondary metric that are both "Average of bytes" collapse to a single
     // ES|QL column, but each Lens dimension still needs its own column to reference.
