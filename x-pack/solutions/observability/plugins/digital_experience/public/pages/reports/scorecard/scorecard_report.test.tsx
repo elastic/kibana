@@ -89,6 +89,7 @@ const REPORT: ScorecardReportData = {
     previous: { status: 'passed', failing: [] },
   },
   generatedAt: 4000,
+  worstPages: [],
   sections: [
     {
       id: 'traffic',

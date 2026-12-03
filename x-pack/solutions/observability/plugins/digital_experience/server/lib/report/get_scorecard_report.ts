@@ -13,6 +13,7 @@ import {
   getOtelPeriodKpis,
   type PeriodKpis,
 } from '../../routes/overview/otel/get_otel_overview_kpis';
+import { getOtelUsage } from '../../routes/usage/otel/get_otel_usage';
 import type { ApplicationSearch } from '../../routes/application_tab_route';
 import { sortEnvironments } from '../helpers/environment';
 import {
@@ -107,7 +108,7 @@ export const getScorecardReport = async ({
     );
   };
 
-  const [kpis, current, previous, baselineKpis, baseline] = await Promise.all([
+  const [kpis, current, previous, baselineKpis, baseline, usage] = await Promise.all([
     getOtelOverviewKpis({ ...search, esClient }),
     webVitalsOf(start, end, includeFilterOptions),
     webVitalsOf(previousPeriod.start, previousPeriod.end),
@@ -122,6 +123,7 @@ export const getScorecardReport = async ({
       )
     ),
     webVitalsOf(baselinePeriod.start, baselinePeriod.end),
+    getOtelUsage({ ...search, esClient }),
   ]);
 
   const hasUrlTextFilter = URL_FILTER_NAMES.some(
@@ -145,6 +147,7 @@ export const getScorecardReport = async ({
     previousPeriod,
     baselinePeriod,
     generatedAt: Date.now(),
+    topPages: usage.topPages,
     suppressJsErrorsPer100: hasUrlTextFilter,
   });
 

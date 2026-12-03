@@ -32,6 +32,7 @@ const REPORT: ScorecardReport = {
     previous: { status: 'notAssessed', failing: [] },
   },
   generatedAt: 3,
+  worstPages: [],
   sections: [],
 };
 

@@ -37,6 +37,7 @@ const report = (overrides: Partial<ScorecardReport> = {}): ScorecardReport => ({
     previous: { status: 'notAssessed', failing: [] },
   },
   generatedAt: 0,
+  worstPages: [],
   sections: [
     {
       id: 'traffic',
@@ -303,5 +304,31 @@ describe('buildScorecardSummary', () => {
     expect(summary).toContain(
       'Filters: NOT Browser: Safari · Device: Mobile · KQL: user_agent.name : "Chrome"'
     );
+  });
+
+  it('lists the pages that fail the Core Web Vitals, with the vitals that are not good in bold', () => {
+    const summary = buildScorecardSummary(
+      report({
+        worstPages: [
+          {
+            page: '/products/{slug}',
+            pageLoads: 12345,
+            lcpP75Ms: 4200,
+            inpP75Ms: 120,
+            clsP75: 0.02,
+            failing: ['lcp'],
+            jsErrors: 3,
+          },
+        ],
+      })
+    );
+
+    expect(summary).toContain('### Pages failing Core Web Vitals');
+    expect(summary).toContain('| Page | Page loads | LCP | INP | CLS |');
+    expect(summary).toContain('| /products/{slug} | 12,345 | **4.20 s** | 120 ms | 0.020 |');
+  });
+
+  it('leaves the pages out without any that fail', () => {
+    expect(buildScorecardSummary(report())).not.toContain('Pages failing Core Web Vitals');
   });
 });

@@ -23,6 +23,7 @@ const REPORT: ScorecardReport = {
     previous: { status: 'passed', failing: [] },
   },
   generatedAt: Date.UTC(2026, 10, 20, 8),
+  worstPages: [],
   sections: [
     {
       id: 'traffic',

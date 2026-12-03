@@ -38,6 +38,7 @@ const report = (serviceName: string): ScorecardReport => ({
     previous: { status: 'passed', failing: [] },
   },
   generatedAt: Date.UTC(2026, 10, 16, 8),
+  worstPages: [],
   sections: [
     {
       id: 'traffic',
@@ -95,6 +96,35 @@ describe('renderScorecardPdf', () => {
         current: { status, failing: [...failing] },
         previous: base.coreWebVitals.previous,
       },
+    });
+
+    await expect(PDFDocument.load(bytes)).resolves.toBeDefined();
+  });
+
+  it('renders the pages that fail the Core Web Vitals, however long their URL', async () => {
+    const base = report('shop');
+    const bytes = await renderScorecardPdf({
+      ...base,
+      worstPages: [
+        {
+          page: '/products/{slug}',
+          pageLoads: 12345,
+          lcpP75Ms: 4200,
+          inpP75Ms: null,
+          clsP75: 0.02,
+          failing: ['lcp'],
+          jsErrors: null,
+        },
+        {
+          page: `/${'segment/'.repeat(80)}`,
+          pageLoads: 10,
+          lcpP75Ms: 1000,
+          inpP75Ms: 700,
+          clsP75: 0.5,
+          failing: ['inp', 'cls'],
+          jsErrors: 1,
+        },
+      ],
     });
 
     await expect(PDFDocument.load(bytes)).resolves.toBeDefined();

@@ -10,15 +10,18 @@ import { CORE_WEB_VITAL, getVitalRating } from '../../../common/core_web_vitals'
 import type { CoreWebVital } from '../../../common/core_web_vitals';
 import type { VitalRatings, WebVitals } from '../../../common/types/applications';
 import type { ApplicationOverviewKpisResponse } from '../../../common/types/overview';
+import type { TopPage } from '../../../common/types/usage';
 import { isNegligibleChange, type ChangeUnit } from '../../../common/negligible_change';
 import {
   ASSESSED_CORE_WEB_VITALS,
+  MAX_WORST_PAGES,
   type CoreWebVitalsAssessment,
   type MeasureUnit,
   type ScorecardMeasure,
   type ScorecardPeriod,
   type ScorecardReport,
   type ScorecardVerdict,
+  type ScorecardWorstPage,
 } from '../../../common/types/scorecard';
 
 /** Which direction of change is an improvement; traffic is neither. */
@@ -153,6 +156,31 @@ export const assessCoreWebVitals = (webVitals: WebVitals): CoreWebVitalsAssessme
   return { status: failing.length > 0 ? 'failed' : 'passed', failing };
 };
 
+const pageVitalValue = (page: TopPage, vital: (typeof ASSESSED_CORE_WEB_VITALS)[number]) =>
+  vital === 'lcp' ? page.lcpP75Ms : vital === 'inp' ? page.inpP75Ms : page.clsP75;
+
+/**
+ * The pages with the most page loads that have an assessed vital (LCP, INP or CLS) that is not
+ * good at its 75th percentile. A page without a route has no vitals, so it is never one of them.
+ */
+export const getWorstPages = (topPages: TopPage[]): ScorecardWorstPage[] =>
+  topPages
+    .map((page) => ({
+      page: page.url,
+      pageLoads: page.pageLoads,
+      lcpP75Ms: page.lcpP75Ms,
+      inpP75Ms: page.inpP75Ms,
+      clsP75: page.clsP75,
+      failing: ASSESSED_CORE_WEB_VITALS.filter((vital) => {
+        const value = pageVitalValue(page, vital);
+        return value !== null && getVitalRating(vital, value) !== 'good';
+      }),
+      jsErrors: page.jsErrors,
+    }))
+    .filter(({ failing }) => failing.length > 0)
+    .sort((a, b) => b.pageLoads - a.pageLoads)
+    .slice(0, MAX_WORST_PAGES);
+
 /** The periods before the current one that a baseline covers. */
 export const BASELINE_PERIODS = 4;
 
@@ -195,6 +223,8 @@ export interface BuildScorecardParams {
   previousPeriod: ScorecardPeriod;
   baselinePeriod: ScorecardPeriod;
   generatedAt: number;
+  /** The pages of the period with their vitals, from which the worst are picked. */
+  topPages: TopPage[];
   /** Omit JS errors per 100 page loads when URL-text filters narrow only page loads. */
   suppressJsErrorsPer100?: boolean;
 }
@@ -212,6 +242,7 @@ export const buildScorecard = ({
   previousPeriod,
   baselinePeriod,
   generatedAt,
+  topPages,
   suppressJsErrorsPer100 = false,
 }: BuildScorecardParams): ScorecardReport => {
   const {
@@ -369,5 +400,6 @@ export const buildScorecard = ({
         measures: webVitals,
       },
     ],
+    worstPages: getWorstPages(topPages),
   };
 };

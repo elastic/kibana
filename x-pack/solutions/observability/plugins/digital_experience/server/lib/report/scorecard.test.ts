@@ -9,10 +9,12 @@ import { NO_WEB_VITALS } from '../../../common/core_web_vitals';
 import { toComparedValue } from '../../../common/mobile/kpis';
 import type { WebVitals } from '../../../common/types/applications';
 import type { ApplicationOverviewKpisResponse } from '../../../common/types/overview';
+import type { TopPage } from '../../../common/types/usage';
 import type { ScorecardMeasure } from '../../../common/types/scorecard';
 import {
   assessCoreWebVitals,
   buildScorecard,
+  getWorstPages,
   NO_BASELINE_KPIS,
   type BaselineKpis,
 } from './scorecard';
@@ -83,6 +85,7 @@ const build = (
     previousPeriod: PREVIOUS_PERIOD,
     baselinePeriod: BASELINE_PERIOD,
     generatedAt: 4000,
+    topPages: [],
   });
 
 /** Web vitals with these 75th percentiles and samples, and none for the others. */
@@ -198,6 +201,7 @@ describe('buildScorecard', () => {
         previousPeriod: PREVIOUS_PERIOD,
         baselinePeriod: BASELINE_PERIOD,
         generatedAt: 4000,
+        topPages: [],
       }).environment
     ).toBe('production');
   });
@@ -277,5 +281,54 @@ describe('assessCoreWebVitals', () => {
       status: 'notAssessed',
       failing: [],
     });
+  });
+});
+
+describe('getWorstPages', () => {
+  const page = (overrides: Partial<TopPage>): TopPage => ({
+    url: '/page',
+    pageLoads: 100,
+    loadTimeP75Ms: 1000,
+    lcpP75Ms: 1000,
+    inpP75Ms: 100,
+    clsP75: 0.01,
+    jsErrors: 0,
+    ...overrides,
+  });
+
+  it('lists the assessed vitals that are not good of the pages that fail, most loaded first', () => {
+    expect(
+      getWorstPages([
+        page({ url: '/good', pageLoads: 900 }),
+        page({ url: '/lcp', pageLoads: 100, lcpP75Ms: 3000 }),
+        page({ url: '/all', pageLoads: 300, lcpP75Ms: 5000, inpP75Ms: 600, clsP75: 0.3 }),
+      ]).map(({ page: url, failing }) => [url, failing])
+    ).toEqual([
+      ['/all', ['lcp', 'inp', 'cls']],
+      ['/lcp', ['lcp']],
+    ]);
+  });
+
+  it('treats a vital at the edge of good as good, and a page without vitals as not failing', () => {
+    expect(
+      getWorstPages([
+        page({ url: '/edge', lcpP75Ms: 2500, inpP75Ms: 200, clsP75: 0.1 }),
+        page({ url: '/unknown', lcpP75Ms: null, inpP75Ms: null, clsP75: null }),
+      ])
+    ).toEqual([]);
+  });
+
+  it('keeps at most five pages', () => {
+    const pages = Array.from({ length: 8 }, (_, index) =>
+      page({ url: `/page-${index}`, pageLoads: 10 + index, lcpP75Ms: 4000 })
+    );
+
+    expect(getWorstPages(pages).map(({ page: url }) => url)).toEqual([
+      '/page-7',
+      '/page-6',
+      '/page-5',
+      '/page-4',
+      '/page-3',
+    ]);
   });
 });

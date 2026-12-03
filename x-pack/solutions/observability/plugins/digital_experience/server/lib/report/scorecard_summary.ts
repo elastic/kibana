@@ -20,6 +20,7 @@ import type {
   ScorecardReport,
   ScorecardSection,
   ScorecardVerdict,
+  ScorecardWorstPage,
 } from '../../../common/types/scorecard';
 
 const NO_VALUE = '–';
@@ -132,6 +133,22 @@ const COLUMN_LABELS = {
   change: i18n.translate('xpack.digitalExperience.report.summary.changeColumn', {
     defaultMessage: 'Change',
   }),
+};
+
+const WORST_PAGES_TITLE = i18n.translate('xpack.digitalExperience.report.summary.worstPagesTitle', {
+  defaultMessage: 'Pages failing Core Web Vitals',
+});
+
+const WORST_PAGES_COLUMNS = {
+  page: i18n.translate('xpack.digitalExperience.report.summary.pageColumn', {
+    defaultMessage: 'Page',
+  }),
+  pageLoads: i18n.translate('xpack.digitalExperience.report.summary.pageLoadsColumn', {
+    defaultMessage: 'Page loads',
+  }),
+  lcp: ASSESSED_VITAL_LABELS.lcp,
+  inp: ASSESSED_VITAL_LABELS.inp,
+  cls: ASSESSED_VITAL_LABELS.cls,
 };
 
 const formatSignedDelta = (change: number, changeUnit: ScorecardMeasure['changeUnit']): string => {
@@ -285,9 +302,46 @@ const formatSectionTable = ({ id, title, measures }: ScorecardSection): string =
   ].join('\n');
 };
 
+const formatWorstPagesTable = (worstPages: ScorecardWorstPage[]): string => {
+  const headers = Object.values(WORST_PAGES_COLUMNS);
+  // The vitals that are not good stand out, so what to fix on a page is visible at a glance.
+  const vitalCell = (page: ScorecardWorstPage, vital: ScorecardWorstPage['failing'][number]) => {
+    const value =
+      vital === 'lcp'
+        ? formatValue(page.lcpP75Ms, 'ms')
+        : vital === 'inp'
+          ? formatValue(page.inpP75Ms, 'ms')
+          : formatValue(page.clsP75, 'score');
+    return page.failing.includes(vital) ? `**${value}**` : value;
+  };
+  return [
+    `### ${WORST_PAGES_TITLE}`,
+    '',
+    formatRow(headers),
+    formatRow(headers.map(() => '---')),
+    ...worstPages.map((page) =>
+      formatRow([
+        escapeTableCell(page.page),
+        page.pageLoads.toLocaleString('en-US'),
+        vitalCell(page, 'lcp'),
+        vitalCell(page, 'inp'),
+        vitalCell(page, 'cls'),
+      ])
+    ),
+  ].join('\n');
+};
+
 /** The scorecard as email Markdown: CWV verdict, highlights, tables, and optional Kibana link. */
 export const buildScorecardSummary = (
-  { serviceName, environment, period, previousPeriod, coreWebVitals, sections }: ScorecardReport,
+  {
+    serviceName,
+    environment,
+    period,
+    previousPeriod,
+    coreWebVitals,
+    sections,
+    worstPages,
+  }: ScorecardReport,
   timeZone = 'UTC',
   scorecardUrl?: string,
   scope?: { filters?: OverviewFilters; kuery?: string }
@@ -337,6 +391,7 @@ export const buildScorecardSummary = (
     formatAssessment(coreWebVitals),
     ...(highlights ? [highlights] : []),
     ...sections.map(formatSectionTable),
+    ...(worstPages.length > 0 ? [formatWorstPagesTable(worstPages)] : []),
     ...(viewLink ? [viewLink] : []),
   ].join('\n\n');
 };

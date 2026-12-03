@@ -33,6 +33,7 @@ const REPORT = {
   },
   generatedAt: Date.parse(END),
   sections: [],
+  worstPages: [],
 } as unknown as ScorecardReport;
 
 const esClient = { search: jest.fn() };

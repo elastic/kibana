@@ -18,6 +18,7 @@ import { environmentParam, serviceNameParam } from '../param_schemas';
 import {
   ASSESSED_CORE_WEB_VITALS,
   CORE_WEB_VITALS_ASSESSMENT_STATUSES,
+  MAX_WORST_PAGES,
   MEASURE_UNITS,
   SCORECARD_SECTION_IDS,
   SCORECARD_VERDICTS,
@@ -84,6 +85,18 @@ const CoreWebVitalsAssessmentSchema = lazySchema(() =>
   })
 );
 
+const WorstPageSchema = lazySchema(() =>
+  z.object({
+    page: z.string(),
+    pageLoads: z.number(),
+    lcpP75Ms: z.number().nullable(),
+    inpP75Ms: z.number().nullable(),
+    clsP75: z.number().nullable(),
+    failing: z.array(z.enum(ASSESSED_CORE_WEB_VITALS)),
+    jsErrors: z.number().nullable(),
+  })
+);
+
 const MeasureSchema = lazySchema(() =>
   z.object({
     id: z.string(),
@@ -125,6 +138,7 @@ export const ScorecardReportSchema = lazySchema(() =>
         })
       )
       .max(MAX_SECTIONS),
+    worstPages: z.array(WorstPageSchema).max(MAX_WORST_PAGES),
   })
 );
 

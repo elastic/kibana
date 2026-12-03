@@ -11,9 +11,11 @@ import {
   getOtelOverviewKpis,
   getOtelPeriodKpis,
 } from '../../routes/overview/otel/get_otel_overview_kpis';
+import { getOtelUsage } from '../../routes/usage/otel/get_otel_usage';
 import { averageBaselineKpis, getScorecardReport } from './get_scorecard_report';
 
 jest.mock('../../routes/overview/otel/get_otel_overview_kpis');
+jest.mock('../../routes/usage/otel/get_otel_usage');
 
 const HOUR = 3_600_000;
 
@@ -85,6 +87,9 @@ describe('getScorecardReport', () => {
       counts: {},
     } as unknown as Awaited<ReturnType<typeof getOtelOverviewKpis>>);
     jest.mocked(getOtelPeriodKpis).mockResolvedValue(PERIOD_KPIS);
+    jest.mocked(getOtelUsage).mockResolvedValue({
+      topPages: [],
+    } as unknown as Awaited<ReturnType<typeof getOtelUsage>>);
   });
 
   const run = () =>
@@ -112,6 +117,32 @@ describe('getScorecardReport', () => {
       [4 * HOUR, 6 * HOUR],
       [6 * HOUR, 8 * HOUR],
       [8 * HOUR, 10 * HOUR],
+    ]);
+  });
+
+  it('lists the pages of the period that fail the Core Web Vitals, from the usage of the application', async () => {
+    search.mockResolvedValue(response([]));
+    const page = {
+      pageLoads: 10,
+      loadTimeP75Ms: 1000,
+      inpP75Ms: 100,
+      clsP75: 0.01,
+      jsErrors: 0,
+    };
+    jest.mocked(getOtelUsage).mockResolvedValue({
+      topPages: [
+        { ...page, url: '/fast', lcpP75Ms: 1000 },
+        { ...page, url: '/slow', lcpP75Ms: 4500, pageLoads: 40 },
+      ],
+    } as unknown as Awaited<ReturnType<typeof getOtelUsage>>);
+
+    const report = await run();
+
+    expect(getOtelUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ esClient, serviceName: 'shop', start: 10 * HOUR, end: 12 * HOUR })
+    );
+    expect(report.worstPages).toEqual([
+      expect.objectContaining({ page: '/slow', pageLoads: 40, failing: ['lcp'] }),
     ]);
   });
 

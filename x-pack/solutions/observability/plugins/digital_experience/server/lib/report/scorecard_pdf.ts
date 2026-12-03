@@ -16,6 +16,7 @@ import type {
   ScorecardReport,
   ScorecardSection,
   ScorecardVerdict,
+  ScorecardWorstPage,
 } from '../../../common/types/scorecard';
 import { describeCoreWebVitalsAssessment } from './scorecard_summary';
 
@@ -354,6 +355,83 @@ const drawSection = (canvas: Canvas, section: ScorecardSection): void => {
   canvas.y -= 24;
 };
 
+const WORST_PAGE_ROW_HEIGHT = 24;
+
+const drawWorstPages = (canvas: Canvas, worstPages: ScorecardWorstPage[]): void => {
+  // A short table: keep it on one page, with its heading, instead of splitting its rows.
+  canvas.ensureSpace(60 + worstPages.length * WORST_PAGE_ROW_HEIGHT);
+  canvas.text(
+    i18n.translate('xpack.digitalExperience.report.scorecard.worstPagesTitle', {
+      defaultMessage: 'Pages failing Core Web Vitals',
+    }),
+    MARGIN,
+    canvas.y,
+    { size: 13, bold: true }
+  );
+  canvas.y -= 18;
+
+  const columns = {
+    page: COLUMN.label,
+    pageLoads: MARGIN + 290,
+    lcp: MARGIN + 355,
+    inp: MARGIN + 420,
+    cls: MARGIN + CONTENT_WIDTH - 8,
+  } as const;
+  const headings: Array<[string, number, 'left' | 'right']> = [
+    [
+      i18n.translate('xpack.digitalExperience.report.scorecard.page', { defaultMessage: 'Page' }),
+      columns.page,
+      'left',
+    ],
+    [
+      i18n.translate('xpack.digitalExperience.report.scorecard.pageLoads', {
+        defaultMessage: 'Page loads',
+      }),
+      columns.pageLoads,
+      'right',
+    ],
+    ['LCP', columns.lcp, 'right'],
+    ['INP', columns.inp, 'right'],
+    ['CLS', columns.cls, 'right'],
+  ];
+  headings.forEach(([heading, x, align]) =>
+    canvas.text(heading, x, canvas.y, { size: 8, bold: true, color: COLOR.subdued, align })
+  );
+  canvas.y -= 6;
+  canvas.rect(MARGIN, canvas.y, CONTENT_WIDTH, 0.75, COLOR.rule);
+
+  worstPages.forEach((page, index) => {
+    const rowHeight = WORST_PAGE_ROW_HEIGHT;
+    const top = canvas.y;
+    const bottom = top - rowHeight;
+    if (index % 2 === 0) {
+      canvas.rect(MARGIN, bottom, CONTENT_WIDTH, rowHeight, COLOR.stripe);
+    }
+    const baseline = top - rowHeight / 2 - 3;
+    canvas.text(page.page, columns.page, baseline, { size: 10, maxWidth: 220 });
+    canvas.text(formatMeasureValue('count', page.pageLoads), columns.pageLoads, baseline, {
+      size: 10,
+      align: 'right',
+    });
+    const vitals = [
+      ['lcp', columns.lcp, formatMeasureValue('ms', page.lcpP75Ms)],
+      ['inp', columns.inp, formatMeasureValue('ms', page.inpP75Ms)],
+      ['cls', columns.cls, formatMeasureValue('score', page.clsP75)],
+    ] as const;
+    vitals.forEach(([vital, x, text]) => {
+      const failing = page.failing.includes(vital);
+      canvas.text(text, x, baseline, {
+        size: 10,
+        bold: failing,
+        align: 'right',
+        color: failing ? COLOR.poor : COLOR.text,
+      });
+    });
+    canvas.y = bottom;
+  });
+  canvas.y -= 24;
+};
+
 /** Renders the scorecard as a PDF: a header with the period, then a table per section. */
 export const renderScorecardPdf = async (report: ScorecardReport): Promise<Uint8Array> => {
   const doc = await PDFDocument.create();
@@ -368,6 +446,9 @@ export const renderScorecardPdf = async (report: ScorecardReport): Promise<Uint8
   drawHeader(canvas, report);
   drawAssessment(canvas, report);
   report.sections.forEach((section) => drawSection(canvas, section));
+  if (report.worstPages.length > 0) {
+    drawWorstPages(canvas, report.worstPages);
+  }
 
   canvas.text(
     i18n.translate('xpack.digitalExperience.report.scorecard.generated', {
