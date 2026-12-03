@@ -76,7 +76,13 @@ const SAMPLE_APP_DOCUMENTATION: readonly WizardDocumentationEntry[] = [
 ];
 
 export const SampleAppWizard = () => {
-  const { cloud } = useHomeServices();
+  const { docLinks } = useHomeServices();
+  const elasticsearchUrl = useSnippetElasticsearchUrl();
+  const [selectedDemoId, setSelectedDemoId] = useState<DemoId>('multimodal');
+  const { enterpriseSearch } = docLinks.links;
+  const repoUrl = enterpriseSearch.searchLabsRepo.replace(/\/$/, '');
+  const selectedDemo = SAMPLE_DEMOS[selectedDemoId];
+  const envSnippet = buildEnvSnippet(elasticsearchUrl);
 
   const steps: WizardStep[] = [
     {
