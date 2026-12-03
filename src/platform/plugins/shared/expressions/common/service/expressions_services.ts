@@ -17,7 +17,7 @@ import type {
   MigrateFunctionsObject,
   PersistableStateService,
   VersionedState,
-} from '@kbn/kibana-utils-plugin/common';
+} from '@kbn/kibana-utils-common';
 import type { Adapters } from '@kbn/inspector-plugin/common/adapters';
 import type { ExecutionContextSearch } from '@kbn/es-query';
 import { Executor } from '../executor';

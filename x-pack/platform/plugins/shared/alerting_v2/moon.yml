@@ -17,6 +17,7 @@ project:
   owner: '@elastic/rna-project-team'
   sourceRoot: x-pack/platform/plugins/shared/alerting_v2
 dependsOn:
+  - '@kbn/actions-plugin'
   - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/core'
   - '@kbn/task-manager-plugin'
@@ -94,7 +95,6 @@ dependsOn:
   - '@kbn/response-ops-alert-snooze'
   - '@kbn/rule-data-utils'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/expressions-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/field-formats-plugin'
@@ -124,6 +124,7 @@ dependsOn:
   - '@kbn/agent-builder-browser'
   - '@kbn/agent-builder-sml-plugin'
   - '@kbn/core-saved-objects-api-server'
+  - '@kbn/core-saved-objects-utils-server'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/core-user-profile-browser'
@@ -168,6 +169,7 @@ dependsOn:
   - '@kbn/ftr-llm-proxy'
   - '@kbn/code-editor'
   - '@kbn/code-editor-mock'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

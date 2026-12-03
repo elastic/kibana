@@ -8,12 +8,35 @@
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import {
   asNotificationExecutionSource,
+  asWorkflowExecutionSource,
   WORKFLOWS_NOTIFICATION_REQUESTER_ID,
 } from '@kbn/actions-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
+import type { EsWorkflowExecution } from '@kbn/workflows';
 
-function getWorkflowConnectorExecutionSource(actionTypeId: string, actionId: string) {
+type WorkflowRun = Pick<
+  EsWorkflowExecution,
+  'id' | 'workflowId' | 'executedByUser' | 'effectiveIdentity'
+>;
+
+function getWorkflowConnectorExecutionSource(
+  actionTypeId: string,
+  actionId: string,
+  { id, workflowId, executedByUser, effectiveIdentity }: WorkflowRun
+) {
+  if (actionTypeId === 'mcp') {
+    return asWorkflowExecutionSource(
+      { workflowId, executionId: id },
+      {
+        'co.elastic.kibana/username': executedByUser?.username,
+        'co.elastic.kibana/user_profile_uid': executedByUser?.profileUid,
+        'co.elastic.kibana/workflow_id': workflowId,
+        'co.elastic.kibana/workflow_execution_id': id,
+        'co.elastic.kibana/run_as': effectiveIdentity?.id,
+      }
+    );
+  }
   if (actionTypeId.replace(/^\./, '') !== 'email') {
     return undefined;
   }
@@ -29,7 +52,10 @@ export class ConnectorExecutor {
   // the probability of connectors change is pretty low in this span so it should be acceptable
   private allConnectorsCache: Map<string, ConnectorWithExtraFindData> | undefined;
 
-  constructor(private actionsClient: ActionsClient) {}
+  constructor(
+    private actionsClient: ActionsClient,
+    private workflowRun: WorkflowRun
+  ) {}
 
   // Execute a regular connector with a saved object. It will resolve the connector ID from saved objects.
   public async execute(params: {
@@ -72,7 +98,7 @@ export class ConnectorExecutor {
     abortController: AbortController;
   }): Promise<ActionTypeExecutorResult<unknown>> {
     const { actionTypeId, actionId, input, abortController } = params;
-    const source = getWorkflowConnectorExecutionSource(actionTypeId, actionId);
+    const source = getWorkflowConnectorExecutionSource(actionTypeId, actionId, this.workflowRun);
 
     const executeActionPromise = this.actionsClient.execute({
       actionId,

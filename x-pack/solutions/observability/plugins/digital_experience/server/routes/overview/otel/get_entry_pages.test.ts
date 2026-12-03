@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { buildEntryPagesRequest, getEntryPages } from './get_entry_pages';
 
 const HOUR = 60 * 60 * 1000;

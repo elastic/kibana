@@ -8,6 +8,12 @@
 import { ScheduledTriggerSchema } from '@kbn/workflows';
 import { displayName, lazySchema, savedObjectId, z } from '@kbn/zod/v4';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
+import { translateKuery } from '../../../common/kuery';
+import { OVERVIEW_KUERY_MAX_LENGTH } from '../../../common/overview_filters';
+import {
+  OVERVIEW_FILTERS_PARAM_MAX_LENGTH,
+  overviewFiltersParamIssue,
+} from '../../../common/overview_filters_param';
 import { environmentParam, serviceNameParam } from '../../../common/param_schemas';
 import {
   MAX_RECIPIENT_LENGTH,
@@ -116,6 +122,28 @@ const scheduledReportBody = () =>
       .refine((value) => value.trim().length > 0, { message: 'Environment must not be blank' })
       .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
       .optional(),
+    filters: z
+      .string()
+      .min(1)
+      .max(OVERVIEW_FILTERS_PARAM_MAX_LENGTH)
+      .refine((raw) => overviewFiltersParamIssue(raw) === undefined, {
+        error: ({ input }) => overviewFiltersParamIssue(String(input)),
+      })
+      .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
+      .optional(),
+    kuery: z
+      .string()
+      .trim()
+      .min(1)
+      .max(OVERVIEW_KUERY_MAX_LENGTH)
+      .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
+      .refine((raw) => !('issue' in translateKuery(raw)), {
+        error: ({ input }) => {
+          const result = translateKuery(String(input));
+          return 'issue' in result ? result.issue : 'Invalid KQL query';
+        },
+      })
+      .optional(),
     lookbackDays: z.number().int().min(MIN_REPORT_LOOKBACK_DAYS).max(MAX_REPORT_LOOKBACK_DAYS),
     schedule: z
       .object({
@@ -163,6 +191,11 @@ const scheduledReportBody = () =>
       .min(1)
       .max(MAX_REPORT_RECIPIENTS),
     enabled: z.boolean(),
+  });
+
+const scheduledReportUpdateBody = () =>
+  scheduledReportBody().extend({
+    expectedVersion: z.number().int().nonnegative().optional(),
   });
 
 /** Routes for listing email connectors and managing scheduled scorecard reports. */
@@ -231,7 +264,7 @@ export const scheduledReportsRouteRepository = {
     params: lazySchema(() =>
       z.object({
         path: updateSchedulePathParams(),
-        body: scheduledReportBody(),
+        body: scheduledReportUpdateBody(),
       })
     ),
     handler: async ({
