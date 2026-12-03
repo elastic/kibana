@@ -19,10 +19,13 @@ const END = 41 * DAY;
 
 type Row = Record<string, unknown>;
 
-type QueryKind = 'stats' | 'other' | 'series' | 'seen';
+type QueryKind = 'reports' | 'stats' | 'other' | 'series' | 'seen';
 
 /** Which of the route's queries a request is, by what only it has. */
 const kindOf = (query: string): QueryKind => {
+  if (query.includes('STATS anrs = COUNT(*)')) {
+    return 'reports';
+  }
   if (query.includes('TBUCKET(')) {
     return 'series';
   }
@@ -38,11 +41,14 @@ const kindOf = (query: string): QueryKind => {
 /** Answers each query with its rows, whatever order the parallel ones run in, and the buckets. */
 const setup = ({
   buckets = [],
+  // The application reports freezes unless a test says otherwise
+  reports = [{ anrs: 1, hangs: 0 }],
   ...rows
 }: Partial<Record<QueryKind, Row[]>> & { buckets?: number[] }) => {
   const { client, esClient } = createTracedEsClientMock();
+  const rowsOf: Partial<Record<QueryKind, Row[]>> = { reports, ...rows };
   client.esql.query.mockImplementation(
-    async (request) => esqlResponse(rows[kindOf(String(request.query))] ?? []) as never
+    async (request) => esqlResponse(rowsOf[kindOf(String(request.query))] ?? []) as never
   );
   client.search.mockResolvedValue({
     aggregations: { buckets: { buckets: buckets.map((key) => ({ key, doc_count: 0 })) } },
@@ -88,8 +94,10 @@ describe('getMobileReleases', () => {
       releases: [],
       series: [],
       markers: [],
+      reportsFreezes: true,
     });
-    expect(client.esql.query).toHaveBeenCalledTimes(1);
+    // The stats, and whether the application reports freezes
+    expect(client.esql.query).toHaveBeenCalledTimes(2);
   });
 
   it('lists the top 5 of 7 releases by sessions, and the rest as "Other" last, from its own query', async () => {
@@ -249,6 +257,22 @@ describe('getMobileReleases', () => {
     );
   });
 
+  it('has no freeze rate while the application reports no freeze, not a 0%', async () => {
+    const { run, requests } = setup({
+      reports: [{ anrs: 0, hangs: 0 }],
+      stats: [stats('2', 400), stats('1', 300)],
+    });
+
+    const { releases, reportsFreezes } = await run();
+
+    expect(reportsFreezes).toBe(false);
+    expect(releases.map(({ freezeRate }) => freezeRate)).toEqual([null, null]);
+    // Of the whole application, over the range or the 30 days before its end
+    const [request] = requests('reports');
+    expect(request.params).toEqual([{ service_name: 'shop-mobile' }]);
+    expect(JSON.stringify(request.filter)).toContain(`"gte":${END - 30 * DAY}`);
+  });
+
   it("holds a release's cold start back below 100 sessions, as its error rate", async () => {
     const { run } = setup({
       stats: [{ ...stats('1', 99), cold_start: 1500, cold_starts: 30 }],
@@ -267,8 +291,8 @@ describe('getMobileReleases', () => {
     const { releases } = await run('2.0.0');
 
     expect(releases.map(({ release }) => release)).toEqual(['2.0.0']);
-    // Stats, series and seen before, without "Other"
-    expect(client.esql.query).toHaveBeenCalledTimes(3);
+    // Stats, series, seen before and the freeze reports, without "Other"
+    expect(client.esql.query).toHaveBeenCalledTimes(4);
     expect(requests('stats')[0].query).toContain('LIMIT 1');
     expect(requests('stats')[0].params).toEqual(expect.arrayContaining([{ release: '2.0.0' }]));
     expect(requests('series')[0].query).toContain('IN ("2.0.0")');

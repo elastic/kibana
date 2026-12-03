@@ -44,6 +44,8 @@ jest.mock('../../../../hooks/use_kibana_services');
 const DAY = 24 * 3_600_000;
 
 const ANR: MobileFreezeRatesResponse['anr'] = {
+  hasUsers: true,
+  isReported: true,
   isDaily: true,
   histogram: { interval: { value: 1, unit: 'd' }, start: 0, end: 3 * DAY },
   points: [
@@ -103,9 +105,11 @@ describe('AnrRateChart', () => {
     expect(mockBars).toEqual([]);
   });
 
-  it('says there were no Android users over a daily range without any', () => {
+  it('says no day had enough Android users over a daily range without points', () => {
     renderChart({ ...ANR, points: [], rate: null });
 
-    expect(screen.getByText('No Android users in the time range and filters.')).toBeInTheDocument();
+    expect(
+      screen.getByText('No day in the time range and filters has at least 10 Android users.')
+    ).toBeInTheDocument();
   });
 });

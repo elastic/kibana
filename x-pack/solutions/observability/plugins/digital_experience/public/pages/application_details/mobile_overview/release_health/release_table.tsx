@@ -13,6 +13,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { MAX_RELEASE_LENGTH } from '../../../../../common/filter_lengths';
+import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../../../common/mobile/freezes';
 import { MIN_RELEASE_SESSIONS } from '../../../../../common/mobile/releases';
 import type { MobileReleaseRow } from '../../../../../common/types/mobile';
 import {
@@ -121,6 +122,15 @@ const FREEZE_RATE_NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
   }
 );
 
+const FREEZES_NOT_REPORTED_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.freezesNotReportedTooltip',
+  {
+    defaultMessage:
+      "EDOT hasn't reported an ANR or a hang for this application over the time range or the {days} days before its end, so there's no freeze rate: its SDK versions may not detect freezes.",
+    values: { days: FREEZE_REPORTS_LOOKBACK_MS / (24 * 60 * 60 * 1000) },
+  }
+);
+
 const filterLabel = (release: string, isSelected: boolean): string =>
   isSelected
     ? i18n.translate('xpack.digitalExperience.mobile.releases.table.removeFilter', {
@@ -163,12 +173,14 @@ const releaseColumns = ({
   totalSessions,
   selectedRelease,
   onSelectRelease,
+  reportsFreezes,
 }: {
   colors: ReadonlyMap<string, string>;
   formatters: Formatters;
   totalSessions: number | undefined;
   selectedRelease: string | undefined;
   onSelectRelease: (release: string | undefined) => void;
+  reportsFreezes: boolean;
 }): Array<EuiBasicTableColumn<MobileReleaseRow>> => [
   {
     field: 'release',
@@ -277,14 +289,24 @@ const releaseColumns = ({
     ...metricColumnPreset<MobileReleaseRow>(),
     sortable: true,
     'data-test-subj': 'digitalExperienceMobileReleaseFreezeRate',
-    render: (freezeRate: number | null) =>
-      freezeRate === null ? (
+    render: (freezeRate: number | null) => {
+      if (!reportsFreezes) {
+        return (
+          <EuiToolTip content={FREEZES_NOT_REPORTED_TOOLTIP}>
+            <span tabIndex={0}>
+              <EmptyCellValue />
+            </span>
+          </EuiToolTip>
+        );
+      }
+      return freezeRate === null ? (
         <EuiToolTip content={FREEZE_RATE_NOT_ENOUGH_DATA_TOOLTIP}>
           <span tabIndex={0}>{NOT_ENOUGH_DATA_LABEL}</span>
         </EuiToolTip>
       ) : (
         formatters.formatPrecisePercent(freezeRate)
-      ),
+      );
+    },
   },
   {
     field: 'coldStart',
@@ -327,8 +349,11 @@ export function ReleaseTable({
   onSelectRelease,
   sort,
   onSort,
+  reportsFreezes,
 }: {
   releases: MobileReleaseRow[];
+  /** Without, the freeze rates read as unknown rather than 0%. */
+  reportsFreezes: boolean;
   colors: ReadonlyMap<string, string>;
   selectedRelease: string | undefined;
   onSelectRelease: (release: string | undefined) => void;
@@ -360,6 +385,7 @@ export function ReleaseTable({
           totalSessions,
           selectedRelease,
           onSelectRelease,
+          reportsFreezes,
         })}
         sorting={{ sort }}
         onChange={onChange}

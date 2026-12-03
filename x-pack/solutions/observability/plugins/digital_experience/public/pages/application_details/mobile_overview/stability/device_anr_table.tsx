@@ -7,25 +7,22 @@
 
 import React from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
-import {
-  EuiBasicTable,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIconTip,
-  EuiPanel,
-  EuiSpacer,
-  EuiTextColor,
-  EuiTitle,
-  EuiToolTip,
-} from '@elastic/eui';
+import { EuiInMemoryTable, EuiPanel, EuiTextColor, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { DEVICE_ANR_RATE_THRESHOLD, MIN_DEVICE_USERS } from '../../../../../common/mobile/freezes';
+import {
+  DEVICE_ANR_RATE_THRESHOLD,
+  MIN_DAY_USERS,
+  MIN_DEVICE_USERS,
+} from '../../../../../common/mobile/freezes';
 import type { MobileDeviceAnrRate } from '../../../../../common/types/mobile';
 import type { Formatters } from '../../../../hooks/use_formatters';
 import { useFormatters } from '../../../../hooks/use_formatters';
-import { MOBILE_USERS_DESCRIPTION, NOT_ENOUGH_DATA_LABEL } from '../../../../labels';
+import { NOT_ENOUGH_DATA_LABEL } from '../../../../labels';
 import { metricColumnPreset } from '../../../../utils/column_presets';
+import { PanelHeader } from '../chart_panel';
 import { DEVICE_ANR_RATE_DESCRIPTION } from './freeze_rate_labels';
+
+const PAGE_SIZE = 5;
 
 const TITLE = i18n.translate('xpack.digitalExperience.mobile.deviceAnrTable.title', {
   defaultMessage: 'ANR rate by Android device',
@@ -39,6 +36,14 @@ const USERS_COLUMN = i18n.translate('xpack.digitalExperience.mobile.deviceAnrTab
   defaultMessage: 'Users',
 });
 
+const USERS_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.deviceAnrTable.usersDescription',
+  {
+    defaultMessage:
+      "The device model's average daily Android users over the days wholly in the time range; its users over the whole range when it's shorter than two days.",
+  }
+);
+
 const RATE_COLUMN = i18n.translate('xpack.digitalExperience.mobile.deviceAnrTable.rate', {
   defaultMessage: 'ANR rate',
 });
@@ -47,8 +52,8 @@ const NOT_ENOUGH_USERS_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.mobile.deviceAnrTable.notEnoughUsers',
   {
     defaultMessage:
-      'A device model needs at least {minUsers} users in the time range to show an ANR rate.',
-    values: { minUsers: MIN_DEVICE_USERS },
+      'A device model needs a day wholly in the time range with at least {minDayUsers} of its users to show an ANR rate, or {minUsers} users in a time range shorter than two days.',
+    values: { minDayUsers: MIN_DAY_USERS, minUsers: MIN_DEVICE_USERS },
   }
 );
 
@@ -65,7 +70,7 @@ const columns = ({
   {
     field: 'users',
     name: USERS_COLUMN,
-    nameTooltip: { content: MOBILE_USERS_DESCRIPTION },
+    nameTooltip: { content: USERS_DESCRIPTION },
     ...metricColumnPreset<MobileDeviceAnrRate>(),
     render: (users: number) => formatNumber(users),
   },
@@ -97,30 +102,26 @@ const columns = ({
   },
 ];
 
-/** The Android device models with the most users, each with its ANR rate against Google Play's. */
+/**
+ * The Android device models with the most users, each with its ANR rate against Google Play's,
+ * `PAGE_SIZE` a page so the panel stays about as tall as the chart beside it.
+ */
 export function DeviceAnrTable({ devices }: { devices: MobileDeviceAnrRate[] }) {
   const formatters = useFormatters();
 
   return (
     <EuiPanel hasBorder data-test-subj="digitalExperienceMobileDeviceAnrTable">
-      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiTitle size="xs">
-            <h3>{TITLE}</h3>
-          </EuiTitle>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiIconTip content={DEVICE_ANR_RATE_DESCRIPTION} type="info" />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      <EuiBasicTable<MobileDeviceAnrRate>
+      <PanelHeader title={TITLE} tooltip={DEVICE_ANR_RATE_DESCRIPTION} />
+      <EuiInMemoryTable<MobileDeviceAnrRate>
         tableCaption={TITLE}
         tableLayout="auto"
         items={devices}
         itemId="model"
         rowHeader="model"
         columns={columns(formatters)}
+        pagination={
+          devices.length > PAGE_SIZE ? { pageSize: PAGE_SIZE, showPerPageOptions: false } : false
+        }
       />
     </EuiPanel>
   );

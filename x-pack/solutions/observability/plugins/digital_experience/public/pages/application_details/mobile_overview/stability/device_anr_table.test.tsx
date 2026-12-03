@@ -71,4 +71,29 @@ describe('DeviceAnrTable', () => {
 
     expect(rateOf('Pixel 4a')).toHaveTextContent('Not enough data');
   });
+
+  it('pages more than 5 device models, 5 at a time', () => {
+    const devices = Array.from({ length: 7 }, (_, index) => ({
+      model: `Model ${index}`,
+      users: 100 - index,
+      anrUsers: 1,
+      rate: 0.01,
+    }));
+    render(<DeviceAnrTable devices={devices} />, {
+      wrapper: ({ children }) => (
+        <I18nProvider>
+          <EuiProvider>{children}</EuiProvider>
+        </I18nProvider>
+      ),
+    });
+
+    expect(screen.getAllByTestId('digitalExperienceMobileDeviceModel')).toHaveLength(5);
+    expect(screen.getByTestId('pagination-button-1')).toBeInTheDocument();
+  });
+
+  it("doesn't page 5 device models or fewer", () => {
+    renderTable();
+
+    expect(screen.queryByTestId('pagination-button-0')).toBeNull();
+  });
 });

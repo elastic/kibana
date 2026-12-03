@@ -27,6 +27,8 @@ jest.mock('../../../../hooks/use_formatters', () => ({
 }));
 
 const ANR: MobileFreezeRatesResponse['anr'] = {
+  hasUsers: true,
+  isReported: true,
   isDaily: true,
   histogram: { interval: { value: 1, unit: 'd' }, start: 0, end: 0 },
   points: [],
@@ -34,6 +36,7 @@ const ANR: MobileFreezeRatesResponse['anr'] = {
 };
 
 const HANG: MobileFreezeRatesResponse['hang'] = {
+  isReported: true,
   users: 200,
   sessions: 1000,
   userRate: 0.1,
@@ -41,14 +44,19 @@ const HANG: MobileFreezeRatesResponse['hang'] = {
 };
 
 const NO_HANG_USERS: MobileFreezeRatesResponse['hang'] = {
+  isReported: true,
   users: 0,
   sessions: 0,
   userRate: null,
   sessionRate: null,
 };
 
-const renderRates = (anr: MobileFreezeRatesResponse['anr'] = ANR, hang = HANG) =>
-  render(<FreezeRates anr={anr} hang={hang} />, {
+const renderRates = (
+  anr: MobileFreezeRatesResponse['anr'] = ANR,
+  hang = HANG,
+  { showsAndroid = true, showsIos = true } = {}
+) =>
+  render(<FreezeRates anr={anr} hang={hang} showsAndroid={showsAndroid} showsIos={showsIos} />, {
     wrapper: ({ children }) => (
       <I18nProvider>
         <EuiProvider>{children}</EuiProvider>
@@ -73,7 +81,7 @@ describe('FreezeRates', () => {
     const { rerender } = renderRates({ ...ANR, rate: 0.0047 });
     expect(screen.getByTestId('textColor-default')).toHaveTextContent('0.47%');
 
-    rerender(<FreezeRates anr={{ ...ANR, rate: 0.0048 }} hang={HANG} />);
+    rerender(<FreezeRates anr={{ ...ANR, rate: 0.0048 }} hang={HANG} showsAndroid showsIos />);
     expect(screen.getByTestId('textColor-danger')).toHaveTextContent('0.48%');
   });
 
@@ -88,8 +96,16 @@ describe('FreezeRates', () => {
     );
   });
 
-  it('leaves out the rates of a platform without users', () => {
-    renderRates({ ...ANR, rate: null }, NO_HANG_USERS);
+  it('says there is not enough data for an ANR rate without a day of enough users', () => {
+    renderRates({ ...ANR, rate: null });
+
+    expect(screen.getByTestId('digitalExperienceMobileAnrRate')).toHaveTextContent(
+      'Not enough data'
+    );
+  });
+
+  it('leaves out the rates of a platform not shown', () => {
+    renderRates(ANR, NO_HANG_USERS, { showsAndroid: false, showsIos: false });
 
     expect(screen.queryByTestId('digitalExperienceMobileAnrRate')).toBeNull();
     expect(screen.queryByTestId('digitalExperienceMobileHangUserRate')).toBeNull();

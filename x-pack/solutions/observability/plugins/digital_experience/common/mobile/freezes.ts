@@ -30,16 +30,34 @@ import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 /** Google Play's bad behavior threshold: the share of daily users with a user-perceived ANR. */
 export const ANR_RATE_THRESHOLD = 0.0047;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Ranges this long or longer get a daily ANR rate, as Google Play's; shorter ones a single rate. */
-export const MIN_DAILY_ANR_RANGE_MS = 2 * 24 * 60 * 60 * 1000;
+export const MIN_DAILY_ANR_RANGE_MS = 2 * DAY_MS;
 
 export const ANR_RATE_INTERVAL: HistogramInterval = { value: 1, unit: 'd' };
+
+/**
+ * Users a day needs to count in a daily ANR rate, overall or of a device model: one ANR among a
+ * handful of users would swing the average.
+ */
+export const MIN_DAY_USERS = 10;
+
+/** Whether a day bucket starting at `timestamp` lies whole in `[start, end)`, not cut by either edge. */
+export const isCompleteDay = (timestamp: number, start: number, end: number): boolean =>
+  timestamp >= start && timestamp + DAY_MS <= end;
 
 /** Google Play's bad behavior threshold for a single phone model. */
 export const DEVICE_ANR_RATE_THRESHOLD = 0.08;
 
-/** Users a device model needs in the range to show an ANR rate. */
+/** Users a device model needs in a range shorter than `MIN_DAILY_ANR_RANGE_MS` to show an ANR rate. */
 export const MIN_DEVICE_USERS = 20;
+
+/**
+ * How far before the end of the range an application's freezes show its SDK reports them: without
+ * one, its freeze rates would read 0% for an SDK that can't detect freezes.
+ */
+export const FREEZE_REPORTS_LOOKBACK_MS = 30 * DAY_MS;
 
 /** How many device models the device table lists, the most users first. */
 export const TOP_DEVICE_MODELS = 10;
@@ -161,15 +179,65 @@ export const withHangRates = (query: ComposerQuery): ComposerQuery => {
   ]}`;
 };
 
-/** The Android device models with the most users, and their users with a user-perceived ANR. */
-export const withDeviceAnrRates = (query: ComposerQuery): ComposerQuery => {
+/**
+ * Per device model, its daily users and users with a user-perceived ANR averaged over the complete
+ * days of `[start, end)` in the request's `time_zone`, and `rate`, the average of the daily rates
+ * of the days with `MIN_DAY_USERS`, `NULL` without one.
+ */
+const withDailyDeviceAnrRates = (
+  query: ComposerQuery,
+  { start, end }: { start: number; end: number }
+): ComposerQuery => {
+  const users = resultColumn('users');
+  const anrUsers = resultColumn('anrUsers');
+  const deviceModel = resultColumn('deviceModel');
+  const bucket = resultColumn('bucket');
+  const rate = resultColumn('rate');
+  const day = toEsqlDuration(ANR_RATE_INTERVAL);
+  return (
+    query.pipe`STATS ${anrRateStats()}
+    BY ${bucket} = BUCKET(@timestamp, ${day}), ${deviceModel} = ${deviceModelOf()}`
+      .pipe`WHERE ${deviceModel} IS NOT NULL
+      AND ${bucket} >= TO_DATETIME(${{ range_start: new Date(start).toISOString() }})
+      AND ${bucket} + ${day} <= TO_DATETIME(${{ range_end: new Date(end).toISOString() }})`
+      // Clamped, as the COUNT_DISTINCT estimates can put the ANR users above the users
+      .pipe`EVAL ${rate} = CASE(${users} >= ${MIN_DAY_USERS}, LEAST(TO_DOUBLE(${anrUsers}) / ${users}, 1.0), NULL)`
+      .pipe`STATS ${users} = AVG(${users}), ${anrUsers} = AVG(${anrUsers}), ${rate} = AVG(${rate})
+      BY ${deviceModel}`
+  );
+};
+
+/**
+ * The Android device models with the most users, and their users with a user-perceived ANR: over
+ * the range, or with `daily` per day and averaged, as Google Play's per-model rate is a share of
+ * daily users.
+ */
+export const withDeviceAnrRates = (
+  query: ComposerQuery,
+  daily?: { start: number; end: number }
+): ComposerQuery => {
   const users = resultColumn('users');
   const deviceModel = resultColumn('deviceModel');
-  return androidWithAnrUsers(query)
-    .pipe`STATS ${anrRateStats()} BY ${deviceModel} = ${deviceModelOf()}`
-    .pipe`WHERE ${deviceModel} IS NOT NULL`.pipe`SORT ${users} DESC, ${deviceModel} ASC`
-    .pipe`LIMIT ${TOP_DEVICE_MODELS}`;
+  const android = androidWithAnrUsers(query);
+  const byModel = daily
+    ? withDailyDeviceAnrRates(android, daily)
+    : android.pipe`STATS ${anrRateStats()} BY ${deviceModel} = ${deviceModelOf()}`
+        .pipe`WHERE ${deviceModel} IS NOT NULL`;
+  return byModel.pipe`SORT ${users} DESC, ${deviceModel} ASC`.pipe`LIMIT ${TOP_DEVICE_MODELS}`;
 };
+
+/** The application's ANRs and hangs, counted to tell whether its SDKs report them. */
+export const withFreezeReports = (query: ComposerQuery): ComposerQuery =>
+  query.pipe`STATS ${[
+    Builder.expression.where([
+      esql.exp`${resultColumn('anrs')} = COUNT(*)`,
+      isFreezeOfKind(FREEZE_KINDS.anr),
+    ]),
+    Builder.expression.where([
+      esql.exp`${resultColumn('hangs')} = COUNT(*)`,
+      isFreezeOfKind(FREEZE_KINDS.hang),
+    ]),
+  ]}`;
 
 /** The bin of a duration in milliseconds: the first bounded bin it's shorter than, or the longest. */
 const durationBinOf = (durationMs: ESQLColumn): ESQLFunction =>
@@ -217,8 +285,16 @@ export interface HangRateRow {
 
 export interface DeviceAnrRateRow {
   [RESULT_COLUMNS.deviceModel]: string;
+  /** Daily averages on a daily row. */
   [RESULT_COLUMNS.users]: number;
   [RESULT_COLUMNS.anrUsers]: number;
+  /** Only on a daily row; null without a day of `MIN_DAY_USERS`. */
+  [RESULT_COLUMNS.rate]?: number | null;
+}
+
+export interface FreezeReportsRow {
+  [RESULT_COLUMNS.anrs]: number;
+  [RESULT_COLUMNS.hangs]: number;
 }
 
 export interface HangDurationRow {

@@ -21,7 +21,7 @@ import {
 import { useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useElasticChartsTheme } from '@kbn/charts-theme';
-import { ANR_RATE_THRESHOLD } from '../../../../../common/mobile/freezes';
+import { ANR_RATE_THRESHOLD, MIN_DAY_USERS } from '../../../../../common/mobile/freezes';
 import type { MobileFreezeRatesResponse } from '../../../../../common/types/mobile';
 import { PartialBucketsEndzones } from '../../../../components/partial_buckets_endzones';
 import { useFormatters } from '../../../../hooks/use_formatters';
@@ -39,9 +39,13 @@ const TITLE = i18n.translate('xpack.digitalExperience.mobile.anrRateChart.title'
   defaultMessage: 'Daily user-perceived ANR rate',
 });
 
-const EMPTY = i18n.translate('xpack.digitalExperience.mobile.anrRateChart.empty', {
-  defaultMessage: 'No Android users in the time range and filters.',
-});
+const NOT_ENOUGH_USERS = i18n.translate(
+  'xpack.digitalExperience.mobile.anrRateChart.notEnoughUsers',
+  {
+    defaultMessage: 'No day in the time range and filters has at least {minUsers} Android users.',
+    values: { minUsers: MIN_DAY_USERS },
+  }
+);
 
 const SHORT_RANGE = i18n.translate('xpack.digitalExperience.mobile.anrRateChart.shortRange', {
   defaultMessage:
@@ -55,6 +59,8 @@ const SERIES_NAME = i18n.translate('xpack.digitalExperience.mobile.anrRateChart.
 const THRESHOLD_LABEL = i18n.translate('xpack.digitalExperience.mobile.anrRateChart.threshold', {
   defaultMessage: "Google Play's bad behavior threshold",
 });
+
+const THRESHOLD_VALUES = [{ dataValue: ANR_RATE_THRESHOLD, details: THRESHOLD_LABEL }];
 
 /** The Android user-perceived ANR rate per day, against Google Play's bad behavior threshold. */
 export function AnrRateChart({
@@ -71,6 +77,14 @@ export function AnrRateChart({
     ({ value }) => formatDate(value),
     [formatDate]
   );
+  const thresholdStyle = useMemo(
+    () => ({ line: { stroke: euiTheme.colors.danger, strokeWidth: 1, dash: [4, 4] } }),
+    [euiTheme.colors.danger]
+  );
+  const thresholdMarker = useMemo(
+    () => <span>{formatPrecisePercent(ANR_RATE_THRESHOLD)}</span>,
+    [formatPrecisePercent]
+  );
 
   return (
     <ChartPanel
@@ -78,7 +92,7 @@ export function AnrRateChart({
       title={TITLE}
       tooltip={ANR_RATE_DESCRIPTION}
       hasData={isDaily && points.length > 0}
-      emptyMessage={isDaily ? EMPTY : SHORT_RANGE}
+      emptyMessage={isDaily ? NOT_ENOUGH_USERS : SHORT_RANGE}
     >
       <Chart size={CHART_SIZE}>
         <Settings baseTheme={baseTheme} locale={i18n.getLocale()} xDomain={xDomain} />
@@ -98,9 +112,9 @@ export function AnrRateChart({
         <LineAnnotation
           id={THRESHOLD_ID}
           domainType={AnnotationDomainType.YDomain}
-          dataValues={[{ dataValue: ANR_RATE_THRESHOLD, details: THRESHOLD_LABEL }]}
-          style={{ line: { stroke: euiTheme.colors.danger, strokeWidth: 1, dash: [4, 4] } }}
-          marker={<span>{formatPrecisePercent(ANR_RATE_THRESHOLD)}</span>}
+          dataValues={THRESHOLD_VALUES}
+          style={thresholdStyle}
+          marker={thresholdMarker}
           markerPosition={Position.Right}
         />
         <BarSeries

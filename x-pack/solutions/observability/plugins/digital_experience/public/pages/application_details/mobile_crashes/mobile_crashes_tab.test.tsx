@@ -275,6 +275,36 @@ describe('MobileCrashesTab', () => {
     expect(setKind).toHaveBeenCalledWith('freezes');
   });
 
+  it('tracks a click on either side of the toggle as setting a filter', () => {
+    renderTab();
+
+    ['digitalExperienceMobileCrashKindCrashes', 'digitalExperienceMobileCrashKindFreezes'].forEach(
+      (testSubj) => {
+        const button = screen.getByTestId(testSubj);
+        expect(button).toHaveAttribute('data-ebt-action', 'setFilter');
+        expect(button).toHaveAttribute('data-ebt-element', 'mobileCrashKindToggle');
+      }
+    );
+  });
+
+  it("says ANRs and hangs may be missing when the user can't read every logs index", () => {
+    jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'freezes', setKind });
+    mockCrashGroups({
+      response: {
+        crashGroups: [GROUP],
+        releases: RELEASES,
+        osNames: OS_NAMES,
+        environments: ENVIRONMENTS,
+        isPartial: true,
+      },
+    });
+    renderTab();
+
+    const callout = screen.getByTestId('digitalExperienceMobileCrashesPartialAccess');
+    expect(callout).toHaveTextContent('ANRs and hangs may be missing');
+    expect(callout).not.toHaveTextContent(/crash/i);
+  });
+
   it("groups the URL's freezes, in the table and the flyout", () => {
     jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'freezes', setKind });
     jest.mocked(useQueryParam).mockReturnValue({ value: 'npe', setValue: setCrashGroup });

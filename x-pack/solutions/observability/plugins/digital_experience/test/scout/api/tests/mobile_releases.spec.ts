@@ -255,7 +255,8 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
       });
 
       expect(response).toHaveStatusCode(200);
-      const { releases, series } = response.body as MobileReleasesResponse;
+      const { releases, series, reportsFreezes } = response.body as MobileReleasesResponse;
+      expect(reportsFreezes).toBe(false);
       // Three crashed sessions and an exception in every tenth of its sessions, all in the same minute
       expect(releases).toStrictEqual([
         {
@@ -265,8 +266,8 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           users: BUSY_SESSIONS,
           crashRate: BUSY_CRASH_RATE,
           errorRate: 0.1,
-          // Above the floor, with no ANR nor hang
-          freezeRate: 0,
+          // Above the floor, but its SDK reported no ANR nor hang, so may not detect them
+          freezeRate: null,
           // The guard leaves out the background launch, and `hot` counts in no average
           coldStart: BUSY_COLD_START.avg,
           coldStarts: BUSY_COLD_START.count,

@@ -54,6 +54,27 @@ describe('getCrashGroups', () => {
     expect(client.esql.query).toHaveBeenCalledTimes(1);
   });
 
+  it('reads no freeze past the range, as freezes are sent as they happen', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query
+      .mockResolvedValueOnce(esqlResponse([groupRow('anr', { exception_type: 'anr' })]))
+      .mockResolvedValueOnce(esqlResponse([historyRow('anr')]))
+      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
+
+    await getCrashGroups({
+      esClient,
+      filters: { serviceName: 'trailmap-android' },
+      start: START,
+      end: END,
+      kind: 'freezes',
+    });
+
+    const ends = client.esql.query.mock.calls.map(
+      ([request]) => JSON.stringify(request.filter).match(/"lt":(\d+)/)?.[1]
+    );
+    expect(ends).toEqual([String(END), String(END), String(END)]);
+  });
+
   it('marks new the groups only the newest release crashed on, in their order', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query

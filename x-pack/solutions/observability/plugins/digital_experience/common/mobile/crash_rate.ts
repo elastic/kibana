@@ -21,7 +21,7 @@ import {
   sessionsStat,
 } from './fields';
 import { mobilePanelQuery, type MobilePanelFilters } from './filters';
-import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
+import { MAX_SERIES_ROWS, shareOf, toEsqlDuration } from './series';
 
 export interface CrashEventsRange {
   start: number;
@@ -130,10 +130,6 @@ export interface CrashRateSeriesRow {
   [RESULT_COLUMNS.sessions]?: number;
   [RESULT_COLUMNS.crashedSessions]?: number;
 }
-
-/** `part` over `total`, clamped to [0, 1] for `COUNT_DISTINCT` estimates; `null` without a total. */
-export const shareOf = (total: number, part: number): number | null =>
-  total > 0 ? Math.min(Math.max(0, part), total) / total : null;
 
 /** Share of sessions with a crash, clamped to [0, 1] for `COUNT_DISTINCT` estimates; `null` without sessions. */
 export const crashRateOf = (sessions: number, crashedSessions: number): number | null =>

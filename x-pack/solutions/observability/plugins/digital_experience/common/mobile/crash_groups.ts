@@ -57,6 +57,17 @@ const crashTimeOf = (): ESQLAstExpression => esql.exp(CRASH_TIME);
 export const CRASH_GROUP_KINDS = ['crashes', 'freezes'] as const;
 export type CrashGroupKind = (typeof CRASH_GROUP_KINDS)[number];
 
+/**
+ * Where the `@timestamp` filter of a query of `kind` ends: `delayMs` (`CRASH_DELAY_MS`, or
+ * `SENT_LATE_DELAY_MS` with the crashes sent late) past `end` for crashes, `end` for freezes,
+ * which are sent as they happen.
+ */
+export const crashScanEnd = (
+  end: number,
+  kind: CrashGroupKind = 'crashes',
+  delayMs: number = CRASH_DELAY_MS
+): number => (kind === 'freezes' ? end : end + delayMs);
+
 export interface CrashEventsOptions {
   /**
    * Keeps the crashes sent late, which no count has, by when they happened: still a sighting of

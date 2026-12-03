@@ -8,7 +8,7 @@
 import { castArray, omit } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
-  CRASH_DELAY_MS,
+  crashScanEnd,
   CRASH_NEW_LOOKBACK_DAYS,
   SENT_LATE_DELAY_MS,
   crashEvents,
@@ -92,7 +92,7 @@ export const getCrashGroups = async ({
     esClient,
     'get_mobile_crash_groups',
     withCrashGroupStats(withCrashFingerprint(crashEvents({ ...filters, start, end }, { kind }))),
-    timeFilter(start, end + CRASH_DELAY_MS, environment)
+    timeFilter(start, crashScanEnd(end, kind), environment)
   );
   if (rows.length === 0) {
     return [];
@@ -123,7 +123,7 @@ export const getCrashGroups = async ({
       ),
       rows.map((row) => row[RESULT_COLUMNS.fingerprint])
     ),
-    timeFilter(lookbackStart, end + SENT_LATE_DELAY_MS, environment)
+    timeFilter(lookbackStart, crashScanEnd(end, kind, SENT_LATE_DELAY_MS), environment)
   );
   const historyByFingerprint = new Map(
     historyRows.map((row) => [row[RESULT_COLUMNS.fingerprint], row])
@@ -152,7 +152,7 @@ export const getCrashGroups = async ({
           withReleaseSightings(mobilePanelQuery(allReleases), end),
           resultColumn('releaseSeenAt')
         ),
-        timeFilter(lookbackStart, end + CRASH_DELAY_MS, environment)
+        timeFilter(lookbackStart, crashScanEnd(end, kind), environment)
       )
     : [];
   const latestRelease = latest?.[RESULT_COLUMNS.latestRelease] ?? null;
@@ -182,7 +182,7 @@ export const getCrashReleases = async ({
     esClient,
     'get_mobile_crash_releases',
     withCrashReleaseCounts(crashEvents({ ...omit(filters, 'release'), start, end }, { kind })),
-    timeFilter(start, end + CRASH_DELAY_MS, environment)
+    timeFilter(start, crashScanEnd(end, kind), environment)
   );
   return rows.flatMap((row) => {
     const release = toRelease(row[RESULT_COLUMNS.release]);
@@ -210,13 +210,13 @@ export const getCrashFilterOptions = async ({
       esClient,
       'get_mobile_crash_os_names',
       withCrashOsCounts(crashEvents(application, { kind })),
-      timeFilter(start, end + CRASH_DELAY_MS, environment)
+      timeFilter(start, crashScanEnd(end, kind), environment)
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_crash_environments',
       withEnvironmentCounts(crashEvents(application, { kind })),
-      timeFilter(start, end + CRASH_DELAY_MS, undefined)
+      timeFilter(start, crashScanEnd(end, kind), undefined)
     ),
   ]);
   const osNames = osRows.flatMap((row) => {

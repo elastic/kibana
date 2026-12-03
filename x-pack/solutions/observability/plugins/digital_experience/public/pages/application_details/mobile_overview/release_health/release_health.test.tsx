@@ -65,6 +65,7 @@ const RELEASES: MobileReleasesResponse = {
   ],
   series: [{ release: '1.0.0', isOther: false, points: [] }],
   markers: [],
+  reportsFreezes: true,
 };
 
 const sectionOf = (state: Partial<MobileReleasesState>) => (
@@ -108,7 +109,7 @@ describe('ReleaseHealth', () => {
     renderSection({ releases: RELEASES });
 
     expect(jest.mocked(ReleaseTable).mock.calls.at(-1)?.[0]).toEqual(
-      expect.objectContaining({ selectedRelease: '1.0.0', onSelectRelease })
+      expect.objectContaining({ selectedRelease: '1.0.0', onSelectRelease, reportsFreezes: true })
     );
     [ReleaseCrashRateChart, ReleaseErrorRateChart, ReleaseAdoptionChart].forEach((chart) =>
       expect(jest.mocked(chart).mock.calls.at(-1)?.[0]).toEqual(

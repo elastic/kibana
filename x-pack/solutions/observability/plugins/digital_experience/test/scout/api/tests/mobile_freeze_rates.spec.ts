@@ -50,7 +50,7 @@ apiTest.describe(
         const { anr } = await getRates(apiClient, MOBILE_APPS.freezesMobile);
 
         // Three Android users; the ANR whose SDK doesn't say whether the user saw it counts
-        expect(anr).toMatchObject({ isDaily: false, points: [] });
+        expect(anr).toMatchObject({ hasUsers: true, isReported: true, isDaily: false, points: [] });
         expect(anr.rate).toBeCloseTo(2 / 3);
       }
     );
@@ -60,7 +60,13 @@ apiTest.describe(
       async ({ apiClient }) => {
         const { hang } = await getRates(apiClient, MOBILE_APPS.freezesMobile);
 
-        expect(hang).toStrictEqual({ users: 2, sessions: 2, userRate: 0.5, sessionRate: 0.5 });
+        expect(hang).toStrictEqual({
+          isReported: true,
+          users: 2,
+          sessions: 2,
+          userRate: 0.5,
+          sessionRate: 0.5,
+        });
       }
     );
 
@@ -105,13 +111,13 @@ apiTest.describe(
     });
 
     apiTest(
-      'answers an ANR rate of zero for Android users without an ANR',
+      'answers no ANR rate, rather than zero, for an application that never reported a freeze',
       async ({ apiClient }) => {
         const { anr, hang, devices } = await getRates(apiClient, MOBILE_APPS.busyAndroid);
 
-        expect(anr.rate).toBe(0);
-        expect(hang.userRate).toBeNull();
-        // Its documents have no device model
+        // Its SDK may not detect ANRs
+        expect(anr).toMatchObject({ hasUsers: true, isReported: false, points: [], rate: null });
+        expect(hang).toMatchObject({ isReported: false, userRate: null, sessionRate: null });
         expect(devices).toStrictEqual([]);
       }
     );

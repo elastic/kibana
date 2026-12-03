@@ -6,13 +6,15 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiTextColor } from '@elastic/eui';
+import { EuiFlexGroup, EuiTextColor, EuiToolTip } from '@elastic/eui';
 import { ANR_RATE_THRESHOLD } from '../../../../../common/mobile/freezes';
 import type { MobileFreezeRatesResponse } from '../../../../../common/types/mobile';
 import { KpiPanel } from '../../../../components/kpi_panel';
 import { useFormatters } from '../../../../hooks/use_formatters';
+import { NOT_ENOUGH_DATA_LABEL } from '../../../../labels';
 import {
   ANR_RATE_DESCRIPTION,
+  ANR_RATE_NOT_ENOUGH_DATA_TOOLTIP,
   ANR_RATE_TITLE,
   HANG_SESSIONS_DESCRIPTION,
   HANG_SESSIONS_TITLE,
@@ -20,26 +22,40 @@ import {
   HANG_USERS_TITLE,
 } from './freeze_rate_labels';
 
-/** The freeze rates of the platforms with users: Android's ANR rate, iOS's shares with a hang. */
-export function FreezeRates({ anr, hang }: Pick<MobileFreezeRatesResponse, 'anr' | 'hang'>) {
+/**
+ * The freeze rates of the platforms shown: Android's ANR rate, iOS's shares with a hang. A
+ * platform is shown when it has users and reports its freezes.
+ */
+export function FreezeRates({
+  anr,
+  hang,
+  showsAndroid,
+  showsIos,
+}: Pick<MobileFreezeRatesResponse, 'anr' | 'hang'> & { showsAndroid: boolean; showsIos: boolean }) {
   const { formatPrecisePercent } = useFormatters();
 
   return (
     <EuiFlexGroup gutterSize="m" wrap data-test-subj="digitalExperienceMobileFreezeRates">
-      {anr.rate !== null && (
+      {showsAndroid && (
         <KpiPanel
           label={ANR_RATE_TITLE}
           hint={ANR_RATE_DESCRIPTION}
           value={
-            <EuiTextColor color={anr.rate > ANR_RATE_THRESHOLD ? 'danger' : 'default'}>
-              {formatPrecisePercent(anr.rate)}
-            </EuiTextColor>
+            anr.rate === null ? (
+              <EuiToolTip content={ANR_RATE_NOT_ENOUGH_DATA_TOOLTIP}>
+                <span tabIndex={0}>{NOT_ENOUGH_DATA_LABEL}</span>
+              </EuiToolTip>
+            ) : (
+              <EuiTextColor color={anr.rate > ANR_RATE_THRESHOLD ? 'danger' : 'default'}>
+                {formatPrecisePercent(anr.rate)}
+              </EuiTextColor>
+            )
           }
           isLoading={false}
           data-test-subj="digitalExperienceMobileAnrRate"
         />
       )}
-      {hang.userRate !== null && (
+      {showsIos && hang.userRate !== null && (
         <KpiPanel
           label={HANG_USERS_TITLE}
           hint={HANG_USERS_DESCRIPTION}
@@ -48,7 +64,7 @@ export function FreezeRates({ anr, hang }: Pick<MobileFreezeRatesResponse, 'anr'
           data-test-subj="digitalExperienceMobileHangUserRate"
         />
       )}
-      {hang.sessionRate !== null && (
+      {showsIos && hang.sessionRate !== null && (
         <KpiPanel
           label={HANG_SESSIONS_TITLE}
           hint={HANG_SESSIONS_DESCRIPTION}

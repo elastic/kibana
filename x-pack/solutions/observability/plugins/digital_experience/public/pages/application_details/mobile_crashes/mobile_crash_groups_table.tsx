@@ -18,11 +18,7 @@ import type { Criteria, EuiBasicTableColumn, PropertySort } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
-import {
-  CRASH_NEW_LOOKBACK_DAYS,
-  type CrashGroupKind,
-} from '../../../../common/mobile/crash_groups';
-import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../../../../common/sessions';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import type { CrashGroupSeen, MobileCrashGroup } from '../../../../common/types/mobile';
 import { DataPanel } from '../../../components/data_panel';
@@ -37,128 +33,11 @@ import {
   newInReleaseLabel,
 } from '../../../labels';
 import { metricColumnPreset } from '../../../utils/column_presets';
-
-const TITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.table.title', {
-  defaultMessage: 'Crash groups',
-});
-
-const SUBTITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.table.subtitle', {
-  defaultMessage:
-    'Crashes grouped by type and stack trace, line numbers and memory addresses aside, ranked by affected users so a device stuck in a crash loop does not lead. A crash sent more than {hours} hours after it happened is not counted.',
-  values: { hours: MOBILE_MAX_CRASH_DELAY_HOURS },
-});
-
-const TRUNCATED_SUBTITLE = i18n.translate(
-  'xpack.digitalExperience.mobile.crashes.table.truncatedSubtitle',
-  {
-    defaultMessage:
-      'The {max} groups that affected the most users. Narrow the time range or filters to see the others. A crash sent more than {hours} hours after it happened is not counted.',
-    values: { max: ERROR_GROUPS_ROWS, hours: MOBILE_MAX_CRASH_DELAY_HOURS },
-  }
-);
-
-const CRASH_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.table.crash', {
-  defaultMessage: 'Crash',
-});
-
-const CRASH_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.crashes.table.crashTooltip', {
-  defaultMessage:
-    '"New in" marks a group only the newest release had in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer. Groups with an unsymbolicated iOS crash report are never marked: its frames are addresses, which each build changes. Other iOS crashes, such as a SIGKILL without a report, can be.',
-  values: { days: CRASH_NEW_LOOKBACK_DAYS },
-});
-
-const USERS_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.crashes.table.usersTooltip', {
-  defaultMessage: 'Installations of the app that crashed this way (app.installation.id).',
-});
+import { CRASH_KIND_LABELS } from './crash_kind_labels';
 
 const FIRST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.table.firstSeen', {
   defaultMessage: 'First seen',
 });
-
-const FIRST_SEEN_TOOLTIP = i18n.translate(
-  'xpack.digitalExperience.mobile.crashes.table.firstSeenTooltip',
-  {
-    defaultMessage:
-      'The first crash of the group on any release in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer.',
-    values: { days: CRASH_NEW_LOOKBACK_DAYS },
-  }
-);
-
-const FREEZES_TITLE = i18n.translate('xpack.digitalExperience.mobile.freezes.table.title', {
-  defaultMessage: 'ANR and hang groups',
-});
-
-const FREEZES_SUBTITLE = i18n.translate('xpack.digitalExperience.mobile.freezes.table.subtitle', {
-  defaultMessage:
-    "Android ANRs and iOS hangs grouped by type and the main thread's stack trace, line numbers and memory addresses aside, ranked by affected users.",
-});
-
-const FREEZES_TRUNCATED_SUBTITLE = i18n.translate(
-  'xpack.digitalExperience.mobile.freezes.table.truncatedSubtitle',
-  {
-    defaultMessage:
-      'The {max} groups that affected the most users. Narrow the time range or filters to see the others.',
-    values: { max: ERROR_GROUPS_ROWS },
-  }
-);
-
-const FREEZE_LABEL = i18n.translate('xpack.digitalExperience.mobile.freezes.table.freeze', {
-  defaultMessage: 'Freeze',
-});
-
-const FREEZE_TOOLTIP = i18n.translate(
-  'xpack.digitalExperience.mobile.freezes.table.freezeTooltip',
-  {
-    defaultMessage:
-      '"New in" marks a group only the newest release had in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer.',
-    values: { days: CRASH_NEW_LOOKBACK_DAYS },
-  }
-);
-
-const FREEZES_USERS_TOOLTIP = i18n.translate(
-  'xpack.digitalExperience.mobile.freezes.table.usersTooltip',
-  { defaultMessage: 'Installations of the app that froze this way (app.installation.id).' }
-);
-
-const LABELS: Readonly<
-  Record<
-    CrashGroupKind,
-    {
-      title: string;
-      subtitle: string;
-      truncatedSubtitle: string;
-      group: string;
-      groupTooltip: string;
-      usersTooltip: string;
-    }
-  >
-> = {
-  crashes: {
-    title: TITLE,
-    subtitle: SUBTITLE,
-    truncatedSubtitle: TRUNCATED_SUBTITLE,
-    group: CRASH_LABEL,
-    groupTooltip: CRASH_TOOLTIP,
-    usersTooltip: USERS_TOOLTIP,
-  },
-  freezes: {
-    title: FREEZES_TITLE,
-    subtitle: FREEZES_SUBTITLE,
-    truncatedSubtitle: FREEZES_TRUNCATED_SUBTITLE,
-    group: FREEZE_LABEL,
-    groupTooltip: FREEZE_TOOLTIP,
-    usersTooltip: FREEZES_USERS_TOOLTIP,
-  },
-};
-
-const NEW_IN_RELEASE_TOOLTIP = i18n.translate(
-  'xpack.digitalExperience.mobile.crashes.table.newInReleaseTooltip',
-  {
-    defaultMessage:
-      'Only the newest release crashed this way in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer: the release likely brought it.',
-    values: { days: CRASH_NEW_LOOKBACK_DAYS },
-  }
-);
 
 const PAGE_SIZE = 10;
 
@@ -203,7 +82,7 @@ export function MobileCrashGroupsTable({
   kind?: CrashGroupKind;
 }) {
   const { formatNumber } = useFormatters();
-  const labels = LABELS[kind];
+  const labels = CRASH_KIND_LABELS[kind];
   // Kept here, as the table remounts while a refresh loads, which would reset them.
   const [sort, setSort] = useState<PropertySort>(INITIAL_SORT);
   const [pageIndex, setPageIndex] = useState(0);
@@ -253,7 +132,7 @@ export function MobileCrashGroupsTable({
               >
                 <EuiBadge
                   color="warning"
-                  title={NEW_IN_RELEASE_TOOLTIP}
+                  title={labels.newInReleaseTooltip}
                   data-test-subj="digitalExperienceMobileCrashGroupNew"
                 >
                   {newInReleaseLabel(newInRelease)}
@@ -294,7 +173,7 @@ export function MobileCrashGroupsTable({
     {
       field: 'firstSeen',
       name: FIRST_SEEN_LABEL,
-      nameTooltip: { content: FIRST_SEEN_TOOLTIP },
+      nameTooltip: { content: labels.firstSeenTooltip },
       width: SEEN_COLUMN_WIDTH,
       className: 'eui-textNoWrap',
       sortable: ({ firstSeen }: MobileCrashGroup) => firstSeen.time,

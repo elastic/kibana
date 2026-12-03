@@ -264,31 +264,43 @@ on serverless and stateful.
   loading and error state. For Android, the **user-perceived ANR rate**: the share of Android
   users (non-empty `app.installation.id`) with an ANR the user could see, which leaves out those
   with `attributes.elastic.error.user_perceived: false` (proposed, e.g. a broadcast receiver's),
-  and counts those without it. As Google Play's, it's per day in the user's time zone, averaged
-  over the days with users, for ranges of two days or more; shorter ranges get one rate over the
-  range, and the daily chart says so. The tile turns red above Google Play's 0.47% threshold, which
-  the chart draws as a dashed line. Without Android users, there's no ANR rate. Next to the chart,
-  the **ANR rate by Android device**: the 10 device models (`device.model.name`, or
-  `device.model.identifier` where it's empty) with the most users, each with its users with a
-  user-perceived ANR over the range, red above Google Play's 8% for a single phone model, and "Not
-  enough data" below 20 users. For iOS, the shares of **users and sessions with a hang** over the
-  range (sessions case-insensitive, as the crash rate's), with no reference line: Apple publishes
-  none, and how many hangs EDOT iOS reports depends on the threshold the app configures. A
-  platform without users has no tiles; without either, the panel is left out. With iOS users, the
+  and counts those without it. As Google Play's, it's per day in the user's time zone, for ranges
+  of two days or more: the chart draws the days with at least 10 Android users (`MIN_DAY_USERS`),
+  and the tile averages those wholly in the range (`isCompleteDay`), so a quiet or partial first or
+  last day can't swing it. Shorter ranges get one rate over the range, and the daily chart says so.
+  The tile turns red above Google Play's 0.47% threshold, which the chart draws as a dashed line,
+  and reads "Not enough data" without a day to average. Next to the chart, the **ANR rate by
+  Android device**: the 10 device models (`device.model.name`, or `device.model.identifier` where
+  it's empty) with the most users, 5 per page, red above Google Play's 8% for a single phone model.
+  Over two days or more, each model's users, users with an ANR and rate are averages over its days
+  wholly in the range with `MIN_DAY_USERS`, as Google Play's; shorter ranges get the share over the
+  range, "Not enough data" below 20 users. For iOS, the shares of **users and sessions with a
+  hang** over the range (sessions case-insensitive, as the crash rate's), with no reference line:
+  Apple publishes none, and how many hangs EDOT iOS reports depends on the threshold the app
+  configures. An SDK that doesn't detect freezes would read 0%, so each platform's rates need the
+  application to have reported a freeze of its kind (whatever the OS and release filters) in the
+  range or the 30 days before its end (`FREEZE_REPORTS_LOOKBACK_MS`, `getFreezeReports`): without
+  one, the route answers no ANR rate, points or devices, or no hang rates, and the panel says the
+  SDK may not detect them. A platform without users or sessions has no tiles; without either, the
+  panel is left out. With iOS users, the
   **hang durations** chart bins the hangs that carry `attributes.elastic.error.duration` (under 1
   s, 1 to 2 s, 2 to 5 s, 5 s and over), from the logs only, and its tooltip lists the
   `elastic.error.threshold` values they were reported with, as a lower threshold reports more,
   shorter hangs. Both attributes are proposed to the SDKs and read with `TO_DOUBLE`. The release
   table's **Freeze rate** is the share of a release's sessions (case-insensitive) with an ANR or a
   hang, counted in the release stats query (`freezeSessionsStat`): unlike Google Play's ANR rate,
-  it counts sessions rather than daily users, and every ANR, seen by the user or not. The crash
+  it counts sessions rather than daily users, and every ANR, seen by the user or not. It reads "—"
+  when the application reported no freeze, as the rates above (`reportsFreezes`). The crash
   group routes take `kind=freezes` (`CRASH_GROUP_KINDS`; crashes by default) to group the freezes
   instead, fingerprinted as crashes are: an ANR by its JVM frames, line numbers aside, and a hang by
   its main thread's frames without their addresses and offsets (the `hang` rule of
   `CRASH_FRAME_RULES`), which an ingest-time fingerprint must apply too. A freeze is sent as it
-  happens, so it's dated at its `@timestamp` and never sent late. The Crashes tab's **Crashes / ANRs
-  and hangs** toggle picks the kind, kept in the URL as `crashKind=freezes` on the application's
-  route so the page's Discover link lists what the tab does; switching closes the open group. A
+  happens, so it's dated at its `@timestamp`, never sent late, and read only up to the range's end
+  (`crashScanEnd`). The Crashes tab's **Crashes / ANRs and hangs** toggle picks the kind, kept in
+  the URL as `crashKind=freezes` on the application's route so the page's Discover link lists what
+  the tab does; switching closes the open group. The tab, table, flyout and timeline take their
+  wording from the kind (`mobile_crashes/crash_kind_labels.ts`), so freezes are never called
+  crashes. A
   freeze's detail adds the latest freeze's duration, threshold and whether it killed the app
   (`elastic.error.fatal`, proposed to the SDKs and read with `TO_BOOLEAN`).
 

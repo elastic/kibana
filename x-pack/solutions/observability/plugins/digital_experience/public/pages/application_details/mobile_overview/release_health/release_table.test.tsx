@@ -73,9 +73,14 @@ const RELEASES: MobileReleaseRow[] = [
 const onSelectRelease = jest.fn();
 
 /** The table with its sort kept above it, as the release health keeps it. */
-function SortedTable(props: Omit<React.ComponentProps<typeof ReleaseTable>, 'sort' | 'onSort'>) {
+function SortedTable({
+  reportsFreezes = true,
+  ...props
+}: Omit<React.ComponentProps<typeof ReleaseTable>, 'sort' | 'onSort' | 'reportsFreezes'> & {
+  reportsFreezes?: boolean;
+}) {
   const [sort, setSort] = useState(DEFAULT_RELEASE_SORT);
-  return <ReleaseTable {...props} sort={sort} onSort={setSort} />;
+  return <ReleaseTable {...props} reportsFreezes={reportsFreezes} sort={sort} onSort={setSort} />;
 }
 
 const renderTable = (selectedRelease?: string) =>
@@ -208,6 +213,33 @@ describe('ReleaseTable', () => {
     expect(
       within(row('1.0.0')).getByTestId('digitalExperienceMobileReleaseErrorRate')
     ).toHaveTextContent('Not enough data');
+  });
+
+  it('shows no freeze rate, not a 0%, while the application reports no freeze', async () => {
+    render(
+      <SortedTable
+        releases={RELEASES}
+        colors={getReleaseColors(RELEASES, TEST_VIS_COLORS)}
+        selectedRelease={undefined}
+        onSelectRelease={onSelectRelease}
+        reportsFreezes={false}
+      />,
+      {
+        wrapper: ({ children }) => (
+          <I18nProvider>
+            <EuiProvider>{children}</EuiProvider>
+          </I18nProvider>
+        ),
+      }
+    );
+
+    const freezeRate = within(row('1.5.0')).getByTestId('digitalExperienceMobileReleaseFreezeRate');
+    expect(freezeRate).not.toHaveTextContent('%');
+    expect(freezeRate).not.toHaveTextContent('Not enough data');
+    fireEvent.mouseOver(freezeRate.querySelector('[tabindex="0"]') as Element);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      "EDOT hasn't reported an ANR or a hang for this application"
+    );
   });
 
   it('shows the share of sessions with a freeze with two decimals, and "Not enough data" below the floor', async () => {

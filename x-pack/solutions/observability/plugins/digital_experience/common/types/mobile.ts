@@ -19,7 +19,10 @@ export interface MobileReleaseRow {
   crashRate: number | null;
   /** Exceptions per session; `null` below the session floor. */
   errorRate: number | null;
-  /** Share of sessions with an ANR or a hang, 0 to 1; `null` below the session floor. */
+  /**
+   * Share of sessions with an ANR or a hang, 0 to 1; `null` below the session floor, or when the
+   * application reported no freeze (`MobileReleasesResponse.reportsFreezes`).
+   */
   freezeRate: number | null;
   /** Average cold start in milliseconds; `null` without cold starts. */
   coldStart: number | null;
@@ -56,6 +59,11 @@ export interface MobileReleasesResponse {
   series: MobileReleaseSeries[];
   /** The top releases first seen in the time range. */
   markers: MobileReleaseMarker[];
+  /**
+   * Whether the application reported an ANR or a hang in the range or `FREEZE_REPORTS_LOOKBACK_MS`
+   * before its end; without one, no release has a freeze rate, as its SDKs may not detect freezes.
+   */
+  reportsFreezes: boolean;
 }
 
 /** The average duration of one start type and the starts it averages. */
@@ -128,12 +136,17 @@ export interface MobileAnrRatePoint {
   rate: number | null;
 }
 
-/** The ANR rate of an Android device model over the range. */
+/**
+ * The ANR rate of an Android device model: per day and averaged when the ANR rate is daily, over
+ * the range otherwise.
+ */
 export interface MobileDeviceAnrRate {
   model: string;
+  /** The average daily users when daily, rounded. */
   users: number;
+  /** The average daily users with a user-perceived ANR when daily, rounded. */
   anrUsers: number;
-  /** Null below `MIN_DEVICE_USERS`. */
+  /** When daily, the average of the days with `MIN_DAY_USERS`; else null below `MIN_DEVICE_USERS`. */
   rate: number | null;
 }
 
@@ -141,24 +154,36 @@ export interface MobileDeviceAnrRate {
 export interface MobileFreezeRatesResponse {
   /** The Android user-perceived ANR rate, as Google Play computes it. */
   anr: {
+    /** Whether the application has Android users in the range. */
+    hasUsers: boolean;
+    /**
+     * Whether the application reported an ANR in the range or `FREEZE_REPORTS_LOOKBACK_MS` before
+     * its end; without one, the rate and the points are left out, as its SDK may not detect ANRs.
+     */
+    isReported: boolean;
     /** Per day, as Google Play's rate, for ranges of at least `MIN_DAILY_ANR_RANGE_MS`. */
     isDaily: boolean;
     histogram: HistogramBuckets;
-    /** One per day with users; none for a range under `MIN_DAILY_ANR_RANGE_MS`. */
+    /** One per day with `MIN_DAY_USERS`; none for a range under `MIN_DAILY_ANR_RANGE_MS`. */
     points: MobileAnrRatePoint[];
-    /** The average of the daily rates, or the range's when not daily; null without users. */
+    /**
+     * The average of the points of the days whole in the range, or the range's when not daily; null
+     * without users or a report.
+     */
     rate: number | null;
   };
   /** The iOS users and sessions, and the shares of them with a hang. */
   hang: {
+    /** As `anr.isReported`, of a hang; without one, the rates are null. */
+    isReported: boolean;
     users: number;
     sessions: number;
-    /** Share of the iOS users with a hang, null without users. */
+    /** Share of the iOS users with a hang, null without users or a report. */
     userRate: number | null;
-    /** Share of the iOS sessions with a hang, null without sessions. */
+    /** Share of the iOS sessions with a hang, null without sessions or a report. */
     sessionRate: number | null;
   };
-  /** The Android device models with the most users, the most first. */
+  /** The Android device models with the most users, the most first; none without a report. */
   devices: MobileDeviceAnrRate[];
   /** The hangs that report their duration, per `HANG_DURATION_BINS` bin, every bin included. */
   hangDurations: Array<{ bin: HangDurationBin; hangs: number }>;

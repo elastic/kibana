@@ -63,12 +63,14 @@ const FREEZES: MobileFreezesResponse = {
 
 const FREEZE_RATES: MobileFreezeRatesResponse = {
   anr: {
+    hasUsers: true,
+    isReported: true,
     isDaily: true,
     histogram: { interval: { value: 1, unit: 'd' }, start: 0, end: 3 * 86_400_000 },
     points: [{ timestamp: 0, users: 1000, anrUsers: 2, rate: 0.002 }],
     rate: 0.002,
   },
-  hang: { users: 200, sessions: 1000, userRate: 0.1, sessionRate: 0.05 },
+  hang: { isReported: true, users: 200, sessions: 1000, userRate: 0.1, sessionRate: 0.05 },
   devices: [{ model: 'Pixel 8', users: 1000, anrUsers: 2, rate: 0.002 }],
   hangDurations: [
     { bin: 'under_1s', hangs: 3 },
@@ -79,8 +81,8 @@ const FREEZE_RATES: MobileFreezeRatesResponse = {
   hangThresholds: [250],
 };
 
-const NO_ANR = { ...FREEZE_RATES.anr, points: [], rate: null };
-const NO_HANG = { users: 0, sessions: 0, userRate: null, sessionRate: null };
+const NO_ANR = { ...FREEZE_RATES.anr, hasUsers: false, points: [], rate: null };
+const NO_HANG = { isReported: true, users: 0, sessions: 0, userRate: null, sessionRate: null };
 
 const renderSection = ({
   crashRateState,
@@ -231,6 +233,8 @@ describe('Stability', () => {
     expect(jest.mocked(FreezeRates).mock.calls[0][0]).toEqual({
       anr: FREEZE_RATES.anr,
       hang: FREEZE_RATES.hang,
+      showsAndroid: true,
+      showsIos: true,
     });
     expect(jest.mocked(AnrRateChart).mock.calls[0][0]).toEqual({ anr: FREEZE_RATES.anr });
     expect(jest.mocked(DeviceAnrTable).mock.calls[0][0]).toEqual({
@@ -253,9 +257,65 @@ describe('Stability', () => {
     expect(jest.mocked(FreezeRates).mock.calls[0][0]).toEqual({
       anr: NO_ANR,
       hang: FREEZE_RATES.hang,
+      showsAndroid: false,
+      showsIos: true,
     });
     expect(AnrRateChart).not.toHaveBeenCalled();
     expect(DeviceAnrTable).not.toHaveBeenCalled();
+  });
+
+  it('shows the iOS hang durations from users with sessions only, as hang shares need either', () => {
+    renderSection({
+      freezeRatesState: {
+        freezeRates: {
+          ...FREEZE_RATES,
+          hang: { ...FREEZE_RATES.hang, users: 0, userRate: null },
+        },
+      },
+    });
+
+    expect(HangDurationsChart).toHaveBeenCalled();
+  });
+
+  it("says so in place of a platform's rates while its SDK reports none of its freezes", () => {
+    renderSection({
+      freezeRatesState: {
+        freezeRates: {
+          ...FREEZE_RATES,
+          anr: { ...FREEZE_RATES.anr, isReported: false, points: [], rate: null },
+          devices: [],
+        },
+      },
+    });
+
+    expect(screen.getByTestId('digitalExperienceMobileAnrNotReported')).toHaveTextContent(
+      "EDOT Android hasn't reported an ANR for this application over the time range or the 30 days before its end"
+    );
+    expect(screen.queryByTestId('digitalExperienceMobileHangNotReported')).toBeNull();
+    expect(jest.mocked(FreezeRates).mock.calls[0][0]).toEqual(
+      expect.objectContaining({ showsAndroid: false, showsIos: true })
+    );
+    expect(AnrRateChart).not.toHaveBeenCalled();
+    expect(HangDurationsChart).toHaveBeenCalled();
+  });
+
+  it('shows only the notes while neither SDK reports its freezes', () => {
+    renderSection({
+      freezeRatesState: {
+        freezeRates: {
+          ...FREEZE_RATES,
+          anr: { ...FREEZE_RATES.anr, isReported: false, points: [], rate: null },
+          hang: { ...FREEZE_RATES.hang, isReported: false, userRate: null, sessionRate: null },
+          devices: [],
+        },
+      },
+    });
+
+    expect(screen.getByTestId('digitalExperienceMobileAnrNotReported')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobileHangNotReported')).toBeInTheDocument();
+    expect(FreezeRates).not.toHaveBeenCalled();
+    expect(AnrRateChart).not.toHaveBeenCalled();
+    expect(HangDurationsChart).not.toHaveBeenCalled();
   });
 
   it('leaves out the freeze rates without Android nor iOS users', () => {

@@ -8,8 +8,10 @@
 import { mobilePanelQuery } from './filters';
 import {
   freezeSessionsStat,
+  isCompleteDay,
   withAnrRates,
   withDeviceAnrRates,
+  withFreezeReports,
   withFreezeSeries,
   withHangDurations,
   withHangRates,
@@ -148,5 +150,60 @@ describe('withDeviceAnrRates', () => {
     expect(printedDeviceRates()).toContain(
       '| WHERE device_model IS NOT NULL | SORT users DESC, device_model ASC | LIMIT 10'
     );
+  });
+
+  describe('daily', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const dailyRates = () =>
+      withDeviceAnrRates(mobilePanelQuery({ serviceName: 'shop-mobile' }), {
+        start: 40 * DAY,
+        end: 47 * DAY,
+      });
+    const printedDailyRates = () => normalized(dailyRates().print('basic'));
+
+    it('counts per day and model, keeping the days whole in the range', () => {
+      expect(printedDailyRates()).toContain(
+        'anr_users = COUNT_DISTINCT(anr_user) BY bucket = BUCKET(@timestamp, 1 day), device_model = COALESCE('
+      );
+      expect(printedDailyRates()).toContain(
+        '| WHERE device_model IS NOT NULL AND bucket >= TO_DATETIME(?range_start) AND bucket + 1 day <= TO_DATETIME(?range_end) |'
+      );
+      expect(dailyRates().toRequest().params).toEqual(
+        expect.arrayContaining([
+          { range_start: '1970-02-10T00:00:00.000Z' },
+          { range_end: '1970-02-17T00:00:00.000Z' },
+        ])
+      );
+    });
+
+    it('averages the daily rates of the days with 10 users, and the daily users', () => {
+      expect(printedDailyRates()).toContain(
+        '| EVAL rate = CASE(users >= 10, LEAST(TO_DOUBLE(anr_users) / users, 1.0), NULL) | STATS users = AVG(users), anr_users = AVG(anr_users), rate = AVG(rate) BY device_model | SORT users DESC, device_model ASC | LIMIT 10'
+      );
+    });
+  });
+});
+
+describe('withFreezeReports', () => {
+  it('counts the ANRs and hangs', () => {
+    expect(
+      normalized(withFreezeReports(mobilePanelQuery({ serviceName: 'shop-mobile' })).print('basic'))
+    ).toContain(
+      '| STATS anrs = COUNT(*) WHERE TO_STRING(`attributes.elastic.error.kind`) == "anr", hangs = COUNT(*) WHERE TO_STRING(`attributes.elastic.error.kind`) == "hang"'
+    );
+  });
+});
+
+describe('isCompleteDay', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('keeps the days whole in the range, not those either edge cuts', () => {
+    const start = 40 * DAY + DAY / 2;
+    const end = start + 3 * DAY;
+
+    expect(isCompleteDay(40 * DAY, start, end)).toBe(false);
+    expect(isCompleteDay(41 * DAY, start, end)).toBe(true);
+    expect(isCompleteDay(42 * DAY, start, end)).toBe(true);
+    expect(isCompleteDay(43 * DAY, start, end)).toBe(false);
   });
 });

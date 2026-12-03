@@ -8,6 +8,7 @@
 import React from 'react';
 import { EuiFlexGrid, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { FREEZE_KINDS } from '../../../../../common/mobile/fields';
 import type { MobileFreezeRatesResponse } from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
@@ -15,6 +16,7 @@ import { MobileSectionBody, MobileSectionFrame } from '../mobile_section';
 import { AnrRateChart } from './anr_rate_chart';
 import { CrashRateChart } from './crash_rate_chart';
 import { DeviceAnrTable } from './device_anr_table';
+import { ANR_NOT_REPORTED, HANG_NOT_REPORTED } from './freeze_rate_labels';
 import { FreezeRates } from './freeze_rates';
 import { FreezesChart } from './freezes_chart';
 import { HangDurationsChart } from './hang_durations_chart';
@@ -119,7 +121,10 @@ export function Stability({
   );
 }
 
-/** The freeze rates, then the charts of each platform with users; nothing without any. */
+/**
+ * The freeze rates, then the charts of each platform with users; nothing without any. A platform
+ * whose SDK reports none of its freezes says so instead of showing a 0% it can't measure.
+ */
 function FreezeRatesContent({
   anr,
   hang,
@@ -127,18 +132,44 @@ function FreezeRatesContent({
   hangDurations,
   hangThresholds,
 }: MobileFreezeRatesResponse) {
-  const hasAndroid = anr.rate !== null;
-  const hasIos = hang.userRate !== null;
+  const hasAndroid = anr.hasUsers;
+  const hasIos = hang.users > 0 || hang.sessions > 0;
   if (!hasAndroid && !hasIos) {
     return null;
   }
+  const showsAndroid = hasAndroid && anr.isReported;
+  const showsIos = hasIos && hang.isReported;
 
   return (
     <>
-      <FreezeRates anr={anr} hang={hang} />
-      <EuiSpacer size="m" />
+      {hasAndroid && !anr.isReported && (
+        <>
+          <KbnInfoCallout
+            size="s"
+            title={ANR_NOT_REPORTED}
+            data-test-subj="digitalExperienceMobileAnrNotReported"
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
+      {hasIos && !hang.isReported && (
+        <>
+          <KbnInfoCallout
+            size="s"
+            title={HANG_NOT_REPORTED}
+            data-test-subj="digitalExperienceMobileHangNotReported"
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
+      {(showsAndroid || showsIos) && (
+        <>
+          <FreezeRates anr={anr} hang={hang} showsAndroid={showsAndroid} showsIos={showsIos} />
+          <EuiSpacer size="m" />
+        </>
+      )}
       <EuiFlexGrid columns={2} gutterSize="m">
-        {hasAndroid && (
+        {showsAndroid && (
           <>
             <EuiFlexItem>
               <AnrRateChart anr={anr} />
@@ -150,7 +181,7 @@ function FreezeRatesContent({
             )}
           </>
         )}
-        {hasIos && (
+        {showsIos && (
           <EuiFlexItem>
             <HangDurationsChart hangDurations={hangDurations} hangThresholds={hangThresholds} />
           </EuiFlexItem>

@@ -9,7 +9,7 @@ import { sumBy } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
   CRASH_BREAKDOWN_TOP,
-  CRASH_DELAY_MS,
+  crashScanEnd,
   crashEvents,
   withCrashBreakdown,
   withCrashFingerprint,
@@ -160,7 +160,7 @@ export const getCrashGroup = async ({
       fingerprint
     );
   };
-  const filter = timeFilter(start, end + CRASH_DELAY_MS, environment);
+  const filter = timeFilter(start, crashScanEnd(end, kind), environment);
   const latestOf = async (types?: ReadonlyArray<string | null>) => {
     const [row] = await runEsql<LatestCrashRow>(
       esClient,
