@@ -39,6 +39,15 @@ export interface KnowledgePurgeResult {
   failures: Array<{ scope: KnowledgePurgeScope; message: string }>;
 }
 
+/** How long the server lets one purge run before Task Manager gives up on it. */
+export const KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES = 30;
+
+/** A purge runs in the background, one per space; the start and status routes both return this. */
+export type KnowledgePurgeStatus =
+  | { status: 'running' }
+  | { status: 'completed'; result: KnowledgePurgeResult }
+  | { status: 'failed'; error: string };
+
 /** Bounds both the preview list and the number of conversations one purge deletes. */
 export const MAX_PURGE_INVESTIGATIONS = 500;
 

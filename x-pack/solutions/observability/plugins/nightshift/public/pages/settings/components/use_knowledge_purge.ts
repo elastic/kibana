@@ -5,15 +5,19 @@
  * 2.0.
  */
 
+import { useEffect, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
 import {
   KNOWLEDGE_PURGE_CONFIRMATION,
+  KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES,
   type KnowledgePurgePreview,
   type KnowledgePurgeResult,
+  type KnowledgePurgeStatus,
 } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
 import { getFormattedError } from '../../../common/errors';
+import { isHttpNotFoundError } from '../../../common/http_error';
 
 const purgeKeys = {
   preview: (since: string) => ['nightshift', 'knowledge', 'purge', 'preview', since] as const,
@@ -41,17 +45,100 @@ export const usePurgePreview = (since: string | undefined) => {
   });
 };
 
+const PURGE_POLL_INTERVAL_MS = 2000;
+/** A proxy blip on one poll must not report a purge that is still running as failed. */
+const MAX_CONSECUTIVE_POLL_FAILURES = 5;
+
+/** A little past the server's task timeout, after which the purge cannot still be running. */
+const PURGE_FOLLOW_TIMEOUT_MS = (KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES + 5) * 60 * 1000;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const isAbortError = (error: unknown): boolean =>
+  error instanceof DOMException && error.name === 'AbortError';
+
+/**
+ * The purge runs server-side; this follows it to the end and resolves with its result. Aborting
+ * stops the polling only, never the purge.
+ */
+export const followKnowledgePurge = async ({
+  start,
+  getStatus,
+  signal,
+  pollIntervalMs = PURGE_POLL_INTERVAL_MS,
+  timeoutMs = PURGE_FOLLOW_TIMEOUT_MS,
+}: {
+  start: () => Promise<KnowledgePurgeStatus>;
+  getStatus: () => Promise<KnowledgePurgeStatus>;
+  signal?: AbortSignal;
+  pollIntervalMs?: number;
+  timeoutMs?: number;
+}): Promise<KnowledgePurgeResult> => {
+  const deadline = Date.now() + timeoutMs;
+  let status = await start();
+  let failedPolls = 0;
+
+  while (status.status === 'running') {
+    await wait(pollIntervalMs);
+    signal?.throwIfAborted();
+    if (Date.now() > deadline) {
+      throw new Error(
+        i18n.translate('xpack.nightshift.settings.purge.followTimeoutError', {
+          defaultMessage:
+            'Stopped waiting for the purge to finish. Preview the cutoff again to see what is left.',
+        })
+      );
+    }
+    try {
+      status = await getStatus();
+      failedPolls = 0;
+    } catch (error) {
+      // The result is gone, so retrying cannot recover it and the purge may well have succeeded.
+      if (isHttpNotFoundError(error)) {
+        throw new Error(
+          i18n.translate('xpack.nightshift.settings.purge.resultUnavailableError', {
+            defaultMessage:
+              'The purge result is no longer available. Preview the cutoff again to see what is left.',
+          })
+        );
+      }
+      failedPolls++;
+      if (failedPolls >= MAX_CONSECUTIVE_POLL_FAILURES) throw error;
+    }
+  }
+
+  if (status.status === 'failed') throw new Error(status.error);
+  return status.result;
+};
+
 export const usePurgeKnowledge = () => {
   const client = usePurgeClient();
   const { notifications } = useKibana().services;
   const queryClient = useQueryClient();
+  const followRef = useRef<AbortController | undefined>(undefined);
+
+  // The purge keeps running server-side; leaving the page only stops this tab from following it.
+  useEffect(() => () => followRef.current?.abort(), []);
 
   return useMutation<KnowledgePurgeResult, Error, { since: string }>({
-    mutationFn: ({ since }) =>
-      client!.fetch('POST /internal/nightshift/knowledge/purge', {
-        signal: null,
-        params: { body: { since, confirm: KNOWLEDGE_PURGE_CONFIRMATION } },
-      }) as Promise<KnowledgePurgeResult>,
+    mutationFn: ({ since }) => {
+      // One follower at a time, so a second purge started here never leaves the first polling.
+      followRef.current?.abort();
+      const controller = new AbortController();
+      followRef.current = controller;
+      return followKnowledgePurge({
+        signal: controller.signal,
+        start: () =>
+          client!.fetch('POST /internal/nightshift/knowledge/purge', {
+            signal: null,
+            params: { body: { since, confirm: KNOWLEDGE_PURGE_CONFIRMATION } },
+          }) as Promise<KnowledgePurgeStatus>,
+        getStatus: () =>
+          client!.fetch('GET /internal/nightshift/knowledge/purge/status', {
+            signal: null,
+          }) as Promise<KnowledgePurgeStatus>,
+      });
+    },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['nightshift'] });
       const deleted = result.deleted;
@@ -90,6 +177,8 @@ export const usePurgeKnowledge = () => {
       });
     },
     onError: (error) => {
+      // This follower was stopped on purpose (the page closed or a newer purge replaced it).
+      if (isAbortError(error)) return;
       notifications.toasts.addDanger({
         title: i18n.translate('xpack.nightshift.settings.purge.errorToastTitle', {
           defaultMessage: 'Failed to purge',

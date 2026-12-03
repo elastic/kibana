@@ -254,6 +254,7 @@ export default function ({ getService }: FtrProviderContext) {
         'gap-auto-fill-scheduler-task',
         'maintenance-window:generate-events',
         'nightshiftInvestigations:detectionSnapshotTelemetry',
+        'nightshiftInvestigations:knowledgePurge',
         'nightshiftSources:sourceVolumeTelemetry',
         'notification-center:cleanup',
         'osquery:backfillScheduleIds',
