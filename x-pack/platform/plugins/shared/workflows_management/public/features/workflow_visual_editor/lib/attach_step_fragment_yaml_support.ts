@@ -13,7 +13,7 @@ import {
   type YamlValidationResult,
 } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
-import { getStepSourceRange } from './yaml_mutations';
+import { getStepSourceRange, getTriggerSourceRange } from './yaml_mutations';
 import type { ComputedData } from '../../../entities/workflows/store/workflow_detail/types';
 import { performComputation } from '../../../entities/workflows/store/workflow_detail/utils/computation';
 import {
@@ -42,7 +42,10 @@ const VALIDATION_DEBOUNCE_MS = 250;
 
 export interface StepFragmentYamlSupportInputs {
   readonly workflowYaml: string;
+  /** The step the fragment is; set when a step is open. */
   readonly stepName: string | undefined;
+  /** The trigger the fragment is (its index in `triggers`); set when a trigger is open. */
+  readonly triggerIndex?: number;
   readonly workflowZodSchema: z.ZodSchema;
   readonly validationContext: WorkflowYamlValidationContext;
 }
@@ -60,7 +63,7 @@ export type StepFragmentYamlSupportEditor = Pick<
 >;
 
 /**
- * Wires a step-fragment `CodeEditor` (de-indented step YAML) so it validates
+ * Wires a step- or trigger-fragment `CodeEditor` (de-indented YAML) so it validates
  * and autocompletes as if it were still nested inside the full workflow YAML:
  *
  * 1. Swaps the editor's model for one with a step-fragment URI, excluded from
@@ -96,11 +99,14 @@ export const attachStepFragmentYamlSupport = (
 
   /** Memoized on the virtual YAML text: only re-parses/re-computes when it actually changed. */
   const resolveTarget = (): StepFragmentTarget | undefined => {
-    const { workflowYaml, stepName } = getInputs();
-    if (!stepName) return undefined;
-    const stepRange = getStepSourceRange(workflowYaml, stepName);
-    if (!stepRange) return undefined;
-    const virtual = buildStepFragmentVirtualYaml(workflowYaml, stepRange, fragmentModel.getValue());
+    const { workflowYaml, stepName, triggerIndex } = getInputs();
+    const range = stepName
+      ? getStepSourceRange(workflowYaml, stepName)
+      : triggerIndex !== undefined
+        ? getTriggerSourceRange(workflowYaml, triggerIndex)
+        : undefined;
+    if (!range) return undefined;
+    const virtual = buildStepFragmentVirtualYaml(workflowYaml, range, fragmentModel.getValue());
     if (virtual.yaml !== lastVirtualYaml || !lastComputed) {
       lastVirtualYaml = virtual.yaml;
       lastComputed = performComputation(virtual.yaml);
