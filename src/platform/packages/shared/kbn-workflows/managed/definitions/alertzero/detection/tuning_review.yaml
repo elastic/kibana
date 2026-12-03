@@ -142,7 +142,10 @@ consts:
   # POC, shared-memory probes: the Context Engine AI indices
   # holding knowledge learned from analyst decisions.
   learned_knowledge_ai_indices:
-    - security-shared-memory-counter-edited-1
+    - security-shared-memory-recent
+  # POC, shared-memory recent memory probe: the Worker whose session memory is read
+  # as recent memory. Reading it needs contextEngine:manage_memory.
+  recent_memory_of: service_account:kibana/alertzero_alert_triage
 steps:
   # Fetched by saved-object id, which pins the exact rule incarnation that produced
   # the harvested alerts: a rule deleted and recreated under the same signature 404s
@@ -477,9 +480,9 @@ steps:
                   approved: false
                   applied: false
 
-  # POC, shared-memory reuse and correction probe. Runs as the review's own identity,
-  # so only knowledge the Worker's service account may read comes back. A failed read
-  # is told to the agent as such, never as empty memory.
+  # POC, shared-memory reuse, correction and recent memory probes. Runs as the review's
+  # own identity, so only knowledge the Worker's service account may read comes back.
+  # A failed read is told to the agent as such, never as empty memory.
   - name: recall_learned_knowledge
     type: alertzero.poc.recallLearnedKnowledge
     if: >-
@@ -490,26 +493,37 @@ steps:
     with:
       query: 'Detection rule "{{ steps.fetch_rule.output.name }}" (rule id {{ inputs.rule_uuid }}, revision {{ steps.fetch_rule.output.revision }}): approved false positives, expected activity, and how to check its alerts'
       ai_index_ids: "${{ consts.learned_knowledge_ai_indices }}"
+      recent_memory_of: "{{ consts.recent_memory_of }}"
 
   - name: post_learned_knowledge
     type: ai.conversation.add_user_message
-    if: "${{ steps.create_investigation.output.conversation_id != null }}"
+    if: "${{ steps.find_or_create_investigation.output.investigationConversationId != null }}"
     with:
       author_name: "{{ consts.author_name }}"
-      conversation_id: "{{ steps.create_investigation.output.conversation_id }}"
+      conversation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
       message: |-
         **Learned knowledge read**
         **Rule:** {{ steps.fetch_rule.output.name }}
 
         {% if steps.recall_learned_knowledge.error -%}
         The knowledge learned from earlier analyst decisions could not be read: {{ steps.recall_learned_knowledge.error.message }}
-        {%- elsif steps.recall_learned_knowledge.output.text != blank -%}
+        {%- else -%}
+        {%- if steps.recall_learned_knowledge.output.text != blank -%}
         Recalled: {% for item in steps.recall_learned_knowledge.output.recalled %}`{{ item.ai_index_id }}/{{ item.id }}`{% unless forloop.last %}, {% endunless %}{% endfor %}
         {%- if steps.recall_learned_knowledge.output.linked.size > 0 %}
         Read through `about` links: {% for item in steps.recall_learned_knowledge.output.linked %}`{{ item.ai_index_id }}/{{ item.id }}`{% unless forloop.last %}, {% endunless %}{% endfor %}
         {%- endif %}
         {%- else -%}
         No knowledge learned from earlier analyst decisions matched this rule.
+        {%- endif %}
+
+        {% if steps.recall_learned_knowledge.output.recent_error -%}
+        Recent memory of {{ consts.recent_memory_of }} could not be read: {{ steps.recall_learned_knowledge.output.recent_error }}
+        {%- elsif steps.recall_learned_knowledge.output.recent.size > 0 -%}
+        Recent memory, not learned knowledge: {% for item in steps.recall_learned_knowledge.output.recent %}`session_memory/{{ item.id }}` of {{ item.user_id }}, written {{ item.date }}{% unless forloop.last %}; {% endunless %}{% endfor %}
+        {%- else -%}
+        No recent memory of {{ consts.recent_memory_of }} matched this rule.
+        {%- endif %}
         {%- endif %}
     on-failure:
       continue: true
@@ -587,6 +601,22 @@ steps:
         </learned_knowledge>
         {% else %}
         No knowledge learned from earlier analyst decisions matched this rule.
+        {% endif %}
+        {% if steps.recall_learned_knowledge.output.recent_error %}
+        Recent memory of other AlertZero Workers could not be read
+        ({{ steps.recall_learned_knowledge.output.recent_error }}). Do not assume there is none.
+        {% elsif steps.recall_learned_knowledge.output.recent_text != blank %}
+        Recent memory of other AlertZero Workers follows, each item headed by its
+        [session_memory/id]. Each is one Worker's own record of one event, such as
+        one analyst approval, read as the Worker wrote it. It is not learned
+        knowledge: nothing has compared it with other evidence, and it may not have
+        been learned from yet. A learned item that cites it is the same source, not
+        a second one. You may use it as evidence of the event it records. When you
+        rely on one, cite its [session_memory/id] and say in reasoning that it is
+        recent memory, an unconfirmed record of one event, not established knowledge.
+        <recent_memory>
+        {{ steps.recall_learned_knowledge.output.recent_text }}
+        </recent_memory>
         {% endif %}
 
         After investigating, return one structured tuning proposal using the schema.

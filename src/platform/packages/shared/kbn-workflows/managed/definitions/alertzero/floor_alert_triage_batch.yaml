@@ -80,9 +80,7 @@ consts:
   # POC, shared-memory contradiction probe: the AI indices that learn from approved decisions, and
   # so the ones a verdict against an approval has to reach. Keep in step with the closure review.
   shared_memory_ai_indices:
-    - security-shared-memory-contradiction-linked
-    - security-shared-memory-contradiction-standalone
-    - security-shared-memory-contradiction-edited
+    - security-shared-memory-recent
 
 steps:
   # ---------------------------------------------------------------------------

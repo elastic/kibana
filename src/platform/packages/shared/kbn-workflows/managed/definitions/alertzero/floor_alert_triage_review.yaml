@@ -127,9 +127,7 @@ consts:
   author_name: "Alert Triage worker"
   # POC, shared-memory probes: the AI indices whose dreaming learns from approved decisions.
   shared_memory_ai_indices:
-    - security-shared-memory-contradiction-linked
-    - security-shared-memory-contradiction-standalone
-    - security-shared-memory-contradiction-edited
+    - security-shared-memory-recent
 
 steps:
   - name: count_fp_candidates
