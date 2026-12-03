@@ -7,6 +7,7 @@
 
 import { ExecutionError } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
+import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
 import type { ResponseActionStepExecutionErrorCode } from '../../../../../common/workflows/step_types/response_actions/constants';
 import { RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES } from '../../../../../common/workflows/step_types/response_actions/constants';
 import { HOST_NOT_ENROLLED } from '../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
@@ -34,9 +35,71 @@ export type DispatchFailure =
   | { kind: 'rejected'; error: ExecutionError }
   | { kind: 'unconfirmed'; reason: string };
 
+export type DispatchErrorRuleCode =
+  | 'INVALID_INPUT'
+  | 'UNSUPPORTED_AGENT_TYPE_COMMAND'
+  | 'AGENTS_NOT_IN_SPACE';
+
+export interface DispatchErrorRule {
+  status: number;
+  match: { bodyCode: string } | { routeMessage: string };
+  code: DispatchErrorRuleCode;
+  message: string;
+}
+
+export const DEFAULT_DISPATCH_ERROR_RULES: readonly DispatchErrorRule[] = [
+  {
+    status: 400,
+    match: { routeMessage: HOST_NOT_ENROLLED },
+    code: 'AGENTS_NOT_IN_SPACE',
+    message:
+      'None of the endpoint_ids is an Elastic Defend host in this space. No action was created.',
+  },
+];
+
+const getInvalidDispatchErrorRuleReason = ({
+  status,
+  match,
+  message,
+}: DispatchErrorRule): string | undefined => {
+  if (!Number.isInteger(status) || status < 400 || status > 499) {
+    return `status ${status} is not a 4xx status`;
+  }
+  if ([401, 403, 408].includes(status)) {
+    return `status ${status} is handled by the fixed dispatch table`;
+  }
+  if (('bodyCode' in match ? match.bodyCode : match.routeMessage).length === 0) {
+    return 'match value is empty';
+  }
+  if (!message.endsWith('No action was created.')) {
+    return 'message must end with "No action was created."';
+  }
+  return undefined;
+};
+
+export const assertValidDispatchErrorRules = (
+  rules: readonly DispatchErrorRule[],
+  stepId: string
+): void => {
+  rules.forEach((rule, index) => {
+    const reason = getInvalidDispatchErrorRuleReason(rule);
+    if (reason) {
+      throw new Error(`${stepId}: invalid dispatch error rule ${index}: ${reason}`);
+    }
+  });
+};
+
 export const mapDispatchError = (
   error: unknown,
-  { stepId, privilege }: { stepId: string; privilege: string }
+  {
+    stepId,
+    privilege,
+    rules = [],
+  }: {
+    stepId: string;
+    privilege: keyof EndpointAuthz;
+    rules?: readonly DispatchErrorRule[];
+  }
 ): DispatchFailure => {
   if (error instanceof KibanaApiCallError) {
     const { status, body } = error;
@@ -47,13 +110,25 @@ export const mapDispatchError = (
       1000
     );
 
-    if (status === 400 && bodyMessage === HOST_NOT_ENROLLED) {
+    const attributes =
+      typeof body === 'object' && body !== null && 'attributes' in body
+        ? body.attributes
+        : undefined;
+    const bodyCode =
+      typeof attributes === 'object' && attributes !== null && 'code' in attributes
+        ? attributes.code
+        : undefined;
+    const rule = [...rules, ...DEFAULT_DISPATCH_ERROR_RULES].find(
+      ({ status: ruleStatus, match }) =>
+        status === ruleStatus &&
+        ('bodyCode' in match
+          ? typeof bodyCode === 'string' && bodyCode === match.bodyCode
+          : typeof bodyMessage === 'string' && bodyMessage === match.routeMessage)
+    );
+    if (rule) {
       return {
         kind: 'rejected',
-        error: toResponseActionExecutionError(
-          'AGENTS_NOT_IN_SPACE',
-          'None of the endpoint_ids is an Elastic Defend host in this space. No action was created.'
-        ),
+        error: toResponseActionExecutionError(rule.code, rule.message),
       };
     }
     // The route reads the action back after creating it; a 404 from that read means the action may exist.

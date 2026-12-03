@@ -17,8 +17,10 @@ import {
 } from '../../../../../common/workflows/step_types/response_actions/helpers';
 import type {
   ResponseActionStepCommonInput,
+  ResponseActionStepEndpointResult,
   ResponseActionStepOutput,
 } from '../../../../../common/workflows/step_types/response_actions/schemas';
+import { isResponseActionStepSharedResultKey } from '../../../../../common/workflows/step_types/response_actions/schemas';
 import { RESPONSE_ACTION_STEP_POLL_POLICY } from '../poll_settings';
 import { RESPONSE_ACTION_API_HEADERS } from './dispatch';
 import type { ResponseActionStepState, responseActionStepStateSchema } from './dispatch';
@@ -39,7 +41,105 @@ interface PollContinuation {
   nextPollDelayMs?: number;
 }
 
-export const pollResponseAction = async (
+export interface ResponseActionStepResultFieldsArgs<TInput extends ResponseActionStepCommonInput> {
+  result: ResponseActionStepEndpointResult;
+  actionDetails: Partial<ActionDetails>;
+  input: TInput;
+}
+
+/** Type-erased form of a spec's `toResultFields`; the spec types its return against its output schema. */
+export type ResponseActionStepResultFieldsHook<TInput extends ResponseActionStepCommonInput> = (
+  args: ResponseActionStepResultFieldsArgs<TInput>
+) => object | undefined;
+
+const addResultFields = <TInput extends ResponseActionStepCommonInput>(
+  results: ResponseActionStepEndpointResult[],
+  actionDetails: Partial<ActionDetails>,
+  input: TInput,
+  toResultFields: ResponseActionStepResultFieldsHook<TInput>,
+  onError: (endpointId: string, message: string) => void
+): ResponseActionStepEndpointResult[] =>
+  results.map((result) => {
+    try {
+      const fields = toResultFields({ result: { ...result }, actionDetails, input });
+      // Optional shared keys must stay absent when the action has no value for them.
+      const extraFields = Object.fromEntries(
+        Object.entries(fields ?? {}).filter(([key]) => !isResponseActionStepSharedResultKey(key))
+      );
+      return { ...extraFields, ...result };
+    } catch (error) {
+      onError(
+        result.endpoint_id,
+        error instanceof Error ? error.message : 'Unknown result fields error'
+      );
+      return result;
+    }
+  });
+
+/**
+ * Keeps the declared output schema truthful: a host whose extra fields fail it falls back to its shared
+ * fields only. The workflow engine does not validate step outputs itself.
+ */
+const dropInvalidResultFields = (
+  output: ResponseActionStepOutput,
+  sharedResults: ResponseActionStepEndpointResult[],
+  outputSchema: z.ZodType<ResponseActionStepOutput>,
+  onError: (endpointId: string, message: string) => void
+): ResponseActionStepOutput => {
+  // Return the parsed value, not `output`: the schema strips keys it does not declare, so undeclared
+  // fields from the hook never reach the step output.
+  const parsed = outputSchema.safeParse(output);
+  if (parsed.success) return parsed.data;
+  const invalidFields = new Map<number, string[]>();
+  for (const { path } of parsed.error.issues) {
+    const [root, index, field] = path;
+    if (root === 'results' && typeof index === 'number') {
+      invalidFields.set(index, [...(invalidFields.get(index) ?? []), String(field ?? '')]);
+    }
+  }
+  const fallback: ResponseActionStepOutput = {
+    ...output,
+    results: output.results.map((result, index) => {
+      const fields = invalidFields.get(index);
+      if (!fields) return result;
+      onError(result.endpoint_id, `invalid fields ${fields.join(', ')}`);
+      return sharedResults[index];
+    }),
+  };
+  const reparsed = outputSchema.safeParse(fallback);
+  return reparsed.success ? reparsed.data : fallback;
+};
+
+/** Adds the hook's per-host fields to a terminal output, then drops any that fail the output schema. */
+const withResultFields = <TInput extends ResponseActionStepCommonInput>(
+  output: ResponseActionStepOutput,
+  {
+    actionDetails,
+    input,
+    toResultFields,
+    outputSchema,
+    onError,
+  }: {
+    actionDetails: Partial<ActionDetails>;
+    input: TInput;
+    toResultFields: ResponseActionStepResultFieldsHook<TInput> | undefined;
+    outputSchema: z.ZodType<ResponseActionStepOutput>;
+    onError: (endpointId: string, message: string) => void;
+  }
+): ResponseActionStepOutput =>
+  toResultFields
+    ? dropInvalidResultFields(
+        {
+          ...output,
+          results: addResultFields(output.results, actionDetails, input, toResultFields, onError),
+        },
+        output.results,
+        outputSchema,
+        onError
+      )
+    : output;
+
+export const pollResponseAction = async <TInput extends ResponseActionStepCommonInput>(
   {
     contextManager,
     logger,
@@ -47,14 +147,18 @@ export const pollResponseAction = async (
     input,
     attempt,
   }: Pick<
-    PollHandlerContext<
-      z.ZodType<ResponseActionStepCommonInput>,
-      z.ZodObject,
-      typeof responseActionStepStateSchema
-    >,
+    PollHandlerContext<z.ZodType<TInput>, z.ZodObject, typeof responseActionStepStateSchema>,
     'contextManager' | 'logger' | 'state' | 'input' | 'attempt'
   >,
-  { stepId }: { stepId: string }
+  {
+    stepId,
+    outputSchema,
+    toResultFields,
+  }: {
+    stepId: string;
+    outputSchema: z.ZodType<ResponseActionStepOutput>;
+    toResultFields?: ResponseActionStepResultFieldsHook<TInput>;
+  }
 ): Promise<{ output: ResponseActionStepOutput } | PollContinuation> => {
   try {
     if (!state) {
@@ -99,12 +203,22 @@ export const pollResponseAction = async (
         nextPollDelayMs: nextPollDelayMs(state.deadline_at),
       };
     }
+    const output = buildTerminalOutput({
+      status,
+      actionIds: [state.action_id],
+      startedAt: state.started_at,
+      results,
+    });
     return {
-      output: buildTerminalOutput({
-        status,
-        actionIds: [state.action_id],
-        startedAt: state.started_at,
-        results,
+      output: withResultFields(output, {
+        actionDetails: data,
+        input,
+        toResultFields,
+        outputSchema,
+        onError: (endpointId, message) =>
+          logger.warn(
+            `${stepId}: action ${state.action_id}, result fields for ${endpointId}: ${message}`
+          ),
       }),
     };
   } catch (error) {

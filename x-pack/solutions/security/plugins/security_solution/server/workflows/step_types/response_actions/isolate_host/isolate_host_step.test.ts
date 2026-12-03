@@ -23,7 +23,7 @@ import {
   RESPONSE_ACTION_STEP_POLL_CEILINGS,
 } from '../poll_settings';
 import { createIsolateHostStepDefinition } from './isolate_host_step';
-import type { ResponseActionStepState } from './dispatch';
+import type { ResponseActionStepState } from '../factory/dispatch';
 
 const apiError = (status: number, message = 'refused') =>
   new KibanaApiCallError({ status, body: { message }, headers: {}, message });

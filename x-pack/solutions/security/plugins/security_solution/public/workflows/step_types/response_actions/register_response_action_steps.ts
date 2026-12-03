@@ -7,10 +7,17 @@
 
 import { firstValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
-import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import type { ExperimentalFeatures } from '../../../../common/experimental_features';
+import {
+  RESPONSE_ACTION_STEPS_PRODUCT_FEATURE,
+  isResponseActionStepRegistrationAllowed,
+} from '../../../../common/workflows/step_types/response_actions/factory/response_action_step_factory_common';
+
+const RESPONSE_ACTION_PUBLIC_STEP_LOADERS = [
+  () => import('./isolate_host_step').then((m) => m.isolateHostStepDefinition),
+] as const;
 
 export interface RegisterResponseActionWorkflowStepsDeps {
   experimentalFeatures: Pick<ExperimentalFeatures, 'responseActionsWorkflowStepsEnabled'>;
@@ -26,15 +33,22 @@ export const registerResponseActionWorkflowSteps = (
     return;
   }
 
-  workflowsExtensions.registerStepDefinition(async () => {
-    await deps.getStartServices();
-    // The ESS and serverless plugins set the keys during setup, so they are known once start services resolve.
-    // `null` (never set) fails closed: the step is not offered.
-    const keys = await firstValueFrom(deps.productFeatureKeys$);
-    if (!keys?.has(ProductFeatureSecurityKey.endpointResponseActions)) {
-      return undefined;
-    }
+  for (const loadStepDefinition of RESPONSE_ACTION_PUBLIC_STEP_LOADERS) {
+    workflowsExtensions.registerStepDefinition(async () => {
+      await deps.getStartServices();
+      // The ESS and serverless plugins set the keys during setup, so they are known once start services resolve.
+      // `null` (never set) fails closed: the step is not offered.
+      const keys = await firstValueFrom(deps.productFeatureKeys$);
+      if (
+        !isResponseActionStepRegistrationAllowed({
+          productFeatureEnabled:
+            keys === null ? undefined : keys.has(RESPONSE_ACTION_STEPS_PRODUCT_FEATURE),
+        })
+      ) {
+        return undefined;
+      }
 
-    return import('./isolate_host_step').then((m) => m.isolateHostStepDefinition);
-  });
+      return loadStepDefinition();
+    });
+  }
 };

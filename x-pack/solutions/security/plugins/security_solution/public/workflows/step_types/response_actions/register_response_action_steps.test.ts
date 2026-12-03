@@ -10,6 +10,7 @@ import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys'
 import type { ProductFeatureKeyType } from '@kbn/security-solution-features/src/types';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { isolateHostStepCommonDefinition } from '../../../../common/workflows/step_types/response_actions/isolate_host/isolate_host_step_common';
+import { RESPONSE_ACTION_STEP_IDS } from '../../../../common/workflows/step_types/response_actions/step_ids';
 import { registerResponseActionWorkflowSteps } from './register_response_action_steps';
 
 describe('register_response_action_steps (public)', () => {
@@ -83,6 +84,21 @@ describe('register_response_action_steps (public)', () => {
       resolveStart();
 
       await expect(loading).resolves.toMatchObject({ id: 'security.isolateHost' });
+    });
+    it('should register exactly the shared response action step ids, each once', async () => {
+      const { extensions, deps } = setup();
+      deps.productFeatureKeys$.next(new Set([ProductFeatureSecurityKey.endpointResponseActions]));
+
+      registerResponseActionWorkflowSteps(extensions, deps);
+
+      const ids = await Promise.all(
+        extensions.registerStepDefinition.mock.calls.map(async ([loader]) => {
+          if (typeof loader !== 'function') throw new Error('Expected an async loader');
+          return (await loader())?.id;
+        })
+      );
+      expect(ids).toEqual(RESPONSE_ACTION_STEP_IDS);
+      expect(new Set(ids).size).toBe(ids.length);
     });
   });
 });
