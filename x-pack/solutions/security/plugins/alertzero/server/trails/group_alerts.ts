@@ -155,8 +155,8 @@ const deriveChain = (alert: TrailAlertInput, options: GroupAlertsOptions): Alert
     proposalId === undefined || ownProposalIds === undefined
       ? undefined
       : ownProposalIds.has(proposalId)
-      ? 'mint'
-      : 'join';
+        ? 'mint'
+        : 'join';
   return { ...chain, decision: 'proposal_candidate', mode };
 };
 

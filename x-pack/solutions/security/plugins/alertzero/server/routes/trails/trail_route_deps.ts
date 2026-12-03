@@ -161,7 +161,7 @@ export const respondToTrailError = ({
     return response.customError({ statusCode: 403, body: { message: 'Forbidden' } });
   }
   logger.error(
-    `${failureMessage}: ${error instanceof Error ? error.stack ?? error.message : error}`
+    `${failureMessage}: ${error instanceof Error ? (error.stack ?? error.message) : error}`
   );
   return response.customError({ statusCode: 500, body: { message: failureMessage } });
 };

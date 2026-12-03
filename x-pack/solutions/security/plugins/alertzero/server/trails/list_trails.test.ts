@@ -163,7 +163,7 @@ describe('listTrails', () => {
     await listTrails({ range: '24h', page: 1, perPage: 10 }, listDeps);
 
     const [params] = management.getStepOutputs.mock.calls[0] as unknown as [
-      { workflowExecutionIds: string[]; stepId: string; sourceIncludes: string[] }
+      { workflowExecutionIds: string[]; stepId: string; sourceIncludes: string[] },
     ];
     expect(params.stepId).toBe('classify_alerts');
     expect(params.workflowExecutionIds.sort()).toEqual(['b1', 'b2']);

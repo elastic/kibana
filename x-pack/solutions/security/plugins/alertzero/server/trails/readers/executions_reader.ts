@@ -91,7 +91,8 @@ export const readBatchRun = async (
     if (isForbidden(error)) throw new BatchExecutionForbiddenError(executionId);
     throw error;
   }
-  if (execution === null || execution.workflowId !== ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID) return undefined;
+  if (execution === null || execution.workflowId !== ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID)
+    return undefined;
 
   let rawInputs: Record<string, unknown> | undefined;
   try {
@@ -268,7 +269,8 @@ export const readProposalCreations = async (
         : {
             status: 'ok',
             executionId,
-            workflowId: boundedString(execution.workflowId) ?? ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
+            workflowId:
+              boundedString(execution.workflowId) ?? ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
             executionStatus: execution.status,
             startedAt: optionalString(execution.startedAt),
             durationMs: typeof execution.duration === 'number' ? execution.duration : undefined,

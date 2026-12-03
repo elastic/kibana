@@ -115,7 +115,13 @@ steps:
         workflowIds.push(parent.data.id);
 
         const parentExecutionId = await runWorkflow(apiClient, headers, parent.data.id, {}, SPACE);
-        const parentRun = await waitForExecution(apiClient, headers, parentExecutionId, 60000, SPACE);
+        const parentRun = await waitForExecution(
+          apiClient,
+          headers,
+          parentExecutionId,
+          60000,
+          SPACE
+        );
         expect(parentRun.status).toBe('completed');
 
         // The parent's step names the child run it started.

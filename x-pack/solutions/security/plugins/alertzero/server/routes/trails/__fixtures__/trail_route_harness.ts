@@ -78,11 +78,11 @@ export const setupTrailRoute = (
       path: string;
       access: string;
       security: { authz: { requiredPrivileges: string[] } };
-    }
+    },
   ];
   const [versionConfig, handler] = addVersion.mock.calls[0] as [
     { version: string; validate: { request: RequestSchemas } },
-    RouteHandler
+    RouteHandler,
   ];
 
   return {

@@ -153,7 +153,7 @@ describe('polling', () => {
     ({
       kind: 'trail',
       trail: { batchExecutionId: 'b', nodes: statuses.map(nodeOf), edges: [] },
-    } as unknown as TrailResolution);
+    }) as unknown as TrailResolution;
   const item = (batchExecutionId: string, status: string) => ({
     batchExecutionId,
     startedAt: '2026-11-20T10:00:00.000Z',
