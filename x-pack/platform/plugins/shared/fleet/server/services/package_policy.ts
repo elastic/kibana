@@ -85,6 +85,7 @@ import type {
   ListResult,
   UpgradePackagePolicyDryRunResponseItem,
   RegistryDataStream,
+  RegistryVarsEntry,
   Installation,
   DeletePackagePoliciesResponse,
   SecretReference,
@@ -4554,6 +4555,40 @@ function _compileAndMergeTemplatePaths(
   return compiled;
 }
 
+// Legacy package policies may omit optional `type` on stored vars; restore `type: 'yaml'`
+// only when the package manifest explicitly defines the variable as a `yaml` secret so
+// `compileTemplate` never parses untrusted `yaml` objects on non-YAML or non-secret vars.
+export function withYamlSecretVarTypes(
+  templateVars: PackagePolicyConfigRecord,
+  ...varDefLists: Array<RegistryVarsEntry[] | undefined>
+): PackagePolicyConfigRecord {
+  // Iterate in ascending precedence order (package -> input -> stream) so a narrower scope
+  // overrides a broader scope when variable names collide.
+  const yamlSecretVarNames = new Set<string>();
+  for (const varDefs of varDefLists) {
+    for (const varDef of varDefs ?? []) {
+      if (varDef.type === 'yaml' && varDef.secret === true) {
+        yamlSecretVarNames.add(varDef.name);
+      } else {
+        yamlSecretVarNames.delete(varDef.name);
+      }
+    }
+  }
+  if (yamlSecretVarNames.size === 0) {
+    return templateVars;
+  }
+  let updated: PackagePolicyConfigRecord | undefined;
+  for (const [name, entry] of Object.entries(templateVars)) {
+    if (entry && !entry.type && entry.value?.isSecretRef === true && yamlSecretVarNames.has(name)) {
+      if (!updated) {
+        updated = { ...templateVars };
+      }
+      updated[name] = { ...entry, type: 'yaml' };
+    }
+  }
+  return updated ?? templateVars;
+}
+
 function _compilePackagePolicyInput(
   pkgInfo: PackageInfo,
   vars: PackagePolicy['vars'],
@@ -4584,7 +4619,11 @@ function _compilePackagePolicyInput(
     );
   }
 
-  const templateVars = Object.assign({}, vars, input.vars);
+  const templateVars = withYamlSecretVarTypes(
+    Object.assign({}, vars, input.vars),
+    pkgInfo.vars,
+    packageInput.vars
+  );
   const metaVars = getMetaVariables(pkgInfo, input, undefined, agentVersion);
 
   if (packageInput.template_paths?.length) {
@@ -4759,7 +4798,20 @@ function _compilePackageStream(
   }
 
   const datasetPath = packageDataStream.path;
-  const templateVars = Object.assign({}, vars, input.vars, stream.vars);
+  const packagePolicyTemplate = input.policy_template
+    ? pkgInfo.policy_templates?.find(
+        (policyTemplate) => policyTemplate.name === input.policy_template
+      )
+    : pkgInfo.policy_templates?.[0];
+  const packageInput = packagePolicyTemplate
+    ? getNormalizedInputs(packagePolicyTemplate).find((pkgInput) => pkgInput.type === input.type)
+    : undefined;
+  const templateVars = withYamlSecretVarTypes(
+    Object.assign({}, vars, input.vars, stream.vars),
+    pkgInfo.vars,
+    packageInput?.vars,
+    streamFromPkg.vars
+  );
 
   // Inject data_stream.dataset for composable integrations: the dataset is fixed by the
   // integration (not user-configurable) so it is absent from stream.vars, but input-package
