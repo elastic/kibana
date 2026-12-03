@@ -381,7 +381,9 @@ describe('isolate host step', () => {
       expect(result).toMatchObject({
         state: { last_results: [{ status: 'pending' }, { status: 'dropped' }] },
       });
-      expect(result?.nextPollDelayMs).toBe(expectedDelay);
+      expect(result && 'nextPollDelayMs' in result ? result.nextPollDelayMs : undefined).toBe(
+        expectedDelay
+      );
       callKibanaApi.mockRejectedValue(apiError(500));
       expect(await poll()).toEqual({ nextPollDelayMs: expectedDelay });
     });

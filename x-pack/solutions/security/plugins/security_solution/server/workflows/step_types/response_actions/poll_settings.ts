@@ -9,7 +9,9 @@ import type { PollCeilings, PollPolicy } from '@kbn/workflows-extensions/server'
 import type { ResponseActionStepKind } from '../../../../common/workflows/step_types/response_actions/constants';
 
 /** Poll policy shared by all response action steps. */
-export const RESPONSE_ACTION_STEP_POLL_POLICY: Readonly<PollPolicy> = {
+export const RESPONSE_ACTION_STEP_POLL_POLICY: Readonly<
+  Extract<PollPolicy, { strategy: 'exponential' }>
+> = {
   strategy: 'exponential',
   initialMs: 5_000,
   maxMs: 30_000,
