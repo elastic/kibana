@@ -909,7 +909,9 @@ describe('score_base_entities', () => {
             },
           });
         esClient.search = search;
-        esClient.esql.query = jest.fn().mockResolvedValue({ values: [notInStoreRow(MISSING_EUID)] });
+        esClient.esql.query = jest
+          .fn()
+          .mockResolvedValue({ values: [notInStoreRow(MISSING_EUID)] });
         crudClient.createEntitiesFromSource = jest.fn().mockResolvedValue({
           created: [MISSING_EUID],
           alreadyExists: [],
