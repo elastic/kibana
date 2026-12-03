@@ -122,6 +122,11 @@ jest.mock('./compose_discover_form', () => {
     );
   };
 
+  const MockBuilderStateProbe = () => {
+    const { state } = useBuilderState<unknown>();
+    return <div data-test-subj="mockBuilderState">{JSON.stringify(state) ?? 'undefined'}</div>;
+  };
+
   const MockInitBuilderButton = () => {
     const { state, setState, initStateOnMount } = useBuilderState<
       Record<string, unknown> | undefined
@@ -171,6 +176,7 @@ jest.mock('./compose_discover_form', () => {
           </button>
           <MockMakeBuilderDirtyButton />
           <MockInitBuilderButton />
+          <MockBuilderStateProbe />
           <button
             data-test-subj="mockSetFormTimeField"
             onClick={() => setValue('timeField', 'event.ingested', { shouldDirty: true })}
@@ -2449,6 +2455,26 @@ describe('ComposeDiscoverFlyout', () => {
 
       expect(readRecovery?.()).toEqual({ strategy: 'no_breach' });
     });
+
+    it.each([
+      ['an array', [{ fn: 'count' }], '[{"fn":"count"}]'],
+      ['an object holding its own recovery', { recovery: 'mine' }, '{"recovery":"mine"}'],
+    ])(
+      'leaves %s builder state untouched when a non-threshold builder clears recovery',
+      (_, initialBuilderState, serialized) => {
+        renderFlyout({
+          mode: 'create',
+          builderType: 'custom-builder',
+          initialBuilderState,
+        });
+
+        act(() => {
+          getLatestFormProps().onRecoveryTypeChange('manual');
+        });
+
+        expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(serialized);
+      }
+    );
 
     it('sets the recovery strategy to condition when Custom is selected, and keeps the recovery tab visible', async () => {
       renderFlyout({ mode: 'edit', rule: ruleWithRecovery as any });

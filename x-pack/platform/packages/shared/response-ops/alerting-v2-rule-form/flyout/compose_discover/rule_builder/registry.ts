@@ -125,6 +125,7 @@ const thresholdDefinition = defineBuilder<ThresholdFormValues>({
     }
     return timeField ? { ...values, timeField } : values;
   },
+  clearRecovery: ({ recovery: _, ...rest }) => rest,
 });
 
 export const thresholdRuleBuilder: RuleBuilderDefinition = thresholdDefinition;

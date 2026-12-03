@@ -986,15 +986,14 @@ export function ComposeDiscoverFlyout({
         const next: RuleRecovery = { strategy };
         methods.setValue('recovery', next, { shouldDirty: true });
         setSandboxRecovery(next);
-        if (isBuilderMode && builderState) {
+        if (builderDefinition?.clearRecovery && builderState !== undefined) {
           /*
            * Clearing recovery is a structural reset of builder state, not a user
            * content edit. Using setBuilderState (not handleBuilderStateChange)
            * keeps hasBeenEditedRef unset so toggling recovery and reverting it
            * does not sticky-dirty the flyout.
            */
-          const { recovery: _, ...rest } = builderState as Record<string, unknown>;
-          setBuilderState(rest);
+          setBuilderState(builderDefinition.clearRecovery(builderState));
         }
         /*
          * Close sandbox in non-YAML mode — prevents a pending Apply from
@@ -1010,6 +1009,7 @@ export function ComposeDiscoverFlyout({
       methods,
       isAlert,
       isBuilderMode,
+      builderDefinition,
       builderState,
       sandboxQuery.breach.segment,
       uiState.childOpen,

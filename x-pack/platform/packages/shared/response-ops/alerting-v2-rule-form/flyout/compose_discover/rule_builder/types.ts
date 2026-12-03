@@ -63,4 +63,5 @@ export interface RuleBuilderDefinition<TState = BuilderState> {
   renderRecoveryStep: (props: RuleBuilderRecoveryStepProps<TState>) => React.ReactNode;
   validate?: (state: ComposeDiscoverState, builderState?: TState) => boolean;
   parseState: (args: RuleBuilderParseStateArgs) => TState | null;
+  clearRecovery?: (state: TState) => TState;
 }
