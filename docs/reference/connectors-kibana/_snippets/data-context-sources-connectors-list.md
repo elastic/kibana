@@ -99,6 +99,10 @@
 
 - [Sublime Security](/reference/connectors-kibana/sublime-security-action-type.md): Search flagged email, get verdicts, and quarantine, trash, or restore message groups in Sublime Security.
 
+**Network security**
+
+- [Forescout eyeSight](/reference/connectors-kibana/forescout-eyesight-action-type.md): Find endpoints by IP address, MAC address, or policy, and read their properties, policies, and host fields.
+
 **Threat intelligence**
 
 - [AbuseIPDB](/reference/connectors-kibana/abuseipdb-action-type.md): Check IP reputation and report abusive IPs.
