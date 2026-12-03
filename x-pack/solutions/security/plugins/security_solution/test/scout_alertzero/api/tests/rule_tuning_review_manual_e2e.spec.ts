@@ -69,10 +69,12 @@ apiTest.describe(
             adminHeaders,
             proxy: startedProxy(),
             query: OVERBROAD_QUERY,
-            autonomy: 'manual',
             // Never used: dismissing the entry gate ends the review before the diagnosis.
             proposal: QUERY_PROPOSAL,
-            decisions: ['dismiss'],
+            scenario: {
+              autonomy: 'manual',
+              decisions: [{ gate: 'entry', decision: 'dismiss' }],
+            },
           },
           async ({ rule, ruleAfter, space }) => {
             expect(ruleAfter.query).toBe(OVERBROAD_QUERY);
@@ -99,9 +101,14 @@ apiTest.describe(
             adminHeaders,
             proxy: startedProxy(),
             query: OVERBROAD_QUERY,
-            autonomy: 'manual',
             proposal: QUERY_PROPOSAL,
-            decisions: ['approve', 'approve'],
+            scenario: {
+              autonomy: 'manual',
+              decisions: [
+                { gate: 'entry', decision: 'approve' },
+                { gate: 'tuning', decision: 'approve' },
+              ],
+            },
           },
           async ({ rule, ruleAfter, space }) => {
             expect(ruleAfter.query).toBe(NARROWED_QUERY);
@@ -128,9 +135,14 @@ apiTest.describe(
             adminHeaders,
             proxy: startedProxy(),
             query: OVERBROAD_QUERY,
-            autonomy: 'manual',
             proposal: QUERY_PROPOSAL,
-            decisions: ['approve', 'dismiss'],
+            scenario: {
+              autonomy: 'manual',
+              decisions: [
+                { gate: 'entry', decision: 'approve' },
+                { gate: 'tuning', decision: 'dismiss' },
+              ],
+            },
           },
           async ({ rule, ruleAfter, space }) => {
             expect(ruleAfter.query).toBe(OVERBROAD_QUERY);

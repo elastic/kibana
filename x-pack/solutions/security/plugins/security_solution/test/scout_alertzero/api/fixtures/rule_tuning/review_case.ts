@@ -21,7 +21,7 @@ import { startScriptedModel, type ScriptedModel } from '../scripted_model';
 import { cleanUpReviewCase } from './cleanup';
 import type { TuningProposal } from './proposals';
 import { readRule, type RuleState } from './results';
-import { driveReview } from './review';
+import { driveReview, type GateDecision, type ReviewDecision, type ReviewGate } from './review';
 import { seedRuleWithFalsePositives, type SeededRule } from './seed';
 import { createWorkerServiceAccount, pinModelToProxy, setRuleTuningWorker } from './setup';
 
@@ -43,6 +43,16 @@ export interface ReviewCaseFixtures {
   log: ToolingLog;
 }
 
+/**
+ * The worker's autonomy and the analyst's decision at each gate the review opens, in order.
+ * Assisted mode has the tuning gate only. Manual mode adds an entry gate before diagnosis, which
+ * ends the review when dismissed.
+ */
+export interface ReviewScenario {
+  autonomy: 'manual' | 'assisted';
+  decisions: readonly GateDecision[];
+}
+
 export interface ReviewCaseResult {
   review: WorkflowExecutionDto;
   rule: SeededRule;
@@ -58,8 +68,7 @@ export interface ReviewCaseInput {
   adminHeaders: Record<string, string>;
   /** The query of the seeded rule. */
   query: string;
-  autonomy: 'manual' | 'assisted';
-  decisions: Array<'approve' | 'dismiss'>;
+  scenario: ReviewScenario;
   /** Points the space at a model, and returns what stops it. */
   setUpModel: (space: {
     apiClient: ApiClientFixture;
@@ -68,15 +77,15 @@ export interface ReviewCaseInput {
   }) => Promise<(() => void) | undefined>;
   /** Runs before each poll of every wait. */
   onPoll?: () => void | Promise<void>;
-  /** Runs once the proposal of the decision at `index` is listed, right before it is sent. */
-  beforeDecision?: (index: number) => void | Promise<void>;
+  /** Runs once the proposal at `gate` exists, before it is decided. */
+  beforeDecision?: (gate: ReviewGate) => void | Promise<void>;
   /** Checks the ended review, before its status is asserted. */
   verifyReview?: (review: WorkflowExecutionDto) => void;
 }
 
 export interface ScriptedReviewCaseInput extends Pick<
   ReviewCaseInput,
-  'name' | 'adminHeaders' | 'query' | 'autonomy' | 'decisions' | 'verifyReview'
+  'name' | 'adminHeaders' | 'query' | 'scenario' | 'verifyReview'
 > {
   proxy: LlmProxy;
   /** What the scripted model answers when the agent asks for a proposal. */
@@ -103,9 +112,6 @@ const analystRole = (spaceId: string): KibanaRole => ({
  * as an analyst of the space, and hands the outcome to `check`. Removes everything it created,
  * whatever `check` does. It knows nothing of the model: `setUpModel` points the space at one and
  * returns what stops it.
- *
- * In manual mode the first decision answers the entry gate, which the analyst sees before any
- * diagnosis, and the second answers the tuning proposal.
  */
 export const runReviewCase = async (
   { apiClient, apiServices, esClient, samlAuth }: ReviewCaseFixtures,
@@ -113,8 +119,7 @@ export const runReviewCase = async (
     name,
     adminHeaders,
     query,
-    autonomy,
-    decisions,
+    scenario,
     setUpModel,
     onPoll,
     beforeDecision,
@@ -147,12 +152,12 @@ export const runReviewCase = async (
     await setRuleTuningWorker({
       ...space,
       enabled: true,
-      settings: { serviceAccountId, autonomy },
+      settings: { serviceAccountId, autonomy: scenario.autonomy },
     });
     const review = await driveReview({
       ...space,
       decisionHeaders,
-      decisions,
+      decisions: scenario.decisions,
       stepTimeoutMs: STEP_TIMEOUT_MS,
       onPoll,
       beforeDecision,
@@ -184,7 +189,7 @@ export const runReviewCase = async (
  */
 export const runScriptedReviewCase = async (
   fixtures: ReviewCaseFixtures,
-  { proxy, proposal, autonomy, decisions, ...rest }: ScriptedReviewCaseInput,
+  { proxy, proposal, scenario, ...rest }: ScriptedReviewCaseInput,
   check: (result: ReviewCaseResult) => Promise<void>
 ): Promise<void> => {
   let model: ScriptedModel | undefined;
@@ -196,13 +201,16 @@ export const runScriptedReviewCase = async (
   };
   const unansweredMessage =
     'The review forced tool calls the scripted model has no reply for. Add a reply to FIXED_TOOL_ARGS in fixtures/scripted_model.ts.';
+  const decidedAs = (gate: ReviewGate, decision: ReviewDecision): boolean =>
+    scenario.decisions.some(
+      (gateDecision) => gateDecision.gate === gate && gateDecision.decision === decision
+    );
 
   await runReviewCase(
     fixtures,
     {
       ...rest,
-      autonomy,
-      decisions,
+      scenario,
       setUpModel: async (space) => {
         await pinModelToProxy({ ...space, proxyPort: proxy.getPort() });
         model = startScriptedModel({ proxy, log: fixtures.log, structuredAnswer: proposal });
@@ -213,8 +221,8 @@ export const runScriptedReviewCase = async (
         expect(scriptedModel().unansweredToolCalls, unansweredMessage).toStrictEqual([]);
       },
       // The entry gate comes before the diagnosis, so the agent must not have been asked yet.
-      beforeDecision: (index) => {
-        if (autonomy === 'manual' && index === 0) {
+      beforeDecision: (gate) => {
+        if (gate === 'entry') {
           expect(
             scriptedModel().answeredToolCalls,
             'The review diagnosed the rule before its entry gate was decided'
@@ -234,10 +242,10 @@ export const runScriptedReviewCase = async (
     },
     async (result) => {
       // A dismissed entry gate ends the review before the agent is asked for a proposal.
-      const diagnosed = autonomy === 'assisted' || decisions[0] === 'approve';
+      const diagnosed = !decidedAs('entry', 'dismiss');
       expect(scriptedModel().answeredToolCalls.includes('structured_answer')).toBe(diagnosed);
       // An approved change is saved as one new rule version. A dismissed proposal never saves.
-      const approved = decisions[decisions.length - 1] === 'approve';
+      const approved = decidedAs('tuning', 'approve');
       expect(result.ruleAfter.revision).toBe(result.rule.revision + (approved ? 1 : 0));
       await check(result);
     }

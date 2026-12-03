@@ -78,9 +78,11 @@ apiTest.describe(
             adminHeaders,
             proxy: startedProxy(),
             query: OVERBROAD_QUERY,
-            autonomy: 'assisted',
             proposal: QUERY_PROPOSAL,
-            decisions: ['approve'],
+            scenario: {
+              autonomy: 'assisted',
+              decisions: [{ gate: 'tuning', decision: 'approve' }],
+            },
           },
           async ({ review, rule, ruleAfter, space }) => {
             expect(hasBacktestRun(review)).toBe(true);
@@ -109,9 +111,11 @@ apiTest.describe(
             adminHeaders,
             proxy: startedProxy(),
             query: OVERBROAD_QUERY,
-            autonomy: 'assisted',
             proposal: EXCEPTION_PROPOSAL,
-            decisions: ['approve'],
+            scenario: {
+              autonomy: 'assisted',
+              decisions: [{ gate: 'tuning', decision: 'approve' }],
+            },
           },
           async ({ review, rule, ruleAfter, space }) => {
             expect(hasBacktestRun(review)).toBe(true);
@@ -153,9 +157,11 @@ apiTest.describe(
             adminHeaders,
             proxy: startedProxy(),
             query: OVERBROAD_QUERY,
-            autonomy: 'assisted',
             proposal: RISK_SCORE_PROPOSAL,
-            decisions: ['approve'],
+            scenario: {
+              autonomy: 'assisted',
+              decisions: [{ gate: 'tuning', decision: 'approve' }],
+            },
           },
           async ({ review, rule, ruleAfter, space }) => {
             // A risk score change alerts on the same events, so the review skips the backtest.
@@ -190,9 +196,11 @@ apiTest.describe(
             adminHeaders,
             proxy: startedProxy(),
             query: OVERBROAD_QUERY,
-            autonomy: 'assisted',
             proposal: QUERY_PROPOSAL,
-            decisions: ['dismiss'],
+            scenario: {
+              autonomy: 'assisted',
+              decisions: [{ gate: 'tuning', decision: 'dismiss' }],
+            },
           },
           async ({ rule, ruleAfter, space }) => {
             expect(ruleAfter.query).toBe(OVERBROAD_QUERY);

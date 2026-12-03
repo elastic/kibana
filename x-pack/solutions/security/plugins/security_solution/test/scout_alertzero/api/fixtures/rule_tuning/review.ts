@@ -9,6 +9,8 @@ import {
   PROPOSALS_INTERNAL_URL,
   type ApproveProposalRequest,
   type DismissProposalRequest,
+  type ListProposalsResponse,
+  type Proposal,
 } from '@kbn/proposals-common';
 import type { ExecutionStatus, WorkflowExecutionDto } from '@kbn/workflows';
 import { isTerminalStatus } from '@kbn/workflows';
@@ -109,56 +111,85 @@ export const waitForInvestigation = ({
     { timeoutMs, onPoll }
   );
 
-/** Approves or dismisses the investigation's next pending proposal, and returns its id. */
-export const decidePendingProposal = async ({
+/**
+ * A proposal the review stops at for the analyst's decision, named like its `propose_*` step: `entry`
+ * (manual mode only, before diagnosis) and `tuning` (the proposed change to the rule).
+ */
+export type ReviewGate = 'entry' | 'tuning';
+
+export type ReviewDecision = 'approve' | 'dismiss';
+
+/** The analyst's decision at one gate. */
+export interface GateDecision {
+  gate: ReviewGate;
+  decision: ReviewDecision;
+}
+
+/** The entry proposal has no action. Every tuning proposal edits the rule. */
+const isAtGate = (gate: ReviewGate, { actionWorkflowId }: Proposal): boolean =>
+  gate === 'entry' ? actionWorkflowId === undefined : actionWorkflowId !== undefined;
+
+/** Waits for the review to raise its proposal at `gate`, and returns the proposal id. */
+const waitForGateProposal = ({
   apiClient,
   headers,
   spaceId,
   conversationId,
-  decision,
-  decidedIds = [],
+  gate,
   timeoutMs,
   onPoll,
-  beforeDecision,
 }: RuleTuningSpaceArgs & {
   conversationId: string;
-  decision: 'approve' | 'dismiss';
-  decidedIds?: string[];
+  gate: ReviewGate;
   timeoutMs: number;
   onPoll?: PollHook;
-  /** Runs once the proposal is listed, right before the decision is sent. */
-  beforeDecision?: () => void | Promise<void>;
-}): Promise<string> => {
+}): Promise<string> =>
+  pollFor(
+    `the ${gate} proposal in conversation ${conversationId}`,
+    async () => {
+      const listed = await apiClient.get<ListProposalsResponse>(
+        spaceUrl(
+          `${PROPOSALS_INTERNAL_URL}?conversationId=${encodeURIComponent(
+            conversationId
+          )}&status=pending`,
+          spaceId
+        ),
+        { headers: { ...headers, ...INTERNAL_V1_HEADERS }, responseType: 'json' }
+      );
+      if (isTransientStatus(listed.statusCode)) {
+        return undefined;
+      }
+      expectStatus('List the pending proposals', listed);
+      return listed.body.proposals.find((proposal) => isAtGate(gate, proposal))?.id;
+    },
+    { timeoutMs, onPoll }
+  );
+
+/** Approves or dismisses the proposal once the review has parked at its gate. */
+const decideOnceParked = async ({
+  apiClient,
+  headers,
+  spaceId,
+  proposalId,
+  decision,
+  timeoutMs,
+  onPoll,
+}: RuleTuningSpaceArgs & {
+  proposalId: string;
+  decision: ReviewDecision;
+  timeoutMs: number;
+  onPoll?: PollHook;
+}): Promise<void> => {
+  const body: ApproveProposalRequest | DismissProposalRequest =
+    decision === 'approve' ? {} : { dismissReason: 'no_reason' };
   let lastConflict: string | undefined;
   try {
-    return await pollFor(
-      `a pending proposal in conversation ${conversationId} to ${decision}`,
+    await pollFor(
+      `proposal ${proposalId} to accept the ${decision}`,
       async () => {
-        const listed = await apiClient.get<{ proposals: Array<{ id: string }> }>(
-          spaceUrl(
-            `${PROPOSALS_INTERNAL_URL}?conversationId=${encodeURIComponent(
-              conversationId
-            )}&status=pending`,
-            spaceId
-          ),
-          { headers: { ...headers, ...INTERNAL_V1_HEADERS }, responseType: 'json' }
-        );
-        if (isTransientStatus(listed.statusCode)) {
-          return undefined;
-        }
-        expectStatus('List the pending proposals', listed);
-        // In manual mode the entry proposal and the tuning proposal share the investigation, and
-        // a decided proposal can still list as pending for a moment.
-        const proposal = listed.body.proposals.find(({ id }) => !decidedIds.includes(id));
-        if (!proposal) {
-          return undefined;
-        }
-        await beforeDecision?.();
-        const body: ApproveProposalRequest | DismissProposalRequest =
-          decision === 'approve' ? {} : { dismissReason: 'no_reason' };
         const decided = await apiClient.post(
           spaceUrl(
-            `${PROPOSALS_INTERNAL_URL}/${encodeURIComponent(proposal.id)}/${decision}`,
+            `${PROPOSALS_INTERNAL_URL}/${encodeURIComponent(proposalId)}/${decision}`,
             spaceId
           ),
           { headers: { ...headers, ...INTERNAL_V1_HEADERS }, responseType: 'json', body }
@@ -169,8 +200,8 @@ export const decidePendingProposal = async ({
           lastConflict = JSON.stringify(decided.body);
           return undefined;
         }
-        expectStatus(`${decision} proposal ${proposal.id}`, decided);
-        return proposal.id;
+        expectStatus(`${decision} proposal ${proposalId}`, decided);
+        return true;
       },
       { timeoutMs, onPoll }
     );
@@ -185,9 +216,8 @@ export const decidePendingProposal = async ({
 };
 
 /**
- * Waits for the review the worker starts, decides its proposals in order, and returns the review
- * once it ended. In manual mode the first decision answers the entry gate, which the analyst sees
- * before any diagnosis, and the second answers the tuning proposal.
+ * Waits for the review the worker starts, decides its proposals in the order the review opens its
+ * gates, and returns the review once it ended.
  */
 export const driveReview = async ({
   apiClient,
@@ -203,15 +233,16 @@ export const driveReview = async ({
 }: RuleTuningSpaceArgs & {
   /** Who lists and decides the proposals, when not the user that reads the review. */
   decisionHeaders?: Record<string, string>;
-  decisions: Array<'approve' | 'dismiss'>;
+  /** One per gate, in the order the review opens them. */
+  decisions: readonly GateDecision[];
   /** Budget of the review's start, its investigation and its end. */
   stepTimeoutMs: number;
   /** Budget of each decision, which waits for the proposal to exist. Defaults to a step. */
   decisionTimeoutMs?: number;
   /** Runs before each poll of every wait. */
   onPoll?: PollHook;
-  /** Runs once the proposal of the decision at `index` is listed, right before the decision is sent. */
-  beforeDecision?: (index: number) => void | Promise<void>;
+  /** Runs once the proposal at `gate` exists, before it is decided. */
+  beforeDecision?: (gate: ReviewGate) => void | Promise<void>;
   /** Called with the review's id as soon as it is known, so a failed case can still cancel it. */
   onExecutionId?: (executionId: string) => void;
 }): Promise<WorkflowExecutionDto> => {
@@ -228,20 +259,26 @@ export const driveReview = async ({
     timeoutMs: stepTimeoutMs,
     onPoll,
   });
-  const decidedIds: string[] = [];
-  for (const [index, decision] of decisions.entries()) {
-    decidedIds.push(
-      await decidePendingProposal({
-        ...space,
-        headers: decisionHeaders,
-        conversationId,
-        decision,
-        decidedIds,
-        timeoutMs: decisionTimeoutMs,
-        onPoll,
-        beforeDecision: () => beforeDecision?.(index),
-      })
-    );
+  for (const { gate, decision } of decisions) {
+    // Both waits share the decision's budget.
+    const deadline = Date.now() + decisionTimeoutMs;
+    const proposalId = await waitForGateProposal({
+      ...space,
+      headers: decisionHeaders,
+      conversationId,
+      gate,
+      timeoutMs: decisionTimeoutMs,
+      onPoll,
+    });
+    await beforeDecision?.(gate);
+    await decideOnceParked({
+      ...space,
+      headers: decisionHeaders,
+      proposalId,
+      decision,
+      timeoutMs: deadline - Date.now(),
+      onPoll,
+    });
   }
   return waitForExecution(apiClient, headers, executionId, stepTimeoutMs, spaceId);
 };
