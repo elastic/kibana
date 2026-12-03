@@ -186,7 +186,7 @@ export default function bulkMuteUnmuteSpaceIsolationTests({ getService }: FtrPro
           .post(`${getUrlPrefix('space2')}/internal/alerting/alerts/_bulk_${operation}`)
           .set('kbn-xsrf', 'foo')
           .auth(SPACE1_ONLY_USER, SPACE1_ONLY_PASS)
-          .send({ rules: [{ id: ruleId, alert_instance_ids: [alertInstanceId] }] });
+          .send({ rules: [{ rule_id: ruleId, alert_instance_ids: [alertInstanceId] }] });
         expect(directResponse.statusCode).to.eql(403);
 
         // Step 2 - own-space call referencing the space2 rule and alert instance.
@@ -195,7 +195,7 @@ export default function bulkMuteUnmuteSpaceIsolationTests({ getService }: FtrPro
           .post(`${getUrlPrefix('space1')}/internal/alerting/alerts/_bulk_${operation}`)
           .set('kbn-xsrf', 'foo')
           .auth(SPACE1_ONLY_USER, SPACE1_ONLY_PASS)
-          .send({ rules: [{ id: ruleId, alert_instance_ids: [alertInstanceId] }] });
+          .send({ rules: [{ rule_id: ruleId, alert_instance_ids: [alertInstanceId] }] });
 
         await waitForUpdateByQueryTasks();
 
