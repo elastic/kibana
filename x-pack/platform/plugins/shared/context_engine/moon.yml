@@ -93,6 +93,7 @@ dependsOn:
   - '@kbn/router-utils'
   - '@kbn/test'
   - '@kbn/context-engine-common'
+  - '@kbn/xyflow-styles'
 tags:
   - plugin
   - prod
