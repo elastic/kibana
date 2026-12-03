@@ -245,6 +245,18 @@ export class TaskManagerPlugin implements Plugin<
       this.logger.info(`TaskManager is identified by the Kibana UUID: ${this.taskManagerId}`);
     }
 
+    // Logged here rather than by the polling lifecycle so nodes that do not run tasks report it too.
+    const { paused_task_ids: pausedTaskIds } = this.config.execution_control;
+    if (pausedTaskIds.length) {
+      this.logger.warn(
+        `Task claiming is paused by configuration for ${
+          pausedTaskIds.length
+        } task(s) (xpack.task_manager.execution_control.paused_task_ids): ${pausedTaskIds.join(
+          ', '
+        )}`
+      );
+    }
+
     this.usageCounter = plugins.usageCollection?.createUsageCounter(`taskManager`);
 
     // Routes

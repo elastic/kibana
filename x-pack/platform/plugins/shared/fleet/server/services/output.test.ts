@@ -40,9 +40,16 @@ import {
 } from './secrets';
 import { getAgentCountForAgentPolicies } from './agent_policies/agent_policy_agent_count';
 import { buildAgentStatusRuntimeField } from './agents/build_status_runtime_field';
+import { getAllSpaceIds, isSpaceAwarenessEnabled } from './spaces/helpers';
+import { FleetUnauthorizedError } from '../errors';
 
 jest.mock('./app_context');
 jest.mock('./agent_policy');
+jest.mock('./spaces/helpers', () => ({
+  ...jest.requireActual('./spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn(),
+  getAllSpaceIds: jest.fn(),
+}));
 jest.mock('./package_policy');
 jest.mock('./audit_logging');
 jest.mock('./secrets');
@@ -6624,6 +6631,10 @@ describe('Output Service', () => {
       }
 
       beforeEach(() => {
+        jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+        jest
+          .mocked(getAllSpaceIds)
+          .mockResolvedValue({ spaceIds: new Set(['default']), truncated: false });
         mockAtSpaces.mockReset();
         mockedAgentPolicyService.getSpacesForPoliciesUsingOutput.mockResolvedValue({
           spaceIds: new Set(['default']),
@@ -6760,6 +6771,171 @@ describe('Output Service', () => {
           })
         );
       });
+
+      it('authorizes both ids and clears them in a single pass when deleting by saved-object id', async () => {
+        mockSecurity(true);
+        getMockedSoClient();
+        const savedObjectId = outputIdToUuid('output-test');
+        const refIds = [savedObjectId, 'output-test'];
+
+        await outputService.delete(savedObjectId, { request: mockRequest });
+
+        for (const refId of refIds) {
+          expect(mockedAgentPolicyService.getSpacesForPoliciesUsingOutput).toHaveBeenCalledWith(
+            refId
+          );
+          expect(mockedPackagePolicyService.getSpacesForPoliciesUsingOutput).toHaveBeenCalledWith(
+            refId
+          );
+        }
+        for (const service of [mockedPackagePolicyService, mockedAgentPolicyService]) {
+          expect(service.removeOutputFromAll).toHaveBeenCalledTimes(2);
+          expect(service.removeOutputFromAll).toHaveBeenNthCalledWith(1, undefined, refIds, {
+            force: false,
+            validateOnly: true,
+          });
+          expect(service.removeOutputFromAll).toHaveBeenNthCalledWith(2, undefined, refIds, {
+            force: false,
+          });
+        }
+      });
+
+      it('does not rewrite package policies when agent policy validation fails', async () => {
+        mockSecurity(true);
+        getMockedSoClient();
+        mockedAgentPolicyService.removeOutputFromAll.mockImplementation(async (_es, _ids, opts) => {
+          if (opts?.validateOnly) {
+            throw new Error('agent policy cannot use the default output');
+          }
+        });
+
+        await expect(outputService.delete('output-test', { request: mockRequest })).rejects.toThrow(
+          /cannot use the default output/
+        );
+
+        expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledTimes(1);
+        expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledWith(
+          undefined,
+          'output-test',
+          { force: false, validateOnly: true }
+        );
+      });
+
+      it('rejects an update by saved-object id when the public id is used in an unauthorized space', async () => {
+        mockSecurity(true);
+        const soClient = getMockedSoClient();
+        const savedObjectId = outputIdToUuid('output-test');
+        mockedAgentPolicyService.getSpacesForPoliciesUsingOutput.mockImplementation(
+          async (refId: string) => ({
+            spaceIds: new Set([refId === 'output-test' ? 'hidden-space' : 'default']),
+            truncated: false,
+          })
+        );
+        mockAtSpaces.mockImplementation(async (spaceIds: string[]) => ({
+          hasAllRequested: !spaceIds.includes('hidden-space'),
+        }));
+
+        await expect(
+          outputService.update(
+            soClient,
+            esClientMock,
+            savedObjectId,
+            { name: 'Renamed' },
+            { fromPreconfiguration: false, request: mockRequest }
+          )
+        ).rejects.toThrow(/Insufficient privileges to update output/);
+
+        expect(mockAtSpaces).toHaveBeenCalledWith(['default'], expect.anything());
+        expect(mockAtSpaces).toHaveBeenCalledWith(['hidden-space'], expect.anything());
+        expect(soClient.update).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('default output authorization', () => {
+    const mockRequest = {} as any;
+    const mockAtSpaces = jest.fn();
+    const newDefault = {
+      is_default: true,
+      is_default_monitoring: false,
+      name: 'Test',
+      type: 'elasticsearch' as const,
+    };
+
+    beforeEach(() => {
+      mockedAppContextService.getEncryptedSavedObjectsSetup.mockReturnValue({
+        canEncrypt: true,
+      } as any);
+      mockedPackagePolicyService.list.mockResolvedValue({ items: [] } as any);
+      mockedAgentPolicyService.list.mockResolvedValue({ items: [] } as any);
+      // A role with Fleet privileges in the default space only.
+      mockAtSpaces.mockReset();
+      mockAtSpaces.mockImplementation(async (spaceIds: string[]) => ({
+        hasAllRequested: spaceIds.every((id) => id === 'default'),
+      }));
+      mockedAppContextService.getSecurity.mockReturnValue({
+        authz: {
+          mode: { useRbacForRequest: jest.fn().mockReturnValue(true) },
+          actions: { api: { get: (name: string) => `api:${name}` } },
+          checkPrivilegesWithRequest: jest.fn().mockReturnValue({
+            atSpaces: mockAtSpaces,
+            globally: jest.fn().mockResolvedValue({ hasAllRequested: false }),
+          }),
+        },
+      } as any);
+      jest
+        .mocked(getAllSpaceIds)
+        .mockResolvedValue({ spaceIds: new Set(['default', 'space-a']), truncated: false });
+      mockedAgentPolicyService.getSpacesForPoliciesUsingOutput.mockResolvedValue({
+        spaceIds: new Set<string>(),
+        truncated: false,
+      });
+      mockedPackagePolicyService.getSpacesForPoliciesUsingOutput.mockResolvedValue({
+        spaceIds: new Set<string>(),
+        truncated: false,
+      });
+    });
+
+    afterEach(() => {
+      mockedAppContextService.getSecurity.mockReturnValue(undefined as any);
+    });
+
+    it('rejects creating a default output for a role scoped to one space when space awareness is on', async () => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+      const soClient = getMockedSoClient();
+
+      await expect(
+        outputService.create(soClient, esClientMock, newDefault, {
+          id: 'output-test',
+          request: mockRequest,
+        })
+      ).rejects.toThrow(FleetUnauthorizedError);
+      expect(soClient.create).not.toHaveBeenCalled();
+    });
+
+    it('lets a role scoped to the default space create and edit a default output when space awareness is off', async () => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
+      const soClient = getMockedSoClient({ defaultOutputId: 'existing-default-output' });
+
+      await outputService.create(soClient, esClientMock, newDefault, {
+        id: 'output-test',
+        request: mockRequest,
+      });
+      await outputService.update(
+        soClient,
+        esClientMock,
+        'existing-default-output',
+        { is_default: true, name: 'Renamed' },
+        { fromPreconfiguration: false, request: mockRequest }
+      );
+
+      expect(soClient.create).toHaveBeenCalled();
+      expect(soClient.update).toHaveBeenCalledWith(
+        expect.anything(),
+        outputIdToUuid('existing-default-output'),
+        { is_default: true, name: 'Renamed' }
+      );
+      expect(mockAtSpaces).not.toHaveBeenCalled();
     });
   });
 

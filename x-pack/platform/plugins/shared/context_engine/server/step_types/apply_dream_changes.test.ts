@@ -287,6 +287,29 @@ describe('getApplyDreamChangesStepDefinition', () => {
     );
   });
 
+  it('names a new fact by the run it belongs to, so batches run as separate executions write it once', async () => {
+    const factIdOf = async (runId?: string) => {
+      const context = createMockStepContext({
+        input: {
+          ai_index_id: 'support',
+          memories: [
+            { id: 'mem-2', updated_at: '2026-11-02T18:40:12.000Z', title: 'Prefers mornings' },
+          ],
+          changes: { entities: [], facts: [changes.facts[0]] },
+          run_id: runId,
+          dry_run: true,
+        },
+        esClient: createEsClient({}),
+      });
+      const { output } = await definition(aiIndexService()).handler(context);
+      return output?.would_write?.[0].id;
+    };
+
+    expect(await factIdOf('run-1')).toBe(await factIdOf('run-1'));
+    expect(await factIdOf('run-1')).not.toBe(await factIdOf('run-2'));
+    expect(await factIdOf('exec-1')).toBe(await factIdOf());
+  });
+
   it('records a new sighting of a merged-away entity on the entity that superseded it', async () => {
     const absorbed = {
       id: 'entity-city--montreal',
