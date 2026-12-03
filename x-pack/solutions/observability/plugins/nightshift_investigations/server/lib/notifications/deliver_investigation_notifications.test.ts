@@ -162,14 +162,14 @@ describe('investigation notification lifecycle', () => {
     expect(claims.filter(Boolean)).toHaveLength(1);
   });
 
-  it('later executions keep editing the destination root even without new destination inputs', async () => {
+  it('later executions leave the root alone until they finish, even without new destination inputs', async () => {
     const { send, execute } = setup();
     await send('started');
     await send('completed');
-    await send('started', 'exec-2', []);
+    expect(await send('started', 'exec-2', [])).toEqual({ sent: 0, failed: 0, unconfirmed: 0 });
     await send('completed', 'exec-2', []);
-    expect(execute).toHaveBeenCalledTimes(4);
-    for (const index of [1, 2, 3])
+    expect(execute).toHaveBeenCalledTimes(3);
+    for (const index of [1, 2])
       expect(execute.mock.calls[index][0].params).toMatchObject({
         subAction: 'updateMessage',
         subActionParams: { channel: 'C123', messageTs: '1.000001' },
@@ -468,6 +468,8 @@ describe('investigation notification lifecycle', () => {
     expect(execute.mock.calls[0][0].params.subActionParams).not.toHaveProperty('threadTs');
     expect((await client.get())?.attempts[0].creates_root).toBe(true);
     await send('started', 'exec-2', []);
+    await send('completed', 'exec-2', []);
+    expect(execute).toHaveBeenCalledTimes(2);
     expect(execute.mock.calls[1][0].params).toMatchObject({
       subAction: 'updateMessage',
       subActionParams: { channel: 'C123', messageTs: '1.000001' },

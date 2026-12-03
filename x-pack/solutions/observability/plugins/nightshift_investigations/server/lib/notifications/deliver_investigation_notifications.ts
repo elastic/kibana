@@ -159,7 +159,7 @@ const prepareDestinationDelivery = async (
       : undefined;
   const messageTs =
     phase === 'started'
-      ? ownRootTs
+      ? undefined
       : (getStartedMessageTs(routing, executionId, destination) ?? ownRootTs);
   let delivery: NotificationDelivery | undefined;
   try {
@@ -285,6 +285,9 @@ const deliverToDestination = async (
   const destination = routing.destinations.find(({ id }) => id === destinationId);
   if (!destination) {
     throw new Error('Notification destination disappeared');
+  }
+  if (phase === 'started' && destination.thread && !repliesUnderCallerMessage(destination)) {
+    return;
   }
   const delivery = await prepareDestinationDelivery(params, routing, destination, setupError);
   if (signal.aborted) {
