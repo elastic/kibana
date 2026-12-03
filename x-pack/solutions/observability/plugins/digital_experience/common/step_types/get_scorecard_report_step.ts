@@ -11,10 +11,14 @@ import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { VITAL_RATINGS } from '../core_web_vitals';
 import { CHANGE_UNITS } from '../negligible_change';
+import { OVERVIEW_KUERY_MAX_LENGTH } from '../overview_filters';
+import { OVERVIEW_FILTERS_PARAM_MAX_LENGTH } from '../overview_filters_param';
 import { environmentParam, serviceNameParam } from '../param_schemas';
 import {
   ASSESSED_CORE_WEB_VITALS,
   CORE_WEB_VITALS_ASSESSMENT_STATUSES,
+  MAX_WORST_PAGE_LENGTH,
+  MAX_WORST_PAGES,
   MEASURE_UNITS,
   SCORECARD_SECTION_IDS,
   SCORECARD_VERDICTS,
@@ -26,6 +30,13 @@ export const GetScorecardReportStepTypeId = 'digital-experience.getScorecardRepo
 export const MAX_LOOKBACK_DAYS = 90;
 export const DEFAULT_LOOKBACK_DAYS = 7;
 const MAX_TIME_ZONE_LENGTH = 64;
+/** Bounds for a report passed in by a workflow, which is not validated by the runner. */
+const MAX_SECTIONS = 10;
+const MAX_SECTION_MEASURES = 50;
+/** The longest label, title and measure id: what the scorecard writes is short, and a PDF draws what it is given. */
+const MAX_LABEL_LENGTH = 256;
+const MAX_MEASURE_ID_LENGTH = 64;
+const MAX_ENVIRONMENTS = 200;
 
 export const InputSchema = lazySchema(() =>
   z.object({
@@ -33,6 +44,16 @@ export const InputSchema = lazySchema(() =>
     environment: environmentParam()
       .optional()
       .describe('Only this environment; all of them when left out or set to ENVIRONMENT_ALL.'),
+    filters: z
+      .string()
+      .max(OVERVIEW_FILTERS_PARAM_MAX_LENGTH)
+      .optional()
+      .describe('Encoded Digital Experience Overview filters (rison Filter[]), or empty for none.'),
+    kuery: z
+      .string()
+      .max(OVERVIEW_KUERY_MAX_LENGTH)
+      .optional()
+      .describe('KQL query narrowing the report to matching OTel documents.'),
     lookback_days: z
       .number()
       .int()
@@ -51,27 +72,47 @@ export const InputSchema = lazySchema(() =>
   })
 );
 
-const PeriodSchema = lazySchema(() => z.object({ start: z.number(), end: z.number() }));
+/** The latest moment a timestamp of a report can be, the year 2100: later is not a date of a report. */
+const MAX_TIMESTAMP = 4102444800000;
+
+const TimestampSchema = lazySchema(() => z.number().int().min(0).max(MAX_TIMESTAMP));
+
+const PeriodSchema = lazySchema(() => z.object({ start: TimestampSchema, end: TimestampSchema }));
+
+/** The share of the samples of a vital that are of one rating. */
+const ShareSchema = lazySchema(() => z.number().min(0).max(1));
 
 const VitalRatingsSchema = lazySchema(() =>
   z.object({
-    good: z.number(),
-    needsImprovement: z.number(),
-    poor: z.number(),
+    good: ShareSchema,
+    needsImprovement: ShareSchema,
+    poor: ShareSchema,
   })
 );
 
 const CoreWebVitalsAssessmentSchema = lazySchema(() =>
   z.object({
     status: z.enum(CORE_WEB_VITALS_ASSESSMENT_STATUSES),
-    failing: z.array(z.enum(ASSESSED_CORE_WEB_VITALS)),
+    failing: z.array(z.enum(ASSESSED_CORE_WEB_VITALS)).max(ASSESSED_CORE_WEB_VITALS.length),
+  })
+);
+
+const WorstPageSchema = lazySchema(() =>
+  z.object({
+    page: z.string().min(1).max(MAX_WORST_PAGE_LENGTH),
+    pageLoads: z.number().int().min(0),
+    lcpP75Ms: z.number().min(0).nullable(),
+    inpP75Ms: z.number().min(0).nullable(),
+    clsP75: z.number().min(0).nullable(),
+    failing: z.array(z.enum(ASSESSED_CORE_WEB_VITALS)).max(ASSESSED_CORE_WEB_VITALS.length),
+    jsErrors: z.number().int().min(0).nullable(),
   })
 );
 
 const MeasureSchema = lazySchema(() =>
   z.object({
-    id: z.string(),
-    label: z.string(),
+    id: z.string().max(MAX_MEASURE_ID_LENGTH),
+    label: z.string().max(MAX_LABEL_LENGTH),
     unit: z.enum(MEASURE_UNITS),
     value: z.number().nullable(),
     previous: z.number().nullable(),
@@ -80,34 +121,42 @@ const MeasureSchema = lazySchema(() =>
     direction: z.enum(SCORECARD_VERDICTS),
     baseline: z.number().nullable(),
     baselineChange: z.number().nullable(),
-    sampleCount: z.number().nullable(),
+    sampleCount: z.number().int().min(0).nullable(),
     rating: z.enum(VITAL_RATINGS).nullable(),
     ratings: VitalRatingsSchema.nullable(),
   })
 );
 
-export const OutputSchema = lazySchema(() =>
+/** The scorecard as data; the PDF step takes it as its input. */
+export const ScorecardReportSchema = lazySchema(() =>
   z.object({
-    report: z.object({
-      serviceName: z.string(),
-      environment: z.string().optional(),
-      environments: z.array(z.string()),
-      period: PeriodSchema,
-      previousPeriod: PeriodSchema,
-      baselinePeriod: PeriodSchema,
-      coreWebVitals: z.object({
-        current: CoreWebVitalsAssessmentSchema,
-        previous: CoreWebVitalsAssessmentSchema,
-      }),
-      generatedAt: z.number(),
-      sections: z.array(
+    serviceName: serviceNameParam(),
+    environment: environmentParam().optional(),
+    environments: z.array(environmentParam()).max(MAX_ENVIRONMENTS),
+    period: PeriodSchema,
+    previousPeriod: PeriodSchema,
+    baselinePeriod: PeriodSchema,
+    coreWebVitals: z.object({
+      current: CoreWebVitalsAssessmentSchema,
+      previous: CoreWebVitalsAssessmentSchema,
+    }),
+    generatedAt: TimestampSchema,
+    sections: z
+      .array(
         z.object({
           id: z.enum(SCORECARD_SECTION_IDS),
-          title: z.string(),
-          measures: z.array(MeasureSchema),
+          title: z.string().max(MAX_LABEL_LENGTH),
+          measures: z.array(MeasureSchema).max(MAX_SECTION_MEASURES),
         })
-      ),
-    }),
+      )
+      .max(MAX_SECTIONS),
+    worstPages: z.array(WorstPageSchema).max(MAX_WORST_PAGES),
+  })
+);
+
+export const OutputSchema = lazySchema(() =>
+  z.object({
+    report: ScorecardReportSchema,
     summary: z.string().describe('The key numbers and their change, as email Markdown.'),
   })
 );
