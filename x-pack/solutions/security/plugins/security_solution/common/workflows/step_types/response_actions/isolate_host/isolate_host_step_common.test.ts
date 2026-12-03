@@ -79,7 +79,11 @@ describe('isolate_host_step_common', () => {
       const example = isolateHostStepCommonDefinition.documentation?.examples?.[0] ?? '';
       const yaml = /```yaml\n([\s\S]*?)```/.exec(example)?.[1];
       expect(yaml).toBeDefined();
-      const steps = parse(yaml ?? '') as Array<{ type: string; condition?: string; steps?: unknown[] }>;
+      const steps = parse(yaml ?? '') as Array<{
+        type: string;
+        condition?: string;
+        steps?: unknown[];
+      }>;
 
       expect(steps.map(({ type }) => type)).toEqual(['waitForApproval', 'if']);
       expect(steps[1]).toMatchObject({

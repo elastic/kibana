@@ -57,7 +57,11 @@ export const mapDispatchError = (
       };
     }
     // The route reads the action back after creating it; a 404 from that read means the action may exist.
-    if (status === 404 && typeof bodyMessage === 'string' && ACTION_READ_BACK_NOT_FOUND.test(bodyMessage)) {
+    if (
+      status === 404 &&
+      typeof bodyMessage === 'string' &&
+      ACTION_READ_BACK_NOT_FOUND.test(bodyMessage)
+    ) {
       return { kind: 'unconfirmed', reason: `action read-back failed: ${routeMessage}` };
     }
     if (status === 401 || status === 403) {

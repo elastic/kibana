@@ -81,7 +81,10 @@ export const createIsolateHostStepDefinition = ({
         input,
       });
       if (outcome.kind === 'dispatched') {
-        return { state: outcome.state, nextPollDelayMs: nextPollDelayMs(outcome.state.deadline_at) };
+        return {
+          state: outcome.state,
+          nextPollDelayMs: nextPollDelayMs(outcome.state.deadline_at),
+        };
       }
       if (outcome.kind === 'rejected') return { error: outcome.error };
       return { output: outcome.output };
