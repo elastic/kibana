@@ -25,6 +25,32 @@ import type {
 } from '../../../lib/significant_events/metrics/field_facts/gather_field_evidence';
 import { gatherFieldEvidence } from '../../../lib/significant_events/metrics/field_facts/gather_field_evidence';
 import { describeField } from '../../../lib/significant_events/metrics/field_facts/describe_field';
+import type { ElasticsearchClient } from '@kbn/core/server';
+import { loadCatalog } from '../../../lib/significant_events/metrics/catalog/load_catalog';
+import { buildBindings } from '../../../lib/significant_events/metrics/bindings/build_bindings';
+import { runPreviews } from '../../../lib/significant_events/metrics/definitions/run_previews';
+import { storeDefinitions } from '../../../lib/significant_events/metrics/definitions/store';
+
+const POC_CODE_VERSION = 'poc-round3';
+
+const esqlRunner =
+  (esClient: ElasticsearchClient, signal: AbortSignal, onQuery: () => void) =>
+  async (query: string): Promise<EvidenceRow[]> => {
+    onQuery();
+    const response = (await esClient.esql.query({ query }, { signal })) as ESQLSearchResponse;
+    return response.values.map((values) =>
+      response.columns.reduce<EvidenceRow>((row, { name }, i) => {
+        row[name] = values[i] as EvidenceRow[string];
+        return row;
+      }, {})
+    );
+  };
+
+const fieldCapsReader =
+  (esClient: ElasticsearchClient, signal: AbortSignal) => async (target: string) => {
+    const caps = await esClient.fieldCaps({ index: target, fields: '*' }, { signal });
+    return caps.fields as Record<string, Record<string, FieldCapsEntry>>;
+  };
 
 // POC: dry run of the metrics onboarding agent. Returns proposals; writes nothing.
 const exploreMetricsRoute = createServerRoute({
@@ -157,20 +183,10 @@ const fieldFactsRoute = createServerRoute({
       window: { from, to },
       asOf,
       sampleMinutes,
-      runEsql: async (query) => {
+      runEsql: esqlRunner(esClient, signal, () => {
         queries += 1;
-        const response = (await esClient.esql.query({ query }, { signal })) as ESQLSearchResponse;
-        return response.values.map((values) =>
-          response.columns.reduce<EvidenceRow>((row, { name }, i) => {
-            row[name] = values[i] as EvidenceRow[string];
-            return row;
-          }, {})
-        );
-      },
-      readFieldCaps: async (target) => {
-        const caps = await esClient.fieldCaps({ index: target, fields: '*' }, { signal });
-        return caps.fields as Record<string, Record<string, FieldCapsEntry>>;
-      },
+      }),
+      readFieldCaps: fieldCapsReader(esClient, signal),
     });
     return {
       index,
@@ -182,7 +198,86 @@ const fieldFactsRoute = createServerRoute({
   },
 });
 
+// POC: part C bindings for one index and window, previewed, optionally stored on a source.
+const bindingsRoute = createServerRoute({
+  endpoint: 'POST /internal/nightshift/metrics/_bindings',
+  options: {
+    access: 'internal',
+    summary: 'Bind catalog signals to an index and optionally store them (POC)',
+    timeout: { idleSocket: 1_800_000 },
+  },
+  security: {
+    authz: {
+      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read],
+    },
+  },
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        index: z.string().min(1).max(1024),
+        from: isoTime,
+        to: isoTime,
+        as_of: isoTime.optional(),
+        preview_minutes: z.number().int().min(5).max(1440).optional(),
+        store_source_id: z.string().max(MAX_ID_LENGTH).optional(),
+      }),
+    })
+  ),
+  handler: async ({ params, request, getScopedClients, server }) => {
+    const scopedClients = await getScopedClients({ request });
+    const { licensing, streamDataEsClient: esClient, sourcesClient } = scopedClients;
+    await assertSignificantEventsAccess({ server, licensing });
+    const signal = getRequestAbortSignal(request);
+    const { index, from, to, as_of: asOf, preview_minutes: previewMinutes } = params.body;
+    const startedAt = Date.now();
+    let queries = 0;
+    const runEsql = esqlRunner(esClient, signal, () => {
+      queries += 1;
+    });
+    const evidence = await gatherFieldEvidence({
+      index,
+      window: { from, to },
+      asOf,
+      runEsql,
+      readFieldCaps: fieldCapsReader(esClient, signal),
+    });
+    const facts = evidence.map((item) => describeField(item));
+    const { definitions, skipped } = buildBindings(loadCatalog(), facts, {
+      code_version: POC_CODE_VERSION,
+      at: new Date().toISOString(),
+    });
+    const outcomes = await runPreviews({ definitions, index, to, minutes: previewMinutes, runEsql });
+    const passing = outcomes
+      .map(({ definition }) => definition)
+      .filter(({ preview_record: record }) => record?.passed);
+    let stored;
+    if (params.body.store_source_id) {
+      const { source } = await sourcesClient.get(params.body.store_source_id);
+      const kiClient = await scopedClients.getKnowledgeIndicatorClient(source);
+      stored = await storeDefinitions({
+        kiClient,
+        sourceId: source.id,
+        origin: 'catalog',
+        definitions: passing,
+      });
+    }
+    return {
+      index,
+      window: { from, to, as_of: asOf ?? to },
+      queries,
+      took_ms: Date.now() - startedAt,
+      fields: facts.length,
+      bound: definitions.length,
+      passing: passing.length,
+      stored,
+      definitions: outcomes.map(({ definition, error }) => ({ ...definition, ...(error ? { preview_error: error } : {}) })),
+      skipped,
+    };
+  },
+});
+
 export const internalMetricsOnboardingRoutes = {
+  ...bindingsRoute,
   ...exploreMetricsRoute,
   ...fieldFactsRoute,
 };

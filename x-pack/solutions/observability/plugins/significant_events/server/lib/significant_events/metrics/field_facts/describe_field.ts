@@ -53,6 +53,8 @@ export interface FieldEvidence {
   valueRange?: { min: number; max: number };
   /** Dimensions that take more than one value inside one entity over the sample window. */
   varyingDimensions?: readonly string[];
+  /** Mapping type per dimension, from field caps. */
+  dimensionTypes?: Readonly<Record<string, string>>;
 }
 
 /** A catalog hint for a field the binding builder matched; only its unit is used here. */
@@ -82,6 +84,12 @@ export interface FieldFacts {
   series_split: string[];
   series_key: string[];
   combine: Combine;
+  /** Every dimension the field's series carry. */
+  dimensions: string[];
+  /** Mapping type per dimension, when known. */
+  dimension_types: Record<string, string>;
+  /** True when the mapping marks this a time series metric, so `TS` can read it. */
+  time_series: boolean;
   /** Checks that can only flag, never change a decision. */
   flags: string[];
 }
@@ -463,6 +471,9 @@ export const describeField = (evidence: FieldEvidence, hint?: CatalogUnitHint): 
     series_split: seriesSplit,
     series_key: seriesKey,
     combine: decideCombine(metricType, decidedUnit.unit, bounded),
+    dimensions: [...evidence.dimensions],
+    dimension_types: { ...(evidence.dimensionTypes ?? {}) },
+    time_series: evidence.timeSeriesMetric !== undefined,
     flags,
   };
 };

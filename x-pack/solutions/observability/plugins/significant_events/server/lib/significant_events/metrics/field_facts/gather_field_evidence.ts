@@ -285,6 +285,10 @@ export const gatherFieldEvidence = async (opts: GatherOptions): Promise<FieldEvi
   const starts = hasStartTimestamp ? await startTimestampSamples(opts, kindFields, sample) : new Map();
   const varying = await varyingDimensions(opts, metricRows, sample, defaultEntityField);
 
+  const typeOf = (field: string): string | undefined => {
+    const byType = caps[field];
+    return byType ? Object.keys(byType)[0] : undefined;
+  };
   return metricRows.map((row) => ({
     field: row.field,
     dataStream: row.dataStream,
@@ -295,5 +299,11 @@ export const gatherFieldEvidence = async (opts: GatherOptions): Promise<FieldEvi
     startTimestamp: starts.get(row.field),
     valueRange: ranges.get(row.field),
     varyingDimensions: varying.get([...row.dimensions].sort().join('|')),
+    dimensionTypes: Object.fromEntries(
+      row.dimensions.flatMap((dimension) => {
+        const type = typeOf(dimension);
+        return type ? [[dimension, type]] : [];
+      })
+    ),
   }));
 };
