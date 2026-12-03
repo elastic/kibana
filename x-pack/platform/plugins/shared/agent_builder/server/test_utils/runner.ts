@@ -32,9 +32,11 @@ import type {
   ConversationStateManager,
   PluginsService,
   ConnectorSkillsService,
+  ContextEngineService,
   PromptManager,
   SkillsService,
   ToolManager,
+  ToolScope,
   ToolPromptManager,
   ToolStateManager,
   WritableSkillsStore,
@@ -75,12 +77,14 @@ export type PromptManagerMock = jest.Mocked<PromptManager>;
 export type StateManagerMock = jest.Mocked<ConversationStateManager>;
 export type SkillsServiceMock = jest.Mocked<SkillsService>;
 export type ToolManagerMock = jest.Mocked<ToolManager>;
+export type ToolScopeMock = jest.Mocked<ToolScope>;
 export type ToolPromptManagerMock = jest.Mocked<ToolPromptManager>;
 export type ToolStateManagerMock = jest.Mocked<ToolStateManager>;
 export type SkillServiceStartMock = jest.Mocked<SkillServiceStart>;
 export type PluginsServiceStartMock = jest.Mocked<PluginsServiceStart>;
 export type PluginsServiceMock = jest.Mocked<PluginsService>;
 export type ConnectorSkillsServiceMock = jest.Mocked<ConnectorSkillsService>;
+export type ContextEngineServiceMock = jest.Mocked<ContextEngineService>;
 
 export const createToolProviderMock = (): ToolProviderMock => {
   return {
@@ -213,6 +217,14 @@ export const createToolManagerMock = (): ToolManagerMock => {
   };
 };
 
+export const createToolScopeMock = (): ToolScopeMock => {
+  return {
+    resolveToolId: jest.fn((toolName: string) => toolName),
+    getSchema: jest.fn(),
+    execute: jest.fn(),
+  };
+};
+
 export const createStateManagerMock = (): StateManagerMock => {
   return {
     getToolStateManager: jest.fn(),
@@ -243,6 +255,13 @@ export const createPluginsServiceMock = (): PluginsServiceMock => {
 export const createConnectorSkillsServiceMock = (): ConnectorSkillsServiceMock => {
   return {
     resolveSkillIds: jest.fn().mockResolvedValue([]),
+  };
+};
+
+export const createContextEngineServiceMock = (): ContextEngineServiceMock => {
+  return {
+    isAvailable: jest.fn().mockReturnValue(false),
+    recall: jest.fn().mockResolvedValue([]),
   };
 };
 
@@ -336,6 +355,7 @@ export interface AgentHandlerContextMock extends AgentHandlerContext {
   skills: SkillsServiceMock;
   plugins: PluginsServiceMock;
   connectorSkills: ConnectorSkillsServiceMock;
+  contextEngine: ContextEngineServiceMock;
   toolManager: ToolManagerMock;
   conversationEvents: jest.Mocked<ConversationEventTypesService>;
 }
@@ -379,11 +399,12 @@ export const createAgentHandlerContextMock = (): AgentHandlerContextMock => {
     skills: createSkillsServiceMock(),
     plugins: createPluginsServiceMock(),
     connectorSkills: createConnectorSkillsServiceMock(),
+    contextEngine: createContextEngineServiceMock(),
     conversationTemplates: createInMemoryConversationTemplates(),
     toolManager: createToolManagerMock(),
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
@@ -429,6 +450,7 @@ export interface ToolHandlerContextMock extends ToolHandlerContext {
   stateManager: ToolStateManagerMock;
   skills: SkillsServiceMock;
   toolManager: ToolManagerMock;
+  toolScope: ToolScopeMock;
   savedObjectsClient: ReturnType<
     ReturnType<typeof savedObjectsServiceMock.createStartContract>['getScopedClient']
   >;
@@ -459,11 +481,12 @@ export const createToolHandlerContextMock = (): ToolHandlerContextMock => {
     attachments: createAttachmentStateManagerMock(),
     skills: createSkillsServiceMock(),
     toolManager: createToolManagerMock(),
+    toolScope: createToolScopeMock(),
     savedObjectsClient: savedObjectsServiceMock.createStartContract().getScopedClient({} as any),
     runContext: { runId: 'mock-run-id', stack: [] },
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
@@ -492,13 +515,20 @@ export const createHooksServiceStartMock = (): jest.Mocked<HooksServiceStart> =>
   };
 };
 
+/** The core mock leaves the global client undefined; runs read one global setting through it. */
+const createUiSettingsStartMock = () => {
+  const uiSettings = uiSettingsServiceMock.createStartContract();
+  uiSettings.globalAsScopedToClient.mockReturnValue(uiSettingsServiceMock.createClient());
+  return uiSettings;
+};
+
 export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
   return {
     elasticsearch: elasticsearchServiceMock.createStart(),
     http: httpServiceMock.createStartContract(),
     security: securityServiceMock.createStart(),
     savedObjects: savedObjectsServiceMock.createStartContract(),
-    uiSettings: uiSettingsServiceMock.createStartContract(),
+    uiSettings: createUiSettingsStartMock(),
     deductiveRegister: false,
     deploymentInfo: createDeploymentInfoMock(),
     spaces: spacesMock.createStart(),
@@ -525,7 +555,7 @@ export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
     toolManager: createToolManagerMock(),
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
@@ -553,7 +583,7 @@ export const createRunnerDepsMock = (): CreateRunnerDepsMock => {
     http: httpServiceMock.createStartContract(),
     security: securityServiceMock.createStart(),
     savedObjects: savedObjectsServiceMock.createStartContract(),
-    uiSettings: uiSettingsServiceMock.createStartContract(),
+    uiSettings: createUiSettingsStartMock(),
     deductiveRegister: false,
     deploymentInfo: createDeploymentInfoMock(),
     spaces: spacesMock.createStart(),

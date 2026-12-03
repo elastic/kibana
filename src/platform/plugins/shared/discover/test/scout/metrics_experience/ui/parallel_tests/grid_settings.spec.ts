@@ -13,8 +13,7 @@ import { spaceTest, testData, DEFAULT_TIME_RANGE } from '../fixtures';
 /** The app scroll container is offset while a push flyout is open, so with none open it is zero. */
 const NO_PUSH_OFFSET = '0px';
 
-// Failing: See https://github.com/elastic/kibana/issues/308400
-spaceTest.describe.skip(
+spaceTest.describe(
   'Metrics in Discover - Grid Settings',
   { tag: testData.METRICS_EXPERIENCE_TAGS },
   () => {
