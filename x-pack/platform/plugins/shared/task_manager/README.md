@@ -517,7 +517,7 @@ Use `getRegisteredTypes` to get a list of all registered task types. This only r
 Use `schedule` to instruct TaskManager to schedule an instance of a TaskType at some point in the future.
 Please check the [Schedule options](#schedule-options) for the scheduling config details
 
-Pass `schedule(task, { requestImmediateClaim: true })` to also request a best-effort extra claim cycle, same as [`runSoon`](#runsoon)'s option of the same name. Only honored for an enabled task; ignored otherwise. The request does not change when the task is due: if `runAt` is in the future, or the `schedule` (for example an rrule) has no run due now, the extra cycle still happens but does not claim the task until it is due.
+Pass `schedule(task, { requestImmediateClaim: true })` to also request a best-effort extra claim cycle, same as [`runSoon`](#runsoon)'s option of the same name. Only honored for an enabled task; ignored otherwise. Only use it for tasks that are due right away: the request does not change when the task is due, so for a future `runAt` or a `schedule` with no run due now (for example an rrule), it only costs an index refresh and an extra claim cycle that won't claim the task.
 
 ```js
 export class Plugin {
