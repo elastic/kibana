@@ -17,6 +17,7 @@ import { useKibanaServices } from './use_kibana_services';
 
 const COMPACT_NUMBER_PATTERN = '0,0.[0]';
 const COMPACT_PERCENT_PATTERN = '0,0.[0]%';
+const PRECISE_PERCENT_PATTERN = '0,0.00%';
 const ERROR_RATE_PATTERN = '0,0.00';
 
 export interface Formatters {
@@ -24,6 +25,8 @@ export interface Formatters {
   formatNumber: (value: number) => string;
   /** A share between 0 and 1, with the `format:percent:defaultPattern` advanced setting. */
   formatPercent: (share: number) => string;
+  /** A share between 0 and 1 with two decimals, e.g. "99.50%" or "0.50%", for crash rates. */
+  formatPrecisePercent: (share: number) => string;
   /** An error rate, always with two decimals in the user's number locale, e.g. "0.10". */
   formatErrorRate: (rate: number) => string;
   /** A number with exactly `decimals` decimals in the user's number locale, e.g. "2,50" in German. */
@@ -52,6 +55,7 @@ export const createFormatters = (uiSettings: IUiSettingsClient): Formatters => {
   // Changes and KPI shares to one decimal at most, whatever the default patterns: "-4.949%" reads
   // as noise on a tile.
   const kpiPercent = new PercentFormat({ pattern: COMPACT_PERCENT_PATTERN }, getConfig);
+  const precisePercent = new PercentFormat({ pattern: PRECISE_PERCENT_PATTERN }, getConfig);
   const errorRate = new NumberFormat({ pattern: ERROR_RATE_PATTERN }, getConfig);
   const decimalFormats = new Map<number, NumberFormat>();
   const decimal = (decimals: number): NumberFormat => {
@@ -82,6 +86,7 @@ export const createFormatters = (uiSettings: IUiSettingsClient): Formatters => {
   return {
     formatNumber: (value) => number.convertToText(value),
     formatPercent: (share) => percent.convertToText(share),
+    formatPrecisePercent: (share) => precisePercent.convertToText(share),
     formatErrorRate: (rate) => errorRate.convertToText(rate),
     formatDecimal: (value, decimals) => decimal(decimals).convertToText(value),
     formatKpiPercent: (share) => kpiPercent.convertToText(share),

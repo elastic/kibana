@@ -47,7 +47,7 @@ export class CorePluginBPlugin implements Plugin {
           },
         },
         validate: {
-          query: schema.object({ id: schema.string() }),
+          query: schema.object({ id: schema.boundedString({ maxLength: 256 }) }),
           body: ({ bar, baz } = {}, { ok, badRequest }) => {
             if (typeof bar === 'string' && bar === baz) {
               return ok({ bar, baz });
