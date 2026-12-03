@@ -60,6 +60,17 @@ interface WrittenApiKeys {
   version?: string;
 }
 
+/** What the stored configuration document says about itself. It is not part of the unit API. */
+interface StoredUnitMetadata {
+  /**
+   * When the configuration was last written in full. Every full write resets it: a user save, but
+   * also a credential re-seal or a rollback. API key updates leave it alone.
+   */
+  created_at?: string;
+}
+
+export type StoredUnit = StreamsUnit.GetResponse & { metadata: StoredUnitMetadata };
+
 const emptyUnit = (): StreamsUnit.Configuration => ({
   sources: [],
   destinations: [],
@@ -197,7 +208,7 @@ export class StreamsUnitService {
     this.probeRemoteDestination = probeRemoteDestination;
   }
 
-  async getUnit(unitId: string): Promise<StreamsUnit.GetResponse> {
+  async getUnit(unitId: string): Promise<StoredUnit> {
     const unit = await this.readUnit(unitId);
     if (!unit) {
       throw new StatusError(`Streams unit [${unitId}] not found.`, 404);
@@ -601,7 +612,7 @@ export class StreamsUnitService {
     await this.deleteSavedObject(STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE, configuration.id);
   }
 
-  private async readUnit(unitId: string): Promise<StreamsUnit.GetResponse | undefined> {
+  private async readUnit(unitId: string): Promise<StoredUnit | undefined> {
     const configuration = await this.getConfigurationSavedObject(unitId);
     if (!configuration || isKeyOnly(configuration.attributes)) {
       return undefined;
@@ -612,6 +623,7 @@ export class StreamsUnitService {
     return {
       unit: configuration.attributes.unit,
       ui_metadata: uiMetadata?.attributes.metadata ?? {},
+      metadata: { created_at: configuration.created_at },
     };
   }
 

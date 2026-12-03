@@ -55,7 +55,9 @@ export const getStreamsUnitRoute = createServerRoute({
       logger,
     });
 
-    return await streamsUnitService.getUnit(params.path.id);
+    const { unit, ui_metadata: uiMetadata } = await streamsUnitService.getUnit(params.path.id);
+
+    return { unit, ui_metadata: uiMetadata };
   },
 });
 

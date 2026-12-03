@@ -156,7 +156,7 @@ describe('StreamsUnitService', () => {
     const soClient = createSoClient();
     soClient.get.mockImplementation(async (type: string) => {
       if (type === 'streams-configuration') {
-        return storedConfiguration;
+        return { ...storedConfiguration, created_at: '2026-12-01T10:00:00.000Z' };
       }
       return asSavedObject<StreamsUiMetadataSavedObjectAttributes>(
         'streams-ui-metadata',
@@ -174,6 +174,7 @@ describe('StreamsUnitService', () => {
     expect(response).toEqual({
       unit,
       ui_metadata: { nodes: { 'otlp-input': { x: 1, y: 2 } } },
+      metadata: { created_at: '2026-12-01T10:00:00.000Z' },
     });
     expect(response).not.toHaveProperty('secrets');
     expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
@@ -1199,7 +1200,7 @@ describe('StreamsUnitService', () => {
 
       const response = await service.getUnit('default');
 
-      expect(Object.keys(response).sort()).toEqual(['ui_metadata', 'unit']);
+      expect(Object.keys(response).sort()).toEqual(['metadata', 'ui_metadata', 'unit']);
       expect(JSON.stringify(response)).not.toContain('sealed');
     });
   });
