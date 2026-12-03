@@ -121,6 +121,11 @@ const makeNonConvertibleLayer = (
   failureReason,
 });
 
+interface PanelSearch {
+  panelQuery: Query | undefined;
+  panelFilters: Filter[];
+}
+
 /**
  * Inlines panel query/filters into a generated ES|QL string and maps injection
  * failures to conversion reasons. Callers decide whether to invoke this.
@@ -221,8 +226,12 @@ export const useEsqlConversionCheck = (
       : attributesPanelQuery;
     // Panel filter pills are not loaded into Redux during inline editing — read them
     // from the panel attributes.
-    const panelFilters: Filter[] = attributes.state.filters ?? [];
-    const shouldInlinePanelSearch = hasNonEmptyPanelQuery(panelQuery) || panelFilters.length > 0;
+    const panelSearch: PanelSearch = {
+      panelQuery,
+      panelFilters: attributes.state.filters ?? [],
+    };
+    const shouldInlinePanelSearch =
+      hasNonEmptyPanelQuery(panelSearch.panelQuery) || panelSearch.panelFilters.length > 0;
 
     const hasNonStaticReferenceLine = layerIds.some((layerId) => {
       const layerType = activeVisualization.getLayerType(layerId, state) ?? layerTypes.DATA;
@@ -317,8 +326,7 @@ export const useEsqlConversionCheck = (
       if (shouldInlinePanelSearch) {
         const inlined = inlinePanelSearchIntoEsql({
           esql: esqlQuery,
-          panelQuery,
-          panelFilters,
+          ...panelSearch,
           indexPattern,
         });
         if (!inlined.success) {
@@ -351,8 +359,7 @@ export const useEsqlConversionCheck = (
           coreStart,
           startDependencies,
           columnRoles,
-          panelQuery,
-          panelFilters,
+          panelSearch,
           shouldInlinePanelSearch
         )
       : undefined;
@@ -457,8 +464,7 @@ function tryConvertTrendlineLayer(
   coreStart: CoreStart,
   startDependencies: LensPluginStartDependencies,
   columnRoles: ColumnRoles,
-  panelQuery: Query | undefined,
-  panelFilters: Filter[],
+  panelSearch: PanelSearch,
   shouldInlinePanelSearch: boolean
 ):
   | { success: true; layer: ConvertibleLayer }
@@ -522,8 +528,7 @@ function tryConvertTrendlineLayer(
     if (shouldInlinePanelSearch) {
       const inlined = inlinePanelSearchIntoEsql({
         esql: esqlQuery,
-        panelQuery,
-        panelFilters,
+        ...panelSearch,
         indexPattern,
       });
       if (!inlined.success) {
