@@ -45,7 +45,13 @@ describe('INTO autocomplete', () => {
         },
       ],
     };
-    const suggestions = await suggest('FROM index | INTO ', context, 'into', undefined, autocomplete);
+    const suggestions = await suggest(
+      'FROM index | INTO ',
+      context,
+      'into',
+      undefined,
+      autocomplete
+    );
 
     expect(suggestions.map(({ label }) => label)).toEqual(['local-index']);
   });

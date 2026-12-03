@@ -100,10 +100,12 @@ export async function autocomplete(
   switch (getPosition(command as ESQLAstIntoCommand, innerText, cursorPosition)) {
     case IntoPosition.DESTINATION:
       // The trailing space moves the cursor past the destination, so WITH is suggested next.
-      return getSourceSuggestions(getWritableSources(context?.sources ?? []), []).map((suggestion) => ({
-        ...suggestion,
-        text: `${suggestion.text} `,
-      }));
+      return getSourceSuggestions(getWritableSources(context?.sources ?? []), []).map(
+        (suggestion) => ({
+          ...suggestion,
+          text: `${suggestion.text} `,
+        })
+      );
 
     case IntoPosition.AFTER_DESTINATION:
       // INTO must be the last command, so no pipe is suggested.
