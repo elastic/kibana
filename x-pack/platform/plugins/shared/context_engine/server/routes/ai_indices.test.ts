@@ -42,6 +42,7 @@ import {
   MAX_KI_EXCLUDE_TYPES,
   MAX_KI_GROUPS,
   MAX_KI_SEARCH_QUERY_LENGTH,
+  MAX_KI_TYPE_COUNTS_PATTERNS,
   MAX_KI_TYPE_FILTER_LENGTH,
   AI_INDEX_BY_ID_PATH,
   AI_INDEX_DESCRIBE_PATH,
@@ -54,6 +55,7 @@ import {
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_RESTORE_PATH,
   AI_INDEX_KI_LIST_PATH,
+  AI_INDEX_KI_TYPE_COUNTS_PATH,
   AI_INDEX_PATH,
   AI_INDEX_QUERY_PATH,
 } from '../../common/constants';
@@ -383,6 +385,7 @@ describe('ai indices routes', () => {
     await callRoute('PUT', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'a' }, body: {} });
     await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_LIST_PATH, { params: { aiIndexId: 'a' } });
+    await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_GROUPS_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_HISTOGRAM_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
@@ -409,7 +412,7 @@ describe('ai indices routes', () => {
     });
 
     expect(response.notFound.mock.calls).toEqual(
-      Array(15).fill([{ body: { message: 'Not Found' } }])
+      Array(16).fill([{ body: { message: 'Not Found' } }])
     );
     expect(aiIndexService.create).not.toHaveBeenCalled();
     expect(aiIndexService.put).not.toHaveBeenCalled();
@@ -435,6 +438,10 @@ describe('ai indices routes', () => {
       security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
     });
     expect(getRoute('GET', AI_INDEX_KI_LIST_PATH).config).toMatchObject({
+      access: 'internal',
+      security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
+    });
+    expect(getRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH).config).toMatchObject({
       access: 'internal',
       security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
     });
@@ -1613,6 +1620,63 @@ describe('ai indices routes', () => {
           event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
         })
       );
+    });
+  });
+
+  describe('GET /internal/context_engine/ai_index/{aiIndexId}/kis/_type_counts', () => {
+    const probe = {
+      columns: [
+        'id',
+        '@timestamp',
+        'updated_at',
+        'type',
+        'title',
+        'governance.lifecycle.status',
+      ].map((name) => ({ name })),
+      values: [],
+    };
+    const typeCounts = (values: unknown[][]) => ({
+      columns: [{ name: 'type' }, { name: 'count' }],
+      values,
+    });
+
+    const validateQuery = (query: unknown) =>
+      getQuerySchema('GET', AI_INDEX_KI_TYPE_COUNTS_PATH).validate(query);
+
+    it('accepts types as a string or a bounded array of bounded strings', () => {
+      expect(validateQuery({ types: 'fact.*' })).toEqual(
+        expect.objectContaining({ types: 'fact.*' })
+      );
+      expect(validateQuery({ types: ['fact.*', 'entity.*'] })).toEqual(
+        expect.objectContaining({ types: ['fact.*', 'entity.*'] })
+      );
+      const maxPatterns = Array.from({ length: MAX_KI_TYPE_COUNTS_PATTERNS }, (_, i) => `t${i}.*`);
+      expect(() => validateQuery({ types: maxPatterns })).not.toThrow();
+      expect(() => validateQuery({ types: [...maxPatterns, 'one-more'] })).toThrow('[types]');
+      expect(() => validateQuery({ types: 'a'.repeat(MAX_KI_TYPE_FILTER_LENGTH) })).not.toThrow();
+      expect(() => validateQuery({ types: 'a'.repeat(MAX_KI_TYPE_FILTER_LENGTH + 1) })).toThrow(
+        '[types]'
+      );
+      expect(() => validateQuery({ types: '' })).toThrow('[types]');
+    });
+
+    it('passes types to Elasticsearch as params, a single value as a list', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery.mockResolvedValueOnce(probe).mockResolvedValueOnce(typeCounts([['faq', 2]]));
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, {
+        params: { aiIndexId: 'customer_support' },
+        query: { types: 'fact.*' },
+      });
+
+      expect(esEsqlQuery.mock.calls[1][0]).toEqual({
+        query: expect.stringContaining('WHERE type LIKE (?typePattern0)'),
+        params: [{ typePattern0: 'fact.*' }],
+        allow_partial_results: false,
+      });
+      expect(response.ok).toHaveBeenCalledWith({
+        body: { types: [{ type: 'faq', count: 2 }], truncated: false },
+      });
     });
   });
 
