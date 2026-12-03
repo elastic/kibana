@@ -11,12 +11,14 @@ import { getDrilldownRegistry } from '../drilldowns/registry';
 import { getEmbeddableServerRegistry } from './registry';
 
 describe('embeddable server registry', () => {
-  test('returns the migrateOut of the registered definition with its transforms', () => {
+  test('returns the getReplacementPanel of the registered definition with its transforms', () => {
     const registry = getEmbeddableServerRegistry(getDrilldownRegistry());
-    const migrateOut = jest.fn();
-    registry.registerEmbeddableServerDefinition('source', { title: 'Source', migrateOut });
+    const getReplacementPanel = jest.fn();
+    registry.registerEmbeddableServerDefinition('source', { title: 'Source', getReplacementPanel });
 
-    expect(registry.getEmbeddableTransforms('source').migrateOut).toBe(migrateOut);
-    expect(registry.getEmbeddableTransforms('unknown').migrateOut).toBeUndefined();
+    expect(registry.getEmbeddableTransforms('source').getReplacementPanel).toBe(
+      getReplacementPanel
+    );
+    expect(registry.getEmbeddableTransforms('unknown').getReplacementPanel).toBeUndefined();
   });
 });

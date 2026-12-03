@@ -253,16 +253,18 @@ describe('transformPanelsOut', () => {
       },
     ]);
 
-    const mockSourceMigrateOut = (migrateOut: jest.Mock | (() => unknown)) =>
+    const mockSourceGetReplacementPanel = (getReplacementPanel: jest.Mock | (() => unknown)) =>
       mockGetTransforms.mockImplementation((type: string) => {
-        if (type === 'source') return { schema: passThroughSchema, migrateOut };
+        if (type === 'source') return { schema: passThroughSchema, getReplacementPanel };
         if (type === 'target') return { schema: passThroughSchema };
         return undefined;
       });
 
     it('replaces type and config when a migration succeeds', () => {
-      const migrateOut = jest.fn().mockReturnValue({ type: 'target', config: { migrated: true } });
-      mockSourceMigrateOut(migrateOut);
+      const getReplacementPanel = jest
+        .fn()
+        .mockReturnValue({ type: 'target', config: { migrated: true } });
+      mockSourceGetReplacementPanel(getReplacementPanel);
 
       expect(transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
         panels: [
@@ -275,20 +277,20 @@ describe('transformPanelsOut', () => {
         ],
         warnings: [],
       });
-      expect(migrateOut).toHaveBeenCalledWith({ foo: 'bar' });
+      expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' });
     });
 
     it('does not migrate panels when migratePanelTypes is false', () => {
-      const migrateOut = jest.fn();
-      mockSourceMigrateOut(migrateOut);
+      const getReplacementPanel = jest.fn();
+      mockSourceGetReplacementPanel(getReplacementPanel);
 
       const result = transformPanelsOut(panelsJSON, [], [], false);
-      expect(migrateOut).not.toHaveBeenCalled();
+      expect(getReplacementPanel).not.toHaveBeenCalled();
       expect(result.panels).toEqual([expect.objectContaining({ type: 'source' })]);
     });
 
     it('keeps a panel unchanged when the migration returns undefined', () => {
-      mockSourceMigrateOut(() => undefined);
+      mockSourceGetReplacementPanel(() => undefined);
 
       const result = transformPanelsOut(panelsJSON, [], [], false, true);
       expect(result.panels).toEqual([
@@ -298,7 +300,7 @@ describe('transformPanelsOut', () => {
     });
 
     it('drops a panel when the migration throws', () => {
-      mockSourceMigrateOut(() => {
+      mockSourceGetReplacementPanel(() => {
         throw new Error('migration failed');
       });
 
@@ -328,7 +330,7 @@ describe('transformPanelsOut', () => {
             }
           : {
               schema: passThroughSchema,
-              migrateOut: () => ({ type: 'target', config: { migrated: true } }),
+              getReplacementPanel: () => ({ type: 'target', config: { migrated: true } }),
             }
       );
 
@@ -342,7 +344,7 @@ describe('transformPanelsOut', () => {
     });
 
     it('keeps a migrated panel without validation when the target type has no schema', () => {
-      mockSourceMigrateOut(() => ({ type: 'unregistered', config: { migrated: true } }));
+      mockSourceGetReplacementPanel(() => ({ type: 'unregistered', config: { migrated: true } }));
 
       const result = transformPanelsOut(panelsJSON, [], [], false, true);
       expect(result.panels).toEqual([

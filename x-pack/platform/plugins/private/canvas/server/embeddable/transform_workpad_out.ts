@@ -150,13 +150,13 @@ export function transformWorkpadOut(
             fn.arguments.config[0] = encode(transformedConfig);
           }
 
-          const migrated = migratePanelTypes
-            ? transforms?.migrateOut?.(transformedConfig)
+          const replacement = migratePanelTypes
+            ? transforms?.getReplacementPanel?.(transformedConfig)
             : undefined;
-          if (migrated) {
-            fn.arguments.type[0] = migrated.type;
+          if (replacement) {
+            fn.arguments.type[0] = replacement.type;
             // By-value configs migrated by Canvas carry the embeddable type, so keep it in sync
-            fn.arguments.config[0] = encode({ ...migrated.config, type: migrated.type });
+            fn.arguments.config[0] = encode({ ...replacement.config, type: replacement.type });
           }
         } catch (error) {
           logger.warn(

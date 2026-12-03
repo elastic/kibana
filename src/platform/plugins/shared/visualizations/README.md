@@ -24,9 +24,9 @@ visualizations.registerLegacyPanelMigration('my_vis_type', {
   Throwing drops the panel with a `dropped_panel` warning.
 - Only one handler can be registered per vis type.
 
-The Visualizations plugin sets `migrateOut` on its `legacy_vis` embeddable server definition and
-passes each by-value panel to the handler for its `savedVis.type`. By-reference panels
-(`savedObjectId`) are not migrated and stay `legacy_vis`.
+The Visualizations plugin sets `getReplacementPanel` on its `legacy_vis` embeddable server
+definition and passes each by-value panel to the handler for its `savedVis.type`. By-reference
+panels (`savedObjectId`) are not migrated and stay `legacy_vis`.
 
 Vega (`vega` → `vega`) is the first handler. Markdown and the legacy Maps vis types (`tile_map`,
 `region_map`) are expected to follow.

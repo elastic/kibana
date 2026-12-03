@@ -14,7 +14,7 @@ import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import { VisualizationsPlugin } from './plugin';
 
 describe('VisualizationsPlugin', () => {
-  test('registers a legacy_vis migrateOut that runs the registered vis type migrations', () => {
+  test('registers a legacy_vis getReplacementPanel that runs the registered vis type migrations', () => {
     const embeddable = createEmbeddableSetupMock();
     const { registerLegacyPanelMigration } = new VisualizationsPlugin(
       coreMock.createPluginInitializerContext()
@@ -30,7 +30,7 @@ describe('VisualizationsPlugin', () => {
         ([type]) => type === VISUALIZE_EMBEDDABLE_TYPE
       ) ?? [];
     expect(
-      definition?.migrateOut?.({
+      definition?.getReplacementPanel?.({
         savedVis: { title: 'Vega', type: 'vega', params: {}, data: { aggs: [], searchSource: {} } },
       })
     ).toEqual({ type: 'vega', config: { spec: 'migrated' } });

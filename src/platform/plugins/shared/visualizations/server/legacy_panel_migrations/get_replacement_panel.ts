@@ -11,10 +11,10 @@ import type { VisualizeEmbeddableState } from '../../common/embeddable/types';
 import type { LegacyPanelMigration } from './types';
 
 /**
- * The legacy visualization panel's `migrateOut`: migrates a by-value panel with the migration
- * registered for its vis type. By-reference panels are left unchanged.
+ * The legacy visualization panel's `getReplacementPanel`: replaces a by-value panel using the
+ * migration registered for its vis type. By-reference panels are left unchanged.
  */
-export const getLegacyVisMigrateOut =
+export const getLegacyVisReplacementPanel =
   (getLegacyPanelMigration: (visType: string) => LegacyPanelMigration | undefined) =>
   (config: VisualizeEmbeddableState) => {
     if ('savedObjectId' in config && config.savedObjectId) return;

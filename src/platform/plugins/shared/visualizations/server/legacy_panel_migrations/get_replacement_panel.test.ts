@@ -9,7 +9,7 @@
 
 import type { SerializedVis } from '../../common';
 import { getTransforms } from '../../common/embeddable/transforms/get_transforms';
-import { getLegacyVisMigrateOut } from './migrate_out';
+import { getLegacyVisReplacementPanel } from './get_replacement_panel';
 import { getLegacyPanelMigrationRegistry } from './registry';
 
 const getSavedVis = (type: string): SerializedVis => ({
@@ -19,11 +19,11 @@ const getSavedVis = (type: string): SerializedVis => ({
   data: { aggs: [], searchSource: {} },
 });
 
-describe('legacy_vis migrateOut', () => {
+describe('legacy_vis getReplacementPanel', () => {
   const migrate = jest.fn();
   const registry = getLegacyPanelMigrationRegistry();
   registry.registerLegacyPanelMigration('vega', { to: 'vega', migrate });
-  const migrateOut = getLegacyVisMigrateOut(registry.getLegacyPanelMigration);
+  const getReplacementPanel = getLegacyVisReplacementPanel(registry.getLegacyPanelMigration);
 
   beforeEach(() => {
     migrate.mockReset();
@@ -34,7 +34,7 @@ describe('legacy_vis migrateOut', () => {
     const savedVis = getSavedVis('vega');
 
     expect(
-      migrateOut({
+      getReplacementPanel({
         title: 'Panel title',
         hide_border: true,
         time_range: { from: 'now-15m', to: 'now' },
@@ -84,8 +84,11 @@ describe('legacy_vis migrateOut', () => {
     });
     const byReferenceConfig = readBack({ title: 'By reference', savedObjectId: 'vis-id' });
 
-    expect(migrateOut(byReferenceConfig)).toBeUndefined();
-    expect(migrateOut(byValueConfig)).toEqual({ type: 'vega', config: { spec: 'migrated' } });
+    expect(getReplacementPanel(byReferenceConfig)).toBeUndefined();
+    expect(getReplacementPanel(byValueConfig)).toEqual({
+      type: 'vega',
+      config: { spec: 'migrated' },
+    });
     expect(migrate).toHaveBeenCalledTimes(1);
     const [{ savedVis, panelConfig }] = migrate.mock.calls[0];
     expect(savedVis.data.searchSource.filter[0].meta.index).toBe('logs-data-view');
@@ -93,18 +96,20 @@ describe('legacy_vis migrateOut', () => {
   });
 
   test('leaves a by-reference panel unchanged', () => {
-    expect(migrateOut({ savedObjectId: 'vis-id', savedVis: getSavedVis('vega') })).toBeUndefined();
+    expect(
+      getReplacementPanel({ savedObjectId: 'vis-id', savedVis: getSavedVis('vega') })
+    ).toBeUndefined();
     expect(migrate).not.toHaveBeenCalled();
   });
 
   test('leaves a panel unchanged when its vis type has no handler', () => {
-    expect(migrateOut({ savedVis: getSavedVis('pie') })).toBeUndefined();
+    expect(getReplacementPanel({ savedVis: getSavedVis('pie') })).toBeUndefined();
   });
 
   test('leaves a panel unchanged when the handler returns undefined', () => {
     migrate.mockReturnValue(undefined);
 
-    expect(migrateOut({ savedVis: getSavedVis('vega') })).toBeUndefined();
+    expect(getReplacementPanel({ savedVis: getSavedVis('vega') })).toBeUndefined();
   });
 
   test('throws when the handler throws', () => {
@@ -112,6 +117,6 @@ describe('legacy_vis migrateOut', () => {
       throw new Error('Invalid spec');
     });
 
-    expect(() => migrateOut({ savedVis: getSavedVis('vega') })).toThrow('Invalid spec');
+    expect(() => getReplacementPanel({ savedVis: getSavedVis('vega') })).toThrow('Invalid spec');
   });
 });

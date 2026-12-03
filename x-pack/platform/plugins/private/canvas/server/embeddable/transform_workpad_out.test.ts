@@ -532,7 +532,7 @@ describe('transformWorkpadOut panel type migrations', () => {
   ] as SavedObjectReference[];
   const getEmbeddableType = (transformedWorkpad: typeof workpad) =>
     fromExpression(transformedWorkpad.pages[0].elements[0].expression).chain[0].arguments.type[0];
-  const migrateOut = jest.fn();
+  const getReplacementPanel = jest.fn();
   const getTransforms = jest.mocked(embeddableService.getTransforms);
   const getTransformsImplementation = getTransforms.getMockImplementation();
 
@@ -540,9 +540,9 @@ describe('transformWorkpadOut panel type migrations', () => {
     jest.clearAllMocks();
     getTransforms.mockImplementation((type: string) => ({
       ...getTransformsImplementation?.(type),
-      migrateOut,
+      getReplacementPanel,
     }));
-    migrateOut.mockReturnValue({ type: 'vega', config: { title: 'Migrated' } });
+    getReplacementPanel.mockReturnValue({ type: 'vega', config: { title: 'Migrated' } });
   });
 
   afterAll(() => {
@@ -554,18 +554,21 @@ describe('transformWorkpadOut panel type migrations', () => {
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
     expect(getDecodedConfig(transformedWorkpad)).toEqual({ title: 'Migrated', type: 'vega' });
-    expect(migrateOut).toHaveBeenCalledWith({ title: 'Legacy vis', savedObjectId: 'vis-id' });
+    expect(getReplacementPanel).toHaveBeenCalledWith({
+      title: 'Legacy vis',
+      savedObjectId: 'vis-id',
+    });
   });
 
   it('does not migrate when migratePanelTypes is false', () => {
     const transformedWorkpad = transformWorkpadOut(workpad, references);
 
     expect(getEmbeddableType(transformedWorkpad)).toBe(VISUALIZE_EMBEDDABLE_TYPE);
-    expect(migrateOut).not.toHaveBeenCalled();
+    expect(getReplacementPanel).not.toHaveBeenCalled();
   });
 
   it('keeps the transformed element and logs a warning when the migration throws', () => {
-    migrateOut.mockImplementation(() => {
+    getReplacementPanel.mockImplementation(() => {
       throw new Error('Migration failed');
     });
 
@@ -591,6 +594,6 @@ describe('transformWorkpadOut panel type migrations', () => {
     );
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
-    expect(migrateOut).toHaveBeenCalledWith({ title: 'Stored' });
+    expect(getReplacementPanel).toHaveBeenCalledWith({ title: 'Stored' });
   });
 });

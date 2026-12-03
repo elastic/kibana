@@ -136,9 +136,11 @@ function transformPanel(
   let panelType = type;
   let schema = transforms?.schema;
 
-  const migrated = migratePanelTypes ? transforms?.migrateOut?.(transformedPanelConfig) : undefined;
-  if (migrated) {
-    ({ type: panelType, config: transformedPanelConfig } = migrated);
+  const replacement = migratePanelTypes
+    ? transforms?.getReplacementPanel?.(transformedPanelConfig)
+    : undefined;
+  if (replacement) {
+    ({ type: panelType, config: transformedPanelConfig } = replacement);
     schema = embeddableService?.getTransforms(panelType)?.schema;
   }
 
