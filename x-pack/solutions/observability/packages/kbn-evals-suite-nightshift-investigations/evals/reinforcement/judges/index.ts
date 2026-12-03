@@ -18,6 +18,7 @@ import {
   gradeSubmissions,
   isSeededTree,
   parseTreeMarkdown,
+  reinforcesTree,
   submissionsForTree,
 } from '../arguments';
 import type { ReinforcementTaskOutput } from '../types';
@@ -136,9 +137,7 @@ export const submitArgumentsEvaluator: ReinforcementEvaluator = {
     // A live run seeds no tree, so a confirmed cause needs a causal path on any tree it named.
     if (!input.prior_tree?.tree_id && confirmsCause(response)) {
       const causal = trees.some((tree) =>
-        (submissionsForTree(output.submissions, tree.tree_id).at(-1)?.traversals ?? []).some(
-          (traversal) => (traversal.causal_path ?? []).length > 0
-        )
+        reinforcesTree(submissionsForTree(output.submissions, tree.tree_id), tree.tree_id)
       );
       if (!causal) {
         graded.push({

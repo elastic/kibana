@@ -6,7 +6,12 @@
  */
 
 import { parseMermaidDecisionTree } from '@kbn/nightshift-decision-trees';
-import { gradeSubmissions, parseSubmissions, submissionsForTree } from './arguments';
+import {
+  gradeSubmissions,
+  parseSubmissions,
+  reinforcesTree,
+  submissionsForTree,
+} from './arguments';
 import type { SubmitArguments } from './types';
 
 const PRIOR = `flowchart TD
@@ -335,5 +340,98 @@ describe('submissionsForTree', () => {
     });
 
     expect(score).toBe(1);
+  });
+});
+
+describe('grading accepted submits', () => {
+  const TREE_ID = 'symptom:eql-slo-burn-rate';
+  const CONFIRMED = '{"status":"confirmed","candidate":"pod deleted"}';
+  const reinforcing: SubmitArguments = {
+    summary: 'Merged the duplicate pod nodes and marked the confirmed path.',
+    symptom_trees: [{ tree_id: TREE_ID, merged_nodes: [{ from: ['E3'], into: 'E2' }] }],
+    traversals: [
+      {
+        tree_id: TREE_ID,
+        visited_path: ['S1', 'E1', 'D1', { id: 'E2', condition: 'yes' }],
+        causal_path: ['D1', { id: 'E2', condition: 'yes' }],
+      },
+    ],
+  };
+  const noChange: SubmitArguments = {
+    summary: 'No tree changes.',
+    symptom_trees: [],
+    traversals: [
+      {
+        tree_id: TREE_ID,
+        visited_path: ['S1', 'E1', 'D1', { id: 'E2', condition: 'yes' }, 'X1'],
+        causal_path: [],
+      },
+    ],
+  };
+
+  it('passes when an earlier accepted submit reinforced the tree and a later one changed nothing', () => {
+    const submissions = [reinforcing, noChange];
+
+    const { score, explanation } = gradeSubmissions({
+      submissions,
+      prior,
+      submitted,
+      response: CONFIRMED,
+      requireMerge: true,
+    });
+
+    expect(explanation).not.toContain('is empty');
+    expect(score).toBe(1);
+    expect(reinforcesTree(submissions, TREE_ID)).toBe(true);
+  });
+
+  it('fails when the only causal path came from a submit the tool rejected', () => {
+    const submissions = [{ ...reinforcing, rejected: true }, noChange];
+
+    const { score, explanation } = gradeSubmissions({
+      submissions,
+      prior,
+      submitted,
+      response: CONFIRMED,
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain(`causal_path for ${TREE_ID} is empty`);
+    expect(reinforcesTree(submissions, TREE_ID)).toBe(false);
+  });
+
+  it('grades the last accepted submit, not a rejected retry after it', () => {
+    const { score } = gradeSubmissions({
+      submissions: [reinforcing, { summary: 'Broken retry.', traversals: [], rejected: true }],
+      prior,
+      submitted,
+      response: CONFIRMED,
+    });
+
+    expect(score).toBe(1);
+  });
+
+  it('fails an earlier causal path that no longer carries ✅ on the submitted tree', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [reinforcing, noChange],
+      prior,
+      submitted: parseMermaidDecisionTree(MERGED.replace('✅ ', ''), TREE_ID),
+      response: CONFIRMED,
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain('causal_path edges must carry ✅');
+  });
+
+  it('still grades the submits when the tool rejected every one', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [{ ...noChange, rejected: true }],
+      prior,
+      submitted,
+      response: CONFIRMED,
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain('Last rejected');
   });
 });

@@ -63,6 +63,27 @@ export const submissionsForTree = (
       ),
     }));
 
+/**
+ * The submits the tool accepted. The tool writes nothing for a rejected submit, so grading one
+ * would judge arguments that never took effect. When every submit was rejected, all are kept.
+ */
+export const acceptedSubmissions = (submissions: SubmitArguments[]): SubmitArguments[] => {
+  const accepted = submissions.filter((submission) => !submission.rejected);
+  return accepted.length > 0 ? accepted : submissions;
+};
+
+const carriesCausalPath = (submission: SubmitArguments, treeId: string): boolean =>
+  traversalsForTree(submission, treeId).some(
+    (traversal) => (traversal.causal_path ?? []).length > 0
+  );
+
+/**
+ * True when an accepted submit set a causal path on `treeId`. The tool reinforces a tree once per
+ * round, so a later submit without one does not undo it.
+ */
+export const reinforcesTree = (submissions: SubmitArguments[], treeId: string): boolean =>
+  acceptedSubmissions(submissions).some((submission) => carriesCausalPath(submission, treeId));
+
 /** Tree ids named on one submit call, in first-seen order. */
 export const treeIdsInSubmission = (submission: SubmitArguments | undefined): string[] => {
   const ids = [
@@ -153,13 +174,14 @@ const formatArguments = (submission: SubmitArguments): string =>
   );
 
 /**
- * Structural check of the last submit call against the investigation response, the tree before
- * the run, and the tree after it. A score of 1 means the agent passed a traversal for this tree,
- * the visit path is non-empty, the causal path is set only when the response confirms a cause,
- * and any declared merges agree with the two trees. With `requireMerge` the submit must declare a
- * merge, and with `requireCausalPath` a confirmed response must come with a causal path; both are
- * round-level rules the caller sets for the seeded tree only. Whether those merges and paths are
- * the right ones for the investigation is the LLM judge's job.
+ * Structural check of the last accepted submit call against the investigation response, the tree
+ * before the run, and the tree after it. A score of 1 means the agent passed a traversal for this
+ * tree, the visit path is non-empty, the causal path is set only when the response confirms a
+ * cause, and any declared merges agree with the two trees. With `requireMerge` an accepted submit
+ * must declare a merge, and with `requireCausalPath` a confirmed response must come with an
+ * accepted causal path; both are round-level rules the caller sets for the seeded tree only, and
+ * either may come from an earlier submit than the last. Whether those merges and paths are the
+ * right ones for the investigation is the LLM judge's job.
  */
 export const gradeSubmissions = ({
   submissions,
@@ -183,21 +205,25 @@ export const gradeSubmissions = ({
     };
   }
 
-  const last = submissions[submissions.length - 1];
+  const graded = acceptedSubmissions(submissions);
+  const last = graded[graded.length - 1];
   const problems: string[] = [];
   const treeId = submitted?.tree_id ?? prior?.tree_id;
   if (!submitted || !treeId) {
     problems.push('The submitted tree could not be parsed.');
   } else {
-    problems.push(...traversalProblems(last, treeId, response, requireCausalPath));
+    problems.push(...traversalProblems(last, treeId));
     problems.push(...mergeProblems(last, prior, submitted));
     problems.push(...pathProblems(last, submitted));
-    if (requireMerge && !declaresMerge(last, treeId)) {
+    problems.push(
+      ...causalPathProblems(graded, last, treeId, submitted, response, requireCausalPath)
+    );
+    if (requireMerge && !graded.some((submission) => declaresMerge(submission, treeId))) {
       problems.push(`This round folds duplicate nodes in ${treeId}, but merged_nodes is empty.`);
     }
   }
 
-  const rendered = `Last ${SUBMIT_TOOL} arguments:\n${formatArguments(last)}`;
+  const rendered = `Last ${last.rejected ? 'rejected' : 'accepted'} ${SUBMIT_TOOL} arguments:\n${formatArguments(last)}`;
   if (problems.length > 0) {
     return { score: 0, explanation: `${problems.join('\n')}\n\n${rendered}` };
   }
@@ -218,21 +244,12 @@ const declaresMerge = (submission: SubmitArguments, treeId: string): boolean =>
 const traversalsForTree = (submission: SubmitArguments, treeId: string): TraversalSubmission[] =>
   (submission.traversals ?? []).filter((traversal) => namesTree(traversal.tree_id, treeId));
 
-/**
- * The submit has to name the path this round followed, and a causal path only when it confirmed
- * one. A confirmed cause requires a causal path only when `requireCausalPath` is set.
- */
-const traversalProblems = (
-  submission: SubmitArguments,
-  treeId: string,
-  response: string,
-  requireCausalPath: boolean
-): string[] => {
+/** The submit has to name the path this round followed. */
+const traversalProblems = (submission: SubmitArguments, treeId: string): string[] => {
   const traversals = traversalsForTree(submission, treeId);
   if (traversals.length === 0) {
     return [`The submit has no traversal for ${treeId}.`];
   }
-  const confirmed = confirmsCause(response);
   const problems: string[] = [];
   for (const traversal of traversals) {
     if ((traversal.visited_path ?? []).length === 0) {
@@ -242,15 +259,45 @@ const traversalProblems = (
       ...walkEdges(traversal.visited_path, 'visited_path', treeId).problems,
       ...walkEdges(traversal.causal_path, 'causal_path', treeId).problems
     );
-    const causal = traversal.causal_path ?? [];
-    if (requireCausalPath && confirmed && causal.length === 0) {
-      problems.push(`The response confirms a cause, but causal_path for ${treeId} is empty.`);
-    }
-    if (!confirmed && causal.length > 0) {
-      problems.push(`The response does not confirm a cause, but causal_path for ${treeId} is set.`);
-    }
   }
   return problems;
+};
+
+/**
+ * A causal path only when the response confirmed a cause, and with `requireCausalPath` a confirmed
+ * cause needs one. Any accepted submit counts. When the causal path came from an earlier submit
+ * than the last, it must still resolve and carry ✅ on the submitted tree.
+ */
+const causalPathProblems = (
+  graded: SubmitArguments[],
+  last: SubmitArguments,
+  treeId: string,
+  submitted: DecisionTreeView,
+  response: string,
+  requireCausalPath: boolean
+): string[] => {
+  const confirmed = confirmsCause(response);
+  const sources = graded.filter((submission) => carriesCausalPath(submission, treeId));
+  if (!confirmed) {
+    return sources.length > 0
+      ? [`The response does not confirm a cause, but causal_path for ${treeId} is set.`]
+      : [];
+  }
+  const source = sources.at(-1);
+  if (!source) {
+    return requireCausalPath
+      ? [`The response confirms a cause, but causal_path for ${treeId} is empty.`]
+      : [];
+  }
+  if (source === last) return [];
+  return traversalsForTree(source, treeId).flatMap((traversal) => {
+    const causal = walkEdges(traversal.causal_path, 'causal_path', treeId);
+    return [
+      ...causal.problems,
+      ...unresolved(submitted, causal.refs, 'causal_path'),
+      ...unmarkedCausal(submitted, causal.refs),
+    ];
+  });
 };
 
 const mergeProblems = (

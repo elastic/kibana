@@ -33,6 +33,8 @@ export interface SubmitArguments {
   symptom_trees?: SymptomTreeSubmission[];
   traversals?: TraversalSubmission[];
   summary?: string;
+  /** Set by the reinforce step when the submit tool returned an error, so nothing was written. */
+  rejected?: boolean;
 }
 
 /** A tool call from the investigator round that the reinforcement agent replays. */

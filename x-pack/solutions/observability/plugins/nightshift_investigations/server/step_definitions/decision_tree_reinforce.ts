@@ -49,25 +49,32 @@ export const agentTraceId = (traceId: string | string[] | undefined): string | u
   return ids.at(-1);
 };
 
+const submitSteps = (steps: readonly ConversationRoundStep[] | undefined) =>
+  (steps ?? [])
+    .filter(isToolCallStep)
+    .filter((step) => step.tool_id === DECISION_TREE_SUBMIT_TOOL_ID);
+
+const isRejected = (step: ReturnType<typeof submitSteps>[number]): boolean =>
+  step.results.some((result) => result.type === ToolResultType.error);
+
 /** True when the last submit call returned a tool error. A completed step can still have been rejected. */
 export const lastSubmitRejected = (
   steps: readonly ConversationRoundStep[] | undefined
 ): boolean => {
-  const submits = (steps ?? [])
-    .filter(isToolCallStep)
-    .filter((step) => step.tool_id === DECISION_TREE_SUBMIT_TOOL_ID);
-  const last = submits.at(-1);
-  return last?.results.some((result) => result.type === ToolResultType.error) ?? false;
+  const last = submitSteps(steps).at(-1);
+  return last ? isRejected(last) : false;
 };
 
-/** Arguments of each submit call, so a micro-eval can grade them without a persisted conversation. */
+/**
+ * Arguments of each submit call, so a micro-eval can grade them without a persisted conversation.
+ * A call the tool rejected carries `rejected: true`, since it wrote nothing.
+ */
 export const submitArgumentsJson = (
   steps: readonly ConversationRoundStep[] | undefined
 ): string => {
-  const submissions = (steps ?? [])
-    .filter(isToolCallStep)
-    .filter((step) => step.tool_id === DECISION_TREE_SUBMIT_TOOL_ID)
-    .map((step) => step.params);
+  const submissions = submitSteps(steps).map((step) =>
+    isRejected(step) ? { ...step.params, rejected: true } : step.params
+  );
   const json = JSON.stringify(submissions);
   if (json.length <= SUBMIT_ARGUMENTS_JSON_LIMIT) return json;
   const last = JSON.stringify(submissions.slice(-1));
@@ -144,7 +151,7 @@ export const decisionTreeReinforceStepDefinition = ({
       submissions_json: z
         .string()
         .describe(
-          'JSON array of nightshift_submit_optimizer_result arguments, in call order. Empty when the agent did not submit.'
+          'JSON array of nightshift_submit_optimizer_result arguments, in call order, with `rejected: true` on calls the tool rejected. Empty when the agent did not submit.'
         ),
     }),
     handler: async (context) => {

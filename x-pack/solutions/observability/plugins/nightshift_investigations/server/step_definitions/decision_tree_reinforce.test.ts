@@ -372,7 +372,12 @@ describe('decisionTreeReinforceStepDefinition', () => {
 
     const output = await run({});
 
-    expect(output.output).toEqual(expect.objectContaining({ submit_rejected: true }));
+    expect(output.output).toEqual(
+      expect.objectContaining({
+        submit_rejected: true,
+        submissions_json: JSON.stringify([{ symptom_trees: [], traversals: [], rejected: true }]),
+      })
+    );
     expect(lastSubmitRejected([])).toBe(false);
   });
 

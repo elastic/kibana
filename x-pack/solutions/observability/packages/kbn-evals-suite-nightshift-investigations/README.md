@@ -550,7 +550,9 @@ a captured cluster transcript.
 A code evaluator checks that the submit includes a traversal for each tree it names, that the visit
 path is non-empty and resolves on the submitted tree, that a causal path is present only when the
 investigator response confirms a cause and those edges carry ✅, and that declared `merged_nodes`
-agree with the tree before the run and the tree after it. An LLM judge scores whether those merges
+agree with the tree before the run and the tree after it. It grades the submits the tool accepted:
+a rejected submit wrote nothing, and the causal path or merge may come from an earlier accepted
+submit than the last, since the tool reinforces a tree once per round. An LLM judge scores whether those merges
 and paths match the investigation. A run passes when its reinforce step finishes with a code score
 of 1, and the spec fails when fewer than 75% of runs pass: one miss in four replays passes, two
 fail. A replay that throws is a failed run rather than a failed experiment. A failed rollback
