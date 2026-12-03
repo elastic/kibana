@@ -89,6 +89,27 @@ describe('CRUDClient', () => {
       );
     });
 
+    it('sends only the cursor search request, without stored_fields or docvalue_fields', async () => {
+      await client.listEntities({
+        filter: { term: { 'entity.EngineMetadata.Type': 'host' } },
+        size: 10,
+        searchAfter: ['host:a', 1],
+        source: ['entity.id'],
+      });
+
+      const [request] = esClient.search.mock.calls[0];
+      expect(request).toEqual({
+        allow_no_indices: true,
+        ignore_unavailable: true,
+        index: expect.any(String),
+        query: { bool: { filter: [{ term: { 'entity.EngineMetadata.Type': 'host' } }] } },
+        size: 10,
+        sort: [{ '@timestamp': 'desc' }, { _shard_doc: 'desc' }],
+        search_after: ['host:a', 1],
+        _source: ['entity.id'],
+      });
+    });
+
     it('uses the given sort in place of @timestamp and still appends the _shard_doc tiebreaker', async () => {
       await client.listEntities({
         size: 10,
@@ -100,6 +121,62 @@ describe('CRUDClient', () => {
           sort: [{ 'entity.risk.calculated_score_norm': 'desc' }, { _shard_doc: 'desc' }],
         })
       );
+    });
+  });
+
+  describe('listEntityRiskInputs', () => {
+    it('reads the four fields from doc values without stored fields or _source', async () => {
+      esClient.search.mockResolvedValue({ hits: { hits: [] } } as unknown as Awaited<
+        ReturnType<typeof esClient.search>
+      >);
+
+      await client.listEntityRiskInputs({
+        filter: { term: { 'entity.EngineMetadata.Type': 'host' } },
+        size: 10,
+        searchAfter: ['host:t', 'host:a', 1],
+        sort: [{ 'entity.relationships.resolution.resolved_to': 'asc' }, { 'entity.id': 'asc' }],
+      });
+
+      const [request] = esClient.search.mock.calls[0];
+      expect(request).toEqual({
+        allow_no_indices: true,
+        ignore_unavailable: true,
+        index: expect.any(String),
+        query: { bool: { filter: [{ term: { 'entity.EngineMetadata.Type': 'host' } }] } },
+        size: 10,
+        sort: [
+          { 'entity.relationships.resolution.resolved_to': 'asc' },
+          { 'entity.id': 'asc' },
+          { _shard_doc: 'desc' },
+        ],
+        search_after: ['host:t', 'host:a', 1],
+        stored_fields: '_none_',
+        docvalue_fields: [
+          'entity.id',
+          'entity.relationships.resolution.resolved_to',
+          'asset.criticality',
+          'entity.attributes.watchlists',
+        ],
+      });
+      expect(request).not.toHaveProperty('_source');
+    });
+
+    it('maps the hits to entities and pages on the last hit even when it is dropped', async () => {
+      esClient.search.mockResolvedValue({
+        hits: {
+          hits: [
+            { fields: { 'entity.id': ['host:a'] }, sort: ['host:t', 'host:a', 1] },
+            { fields: { 'asset.criticality': ['high_impact'] }, sort: ['host:t', 'host:b', 2] },
+          ],
+        },
+      } as unknown as Awaited<ReturnType<typeof esClient.search>>);
+
+      const result = await client.listEntityRiskInputs({ size: 2 });
+
+      expect(result).toEqual({
+        entities: [{ entity: { id: 'host:a' } }],
+        nextSearchAfter: ['host:t', 'host:b', 2],
+      });
     });
   });
 
