@@ -1,0 +1,124 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import { isAbortError } from '../../../utils/with_deadline';
+import { deleteSliIndices } from '../sli_indices/delete_sli_indices';
+import { SLI_INDICES_BY_MAJOR_VERSION } from '../sli_indices/sli_indices';
+import { hasEmptyOldBaseCandidate, planSliEmptyIndexCleanup } from './plan_sli_empty_index_cleanup';
+
+// Maximum `size` accepted by the get transforms API.
+const TRANSFORMS_PAGE_SIZE = 1_000;
+
+interface Dependencies {
+  esClient: ElasticsearchClient;
+  logger: Logger;
+  signal: AbortSignal;
+  now: Date;
+}
+
+export const runSliEmptyIndexCleanup = async ({
+  esClient,
+  logger,
+  signal,
+  now,
+}: Dependencies): Promise<void> => {
+  const { indices = {} } = await esClient.indices.stats(
+    {
+      index: [...SLI_INDICES_BY_MAJOR_VERSION.values()].map(({ indexPattern }) => indexPattern),
+      metric: 'docs',
+      expand_wildcards: 'all',
+      filter_path: 'indices.*.primaries.docs.count',
+    },
+    { signal }
+  );
+
+  // A closed index has no stats, so it is kept.
+  const docsCountByIndex = new Map<string, number>();
+  for (const [index, { primaries }] of Object.entries(indices)) {
+    const docsCount = primaries?.docs?.count;
+    if (typeof docsCount === 'number') {
+      docsCountByIndex.set(index, docsCount);
+    }
+  }
+
+  const transformDestIndices = hasEmptyOldBaseCandidate(docsCountByIndex)
+    ? await fetchTransformDestIndices({ esClient, logger, signal })
+    : undefined;
+
+  const { emptyDated, emptyOldBase } = planSliEmptyIndexCleanup({
+    docsCountByIndex,
+    transformDestIndices,
+    now,
+  });
+  const toDelete = [...emptyDated, ...emptyOldBase];
+  if (toDelete.length === 0) {
+    logger.debug('No empty SLI index to delete');
+    return;
+  }
+
+  logger.info(
+    `Deleting ${toDelete.length} empty SLI indices (dated: ${emptyDated.length}, old base: ${emptyOldBase.length})`
+  );
+
+  await deleteSliIndices({
+    esClient,
+    logger,
+    signal,
+    indices: toDelete,
+    kind: 'empty',
+    taskName: 'Empty SLI index cleanup',
+  });
+};
+
+// Returns the destination indices of the SLO transforms, or undefined when they cannot all be listed.
+const fetchTransformDestIndices = async ({
+  esClient,
+  logger,
+  signal,
+}: Pick<Dependencies, 'esClient' | 'logger' | 'signal'>): Promise<Set<string> | undefined> => {
+  try {
+    const destIndices = new Set<string>();
+    let listed = 0;
+    let total = 0;
+    do {
+      const { count, transforms = [] } = await esClient.transform.getTransform(
+        {
+          transform_id: 'slo-*',
+          from: listed,
+          size: TRANSFORMS_PAGE_SIZE,
+          allow_no_match: true,
+          // Only the destination indices are read: skip the multi-KB transform configs.
+          filter_path: 'count,transforms.dest.index',
+        },
+        { signal }
+      );
+      total = count;
+      if (transforms.length === 0) {
+        break;
+      }
+      for (const { dest } of transforms) {
+        if (dest.index) {
+          destIndices.add(dest.index);
+        }
+      }
+      listed += transforms.length;
+    } while (listed < total);
+
+    if (listed < total) {
+      logger.warn(`Listed ${listed} of ${total} SLO transforms, keeping old SLI base indices`);
+      return undefined;
+    }
+    return destIndices;
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
+    logger.warn(`Failed to list SLO transforms, keeping old SLI base indices: ${error.message}`);
+    return undefined;
+  }
+};

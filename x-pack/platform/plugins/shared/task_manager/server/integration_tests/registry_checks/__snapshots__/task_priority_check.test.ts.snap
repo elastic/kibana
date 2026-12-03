@@ -36,6 +36,10 @@ Array [
   },
   Object {
     "priority": 1,
+    "taskType": "slo:sli-empty-index-cleanup-task",
+  },
+  Object {
+    "priority": 1,
     "taskType": "security-solution-ea-backfill-alert-entity-id",
   },
 ]

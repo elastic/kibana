@@ -29,6 +29,7 @@ const baseConfig: SLOConfig = {
   healthScanTaskEnabled: true,
   staleInstancesCleanupTaskEnabled: false,
   compositeSloSummaryTaskEnabled: true,
+  sliEmptyIndexCleanupTaskEnabled: true,
   enabled: true,
 };
 

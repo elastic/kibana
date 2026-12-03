@@ -78,6 +78,7 @@ describe('CompositeSloSummaryTask', () => {
     healthScanTaskEnabled: true,
     staleInstancesCleanupTaskEnabled: false,
     compositeSloSummaryTaskEnabled: true,
+    sliEmptyIndexCleanupTaskEnabled: true,
     enabled: true,
     experimental: {
       ruleFormV2: { enabled: false },
