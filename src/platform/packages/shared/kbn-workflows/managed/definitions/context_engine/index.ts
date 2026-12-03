@@ -8,18 +8,19 @@
  */
 
 import DREAMING_YAML from './dreaming.yaml';
-import TRACE_DREAMING_YAML from './dreaming_traces.yaml';
-import TRACE_DREAMING_BATCH_YAML from './dreaming_traces_batch.yaml';
+import DREAMING_BATCH_YAML from './dreaming_batch.yaml';
+import TRANSCRIPT_DREAMING_YAML from './dreaming_transcripts.yaml';
+import TRANSCRIPT_DREAMING_BATCH_YAML from './dreaming_transcripts_batch.yaml';
 import FEEDBACK_ANALYSIS_YAML from './feedback_analysis.yaml';
 import MAINTENANCE_YAML from './maintenance.yaml';
 import RELATIONSHIPS_YAML from './relationships.yaml';
+import RELATIONSHIPS_BATCH_YAML from './relationships_batch.yaml';
 import type { ManagedWorkflowDefinition, ManagedWorkflowTemplateValues } from '../../types';
 
 export const CONTEXT_ENGINE_FEEDBACK_ANALYSIS_WORKFLOW_ID =
   'system-context-engine-feedback-analysis';
 
-export interface ContextEngineFeedbackAnalysisWorkflowTemplateValues
-  extends ManagedWorkflowTemplateValues {
+export interface ContextEngineFeedbackAnalysisWorkflowTemplateValues extends ManagedWorkflowTemplateValues {
   /** The AI index this instance analyzes. */
   aiIndexId: string;
   /** How often the workflow runs. */
@@ -90,72 +91,97 @@ const renderJsonTemplate = (template: string, values: Record<string, unknown>): 
 export const memoryConcurrencyKeyFor = (instanceKey: string): string =>
   `context-engine-memory-${instanceKey}`;
 
-/** Consolidates the memories of one AI index into long-term facts and entities. */
+/** Consolidates the session memories of one AI index into long-term facts and entities. */
 export const CONTEXT_ENGINE_DREAMING_WORKFLOW = {
   id: CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 7,
+  version: 11,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(DREAMING_YAML, {
       __NAME__: `Dreaming: ${values.aiIndexId}`,
       __AI_INDEX_ID__: values.aiIndexId,
       __CONCURRENCY_KEY__: memoryConcurrencyKeyFor(values.instanceKey),
-      __MEMORIES_INDEX__: values.memoriesIndex,
       __INTERVAL_MINUTES__: values.intervalMinutes,
-      __CONNECTOR_ID__: values.connectorId,
-      __INSTRUCTIONS__: values.instructions,
-      __FACT_TYPES__: values.factTypes,
-      __ENTITY_TYPES__: values.entityTypes,
+      __BATCH_WORKFLOW_ID__: `${CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID}-${values.instanceKey}`,
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
 } as const satisfies ManagedWorkflowDefinition<ContextEngineDreamingWorkflowTemplateValues>;
 
-export const CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID = 'system-context-engine-trace-dreaming';
+export const CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID = 'system-context-engine-batch-dreaming';
 
-/** The same config as dreaming, which trace dreaming runs alongside on the same schedule. */
-export type ContextEngineTraceDreamingWorkflowTemplateValues =
+/** The same config as dreaming: a batch is consolidated with its types and instructions. */
+export type ContextEngineDreamingBatchWorkflowTemplateValues =
   ContextEngineDreamingWorkflowTemplateValues;
 
 /**
- * Extracts long-term facts and entities from the agent conversations the trace sources of one AI
- * index record.
+ * Consolidates one batch of memories into long-term facts and entities, against the existing ones
+ * most like the batch.
  */
-export const CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW = {
-  id: CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID,
+export const CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW = {
+  id: CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 6,
+  version: 1,
   billable: false,
   yamlTemplate: (values) =>
-    renderJsonTemplate(TRACE_DREAMING_YAML, {
-      __NAME__: `Trace dreaming: ${values.aiIndexId}`,
+    renderJsonTemplate(DREAMING_BATCH_YAML, {
+      __NAME__: `Dreaming batch: ${values.aiIndexId}`,
+      __AI_INDEX_ID__: values.aiIndexId,
+      __MEMORIES_INDEX__: values.memoriesIndex,
+      __CONNECTOR_ID__: values.connectorId,
+      __INSTRUCTIONS__: values.instructions,
+      __FACT_TYPES__: values.factTypes,
+      __ENTITY_TYPES__: values.entityTypes,
+    }),
+  management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
+} as const satisfies ManagedWorkflowDefinition<ContextEngineDreamingBatchWorkflowTemplateValues>;
+
+export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID =
+  'system-context-engine-transcript-dreaming';
+
+/** The same config as dreaming, which transcript dreaming runs alongside on the same schedule. */
+export type ContextEngineTranscriptDreamingWorkflowTemplateValues =
+  ContextEngineDreamingWorkflowTemplateValues;
+
+/**
+ * Extracts long-term facts and entities from the agent conversations saved as session events for
+ * one AI index.
+ */
+export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW = {
+  id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+  pluginId: 'contextEngine',
+  version: 9,
+  billable: false,
+  yamlTemplate: (values) =>
+    renderJsonTemplate(TRANSCRIPT_DREAMING_YAML, {
+      __NAME__: `Transcript dreaming: ${values.aiIndexId}`,
       __AI_INDEX_ID__: values.aiIndexId,
       __CONCURRENCY_KEY__: memoryConcurrencyKeyFor(values.instanceKey),
       __INTERVAL_MINUTES__: values.intervalMinutes,
-      __BATCH_WORKFLOW_ID__: `${CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID}-${values.instanceKey}`,
+      __BATCH_WORKFLOW_ID__: `${CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID}-${values.instanceKey}`,
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
-} as const satisfies ManagedWorkflowDefinition<ContextEngineTraceDreamingWorkflowTemplateValues>;
+} as const satisfies ManagedWorkflowDefinition<ContextEngineTranscriptDreamingWorkflowTemplateValues>;
 
-export const CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID =
-  'system-context-engine-trace-dreaming-batch';
+export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID =
+  'system-context-engine-transcript-dreaming-batch';
 
 /** The same config as dreaming: a batch is extracted with its types and instructions. */
-export type ContextEngineTraceDreamingBatchWorkflowTemplateValues =
+export type ContextEngineTranscriptDreamingBatchWorkflowTemplateValues =
   ContextEngineDreamingWorkflowTemplateValues;
 
 /**
- * Extracts long-term facts and entities from one batch of agent rounds, without reading the AI
+ * Extracts long-term facts and entities from one batch of agent turns, without reading the AI
  * index's existing ones.
  */
-export const CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW = {
-  id: CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID,
+export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW = {
+  id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 5,
+  version: 7,
   billable: false,
   yamlTemplate: (values) =>
-    renderJsonTemplate(TRACE_DREAMING_BATCH_YAML, {
-      __NAME__: `Trace dreaming batch: ${values.aiIndexId}`,
+    renderJsonTemplate(TRANSCRIPT_DREAMING_BATCH_YAML, {
+      __NAME__: `Transcript dreaming batch: ${values.aiIndexId}`,
       __AI_INDEX_ID__: values.aiIndexId,
       __CONNECTOR_ID__: values.connectorId,
       __INSTRUCTIONS__: values.instructions,
@@ -163,7 +189,7 @@ export const CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW = {
       __ENTITY_TYPES__: values.entityTypes,
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
-} as const satisfies ManagedWorkflowDefinition<ContextEngineTraceDreamingBatchWorkflowTemplateValues>;
+} as const satisfies ManagedWorkflowDefinition<ContextEngineTranscriptDreamingBatchWorkflowTemplateValues>;
 
 export const CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID = 'system-context-engine-relationships';
 
@@ -178,7 +204,7 @@ export type ContextEngineRelationshipsWorkflowTemplateValues =
 export const CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW = {
   id: CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 4,
+  version: 5,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(RELATIONSHIPS_YAML, {
@@ -187,18 +213,45 @@ export const CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW = {
       __CONCURRENCY_KEY__: memoryConcurrencyKeyFor(values.instanceKey),
       __MEMORIES_INDEX__: values.memoriesIndex,
       __INTERVAL_MINUTES__: values.intervalMinutes,
+      __BATCH_WORKFLOW_ID__: `${CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID}-${values.instanceKey}`,
+    }),
+  management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
+} as const satisfies ManagedWorkflowDefinition<ContextEngineRelationshipsWorkflowTemplateValues>;
+
+export const CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID =
+  'system-context-engine-batch-relationships';
+
+/** The same config as dreaming: a batch is linked with its relationship types and instructions. */
+export type ContextEngineRelationshipsBatchWorkflowTemplateValues =
+  ContextEngineDreamingWorkflowTemplateValues;
+
+/**
+ * Links one batch of facts and entities with relationships, against the existing entities, facts
+ * and relationships most like the batch.
+ */
+export const CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW = {
+  id: CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
+  pluginId: 'contextEngine',
+  version: 1,
+  billable: false,
+  yamlTemplate: (values) =>
+    renderJsonTemplate(RELATIONSHIPS_BATCH_YAML, {
+      __NAME__: `Relationships batch: ${values.aiIndexId}`,
+      __AI_INDEX_ID__: values.aiIndexId,
+      __MEMORIES_INDEX__: values.memoriesIndex,
       __CONNECTOR_ID__: values.connectorId,
       __INSTRUCTIONS__: values.instructions,
       __RELATIONSHIP_TYPES__: values.relationshipTypes,
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
-} as const satisfies ManagedWorkflowDefinition<ContextEngineRelationshipsWorkflowTemplateValues>;
+} as const satisfies ManagedWorkflowDefinition<ContextEngineRelationshipsBatchWorkflowTemplateValues>;
 
 export const CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID = 'system-context-engine-maintenance';
 
 /** The part of the dreaming config maintenance reuses, and its own settings. */
 export interface ContextEngineMaintenanceWorkflowTemplateValues
-  extends ManagedWorkflowTemplateValues,
+  extends
+    ManagedWorkflowTemplateValues,
     Pick<
       ContextEngineDreamingWorkflowTemplateValues,
       'aiIndexId' | 'instanceKey' | 'connectorId' | 'instructions'

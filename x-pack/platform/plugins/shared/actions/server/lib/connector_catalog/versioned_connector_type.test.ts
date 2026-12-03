@@ -73,11 +73,11 @@ const executorOptions = (specVersion?: string) =>
     secrets: {},
     globalAuthHeaders: { 'x-version': 'from-caller' },
     ...(specVersion ? { specVersion } : {}),
-  } as unknown as ActionTypeExecutorOptions<
+  }) as unknown as ActionTypeExecutorOptions<
     Record<string, unknown>,
     Record<string, unknown>,
     Record<string, unknown>
-  >);
+  >;
 
 const run = async (versioned: VersionedConnectorType, specVersion?: string) => {
   const { executor } = versioned.actionType;
