@@ -20,7 +20,11 @@ import type {
   TermsIndexPatternColumn,
 } from '../datasources/operations';
 import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
-import { isColumnFormatted, isColumnOfType } from '../datasources/form_based/helpers';
+import {
+  getSamplingValue,
+  isColumnFormatted,
+  isColumnOfType,
+} from '../datasources/form_based/helpers';
 import { AUTO_TARGET_NUMBER_OF_BUCKETS, DEFAULT_STATIC_VALUE } from './constants';
 import { convertToAbsoluteDateRange } from './date_range';
 import { resolveTimeShift } from './time_shift';
@@ -218,6 +222,278 @@ const createHelperAliasAllocator = (
   };
 };
 
+interface ConvertMetricParams {
+  colId: string;
+  col: GenericIndexPatternColumn;
+  layer: FormBasedLayer;
+  indexPattern: IndexPattern;
+  uiSettings: UiSettingsReader;
+  dateRange: DateRange;
+  absDateRange: ReturnType<typeof convertToAbsoluteDateRange>;
+  histogramBarsTarget: number;
+  hasDateHistogram: boolean;
+  columnRoles?: ColumnRoles;
+  metricOutputNamesByColId: Map<string, string>;
+  metricExpressionsByColId: Map<string, string>;
+  esAggsIdMap: Record<string, OriginalColumn[]>;
+}
+
+const convertMetric = ({
+  colId,
+  col,
+  layer,
+  indexPattern,
+  uiSettings,
+  dateRange,
+  absDateRange,
+  histogramBarsTarget,
+  hasDateHistogram,
+  columnRoles,
+  metricOutputNamesByColId,
+  metricExpressionsByColId,
+  esAggsIdMap,
+}: ConvertMetricParams): EsqlConversion => {
+  // Check for specific unsupported operations before general toESQL check
+  if (col.operationType === 'formula') {
+    return getEsqlQueryFailedResult('formula_not_supported');
+  }
+
+  const toESQL = getToEsqlFn(col.operationType);
+  if (!toESQL) {
+    return getEsqlQueryFailedResult('function_not_supported', col.operationType);
+  }
+  const meta = getEsqlOperationMeta(col.operationType);
+
+  const wrapInFilter = Boolean(meta.filterable && col.filter?.query);
+  const wrapInTimeFilter =
+    meta.canReduceTimeRange &&
+    !hasDateHistogram &&
+    col.reducedTimeRange &&
+    indexPattern.timeFieldName;
+
+  if (wrapInTimeFilter) {
+    return getEsqlQueryFailedResult('reduced_time_range_not_supported');
+  }
+
+  const format =
+    // 1. User-configured format in Lens (highest priority)
+    (isColumnFormatted(col) ? col.params?.format : undefined) ??
+    // 2. Operation-specific format
+    meta.getSerializedFormat?.(col, col, indexPattern, uiSettings, dateRange) ??
+    // 3. Field's default format from data view
+    ('sourceField' in col
+      ? col.sourceField === '___records___'
+        ? { id: 'number' }
+        : undefined
+      : undefined);
+
+  const rawResult = toESQL(
+    {
+      ...col,
+      timeShift: resolveTimeShift(
+        col.timeShift,
+        absDateRange,
+        histogramBarsTarget,
+        hasDateHistogram
+      ),
+    },
+    wrapInFilter || wrapInTimeFilter ? `${colId}-metric` : colId,
+    indexPattern,
+    layer,
+    uiSettings,
+    dateRange
+  );
+
+  if (!rawResult) {
+    return getEsqlQueryFailedResult('function_not_supported', col.operationType);
+  }
+
+  let filterClause = '';
+  if (wrapInFilter && col.filter) {
+    const { query, language } = col.filter;
+    if ((language !== 'kuery' && language !== 'lucene') || typeof query !== 'string') {
+      return getEsqlQueryFailedResult('function_not_supported', col.operationType);
+    }
+    const cmd = language === 'kuery' ? 'KQL' : 'QSTR';
+    const filteredQueryString = query.replace(/"""/g, '').trim();
+    filterClause = ` WHERE ${cmd}(${esql.str(filteredQueryString)})`;
+  }
+
+  const fullStatsMetricExpression = rawResult.template + filterClause;
+
+  const statsColumnAlias = columnRoles?.[colId];
+  const statsMetricFragment = statsColumnAlias
+    ? `${statsColumnAlias} = ${fullStatsMetricExpression}`
+    : fullStatsMetricExpression;
+
+  // Key must match the STATS output column name: alias if set, else the bare expression.
+  // Use the same truthy check as statsMetricFragment so empty string roles map to the bare expression.
+  const esAggsIdMapKey = statsColumnAlias ? statsColumnAlias : fullStatsMetricExpression;
+
+  metricOutputNamesByColId.set(colId, esAggsIdMapKey);
+  metricExpressionsByColId.set(colId, fullStatsMetricExpression);
+
+  esAggsIdMap[esAggsIdMapKey] = [
+    ...(esAggsIdMap[esAggsIdMapKey] ?? []),
+    ...createEsAggsIdMapEntry({
+      col,
+      colId,
+      format,
+      layer,
+      indexPattern,
+      uiSettings,
+      dateRange,
+    }),
+  ];
+
+  return {
+    esql: statsMetricFragment,
+    outputName: esAggsIdMapKey,
+  } satisfies EsqlConversionResult;
+};
+
+interface ResolveBucketExpressionParams {
+  colId: string;
+  col: GenericIndexPatternColumn;
+  index: number;
+  layer: FormBasedLayer;
+  indexPattern: IndexPattern;
+  uiSettings: UiSettingsReader;
+  dateRange: DateRange;
+  absDateRange: ReturnType<typeof convertToAbsoluteDateRange>;
+  histogramBarsTarget: number;
+  hasDateHistogram: boolean;
+  resolvedBucketExprs: Map<number, string>;
+  usedBucketAliases: Set<string>;
+  bucketAliasesByExpression: Map<string, string>;
+  esAggsIdMap: Record<string, OriginalColumn[]>;
+}
+
+const resolveBucketExpression = ({
+  colId,
+  col,
+  index,
+  layer,
+  indexPattern,
+  uiSettings,
+  dateRange,
+  absDateRange,
+  histogramBarsTarget,
+  hasDateHistogram,
+  resolvedBucketExprs,
+  usedBucketAliases,
+  bucketAliasesByExpression,
+  esAggsIdMap,
+}: ResolveBucketExpressionParams): EsqlConversion => {
+  const toESQL = getToEsqlFn(col.operationType);
+  if (!toESQL) {
+    return getEsqlQueryFailedResult('function_not_supported', col.operationType);
+  }
+  const meta = getEsqlOperationMeta(col.operationType);
+
+  const wrapInFilter = Boolean(meta.filterable && col.filter?.query);
+  const wrapInTimeFilter =
+    meta.canReduceTimeRange &&
+    !hasDateHistogram &&
+    col.reducedTimeRange &&
+    indexPattern.timeFieldName;
+
+  let intervalInMs: number | undefined;
+  if (isColumnOfType<DateHistogramIndexPatternColumn>('date_histogram', col)) {
+    const { interval } = getTimeZoneAndInterval(col, indexPattern);
+
+    if (interval === AUTO_INTERVAL) {
+      if (hasDateRange(dateRange)) {
+        const { toDate, fromDate } = absDateRange;
+        const absDate = new Date(toDate).getTime() - new Date(fromDate).getTime();
+        const rangeDuration = moment.duration(absDate, 'ms');
+        const intervalDuration = calculateAuto.near(AUTO_TARGET_NUMBER_OF_BUCKETS, rangeDuration);
+        intervalInMs = intervalDuration?.as('ms') ?? DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
+      } else {
+        // Fall back to default 1h when date range is missing
+        intervalInMs = DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
+      }
+    } else {
+      const cleanInterval = (i: string) => SINGLE_CHAR_INTERVAL[i] ?? i;
+      const esInterval = convertIntervalToEsInterval(cleanInterval(interval));
+      intervalInMs = moment.duration(esInterval.value, esInterval.unit).as('ms');
+    }
+  }
+
+  if (
+    isColumnOfType<DateHistogramIndexPatternColumn>('date_histogram', col) &&
+    col.params?.includeEmptyRows
+  ) {
+    return getEsqlQueryFailedResult('include_empty_rows_not_supported');
+  }
+
+  const rawResult = toESQL(
+    {
+      ...col,
+      timeShift: resolveTimeShift(
+        col.timeShift,
+        absDateRange,
+        histogramBarsTarget,
+        hasDateHistogram
+      ),
+    },
+    wrapInFilter || wrapInTimeFilter ? `${colId}-metric` : colId,
+    indexPattern,
+    layer,
+    uiSettings,
+    dateRange
+  );
+
+  if (!rawResult) {
+    return getEsqlQueryFailedResult('function_not_supported', col.operationType);
+  }
+
+  // Use source field name as alias for bucket expressions containing named params
+  // to ensure stable column names in ES|QL results (params get resolved to literal values)
+  const needsAlias =
+    rawResult.template.includes('?_tstart') || rawResult.template.includes('?_tend');
+  let bucketAlias = bucketAliasesByExpression.get(rawResult.template);
+  if (!bucketAlias) {
+    bucketAlias = needsAlias && 'sourceField' in col ? col.sourceField : undefined;
+    // Guard against alias collisions between different expressions. Identical
+    // expressions reuse their existing alias so duplicate columns still collapse.
+    if (bucketAlias && usedBucketAliases.has(bucketAlias)) {
+      bucketAlias = `${bucketAlias}_${colId}`;
+    }
+    if (bucketAlias) {
+      usedBucketAliases.add(bucketAlias);
+      bucketAliasesByExpression.set(rawResult.template, bucketAlias);
+    }
+  }
+  const esAggsId = bucketAlias ?? rawResult.template;
+  resolvedBucketExprs.set(index, esAggsId);
+
+  const format =
+    // 1. User-configured format in Lens (highest priority)
+    (isColumnFormatted(col) ? col.params?.format : undefined) ??
+    // 2. Operation-specific format
+    meta.getSerializedFormat?.(col, col, indexPattern, uiSettings, dateRange) ??
+    // 3. Field's default format from data view (buckets don't need fallback)
+    undefined;
+
+  esAggsIdMap[esAggsId] = [
+    ...(esAggsIdMap[esAggsId] ?? []),
+    ...createEsAggsIdMapEntry({
+      col,
+      colId,
+      format,
+      interval: intervalInMs,
+      layer,
+      indexPattern,
+      uiSettings,
+      dateRange,
+      includeSourceField: true,
+    }),
+  ];
+
+  return { esql: rawResult.template, outputName: esAggsId };
+};
+
 export function generateEsqlQuery(
   esAggEntries: Array<readonly [string, GenericIndexPatternColumn]>,
   layer: FormBasedLayer,
@@ -241,6 +517,10 @@ export function generateEsqlQuery(
     if ('sourceField' in col && indexPattern.getFieldByName(col.sourceField)?.runtime) {
       return getEsqlQueryFailedResult('runtime_field_not_supported');
     }
+  }
+
+  if (getSamplingValue(layer) !== 1) {
+    return getEsqlQueryFailedResult('sampling_not_supported');
   }
 
   // indexPattern.title is the actual ES pattern
@@ -321,105 +601,23 @@ export function generateEsqlQuery(
   // Same keys, but the unaliased STATS expression, so an outer top-N rank can re-aggregate it
   // under its own alias.
   const metricExpressionsByColId = new Map<string, string>();
-  const metricsResult: EsqlConversion[] = regularMetricEntries.map(([colId, col]) => {
-    // Check for specific unsupported operations before general toESQL check
-    if (col.operationType === 'formula') {
-      return getEsqlQueryFailedResult('formula_not_supported');
-    }
-
-    const toESQL = getToEsqlFn(col.operationType);
-    if (!toESQL) {
-      return getEsqlQueryFailedResult('function_not_supported', col.operationType);
-    }
-    const meta = getEsqlOperationMeta(col.operationType);
-
-    const wrapInFilter = Boolean(meta.filterable && col.filter?.query);
-    const wrapInTimeFilter =
-      meta.canReduceTimeRange &&
-      !hasDateHistogram &&
-      col.reducedTimeRange &&
-      indexPattern.timeFieldName;
-
-    if (wrapInTimeFilter) {
-      return getEsqlQueryFailedResult('reduced_time_range_not_supported');
-    }
-
-    const format =
-      // 1. User-configured format in Lens (highest priority)
-      (isColumnFormatted(col) ? col.params?.format : undefined) ??
-      // 2. Operation-specific format
-      meta.getSerializedFormat?.(col, col, indexPattern, uiSettings, dateRange) ??
-      // 3. Field's default format from data view
-      ('sourceField' in col
-        ? col.sourceField === '___records___'
-          ? { id: 'number' }
-          : undefined
-        : undefined);
-
-    const rawResult = toESQL(
-      {
-        ...col,
-        timeShift: resolveTimeShift(
-          col.timeShift,
-          absDateRange,
-          histogramBarsTarget,
-          hasDateHistogram
-        ),
-      },
-      wrapInFilter || wrapInTimeFilter ? `${colId}-metric` : colId,
-      indexPattern,
+  const metricsResult: EsqlConversion[] = regularMetricEntries.map(([colId, col]) =>
+    convertMetric({
+      colId,
+      col,
       layer,
+      indexPattern,
       uiSettings,
-      dateRange
-    );
-
-    if (!rawResult) {
-      return getEsqlQueryFailedResult('function_not_supported', col.operationType);
-    }
-
-    let filterClause = '';
-    if (wrapInFilter && col.filter) {
-      const { query, language } = col.filter;
-      if ((language !== 'kuery' && language !== 'lucene') || typeof query !== 'string') {
-        return getEsqlQueryFailedResult('function_not_supported', col.operationType);
-      }
-      const cmd = language === 'kuery' ? 'KQL' : 'QSTR';
-      const filteredQueryString = query.replace(/"""/g, '').trim();
-      filterClause = ` WHERE ${cmd}(${esql.str(filteredQueryString)})`;
-    }
-
-    const fullStatsMetricExpression = rawResult.template + filterClause;
-
-    const statsColumnAlias = columnRoles?.[colId];
-    const statsMetricFragment = statsColumnAlias
-      ? `${statsColumnAlias} = ${fullStatsMetricExpression}`
-      : fullStatsMetricExpression;
-
-    // Key must match the STATS output column name: alias if set, else the bare expression.
-    // Use the same truthy check as statsMetricFragment so empty string roles map to the bare expression.
-    const esAggsIdMapKey = statsColumnAlias ? statsColumnAlias : fullStatsMetricExpression;
-
-    metricOutputNamesByColId.set(colId, esAggsIdMapKey);
-    metricExpressionsByColId.set(colId, fullStatsMetricExpression);
-
-    esAggsIdMap[esAggsIdMapKey] = [
-      ...(esAggsIdMap[esAggsIdMapKey] ?? []),
-      ...createEsAggsIdMapEntry({
-        col,
-        colId,
-        format,
-        layer,
-        indexPattern,
-        uiSettings,
-        dateRange,
-      }),
-    ];
-
-    return {
-      esql: statsMetricFragment,
-      outputName: esAggsIdMapKey,
-    } satisfies EsqlConversionResult;
-  });
+      dateRange,
+      absDateRange,
+      histogramBarsTarget,
+      hasDateHistogram,
+      columnRoles,
+      metricOutputNamesByColId,
+      metricExpressionsByColId,
+      esAggsIdMap,
+    })
+  );
 
   // Check for metric conversion errors with a type guard
   if (!areValidEsqlConversionItems(metricsResult)) {
@@ -504,115 +702,24 @@ export function generateEsqlQuery(
   const resolvedBucketExprs = new Map<number, string>();
   const usedBucketAliases = new Set<string>();
   const bucketAliasesByExpression = new Map<string, string>();
-  const bucketsResult: EsqlConversion[] = bucketEsAggsEntries.map(([colId, col], index) => {
-    const toESQL = getToEsqlFn(col.operationType);
-    if (!toESQL) {
-      return getEsqlQueryFailedResult('function_not_supported', col.operationType);
-    }
-    const meta = getEsqlOperationMeta(col.operationType);
-
-    const wrapInFilter = Boolean(meta.filterable && col.filter?.query);
-    const wrapInTimeFilter =
-      meta.canReduceTimeRange &&
-      !hasDateHistogram &&
-      col.reducedTimeRange &&
-      indexPattern.timeFieldName;
-
-    let intervalInMs: number | undefined;
-    if (isColumnOfType<DateHistogramIndexPatternColumn>('date_histogram', col)) {
-      const { interval } = getTimeZoneAndInterval(col, indexPattern);
-
-      if (interval === AUTO_INTERVAL) {
-        if (hasDateRange(dateRange)) {
-          const { toDate, fromDate } = absDateRange;
-          const absDate = new Date(toDate).getTime() - new Date(fromDate).getTime();
-          const rangeDuration = moment.duration(absDate, 'ms');
-          const intervalDuration = calculateAuto.near(AUTO_TARGET_NUMBER_OF_BUCKETS, rangeDuration);
-          intervalInMs = intervalDuration?.as('ms') ?? DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
-        } else {
-          // Fall back to default 1h when date range is missing
-          intervalInMs = DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
-        }
-      } else {
-        const cleanInterval = (i: string) => SINGLE_CHAR_INTERVAL[i] ?? i;
-        const esInterval = convertIntervalToEsInterval(cleanInterval(interval));
-        intervalInMs = moment.duration(esInterval.value, esInterval.unit).as('ms');
-      }
-    }
-
-    if (
-      isColumnOfType<DateHistogramIndexPatternColumn>('date_histogram', col) &&
-      col.params?.includeEmptyRows
-    ) {
-      return getEsqlQueryFailedResult('include_empty_rows_not_supported');
-    }
-
-    const rawResult = toESQL(
-      {
-        ...col,
-        timeShift: resolveTimeShift(
-          col.timeShift,
-          absDateRange,
-          histogramBarsTarget,
-          hasDateHistogram
-        ),
-      },
-      wrapInFilter || wrapInTimeFilter ? `${colId}-metric` : colId,
-      indexPattern,
+  const bucketsResult: EsqlConversion[] = bucketEsAggsEntries.map(([colId, col], index) =>
+    resolveBucketExpression({
+      colId,
+      col,
+      index,
       layer,
+      indexPattern,
       uiSettings,
-      dateRange
-    );
-
-    if (!rawResult) {
-      return getEsqlQueryFailedResult('function_not_supported', col.operationType);
-    }
-
-    // Use source field name as alias for bucket expressions containing named params
-    // to ensure stable column names in ES|QL results (params get resolved to literal values)
-    const needsAlias =
-      rawResult.template.includes('?_tstart') || rawResult.template.includes('?_tend');
-    let bucketAlias = bucketAliasesByExpression.get(rawResult.template);
-    if (!bucketAlias) {
-      bucketAlias = needsAlias && 'sourceField' in col ? col.sourceField : undefined;
-      // Guard against alias collisions between different expressions. Identical
-      // expressions reuse their existing alias so duplicate columns still collapse.
-      if (bucketAlias && usedBucketAliases.has(bucketAlias)) {
-        bucketAlias = `${bucketAlias}_${colId}`;
-      }
-      if (bucketAlias) {
-        usedBucketAliases.add(bucketAlias);
-        bucketAliasesByExpression.set(rawResult.template, bucketAlias);
-      }
-    }
-    const esAggsId = bucketAlias ?? rawResult.template;
-    resolvedBucketExprs.set(index, esAggsId);
-
-    const format =
-      // 1. User-configured format in Lens (highest priority)
-      (isColumnFormatted(col) ? col.params?.format : undefined) ??
-      // 2. Operation-specific format
-      meta.getSerializedFormat?.(col, col, indexPattern, uiSettings, dateRange) ??
-      // 3. Field's default format from data view (buckets don't need fallback)
-      undefined;
-
-    esAggsIdMap[esAggsId] = [
-      ...(esAggsIdMap[esAggsId] ?? []),
-      ...createEsAggsIdMapEntry({
-        col,
-        colId,
-        format,
-        interval: intervalInMs,
-        layer,
-        indexPattern,
-        uiSettings,
-        dateRange,
-        includeSourceField: true,
-      }),
-    ];
-
-    return { esql: rawResult.template, outputName: esAggsId };
-  });
+      dateRange,
+      absDateRange,
+      histogramBarsTarget,
+      hasDateHistogram,
+      resolvedBucketExprs,
+      usedBucketAliases,
+      bucketAliasesByExpression,
+      esAggsIdMap,
+    })
+  );
 
   // Check for bucket conversion errors with type guard
   if (!areValidEsqlConversionItems(bucketsResult)) {
@@ -628,10 +735,85 @@ export function generateEsqlQuery(
 
   // Error checks above narrowed these to successful conversions, so collect their
   // fragments, keeping one per ES|QL output column
-  const validMetrics = dedupeFragmentsByOutputName(metricsResult);
-  const validBuckets = dedupeFragmentsByOutputName(bucketsResult);
+  const metricFragments = dedupeFragmentsByOutputName(metricsResult);
+  const bucketFragments = dedupeFragmentsByOutputName(bucketsResult);
 
-  if (validBuckets.length > 0) {
+  const bucketPipelineFailure = buildBucketPipeline({
+    queryParts,
+    bucketFragments,
+    bucketsResult,
+    metricFragments,
+    innerTermsBucket,
+    resolvedBucketExprs,
+    metricOutputNamesByColId,
+    metricExpressionsByColId,
+    layer,
+    indexPattern,
+    source,
+    timeFilter,
+    hasTrailingBuckets,
+    leadingBucketEntries,
+    bucketEsAggsEntries,
+  });
+  if (bucketPipelineFailure) {
+    return bucketPipelineFailure;
+  }
+
+  // Add EVAL statements for static values after STATS/SORT
+  if (staticValueEvals.length > 0) {
+    queryParts.push(`EVAL ${staticValueEvals.join(', ')}`);
+  }
+
+  const queryString = queryParts.join(' | ');
+  try {
+    const query = esql(queryString);
+    return {
+      success: true,
+      esql: query.print('basic'),
+      partialRows,
+      esAggsIdMap,
+    };
+  } catch (e) {
+    return getEsqlQueryFailedResult('unknown');
+  }
+}
+
+interface BuildBucketPipelineParams {
+  queryParts: string[];
+  bucketFragments: string[];
+  bucketsResult: EsqlConversionResult[];
+  metricFragments: string[];
+  innerTermsBucket: { col: TermsIndexPatternColumn; index: number } | undefined;
+  resolvedBucketExprs: Map<number, string>;
+  metricOutputNamesByColId: Map<string, string>;
+  metricExpressionsByColId: Map<string, string>;
+  layer: FormBasedLayer;
+  indexPattern: IndexPattern;
+  source: string;
+  timeFilter: string | undefined;
+  hasTrailingBuckets: boolean;
+  leadingBucketEntries: Array<readonly [string, GenericIndexPatternColumn]>;
+  bucketEsAggsEntries: Array<readonly [string, GenericIndexPatternColumn]>;
+}
+
+const buildBucketPipeline = ({
+  queryParts,
+  bucketFragments,
+  bucketsResult,
+  metricFragments,
+  innerTermsBucket,
+  resolvedBucketExprs,
+  metricOutputNamesByColId,
+  metricExpressionsByColId,
+  layer,
+  indexPattern,
+  source,
+  timeFilter,
+  hasTrailingBuckets,
+  leadingBucketEntries,
+  bucketEsAggsEntries,
+}: BuildBucketPipelineParams): EsqlQueryFailure | undefined => {
+  if (bucketFragments.length > 0) {
     // Alias bucket expressions that use named params so column names are stable.
     // `esql.col()` escapes alias names that are not valid bare identifiers
     // (e.g. `my-field` -> `` `my-field` ``), matching the raw column name in results.
@@ -658,38 +840,48 @@ export function generateEsqlQuery(
         ),
       ].join(', ');
     const buildStatsClause = (leadingGroups: string[] = []): string | undefined =>
-      validMetrics.length > 0
-        ? `STATS ${validMetrics.join(', ')} BY ${buildStatsGroups(leadingGroups)}`
+      metricFragments.length > 0
+        ? `STATS ${metricFragments.join(', ')} BY ${buildStatsGroups(leadingGroups)}`
         : undefined;
     // Unlike the plain clause, Other always needs the STATS so the key collapses into one group.
     const buildOtherBucketStatsClause = (
       leadingGroups: string[],
       keyOverride: { groupExpr: string; keyAlias: string }
     ): string =>
-      `STATS ${validMetrics.length > 0 ? `${validMetrics.join(', ')} ` : ''}BY ${buildStatsGroups(
-        leadingGroups,
-        keyOverride
-      )}`;
+      `STATS ${
+        metricFragments.length > 0 ? `${metricFragments.join(', ')} ` : ''
+      }BY ${buildStatsGroups(leadingGroups, keyOverride)}`;
 
     if (innerTermsBucket) {
+      // DSL terms break metric ties by the term key in ascending order.
+      const keyTieBreak = (bucketExpr: string): EsqlSortKey => ({
+        expr: quoteEsqlColumnRef(bucketExpr),
+        direction: 'ASC',
+      });
+
       // "Rank by" resolves either to the bucket's own field (alphabetical) or to the
-      // STATS output name of the metric it ranks by.
-      const resolveTermsSortKey = (
+      // STATS output name of the metric it ranks by, followed by the key tie-break.
+      const resolveTermsSortKeys = (
         col: TermsIndexPatternColumn,
         bucketIndex: number
-      ): EsqlSortKey | undefined => {
+      ): EsqlSortKey[] | undefined => {
         const { orderBy, orderDirection } = col.params;
-        let expr: string | undefined;
+        const bucketExpr = resolvedBucketExprs.get(bucketIndex);
+        if (bucketExpr === undefined) {
+          return undefined;
+        }
+        const direction = orderDirection.toUpperCase();
 
         if (orderBy.type === 'alphabetical') {
-          expr = resolvedBucketExprs.get(bucketIndex);
-        } else if (orderBy.type === 'column') {
-          expr = metricOutputNamesByColId.get(orderBy.columnId);
+          return [{ expr: quoteEsqlColumnRef(bucketExpr), direction }];
         }
-
-        return expr
-          ? { expr: quoteEsqlColumnRef(expr), direction: orderDirection.toUpperCase() }
-          : undefined;
+        if (orderBy.type === 'column') {
+          const metricExpr = metricOutputNamesByColId.get(orderBy.columnId);
+          return metricExpr
+            ? [{ expr: quoteEsqlColumnRef(metricExpr), direction }, keyTieBreak(bucketExpr)]
+            : undefined;
+        }
+        return undefined;
       };
 
       const allocateHelperAlias = createHelperAliasAllocator(
@@ -747,11 +939,13 @@ export function generateEsqlQuery(
           : [{ expr: keyAlias, direction }];
 
       const { size, orderBy, orderDirection } = innerTermsBucket.col.params;
-      const innerSortKey = resolveTermsSortKey(innerTermsBucket.col, innerTermsBucket.index);
+      const innerSortKeys = resolveTermsSortKeys(innerTermsBucket.col, innerTermsBucket.index);
 
-      if (!innerSortKey) {
+      if (!innerSortKeys) {
         return getEsqlQueryFailedResult('terms_rank_metric_not_supported');
       }
+      // The ranking key alone, without the tie-break, for paths that add their own.
+      const [innerRankKey] = innerSortKeys;
 
       const fieldExpr = resolvedBucketExprs.get(innerTermsBucket.index);
       if (fieldExpr === undefined) {
@@ -833,13 +1027,15 @@ export function generateEsqlQuery(
             })
           );
         } else {
+          // Alphabetical ranking already sorts by the field, so the tie-break dedupes away.
+          const seriesSortKeys = [seriesSortKey, keyTieBreak(fieldExpr)];
           queryParts.push(
             buildOuterTopNFilter({
               source,
               timeFilter,
               groupExpr: fieldExpr,
               scoreFragment,
-              sortClause: formatSortKeys([seriesSortKey]),
+              sortClause: formatSortKeys(seriesSortKeys),
               size,
             })
           );
@@ -853,7 +1049,7 @@ export function generateEsqlQuery(
             queryParts.push(statsClause);
           }
 
-          queryParts.push(`SORT ${formatSortKeys([seriesSortKey, ...trailingSortKeys])}`);
+          queryParts.push(`SORT ${formatSortKeys([...seriesSortKeys, ...trailingSortKeys])}`);
 
           if (rankAlias) {
             queryParts.push(`DROP ${rankAlias}`);
@@ -886,7 +1082,7 @@ export function generateEsqlQuery(
             orderDirection: outerDirection,
             size: outerSize,
           } = col.params;
-          let outerSortKey: EsqlSortKey | undefined;
+          let outerBucketSortKeys: EsqlSortKey[] | undefined;
           let scoreFragment: string | undefined;
 
           if (outerOrderBy.type === 'column') {
@@ -894,19 +1090,22 @@ export function generateEsqlQuery(
             if (metricExpression) {
               const rankAlias = getOuterRankAlias(col.sourceField);
               scoreFragment = `${rankAlias} = ${metricExpression}`;
-              outerSortKey = { expr: rankAlias, direction: outerDirection.toUpperCase() };
+              outerBucketSortKeys = [
+                { expr: rankAlias, direction: outerDirection.toUpperCase() },
+                keyTieBreak(bucketExpr),
+              ];
               outerRankStats.push(`INLINE STATS ${scoreFragment} BY ${bucketExpr}`);
               outerRankAliases.push(rankAlias);
             }
           } else {
-            outerSortKey = resolveTermsSortKey(col, index);
+            outerBucketSortKeys = resolveTermsSortKeys(col, index);
             scoreFragment = OUTER_TOP_N_GROUPING_ONLY_METRIC;
           }
 
-          if (!outerSortKey || !scoreFragment) {
+          if (!outerBucketSortKeys || !scoreFragment) {
             return getEsqlQueryFailedResult('terms_rank_metric_not_supported');
           }
-          outerSortKeys.push(outerSortKey);
+          outerSortKeys.push(...outerBucketSortKeys);
 
           outerTopNFilters.push(
             buildOuterTopNFilter({
@@ -914,7 +1113,7 @@ export function generateEsqlQuery(
               timeFilter,
               groupExpr: bucketExpr,
               scoreFragment,
-              sortClause: formatSortKeys([outerSortKey]),
+              sortClause: formatSortKeys(outerBucketSortKeys),
               size: outerSize,
             })
           );
@@ -963,7 +1162,7 @@ export function generateEsqlQuery(
                 getOtherBucketRankSortKeys(
                   keyAlias,
                   orderDirectionUpper,
-                  orderBy.type === 'column' ? innerSortKey : undefined
+                  orderBy.type === 'column' ? innerRankKey : undefined
                 )
               ),
               limit: size + 1,
@@ -1036,14 +1235,17 @@ export function generateEsqlQuery(
             if (rankAlias) {
               queryParts.push(`INLINE STATS ${scoreFragment} BY ${keyAlias}`);
             }
+            // DSL inner terms skip documents without the field; filtering after the outer rank
+            // keeps those documents in the outer ranking, as DSL does.
             queryParts.push(
+              `WHERE ${fieldExpr} IS NOT NULL`,
               buildOtherBucketStatsClause(rankAlias ? [rankAlias] : [], {
                 groupExpr: outerExpr,
                 keyAlias,
               })
             );
             // Inner ranking picks which rows survive LIMIT BY per outer key (incl. Other).
-            queryParts.push(`SORT ${formatSortKeys([innerSortKey])}`);
+            queryParts.push(`SORT ${formatSortKeys(innerSortKeys)}`);
             queryParts.push(`LIMIT ${size} BY ${keyAlias}`);
             queryParts.push(
               ...buildOtherBucketOutputParts({
@@ -1052,14 +1254,21 @@ export function generateEsqlQuery(
                 flagAlias,
                 sortClause: formatSortKeys([
                   ...getOtherBucketRankSortKeys(keyAlias, orderDirectionUpper, metricSortKey),
-                  innerSortKey,
+                  ...innerSortKeys,
                 ]),
                 dropAliases: rankAlias ? [rankAlias] : [],
               })
             );
           } else {
             // Filters run before STATS so the aggregation only sees the kept outer values.
-            queryParts.push(...outerTopNFilters, ...outerRankStats);
+            // Outer values are already non-null through `IN`; the inner field is filtered after
+            // the outer rank so documents without it still count towards that rank, as in DSL,
+            // and a null group cannot take a top-N slot that DSL terms never rank.
+            queryParts.push(
+              ...outerTopNFilters,
+              ...outerRankStats,
+              `WHERE ${fieldExpr} IS NOT NULL`
+            );
             // Rank columns are constant per outer value, so grouping by them keeps the same groups
             // and only carries them through STATS.
             const statsClause = buildStatsClause(outerRankAliases);
@@ -1068,7 +1277,7 @@ export function generateEsqlQuery(
             }
 
             // This SORT decides which rows survive LIMIT BY, so it carries the inner ranking only.
-            queryParts.push(`SORT ${formatSortKeys([innerSortKey])}`);
+            queryParts.push(`SORT ${formatSortKeys(innerSortKeys)}`);
 
             if (outerBuckets.length === 0) {
               queryParts.push(`LIMIT ${size}`);
@@ -1081,7 +1290,7 @@ export function generateEsqlQuery(
               );
               // The ranking above is consumed by LIMIT BY, so outer dimensions are ordered
               // afterwards; the inner key trails it to keep each group internally ranked.
-              queryParts.push(`SORT ${formatSortKeys([...outerSortKeys, innerSortKey])}`);
+              queryParts.push(`SORT ${formatSortKeys([...outerSortKeys, ...innerSortKeys])}`);
 
               // No Lens column reads the rank columns, so the result keeps the chart's columns only.
               if (outerRankAliases.length > 0) {
@@ -1118,27 +1327,11 @@ export function generateEsqlQuery(
       }
     }
   } else {
-    if (validMetrics.length > 0) {
-      const statsBody = validMetrics.join(', ');
+    if (metricFragments.length > 0) {
+      const statsBody = metricFragments.join(', ');
       queryParts.push(`STATS ${statsBody}`);
     }
   }
 
-  // Add EVAL statements for static values after STATS/SORT
-  if (staticValueEvals.length > 0) {
-    queryParts.push(`EVAL ${staticValueEvals.join(', ')}`);
-  }
-
-  const queryString = queryParts.join(' | ');
-  try {
-    const query = esql(queryString);
-    return {
-      success: true,
-      esql: query.print('basic'),
-      partialRows,
-      esAggsIdMap,
-    };
-  } catch (e) {
-    return getEsqlQueryFailedResult('unknown');
-  }
-}
+  return undefined;
+};
