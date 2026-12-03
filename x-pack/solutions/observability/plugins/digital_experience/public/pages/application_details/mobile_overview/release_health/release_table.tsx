@@ -109,7 +109,7 @@ const FREEZE_RATE_DESCRIPTION = i18n.translate(
   'xpack.digitalExperience.mobile.releases.table.freezeRateDescription',
   {
     defaultMessage:
-      "Share of the release's sessions with at least one ANR (EDOT Android) or hang (EDOT iOS). Unlike Google Play's ANR rate, it counts sessions, not daily users, and every ANR, seen by the user or not.",
+      "Share of the release's sessions with at least one ANR (EDOT Android) or hang (EDOT iOS), on the platforms whose SDK has reported one. Unlike Google Play's ANR rate, it counts sessions, not daily users, and every ANR, seen by the user or not.",
   }
 );
 
@@ -117,7 +117,7 @@ const FREEZE_RATE_NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.mobile.releases.table.freezeRateNotEnoughDataTooltip',
   {
     defaultMessage:
-      'A release needs at least {minSessions} sessions in the time range to show a freeze rate.',
+      'A release needs at least {minSessions} sessions in the time range, on the platforms whose SDK reports freezes, to show a freeze rate.',
     values: { minSessions: MIN_RELEASE_SESSIONS },
   }
 );
@@ -126,7 +126,7 @@ const FREEZES_NOT_REPORTED_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.mobile.releases.table.freezesNotReportedTooltip',
   {
     defaultMessage:
-      "EDOT hasn't reported an ANR or a hang for this application over the time range or the {days} days before its end, so there's no freeze rate: its SDK versions may not detect freezes.",
+      "EDOT hasn't reported an ANR (Android) or a hang (iOS) for this application on this release's platforms over the time range or the {days} days before its end, so there's no freeze rate: their SDK versions may not detect freezes.",
     values: { days: FREEZE_REPORTS_LOOKBACK_MS / (24 * 60 * 60 * 1000) },
   }
 );
@@ -173,14 +173,12 @@ const releaseColumns = ({
   totalSessions,
   selectedRelease,
   onSelectRelease,
-  reportsFreezes,
 }: {
   colors: ReadonlyMap<string, string>;
   formatters: Formatters;
   totalSessions: number | undefined;
   selectedRelease: string | undefined;
   onSelectRelease: (release: string | undefined) => void;
-  reportsFreezes: boolean;
 }): Array<EuiBasicTableColumn<MobileReleaseRow>> => [
   {
     field: 'release',
@@ -289,8 +287,8 @@ const releaseColumns = ({
     ...metricColumnPreset<MobileReleaseRow>(),
     sortable: true,
     'data-test-subj': 'digitalExperienceMobileReleaseFreezeRate',
-    render: (freezeRate: number | null) => {
-      if (!reportsFreezes) {
+    render: (freezeRate: number | null, { freezesReported }: MobileReleaseRow) => {
+      if (!freezesReported) {
         return (
           <EuiToolTip content={FREEZES_NOT_REPORTED_TOOLTIP}>
             <span tabIndex={0}>
@@ -349,11 +347,8 @@ export function ReleaseTable({
   onSelectRelease,
   sort,
   onSort,
-  reportsFreezes,
 }: {
   releases: MobileReleaseRow[];
-  /** Without, the freeze rates read as unknown rather than 0%. */
-  reportsFreezes: boolean;
   colors: ReadonlyMap<string, string>;
   selectedRelease: string | undefined;
   onSelectRelease: (release: string | undefined) => void;
@@ -385,7 +380,6 @@ export function ReleaseTable({
           totalSessions,
           selectedRelease,
           onSelectRelease,
-          reportsFreezes,
         })}
         sorting={{ sort }}
         onChange={onChange}

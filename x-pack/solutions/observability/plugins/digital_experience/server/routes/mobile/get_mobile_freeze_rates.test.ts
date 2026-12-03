@@ -37,7 +37,11 @@ const REPORTED: Row[] = [{ anrs: 3, hangs: 2 }];
 
 const setup = (
   { reports = REPORTED, ...rows }: Partial<Record<QueryKind, Row[]>> = {},
-  { days = 3, start = START }: { days?: number; start?: number } = {}
+  {
+    days = 3,
+    start = START,
+    end = start + days * DAY,
+  }: { days?: number; start?: number; end?: number } = {}
 ) => {
   const { client, esClient } = createTracedEsClientMock();
   const rowsOf: Partial<Record<QueryKind, Row[]>> = { reports, ...rows };
@@ -49,7 +53,7 @@ const setup = (
       esClient,
       filters: { serviceName: 'shop-mobile', osName: 'Android' },
       start,
-      end: start + days * DAY,
+      end,
       environment: 'production',
       timeZone: 'Europe/Madrid',
     });
@@ -238,7 +242,7 @@ describe('getMobileFreezeRates', () => {
       'BY bucket = BUCKET(@timestamp, 1 day), device_model = COALESCE('
     );
     expect(request.query).toContain(
-      'WHERE device_model IS NOT NULL AND bucket >= TO_DATETIME(?range_start) AND bucket + 1 day <= TO_DATETIME(?range_end)'
+      'WHERE device_model IS NOT NULL AND bucket >= TO_DATETIME(?range_start) AND bucket < TO_DATETIME(?range_end)'
     );
     expect(request.query).toContain(
       'EVAL rate = CASE(users >= 10, LEAST(TO_DOUBLE(anr_users) / users, 1.0), NULL)'
@@ -247,8 +251,38 @@ describe('getMobileFreezeRates', () => {
       'STATS users = AVG(users), anr_users = AVG(anr_users), rate = AVG(rate) BY device_model'
     );
     expect(request.params).toContainEqual({ range_start: day(0) });
-    expect(request.params).toContainEqual({ range_end: day(3) });
+    // Up to the Madrid midnight that starts the range end's day, an hour before UTC's in February
+    expect(request.params).toContainEqual({
+      range_end: new Date(START + 3 * DAY - HOUR).toISOString(),
+    });
     expect(request.time_zone).toBe('Europe/Madrid');
+  });
+
+  it('counts the days whole in the range in local time, 23 hours long when the clocks change', async () => {
+    // Madrid springs forward on March 29th, 2026: that day lasts 23 hours
+    const [march27, march28, march29, march30] = [
+      '2026-03-27T00:00:00+01:00',
+      '2026-03-28T00:00:00+01:00',
+      '2026-03-29T00:00:00+01:00',
+      '2026-03-30T00:00:00+02:00',
+    ].map(Date.parse);
+    const bucketOf = (timestamp: number) => new Date(timestamp).toISOString();
+    const { run, requests } = setup(
+      {
+        anr: [
+          { bucket: bucketOf(march27), users: 100, anr_users: 1 },
+          { bucket: bucketOf(march28), users: 100, anr_users: 1 },
+          { bucket: bucketOf(march29), users: 100, anr_users: 4 },
+        ],
+      },
+      // Up to Madrid's midnight of March 30th, so March 29th is whole
+      { start: march27, end: march30 }
+    );
+
+    const { anr } = await run();
+
+    expect(anr.rate).toBeCloseTo(0.02);
+    expect(requests('device')[0].params).toContainEqual({ range_end: bucketOf(march30) });
   });
 
   it("holds a device model's ANR rate back below 20 users in a range under 2 days", async () => {

@@ -7,8 +7,10 @@
 
 import { mobilePanelQuery } from './filters';
 import {
-  freezeSessionsStat,
+  completeDaysOf,
+  freezeSessionStats,
   isCompleteDay,
+  reportedFreezeSessions,
   withAnrRates,
   withDeviceAnrRates,
   withFreezeReports,
@@ -47,17 +49,48 @@ describe('withFreezeSeries', () => {
   });
 });
 
-describe('freezeSessionsStat', () => {
-  it('counts the sessions with an ANR or a hang, case-insensitive', () => {
+describe('freezeSessionStats', () => {
+  it('counts the sessions per platform, and those with an ANR or a hang, case-insensitive', () => {
+    const sessions =
+      'COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL)))';
     expect(
       normalized(
-        mobilePanelQuery({ serviceName: 'shop-mobile' }).pipe`STATS ${freezeSessionsStat()}`.print(
+        mobilePanelQuery({ serviceName: 'shop-mobile' }).pipe`STATS ${freezeSessionStats()}`.print(
           'basic'
         )
       )
     ).toContain(
-      '| STATS freeze_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE (TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang"))'
+      `| STATS android_sessions = ${sessions} WHERE platform == "android", ios_sessions = ${sessions} WHERE platform == "ios", anr_sessions = ${sessions} WHERE TO_STRING(\`attributes.elastic.error.kind\`) == "anr", hang_sessions = ${sessions} WHERE TO_STRING(\`attributes.elastic.error.kind\`) == "hang"`
     );
+  });
+});
+
+describe('reportedFreezeSessions', () => {
+  const row = { android_sessions: 300, ios_sessions: 200, anr_sessions: 6, hang_sessions: 4 };
+
+  it('adds up the platforms whose freezes are reported', () => {
+    expect(reportedFreezeSessions(row, { anr: true, hang: true })).toEqual({
+      sessions: 500,
+      freezeSessions: 10,
+    });
+  });
+
+  it("leaves out a platform whose SDK hasn't reported its freezes", () => {
+    expect(reportedFreezeSessions(row, { anr: false, hang: true })).toEqual({
+      sessions: 200,
+      freezeSessions: 4,
+    });
+    expect(reportedFreezeSessions(row, { anr: false, hang: false })).toEqual({
+      sessions: 0,
+      freezeSessions: 0,
+    });
+  });
+
+  it('counts the columns ES|QL drops as none', () => {
+    expect(reportedFreezeSessions({ android_sessions: 120 }, { anr: true, hang: true })).toEqual({
+      sessions: 120,
+      freezeSessions: 0,
+    });
   });
 });
 
@@ -166,7 +199,7 @@ describe('withDeviceAnrRates', () => {
         'anr_users = COUNT_DISTINCT(anr_user) BY bucket = BUCKET(@timestamp, 1 day), device_model = COALESCE('
       );
       expect(printedDailyRates()).toContain(
-        '| WHERE device_model IS NOT NULL AND bucket >= TO_DATETIME(?range_start) AND bucket + 1 day <= TO_DATETIME(?range_end) |'
+        '| WHERE device_model IS NOT NULL AND bucket >= TO_DATETIME(?range_start) AND bucket < TO_DATETIME(?range_end) |'
       );
       expect(dailyRates().toRequest().params).toEqual(
         expect.arrayContaining([
@@ -199,11 +232,40 @@ describe('isCompleteDay', () => {
 
   it('keeps the days whole in the range, not those either edge cuts', () => {
     const start = 40 * DAY + DAY / 2;
-    const end = start + 3 * DAY;
+    const days = completeDaysOf(start, start + 3 * DAY, 'UTC');
 
-    expect(isCompleteDay(40 * DAY, start, end)).toBe(false);
-    expect(isCompleteDay(41 * DAY, start, end)).toBe(true);
-    expect(isCompleteDay(42 * DAY, start, end)).toBe(true);
-    expect(isCompleteDay(43 * DAY, start, end)).toBe(false);
+    expect(isCompleteDay(40 * DAY, days)).toBe(false);
+    expect(isCompleteDay(41 * DAY, days)).toBe(true);
+    expect(isCompleteDay(42 * DAY, days)).toBe(true);
+    expect(isCompleteDay(43 * DAY, days)).toBe(false);
+  });
+
+  it('keeps the last day whole when it ends at the range end', () => {
+    const days = completeDaysOf(40 * DAY, 43 * DAY, 'UTC');
+
+    expect(isCompleteDay(42 * DAY, days)).toBe(true);
+    expect(isCompleteDay(43 * DAY, days)).toBe(false);
+  });
+
+  it('follows the local days, 23 or 25 hours long when the clocks change', () => {
+    // New York springs forward on 2026-03-08 and falls back on 2026-11-01
+    const springDay = Date.parse('2026-03-08T00:00:00-05:00');
+    const springEnd = Date.parse('2026-03-09T00:00:00-04:00');
+    const fallDay = Date.parse('2026-11-01T00:00:00-04:00');
+    const fallEnd = Date.parse('2026-11-02T00:00:00-05:00');
+
+    expect(isCompleteDay(springDay, completeDaysOf(springDay, springEnd, 'America/New_York'))).toBe(
+      true
+    );
+    expect(isCompleteDay(fallDay, completeDaysOf(fallDay, fallEnd - 1, 'America/New_York'))).toBe(
+      false
+    );
+    expect(isCompleteDay(fallDay, completeDaysOf(fallDay, fallEnd, 'America/New_York'))).toBe(true);
+  });
+
+  it('takes a UTC offset as the time zone', () => {
+    const day = Date.parse('2026-03-08T00:00:00+05:30');
+
+    expect(completeDaysOf(day, day + DAY + 1, '+05:30')).toEqual({ start: day, end: day + DAY });
   });
 });

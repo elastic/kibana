@@ -143,7 +143,8 @@ export const getCrashGroups = async ({
   };
 
   // The newest release reads 30 days of every document, so only when a group can be new. A crash
-  // sent after the range can be on a release it first shows, the next day's sessions never.
+  // sent after the range can be on a release it first shows, whatever `kind` groups, the next
+  // day's sessions never.
   const [latest] = rows.some((row) => onlyReleaseOf(row) !== null)
     ? await runEsql<LatestReleaseRow>(
         esClient,
@@ -152,7 +153,7 @@ export const getCrashGroups = async ({
           withReleaseSightings(mobilePanelQuery(allReleases), end),
           resultColumn('releaseSeenAt')
         ),
-        timeFilter(lookbackStart, crashScanEnd(end, kind), environment)
+        timeFilter(lookbackStart, crashScanEnd(end), environment)
       )
     : [];
   const latestRelease = latest?.[RESULT_COLUMNS.latestRelease] ?? null;

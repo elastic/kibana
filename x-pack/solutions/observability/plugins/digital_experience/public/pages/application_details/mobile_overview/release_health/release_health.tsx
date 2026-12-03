@@ -52,7 +52,7 @@ interface ContentProps extends ReleaseFilterProps {
 }
 
 const ReleaseHealthContent = React.memo(function ReleaseHealthContent({
-  response: { releases, series, markers, histogram, reportsFreezes },
+  response: { releases, series, markers, histogram },
   selectedRelease,
   onSelectRelease,
   rankedReleases,
@@ -79,7 +79,6 @@ const ReleaseHealthContent = React.memo(function ReleaseHealthContent({
         onSelectRelease={onSelectRelease}
         sort={sort}
         onSort={onSort}
-        reportsFreezes={reportsFreezes}
       />
       <EuiSpacer size="m" />
       <EuiFlexGrid columns={2} gutterSize="m">

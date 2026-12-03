@@ -54,7 +54,7 @@ describe('getCrashGroups', () => {
     expect(client.esql.query).toHaveBeenCalledTimes(1);
   });
 
-  it('reads no freeze past the range, as freezes are sent as they happen', async () => {
+  it('reads no freeze past the range, as freezes are sent as they happen, but the crashes that tell the newest release', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query
       .mockResolvedValueOnce(esqlResponse([groupRow('anr', { exception_type: 'anr' })]))
@@ -72,7 +72,8 @@ describe('getCrashGroups', () => {
     const ends = client.esql.query.mock.calls.map(
       ([request]) => JSON.stringify(request.filter).match(/"lt":(\d+)/)?.[1]
     );
-    expect(ends).toEqual([String(END), String(END), String(END)]);
+    // A crash sent the next day can be the first sighting of a newer release
+    expect(ends).toEqual([String(END), String(END), String(END + 24 * 60 * 60 * 1000)]);
   });
 
   it('marks new the groups only the newest release crashed on, in their order', async () => {

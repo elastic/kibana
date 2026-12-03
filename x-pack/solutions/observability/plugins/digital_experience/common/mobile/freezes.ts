@@ -14,9 +14,11 @@ import type {
   ESQLSingleAstItem,
 } from '@elastic/esql/types';
 import { MOBILE_PLATFORM } from '../application_source';
+import { startOfDayIn } from '../time_zone';
 import type { HistogramInterval } from '../types/applications';
 import {
   FREEZE_KINDS,
+  RESULT_COLUMNS,
   deviceModelOf,
   mobileColumn,
   nonEmpty,
@@ -24,7 +26,7 @@ import {
   resultColumn,
   sessionsStat,
 } from './fields';
-import type { FreezeKind, RESULT_COLUMNS } from './fields';
+import type { FreezeKind } from './fields';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 
 /** Google Play's bad behavior threshold: the share of daily users with a user-perceived ANR. */
@@ -43,9 +45,25 @@ export const ANR_RATE_INTERVAL: HistogramInterval = { value: 1, unit: 'd' };
  */
 export const MIN_DAY_USERS = 10;
 
-/** Whether a day bucket starting at `timestamp` lies whole in `[start, end)`, not cut by either edge. */
-export const isCompleteDay = (timestamp: number, start: number, end: number): boolean =>
-  timestamp >= start && timestamp + DAY_MS <= end;
+/** The day buckets, by their start, that a time range covers whole: `[start, end)`. */
+export interface CompleteDays {
+  start: number;
+  end: number;
+}
+
+/**
+ * The days `[start, end)` covers whole in `timeZone`: from `start` to the midnight that starts
+ * `end`'s day, as the buckets start at local midnight and a day lasts 23 or 25 hours when the
+ * clocks change.
+ */
+export const completeDaysOf = (start: number, end: number, timeZone: string): CompleteDays => ({
+  start,
+  end: startOfDayIn(end, timeZone),
+});
+
+/** Whether the day bucket starting at `timestamp` is one of `days`. */
+export const isCompleteDay = (timestamp: number, { start, end }: CompleteDays): boolean =>
+  timestamp >= start && timestamp < end;
 
 /** Google Play's bad behavior threshold for a single phone model. */
 export const DEVICE_ANR_RATE_THRESHOLD = 0.08;
@@ -125,12 +143,52 @@ export const withFreezeSeries = (
     .pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
 };
 
-/** Distinct sessions (`session.id`, case-insensitive) with an ANR or a hang, as a `STATS` field. */
-export const freezeSessionsStat = (): ESQLSingleAstItem =>
+const sessionsWhere = (
+  column: 'androidSessions' | 'iosSessions' | 'anrSessions' | 'hangSessions',
+  condition: ESQLAstExpression
+): ESQLSingleAstItem =>
   Builder.expression.where([
-    esql.exp`${resultColumn('freezeSessions')} = COUNT_DISTINCT(${normalizedSessionId()})`,
-    isFreeze(),
+    esql.exp`${resultColumn(column)} = COUNT_DISTINCT(${normalizedSessionId()})`,
+    condition,
   ]);
+
+/**
+ * Distinct sessions (`session.id`, case-insensitive) per platform, and those with an ANR or a
+ * hang, as `STATS` fields: a freeze rate counts only the platforms whose SDK reports its freezes.
+ */
+export const freezeSessionStats = (): ESQLSingleAstItem[] => [
+  sessionsWhere('androidSessions', esql.exp`${resultColumn('platform')} == ${MOBILE_PLATFORM.android}`),
+  sessionsWhere('iosSessions', esql.exp`${resultColumn('platform')} == ${MOBILE_PLATFORM.ios}`),
+  sessionsWhere('anrSessions', isFreezeOfKind(FREEZE_KINDS.anr)),
+  sessionsWhere('hangSessions', isFreezeOfKind(FREEZE_KINDS.hang)),
+];
+
+export interface FreezeSessionsRow {
+  [RESULT_COLUMNS.androidSessions]?: number;
+  [RESULT_COLUMNS.iosSessions]?: number;
+  [RESULT_COLUMNS.anrSessions]?: number;
+  [RESULT_COLUMNS.hangSessions]?: number;
+}
+
+/**
+ * The sessions of the platforms whose SDK reported a freeze of its kind (ANRs on Android, hangs
+ * on iOS), and those of them with one; a platform is disjoint from the other, so they add up.
+ */
+export const reportedFreezeSessions = (
+  row: FreezeSessionsRow,
+  reports: { anr: boolean; hang: boolean }
+): { sessions: number; freezeSessions: number } => {
+  const countOf = (column: keyof FreezeSessionsRow, isReported: boolean) =>
+    isReported ? (row[column] ?? 0) : 0;
+  return {
+    sessions:
+      countOf(RESULT_COLUMNS.androidSessions, reports.anr) +
+      countOf(RESULT_COLUMNS.iosSessions, reports.hang),
+    freezeSessions:
+      countOf(RESULT_COLUMNS.anrSessions, reports.anr) +
+      countOf(RESULT_COLUMNS.hangSessions, reports.hang),
+  };
+};
 
 const installationIdOf = (): ESQLAstExpression => nonEmpty(mobileColumn('installationId'));
 
@@ -180,13 +238,13 @@ export const withHangRates = (query: ComposerQuery): ComposerQuery => {
 };
 
 /**
- * Per device model, its daily users and users with a user-perceived ANR averaged over the complete
- * days of `[start, end)` in the request's `time_zone`, and `rate`, the average of the daily rates
- * of the days with `MIN_DAY_USERS`, `NULL` without one.
+ * Per device model, its daily users and users with a user-perceived ANR averaged over `days`, in
+ * the request's `time_zone`, and `rate`, the average of the daily rates of the days with
+ * `MIN_DAY_USERS`, `NULL` without one.
  */
 const withDailyDeviceAnrRates = (
   query: ComposerQuery,
-  { start, end }: { start: number; end: number }
+  { start, end }: CompleteDays
 ): ComposerQuery => {
   const users = resultColumn('users');
   const anrUsers = resultColumn('anrUsers');
@@ -199,7 +257,7 @@ const withDailyDeviceAnrRates = (
     BY ${bucket} = BUCKET(@timestamp, ${day}), ${deviceModel} = ${deviceModelOf()}`
       .pipe`WHERE ${deviceModel} IS NOT NULL
       AND ${bucket} >= TO_DATETIME(${{ range_start: new Date(start).toISOString() }})
-      AND ${bucket} + ${day} <= TO_DATETIME(${{ range_end: new Date(end).toISOString() }})`
+      AND ${bucket} < TO_DATETIME(${{ range_end: new Date(end).toISOString() }})`
       // Clamped, as the COUNT_DISTINCT estimates can put the ANR users above the users
       .pipe`EVAL ${rate} = CASE(${users} >= ${MIN_DAY_USERS}, LEAST(TO_DOUBLE(${anrUsers}) / ${users}, 1.0), NULL)`
       .pipe`STATS ${users} = AVG(${users}), ${anrUsers} = AVG(${anrUsers}), ${rate} = AVG(${rate})
@@ -209,13 +267,10 @@ const withDailyDeviceAnrRates = (
 
 /**
  * The Android device models with the most users, and their users with a user-perceived ANR: over
- * the range, or with `daily` per day and averaged, as Google Play's per-model rate is a share of
+ * the range, or per day of `daily` and averaged, as Google Play's per-model rate is a share of
  * daily users.
  */
-export const withDeviceAnrRates = (
-  query: ComposerQuery,
-  daily?: { start: number; end: number }
-): ComposerQuery => {
+export const withDeviceAnrRates = (query: ComposerQuery, daily?: CompleteDays): ComposerQuery => {
   const users = resultColumn('users');
   const deviceModel = resultColumn('deviceModel');
   const android = androidWithAnrUsers(query);

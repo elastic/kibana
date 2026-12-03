@@ -12,6 +12,7 @@ import { toAppStart } from '../../../common/mobile/app_starts';
 import { crashRateOf, mobilePanelRangeQuery } from '../../../common/mobile/crash_rate';
 import { shareOf } from '../../../common/mobile/series';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
+import { reportedFreezeSessions } from '../../../common/mobile/freezes';
 import {
   MIN_BUCKET_SESSIONS,
   MIN_RELEASE_SESSIONS,
@@ -179,14 +180,15 @@ export const getMobileReleases = async ({
       filters.release ? fetchRelease(filters.release) : fetchTopReleases(),
       getFreezeReports({ esClient, serviceName: filters.serviceName, start, end, environment }),
     ]);
-  const reportsFreezes = freezeReports.anr || freezeReports.hang;
   if (statsRows.length === 0) {
-    return { histogram, releases: [], series: [], markers: [], reportsFreezes };
+    return { histogram, releases: [], series: [], markers: [] };
   }
 
   const toRow = (release: string, kpis: OtherReleaseStatsRow): MobileReleaseRow => {
     const sessions = kpis[RESULT_COLUMNS.sessions] ?? 0;
     const coldStart = toAppStart(kpis, 'cold');
+    // Not a confident 0% for a platform whose SDK may not detect freezes
+    const freezes = reportedFreezeSessions(kpis, freezeReports);
     return {
       release,
       isOther: release === OTHER_RELEASE_KEY,
@@ -200,10 +202,10 @@ export const getMobileReleases = async ({
         sessions >= MIN_RELEASE_SESSIONS
           ? errorRateOf(sessions, kpis[RESULT_COLUMNS.exceptions] ?? 0)
           : null,
-      // Not a confident 0% for an application whose SDKs may not detect freezes
+      freezesReported: freezes.sessions > 0,
       freezeRate:
-        reportsFreezes && sessions >= MIN_RELEASE_SESSIONS
-          ? shareOf(sessions, kpis[RESULT_COLUMNS.freezeSessions] ?? 0)
+        freezes.sessions >= MIN_RELEASE_SESSIONS
+          ? shareOf(freezes.sessions, freezes.freezeSessions)
           : null,
       // The same floor as the rates, so a release's row is all shown or all held back
       coldStart: sessions >= MIN_RELEASE_SESSIONS ? coldStart.avg : null,
@@ -264,5 +266,5 @@ export const getMobileReleases = async ({
     'firstSeen'
   );
 
-  return { histogram, releases, series, markers, reportsFreezes };
+  return { histogram, releases, series, markers };
 };

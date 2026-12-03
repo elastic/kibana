@@ -59,6 +59,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           users: 3,
           crashRate: null,
           errorRate: null,
+          freezesReported: false,
           freezeRate: null,
           coldStart: null,
           coldStarts: 0,
@@ -178,6 +179,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         users: 2,
         crashRate: null,
         errorRate: null,
+        freezesReported: false,
         freezeRate: null,
         coldStart: null,
         coldStarts: 0,
@@ -194,6 +196,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         users: 1,
         crashRate: null,
         errorRate: null,
+        freezesReported: false,
         freezeRate: null,
         coldStart: null,
         coldStarts: 0,
@@ -255,8 +258,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
       });
 
       expect(response).toHaveStatusCode(200);
-      const { releases, series, reportsFreezes } = response.body as MobileReleasesResponse;
-      expect(reportsFreezes).toBe(false);
+      const { releases, series } = response.body as MobileReleasesResponse;
       // Three crashed sessions and an exception in every tenth of its sessions, all in the same minute
       expect(releases).toStrictEqual([
         {
@@ -266,6 +268,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           users: BUSY_SESSIONS,
           crashRate: BUSY_CRASH_RATE,
           errorRate: 0.1,
+          freezesReported: false,
           // Above the floor, but its SDK reported no ANR nor hang, so may not detect them
           freezeRate: null,
           // The guard leaves out the background launch, and `hot` counts in no average
@@ -281,6 +284,26 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           errorRate: 0.1,
         },
       ]);
+    }
+  );
+
+  apiTest(
+    'tells which releases run on a platform whose SDK reports freezes',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(mobileReleasesPath(MOBILE_APPS.freezesMobile), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      const { releases } = response.body as MobileReleasesResponse;
+      // Its ANRs and hangs report freezes on both platforms; below the floor, there's still no rate
+      expect(releases.length).toBeGreaterThan(0);
+      releases.forEach((release) =>
+        expect(release).toMatchObject({ freezesReported: true, freezeRate: null })
+      );
     }
   );
 

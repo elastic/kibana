@@ -69,7 +69,7 @@ const setup = ({
   return { client, run, requests };
 };
 
-/** A row of the stats query: a release, first seen in the range unless set. */
+/** A row of the stats query: a release of Android sessions, first seen in the range unless set. */
 const stats = (
   release: string,
   sessions: number,
@@ -80,6 +80,7 @@ const stats = (
   users,
   exceptions,
   crashed_sessions: crashedSessions,
+  android_sessions: sessions,
   first_seen: new Date(firstSeen).toISOString(),
 });
 
@@ -94,7 +95,6 @@ describe('getMobileReleases', () => {
       releases: [],
       series: [],
       markers: [],
-      reportsFreezes: true,
     });
     // The stats, and whether the application reports freezes
     expect(client.esql.query).toHaveBeenCalledTimes(2);
@@ -168,6 +168,7 @@ describe('getMobileReleases', () => {
         users: 10,
         crashRate: 0.01,
         errorRate: 0.25,
+        freezesReported: true,
         freezeRate: 0,
         coldStart: null,
         coldStarts: 0,
@@ -179,6 +180,7 @@ describe('getMobileReleases', () => {
         users: 9,
         crashRate: null,
         errorRate: null,
+        freezesReported: true,
         freezeRate: null,
         coldStart: null,
         coldStarts: 0,
@@ -228,16 +230,16 @@ describe('getMobileReleases', () => {
   it('shows the share of sessions with a freeze of each release and "Other" from 100 sessions, clamped', async () => {
     const { run, requests } = setup({
       stats: [
-        { ...stats('6', 400), freeze_sessions: 6 },
+        { ...stats('6', 400), anr_sessions: 6 },
         // A `COUNT_DISTINCT` estimate above the sessions
-        { ...stats('5', 300), freeze_sessions: 301 },
+        { ...stats('5', 300), anr_sessions: 301 },
         stats('4', 200),
         stats('3', 150),
-        { ...stats('2', 99), freeze_sessions: 3 },
+        { ...stats('2', 99), anr_sessions: 3 },
         // One more than the top, so some are left for "Other"
         stats('1', 50),
       ],
-      other: [{ sessions: 200, users: 40, exceptions: 0, freeze_sessions: 2 }],
+      other: [{ sessions: 200, users: 40, exceptions: 0, android_sessions: 200, anr_sessions: 2 }],
     });
 
     const { releases } = await run();
@@ -252,9 +254,44 @@ describe('getMobileReleases', () => {
     ]);
     [...requests('stats'), ...requests('other')].forEach(({ query }) =>
       expect(query).toContain(
-        'freeze_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE (TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang"))'
+        'anr_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE TO_STRING(`attributes.elastic.error.kind`) == "anr"'
       )
     );
+  });
+
+  it('counts only the sessions of the platforms whose SDK reported their freezes', async () => {
+    const { run } = setup({
+      // Hangs on iOS, but never an ANR on Android
+      reports: [{ anrs: 0, hangs: 2 }],
+      stats: [
+        // Both platforms: the rate is of the iOS sessions only
+        {
+          ...stats('3', 500),
+          android_sessions: 300,
+          ios_sessions: 200,
+          anr_sessions: 9,
+          hang_sessions: 4,
+        },
+        // Android only: no confident 0%
+        stats('2', 400),
+        // iOS only, but below the floor
+        { ...stats('1', 300), android_sessions: 0, ios_sessions: 90, hang_sessions: 1 },
+      ],
+    });
+
+    const { releases } = await run();
+
+    expect(
+      releases.map(({ release, freezesReported, freezeRate }) => [
+        release,
+        freezesReported,
+        freezeRate,
+      ])
+    ).toEqual([
+      ['3', true, 0.02],
+      ['2', false, null],
+      ['1', true, null],
+    ]);
   });
 
   it('has no freeze rate while the application reports no freeze, not a 0%', async () => {
@@ -263,10 +300,14 @@ describe('getMobileReleases', () => {
       stats: [stats('2', 400), stats('1', 300)],
     });
 
-    const { releases, reportsFreezes } = await run();
+    const { releases } = await run();
 
-    expect(reportsFreezes).toBe(false);
-    expect(releases.map(({ freezeRate }) => freezeRate)).toEqual([null, null]);
+    expect(releases.map(({ freezesReported, freezeRate }) => [freezesReported, freezeRate])).toEqual(
+      [
+        [false, null],
+        [false, null],
+      ]
+    );
     // Of the whole application, over the range or the 30 days before its end
     const [request] = requests('reports');
     expect(request.params).toEqual([{ service_name: 'shop-mobile' }]);

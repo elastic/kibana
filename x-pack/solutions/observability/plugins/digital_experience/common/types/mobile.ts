@@ -20,8 +20,13 @@ export interface MobileReleaseRow {
   /** Exceptions per session; `null` below the session floor. */
   errorRate: number | null;
   /**
-   * Share of sessions with an ANR or a hang, 0 to 1; `null` below the session floor, or when the
-   * application reported no freeze (`MobileReleasesResponse.reportsFreezes`).
+   * Whether the release has sessions on a platform whose SDK reported a freeze of its kind (an ANR
+   * on Android, a hang on iOS) in the range or `FREEZE_REPORTS_LOOKBACK_MS` before its end.
+   */
+  freezesReported: boolean;
+  /**
+   * Share of the sessions on those platforms with an ANR or a hang, 0 to 1; `null` below the
+   * session floor, or without `freezesReported`, as the SDKs may not detect freezes.
    */
   freezeRate: number | null;
   /** Average cold start in milliseconds; `null` without cold starts. */
@@ -59,11 +64,6 @@ export interface MobileReleasesResponse {
   series: MobileReleaseSeries[];
   /** The top releases first seen in the time range. */
   markers: MobileReleaseMarker[];
-  /**
-   * Whether the application reported an ANR or a hang in the range or `FREEZE_REPORTS_LOOKBACK_MS`
-   * before its end; without one, no release has a freeze rate, as its SDKs may not detect freezes.
-   */
-  reportsFreezes: boolean;
 }
 
 /** The average duration of one start type and the starts it averages. */

@@ -31,6 +31,7 @@ const RELEASES: MobileReleaseRow[] = [
     users: 150,
     crashRate: 0.005,
     errorRate: 0.256,
+    freezesReported: true,
     freezeRate: 0.0125,
     coldStart: 2600,
     coldStarts: 120,
@@ -42,6 +43,7 @@ const RELEASES: MobileReleaseRow[] = [
     users: 200,
     crashRate: 0,
     errorRate: 0.1,
+    freezesReported: true,
     freezeRate: 0,
     coldStart: null,
     coldStarts: 0,
@@ -53,6 +55,7 @@ const RELEASES: MobileReleaseRow[] = [
     users: 40,
     crashRate: null,
     errorRate: null,
+    freezesReported: true,
     freezeRate: null,
     coldStart: null,
     coldStarts: 0,
@@ -64,6 +67,7 @@ const RELEASES: MobileReleaseRow[] = [
     users: 500,
     crashRate: null,
     errorRate: null,
+    freezesReported: true,
     freezeRate: null,
     coldStart: null,
     coldStarts: 0,
@@ -73,14 +77,9 @@ const RELEASES: MobileReleaseRow[] = [
 const onSelectRelease = jest.fn();
 
 /** The table with its sort kept above it, as the release health keeps it. */
-function SortedTable({
-  reportsFreezes = true,
-  ...props
-}: Omit<React.ComponentProps<typeof ReleaseTable>, 'sort' | 'onSort' | 'reportsFreezes'> & {
-  reportsFreezes?: boolean;
-}) {
+function SortedTable(props: Omit<React.ComponentProps<typeof ReleaseTable>, 'sort' | 'onSort'>) {
   const [sort, setSort] = useState(DEFAULT_RELEASE_SORT);
-  return <ReleaseTable {...props} reportsFreezes={reportsFreezes} sort={sort} onSort={setSort} />;
+  return <ReleaseTable {...props} sort={sort} onSort={setSort} />;
 }
 
 const renderTable = (selectedRelease?: string) =>
@@ -215,14 +214,16 @@ describe('ReleaseTable', () => {
     ).toHaveTextContent('Not enough data');
   });
 
-  it('shows no freeze rate, not a 0%, while the application reports no freeze', async () => {
+  it("shows no freeze rate, not a 0%, for a release whose platforms' SDKs reported no freeze", async () => {
+    const releases = RELEASES.map((release) =>
+      release.release === '1.5.0' ? { ...release, freezesReported: false, freezeRate: null } : release
+    );
     render(
       <SortedTable
-        releases={RELEASES}
-        colors={getReleaseColors(RELEASES, TEST_VIS_COLORS)}
+        releases={releases}
+        colors={getReleaseColors(releases, TEST_VIS_COLORS)}
         selectedRelease={undefined}
         onSelectRelease={onSelectRelease}
-        reportsFreezes={false}
       />,
       {
         wrapper: ({ children }) => (
@@ -238,8 +239,11 @@ describe('ReleaseTable', () => {
     expect(freezeRate).not.toHaveTextContent('Not enough data');
     fireEvent.mouseOver(freezeRate.querySelector('[tabindex="0"]') as Element);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      "EDOT hasn't reported an ANR or a hang for this application"
+      "EDOT hasn't reported an ANR (Android) or a hang (iOS) for this application on this release's platforms"
     );
+    expect(
+      within(row('2.0.0')).getByTestId('digitalExperienceMobileReleaseFreezeRate')
+    ).toHaveTextContent('1.25%');
   });
 
   it('shows the share of sessions with a freeze with two decimals, and "Not enough data" below the floor', async () => {

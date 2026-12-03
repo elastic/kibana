@@ -10,7 +10,7 @@ import type { HistogramInterval } from '../types/applications';
 import type { RESULT_COLUMNS } from './fields';
 import { inValues, mobileColumn, resultColumn } from './fields';
 import { appStartStats, withAppStartDurations, type AppStartStats } from './app_starts';
-import { freezeSessionsStat } from './freezes';
+import { freezeSessionStats, type FreezeSessionsRow } from './freezes';
 import { kpiStats, releaseSeriesStats } from './kpis';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 
@@ -39,26 +39,29 @@ const withReleaseGroup = (query: ComposerQuery, releases: readonly string[]): Co
   )`;
 
 /**
- * The KPIs, app starts, sessions with a freeze and first sighting of each release in a
- * `withCrashEventsInRange` query, most sessions first; no first sighting for a release only reports
- * without a `Version:` line attribute to.
+ * The KPIs, app starts, sessions per platform and with a freeze, and first sighting of each
+ * release in a `withCrashEventsInRange` query, most sessions first; no first sighting for a release
+ * only reports without a `Version:` line attribute to.
  */
 export const withReleaseStats = (query: ComposerQuery, limit: number): ComposerQuery =>
   withAppStartDurations(withRelease(query))
-    .pipe`STATS ${kpiStats()}, ${appStartStats()}, ${freezeSessionsStat()},
+    .pipe`STATS ${kpiStats()}, ${appStartStats()}, ${freezeSessionStats()},
       ${resultColumn('firstSeen')} = MIN(@timestamp) WHERE ${resultColumn('releaseSighting')}
       BY ${resultColumn('release')} = ${mobileColumn('serviceVersion')}`.pipe`SORT ${resultColumn(
     'sessions'
   )} DESC, ${resultColumn('release')} DESC`.pipe`LIMIT ${limit}`;
 
-/** The KPIs, app starts and sessions with a freeze of every release but `releases` together: the "Other" group. */
+/**
+ * The KPIs, app starts, and sessions per platform and with a freeze of every release but
+ * `releases` together: the "Other" group.
+ */
 export const withOtherReleaseStats = (
   query: ComposerQuery,
   releases: readonly string[]
 ): ComposerQuery =>
   withAppStartDurations(
     withRelease(query).pipe`WHERE NOT (${inValues('serviceVersion', releases)})`
-  ).pipe`STATS ${kpiStats()}, ${appStartStats()}, ${freezeSessionsStat()}`;
+  ).pipe`STATS ${kpiStats()}, ${appStartStats()}, ${freezeSessionStats()}`;
 
 /** Sessions, exceptions and crashed sessions per time bucket and group, in the request's `time_zone`. */
 export const withReleaseSeries = (
@@ -88,16 +91,12 @@ interface ReleaseKpis {
   [RESULT_COLUMNS.crashedUsers]?: number;
 }
 
-interface ReleaseFreezes {
-  [RESULT_COLUMNS.freezeSessions]?: number;
-}
-
-export interface ReleaseStatsRow extends ReleaseKpis, AppStartStats, ReleaseFreezes {
+export interface ReleaseStatsRow extends ReleaseKpis, AppStartStats, FreezeSessionsRow {
   [RESULT_COLUMNS.release]: string;
   [RESULT_COLUMNS.firstSeen]?: string;
 }
 
-export type OtherReleaseStatsRow = ReleaseKpis & AppStartStats & ReleaseFreezes;
+export type OtherReleaseStatsRow = ReleaseKpis & AppStartStats & FreezeSessionsRow;
 
 export interface ReleaseSeriesRow extends Omit<
   ReleaseKpis,

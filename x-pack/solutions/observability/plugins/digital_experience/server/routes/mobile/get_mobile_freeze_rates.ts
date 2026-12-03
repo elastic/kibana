@@ -15,12 +15,14 @@ import {
   MIN_DAILY_ANR_RANGE_MS,
   MIN_DAY_USERS,
   MIN_DEVICE_USERS,
+  completeDaysOf,
   isCompleteDay,
   withAnrRates,
   withDeviceAnrRates,
   withHangDurations,
   withHangRates,
   type AnrRateRow,
+  type CompleteDays,
   type DeviceAnrRateRow,
   type HangDurationRow,
   type HangRateRow,
@@ -49,12 +51,11 @@ const toAnrRatePoint = (row: AnrRateRow): MobileAnrRatePoint => {
 
 /**
  * The Android ANR rate, daily or over the range, from the rows of `withAnrRates`. The days under
- * `MIN_DAY_USERS` are left out, and the first and last days, cut by the range, don't count in
- * the average.
+ * `MIN_DAY_USERS` are left out, and only the `completeDays` count in the average.
  */
 const toAnrRates = (
   rows: readonly AnrRateRow[],
-  { isDaily, start, end }: { isDaily: boolean; start: number; end: number }
+  { isDaily, completeDays }: { isDaily: boolean; completeDays: CompleteDays }
 ): Pick<MobileFreezeRatesResponse['anr'], 'hasUsers' | 'isDaily' | 'points' | 'rate'> => {
   const hasUsers = rows.some((row) => row[RESULT_COLUMNS.users] > 0);
   if (!isDaily) {
@@ -68,7 +69,7 @@ const toAnrRates = (
   }
   const points = rows.map(toAnrRatePoint).filter(({ users }) => users >= MIN_DAY_USERS);
   const rates = points.flatMap(({ timestamp, rate }) =>
-    rate !== null && isCompleteDay(timestamp, start, end) ? [rate] : []
+    rate !== null && isCompleteDay(timestamp, completeDays) ? [rate] : []
   );
   return { hasUsers, isDaily, points, rate: rates.length > 0 ? mean(rates) : null };
 };
@@ -129,6 +130,7 @@ export const getMobileFreezeRates = async ({
   timeZone,
 }: MobileSeriesSearch): Promise<MobileFreezeRatesResponse> => {
   const isDaily = end - start >= MIN_DAILY_ANR_RANGE_MS;
+  const completeDays = completeDaysOf(start, end, timeZone);
   const filter = timeFilter(start, end, environment);
   const [reports, anrRows, hangRows, deviceRows, durationRows] = await Promise.all([
     getFreezeReports({ esClient, serviceName: filters.serviceName, start, end, environment }),
@@ -148,7 +150,7 @@ export const getMobileFreezeRates = async ({
     runEsql<DeviceAnrRateRow>(
       esClient,
       'get_mobile_device_anr_rates',
-      withDeviceAnrRates(mobilePanelQuery(filters), isDaily ? { start, end } : undefined),
+      withDeviceAnrRates(mobilePanelQuery(filters), isDaily ? completeDays : undefined),
       filter,
       timeZone
     ),
@@ -160,7 +162,7 @@ export const getMobileFreezeRates = async ({
       { bool: { filter: [filter, { exists: { field: MOBILE_FIELDS.errorKind } }] } }
     ),
   ]);
-  const anr = toAnrRates(anrRows, { isDaily, start, end });
+  const anr = toAnrRates(anrRows, { isDaily, completeDays });
   const hang = toHangRates(hangRows[0]);
   return {
     anr: {
