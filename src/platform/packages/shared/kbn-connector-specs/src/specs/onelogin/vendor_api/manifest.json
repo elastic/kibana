@@ -1,0 +1,112 @@
+{
+  "operations": {
+    "deleteUser": [
+      {
+        "method": "delete",
+        "path": "/api/2/users/{user_id}",
+        "source": "onelogin"
+      }
+    ],
+    "getEvents": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 50,
+          "end": "null",
+          "request": {
+            "cursorParam": "after_cursor",
+            "in": "query",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "in": "body",
+            "itemsPath": "data",
+            "nextPath": "pagination.next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/api/2/events",
+        "source": "onelogin"
+      }
+    ],
+    "getUser": [
+      {
+        "method": "get",
+        "path": "/api/2/users/{user_id}",
+        "source": "onelogin"
+      }
+    ],
+    "getUserApps": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/api/2/users/{user_id}/apps",
+        "source": "onelogin"
+      }
+    ],
+    "getUserRoles": [
+      {
+        "method": "get",
+        "path": "/api/2/users/{user_id}",
+        "source": "onelogin"
+      }
+    ],
+    "listUsers": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "cursor",
+            "in": "query",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "in": "header",
+            "itemsPath": "",
+            "nextPath": "After-Cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/api/2/users",
+        "source": "onelogin"
+      }
+    ],
+    "lockUser": [
+      {
+        "method": "put",
+        "path": "/api/1/users/{user_id}/lock_user",
+        "source": "onelogin"
+      }
+    ],
+    "logUserOut": [
+      {
+        "method": "put",
+        "path": "/api/1/users/{user_id}/logout",
+        "source": "onelogin"
+      }
+    ],
+    "setPasswordCleartext": [
+      {
+        "method": "put",
+        "path": "/api/2/users/{user_id}",
+        "source": "onelogin"
+      }
+    ],
+    "unlockUser": [
+      {
+        "method": "post",
+        "path": "/api/2/users/{user_id}/unlock",
+        "source": "onelogin"
+      }
+    ]
+  },
+  "sources": {
+    "onelogin": {
+      "apiVersion": "3.1.1",
+      "fetchedAt": "2026-12-02T13:23:22.927Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/onelogin/onelogin-java-sdk/v3/api/openapi.yaml"
+    }
+  }
+}
