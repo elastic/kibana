@@ -27,7 +27,7 @@ import { getVisualizationSavedObjectType, registerReadOnlyVisType } from './save
 import { CONTENT_ID, LATEST_VERSION } from '../common/content_management';
 import { getTransforms } from '../common/embeddable/transforms/get_transforms';
 import { getLegacyPanelMigrationRegistry } from './legacy_panel_migrations/registry';
-import { getLegacyVisPanelTypeMigration } from './legacy_panel_migrations/migrate_out';
+import { getLegacyVisMigrateOut } from './legacy_panel_migrations/migrate_out';
 
 export class VisualizationsPlugin implements Plugin<
   VisualizationsServerSetup,
@@ -63,11 +63,8 @@ export class VisualizationsPlugin implements Plugin<
     plugins.embeddable.registerEmbeddableServerDefinition(VISUALIZE_EMBEDDABLE_TYPE, {
       title: 'Legacy visualization',
       getTransforms,
+      migrateOut: getLegacyVisMigrateOut(this.legacyPanelMigrationRegistry.getLegacyPanelMigration),
     });
-
-    plugins.embeddable.registerPanelTypeMigration(
-      getLegacyVisPanelTypeMigration(this.legacyPanelMigrationRegistry.getLegacyPanelMigration)
-    );
 
     plugins.contentManagement.register({
       id: CONTENT_ID,

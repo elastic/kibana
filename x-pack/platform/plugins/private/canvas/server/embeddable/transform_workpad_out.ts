@@ -151,7 +151,7 @@ export function transformWorkpadOut(
           }
 
           const migrated = migratePanelTypes
-            ? embeddableService.getPanelTypeMigration(embeddableType)?.migrateOut(transformedConfig)
+            ? transforms?.migrateOut?.(transformedConfig)
             : undefined;
           if (migrated) {
             fn.arguments.type[0] = migrated.type;

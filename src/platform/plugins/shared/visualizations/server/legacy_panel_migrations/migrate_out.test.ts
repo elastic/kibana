@@ -9,7 +9,7 @@
 
 import type { SerializedVis } from '../../common';
 import { getTransforms } from '../../common/embeddable/transforms/get_transforms';
-import { getLegacyVisPanelTypeMigration } from './migrate_out';
+import { getLegacyVisMigrateOut } from './migrate_out';
 import { getLegacyPanelMigrationRegistry } from './registry';
 
 const getSavedVis = (type: string): SerializedVis => ({
@@ -19,11 +19,11 @@ const getSavedVis = (type: string): SerializedVis => ({
   data: { aggs: [], searchSource: {} },
 });
 
-describe('legacy_vis panel type migration', () => {
+describe('legacy_vis migrateOut', () => {
   const migrate = jest.fn();
   const registry = getLegacyPanelMigrationRegistry();
   registry.registerLegacyPanelMigration('vega', { to: 'vega', migrate });
-  const { migrateOut } = getLegacyVisPanelTypeMigration(registry.getLegacyPanelMigration);
+  const migrateOut = getLegacyVisMigrateOut(registry.getLegacyPanelMigration);
 
   beforeEach(() => {
     migrate.mockReset();

@@ -11,20 +11,17 @@ import { getDashboardStateSchema } from '../../dashboard_state_schemas';
 import { transformPanelsOut } from './transform_panels_out';
 
 const mockGetTransforms = jest.fn();
-const mockGetPanelTypeMigration = jest.fn();
 
 beforeAll(() => {
   // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
   require('../../../kibana_services').embeddableService = {
     getTransforms: mockGetTransforms,
     getAllEmbeddableSchemas: jest.fn().mockReturnValue({}),
-    getPanelTypeMigration: mockGetPanelTypeMigration,
   };
 });
 
 beforeEach(() => {
   mockGetTransforms.mockReset();
-  mockGetPanelTypeMigration.mockReset();
 });
 
 describe('transformPanelsOut', () => {
@@ -256,17 +253,16 @@ describe('transformPanelsOut', () => {
       },
     ]);
 
-    beforeEach(() => {
-      mockGetTransforms.mockImplementation((type: string) =>
-        type === 'source' || type === 'target' ? { schema: passThroughSchema } : undefined
-      );
-    });
+    const mockSourceMigrateOut = (migrateOut: jest.Mock | (() => unknown)) =>
+      mockGetTransforms.mockImplementation((type: string) => {
+        if (type === 'source') return { schema: passThroughSchema, migrateOut };
+        if (type === 'target') return { schema: passThroughSchema };
+        return undefined;
+      });
 
     it('replaces type and config when a migration succeeds', () => {
       const migrateOut = jest.fn().mockReturnValue({ type: 'target', config: { migrated: true } });
-      mockGetPanelTypeMigration.mockImplementation((from: string) =>
-        from === 'source' ? { from, migrateOut } : undefined
-      );
+      mockSourceMigrateOut(migrateOut);
 
       expect(transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
         panels: [
@@ -284,7 +280,7 @@ describe('transformPanelsOut', () => {
 
     it('does not migrate panels when migratePanelTypes is false', () => {
       const migrateOut = jest.fn();
-      mockGetPanelTypeMigration.mockReturnValue({ from: 'source', migrateOut });
+      mockSourceMigrateOut(migrateOut);
 
       const result = transformPanelsOut(panelsJSON, [], [], false);
       expect(migrateOut).not.toHaveBeenCalled();
@@ -292,7 +288,7 @@ describe('transformPanelsOut', () => {
     });
 
     it('keeps a panel unchanged when the migration returns undefined', () => {
-      mockGetPanelTypeMigration.mockReturnValue({ from: 'source', migrateOut: () => undefined });
+      mockSourceMigrateOut(() => undefined);
 
       const result = transformPanelsOut(panelsJSON, [], [], false, true);
       expect(result.panels).toEqual([
@@ -302,11 +298,8 @@ describe('transformPanelsOut', () => {
     });
 
     it('drops a panel when the migration throws', () => {
-      mockGetPanelTypeMigration.mockReturnValue({
-        from: 'source',
-        migrateOut: () => {
-          throw new Error('migration failed');
-        },
+      mockSourceMigrateOut(() => {
+        throw new Error('migration failed');
       });
 
       expect(transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
@@ -333,12 +326,11 @@ describe('transformPanelsOut', () => {
                 },
               },
             }
-          : { schema: passThroughSchema }
+          : {
+              schema: passThroughSchema,
+              migrateOut: () => ({ type: 'target', config: { migrated: true } }),
+            }
       );
-      mockGetPanelTypeMigration.mockReturnValue({
-        from: 'source',
-        migrateOut: () => ({ type: 'target', config: { migrated: true } }),
-      });
 
       const result = transformPanelsOut(panelsJSON, [], [], false, true);
       expect(result.panels).toEqual([]);
@@ -350,10 +342,7 @@ describe('transformPanelsOut', () => {
     });
 
     it('keeps a migrated panel without validation when the target type has no schema', () => {
-      mockGetPanelTypeMigration.mockReturnValue({
-        from: 'source',
-        migrateOut: () => ({ type: 'unregistered', config: { migrated: true } }),
-      });
+      mockSourceMigrateOut(() => ({ type: 'unregistered', config: { migrated: true } }));
 
       const result = transformPanelsOut(panelsJSON, [], [], false, true);
       expect(result.panels).toEqual([

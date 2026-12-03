@@ -356,10 +356,11 @@ embeddableServerSetup.registerEmbeddableServerDefinition(
 Dashboard and Canvas migrate stored panels from one embeddable type to other types **when they are
 read**. The stored saved object is not changed until it is saved with the migrated panel.
 
-- **Registration**: call `embeddableServerSetup.registerPanelTypeMigration({ from, migrateOut })`
-  during server plugin `setup`. Only one migration may be registered per `from` type; registering a
-  second one throws. The owner of the `from` type dispatches to other target types itself.
-- **Migration**: `migrateOut(config)` is synchronous and receives one panel's config. Return
+- **Registration**: add `migrateOut` to the source type's server definition, passed to
+  `registerEmbeddableServerDefinition`. The owner of the source type dispatches to other target types
+  itself.
+- **Migration**: `migrateOut(config)` is synchronous and receives one panel's config, as the source
+  type's `transformOut` returns it, or the stored config when the type has no `transformOut`. Return
   `{ type, config }` to replace the panel with the given target `type`, or `undefined` to leave it
   unchanged. If `migrateOut` throws, Dashboard drops the panel with a warning, and Canvas logs a
   warning and keeps the element as its stored type.
@@ -370,4 +371,5 @@ read**. The stored saved object is not changed until it is saved with the migrat
 - **One step per read**: only the migration for the panel's stored type runs. If the target type also
   has a migration, it does not run until the dashboard is saved with the migrated panel and read
   again. Migrate directly to the final type instead of registering a chain (`A → B` and `B → C`).
-- **Lookup**: containers retrieve a migration with `embeddableStart.getPanelTypeMigration(from)`.
+- **Lookup**: containers get `migrateOut` from `embeddableStart.getTransforms(type)`, with the
+  type's other transforms.

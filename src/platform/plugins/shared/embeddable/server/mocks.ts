@@ -28,7 +28,6 @@ export const createEmbeddableSetupMock = (): jest.Mocked<EmbeddableSetup> => {
       .mockImplementation((type: string, transforms: EmbeddableServerDefinition<any, any>) => {
         mockEmbeddableServerDefinitionRegistry[type] = transforms;
       }),
-    registerPanelTypeMigration: jest.fn(),
     getAllMigrations: jest.fn().mockReturnValue({}),
   };
 };
@@ -50,9 +49,12 @@ export const createEmbeddableStartMock = (): jest.Mocked<EmbeddableStart> => ({
       transformIn: jest.fn(),
       transformOut: jest.fn(),
     });
-    return { ...transforms, schema: registration?.getSchema?.(mockGetDrilldownsSchema) };
+    return {
+      ...transforms,
+      schema: registration?.getSchema?.(mockGetDrilldownsSchema),
+      migrateOut: registration?.migrateOut,
+    };
   }),
-  getPanelTypeMigration: jest.fn().mockReturnValue(undefined),
 });
 
 export const mockGetDrilldownsSchema: GetDrilldownsSchemaFnType = (supportedTriggers) => {

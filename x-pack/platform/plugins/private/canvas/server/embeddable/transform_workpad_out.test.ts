@@ -36,7 +36,6 @@ const mockMapTransforms = {
 
 jest.mock('../kibana_services', () => ({
   embeddableService: {
-    getPanelTypeMigration: jest.fn(),
     getTransforms: jest.fn((type: string) => {
       switch (type) {
         case 'lens-dashboard-app':
@@ -534,14 +533,20 @@ describe('transformWorkpadOut panel type migrations', () => {
   const getEmbeddableType = (transformedWorkpad: typeof workpad) =>
     fromExpression(transformedWorkpad.pages[0].elements[0].expression).chain[0].arguments.type[0];
   const migrateOut = jest.fn();
+  const getTransforms = jest.mocked(embeddableService.getTransforms);
+  const getTransformsImplementation = getTransforms.getMockImplementation();
 
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.mocked(embeddableService.getPanelTypeMigration).mockReturnValue({
-      from: VISUALIZE_EMBEDDABLE_TYPE,
+    getTransforms.mockImplementation((type: string) => ({
+      ...getTransformsImplementation?.(type),
       migrateOut,
-    });
+    }));
     migrateOut.mockReturnValue({ type: 'vega', config: { title: 'Migrated' } });
+  });
+
+  afterAll(() => {
+    getTransforms.mockImplementation(getTransformsImplementation);
   });
 
   it('replaces the embeddable type and config when migratePanelTypes is true', () => {
@@ -549,7 +554,6 @@ describe('transformWorkpadOut panel type migrations', () => {
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
     expect(getDecodedConfig(transformedWorkpad)).toEqual({ title: 'Migrated', type: 'vega' });
-    expect(embeddableService.getPanelTypeMigration).toHaveBeenCalledWith(VISUALIZE_EMBEDDABLE_TYPE);
     expect(migrateOut).toHaveBeenCalledWith({ title: 'Legacy vis', savedObjectId: 'vis-id' });
   });
 
@@ -557,7 +561,7 @@ describe('transformWorkpadOut panel type migrations', () => {
     const transformedWorkpad = transformWorkpadOut(workpad, references);
 
     expect(getEmbeddableType(transformedWorkpad)).toBe(VISUALIZE_EMBEDDABLE_TYPE);
-    expect(embeddableService.getPanelTypeMigration).not.toHaveBeenCalled();
+    expect(migrateOut).not.toHaveBeenCalled();
   });
 
   it('keeps the transformed element and logs a warning when the migration throws', () => {
@@ -587,7 +591,6 @@ describe('transformWorkpadOut panel type migrations', () => {
     );
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
-    expect(embeddableService.getPanelTypeMigration).toHaveBeenCalledWith('no_transforms');
     expect(migrateOut).toHaveBeenCalledWith({ title: 'Stored' });
   });
 });

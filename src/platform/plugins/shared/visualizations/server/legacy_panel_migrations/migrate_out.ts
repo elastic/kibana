@@ -7,20 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { PanelTypeMigration } from '@kbn/embeddable-plugin/server';
-import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import type { VisualizeEmbeddableState } from '../../common/embeddable/types';
 import type { LegacyPanelMigration } from './types';
 
 /**
- * Migrates a by-value legacy visualization panel with the migration registered for its vis type.
- * By-reference panels are left unchanged.
+ * The legacy visualization panel's `migrateOut`: migrates a by-value panel with the migration
+ * registered for its vis type. By-reference panels are left unchanged.
  */
-export const getLegacyVisPanelTypeMigration = (
-  getLegacyPanelMigration: (visType: string) => LegacyPanelMigration | undefined
-): PanelTypeMigration<VisualizeEmbeddableState> => ({
-  from: VISUALIZE_EMBEDDABLE_TYPE,
-  migrateOut: (config) => {
+export const getLegacyVisMigrateOut =
+  (getLegacyPanelMigration: (visType: string) => LegacyPanelMigration | undefined) =>
+  (config: VisualizeEmbeddableState) => {
     if ('savedObjectId' in config && config.savedObjectId) return;
     if (!('savedVis' in config) || !config.savedVis) return;
     const { savedVis, ...state } = config;
@@ -30,5 +26,4 @@ export const getLegacyVisPanelTypeMigration = (
 
     const migratedConfig = migration.migrate({ savedVis, panelConfig: state });
     return migratedConfig && { type: migration.to, config: migratedConfig };
-  },
-});
+  };
