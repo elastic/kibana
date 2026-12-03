@@ -22,8 +22,8 @@ jest.mock('../response/chat_message_text', () => {
   // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
   const _React = require('react');
   return {
-    ChatMessageText: ({ content }: { content: string }) =>
-      _React.createElement('span', null, content),
+    ChatMessageText: ({ content, isStreaming }: { content: string; isStreaming?: boolean }) =>
+      _React.createElement('span', { 'data-streaming': String(isStreaming ?? false) }, content),
   };
 });
 
@@ -94,8 +94,40 @@ describe('EventSteps — stopped turn threads isAborted to the labels', () => {
 describe('EventSteps — model reasoning', () => {
   const INTENT = 'I will search the logs.';
   const THOUGHTS = 'The user wants 404s, so the web logs index is the place to look.';
+  const MORE_THOUGHTS = 'The logs show the 404s came from one crawler.';
 
-  it('expands the intent line to show the model reasoning of its tool call group', async () => {
+  it('shows a collapsed "Thought" row above the intent line of its tool call group', async () => {
+    renderWithProviders(
+      <EventSteps
+        steps={[
+          createModelReasoningStep({ reasoning: THOUGHTS, tool_call_group_id: 'g1' }),
+          createReasoningStep({ reasoning: INTENT, tool_call_group_id: 'g1' }),
+          toolStep('tc-1', 'search'),
+        ]}
+      />
+    );
+    expect(screen.queryByText(THOUGHTS)).not.toBeInTheDocument();
+
+    const rowsInOrder = screen
+      .getAllByTestId(/^(agentBuilderModelReasoningStep|agentBuilderToolCallStep)$/)
+      .map((row) => row.getAttribute('data-test-subj'));
+    expect(rowsInOrder).toEqual(['agentBuilderModelReasoningStep', 'agentBuilderToolCallStep']);
+    expect(screen.getByText(INTENT)).toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: 'Thought' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('agentBuilderModelReasoning')).toHaveTextContent(THOUGHTS);
+    expect(screen.getByText(THOUGHTS)).toHaveAttribute('data-streaming', 'false');
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(THOUGHTS)).not.toBeInTheDocument();
+  });
+
+  it('leaves the intent line as plain text', () => {
     renderWithProviders(
       <EventSteps
         steps={[
@@ -104,64 +136,101 @@ describe('EventSteps — model reasoning', () => {
         ]}
       />
     );
-    expect(screen.queryByText(THOUGHTS)).not.toBeInTheDocument();
-
-    const intentRow = screen.getByRole('button', { name: INTENT });
-    expect(intentRow).toHaveAttribute('aria-expanded', 'false');
-
-    await userEvent.click(intentRow);
-    expect(intentRow).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('agentBuilderModelReasoning')).toHaveTextContent(THOUGHTS);
-
-    await userEvent.click(intentRow);
-    expect(intentRow).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText(THOUGHTS)).not.toBeInTheDocument();
-  });
-
-  it('leaves an intent line without model reasoning as plain text', () => {
-    renderWithProviders(
-      <EventSteps steps={[createReasoningStep({ reasoning: INTENT, tool_call_group_id: 'g1' })]} />
-    );
     expect(screen.getByText(INTENT)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getByText(INTENT).closest('[aria-expanded]')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
-  it('does not expand an intent line from the model reasoning of another tool call group', () => {
+  it('shows one "Thought" row per LLM response, each with its own reasoning', async () => {
     renderWithProviders(
       <EventSteps
         steps={[
           createModelReasoningStep({ reasoning: THOUGHTS, tool_call_group_id: 'g1' }),
-          createReasoningStep({ reasoning: INTENT, tool_call_group_id: 'g2' }),
+          toolStep('tc-1', 'search'),
+          createModelReasoningStep({ reasoning: MORE_THOUGHTS }),
         ]}
       />
     );
-    expect(screen.getByText(INTENT)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    const toggles = screen.getAllByRole('button', { name: 'Thought' });
+    expect(toggles).toHaveLength(2);
+
+    await userEvent.click(toggles[1]);
+    expect(screen.getByTestId('agentBuilderModelReasoning')).toHaveTextContent(MORE_THOUGHTS);
+    expect(screen.queryByText(THOUGHTS)).not.toBeInTheDocument();
   });
 
-  it('shows no model reasoning for a tool call group without an intent line', () => {
+  it('shows a "Thinking…" row, open, after the steps while the reasoning streams', () => {
     renderWithProviders(
       <EventSteps
         steps={[
           createModelReasoningStep({ reasoning: THOUGHTS, tool_call_group_id: 'g1' }),
-          createToolCallStep({
-            tool_call_id: 'tc-1',
-            tool_id: 'search',
-            params: {},
-            results: [],
-            tool_call_group_id: 'g1',
-          }),
+          toolStep('tc-1', 'search'),
         ]}
+        modelReasoning={MORE_THOUGHTS}
       />
     );
-    expect(screen.getByTestId('agentBuilderToolCallStep')).toBeInTheDocument();
-    expect(screen.queryByTestId('agentBuilderModelReasoningStep')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('agentBuilderModelReasoning')).not.toBeInTheDocument();
+
+    const rowsInOrder = screen
+      .getAllByTestId(
+        /^(agentBuilderModelReasoningStep|agentBuilderToolCallStep|agentBuilderStreamingModelReasoningStep)$/
+      )
+      .map((row) => row.getAttribute('data-test-subj'));
+    expect(rowsInOrder).toEqual([
+      'agentBuilderModelReasoningStep',
+      'agentBuilderToolCallStep',
+      'agentBuilderStreamingModelReasoningStep',
+    ]);
+
+    const toggle = screen.getByRole('button', { name: 'Thinking…' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('agentBuilderModelReasoning')).toHaveTextContent(MORE_THOUGHTS);
+    expect(screen.getByText(MORE_THOUGHTS)).toHaveAttribute('data-streaming', 'true');
   });
 
-  it('renders nothing when the only step is model reasoning without a tool call group', () => {
-    renderWithProviders(<EventSteps steps={[createModelReasoningStep({ reasoning: THOUGHTS })]} />);
+  it('collapses the "Thinking…" row on click', async () => {
+    renderWithProviders(<EventSteps steps={[]} modelReasoning={THOUGHTS} />);
+
+    const toggle = screen.getByRole('button', { name: 'Thinking…' });
+    await userEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(THOUGHTS)).not.toBeInTheDocument();
+  });
+
+  it('shows the streamed reasoning as it grows', () => {
+    const { rerender } = renderWithProviders(<EventSteps steps={[]} modelReasoning="The user" />);
+    expect(screen.getByTestId('agentBuilderModelReasoning')).toHaveTextContent('The user');
+
+    rerender(
+      <I18nProvider>
+        <EuiProvider>
+          <EventSteps steps={[]} modelReasoning={THOUGHTS} />
+        </EuiProvider>
+      </I18nProvider>
+    );
+    expect(screen.getByTestId('agentBuilderModelReasoning')).toHaveTextContent(THOUGHTS);
+  });
+
+  it('replaces the "Thinking…" row with a collapsed "Thought" row once the reasoning is a step', () => {
+    const { rerender } = renderWithProviders(<EventSteps steps={[]} modelReasoning={THOUGHTS} />);
+
+    rerender(
+      <I18nProvider>
+        <EuiProvider>
+          <EventSteps steps={[createModelReasoningStep({ reasoning: THOUGHTS })]} />
+        </EuiProvider>
+      </I18nProvider>
+    );
+    expect(screen.queryByRole('button', { name: 'Thinking…' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Thought' })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+    expect(screen.queryByText(THOUGHTS)).not.toBeInTheDocument();
+  });
+
+  it('renders nothing without steps or streamed reasoning', () => {
+    renderWithProviders(<EventSteps steps={[]} />);
     expect(screen.queryByTestId('agentBuilderThinkingPanel')).not.toBeInTheDocument();
   });
 });

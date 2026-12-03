@@ -9,13 +9,8 @@ import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import type { ConversationRoundStep } from '@kbn/agent-builder-common/chat/conversation';
-import {
-  createModelReasoningStep,
-  createReasoningStep,
-  createToolCallStep,
-} from '@kbn/agent-builder-common/chat/conversation';
+import { createToolCallStep } from '@kbn/agent-builder-common/chat/conversation';
 import { AgentResponse } from './agent_response';
 
 jest.mock('../../../context/conversation/use_conversation_id', () => ({
@@ -26,7 +21,12 @@ jest.mock('./event_steps/event_steps', () => {
   // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
   const _React = require('react');
   return {
-    EventSteps: () => _React.createElement('div', { 'data-test-subj': 'eventSteps' }),
+    EventSteps: ({ steps, modelReasoning }: { steps: unknown[]; modelReasoning?: string }) =>
+      _React.createElement('div', {
+        'data-test-subj': 'eventSteps',
+        'data-steps': steps.length,
+        'data-model-reasoning': modelReasoning,
+      }),
   };
 });
 
@@ -44,19 +44,6 @@ jest.mock('./attachments/attachment_references', () => ({
 
 const THOUGHTS = 'The chart covers 24 hours but the query has no time filter.';
 
-const renderResponse = (steps: ConversationRoundStep[]) =>
-  render(
-    <I18nProvider>
-      <EuiProvider>
-        <AgentResponse
-          steps={steps}
-          response={{ message: 'Here are the 404s.' }}
-          isLoading={false}
-        />
-      </EuiProvider>
-    </I18nProvider>
-  );
-
 const toolStep = (groupId: string) =>
   createToolCallStep({
     tool_call_id: 'tc-1',
@@ -66,41 +53,46 @@ const toolStep = (groupId: string) =>
     tool_call_group_id: groupId,
   });
 
-describe('AgentResponse — model reasoning behind the answer', () => {
-  it('shows a collapsed "Thought" row between the steps and the answer', async () => {
-    renderResponse([toolStep('g1'), createModelReasoningStep({ reasoning: THOUGHTS })]);
+describe('AgentResponse — model reasoning while it streams', () => {
+  const renderStreaming = (modelReasoning: string | undefined, steps: ConversationRoundStep[]) => {
+    const ui = (reasoning: string | undefined) => (
+      <I18nProvider>
+        <EuiProvider>
+          <AgentResponse
+            steps={steps}
+            response={{ message: '' }}
+            isLoading={true}
+            modelReasoning={reasoning}
+          />
+        </EuiProvider>
+      </I18nProvider>
+    );
+    const { rerender } = render(ui(modelReasoning));
+    return { rerender: (reasoning: string | undefined) => rerender(ui(reasoning)) };
+  };
+
+  it('hands the reasoning streamed so far to the steps, above the message', () => {
+    renderStreaming(THOUGHTS, [toolStep('g1')]);
 
     const sectionsInOrder = screen
-      .getAllByTestId(/^(eventSteps|agentBuilderModelReasoningStep|responseMessage)$/)
+      .getAllByTestId(/^(eventSteps|responseMessage)$/)
       .map((section) => section.getAttribute('data-test-subj'));
-    expect(sectionsInOrder).toEqual([
-      'eventSteps',
-      'agentBuilderModelReasoningStep',
-      'responseMessage',
-    ]);
-    expect(screen.queryByText(THOUGHTS)).not.toBeInTheDocument();
-
-    const toggle = screen.getByRole('button', { name: 'Thought' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('agentBuilderModelReasoning')).toHaveTextContent(THOUGHTS);
+    expect(sectionsInOrder).toEqual(['eventSteps', 'responseMessage']);
+    expect(screen.getByTestId('eventSteps')).toHaveAttribute('data-model-reasoning', THOUGHTS);
   });
 
-  it('shows no "Thought" row when every model reasoning step belongs to a tool call group', () => {
-    renderResponse([
-      createModelReasoningStep({ reasoning: THOUGHTS, tool_call_group_id: 'g1' }),
-      createReasoningStep({ reasoning: 'I will search the logs.', tool_call_group_id: 'g1' }),
-      toolStep('g1'),
-    ]);
+  it('renders the steps for the reasoning alone, before any step has arrived', () => {
+    renderStreaming(THOUGHTS, []);
 
-    expect(screen.queryByTestId('agentBuilderModelReasoningStep')).not.toBeInTheDocument();
+    const eventSteps = screen.getByTestId('eventSteps');
+    expect(eventSteps).toHaveAttribute('data-steps', '0');
+    expect(eventSteps).toHaveAttribute('data-model-reasoning', THOUGHTS);
   });
 
-  it('shows no "Thought" row when the turn has no model reasoning', () => {
-    renderResponse([toolStep('g1')]);
+  it('renders no steps once the reasoning has become a step and there are no steps', () => {
+    const { rerender } = renderStreaming(THOUGHTS, []);
 
-    expect(screen.queryByTestId('agentBuilderModelReasoningStep')).not.toBeInTheDocument();
+    rerender(undefined);
+    expect(screen.queryByTestId('eventSteps')).not.toBeInTheDocument();
   });
 });

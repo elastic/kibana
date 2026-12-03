@@ -21,16 +21,14 @@ import { useConversationId } from '../../../context/conversation/use_conversatio
 import { ResponseMessage } from './response/response_message';
 import { EventSteps } from './event_steps/event_steps';
 import { groupSteps } from './event_steps/group_steps';
-import {
-  ModelReasoningStep,
-  findAnswerModelReasoning,
-} from './event_steps/steps/model_reasoning_step';
 import { AttachmentReferences } from './attachments/attachment_references';
 
 interface AgentResponseProps {
   steps: ConversationRoundStep[];
   response: AssistantResponse;
   isLoading: boolean;
+  /** The model reasoning of the LLM response in progress; only while streaming. */
+  modelReasoning?: string;
   /** The event that ended the execution; omitted while streaming, when the actions are hidden. */
   executionTerminatedEvent?: ExecutionTerminatedEvent;
   conversationAttachments?: VersionedAttachment[];
@@ -47,6 +45,7 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
   steps,
   response,
   isLoading,
+  modelReasoning,
   executionTerminatedEvent,
   conversationAttachments,
   attachmentRefs,
@@ -54,23 +53,18 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
   executionId,
 }) => {
   const conversationId = useConversationId();
-  const answerModelReasoning = findAnswerModelReasoning(steps);
 
   return (
     <EuiFlexGroup direction="column" gutterSize="m">
-      {groupSteps(steps).length > 0 && (
+      {(groupSteps(steps).length > 0 || modelReasoning) && (
         <EuiFlexItem grow={false}>
           <EventSteps
             steps={steps}
+            modelReasoning={modelReasoning}
             conversationAttachments={conversationAttachments}
             attachmentRefs={attachmentRefs}
             conversationId={conversationId}
           />
-        </EuiFlexItem>
-      )}
-      {answerModelReasoning && (
-        <EuiFlexItem grow={false}>
-          <ModelReasoningStep step={answerModelReasoning} />
         </EuiFlexItem>
       )}
       <EuiFlexItem grow={false}>

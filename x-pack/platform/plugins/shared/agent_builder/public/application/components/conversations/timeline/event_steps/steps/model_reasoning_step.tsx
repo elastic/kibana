@@ -15,58 +15,69 @@ import type {
   ConversationRoundStep,
   ModelReasoningStep as ModelReasoningStepData,
 } from '@kbn/agent-builder-common/chat/conversation';
-import { isModelReasoningStep } from '@kbn/agent-builder-common/chat/conversation';
+import type {
+  VersionedAttachment,
+  AttachmentVersionRef,
+} from '@kbn/agent-builder-common/attachments';
 import { StepLayout } from '../step_layout';
-
-/** The model reasoning of the LLM response that requested a tool call group. */
-export const findToolCallGroupModelReasoning = (
-  steps: ConversationRoundStep[],
-  toolCallGroupId: string
-): ModelReasoningStepData | undefined =>
-  steps
-    .filter(isModelReasoningStep)
-    .find((modelReasoning) => modelReasoning.tool_call_group_id === toolCallGroupId);
-
-/** The model reasoning of the LLM response that requested no tools: the one behind the answer. */
-export const findAnswerModelReasoning = (
-  steps: ConversationRoundStep[]
-): ModelReasoningStepData | undefined =>
-  steps
-    .filter(isModelReasoningStep)
-    .findLast((modelReasoning) => modelReasoning.tool_call_group_id === undefined);
+import { ChatMessageText } from '../../response/chat_message_text';
 
 interface ModelReasoningTextProps {
-  step: ModelReasoningStepData;
+  reasoning: string;
+  steps: ConversationRoundStep[];
+  conversationAttachments?: VersionedAttachment[];
+  attachmentRefs?: AttachmentVersionRef[];
+  conversationId?: string;
+  isStreaming?: boolean;
 }
 
 const reasoningTextStyles = ({ euiTheme }: UseEuiTheme) => css`
   border-inline-start: ${euiTheme.border.thin};
   padding-inline-start: ${euiTheme.size.m};
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 `;
 
-/**
- * The provider's reasoning text. Rendered as plain text: it is raw model output, so links and
- * images in it are not made live.
- */
-export const ModelReasoningText: React.FC<ModelReasoningTextProps> = ({ step }) => (
+/** The provider's reasoning text, rendered as markdown the same way as the answer. */
+export const ModelReasoningText: React.FC<ModelReasoningTextProps> = ({
+  reasoning,
+  steps,
+  conversationAttachments,
+  attachmentRefs,
+  conversationId,
+  isStreaming = false,
+}) => (
   <EuiText
     size="s"
     color="subdued"
     css={reasoningTextStyles}
     data-test-subj="agentBuilderModelReasoning"
   >
-    {step.reasoning.trim()}
+    <ChatMessageText
+      content={reasoning.trim()}
+      steps={steps}
+      conversationAttachments={conversationAttachments}
+      attachmentRefs={attachmentRefs}
+      conversationId={conversationId}
+      isStreaming={isStreaming}
+    />
   </EuiText>
 );
 
 interface ModelReasoningStepProps {
   step: ModelReasoningStepData;
+  steps: ConversationRoundStep[];
+  conversationAttachments?: VersionedAttachment[];
+  attachmentRefs?: AttachmentVersionRef[];
+  conversationId?: string;
 }
 
-/** Model reasoning as a row of its own, for reasoning that has no intent line to expand from. */
-export const ModelReasoningStep: React.FC<ModelReasoningStepProps> = ({ step }) => {
+/** The model reasoning of one LLM response: a collapsed "Thought" row where the "Thinking…" row was. */
+export const ModelReasoningStep: React.FC<ModelReasoningStepProps> = ({
+  step,
+  steps,
+  conversationAttachments,
+  attachmentRefs,
+  conversationId,
+}) => {
   const [isModelReasoningShown, { toggle: toggleModelReasoning }] = useBoolean(false);
 
   return (
@@ -84,7 +95,15 @@ export const ModelReasoningStep: React.FC<ModelReasoningStepProps> = ({ step }) 
         }
         onClick={toggleModelReasoning}
         isExpanded={isModelReasoningShown}
-        expansion={<ModelReasoningText step={step} />}
+        expansion={
+          <ModelReasoningText
+            reasoning={step.reasoning}
+            steps={steps}
+            conversationAttachments={conversationAttachments}
+            attachmentRefs={attachmentRefs}
+            conversationId={conversationId}
+          />
+        }
         ebtAction={AGENT_BUILDER_UI_EBT.action.conversation.EXPAND_MODEL_REASONING}
       />
     </div>

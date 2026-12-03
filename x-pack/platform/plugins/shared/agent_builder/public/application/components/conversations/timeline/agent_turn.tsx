@@ -84,8 +84,12 @@ const renderContent = (
   const steps = completed?.steps ?? item.steps;
   const response = completed?.response ?? { message: item.response?.message ?? '' };
   const isAwaiting = isAwaitingPromptTurn(item);
+  const modelReasoning = item.status === 'running' ? item.modelReasoning : undefined;
   const hasContent =
-    steps.length > 0 || response.message !== '' || Boolean(completed?.response?.structured_output);
+    steps.length > 0 ||
+    response.message !== '' ||
+    modelReasoning !== undefined ||
+    Boolean(completed?.response?.structured_output);
 
   if (!isAwaiting && !hasContent) {
     return null;
@@ -100,6 +104,7 @@ const renderContent = (
           steps={steps}
           response={response}
           isLoading={item.status === 'running'}
+          modelReasoning={modelReasoning}
           executionTerminatedEvent={completed ? completedTerminal : undefined}
           conversationAttachments={conversationAttachments}
           attachmentRefs={item.attachmentRefs}
