@@ -6,6 +6,7 @@
  */
 
 import type { ConvertDashboardOptions } from '@kbn/isomer-lowering';
+import { pageOf } from '../common';
 
 // The charts pack's `grid`, which exports none of its geometry.
 const COLUMNS = 48;
@@ -13,8 +14,8 @@ const GAP = 8;
 const ROW_HEIGHT = 20;
 const HEADER_HEIGHT = 24;
 
-/** The width a `grid` lays its panels out for on `snapshot`: the charts pack's page, less its frame's padding. */
-export const GRID_WIDTH = 912;
+/** The width a `grid` lays its panels out for on the default page. */
+export const GRID_WIDTH = pageOf().gridWidth;
 
 /** The box a `grid` `width` pixels wide gives a panel's node. */
 export const panelSize =

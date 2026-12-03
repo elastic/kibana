@@ -55,6 +55,14 @@ const currentControls = (pinned: PinnedPanel[] | undefined) =>
       id ?? uid ? [{ id: (id ?? uid)!, type, config: config ?? {} }] : []
     );
 
+/** The zone Kibana shows dates in: `dateFormat:tz`, with `Browser` resolved to this browser's zone. */
+const timeZoneOf = ({ uiSettings }: CoreStart): string => {
+  const setting = uiSettings.get<string>('dateFormat:tz');
+  return !setting || setting === 'Browser'
+    ? Intl.DateTimeFormat().resolvedOptions().timeZone
+    : setting;
+};
+
 /** The on-screen dashboard's width, within the routes' bounds; undefined when it isn't on screen. */
 const screenWidth = (): number | undefined => {
   const width = document
@@ -65,9 +73,10 @@ const screenWidth = (): number | undefined => {
     : undefined;
 };
 
-/** What the composition route returns. */
+/** What the composition route returns, and the screen width it was made for. */
 interface Spec {
   composition: Record<string, unknown>;
+  screenWidth?: number;
 }
 
 class TooLargeError extends Error {}
@@ -94,11 +103,16 @@ const gzipped = async (json: string): Promise<{ body: BodyInit; encoding?: strin
 /** Draws a kept composition through the draw route, as a PNG or a PDF. */
 const draw = async (
   core: CoreStart,
-  { composition }: Spec,
+  { composition, screenWidth: width }: Spec,
   format: 'png' | 'pdf',
   title: string
 ): Promise<Blob> => {
-  const json = JSON.stringify({ composition, format, title });
+  const json = JSON.stringify({
+    composition,
+    format,
+    title,
+    ...(width ? { screenWidth: width } : {}),
+  });
   if (json.length > DRAW_MAX_BYTES) {
     throw new TooLargeError();
   }
@@ -144,7 +158,11 @@ const IsomerExportFlyout = ({
   const [onScreen] = useState(() => {
     const timeRange = locatorParams?.params?.time_range;
     const controls = currentControls(locatorParams?.params?.pinned_panels);
-    return { ...(timeRange ? { timeRange } : {}), ...(controls?.length ? { controls } : {}) };
+    return {
+      ...(timeRange ? { timeRange } : {}),
+      ...(controls?.length ? { controls } : {}),
+      timeZone: timeZoneOf(core),
+    };
   });
   // Measured once: the flyout doesn't resize the dashboard behind it.
   const [onScreenWidth] = useState(screenWidth);
@@ -166,7 +184,7 @@ const IsomerExportFlyout = ({
     setError(undefined);
     setBusy('preview');
     (async () => {
-      const made = await core.http.post<Spec>(path, {
+      const { composition } = await core.http.post<Spec>(path, {
         body: JSON.stringify({
           ...(onScreenWidth ? { screenWidth: onScreenWidth } : {}),
           ...onScreen,
@@ -175,6 +193,7 @@ const IsomerExportFlyout = ({
       if (!current) {
         return;
       }
+      const made = { composition, ...(onScreenWidth ? { screenWidth: onScreenWidth } : {}) };
       setSpec(made);
       const png = await draw(core, made, 'png', title);
       if (current) {
@@ -224,6 +243,7 @@ const IsomerExportFlyout = ({
     const query = new URLSearchParams({
       ...(onScreen.timeRange ?? {}),
       ...(onScreen.controls ? { controls: JSON.stringify(onScreen.controls) } : {}),
+      timeZone: onScreen.timeZone,
     });
     window.open(
       core.http.basePath.prepend(`${VIEW_BASE}/${encodeURIComponent(objectId)}/view?${query}`),

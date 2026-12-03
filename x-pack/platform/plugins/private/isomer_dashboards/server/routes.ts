@@ -5,17 +5,35 @@
  * 2.0.
  */
 
+import moment from 'moment-timezone';
 import { schema, type TypeOf } from '@kbn/config-schema';
 import type { CoreSetup, IRouter, KibanaRequest, RequestHandlerContext } from '@kbn/core/server';
 import { convertDashboard, type EsqlResponse, type PinnedControl } from '@kbn/isomer-lowering';
 
-import { API_BASE, DRAW_MAX_BYTES, PAGE_WIDTH, SCREEN_WIDTH, VIEW_BASE } from '../common';
+import {
+  API_BASE,
+  DASHBOARD_FRAME,
+  DRAW_MAX_BYTES,
+  PAGE_WIDTH,
+  SCREEN_WIDTH,
+  VIEW_BASE,
+  pageOf,
+} from '../common';
 import type { IsomerDashboardsStartDeps } from './types';
-import { GRID_WIDTH, panelSize } from './panel_size';
+import { panelSize } from './panel_size';
 import { toDashboardComposition } from './to_composition';
 
 const params = schema.object({ id: schema.string({ minLength: 1, maxLength: 1000 }) });
 const time = schema.string({ minLength: 1, maxLength: 100 });
+// moment finds zones case-insensitively; Elasticsearch takes only the canonical spelling.
+const isTimeZone = (name: string) => moment.tz.zone(name)?.name === name;
+// The IANA zone Kibana showed the dashboard in; absent, `dateFormat:tz`.
+const timeZone = schema.maybe(
+  schema.string({
+    maxLength: 100,
+    validate: (name) => (isTimeZone(name) ? undefined : `unknown time zone [${name}]`),
+  })
+);
 
 // The controls on screen, in the dashboard API's as-code shape; the lowering reads only what Kibana's controls do.
 const MAX_CONTROLS = 100;
@@ -35,18 +53,22 @@ const pdfBody = schema.object({
   // The on-screen dashboard grid's width, so maps draw the area Kibana showed.
   screenWidth: schema.maybe(schema.number(SCREEN_WIDTH)),
   controls: controlsSchema,
+  timeZone,
 });
 // A composition from the composition route, gzipped by the flyout; DRAW_MAX_BYTES bounds it.
 const drawBody = schema.object({
   composition: schema.recordOf(schema.string({ maxLength: 100 }), schema.any()),
   format: schema.oneOf([schema.literal('png'), schema.literal('pdf')]),
   title: schema.maybe(schema.string({ maxLength: 1000 })),
+  // The screen width the composition was made for, so the page is as wide as its panels.
+  screenWidth: schema.maybe(schema.number(SCREEN_WIDTH)),
 });
 const viewQuery = schema.object({
   from: schema.maybe(time),
   to: schema.maybe(time),
   // The on-screen controls as JSON, since a new tab can only send them in the URL.
   controls: schema.maybe(schema.string({ maxLength: 100_000 })),
+  timeZone,
 });
 
 interface RenderRequest {
@@ -54,6 +76,7 @@ interface RenderRequest {
   timeRange?: { from: string; to: string };
   screenWidth?: number;
   controls?: PinnedControl[];
+  timeZone?: string;
 }
 
 /** The view's `controls` URL parameter, held to the same schema as the PDF route's body. */
@@ -62,8 +85,14 @@ const parseControls = (json: string): PinnedControl[] =>
 
 // The view is the page at its drawn width; a narrower screen scales it down.
 const VIEW_PADDING = 16;
-// The page is drawn at `PAGE_WIDTH` whatever its pixels, so the preview's sharpness comes from its scale.
+// The page is drawn at its CSS width whatever its pixels, so the preview's sharpness comes from its scale.
 const PREVIEW_SCALE = 2;
+
+/** The page a composition made for `screenWidth` draws on. */
+const pageOptions = (screenWidth?: number) => ({
+  frame: DASHBOARD_FRAME,
+  width: pageOf(screenWidth).width,
+});
 
 const escapeHtml = (text: string) =>
   text.replace(
@@ -91,7 +120,7 @@ export const registerRoutes = (
   const prepare = async (
     context: RequestHandlerContext,
     request: KibanaRequest,
-    { id, timeRange, screenWidth, controls }: RenderRequest
+    { id, timeRange, screenWidth, controls, timeZone: requestedZone }: RenderRequest
   ) => {
     const [, { isomer, dataViews }] = await getStartServices();
     const drawing = await isomer.getDrawing();
@@ -112,37 +141,64 @@ export const registerRoutes = (
     // Controls resolve their data view and field as Kibana's do, through the user's data views service.
     const views = await dataViews.dataViewsServiceFactory(core.savedObjects.client, es, request);
     const { uiSettings } = core;
-    const [ignoreFilterIfFieldNotInIndex, allowLeadingWildcards, queryStringOptions, dateFormatTZ] =
-      await Promise.all([
-        uiSettings.client.get<boolean>('courier:ignoreFilterIfFieldNotInIndex'),
-        uiSettings.client.get<boolean>('query:allowLeadingWildcards'),
-        uiSettings.client.get<Record<string, unknown>>('query:queryString:options'),
-        uiSettings.client.get<string>('dateFormat:tz'),
-      ]);
+    const [
+      ignoreFilterIfFieldNotInIndex,
+      allowLeadingWildcards,
+      queryStringOptions,
+      dateFormatTZ,
+      barTarget,
+      maxBars,
+    ] = await Promise.all([
+      uiSettings.client.get<boolean>('courier:ignoreFilterIfFieldNotInIndex'),
+      uiSettings.client.get<boolean>('query:allowLeadingWildcards'),
+      uiSettings.client.get<Record<string, unknown>>('query:queryString:options'),
+      uiSettings.client.get<string>('dateFormat:tz'),
+      uiSettings.client.get<number>('histogram:barTarget'),
+      uiSettings.client.get<number>('histogram:maxBars'),
+    ]);
+    // A server has no browser zone, so `Browser` is UTC here, as Kibana's server-side searches have it.
+    const timeZone =
+      requestedZone ??
+      (dateFormatTZ && dateFormatTZ !== 'Browser' && isTimeZone(dateFormatTZ)
+        ? dateFormatTZ
+        : 'UTC');
+    const [hideTimeColumn, sampleSize, rowsPerPage] = await Promise.all([
+      uiSettings.client.get<boolean>('doc_table:hideTimeColumn'),
+      uiSettings.client.get<number>('discover:sampleSize'),
+      uiSettings.client.get<number | string>('discover:sampleRowsPerPage'),
+    ]);
     const converted = await convertDashboard({
       ndjson: lines.join('\n'),
       dashboardId: id,
       ...(timeRange ? { timeRange } : {}),
       ...(controls ? { controls } : {}),
+      timeZone,
+      histogram: { barTarget, maxBars },
+      discover: {
+        hideTimeColumn: Boolean(hideTimeColumn),
+        ...(sampleSize ? { sampleSize } : {}),
+        ...(Number(rowsPerPage) ? { rowsPerPage: Number(rowsPerPage) } : {}),
+      },
       resolveField: async (dataViewId, fieldName) => {
         const dataView = await views.get(dataViewId).catch(() => undefined);
         const field = dataView?.getFieldByName(fieldName);
         return dataView && field ? { dataView, field } : undefined;
       },
       // Every panel's content is lowered at the box the grid draws it in.
-      panelSize: panelSize(GRID_WIDTH),
+      panelSize: panelSize(pageOf(screenWidth).gridWidth),
       ...(screenWidth ? { liveSize: panelSize(screenWidth) } : {}),
       esQueryConfig: {
         ignoreFilterIfFieldNotInIndex,
         allowLeadingWildcards,
         queryStringOptions: queryStringOptions as never,
-        ...(dateFormatTZ && dateFormatTZ !== 'Browser' ? { dateFormatTZ } : {}),
+        dateFormatTZ: timeZone,
       },
       executeEsql: async (query, options) => {
         const { columns, values } = await es.esql.query({
           query,
           ...(options?.filter ? { filter: options.filter } : {}),
           ...(options?.params?.length ? { params: options.params } : {}),
+          ...(options?.timeZone ? { time_zone: options.timeZone } : {}),
         } as never);
         return { columns, values } as unknown as EsqlResponse;
       },
@@ -178,13 +234,16 @@ export const registerRoutes = (
     },
     async (context, request, response) => {
       const { id } = request.params;
-      const { timeRange, screenWidth, controls } = request.body as TypeOf<typeof pdfBody>;
+      const { timeRange, screenWidth, controls, timeZone: zone } = request.body as TypeOf<
+        typeof pdfBody
+      >;
       try {
         const { converted, composition } = await prepare(context, request, {
           id,
           ...(timeRange ? { timeRange } : {}),
           ...(screenWidth ? { screenWidth } : {}),
           ...(controls ? { controls: controls as PinnedControl[] } : {}),
+          ...(zone ? { timeZone: zone } : {}),
         });
         // What the PDF draws: the composition, as `render_composition` takes it.
         return response.ok({
@@ -222,16 +281,19 @@ export const registerRoutes = (
     },
     async (context, request, response) => {
       const { id } = request.params;
-      const { timeRange, screenWidth, controls } = request.body as TypeOf<typeof pdfBody>;
+      const { timeRange, screenWidth, controls, timeZone: zone } = request.body as TypeOf<
+        typeof pdfBody
+      >;
       try {
         const { drawing, converted, composition } = await prepare(context, request, {
           id,
           ...(timeRange ? { timeRange } : {}),
           ...(screenWidth ? { screenWidth } : {}),
           ...(controls ? { controls: controls as PinnedControl[] } : {}),
+          ...(zone ? { timeZone: zone } : {}),
         });
         const pdf = await drawing.drawPdf(composition as never, {
-          width: PAGE_WIDTH,
+          ...pageOptions(screenWidth),
           metadata: { title: converted.title, creator: 'Kibana (Isomer)' },
         });
         return response.ok({
@@ -264,7 +326,7 @@ export const registerRoutes = (
       validate: { body: drawBody },
     },
     async (_context, request, response) => {
-      const { composition, format, title } = request.body as TypeOf<typeof drawBody>;
+      const { composition, format, title, screenWidth } = request.body as TypeOf<typeof drawBody>;
       const [, { isomer }] = await getStartServices();
       try {
         const drawing = await isomer.getDrawing();
@@ -277,7 +339,7 @@ export const registerRoutes = (
         if (format === 'png') {
           return response.ok({
             body: await drawing.drawPng(composition as never, {
-              width: PAGE_WIDTH,
+              ...pageOptions(screenWidth),
               scale: PREVIEW_SCALE,
             }),
             headers: { 'content-type': 'image/png' },
@@ -285,7 +347,7 @@ export const registerRoutes = (
         }
         return response.ok({
           body: await drawing.drawPdf(composition as never, {
-            width: PAGE_WIDTH,
+            ...pageOptions(screenWidth),
             metadata: { title: title ?? 'Dashboard', creator: 'Kibana (Isomer)' },
           }),
           headers: {
@@ -317,12 +379,13 @@ export const registerRoutes = (
     },
     async (context, request, response) => {
       const { id } = request.params;
-      const { from, to, controls } = request.query as TypeOf<typeof viewQuery>;
+      const { from, to, controls, timeZone: zone } = request.query as TypeOf<typeof viewQuery>;
       try {
         const { drawing, converted, composition } = await prepare(context, request, {
           id,
           ...(from && to ? { timeRange: { from, to } } : {}),
           ...(controls ? { controls: parseControls(controls) } : {}),
+          ...(zone ? { timeZone: zone } : {}),
         });
         const html = await drawing.drawHtml(composition as never);
         return response.renderHtml({
