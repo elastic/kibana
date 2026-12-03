@@ -138,6 +138,7 @@ describe('useIdentityFederationSaveGate', () => {
         onIacTemplateRecorded: result.current.onIacTemplateRecorded,
         onCallbackWaitingChange: result.current.onCallbackWaitingChange,
         packagePolicyId: 'policy-1',
+        hasNoEnabledInputs: false,
       });
     });
 
@@ -176,6 +177,31 @@ describe('useIdentityFederationSaveGate', () => {
       );
 
       expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
+    });
+  });
+
+  describe('no input enabled', () => {
+    const allOff = {
+      ...packagePolicy('connector-1'),
+      inputs: guardDutyInputs.map((input) => ({ ...input, enabled: false })),
+    } as NewPackagePolicy;
+
+    it.each([false, true])('blocks Save and says why (edit page: %s)', (isEditPage) => {
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({ ...baseParams, packagePolicy: allOff, isEditPage })
+      );
+      act(() => result.current.onIdentityFederationReadyChange(true));
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(true);
+      expect(result.current.identityFederation?.hasNoEnabledInputs).toBe(true);
+    });
+
+    it('does not block once an input is enabled', () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
+      act(() => result.current.onIdentityFederationReadyChange(true));
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
+      expect(result.current.identityFederation?.hasNoEnabledInputs).toBe(false);
     });
   });
 

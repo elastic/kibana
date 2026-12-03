@@ -100,6 +100,8 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     onCallbackWaitingChange?: AwsIdentityFederationSetupProps['onCallbackWaitingChange'];
     /** True while a launched stack is being created; locks the credential choice. */
     isCallbackWaiting?: boolean;
+    /** True when no input is enabled: Save is blocked and a callout says why. */
+    hasNoEnabledInputs?: boolean;
   };
 }> = memo(
   ({
@@ -885,6 +887,28 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                       {/* Cloud connector and required credential vars follow in the same right column */}
                       {isLastGroup && isCloudConnectorSelected && cloudProvider && (
                         <EuiFlexItem>
+                          {cloudProvider === 'aws' &&
+                            identityFederation?.provider === cloudProvider &&
+                            identityFederation.hasNoEnabledInputs && (
+                              <>
+                                <KbnWarningCallout
+                                  data-test-subj="identityFederationNoInputsCallout"
+                                  size="s"
+                                  title={i18n.translate(
+                                    'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsTitle',
+                                    { defaultMessage: 'No inputs are enabled' }
+                                  )}
+                                  text={i18n.translate(
+                                    'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsText',
+                                    {
+                                      defaultMessage:
+                                        'Turn on at least one input to save. To stop collecting with this identity, remove its CloudFormation stack instead.',
+                                    }
+                                  )}
+                                />
+                                <EuiSpacer size="m" />
+                              </>
+                            )}
                           {cloudProvider === 'aws' &&
                           identityFederation?.provider === cloudProvider ? (
                             <PackagePolicyAwsIdentityFederationSetup

@@ -751,6 +751,31 @@ describe('StepDefinePackagePolicy', () => {
       expect(onIacTemplateRecorded).toHaveBeenCalledWith(template, launchedFor);
     });
 
+    it('explains why Save is blocked when no input is enabled', () => {
+      renderResult = testRenderer.render(
+        <StepDefinePackagePolicy
+          packageInfo={awsPackage}
+          packagePolicy={awsPolicy}
+          updatePackagePolicy={mockUpdatePackagePolicy}
+          validationResults={validationResults}
+          submitAttempted={false}
+          isAgentlessSelected
+          identityFederation={{
+            provider: 'aws',
+            onReadyChange: jest.fn(),
+            hasNoEnabledInputs: true,
+          }}
+        />
+      );
+
+      expect(renderResult.getByTestId('identityFederationNoInputsCallout')).toHaveTextContent(
+        'No inputs are enabled'
+      );
+      expect(renderResult.getByTestId('identityFederationNoInputsCallout')).toHaveTextContent(
+        'Turn on at least one input to save. To stop collecting with this identity, remove its CloudFormation stack instead.'
+      );
+    });
+
     it('locks the Setup Access selector while a launched stack is being created', () => {
       const withAccessKeys: PackageInfo = {
         ...awsPackage,

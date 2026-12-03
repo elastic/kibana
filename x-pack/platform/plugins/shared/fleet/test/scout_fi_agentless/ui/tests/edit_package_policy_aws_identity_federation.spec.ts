@@ -728,5 +728,24 @@ test.describe(
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
     });
+
+    test('blocks Save when every input is turned off on the only policy using the identity', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA]);
+      await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
+      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await page.getByRole('switch', { name: 'Collect Amazon GuardDuty logs via API' }).click();
+      await editDescription(page);
+
+      await expect(page.getByTestId('identityFederationNoInputsCallout')).toContainText(
+        'No inputs are enabled'
+      );
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+    });
   }
 );

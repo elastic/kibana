@@ -246,6 +246,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     onIacTemplateRecorded,
     onIdentityFederationCallbackWaitingChange,
     isInputToggleLocked,
+    identityFederationHasNoEnabledInputs,
     isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,
@@ -686,6 +687,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
                 onIacTemplateRecorded,
                 onCallbackWaitingChange: onIdentityFederationCallbackWaitingChange,
                 isCallbackWaiting: isInputToggleLocked,
+                hasNoEnabledInputs: identityFederationHasNoEnabledInputs,
               }
             }
           />
@@ -746,6 +748,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       onIacTemplateRecorded,
       onIdentityFederationCallbackWaitingChange,
       isInputToggleLocked,
+      identityFederationHasNoEnabledInputs,
       setupTechnologySelector,
       useCheckableCardsForSetupTechnologySelector,
       createDatasetTemplates,

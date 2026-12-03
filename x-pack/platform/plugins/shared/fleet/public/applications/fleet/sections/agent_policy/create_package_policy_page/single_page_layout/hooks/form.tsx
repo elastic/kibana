@@ -554,6 +554,7 @@ export function useOnSubmit({
     persistRecordedIacTemplateAfterSave,
     onCallbackWaitingChange: onIdentityFederationCallbackWaitingChange,
     isInputToggleLocked,
+    hasNoEnabledInputs: identityFederationHasNoEnabledInputs,
   } = useIdentityFederationSaveGate({
     packageInfo,
     packagePolicy,
@@ -993,6 +994,7 @@ export function useOnSubmit({
     onIacTemplateRecorded,
     onIdentityFederationCallbackWaitingChange,
     isInputToggleLocked,
+    identityFederationHasNoEnabledInputs,
     isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,

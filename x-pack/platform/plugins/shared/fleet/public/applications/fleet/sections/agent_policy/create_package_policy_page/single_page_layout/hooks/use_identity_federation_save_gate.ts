@@ -106,8 +106,12 @@ export const useIdentityFederationSaveGate = ({
   const isInputToggleLocked = !!identityFederationProvider && isCallbackWaiting;
   // Save waits until the shared setup reports an identity ready (created, or selected with a
   // template covering the enabled inputs) and that identity is on the policy.
+  // With no input enabled there is nothing for the identity's template to grant, and no smaller
+  // template to render: the user turns an input back on, or removes the identity's stack.
+  const hasNoEnabledInputs = integrationsKey === '[]';
   const isIdentityFederationSaveBlocked =
-    !!identityFederationProvider && (!identityFederationReady || !packagePolicy.cloud_connector_id);
+    !!identityFederationProvider &&
+    (!identityFederationReady || !packagePolicy.cloud_connector_id || hasNoEnabledInputs);
 
   const cloudConnectorId = packagePolicy.cloud_connector_id;
   const persistRecordedIacTemplateAfterSave = useCallback(
@@ -131,8 +135,9 @@ export const useIdentityFederationSaveGate = ({
         onIacTemplateRecorded,
         onCallbackWaitingChange,
         packagePolicyId,
+        hasNoEnabledInputs,
       },
-    [identityFederationProvider, onIacTemplateRecorded, packagePolicyId]
+    [identityFederationProvider, onIacTemplateRecorded, packagePolicyId, hasNoEnabledInputs]
   );
 
   return {
@@ -146,5 +151,6 @@ export const useIdentityFederationSaveGate = ({
     hasRecordedIacTemplate: recordedIacTemplate !== undefined,
     onCallbackWaitingChange,
     isInputToggleLocked,
+    hasNoEnabledInputs,
   };
 };

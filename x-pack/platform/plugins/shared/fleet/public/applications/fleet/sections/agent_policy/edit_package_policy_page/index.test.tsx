@@ -673,6 +673,7 @@ describe('edit package policy page', () => {
       isIdentityFederationSaveBlocked: false,
       persistRecordedIacTemplateAfterSave: jest.fn().mockResolvedValue(undefined),
       hasRecordedIacTemplate: false,
+      hasNoEnabledInputs: false,
       onCallbackWaitingChange: jest.fn(),
       isInputToggleLocked: false,
       ...overrides,
