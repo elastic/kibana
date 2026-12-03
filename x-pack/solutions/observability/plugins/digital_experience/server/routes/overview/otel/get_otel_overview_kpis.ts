@@ -18,8 +18,14 @@ import type { ApplicationOverviewKpisResponse } from '../../../../common/types/o
 import { runEsql, timeFilter } from '../../../lib/esql';
 import { serviceDocuments } from '../../../lib/otel/queries';
 import type { ApplicationSearch } from '../../application_tab_route';
+import { extrapolatedCount } from '../../../../common/session_sampling';
 import { overviewDiscoverQueries } from './discover_queries';
-import { overviewKpisQuery, type OverviewKpisRow } from './kpis_query';
+import {
+  overviewKpiCountsQuery,
+  overviewKpisQuery,
+  type OverviewKpiCountsRow,
+  type OverviewKpisRow,
+} from './kpis_query';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
@@ -34,21 +40,30 @@ const ratioOf = (count: number, total: number): number | null => (total > 0 ? co
 const errorFreeShareOf = (sessions: number, sessionsWithErrors: number): number =>
   1 - Math.min(sessionsWithErrors, sessions) / sessions;
 
-/** The KPIs of one period's row; a missing row or column has no data. */
-const toKpis = (row: OverviewKpisRow | undefined) => {
-  const sessions = row?.sessions ?? 0;
-  const sessionsWithErrors = row?.sessions_with_errors ?? 0;
-  const httpRequests = row?.http_requests ?? 0;
-  const failedHttpRequests = row?.failed_http_requests ?? 0;
+/**
+ * The KPIs of one period: the row of the load time and the latency, and the counts per session
+ * rate, which are extrapolated to all sessions. A missing row or column has no data.
+ */
+const toKpis = (row: OverviewKpisRow | undefined, countRows: readonly OverviewKpiCountsRow[]) => {
+  const sessions = extrapolatedCount(countRows, (countRow) => countRow.sessions);
+  const sessionsWithErrors = extrapolatedCount(
+    countRows,
+    (countRow) => countRow.sessions_with_errors
+  );
+  const httpRequests = extrapolatedCount(countRows, (countRow) => countRow.http_requests);
+  const failedHttpRequests = extrapolatedCount(
+    countRows,
+    (countRow) => countRow.failed_http_requests
+  );
   const requestDuration = row?.request_duration ?? null;
   return {
     sessions,
     sessionsWithErrors,
     errorFreeSessions: sessions > 0 ? errorFreeShareOf(sessions, sessionsWithErrors) : null,
-    pageLoads: row?.page_loads ?? 0,
+    pageLoads: extrapolatedCount(countRows, (countRow) => countRow.page_loads),
     loadTime: row?.load_time ?? null,
     loadTimeSamples: row?.load_time_samples ?? 0,
-    jsErrors: row?.js_errors ?? 0,
+    jsErrors: extrapolatedCount(countRows, (countRow) => countRow.js_errors),
     httpRequests,
     failedHttpRequests,
     failedHttpRatio: ratioOf(failedHttpRequests, httpRequests),
@@ -97,13 +112,22 @@ export const getOtelPeriodKpis = async ({
   /** Names the search's span. */
   operationName: string;
 }): Promise<PeriodKpis> => {
-  const [row] = await runEsql<OverviewKpisRow>(
-    esClient,
-    operationName,
-    overviewKpisQuery(filters, percentile),
-    periodFilter(application, start, end)
-  );
-  return toKpis(row);
+  const filter = periodFilter(application, start, end);
+  const [[row], countRows] = await Promise.all([
+    runEsql<OverviewKpisRow>(
+      esClient,
+      operationName,
+      overviewKpisQuery(filters, percentile),
+      filter
+    ),
+    runEsql<OverviewKpiCountsRow>(
+      esClient,
+      `${operationName}_counts`,
+      overviewKpiCountsQuery(filters),
+      filter
+    ),
+  ]);
+  return toKpis(row, countRows);
 };
 
 /**
@@ -125,22 +149,22 @@ export const getOtelOverviewKpis = async ({
 }): Promise<ApplicationOverviewKpisResponse> => {
   const previousPeriod = getPreviousPeriod(start, end);
   const query = overviewKpisQuery(filters, percentile);
-  const [[currentRow], [previousRow]] = await Promise.all([
-    runEsql<OverviewKpisRow>(
+  const countsQuery = overviewKpiCountsQuery(filters);
+  const currentFilter = periodFilter(application, start, end);
+  const previousFilter = periodFilter(application, previousPeriod.start, previousPeriod.end);
+  const [[currentRow], [previousRow], currentCounts, previousCounts] = await Promise.all([
+    runEsql<OverviewKpisRow>(esClient, 'get_overview_kpis', query, currentFilter),
+    runEsql<OverviewKpisRow>(esClient, 'get_overview_kpis_previous', query, previousFilter),
+    runEsql<OverviewKpiCountsRow>(esClient, 'get_overview_kpi_counts', countsQuery, currentFilter),
+    runEsql<OverviewKpiCountsRow>(
       esClient,
-      'get_overview_kpis',
-      query,
-      periodFilter(application, start, end)
-    ),
-    runEsql<OverviewKpisRow>(
-      esClient,
-      'get_overview_kpis_previous',
-      query,
-      periodFilter(application, previousPeriod.start, previousPeriod.end)
+      'get_overview_kpi_counts_previous',
+      countsQuery,
+      previousFilter
     ),
   ]);
-  const current = toKpis(currentRow);
-  const previous = toKpis(previousRow);
+  const current = toKpis(currentRow, currentCounts);
+  const previous = toKpis(previousRow, previousCounts);
 
   return {
     percentile,

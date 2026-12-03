@@ -9,7 +9,7 @@ import React, { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useHistory } from 'react-router-dom';
 import { EuiEmptyPrompt, EuiLoadingLogo, EuiPageSection } from '@elastic/eui';
-import { AppHeader } from '@kbn/app-header';
+import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../common/application_source';
@@ -36,6 +36,7 @@ import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
 import { ReportsTab } from '../reports/reports_tab';
 import { ScorecardReport } from '../reports/scorecard/scorecard_report';
+import { useSessionsSettingsMenu } from '../sessions/hooks/use_sessions_settings_menu';
 import { SessionsTab } from '../sessions/sessions_tab';
 import { MobileApplicationPage } from './mobile_overview/mobile_application_page';
 import { OtelOverview } from './otel_overview/otel_overview';
@@ -202,6 +203,9 @@ function WebApplicationPage({
     sessionsHref,
   } = useApplicationLinks(serviceName, source);
   const shareAction = useShareAction({ serviceName, source, tab: selectedTab, report });
+  const sessionsSettings = useSessionsSettingsMenu({
+    enabled: source === APPLICATION_SOURCE.otel && selectedTab === 'sessions',
+  });
   // In the URL, so a reload or Share keeps it; the EDOT Browser Overview's KPIs read it.
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
@@ -242,7 +246,11 @@ function WebApplicationPage({
   const renderSessions = () =>
     withPagePadding(
       source === APPLICATION_SOURCE.otel ? (
-        <SessionsTab serviceName={serviceName} source={source} />
+        <SessionsTab
+          serviceName={serviceName}
+          source={source}
+          onOpenSettings={sessionsSettings.openSettings}
+        />
       ) : (
         sessionsUnavailablePrompt
       )
@@ -272,30 +280,34 @@ function WebApplicationPage({
     }
   };
 
+  const getMenu = (): AppHeaderMenu | undefined => {
+    if (source === APPLICATION_SOURCE.otel && selectedTab === 'overview') {
+      return {
+        items: [
+          {
+            id: 'compare',
+            order: 1,
+            label: COMPARE_LABEL,
+            iconType: 'compare',
+            isSelected: isComparing,
+            run: () => setCompare(isComparing ? undefined : 'true'),
+            testId: 'digitalExperienceOverviewCompareToggle',
+            ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
+          },
+        ],
+      };
+    }
+    // The settings serve every application, so they're in the menu rather than on the tab.
+    return sessionsSettings.menuItem ? { items: [sessionsSettings.menuItem] } : undefined;
+  };
+
   return (
     <>
       <AppHeader
         title={serviceName}
         back={{ href: applicationsHref, label: APPLICATIONS_LABEL }}
         share={shareAction}
-        menu={
-          source === APPLICATION_SOURCE.otel && selectedTab === 'overview'
-            ? {
-                items: [
-                  {
-                    id: 'compare',
-                    order: 1,
-                    label: COMPARE_LABEL,
-                    iconType: 'compare',
-                    isSelected: isComparing,
-                    run: () => setCompare(isComparing ? undefined : 'true'),
-                    testId: 'digitalExperienceOverviewCompareToggle',
-                    ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
-                  },
-                ],
-              }
-            : undefined
-        }
+        menu={getMenu()}
         tabs={tabsOf(source).map((id) => ({
           id,
           label: APPLICATION_TAB_LABELS[id],
@@ -305,6 +317,7 @@ function WebApplicationPage({
         }))}
       />
       {renderTab()}
+      {sessionsSettings.flyout}
     </>
   );
 }

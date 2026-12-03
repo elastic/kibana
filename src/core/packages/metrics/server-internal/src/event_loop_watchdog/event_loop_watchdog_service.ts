@@ -98,7 +98,6 @@ export class EventLoopWatchdogService {
         starting: config.startup.blockThreshold?.asMilliseconds() ?? runningThresholdMs,
         running: runningThresholdMs,
       },
-      statsIntervalMs: config.statsInterval.asMilliseconds(),
       logging: resolveWorkerLogging(loggingConfig, LOGGER_CONTEXT.join('.'), {
         nodeRoles,
         version: serviceVersion,

@@ -749,6 +749,7 @@ function GraphInner({
     onEdgeSelect: handleKeyboardEdgeSelect,
     onPopoverClose: handlePopoverClose,
     isInteractive,
+    containerRef: mapRegionRef,
   });
 
   // A group keeps its id when it opens or closes, and React Flow keeps the element of a node with the

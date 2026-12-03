@@ -35,6 +35,7 @@ const generate = (
     withPageRoute: true,
     includeRawAttribution: false,
     environments: false,
+    geo: false,
     edgeCases: false,
     replayRate: 0,
     errorReplayRate: 0,

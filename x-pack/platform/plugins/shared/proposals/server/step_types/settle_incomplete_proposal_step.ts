@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   settleIncompleteProposalStatusSchema,
@@ -12,6 +13,7 @@ import {
 } from '@kbn/proposals-common';
 import { ProposalNotFoundError } from '../services/errors/proposal_not_found_error';
 import type { ProposalsService } from '../services/proposals_service';
+import { getWorkflowCaller } from './get_workflow_caller';
 import { parseStepInput } from './parse_step_input';
 import { toStepError } from './to_step_error';
 
@@ -20,12 +22,15 @@ import { toStepError } from './to_step_error';
  * is running under a resumer who lacks `manage_proposals`. Privilege checks
  * live on the decide path (`checkDecidePrivileges` + `updateProposal`); this
  * step deliberately skips them so gate expiry, attempt-budget exhaustion, and
- * the workflow-level fallback can still leave the record terminal.
+ * the workflow-level fallback can still leave the record terminal. In exchange
+ * it may only settle a proposal its own run owns.
  */
 export const getSettleIncompleteProposalStepDefinition = ({
   getProposalsService,
+  getSpaceId,
 }: {
   getProposalsService: () => ProposalsService;
+  getSpaceId: (request: KibanaRequest) => string;
 }) =>
   createServerStepDefinition({
     ...settleIncompleteProposalStepCommonDefinition,
@@ -38,8 +43,8 @@ export const getSettleIncompleteProposalStepDefinition = ({
         );
         settling = input;
         const workflowContext = context.contextManager.getContext();
-        const spaceId = workflowContext.workflow.spaceId;
         const request = context.contextManager.getFakeRequest();
+        const spaceId = getSpaceId(request);
         const service = getProposalsService();
 
         // Same adopt the loop does before every write: a revision appended
@@ -58,11 +63,8 @@ export const getSettleIncompleteProposalStepDefinition = ({
             executionError: input.executionError,
           },
           spaceId,
-          {
-            workflowId: workflowContext.workflow.id,
-            executionId: workflowContext.execution.id,
-            request,
-          }
+          getWorkflowCaller(workflowContext, request),
+          { unprivileged: true }
         );
 
         return {

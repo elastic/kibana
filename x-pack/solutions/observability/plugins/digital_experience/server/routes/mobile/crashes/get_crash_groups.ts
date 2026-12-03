@@ -10,23 +10,27 @@ import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
   CRASH_DELAY_MS,
   CRASH_NEW_LOOKBACK_DAYS,
+  SENT_LATE_DELAY_MS,
   crashEvents,
   withCrashFingerprint,
   withCrashGroupHistory,
   withCrashGroupStats,
+  withCrashOsCounts,
   withCrashReleaseCounts,
   withCrashTypes,
+  withReleaseSightings,
   type CrashGroupHistoryRow,
   type CrashGroupRow,
+  type CrashOsRow,
   type CrashReleaseRow,
 } from '../../../../common/mobile/crash_groups';
-import { RESULT_COLUMNS } from '../../../../common/mobile/fields';
+import { RESULT_COLUMNS, resultColumn } from '../../../../common/mobile/fields';
 import { mobilePanelQuery, type MobilePanelFilters } from '../../../../common/mobile/filters';
 import type { FacetBucket } from '../../../../common/sessions';
-import type { MobileCrashGroup } from '../../../../common/types/mobile';
+import type { MobileCrashGroup, MobileCrashGroupsResponse } from '../../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../../lib/esql';
-import { withLatestReleases } from '../../../lib/mobile/queries';
-import { toRelease } from '../../../lib/mobile/rows';
+import { withEnvironmentCounts, withLatestReleases } from '../../../lib/mobile/queries';
+import { toEnvironments, toOsName, toRelease, type EnvironmentRow } from '../../../lib/mobile/rows';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -94,7 +98,10 @@ export const getCrashGroups = async ({
   const allReleases = omit(filters, 'release');
   // The whole range too, so a group the range shows on an older release is never new.
   const lookbackStart = Math.min(start, end - CRASH_NEW_LOOKBACK_DAYS * DAY_MS);
-  const lookbackCrashes = crashEvents({ ...allReleases, start: lookbackStart, end });
+  const lookbackCrashes = crashEvents(
+    { ...allReleases, start: lookbackStart, end },
+    { includeSentLate: true }
+  );
   // Only the crashes that can be in the listed groups are fingerprinted, over 30 days, unless a
   // group has a stored fingerprint: its type need not be its computed crashes'.
   const hasStoredFingerprints = rows.some((row) => row[RESULT_COLUMNS.storedFingerprints]);
@@ -112,7 +119,7 @@ export const getCrashGroups = async ({
       ),
       rows.map((row) => row[RESULT_COLUMNS.fingerprint])
     ),
-    timeFilter(lookbackStart, end + CRASH_DELAY_MS, environment)
+    timeFilter(lookbackStart, end + SENT_LATE_DELAY_MS, environment)
   );
   const historyByFingerprint = new Map(
     historyRows.map((row) => [row[RESULT_COLUMNS.fingerprint], row])
@@ -124,19 +131,24 @@ export const getCrashGroups = async ({
     const history = historyByFingerprint.get(row[RESULT_COLUMNS.fingerprint]);
     const releases = castArray(history?.[RESULT_COLUMNS.releases] ?? []);
     return !row[RESULT_COLUMNS.iosReports] &&
+      !history?.[RESULT_COLUMNS.iosReports] &&
       !history?.[RESULT_COLUMNS.unversioned] &&
       releases.length === 1
       ? releases[0]
       : null;
   };
 
-  // The newest release reads 30 days of every document, so only when a group can be new.
+  // The newest release reads 30 days of every document, so only when a group can be new. A crash
+  // sent after the range can be on a release it first shows, the next day's sessions never.
   const [latest] = rows.some((row) => onlyReleaseOf(row) !== null)
     ? await runEsql<LatestReleaseRow>(
         esClient,
         'get_mobile_latest_release',
-        withLatestReleases(mobilePanelQuery(allReleases)),
-        timeFilter(lookbackStart, end, environment)
+        withLatestReleases(
+          withReleaseSightings(mobilePanelQuery(allReleases), end),
+          resultColumn('releaseSeenAt')
+        ),
+        timeFilter(lookbackStart, end + CRASH_DELAY_MS, environment)
       )
     : [];
   const latestRelease = latest?.[RESULT_COLUMNS.latestRelease] ?? null;
@@ -171,4 +183,39 @@ export const getCrashReleases = async ({
     const release = toRelease(row[RESULT_COLUMNS.release]);
     return release ? [{ key: release, count: row[RESULT_COLUMNS.events] }] : [];
   });
+};
+
+/**
+ * The OS names and environments that crashed in the range: the OS names on any release, with their
+ * crashes as the release picker counts them, and the environments whatever the environment filter.
+ * From the crashes, so a crash sent after the range, maybe the only telemetry of its OS or
+ * environment, can still be picked.
+ */
+export const getCrashFilterOptions = async ({
+  esClient,
+  filters,
+  start,
+  end,
+  environment,
+}: GetCrashGroupsParams): Promise<Pick<MobileCrashGroupsResponse, 'osNames' | 'environments'>> => {
+  const application = { serviceName: filters.serviceName, start, end };
+  const [osRows, environmentRows] = await Promise.all([
+    runEsql<CrashOsRow>(
+      esClient,
+      'get_mobile_crash_os_names',
+      withCrashOsCounts(crashEvents(application)),
+      timeFilter(start, end + CRASH_DELAY_MS, environment)
+    ),
+    runEsql<EnvironmentRow>(
+      esClient,
+      'get_mobile_crash_environments',
+      withEnvironmentCounts(crashEvents(application)),
+      timeFilter(start, end + CRASH_DELAY_MS, undefined)
+    ),
+  ]);
+  const osNames = osRows.flatMap((row) => {
+    const osName = toOsName(row[RESULT_COLUMNS.osName]);
+    return osName ? [{ key: osName, count: row[RESULT_COLUMNS.events] }] : [];
+  });
+  return { osNames, environments: toEnvironments(environmentRows) };
 };
