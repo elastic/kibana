@@ -210,6 +210,28 @@ describe('useIdentityFederationSaveGate', () => {
       iac_blueprint_version: '1.4.0',
     };
 
+    it('writes a template launched for a policy saved with every input off', async () => {
+      const onError = jest.fn();
+      const allOff = {
+        ...packagePolicy('connector-1'),
+        inputs: guardDutyInputs.map((input) => ({ ...input, enabled: false })),
+      } as NewPackagePolicy;
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({ ...baseParams, packagePolicy: allOff, isEditPage: true })
+      );
+
+      act(() =>
+        result.current.onIacTemplateRecorded(rendered, {
+          cloudConnectorId: 'connector-1',
+          integrations: [],
+        })
+      );
+      await act(() => result.current.persistRecordedIacTemplateAfterSave(onError));
+
+      expect(mockUpdate).toHaveBeenCalledWith('connector-1', rendered);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
     it('writes a template recorded for the saved identity and inputs', async () => {
       const onError = jest.fn();
       const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));

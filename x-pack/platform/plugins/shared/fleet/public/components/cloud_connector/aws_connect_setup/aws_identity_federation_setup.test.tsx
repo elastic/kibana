@@ -1542,6 +1542,22 @@ describe('AwsIdentityFederationSetup', () => {
       await waitFor(() => expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(waiting));
     });
 
+    it('keeps the wait, and the lock, when Cancel fails because the record is still live', async () => {
+      callbackWith('pending');
+      mockCallbackCancel.mockResolvedValue('failed');
+      const user = userEvent.setup();
+      const onCallbackWaitingChange = jest.fn();
+
+      renderSetup({ cloud, integrations, onCallbackWaitingChange });
+      await waitFor(() => expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(true));
+      await user.click(screen.getByRole('tab', { name: 'New Identity' }));
+      await user.click(screen.getByTestId('awsIdentityFederationSetup-cancelCallback'));
+
+      await waitFor(() => expect(mockCallbackCancel).toHaveBeenCalled());
+      expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(true);
+      expect(onCallbackWaitingChange).not.toHaveBeenCalledWith(false);
+    });
+
     it('reports the wait over when it unmounts while waiting', async () => {
       callbackWith('pending');
       const onCallbackWaitingChange = jest.fn();

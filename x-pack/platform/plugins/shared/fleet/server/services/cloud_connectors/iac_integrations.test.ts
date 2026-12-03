@@ -169,6 +169,46 @@ describe('getCloudConnectorIntegrationSelections', () => {
     ]);
   });
 
+  it('ignores an excluded id that is not one of the connector policies', async () => {
+    mockFinder([
+      [
+        { id: 'policy-a', ...policy('aws', 'cloudtrail', 'aws-s3') },
+        { id: 'policy-b', ...policy('aws', 'guardduty', 'aws-cloudwatch') },
+      ],
+    ]);
+
+    const result = await getCloudConnectorIntegrationSelections(soClient, 'cc-1', {
+      excludePackagePolicyId: 'policy-elsewhere',
+    });
+
+    expect(result.integrations).toEqual([
+      {
+        name: 'aws',
+        policyTemplates: [
+          { name: 'cloudtrail', enabledInputs: ['aws-s3'] },
+          { name: 'guardduty', enabledInputs: ['aws-cloudwatch'] },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps an input another policy still needs when the edited policy turns it off', async () => {
+    mockFinder([
+      [
+        { id: 'policy-edited', ...policy('aws', 'guardduty', 'aws-cloudwatch') },
+        { id: 'policy-other', ...policy('aws', 'guardduty', 'aws-cloudwatch') },
+      ],
+    ]);
+
+    const result = await getCloudConnectorIntegrationSelections(soClient, 'cc-1', {
+      excludePackagePolicyId: 'policy-edited',
+    });
+
+    expect(result.integrations).toEqual([
+      { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['aws-cloudwatch'] }] },
+    ]);
+  });
+
   it('merges policies across pages into one sorted set', async () => {
     const finder = mockFinder([
       [

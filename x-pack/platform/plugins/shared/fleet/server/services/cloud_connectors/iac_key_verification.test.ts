@@ -337,6 +337,32 @@ describe('verifyCloudConnectorIacKey', () => {
     );
   });
 
+  it('answers no_integrations, without blocking, when the edited policy was the only one and has no input left', async () => {
+    soClient.get.mockResolvedValueOnce(connector({ iac_key: 'sha256:old' }));
+    mockedSelections.mockResolvedValueOnce(stored([]));
+
+    const result = await verifyCloudConnectorIacKey(soClient, 'cc-1', [], {
+      excludePackagePolicyId: 'policy-1',
+    });
+
+    expect(result).toMatchObject({ matches: true, outcome: 'no_integrations', integrations: [] });
+    expect(mockedRender).not.toHaveBeenCalled();
+    expect(soClient.update).not.toHaveBeenCalled();
+  });
+
+  it('reads the set without comparing or writing when compare is false, even for an edited policy', async () => {
+    soClient.get.mockResolvedValueOnce(connector({ iac_key: 'sha256:old' }));
+
+    const result = await verifyCloudConnectorIacKey(soClient, 'cc-1', [], {
+      compare: false,
+      excludePackagePolicyId: 'policy-1',
+    });
+
+    expect(result.outcome).toBe('not_checked');
+    expect(mockedRender).not.toHaveBeenCalled();
+    expect(soClient.update).not.toHaveBeenCalled();
+  });
+
   it('merges the new integration into the connector set before rendering', async () => {
     soClient.get.mockResolvedValueOnce(connector({ iac_key: 'sha256:same' }));
     mockedRender.mockResolvedValueOnce(rendered(false, 'sha256:same'));

@@ -56,7 +56,17 @@ interface IdentityCoverage {
   noKey?: boolean;
   /** The stack was deployed for both CloudWatch inputs: a set with fewer is a smaller template. */
   deployedForCloudwatchLogsAndMetrics?: boolean;
+  /**
+   * Another policy on the identity collects CloudTrail; its stack grants GuardDuty and CloudTrail.
+   * The server merges that policy's inputs with the ones sent for the edited policy.
+   */
+  sharedWithCloudtrailPolicy?: boolean;
 }
+
+const cloudtrailPolicySet = {
+  name: 'aws',
+  policyTemplates: [{ name: 'cloudtrail', enabledInputs: ['aws-s3'] }],
+};
 
 async function mockIdentityStore(page: ScoutPage, identities: Array<Record<string, unknown>>) {
   const updates: Array<{ id: string; body: Record<string, unknown> }> = [];
@@ -73,10 +83,17 @@ async function mockIdentityStore(page: ScoutPage, identities: Array<Record<strin
     const id = new URL(request.url()).pathname.split('/').pop() ?? '';
     const item = identities.find((i) => i.id === id) ?? { id };
     if (request.method() === 'PUT') {
-      updates.push({ id, body: request.postDataJSON() as Record<string, unknown> });
+      const body = request.postDataJSON() as Record<string, unknown>;
+      updates.push({ id, body });
+      // Stored as the server would, so the next read and check see the change.
+      Object.assign(item, body);
     }
     await route.fulfill({ json: { item } });
   });
+  // The identity details flyout lists the policies that use the identity.
+  await page.route(/\/api\/fleet\/cloud_connectors\/[^/]+\/usage(\?.*)?$/, (route) =>
+    route.fulfill({ json: { items: [], total: 0, page: 1, perPage: 10 } })
+  );
   return { updates };
 }
 
@@ -93,6 +110,23 @@ async function mockVerify(page: ScoutPage, coverage: Record<string, IdentityCove
       (integration.policyTemplates ?? []).some((template) => template.name !== 'guardduty')
     );
     const base = { region: 'us-east-1', integrations, deploymentId: identity?.deploymentId };
+    if (identity?.sharedWithCloudtrailPolicy) {
+      const sent = requests.at(-1) ?? {};
+      const merged = sent.packagePolicyId ? [cloudtrailPolicySet, ...integrations] : integrations;
+      const hasGuardDuty = JSON.stringify(integrations).includes('guardduty');
+      await route.fulfill({
+        json: hasGuardDuty
+          ? { ...base, integrations: merged, matches: true, outcome: 'matches' }
+          : {
+              ...base,
+              integrations: merged,
+              matches: false,
+              reason: 'key_mismatch',
+              outcome: 'key_mismatch',
+            },
+      });
+      return;
+    }
     if (identity?.noKey) {
       await route.fulfill({
         json: { ...base, matches: false, reason: 'no_key', outcome: 'no_key' },
@@ -573,6 +607,97 @@ test.describe(
       await expect(page.getByTestId(sharedExistingIdentity)).toBeVisible();
       await expect(page.getByTestId(identitySelect)).toContainText('First');
       await editDescription(page);
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+    });
+
+    test('asks for a smaller stack when every input is turned off and another policy uses the identity', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA]);
+      const verifyRequests = await mockVerify(page, {
+        'connector-a': {
+          deploymentId: stackArnA,
+          coversWidened: true,
+          sharedWithCloudtrailPolicy: true,
+        },
+      });
+      const renders = await mockUpdateLaunch(page);
+      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await expect(page.getByTestId(callout)).toHaveCount(0);
+
+      await page.getByRole('switch', { name: 'Collect Amazon GuardDuty logs via API' }).click();
+
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+      expect(verifyRequests.at(-1)).toMatchObject({ integrations: [], packagePolicyId: policyId });
+
+      await launchUpdate(page, stackArnA);
+      // Only the other policy's inputs are left for the stack to grant.
+      expect(renders.at(-1)?.integrations).toStrictEqual([cloudtrailPolicySet]);
+    });
+
+    test('grants only the new input when one input is swapped for another', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA]);
+      const verifyRequests = await mockVerify(page, {
+        'connector-a': { deploymentId: stackArnA, coversWidened: false },
+      });
+      const renders = await mockUpdateLaunch(page);
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await enableWideningInput(page);
+      await page.getByRole('switch', { name: 'Collect Amazon GuardDuty logs via API' }).click();
+
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+      expect(verifyRequests.at(-1)).toMatchObject({ packagePolicyId: policyId });
+
+      await launchUpdate(page, stackArnA);
+      const rendered = JSON.stringify(renders.at(-1)?.integrations);
+      expect(rendered).toContain('billing');
+      expect(rendered).not.toContain('guardduty');
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+    });
+
+    test('offers the stack update once the stack ARN is added in the identity details, without a reload', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [storedIdentity('connector-a', 'First')]);
+      const coverage: Record<string, IdentityCoverage> = {
+        'connector-a': { coversWidened: false, noKey: true },
+      };
+      await mockVerify(page, coverage);
+      await mockUpdateLaunch(page);
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      await expect(page.getByTestId(updateStackButton)).toHaveCount(0);
+
+      // The identity's stack ARN is recorded from its details, as the callout says.
+      coverage['connector-a'].deploymentId = stackArnA;
+      await page.getByTestId('cloudConnectorEditIcon-connector-a').click();
+      await page.getByTestId('cloudConnectorIacDeploymentIdInput').fill(stackArnA);
+      await page.getByTestId('cloudConnectorFooterSaveButton').click();
+      await page.getByTestId('cloudConnectorPoliciesFlyoutCloseButton').click();
+
+      await expect(page.getByTestId(updateStackButton)).toBeVisible();
+      await launchUpdate(page, stackArnA);
+      // A launched update is a change on its own: nothing else is edited.
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
     });

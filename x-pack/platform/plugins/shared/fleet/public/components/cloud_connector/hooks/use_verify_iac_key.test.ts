@@ -144,6 +144,33 @@ describe('useVerifyIacKey', () => {
     ).toBeDefined();
   });
 
+  it('checks again when the package policy being edited changes', async () => {
+    mockSendVerify.mockResolvedValue({
+      data: { matches: true, outcome: 'matches', integrations: [] },
+      error: null,
+    } as Awaited<ReturnType<typeof sendVerifyCloudConnectorIacKey>>);
+
+    const { rerender } = renderHook(
+      ({ packagePolicyId }: { packagePolicyId?: string }) =>
+        useVerifyIacKey({
+          cloudConnectorId: 'cc-1',
+          integrations: [],
+          packagePolicyId,
+          enabled: true,
+        }),
+      { wrapper, initialProps: { packagePolicyId: 'policy-1' } }
+    );
+    await waitFor(() => expect(mockSendVerify).toHaveBeenCalledTimes(1));
+
+    rerender({ packagePolicyId: 'policy-2' });
+
+    await waitFor(() => expect(mockSendVerify).toHaveBeenCalledTimes(2));
+    expect(mockSendVerify).toHaveBeenLastCalledWith('cc-1', {
+      integrations: [],
+      packagePolicyId: 'policy-2',
+    });
+  });
+
   it('omits integrations and compare from the body when none are passed', async () => {
     mockSendVerify.mockResolvedValue({
       data: { matches: true, outcome: 'matches', integrations: [] },
