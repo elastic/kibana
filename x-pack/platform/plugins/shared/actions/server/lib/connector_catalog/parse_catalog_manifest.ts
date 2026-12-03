@@ -6,9 +6,9 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { isExactSpecVersion } from '../resolve_connector_spec_version';
 import type { CatalogManifestAssetEntry, ParsedCatalogManifest } from './types';
 
-const VERSION_PATTERN = /^\d+(\.\d+)*$/;
 const SCHEME_PATTERN = /^[a-z][a-z\d+.-]*:/i;
 const SHA256_PATTERN = /^sha256:([a-f\d]{64})$/i;
 
@@ -58,7 +58,7 @@ export const parseCatalogManifest = (
     if (
       !isNonEmptyString(id) ||
       typeof version !== 'string' ||
-      !VERSION_PATTERN.test(version) ||
+      !isExactSpecVersion(version) ||
       !isRelativePath(definitionUrl) ||
       !isNonEmptyString(contentHash)
     ) {

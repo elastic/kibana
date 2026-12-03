@@ -145,7 +145,12 @@ export function SessionsStatusCallout({
   onEnable,
   enabling,
   enableError,
-}: EnableProps & { status: SessionsStatus }) {
+  onOpenSettings,
+}: EnableProps & {
+  status: SessionsStatus;
+  /** Opens the session summaries settings, offered when sessions are behind. */
+  onOpenSettings?: () => void;
+}) {
   if (status.disabled) {
     return (
       <>
@@ -279,6 +284,24 @@ export function SessionsStatusCallout({
               'Sessions from the last {minutes, plural, one {minute} other {# minutes}} may be missing or incomplete.',
             values: { minutes: Math.max(1, Math.round((status.lagSeconds ?? 0) / 60)) },
           })}
+          actionProps={
+            onOpenSettings
+              ? {
+                  primary: {
+                    children: i18n.translate(
+                      'xpack.digitalExperience.sessions.status.laggingSettingsButtonLabel',
+                      { defaultMessage: 'Change settings' }
+                    ),
+                    'data-test-subj': 'digitalExperienceSessionsLaggingSettings',
+                    ...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_SESSIONS_SETTINGS,
+                      element: SESSIONS_EBT_ELEMENTS.LAGGING_SETTINGS,
+                    }),
+                    onClick: onOpenSettings,
+                  },
+                }
+              : undefined
+          }
         />
         <EuiSpacer size="m" />
       </>

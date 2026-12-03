@@ -6,49 +6,58 @@
  */
 
 import React from 'react';
-import { EuiEmptyPrompt, EuiSpacer } from '@elastic/eui';
+import { EuiButtonGroup, EuiEmptyPrompt, EuiSpacer } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../../../../common/sessions';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
-import { MOBILE_CRASHES_EBT_ELEMENTS } from '../../../ebt_constants';
+import {
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  MOBILE_CRASHES_EBT_ELEMENTS,
+} from '../../../ebt_constants';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { MobileToolbar, useMobileFilters } from '../mobile_overview/mobile_toolbar';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
+import { CRASH_KIND_LABELS } from './crash_kind_labels';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
 import { MobileCrashGroupsTable } from './mobile_crash_groups_table';
+import { useCrashGroupKind } from './use_crash_group_kind';
 import { useMobileCrashGroups } from './use_mobile_crash_groups';
 
-const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.loadError', {
-  defaultMessage: 'Could not load the crashes',
+const KIND_LEGEND = i18n.translate('xpack.digitalExperience.mobile.crashes.kind.legend', {
+  defaultMessage: 'Group crashes or freezes',
 });
 
-const PARTIAL_ACCESS_TITLE = i18n.translate(
-  'xpack.digitalExperience.mobile.crashes.partialAccess',
+const KIND_TOGGLE_EBT = getEbtProps({
+  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+  element: MOBILE_CRASHES_EBT_ELEMENTS.KIND_TOGGLE,
+});
+
+const KIND_OPTIONS: Array<
+  { id: CrashGroupKind; label: string; 'data-test-subj': string } & typeof KIND_TOGGLE_EBT
+> = [
   {
-    defaultMessage:
-      "You can't read all of the mobile logs and traces indices, so crashes may be missing and the New badges may be wrong. Ask an administrator for read access to them.",
-  }
-);
-
-const NO_CRASHES_TITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.empty.title', {
-  defaultMessage: 'No crashes',
-});
-
-const NO_CRASHES_BODY = i18n.translate('xpack.digitalExperience.mobile.crashes.empty.body', {
-  defaultMessage:
-    'EDOT Android and EDOT iOS reported no crash for this application in the selected time range. A crash is sent when the app is opened again; one sent more than {hours} hours after it happened is not shown.',
-  values: { hours: MOBILE_MAX_CRASH_DELAY_HOURS },
-});
-
-const NO_MATCHES_BODY = i18n.translate('xpack.digitalExperience.mobile.crashes.noMatches.body', {
-  defaultMessage:
-    'No crash of this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
-});
+    id: 'crashes',
+    label: i18n.translate('xpack.digitalExperience.mobile.crashes.kind.crashes', {
+      defaultMessage: 'Crashes',
+    }),
+    'data-test-subj': 'digitalExperienceMobileCrashKindCrashes',
+    ...KIND_TOGGLE_EBT,
+  },
+  {
+    id: 'freezes',
+    label: i18n.translate('xpack.digitalExperience.mobile.crashes.kind.freezes', {
+      defaultMessage: 'ANRs and hangs',
+    }),
+    'data-test-subj': 'digitalExperienceMobileCrashKindFreezes',
+    ...KIND_TOGGLE_EBT,
+  },
+];
 
 /**
- * The Crashes tab of a mobile application's page: the toolbar its tabs share, and the crash
- * groups of the URL's range and filters.
+ * The Crashes tab of a mobile application's page: the toolbar its tabs share, and the crash or
+ * freeze groups of the URL's range and filters.
  */
 export function MobileCrashesTab({
   serviceName,
@@ -58,7 +67,12 @@ export function MobileCrashesTab({
   /** Fetched by the page, refreshed alongside the crashes. */
   kpisState: MobileKpisState;
 }) {
-  const { response, lastResponse, isLoading, error, refresh } = useMobileCrashGroups(serviceName);
+  const { kind, setKind } = useCrashGroupKind();
+  const labels = CRASH_KIND_LABELS[kind];
+  const { response, lastResponse, isLoading, error, refresh } = useMobileCrashGroups(
+    serviceName,
+    kind
+  );
   const { isFiltered, clearFiltersButton } = useMobileFilters();
   // In the URL, so a reload or a shared link reopens the group's detail.
   const { value: crashGroup, setValue: setCrashGroup } = useQueryParam('crashGroup');
@@ -74,7 +88,7 @@ export function MobileCrashesTab({
           data-test-subj="digitalExperienceMobileCrashesError"
           retryDataTestSubj="digitalExperienceMobileCrashesRetry"
           retryEbtElement={MOBILE_CRASHES_EBT_ELEMENTS.RETRY}
-          title={LOAD_ERROR_TITLE}
+          title={labels.loadError}
           error={error}
           onRetry={refresh}
         />
@@ -86,8 +100,8 @@ export function MobileCrashesTab({
           data-test-subj="digitalExperienceMobileCrashesEmpty"
           iconType={isFiltered ? 'magnify' : 'check'}
           titleSize="s"
-          title={<h2>{NO_CRASHES_TITLE}</h2>}
-          body={<p>{isFiltered ? NO_MATCHES_BODY : NO_CRASHES_BODY}</p>}
+          title={<h2>{labels.empty}</h2>}
+          body={<p>{isFiltered ? labels.noMatches : labels.emptyBody}</p>}
           actions={clearFiltersButton}
         />
       );
@@ -97,6 +111,7 @@ export function MobileCrashesTab({
         crashGroups={response?.crashGroups ?? []}
         isLoading={isLoading}
         onSelect={setCrashGroup}
+        kind={kind}
       />
     );
   };
@@ -118,11 +133,21 @@ export function MobileCrashesTab({
           <KbnWarningCallout
             data-test-subj="digitalExperienceMobileCrashesPartialAccess"
             size="s"
-            title={PARTIAL_ACCESS_TITLE}
+            title={labels.partialAccess}
           />
           <EuiSpacer size="m" />
         </>
       )}
+      <EuiButtonGroup
+        legend={KIND_LEGEND}
+        type="single"
+        buttonSize="compressed"
+        options={KIND_OPTIONS}
+        idSelected={kind}
+        onChange={(id) => setKind(id === 'freezes' ? 'freezes' : 'crashes')}
+        data-test-subj="digitalExperienceMobileCrashKind"
+      />
+      <EuiSpacer size="m" />
       {renderContent()}
       {crashGroup && (
         <MobileCrashFlyout
@@ -130,6 +155,7 @@ export function MobileCrashesTab({
           fingerprint={crashGroup}
           // The last list, so the header keeps its counts while the list refreshes.
           group={lastResponse?.crashGroups.find(({ fingerprint }) => fingerprint === crashGroup)}
+          kind={kind}
           onClose={() => setCrashGroup(undefined)}
         />
       )}

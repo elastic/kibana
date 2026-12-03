@@ -12,7 +12,7 @@ const sha256 = 'a'.repeat(64);
 const contentHash = `sha256:${sha256}`;
 const connector = {
   id: '.example',
-  version: '1.0.0',
+  version: '1.0',
   definitionUrl: 'definitions/example.yaml',
   contentHash,
 };
@@ -36,9 +36,7 @@ describe('parseCatalogManifest', () => {
       })
     ).toEqual({
       catalogVersion: '2026.11.1',
-      definitions: [
-        { id: '.example', version: '1.0.0', path: connector.definitionUrl, contentHash },
-      ],
+      definitions: [{ id: '.example', version: '1.0', path: connector.definitionUrl, contentHash }],
       assets: [{ path: icon.path, sha256 }],
       hasSkippedEntries: false,
     });
@@ -71,7 +69,7 @@ describe('parseCatalogManifest', () => {
     const result = parse({
       catalogVersion: '1',
       connectors: [
-        { ...connector, id: '.bad-version', version: '1.0.0-alpha' },
+        { ...connector, id: '.bad-version', version: '1.0.0' },
         { ...connector, id: '.missing-hash', contentHash: undefined },
         connector,
       ],
