@@ -8,7 +8,7 @@
  */
 
 import type { VersionedRouter } from '@kbn/core-http-server';
-import type { Logger, RequestHandlerContext } from '@kbn/core/server';
+import type { CoreSetup, Logger, RequestHandlerContext } from '@kbn/core/server';
 import { getMeta } from '@kbn/as-code-shared-schemas';
 import { logRequest, writeErrorHandler } from '@kbn/as-code-utils';
 import {
@@ -21,6 +21,7 @@ import {
 } from '../api/internal_schema';
 import { transformInternalDiscoverSessionIn } from '../api/transforms/transform_discover_session_in';
 import { transformInternalDiscoverSessionOut } from '../api/transforms/transform_discover_session_out';
+import { trackDiscoverSessionAction } from '../api/user_activity';
 import { getStoredDiscoverSession, updateStoredDiscoverSession } from '../api/stored_session';
 import { DISCOVER_SESSION_HISTORY_OBJECT_TYPE } from './constants';
 import { CHANGE_HISTORY_ROUTE_CONFIG, getChangeHistoryContext } from './route_context';
@@ -29,6 +30,7 @@ import { changeParamsSchema } from './schemas';
 /** Registers the route restoring a Discover session to one of its versions. */
 export const registerRestoreRoute = (
   router: VersionedRouter<RequestHandlerContext>,
+  userActivity: CoreSetup['userActivity'],
   logger: Logger
 ) => {
   router
@@ -98,6 +100,11 @@ export const registerRestoreRoute = (
             savedObject.attributes,
             savedObject.references
           );
+
+          trackDiscoverSessionAction(userActivity, 'restore', {
+            id: savedObject.id,
+            data: sessionState,
+          });
 
           return response.ok({
             body: {

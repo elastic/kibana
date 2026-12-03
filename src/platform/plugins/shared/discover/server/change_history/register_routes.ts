@@ -17,9 +17,10 @@ import { registerRestoreRoute } from './register_restore_route';
 export const registerChangeHistoryRoutes = (
   router: VersionedRouter<RequestHandlerContext>,
   getStartServices: CoreSetup['getStartServices'],
+  userActivity: CoreSetup['userActivity'],
   logger: Logger
 ) => {
   registerListRoute(router, getStartServices, logger);
   registerDetailsRoute(router, logger);
-  registerRestoreRoute(router, logger);
+  registerRestoreRoute(router, userActivity, logger);
 };

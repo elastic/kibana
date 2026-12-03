@@ -21,6 +21,7 @@ import { DISCOVER_SESSION_HISTORY_OBJECT_TYPE } from './constants';
 import { CHANGE_HISTORY_ROUTE_CONFIG, getChangeHistoryContext } from './route_context';
 
 const MAX_PER_PAGE = 100;
+const DEFAULT_PER_PAGE = 100;
 // Elasticsearch's default `index.max_result_window`: `from + size` may not exceed it
 const MAX_RESULT_WINDOW = 10000;
 
@@ -31,10 +32,13 @@ export const listQuerySchema = lazySchema(() =>
       per_page: z.coerce.number().int().min(1).max(MAX_PER_PAGE).optional(),
     })
     .strict()
-    .refine(({ page = 1, per_page: perPage }) => !perPage || page * perPage <= MAX_RESULT_WINDOW, {
-      message: `page * per_page must not exceed ${MAX_RESULT_WINDOW}`,
-      path: ['page'],
-    })
+    .refine(
+      ({ page = 1, per_page: perPage = DEFAULT_PER_PAGE }) => page * perPage <= MAX_RESULT_WINDOW,
+      {
+        message: `page * per_page must not exceed ${MAX_RESULT_WINDOW}`,
+        path: ['page'],
+      }
+    )
 );
 
 export const listResponseSchema = lazySchema(() =>
@@ -91,7 +95,7 @@ export const registerListRoute = (
           if (historyContext.failed) return historyContext.response;
           const { client, spaceId, currentSequence } = historyContext;
 
-          const { page = 1, per_page: perPage } = request.query;
+          const { page = 1, per_page: perPage = DEFAULT_PER_PAGE } = request.query;
           const { total, items } = await client.getHistory(
             spaceId,
             DISCOVER_SESSION_HISTORY_OBJECT_TYPE,
@@ -99,7 +103,7 @@ export const registerListRoute = (
             {
               size: perPage,
               // `page` is 1-indexed; `from` is an offset
-              from: perPage ? (page - 1) * perPage : undefined,
+              from: (page - 1) * perPage,
             }
           );
 

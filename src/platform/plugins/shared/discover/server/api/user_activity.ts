@@ -10,7 +10,7 @@
 import type { CoreSetup } from '@kbn/core/server';
 import type { DiscoverSessionApiResponse } from './schema';
 
-type DiscoverSessionOperation = 'create' | 'update' | 'delete';
+type DiscoverSessionOperation = 'create' | 'update' | 'delete' | 'restore';
 type DiscoverSessionActivityResult = Pick<DiscoverSessionApiResponse, 'id'> & {
   data: Pick<DiscoverSessionApiResponse['data'], 'title' | 'tags'>;
 };
@@ -25,6 +25,11 @@ const operationConfig = {
     action: 'discover_session_update',
     eventType: ['change'],
     verb: 'updated',
+  },
+  restore: {
+    action: 'discover_session_restore',
+    eventType: ['change'],
+    verb: 'restored',
   },
   delete: {
     action: 'discover_session_delete',

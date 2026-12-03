@@ -34,5 +34,5 @@ export const registerRoutes = (
   registerDeleteRoute(versioned, userActivity, logger, usageCounter);
   registerSanitizeRoute(versioned, logger);
   registerInternalRoutes(versioned, userActivity, logger);
-  registerChangeHistoryRoutes(versioned, getStartServices, logger);
+  registerChangeHistoryRoutes(versioned, getStartServices, userActivity, logger);
 };

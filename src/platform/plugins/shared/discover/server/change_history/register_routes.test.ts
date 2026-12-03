@@ -71,6 +71,7 @@ describe('registerChangeHistoryRoutes', () => {
   let core: ReturnType<typeof coreMock.createRequestHandlerContext>;
   let context: RequestHandlerContext;
   const bulkGet = jest.fn();
+  const trackUserAction = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -78,6 +79,7 @@ describe('registerChangeHistoryRoutes', () => {
     registerChangeHistoryRoutes(
       router.versioned,
       (async () => [{ userProfile: { bulkGet } }]) as never,
+      { trackUserAction },
       loggingSystemMock.createLogger()
     );
     core = coreMock.createRequestHandlerContext();
@@ -167,9 +169,23 @@ describe('registerChangeHistoryRoutes', () => {
       expect(mockGetHistory).not.toHaveBeenCalled();
     });
 
+    it('paginates with the default page size when per_page is omitted', async () => {
+      await call('get', DISCOVER_SESSION_HISTORY_API_PATH, {
+        params: { id: 'session-id' },
+        query: { page: 2 },
+      });
+
+      expect(mockGetHistory).toHaveBeenCalledWith('default', 'discover_session', 'session-id', {
+        size: 100,
+        from: 100,
+      });
+    });
+
     it('rejects pages beyond the result window', () => {
       expect(listQuerySchema.safeParse({ page: 101, per_page: 100 }).success).toBe(false);
       expect(listQuerySchema.safeParse({ page: 100, per_page: 100 }).success).toBe(true);
+      expect(listQuerySchema.safeParse({ page: 101 }).success).toBe(false);
+      expect(listQuerySchema.safeParse({ page: 100 }).success).toBe(true);
     });
   });
 
@@ -226,6 +242,12 @@ describe('registerChangeHistoryRoutes', () => {
         existing,
         2
       );
+      expect(trackUserAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: { action: 'discover_session_restore', type: ['change'] },
+          object: expect.objectContaining({ id: 'session-id', name: 'Restored' }),
+        })
+      );
     });
 
     it('returns 404 for an unknown version without writing', async () => {
@@ -235,6 +257,7 @@ describe('registerChangeHistoryRoutes', () => {
 
       expect(response.notFound).toHaveBeenCalled();
       expect(mockUpdateStored).not.toHaveBeenCalled();
+      expect(trackUserAction).not.toHaveBeenCalled();
     });
 
     it('rejects a snapshot that no longer matches the schema', async () => {
@@ -249,6 +272,7 @@ describe('registerChangeHistoryRoutes', () => {
         expect.objectContaining({ statusCode: 422 })
       );
       expect(mockUpdateStored).not.toHaveBeenCalled();
+      expect(trackUserAction).not.toHaveBeenCalled();
     });
   });
 });
