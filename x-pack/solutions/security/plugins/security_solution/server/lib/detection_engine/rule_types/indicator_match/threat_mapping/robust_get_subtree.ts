@@ -137,8 +137,7 @@ const gather = (
     state.found = true;
     if (prefix.length === 0 && !isPlainObject(value)) {
       const expanded = expandDottedKeys(value);
-      state.whole =
-        state.whole === undefined ? expanded : mergeLeafValues(state.whole, expanded);
+      state.whole = state.whole === undefined ? expanded : mergeLeafValues(state.whole, expanded);
       return;
     }
     collectLeaves(prefix, value, leaves);

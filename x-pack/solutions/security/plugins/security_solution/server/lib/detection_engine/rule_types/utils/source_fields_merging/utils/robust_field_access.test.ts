@@ -51,7 +51,10 @@ describe('robust field access', () => {
       expect(
         robustGet({
           key: 'threat.indicator.domain',
-          document: { threat: { feed: { name: 'feed' } }, 'threat.indicator': { domain: 'my-value' } },
+          document: {
+            threat: { feed: { name: 'feed' } },
+            'threat.indicator': { domain: 'my-value' },
+          },
         })
       ).toEqual('my-value');
     });
