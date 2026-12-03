@@ -27,6 +27,7 @@ export { RelayAuth } from './auth_types/relay';
 export { KubernetesGkeAuth } from './auth_types/kubernetes_gke';
 export { KubernetesEksAuth } from './auth_types/kubernetes_eks';
 export { KubernetesAksAuth } from './auth_types/kubernetes_aks';
+export { DuoHmacAuth } from './auth_types/duo_hmac';
 
 // Skipping PFX and CRT exports for now as they will require updates to
 // the formbuilder to support file upload fields.

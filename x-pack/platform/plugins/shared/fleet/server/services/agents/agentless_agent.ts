@@ -100,10 +100,15 @@ export interface AgentlessRumClient {
   /** Whether the current Fleet config has an HTTPS Agentless endpoint and mTLS credentials. */
   isConfigured(): boolean;
   mintToken(): Promise<AgentlessRumToken & { token: string }>;
+  /**
+   * Checks a policy without storing it. Resolves true when Agentless API accepts the policy and
+   * false when it rejects it as invalid. Rejects when Agentless API cannot answer.
+   */
+  validate(policy: AgentlessRumPolicy): Promise<boolean>;
   publish(policy: AgentlessRumPolicy, options?: AgentlessRumRequestOptions): Promise<void>;
 }
 
-const RUM_API_PATH = '/api/v2/rum';
+const RUM_API_PATH = '/api/extensions/v1/rum-config';
 
 const RUM_NOT_CONFIGURED = 'AGENTLESS_RUM_NOT_CONFIGURED';
 
@@ -219,7 +224,7 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
         const traceId = apm.currentTransaction?.traceparent;
         try {
           const { data, status } = await request(
-            { method: 'POST', url: '/client_tokens' },
+            { method: 'POST', url: '/client-tokens' },
             traceId
           );
           if (status === 201) {
@@ -236,6 +241,25 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
           this.logRumError('Minting a RUM token', error, traceId);
         }
         throw new Error('Failed to mint a RUM token in Agentless API');
+      },
+      validate: async (policy) => {
+        const traceId = apm.currentTransaction?.traceparent;
+        try {
+          // Agentless API answers 204 for a valid policy and 400 for an invalid one.
+          const { status } = await request(
+            {
+              method: 'POST',
+              url: '/_validate',
+              data: policy,
+              validateStatus: (code) => code === 204 || code === 400,
+            },
+            traceId
+          );
+          return status === 204;
+        } catch (error) {
+          this.logRumError('Validating the RUM policy', error, traceId);
+        }
+        throw new Error('Failed to validate the RUM policy in Agentless API');
       },
       publish: async (policy, options) => {
         const traceId = apm.currentTransaction?.traceparent;
@@ -312,8 +336,8 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
     return isServerless
       ? SERVERLESS_AGENTLESS_FLEET_SERVER_HOST_ID
       : isCloud
-      ? ECH_AGENTLESS_FLEET_SERVER_HOST_ID
-      : undefined;
+        ? ECH_AGENTLESS_FLEET_SERVER_HOST_ID
+        : undefined;
   }
 
   /** Data output depends on the policy: connector and OTel policies stay on direct ES. */
@@ -330,10 +354,10 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
         ? SERVERLESS_AGENTLESS_MANAGED_BULK_OUTPUT_ID
         : SERVERLESS_AGENTLESS_OUTPUT_ID
       : isCloud
-      ? useManagedBulk
-        ? ECH_AGENTLESS_MANAGED_BULK_OUTPUT_ID
-        : ECH_AGENTLESS_OUTPUT_ID
-      : undefined;
+        ? useManagedBulk
+          ? ECH_AGENTLESS_MANAGED_BULK_OUTPUT_ID
+          : ECH_AGENTLESS_OUTPUT_ID
+        : undefined;
   }
 
   public getDefaultSettings(agentPolicy: AgentPolicyForOutputEligibility) {

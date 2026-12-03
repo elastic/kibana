@@ -34,11 +34,16 @@ export interface ConnectorValidationError {
 
 export type ConnectorValidationFunc = () => Promise<ConnectorValidationError | void | undefined>;
 
+/** Sections of the connector form that a host can ask to hide. */
+export type ConnectorFormHiddenSection = 'actions';
+
 export interface ActionConnectorFieldsProps {
   readOnly: boolean;
   isEdit: boolean;
   registerPreSubmitValidator: (validator: ConnectorValidationFunc) => void;
   authMode?: 'shared' | 'per-user';
+  /** Sections to hide. Hidden fields stay registered, so their value is still submitted. */
+  hiddenSections?: ConnectorFormHiddenSection[];
 }
 
 export interface ActionConnectorProps<Config, Secrets> {
@@ -93,7 +98,7 @@ export enum ActionConnectorMode {
 
 export type ConnectorFormSchema<
   Config = Record<string, unknown>,
-  Secrets = Record<string, unknown>
+  Secrets = Record<string, unknown>,
 > = Pick<
   UserConfiguredActionConnector<Config, Secrets>,
   'actionTypeId' | 'isDeprecated' | 'config' | 'secrets'

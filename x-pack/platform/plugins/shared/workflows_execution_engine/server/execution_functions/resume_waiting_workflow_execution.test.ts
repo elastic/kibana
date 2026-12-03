@@ -14,6 +14,7 @@ import {
   WorkflowResumeNotAppliedError,
 } from '@kbn/workflows/common/errors';
 import { resumeWaitingWorkflowExecution } from './resume_waiting_workflow_execution';
+import { FAST_RESUME_WINDOW_MS } from '../workflow_task_manager/workflow_task_manager';
 
 const executionId = 'exec-1';
 const spaceId = 'default';
@@ -27,7 +28,7 @@ const waitingExecution = (overrides: Partial<EsWorkflowExecution> = {}): EsWorkf
     status: ExecutionStatus.WAITING_FOR_INPUT,
     context: previousContext,
     ...overrides,
-  } as EsWorkflowExecution);
+  }) as EsWorkflowExecution;
 
 const createDeps = () => ({
   workflowExecutionRepository: {
@@ -44,11 +45,14 @@ const createDeps = () => ({
 
 describe('resumeWaitingWorkflowExecution', () => {
   const request = httpServerMock.createKibanaRequest();
+  const internalRequest = httpServerMock.createKibanaRequest({
+    headers: { 'x-elastic-internal-origin': 'Kibana' },
+  });
   const handOffError = new Error('the API key could not be granted');
   let deps: ReturnType<typeof createDeps>;
 
   // Runs the retry delays while the resume settles.
-  const resume = async (overrides: { resumedBy?: string } = {}) => {
+  const resume = async (overrides: { resumedBy?: string; fastResume?: boolean } = {}) => {
     const [response] = await Promise.all([
       resumeWaitingWorkflowExecution(deps, { executionId, spaceId, input, request, ...overrides }),
       jest.runAllTimersAsync(),
@@ -87,6 +91,7 @@ describe('resumeWaitingWorkflowExecution', () => {
           resumedBy: 'analyst',
           resumedAt: expect.any(String),
           pendingInteractiveResume: true,
+          fastResumeUntil: null,
         },
       });
       expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
@@ -97,6 +102,127 @@ describe('resumeWaitingWorkflowExecution', () => {
         { isUserInteractive: true }
       );
       expect(deps.workflowExecutionRepository.tryRevertResumeContext).not.toHaveBeenCalled();
+    });
+
+    it('marks an opted-in managed execution for a fast resume and requests an immediate claim', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({ managed: true })
+      );
+
+      const answeredAt = Date.now();
+      await resumeWaitingWorkflowExecution(deps, {
+        executionId,
+        spaceId,
+        input,
+        request: internalRequest,
+        fastResume: true,
+      });
+
+      expect(deps.workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith({
+        id: executionId,
+        context: expect.objectContaining({
+          pendingInteractiveResume: true,
+          fastResumeUntil: answeredAt + FAST_RESUME_WINDOW_MS,
+        }),
+      });
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        internalRequest,
+        { isUserInteractive: true, requestImmediateClaim: true }
+      );
+    });
+
+    it('does not mark an unmanaged execution resumed from the UI for a fast resume', async () => {
+      await resumeWaitingWorkflowExecution(deps, {
+        executionId,
+        spaceId,
+        input,
+        request: internalRequest,
+        fastResume: true,
+      });
+
+      expect(
+        deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
+      ).toHaveProperty('fastResumeUntil', null);
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        internalRequest,
+        { isUserInteractive: true }
+      );
+    });
+
+    it('does not mark a managed execution resumed from the UI unless the caller opts in', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({ managed: true })
+      );
+
+      await resumeWaitingWorkflowExecution(deps, {
+        executionId,
+        spaceId,
+        input,
+        request: internalRequest,
+      });
+
+      expect(
+        deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
+      ).toHaveProperty('fastResumeUntil', null);
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        internalRequest,
+        { isUserInteractive: true }
+      );
+    });
+
+    it('ends the window an earlier answer opened when a new answer does not opt in', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({
+          managed: true,
+          context: { ...previousContext, fastResumeUntil: Date.now() + FAST_RESUME_WINDOW_MS },
+        })
+      );
+
+      await resumeWaitingWorkflowExecution(deps, {
+        executionId,
+        spaceId,
+        input,
+        request: internalRequest,
+      });
+
+      expect(
+        deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
+      ).toHaveProperty('fastResumeUntil', null);
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        internalRequest,
+        { isUserInteractive: true }
+      );
+    });
+
+    it('does not mark a managed execution resumed through the public API for a fast resume', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({ managed: true })
+      );
+
+      await resume({ fastResume: true });
+
+      expect(
+        deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
+      ).toHaveProperty('fastResumeUntil', null);
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        request,
+        { isUserInteractive: true }
+      );
     });
 
     it('records the given responder instead of resolving one', async () => {
@@ -273,9 +399,23 @@ describe('resumeWaitingWorkflowExecution', () => {
         resumedBy: 'external_resume:step-1',
         resumedAt: expect.any(String),
         pendingInteractiveResume: false,
+        fastResumeUntil: null,
       });
       expect(deps.internalResumeWorkflowExecution.mock.calls[0]).toHaveLength(3);
       expect(deps.workflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('does not mark a managed execution for a fast resume', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({ managed: true })
+      );
+
+      await resumeExternally();
+
+      expect(deps.internalResumeWorkflowExecution.mock.calls[0][2]).toHaveProperty(
+        'fastResumeUntil',
+        null
+      );
     });
 
     it('neither retries nor reverts a failed handoff', async () => {

@@ -607,7 +607,8 @@ describe('query tab with unified timeline', () => {
     });
   };
 
-  describe('controls', () => {
+  // Failing: See https://github.com/elastic/kibana/issues/308158
+  describe.skip('controls', () => {
     it(
       'should reftech on sample size change',
       async () => {

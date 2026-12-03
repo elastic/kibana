@@ -51,6 +51,7 @@ describe('setupRum', () => {
     const agentless = {
       isConfigured: jest.fn(() => configured),
       mintToken: jest.fn(),
+      validate: jest.fn().mockResolvedValue(true),
       publish: jest.fn(),
     };
     const savedObjects = savedObjectsClientMock.create();
@@ -83,10 +84,12 @@ describe('setupRum', () => {
 
     const runTask = (signal = new AbortController().signal) => {
       const [[definitions]] = taskSetup.registerTaskDefinitions.mock.calls;
-      return definitions[TASK_TYPE].createTaskRunner({
-        taskInstance: {},
-        signal,
-      } as unknown as RunContext).run();
+      return definitions[TASK_TYPE]
+        .createTaskRunner({
+          taskInstance: {},
+          signal,
+        } as unknown as RunContext)
+        .run();
     };
 
     const callRoute = async (handler: RequestHandler, params = {}, body = {}) => {

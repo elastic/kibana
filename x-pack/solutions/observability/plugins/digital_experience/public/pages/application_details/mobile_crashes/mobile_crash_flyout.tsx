@@ -48,6 +48,9 @@ import { CrashBreakdowns } from './crash_breakdowns';
 import { CrashTimeline } from './crash_timeline';
 import { useMobileCrashGroup } from './use_mobile_crash_group';
 
+/** Room for the breakdowns side by side and the timeline's columns. */
+const MIN_FLYOUT_WIDTH = 480;
+
 const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.loadError', {
   defaultMessage: 'Could not load the crash',
 });
@@ -209,16 +212,12 @@ function LatestCrashContext({ release, osVersion, deviceModel }: MobileCrash) {
 }
 
 /**
- * The latest crash's stack trace, or its message under a note when it has none. The header shows
- * the type and message already, and a JVM stack trace starts with them.
+ * The latest crash's stack trace, or a note when it has none. The header shows the type and
+ * message already, and a JVM stack trace starts with them.
  */
-function CrashStacktrace({ message, stacktrace }: MobileCrash) {
+function CrashStacktrace({ stacktrace }: MobileCrash) {
   if (!stacktrace) {
-    return (
-      <KbnInfoCallout size="s" title={NO_STACKTRACE_TITLE}>
-        {message}
-      </KbnInfoCallout>
-    );
+    return <KbnInfoCallout size="s" title={NO_STACKTRACE_TITLE} />;
   }
   // The code block alone: `PlaintextStacktrace` would add an empty heading without its title.
   return (
@@ -246,14 +245,16 @@ export function MobileCrashFlyout({
 }) {
   const { formatNumber, formatDate } = useFormatters();
   const titleId = useGeneratedHtmlId({ prefix: 'digitalExperienceMobileCrashFlyoutTitle' });
-  const { detail, error, refresh } = useMobileCrashGroup(serviceName, fingerprint);
+  const { detail, error, refresh } = useMobileCrashGroup(serviceName, fingerprint, group?.type);
   const latestCrash = detail?.latestCrash ?? null;
+  // Once loaded, the header names the crash the body shows, without mixing in the group's fields.
   // A neutral title until there is a crash to name, so a link to a missing group doesn't look like
   // a crash without a type.
-  const title =
-    group || latestCrash
-      ? group?.type ?? latestCrash?.type ?? UNKNOWN_ERROR_TYPE_LABEL
-      : CRASH_DETAILS_TITLE;
+  const { title, message } = latestCrash
+    ? { title: latestCrash.type ?? UNKNOWN_ERROR_TYPE_LABEL, message: latestCrash.message }
+    : group
+      ? { title: group.type ?? UNKNOWN_ERROR_TYPE_LABEL, message: group.message }
+      : { title: CRASH_DETAILS_TITLE, message: null };
   const counts = group
     ? [
         { title: USERS_LABEL, description: formatNumber(group.users) },
@@ -331,6 +332,8 @@ export function MobileCrashFlyout({
     <EuiFlyout
       onClose={onClose}
       size="l"
+      resizable
+      minWidth={MIN_FLYOUT_WIDTH}
       aria-labelledby={titleId}
       data-test-subj="digitalExperienceMobileCrashFlyout"
     >
@@ -347,9 +350,9 @@ export function MobileCrashFlyout({
             </EuiFlexItem>
           )}
         </EuiFlexGroup>
-        {(group?.message ?? latestCrash?.message) && (
-          <EuiText size="s" color="subdued">
-            {group?.message ?? latestCrash?.message}
+        {message && (
+          <EuiText size="s" color="subdued" data-test-subj="digitalExperienceMobileCrashMessage">
+            {message}
           </EuiText>
         )}
         {counts.length > 0 && (

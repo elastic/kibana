@@ -87,11 +87,14 @@ describe('MobileCrashGroupsTable', () => {
     expect(row).toHaveTextContent(/4\.2\.0 · /);
   });
 
-  it('marks new only the groups the newest release brought', () => {
+  it('marks new only the groups the newest release brought, inline in the Crash cell', () => {
     renderTable();
 
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6);
     expect(screen.getAllByTestId('digitalExperienceMobileCrashGroupNew')).toHaveLength(1);
-    expect(screen.getByTestId('digitalExperienceMobileCrashGroupNew')).toHaveTextContent(
+    const [, firstRow] = screen.getAllByRole('row');
+    const [crashCell] = within(firstRow).getAllByRole('cell');
+    expect(within(crashCell).getByTestId('digitalExperienceMobileCrashGroupNew')).toHaveTextContent(
       'New in 4.2.0'
     );
   });
@@ -157,5 +160,17 @@ describe('MobileCrashGroupsTable', () => {
     );
 
     expect(screen.getByText(/The 100 groups that affected the most users/)).toBeInTheDocument();
+    // Still told apart from the groups the limit hides.
+    expect(
+      screen.getByText(/A crash sent more than 24 hours after it happened is not counted/)
+    ).toBeInTheDocument();
+  });
+
+  it('says a crash sent more than a day late is not counted', () => {
+    renderTable(GROUPS, jest.fn());
+
+    expect(
+      screen.getByText(/A crash sent more than 24 hours after it happened is not counted/)
+    ).toBeInTheDocument();
   });
 });

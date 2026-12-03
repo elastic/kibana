@@ -8,6 +8,7 @@
 import React, { useMemo } from 'react';
 import {
   EuiEmptyPrompt,
+  EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
@@ -29,28 +30,53 @@ import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import {
   COMPARE_LABEL,
+  MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
+  MOBILE_CRASH_FREE_USERS_DESCRIPTION,
+  MOBILE_CRASH_RATE_DESCRIPTION,
   MOBILE_ERROR_RATE_DESCRIPTION,
   MOBILE_USERS_DESCRIPTION,
 } from '../../../labels';
 import { ComparedKpiPanel } from '../../../components/compared_kpi_panel';
 import type { ComparedKpiPanelProps } from '../../../components/compared_kpi_panel';
+import { START_TYPE_LIST, type StartType } from '../../../../common/mobile/app_starts';
+import type { MobileKpisResponse } from '../../../../common/types/mobile';
+import { formatDurationMs } from '../../../utils/format_duration';
+import { APP_START_TITLES, NO_APP_STARTS_LABEL, appStartTooltip } from './app_start_labels';
+import { Performance } from './performance/performance';
+import { useMobileAppStarts } from './performance/use_mobile_app_starts';
 import { ReleaseHealth } from './release_health/release_health';
 import { useMobileReleases } from './release_health/use_mobile_releases';
+import { Stability } from './stability/stability';
+import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
+import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { MobileToolbar, useMobileFilters } from './mobile_toolbar';
 import type { MobileKpisState } from './use_mobile_kpis';
 
-type MobileKpi = 'sessions' | 'users' | 'errorRate';
+const APP_START_KPIS = { cold: 'coldStart', warm: 'warmStart' } as const;
 
-/**
- * The KPI row, in order. Crash-free sessions joins it once a crash is defined (#64), rather than
- * showing "Not enough data" while crash reporting may already work.
- */
+const APP_START_TEST_SUBJECTS: Readonly<Record<StartType, string>> = {
+  cold: 'digitalExperienceMobileKpiColdStart',
+  warm: 'digitalExperienceMobileKpiWarmStart',
+};
+
+type MobileKpi =
+  | 'sessions'
+  | 'users'
+  | 'crashRate'
+  | 'crashFreeSessions'
+  | 'crashFreeUsers'
+  | 'errorRate'
+  | (typeof APP_START_KPIS)[StartType];
+
+/** The KPI tiles, in order, the average cold and warm start last. */
 const MOBILE_KPIS: ReadonlyArray<
   Pick<
     ComparedKpiPanelProps,
-    'title' | 'tooltip' | 'changeUnit' | 'higherIsBetter' | 'data-test-subj'
+    'title' | 'changeUnit' | 'higherIsBetter' | 'emptyLabel' | 'data-test-subj'
   > & {
     kpi: MobileKpi;
+    /** How the value is calculated, or a function of the response, e.g. to name the samples. */
+    tooltip: string | ((kpis: MobileKpisResponse | undefined, isComparing: boolean) => string);
     /** The user's number format unless set. */
     formatValue?: (formatters: Formatters) => (value: number) => string;
   }
@@ -76,6 +102,39 @@ const MOBILE_KPIS: ReadonlyArray<
     changeUnit: 'relative',
   },
   {
+    kpi: 'crashRate',
+    'data-test-subj': 'digitalExperienceMobileKpiCrashRate',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.crashRateLabel', {
+      defaultMessage: 'Crash rate',
+    }),
+    tooltip: MOBILE_CRASH_RATE_DESCRIPTION,
+    changeUnit: 'percentagePoints',
+    higherIsBetter: false,
+    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
+  },
+  {
+    kpi: 'crashFreeSessions',
+    'data-test-subj': 'digitalExperienceMobileKpiCrashFreeSessions',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.crashFreeSessionsLabel', {
+      defaultMessage: 'Crash-free sessions',
+    }),
+    tooltip: MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
+    changeUnit: 'percentagePoints',
+    higherIsBetter: true,
+    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
+  },
+  {
+    kpi: 'crashFreeUsers',
+    'data-test-subj': 'digitalExperienceMobileKpiCrashFreeUsers',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.crashFreeUsersLabel', {
+      defaultMessage: 'Crash-free users',
+    }),
+    tooltip: MOBILE_CRASH_FREE_USERS_DESCRIPTION,
+    changeUnit: 'percentagePoints',
+    higherIsBetter: true,
+    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
+  },
+  {
     kpi: 'errorRate',
     'data-test-subj': 'digitalExperienceMobileKpiErrorRate',
     title: i18n.translate('xpack.digitalExperience.mobile.kpi.errorRate', {
@@ -86,6 +145,23 @@ const MOBILE_KPIS: ReadonlyArray<
     higherIsBetter: false,
     formatValue: ({ formatErrorRate }) => formatErrorRate,
   },
+  ...START_TYPE_LIST.map((startType) => ({
+    kpi: APP_START_KPIS[startType],
+    'data-test-subj': APP_START_TEST_SUBJECTS[startType],
+    title: APP_START_TITLES[startType],
+    tooltip: (kpis: MobileKpisResponse | undefined, isComparing: boolean) => {
+      const start = kpis?.[APP_START_KPIS[startType]];
+      return appStartTooltip(
+        startType,
+        start?.count ?? 0,
+        isComparing ? start?.previousCount : undefined
+      );
+    },
+    emptyLabel: NO_APP_STARTS_LABEL,
+    changeUnit: 'relative' as const,
+    higherIsBetter: false,
+    formatValue: () => formatDurationMs,
+  })),
 ];
 
 const HEALTH_SUMMARY_TITLE = i18n.translate('xpack.digitalExperience.mobile.healthSummary.title', {
@@ -148,8 +224,8 @@ const NO_MATCHES_BODY = i18n.translate('xpack.digitalExperience.mobile.noMatches
 
 /**
  * The Overview of a mobile application's page, all its platforms: the toolbar its tabs share, the
- * health summary and the release health. The sibling issues add their sections below it as they
- * fill them.
+ * health summary, the release health, the stability and the performance. The sibling issues add
+ * their sections as they fill them.
  */
 export function MobileOverview({
   serviceName,
@@ -159,11 +235,17 @@ export function MobileOverview({
   /** Fetched by the page, whose header shows its platforms. */
   kpisState: MobileKpisState;
 }) {
-  // Fetched here, so only the Overview runs its queries; the toolbar's refresh reloads it with the KPIs.
+  // Fetched here, so only the Overview runs its queries; the toolbar's refresh reloads them with the KPIs.
   const releasesState = useMobileReleases(serviceName);
+  const crashRateState = useMobileCrashRate(serviceName);
+  const freezesState = useMobileFreezes(serviceName);
+  const appStartsState = useMobileAppStarts(serviceName);
   const refresh = () => {
     refreshKpis();
     releasesState.refresh();
+    crashRateState.refresh();
+    freezesState.refresh();
+    appStartsState.refresh();
   };
   const formatters = useFormatters();
   const { formatNumber } = formatters;
@@ -249,18 +331,21 @@ export function MobileOverview({
                 </EuiFlexItem>
               </EuiFlexGroup>
               <EuiSpacer size="m" />
-              <EuiFlexGroup gutterSize="m" data-test-subj="digitalExperienceMobileKpis" wrap>
-                {MOBILE_KPIS.map(({ kpi, formatValue, ...panel }) => (
+              <EuiFlexGrid columns={4} gutterSize="m" data-test-subj="digitalExperienceMobileKpis">
+                {MOBILE_KPIS.map(({ kpi, formatValue, tooltip, ...panel }) => (
                   <ComparedKpiPanel
                     key={kpi}
                     {...panel}
+                    tooltip={
+                      typeof tooltip === 'string' ? tooltip : tooltip(currentKpis, isComparing)
+                    }
                     value={currentKpis?.[kpi]}
                     formatValue={formatValue?.(formatters) ?? formatNumber}
                     isComparing={isComparing}
                     isLoading={isLoading}
                   />
                 ))}
-              </EuiFlexGroup>
+              </EuiFlexGrid>
             </section>
             <EuiSpacer size="l" />
             <ReleaseHealth
@@ -269,6 +354,10 @@ export function MobileOverview({
               onSelectRelease={setRelease}
               rankedReleases={rankedReleases}
             />
+            <EuiSpacer size="l" />
+            <Stability crashRateState={crashRateState} freezesState={freezesState} />
+            <EuiSpacer size="l" />
+            <Performance appStartsState={appStartsState} />
           </>
         ))}
     </>
