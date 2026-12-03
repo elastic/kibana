@@ -158,7 +158,6 @@ describe('KnownFailuresGenerator', () => {
 
     expect(readRows).toHaveBeenCalledWith(
       expect.objectContaining({
-        spaceId: 'default',
         ruleIds: [getId(WATCHED), getId(promoted)],
         ...WINDOW,
       })

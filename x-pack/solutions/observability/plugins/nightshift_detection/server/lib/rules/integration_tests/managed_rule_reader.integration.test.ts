@@ -66,7 +66,8 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
     reader = new ManagedRuleReader(
       {} as Pick<RulesClientApi, 'findRules'>,
       esClient,
-      loggingSystemMock.createLogger()
+      loggingSystemMock.createLogger(),
+      'default'
     );
   });
 
@@ -92,7 +93,6 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
     });
 
     const result = await reader.readRows({
-      spaceId: 'default',
       ruleIds: ['rule-a', 'rule-b'],
       from: WINDOW_START,
       to: WINDOW_START + 2 * MINUTE_MS,
