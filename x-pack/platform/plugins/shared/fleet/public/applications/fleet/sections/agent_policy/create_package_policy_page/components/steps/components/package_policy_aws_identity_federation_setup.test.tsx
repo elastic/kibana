@@ -226,7 +226,7 @@ describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identit
   );
 
   it('queries the default account type of the setup when the host passes none (edit page)', async () => {
-    // The classic define step always passes an account type; this pins the adapter to the setup's
+    // The define step always passes an account type; this pins the adapter to the setup's
     // own query for a host that omits it.
     jest.mocked(useGetCloudConnectors).mockImplementation(
       (filters) =>
@@ -448,7 +448,7 @@ describe('PackagePolicyAwsIdentityFederationSetup props', () => {
     );
   });
 
-  it('reports the classic editor as the telemetry surface', () => {
+  it('reports the package policy editor as the telemetry surface', () => {
     render(
       <Host
         packageInfo={packageWithRoleArnVar('role_arn')}
@@ -459,7 +459,7 @@ describe('PackagePolicyAwsIdentityFederationSetup props', () => {
     );
 
     expect(mockSetupProps).toHaveBeenLastCalledWith(
-      expect.objectContaining({ telemetrySurface: 'classic_editor' })
+      expect.objectContaining({ telemetrySurface: 'package_policy_editor' })
     );
   });
 });

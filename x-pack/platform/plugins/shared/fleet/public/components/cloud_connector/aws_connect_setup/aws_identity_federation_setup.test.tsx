@@ -1511,10 +1511,12 @@ describe('AwsIdentityFederationSetup', () => {
       integrations,
       isEditPage: true,
       initialConnectorId: 'connector-1',
-      telemetrySurface: 'classic_editor',
+      telemetrySurface: 'package_policy_editor',
     });
 
-    await waitFor(() => expect(lastIacKeyCheckProps()?.telemetrySurface).toBe('classic_editor'));
+    await waitFor(() =>
+      expect(lastIacKeyCheckProps()?.telemetrySurface).toBe('package_policy_editor')
+    );
   });
 
   describe('onCallbackWaitingChange', () => {

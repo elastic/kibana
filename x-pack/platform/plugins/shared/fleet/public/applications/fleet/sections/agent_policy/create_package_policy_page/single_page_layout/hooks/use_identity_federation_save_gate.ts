@@ -44,7 +44,7 @@ interface UseIdentityFederationSaveGateParams {
 }
 
 /**
- * Host side of the shared AWS Identity Federation setup in the classic editor: which provider it
+ * Host side of the shared AWS Identity Federation setup in the package policy editor: which provider it
  * renders for, the Save gate, and the stack-update template details written after the save.
  */
 export const useIdentityFederationSaveGate = ({

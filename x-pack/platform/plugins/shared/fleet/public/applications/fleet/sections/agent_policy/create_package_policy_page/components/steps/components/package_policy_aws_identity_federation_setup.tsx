@@ -165,7 +165,7 @@ export function PackagePolicyAwsIdentityFederationSetup({
       key={JSON.stringify(integrations)}
       {...setupProps}
       accountType={accountType}
-      telemetrySurface="classic_editor"
+      telemetrySurface="package_policy_editor"
       packageName={packageName}
       integrations={integrations}
       initialConnectorId={attachedConnectorId}

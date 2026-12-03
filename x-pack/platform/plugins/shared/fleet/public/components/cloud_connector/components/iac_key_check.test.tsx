@@ -377,7 +377,7 @@ describe('IacKeyCheck', () => {
     it('reports the surface the host passes', async () => {
       mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
 
-      renderWithIntl(<IacKeyCheck {...defaultProps} telemetrySurface="classic_editor" />);
+      renderWithIntl(<IacKeyCheck {...defaultProps} telemetrySurface="package_policy_editor" />);
 
       await userEvent.click(
         await screen.findByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
@@ -385,7 +385,10 @@ describe('IacKeyCheck', () => {
 
       expect(mockReportEvent).toHaveBeenCalledWith(
         'iac_provisioner_key_check_action',
-        expect.objectContaining({ surface: 'classic_editor', action: 'update_stack_clicked' })
+        expect.objectContaining({
+          surface: 'package_policy_editor',
+          action: 'update_stack_clicked',
+        })
       );
     });
 
