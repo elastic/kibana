@@ -21,8 +21,8 @@ const SESSION_ALERTS_LOAD_UNMAPPED = 'SET unmapped_fields="load";';
 
 /**
  * The alerts in the window that came from an agent's session, read from the alert's own source:
- * the vendor's session ID (`claude_code.events.session.id` on a telemetry alert,
- * `process.ai_agent.session_id` on a Defend alert) or, for a Defend launch with no vendor ID, the
+ * the session ID (`claude_code.events.session.id` on a telemetry alert, `process.ai_agent.session_id` on a
+ * Defend alert, `ai_agent_session.id` on an approval alert) or, for a Defend launch with no vendor ID, the
  * process. None of these is a mapped field on the alerts index, so the query loads them from the
  * alert's `_source`. It never reads an Entity Store stamp (`kibana.alert.entity.id`), so a space
  * without the store finds the same alerts. The stamp is returned too, so the two routes can be compared.
@@ -32,8 +32,9 @@ export const buildSessionAlertsQuery = (namespace: string, from: string): string
     SESSION_ALERTS_LOAD_UNMAPPED,
     `FROM ${getAlertsIndex(namespace)} METADATA _id, _index`,
     `| WHERE ${inRange(from)}`,
-    '| EVAL vendor_session_id = COALESCE(process.ai_agent.session_id, claude_code.events.session.id)',
-    '| WHERE vendor_session_id IS NOT NULL OR process.ai_agent.name IS NOT NULL',
+    '| EVAL vendor_session_id = COALESCE(process.ai_agent.session_id, claude_code.events.session.id, ai_agent_session.id)',
+    // An alert an approval rule makes is built from a session summary, which has `gen_ai.agent.name` and the session ID.
+    '| WHERE vendor_session_id IS NOT NULL OR process.ai_agent.name IS NOT NULL OR gen_ai.agent.name IS NOT NULL',
     '| KEEP @timestamp, _id, _index, kibana.alert.original_time, kibana.alert.workflow_status,',
     '    kibana.alert.severity, kibana.alert.risk_score, kibana.alert.rule.name,',
     '    kibana.alert.rule.uuid, kibana.alert.entity.id, kibana.alert.ancestors.id,',

@@ -57,4 +57,7 @@ export const AI_AGENTS_QUERY_KEYS = {
   detections: 'ai-agent-detections',
   sourceData: 'ai-agent-source-data',
   approvedLists: 'ai-agent-approved-lists',
+  aiToolSessions: 'ai-tool-sessions',
+  personAccounts: 'ai-tool-person-accounts',
+  riskInputIds: 'ai-tool-risk-input-ids',
 } as const;

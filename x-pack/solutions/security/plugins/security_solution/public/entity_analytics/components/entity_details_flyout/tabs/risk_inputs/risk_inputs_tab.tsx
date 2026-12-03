@@ -112,6 +112,8 @@ const FIRST_RECORD_PAGINATION = {
   querySize: 1,
 };
 
+import { AiToolBadge } from './ai_tool_badge';
+
 export const EXPAND_ALERT_TEST_ID = 'risk-input-alert-preview-button';
 export const RISK_INPUTS_TAB_QUERY_ID = 'RiskInputsTabQuery';
 
@@ -566,6 +568,18 @@ const RiskInputsTabContent = <T extends EntityType>({
         render: formatContribution,
       },
     ];
+
+    // Where an alert came through an AI tool, its row says which tool and which session.
+    columns.splice(isResolutionView ? 5 : 4, 0, {
+      name: (
+        <FormattedMessage
+          id="xpack.securitySolution.flyout.entityDetails.riskInputs.aiToolColumn"
+          defaultMessage="AI tool"
+        />
+      ),
+      width: '12%',
+      render: (data: InputAlert) => <AiToolBadge rawSource={data.rawSource} />,
+    });
 
     if (isResolutionView) {
       columns.splice(4, 0, {
