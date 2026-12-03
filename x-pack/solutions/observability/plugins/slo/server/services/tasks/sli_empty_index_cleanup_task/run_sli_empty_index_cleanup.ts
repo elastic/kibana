@@ -34,15 +34,16 @@ export const runSliEmptyIndexCleanup = async ({
       // Closed indices are left out: they make the stats request fail, and with
       // forbid_closed_indices: false they report no document even when they hold some.
       expand_wildcards: ['open', 'hidden'],
-      filter_path: 'indices.*.primaries.docs.count',
+      filter_path: ['indices.*.primaries.docs.count', 'indices.*.health'],
     },
     { signal }
   );
 
   const docsCountByIndex = new Map<string, number>();
-  for (const [index, { primaries }] of Object.entries(indices)) {
+  for (const [index, { primaries, health }] of Object.entries(indices)) {
+    // A red index leaves the documents of its unassigned primary shards out of its count.
     const docsCount = primaries?.docs?.count;
-    if (typeof docsCount === 'number') {
+    if (health !== 'red' && typeof docsCount === 'number') {
       docsCountByIndex.set(index, docsCount);
     }
   }
@@ -98,6 +99,11 @@ const fetchTransformDestIndices = async ({
         },
         { signal }
       );
+      // Transforms created or deleted between pages shift the pages, so one could be missed.
+      if (listed > 0 && count !== total) {
+        logger.warn('SLO transforms changed while listing them, keeping old SLI base indices');
+        return undefined;
+      }
       total = count;
       if (transforms.length === 0) {
         break;

@@ -68,5 +68,5 @@ export const parseSliBaseIndexVersion = (index: string): SliIndexVersion | undef
   return undefined;
 };
 
-export const compareSliIndexVersions = (a: SliIndexVersion, b: SliIndexVersion): number =>
-  a.major !== b.major ? a.major - b.major : a.minor - b.minor;
+export const compareSliIndexVersions = (left: SliIndexVersion, right: SliIndexVersion): number =>
+  left.major !== right.major ? left.major - right.major : left.minor - right.minor;

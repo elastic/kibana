@@ -74,10 +74,27 @@ describe('runSliEmptyIndexCleanup', () => {
         index: ['.slo-observability.sli-v3*'],
         metric: 'docs',
         expand_wildcards: ['open', 'hidden'],
-        filter_path: 'indices.*.primaries.docs.count',
+        filter_path: ['indices.*.primaries.docs.count', 'indices.*.health'],
       },
       { signal: abortController.signal }
     );
+  });
+
+  it('keeps a red index', async () => {
+    esClient.indices.stats.mockResolvedValue({
+      _shards: { total: 0, successful: 0, failed: 0 },
+      _all: {},
+      indices: {
+        [emptyDatedIndex(0)]: {
+          health: 'red',
+          primaries: { docs: { count: 0, total_size_in_bytes: 0 } },
+        },
+      },
+    });
+
+    await run();
+
+    expect(esClient.indices.delete).not.toHaveBeenCalled();
   });
 
   it('deletes nothing when no SLI index exists', async () => {
@@ -155,6 +172,20 @@ describe('runSliEmptyIndexCleanup', () => {
 
     expect(logger.warn).toHaveBeenCalledWith(
       'Listed 1 of 3 SLO transforms, keeping old SLI base indices'
+    );
+    expect(deletedIndices()).toEqual([emptyDatedIndex(0)]);
+  });
+
+  it('keeps the old base indices when the transforms change between pages', async () => {
+    const transformIndices = Array.from({ length: 1000 }, () => '.slo-observability.sli-v3.6');
+    mockDocsCounts({ [OLD_BASE_INDEX]: 0, [emptyDatedIndex(0)]: 0 });
+    mockTransformPages(1002, [transformIndices]);
+    mockTransformPages(1001, [[OLD_BASE_INDEX]]);
+
+    await run();
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'SLO transforms changed while listing them, keeping old SLI base indices'
     );
     expect(deletedIndices()).toEqual([emptyDatedIndex(0)]);
   });
