@@ -81,58 +81,51 @@ steps:
         with:
           investigation_url: "{{ kibanaUrl }}{% if workflow.spaceId != 'default' %}/s/{{ workflow.spaceId }}{% endif %}/app/nightshift?investigationId={{ steps.find_investigation.output.investigation_id }}"
 
-      # The thread workflow answers only in threads it owns. A thread whose status message is the
-      # root post an automation made is answered through that automation's notifications, which
-      # edit the same message, so the steps that post to Slack are skipped there.
-      - name: post_started_status
-        type: if
-        condition: '${{ steps.find_investigation.output.notifications_own_thread != true }}'
-        steps:
-          # Only the first run announces itself, so a later run leaves the thread's status message
-          # showing the previous findings rather than blanking it for as long as the run takes.
-          - name: render_started
-            type: nightshift.renderSlackMessage
-            if: '${{ steps.find_investigation.output.status_message_ts == null }}'
-            with:
-              investigation_id: '{{ steps.find_investigation.output.investigation_id }}'
-              phase: started
-            on-failure:
-              continue: true
+      # Only the first run announces itself, so a later run leaves the thread's status message
+      # showing the previous findings rather than blanking it for as long as the run takes.
+      - name: render_started
+        type: nightshift.renderSlackMessage
+        if: '${{ steps.find_investigation.output.status_message_ts == null }}'
+        with:
+          investigation_id: '{{ steps.find_investigation.output.investigation_id }}'
+          phase: started
+        on-failure:
+          continue: true
 
-          - name: post_started
-            type: slack2.sendMessage
-            if: '${{ steps.find_investigation.output.status_message_ts == null }}'
-            connector-id: '{{ event.connectorId }}'
-            with:
-              channel: '{{ event.channel }}'
-              threadTs: '{{ event.threadId | default: event.messageId }}'
-              text: '{% if steps.render_started.output.text %}{{ steps.render_started.output.text }}{% else %}Investigation started. <{{ variables.investigation_url }}|View the investigation>{% endif %}'
-              blocks: '${{ steps.render_started.output.blocks | default: [] }}'
-            on-failure:
-              continue: true
+      - name: post_started
+        type: slack2.sendMessage
+        if: '${{ steps.find_investigation.output.status_message_ts == null }}'
+        connector-id: '{{ event.connectorId }}'
+        with:
+          channel: '{{ event.channel }}'
+          threadTs: '{{ event.threadId | default: event.messageId }}'
+          text: '{% if steps.render_started.output.text %}{{ steps.render_started.output.text }}{% else %}Investigation started. <{{ variables.investigation_url }}|View the investigation>{% endif %}'
+          blocks: '${{ steps.render_started.output.blocks | default: [] }}'
+        on-failure:
+          continue: true
 
-          # Recorded before the investigation runs so a failed first run still leaves later runs a
-          # message to edit.
-          - name: record_status_message
-            type: kibana.request
-            if: '${{ steps.post_started.output.ts != null }}'
-            with:
-              method: POST
-              path: '/s/{{ workflow.spaceId }}/internal/nightshift/investigations/_slack_thread'
-              headers:
-                x-elastic-internal-origin: 'kibana'
-              body:
-                workspace: '${{ event.workspace }}'
-                channel: '{{ event.channel }}'
-                thread_ts: '{{ event.threadId | default: event.messageId }}'
-                create: false
-                status_message_ts: '{{ steps.post_started.output.ts }}'
-            on-failure:
-              retry:
-                max-attempts: 3
-                delay: 5s
-                strategy: exponential
-              continue: true
+      # Recorded before the investigation runs so a failed first run still leaves later runs a
+      # message to edit.
+      - name: record_status_message
+        type: kibana.request
+        if: '${{ steps.post_started.output.ts != null }}'
+        with:
+          method: POST
+          path: '/s/{{ workflow.spaceId }}/internal/nightshift/investigations/_slack_thread'
+          headers:
+            x-elastic-internal-origin: 'kibana'
+          body:
+            workspace: '${{ event.workspace }}'
+            channel: '{{ event.channel }}'
+            thread_ts: '{{ event.threadId | default: event.messageId }}'
+            create: false
+            status_message_ts: '{{ steps.post_started.output.ts }}'
+        on-failure:
+          retry:
+            max-attempts: 3
+            delay: 5s
+            strategy: exponential
+          continue: true
 
       # A failed investigation is reported in the thread below rather than failing this run.
       - name: investigate
@@ -151,6 +144,17 @@ steps:
             investigation_id: '{{ steps.find_investigation.output.investigation_id }}'
             context:
               entry_point: slack
+        on-failure:
+          continue: true
+
+      # The investigation keeps no run status, so this run's own investigate step decides whether
+      # the thread gets the findings or the failure. Rendered the same way as an automation's
+      # notifications.
+      - name: render_result
+        type: nightshift.renderSlackMessage
+        with:
+          investigation_id: '{{ steps.find_investigation.output.investigation_id }}'
+          phase: "{% if steps.investigate.error == null %}completed{% else %}failed{% endif %}"
         on-failure:
           continue: true
 
@@ -179,86 +183,71 @@ steps:
             strategy: exponential
           continue: true
 
-      - name: post_result_status
-        type: if
-        condition: '${{ steps.find_investigation.output.notifications_own_thread != true }}'
-        steps:
-          # The investigation keeps no run status, so this run's own investigate step decides whether
-          # the thread gets the findings or the failure. Rendered the same way as an automation's
-          # notifications.
-          - name: render_result
-            type: nightshift.renderSlackMessage
-            with:
-              investigation_id: '{{ steps.find_investigation.output.investigation_id }}'
-              phase: "{% if steps.investigate.error == null %}completed{% else %}failed{% endif %}"
-            on-failure:
-              continue: true
+      - name: set_result
+        type: data.set
+        with:
+          # This run's own message on the first run, the recorded one on every later run.
+          status_message_ts: '${{ steps.post_started.output.ts | default: steps.find_investigation.output.status_message_ts }}'
+          # The renderer keeps the text within the 4,000 characters Slack edits take.
+          result_text: |-
+            {% if steps.render_result.output.text %}{{ steps.render_result.output.text }}{% else %}{% if steps.investigate.error == null %}The investigation finished.{% else %}Investigation failed.{% endif %} <{{ variables.investigation_url }}|View the investigation>{% endif %}
+          result_blocks: '${{ steps.render_result.output.blocks | default: [] }}'
 
-          - name: set_result
-            type: data.set
-            with:
-              # This run's own message on the first run, the recorded one on every later run.
-              status_message_ts: '${{ steps.post_started.output.ts | default: steps.find_investigation.output.status_message_ts }}'
-              # The renderer keeps the text within the 4,000 characters Slack edits take.
-              result_text: |-
-                {% if steps.render_result.output.text %}{{ steps.render_result.output.text }}{% else %}{% if steps.investigate.error == null %}The investigation finished.{% else %}Investigation failed.{% endif %} <{{ variables.investigation_url }}|View the investigation>{% endif %}
-              result_blocks: '${{ steps.render_result.output.blocks | default: [] }}'
+      - name: update_result
+        type: slack2.updateMessage
+        if: '${{ variables.status_message_ts != null }}'
+        connector-id: '{{ event.connectorId }}'
+        with:
+          channel: '{{ event.channel }}'
+          messageTs: '{{ variables.status_message_ts }}'
+          text: '{{ variables.result_text }}'
+          blocks: '${{ variables.result_blocks }}'
+        # Retried so that a transient failure does not leave the thread a second status message.
+        on-failure:
+          retry:
+            max-attempts: 3
+            delay: 5s
+            strategy: exponential
+          continue: true
 
-          - name: update_result
-            type: slack2.updateMessage
-            if: '${{ variables.status_message_ts != null }}'
-            connector-id: '{{ event.connectorId }}'
-            with:
-              channel: '{{ event.channel }}'
-              messageTs: '{{ variables.status_message_ts }}'
-              text: '{{ variables.result_text }}'
-              blocks: '${{ variables.result_blocks }}'
-            # Retried so that a transient failure does not leave the thread a second status message.
-            on-failure:
-              retry:
-                max-attempts: 3
-                delay: 5s
-                strategy: exponential
-              continue: true
+      # The thread has no status message, or it could not be edited, for example because someone
+      # deleted it, so the result goes in a new message that later runs edit instead.
+      - name: post_result
+        type: slack2.sendMessage
+        if: '${{ steps.update_result.output.ts == null }}'
+        connector-id: '{{ event.connectorId }}'
+        with:
+          channel: '{{ event.channel }}'
+          threadTs: '{{ event.threadId | default: event.messageId }}'
+          text: '{{ variables.result_text }}'
+          blocks: '${{ variables.result_blocks }}'
+        on-failure:
+          continue: true
 
-          # The thread has no status message, or it could not be edited, for example because someone
-          # deleted it, so the result goes in a new message that later runs edit instead.
-          - name: post_result
-            type: slack2.sendMessage
-            if: '${{ steps.update_result.output.ts == null }}'
-            connector-id: '{{ event.connectorId }}'
-            with:
-              channel: '{{ event.channel }}'
-              threadTs: '{{ event.threadId | default: event.messageId }}'
-              text: '{{ variables.result_text }}'
-              blocks: '${{ variables.result_blocks }}'
-            on-failure:
-              continue: true
+      - name: set_result_message
+        type: data.set
+        with:
+          result_message_ts: '${{ steps.post_result.output.ts | default: steps.update_result.output.ts }}'
 
-          - name: set_result_message
-            type: data.set
-            with:
-              result_message_ts: '${{ steps.post_result.output.ts | default: steps.update_result.output.ts }}'
-
-          # Records the message now holding the result when it is a new one or when recording the first
-          # run's message failed, so the thread keeps a single status message for later runs to edit.
-          - name: record_result_message
-            type: kibana.request
-            if: '${{ variables.result_message_ts != null and (variables.result_message_ts != variables.status_message_ts or steps.record_status_message.error != null) }}'
-            with:
-              method: POST
-              path: '/s/{{ workflow.spaceId }}/internal/nightshift/investigations/_slack_thread'
-              headers:
-                x-elastic-internal-origin: 'kibana'
-              body:
-                workspace: '${{ event.workspace }}'
-                channel: '{{ event.channel }}'
-                thread_ts: '{{ event.threadId | default: event.messageId }}'
-                create: false
-                status_message_ts: '{{ variables.result_message_ts }}'
-            on-failure:
-              retry:
-                max-attempts: 3
-                delay: 5s
-                strategy: exponential
-              continue: true
+      # Records the message now holding the result when it is a new one or when recording the first
+      # run's message failed, so the thread keeps a single status message for later runs to edit.
+      - name: record_result_message
+        type: kibana.request
+        if: '${{ variables.result_message_ts != null and (variables.result_message_ts != variables.status_message_ts or steps.record_status_message.error != null) }}'
+        with:
+          method: POST
+          path: '/s/{{ workflow.spaceId }}/internal/nightshift/investigations/_slack_thread'
+          headers:
+            x-elastic-internal-origin: 'kibana'
+          body:
+            workspace: '${{ event.workspace }}'
+            channel: '{{ event.channel }}'
+            thread_ts: '{{ event.threadId | default: event.messageId }}'
+            create: false
+            status_message_ts: '{{ variables.result_message_ts }}'
+        on-failure:
+          retry:
+            max-attempts: 3
+            delay: 5s
+            strategy: exponential
+          continue: true

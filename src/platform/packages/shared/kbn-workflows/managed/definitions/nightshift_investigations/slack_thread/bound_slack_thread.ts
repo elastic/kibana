@@ -32,8 +32,7 @@ export const NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW = {
   pluginId: 'nightshiftInvestigations',
   // 2: the investigation call inherits the space's agent account (`run-as-mode: inherit`).
   // 3: the investigation call records `context.entry_point: slack`.
-  // 4: threads whose status message is an automation's root post are answered by its notifications.
-  version: 4,
+  version: 3,
   billable: false,
   yamlTemplate: renderBoundSlackThreadYaml,
   management: {

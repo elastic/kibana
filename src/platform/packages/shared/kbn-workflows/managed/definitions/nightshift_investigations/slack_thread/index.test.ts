@@ -109,24 +109,12 @@ describe('Nightshift Slack thread workflow', () => {
     });
     expect(requireStep('in_investigation_thread').steps?.map(({ name }) => name)).toEqual([
       'set_investigation_url',
-      'post_started_status',
-      'investigate',
-      'release_event',
-      'post_result_status',
-    ]);
-  });
-
-  it('posts to Slack only in threads that notifications do not own', () => {
-    const condition = '${{ steps.find_investigation.output.notifications_own_thread != true }}';
-    expect(requireStep('post_started_status')).toMatchObject({ type: 'if', condition });
-    expect(requireStep('post_started_status').steps?.map(({ name }) => name)).toEqual([
       'render_started',
       'post_started',
       'record_status_message',
-    ]);
-    expect(requireStep('post_result_status')).toMatchObject({ type: 'if', condition });
-    expect(requireStep('post_result_status').steps?.map(({ name }) => name)).toEqual([
+      'investigate',
       'render_result',
+      'release_event',
       'set_result',
       'update_result',
       'post_result',

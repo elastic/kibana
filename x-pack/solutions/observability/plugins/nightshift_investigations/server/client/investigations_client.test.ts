@@ -2833,21 +2833,6 @@ describe('NightshiftInvestigationsClient.findOrCreateSlackThread()', () => {
     expect(subjectsClient.upsertSubjects).not.toHaveBeenCalled();
   });
 
-  it("marks a thread whose status message is the thread's root as owned by notifications", async () => {
-    subjectsClient.findConversationIdsBySubjects.mockResolvedValue(['inv-1']);
-    withConversations(makeConversation({ id: 'inv-1', title: 'Checkout is slow' }));
-    subjectsClient.listByConversationIds.mockResolvedValue([
-      threadSubject({ status_message_ts: THREAD.threadTs }),
-    ]);
-
-    await expect(
-      makeClient().findOrCreateSlackThread({ ...THREAD, create: false })
-    ).resolves.toMatchObject({
-      status_message_ts: THREAD.threadTs,
-      notifications_own_thread: true,
-    });
-  });
-
   it('prefers an open investigation of the thread and ignores other conversations', async () => {
     subjectsClient.findConversationIdsBySubjects.mockResolvedValue(['chat-1', 'inv-old', 'inv-1']);
     withConversations(
