@@ -10,6 +10,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { OBSERVABLE_TYPE_AGENT_ID } from '../../../common/constants/observables';
+import { IPV4_VALUE_PATTERN } from '../../../common/observables/default_observable_types';
 import { renderWithTestingProviders } from '../../common/mock';
 import type { ObservableTypesTableProps } from './observable_types_table';
 import { ObservableTypesTable } from './observable_types_table';
@@ -53,6 +54,17 @@ describe('ObservableTypesTable', () => {
     expect(
       screen.getByTestId(`observable-type-fields-count-${OBSERVABLE_TYPE_AGENT_ID.key}`)
     ).toHaveTextContent('Extracting from 1 field');
+  });
+
+  it('shows the built-in value pattern of IPv4 and None for a built-in type without one', () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    expect(
+      screen.getByTestId('observable-type-value-pattern-observable-type-ipv4')
+    ).toHaveTextContent(IPV4_VALUE_PATTERN);
+    expect(
+      screen.getByTestId(`observable-type-value-pattern-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+    ).toHaveTextContent('None');
   });
 
   it('shows the value pattern of a type, or None', () => {

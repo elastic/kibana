@@ -66,20 +66,6 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
     `,
     [euiTheme.size.s]
   );
-  // The expanded row follows its parent row and gets no hover color, no background, and no border.
-  const rowCss = css`
-    &[aria-owns] + tr {
-      background-color: transparent;
-
-      &:hover {
-        background-color: transparent;
-      }
-
-      > td {
-        border-block: none;
-      }
-    }
-  `;
   const resetTitleId = useGeneratedHtmlId();
   const [typeToDelete, setTypeToDelete] = useState<ObservableTypeRow | null>(null);
 
@@ -158,11 +144,18 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
 
     const valuePatternColumn: EuiBasicTableColumn<ObservableTypeRow> = {
       name: i18n.VALUE_PATTERN_COLUMN,
-      render: (row: ObservableTypeRow) => (
-        <span data-test-subj={`observable-type-value-pattern-${row.key}`}>
-          {row.valuePattern ? <EuiCode>{row.valuePattern}</EuiCode> : i18n.NO_VALUE_PATTERN}
-        </span>
-      ),
+      render: (row: ObservableTypeRow) => {
+        // The row of a built-in type has no pattern, but extraction applies the built-in one.
+        const valuePattern = row.isBuiltin
+          ? DEFAULT_OBSERVABLE_TYPES[row.key].valuePattern
+          : row.valuePattern;
+
+        return (
+          <span data-test-subj={`observable-type-value-pattern-${row.key}`}>
+            {valuePattern ? <EuiCode>{valuePattern}</EuiCode> : i18n.NO_VALUE_PATTERN}
+          </span>
+        );
+      },
     };
 
     const fieldsColumn: EuiBasicTableColumn<ObservableTypeRow> = {
@@ -271,10 +264,7 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
         columns={columns}
         hasBackground={false}
         itemIdToExpandedRowMap={itemIdToExpandedRowMap}
-        rowProps={(row: ObservableTypeRow) => ({
-          'data-test-subj': `observable-type-${row.key}`,
-          css: rowCss,
-        })}
+        rowProps={(row: ObservableTypeRow) => ({ 'data-test-subj': `observable-type-${row.key}` })}
       />
       {typeToReset ? (
         <EuiConfirmModal
