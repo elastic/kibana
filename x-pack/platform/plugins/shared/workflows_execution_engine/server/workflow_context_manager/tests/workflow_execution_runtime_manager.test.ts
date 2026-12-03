@@ -1011,6 +1011,40 @@ describe('WorkflowExecutionRuntimeManager', () => {
       expect(loopStepRuntime.abortController.signal.aborted).toBe(true);
     });
 
+    it('keeps a TIMED_OUT run as it is', async () => {
+      workflowExecution.status = ExecutionStatus.TIMED_OUT;
+
+      await underTest.cancelBySystem('Usage limit reached', loopStepRuntime);
+
+      expect(workflowExecution.status).toBe(ExecutionStatus.TIMED_OUT);
+      expect(workflowExecution.cancellationReason).toBeUndefined();
+      expect(workflowExecution.cancelledBy).toBeUndefined();
+      expect(workflowExecutionState.upsertStep).not.toHaveBeenCalled();
+    });
+
+    it('keeps the step outcome when the step was already aborted', async () => {
+      loopStepRuntime.abortController.abort();
+
+      await underTest.cancelBySystem('Usage limit reached', loopStepRuntime);
+
+      expect(workflowExecution.status).toBe(ExecutionStatus.RUNNING);
+      expect(workflowExecution.cancellationReason).toBeUndefined();
+    });
+
+    it('keeps the reason of a cancellation that was already requested', async () => {
+      Object.assign(workflowExecution, {
+        cancelRequested: true,
+        cancellationReason: 'Cancelled by user',
+        cancelledBy: 'system',
+      });
+
+      await underTest.cancelBySystem('Usage limit reached', loopStepRuntime);
+
+      expect(workflowExecution.cancellationReason).toBe('Cancelled by user');
+      expect(workflowExecution.status).toBe(ExecutionStatus.RUNNING);
+      expect(workflowExecutionState.upsertStep).not.toHaveBeenCalled();
+    });
+
     it('never ends the run FAILED, so no failure event is emitted', async () => {
       await underTest.cancelBySystem('Usage limit reached', loopStepRuntime);
 
