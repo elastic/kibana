@@ -183,7 +183,6 @@ export const IndicesConfigurationPanel = ({
           <>
             <EuiSpacer size="s" />
             <EuiCallOut
-              announceOnMount
               size="s"
               title={METRIC_INDICES_CHECK_INCOMPLETE_TITLE}
               color="warning"
