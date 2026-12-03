@@ -14,12 +14,21 @@ export interface CallbackConversationResolverContext {
   origin: ExecutionConversationOrigin;
   spaceId: string;
   request: KibanaRequest;
+  input: string;
+}
+
+export type CallbackConversationResolverRelease = () => Promise<void>;
+
+export interface CallbackConversationResolution {
+  conversationId: string;
+  /** Called when the turn is refused after resolution, before the round runs. Must not throw. */
+  release?: CallbackConversationResolverRelease;
 }
 
 /** The conversation an external conversation continues, or `undefined` when none does. Throws when the lookup fails. */
 export type CallbackConversationResolver = (
   context: CallbackConversationResolverContext
-) => Promise<{ conversationId: string } | undefined>;
+) => Promise<CallbackConversationResolution | undefined>;
 
 /** A turn from an external conversation that no existing conversation continues. */
 export interface OnBeforeNewConversationContext extends CallbackConversationResolverContext {

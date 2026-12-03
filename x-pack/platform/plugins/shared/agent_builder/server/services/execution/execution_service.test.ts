@@ -2090,6 +2090,7 @@ describe('AgentExecutionService', () => {
             origin: { type: ConversationOriginType.Slack, external_conversation_id: 'thread-1' },
             spaceId: 'default',
             request: expect.anything(),
+            input: 'Hello',
           },
           conversationClient
         );
@@ -2152,6 +2153,7 @@ describe('AgentExecutionService', () => {
           origin,
           spaceId: 'default',
           request: expect.anything(),
+          input: 'Hello',
           agentId: 'agent-1',
         });
         expect(runOnBeforeNewConversation.mock.invocationCallOrder[0]).toBeLessThan(
@@ -2223,6 +2225,40 @@ describe('AgentExecutionService', () => {
         expect(conversationClient.create).not.toHaveBeenCalled();
         expect(conversationClient.appendEvents).not.toHaveBeenCalled();
         expect(mockExecutionClient.create).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['the opening message is refused as a conflict', 'conflict', 1],
+        ['the caller may not run the agent', 'forbidden', 1],
+        ['the opening message write may have landed', 'write-failed', 0],
+        ['the turn is accepted', 'accepted', 0],
+      ])('gives back what a resolver took when %s: %s', async (_name, scenario, releases) => {
+        const release = jest.fn().mockResolvedValue(undefined);
+        resolveConversation.mockResolvedValueOnce({
+          conversationId: 'investigation-1',
+          release,
+        });
+        conversationClient.get.mockResolvedValueOnce(boundConversation);
+        if (scenario === 'conflict') {
+          conversationClient.appendEvents.mockRejectedValueOnce(
+            createConversationWriteConflictError({ conversationId: 'investigation-1' })
+          );
+        } else if (scenario === 'write-failed') {
+          conversationClient.appendEvents.mockRejectedValueOnce(
+            new Error('read after write failed')
+          );
+        } else if (scenario === 'forbidden') {
+          agentRegistry.get.mockImplementation(async (agentId, options) => {
+            if (options?.access === 'use') {
+              throw new Error('forbidden');
+            }
+            return createMockedInternalAgent({ id: agentId });
+          });
+        }
+
+        await converse({ conversationId: undefined, origin }).catch(() => undefined);
+
+        expect(release).toHaveBeenCalledTimes(releases);
       });
 
       it('does not run the hooks for a turn that continues a conversation', async () => {

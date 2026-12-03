@@ -214,32 +214,39 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     const agentId = conversationParams?.agentId ?? this.requestedAgentId(params);
     // Resolved once the agent is known, which may be the stored conversation's, and before any
     // write: a caller refused here leaves no execution record, no conversation and no message.
-    const runAs = await this.resolveExecutionIdentity({
-      request,
-      agentId,
-      configurationOverrides: params.configurationOverrides,
-    });
-    // A bound run carries no caller credential to report back with, so it never runs in the
-    // background; the tool error sends the parent's model to the foreground.
-    if (params.parentTriggerMode && runAs) {
-      throw createBadRequestError(
-        `Agent "${agentId}" runs as a service account and cannot report back to its parent, so it cannot run in the background: run it in the foreground instead.`
-      );
-    }
-
-    if (
-      params.reasoningLevel !== undefined &&
-      !(await this.isIdempotentReplay({ executionClient, executionId, metadata }))
-    ) {
-      const connector = await this.resolveExecutionConnector({
-        agentId,
-        connectorId: params.connectorId,
-        inferenceFeatureId: params.inferenceFeatureId,
+    const releaseResolution = resolvedConversation?.releaseResolution;
+    let runAs: Awaited<ReturnType<typeof this.resolveExecutionIdentity>>;
+    try {
+      runAs = await this.resolveExecutionIdentity({
         request,
+        agentId,
+        configurationOverrides: params.configurationOverrides,
       });
-      if (connector) {
-        validateReasoningEffort(connector, params.reasoningLevel);
+      // A bound run carries no caller credential to report back with, so it never runs in the
+      // background; the tool error sends the parent's model to the foreground.
+      if (params.parentTriggerMode && runAs) {
+        throw createBadRequestError(
+          `Agent "${agentId}" runs as a service account and cannot report back to its parent, so it cannot run in the background: run it in the foreground instead.`
+        );
       }
+
+      if (
+        params.reasoningLevel !== undefined &&
+        !(await this.isIdempotentReplay({ executionClient, executionId, metadata }))
+      ) {
+        const connector = await this.resolveExecutionConnector({
+          agentId,
+          connectorId: params.connectorId,
+          inferenceFeatureId: params.inferenceFeatureId,
+          request,
+        });
+        if (connector) {
+          validateReasoningEffort(connector, params.reasoningLevel);
+        }
+      }
+    } catch (error) {
+      await releaseResolution?.();
+      throw error;
     }
 
     // After the caller is authorized, and never for a replayed delivery, which the original already
@@ -249,7 +256,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       newConversation &&
       !(await this.isIdempotentReplay({ executionClient, executionId, metadata }))
         ? await this.deps.callbackDeliveryService.runOnBeforeNewConversation(newConversation)
-        : undefined;
+        : releaseResolution;
 
     // Reserved for the round this run opens, so its events are named after it.
     const roundId = uuidv4();
@@ -1092,6 +1099,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     conversation: ConversationWithOperation;
     receivedAt: Date;
     newConversation?: OnBeforeNewConversationContext;
+    releaseResolution?: () => Promise<void>;
   }> {
     const validatedParams = await this.validateAttachments(params, request);
     const receivedAt = new Date();
@@ -1105,22 +1113,29 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     });
     const resolvedParams = { ...validatedParams, agentId: resolved.agentId };
 
-    const conversation = await getConversation({
-      agentId: resolved.agentId,
-      conversationId: resolved.conversationId,
-      autoCreateConversationWithId: resolvedParams.autoCreateConversationWithId,
-      conversationClient,
-      accessControl: resolvedParams.accessControl,
-      readOnly: resolvedParams.readOnly,
-      origin: origin ? { external_conversation_id: origin.external_conversation_id } : undefined,
-      subagentCreation: resolvedParams.subagentCreation,
-    });
+    let conversation: ConversationWithOperation;
+    try {
+      conversation = await getConversation({
+        agentId: resolved.agentId,
+        conversationId: resolved.conversationId,
+        autoCreateConversationWithId: resolvedParams.autoCreateConversationWithId,
+        conversationClient,
+        accessControl: resolvedParams.accessControl,
+        readOnly: resolvedParams.readOnly,
+        origin: origin ? { external_conversation_id: origin.external_conversation_id } : undefined,
+        subagentCreation: resolvedParams.subagentCreation,
+      });
+    } catch (error) {
+      await resolved.release?.();
+      throw error;
+    }
 
     return {
       validatedParams: resolvedParams,
       conversation,
       receivedAt,
       newConversation: resolved.newConversation,
+      releaseResolution: resolved.release,
     };
   }
 
@@ -1144,8 +1159,10 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     conversationId?: string;
     agentId: string;
     newConversation?: OnBeforeNewConversationContext;
+    release?: () => Promise<void>;
   }> {
     const { conversationId, origin } = params;
+    const input = params.nextInput.message ?? '';
     const agentId = this.requestedAgentId(params);
 
     if (conversationId || !origin) {
@@ -1153,17 +1170,18 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     }
 
     const resolution = await this.deps.callbackDeliveryService.resolveConversation(
-      { origin, spaceId, request },
+      { origin, spaceId, request, input },
       conversationClient
     );
 
     if (!resolution) {
-      return { agentId, newConversation: { origin, spaceId, request, agentId } };
+      return { agentId, newConversation: { origin, spaceId, request, input, agentId } };
     }
 
     return {
       conversationId: resolution.conversationId,
       agentId: resolution.agentId ?? agentId,
+      release: resolution.release,
     };
   }
 
