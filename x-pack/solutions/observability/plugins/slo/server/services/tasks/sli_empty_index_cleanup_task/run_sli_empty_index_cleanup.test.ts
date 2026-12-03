@@ -64,7 +64,7 @@ describe('runSliEmptyIndexCleanup', () => {
     abortController = new AbortController();
   });
 
-  it('reads the docs count of the SLI indices of every supported major version, hidden and closed included', async () => {
+  it('reads the docs count of the open SLI indices of every supported major version, hidden included', async () => {
     mockDocsCounts({});
 
     await run();
@@ -73,7 +73,7 @@ describe('runSliEmptyIndexCleanup', () => {
       {
         index: ['.slo-observability.sli-v3*'],
         metric: 'docs',
-        expand_wildcards: 'all',
+        expand_wildcards: ['open', 'hidden'],
         filter_path: 'indices.*.primaries.docs.count',
       },
       { signal: abortController.signal }

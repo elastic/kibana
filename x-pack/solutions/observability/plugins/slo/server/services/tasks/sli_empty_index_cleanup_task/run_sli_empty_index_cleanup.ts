@@ -31,13 +31,14 @@ export const runSliEmptyIndexCleanup = async ({
     {
       index: [...SLI_INDICES_BY_MAJOR_VERSION.values()].map(({ indexPattern }) => indexPattern),
       metric: 'docs',
-      expand_wildcards: 'all',
+      // Closed indices are left out: they make the stats request fail, and with
+      // forbid_closed_indices: false they report no document even when they hold some.
+      expand_wildcards: ['open', 'hidden'],
       filter_path: 'indices.*.primaries.docs.count',
     },
     { signal }
   );
 
-  // A closed index has no stats, so it is kept.
   const docsCountByIndex = new Map<string, number>();
   for (const [index, { primaries }] of Object.entries(indices)) {
     const docsCount = primaries?.docs?.count;

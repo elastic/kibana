@@ -175,7 +175,7 @@ The `slo:sli-empty-index-cleanup-task` task deletes the SLI indices that hold no
 
 Set `xpack.slo.sliEmptyIndexCleanupTaskEnabled: false` in `kibana.yml` to disable it: the task is then unscheduled.
 
-On each run, it reads the documents count of every SLI index and deletes:
+On each run, it reads the documents count of every open SLI index and deletes:
 
 - the empty dated SLI indices (`.slo-observability.sli-v3.x.YYYY-MM-DD`) of every `v3.x` resources version whose period ends more than 91 days ago (the longest SLO time window and transform backfill, 90 days, plus one day). The period end is the same conservative one as for SLI retention;
 - the empty base SLI indices of older `v3.x` resources versions (for example `.slo-observability.sli-v3.5` when the current version is 3.6) that no SLO transform uses as destination. When the SLO transforms cannot all be listed, every base index is kept.
