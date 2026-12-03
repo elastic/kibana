@@ -29,7 +29,14 @@ const UNRENDERED_ATTRIBUTES = new Set(['access_patterns', 'esql']);
 type RecallResult = Awaited<
   ReturnType<ReturnType<ContextEnginePluginStart['getRecallClient']>['recall']>
 >['results'][number];
-type KnowledgeAttributes = NonNullable<RecallResult['attributes']>;
+type AiIndexRecallResult = Extract<
+  RecallResult,
+  { source: `${typeof AI_INDEX_SOURCE_PREFIX}${string}` }
+>;
+type KnowledgeAttributes = NonNullable<AiIndexRecallResult['attributes']>;
+
+const isAiIndexResult = (result: RecallResult): result is AiIndexRecallResult =>
+  result.source.startsWith(AI_INDEX_SOURCE_PREFIX);
 
 interface KnowledgeItem {
   id: string;
@@ -91,12 +98,14 @@ export const getPocRecallLearnedKnowledgeStepDefinition = ({
         query: input.query,
         include: input.ai_index_ids.map((id) => `${AI_INDEX_SOURCE_PREFIX}${id}` as const),
       });
-      const recalled: KnowledgeItem[] = results.map(({ id, source, content, attributes }) => ({
-        id,
-        ai_index_id: source.slice(AI_INDEX_SOURCE_PREFIX.length),
-        content,
-        ...(attributes !== undefined && { attributes }),
-      }));
+      const recalled: KnowledgeItem[] = results
+        .filter(isAiIndexResult)
+        .map(({ id, source, content, attributes }) => ({
+          id,
+          ai_index_id: source.slice(AI_INDEX_SOURCE_PREFIX.length),
+          content,
+          ...(attributes !== undefined && { attributes }),
+        }));
 
       const linked: LinkedItem[] = [];
       if (input.follow_about) {
