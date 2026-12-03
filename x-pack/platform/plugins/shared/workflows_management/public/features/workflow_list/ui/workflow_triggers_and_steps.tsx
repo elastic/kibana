@@ -81,16 +81,12 @@ export const WorkflowTriggersAndSteps = React.memo(({ triggers, steps, history }
   const [containerWidth, setContainerWidth] = useState(0);
   const getFormattedDateTime = useGetFormattedDateTime();
 
-  // The RRule evaluation walks from `dtstart`, so compute it once per input change, not per render.
-  const scheduledNextExecution = useMemo(() => {
+  // The RRule evaluation walks from `dtstart`, so it runs only when a tooltip opens: not on render,
+  // not on selection changes, and never from a cached value that has since elapsed.
+  const getNextExecution = useCallback(() => {
     const nextExecutionTime = getWorkflowNextExecutionTime(triggers, history);
     return nextExecutionTime ? getFormattedDateTime(nextExecutionTime) : undefined;
   }, [triggers, history, getFormattedDateTime]);
-
-  const getNextExecution = useCallback(
-    (triggerType: string) => (triggerType === 'scheduled' ? scheduledNextExecution : undefined),
-    [scheduledNextExecution]
-  );
 
   const uniqueStepBaseTypes = useMemo(() => {
     const allSteps = collectAllSteps(steps);
@@ -163,7 +159,7 @@ export const WorkflowTriggersAndSteps = React.memo(({ triggers, steps, history }
           <EuiFlexItem grow={false}>
             <TriggerIcon
               triggerType={firstTrigger.type}
-              nextExecution={getNextExecution(firstTrigger.type)}
+              getNextExecution={firstTrigger.type === 'scheduled' ? getNextExecution : undefined}
             />
           </EuiFlexItem>
         )}
@@ -184,7 +180,7 @@ export const WorkflowTriggersAndSteps = React.memo(({ triggers, steps, history }
                   <EuiFlexItem grow={false}>
                     <TriggerIcon
                       triggerType={trigger.type}
-                      nextExecution={getNextExecution(trigger.type)}
+                      getNextExecution={trigger.type === 'scheduled' ? getNextExecution : undefined}
                       showLabelInTooltip={false}
                     />
                   </EuiFlexItem>

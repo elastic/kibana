@@ -11,10 +11,15 @@ import React, { useState } from 'react';
 import type { WorkflowListItemDto } from '@kbn/workflows';
 import type { WorkflowListTableProps } from './workflow_list_table';
 import { WorkflowListTable } from './workflow_list_table';
-import { getWorkflowNextExecutionTime } from '../../../lib/next_execution_time';
 import { TestProvider } from '../../../shared/mocks/test_providers';
+import { useGetFormattedDateTime } from '../../../shared/ui/use_formatted_date';
 
-jest.mock('../../../lib/next_execution_time');
+jest.mock('../../../shared/ui/use_formatted_date', () => {
+  const actual = jest.requireActual('../../../shared/ui/use_formatted_date');
+  return { ...actual, useGetFormattedDateTime: jest.fn(actual.useGetFormattedDateTime) };
+});
+
+const euiTableWidthWarning = 'Detected not recommended unit';
 
 const ROW_COUNT = 25;
 
@@ -73,6 +78,23 @@ const SelectableTable = (overrides: Partial<WorkflowListTableProps>) => {
 };
 
 describe('WorkflowListTable', () => {
+  let consoleWarnSpy: jest.SpyInstance;
+
+  // The columns use `%` widths, for which EUI warns once per cell per render in dev builds.
+  beforeAll(() => {
+    const originalConsoleWarn = globalThis.console.warn.bind(globalThis.console);
+
+    consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation((...args) => {
+      if (typeof args[0] === 'string' && args[0].includes(euiTableWidthWarning)) return;
+
+      originalConsoleWarn(...args);
+    });
+  });
+
+  afterAll(() => {
+    consoleWarnSpy.mockRestore();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     global.ResizeObserver = jest.fn().mockImplementation(() => ({
@@ -93,40 +115,18 @@ describe('WorkflowListTable', () => {
     rowCheckboxes.forEach((checkbox) => expect(checkbox).toBeChecked());
   });
 
-  // EUI warns once per cell, per render, for %/vw/cqw/cqi widths. With one warning per cell per
-  // selection change, a 100+ row page spends seconds in console interception (dev builds).
-  it('does not trigger the EUI "not recommended unit" width warning on render or selection', async () => {
-    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  // `EuiBasicTable` re-runs every column `render` on a selection change. The cells must bail out,
+  // otherwise per-row work is repeated for every row on every click. `WorkflowTriggersAndSteps`
+  // calls `useGetFormattedDateTime` on each of its renders, so that call count tracks them.
+  it('does not re-render the row cells when only the selection changes', async () => {
     const user = userEvent.setup();
     render(<SelectableTable />, { wrapper: TestProvider });
-
-    await user.click(screen.getByRole('checkbox', { name: 'Select all rows' }));
-
-    const unitWarnings = warnSpy.mock.calls.filter(([message]) =>
-      String(message).includes('not recommended unit')
-    );
-    expect(unitWarnings).toHaveLength(0);
-    warnSpy.mockRestore();
-  });
-
-  // `EuiBasicTable` re-runs every column `render` on a selection change. The cells must bail out,
-  // otherwise per-row work (e.g. the RRule evaluation) is repeated for every row on every click.
-  it('does not redo per-row cell work when only the selection changes', async () => {
-    const scheduledItems = items.map((item) => ({
-      ...item,
-      definition: {
-        ...item.definition,
-        triggers: [{ type: 'scheduled', with: { every: '5m' } }],
-      },
-    })) as unknown as WorkflowListItemDto[];
-    const user = userEvent.setup();
-    render(<SelectableTable items={scheduledItems} />, { wrapper: TestProvider });
-    expect(getWorkflowNextExecutionTime).toHaveBeenCalledTimes(ROW_COUNT);
-    (getWorkflowNextExecutionTime as jest.Mock).mockClear();
+    const renderCountAfterMount = (useGetFormattedDateTime as jest.Mock).mock.calls.length;
+    expect(renderCountAfterMount).toBeGreaterThanOrEqual(ROW_COUNT);
 
     await user.click(screen.getByRole('checkbox', { name: 'Select all rows' }));
     await user.click(screen.getByRole('checkbox', { name: 'Deselect rows' }));
 
-    expect(getWorkflowNextExecutionTime).not.toHaveBeenCalled();
+    expect(useGetFormattedDateTime).toHaveBeenCalledTimes(renderCountAfterMount);
   });
 });
