@@ -19,6 +19,7 @@ import { createConnectorAttachmentType } from './connector';
 import { createConnectorSetupAttachmentType } from './connector_setup';
 import { createSkillAttachmentType } from './skill';
 import { createImageAttachmentType } from './image';
+import { createTextFileAttachmentType } from './text_file';
 import type {
   AgentBuilderPlatformPluginStart,
   PluginSetupDependencies,
@@ -72,6 +73,7 @@ export const registerAttachmentTypes = ({
     }),
     createSkillAttachmentType(),
     createImageAttachmentType({ getFilesPlugin }),
+    createTextFileAttachmentType({ getFilesPlugin }),
   ];
 
   attachmentTypes.forEach((attachmentType) => {

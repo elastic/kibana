@@ -28,11 +28,17 @@ export {
   screenContextAttachmentDataSchema,
   connectorAttachmentDataSchema,
   imageAttachmentDataSchema,
+  textFileAttachmentDataSchema,
   CONNECTOR_TAG_PREFIX,
   SUPPORTED_IMAGE_MIME_TYPES,
   CHAT_ATTACHMENT_IMAGES_FILE_KIND,
   MAX_IMAGE_BYTES,
   MAX_IMAGES_PER_ROUND,
+  CHAT_ATTACHMENT_TEXT_FILES_FILE_KIND,
+  MAX_TEXT_FILE_BYTES,
+  TEXT_FILE_MIME_BY_EXTENSION,
+  getTextFileExtension,
+  getCanonicalTextFileMime,
   type TextAttachmentData,
   type ScreenContextAttachmentData,
   type TimeRange,
@@ -41,6 +47,8 @@ export {
   type ConnectorAttachmentData,
   type ImageAttachmentData,
   type SupportedImageMimeType,
+  type TextFileAttachmentData,
+  type SupportedTextFileExtension,
 } from './attachment_types';
 
 export type {

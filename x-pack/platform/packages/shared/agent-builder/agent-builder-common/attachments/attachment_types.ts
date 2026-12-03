@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 
 /**
  * List of internal / built-in attachment types.
@@ -18,6 +18,7 @@ export enum AttachmentType {
   esql = 'esql',
   connector = 'connector',
   image = 'image',
+  textFile = 'text_file',
 }
 
 interface AttachmentDataMap {
@@ -26,6 +27,7 @@ interface AttachmentDataMap {
   [AttachmentType.screenContext]: ScreenContextAttachmentData;
   [AttachmentType.connector]: ConnectorAttachmentData;
   [AttachmentType.image]: ImageAttachmentData;
+  [AttachmentType.textFile]: TextFileAttachmentData;
 }
 
 export const esqlAttachmentDataSchema = z.object({
@@ -157,3 +159,46 @@ export interface ImageAttachmentData {
   /** mime type of the image */
   mime_type: SupportedImageMimeType;
 }
+
+export const CHAT_ATTACHMENT_TEXT_FILES_FILE_KIND = 'chat-attachment-text-files';
+
+export const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024;
+
+/** Extension is authoritative; browsers report '' or vendor types for these. */
+export const TEXT_FILE_MIME_BY_EXTENSION = {
+  json: 'application/json',
+  ndjson: 'application/x-ndjson',
+  xml: 'application/xml',
+  txt: 'text/plain',
+  yaml: 'application/yaml', // RFC 9512
+} as const;
+
+export type SupportedTextFileExtension = keyof typeof TEXT_FILE_MIME_BY_EXTENSION;
+
+const TEXT_FILE_NAME_RE = /^[A-Za-z0-9._ -]{1,255}$/;
+
+export const getTextFileExtension = (name: string): string =>
+  name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+
+export const getCanonicalTextFileMime = (name: string): string | undefined =>
+  TEXT_FILE_MIME_BY_EXTENSION[getTextFileExtension(name) as SupportedTextFileExtension];
+
+export const textFileAttachmentDataSchema = lazySchema(() =>
+  z.object({
+    file_id: z.string().max(1024),
+    name: z
+      .string()
+      .regex(TEXT_FILE_NAME_RE)
+      .refine(
+        (n) => n !== '.' && n !== '..' && !!getCanonicalTextFileMime(n),
+        'unsupported file name'
+      ),
+    mime_type: z.string().max(128),
+    size: z.number().int().nonnegative().max(MAX_TEXT_FILE_BYTES),
+  })
+);
+
+/**
+ * Data for a text file attachment.
+ */
+export type TextFileAttachmentData = z.infer<typeof textFileAttachmentDataSchema>;

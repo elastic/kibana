@@ -86,6 +86,7 @@ export {
   type AuthorizationMethod,
   type AskUserQuestionOption,
   type AskUserQuestionItem,
+  type AskUserQuestionResponseType,
   type AskUserQuestionAnswer,
   type AskUserQuestionPromptDefinition,
   type AskUserQuestionPrompt,

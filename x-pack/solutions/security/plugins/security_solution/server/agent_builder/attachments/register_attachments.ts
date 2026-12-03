@@ -72,7 +72,13 @@ export const registerAttachments = async (
     !experimentalFeatures.siemMigrationsDisabled &&
     experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled
   ) {
-    agentBuilder.attachments.registerType(createRuleMigrationItemsAttachmentType());
+    agentBuilder.attachments.registerType(
+      createRuleMigrationItemsAttachmentType({
+        sentinelChatCreate:
+          experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled &&
+          experimentalFeatures.sentinelRulesMigration,
+      })
+    );
   }
 
   if (experimentalFeatures.rulePreviewAttachmentEnabled) {

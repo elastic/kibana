@@ -18,6 +18,12 @@ jest.mock('../../../../../context/conversation/conversation_context', () => ({
   useConversationContext: () => ({ isEmbeddedContext: false }),
 }));
 
+// QuestionAnswerList resolves `file` answers against the conversation's attachments.
+jest.mock('../../../../../hooks/use_conversation', () => ({
+  ...jest.requireActual('../../../../../hooks/use_conversation'),
+  useConversation: () => ({ conversation: undefined }),
+}));
+
 const renderWithProviders = (ui: React.ReactElement) =>
   render(
     <I18nProvider>

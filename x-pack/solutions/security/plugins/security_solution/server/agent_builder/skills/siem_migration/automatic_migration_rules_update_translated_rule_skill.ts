@@ -15,23 +15,27 @@ import {
   SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID,
 } from '../../tools/siem_migrations';
 import {
-  AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK,
-  AUTOMATIC_MIGRATION_NAVIGATION_BLOCK,
+  getAutomaticRuleMigrationCapabilitiesBlock,
+  getAutomaticMigrationNavigationBlock,
   NAME_NEVER_ID_BLOCK,
   MIGRATION_NAME_DISAMBIGUATION_BLOCK,
   AUTOMATIC_MIGRATION_GENERAL_GUIDELINES,
+  type RuleMigrationContentOptions,
 } from './rules/content';
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
 /** Number of candidate rules shown per page when the user has not named a specific rule. */
 const CANDIDATE_PAGE_SIZE = 5;
 
-export const automaticMigrationRulesUpdateTranslatedRuleSkill = defineSkillType({
-  id: RULE_MIGRATION_SKILLS.UPDATE_TRANSLATED_RULE.id,
-  name: RULE_MIGRATION_SKILLS.UPDATE_TRANSLATED_RULE.id,
-  basePath: 'skills/security/siem_migrations',
-  description: RULE_MIGRATION_SKILLS.UPDATE_TRANSLATED_RULE.description,
-  content: `
+export const createAutomaticMigrationRulesUpdateTranslatedRuleSkill = ({
+  sentinelChatCreate,
+}: RuleMigrationContentOptions) =>
+  defineSkillType({
+    id: RULE_MIGRATION_SKILLS.UPDATE_TRANSLATED_RULE.id,
+    name: RULE_MIGRATION_SKILLS.UPDATE_TRANSLATED_RULE.id,
+    basePath: 'skills/security/siem_migrations',
+    description: RULE_MIGRATION_SKILLS.UPDATE_TRANSLATED_RULE.description,
+    content: `
 # When to use this skill
 
 Use this skill when the user wants to **correct the translated version** of a specific
@@ -68,7 +72,7 @@ instead with the \`${RULE_MIGRATION_SKILLS.START.id}\` skill.
 
 ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
-${AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK}
+${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -303,7 +307,9 @@ and \`CommandLine\` → \`process.args\`. Detection logic unchanged.
 ## Constraints
 
 - **Never call the tool for a rule with \`status: failed\` or \`translation_result: untranslatable\`.**
-  These can only be fixed by reprocessing the rule with the \`${RULE_MIGRATION_SKILLS.START.id}\` skill.
+  These can only be fixed by reprocessing the rule with the \`${
+    RULE_MIGRATION_SKILLS.START.id
+  }\` skill.
 - **Do not rely on querying the system for index existence or field mappings.** Migration rule
   indices typically do not exist in the system yet. If a system query returns nothing or fails,
   fall back immediately to \`platform.core.product_documentation\` as the authoritative source
@@ -325,14 +331,14 @@ and \`CommandLine\` → \`process.args\`. Detection logic unchanged.
 - Every call must include a \`comment\` explaining every aspect changed. Never send a placeholder,
   a bare "updated the query", or a restatement of the full query.
 
-${AUTOMATIC_MIGRATION_NAVIGATION_BLOCK}
+${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
 `,
-  getRegistryTools: () => [
-    SIEM_MIGRATION_GET_MIGRATION_RULES_TOOL_ID,
-    SIEM_MIGRATION_UPDATE_TRANSLATED_RULE_TOOL_ID,
-    SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID,
-    platformCoreTools.productDocumentation,
-  ],
-});
+    getRegistryTools: () => [
+      SIEM_MIGRATION_GET_MIGRATION_RULES_TOOL_ID,
+      SIEM_MIGRATION_UPDATE_TRANSLATED_RULE_TOOL_ID,
+      SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID,
+      platformCoreTools.productDocumentation,
+    ],
+  });

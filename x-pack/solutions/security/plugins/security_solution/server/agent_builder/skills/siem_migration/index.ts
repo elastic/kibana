@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-export { automaticMigrationRulesSummarizeSkill } from './automatic_migration_rules_summarize_skill';
-export { automaticMigrationRulesStartMigrationSkill } from './automatic_migration_rules_start_migration_skill';
-export { automaticMigrationRulesStopMigrationSkill } from './automatic_migration_rules_stop_migration_skill';
-export { automaticMigrationRulesUpdateMigrationSkill } from './automatic_migration_rules_update_migration_skill';
-export { automaticMigrationRulesDeleteMigrationSkill } from './automatic_migration_rules_delete_migration_skill';
-export { automaticMigrationRulesUpdateTranslatedRuleSkill } from './automatic_migration_rules_update_translated_rule_skill';
-export { automaticMigrationRulesInstallRulesSkill } from './automatic_migration_rules_install_rules_skill';
+export { createAutomaticMigrationRulesSummarizeSkill } from './automatic_migration_rules_summarize_skill';
+export { createAutomaticMigrationRulesStartMigrationSkill } from './automatic_migration_rules_start_migration_skill';
+export { createAutomaticMigrationRulesStopMigrationSkill } from './automatic_migration_rules_stop_migration_skill';
+export { createAutomaticMigrationRulesUpdateMigrationSkill } from './automatic_migration_rules_update_migration_skill';
+export { createAutomaticMigrationRulesDeleteMigrationSkill } from './automatic_migration_rules_delete_migration_skill';
+export { createAutomaticMigrationRulesUpdateTranslatedRuleSkill } from './automatic_migration_rules_update_translated_rule_skill';
+export { createAutomaticMigrationRulesInstallRulesSkill } from './automatic_migration_rules_install_rules_skill';
+export { createAutomaticMigrationRulesCreateMigrationSkill } from './automatic_migration_rules_create_migration_skill';

@@ -18,6 +18,7 @@ import { serializeEditorContent } from './serialize';
 import {
   createImagePlaceholderElement,
   getPlaceholderNamesFromElement,
+  insertImagePlaceholderChip,
   removePlaceholderByName as removePlaceholderByNameFromDom,
 } from './image_placeholder';
 import { getTextBeforeCursor } from './command_menu/utils/get_text_before_cursor';
@@ -57,6 +58,8 @@ export interface MessageEditorController {
   isEmpty: boolean;
   getPlaceholderNames: () => string[];
   removePlaceholderByName: (name: string) => void;
+  /** Inserts an image chip at the caret, or at the end when the caret is outside the editor (e.g. a drop). */
+  insertImagePlaceholder: (label: string) => void;
 }
 
 // The limit applies to what is sent, and image placeholders and command badges serialize to
@@ -275,6 +278,20 @@ const useMessageEditorController = ({
           removePlaceholderByNameFromDom(ref.current, name);
           syncIsEmpty();
         }
+      },
+      insertImagePlaceholder: (label: string) => {
+        const editor = ref.current;
+        if (!editor) {
+          return;
+        }
+        // Same caret rule as insertText: focus() alone would put the chip at the start.
+        const isCaretInside = editor.contains(window.getSelection()?.anchorNode ?? null);
+        editor.focus();
+        if (!isCaretInside) {
+          placeCursorAtEnd(editor);
+        }
+        insertImagePlaceholderChip(label);
+        notifyInput();
       },
       isEmpty,
     }),

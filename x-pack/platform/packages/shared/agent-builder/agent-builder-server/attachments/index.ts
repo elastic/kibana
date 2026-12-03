@@ -16,6 +16,7 @@ export type {
   AttachmentResolveContext,
   AttachmentOriginUpdatedContext,
   AttachmentValidateContext,
+  AttachmentReadContext,
   SurfaceComposition,
   AttachmentSurfaceCompositionContext,
 } from './type_definition';

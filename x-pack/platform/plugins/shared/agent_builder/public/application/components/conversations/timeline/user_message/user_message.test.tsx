@@ -8,6 +8,8 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
+import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
+import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import { useCurrentUser } from '../../../../hooks/use_current_user';
 import { useUserProfiles } from '../../../../hooks/use_user_profiles';
 import { UserMessage } from './user_message';
@@ -28,8 +30,17 @@ jest.mock('../response/response_actions', () => ({
   ResponseActions: jest.fn(() => <div data-test-subj="agentBuilderUserMessageActions" />),
 }));
 
+const mockAttachmentReferences = jest.fn(
+  (_props: {
+    attachmentRefs?: Array<{ attachment_id: string; version: number }>;
+    excludeTypes?: string[];
+  }) => <div data-test-subj="agentBuilderUserMessageAttachments" />
+);
 jest.mock('../attachments/attachment_references', () => ({
-  AttachmentReferences: () => <div data-test-subj="agentBuilderUserMessageAttachments" />,
+  AttachmentReferences: (props: {
+    attachmentRefs?: Array<{ attachment_id: string; version: number }>;
+    excludeTypes?: string[];
+  }) => mockAttachmentReferences(props),
 }));
 
 jest.mock('../../../../context/conversation/conversation_context', () => ({
@@ -148,6 +159,68 @@ describe('UserMessage', () => {
 
     const [props] = MockUserMessageImages.mock.calls[0];
     expect(props.hoveredImageName).toBeNull();
+  });
+
+  describe('text file attachments', () => {
+    const fileAttachment: VersionedAttachment = {
+      id: 'file-1',
+      type: AttachmentType.textFile,
+      versions: [
+        {
+          version: 1,
+          data: { file_id: 'blob-1', name: 'rules.json', mime_type: 'application/json', size: 42 },
+          created_at: '2026-01-01T00:00:00.000Z',
+          content_hash: 'x',
+        },
+      ],
+      current_version: 1,
+      active: true,
+      description: 'rules.json',
+    };
+
+    beforeEach(() => {
+      mockAttachmentReferences.mockClear();
+    });
+
+    it('should list an attached file under the user message', () => {
+      render(
+        <UserMessage
+          input="here is my export"
+          isPendingCurrentRound={false}
+          startedAt="2026-01-01T00:00:00.000Z"
+          attachmentRefs={[{ attachment_id: 'file-1', version: 1 }]}
+          conversationAttachments={[fileAttachment]}
+        />
+      );
+
+      expect(mockAttachmentReferences).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attachmentRefs: [{ attachment_id: 'file-1', version: 1 }],
+          conversationAttachments: [fileAttachment],
+        })
+      );
+      // images render as thumbnails above the text; files must not be excluded from the list
+      const [{ excludeTypes }] = mockAttachmentReferences.mock.calls[0];
+      expect(excludeTypes).toEqual([AttachmentType.image]);
+    });
+
+    it('should not render an attached file as a thumbnail', () => {
+      render(
+        <UserMessage
+          input="here is my export"
+          isPendingCurrentRound={false}
+          startedAt="2026-01-01T00:00:00.000Z"
+          attachmentRefs={[{ attachment_id: 'file-1', version: 1 }]}
+          conversationAttachments={[fileAttachment]}
+        />
+      );
+
+      // useUserMessageThumbnails only resolves image attachments, so no thumbnail surfaces
+      expect(mockUseUserMessageThumbnails).toHaveBeenCalledWith(
+        expect.objectContaining({ attachmentRefs: [{ attachment_id: 'file-1', version: 1 }] })
+      );
+      expect(MockUserMessageImages.mock.calls[0][0].thumbnails ?? []).toEqual([]);
+    });
   });
 
   describe('when the message has no text', () => {

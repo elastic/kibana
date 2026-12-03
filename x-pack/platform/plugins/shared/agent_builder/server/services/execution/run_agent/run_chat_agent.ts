@@ -29,6 +29,7 @@ import {
 } from '@kbn/agent-builder-common';
 import type { AgentEventEmitterFn, AgentHandlerContext } from '@kbn/agent-builder-server';
 import { HookLifecycle, resolveAllowedConnectorIds } from '@kbn/agent-builder-server';
+import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type { ConversationInternalState, CompactionSummary } from '@kbn/agent-builder-common/chat';
 import type { ToolManager } from '@kbn/agent-builder-server/runner';
 import { ToolManagerToolType, type PromptManager } from '@kbn/agent-builder-server/runner';
@@ -497,6 +498,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         cycleLimit: CYCLE_LIMIT,
         toolManager,
         promptManager,
+        attachmentStateManager: context.attachmentStateManager,
         eventEmitter,
         tracker,
         compactionSummary,
@@ -678,6 +680,7 @@ const createInitializerCommand = ({
   cycleLimit,
   toolManager,
   promptManager,
+  attachmentStateManager,
   eventEmitter,
   tracker,
   compactionSummary,
@@ -690,6 +693,7 @@ const createInitializerCommand = ({
   cycleLimit: number;
   toolManager: ToolManager;
   promptManager: PromptManager;
+  attachmentStateManager: AttachmentStateManager;
   eventEmitter: AgentEventEmitterFn;
   tracker: RunTracker;
   compactionSummary?: CompactionSummary;
@@ -712,6 +716,7 @@ const createInitializerCommand = ({
   const init = buildResumeInitialization({
     turn: pendingTurn,
     promptState: promptManager.dump(),
+    attachmentStateManager,
     agentBuilderToLangchainIdMap: reverseMap(toolManager.getToolIdMapping()),
     eventEmitter,
   });

@@ -25,6 +25,7 @@ import {
   isVersionedAttachmentWithOrigin,
 } from '@kbn/agent-builder-common/attachments';
 import type {
+  AttachmentReadContext,
   AttachmentResolveContext,
   AttachmentTypeDefinition,
   AttachmentValidateContext,
@@ -131,6 +132,13 @@ export interface AttachmentStateManager {
   getAll(): VersionedAttachment[];
   /** Get diff between two versions of an attachment */
   getDiff(id: string, fromVersion: number, toVersion: number): AttachmentDiff | undefined;
+
+  /**
+   * Read the text content of an attachment through its type's `readContent` hook, at the
+   * latest version. Throws if the attachment is missing or inactive, or if its type does
+   * not implement `readContent`.
+   */
+  readContent(id: string, context: AttachmentReadContext): Promise<string>;
 
   /** Add a new attachment. If only `origin` is provided (no `data`), resolves content via the type's resolve(). */
   add<TType extends string>(
@@ -305,6 +313,28 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
       summary,
       ...(changedFields.length > 0 && { changed_fields: changedFields }),
     };
+  }
+
+  async readContent(id: string, context: AttachmentReadContext): Promise<string> {
+    const record = this.getAttachmentRecord(id);
+    const snapshot = this.get(id);
+    if (!record || !snapshot || record.active === false) {
+      throw new Error(`Attachment ${id} not found`);
+    }
+    const definition = this.options.getTypeDefinition(snapshot.type);
+    if (!definition?.readContent) {
+      throw new Error(`Attachments of type ${snapshot.type} cannot be read`);
+    }
+    // Unwrap the version payload, like existing callers (image_resolver, attachment_read).
+    return definition.readContent(
+      {
+        id: snapshot.id,
+        type: snapshot.type,
+        data: snapshot.data.data,
+        description: record.description,
+      },
+      context
+    );
   }
 
   async add<TType extends string>(

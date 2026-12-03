@@ -325,4 +325,41 @@ describe('AttachmentReferences', () => {
       expect(screen.getAllByTestId('agentBuilderAttachmentPill')).toHaveLength(2);
     });
   });
+
+  describe('text file attachments', () => {
+    const makeFileVersioned = (id: string, name: string): VersionedAttachment => ({
+      id,
+      type: AttachmentType.textFile,
+      versions: [
+        {
+          version: 1,
+          data: { file_id: `blob-${id}`, name, mime_type: 'application/json', size: 42 },
+          created_at: '2024-01-01T00:00:00Z',
+          content_hash: 'x',
+        },
+      ],
+      current_version: 1,
+      active: true,
+      description: name,
+    });
+
+    it('should show a file icon, not a thumbnail, for an attached file', () => {
+      // The text_file UI definition has no getThumbnail, so the pill renders its icon
+      mockGetAttachmentUiDefinition.mockReturnValue({
+        getLabel: () => 'rules.json',
+        getIcon: () => 'document',
+      });
+
+      const { container } = render(
+        <AttachmentReferences
+          attachmentRefs={[makeRef('f1')]}
+          conversationAttachments={[makeFileVersioned('f1', 'rules.json')]}
+        />
+      );
+
+      expect(screen.getByText('rules.json')).toBeInTheDocument();
+      expect(container.querySelector('[data-euiicon-type="document"]')).toBeInTheDocument();
+      expect(container.querySelector('img')).not.toBeInTheDocument();
+    });
+  });
 });

@@ -12,14 +12,19 @@ import { threatHuntingSkill } from './threat_hunting';
 import { alertAnalysisSkill } from './alert_analysis';
 import { alertTriageSkill, ALERT_TRIAGE_TOOL_ID } from './alert_triage';
 import {
-  automaticMigrationRulesStartMigrationSkill,
-  automaticMigrationRulesSummarizeSkill,
-  automaticMigrationRulesStopMigrationSkill,
-  automaticMigrationRulesUpdateMigrationSkill,
-  automaticMigrationRulesDeleteMigrationSkill,
-  automaticMigrationRulesInstallRulesSkill,
-  automaticMigrationRulesUpdateTranslatedRuleSkill,
+  createAutomaticMigrationRulesStartMigrationSkill,
+  createAutomaticMigrationRulesSummarizeSkill,
+  createAutomaticMigrationRulesStopMigrationSkill,
+  createAutomaticMigrationRulesUpdateMigrationSkill,
+  createAutomaticMigrationRulesDeleteMigrationSkill,
+  createAutomaticMigrationRulesInstallRulesSkill,
+  createAutomaticMigrationRulesUpdateTranslatedRuleSkill,
+  createAutomaticMigrationRulesCreateMigrationSkill,
 } from './siem_migration';
+import {
+  getAutomaticMigrationNavigationBlock,
+  getAutomaticRuleMigrationCapabilitiesBlock,
+} from './siem_migration/rules/content';
 import { RULE_MIGRATION_SKILLS } from './siem_migration/rules/skill_catalog';
 import { SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID } from '../tools/siem_migrations';
 import { createElasticDefendPolicyManagementSkill } from './elastic_defend_policy_management';
@@ -28,6 +33,29 @@ const endpointAppContextService = createMockEndpointAppContext().service;
 const elasticDefendPolicyManagementSkill = createElasticDefendPolicyManagementSkill({
   endpointAppContextService,
 });
+
+// The sibling skills are rendered with Sentinel chat create disabled unless a test says
+// otherwise — the default a flag-off deployment must ship.
+const automaticMigrationRulesSummarizeSkill = createAutomaticMigrationRulesSummarizeSkill({
+  sentinelChatCreate: false,
+});
+const automaticMigrationRulesStartMigrationSkill = createAutomaticMigrationRulesStartMigrationSkill(
+  { sentinelChatCreate: false }
+);
+const automaticMigrationRulesStopMigrationSkill = createAutomaticMigrationRulesStopMigrationSkill({
+  sentinelChatCreate: false,
+});
+const automaticMigrationRulesUpdateMigrationSkill =
+  createAutomaticMigrationRulesUpdateMigrationSkill({ sentinelChatCreate: false });
+const automaticMigrationRulesDeleteMigrationSkill =
+  createAutomaticMigrationRulesDeleteMigrationSkill({ sentinelChatCreate: false });
+const automaticMigrationRulesInstallRulesSkill = createAutomaticMigrationRulesInstallRulesSkill({
+  sentinelChatCreate: false,
+});
+const automaticMigrationRulesUpdateTranslatedRuleSkill =
+  createAutomaticMigrationRulesUpdateTranslatedRuleSkill({ sentinelChatCreate: false });
+const automaticMigrationRulesCreateMigrationSkill =
+  createAutomaticMigrationRulesCreateMigrationSkill({ sentinelChatCreate: true });
 
 const ALL_SKILLS = [
   threatHuntingSkill,
@@ -39,6 +67,7 @@ const ALL_SKILLS = [
   automaticMigrationRulesUpdateMigrationSkill,
   automaticMigrationRulesDeleteMigrationSkill,
   automaticMigrationRulesInstallRulesSkill,
+  automaticMigrationRulesCreateMigrationSkill,
   elasticDefendPolicyManagementSkill,
 ];
 
@@ -280,6 +309,72 @@ describe('Security Skills', () => {
     });
   });
 
+  describe('automatic-migration-rules-create-migration skill', () => {
+    it('validates successfully via validateSkillDefinition', async () => {
+      await expect(
+        validateSkillDefinition(automaticMigrationRulesCreateMigrationSkill)
+      ).resolves.toBeDefined();
+    });
+
+    it('has non-empty content', () => {
+      expect(automaticMigrationRulesCreateMigrationSkill.content.length).toBeGreaterThan(100);
+    });
+
+    it('has description under 1024 characters', () => {
+      expect(automaticMigrationRulesCreateMigrationSkill.description.length).toBeLessThanOrEqual(
+        1024
+      );
+    });
+
+    it('returns the create and stats registry tools', () => {
+      expect(automaticMigrationRulesCreateMigrationSkill.getRegistryTools!()).toEqual([
+        'security.siem_migration.create_sentinel_rule_migration',
+        'security.siem_migration.get_all_rule_migration_stats',
+      ]);
+    });
+
+    it('should not include the migration-type disambiguation block (rules-only skill)', () => {
+      expect(automaticMigrationRulesCreateMigrationSkill.content).not.toContain(
+        'Dashboard Migration'
+      );
+    });
+
+    it('should ask for a Sentinel export file when no candidate is attached', () => {
+      expect(automaticMigrationRulesCreateMigrationSkill.content).toContain('response_type "file"');
+    });
+
+    it('should hand off to the start skill with the returned migration id', () => {
+      expect(automaticMigrationRulesCreateMigrationSkill.content).toContain(
+        `load ${RULE_MIGRATION_SKILLS.START.id} with load_skill`
+      );
+    });
+  });
+
+  describe('siem migration shared content blocks', () => {
+    it('should route sibling cross-references through load_skill in the capabilities block', () => {
+      const block = getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate: false });
+      expect(block).toContain('load that skill with load_skill and follow it');
+      expect(block).not.toContain('Cross-references are advisory');
+    });
+
+    it("should keep the navigation block on today's UI-only guidance when Sentinel chat create is disabled", () => {
+      const block = getAutomaticMigrationNavigationBlock({ sentinelChatCreate: false });
+      expect(block).toContain('LaunchPad → Manage Automatic Migrations');
+      expect(block).not.toContain(RULE_MIGRATION_SKILLS.CREATE.id);
+      expect(block).not.toContain('Exception:');
+    });
+
+    it('should add the Sentinel create guidance to the navigation block when enabled', () => {
+      const block = getAutomaticMigrationNavigationBlock({ sentinelChatCreate: true });
+      expect(block).toContain(
+        'Exception: a **Microsoft Sentinel** rule migration can be created in this chat'
+      );
+      expect(block).toContain(
+        'If a sibling skill returned a migration id earlier in this conversation'
+      );
+    });
+  });
+
   describe('automatic-migration-rules-install-rules skill', () => {
     it('validates and registers the complete install workflow tool set', async () => {
       await expect(
@@ -506,8 +601,13 @@ describe('Security Skills', () => {
         automaticMigrationRulesInstallRulesSkill,
         automaticMigrationRulesUpdateTranslatedRuleSkill,
       ];
+      // These sibling skills render with Sentinel chat create disabled; the create skill is
+      // listed only in flag-on renders (covered by the flag tests below).
+      const listedSkills = Object.values(RULE_MIGRATION_SKILLS).filter(
+        ({ id }) => id !== RULE_MIGRATION_SKILLS.CREATE.id
+      );
       for (const skill of siblingSkills) {
-        for (const { id, description } of Object.values(RULE_MIGRATION_SKILLS)) {
+        for (const { id, description } of listedSkills) {
           expect(skill.content).toContain(`- **${id}**`);
           for (const line of description.split('\n').filter(Boolean)) {
             expect(skill.content).toContain(line);
@@ -516,7 +616,44 @@ describe('Security Skills', () => {
       }
     });
 
-    it('AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK does not reference the dropped resources skill', () => {
+    it('should not mention the create skill when Sentinel chat create is disabled', () => {
+      const siblingSkills = [
+        automaticMigrationRulesSummarizeSkill,
+        automaticMigrationRulesStartMigrationSkill,
+        automaticMigrationRulesStopMigrationSkill,
+        automaticMigrationRulesUpdateMigrationSkill,
+        automaticMigrationRulesDeleteMigrationSkill,
+        automaticMigrationRulesInstallRulesSkill,
+        automaticMigrationRulesUpdateTranslatedRuleSkill,
+      ];
+      for (const skill of siblingSkills) {
+        expect(skill.content).not.toContain(RULE_MIGRATION_SKILLS.CREATE.id);
+      }
+      // The start skill keeps today's UI-only navigation guidance when the flag is off.
+      expect(automaticMigrationRulesStartMigrationSkill.content).toContain(
+        'When directing the user to the UI (e.g. to upload rules or create a new migration)'
+      );
+    });
+
+    it('should list the create skill in every sibling skill when Sentinel chat create is enabled', () => {
+      const siblingSkills = [
+        createAutomaticMigrationRulesSummarizeSkill({ sentinelChatCreate: true }),
+        createAutomaticMigrationRulesStartMigrationSkill({ sentinelChatCreate: true }),
+        createAutomaticMigrationRulesStopMigrationSkill({ sentinelChatCreate: true }),
+        createAutomaticMigrationRulesUpdateMigrationSkill({ sentinelChatCreate: true }),
+        createAutomaticMigrationRulesDeleteMigrationSkill({ sentinelChatCreate: true }),
+        createAutomaticMigrationRulesInstallRulesSkill({ sentinelChatCreate: true }),
+        createAutomaticMigrationRulesUpdateTranslatedRuleSkill({ sentinelChatCreate: true }),
+      ];
+      for (const skill of siblingSkills) {
+        expect(skill.content).toContain(`- **${RULE_MIGRATION_SKILLS.CREATE.id}**`);
+        expect(skill.content).toContain(
+          'Exception: a **Microsoft Sentinel** rule migration can be created in this chat'
+        );
+      }
+    });
+
+    it('the capabilities block does not reference the dropped resources skill', () => {
       // automatic-migration-rules-get-resources was dropped; the capability map must not list it.
       for (const skill of ALL_SKILLS) {
         expect(skill.content).not.toContain('automatic-migration-rules-get-resources');

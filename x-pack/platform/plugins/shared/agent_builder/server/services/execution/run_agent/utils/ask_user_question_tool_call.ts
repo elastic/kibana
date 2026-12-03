@@ -56,9 +56,10 @@ const denormalizeAnswers = (
 ): DenormalizedAnswer[] => {
   return answers.map((answer, idx) => {
     const question = questions[idx];
+    const options = question.options ?? [];
     const selectedOptions =
       answer.choice
-        ?.map((choiceIdx) => question.options[choiceIdx]?.label)
+        ?.map((choiceIdx) => options[choiceIdx]?.label)
         .filter((label): label is string => label != null) ?? [];
     const out: DenormalizedAnswer = {
       question: question.question,

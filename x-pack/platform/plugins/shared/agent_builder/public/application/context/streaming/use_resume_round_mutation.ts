@@ -19,6 +19,7 @@ import {
 import type { PromptResponseEvent } from '@kbn/agent-builder-common';
 import { tap } from 'rxjs';
 import type { PromptResponse } from '@kbn/agent-builder-common/agents';
+import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { useKibana } from '../../hooks/use_kibana';
 import { useAgentBuilderServices } from '../../hooks/use_agent_builder_service';
 import { mutationKeys } from '../../mutation_keys';
@@ -35,6 +36,8 @@ const PENDING_PROMPT_RESPONSE_ID = 'pending::prompt_response';
 
 export interface ResumeRoundVars {
   prompts: Record<string, PromptResponse>;
+  /** Attachments the answers carry — e.g. the uploaded file of a `file` question. */
+  attachments?: AttachmentInput[];
   conversationId: string;
   agentId: string;
   connectorId?: string;
@@ -115,6 +118,7 @@ export const useResumeRoundMutation = ({
           signal: controller.signal,
           executionId,
           prompts: vars.prompts,
+          attachments: vars.attachments,
           conversationId: vars.conversationId,
           agentId: vars.agentId,
           connectorId: vars.connectorId,

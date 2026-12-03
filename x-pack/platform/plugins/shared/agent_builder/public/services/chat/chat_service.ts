@@ -43,6 +43,8 @@ export type ChatParams = BaseConverseParams & {
 
 export type ResumeRoundParams = BaseConverseParams & {
   prompts: Record<string, PromptResponse>;
+  /** Attachments the answer carries — e.g. the uploaded file of a `file` question. */
+  attachments?: AttachmentInput[];
 };
 
 export interface AttachToExecutionParams {
@@ -99,6 +101,7 @@ export class ChatService {
       execution_id: params.executionId,
       connector_id: params.connectorId,
       prompts: params.prompts,
+      attachments: params.attachments,
       browser_api_tools: params.browserApiTools ?? [],
       project_routing: params.projectRouting,
     });

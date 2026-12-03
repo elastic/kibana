@@ -9,6 +9,7 @@ import React, { useCallback, useState } from 'react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import type { PromptRequest, PromptResponse } from '@kbn/agent-builder-common/agents';
 import { AgentPromptType } from '@kbn/agent-builder-common/agents';
+import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { AskUserQuestionPrompt, AuthorizationPrompt, ConfirmationPrompt } from '../prompts';
 import { useConversationStream } from '../../../../hooks/use_conversation_stream';
 
@@ -25,23 +26,33 @@ export const PendingPrompts: React.FC<PendingPromptsProps> = ({
 }) => {
   const { resumeRound, isResuming } = useConversationStream();
   const [answers, setAnswers] = useState<Record<string, PromptResponse>>({});
+  const [answerAttachments, setAnswerAttachments] = useState<Record<string, AttachmentInput[]>>({});
 
   const isDisabled = isResuming;
 
   const handleAnswer = useCallback(
-    (promptId: string, response: PromptResponse) => {
+    (promptId: string, response: PromptResponse, attachments?: AttachmentInput[]) => {
       const nextAnswers = { ...answers, [promptId]: response };
       setAnswers(nextAnswers);
+      const nextAnswerAttachments = { ...answerAttachments };
+      if (attachments?.length) {
+        nextAnswerAttachments[promptId] = attachments;
+      } else {
+        delete nextAnswerAttachments[promptId];
+      }
+      setAnswerAttachments(nextAnswerAttachments);
 
       const isEveryPromptAnswered = prompts.every((prompt) => nextAnswers[prompt.id] !== undefined);
       if (isEveryPromptAnswered) {
+        const allAttachments = prompts.flatMap((prompt) => nextAnswerAttachments[prompt.id] ?? []);
         resumeRound({
           prompts: nextAnswers,
           promptRequestedEventId,
+          ...(allAttachments.length > 0 ? { attachments: allAttachments } : {}),
         });
       }
     },
-    [answers, prompts, promptRequestedEventId, resumeRound]
+    [answers, answerAttachments, prompts, promptRequestedEventId, resumeRound]
   );
 
   return (
@@ -85,7 +96,9 @@ export const PendingPrompts: React.FC<PendingPromptsProps> = ({
                 <AskUserQuestionPrompt
                   promptId={prompt.id}
                   questions={prompt.questions}
-                  onSubmit={(response) => handleAnswer(prompt.id, response)}
+                  onSubmit={(response, attachments) =>
+                    handleAnswer(prompt.id, response, attachments)
+                  }
                   isLoading={isResuming}
                   isDisabled={isDisabled}
                 />

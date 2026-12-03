@@ -69,18 +69,19 @@ export interface HandleEditorPasteOpts {
   onAfterInput?: () => void;
 }
 
-/** Handles the image-file branch of a paste event. Returns true if consumed. */
-const handleImageFilePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): boolean => {
+/**
+ * Handles the file branch of a paste event. Returns true if consumed. The caller routes the
+ * file by type and returns a placeholder label only for files that get an inline chip (images).
+ */
+const handleFilePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): boolean => {
   const { onPasteFile, onChange } = opts;
   if (!onPasteFile || !event.clipboardData) return false;
 
-  const imageItem = Array.from(event.clipboardData.items).find(
-    (item) => item.kind === 'file' && item.type.startsWith('image/')
-  );
-  if (!imageItem) return false;
+  const fileItem = Array.from(event.clipboardData.items).find((item) => item.kind === 'file');
+  if (!fileItem) return false;
 
   event.preventDefault();
-  const file = imageItem.getAsFile();
+  const file = fileItem.getAsFile();
   if (file) {
     const label = onPasteFile(file);
     if (label) {
@@ -112,11 +113,11 @@ const handleBadgePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): v
 
 /**
  * Full paste handler for the message editor contentEditable.
- * Dispatches to image-file paste or command badge paste based on clipboard content.
+ * Dispatches to file paste or command badge paste based on clipboard content.
  */
 export const handleEditorPaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): void => {
-  const handledAsImage = handleImageFilePaste(event, opts);
-  if (!handledAsImage) {
+  const handledAsFile = handleFilePaste(event, opts);
+  if (!handledAsFile) {
     handleBadgePaste(event, opts);
   }
   opts.onAfterInput?.(); // to sync with the pills

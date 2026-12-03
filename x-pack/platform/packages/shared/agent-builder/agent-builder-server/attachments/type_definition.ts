@@ -24,6 +24,14 @@ export interface AttachmentValidateContext {
 }
 
 /**
+ * Context passed to the {@link AttachmentTypeDefinition.readContent} hook.
+ */
+export interface AttachmentReadContext {
+  request: KibanaRequest;
+  spaceId: string;
+}
+
+/**
  * Context passed to the {@link AttachmentTypeDefinition.onOriginUpdated} hook.
  */
 export interface AttachmentOriginUpdatedContext {
@@ -68,6 +76,17 @@ export interface AttachmentTypeDefinition<TType extends string = string, TConten
     origin: string,
     context: AttachmentResolveContext
   ) => MaybePromise<TContent | undefined>;
+  /**
+   * Text content of the attachment (e.g. an uploaded text file), decoded by the type.
+   * Types without it cannot be read via {@link AttachmentStateManager.readContent}.
+   *
+   * Contract: content must already be size-bounded when the attachment is uploaded or
+   * validated; readers do not apply a byte limit.
+   */
+  readContent?: (
+    attachment: Attachment<TType, TContent>,
+    context: AttachmentReadContext
+  ) => MaybePromise<string>;
   /**
    * Optional hook to determine if the attachment's data is behind the referenced origin.
    * Staleness is supported only when this function is provided; there is no automatic fallback.

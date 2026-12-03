@@ -11,6 +11,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { PromptRequest } from '@kbn/agent-builder-common/agents';
 import { AgentPromptType } from '@kbn/agent-builder-common/agents';
+import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { PendingPrompts } from './pending_prompts';
 
 const mockResumeRound = jest.fn();
@@ -25,6 +26,8 @@ jest.mock('../../../../hooks/use_conversation_stream', () => ({
 
 // Stub the prompt components so the test targets PendingPrompts' aggregation, not each prompt's UI.
 // Each stub exposes the callbacks PendingPrompts wires up, keyed by prompt id.
+// When mockStubAttachments is set, the question stub submits with attachments like a file answer does.
+let mockStubAttachments: AttachmentInput[] | undefined;
 jest.mock('../prompts', () => ({
   ConfirmationPrompt: ({ prompt, onConfirm, onCancel, isDisabled }: any) => (
     <div>
@@ -50,7 +53,11 @@ jest.mock('../prompts', () => ({
     <button
       data-test-subj={`submit-${promptId}`}
       disabled={isDisabled}
-      onClick={() => onSubmit({ answers: [{ choice: [0] }] })}
+      onClick={() =>
+        mockStubAttachments
+          ? onSubmit({ answers: [{ custom: mockStubAttachments[0].id }] }, mockStubAttachments)
+          : onSubmit({ answers: [{ choice: [0] }] })
+      }
     >
       submit
     </button>
@@ -88,6 +95,27 @@ describe('PendingPrompts', () => {
   beforeEach(() => {
     mockResumeRound.mockClear();
     mockStream.isResuming = false;
+    mockStubAttachments = undefined;
+  });
+
+  it('should send the attachments a file answer staged with the resume', () => {
+    mockStubAttachments = [
+      {
+        id: 'att-1',
+        type: 'text_file',
+        description: 'rules.json',
+        data: { file_id: 'file-abc', name: 'rules.json', mime_type: 'application/json', size: 42 },
+      },
+    ];
+    renderPrompts([question('q1')]);
+
+    fireEvent.click(screen.getByTestId('submit-q1'));
+
+    expect(mockResumeRound).toHaveBeenCalledWith({
+      prompts: { q1: { answers: [{ custom: 'att-1' }] } },
+      promptRequestedEventId: PROMPT_REQUESTED_EVENT_ID,
+      attachments: mockStubAttachments,
+    });
   });
 
   it('resumes with allow=true when a confirmation is approved', () => {

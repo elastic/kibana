@@ -8,8 +8,10 @@
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { Logger } from '@kbn/logging';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../plugin_contract';
+import type { ExperimentalFeatures } from '../../../../common';
 import type { ProductFeaturesService } from '../../../lib/product_features_service/product_features_service';
 import { getRuleMigrationTool } from './rules/get_rule_migration_tool';
+import { createSentinelRuleMigrationTool } from './rules/create_sentinel_rule_migration_tool';
 import { startRuleMigrationTool } from './rules/start_rule_migration_tool';
 import { getAllRuleMigrationStatsTool } from './rules/get_all_rule_migration_stats_tool';
 import { getMigrationRulesTool } from './rules/get_migration_rules_tool';
@@ -27,9 +29,22 @@ export const registerSiemMigrationTools = (
   agentBuilder: AgentBuilderPluginSetup,
   core: SecuritySolutionPluginCoreSetupDependencies,
   productFeaturesService: ProductFeaturesService,
-  logger: Logger
+  logger: Logger,
+  experimentalFeatures: ExperimentalFeatures
 ) => {
   agentBuilder.tools.register(getRuleMigrationTool(core, logger, productFeaturesService));
+  // Sentinel create-from-chat additionally requires the Sentinel import feature and the
+  // agent-builder flag (the latter is already guaranteed by the caller, kept explicit so this
+  // stays correct if the call site changes), and ships in lockstep with the
+  // automatic-migration-rules-create-migration skill.
+  if (
+    experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled &&
+    experimentalFeatures.sentinelRulesMigration
+  ) {
+    agentBuilder.tools.register(
+      createSentinelRuleMigrationTool(core, logger, productFeaturesService)
+    );
+  }
   agentBuilder.tools.register(startRuleMigrationTool(core, logger, productFeaturesService));
   agentBuilder.tools.register(getAllRuleMigrationStatsTool(core, logger, productFeaturesService));
   agentBuilder.tools.register(getMigrationRulesTool(core, logger, productFeaturesService));

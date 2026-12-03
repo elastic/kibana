@@ -16,6 +16,8 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { CHAT_MESSAGE_MAX_LENGTH, STEER_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
+import { AttachmentType } from '@kbn/agent-builder-common/attachments';
+import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import { i18n } from '@kbn/i18n';
 import type { PropsWithChildren } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -56,6 +58,10 @@ import { InputActions } from './input_actions';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { AttachmentPillsRow } from './attachment_pills_row';
 import { useImageUpload } from './use_image_upload';
+import { useTextFileUpload } from './use_text_file_upload';
+import type { FileDropHandlers } from './use_file_drop';
+import { useFileDrop } from './use_file_drop';
+import { getFileQuestionDropTarget } from '../timeline/prompts/file_question_drop_target';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -63,6 +69,10 @@ const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.
 
 const postToTeamLabel = i18n.translate('xpack.agentBuilder.conversationInput.postToTeam.label', {
   defaultMessage: "Agent won't respond to this message.",
+});
+
+const dropOverlayLabel = i18n.translate('xpack.agentBuilder.conversationInput.dropOverlay.label', {
+  defaultMessage: 'Drop files to attach them',
 });
 
 const getMessageTooLongLabel = (characterCount: number): string =>
@@ -78,10 +88,27 @@ const getMessageTooLongLabel = (characterCount: number): string =>
 const wrapperStyles = ({ euiTheme }: UseEuiTheme) => css`
   flex-grow: 0;
   width: 100%;
+  position: relative;
   border-radius: ${CONVERSATION_INPUT_SHELL_RADIUS}px;
   ${euiCanAnimate} {
     transition: background-color ${euiTheme.animation.fast} ease-out, box-shadow 250ms;
   }
+`;
+
+// Covers the composer while a file drags over it. pointer-events: none keeps the drag events
+// on the container, so the depth counter never sees the overlay come and go.
+const dropOverlayStyles = ({ euiTheme }: UseEuiTheme) => css`
+  position: absolute;
+  inset: 0;
+  z-index: ${Number(euiTheme.levels.content) + 2};
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: ${euiTheme.size.s};
+  background-color: ${euiTheme.colors.backgroundBasePrimary};
+  border: ${euiTheme.border.width.thick} dashed ${euiTheme.colors.primary};
+  border-radius: ${CONVERSATION_INPUT_SHELL_RADIUS}px;
+  pointer-events: none;
 `;
 
 // The shell's shadow would stop at the input and leave the post-to-team bar outside it.
@@ -146,8 +173,14 @@ const headerContentStyles = ({ euiTheme }: UseEuiTheme) => css`
 `;
 
 const InputContainer: React.FC<
-  PropsWithChildren<{ isDisabled: boolean; isCollapsed: boolean; triggerMode: ChatTriggerMode }>
-> = ({ children, isDisabled, isCollapsed, triggerMode }) => {
+  PropsWithChildren<{
+    isDisabled: boolean;
+    isCollapsed: boolean;
+    triggerMode: ChatTriggerMode;
+    dropHandlers?: FileDropHandlers;
+    isDragging?: boolean;
+  }>
+> = ({ children, isDisabled, isCollapsed, triggerMode, dropHandlers, isDragging = false }) => {
   const showHeader = triggerMode === ChatTriggerMode.Never;
 
   return (
@@ -158,6 +191,7 @@ const InputContainer: React.FC<
         !isDisabled && composerFocusShadowStyles,
         showHeader && wrapperWithHeaderStyles,
       ]}
+      {...dropHandlers}
     >
       <div
         css={[headerStyles, showHeader && headerVisibleStyles]}
@@ -181,6 +215,12 @@ const InputContainer: React.FC<
       >
         {children}
       </ConversationInputShell>
+      {isDragging && (
+        <div css={dropOverlayStyles} data-test-subj="agentBuilderConversationInputDropOverlay">
+          <EuiIcon type="download" size="l" color="primary" aria-hidden={true} />
+          <EuiText size="s">{dropOverlayLabel}</EuiText>
+        </div>
+      )}
     </div>
   );
 };
@@ -209,6 +249,20 @@ const imagePasteWhileRunningMessage = i18n.translate(
   {
     defaultMessage:
       "Images can't be sent to a running agent. Wait for it to finish, then paste the image again.",
+  }
+);
+const fileInSteerMessage = i18n.translate(
+  'xpack.agentBuilder.conversationInput.steer.fileNotSent',
+  {
+    defaultMessage:
+      "Files can't be sent to a running agent. Remove the file, or wait for the agent to finish.",
+  }
+);
+const filePasteWhileRunningMessage = i18n.translate(
+  'xpack.agentBuilder.conversationInput.steer.filePasteRefused',
+  {
+    defaultMessage:
+      "Files can't be sent to a running agent. Wait for it to finish, then add the file again.",
   }
 );
 
@@ -364,10 +418,31 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       addErrorToast,
       messageEditorController,
     });
-  const refuseImagePaste = (): undefined => {
+  const refuseImagePaste = useCallback((): undefined => {
     addErrorToast(imagePasteWhileRunningMessage);
     return undefined;
-  };
+  }, [addErrorToast]);
+  const refuseFilePaste = useCallback((): undefined => {
+    addErrorToast(filePasteWhileRunningMessage);
+    return undefined;
+  }, [addErrorToast]);
+
+  const {
+    uploadingFileNames,
+    handleTextFile,
+    handleRemoveAttachment: handleRemoveTextFileAttachment,
+  } = useTextFileUpload({ addErrorToast });
+
+  const handleRemoveAnyAttachment = useCallback(
+    (attachment: ConversationAttachment) => {
+      if (!('items' in attachment) && attachment.type === AttachmentType.textFile) {
+        handleRemoveTextFileAttachment(attachment);
+        return;
+      }
+      handleRemoveAttachment?.(attachment);
+    },
+    [handleRemoveTextFileAttachment, handleRemoveAttachment]
+  );
 
   const validateAgentId = useValidateAgentId();
   const isAgentIdValid = validateAgentId(agentId);
@@ -391,9 +466,70 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isAwaitingPrompt ||
     isCreatingConversation ||
     isSendingUserMessage;
+
+  // Paste dispatch: images keep the inline-chip flow; everything else goes to the file flow,
+  // which toasts and stages nothing for unsupported types. A steer carries text only, so no
+  // file of any kind is staged while the agent runs.
+  const handlePasteFileDispatch = useCallback(
+    (file: File): string | undefined => {
+      if (file.type.startsWith('image/')) {
+        return willSteer ? refuseImagePaste() : handlePasteFile?.(file);
+      }
+      if (willSteer) return refuseFilePaste();
+      handleTextFile(file);
+      return undefined;
+    },
+    [willSteer, refuseImagePaste, refuseFilePaste, handlePasteFile, handleTextFile]
+  );
+
+  const handleDroppedFiles = useCallback(
+    (files: File[]) => {
+      // A pending `file` question owns every drop while it waits for its pick.
+      const fileQuestionDropTarget = getFileQuestionDropTarget();
+      for (const file of files) {
+        if (fileQuestionDropTarget) {
+          fileQuestionDropTarget(file);
+          continue;
+        }
+        if (isInputDisabled) continue;
+        if (file.type.startsWith('image/')) {
+          if (willSteer) {
+            refuseImagePaste();
+            continue;
+          }
+          const label = handlePasteFile?.(file);
+          if (label) {
+            messageEditorController.insertImagePlaceholder(label);
+          }
+          continue;
+        }
+        if (willSteer) {
+          refuseFilePaste();
+          continue;
+        }
+        handleTextFile(file);
+      }
+    },
+    [
+      isInputDisabled,
+      willSteer,
+      refuseImagePaste,
+      refuseFilePaste,
+      handlePasteFile,
+      handleTextFile,
+      messageEditorController,
+    ]
+  );
+
+  const { isDragging, dropHandlers } = useFileDrop({ onFilesDropped: handleDroppedFiles });
+
+  // A staged file sends without any text; only the editor's own emptiness gates the submit.
+  const hasStagedTextFiles = (attachments ?? []).some(
+    (attachment) => !('items' in attachment) && attachment.type === AttachmentType.textFile
+  );
   const isMessageTooLong = overLimitCharacterCount > 0;
   const isSubmitDisabled =
-    messageEditorController.isEmpty ||
+    (messageEditorController.isEmpty && !hasStagedTextFiles) ||
     isMessageTooLong ||
     (isResponseLoading && !canSteer) ||
     isSendingSteer ||
@@ -403,7 +539,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isBoundAgentForbidden ||
     isAgentModelLoading ||
     isAwaitingPrompt ||
-    uploadingNames.size > 0;
+    uploadingNames.size > 0 ||
+    uploadingFileNames.size > 0;
 
   const placeholder = isAgentDeleted
     ? disabledPlaceholder(agentId)
@@ -573,12 +710,15 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       lastEditorContentRef.current = unsent;
       messageEditorControllerRef.current?.setContent(unsent);
     };
-    // Both steer paths carry bounded text only; an image would travel as a bare reference.
+    // Both steer paths carry bounded text only; an image would travel as a bare reference and a
+    // staged file would stay behind unsent.
     const steerRefusal =
       content.length > STEER_MESSAGE_MAX_LENGTH
         ? steerTooLongMessage
         : messageEditorController.getPlaceholderNames().length > 0
         ? imageInSteerMessage
+        : hasStagedTextFiles
+        ? fileInSteerMessage
         : undefined;
 
     // Retry uncertain sends through steering, also after the run ends.
@@ -625,14 +765,19 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       isDisabled={isInputDisabled}
       isCollapsed={shouldCollapseInput}
       triggerMode={triggerMode}
+      dropHandlers={dropHandlers}
+      isDragging={isDragging}
     >
-      {(visibleAttachments.length > 0 || uploadingNames.size > 0) && (
+      {(visibleAttachments.length > 0 ||
+        uploadingNames.size > 0 ||
+        uploadingFileNames.size > 0) && (
         <EuiFlexItem grow={false}>
           <AttachmentPillsRow
             attachments={visibleAttachments}
             uploadingNames={uploadingNames}
+            uploadingFileNames={uploadingFileNames}
             removable
-            onRemoveAttachment={handleRemoveAttachment}
+            onRemoveAttachment={handleRemoveAnyAttachment}
             hoveredImageName={hoveredImageName}
           />
         </EuiFlexItem>
@@ -656,9 +801,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           placeholder={placeholder}
           ariaLabel={messageEditorAriaLabel}
           data-test-subj="agentBuilderConversationInputEditor"
-          onPasteFile={
-            upsertAttachments ? (willSteer ? refuseImagePaste : handlePasteFile) : undefined
-          }
+          onPasteFile={upsertAttachments ? handlePasteFileDispatch : undefined}
           onAfterInput={handleAfterInput}
           onHoveredPlaceholderChange={setHoveredImageName}
           uploadingNames={uploadingNames}

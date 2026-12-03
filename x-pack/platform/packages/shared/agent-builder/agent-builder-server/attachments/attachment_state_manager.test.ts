@@ -10,6 +10,7 @@ import type {
   VersionedAttachment,
 } from '@kbn/agent-builder-common/attachments';
 import { hashContent, getLatestVersion, getVersion } from '@kbn/agent-builder-common/attachments';
+import type { KibanaRequest } from '@kbn/core-http-server';
 import {
   createAttachmentStateManager,
   type AttachmentStateManager,
@@ -23,9 +24,17 @@ describe('AttachmentStateManager', () => {
   let resolvedByRefPayload: Record<string, unknown> = { value: 'resolved-1' };
   let isStaleResult: boolean = false;
   let resolvedStalePayload: Record<string, unknown> | undefined = { fresh: true };
+  let readContentHandler: jest.Mock = jest.fn();
 
   const getTypeDefinition = (type: string): AttachmentTypeDefinition | undefined => {
     switch (type) {
+      case 'readable':
+        return {
+          id: 'readable',
+          validate: (input: unknown) => ({ valid: true, data: input as any }),
+          format: () => ({ getRepresentation: () => ({ type: 'text', value: '' }) }),
+          readContent: (attachment: any, context: any) => readContentHandler(attachment, context),
+        } as any;
       case 'staleable':
         return {
           id: 'staleable',
@@ -116,6 +125,7 @@ describe('AttachmentStateManager', () => {
   beforeEach(() => {
     manager = createAttachmentStateManager([], { getTypeDefinition });
     resolvedByRefPayload = { value: 'resolved-1' };
+    readContentHandler = jest.fn();
   });
 
   // Helper to create a test attachment
@@ -1174,6 +1184,61 @@ describe('AttachmentStateManager', () => {
       const mgr = createAttachmentStateManager(initial, { getTypeDefinition });
 
       expect(mgr.hasChanges()).toBe(false);
+    });
+  });
+
+  describe('readContent', () => {
+    const readContext = { request: {} as KibanaRequest, spaceId: 'default' };
+
+    it('should return the text provided by the attachment type', async () => {
+      readContentHandler.mockReturnValue('file text');
+      await manager.add({ id: 'att-read', type: 'readable', data: { file_id: 'f-1' } });
+
+      await expect(manager.readContent('att-read', readContext)).resolves.toBe('file text');
+    });
+
+    it('should refuse an attachment whose type cannot be read', async () => {
+      await manager.add({ id: 'att-text', type: 'text', data: { content: 'hello' } });
+
+      await expect(manager.readContent('att-text', readContext)).rejects.toThrow(
+        'Attachments of type text cannot be read'
+      );
+    });
+
+    it('should refuse a missing attachment', async () => {
+      await expect(manager.readContent('nope', readContext)).rejects.toThrow(
+        'Attachment nope not found'
+      );
+    });
+
+    it('should read through a tool-call scoped manager', async () => {
+      readContentHandler.mockReturnValue('scoped text');
+      await manager.add({ id: 'att-tool', type: 'readable', data: { file_id: 'f-2' } });
+
+      const scoped = manager.forToolCall('tc-1');
+
+      await expect(scoped.readContent('att-tool', readContext)).resolves.toBe('scoped text');
+    });
+
+    it("should pass the latest version's data to the type's readContent", async () => {
+      await manager.add({ id: 'att-v', type: 'readable', data: { file_id: 'f-old' } });
+      await manager.update('att-v', { data: { file_id: 'f-new' } });
+
+      await manager.readContent('att-v', readContext);
+
+      expect(readContentHandler).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'att-v', type: 'readable', data: { file_id: 'f-new' } }),
+        readContext
+      );
+    });
+
+    it('should refuse a soft-deleted attachment', async () => {
+      await manager.add({ id: 'att-del', type: 'readable', data: { file_id: 'f-3' } });
+      manager.delete('att-del');
+
+      await expect(manager.readContent('att-del', readContext)).rejects.toThrow(
+        'Attachment att-del not found'
+      );
     });
   });
 });

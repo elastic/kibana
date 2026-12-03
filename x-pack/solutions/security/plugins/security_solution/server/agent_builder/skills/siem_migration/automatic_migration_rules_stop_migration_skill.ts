@@ -12,22 +12,26 @@ import {
   SIEM_MIGRATION_STOP_RULE_MIGRATION_TOOL_ID,
 } from '../../tools/siem_migrations';
 import {
-  AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK,
-  AUTOMATIC_MIGRATION_NAVIGATION_BLOCK,
+  getAutomaticRuleMigrationCapabilitiesBlock,
+  getAutomaticMigrationNavigationBlock,
   NAME_NEVER_ID_BLOCK,
   MIGRATION_NAME_DISAMBIGUATION_BLOCK,
   MIGRATION_TYPE_DISAMBIGUATION_BLOCK,
   AUTOMATIC_MIGRATION_GENERAL_GUIDELINES,
   MIGRATION_STATE_FRESHNESS_BLOCK,
+  type RuleMigrationContentOptions,
 } from './rules/content';
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
-export const automaticMigrationRulesStopMigrationSkill = defineSkillType({
-  id: RULE_MIGRATION_SKILLS.STOP.id,
-  name: RULE_MIGRATION_SKILLS.STOP.id,
-  basePath: 'skills/security/siem_migrations',
-  description: RULE_MIGRATION_SKILLS.STOP.description,
-  content: `
+export const createAutomaticMigrationRulesStopMigrationSkill = ({
+  sentinelChatCreate,
+}: RuleMigrationContentOptions) =>
+  defineSkillType({
+    id: RULE_MIGRATION_SKILLS.STOP.id,
+    name: RULE_MIGRATION_SKILLS.STOP.id,
+    basePath: 'skills/security/siem_migrations',
+    description: RULE_MIGRATION_SKILLS.STOP.description,
+    content: `
 # Stop an Automatic Rule Migration
 
 ## When to use this skill
@@ -39,7 +43,7 @@ ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
 ${MIGRATION_STATE_FRESHNESS_BLOCK}
 
-${AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK}
+${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -68,14 +72,14 @@ ${MIGRATION_NAME_DISAMBIGUATION_BLOCK}
    \`${SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID}\` and report the live status — do not speculate
    about the cause.
 
-${AUTOMATIC_MIGRATION_NAVIGATION_BLOCK}
+${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
 
 To resume a stopped migration or check its progress, route the user to the
 **${RULE_MIGRATION_SKILLS.START.id}** or **${RULE_MIGRATION_SKILLS.SUMMARIZE.id}** sibling skill.
 `,
-  getRegistryTools: () => [
-    SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_STOP_RULE_MIGRATION_TOOL_ID,
-  ],
-});
+    getRegistryTools: () => [
+      SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_STOP_RULE_MIGRATION_TOOL_ID,
+    ],
+  });

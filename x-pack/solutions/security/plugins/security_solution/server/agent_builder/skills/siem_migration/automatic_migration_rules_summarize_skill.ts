@@ -14,19 +14,23 @@ import {
   SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID,
 } from '../../tools/siem_migrations';
 import {
-  AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK,
-  AUTOMATIC_MIGRATION_NAVIGATION_BLOCK,
+  getAutomaticRuleMigrationCapabilitiesBlock,
+  getAutomaticMigrationNavigationBlock,
   NAME_NEVER_ID_BLOCK,
   AUTOMATIC_MIGRATION_GENERAL_GUIDELINES,
+  type RuleMigrationContentOptions,
 } from './rules/content';
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
-export const automaticMigrationRulesSummarizeSkill = defineSkillType({
-  id: RULE_MIGRATION_SKILLS.SUMMARIZE.id,
-  name: RULE_MIGRATION_SKILLS.SUMMARIZE.id,
-  basePath: 'skills/security/siem_migrations',
-  description: RULE_MIGRATION_SKILLS.SUMMARIZE.description,
-  content: `
+export const createAutomaticMigrationRulesSummarizeSkill = ({
+  sentinelChatCreate,
+}: RuleMigrationContentOptions) =>
+  defineSkillType({
+    id: RULE_MIGRATION_SKILLS.SUMMARIZE.id,
+    name: RULE_MIGRATION_SKILLS.SUMMARIZE.id,
+    basePath: 'skills/security/siem_migrations',
+    description: RULE_MIGRATION_SKILLS.SUMMARIZE.description,
+    content: `
 # When to use this skill
 
 Use this skill when the user wants an **overview of Automatic Migrations** — the feature that
@@ -35,7 +39,7 @@ is read-only: it inspects and summarizes, it does not mutate.
 
 ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
-${AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK}
+${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -88,7 +92,7 @@ ${NAME_NEVER_ID_BLOCK}
   uploads the resources in the Automatic Migration UI and reprocesses the affected rules
   (\`${RULE_MIGRATION_SKILLS.START.id}\` skill).
 
-${AUTOMATIC_MIGRATION_NAVIGATION_BLOCK}
+${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
 
 ## Grounding
 
@@ -96,11 +100,11 @@ Every id, status, and count you state must come from a tool result in this conve
 invent a migration id or name. If a tool returns an empty zero-shape (no items), say so plainly
 ("this migration has no rules yet") rather than fabricating progress.
 `,
-  getRegistryTools: () => [
-    SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_RULE_MIGRATION_TRANSLATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_MIGRATION_RULES_TOOL_ID,
-    SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID,
-  ],
-});
+    getRegistryTools: () => [
+      SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_RULE_MIGRATION_TRANSLATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_MIGRATION_RULES_TOOL_ID,
+      SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID,
+    ],
+  });

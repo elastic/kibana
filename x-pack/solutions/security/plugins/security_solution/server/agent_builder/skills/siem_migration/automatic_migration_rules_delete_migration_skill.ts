@@ -13,22 +13,26 @@ import {
   SIEM_MIGRATION_DELETE_RULE_MIGRATION_TOOL_ID,
 } from '../../tools/siem_migrations';
 import {
-  AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK,
-  AUTOMATIC_MIGRATION_NAVIGATION_BLOCK,
+  getAutomaticRuleMigrationCapabilitiesBlock,
+  getAutomaticMigrationNavigationBlock,
   NAME_NEVER_ID_BLOCK,
   MIGRATION_NAME_DISAMBIGUATION_BLOCK,
   MIGRATION_TYPE_DISAMBIGUATION_BLOCK,
   AUTOMATIC_MIGRATION_GENERAL_GUIDELINES,
   MIGRATION_STATE_FRESHNESS_BLOCK,
+  type RuleMigrationContentOptions,
 } from './rules/content';
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
-export const automaticMigrationRulesDeleteMigrationSkill = defineSkillType({
-  id: RULE_MIGRATION_SKILLS.DELETE.id,
-  name: RULE_MIGRATION_SKILLS.DELETE.id,
-  basePath: 'skills/security/siem_migrations',
-  description: RULE_MIGRATION_SKILLS.DELETE.description,
-  content: `
+export const createAutomaticMigrationRulesDeleteMigrationSkill = ({
+  sentinelChatCreate,
+}: RuleMigrationContentOptions) =>
+  defineSkillType({
+    id: RULE_MIGRATION_SKILLS.DELETE.id,
+    name: RULE_MIGRATION_SKILLS.DELETE.id,
+    basePath: 'skills/security/siem_migrations',
+    description: RULE_MIGRATION_SKILLS.DELETE.description,
+    content: `
 # Delete an Automatic Rule Migration
 
 ## When to use this skill
@@ -40,7 +44,7 @@ ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
 ${MIGRATION_STATE_FRESHNESS_BLOCK}
 
-${AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK}
+${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -78,14 +82,14 @@ ${MIGRATION_NAME_DISAMBIGUATION_BLOCK}
 5. **Report**: confirm deletion by name (e.g. "Migration 'Splunk Q1 Stopped' has been deleted.").
    The tool returns \`{ ok: true, migration_id }\`; use the resolved name, not the id.
 
-${AUTOMATIC_MIGRATION_NAVIGATION_BLOCK}
+${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
 
 To check progress before deciding to delete, route to **${RULE_MIGRATION_SKILLS.SUMMARIZE.id}**.
 `,
-  getRegistryTools: () => [
-    SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_STOP_RULE_MIGRATION_TOOL_ID,
-    SIEM_MIGRATION_DELETE_RULE_MIGRATION_TOOL_ID,
-  ],
-});
+    getRegistryTools: () => [
+      SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_STOP_RULE_MIGRATION_TOOL_ID,
+      SIEM_MIGRATION_DELETE_RULE_MIGRATION_TOOL_ID,
+    ],
+  });

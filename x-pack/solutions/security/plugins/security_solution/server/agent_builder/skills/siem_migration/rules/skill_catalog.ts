@@ -17,6 +17,11 @@ interface RuleMigrationSkillInfo {
  * Must not import skill or content modules (they import this file).
  */
 export const RULE_MIGRATION_SKILLS = {
+  CREATE: {
+    id: 'automatic-migration-rules-create-migration',
+    description:
+      'Create a new Microsoft Sentinel rule migration from a Sentinel analytics-rules export file the user uploads in chat. Sentinel only. Does not start translation, and does not create Splunk or QRadar migrations (those are created in the UI).',
+  },
   SUMMARIZE: {
     id: 'automatic-migration-rules-summarize',
     description: `Summarize Automatic Rule Migration progress: list every rule migration with its status and rule counts, or drill into one migration's task progress, translation stats, and missing resources.

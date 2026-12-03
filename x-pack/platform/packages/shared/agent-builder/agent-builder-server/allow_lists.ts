@@ -117,6 +117,7 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   `${internalNamespaces.security}.siem_migration.delete_rule_migration`,
   `${internalNamespaces.security}.siem_migration.update_translated_rule`,
   `${internalNamespaces.security}.siem_migration.install_migration_rules`,
+  `${internalNamespaces.security}.siem_migration.create_sentinel_rule_migration`,
   `${internalNamespaces.security}.alert-triage`,
 
   // Streams
@@ -304,6 +305,7 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
   'automatic-migration-rules-update-migration',
   'automatic-migration-rules-delete-migration',
   'automatic-migration-rules-update-translated-rule',
+  'automatic-migration-rules-create-migration',
   'attack-discovery-alert-retrieval-builder',
   'attack-discovery-generator',
   'attack-discovery-workflow-troubleshooting',
@@ -372,6 +374,7 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
   'connector_setup',
   'skill',
   'image',
+  'text_file',
 
   // Platform – Visualizations
   'visualization',

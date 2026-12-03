@@ -14,6 +14,8 @@ import type {
   AskUserQuestionPromptResponse,
   AskUserQuestionItem,
 } from '@kbn/agent-builder-common/agents';
+import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
+import { TEXT_FILE_MIME_BY_EXTENSION } from '@kbn/agent-builder-common/attachments';
 import {
   AGENT_BUILDER_EVENT_TYPES,
   type ReportHitlPromptShownParams,
@@ -24,6 +26,14 @@ import { useKibana } from '../../../../hooks/use_kibana';
 import { useAgentId } from '../../../../hooks/use_conversation';
 export { promptContainerStyles as containerStyles } from './prompt_container.styles';
 
+/** The `accept` attribute for a `file` question's picker: every supported text-file extension. */
+export const TEXT_FILE_PICKER_ACCEPT = Object.keys(TEXT_FILE_MIME_BY_EXTENSION)
+  .map((extension) => `.${extension}`)
+  .join(',');
+
+/** A staged `text_file` attachment answering a `file` question; the id is always client-minted. */
+export type StagedFileAttachment = AttachmentInput & { id: string };
+
 /** In-progress (mutable) answer for a single question, before it is mapped to the wire shape. */
 export interface AnswerDraft {
   choice?: number[];
@@ -31,12 +41,17 @@ export interface AnswerDraft {
   /** True when the user has explicitly selected the custom ("Be more specific") option. */
   customSelected?: boolean;
   skipped?: boolean;
+  /** Name of the picked file while its upload is in flight; blocks confirm until staged. */
+  fileUploading?: string;
+  /** The uploaded file answering a `file` question. */
+  fileAttachment?: StagedFileAttachment;
 }
 
 export interface AskUserQuestionPromptProps {
   promptId: string;
   questions: AskUserQuestionItem[];
-  onSubmit: (response: AskUserQuestionPromptResponse) => void;
+  /** Receives the answers plus the attachments `file` answers staged (sent on the resume). */
+  onSubmit: (response: AskUserQuestionPromptResponse, attachments?: AttachmentInput[]) => void;
   isLoading?: boolean;
   isDisabled?: boolean;
 }
@@ -93,6 +108,10 @@ export const draftToAnswer = (draft: AnswerDraft): AskUserQuestionAnswer => {
   if (draft.skipped) {
     return { skipped: true };
   }
+  // A `file` question's answer is the uploaded attachment's id.
+  if (draft.fileAttachment) {
+    return { custom: draft.fileAttachment.id };
+  }
   const hasChoice = (draft.choice?.length ?? 0) > 0;
   const customTrim = draft.custom?.trim() ?? '';
   const hasCustom = !!draft.customSelected && customTrim.length > 0;
@@ -107,6 +126,9 @@ export const draftToAnswer = (draft: AnswerDraft): AskUserQuestionAnswer => {
 
 export const isDraftAnswerable = (draft: AnswerDraft): boolean => {
   if (draft.skipped) {
+    return true;
+  }
+  if (draft.fileAttachment) {
     return true;
   }
   const hasChoice = (draft.choice?.length ?? 0) > 0;

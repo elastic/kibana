@@ -87,6 +87,39 @@ describe('useResumeRoundMutation', () => {
     jest.clearAllMocks();
   });
 
+  it('should send staged attachments with prompt answers', async () => {
+    const { result } = setup();
+    const attachments = [
+      {
+        id: 'att-1',
+        type: 'text_file',
+        description: 'rules.json',
+        data: {
+          file_id: 'file-abc',
+          name: 'rules.json',
+          mime_type: 'application/json',
+          size: 42,
+        },
+      },
+    ];
+
+    act(() =>
+      result.current.mutate({
+        ...vars,
+        prompts: { p1: { answers: [{ custom: 'att-1' }] } },
+        attachments,
+      })
+    );
+    await waitFor(() => expect(mockResume).toHaveBeenCalled());
+
+    expect(mockResume).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prompts: { p1: { answers: [{ custom: 'att-1' }] } },
+        attachments,
+      })
+    );
+  });
+
   it('adds each streamed chunk to the live events exactly once, before the run ends', async () => {
     const { source, result, conversationStreamService } = setup();
 

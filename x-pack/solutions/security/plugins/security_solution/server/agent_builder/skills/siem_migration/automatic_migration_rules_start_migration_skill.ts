@@ -16,22 +16,26 @@ import {
   SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID,
 } from '../../tools/siem_migrations';
 import {
-  AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK,
-  AUTOMATIC_MIGRATION_NAVIGATION_BLOCK,
+  getAutomaticRuleMigrationCapabilitiesBlock,
+  getAutomaticMigrationNavigationBlock,
   NAME_NEVER_ID_BLOCK,
   MIGRATION_NAME_DISAMBIGUATION_BLOCK,
   MIGRATION_TYPE_DISAMBIGUATION_BLOCK,
   AUTOMATIC_MIGRATION_GENERAL_GUIDELINES,
   MIGRATION_STATE_FRESHNESS_BLOCK,
+  type RuleMigrationContentOptions,
 } from './rules/content';
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
-export const automaticMigrationRulesStartMigrationSkill = defineSkillType({
-  id: RULE_MIGRATION_SKILLS.START.id,
-  name: RULE_MIGRATION_SKILLS.START.id,
-  basePath: 'skills/security/siem_migrations',
-  description: RULE_MIGRATION_SKILLS.START.description,
-  content: `
+export const createAutomaticMigrationRulesStartMigrationSkill = ({
+  sentinelChatCreate,
+}: RuleMigrationContentOptions) =>
+  defineSkillType({
+    id: RULE_MIGRATION_SKILLS.START.id,
+    name: RULE_MIGRATION_SKILLS.START.id,
+    basePath: 'skills/security/siem_migrations',
+    description: RULE_MIGRATION_SKILLS.START.description,
+    content: `
 # Start / Reprocess / Resume an Automatic Rule Migration
 
 ## When to use this skill
@@ -43,7 +47,7 @@ ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
 ${MIGRATION_STATE_FRESHNESS_BLOCK}
 
-${AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK}
+${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -62,7 +66,9 @@ ${MIGRATION_NAME_DISAMBIGUATION_BLOCK}
   is still missing (macros, lookups, reference sets, watchlists). Used as a pre-flight check on
   fresh STARTs and REPROCESS (see Pre-flight section below).
 - \`${SIEM_MIGRATION_START_RULE_MIGRATION_TOOL_ID}\` — the mutating action. See decision policy below.
-- \`${platformCoreTools.listInferenceEndpoints}\` — list available inference endpoints (AI connectors)
+- \`${
+      platformCoreTools.listInferenceEndpoints
+    }\` — list available inference endpoints (AI connectors)
   so the user can pick one.
 
 
@@ -148,7 +154,9 @@ ${MIGRATION_NAME_DISAMBIGUATION_BLOCK}
   the connector from \`last_execution.connector_id\` in \`${SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID}\`.
   Re-prompt only if the user explicitly requests a different connector.
 
-Call \`${platformCoreTools.listInferenceEndpoints}\` and present the options as a multiple-choice question. Do **not** choose one automatically.
+Call \`${
+      platformCoreTools.listInferenceEndpoints
+    }\` and present the options as a multiple-choice question. Do **not** choose one automatically.
 
 ### Pre-flight: Skip Prebuilt Rules Matching
 
@@ -199,7 +207,9 @@ between them.
 | \`finished\` | 0 | User-selected rules, including rules with mixed statuses | **REPROCESS selected** | \`{ settings: { connector_id, skip_prebuilt_rules_matching }, retry: "selected", selection: { ids } }\` |
 | \`finished\` | 0 | \`rules.success.installable > 0\` | Route to **automatic-migration-rules-install-rules** (do not start) | — |
 | \`stopped\` or \`interrupted\` | \`items.pending + items.processing > 0\` | any | **RESUME** (continue the run) | \`{ settings: { connector_id } }\` (no \`retry\`, no \`selection\`) |
-| \`running\` | any | any | Tell the user it is already running and route to **${RULE_MIGRATION_SKILLS.SUMMARIZE.id}** for progress on **this migration only** | — |
+| \`running\` | any | any | Tell the user it is already running and route to **${
+      RULE_MIGRATION_SKILLS.SUMMARIZE.id
+    }** for progress on **this migration only** | — |
 
 ### Notes on the matrix
 
@@ -252,20 +262,24 @@ Never skip step 2 — you must resolve titles to item ids; titles are not accept
   semantic search, the connector, or the migration "still resetting after a previous failure".
   Instead, call \`${SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID}\`, then act on the status it
   returns: re-run the decision matrix, report the live state via the
-  \`${RULE_MIGRATION_SKILLS.SUMMARIZE.id}\` skill, and tell the user what you found. If the migration
+  \`${
+    RULE_MIGRATION_SKILLS.SUMMARIZE.id
+  }\` skill, and tell the user what you found. If the migration
   has already finished, say so plainly — do not describe it as a failure.
 
-${AUTOMATIC_MIGRATION_NAVIGATION_BLOCK}
+${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
 
-If the user asks to delete a migration, route them to the **${RULE_MIGRATION_SKILLS.DELETE.id}** sibling skill — this skill only starts/reprocesses/resumes.
+If the user asks to delete a migration, route them to the **${
+      RULE_MIGRATION_SKILLS.DELETE.id
+    }** sibling skill — this skill only starts/reprocesses/resumes.
 `,
-  getRegistryTools: () => [
-    SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_RULE_MIGRATION_TRANSLATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_MIGRATION_RULES_TOOL_ID,
-    SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID,
-    SIEM_MIGRATION_START_RULE_MIGRATION_TOOL_ID,
-    platformCoreTools.listInferenceEndpoints,
-  ],
-});
+    getRegistryTools: () => [
+      SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_RULE_MIGRATION_TRANSLATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_MIGRATION_RULES_TOOL_ID,
+      SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID,
+      SIEM_MIGRATION_START_RULE_MIGRATION_TOOL_ID,
+      platformCoreTools.listInferenceEndpoints,
+    ],
+  });

@@ -7,6 +7,7 @@
 
 import { useCallback, useMemo } from 'react';
 import type { PromptResponse } from '@kbn/agent-builder-common/agents';
+import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { useConversationContext } from '../context/conversation/conversation_context';
 import { useConversationId } from '../context/conversation/use_conversation_id';
 import { useAgentId, useConversation } from './use_conversation';
@@ -93,9 +94,12 @@ export const useConversationStream = () => {
   const resumeRound = useCallback(
     ({
       prompts,
+      attachments: answerAttachments,
       promptRequestedEventId,
     }: {
       prompts: Record<string, PromptResponse>;
+      /** Attachments the answers carry — e.g. the uploaded file of a `file` question. */
+      attachments?: AttachmentInput[];
       promptRequestedEventId: string;
     }) => {
       if (!conversationId) {
@@ -106,6 +110,7 @@ export const useConversationStream = () => {
       }
       mutateResumeRound({
         prompts,
+        ...(answerAttachments?.length ? { attachments: answerAttachments } : {}),
         conversationId,
         agentId,
         connectorId,

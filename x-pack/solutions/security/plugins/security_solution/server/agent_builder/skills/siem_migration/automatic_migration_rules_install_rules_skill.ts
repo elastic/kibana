@@ -16,21 +16,25 @@ import {
 import { SECURITY_BUILD_REDIRECT_URL_TOOL_ID } from '../../tools';
 import {
   AUTOMATIC_MIGRATION_GENERAL_GUIDELINES,
-  AUTOMATIC_MIGRATION_NAVIGATION_BLOCK,
-  AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK,
+  getAutomaticMigrationNavigationBlock,
+  getAutomaticRuleMigrationCapabilitiesBlock,
   MIGRATION_NAME_DISAMBIGUATION_BLOCK,
   MIGRATION_STATE_FRESHNESS_BLOCK,
   MIGRATION_TYPE_DISAMBIGUATION_BLOCK,
   NAME_NEVER_ID_BLOCK,
+  type RuleMigrationContentOptions,
 } from './rules/content';
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
-export const automaticMigrationRulesInstallRulesSkill = defineSkillType({
-  id: RULE_MIGRATION_SKILLS.INSTALL.id,
-  name: RULE_MIGRATION_SKILLS.INSTALL.id,
-  basePath: 'skills/security/siem_migrations',
-  description: RULE_MIGRATION_SKILLS.INSTALL.description,
-  content: `
+export const createAutomaticMigrationRulesInstallRulesSkill = ({
+  sentinelChatCreate,
+}: RuleMigrationContentOptions) =>
+  defineSkillType({
+    id: RULE_MIGRATION_SKILLS.INSTALL.id,
+    name: RULE_MIGRATION_SKILLS.INSTALL.id,
+    basePath: 'skills/security/siem_migrations',
+    description: RULE_MIGRATION_SKILLS.INSTALL.description,
+    content: `
 # Install Automatic Rule Migration Rules
 
 ## When to use this skill
@@ -40,7 +44,7 @@ export const automaticMigrationRulesInstallRulesSkill = defineSkillType({
 
 ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
-${AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK}
+${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -114,17 +118,17 @@ Then ask, as a multiple-choice question, whether the user wants to:
   Security > Detection Rules: All when missing.
 - Explain API errors plainly and do not claim installation succeeded.
 
-${AUTOMATIC_MIGRATION_NAVIGATION_BLOCK}
+${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
 
 Rule item ids are internal. They are not migration ids or installed Elastic rule ids, and must
 never be requested from or displayed to the user.
 `,
-  getRegistryTools: () => [
-    SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_RULE_MIGRATION_TRANSLATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_MIGRATION_RULES_TOOL_ID,
-    SECURITY_BUILD_REDIRECT_URL_TOOL_ID,
-    SIEM_MIGRATION_INSTALL_RULE_MIGRATION_TOOL_ID,
-  ],
-});
+    getRegistryTools: () => [
+      SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_RULE_MIGRATION_TRANSLATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_MIGRATION_RULES_TOOL_ID,
+      SECURITY_BUILD_REDIRECT_URL_TOOL_ID,
+      SIEM_MIGRATION_INSTALL_RULE_MIGRATION_TOOL_ID,
+    ],
+  });

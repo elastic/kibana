@@ -11,6 +11,7 @@ import {
   EuiButtonIcon,
   EuiCheckableCard,
   EuiFieldText,
+  EuiFilePicker,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormErrorText,
@@ -27,6 +28,7 @@ import {
   containerStyles,
   optionCardStyles,
   customRowStyles,
+  TEXT_FILE_PICKER_ACCEPT,
 } from './ask_user_question_prompt_utils';
 import type { AskUserQuestionPromptProps } from './ask_user_question_prompt_utils';
 import { useAskUserQuestionPrompt } from './use_ask_user_question_prompt';
@@ -43,6 +45,7 @@ export const AskUserQuestionPrompt = (props: AskUserQuestionPromptProps) => {
     totalQuestions,
     currentDraft,
     isFinalQuestion,
+    isFileQuestion,
     canConfirm,
     customRowIndex,
     questionGroupName,
@@ -92,109 +95,130 @@ export const AskUserQuestionPrompt = (props: AskUserQuestionPromptProps) => {
         </EuiFlexGroup>
       </EuiFlexItem>
 
-      {/* Options */}
-      <EuiFlexGroup
-        direction="column"
-        gutterSize="xs"
-        responsive={false}
-        css={css`
-          margin-top: ${euiTheme.size.s};
-        `}
-      >
-        {currentQuestion.options.map((option, optionIndex) => {
-          const inputId = `${baseId}-q${currentIndex}-opt${optionIndex}`;
-          const checked = (currentDraft.choice ?? []).includes(optionIndex);
-          return (
-            <EuiFlexItem
-              key={`${currentIndex}-${optionIndex}`}
-              grow={false}
-              ref={refs.setOptionRef(optionIndex)}
-            >
-              <EuiCheckableCard
-                id={inputId}
-                label={option.label}
-                checkableType={currentQuestion.multi_select ? 'checkbox' : 'radio'}
-                name={questionGroupName}
-                checked={checked}
-                disabled={ui.isInteractionDisabled}
-                css={optionCardStyles}
-                onChange={(e) =>
-                  handlers.handleOptionPick(
-                    optionIndex,
-                    currentQuestion.multi_select ? e.target.checked : true
-                  )
-                }
-                onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) =>
-                  handlers.handleOptionKeyDown(e, optionIndex)
-                }
-              >
-                {option.description && (
-                  <EuiText size="xs" color="subdued">
-                    {option.description}
-                  </EuiText>
-                )}
-              </EuiCheckableCard>
-            </EuiFlexItem>
-          );
-        })}
-
-        {/* Custom / "Be more specific" row */}
-        <EuiFlexItem grow={false} ref={refs.customRowRef}>
-          <EuiCheckableCard
-            id={`${baseId}-q${currentIndex}-custom`}
-            label=""
-            css={customRowStyles}
-            checkableType={currentQuestion.multi_select ? 'checkbox' : 'radio'}
-            name={questionGroupName}
-            checked={isCustomActive}
+      {/* A `file` question replaces options and the custom row with a file picker */}
+      {isFileQuestion && (
+        <EuiFlexItem
+          grow={false}
+          css={css`
+            margin-top: ${euiTheme.size.s};
+          `}
+        >
+          <EuiFilePicker
+            accept={TEXT_FILE_PICKER_ACCEPT}
             disabled={ui.isInteractionDisabled}
-            onChange={(e) =>
-              handlers.handleCustomToggle(currentQuestion.multi_select ? e.target.checked : true)
-            }
-            onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) =>
-              handlers.handleOptionKeyDown(e, customRowIndex)
-            }
-            data-test-subj="agentBuilderAskUserQuestionPromptCustomRow"
-          >
-            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiIcon type="pencil" size="m" color="subdued" aria-hidden={true} />
-              </EuiFlexItem>
-              <EuiFlexItem>
-                <EuiFieldText
-                  inputRef={refs.customInputRef}
-                  tabIndex={isCustomActive ? 0 : -1}
-                  value={currentDraft.custom ?? ''}
-                  placeholder={labels.customPlaceholder}
-                  onChange={(e) => handlers.handleCustomChange(e.target.value)}
-                  onKeyDown={handlers.handleCustomFieldKeyDown}
+            isLoading={Boolean(currentDraft.fileUploading)}
+            onChange={(files: FileList | null) => handlers.handleFileSelect(files?.[0] ?? null)}
+            data-test-subj="agentBuilderAskUserQuestionPromptFilePicker"
+            fullWidth
+          />
+        </EuiFlexItem>
+      )}
+
+      {/* Options */}
+      {!isFileQuestion && (
+        <EuiFlexGroup
+          direction="column"
+          gutterSize="xs"
+          responsive={false}
+          css={css`
+            margin-top: ${euiTheme.size.s};
+          `}
+        >
+          {(currentQuestion.options ?? []).map((option, optionIndex) => {
+            const inputId = `${baseId}-q${currentIndex}-opt${optionIndex}`;
+            const checked = (currentDraft.choice ?? []).includes(optionIndex);
+            return (
+              <EuiFlexItem
+                key={`${currentIndex}-${optionIndex}`}
+                grow={false}
+                ref={refs.setOptionRef(optionIndex)}
+              >
+                <EuiCheckableCard
+                  id={inputId}
+                  label={option.label}
+                  checkableType={currentQuestion.multi_select ? 'checkbox' : 'radio'}
+                  name={questionGroupName}
+                  checked={checked}
                   disabled={ui.isInteractionDisabled}
-                  isInvalid={ui.showCustomError}
-                  compressed
-                  css={css`
-                    box-shadow: none;
-                    outline: none !important;
-                    outline-style: none !important;
-                    ':hover' {
+                  css={optionCardStyles}
+                  onChange={(e) =>
+                    handlers.handleOptionPick(
+                      optionIndex,
+                      currentQuestion.multi_select ? e.target.checked : true
+                    )
+                  }
+                  onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) =>
+                    handlers.handleOptionKeyDown(e, optionIndex)
+                  }
+                >
+                  {option.description && (
+                    <EuiText size="xs" color="subdued">
+                      {option.description}
+                    </EuiText>
+                  )}
+                </EuiCheckableCard>
+              </EuiFlexItem>
+            );
+          })}
+
+          {/* Custom / "Be more specific" row */}
+          <EuiFlexItem grow={false} ref={refs.customRowRef}>
+            <EuiCheckableCard
+              id={`${baseId}-q${currentIndex}-custom`}
+              label=""
+              css={customRowStyles}
+              checkableType={currentQuestion.multi_select ? 'checkbox' : 'radio'}
+              name={questionGroupName}
+              checked={isCustomActive}
+              disabled={ui.isInteractionDisabled}
+              onChange={(e) =>
+                handlers.handleCustomToggle(currentQuestion.multi_select ? e.target.checked : true)
+              }
+              onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) =>
+                handlers.handleOptionKeyDown(e, customRowIndex)
+              }
+              data-test-subj="agentBuilderAskUserQuestionPromptCustomRow"
+            >
+              <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiIcon type="pencil" size="m" color="subdued" aria-hidden={true} />
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFieldText
+                    inputRef={refs.customInputRef}
+                    tabIndex={isCustomActive ? 0 : -1}
+                    value={currentDraft.custom ?? ''}
+                    placeholder={labels.customPlaceholder}
+                    onChange={(e) => handlers.handleCustomChange(e.target.value)}
+                    onKeyDown={handlers.handleCustomFieldKeyDown}
+                    disabled={ui.isInteractionDisabled}
+                    isInvalid={ui.showCustomError}
+                    compressed
+                    css={css`
                       box-shadow: none;
                       outline: none !important;
                       outline-style: none !important;
-                    }
-                  `}
-                  fullWidth
-                />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiCheckableCard>
-        </EuiFlexItem>
-
-        {/* Validation error */}
-        {ui.showCustomError && (
-          <EuiFlexItem grow={false}>
-            <EuiFormErrorText>{labels.customError}</EuiFormErrorText>
+                      ':hover' {
+                        box-shadow: none;
+                        outline: none !important;
+                        outline-style: none !important;
+                      }
+                    `}
+                    fullWidth
+                  />
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiCheckableCard>
           </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
+
+          {/* Validation error */}
+          {ui.showCustomError && (
+            <EuiFlexItem grow={false}>
+              <EuiFormErrorText>{labels.customError}</EuiFormErrorText>
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
+      )}
 
       {/* Action bar */}
       <EuiFlexGroup

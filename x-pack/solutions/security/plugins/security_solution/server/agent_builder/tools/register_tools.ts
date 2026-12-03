@@ -147,6 +147,12 @@ export const registerTools = (
     !experimentalFeatures.siemMigrationsDisabled &&
     experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled
   ) {
-    registerSiemMigrationTools(agentBuilder, core, productFeaturesService, logger);
+    registerSiemMigrationTools(
+      agentBuilder,
+      core,
+      productFeaturesService,
+      logger,
+      experimentalFeatures
+    );
   }
 };

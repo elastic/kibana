@@ -102,6 +102,7 @@ const createMockMessageEditor = (): {
       isEmpty: false,
       getPlaceholderNames: jest.fn(() => []),
       removePlaceholderByName: jest.fn(),
+      insertImagePlaceholder: jest.fn(),
     },
   };
 };
@@ -708,6 +709,36 @@ describe('MessageEditor', () => {
     fireEvent.paste(editor, { clipboardData: dataTransfer });
 
     expect(editor.querySelector('[data-image-placeholder]')).toBeNull();
+  });
+
+  it('routes a pasted non-image file to onPasteFile without inserting a chip', () => {
+    const onPasteFile = jest.fn().mockReturnValue(undefined);
+    const onAfterInput = jest.fn();
+    const { messageEditor } = createMockMessageEditor();
+    render(
+      <MessageEditor
+        messageEditor={messageEditor}
+        onSubmit={mockOnSubmit}
+        onPasteFile={onPasteFile}
+        onAfterInput={onAfterInput}
+        data-test-subj="messageEditor"
+      />
+    );
+
+    const editor = screen.getByTestId('messageEditor');
+    const yamlFile = new File([new Uint8Array(4)], 'config.yaml', { type: '' });
+    const notPrevented = fireEvent.paste(editor, {
+      clipboardData: {
+        getData: jest.fn().mockReturnValue(''),
+        items: [{ kind: 'file', type: '', getAsFile: () => yamlFile }],
+      },
+    });
+
+    expect(onPasteFile).toHaveBeenCalledWith(yamlFile);
+    // consumed by the file flow: no browser paste, no inline chip
+    expect(notPrevented).toBe(false);
+    expect(editor.querySelector('[data-image-placeholder]')).toBeNull();
+    expect(onAfterInput).toHaveBeenCalled();
   });
 
   it('leaves plain-text paste to the browser when an image paste handler is registered', () => {

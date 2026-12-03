@@ -15,6 +15,9 @@ import {
   CHAT_ATTACHMENT_IMAGES_FILE_KIND,
   SUPPORTED_IMAGE_MIME_TYPES,
   MAX_IMAGE_BYTES,
+  CHAT_ATTACHMENT_TEXT_FILES_FILE_KIND,
+  TEXT_FILE_MIME_BY_EXTENSION,
+  MAX_TEXT_FILE_BYTES,
 } from '@kbn/agent-builder-common/attachments';
 import { createConversationPublicClient } from './services/conversation/conversation_public_client';
 import { createAttachmentPublicClient } from './services/attachments';
@@ -108,6 +111,16 @@ export class AgentBuilderPlugin
       id: CHAT_ATTACHMENT_IMAGES_FILE_KIND,
       allowedMimeTypes: [...SUPPORTED_IMAGE_MIME_TYPES],
       maxSizeBytes: MAX_IMAGE_BYTES,
+      http: {
+        create: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+        download: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+      },
+    });
+
+    setupDeps.files.registerFileKind({
+      id: CHAT_ATTACHMENT_TEXT_FILES_FILE_KIND,
+      allowedMimeTypes: Object.values(TEXT_FILE_MIME_BY_EXTENSION),
+      maxSizeBytes: MAX_TEXT_FILE_BYTES,
       http: {
         create: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
         download: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },

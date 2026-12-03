@@ -6,7 +6,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { AgentExecutionMode, ToolType, internalTools } from '@kbn/agent-builder-common';
 import { AgentPromptType } from '@kbn/agent-builder-common/agents/prompts';
 import type { InternalBuiltinToolDefinition } from '@kbn/agent-builder-server';
@@ -17,20 +17,41 @@ const optionSchema = z.object({
   description: z.string().optional().describe('Optional longer description'),
 });
 
-const questionSchema = z.object({
-  question: z.string().describe('The question text shown to the user'),
-  options: z.array(optionSchema).describe('The list of selectable options'),
-  multi_select: z
-    .boolean()
-    .default(false)
-    .describe('When true the user can pick more than one option'),
-});
+const questionSchema = lazySchema(() =>
+  z
+    .object({
+      question: z.string().describe('The question text shown to the user'),
+      response_type: z
+        .enum(['select', 'file'])
+        .optional()
+        .describe(
+          'Set to "file" to ask the user to upload one text file instead of picking an option'
+        ),
+      options: z
+        .array(optionSchema)
+        .default([])
+        .describe('The list of selectable options. Leave empty for "file" questions'),
+      multi_select: z
+        .boolean()
+        .default(false)
+        .describe('When true the user can pick more than one option'),
+    })
+    .superRefine((question, ctx) => {
+      if (question.response_type !== 'file' && question.options.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'A select question needs at least one option',
+          path: ['options'],
+        });
+      }
+    })
+);
 
 const schema = z.object({
   questions: z.array(questionSchema).describe('List of questions to ask the user'),
 });
 
-const description = `Ask the user multiple-choice questions.
+const description = `Ask the user multiple-choice questions, or ask them to upload a file.
 
 ## Overview
 
@@ -42,6 +63,11 @@ For each question, the user will be able to:
 3. skip the question.
 
 Once the user has answered all questions, the execution will resume and the responses will appear as the result of the tool call.
+
+## File questions
+
+Set \`response_type: "file"\` to ask the user to upload one text file (json, ndjson, xml, txt or yaml, up to 10 MB). Leave \`options\` empty; \`multi_select\` is ignored. The answer's \`custom\` field contains the attachment id of the uploaded file. If the answer is \`skipped\`, the user declined to provide a file.
+Do not ask for a file when a suitable \`text_file\` attachment already exists in the conversation — ask which one to use instead.
 
 ## When to use
 

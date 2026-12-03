@@ -9,6 +9,7 @@ import React from 'react';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { CHAT_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
+import { AttachmentType, MAX_TEXT_FILE_BYTES } from '@kbn/agent-builder-common/attachments';
 import { ConversationInput } from './conversation_input';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
@@ -94,18 +95,24 @@ jest.mock('../../../hooks/use_toasts', () => ({
 }));
 const steerIfBusyHandler = jest.fn();
 const mockOnEditorRender = jest.fn();
-const mockEditorProps: { onPasteFile?: (file: File) => string | undefined } = {};
+const mockEditorProps: {
+  onPasteFile?: (file: File) => string | undefined;
+  onAfterInput?: () => void;
+} = {};
 jest.mock('./message_editor', () => ({
   useMessageEditor: jest.fn(),
   MessageEditor: ({
     onSubmit,
     onPasteFile,
+    onAfterInput,
   }: {
     onSubmit: () => void;
     onPasteFile?: (file: File) => string | undefined;
+    onAfterInput?: () => void;
   }) => {
     mockOnEditorRender();
     mockEditorProps.onPasteFile = onPasteFile;
+    mockEditorProps.onAfterInput = onAfterInput;
     return (
       <button data-test-subj="mock-message-editor-submit" type="button" onClick={onSubmit}>
         submit
@@ -239,6 +246,8 @@ const submitMessage = jest.fn();
 const sendUserMessage = jest.fn();
 const addErrorToast = jest.fn();
 const mockKeepUnsentFor = jest.fn();
+const mockTextFilesCreate = jest.fn();
+const mockTextFilesUpload = jest.fn();
 const editorController = {
   focus: jest.fn(),
   getContent: jest.fn().mockReturnValue('hello agent'),
@@ -248,6 +257,7 @@ const editorController = {
   getPlaceholderNames: jest.fn((): string[] => []),
   removePlaceholderByName: jest.fn(),
   insertText: jest.fn(),
+  insertImagePlaceholder: jest.fn(),
 };
 
 const renderInput = (ui: React.ReactElement) => render(ui, { wrapper: EuiProvider });
@@ -295,10 +305,16 @@ describe('ConversationInput', () => {
       isEmbeddedContext: false,
       conversationActions: {} as never,
     });
+    mockTextFilesCreate.mockResolvedValue({ file: { id: 'test-text-file-id' } });
+    mockTextFilesUpload.mockResolvedValue(undefined);
     mockedUseAgentBuilderServices.mockReturnValue({
       filesClient: {
         create: jest.fn().mockResolvedValue({ file: { id: 'test-file-id' } }),
         upload: jest.fn().mockResolvedValue(undefined),
+      },
+      textFilesClient: {
+        create: mockTextFilesCreate,
+        upload: mockTextFilesUpload,
       },
     } as never);
     mockedUseSubmitMessage.mockReturnValue({ submitMessage, isCreatingConversation: false });
@@ -1104,6 +1120,198 @@ describe('ConversationInput', () => {
 
       renderInput(<ConversationInput />);
       fireEvent.click(screen.getByTestId('mock-remove-attachment-a1'));
+
+      expect(removeAttachment).toHaveBeenCalledWith(0);
+    });
+  });
+
+  describe('file attachments', () => {
+    const upsertAttachments = jest.fn();
+    const removeAttachment = jest.fn();
+
+    const stageContext = (attachments: Array<Record<string, unknown>>) => {
+      mockedUseConversationContext.mockReturnValue({
+        attachments,
+        upsertAttachments,
+        removeAttachment,
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+    };
+
+    const dropFiles = (files: File[]) => {
+      fireEvent.drop(screen.getByTestId('agentBuilderConversationInputForm'), {
+        dataTransfer: { files, types: ['Files'], items: [] },
+      });
+    };
+
+    const stagedTextFile = () => ({
+      id: 'staged-file-1',
+      type: AttachmentType.textFile,
+      description: 'rules.json',
+      data: {
+        file_id: 'test-text-file-id',
+        name: 'rules.json',
+        mime_type: 'application/json',
+        size: 10,
+      },
+    });
+
+    beforeEach(() => {
+      upsertAttachments.mockClear();
+      removeAttachment.mockClear();
+      stageContext([]);
+    });
+
+    it('should upload a dropped json file and show it as a pill', async () => {
+      const { rerender } = renderInput(<ConversationInput />);
+
+      dropFiles([new File([new Uint8Array(10)], 'rules.json', { type: '' })]);
+
+      await waitFor(() => expect(upsertAttachments).toHaveBeenCalledTimes(1));
+      const staged = upsertAttachments.mock.calls[0][0][0];
+      expect(staged).toMatchObject({
+        type: AttachmentType.textFile,
+        description: 'rules.json',
+        data: { file_id: 'test-text-file-id', name: 'rules.json' },
+      });
+      expect(staged.id).toEqual(expect.any(String));
+
+      stageContext([staged]);
+      rerenderInput(rerender);
+
+      expect(screen.getByTestId(`mock-remove-attachment-${staged.id}`)).toBeInTheDocument();
+    });
+
+    it('should send the file with its canonical mime type when the browser reports none', async () => {
+      renderInput(<ConversationInput />);
+
+      dropFiles([new File([new Uint8Array(10)], 'rules.json', { type: '' })]);
+
+      await waitFor(() =>
+        expect(mockTextFilesCreate).toHaveBeenCalledWith({
+          name: 'rules.json',
+          mimeType: 'application/json',
+        })
+      );
+      expect(mockTextFilesUpload).toHaveBeenCalledWith(
+        expect.objectContaining({ contentType: 'application/json' })
+      );
+    });
+
+    it('should route a dropped png to the image flow', () => {
+      mockHandlePasteFile.mockReturnValue('shot.png');
+      renderInput(<ConversationInput />);
+
+      const png = new File([new Uint8Array(4)], 'shot.png', { type: 'image/png' });
+      dropFiles([png]);
+
+      expect(mockHandlePasteFile).toHaveBeenCalledWith(png);
+      expect(editorController.insertImagePlaceholder).toHaveBeenCalledWith('shot.png');
+      expect(mockTextFilesCreate).not.toHaveBeenCalled();
+    });
+
+    it('should reject an unsupported file with a toast naming supported types', () => {
+      renderInput(<ConversationInput />);
+
+      dropFiles([new File([new Uint8Array(10)], 'data.exe', { type: '' })]);
+
+      expect(mockTextFilesCreate).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+      const title = String(addErrorToast.mock.calls[0][0].title);
+      expect(title).toContain('.json');
+      expect(title).toContain('.ndjson');
+      expect(title).toContain('.xml');
+      expect(title).toContain('.txt');
+      expect(title).toContain('.yaml');
+    });
+
+    it('should reject a dropped csv file', () => {
+      renderInput(<ConversationInput />);
+
+      dropFiles([new File([new Uint8Array(10)], 'data.csv', { type: 'text/csv' })]);
+
+      expect(mockTextFilesCreate).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('should reject a text file larger than 10 MB', () => {
+      renderInput(<ConversationInput />);
+
+      dropFiles([new File([new Uint8Array(MAX_TEXT_FILE_BYTES + 1)], 'big.json', { type: '' })]);
+
+      expect(mockTextFilesCreate).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+      expect(String(addErrorToast.mock.calls[0][0].title)).toMatch(/too large/i);
+    });
+
+    it('should allow sending a message that only contains a file', () => {
+      editorController.isEmpty = true;
+      editorController.getContent.mockReturnValue('');
+      stageContext([stagedTextFile()]);
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(submitMessage).toHaveBeenCalledWith('', { onRejected: steerIfBusyHandler });
+      expect(editorController.clear).toHaveBeenCalledTimes(1);
+    });
+
+    it('should refuse a drop while input is disabled', () => {
+      mockedUseIsAwaitingPrompt.mockReturnValue(true);
+      renderInput(<ConversationInput />);
+
+      dropFiles([new File([new Uint8Array(10)], 'rules.json', { type: '' })]);
+
+      expect(mockTextFilesCreate).not.toHaveBeenCalled();
+      expect(addErrorToast).not.toHaveBeenCalled();
+    });
+
+    it('should keep a staged file after the user edits the text', () => {
+      stageContext([stagedTextFile()]);
+      renderInput(<ConversationInput />);
+
+      act(() => mockEditorProps.onAfterInput?.());
+
+      expect(removeAttachment).not.toHaveBeenCalled();
+    });
+
+    it('should accept a pasted yaml file', async () => {
+      renderInput(<ConversationInput />);
+
+      const label = mockEditorProps.onPasteFile?.(
+        new File([new Uint8Array(5)], 'config.yaml', { type: '' })
+      );
+
+      expect(label).toBeUndefined();
+      await waitFor(() =>
+        expect(mockTextFilesCreate).toHaveBeenCalledWith({
+          name: 'config.yaml',
+          mimeType: 'application/yaml',
+        })
+      );
+    });
+
+    it('should show a drop overlay while files drag over the input', () => {
+      renderInput(<ConversationInput />);
+      const form = screen.getByTestId('agentBuilderConversationInputForm');
+
+      fireEvent.dragEnter(form, { dataTransfer: { types: ['Files'], files: [], items: [] } });
+      expect(screen.getByTestId('agentBuilderConversationInputDropOverlay')).toBeInTheDocument();
+
+      fireEvent.dragLeave(form, { dataTransfer: { types: ['Files'], files: [], items: [] } });
+      expect(
+        screen.queryByTestId('agentBuilderConversationInputDropOverlay')
+      ).not.toBeInTheDocument();
+    });
+
+    it('should unstage a file when its pill is removed', async () => {
+      const staged = stagedTextFile();
+      stageContext([staged]);
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId(`mock-remove-attachment-${staged.id}`));
 
       expect(removeAttachment).toHaveBeenCalledWith(0);
     });

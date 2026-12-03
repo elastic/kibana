@@ -8,7 +8,7 @@
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   AskUserQuestionPromptResponse,
@@ -18,9 +18,23 @@ import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common/telemetry';
 import { AskUserQuestionPrompt } from './ask_user_question_prompt';
 
 const mockReportEvent = jest.fn();
+const mockAddDangerToast = jest.fn();
 
 jest.mock('../../../../hooks/use_kibana', () => ({
-  useKibana: () => ({ services: { analytics: { reportEvent: mockReportEvent } } }),
+  useKibana: () => ({
+    services: {
+      analytics: { reportEvent: mockReportEvent },
+      notifications: { toasts: { addDanger: mockAddDangerToast, addSuccess: jest.fn() } },
+    },
+  }),
+}));
+
+const mockTextFilesCreate = jest.fn();
+const mockTextFilesUpload = jest.fn();
+jest.mock('../../../../hooks/use_agent_builder_service', () => ({
+  useAgentBuilderServices: () => ({
+    textFilesClient: { create: mockTextFilesCreate, upload: mockTextFilesUpload },
+  }),
 }));
 
 jest.mock('../../../../hooks/use_conversation', () => ({
@@ -77,7 +91,12 @@ const threeQuestions: AskUserQuestionItem[] = [
 ];
 
 describe('AskUserQuestionPrompt', () => {
-  beforeEach(() => mockReportEvent.mockClear());
+  beforeEach(() => {
+    mockReportEvent.mockClear();
+    mockAddDangerToast.mockClear();
+    mockTextFilesCreate.mockClear();
+    mockTextFilesUpload.mockClear();
+  });
 
   describe('Keyboard focus', () => {
     it('focuses the first option on mount', () => {
@@ -570,6 +589,113 @@ describe('AskUserQuestionPrompt', () => {
         AGENT_BUILDER_EVENT_TYPES.HitlQuestionAnswered,
         expect.objectContaining({ outcome: 'answered', used_custom_text: true })
       );
+    });
+  });
+
+  describe('file questions', () => {
+    const fileQuestion: AskUserQuestionItem = {
+      question: 'Upload your Sentinel rules export',
+      response_type: 'file',
+      multi_select: false,
+    };
+    const selectQuestion: AskUserQuestionItem = {
+      question: 'Pick a color',
+      multi_select: false,
+      options: [{ label: 'Red' }, { label: 'Blue' }],
+    };
+
+    const pickFile = async (container: HTMLElement, file: File) => {
+      const input = container.querySelector('input[type="file"]');
+      expect(input).not.toBeNull();
+      // applyAccept: false — the browser's accept filter is dialog-only; a dropped or force-picked
+      // unsupported file still reaches onChange, and the upload validation must reject it.
+      await userEvent.setup({ applyAccept: false }).upload(input as HTMLInputElement, file);
+    };
+
+    beforeEach(() => {
+      mockTextFilesCreate.mockResolvedValue({ file: { id: 'file-xyz' } });
+      mockTextFilesUpload.mockResolvedValue(undefined);
+    });
+
+    it('should show a file picker for a file question', () => {
+      renderWithProviders(
+        <AskUserQuestionPrompt promptId="p1" questions={[fileQuestion]} onSubmit={jest.fn()} />
+      );
+
+      expect(screen.getByTestId('agentBuilderAskUserQuestionPromptFilePicker')).toBeInTheDocument();
+      // options and the custom row are not offered for a file question
+      expect(
+        screen.queryByTestId('agentBuilderAskUserQuestionPromptCustomRow')
+      ).not.toBeInTheDocument();
+    });
+
+    it('should keep Continue disabled until the upload finishes', async () => {
+      const uploadGate = Promise.withResolvers<void>();
+      mockTextFilesUpload.mockReturnValue(uploadGate.promise);
+      const { container } = renderWithProviders(
+        <AskUserQuestionPrompt
+          promptId="p1"
+          questions={[fileQuestion, selectQuestion]}
+          onSubmit={jest.fn()}
+        />
+      );
+
+      const continueButton = screen.getByRole('button', { name: 'Continue' });
+      expect(continueButton).toBeDisabled();
+
+      await pickFile(container, new File(['{}'], 'rules.json'));
+      // still uploading — no answer yet
+      expect(continueButton).toBeDisabled();
+      expect(mockTextFilesCreate).toHaveBeenCalledWith({
+        name: 'rules.json',
+        mimeType: 'application/json',
+      });
+
+      await act(async () => uploadGate.resolve());
+      await waitFor(() => expect(continueButton).toBeEnabled());
+    });
+
+    it('should answer a file question with the uploaded attachment id as custom', async () => {
+      const onSubmit = jest.fn();
+      const { container } = renderWithProviders(
+        <AskUserQuestionPrompt promptId="p1" questions={[fileQuestion]} onSubmit={onSubmit} />
+      );
+
+      const file = new File(['{}'], 'rules.json');
+      await pickFile(container, file);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled());
+      await userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      const [response, attachments] = onSubmit.mock.calls[0];
+      expect(response.answers[0].custom).toEqual(expect.any(String));
+      expect(attachments).toEqual([
+        {
+          id: response.answers[0].custom,
+          type: 'text_file',
+          description: 'rules.json',
+          data: {
+            file_id: 'file-xyz',
+            name: 'rules.json',
+            mime_type: 'application/json',
+            size: file.size,
+          },
+        },
+      ]);
+    });
+
+    it('should reject an unsupported file and keep Submit disabled', async () => {
+      const onSubmit = jest.fn();
+      const { container } = renderWithProviders(
+        <AskUserQuestionPrompt promptId="p1" questions={[fileQuestion]} onSubmit={onSubmit} />
+      );
+
+      await pickFile(container, new File(['x'], 'rules.csv'));
+
+      await waitFor(() => expect(mockAddDangerToast).toHaveBeenCalledTimes(1));
+      expect(mockTextFilesCreate).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+      expect(onSubmit).not.toHaveBeenCalled();
     });
   });
 });

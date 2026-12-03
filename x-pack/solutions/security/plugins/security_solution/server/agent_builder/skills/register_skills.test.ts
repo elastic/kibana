@@ -111,3 +111,38 @@ describe('registerSkills - endpoint response actions', () => {
     expect(isAllowedBuiltinSkill(ENDPOINT_RESPONSE_ACTIONS_SKILL_ID)).toBe(true);
   });
 });
+
+describe('registerSkills - siem migration create skill', () => {
+  const CREATE_MIGRATION_SKILL_ID = 'automatic-migration-rules-create-migration';
+
+  const buildOpts = (agentBuilder: ReturnType<typeof createAllowListEnforcingAgentBuilder>) => ({
+    agentBuilder,
+    experimentalFeatures: { ...allowedExperimentalValues },
+    getStartServices: coreMock.createSetup().getStartServices,
+    logger: loggerMock.create(),
+    ml: undefined,
+    options: { endpointAppContextService: createMockEndpointAppContext().service },
+  });
+
+  it('should register the create skill when Sentinel rules migration is enabled', async () => {
+    const agentBuilder = createAllowListEnforcingAgentBuilder();
+
+    await expect(registerSkills(buildOpts(agentBuilder))).resolves.toBeUndefined();
+
+    expect(registeredSkillIds(agentBuilder)).toContain(CREATE_MIGRATION_SKILL_ID);
+  });
+
+  it('should not register the create skill when Sentinel rules migration is disabled', async () => {
+    const agentBuilder = createAllowListEnforcingAgentBuilder();
+    const opts = buildOpts(agentBuilder);
+
+    await expect(
+      registerSkills({
+        ...opts,
+        experimentalFeatures: { ...opts.experimentalFeatures, sentinelRulesMigration: false },
+      })
+    ).resolves.toBeUndefined();
+
+    expect(registeredSkillIds(agentBuilder)).not.toContain(CREATE_MIGRATION_SKILL_ID);
+  });
+});

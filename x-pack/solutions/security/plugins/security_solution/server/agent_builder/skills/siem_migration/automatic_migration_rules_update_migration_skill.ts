@@ -12,21 +12,25 @@ import {
   SIEM_MIGRATION_UPDATE_RULE_MIGRATION_TOOL_ID,
 } from '../../tools/siem_migrations';
 import {
-  AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK,
-  AUTOMATIC_MIGRATION_NAVIGATION_BLOCK,
+  getAutomaticRuleMigrationCapabilitiesBlock,
+  getAutomaticMigrationNavigationBlock,
   NAME_NEVER_ID_BLOCK,
   MIGRATION_NAME_DISAMBIGUATION_BLOCK,
   MIGRATION_TYPE_DISAMBIGUATION_BLOCK,
   AUTOMATIC_MIGRATION_GENERAL_GUIDELINES,
+  type RuleMigrationContentOptions,
 } from './rules/content';
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
-export const automaticMigrationRulesUpdateMigrationSkill = defineSkillType({
-  id: RULE_MIGRATION_SKILLS.UPDATE.id,
-  name: RULE_MIGRATION_SKILLS.UPDATE.id,
-  basePath: 'skills/security/siem_migrations',
-  description: RULE_MIGRATION_SKILLS.UPDATE.description,
-  content: `
+export const createAutomaticMigrationRulesUpdateMigrationSkill = ({
+  sentinelChatCreate,
+}: RuleMigrationContentOptions) =>
+  defineSkillType({
+    id: RULE_MIGRATION_SKILLS.UPDATE.id,
+    name: RULE_MIGRATION_SKILLS.UPDATE.id,
+    basePath: 'skills/security/siem_migrations',
+    description: RULE_MIGRATION_SKILLS.UPDATE.description,
+    content: `
 # Update an Automatic Rule Migration
 
 ## When to use this skill
@@ -36,7 +40,7 @@ export const automaticMigrationRulesUpdateMigrationSkill = defineSkillType({
 
 ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
-${AUTOMATIC_RULE_MIGRATION_CAPABILITIES_BLOCK}
+${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -66,13 +70,13 @@ ${MIGRATION_NAME_DISAMBIGUATION_BLOCK}
    has been renamed to 'Splunk Q3 - reviewed'"). The tool returns only \`{ ok: true, migration_id }\`;
    use the name from step 1, never the id.
 
-${AUTOMATIC_MIGRATION_NAVIGATION_BLOCK}
+${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
 
 To check migration progress, route the user to the **${RULE_MIGRATION_SKILLS.SUMMARIZE.id}** skill.
 `,
-  getRegistryTools: () => [
-    SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
-    SIEM_MIGRATION_UPDATE_RULE_MIGRATION_TOOL_ID,
-  ],
-});
+    getRegistryTools: () => [
+      SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID,
+      SIEM_MIGRATION_UPDATE_RULE_MIGRATION_TOOL_ID,
+    ],
+  });

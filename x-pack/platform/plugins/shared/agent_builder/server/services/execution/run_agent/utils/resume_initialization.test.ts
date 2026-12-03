@@ -26,6 +26,9 @@ import {
 } from '@kbn/agent-builder-common/agents/prompts';
 import type { RoundState } from '@kbn/agent-builder-common/chat/round_state';
 import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common/chat/timeline_events';
+import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
+import { AttachmentType } from '@kbn/agent-builder-common/attachments';
+import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type { ConversationTurn } from './conversation_turn';
 import { buildResumeInitialization } from './resume_initialization';
 
@@ -118,14 +121,24 @@ const makeTurn = ({
 const agentBuilderToLangchainIdMap = new Map([['my.tool', 'my_tool']]);
 const emptyPromptState: PromptStorageState = { responses: {} };
 
+/** Only `getAttachmentRecord` is consulted, and only for `file` question answers. */
+const stubAttachmentStateManager = (
+  records: Record<string, VersionedAttachment> = {}
+): AttachmentStateManager =>
+  ({
+    getAttachmentRecord: (id: string) => records[id],
+  } as unknown as AttachmentStateManager);
+
 const build = (
   turn: ConversationTurn,
   promptState: PromptStorageState = emptyPromptState,
-  eventEmitter: (event: unknown) => void = jest.fn()
+  eventEmitter: (event: unknown) => void = jest.fn(),
+  attachmentStateManager: AttachmentStateManager = stubAttachmentStateManager()
 ) =>
   buildResumeInitialization({
     turn,
     promptState,
+    attachmentStateManager,
     agentBuilderToLangchainIdMap,
     eventEmitter,
   });
@@ -266,6 +279,82 @@ describe('buildResumeInitialization', () => {
     });
     it('rejects several choices on a single-select question', () => {
       expect(() => build(turn, withAnswers([{ choice: [0, 1] }]))).toThrow(/multi/i);
+    });
+  });
+
+  describe('file question answers', () => {
+    const fileQuestion: AskUserQuestionItem = {
+      question: 'Upload the rules export',
+      response_type: 'file',
+      options: [],
+      multi_select: false,
+    };
+    const fileStep = createAskUserQuestionStep({ prompt_id: 's1', questions: [fileQuestion] });
+    const fileTurn = makeTurn({
+      steps: [fileStep],
+      pendingPrompts: [
+        { id: 's1', type: AgentPromptType.ask_user_question, questions: [fileQuestion] },
+      ],
+    });
+    const withAnswers = (answers: AskUserQuestionAnswer[]): PromptStorageState => ({
+      responses: { s1: { type: AgentPromptType.ask_user_question, response: { answers } } },
+    });
+    const makeAttachment = (id: string, type: string, active = true): VersionedAttachment => ({
+      id,
+      type,
+      versions: [
+        { version: 1, data: {}, created_at: '2026-01-01T00:00:00.000Z', content_hash: 'x' },
+      ],
+      current_version: 1,
+      active,
+    });
+
+    it('should accept a file answer whose attachment is sent in the same resume', () => {
+      const manager = stubAttachmentStateManager({
+        'att-1': makeAttachment('att-1', AttachmentType.textFile),
+      });
+
+      const init = build(fileTurn, withAnswers([{ custom: 'att-1' }]), jest.fn(), manager);
+
+      expect(init.steps[0]).toMatchObject({ answers: [{ custom: 'att-1' }] });
+    });
+
+    it('should reject a file answer naming an attachment of another type', () => {
+      const manager = stubAttachmentStateManager({
+        'att-1': makeAttachment('att-1', AttachmentType.image),
+      });
+
+      expect(() => build(fileTurn, withAnswers([{ custom: 'att-1' }]), jest.fn(), manager)).toThrow(
+        /not an active text file/
+      );
+    });
+
+    it('should reject a file answer naming a soft-deleted text file', () => {
+      const manager = stubAttachmentStateManager({
+        'att-1': makeAttachment('att-1', AttachmentType.textFile, false),
+      });
+
+      expect(() => build(fileTurn, withAnswers([{ custom: 'att-1' }]), jest.fn(), manager)).toThrow(
+        /not an active text file/
+      );
+    });
+
+    it('should reject choice on a file question', () => {
+      expect(() => build(fileTurn, withAnswers([{ choice: [0] }]))).toThrow(
+        /choice is not allowed on a file question/
+      );
+    });
+
+    it('should pass a non-id custom answer to a file question through as text', () => {
+      const init = build(fileTurn, withAnswers([{ custom: 'no file available' }]));
+
+      expect(init.steps[0]).toMatchObject({ answers: [{ custom: 'no file available' }] });
+    });
+
+    it('should accept a skipped file question', () => {
+      const init = build(fileTurn, withAnswers([{ skipped: true }]));
+
+      expect(init.steps[0]).toMatchObject({ answers: [{ skipped: true }] });
     });
   });
 

@@ -344,3 +344,57 @@ describe('useMessageEditor insertText', () => {
     expect(result.current.controller).toBe(controller);
   });
 });
+
+describe('useMessageEditor insertImagePlaceholder', () => {
+  let div: HTMLDivElement;
+
+  beforeEach(() => {
+    div = document.createElement('div');
+    div.contentEditable = 'true';
+    document.body.appendChild(div);
+  });
+
+  afterEach(() => {
+    document.body.removeChild(div);
+  });
+
+  const chipNames = () =>
+    Array.from(div.querySelectorAll<HTMLElement>('[data-image-placeholder]')).map(
+      (chip) => chip.dataset.placeholderName
+    );
+
+  it('should put a dropped image chip at the end when the caret is outside the editor', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+    div.textContent = 'hello world';
+    window.getSelection()?.removeAllRanges();
+
+    act(() => {
+      result.current.controller.insertImagePlaceholder('shot.png');
+    });
+
+    expect(chipNames()).toEqual(['shot.png']);
+    expect(div.lastChild?.previousSibling).toBe(div.querySelector('[data-image-placeholder]'));
+    expect(result.current.controller.isEmpty).toBe(false);
+  });
+
+  it('should insert the chip at the caret when the caret is inside the editor', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+    div.textContent = 'hello world';
+    const range = document.createRange();
+    range.setStart(div.firstChild!, 6);
+    range.collapse(true);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    act(() => {
+      result.current.controller.insertImagePlaceholder('shot.png');
+    });
+
+    expect(div.firstChild?.textContent).toBe('hello ');
+    expect(chipNames()).toEqual(['shot.png']);
+    expect(div.textContent?.endsWith('world')).toBe(true);
+  });
+});

@@ -82,9 +82,19 @@ export interface AskUserQuestionPromptDefinition {
   questions: AskUserQuestionItem[];
 }
 
+/** How an ask_user_question question is answered: by picking options (default) or by uploading a file. */
+export type AskUserQuestionResponseType = 'select' | 'file';
+
 export interface AskUserQuestionItem {
   question: string;
-  options: AskUserQuestionOption[];
+  /**
+   * `'select'` (default) presents `options` to pick from. `'file'` asks the user to upload one
+   * text file instead; the answer's `custom` field then carries the uploaded attachment's id.
+   * Optional because prompt definitions are persisted.
+   */
+  response_type?: AskUserQuestionResponseType;
+  /** Selectable options for `'select'` questions; empty or omitted for `'file'` questions. */
+  options?: AskUserQuestionOption[];
   multi_select: boolean;
 }
 

@@ -5,7 +5,15 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, EuiFlexItem, useEuiTheme, type EuiFlexGroupProps } from '@elastic/eui';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiPanel,
+  EuiText,
+  useEuiTheme,
+  type EuiFlexGroupProps,
+} from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
@@ -27,6 +35,8 @@ export interface AttachmentPillsRowProps {
   justifyContent?: EuiFlexGroupProps['justifyContent'];
   onRemoveAttachment?: (attachment: ConversationAttachment) => void;
   uploadingNames?: Set<string>;
+  /** Names of text files currently uploading; rendered as document-icon progress pills. */
+  uploadingFileNames?: Set<string>;
   hoveredImageName?: string | null;
 }
 
@@ -67,6 +77,54 @@ const UploadingImagePill: React.FC<{ name: string }> = ({ name }) => {
   );
 };
 
+const UploadingFilePill: React.FC<{ name: string }> = ({ name }) => {
+  const { euiTheme } = useEuiTheme();
+  const label = i18n.translate('xpack.agentBuilder.attachmentPillsRow.uploadingFileLabel', {
+    defaultMessage: 'Uploading {name}',
+    values: { name },
+  });
+  return (
+    <EuiPanel
+      hasShadow={false}
+      hasBorder
+      color="subdued"
+      paddingSize="s"
+      role="status"
+      aria-label={label}
+      css={css`
+        position: relative;
+        max-width: 200px;
+        overflow: hidden;
+        border: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseSubdued};
+      `}
+      data-test-subj={`agentBuilderUploadingFilePill-${name}`}
+    >
+      <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiIcon type="document" size="m" color="primary" aria-hidden={true} />
+        </EuiFlexItem>
+        <EuiFlexItem style={{ minWidth: 0 }}>
+          <EuiText size="xs">
+            <strong>{name}</strong>
+          </EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <div
+        css={css`
+          position: absolute;
+          bottom: 4px;
+          left: 4px;
+          right: 4px;
+          height: 2px;
+          ${imageUploadProgressTrackColorStyles(euiTheme)}
+        `}
+      >
+        <div css={imageUploadProgressFillStyles(euiTheme)} />
+      </div>
+    </EuiPanel>
+  );
+};
+
 const labels = {
   attachments: i18n.translate('xpack.agentBuilder.attachmentPillsRow.attachments', {
     defaultMessage: 'Attachments',
@@ -79,12 +137,18 @@ export const AttachmentPillsRow: React.FC<AttachmentPillsRowProps> = ({
   justifyContent = 'flexStart',
   onRemoveAttachment,
   uploadingNames,
+  uploadingFileNames,
   hoveredImageName,
 }) => {
   const { removeAttachment } = useConversationContext();
   const uploadingEntries = uploadingNames ? [...uploadingNames] : [];
+  const uploadingFileEntries = uploadingFileNames ? [...uploadingFileNames] : [];
 
-  if (attachments.length === 0 && uploadingEntries.length === 0) {
+  if (
+    attachments.length === 0 &&
+    uploadingEntries.length === 0 &&
+    uploadingFileEntries.length === 0
+  ) {
     return null;
   }
 
@@ -148,6 +212,11 @@ export const AttachmentPillsRow: React.FC<AttachmentPillsRowProps> = ({
       {uploadingEntries.map((name) => (
         <EuiFlexItem key={`uploading-${name}`} grow={false} role="listitem">
           <UploadingImagePill name={name} />
+        </EuiFlexItem>
+      ))}
+      {uploadingFileEntries.map((name) => (
+        <EuiFlexItem key={`uploading-file-${name}`} grow={false} role="listitem">
+          <UploadingFilePill name={name} />
         </EuiFlexItem>
       ))}
     </EuiFlexGroup>

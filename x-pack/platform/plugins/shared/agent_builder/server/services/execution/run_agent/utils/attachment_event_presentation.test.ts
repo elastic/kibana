@@ -84,6 +84,26 @@ describe('formatAttachmentEvent', () => {
     );
     expect(formatAttachmentEvent(attachmentEventFixture({ id: 'e' }))).not.toContain('hidden=');
   });
+
+  it("should show a new text file attachment's id and file name to the model", () => {
+    expect(
+      formatAttachmentEvent(
+        attachmentEventFixture({
+          id: 'e',
+          attachmentId: 'att-file-1',
+          attachmentType: 'text_file',
+          description: 'rules.json',
+          source: 'chat_input',
+        })
+      )
+    ).toBe(
+      [
+        '<conversation_event type="attachment_added" timestamp="2026-01-01T00:00:00Z">',
+        '  <attachment attachment_id="att-file-1" attachment_type="text_file" version="1" description="rules.json" actor="user" source="chat_input" />',
+        '</conversation_event>',
+      ].join('\n')
+    );
+  });
 });
 
 describe('createAttachmentNoticeRenderer', () => {

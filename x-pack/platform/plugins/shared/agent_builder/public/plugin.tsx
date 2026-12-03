@@ -18,6 +18,9 @@ import {
   CHAT_ATTACHMENT_IMAGES_FILE_KIND,
   MAX_IMAGE_BYTES,
   SUPPORTED_IMAGE_MIME_TYPES,
+  CHAT_ATTACHMENT_TEXT_FILES_FILE_KIND,
+  MAX_TEXT_FILE_BYTES,
+  TEXT_FILE_MIME_BY_EXTENSION,
 } from '@kbn/agent-builder-common/attachments';
 import { BehaviorSubject, distinctUntilChanged, type Subscription } from 'rxjs';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
@@ -159,6 +162,12 @@ export class AgentBuilderPlugin
       maxSizeBytes: MAX_IMAGE_BYTES,
     });
 
+    deps.files.registerFileKind({
+      id: CHAT_ATTACHMENT_TEXT_FILES_FILE_KIND,
+      allowedMimeTypes: Object.values(TEXT_FILE_MIME_BY_EXTENSION),
+      maxSizeBytes: MAX_TEXT_FILE_BYTES,
+    });
+
     registerApp({
       core,
       getServices: () => {
@@ -201,6 +210,10 @@ export class AgentBuilderPlugin
 
     const filesClient = startDependencies.files.filesClientFactory.asScoped(
       CHAT_ATTACHMENT_IMAGES_FILE_KIND
+    );
+
+    const textFilesClient = startDependencies.files.filesClientFactory.asScoped(
+      CHAT_ATTACHMENT_TEXT_FILES_FILE_KIND
     );
 
     const agentService = new AgentService({ http });
@@ -293,6 +306,7 @@ export class AgentBuilderPlugin
 
     const internalServices: AgentBuilderInternalService = {
       filesClient,
+      textFilesClient,
       agentService,
       attachmentsService,
       renderersService,

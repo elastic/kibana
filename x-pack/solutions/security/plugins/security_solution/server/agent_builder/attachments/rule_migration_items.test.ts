@@ -10,7 +10,9 @@ import { createRuleMigrationItemsAttachmentType } from './rule_migration_items';
 
 describe('createRuleMigrationItemsAttachmentType', () => {
   it('should describe every Automatic Rule Migration skill to the agent', () => {
-    const agentDescription = createRuleMigrationItemsAttachmentType().getAgentDescription!();
+    const agentDescription = createRuleMigrationItemsAttachmentType({
+      sentinelChatCreate: true,
+    }).getAgentDescription!();
 
     for (const { id, description } of Object.values(RULE_MIGRATION_SKILLS)) {
       expect(agentDescription).toContain(`- **${id}**`);
@@ -18,5 +20,13 @@ describe('createRuleMigrationItemsAttachmentType', () => {
         expect(agentDescription).toContain(line);
       }
     }
+  });
+
+  it('should not mention the create skill when Sentinel chat create is disabled', () => {
+    const agentDescription = createRuleMigrationItemsAttachmentType({
+      sentinelChatCreate: false,
+    }).getAgentDescription!();
+
+    expect(agentDescription).not.toContain(RULE_MIGRATION_SKILLS.CREATE.id);
   });
 });

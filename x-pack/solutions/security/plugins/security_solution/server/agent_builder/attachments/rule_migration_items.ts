@@ -18,7 +18,10 @@ import {
   SIEM_MIGRATION_UPDATE_TRANSLATED_RULE_TOOL_ID,
 } from '../tools/siem_migrations';
 import { RULE_MIGRATION_SKILLS } from '../skills/siem_migration/rules/skill_catalog';
-import { RULE_MIGRATION_SKILL_LIST } from '../skills/siem_migration/rules/content';
+import {
+  getRuleMigrationSkillList,
+  type RuleMigrationContentOptions,
+} from '../skills/siem_migration/rules/content';
 
 const ruleMigrationItemsDataSchema = z.object({
   migration_id: MigrationId,
@@ -28,7 +31,10 @@ const ruleMigrationItemsDataSchema = z.object({
 
 type RuleMigrationItemsAttachmentData = z.infer<typeof ruleMigrationItemsDataSchema>;
 
-export const createRuleMigrationItemsAttachmentType = (): AttachmentTypeDefinition => {
+export const createRuleMigrationItemsAttachmentType = ({
+  sentinelChatCreate,
+}: RuleMigrationContentOptions): AttachmentTypeDefinition => {
+  const skillList = getRuleMigrationSkillList({ sentinelChatCreate });
   return {
     id: SecurityAgentBuilderAttachments.ruleMigrationItems,
     validate: (input) => {
@@ -85,7 +91,7 @@ The payload contains the migration id and the specific rule ids.
 
 ## Available Skills (sibling workflows)
 
-${RULE_MIGRATION_SKILL_LIST}
+${skillList}
 
 ## Approach
 

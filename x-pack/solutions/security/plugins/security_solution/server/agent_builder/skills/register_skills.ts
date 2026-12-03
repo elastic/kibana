@@ -25,13 +25,14 @@ import { createInvestigateRuleSkill } from './investigate_rule';
 import { createFindRulesSkill } from './find_rules';
 import { siemReadinessSkill } from './siem_readiness';
 import {
-  automaticMigrationRulesStartMigrationSkill,
-  automaticMigrationRulesSummarizeSkill,
-  automaticMigrationRulesStopMigrationSkill,
-  automaticMigrationRulesUpdateMigrationSkill,
-  automaticMigrationRulesDeleteMigrationSkill,
-  automaticMigrationRulesUpdateTranslatedRuleSkill,
-  automaticMigrationRulesInstallRulesSkill,
+  createAutomaticMigrationRulesStartMigrationSkill,
+  createAutomaticMigrationRulesSummarizeSkill,
+  createAutomaticMigrationRulesStopMigrationSkill,
+  createAutomaticMigrationRulesUpdateMigrationSkill,
+  createAutomaticMigrationRulesDeleteMigrationSkill,
+  createAutomaticMigrationRulesUpdateTranslatedRuleSkill,
+  createAutomaticMigrationRulesInstallRulesSkill,
+  createAutomaticMigrationRulesCreateMigrationSkill,
 } from './siem_migration';
 import { entityAnalyticsLeadsSkill } from './entity_analytics_leads';
 import { createRecommendPrebuiltRulesSkill } from './recommend_prebuilt_rules';
@@ -115,13 +116,37 @@ export const registerSkills = async ({
     !experimentalFeatures.siemMigrationsDisabled &&
     experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled
   ) {
-    await agentBuilder.skills.register(automaticMigrationRulesSummarizeSkill);
-    await agentBuilder.skills.register(automaticMigrationRulesStartMigrationSkill);
-    await agentBuilder.skills.register(automaticMigrationRulesStopMigrationSkill);
-    await agentBuilder.skills.register(automaticMigrationRulesUpdateMigrationSkill);
-    await agentBuilder.skills.register(automaticMigrationRulesDeleteMigrationSkill);
-    await agentBuilder.skills.register(automaticMigrationRulesUpdateTranslatedRuleSkill);
-    await agentBuilder.skills.register(automaticMigrationRulesInstallRulesSkill);
+    // Sentinel create-from-chat additionally requires the Sentinel import feature. When off, the
+    // create skill is not registered and no sibling skill content may point at it.
+    const sentinelChatCreate =
+      experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled &&
+      experimentalFeatures.sentinelRulesMigration;
+    await agentBuilder.skills.register(
+      createAutomaticMigrationRulesSummarizeSkill({ sentinelChatCreate })
+    );
+    await agentBuilder.skills.register(
+      createAutomaticMigrationRulesStartMigrationSkill({ sentinelChatCreate })
+    );
+    await agentBuilder.skills.register(
+      createAutomaticMigrationRulesStopMigrationSkill({ sentinelChatCreate })
+    );
+    await agentBuilder.skills.register(
+      createAutomaticMigrationRulesUpdateMigrationSkill({ sentinelChatCreate })
+    );
+    await agentBuilder.skills.register(
+      createAutomaticMigrationRulesDeleteMigrationSkill({ sentinelChatCreate })
+    );
+    await agentBuilder.skills.register(
+      createAutomaticMigrationRulesUpdateTranslatedRuleSkill({ sentinelChatCreate })
+    );
+    await agentBuilder.skills.register(
+      createAutomaticMigrationRulesInstallRulesSkill({ sentinelChatCreate })
+    );
+    if (sentinelChatCreate) {
+      await agentBuilder.skills.register(
+        createAutomaticMigrationRulesCreateMigrationSkill({ sentinelChatCreate })
+      );
+    }
   }
 
   if (experimentalFeatures.leadGenerationEnabled) {

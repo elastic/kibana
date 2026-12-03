@@ -27,6 +27,8 @@ import {
   type PromptStorageState,
 } from '@kbn/agent-builder-common/agents/prompts';
 import { createAgentExecutionError } from '@kbn/agent-builder-common/base/errors';
+import { AttachmentType } from '@kbn/agent-builder-common/attachments';
+import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type { ToolCallWithIntent, ToolIdMapping } from '@kbn/agent-builder-genai-utils/langchain';
 import type { ResearchOutcome, ToolRenderStateMap } from '../transient_state';
 import type { ConversationTurn } from './conversation_turn';
@@ -53,6 +55,7 @@ const invalidState = (message: string) =>
 const applyAskAnswers = (
   steps: ConversationRoundStep[],
   promptState: PromptStorageState,
+  attachmentStateManager: AttachmentStateManager,
   eventEmitter: (event: ChatAgentEvent) => void
 ): { steps: ConversationRoundStep[]; consumedPromptIds: string[] } => {
   const consumedPromptIds: string[] = [];
@@ -67,7 +70,7 @@ const applyAskAnswers = (
       );
     }
     const response = stored.response;
-    validateResponse({ step, response });
+    validateResponse({ step, response, attachmentStateManager });
 
     eventEmitter(
       createUserQuestionAnsweredEvent({
@@ -86,16 +89,24 @@ const applyAskAnswers = (
 export const buildResumeInitialization = ({
   turn,
   promptState,
+  attachmentStateManager,
   agentBuilderToLangchainIdMap,
   eventEmitter,
 }: {
   turn: ConversationTurn;
   promptState: PromptStorageState;
+  /** Resolves the attachment ids a `file` question answer carries (already merged for this resume). */
+  attachmentStateManager: AttachmentStateManager;
   /** agent-builder tool id → LangChain tool name (`reverseMap(toolManager.getToolIdMapping())`). */
   agentBuilderToLangchainIdMap: ToolIdMapping;
   eventEmitter: (event: ChatAgentEvent) => void;
 }): ResumeInitialization => {
-  const { steps, consumedPromptIds } = applyAskAnswers(turn.steps, promptState, eventEmitter);
+  const { steps, consumedPromptIds } = applyAskAnswers(
+    turn.steps,
+    promptState,
+    attachmentStateManager,
+    eventEmitter
+  );
 
   // RoundState nodes are one per non-ask prompt: the tool calls that paused the run. Ask prompts
   // are stored as steps and have no node.
@@ -166,9 +177,11 @@ export const buildResumeInitialization = ({
 const validateResponse = ({
   step,
   response,
+  attachmentStateManager,
 }: {
   step: AskUserQuestionStep;
   response: AskUserQuestionPromptResponse;
+  attachmentStateManager: AttachmentStateManager;
 }): void => {
   if (response.answers.length !== step.questions.length) {
     throw new Error(
@@ -176,7 +189,13 @@ const validateResponse = ({
     );
   }
   step.questions.forEach((question, idx) => {
-    validateAnswer({ question, answer: response.answers[idx], idx, promptId: step.prompt_id });
+    validateAnswer({
+      question,
+      answer: response.answers[idx],
+      idx,
+      promptId: step.prompt_id,
+      attachmentStateManager,
+    });
   });
 };
 
@@ -185,11 +204,13 @@ const validateAnswer = ({
   answer,
   idx,
   promptId,
+  attachmentStateManager,
 }: {
   question: AskUserQuestionItem;
   answer: AskUserQuestionAnswer;
   idx: number;
   promptId: string;
+  attachmentStateManager: AttachmentStateManager;
 }): void => {
   const hasChoice = (answer.choice?.length ?? 0) > 0;
   const hasCustom = answer.custom != null && answer.custom !== '';
@@ -209,11 +230,32 @@ const validateAnswer = ({
     );
   }
 
+  // A `file` question is answered with the uploaded attachment's id in `custom`. Surfaces without
+  // a picker may still send free text (D7), so only a `custom` that names a known attachment is
+  // checked — every other `custom` passes through as text.
+  if (question.response_type === 'file') {
+    if (hasChoice) {
+      throw new Error(
+        `prompt_id ${promptId} answer[${idx}]: choice is not allowed on a file question`
+      );
+    }
+    if (answer.custom) {
+      const record = attachmentStateManager.getAttachmentRecord(answer.custom);
+      if (record && (record.type !== AttachmentType.textFile || record.active === false)) {
+        throw new Error(
+          `prompt_id ${promptId} answer[${idx}]: attachment ${answer.custom} is not an active text file`
+        );
+      }
+    }
+    return;
+  }
+
+  const options = question.options ?? [];
   if (answer.choice) {
     for (const c of answer.choice) {
-      if (c < 0 || c >= question.options.length) {
+      if (c < 0 || c >= options.length) {
         throw new Error(
-          `prompt_id ${promptId} answer[${idx}]: choice index ${c} out of bounds (options: ${question.options.length})`
+          `prompt_id ${promptId} answer[${idx}]: choice index ${c} out of bounds (options: ${options.length})`
         );
       }
     }
