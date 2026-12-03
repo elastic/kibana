@@ -106,6 +106,14 @@ export interface AiAgentSessionSummary {
     readonly source_refs?: Readonly<Partial<Record<SessionSource, SourceRef>>>;
     /** The launch was headless. Absent unless a source saw how it started: only Defend does. */
     readonly headless?: boolean;
+    /** The source authenticated the caller, so `requester_email` is who asked. Absent where the source only recorded an account. */
+    readonly requester_authenticated?: boolean;
+    /** The service account a hosted runtime executed as. Absent for a local tool. */
+    readonly runtime_account?: string;
+    /** Who created the agent's definition. It is never taken for the requester of a session. */
+    readonly creator?: string;
+    /** The tools the session used, as the source observed them. A tool the agent was configured with and never ran is not here. */
+    readonly tool_names?: readonly string[];
     /** Permission prompts were off. Absent unless a source established it, either way. */
     readonly permission_prompts_off?: boolean;
     /** Prompts the source reported. Absent where the source cannot see a prompt. */
@@ -171,6 +179,10 @@ export const AI_AGENT_SESSION_MAPPINGS = {
         commands: { type: 'integer' },
         command_names: { type: 'keyword' },
         requester_email: { type: 'keyword' },
+        requester_authenticated: { type: 'boolean' },
+        runtime_account: { type: 'keyword' },
+        creator: { type: 'keyword' },
+        tool_names: { type: 'keyword' },
         requester_domain: { type: 'keyword' },
         first_prompt: { type: 'keyword', ignore_above: MAX_FIRST_PROMPT_LENGTH + 100 },
         requests: { type: 'integer' },

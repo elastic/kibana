@@ -1,0 +1,201 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useMemo } from 'react';
+import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiIcon, EuiLink, EuiPanel, EuiText, EuiTitle } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import { buildDataTableRecord } from '@kbn/discover-utils';
+import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
+import { useRequesterPeople, getRequesterKey } from '../hooks/use_requester_people';
+import type { SessionRecord } from '../sessions/session_records';
+import { getAgentDisplayName } from '../utils';
+import { AI_SECURITY_SCOPE_ID } from '../constants';
+
+export const SESSION_MAP_TEST_ID = 'aiSessionMap';
+
+const t = (id: string, defaultMessage: string) =>
+  i18n.translate(`xpack.securitySolution.entityAnalytics.aiSecurity.sessionMap.${id}`, { defaultMessage });
+
+const ROLE = {
+  authenticatedRequester: t('role.authenticatedRequester', 'Authenticated requester'),
+  recordedAccount: t('role.recordedAccount', 'Recorded account · authentication unverified'),
+  localAccount: t('role.localAccount', 'Local account'),
+  executingServiceAccount: t('role.executingServiceAccount', 'Executing service account'),
+  creator: t('role.creator', 'Creator'),
+  machine: t('role.machine', 'Machine'),
+  session: t('role.session', 'Session'),
+  tool: t('role.tool', 'Tool used'),
+};
+const TITLE = t('title', 'Who, where and what');
+const NO_TOOLS = t('noTools', 'No source named a tool for this session');
+const OPEN_PERSON = t('openPerson', 'Open the person');
+const OPEN_HOST = t('openHost', 'Open the host');
+
+interface MapNode {
+  readonly id: string;
+  readonly role: string;
+  readonly name: string;
+  readonly onOpen?: () => void;
+  readonly openLabel?: string;
+}
+
+const NodeCard = ({ node }: { node: MapNode }) => (
+  <EuiPanel hasBorder paddingSize="s" data-test-subj={`aiSessionMapNode-${node.id}`}>
+    <EuiText size="xs" color="subdued">
+      {node.role}
+    </EuiText>
+    {node.onOpen ? (
+      <EuiLink onClick={node.onOpen} aria-label={node.openLabel} data-test-subj={`aiSessionMapOpen-${node.id}`}>
+        {node.name}
+      </EuiLink>
+    ) : (
+      <EuiText size="s">
+        <strong>{node.name}</strong>
+      </EuiText>
+    )}
+  </EuiPanel>
+);
+
+const Column = ({ nodes }: { nodes: readonly MapNode[] }) => (
+  <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
+    {nodes.map((node) => (
+      <EuiFlexItem key={node.id} grow={false}>
+        <NodeCard node={node} />
+      </EuiFlexItem>
+    ))}
+  </EuiFlexGroup>
+);
+
+const Arrow = () => (
+  <EuiFlexItem grow={false} css={{ alignSelf: 'center' }}>
+    <EuiIcon type="sortRight" color="subdued" aria-hidden={true} />
+  </EuiFlexItem>
+);
+
+/**
+ * One session and the actors its own summary names, each with its role: who asked, who created the
+ * agent, the machine or runtime, and the tools it used. Every link is one the summary states. Nothing
+ * is joined from a name or a time, so another session of the same person or machine isn't drawn here.
+ * With Entity Store on, the requester opens the person's flyout and the machine opens the host's.
+ */
+export const SessionMap = ({ session }: { session: SessionRecord }) => {
+  const { openUserFlyout, openHostFlyout } = useFlyoutApi();
+  const accounts = useMemo(
+    () => (session.requesterEmail ? [{ toolName: session.agentName, accountEmail: session.requesterEmail }] : []),
+    [session.agentName, session.requesterEmail]
+  );
+  const people = useRequesterPeople(accounts);
+  const stored = session.requesterEmail
+    ? people.data?.byAccount.get(getRequesterKey(session.agentName, session.requesterEmail))
+    : undefined;
+  const storeOn = people.data?.installed ?? false;
+
+  const who: MapNode[] = [
+    ...(session.requesterEmail
+      ? [
+          {
+            id: 'requester',
+            role: session.requesterAuthenticated ? ROLE.authenticatedRequester : ROLE.recordedAccount,
+            name: stored?.person?.name ?? session.requesterEmail,
+            ...(stored && {
+              onOpen: () =>
+                openUserFlyout({
+                  userName: stored.person?.name ?? session.requesterEmail ?? '',
+                  entityId: stored.person?.entityId ?? stored.accountEntityId,
+                  scopeId: AI_SECURITY_SCOPE_ID,
+                }),
+              openLabel: OPEN_PERSON,
+            }),
+          },
+        ]
+      : []),
+    ...(session.creator ? [{ id: 'creator', role: ROLE.creator, name: session.creator }] : []),
+  ];
+  const where: MapNode[] = [
+    ...(session.runtimeAccount
+      ? [{ id: 'runtime', role: ROLE.executingServiceAccount, name: session.runtimeAccount }]
+      : []),
+    ...(session.hostId || session.hostName
+      ? [
+          {
+            id: 'machine',
+            role: ROLE.machine,
+            name: session.hostName ?? session.hostId ?? '',
+            ...(storeOn && {
+              onOpen: () =>
+                openHostFlyout({
+                  hostName: session.hostName ?? session.hostId ?? '',
+                  hit: buildDataTableRecord({
+                    _id: session.id,
+                    _index: '',
+                    _source: { host: { id: session.hostId, name: session.hostName } },
+                  }),
+                  scopeId: AI_SECURITY_SCOPE_ID,
+                }),
+              openLabel: OPEN_HOST,
+            }),
+          },
+        ]
+      : []),
+    ...(session.userName ? [{ id: 'local', role: ROLE.localAccount, name: session.userName }] : []),
+  ];
+  const middle: MapNode[] = [
+    {
+      id: 'session',
+      role: `${ROLE.session} · ${getAgentDisplayName(session.agentName)}`,
+      name: session.vendorSessionId ?? session.processEntityId ?? session.id,
+    },
+  ];
+  const tools = session.toolNames ?? [];
+
+  return (
+    <EuiPanel hasBorder paddingSize="m" data-test-subj={SESSION_MAP_TEST_ID}>
+      <EuiTitle size="xxs">
+        <h4>{TITLE}</h4>
+      </EuiTitle>
+      <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false} wrap={false}>
+        {who.length > 0 && (
+          <>
+            <EuiFlexItem>
+              <Column nodes={who} />
+            </EuiFlexItem>
+            <Arrow />
+          </>
+        )}
+        <EuiFlexItem>
+          <Column nodes={middle} />
+        </EuiFlexItem>
+        {where.length > 0 && (
+          <>
+            <Arrow />
+            <EuiFlexItem>
+              <Column nodes={where} />
+            </EuiFlexItem>
+          </>
+        )}
+        <Arrow />
+        <EuiFlexItem>
+          <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+            {tools.length > 0 ? (
+              tools.map((tool) => (
+                <EuiFlexItem key={tool} grow={false}>
+                  <EuiBadge color="hollow" data-test-subj="aiSessionMapTool">
+                    {tool}
+                  </EuiBadge>
+                </EuiFlexItem>
+              ))
+            ) : (
+              <EuiText size="xs" color="subdued" data-test-subj="aiSessionMapNoTools">
+                {NO_TOOLS}
+              </EuiText>
+            )}
+          </EuiFlexGroup>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    </EuiPanel>
+  );
+};

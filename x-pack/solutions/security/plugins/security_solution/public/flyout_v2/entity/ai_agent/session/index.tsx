@@ -7,13 +7,21 @@
 
 import type { FC } from 'react';
 import React, { memo } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader, EuiSkeletonText, EuiText, EuiTitle } from '@elastic/eui';
+import {
+  EuiFlyoutBody,
+  EuiFlyoutHeader,
+  EuiSkeletonText,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 import type { AgentIdentity } from '../../../../entity_analytics/components/ai_security/types';
 import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
 import { SingleSession } from '../../../../entity_analytics/components/ai_security/session_view/agent_activity';
+import { SessionMap } from '../../../../entity_analytics/components/ai_security/session_view/session_map';
 
 export const AI_AGENT_SESSION_TEST_IDS = {
   root: 'aiAgentSessionFlyout',
@@ -82,6 +90,8 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
+        <SessionMap session={record} />
+        <EuiSpacer size="m" />
         <SingleSession agent={identity} sessions={data} />
       </EuiFlyoutBody>
     </>

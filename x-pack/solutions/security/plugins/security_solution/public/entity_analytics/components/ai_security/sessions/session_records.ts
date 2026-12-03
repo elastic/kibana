@@ -30,6 +30,11 @@ export interface SessionRecord {
   readonly agentName: string;
   /** The account email as a source reported it. */
   readonly requesterEmail?: string;
+  readonly requesterAuthenticated?: boolean;
+  readonly runtimeAccount?: string;
+  readonly creator?: string;
+  /** Tools the session used, as the source observed them. */
+  readonly toolNames?: readonly string[];
   /** The first prompt, cut at 2,000 characters. Absent when the vendor sent no prompt text. */
   readonly firstPrompt?: string;
   readonly models?: readonly string[];
@@ -81,6 +86,10 @@ export const SESSION_COLUMNS = [
   'ai_agent_session.commands',
   'ai_agent_session.command_names',
   'ai_agent_session.requester_email',
+  'ai_agent_session.requester_authenticated',
+  'ai_agent_session.runtime_account',
+  'ai_agent_session.creator',
+  'ai_agent_session.tool_names',
   'ai_agent_session.first_prompt',
   'ai_agent_session.requests',
   'ai_agent_session.files_outside_working_directory',
@@ -112,6 +121,10 @@ export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | u
     agentId,
     agentName: firstString(row['gen_ai.agent.name']) ?? '',
     requesterEmail: firstString(row['ai_agent_session.requester_email']),
+    requesterAuthenticated: toBoolean(row['ai_agent_session.requester_authenticated']),
+    runtimeAccount: firstString(row['ai_agent_session.runtime_account']),
+    creator: firstString(row['ai_agent_session.creator']),
+    toolNames: row['ai_agent_session.tool_names'] == null ? undefined : toStringArray(row['ai_agent_session.tool_names']),
     firstPrompt: firstString(row['ai_agent_session.first_prompt']),
     models: row['gen_ai.request.model'] == null ? undefined : toStringArray(row['gen_ai.request.model']),
     requests: toNumber(row['ai_agent_session.requests']),

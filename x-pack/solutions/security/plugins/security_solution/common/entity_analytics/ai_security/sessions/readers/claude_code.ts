@@ -48,6 +48,7 @@ export const normaliseClaudeCodeSession = (
   const commands = toolResults.flatMap(({ toolName, commandLine }) =>
     toolName === 'Bash' && commandLine ? [commandLine] : []
   );
+  const toolNames = [...new Set(toolResults.flatMap(({ toolName }) => toolName ?? []))];
   const models = [...new Set(requests.flatMap(({ model }) => model ?? []))];
   const bypass = sorted.some(
     ({ eventName, toMode }) => eventName === 'permission_mode_changed' && toMode === BYPASS_MODE
@@ -73,6 +74,7 @@ export const normaliseClaudeCodeSession = (
       ...(tenantId && { tenantId }),
       prompts: sorted.filter(({ eventName }) => eventName === 'user_prompt').length,
       toolCalls: toolResults.length,
+      ...(toolNames.length > 0 && { toolNames }),
       ...(commands.length > 0 && { commands }),
       ...(firstPrompt && { firstPrompt }),
       ...(bypass && { permissionPromptsOff: true }),

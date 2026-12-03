@@ -17,6 +17,14 @@ export interface GroupFacts {
   readonly end?: string;
   /** The account email as the source reported it. */
   readonly requesterEmail?: string;
+  /** The source authenticated the caller: `requesterEmail` is who asked, not just an account on a record. */
+  readonly requesterAuthenticated?: boolean;
+  /** The service account a hosted runtime executed as. */
+  readonly runtimeAccount?: string;
+  /** Who created the agent's definition. */
+  readonly creator?: string;
+  /** Tools the session used, as observed. */
+  readonly toolNames?: readonly string[];
   /** The organisation or tenant the source reported, which the document ID includes. */
   readonly tenantId?: string;
   /** The source's own agent ID, for an agent that runs in its service. */

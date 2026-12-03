@@ -93,6 +93,10 @@ const groupFacts = (group: NormalisedGroup | undefined) => {
         first_prompt: facts.firstPrompt.slice(0, MAX_FIRST_PROMPT_LENGTH),
       }),
       ...(facts?.requests !== undefined && { requests: facts.requests }),
+      ...(facts?.requesterAuthenticated && { requester_authenticated: true }),
+      ...(facts?.runtimeAccount && { runtime_account: facts.runtimeAccount }),
+      ...(facts?.creator && { creator: facts.creator }),
+      ...(facts?.toolNames && facts.toolNames.length > 0 && { tool_names: facts.toolNames }),
     },
   };
 };

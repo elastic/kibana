@@ -60,7 +60,9 @@ const toRisk = (row: EsqlRecord): PersonRisk | undefined => {
  * finds no index and returns `installed: false`, and the page shows the account as the source
  * reported it. Nothing here is needed to list or open a session.
  */
-export const useRequesterPeople = (groups: readonly AgentGroupRow[]) => {
+export const useRequesterPeople = (
+  groups: ReadonlyArray<Pick<AgentGroupRow, 'toolName' | 'accountEmail'>>
+) => {
   const { data } = useKibana().services;
   const spaceId = useSpaceId();
   const tools = useMemo(
