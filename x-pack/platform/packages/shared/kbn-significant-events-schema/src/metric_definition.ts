@@ -17,47 +17,47 @@ export const METRIC_DEFINITION_SCHEMA_VERSION = 1 as const;
 export const METRIC_DEFINITION_ID_SUFFIX = '_def' as const;
 
 const MAX_FIELD_LENGTH = 512;
-const fieldName = z.string().min(1).max(MAX_FIELD_LENGTH);
-const shortText = z.string().max(MAX_ID_LENGTH);
+export const metricDefinitionSchema = lazySchema(() => {
+  const fieldName = z.string().min(1).max(MAX_FIELD_LENGTH);
+  const shortText = z.string().max(MAX_ID_LENGTH);
 
-const unitSchema = z.enum([
-  'ns',
-  'us',
-  'ms',
-  's',
-  'bytes',
-  'ratio',
-  'percent',
-  'count',
-  'count_per_s',
-  'bytes_per_s',
-  'celsius',
-  'other',
-]);
+  const unitSchema = z.enum([
+    'ns',
+    'us',
+    'ms',
+    's',
+    'bytes',
+    'ratio',
+    'percent',
+    'count',
+    'count_per_s',
+    'bytes_per_s',
+    'celsius',
+    'other',
+  ]);
 
-const readSchema = z.object({
-  query_mode: z.enum(['TS', 'FROM']),
-  recipe: z.enum([
-    'rate',
-    'increase',
-    'delta_sum',
-    'gauge',
-    'percentile',
-    'histogram_count_rate',
-    'histogram_sum_rate',
-    'inverse_success_ratio',
-    'state_match',
-  ]),
-  percentile: z.number().min(1).max(99.9).optional(),
-  histogram_conversion: z.literal('TO_EXPONENTIAL_HISTOGRAM').optional(),
-  gauge_agg: z.enum(['avg', 'max', 'min']).optional(),
-  state_values: z.array(z.string().max(64)).max(10).optional(),
-});
+  const readSchema = z.object({
+    query_mode: z.enum(['TS', 'FROM']),
+    recipe: z.enum([
+      'rate',
+      'increase',
+      'delta_sum',
+      'gauge',
+      'percentile',
+      'histogram_count_rate',
+      'histogram_sum_rate',
+      'inverse_success_ratio',
+      'state_match',
+    ]),
+    percentile: z.number().min(1).max(99.9).optional(),
+    histogram_conversion: z.literal('TO_EXPONENTIAL_HISTOGRAM').optional(),
+    gauge_agg: z.enum(['avg', 'max', 'min']).optional(),
+    state_values: z.array(z.string().max(64)).max(10).optional(),
+  });
 
-const checkSchema = z.enum(['pass', 'fail', 'skipped']);
+  const checkSchema = z.enum(['pass', 'fail', 'skipped']);
 
-export const metricDefinitionSchema = lazySchema(() =>
-  z.object({
+  return z.object({
     schema_version: z.literal(METRIC_DEFINITION_SCHEMA_VERSION),
     origin: z.enum(['catalog', 'agent']),
     /** Catalog signal id for a binding; null for an agent-made definition. */
@@ -132,8 +132,8 @@ export const metricDefinitionSchema = lazySchema(() =>
       })
       .nullable(),
     produced_by: z.object({ code_version: shortText, at: z.string().max(64) }),
-  })
-);
+  });
+});
 
 export type MetricDefinition = z.infer<typeof metricDefinitionSchema>;
 

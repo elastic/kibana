@@ -10,6 +10,8 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { MAX_ID_LENGTH } from '@kbn/significant-events-schema';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
+import type { ElasticsearchClient } from '@kbn/core/server';
+import type { ESQLSearchResponse } from '@kbn/es-types';
 import { createServerRoute } from '../../create_server_route';
 import { assertSignificantEventsAccess } from '../../utils/assert_significant_events_access';
 import { getRequestAbortSignal } from '../../utils/get_request_abort_signal';
@@ -18,14 +20,12 @@ import { createSignificantEventsAvailability } from '../../../agent_builder/tool
 import { runMetricsOnboardingAgent } from '../../../lib/significant_events/metrics/onboarding_agent/run_metrics_onboarding_agent';
 import { DEFAULT_METRICS_ONBOARDING_BUDGET } from '../../../lib/significant_events/metrics/onboarding_agent/run_budget';
 import { describeKnownDefinitions } from '../../../lib/significant_events/metrics/onboarding_agent/known_knowledge';
-import type { ESQLSearchResponse } from '@kbn/es-types';
 import type {
   EvidenceRow,
   FieldCapsEntry,
 } from '../../../lib/significant_events/metrics/field_facts/gather_field_evidence';
 import { gatherFieldEvidence } from '../../../lib/significant_events/metrics/field_facts/gather_field_evidence';
 import { describeField } from '../../../lib/significant_events/metrics/field_facts/describe_field';
-import type { ElasticsearchClient } from '@kbn/core/server';
 import { loadCatalog } from '../../../lib/significant_events/metrics/catalog/load_catalog';
 import { buildBindings } from '../../../lib/significant_events/metrics/bindings/build_bindings';
 import { runPreviews } from '../../../lib/significant_events/metrics/definitions/run_previews';
@@ -145,7 +145,7 @@ const exploreMetricsRoute = createServerRoute({
   },
 });
 
-const isoTime = z.iso.datetime({ offset: true });
+const isoTime = () => z.iso.datetime({ offset: true });
 
 // POC: part B field facts for one index and an absolute window. Reads only; writes nothing.
 const fieldFactsRoute = createServerRoute({
@@ -164,9 +164,9 @@ const fieldFactsRoute = createServerRoute({
     z.object({
       body: z.object({
         index: z.string().min(1).max(1024),
-        from: isoTime,
-        to: isoTime,
-        as_of: isoTime.optional(),
+        from: isoTime(),
+        to: isoTime(),
+        as_of: isoTime().optional(),
         sample_minutes: z.number().int().min(5).max(1440).optional(),
       }),
     })
@@ -215,9 +215,9 @@ const bindingsRoute = createServerRoute({
     z.object({
       body: z.object({
         index: z.string().min(1).max(1024),
-        from: isoTime,
-        to: isoTime,
-        as_of: isoTime.optional(),
+        from: isoTime(),
+        to: isoTime(),
+        as_of: isoTime().optional(),
         preview_minutes: z.number().int().min(5).max(1440).optional(),
         store_source_id: z.string().max(MAX_ID_LENGTH).optional(),
       }),

@@ -42,16 +42,6 @@ export const definitionId = (definition: MetricDefinition): string => {
 };
 
 const TIME_IN_MS: Readonly<Record<string, number>> = { ns: 1e-6, us: 1e-3, ms: 1, s: 1000 };
-const UCUM_TO_UNIT: Readonly<Record<string, Unit>> = {
-  ns: 'ns',
-  us: 'us',
-  ms: 'ms',
-  s: 's',
-  By: 'bytes',
-  '1': 'ratio',
-  '%': 'percent',
-};
-
 /** Returns the factor from a convention unit to the catalog signal's unit, or 1. */
 const scaleTo = (fromUcum: string, to: Unit): number => {
   if (TIME_IN_MS[fromUcum] !== undefined && TIME_IN_MS[to] !== undefined) {
