@@ -77,10 +77,23 @@ describe('escapeKuery', () => {
     expect(escapeKuery(value)).toBe(expected);
   });
 
-  test('should escape a lowercase "not" as a unicode sequence so it is not read as a newline escape', () => {
+  test('should escape a standalone "not" as a unicode sequence so it is not read as a newline escape', () => {
     expect(escapeKuery('do not touch')).toBe('do \\u006eot touch');
-    expect(escapeKuery('Not found')).toBe('\\Not found');
+    expect(escapeKuery('Not found')).toBe('\\u004eot found');
   });
+
+  // Only "not" is quote-safe; other escapes (\and, \*, \:) stay literal inside quotes, use escapeQuotes there.
+  test.each(['NOT', 'Not', 'not', 'team NOT', 'team not', 'NOT bar'])(
+    'should keep a standalone "not" intact when quoted: %p',
+    (value) => {
+      const expected = nodeTypes.function.buildNodeWithArgumentNodes('is', [
+        nodeTypes.literal.buildNode('message'),
+        nodeTypes.literal.buildNode(value, true),
+      ]);
+
+      expect(fromKueryExpression(`message: "${escapeKuery(value)}"`)).toEqual(expected);
+    }
+  );
 
   test('should not escape "not" inside a word', () => {
     expect(escapeKuery('cannot connect')).toBe('cannot connect');
