@@ -8,6 +8,7 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import type { SourcesClient } from '@kbn/nightshift-sources-plugin/server';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { SourceChangeEvent } from '@kbn/nightshift-sources-plugin/server';
 import type { SourceKnowledgeStateClient } from '../../../lib/knowledge_indicators/source_knowledge_state';
@@ -253,6 +254,24 @@ describe('reconcileSourceCatalog', () => {
       sourceSlug: 'orphan-b-slug',
       request,
     });
+    expect(kiClient.deleteOwnedRules).toHaveBeenCalledWith('gone-1');
+  });
+
+  it("does not fail the sweep when an orphan run's task is already running, and still retires gone sources", async () => {
+    const kiClient = makeKiClient(['gone-1']);
+    cancelBySource.mockRejectedValueOnce(new TaskAlreadyRunningError('workflow-wake-1'));
+
+    await expect(
+      reconcileSourceCatalog({
+        sourcesClient: makeSourcesClient([]),
+        kiClient,
+        onboardingClient: onboardingWithRuns(['orphan-a-slug']),
+        maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
+        request,
+      })
+    ).resolves.toBeDefined();
+
+    expect(cancelBySource).toHaveBeenCalledTimes(1);
     expect(kiClient.deleteOwnedRules).toHaveBeenCalledWith('gone-1');
   });
 
