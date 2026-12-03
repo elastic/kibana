@@ -69,6 +69,7 @@ These are product calls. Each one needs an owner and a sentence on the issue bef
 - [x] Lead the step docs and examples with a fixed command, a fixed connector id, and absolute paths. Dynamic values go in through fixed `env` names. The script validates each value.
 - [x] State in the docs that templating untrusted input into `command` runs as the SSH user, that a rendered `connector-id` can select another SSH connector the run principal may already execute, and that upload replaces an existing file.
 - [x] State that stdout, stderr, and downloaded contents are untrusted. Kibana shows them as JSON text. A downstream step, app, or model has to render them safely and validate them before they drive a sensitive action.
+- [x] Reject a remote path or working directory that does not start with `/`. Upload, download, and `ssh.run` `cwd`.
 
 ## Ticket, or accept in writing
 

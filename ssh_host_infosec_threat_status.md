@@ -25,7 +25,7 @@ In scope is the SSH connector, its form, its schema, and the `ssh.*` steps. Out 
 | TH02 remove Agent Builder from this connector | Kept | Product requires Agent Builder to use this connector. `AgentBuilderConnectorFeatureId` stays on the SSH connector type. |
 | TH02 per-call confirmation for the generic agent tool | Out of scope | That tool's confirmation policy defaults to `never` in Agent Builder. Changing it is an Agent Builder tool change. |
 | TH03 document fixed commands, env for dynamic values, upload replaces a file, output is untrusted | Built | Step docs for `ssh.run`, `ssh.uploadFile`, and `ssh.downloadFile`. Examples keep the command, connector id, and paths fixed. Dynamic values go through `env`. The docs say upload replaces a file and that command output and downloaded content are untrusted. |
-| TH03 require an absolute path | In scope | Connector and step schemas. Today a path only has to be non-empty and at most 4096 characters. |
+| TH03 require an absolute path | Built | Upload, download, and `ssh.run` `cwd` reject a path that does not start with `/`. A relative path is no longer resolved from the SSH user's home or the job directory. |
 | TH03 stop the engine from templating untrusted text into `command` | Out of scope | Templating is the workflow engine. The connector receives the rendered script. |
 | TH04 hide command, logs, and downloaded contents by default | Out of scope | The engine stores rendered step input and results, and the step read API returns them, for every step type. |
 | TH05 document `allowedHosts` plus egress | In scope | Docs. `allowedHosts` already runs. It matches the hostname string, not the resolved address or the port. |
@@ -38,6 +38,6 @@ In scope is the SSH connector, its form, its schema, and the `ssh.*` steps. Out 
 
 ## Build
 
-TH01 is built except the audit event. TH07 is built except cancelling an in-flight connect, exec, or transfer, which is skipped. The TH03 step docs are written. Next, still outside Actions: TH06, the TH05 docs, and requiring an absolute path.
+TH01 is built except the audit event. TH07 is built except cancelling an in-flight connect, exec, or transfer, which is skipped. The TH03 step docs are written, and a remote path has to be absolute. Next, still outside Actions: TH06 and the TH05 docs.
 
 The TH01 audit gap stays open: a connector save still records who saved it and which connector, and does not record that host-key verification was skipped.

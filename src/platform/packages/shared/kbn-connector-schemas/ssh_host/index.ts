@@ -20,6 +20,7 @@ export {
   UploadFileParamsSchema,
   VerifiedSshIdentitySchema,
   DescribeIdentityParamsSchema,
+  absoluteRemotePath,
 } from './schemas/latest';
 
 export type {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { absoluteRemotePath } from '@kbn/connector-schemas/ssh_host';
 import { i18n } from '@kbn/i18n';
 import { StepCategory } from '@kbn/workflows';
 import { lazySchema, z } from '@kbn/zod/v4';
@@ -20,7 +21,7 @@ export const ConfigSchema = lazySchema(() =>
 
 export const InputSchema = lazySchema(() =>
   z.object({
-    remotePath: z.string().min(1),
+    remotePath: absoluteRemotePath(),
     content: z.string(),
   })
 );
@@ -67,7 +68,7 @@ Writing \`remotePath\` replaces an existing file at that path. There is no overw
 
 ## Inputs
 
-- **remotePath** (required): Fixed absolute path on the remote host. An existing file at this path is replaced.
+- **remotePath** (required): Fixed absolute path on the remote host. A relative path is rejected. An existing file at this path is replaced.
 - **content** (required): Text content to write. Treat content that came from an earlier step as data, not as a command.
 
 ## Output

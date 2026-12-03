@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { absoluteRemotePath } from '@kbn/connector-schemas/ssh_host';
 import { i18n } from '@kbn/i18n';
 import { StepCategory } from '@kbn/workflows';
 import { lazySchema, z } from '@kbn/zod/v4';
@@ -24,7 +25,7 @@ export const InputSchema = lazySchema(() =>
   z.object({
     command: z.string().max(REMOTE_HOST_COMMAND_TEMPLATE_MAX_CHARS),
     env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), z.string()).optional(),
-    cwd: z.string().optional(),
+    cwd: absoluteRemotePath().optional(),
   })
 );
 
@@ -94,7 +95,7 @@ becomes the step output. Standard output and stderr are captured to logs.
 
 - **command** (required): Fixed shell command to execute on the remote host.
 - **env** (optional): Key-value map of environment variables exported before \`command\` runs. Keys must be valid shell identifiers. Use these for dynamic values.
-- **cwd** (optional): Absolute working directory for \`command\`.
+- **cwd** (optional): Absolute working directory for \`command\`. A relative path is rejected.
 
 ## Output
 
