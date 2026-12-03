@@ -29,9 +29,9 @@ These are product calls. Each one needs an owner and a sentence on the issue bef
 
 ### TH06 — Kibana availability
 
-- Keep a client `error` listener for the life of the connection. `openClient` uses `client.once('error')` and removes it on `ready`, so a second `error` before `ready` is unhandled and can crash the process.
-- Put a deadline on the whole operation, including SFTP. The exec timeout starts only after the server accepts the request. Upload and download have no deadline.
-- Cap pooled sessions, in-flight operations, and total buffered bytes per connector. Exec currently buffers up to 100 MiB per stream, and uploads hold the base64 payload and the decoded copy.
+- [x] Keep a client `error` listener for the life of the connection. `openClient` uses `client.once('error')` and removes it on `ready`, so a second `error` before `ready` is unhandled and can crash the process.
+- [x] Put a deadline on the whole operation, including SFTP. The exec timeout starts only after the server accepts the request. Upload and download have no deadline.
+- [x] Cap pooled sessions, in-flight operations, and total buffered bytes per connector. Exec currently buffers up to 100 MiB per stream, and uploads hold the base64 payload and the decoded copy.
 
 ### TH07 — remote job lifecycle
 
