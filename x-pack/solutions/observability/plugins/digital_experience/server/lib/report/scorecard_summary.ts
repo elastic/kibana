@@ -182,8 +182,13 @@ const escapeTableCell = (value: string): string =>
 const escapeMarkdownUrl = (url: string): string =>
   url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20');
 
-const formatAssessment = ({ current, previous }: ScorecardReport['coreWebVitals']): string => {
-  const details = [
+/** The assessment as a title and its details: the vitals that fail and the previous period's result. */
+export const describeCoreWebVitalsAssessment = ({
+  current,
+  previous,
+}: ScorecardReport['coreWebVitals']): { title: string; details: string } => ({
+  title: ASSESSMENT_TITLES[current.status],
+  details: [
     ...(current.failing.length > 0
       ? [
           i18n.translate('xpack.digitalExperience.report.summary.assessmentFailing', {
@@ -198,9 +203,12 @@ const formatAssessment = ({ current, previous }: ScorecardReport['coreWebVitals'
       defaultMessage: 'Previous period: {result}.',
       values: { result: ASSESSMENT_RESULTS[previous.status] },
     }),
-  ].join(' ');
+  ].join(' '),
+});
 
-  return `**${ASSESSMENT_TITLES[current.status]}** ${details}`;
+const formatAssessment = (coreWebVitals: ScorecardReport['coreWebVitals']): string => {
+  const { title, details } = describeCoreWebVitalsAssessment(coreWebVitals);
+  return `**${title}** ${details}`;
 };
 
 const formatHighlightItem = (measure: ScorecardMeasure): string => {

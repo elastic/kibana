@@ -83,6 +83,23 @@ describe('renderScorecardPdf', () => {
     expect(document.getTitle()).toBe('shop scorecard');
   });
 
+  it.each([
+    ['passed', []],
+    ['failed', ['lcp', 'inp', 'cls']],
+    ['notAssessed', []],
+  ] as const)('renders a %s Core Web Vitals assessment', async (status, failing) => {
+    const base = report('shop');
+    const bytes = await renderScorecardPdf({
+      ...base,
+      coreWebVitals: {
+        current: { status, failing: [...failing] },
+        previous: base.coreWebVitals.previous,
+      },
+    });
+
+    await expect(PDFDocument.load(bytes)).resolves.toBeDefined();
+  });
+
   it('renders application names that the standard fonts cannot encode', async () => {
     const bytes = await renderScorecardPdf(report('商店 shop \u{1F6D2}\nsecond line'));
 

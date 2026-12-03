@@ -9,6 +9,7 @@ import { i18n } from '@kbn/i18n';
 import type { PDFFont, PDFPage } from 'pdf-lib';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type {
+  CoreWebVitalsAssessment,
   MeasureUnit,
   ScorecardMeasure,
   ScorecardPeriod,
@@ -16,6 +17,7 @@ import type {
   ScorecardSection,
   ScorecardVerdict,
 } from '../../../common/types/scorecard';
+import { describeCoreWebVitalsAssessment } from './scorecard_summary';
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
@@ -219,6 +221,32 @@ const drawHeader = (canvas: Canvas, report: ScorecardReport): void => {
   canvas.y -= 30;
 };
 
+const ASSESSMENT_COLOR: Record<CoreWebVitalsAssessment['status'], ReturnType<typeof rgb>> = {
+  passed: COLOR.good,
+  failed: COLOR.poor,
+  notAssessed: COLOR.subdued,
+};
+
+const drawAssessment = (canvas: Canvas, { coreWebVitals }: ScorecardReport): void => {
+  const height = 38;
+  const { title, details } = describeCoreWebVitalsAssessment(coreWebVitals);
+  canvas.ensureSpace(height + 16);
+  const bottom = canvas.y - height;
+  canvas.rect(MARGIN, bottom, CONTENT_WIDTH, height, COLOR.stripe);
+  canvas.rect(MARGIN, bottom, 4, height, ASSESSMENT_COLOR[coreWebVitals.current.status]);
+  canvas.text(title, MARGIN + 14, bottom + 22, {
+    size: 10,
+    bold: true,
+    maxWidth: CONTENT_WIDTH - 24,
+  });
+  canvas.text(details, MARGIN + 14, bottom + 9, {
+    size: 8,
+    color: COLOR.subdued,
+    maxWidth: CONTENT_WIDTH - 24,
+  });
+  canvas.y = bottom - 24;
+};
+
 const drawRatingBar = (canvas: Canvas, measure: ScorecardMeasure, y: number): void => {
   const { ratings } = measure;
   if (!ratings) {
@@ -338,6 +366,7 @@ export const renderScorecardPdf = async (report: ScorecardReport): Promise<Uint8
 
   const canvas = new Canvas(doc, fonts);
   drawHeader(canvas, report);
+  drawAssessment(canvas, report);
   report.sections.forEach((section) => drawSection(canvas, section));
 
   canvas.text(
