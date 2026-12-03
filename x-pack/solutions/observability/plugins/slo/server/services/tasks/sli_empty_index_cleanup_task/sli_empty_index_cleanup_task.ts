@@ -44,8 +44,7 @@ export class SliEmptyIndexCleanupTask {
     taskManager.registerTaskDefinitions({
       [TYPE]: {
         title: 'SLO empty SLI index cleanup task',
-        description:
-          'Deletes the empty dated SLI indices and the empty SLI base indices of older resources versions',
+        description: 'Deletes the empty dated SLI indices past the longest SLO lookback',
         timeout: '5m',
         maxAttempts: 1,
         cost: TaskCost.Normal,
@@ -106,6 +105,12 @@ export class SliEmptyIndexCleanupTask {
     taskInstance: ConcreteTaskInstance,
     signal: AbortSignal
   ): Promise<RunResult | undefined> {
+    // The task stays scheduled when unscheduling it at start failed.
+    if (!this.config.sliEmptyIndexCleanupTaskEnabled) {
+      this.logger.debug('Empty SLI index cleanup is disabled, deleting the task');
+      return getDeleteTaskRunResult();
+    }
+
     if (!this.licensing) {
       this.logger.debug(
         'Skipping empty SLI index cleanup run: the task is not started yet, so the license cannot be checked'

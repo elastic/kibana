@@ -175,15 +175,12 @@ The `slo:sli-empty-index-cleanup-task` task deletes the SLI indices that hold no
 
 Set `xpack.slo.sliEmptyIndexCleanupTaskEnabled: false` in `kibana.yml` to disable it: the task is then unscheduled.
 
-On each run, it reads the documents count of every open SLI index and deletes:
+On each run, it reads the documents count of every open SLI index and deletes the empty dated SLI indices (`.slo-observability.sli-v3.x.YYYY-MM-DD`) of every `v3.x` resources version whose period ends more than 91 days ago (the longest SLO time window and transform backfill, 90 days, plus one day). The period end is the same conservative one as for SLI retention.
 
-- the empty dated SLI indices (`.slo-observability.sli-v3.x.YYYY-MM-DD`) of every `v3.x` resources version whose period ends more than 91 days ago (the longest SLO time window and transform backfill, 90 days, plus one day). The period end is the same conservative one as for SLI retention;
-- the empty base SLI indices of older `v3.x` resources versions (for example `.slo-observability.sli-v3.5` when the current version is 3.6) that no SLO transform uses as destination. When the SLO transforms cannot all be listed, every base index is kept. The get transforms API lists at most 10,000 transforms, so above 10,000 SLO transforms (rollup and summary, about 5,000 SLOs) the old base indices are never deleted.
-
-It never deletes an index that holds documents, a closed index, the base SLI index of the current resources version, nor the summary, temporary summary and composite summary indices or the health data stream.
+It never deletes an index that holds documents, a closed index, a base SLI index (`.slo-observability.sli-v3.x`, of any resources version), nor the summary, temporary summary and composite summary indices or the health data stream.
 
 > [!NOTE]
-> A transform backfill that writes into an empty index between the listing and the deletion loses those documents. This is unlikely for indices more than 91 days old, and a reset of the SLO recomputes them.
+> A transform backfill that writes into an empty index between the stats read and the deletion loses those documents. This is unlikely for indices more than 91 days old, and a reset of the SLO recomputes them.
 
 ## Example
 

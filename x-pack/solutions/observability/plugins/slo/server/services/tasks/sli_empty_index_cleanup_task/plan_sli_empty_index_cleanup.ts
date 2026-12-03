@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { DAY_MS, getDatedSliIndexPeriodEnd, isOldSliBaseIndex } from '../sli_indices/sli_indices';
+import { DAY_MS, getDatedSliIndexPeriodEnd } from '../sli_indices/sli_indices';
 
 // Longest SLO time window and transform backfill (90 days), plus one day: no transform writes to
 // a dated index older than this.
@@ -16,37 +16,17 @@ interface PlanParams {
   now: Date;
 }
 
-interface SliEmptyIndexCleanupPlan {
-  emptyDated: string[];
-  // To delete only once no SLO transform writes to them.
-  emptyOldBaseCandidates: string[];
-}
-
-/** Selects the empty dated SLI indices past the lookback, and the empty base indices of older versions. */
-export const planSliEmptyIndexCleanup = ({
-  docsCountByIndex,
-  now,
-}: PlanParams): SliEmptyIndexCleanupPlan => {
-  const plan: SliEmptyIndexCleanupPlan = { emptyDated: [], emptyOldBaseCandidates: [] };
+/** Selects the empty dated SLI indices whose period ends before the lookback. */
+export const planSliEmptyIndexCleanup = ({ docsCountByIndex, now }: PlanParams): string[] => {
   const cutoff = now.getTime() - SLI_MAX_LOOKBACK_DAYS * DAY_MS;
 
-  for (const [index, docsCount] of docsCountByIndex) {
-    if (docsCount !== 0) {
-      continue;
-    }
-
-    const periodEnd = getDatedSliIndexPeriodEnd(index);
-    if (periodEnd !== undefined) {
-      if (periodEnd < cutoff) {
-        plan.emptyDated.push(index);
+  return [...docsCountByIndex]
+    .filter(([index, docsCount]) => {
+      if (docsCount !== 0) {
+        return false;
       }
-      continue;
-    }
-
-    if (isOldSliBaseIndex(index)) {
-      plan.emptyOldBaseCandidates.push(index);
-    }
-  }
-
-  return plan;
+      const periodEnd = getDatedSliIndexPeriodEnd(index);
+      return periodEnd !== undefined && periodEnd < cutoff;
+    })
+    .map(([index]) => index);
 };

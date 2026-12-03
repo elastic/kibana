@@ -20,24 +20,21 @@ describe('planSliEmptyIndexCleanup', () => {
         ['.slo-observability.sli-v3.6.2026-08-25', 0],
         ['.slo-observability.sli-v3.6.2026-08-26', 0],
       ])
-    ).toEqual({
-      emptyDated: ['.slo-observability.sli-v3.6.2026-08-25'],
-      emptyOldBaseCandidates: [],
-    });
+    ).toEqual(['.slo-observability.sli-v3.6.2026-08-25']);
   });
 
   it('keeps an empty day-01 index until its whole month is past the cutoff', () => {
     const entries: Array<[string, number]> = [['.slo-observability.sli-v3.6.2026-08-01', 0]];
 
     // Cutoff 2026-08-26: past the first week of August, not the whole month.
-    expect(plan(entries, '2026-11-25T00:00:00.000Z').emptyDated).toEqual([]);
-    expect(plan(entries, '2026-12-01T00:00:01.000Z').emptyDated).toEqual([
+    expect(plan(entries, '2026-11-25T00:00:00.000Z')).toEqual([]);
+    expect(plan(entries, '2026-12-01T00:00:01.000Z')).toEqual([
       '.slo-observability.sli-v3.6.2026-08-01',
     ]);
   });
 
   it('never selects a dated index holding documents', () => {
-    expect(plan([['.slo-observability.sli-v3.6.2024-01-10', 1]]).emptyDated).toEqual([]);
+    expect(plan([['.slo-observability.sli-v3.6.2024-01-10', 1]])).toEqual([]);
   });
 
   it('selects the empty dated indices of every v3 resources version', () => {
@@ -46,7 +43,7 @@ describe('planSliEmptyIndexCleanup', () => {
         ['.slo-observability.sli-v3.2024-01-10', 0],
         ['.slo-observability.sli-v3.5.2024-01-10', 0],
         ['.slo-observability.sli-v3.6.2024-01-10', 0],
-      ]).emptyDated
+      ])
     ).toEqual([
       '.slo-observability.sli-v3.2024-01-10',
       '.slo-observability.sli-v3.5.2024-01-10',
@@ -54,31 +51,12 @@ describe('planSliEmptyIndexCleanup', () => {
     ]);
   });
 
-  it('selects the empty base indices of older resources versions as candidates', () => {
+  it('never selects a base, summary, other major version or malformed index', () => {
     expect(
       plan([
         ['.slo-observability.sli-v3', 0],
         ['.slo-observability.sli-v3.5', 0],
-      ])
-    ).toEqual({
-      emptyDated: [],
-      emptyOldBaseCandidates: ['.slo-observability.sli-v3', '.slo-observability.sli-v3.5'],
-    });
-  });
-
-  it('never selects the current base index, a newer one or one holding documents', () => {
-    expect(
-      plan([
         ['.slo-observability.sli-v3.6', 0],
-        ['.slo-observability.sli-v3.10', 0],
-        ['.slo-observability.sli-v3.4', 12],
-      ]).emptyOldBaseCandidates
-    ).toEqual([]);
-  });
-
-  it('never selects summary, other major version or malformed indices', () => {
-    expect(
-      plan([
         ['.slo-observability.sli-v2', 0],
         ['.slo-observability.sli-v2.2024-01-10', 0],
         ['.slo-observability.sli-v30.2024-01-10', 0],
@@ -87,6 +65,6 @@ describe('planSliEmptyIndexCleanup', () => {
         ['.slo-observability.sli-v3.6.2024-02-30', 0],
         ['.slo-observability.sli-v3.6.2024-01-10-restored', 0],
       ])
-    ).toEqual({ emptyDated: [], emptyOldBaseCandidates: [] });
+    ).toEqual([]);
   });
 });

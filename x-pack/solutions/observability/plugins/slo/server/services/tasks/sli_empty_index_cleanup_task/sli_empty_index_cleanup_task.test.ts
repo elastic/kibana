@@ -109,6 +109,16 @@ describe('SliEmptyIndexCleanupTask', () => {
       expect(mockRunSliEmptyIndexCleanup).not.toHaveBeenCalled();
     });
 
+    it('deletes the task instance when the task is disabled', async () => {
+      const task = createTask({ sliEmptyIndexCleanupTaskEnabled: false });
+      await task.start(createLicensedStartPlugins().plugins);
+
+      const result = await task.runTask(createTaskInstance(), signal);
+
+      expect(result).toEqual({ state: {}, shouldDeleteTask: true });
+      expect(mockRunSliEmptyIndexCleanup).not.toHaveBeenCalled();
+    });
+
     it('deletes an outdated task instance', async () => {
       const { task } = await startTask();
 

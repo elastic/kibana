@@ -81,8 +81,6 @@ export const SUMMARY_DESTINATION_INDEX_PATTERN = `.slo-observability.summary-v${
 export const HEALTH_DATA_STREAM_NAME = `.slo-observability.health-v${SLO_RESOURCES_VERSION}`;
 export const HEALTH_INDEX_TEMPLATE_NAME = `.slo-observability.health-v${SLO_RESOURCES_VERSION}@template`;
 
-export const SLO_TRANSFORM_PATTERN = 'slo-*';
-
 export const getSLOTransformId = (sloId: string, sloRevision: number) =>
   `slo-${sloId}-${sloRevision}`;
 
