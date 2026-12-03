@@ -6,6 +6,7 @@
  */
 
 import { getPreviousPeriod } from '../../../common/mobile/kpis';
+import { URL_FILTER_NAMES } from '../../../common/overview_filters';
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import {
   getOtelOverviewKpis,
@@ -123,6 +124,10 @@ export const getScorecardReport = async ({
     webVitalsOf(baselinePeriod.start, baselinePeriod.end),
   ]);
 
+  const hasUrlTextFilter = URL_FILTER_NAMES.some(
+    (name) => (search.filters?.[name]?.length ?? 0) > 0
+  );
+
   const scorecard = buildScorecard({
     kpis,
     serviceName,
@@ -140,6 +145,7 @@ export const getScorecardReport = async ({
     previousPeriod,
     baselinePeriod,
     generatedAt: Date.now(),
+    suppressJsErrorsPer100: hasUrlTextFilter,
   });
 
   return current.filterOptions ? { ...scorecard, filterOptions: current.filterOptions } : scorecard;

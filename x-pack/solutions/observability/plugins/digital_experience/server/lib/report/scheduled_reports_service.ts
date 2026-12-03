@@ -870,11 +870,16 @@ export const setScheduledReportEnabled = async ({
   const latest = await active.managedWorkflows
     .getInstalledWorkflowState(scheduleId, spaceId)
     .catch(() => undefined);
+  // Only return the version pair when the toggle is provably the sole write on top of `owned`;
+  // otherwise omit both so the client refreshes rather than fast-forwarding past a concurrent edit.
+  const previousVersion = owned.documentVersion ?? undefined;
+  const nextVersion = latest?.documentVersion ?? undefined;
   return {
     id: scheduleId,
     enabled,
-    ...(owned.documentVersion != null ? { previousVersion: owned.documentVersion } : {}),
-    ...(latest?.documentVersion != null ? { version: latest.documentVersion } : {}),
+    ...(previousVersion !== undefined && nextVersion === previousVersion + 1
+      ? { previousVersion, version: nextVersion }
+      : {}),
   };
 };
 

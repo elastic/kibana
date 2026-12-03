@@ -286,7 +286,7 @@ describe('ScheduledReports', () => {
     expect(screen.queryByText(/Select Schedule report/)).not.toBeInTheDocument();
   });
 
-  it('only advances cached version on toggle when previousVersion matches the cached row', () => {
+  it('guards version updates, skips newer snapshots, and refreshes when toggle omits versions', () => {
     renderTable();
     const callbacks = jest.mocked(useScheduledReportActions).mock.calls[0][1];
 
@@ -296,6 +296,11 @@ describe('ScheduledReports', () => {
     ) => Partial<ScheduledReport>;
     expect(matchingUpdater({ ...REPORT, version: 2 })).toEqual({ enabled: false, version: 3 });
     expect(matchingUpdater({ ...REPORT, version: 1 })).toEqual({ enabled: false });
+    expect(matchingUpdater({ ...REPORT, enabled: true, version: 4 })).toEqual({});
+
+    callbacks.onToggle?.(REPORT.id, false, undefined, undefined);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(patchReport).toHaveBeenCalledTimes(1);
   });
 
   it('shows a filters badge when a scheduled report has attribute filters or KQL', () => {

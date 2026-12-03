@@ -143,4 +143,34 @@ describe('useScheduledReports', () => {
       { ...secondReport, enabled: false, version: 2 },
     ]);
   });
+
+  it('does not overwrite a newer server version when replaying a version-guarded toggle patch', async () => {
+    let resolveRefresh!: (value: { available: boolean; reports: ScheduledReport[] }) => void;
+    fetchMock
+      .mockResolvedValueOnce({ available: true, reports: [{ ...REPORT, version: 2 }] })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveRefresh = resolve;
+        })
+      );
+
+    const { result } = renderHook(() => useScheduledReports('shop'));
+    await waitFor(() => expect(result.current.reports).toHaveLength(1));
+
+    act(() => result.current.refresh());
+    act(() =>
+      result.current.patchReport(REPORT.id, (report) =>
+        report.version !== undefined && report.version > 2
+          ? {}
+          : { enabled: false, ...(report.version === 2 ? { version: 3 } : {}) }
+      )
+    );
+
+    const newerFromOtherSession: ScheduledReport = { ...REPORT, enabled: true, version: 4 };
+    await act(async () => {
+      resolveRefresh({ available: true, reports: [newerFromOtherSession] });
+    });
+
+    expect(result.current.reports).toEqual([newerFromOtherSession]);
+  });
 });

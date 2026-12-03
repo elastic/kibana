@@ -174,18 +174,25 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
   const { available, reports, isLoading, error, refresh, patchReport, removeReport } =
     useScheduledReports(serviceName);
   const handleToggle = useCallback(
-    (id: string, enabled: boolean, version?: number, previousVersion?: number) =>
-      patchReport(id, (report) => ({
-        enabled,
-        // Only advance cached version if the toggle built on the exact snapshot we hold;
-        // otherwise keep the stale version so a subsequent edit hits 409 instead of overwriting.
-        ...(version !== undefined &&
-        report.version !== undefined &&
-        report.version === previousVersion
-          ? { version }
-          : {}),
-      })),
-    [patchReport]
+    (id: string, enabled: boolean, version?: number, previousVersion?: number) => {
+      if (version === undefined || previousVersion === undefined) {
+        refresh();
+        return;
+      }
+      patchReport(id, (report) => {
+        // Do not overwrite a newer snapshot from another session when replaying over a refresh.
+        if (report.version !== undefined && report.version > previousVersion) {
+          return {};
+        }
+        return {
+          enabled,
+          // Only advance cached version if the toggle built on the exact snapshot we hold;
+          // otherwise keep the stale version so a subsequent edit hits 409 instead of overwriting.
+          ...(report.version === previousVersion ? { version } : {}),
+        };
+      });
+    },
+    [patchReport, refresh]
   );
   const actions = useScheduledReportActions(serviceName, {
     onRefresh: refresh,

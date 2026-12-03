@@ -960,7 +960,7 @@ describe('scheduled_reports_service', () => {
       );
     });
 
-    it('still succeeds if the post-toggle version read fails', async () => {
+    it('omits version metadata if the post-toggle version read fails', async () => {
       const { services, managedWorkflows } = makeServices();
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
       managedWorkflows.getInstalledWorkflowState
@@ -975,7 +975,25 @@ describe('scheduled_reports_service', () => {
           scheduleId,
           enabled: false,
         })
-      ).resolves.toEqual({ id: scheduleId, enabled: false, previousVersion: 2 });
+      ).resolves.toEqual({ id: scheduleId, enabled: false });
+    });
+
+    it('omits version metadata when a concurrent write lands during the toggle', async () => {
+      const { services, managedWorkflows } = makeServices();
+      const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 2 }))
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 4 }));
+
+      await expect(
+        setScheduledReportEnabled({
+          services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          scheduleId,
+          enabled: false,
+        })
+      ).resolves.toEqual({ id: scheduleId, enabled: false });
     });
 
     it('requires connector execute privileges when enabling, but allows disabling', async () => {
@@ -983,7 +1001,10 @@ describe('scheduled_reports_service', () => {
         canExecuteActions: false,
       });
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
-      managedWorkflows.getInstalledWorkflowState.mockResolvedValue(makeState(scheduleId));
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 1 }))
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 1 }))
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 2 }));
 
       await expect(
         setScheduledReportEnabled({
@@ -1004,7 +1025,7 @@ describe('scheduled_reports_service', () => {
           scheduleId,
           enabled: false,
         })
-      ).resolves.toEqual({ id: scheduleId, enabled: false, previousVersion: 1, version: 1 });
+      ).resolves.toEqual({ id: scheduleId, enabled: false, previousVersion: 1, version: 2 });
     });
 
     it('maps WorkflowNotFoundError and WorkflowForbiddenError from updateWorkflow', async () => {

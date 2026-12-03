@@ -166,6 +166,26 @@ describe('getScorecardReport', () => {
     expect(currentRequest.aggs).toHaveProperty('deviceOptions');
     expect(previousRequest.aggs).not.toHaveProperty('deviceOptions');
     expect(report.filterOptions?.device).toEqual([{ key: 'Mobile', count: 42 }]);
+    expect(report.sections.flatMap(({ measures }) => measures.map(({ id }) => id))).toContain(
+      'jsErrorsPer100'
+    );
+  });
+
+  it('omits jsErrorsPer100 when URL-text filters narrow only page loads', async () => {
+    search.mockResolvedValue(response([]));
+
+    const report = await getScorecardReport({
+      esClient,
+      serviceName: 'shop',
+      start: 10 * HOUR,
+      end: 12 * HOUR,
+      filters: { pageContains: [{ value: '/checkout', exclude: false }] },
+    });
+
+    const measureIds = report.sections.flatMap(({ measures }) => measures.map(({ id }) => id));
+    expect(measureIds).toContain('jsErrors');
+    expect(measureIds).toContain('pageLoads');
+    expect(measureIds).not.toContain('jsErrorsPer100');
   });
 
   it("averages each measure over the baseline's periods", async () => {
