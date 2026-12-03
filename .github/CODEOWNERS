@@ -1842,6 +1842,7 @@ x-pack/solutions/observability/plugins/observability/server/lib/esql_extensions 
 /x-pack/solutions/observability/plugins/observability/public/components/custom_threshold @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/public/components/rule_condition_chart @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/public/components/rule_kql_filter @elastic/nightshift-sre-agent-team
+/x-pack/solutions/observability/plugins/observability/public/discover_link_resolvers @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/public/hooks/use_app_link @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/public/hooks/create_use_rules_link.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/public/hooks/use_alert_details_page_view_ebt.test.tsx @elastic/nightshift-sre-agent-team
