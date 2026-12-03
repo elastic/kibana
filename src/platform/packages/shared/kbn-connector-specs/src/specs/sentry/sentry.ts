@@ -205,13 +205,17 @@ export const Sentry: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Get the full record for a single Sentry issue by ID: status, culprit, event/user counts, first/last seen, and assignee. Use to enrich an alert with error detail before deciding on an action.',
+        'Get the full record for a single Sentry issue by ID: status, culprit, event/user counts, first/last seen, and assignee. Use to enrich an alert with error detail before deciding on an action. ' +
+        'Returns found: false, rather than failing, for an issue ID the organization has no issue for.',
       input: SentryGetIssueInputSchema,
       handler: async (ctx, input: SentryGetIssueInput) => {
         try {
           const response = await ctx.client.get<SentryIssue>(buildIssueUrl(ctx, input.issueId));
-          return projectIssue(response.data);
+          return { found: true, ...projectIssue(response.data) };
         } catch (error) {
+          if ((error as AxiosError).response?.status === 404) {
+            return { found: false, issueId: input.issueId };
+          }
           throw formatSentryError('getIssue', error);
         }
       },
