@@ -10,6 +10,7 @@ import { DEFAULT_REGRESSION_REPORT_CONFIG } from '@kbn/evals-common';
 import {
   parseRegressionReportConfig,
   findJudgeMismatch,
+  findUnmatchedGateNames,
   formatRegressionReportMarkdown,
 } from './regression_verdict';
 
@@ -177,5 +178,68 @@ describe('formatRegressionReportMarkdown', () => {
     expect(formatRegressionReportMarkdown(report({}))).toContain(
       'No regression against the pinned baseline'
     );
+  });
+
+  it('lists the effective per-evaluator thresholds instead of summarizing the defaults', () => {
+    const markdown = formatRegressionReportMarkdown(report({}), {
+      config: {
+        defaults: { failRelativeChange: 0.15, warnRelativeChange: 0.08, alpha: 0.05 },
+        evaluators: {
+          Factuality: { warnRelativeChange: 0.181, failRelativeChange: 0.217 },
+          'Sequence Accuracy': { warnRelativeChange: 0.061, failRelativeChange: 0.073 },
+        },
+      },
+    });
+    // The one-line defaults summary would misstate what gates the overridden slices.
+    expect(markdown).not.toContain('>=15% significant worsening');
+    expect(markdown).toContain('<details>');
+    expect(markdown).toContain('| Factuality | 18.1% | 21.7% | 0.05 |');
+    expect(markdown).toContain('| Sequence Accuracy | 6.1% | 7.3% | 0.05 |');
+    // Evaluators without an override still gate at the defaults; the table says so.
+    expect(markdown).toContain('| _any other evaluator_ | 8% | 15% | 0.05 |');
+  });
+
+  it('names the excluded evaluators so a passing headline states its coverage', () => {
+    const markdown = formatRegressionReportMarkdown(report({}), {
+      config: {
+        defaults: { failRelativeChange: 0.15, warnRelativeChange: 0.08, alpha: 0.05 },
+        excludeEvaluators: ['HitRate@10', 'Cached Tokens'],
+      },
+    });
+    expect(markdown).toContain('Excluded from gating');
+    expect(markdown).toContain('`HitRate@10`');
+    expect(markdown).toContain('`Cached Tokens`');
+  });
+
+  it('warns about gate config entries that matched no compared slice', () => {
+    const markdown = formatRegressionReportMarkdown(report({}), {
+      unmatchedGateNames: ['Hit Rate@10'],
+    });
+    expect(markdown).toContain('match no compared slice');
+    expect(markdown).toContain('`Hit Rate@10`');
+  });
+});
+
+describe('findUnmatchedGateNames', () => {
+  const config = {
+    defaults: { failRelativeChange: 0.15, warnRelativeChange: 0.08, alpha: 0.05 },
+    evaluators: { Factuality: { warnRelativeChange: 0.181 } },
+    excludeEvaluators: ['HitRate@10'],
+  };
+
+  it('returns nothing when every configured name has a compared slice', () => {
+    expect(
+      findUnmatchedGateNames(config, [
+        { evaluatorName: 'Factuality' },
+        { evaluatorName: 'HitRate@10' },
+      ])
+    ).toEqual([]);
+  });
+
+  it('reports configured names missing from the results, overrides and exclusions alike', () => {
+    expect(findUnmatchedGateNames(config, [{ evaluatorName: 'Groundedness' }])).toEqual([
+      'Factuality',
+      'HitRate@10',
+    ]);
   });
 });

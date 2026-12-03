@@ -164,6 +164,9 @@ describe('buildRegressionReport', () => {
     const excluded = report.results.find((r) => r.evaluatorName === 'HitRate@10');
     expect(excluded?.verdict).toBe('pass');
     expect(excluded?.reason).toBe('excluded from gating (reported only)');
+    // Exclusion forces the verdict only: the measured change stays on the result so the
+    // report can still say what the excluded metric did (here a 100% collapse).
+    expect(excluded?.relativeChange).toBeCloseTo(1, 10);
   });
 
   it('applies per-evaluator overrides on top of the defaults', () => {

@@ -52,9 +52,11 @@ export interface GateResult {
   evaluatorName: string;
   verdict: GateVerdict;
   /**
-   * Worse-direction change as a fraction of the baseline mean: positive means the target
-   * regressed, negative means it improved. Null when the slice cannot be gated (neutral
-   * direction, or a zero baseline mean that no change can be relative to).
+   * Worse-direction change in the slice mean as a fraction of the baseline mean; always
+   * positive. Null when there is nothing to measure against the gate: an improvement, a
+   * neutral direction, or a zero baseline mean that no change can be relative to.
+   * Excluded evaluators keep their computed value — only their verdict is forced to
+   * pass — so the report can still state what the metric did.
    */
   relativeChange: number | null;
   pValue: number | null;
@@ -155,19 +157,22 @@ export function buildRegressionReport(
       evaluatorName: result.evaluatorName,
       pValue: result.pValue,
     };
-    if (excluded.has(result.evaluatorName)) {
-      return {
-        ...common,
-        verdict: 'pass',
-        relativeChange: null,
-        reason: 'excluded from gating (reported only)',
-      };
-    }
     const thresholds: RegressionReportThresholds = {
       ...config.defaults,
       ...config.evaluators?.[result.evaluatorName],
     };
-    return { ...common, ...gateSlice(result, thresholds) };
+    const gated = gateSlice(result, thresholds);
+    if (excluded.has(result.evaluatorName)) {
+      // Exclusion forces the verdict, never the measurement: the computed change stays
+      // on the result so the report can say what the excluded metric did.
+      return {
+        ...common,
+        verdict: 'pass',
+        relativeChange: gated.relativeChange,
+        reason: 'excluded from gating (reported only)',
+      };
+    }
+    return { ...common, ...gated };
   });
 
   const regressions = gateResults.filter(({ verdict }) => verdict === 'fail');
