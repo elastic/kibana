@@ -60,6 +60,8 @@ const DETECTOR_GUIDANCE = `
 - Use at most four detectors in one job and keep each job focused on one kind of behaviour.
 - Make the architecture decisions yourself, and explain them in the rationale.
 - Do not include job ids, model memory limits or time fields. They are added later.
+- Every job analyses all of the documents in the index, as no query is used to filter them. Do not propose a job
+  which only makes sense for some of the documents.
 `;
 
 const formatField = (field: EvidenceField): string => {

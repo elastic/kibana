@@ -11,7 +11,6 @@ import {
   classifyJobType,
   findCandidateProblems,
   generateJobId,
-  normalizeDatafeedQuery,
   preferPartitionFields,
 } from './build_job_config';
 import type { JobCandidate } from './schemas';
@@ -346,16 +345,6 @@ describe('buildJobAndDatafeed', () => {
     });
   });
 
-  it('keeps the datafeed query the model gave', () => {
-    const query = { bool: { filter: [{ term: { 'host.name': 'web-01' } }] } };
-    const { datafeed } = buildJobAndDatafeed({
-      candidate: candidate({ datafeed_query: query }),
-      evidence,
-      jobId: 'ai-job-abc123',
-    });
-    expect(datafeed.query).toEqual(query);
-  });
-
   it('always makes the split fields influencers and drops influencers which cannot be used', () => {
     const { job } = buildJobAndDatafeed({
       candidate: candidate({
@@ -406,37 +395,6 @@ describe('buildJobAndDatafeed', () => {
     expect(jobType).toBe(JOB_TYPE.CATEGORIZATION);
     expect(job.analysis_config.categorization_field_name).toBe('message');
     expect(job.analysis_config.influencers).toEqual([]);
-  });
-});
-
-describe('normalizeDatafeedQuery', () => {
-  it('uses the bool query the wizards create when there is no query', () => {
-    expect(normalizeDatafeedQuery(undefined)).toEqual({ bool: { must: [{ match_all: {} }] } });
-    expect(normalizeDatafeedQuery({})).toEqual({ bool: { must: [{ match_all: {} }] } });
-  });
-
-  it('keeps a bool query as it is', () => {
-    const query = { bool: { filter: [{ term: { 'host.name': 'web-01' } }] } };
-    expect(normalizeDatafeedQuery(query)).toEqual(query);
-    const withMust = { bool: { must: [{ term: { 'host.name': 'web-01' } }] } };
-    expect(normalizeDatafeedQuery(withMust)).toEqual(withMust);
-  });
-
-  it('wraps a query which is not a bool query', () => {
-    expect(normalizeDatafeedQuery({ term: { 'host.name': 'web-01' } })).toEqual({
-      bool: { must: [{ term: { 'host.name': 'web-01' } }] },
-    });
-    expect(normalizeDatafeedQuery({ match_all: {} })).toEqual({
-      bool: { must: [{ match_all: {} }] },
-    });
-  });
-
-  it('makes must an array', () => {
-    expect(
-      normalizeDatafeedQuery({
-        bool: { must: { term: { a: 'b' } }, filter: [{ term: { c: 'd' } }] },
-      })
-    ).toEqual({ bool: { must: [{ term: { a: 'b' } }], filter: [{ term: { c: 'd' } }] } });
   });
 });
 

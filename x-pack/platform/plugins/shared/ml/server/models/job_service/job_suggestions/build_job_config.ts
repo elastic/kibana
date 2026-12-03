@@ -256,26 +256,8 @@ export const generateJobId = (title: string): string => {
   return `ai-${slug ? `${slug}-` : ''}${randomBytes(3).toString('hex')}`;
 };
 
-/**
- * The job wizards add to the datafeed query of the job they open, and expect it to be a bool
- * query, which is what they create themselves.
- */
-export const normalizeDatafeedQuery = (
-  query: Record<string, unknown> | undefined
-): estypes.QueryDslQueryContainer => {
-  if (query === undefined || Object.keys(query).length === 0) {
-    return { bool: { must: [{ match_all: {} }] } };
-  }
-  const { bool } = query;
-  if (bool === undefined || bool === null || typeof bool !== 'object') {
-    return { bool: { must: [query] } } as estypes.QueryDslQueryContainer;
-  }
-  const { must } = bool as { must?: unknown };
-  if (must === undefined || Array.isArray(must)) {
-    return query as estypes.QueryDslQueryContainer;
-  }
-  return { ...query, bool: { ...bool, must: [must] } } as estypes.QueryDslQueryContainer;
-};
+// Every document is analysed. The query is the one the job wizards create, which they add to.
+const DATAFEED_QUERY: estypes.QueryDslQueryContainer = { bool: { must: [{ match_all: {} }] } };
 
 export interface BuiltJob {
   jobType: JOB_TYPE;
@@ -337,7 +319,7 @@ export const buildJobAndDatafeed = ({
     datafeed_id: `datafeed-${jobId}`,
     job_id: jobId,
     indices: evidence.index.split(',').map((index) => index.trim()),
-    query: normalizeDatafeedQuery(candidate.datafeed_query),
+    query: DATAFEED_QUERY,
   };
 
   return { jobType, job, datafeed };

@@ -79,12 +79,6 @@ export const jobCandidateSchema = lazySchema(() =>
       .describe(
         'Only for log message categorization. A text field. The detector must then be count or rare by mlcategory.'
       ),
-    datafeed_query: z
-      .record(z.string(), z.unknown())
-      .optional()
-      .describe(
-        'An Elasticsearch query filtering the source documents. Omit to analyse all of them.'
-      ),
   })
 );
 
