@@ -26,6 +26,12 @@ export interface RegressionReportConfig {
   defaults: RegressionReportThresholds;
   /** Per-evaluator overrides, keyed by evaluator name as it appears in the scores. */
   evaluators?: Record<string, Partial<RegressionReportThresholds>>;
+  /**
+   * Evaluators whose slices are reported but never gated: their comparisons stay in the
+   * report, yet they cannot warn or fail the verdict. For metrics whose no-change noise
+   * floor drowns the gate (measured via repeat runs), until the noise source is understood.
+   */
+  excludeEvaluators?: string[];
 }
 
 /**
@@ -141,18 +147,27 @@ export function buildRegressionReport(
   results: ComparisonResult[],
   config: RegressionReportConfig = DEFAULT_REGRESSION_REPORT_CONFIG
 ): RegressionReport {
+  const excluded = new Set(config.excludeEvaluators);
   const gateResults = results.map((result): GateResult => {
-    const thresholds: RegressionReportThresholds = {
-      ...config.defaults,
-      ...config.evaluators?.[result.evaluatorName],
-    };
-    return {
+    const common = {
       datasetId: result.datasetId,
       datasetName: result.datasetName,
       evaluatorName: result.evaluatorName,
       pValue: result.pValue,
-      ...gateSlice(result, thresholds),
     };
+    if (excluded.has(result.evaluatorName)) {
+      return {
+        ...common,
+        verdict: 'pass',
+        relativeChange: null,
+        reason: 'excluded from gating (reported only)',
+      };
+    }
+    const thresholds: RegressionReportThresholds = {
+      ...config.defaults,
+      ...config.evaluators?.[result.evaluatorName],
+    };
+    return { ...common, ...gateSlice(result, thresholds) };
   });
 
   const regressions = gateResults.filter(({ verdict }) => verdict === 'fail');

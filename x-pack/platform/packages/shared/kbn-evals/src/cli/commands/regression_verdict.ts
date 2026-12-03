@@ -72,11 +72,13 @@ export const parseRegressionReportConfig = (json: string): RegressionReportConfi
     throw new Error('the gates file must hold an object with "defaults" and/or "evaluators".');
   }
   for (const key of Object.keys(parsed)) {
-    if (key !== 'defaults' && key !== 'evaluators') {
-      throw new Error(`unknown top-level key "${key}" (known: defaults, evaluators).`);
+    if (key !== 'defaults' && key !== 'evaluators' && key !== 'excludeEvaluators') {
+      throw new Error(
+        `unknown top-level key "${key}" (known: defaults, evaluators, excludeEvaluators).`
+      );
     }
   }
-  const raw = parsed as { defaults?: unknown; evaluators?: unknown };
+  const raw = parsed as { defaults?: unknown; evaluators?: unknown; excludeEvaluators?: unknown };
 
   const defaults: RegressionReportThresholds = {
     ...DEFAULT_REGRESSION_REPORT_CONFIG.defaults,
@@ -101,7 +103,25 @@ export const parseRegressionReportConfig = (json: string): RegressionReportConfi
     }
   }
 
-  return { defaults, evaluators };
+  let excludeEvaluators: string[] | undefined;
+  if (raw.excludeEvaluators !== undefined) {
+    if (
+      !Array.isArray(raw.excludeEvaluators) ||
+      raw.excludeEvaluators.some((name) => typeof name !== 'string' || name.length === 0)
+    ) {
+      throw new Error('"excludeEvaluators" must be an array of evaluator names.');
+    }
+    excludeEvaluators = raw.excludeEvaluators;
+    for (const name of excludeEvaluators) {
+      if (evaluators?.[name]) {
+        throw new Error(
+          `"excludeEvaluators" lists "${name}" which also has "evaluators" thresholds; drop one.`
+        );
+      }
+    }
+  }
+
+  return { defaults, evaluators, excludeEvaluators };
 };
 
 /**

@@ -36,8 +36,24 @@ describe('parseRegressionReportConfig', () => {
     expect(config.evaluators).toEqual({ Factuality: { warnRelativeChange: 0.02 } });
   });
 
+  it('accepts an excludeEvaluators list', () => {
+    const config = parseRegressionReportConfig(
+      JSON.stringify({ excludeEvaluators: ['HitRate@10', 'Cached Tokens'] })
+    );
+    expect(config.excludeEvaluators).toEqual(['HitRate@10', 'Cached Tokens']);
+  });
+
   it.each([
     ['a null alpha silently disables significance', { defaults: { alpha: null } }],
+    ['excludeEvaluators must hold names, not objects', { excludeEvaluators: [{}] }],
+    ['an empty evaluator name is a typo', { excludeEvaluators: [''] }],
+    [
+      'an evaluator cannot be both excluded and given thresholds',
+      {
+        excludeEvaluators: ['Factuality'],
+        evaluators: { Factuality: { warnRelativeChange: 0.2 } },
+      },
+    ],
     [
       'a percentage string never matches a numeric threshold',
       { defaults: { failRelativeChange: '15%' } },
