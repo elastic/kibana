@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { discoverSessionApiDataSchema } from '@kbn/as-code-discover-schema';
 import { MAX_ID_LENGTH } from '@kbn/as-code-shared-schemas';
 import type { Type } from '@kbn/config-schema';
 import { httpServerMock, httpServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
@@ -24,6 +25,7 @@ import {
 } from './transforms/transform_discover_session.fixtures';
 
 const SANITIZE_PATH = `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/_sanitize`;
+const SANITIZE_IMPORT_PATH = `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/_sanitize_import`;
 
 describe('registerSanitizeRoute', () => {
   let router: ReturnType<typeof httpServiceMock.createRouter>;
@@ -33,14 +35,14 @@ describe('registerSanitizeRoute', () => {
     registerSanitizeRoute(router.versioned, loggingSystemMock.createLogger());
   });
 
-  const getVersion = () => {
-    const version = router.versioned.getRoute('post', SANITIZE_PATH).versions[
+  const getVersion = (path = SANITIZE_PATH) => {
+    const version = router.versioned.getRoute('post', path).versions[
       DISCOVER_SESSION_INTERNAL_API_VERSION
     ];
 
     if (!version) {
       throw new Error(
-        `No version [${DISCOVER_SESSION_INTERNAL_API_VERSION}] registered for ${SANITIZE_PATH}`
+        `No version [${DISCOVER_SESSION_INTERNAL_API_VERSION}] registered for ${path}`
       );
     }
 
@@ -150,5 +152,35 @@ describe('registerSanitizeRoute', () => {
         tags: ['a'.repeat(MAX_ID_LENGTH + 1)],
       })
     ).toThrow(/\[tags.0\]: value has length/);
+  });
+
+  describe('_sanitize_import', () => {
+    it('validates the request body with the public session schema', () => {
+      const { config } = router.versioned.getRoute('post', SANITIZE_IMPORT_PATH);
+
+      expect(config.access).toBe('internal');
+      expect(config.security).toEqual({
+        authz: { enabled: false, reason: expect.any(String) },
+      });
+      expect(getVersion(SANITIZE_IMPORT_PATH).config.validate).toMatchObject({
+        request: { body: discoverSessionApiDataSchema },
+      });
+    });
+
+    it('returns the validated session data unchanged', async () => {
+      const response = httpServerMock.createResponseFactory();
+
+      await getVersion(SANITIZE_IMPORT_PATH).handler(
+        {},
+        httpServerMock.createKibanaRequest({
+          method: 'post',
+          path: SANITIZE_IMPORT_PATH,
+          body: discoverSessionApiData,
+        }),
+        response
+      );
+
+      expect(response.ok).toHaveBeenCalledWith({ body: { data: discoverSessionApiData } });
+    });
   });
 });

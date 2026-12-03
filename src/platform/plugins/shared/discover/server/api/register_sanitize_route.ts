@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { discoverSessionApiDataSchema } from '@kbn/as-code-discover-schema';
 import { MAX_ID_LENGTH } from '@kbn/as-code-shared-schemas';
 import { logRequest } from '@kbn/as-code-utils';
 import { schema } from '@kbn/config-schema';
@@ -70,5 +71,36 @@ export const registerSanitizeRoute = (
           throw error;
         }
       }
+    );
+
+  // The session schema package is server-only, so Discover validates "Export JSON" files here
+  // before enabling Import. The strict schema is the whole sanitization: the body is echoed back.
+  router
+    .post({
+      path: `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/_sanitize_import`,
+      summary: 'Validate a Discover session for import',
+      access: 'internal',
+      security: {
+        authz: {
+          enabled: false,
+          reason: 'This route only validates request data and does not access protected resources',
+        },
+      },
+    })
+    .addVersion(
+      {
+        version: DISCOVER_SESSION_INTERNAL_API_VERSION,
+        validate: {
+          request: { body: discoverSessionApiDataSchema },
+          response: {
+            200: {
+              body: () => discoverSessionSanitizeResponseSchema,
+              description: 'Success',
+            },
+            400: { description: 'Invalid request' },
+          },
+        },
+      },
+      async (_context, request, response) => response.ok({ body: { data: request.body } })
     );
 };
