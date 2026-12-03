@@ -6,7 +6,7 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { getClassicApplications } from './classic/get_classic_applications';

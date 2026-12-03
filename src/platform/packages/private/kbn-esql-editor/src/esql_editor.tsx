@@ -50,6 +50,7 @@ import { useLookupIndexCommand } from './lookup_join';
 import { useCommentToEsql, useGhostLineHint, useVisorNlToEsql } from './comment_to_esql';
 import { useSuggestFix } from './suggest_fix/use_suggest_fix';
 import { useEditorAiStyle } from './editor_ai.styles';
+import { useQueryHeat, useQueryHeatStyle } from './query_heat/use_query_heat';
 import { useFieldsBrowser } from './resource_browser/use_fields_browser';
 import { EditorFooter } from './editor_footer';
 import { QuickSearchVisor } from './editor_visor';
@@ -103,6 +104,7 @@ import { useQueryActions, type PendingReviewActions } from './hooks/use_query_ac
 import { useQueryValidation } from './hooks/use_query_validation';
 import { useEditorConfig } from './hooks/use_editor_config';
 import { useTimePickerPopover } from './hooks/use_time_picker_popover';
+import { getNoTimeFieldWarning } from './no_time_field_warning';
 import { useDataSourceBrowser } from './resource_browser/use_data_source_browser';
 import { useSourcesBadge } from './resource_browser/use_resource_browser_badge';
 
@@ -146,8 +148,10 @@ const ESQLEditorInternal = function ESQLEditor({
   hideQuickSearch,
   hasExternalVisor,
   queryStats,
+  commandHeat,
   enableResourceBrowser = false,
   enableCreateView = false,
+  showNoTimeFieldWarning = false,
   onESQLDocsFlyoutVisibilityChanged,
   onVisorNlResultReady,
   editorApiRef,
@@ -267,7 +271,9 @@ const ESQLEditorInternal = function ESQLEditor({
   );
   const [measuredEditorWidth, setMeasuredEditorWidth] = useState(0);
 
-  const isSpaceReduced = Boolean(editorIsInline) && measuredEditorWidth < BREAKPOINT_WIDTH;
+  const isNarrow = measuredEditorWidth < BREAKPOINT_WIDTH;
+  const isSpaceReduced = Boolean(editorIsInline) && isNarrow;
+  const collapseMenuActions = measuredEditorWidth > 0 && isNarrow;
 
   const [isHistoryOpen, setIsHistoryOpen] = useRestorableState('isHistoryOpen', false);
   const [starredQueriesService, setStarredQueriesService] =
@@ -661,6 +667,7 @@ const ESQLEditorInternal = function ESQLEditor({
   const clearGhostHintRef = useRef<() => void>(() => {});
 
   const editorAiStyle = useEditorAiStyle();
+  const queryHeatStyle = useQueryHeatStyle();
 
   // Accepting an AI review is the user's own run, so both flows below report it as manual.
   const runAcceptedQuery = useCallback(
@@ -756,6 +763,16 @@ const ESQLEditorInternal = function ESQLEditor({
     dismissAllReviews,
   });
 
+  const allWarnings = useMemo(
+    () =>
+      showNoTimeFieldWarning
+        ? [...editorMessages.warnings, getNoTimeFieldWarning()]
+        : editorMessages.warnings,
+    [editorMessages.warnings, showNoTimeFieldWarning]
+  );
+
+  const showHeatOnEditor = useQueryHeat(commandHeat);
+
   const focusEditor = useCallback(() => editorRef.current?.focus(), []);
 
   const visorNlOnSubmit = useCallback(
@@ -844,6 +861,7 @@ const ESQLEditorInternal = function ESQLEditor({
           ${sourcesBadgeStyle}
           ${ghostLineHintStyle}
           ${editorAiStyle}
+          ${queryHeatStyle}
         `}
       />
       {showRunButton ? (
@@ -915,6 +933,7 @@ const ESQLEditorInternal = function ESQLEditor({
                     reportInitLatency();
 
                     editorRef.current = editor;
+                    showHeatOnEditor(editor);
                     const model = editor.getModel();
                     if (model) {
                       editorModel.current = model;
@@ -1113,6 +1132,7 @@ const ESQLEditorInternal = function ESQLEditor({
           onPrettifyQuery={onPrettifyQuery}
           editorIsInline={editorIsInline}
           isSpaceReduced={isSpaceReduced}
+          collapseMenuActions={collapseMenuActions}
           isHistoryOpen={isHistoryOpen}
           setIsHistoryOpen={onClickQueryHistory}
           isLanguageComponentOpen={isLanguageComponentOpen}
@@ -1127,7 +1147,8 @@ const ESQLEditorInternal = function ESQLEditor({
           hideQueryHistory={hideQueryHistory}
           enableCreateView={enableCreateView}
           onESQLDocsFlyoutVisibilityChanged={onESQLDocsFlyoutVisibilityChanged}
-          {...editorMessages}
+          errors={editorMessages.errors}
+          warnings={allWarnings}
           onErrorClick={onErrorClick}
         />
       </EditorOutline>

@@ -41,7 +41,7 @@ import type {
 import type { DataPublicPluginSetup, DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { HomePublicPluginSetup } from '@kbn/home-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { GlobalSearchPluginSetup } from '@kbn/global-search-plugin/public';
 
@@ -99,6 +99,8 @@ import type {
 import { LazyCustomLogsAssetsExtension } from './lazy_custom_logs_assets_extension';
 import { setCustomIntegrations, setCustomIntegrationsStart } from './services/custom_integrations';
 import { getFleetDeepLinks } from './deep_links';
+import { createIngestHubStart, registerIngestHubApps } from './ingest_hub/register';
+import type { IngestFlow, IngestHubStart } from './ingest_hub/types';
 
 export type { FleetConfigType } from '../common/types';
 
@@ -123,6 +125,8 @@ export interface FleetStart {
       ) => Promise<SendRequestResponse<GetBulkAssetsResponse, RequestError>>;
     };
   };
+  /** Ingest Hub: lets other plugins register ingest flows and read its navigation availability. */
+  ingestHub: IngestHubStart;
 }
 
 export interface FleetSetupDeps {
@@ -150,6 +154,7 @@ export interface FleetStartDeps {
   embeddable: EmbeddableStart;
   logsDataAccess: LogsDataAccessPluginStart;
   reporting?: ReportingStart;
+  spaces?: SpacesPluginStart;
 }
 
 export interface FleetStartServices extends CoreStart, Exclude<FleetStartDeps, 'cloud'> {
@@ -171,6 +176,7 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
   private storage = new Storage(localStorage);
   private appUpdater$ = new Subject<AppUpdater>();
   private logger: Logger;
+  private ingestFlows: IngestFlow[] = [];
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.config = this.initializerContext.config.get<FleetConfigType>();
@@ -223,7 +229,9 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
           cloud,
           authz: fleetStart.authz,
         };
-        const { renderApp, teardownIntegrations } = await import('./applications/integrations');
+        const { renderApp, teardownIntegrations } = await import(
+          /* webpackChunkName: "fleet-integrations-app" */ './applications/integrations'
+        );
 
         const Tracker =
           deps.usageCollection?.components.ApplicationUsageTrackingProvider ?? React.Fragment;
@@ -318,6 +326,13 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
       });
     }
 
+    registerIngestHubApps({
+      core,
+      kibanaVersion,
+      ingestFlows: this.ingestFlows,
+      cloudSetup: deps.cloud,
+    });
+
     if (deps.globalSearch) {
       const { globalSearch } = deps;
       import('./search_provider')
@@ -400,6 +415,12 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
     return {
       authz,
       config: this.config,
+      ingestHub: createIngestHubStart({
+        core,
+        deps: { spaces: deps.spaces, cloud: deps.cloud },
+        isServerless: this.initializerContext.env.packageInfo.buildFlavor === 'serverless',
+        ingestFlows: this.ingestFlows,
+      }),
       isInitialized: once(async () => {
         const permissionsResponse = await getPermissions();
 

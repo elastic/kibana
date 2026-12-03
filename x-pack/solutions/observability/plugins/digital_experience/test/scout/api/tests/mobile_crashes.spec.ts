@@ -25,6 +25,7 @@ import {
   IOS_LATE_CRASH_ENVIRONMENT,
   NPE_LATEST_SESSION,
 } from '../../common/fixtures/mobile_crash_data';
+import { MOBILE_APPS } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -334,6 +335,13 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
       ]);
     }
   );
+
+  apiTest("doesn't group ANRs nor hangs as crashes", async ({ apiClient }) => {
+    // ERROR logs with an exception and `elastic.error.kind`, but no crash event
+    const { crashGroups } = await getGroups(apiClient, MOBILE_APPS.freezesMobile);
+
+    expect(crashGroups).toStrictEqual([]);
+  });
 
   apiTest('has no latest crash for a fingerprint without crashes', async ({ apiClient }) => {
     const detail = await getDetail(apiClient, CRASH_APPS.android, 'no-such-group');
