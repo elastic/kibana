@@ -83,7 +83,9 @@ describe('RumPolicyService', () => {
     expect(JSON.stringify(savedObjects.create.mock.calls)).not.toContain(token);
 
     await expect(service.publishLatest()).resolves.toBe(true);
-    expect(agentless.publish).toHaveBeenNthCalledWith(2, mintedPolicy, { signal: undefined });
+    expect(agentless.publish).toHaveBeenNthCalledWith(2, mintedPolicy, {
+      signal: undefined,
+    });
     expect(agentless.mintToken).toHaveBeenCalledTimes(1);
     await expect(service.getSettings()).resolves.toEqual({
       enabled: false,
@@ -97,7 +99,9 @@ describe('RumPolicyService', () => {
 
     await expect(service.updateSettings(settings)).resolves.toBe(true);
     expect(savedObjects.update).not.toHaveBeenCalled();
-    expect(agentless.publish).toHaveBeenCalledWith(initialPolicy, { signal: undefined });
+    expect(agentless.publish).toHaveBeenCalledWith(initialPolicy, {
+      signal: undefined,
+    });
   });
 
   it('rejects minting once the policy has ten tokens', async () => {
@@ -135,7 +139,9 @@ describe('RumPolicyService', () => {
     expect(savedObjects.update).toHaveBeenLastCalledWith(RUM_POLICY_TYPE, 'default', updated, {
       version: 'version-2',
     });
-    expect(agentless.publish).toHaveBeenCalledWith(updated, { signal: undefined });
+    expect(agentless.publish).toHaveBeenCalledWith(updated, {
+      signal: undefined,
+    });
   });
 
   it.each([
@@ -164,14 +170,23 @@ describe('RumPolicyService', () => {
     expect(savedObjects.update).toHaveBeenCalledWith(RUM_POLICY_TYPE, 'default', policy, {
       version: 'version-1',
     });
-    expect(agentless.publish).toHaveBeenCalledWith(policy, { signal: undefined });
+    expect(agentless.publish).toHaveBeenCalledWith(policy, {
+      signal: undefined,
+    });
   });
 
   it('validates the next policy with Agentless API before saving it', async () => {
-    savedObjects.get.mockResolvedValue(storedPolicy(initialPolicy, 'version-1'));
+    const repaired = {
+      ...initialPolicy,
+      automatic_repair_revision: initialPolicy.revision,
+    };
+    savedObjects.get.mockResolvedValue(storedPolicy(repaired, 'version-1'));
 
     await expect(service.updateSettings({ ...settings, enabled: false })).resolves.toBe(true);
-    expect(agentless.validate).toHaveBeenCalledWith({ ...initialPolicy, enabled: false });
+    expect(agentless.validate).toHaveBeenCalledWith({
+      ...initialPolicy,
+      enabled: false,
+    });
     expect(agentless.validate.mock.invocationCallOrder[0]).toBeLessThan(
       savedObjects.update.mock.invocationCallOrder[0]
     );
@@ -181,7 +196,10 @@ describe('RumPolicyService', () => {
     agentless.validate.mockResolvedValue(false);
 
     await expect(
-      service.updateSettings({ enabled: true, allowed_origins: ['https://example.org/path'] })
+      service.updateSettings({
+        enabled: true,
+        allowed_origins: ['https://example.org/path'],
+      })
     ).rejects.toThrow('Allowed origins must be unique HTTP(S) origins or a literal wildcard');
     expect(savedObjects.create).not.toHaveBeenCalled();
     expect(savedObjects.update).not.toHaveBeenCalled();
@@ -217,25 +235,40 @@ describe('RumPolicyService', () => {
 
     await expect(service.publishLatest()).resolves.toBe(true);
     expect(agentless.publish).toHaveBeenCalledTimes(2);
-    expect(agentless.publish).toHaveBeenLastCalledWith(newer, { signal: undefined });
+    expect(agentless.publish).toHaveBeenLastCalledWith(newer, {
+      signal: undefined,
+    });
   });
 
-  it('republishes a newer saved revision after a revision conflict', async () => {
-    const newer = { ...initialPolicy, revision: 5, client_tokens: [] };
-    agentless.publish.mockResolvedValueOnce(3);
-    savedObjects.get
-      .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
-      .mockResolvedValue(storedPolicy(newer, 'version-5'));
+  it.each([3, 5])(
+    'republishes newer saved revision %i after a revision conflict',
+    async (revision) => {
+      const newer = { ...initialPolicy, revision, client_tokens: [] };
+      agentless.publish.mockResolvedValueOnce(3);
+      savedObjects.get
+        .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
+        .mockResolvedValue(storedPolicy(newer, 'version-5'));
 
-    await expect(service.publishLatest()).resolves.toBe(true);
-    expect(savedObjects.update).not.toHaveBeenCalled();
-    expect(agentless.publish).toHaveBeenLastCalledWith(newer, { signal: undefined });
-  });
+      await expect(service.publishLatest()).resolves.toBe(true);
+      expect(savedObjects.update).not.toHaveBeenCalled();
+      expect(agentless.publish).toHaveBeenLastCalledWith(newer, {
+        signal: undefined,
+      });
+    }
+  );
 
   it.each([
-    { case: 'the Saved Object restarted below the stored revision', stored: 42, saved: 1 },
+    {
+      case: 'the Saved Object restarted below the stored revision',
+      stored: 42,
+      saved: 1,
+    },
     { case: 'the same revision holds a different policy', stored: 1, saved: 1 },
-    { case: 'a restored backup is behind the stored revision', stored: 42, saved: 3 },
+    {
+      case: 'a restored backup is behind the stored revision',
+      stored: 42,
+      saved: 3,
+    },
   ])('moves past the stored revision when $case', async ({ stored, saved }) => {
     const current = { ...initialPolicy, revision: saved };
     savedObjects.get.mockResolvedValue(storedPolicy(current, 'version-1'));
@@ -245,9 +278,72 @@ describe('RumPolicyService', () => {
     expect(savedObjects.update).toHaveBeenCalledWith(
       RUM_POLICY_TYPE,
       'default',
-      { ...current, revision: Math.max(saved, stored) + 1 },
+      {
+        ...current,
+        revision: stored + 1,
+        automatic_repair_revision: stored + 1,
+      },
       { version: 'version-1' }
     );
+  });
+
+  it('keeps the repaired revision if a later publish still conflicts', async () => {
+    const repairedPolicy = { ...initialPolicy, revision: 2 };
+    const repaired = { ...repairedPolicy, automatic_repair_revision: 2 };
+    savedObjects.get
+      .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
+      .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
+      .mockResolvedValue(storedPolicy(repaired, 'version-2'));
+    agentless.publish.mockResolvedValueOnce(1);
+
+    await expect(service.publishLatest()).resolves.toBe(true);
+    expect(savedObjects.update).toHaveBeenCalledWith(RUM_POLICY_TYPE, 'default', repaired, {
+      version: 'version-1',
+    });
+    expect(agentless.publish).toHaveBeenLastCalledWith(repairedPolicy, {
+      signal: undefined,
+    });
+
+    agentless.publish.mockResolvedValueOnce(2);
+    const restartedService = new RumPolicyService(savedObjects, agentless, logger);
+    await expect(restartedService.publishLatest()).resolves.toBe(false);
+    expect(savedObjects.update).toHaveBeenCalledTimes(1);
+    expect(agentless.publish).toHaveBeenCalledTimes(3);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('revision 2 still conflicts after automatic repair')
+    );
+  });
+
+  it('uses the concurrently saved revision if a repair loses the Saved Object update', async () => {
+    const concurrent = { ...initialPolicy, revision: 2, client_tokens: [] };
+    savedObjects.get
+      .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
+      .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
+      .mockResolvedValue(storedPolicy(concurrent, 'version-2'));
+    savedObjects.update.mockRejectedValueOnce(
+      SavedObjectsErrorHelpers.createConflictError(RUM_POLICY_TYPE, 'default')
+    );
+    agentless.publish.mockResolvedValueOnce(2);
+
+    await expect(service.publishLatest()).resolves.toBe(true);
+    expect(savedObjects.update).toHaveBeenCalledTimes(1);
+    expect(agentless.publish).toHaveBeenLastCalledWith(concurrent, {
+      signal: undefined,
+    });
+  });
+
+  it('does not recreate a policy deleted while a publish was in flight', async () => {
+    savedObjects.get
+      .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
+      .mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(RUM_POLICY_TYPE, 'default')
+      );
+    agentless.publish.mockResolvedValueOnce(1);
+
+    await expect(service.publishLatest()).resolves.toBe(true);
+    expect(savedObjects.create).not.toHaveBeenCalled();
+    expect(savedObjects.update).not.toHaveBeenCalled();
+    expect(agentless.publish).toHaveBeenCalledTimes(1);
   });
 
   it('stops after a bounded number of attempts while the policy keeps changing', async () => {
@@ -286,7 +382,9 @@ describe('RumPolicyService', () => {
     agentless.publish.mockRejectedValueOnce(new Error('Failed to publish'));
 
     await expect(service.publishLatest(controller.signal)).resolves.toBe(false);
-    expect(agentless.publish).toHaveBeenCalledWith(initialPolicy, { signal: controller.signal });
+    expect(agentless.publish).toHaveBeenCalledWith(initialPolicy, {
+      signal: controller.signal,
+    });
     expect(logger.warn).toHaveBeenCalledWith(
       'Could not publish the saved RUM policy. Task Manager will retry: Failed to publish'
     );
@@ -295,7 +393,10 @@ describe('RumPolicyService', () => {
   it('does not wait for another read once the task is cancelled after publishing', async () => {
     const controller = new AbortController();
     savedObjects.get.mockResolvedValue(storedPolicy(initialPolicy, 'version-1'));
-    agentless.publish.mockImplementation(async () => controller.abort());
+    agentless.publish.mockImplementation(async () => {
+      controller.abort();
+      return undefined;
+    });
 
     await expect(service.publishLatest(controller.signal)).resolves.toBe(false);
     expect(savedObjects.get).toHaveBeenCalledTimes(1);
@@ -308,6 +409,7 @@ describe('RumPolicyService', () => {
     const { create, forwardCompatibility } = versions?.[1]?.schemas ?? {};
     const newerPolicy = {
       ...initialPolicy,
+      automatic_repair_revision: initialPolicy.revision,
       future: true,
       client_tokens: [{ ...tokenRecord, label: 'x' }],
     };
@@ -318,12 +420,27 @@ describe('RumPolicyService', () => {
     expect(() => typeof create === 'object' && create.validate(newerPolicy)).toThrow();
   });
 
+  it('accepts policies with or without the saved automatic repair revision', () => {
+    const { modelVersions } = rumPolicySavedObject;
+    const versions = typeof modelVersions === 'function' ? modelVersions() : modelVersions;
+    const { create } = versions?.[2]?.schemas ?? {};
+    const repaired = {
+      ...initialPolicy,
+      automatic_repair_revision: initialPolicy.revision,
+    };
+
+    expect(typeof create === 'object' && create.validate(initialPolicy)).toEqual(initialPolicy);
+    expect(typeof create === 'object' && create.validate(repaired)).toEqual(repaired);
+  });
+
   it('does not bump the revision when revoking an unknown token', async () => {
     savedObjects.get.mockResolvedValue(storedPolicy(initialPolicy, 'version-1'));
 
     await expect(service.revokeToken('unknown')).resolves.toBe(true);
     expect(savedObjects.update).not.toHaveBeenCalled();
-    expect(agentless.publish).toHaveBeenCalledWith(initialPolicy, { signal: undefined });
+    expect(agentless.publish).toHaveBeenCalledWith(initialPolicy, {
+      signal: undefined,
+    });
   });
 
   it('does not save a deletion when the policy is absent or already deleted', async () => {
@@ -335,7 +452,12 @@ describe('RumPolicyService', () => {
     );
     await expect(service.deleteSettings()).resolves.toBe(true);
 
-    const deleted = { ...initialPolicy, deleted: true, enabled: false, client_tokens: [] };
+    const deleted = {
+      ...initialPolicy,
+      deleted: true,
+      enabled: false,
+      client_tokens: [],
+    };
     savedObjects.get.mockResolvedValue(storedPolicy(deleted, 'version-1'));
     await expect(service.deleteSettings()).resolves.toBe(true);
     expect(savedObjects.create).not.toHaveBeenCalled();
@@ -353,7 +475,9 @@ describe('RumPolicyService', () => {
     savedObjects.get.mockResolvedValue(storedPolicy(initialPolicy, 'version-1'));
     agentless.mintToken.mockRejectedValue(new Error('Failed to mint'));
 
-    await expect(service.createToken()).rejects.toMatchObject({ output: { statusCode: 502 } });
+    await expect(service.createToken()).rejects.toMatchObject({
+      output: { statusCode: 502 },
+    });
     expect(savedObjects.update).not.toHaveBeenCalled();
     expect(savedObjects.create).not.toHaveBeenCalled();
   });

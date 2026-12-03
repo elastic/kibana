@@ -6,6 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
+import { omit } from 'lodash';
 import type { Logger, SavedObjectsClientContract, SavedObjectsType } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { schema, urlString } from '@kbn/config-schema';
@@ -44,6 +45,17 @@ const createRumPolicySchemaV1 = (unknowns: 'forbid' | 'ignore') =>
     { unknowns }
   );
 
+const createRumPolicySchemaV2 = (unknowns: 'forbid' | 'ignore') =>
+  schema.object(
+    {
+      ...createRumPolicySchemaV1(unknowns).getPropSchemas(),
+      automatic_repair_revision: schema.maybe(
+        schema.number({ min: 1, max: Number.MAX_SAFE_INTEGER })
+      ),
+    },
+    { unknowns }
+  );
+
 export const rumPolicySavedObject: SavedObjectsType = {
   name: RUM_POLICY_TYPE,
   namespaceType: 'agnostic',
@@ -57,12 +69,22 @@ export const rumPolicySavedObject: SavedObjectsType = {
         create: createRumPolicySchemaV1('forbid'),
       },
     },
+    2: {
+      changes: [],
+      schemas: {
+        forwardCompatibility: createRumPolicySchemaV2('ignore'),
+        create: createRumPolicySchemaV2('forbid'),
+      },
+    },
   },
 };
 
 type RumSettings = Pick<AgentlessRumPolicy, 'enabled' | 'allowed_origins'>;
+type SavedRumPolicy = AgentlessRumPolicy & {
+  automatic_repair_revision?: number;
+};
 
-const emptyPolicy: AgentlessRumPolicy = {
+const emptyPolicy: SavedRumPolicy = {
   revision: 0,
   deleted: true,
   enabled: false,
@@ -83,7 +105,7 @@ export class RumPolicyService {
 
   private async read() {
     try {
-      return await this.savedObjects.get<AgentlessRumPolicy>(RUM_POLICY_TYPE, RUM_POLICY_ID);
+      return await this.savedObjects.get<SavedRumPolicy>(RUM_POLICY_TYPE, RUM_POLICY_ID);
     } catch (error) {
       if (!SavedObjectsErrorHelpers.isNotFoundError(error)) {
         throw error;
@@ -101,7 +123,10 @@ export class RumPolicyService {
     return {
       enabled,
       allowed_origins: allowedOrigins,
-      client_tokens: tokens.map(({ id, created_at: createdAt }) => ({ id, created_at: createdAt })),
+      client_tokens: tokens.map(({ id, created_at: createdAt }) => ({
+        id,
+        created_at: createdAt,
+      })),
     };
   }
 
@@ -114,7 +139,7 @@ export class RumPolicyService {
     // Agentless API ignores the revision of a validation request, but its schema requires one.
     const valid = await this.agentless
       .validate({
-        ...current,
+        ...omit(current, 'automatic_repair_revision'),
         ...settings,
         deleted: false,
         revision: Math.max(current.revision, 1),
@@ -152,7 +177,11 @@ export class RumPolicyService {
       if (policy.client_tokens.length >= MAX_TOKENS) {
         throw Boom.conflict('RUM policies allow up to 10 client tokens');
       }
-      return { ...policy, deleted: false, client_tokens: [...policy.client_tokens, record] };
+      return {
+        ...policy,
+        deleted: false,
+        client_tokens: [...policy.client_tokens, record],
+      };
     }, saved);
     return {
       id: record.id,
@@ -192,26 +221,56 @@ export class RumPolicyService {
           return true;
         }
         signal?.throwIfAborted();
-        const currentRevision = await this.agentless.publish(saved.attributes, { signal });
+        const sentRevision = saved.attributes.revision;
+        const currentRevision = await this.agentless.publish(
+          omit(saved.attributes, 'automatic_repair_revision'),
+          { signal }
+        );
         signal?.throwIfAborted();
         const latest = await this.read();
         signal?.throwIfAborted();
         if (currentRevision !== undefined) {
-          // Agentless API stores a revision this one cannot replace. If a newer revision was saved
-          // meanwhile, publish that. Otherwise the saved policy was lost or diverged, so Kibana's
-          // copy wins and moves past the stored revision.
-          if (latest && latest.attributes.revision > currentRevision) {
-            saved = latest;
-          } else {
-            this.logger.warn(
-              `The RUM policy revision ${saved.attributes.revision} conflicts with the stored revision ${currentRevision}. Moving past it.`
+          if (currentRevision < sentRevision) {
+            throw new Error(
+              `Unexpected RUM revision conflict with older revision ${currentRevision}`
             );
-            await this.save((policy) => ({ ...policy }), this.read(), currentRevision);
-            saved = await this.read();
           }
+          const repaired = await this.save(
+            (policy) => {
+              signal?.throwIfAborted();
+              // Recheck on each Saved Object version conflict before bumping the revision.
+              if (
+                policy === emptyPolicy ||
+                (policy.revision > sentRevision && policy.revision >= currentRevision)
+              ) {
+                return policy;
+              }
+              if (
+                policy.revision === sentRevision &&
+                sentRevision === currentRevision &&
+                policy.automatic_repair_revision === sentRevision
+              ) {
+                throw Boom.conflict(
+                  `RUM policy revision ${sentRevision} still conflicts after automatic repair`
+                );
+              }
+              return {
+                ...policy,
+                automatic_repair_revision: currentRevision + 1,
+              };
+            },
+            Promise.resolve(latest),
+            currentRevision
+          );
+          if (repaired) {
+            this.logger.warn(
+              `Automatically repaired RUM policy revision ${sentRevision} by moving past stored revision ${currentRevision}`
+            );
+          }
+          saved = await this.read();
           continue;
         }
-        if (!latest || latest.attributes.revision <= saved.attributes.revision) {
+        if (!latest || latest.attributes.revision <= sentRevision) {
           return true;
         }
         saved = latest;
@@ -229,16 +288,16 @@ export class RumPolicyService {
   }
 
   private async save(
-    change: (policy: AgentlessRumPolicy) => AgentlessRumPolicy,
+    change: (policy: SavedRumPolicy) => SavedRumPolicy,
     initial = this.read(),
     minRevision = 0
-  ): Promise<void> {
+  ): Promise<boolean> {
     let saved = await initial;
     for (let attempt = 0; attempt < 5; attempt++) {
       const policy = saved?.attributes ?? emptyPolicy;
       const next = change(policy);
       if (next === policy) {
-        return;
+        return false;
       }
       if (Math.max(policy.revision, minRevision) >= Number.MAX_SAFE_INTEGER) {
         throw Boom.conflict('RUM policy revision limit reached');
@@ -253,9 +312,11 @@ export class RumPolicyService {
             version: saved.version,
           });
         } else {
-          await this.savedObjects.create(RUM_POLICY_TYPE, next, { id: RUM_POLICY_ID });
+          await this.savedObjects.create(RUM_POLICY_TYPE, next, {
+            id: RUM_POLICY_ID,
+          });
         }
-        return;
+        return true;
       } catch (error) {
         if (!SavedObjectsErrorHelpers.isConflictError(error)) {
           throw error;
