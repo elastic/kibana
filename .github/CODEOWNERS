@@ -3895,7 +3895,6 @@ x-pack/solutions/security/plugins/security_solution/test/scout/security_integrat
 
 # Ent. Search design
 /x-pack/solutions/search/plugins/enterprise_search/**/*.scss @elastic/search-design
-/x-pack/solutions/search/test/accessibility/ @elastic/search-ml-ux
 
 # Security design
 /x-pack/solutions/security/plugins/security_solution/**/*.scss @elastic/security-design
