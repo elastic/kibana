@@ -30,7 +30,7 @@ const createTemplate = (id: string, name: string): RuleTemplateResponse =>
       query: { base: 'FROM logs-*' },
       time_field: '@timestamp',
     },
-  } as RuleTemplateResponse);
+  }) as RuleTemplateResponse;
 
 const createResponse = (items: RuleTemplateResponse[]): FindRuleTemplatesResponse => ({
   items,
