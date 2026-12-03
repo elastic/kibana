@@ -26,6 +26,8 @@ import { toRiseReading, toUnusualMinuteReading } from './to_reading';
 import { findUnusualMinutes, type UnusualMinute } from './unusual_minutes';
 
 const MINUTE_MS = 60_000;
+/** An Elasticsearch error can carry a whole response body; the log keeps the start of it. */
+const MAX_LOGGED_ERROR_LENGTH = 500;
 
 /** What the judgement found for one knowledge indicator. */
 interface JudgedKnownFailure extends MeasuredKnownFailure {
@@ -96,7 +98,7 @@ async function readEntityFeatures({
     logger.warn(
       `Could not read the entity features, so Known failures signals use their source as entity: ${toSingleLine(
         getErrorMessage(error)
-      )}`
+      ).slice(0, MAX_LOGGED_ERROR_LENGTH)}`
     );
     notes.push(
       'could not read the entity features, so signals use their source as entity, see the Kibana server log'

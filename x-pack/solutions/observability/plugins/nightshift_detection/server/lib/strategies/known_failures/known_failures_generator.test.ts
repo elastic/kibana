@@ -243,9 +243,24 @@ describe('KnownFailuresGenerator', () => {
       expect.objectContaining({ value: 40, entity: { type: 'source', name: 'source-1' } }),
     ]);
     expect(result.notes).toEqual([expect.stringMatching(/could not read the entity features/)]);
+    // Notes reach readers without Elasticsearch privileges, so the raw error stays in the log.
+    expect(result.notes.join()).not.toMatch(/features index unavailable/);
     expect(context.logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('features index unavailable')
     );
+  });
+
+  it('fails the window when the entity features cannot be read because the tick was cancelled', async () => {
+    const context = createContext({ rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])] });
+    const listFeatures = jest.fn().mockRejectedValue(new Error('aborted'));
+
+    await expect(
+      new KnownFailuresGenerator().generate({
+        ...context,
+        abortSignal: AbortSignal.abort(),
+        knowledge: { ...context.knowledge, listFeatures },
+      } as unknown as GeneratorContext)
+    ).rejects.toThrow('aborted');
   });
 
   // One series per check: the store keeps one reading per series and minute, so in one series the
