@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { NEVER } from 'rxjs';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { applicationRouteTestCases } from '../application_route.test_helpers';
 import { getOtelNetwork } from './otel/get_otel_network';
 import { APPLICATION_NETWORK_ENDPOINT, networkRouteRepository } from './route';
@@ -17,5 +19,39 @@ describe('GET /internal/digital_experience/applications/{serviceName}/network', 
       return networkRouteRepository[APPLICATION_NETWORK_ENDPOINT];
     },
     getData: jest.mocked(getOtelNetwork),
+  });
+
+  it("reads the indices of the backend spans from APM's settings, only when asked", async () => {
+    const getApmIndices = jest
+      .fn()
+      .mockResolvedValue({ transaction: 'traces-apm*', span: 'apm-*-span*' });
+    const savedObjectsClient = {};
+    jest.mocked(getOtelNetwork).mockResolvedValue({} as never);
+
+    await (
+      networkRouteRepository[APPLICATION_NETWORK_ENDPOINT].handler as (
+        resources: unknown
+      ) => Promise<unknown>
+    )({
+      params: {
+        path: { serviceName: 'shop' },
+        query: { start: '2021-01-18T12:00:00.000Z', end: '2021-01-18T13:00:00.000Z' },
+      },
+      context: {
+        core: Promise.resolve({
+          elasticsearch: { client: { asCurrentUser: {} } },
+          savedObjects: { client: savedObjectsClient },
+          featureFlags: { getBooleanValue: async () => true },
+        }),
+      },
+      request: { events: { aborted$: NEVER } },
+      plugins: { apmDataAccess: { getApmIndices } },
+      logger: loggingSystemMock.createLogger(),
+    });
+
+    const [[{ getBackendIndices }]] = jest.mocked(getOtelNetwork).mock.calls;
+    expect(getApmIndices).not.toHaveBeenCalled();
+    await expect(getBackendIndices()).resolves.toBe('traces-apm*,apm-*-span*');
+    expect(getApmIndices).toHaveBeenCalledWith(savedObjectsClient);
   });
 });
