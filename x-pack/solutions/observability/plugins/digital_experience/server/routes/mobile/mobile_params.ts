@@ -6,10 +6,12 @@
  */
 
 import { z } from '@kbn/zod/v4';
+import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
   MAX_CRASH_FINGERPRINT_LENGTH,
   MAX_CRASH_TYPE_LENGTH,
 } from '../../../common/mobile/crash_fingerprint';
+import type { MobilePanelFilters } from '../../../common/mobile/filters';
 import { MAX_OS_NAME_LENGTH, MAX_RELEASE_LENGTH } from '../../lib/constants';
 import {
   START_AFTER_END_ISSUE,
@@ -41,6 +43,17 @@ export const mobileSeriesParams = () =>
       .object({ ...mobileFiltersShape(), ...timeZoneShape() })
       .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
   });
+
+/** Validated search inputs shared by mobile time-series handlers. */
+export interface MobileSeriesSearch {
+  esClient: TracedElasticsearchClient;
+  filters: MobilePanelFilters;
+  start: number;
+  end: number;
+  environment?: string;
+  /** The time zone of the series' buckets. */
+  timeZone: string;
+}
 
 /**
  * The params of a crash group's routes: the page's, the group's fingerprint, and its type when the

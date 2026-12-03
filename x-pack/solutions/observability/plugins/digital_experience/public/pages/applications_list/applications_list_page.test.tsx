@@ -442,6 +442,67 @@ describe('ApplicationsListPage mobile applications', () => {
     );
   });
 
+  it('explains crash-free sessions, and shows two decimals with the pp change when available', async () => {
+    respondWith([
+      {
+        ...mobileApp('shop-mobile'),
+        crashFreeSessions: { value: 0.995, previous: 1, delta: -0.005 },
+      },
+      {
+        ...mobileApp('news-mobile'),
+        crashFreeSessions: { value: 1, previous: null, delta: null },
+      },
+    ]);
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceMobileApplicationsTable');
+    const cells = screen.getAllByTestId('digitalExperienceMobileCrashFree');
+    expect(cells[0]).toHaveTextContent('99.50% (-0.5 pp)');
+    expect(cells[1]).toHaveTextContent('100.00%');
+
+    const header = screen.getByRole('columnheader', { name: /Crash-free sessions/ });
+    fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      /ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes\./
+    );
+
+    fireEvent.click(within(header).getByTestId('tableHeaderSortButton'));
+    expect(
+      screen
+        .getAllByTestId('digitalExperienceMobileApplicationLink')
+        .map((link) => link.textContent)
+    ).toEqual(['shop-mobile', 'news-mobile']);
+  });
+
+  it('sorts the apps without enough data for a crash-free share last, in both directions', async () => {
+    respondWith([
+      mobileApp('quiet-mobile'),
+      {
+        ...mobileApp('crashy-mobile'),
+        crashFreeSessions: { value: 0, previous: null, delta: null },
+      },
+      {
+        ...mobileApp('steady-mobile'),
+        crashFreeSessions: { value: 0.5, previous: null, delta: null },
+      },
+    ]);
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceMobileApplicationsTable');
+    const sortButton = within(
+      screen.getByRole('columnheader', { name: /Crash-free sessions/ })
+    ).getByTestId('tableHeaderSortButton');
+    const rowNames = () =>
+      screen
+        .getAllByTestId('digitalExperienceMobileApplicationLink')
+        .map((link) => link.textContent);
+
+    fireEvent.click(sortButton);
+    expect(rowNames()).toEqual(['crashy-mobile', 'steady-mobile', 'quiet-mobile']);
+    fireEvent.click(sortButton);
+    expect(rowNames()).toEqual(['steady-mobile', 'crashy-mobile', 'quiet-mobile']);
+  });
+
   it('explains the error rate, a ratio per session, in its column header', async () => {
     respondWith([mobileApp()]);
     renderPage();
