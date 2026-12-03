@@ -187,11 +187,8 @@ const hasWorkflowPrivileges = (
 const hasWorkflowDeletePrivilege = (request: KibanaRequest): boolean =>
   hasWorkflowPrivileges(request, WorkflowsManagementOperationPrivileges.delete);
 
-const toPublicAiIndex = ({
-  dreaming: _dreaming,
-  memory_enabled: _memoryEnabled,
-  ...aiIndex
-}: AiIndexItem): AiIndexHttpItem => aiIndex;
+const toPublicAiIndex = ({ dreaming: _dreaming, ...aiIndex }: AiIndexItem): AiIndexHttpItem =>
+  aiIndex;
 
 const findAiIndex = async (
   aiIndexService: AiIndexService,
@@ -382,7 +379,7 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const { security, elasticsearch } = await ctx.core;
         const auditLogger = security.audit.logger;
-        const { id, memory_enabled: _memoryEnabled, ...properties } = request.body;
+        const { id, ...properties } = request.body;
         try {
           await validateEsqlSources(properties.sources, properties.dest);
           await validateConnectorSources({
@@ -484,7 +481,7 @@ export const registerAiIndexRoutes = ({
           const spaceId = resolveSpaceId(await getSpaces(), request);
           const aiIndexService = getAiIndexService();
           const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
-          const { memory_enabled: _memoryEnabled, ...properties } = request.body;
+          const properties = request.body;
           await validateEsqlSources(properties.sources, properties.dest);
           await validateConnectorSources({
             sources: properties.sources,

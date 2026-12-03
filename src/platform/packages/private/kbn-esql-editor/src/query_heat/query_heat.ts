@@ -1,0 +1,184 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import type { monaco } from '@kbn/code-editor';
+import { i18n } from '@kbn/i18n';
+
+export type HeatLevel = 'hot' | 'warm' | 'cool';
+
+/** Where one command of a query spent its time. */
+export interface EditorCommandHeatEntry {
+  /** Offset of the first character of the command in `EditorCommandHeat.query`. */
+  start: number;
+  /** Offset just after the last character of the command. */
+  end: number;
+  /** Share of the operator time, from 0 to 1. */
+  share: number;
+  /** How much attention the share deserves. The host decides, so the editor agrees with its own views. */
+  level: HeatLevel;
+  /** The share as text, such as 79%, written the way the host writes it elsewhere. */
+  label: string;
+  /** Operators that took the time, slowest first. */
+  operators: string[];
+}
+
+/** Where a query spent its time, command by command. It only describes the exact text it was measured on. */
+export interface EditorCommandHeat {
+  query: string;
+  commands: EditorCommandHeatEntry[];
+}
+
+/**
+ * Tells which commands of the heat apply to the text now in the editor. The heat is only true for
+ * the text it was measured on, so an edited query gets nothing back. A change in the whitespace
+ * around the query only moves the commands.
+ */
+export const matchHeatToText = (
+  heat: EditorCommandHeat,
+  text: string
+): EditorCommandHeatEntry[] | undefined => {
+  const measured = heat.query.trim();
+  if (measured.length === 0) {
+    return undefined;
+  }
+  if (heat.query === text) {
+    return heat.commands;
+  }
+
+  const current = text.trim();
+  if (measured !== current) {
+    return undefined;
+  }
+
+  const shift = text.indexOf(current) - heat.query.indexOf(measured);
+  return heat.commands.map((entry) => ({
+    ...entry,
+    start: entry.start + shift,
+    end: entry.end + shift,
+  }));
+};
+
+export const HEAT_STRIPE_CLASS = 'esqlHeatStripe';
+export const HEAT_BADGE_CLASS = 'esqlHeatBadge';
+
+const MAX_COMMAND_LABEL_LENGTH = 70;
+
+/** A command on one line, short enough for a hover, and safe inside a markdown code span. */
+const describeCommand = (commandText: string): string => {
+  const oneLine = commandText.replace(/\s+/g, ' ').replace(/`/g, "'").trim();
+  return oneLine.length > MAX_COMMAND_LABEL_LENGTH
+    ? `${oneLine.slice(0, MAX_COMMAND_LABEL_LENGTH)}…`
+    : oneLine;
+};
+
+/**
+ * Builds the decorations of every command that took time: a stripe in the gutter, a share at the
+ * end of the command, and a hover with the operators. Commands of a subquery can share a line, so
+ * each line gets one stripe, from its hottest command.
+ */
+export const buildHeatDecorations = ({
+  entries,
+  text,
+  positionAt,
+  getLineMaxColumn,
+}: {
+  entries: EditorCommandHeatEntry[];
+  /** The text the offsets of the entries point into. */
+  text: string;
+  positionAt: (offset: number) => monaco.IPosition;
+  getLineMaxColumn: (lineNumber: number) => number;
+}): monaco.editor.IModelDeltaDecoration[] => {
+  const hottestByLine = new Map<number, EditorCommandHeatEntry>();
+  entries.forEach((entry) => {
+    if (entry.share <= 0) {
+      return;
+    }
+    const first = positionAt(entry.start).lineNumber;
+    const last = positionAt(entry.end).lineNumber;
+    for (let line = first; line <= last; line++) {
+      if (entry.share > (hottestByLine.get(line)?.share ?? 0)) {
+        hottestByLine.set(line, entry);
+      }
+    }
+  });
+
+  const stripes: monaco.editor.IModelDeltaDecoration[] = [...hottestByLine.entries()]
+    .sort((left, right) => left[0] - right[0])
+    .map(([lineNumber, entry]) => ({
+      range: {
+        startLineNumber: lineNumber,
+        startColumn: 1,
+        endLineNumber: lineNumber,
+        endColumn: 1,
+      },
+      options: {
+        isWholeLine: true,
+        linesDecorationsClassName: `${HEAT_STRIPE_CLASS} ${HEAT_STRIPE_CLASS}--${entry.level}`,
+        // This part of the gutter cannot show the rich hover, so a plain tooltip says what it is.
+        linesDecorationsTooltip: i18n.translate('esqlEditor.queryHeat.stripeTooltip', {
+          defaultMessage: '{share} of the operator time',
+          values: { share: entry.label },
+        }),
+      },
+    }));
+
+  const perCommand = entries.flatMap((entry): monaco.editor.IModelDeltaDecoration[] => {
+    if (entry.share <= 0) {
+      return [];
+    }
+
+    const end = positionAt(entry.end);
+    const endColumn = Math.min(end.column, getLineMaxColumn(end.lineNumber));
+    const hover = [
+      i18n.translate('esqlEditor.queryHeat.hoverCommand', {
+        defaultMessage: '`{command}`',
+        values: { command: describeCommand(text.slice(entry.start, entry.end)) },
+      }),
+      i18n.translate('esqlEditor.queryHeat.hoverTitle', {
+        defaultMessage: '**{share}** of the operator time',
+        values: { share: entry.label },
+      }),
+      ...(entry.operators.length > 0
+        ? [
+            i18n.translate('esqlEditor.queryHeat.hoverOperators', {
+              defaultMessage: 'Operators: {operators}',
+              values: {
+                operators: entry.operators
+                  .map((name) => `\`${name.replace(/`/g, "'")}\``)
+                  .join(', '),
+              },
+            }),
+          ]
+        : []),
+    ].join('\n\n');
+
+    return [
+      {
+        range: {
+          startLineNumber: end.lineNumber,
+          startColumn: endColumn,
+          endLineNumber: end.lineNumber,
+          endColumn,
+        },
+        options: {
+          after: {
+            content: ` ${entry.label}`,
+            inlineClassName: `${HEAT_BADGE_CLASS} ${HEAT_BADGE_CLASS}--${entry.level}`,
+          },
+          // The range is empty, and Monaco does not draw a decoration on an empty range without this.
+          showIfCollapsed: true,
+          // The hover is only on the badge.
+          hoverMessage: { value: hover },
+        },
+      },
+    ];
+  });
+
+  return [...stripes, ...perCommand];
+};
