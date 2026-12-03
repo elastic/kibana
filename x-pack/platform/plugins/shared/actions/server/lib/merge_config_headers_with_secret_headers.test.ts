@@ -74,12 +74,23 @@ describe('getSentSecretHeaderNames', () => {
     expect(getSentSecretHeaderNames({ 'X-Token': 'secret' }, null)).toEqual([]);
   });
 
-  it('uses the value axios sends when a header name repeats with other casing', () => {
+  it('matches header names after trimming and ignoring case', () => {
+    expect(getSentSecretHeaderNames({ ' X-Token ': 'secret' }, { 'x-token': 'secret' })).toEqual([
+      ' X-Token ',
+    ]);
+    expect(getSentSecretHeaderNames({ 'X-Token': 'secret' }, { 'x-token': 'public' })).toEqual([]);
+  });
+
+  it('keeps a secret marked while any spelling of its name still carries it', () => {
+    // Which spelling axios sends depends on its merge order, so the public value may not win.
     expect(
       getSentSecretHeaderNames({ Accept: 'secret' }, { Accept: 'secret', accept: 'text/plain' })
-    ).toEqual([]);
+    ).toEqual(['Accept']);
     expect(
-      getSentSecretHeaderNames({ accept: 'secret' }, { Accept: 'text/plain', ' accept ': 'secret' })
-    ).toEqual(['accept']);
+      getSentSecretHeaderNames(
+        { Accept: 'secret', ' Accept ': 'secret' },
+        { Accept: 'secret', ' Accept ': 'secret', accept: 'public' }
+      )
+    ).toEqual(['Accept', ' Accept ']);
   });
 });

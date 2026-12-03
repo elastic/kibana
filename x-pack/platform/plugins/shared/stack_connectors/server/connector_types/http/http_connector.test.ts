@@ -1173,7 +1173,7 @@ describe('execute()', () => {
       expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual([]);
     });
 
-    test('does not mark a secret header replaced by a params header with other casing', async () => {
+    test('keeps a secret header marked when a params header repeats its name with other casing', async () => {
       await connectorType.executor?.({
         actionId: 'some-id',
         services,
@@ -1185,7 +1185,8 @@ describe('execute()', () => {
         connectorUsageCollector,
       });
 
-      expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual([]);
+      // Both spellings reach axios, and which one it sends depends on its merge order.
+      expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual(['X-Token']);
     });
 
     test('strips user-supplied Content-Type so axios can set the multipart boundary', async () => {
