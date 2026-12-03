@@ -39,6 +39,7 @@ const OBSERVED_ONLY = t(
 );
 const OPEN_PERSON = t('openPerson', 'Open the person');
 const OPEN_HOST = t('openHost', 'Open the host');
+const OPEN_LOCAL = t('openLocal', 'Open the local account');
 
 interface MapNode {
   readonly id: string;
@@ -85,7 +86,8 @@ const Arrow = () => (
  * One session and the actors its own summary names, each with its role: who asked, who created the
  * agent, the machine or runtime, and the tools it used. Every link is one the summary states. Nothing
  * is joined from a name or a time, so another session of the same person or machine isn't drawn here.
- * With Entity Store on, the requester opens the person's flyout and the machine opens the host's.
+ * With Entity Store on, the requester opens the person's flyout. The machine opens the host's and the
+ * local account the user's, in both modes, since those flyouts show what the summaries hold.
  */
 export const SessionMap = ({ session }: { session: SessionRecord }) => {
   const { openUserFlyout, openHostFlyout } = useFlyoutApi();
@@ -97,7 +99,6 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
   const stored = session.requesterEmail
     ? people.data?.byAccount.get(getRequesterKey(session.agentName, session.requesterEmail))
     : undefined;
-  const storeOn = people.data?.installed ?? false;
 
   const who: MapNode[] = [
     ...(session.requesterEmail
@@ -130,7 +131,8 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
             id: 'machine',
             role: ROLE.machine,
             name: session.hostName ?? session.hostId ?? '',
-            ...(storeOn && {
+            // The host flyout opens with or without the store: its AI tools come from the summaries.
+            ...({
               onOpen: () =>
                 openHostFlyout({
                   hostName: session.hostName ?? session.hostId ?? '',
@@ -146,7 +148,18 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
           },
         ]
       : []),
-    ...(session.userName ? [{ id: 'local', role: ROLE.localAccount, name: session.userName }] : []),
+    ...(session.userName
+      ? [
+          {
+            id: 'local',
+            role: ROLE.localAccount,
+            name: session.userName,
+            onOpen: () =>
+              openUserFlyout({ userName: session.userName ?? '', scopeId: AI_SECURITY_SCOPE_ID }),
+            openLabel: OPEN_LOCAL,
+          },
+        ]
+      : []),
   ];
   const middle: MapNode[] = [
     {
