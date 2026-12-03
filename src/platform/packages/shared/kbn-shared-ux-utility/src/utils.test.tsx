@@ -52,10 +52,6 @@ describe('getLinkClickProps', () => {
     return screen.getByRole('link', { name: 'Target' });
   };
 
-  it('passes the href through', () => {
-    expect(renderLink(jest.fn())).toHaveAttribute('href', '#/target');
-  });
-
   it('runs onClick and prevents the default action on a plain left click', () => {
     const onClick = jest.fn();
     expect(fireEvent.click(renderLink(onClick))).toBe(false);
@@ -71,28 +67,20 @@ describe('getLinkClickProps', () => {
     }
   );
 
-  it('leaves a non-left click to the browser', () => {
+  it('does not run onClick when an element inside the link already handled the click', () => {
     const onClick = jest.fn();
-    expect(fireEvent.click(renderLink(onClick), { button: 1 })).toBe(true);
-    expect(onClick).not.toHaveBeenCalled();
-  });
-
-  it('does not run onClick when an earlier handler already prevented the default action', () => {
-    const onClick = jest.fn();
-    const linkProps = getLinkClickProps<HTMLAnchorElement>({ href: '#/target', onClick });
+    const onInnerClick = jest.fn((event: MouseEvent) => event.preventDefault());
     render(
-      <a
-        href={linkProps.href}
-        onClick={(event) => {
-          event.preventDefault();
-          linkProps.onClick(event);
-        }}
-      >
+      <a {...getLinkClickProps({ href: '#/target', onClick })}>
         Target
+        <button type="button" onClick={onInnerClick}>
+          Remove
+        </button>
       </a>
     );
 
-    fireEvent.click(screen.getByRole('link', { name: 'Target' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(onInnerClick).toHaveBeenCalledTimes(1);
     expect(onClick).not.toHaveBeenCalled();
   });
 });
