@@ -293,7 +293,7 @@ $$$kibana-203148$$$
 
 **Impact**<br> Deprecated endpoints will fail with a 404 status code starting from version 9.0.0.
 
-**Action**<br> Remove references to `GET /api/alerts/{{id}}/_instance_summary` endpoint. Remove references to `GET /api/alerts/{{id}}/state` endpoint. Replace references to endpoints listed as deprecated by it’s replacement. See `Details` section. The updated APIs can be found in [https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting).
+**Action**<br> Remove references to `GET /api/alerts/{{id}}/_instance_summary` endpoint. Remove references to `GET /api/alerts/{{id}}/state` endpoint. Replace references to endpoints listed as deprecated by it’s replacement. See `Details` section. The updated APIs can be found in [https://www.elastic.co/docs/api/kibana/group/endpoint-alerting](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting).
 ::::
 
 $$$kibana-198435$$$

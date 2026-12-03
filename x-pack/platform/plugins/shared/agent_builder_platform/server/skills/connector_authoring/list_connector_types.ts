@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
 import type { ConnectorSpecSummaryProvider } from '@kbn/agent-builder-server';
@@ -36,19 +36,25 @@ interface ListedConnectorType {
   minimum_license: string;
   technical_preview: boolean;
   auth_methods: string[];
-  tool_actions: ListedConnectorAction[];
+  tool_actions?: ListedConnectorAction[];
   available_in_chat: boolean;
 }
 
+const DEFAULT_LIMIT = 25;
+const MAX_LIMIT = 100;
+
 const projectConnectorType = (
   actionType: ActionType,
-  specProvider: ConnectorSpecSummaryProvider
+  specProvider: ConnectorSpecSummaryProvider,
+  includeToolActions: boolean
 ): ListedConnectorType => {
   const spec = specProvider.getSpec(actionType.id);
 
-  const toolActions = (spec?.actions ?? [])
-    .filter(({ isTool }) => isTool)
-    .map(({ name, description }) => ({ name, description: description ?? name }));
+  const toolActions = includeToolActions
+    ? (spec?.actions ?? [])
+        .filter(({ isTool }) => isTool)
+        .map(({ name, description }) => ({ name, description: description ?? name }))
+    : [];
 
   return {
     connector_type: actionType.id,
@@ -57,12 +63,36 @@ const projectConnectorType = (
     minimum_license: actionType.minimumLicenseRequired,
     technical_preview: actionType.isExperimental ?? spec?.isTechnicalPreview ?? false,
     auth_methods: spec?.authTypeIds ?? [],
-    tool_actions: toolActions,
+    ...(includeToolActions ? { tool_actions: toolActions } : {}),
     available_in_chat: isChatCallableConnectorType(actionType.id, specProvider),
   };
 };
 
-const listConnectorTypesSchema = z.object({}).describe('No parameters.');
+const listConnectorTypesSchema = lazySchema(() =>
+  z.object({
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_LIMIT)
+      .optional()
+      .describe(
+        `Maximum number of connector types to return per page. Defaults to ${DEFAULT_LIMIT}.`
+      ),
+    offset: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe('Number of connector types to skip. Use `next_offset` from the previous page.'),
+    include_tool_actions: z
+      .boolean()
+      .optional()
+      .describe(
+        "Include each connector type's `tool_actions` (sub-actions). Omitted by default to keep the response small; request only when needed."
+      ),
+  })
+);
 
 export type ListConnectorTypesInput = z.infer<typeof listConnectorTypesSchema>;
 
@@ -85,18 +115,25 @@ export const createListConnectorTypesTool = ({
   id: 'list_connector_types',
   type: ToolType.builtin,
   description:
-    'List the connector types that can be created from chat, returning each type id, display name, description, required license, supported auth methods, the sub-actions the agent could call afterwards, and `available_in_chat`. Call this BEFORE `propose_connector` so the draft references a connector type id that actually exists. Pick the `connector_type` value verbatim from the result — never invent one. When `available_in_chat` is false, the connector type can still be set up, but the agent has no way to call it from chat afterwards (it can be used from a Workflow instead) — tell the user this before proposing it.',
+    'List the connector types that can be created from chat, returning each type id, display name, description, required license, supported auth methods and `available_in_chat`. Results are paged: use `limit` and `offset`, and keep calling with `next_offset` until it is null to see the complete list. Sub-actions (`tool_actions`) are only included when `include_tool_actions` is true. Call this BEFORE `propose_connector` so the draft references a connector type id that actually exists. Pick the `connector_type` value verbatim from the result — never invent one. When `available_in_chat` is false, the connector type can still be set up, but the agent has no way to call it from chat afterwards (it can be used from a Workflow instead) — tell the user this before proposing it.',
   schema: listConnectorTypesSchema,
   confirmation: { askUser: 'never' },
-  handler: async () => {
+  handler: async ({
+    limit = DEFAULT_LIMIT,
+    offset = 0,
+    include_tool_actions: includeToolActions,
+  }) => {
     try {
       const actionsStart = await getActionsStart();
       const specProvider = createConnectorSpecProvider({ actionsStart });
-      const connectorTypes = actionsStart
+      const allTypes = actionsStart
         .listTypes(AgentBuilderConnectorFeatureId)
         .filter((t) => isConnectorTypeAvailable(t))
-        .map((t) => projectConnectorType(t, specProvider))
+        .map((t) => projectConnectorType(t, specProvider, includeToolActions ?? false))
         .sort((a, b) => a.name.localeCompare(b.name));
+      const total = allTypes.length;
+      const connectorTypes = allTypes.slice(offset, offset + limit);
+      const nextOffset = offset + limit < total ? offset + limit : null;
 
       return {
         results: [
@@ -105,7 +142,10 @@ export const createListConnectorTypesTool = ({
             type: ToolResultType.other,
             data: {
               connector_types: connectorTypes,
-              total: connectorTypes.length,
+              total,
+              offset,
+              limit,
+              next_offset: nextOffset,
             },
           },
         ],
@@ -124,13 +164,14 @@ export const createListConnectorTypesTool = ({
     if (toolReturn.results.length === 0) return undefined;
     const result = toolReturn.results[0];
     if (!isOtherResult(result)) return undefined;
-    const data = result.data as { total?: number };
+    const data = result.data as { total?: number; connector_types?: unknown[] };
     const total = data.total ?? 0;
+    const returned = data.connector_types?.length ?? 0;
     return [
       {
         ...result,
         data: {
-          summary: `Listed ${total} connector types available for setup.`,
+          summary: `Listed ${returned} of ${total} connector types available for setup.`,
           total,
         },
       },

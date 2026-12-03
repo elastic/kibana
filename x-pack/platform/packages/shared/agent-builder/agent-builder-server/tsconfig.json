@@ -27,5 +27,6 @@
     "@kbn/connector-specs",
     "@kbn/actions-plugin",
     "@kbn/isomer-components",
+    "@kbn/context-engine-common",
   ]
 }

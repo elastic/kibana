@@ -1,5 +1,5 @@
 {
-  "sha1": "207ccfdd1b8dd27245b7162095df41331fa6bf8f",
+  "sha1": "97a35388143e5ef3ff457230ee76ab4a9c7d0bb1",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1214,13 +1214,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings_authz.spec.ts",
-        "line": 25,
-        "column": 5
+        "line": 34,
+        "column": 50
       }
     },
     {
-      "id": "986fa8e48204dfe-1a965caaf717828",
-      "title": "SLO global settings API authorization allows a user with the SLO All privilege in all spaces",
+      "id": "986fa8e48204dfe-44a4d92727a165f",
+      "title": "SLO global settings API authorization rejects updates from a user without the SLI index deletion privilege",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1228,8 +1228,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings_authz.spec.ts",
-        "line": 42,
-        "column": 14
+        "line": 58,
+        "column": 43
+      }
+    },
+    {
+      "id": "986fa8e48204dfe-01d523f4adcdc0b",
+      "title": "SLO global settings API authorization allows a user with the SLO All privilege in all spaces and the SLI index deletion privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings_authz.spec.ts",
+        "line": 79,
+        "column": 5
       }
     },
     {
@@ -1246,8 +1260,8 @@
       }
     },
     {
-      "id": "15ae5fbd5966132-6b359320281d48a",
-      "title": "SLO global settings API PUT saves the SLI retention and GET returns it",
+      "id": "15ae5fbd5966132-5607a8e32ac0bce",
+      "title": "SLO global settings API PUT saves the SLI retention and GET returns it in another space",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1257,7 +1271,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 28,
+        "line": 36,
         "column": 13
       }
     },
@@ -1273,8 +1287,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 67,
-        "column": 47
+        "line": 82,
+        "column": 33
       }
     },
     {
@@ -1289,8 +1303,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 67,
-        "column": 47
+        "line": 82,
+        "column": 33
       }
     },
     {
@@ -1305,8 +1319,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 67,
-        "column": 47
+        "line": 82,
+        "column": 33
       }
     },
     {
@@ -1321,8 +1335,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 67,
-        "column": 47
+        "line": 82,
+        "column": 33
       }
     },
     {

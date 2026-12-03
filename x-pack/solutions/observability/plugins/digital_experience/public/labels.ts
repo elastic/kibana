@@ -166,6 +166,33 @@ export const OPEN_IN_DISCOVER_LABEL = i18n.translate(
   { defaultMessage: 'Open in Discover' }
 );
 
+/** What a mobile crash rate counts: crashed sessions over sessions, excluding ANRs and hangs. */
+export const MOBILE_CRASH_RATE_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.crashRateDescription',
+  {
+    defaultMessage:
+      'Share of distinct sessions (session.id) with a native crash reported by EDOT Android or EDOT iOS in the time range. ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes.',
+  }
+);
+
+/** What crash-free sessions count: sessions without a crash, excluding ANRs and hangs. */
+export const MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.crashFreeSessionsDescription',
+  {
+    defaultMessage:
+      'Share of distinct sessions (session.id) without a native crash reported by EDOT Android or EDOT iOS in the time range. ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes.',
+  }
+);
+
+/** What crash-free users count: installations without a crash, excluding ANRs and hangs. */
+export const MOBILE_CRASH_FREE_USERS_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.crashFreeUsersDescription',
+  {
+    defaultMessage:
+      'Share of distinct app installations (app.installation.id) without a native crash reported by EDOT Android or EDOT iOS in the time range. Users are installations rather than signed-in accounts, so a reinstall or another device of the same person counts as a new one. ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes.',
+  }
+);
+
 /** What a mobile error rate counts: a ratio, so it can exceed 1, unlike the crash-free share. */
 export const MOBILE_ERROR_RATE_DESCRIPTION = i18n.translate(
   'xpack.digitalExperience.mobile.errorRateDescription',

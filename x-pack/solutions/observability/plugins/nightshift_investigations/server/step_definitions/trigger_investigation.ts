@@ -34,6 +34,17 @@ import type {
   GetEpisodeLookup,
   GetInvestigationsClient,
 } from '../routes/types';
+import {
+  getAlertLookupUnavailableMessage,
+  getAutomationWorkflowMismatchMessage,
+  getManualMessageRequiredMessage,
+  getManualRunSubjectMessage,
+  getOnlyScheduleRunnableMessage,
+  getSlackThreadMessageRequiredMessage,
+  getSlackThreadRequiredMessage,
+  getSlackThreadSubjectIdConflictMessage,
+  getSubjectIdRequiredMessage,
+} from '../routes/error_messages';
 import { fetchInvestigationAlertSnapshots } from '../lib/alert_snapshot';
 import {
   isScheduleOnlyAutomation,
@@ -63,7 +74,7 @@ const resolveAlerts = async ({
 }) => {
   const alertsClient = await getAlertsClient(request);
   if (!alertsClient) {
-    throw serverUnavailable('Alert lookup is unavailable');
+    throw serverUnavailable(getAlertLookupUnavailableMessage());
   }
   const episodeLookup = getEpisodeLookup(request, spaceId);
   return pRetry(async () => {
@@ -104,19 +115,19 @@ const toSubjectId = ({
   message,
 }: z.infer<typeof triggerInvestigationStepInputSchema>): string => {
   if (subjectType === 'slack_thread') {
-    if (!slackThread) throw new Error('Slack thread investigations require slack_thread.');
+    if (!slackThread) throw new Error(getSlackThreadRequiredMessage());
     if (subjectId) {
-      throw new Error('Slack thread investigations take their subject ID from slack_thread.');
+      throw new Error(getSlackThreadSubjectIdConflictMessage());
     }
-    if (!message?.trim()) throw new Error('Slack thread investigations require a message.');
+    if (!message?.trim()) throw new Error(getSlackThreadMessageRequiredMessage());
     return toSlackThreadSubjectId(slackThread);
   }
   if (subjectType === 'manual') {
-    if (!message?.trim()) throw new Error('Manual investigations require a message.');
+    if (!message?.trim()) throw new Error(getManualMessageRequiredMessage());
     return subjectId ?? DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID;
   }
   if (!subjectId) {
-    throw new Error('Alert and significant event investigations require a subject ID.');
+    throw new Error(getSubjectIdRequiredMessage());
   }
   return subjectId;
 };
@@ -149,15 +160,13 @@ export const triggerInvestigationStepDefinition = (
           input.automation_id
         );
         if (automation.workflowId !== workflow.id) {
-          throw new Error('The automation does not belong to this workflow.');
+          throw new Error(getAutomationWorkflowMismatchMessage());
         }
         automationName = automation.name;
         // Public workflow inputs and metadata cannot grant manual accounting.
         isManualAutomationRun = execution.triggeredBy === MANUAL_AUTOMATION_TRIGGER_SOURCE;
         if (isManualAutomationRun && !isScheduleOnlyAutomation(automation)) {
-          throw new Error(
-            'Only automations with a schedule trigger and no other triggers can be run manually.'
-          );
+          throw new Error(getOnlyScheduleRunnableMessage());
         }
         if (!isManualAutomationRun) {
           automationBudget = createAutomationBudget(
@@ -168,7 +177,7 @@ export const triggerInvestigationStepDefinition = (
         }
       }
       if (isManualAutomationRun && input.subject_type !== 'manual') {
-        throw new Error('Manual automation runs require a manual question subject.');
+        throw new Error(getManualRunSubjectMessage());
       }
       const subjectId = toSubjectId(input);
       const client = getInvestigationsClient(request, spaceId);
