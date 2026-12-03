@@ -178,7 +178,7 @@ Set `xpack.slo.sliEmptyIndexCleanupTaskEnabled: false` in `kibana.yml` to disabl
 On each run, it reads the documents count of every open SLI index and deletes:
 
 - the empty dated SLI indices (`.slo-observability.sli-v3.x.YYYY-MM-DD`) of every `v3.x` resources version whose period ends more than 91 days ago (the longest SLO time window and transform backfill, 90 days, plus one day). The period end is the same conservative one as for SLI retention;
-- the empty base SLI indices of older `v3.x` resources versions (for example `.slo-observability.sli-v3.5` when the current version is 3.6) that no SLO transform uses as destination. When the SLO transforms cannot all be listed, every base index is kept.
+- the empty base SLI indices of older `v3.x` resources versions (for example `.slo-observability.sli-v3.5` when the current version is 3.6) that no SLO transform uses as destination. When the SLO transforms cannot all be listed, every base index is kept. The get transforms API lists at most 10,000 transforms, so above 10,000 SLO transforms (rollup and summary, about 5,000 SLOs) the old base indices are never deleted.
 
 It never deletes an index that holds documents, a closed index, the base SLI index of the current resources version, nor the summary, temporary summary and composite summary indices or the health data stream.
 

@@ -11,7 +11,8 @@ import { deleteSliIndices } from '../sli_indices/delete_sli_indices';
 import { SLI_INDICES_BY_MAJOR_VERSION } from '../sli_indices/sli_indices';
 import { hasEmptyOldBaseCandidate, planSliEmptyIndexCleanup } from './plan_sli_empty_index_cleanup';
 
-// Maximum `size` accepted by the get transforms API.
+// Maximum `size` accepted by the get transforms API. The API also caps `from + size` at 10,000: above
+// 10,000 SLO transforms the listing fails, so the old base indices are kept.
 const TRANSFORMS_PAGE_SIZE = 1_000;
 
 interface Dependencies {
