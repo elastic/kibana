@@ -14,6 +14,7 @@ import {
   ALERTING_V2_RULES_READ_ROLE,
   apiTest,
   buildCreateRuleData,
+  getRuleUrl,
   NO_ACCESS_ROLE,
   testData,
 } from '../fixtures';
@@ -786,11 +787,15 @@ apiTest.describe('Create rule API', { tag: testData.API_ENGINE_TAG }, () => {
 
   apiTest(
     'validation: rejects a reason template that does not parse',
-    async ({ apiClient, apiServices }) => {
-      const body = buildCreateRuleData({
-        metadata: { name: 'invalid-reason-rule' },
-        reason: { template: 'CPU {{ data.host.name | nope }}' },
-      });
+    async ({ apiClient }) => {
+      const ruleId = 'invalid-reason-rule';
+      const body = {
+        ...buildCreateRuleData({
+          metadata: { name: 'invalid-reason-rule' },
+          reason: { template: 'CPU {{ data.host.name | nope }}' },
+        }),
+        id: ruleId,
+      };
       const response = await apiClient.post(testData.RULE_API_PATH, {
         headers: writerHeaders,
         body,
@@ -799,8 +804,9 @@ apiTest.describe('Create rule API', { tag: testData.API_ENGINE_TAG }, () => {
       expect(response.body.code).toBe('INVALID_REASON_TEMPLATE');
       expect(response.body.details).toStrictEqual({ field: 'reason.template' });
 
-      const { items } = await apiServices.alertingV2.rules.find();
-      expect(items.map((rule) => rule.metadata.name)).not.toContain('invalid-reason-rule');
+      const getResponse = await apiClient.get(getRuleUrl(ruleId), { headers: writerHeaders });
+      expect(getResponse).toHaveStatusCode(404);
+      expect(getResponse.body.code).toBe('RULE_NOT_FOUND');
     }
   );
 
