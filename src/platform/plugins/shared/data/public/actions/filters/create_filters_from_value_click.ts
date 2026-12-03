@@ -143,8 +143,8 @@ type RawColumnValue = string | number | boolean | (string | number | boolean)[] 
 const isUnfilterableComputedColumn = (column: DatatableColumn): boolean =>
   column.isComputedColumn === true && column.meta?.sourceParams?.isSourceFieldFilterable !== true;
 
-// A date is compared in ES|QL with a date or a string, not with a number, and a chart can give the
-// epoch in milliseconds
+// A date is compared in ES|QL with a date or a string, not with a number, and an XY chart gives the
+// epoch in milliseconds for a click on a date
 const toEsqlDateValue = (value: RawColumnValue, column: DatatableColumn): RawColumnValue => {
   if (column.meta?.type !== 'date') {
     return value;
