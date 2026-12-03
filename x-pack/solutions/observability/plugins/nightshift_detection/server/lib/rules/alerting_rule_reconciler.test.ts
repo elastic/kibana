@@ -253,6 +253,22 @@ describe('AlertingRuleReconciler', () => {
     );
   });
 
+  it('admits the cheapest rules first, whatever their ids', async () => {
+    const small = Array.from({ length: 20 }, (_, index) =>
+      createRule({ sourceId: `small-${index}`, every: '2m' })
+    );
+    const big = createRule({ sourceId: 'big', every: '1m' });
+    // Ten runs a minute hold the twenty small rules, and nothing else beside them.
+    const { rulesClient, reconcile } = setUp({ engineBudget: 10 });
+
+    const result = await reconcile([big, ...small]);
+
+    expect(result.skipped).toEqual([
+      { rule_id: getRuleId(big), reason: expect.stringContaining('budget of 10') },
+    ]);
+    expect(rulesClient.rules.size).toBe(20);
+  });
+
   it('costs a rule it turns on by the schedule Alerting holds', async () => {
     const rule = createRule({ every: '5m' });
     const { rulesClient, reconcile, setBudget } = setUp();

@@ -218,7 +218,7 @@ const getAlertingErrorCode = (error: unknown): string | undefined =>
     : undefined;
 
 /** Absorbs float noise when summing runs per minute, so a budget filled exactly still fits. */
-const BUDGET_TOLERANCE = 1e-9;
+const BUDGET_TOLERANCE_RUNS_PER_MINUTE = 1e-9;
 
 /** Rounds a runs per minute figure for a message. */
 const formatRuns = (runsPerMinute: number): number => Number(runsPerMinute.toFixed(2));
@@ -258,7 +258,7 @@ const fitRulesToBudget = ({
 
   const skipped: Array<{ rule_id: string; reason: string }> = [];
   candidates.forEach(({ rule, cost }) => {
-    if (used + cost <= maxRunsPerMinute + BUDGET_TOLERANCE) {
+    if (used + cost <= maxRunsPerMinute + BUDGET_TOLERANCE_RUNS_PER_MINUTE) {
       used += cost;
       return;
     }
