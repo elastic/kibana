@@ -46,7 +46,6 @@ const operationOf = (
       : undefined;
 };
 
-// Records the fields of an argument value as `sent`, through the variables it refers to.
 // Records the strings an argument is sent as `values`; the schema says which are enum values.
 const recordSentValues = (value: unknown, use: FieldUse, path: string): void => {
   if (typeof value === 'string') {

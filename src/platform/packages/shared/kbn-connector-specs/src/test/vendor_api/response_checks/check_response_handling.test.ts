@@ -10,7 +10,11 @@
 import { z } from '@kbn/zod/v4';
 import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
 import type { ResponseHandlingFinding } from './check_response_handling';
-import { checkResponseHandling, formatResponseFindings } from './check_response_handling';
+import {
+  checkResponseHandling,
+  formatResponseFindings,
+  responseFindingKey,
+} from './check_response_handling';
 
 const V1 = 'https://api.example.com/v1';
 
@@ -789,5 +793,19 @@ describe('checkResponseHandling', () => {
       });
       expect(result.filter(({ kind }) => kind === 'check-skipped')).toEqual([]);
     });
+  });
+});
+
+describe('responseFindingKey', () => {
+  it('identifies a finding by its fields, without the error message', () => {
+    const crash = (message: string, status = 500): ResponseHandlingFinding => ({
+      kind: 'error-crash',
+      action: 'getItem',
+      operation: 'v1 GET /items/{id}',
+      status,
+      message,
+    });
+    expect(responseFindingKey(crash('a'))).toBe(responseFindingKey(crash('b')));
+    expect(responseFindingKey(crash('a'))).not.toBe(responseFindingKey(crash('a', 429)));
   });
 });

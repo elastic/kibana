@@ -7,14 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import path from 'path';
 import type { ConnectorSpec } from '../../../connector_spec';
-import type { ManifestOperation } from '../manifest';
-import { isNamedCall } from '../manifest';
-import type { VendorApiFixtures } from '../record/fixtures';
-import { vendorApiFixturesSchema } from '../record/fixtures';
-import { FIXTURES, SILENT_LOG, loadVendorSpecs, readOptional } from '../spec/load_vendor_specs';
-import type { ResponseCheckMode, ResponseHandlingFinding } from './check_response_handling';
+import { preferredOperationsOf } from '../manifest';
+import { readFixtures } from '../record/fixtures';
+import { SILENT_LOG, loadVendorSpecs } from '../spec/load_vendor_specs';
+import type { ResponseHandlingFinding } from './check_response_handling';
 import { checkResponseHandling } from './check_response_handling';
 
 const offline = async (url: string): Promise<string> => {
@@ -28,31 +25,21 @@ const offline = async (url: string): Promise<string> => {
 export const checkRecordedConnector = async ({
   connector,
   directory,
-  modes,
 }: {
   readonly connector: ConnectorSpec;
   /** The connector's `vendor_api` folder. */
   readonly directory: string;
-  readonly modes?: readonly ResponseCheckMode[];
 }): Promise<ResponseHandlingFinding[]> => {
   const { manifest, specs, pagination } = await loadVendorSpecs({
     directory,
     fetchText: offline,
     log: SILENT_LOG,
   });
-  const fixturesText = await readOptional(path.join(directory, FIXTURES));
-  const fixtures: VendorApiFixtures = fixturesText
-    ? vendorApiFixturesSchema.parse(JSON.parse(fixturesText))
-    : {};
-  const preferredOperations = Object.values(manifest.operations)
-    .flat()
-    .filter((call): call is ManifestOperation => !isNamedCall(call));
   return checkResponseHandling({
     connector,
     specs,
-    fixtures,
+    fixtures: await readFixtures(directory),
     pagination,
-    preferredOperations,
-    modes,
+    preferredOperations: preferredOperationsOf(manifest),
   });
 };

@@ -21,7 +21,7 @@ import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
 import type { ContractContext, ContractContextOptions } from '../create_contract_context';
 import { createContractContext } from '../create_contract_context';
 import type { FieldUse } from '../field_use';
-import { createFieldUse } from '../field_use';
+import { createFieldUse, FIELD_USE_KINDS } from '../field_use';
 import type { ActionRun, LooseInput } from './check_input_strictness';
 import { checkInputStrictness } from './check_input_strictness';
 import type { ActionFixture, QueryOperation, VendorApiFixtures } from './fixtures';
@@ -84,6 +84,20 @@ export interface RecordedFieldUse {
   /** GraphQL only: the arguments each selection of a field sent; left out when none. */
   readonly occurrences?: readonly string[];
 }
+
+// Recorded even when empty; the other kinds are left out then.
+const ALWAYS_RECORDED: ReadonlySet<string> = new Set(['read', 'copied', 'returned']);
+
+/** A field use with its sets as sorted lists, leaving out the empty optional kinds. */
+export const toRecordedFieldUse = (use: FieldUse): RecordedFieldUse => {
+  const recorded: Partial<Record<keyof FieldUse, string[]>> = {};
+  for (const kind of FIELD_USE_KINDS) {
+    if (use[kind].size > 0 || ALWAYS_RECORDED.has(kind)) {
+      recorded[kind] = [...use[kind]].sort();
+    }
+  }
+  return { read: [], copied: [], returned: [], ...recorded };
+};
 
 export interface RequestedPath {
   /** Lowercase. */
@@ -175,8 +189,6 @@ export const fieldUseKey = ({
   readonly method: string;
   readonly path: string;
 }): string => `${source ?? ''} ${method.toUpperCase()} ${path}`;
-
-const sortedList = (values: Set<string>): string[] => [...values].sort();
 
 const toRequestedPath = ({ request }: ContractCall): RequestedPath => {
   const [method, url] = request.split(' ');
@@ -567,21 +579,7 @@ export const recordActions = async ({
             [...fieldUse].map(([action, byOperation]) => [
               action,
               Object.fromEntries(
-                [...byOperation].map(([key, use]) => [
-                  key,
-                  {
-                    read: sortedList(use.read),
-                    copied: sortedList(use.copied),
-                    returned: sortedList(use.returned),
-                    ...(use.sent.size > 0 ? { sent: sortedList(use.sent) } : {}),
-                    ...(use.selected.size > 0 ? { selected: sortedList(use.selected) } : {}),
-                    ...(use.aliased.size > 0 ? { aliased: sortedList(use.aliased) } : {}),
-                    ...(use.values.size > 0 ? { values: sortedList(use.values) } : {}),
-                    ...(use.occurrences.size > 0
-                      ? { occurrences: sortedList(use.occurrences) }
-                      : {}),
-                  },
-                ])
+                [...byOperation].map(([key, use]) => [key, toRecordedFieldUse(use)])
               ),
             ])
           ),

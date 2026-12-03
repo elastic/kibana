@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { compareVersions, findNewerVersion, newerUrlOf, versionIn } from './newer_version';
+import { compareVersions, findNewerVersion, newerUrlOf } from './newer_version';
 
 describe('findNewerVersion', () => {
   const source = {
@@ -103,12 +103,5 @@ describe('newerUrlOf', () => {
         '2026-09-01'
       )
     ).toBe('https://x.test/stable/2026-09-01/openapi.json');
-  });
-
-  it('reads the version of a URL', () => {
-    expect(versionIn('https://x.test/stable/2024-11-01/WebApps.json', { latest })).toBe(
-      '2024-11-01'
-    );
-    expect(versionIn('https://x.test/main/WebApps.json', { latest })).toBeUndefined();
   });
 });

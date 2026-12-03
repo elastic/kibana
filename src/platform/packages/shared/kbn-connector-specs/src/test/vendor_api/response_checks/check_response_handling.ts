@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { get } from 'lodash';
+import { get, omit } from 'lodash';
 import type {
   ContractCall,
   ContractOperation,
@@ -31,6 +31,7 @@ import {
   operationLabel,
   sameOperation,
 } from '../matched_operation';
+import { toStableJson } from '../stable_json';
 import { errorMessage } from '../values';
 
 /** The response-side checks, each with its own opt-out in an action's `responseChecks`. */
@@ -131,6 +132,13 @@ export type ResponseHandlingFinding =
 /** Whether a finding is a problem with the handler, rather than a check that couldn't run. */
 export const isResponseProblem = (finding: ResponseHandlingFinding): boolean =>
   finding.kind !== 'check-skipped';
+
+/**
+ * What identifies a finding across runs: its fields, without the handler's error message, which
+ * can quote values the responses vary.
+ */
+export const responseFindingKey = (finding: ResponseHandlingFinding): string =>
+  toStableJson(omit(finding, 'message'));
 
 export interface CheckResponseHandlingOptions {
   readonly connector: ConnectorSpec;
@@ -702,7 +710,7 @@ const runChecks = async ({
 };
 
 /** One line for a finding, naming the action and the response that caused it. */
-export const describeResponseFinding = (finding: ResponseHandlingFinding): string => {
+const describeResponseFinding = (finding: ResponseHandlingFinding): string => {
   const { action } = finding;
   switch (finding.kind) {
     case 'check-skipped':

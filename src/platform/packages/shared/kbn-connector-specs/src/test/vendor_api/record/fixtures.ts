@@ -7,8 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { join } from 'path';
 import type { ResponseFixture } from '@kbn/connector-emulate';
 import { z } from '@kbn/zod/v4';
+import { FIXTURES, readOptional } from '../spec/load_vendor_specs';
 
 const requestMatcherSchema = z
   .object({
@@ -167,3 +169,9 @@ export const toResponseFixtures = (
       ? { ...base, responses: override.responses.map(toStoredResponse) }
       : { ...base, response: toStoredResponse(override) };
   });
+
+/** The `fixtures.json` in a connector's `vendor_api` folder, or none when it has no such file. */
+export const readFixtures = async (directory: string): Promise<VendorApiFixtures> => {
+  const text = await readOptional(join(directory, FIXTURES));
+  return text ? vendorApiFixturesSchema.parse(JSON.parse(text)) : {};
+};

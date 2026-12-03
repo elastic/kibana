@@ -9,7 +9,8 @@
 
 import { z } from '@kbn/zod/v4';
 import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
-import { NoUsableAuthTypeError, recordActions } from './record_actions';
+import { createFieldUse } from '../field_use';
+import { NoUsableAuthTypeError, recordActions, toRecordedFieldUse } from './record_actions';
 
 const item = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } };
 const ok = (schema: unknown) => ({
@@ -651,6 +652,20 @@ describe('recordActions with GraphQL aliases, fragments, nested arguments and GE
     expect(use('viaGet')).toMatchObject({
       read: ['items', 'items/name'],
       selected: ['name'],
+      sent: ['limit'],
+    });
+  });
+});
+
+describe('toRecordedFieldUse', () => {
+  it('sorts each kind, and leaves out the optional kinds that are empty', () => {
+    const use = createFieldUse();
+    ['b', 'a'].forEach((field) => use.read.add(field));
+    use.sent.add('limit');
+    expect(toRecordedFieldUse(use)).toEqual({
+      read: ['a', 'b'],
+      copied: [],
+      returned: [],
       sent: ['limit'],
     });
   });

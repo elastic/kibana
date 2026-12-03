@@ -38,8 +38,10 @@ import {
   isVerifiedByRunning,
   namedComponentOf,
 } from './oasdiff_text';
+import type { FieldUse } from '../field_use';
+import { createFieldUse, FIELD_USE_KINDS } from '../field_use';
 import type { RecordedFieldUse } from '../record/record_actions';
-import { NoUsableAuthTypeError } from '../record/record_actions';
+import { NoUsableAuthTypeError, toRecordedFieldUse } from '../record/record_actions';
 import type { ManifestCall, ManifestSource, ProtocolFormat, VendorApiManifest } from '../manifest';
 import { isNamedCall, isProtocolFormat, parseManifest, serializeManifest } from '../manifest';
 import type { DriftProblem } from '../drift_problem';
@@ -57,6 +59,7 @@ import { checkRecordedConnector } from '../response_checks/check_recorded_connec
 import {
   describeResponseFindings,
   isResponseProblem,
+  responseFindingKey,
 } from '../response_checks/check_response_handling';
 import { errorMessage, isRecord } from '../values';
 
@@ -351,6 +354,8 @@ interface ResponseProblems {
   /** Every problem, including the checks failing to run at all. */
   readonly all: readonly string[];
   readonly byAction: Readonly<Record<string, readonly string[]>>;
+  /** What identifies each problem, for a later run to leave out as known. */
+  readonly keys: readonly string[];
 }
 
 // How the handlers handle boundary, paginated and error responses against the artifacts in a
@@ -364,19 +369,21 @@ const responseProblemsOf = async (
     const findings = (await checkRecordedConnector({ connector, directory })).filter(
       isResponseProblem
     );
+    const fresh = findings.filter((finding) => !known.has(responseFindingKey(finding)));
     const byAction: Record<string, string[]> = {};
-    for (const action of new Set(findings.map((finding) => finding.action))) {
-      const problems = describeResponseFindings(
-        findings.filter((finding) => finding.action === action)
-      ).filter((problem) => !known.has(problem));
-      if (problems.length > 0) {
-        byAction[action] = problems;
-      }
+    for (const action of new Set(fresh.map((finding) => finding.action))) {
+      byAction[action] = describeResponseFindings(
+        fresh.filter((finding) => finding.action === action)
+      );
     }
-    return { all: Object.values(byAction).flat(), byAction };
+    return {
+      all: Object.values(byAction).flat(),
+      byAction,
+      keys: findings.map(responseFindingKey),
+    };
   } catch (error) {
     const problem = `The response handling checks couldn't run: ${errorMessage(error)}`;
-    return { all: known.has(problem) ? [] : [problem], byAction: {} };
+    return { all: known.has(problem) ? [] : [problem], byAction: {}, keys: [problem] };
   }
 };
 
@@ -794,7 +801,7 @@ export const detectDrift = async ({
   );
   const snapshotResponses = await responseProblemsOf(connector, directory);
   const snapshot = [...recordedSnapshot, ...snapshotResponses.all];
-  const knownResponseProblems = new Set(snapshotResponses.all);
+  const knownResponseProblems = new Set(snapshotResponses.keys);
 
   // Each document is fetched once, for the reachability check and the recording alike.
   const fetched = new Map<string, Promise<string>>();
@@ -1068,57 +1075,17 @@ export const detectDrift = async ({
 const mergeFieldUse = (
   ...uses: ReadonlyArray<Readonly<Record<string, RecordedFieldUse>> | undefined>
 ): Record<string, RecordedFieldUse> => {
-  const merged: Record<
-    string,
-    {
-      read: Set<string>;
-      copied: Set<string>;
-      returned: Set<string>;
-      sent: Set<string>;
-      selected: Set<string>;
-      aliased: Set<string>;
-      values: Set<string>;
-      occurrences: Set<string>;
-    }
-  > = {};
+  const merged: Record<string, FieldUse> = {};
   for (const byOperation of uses) {
     for (const [key, use] of Object.entries(byOperation ?? {})) {
-      const entry = (merged[key] ??= {
-        read: new Set(),
-        copied: new Set(),
-        returned: new Set(),
-        sent: new Set(),
-        selected: new Set(),
-        aliased: new Set(),
-        values: new Set(),
-        occurrences: new Set(),
-      });
-      use.read.forEach((field) => entry.read.add(field));
-      use.copied.forEach((field) => entry.copied.add(field));
-      use.returned.forEach((field) => entry.returned.add(field));
-      use.sent?.forEach((field) => entry.sent.add(field));
-      use.selected?.forEach((field) => entry.selected.add(field));
-      use.aliased?.forEach((field) => entry.aliased.add(field));
-      use.values?.forEach((field) => entry.values.add(field));
-      use.occurrences?.forEach((field) => entry.occurrences.add(field));
+      const entry = (merged[key] ??= createFieldUse());
+      for (const kind of FIELD_USE_KINDS) {
+        use[kind]?.forEach((field) => entry[kind].add(field));
+      }
     }
   }
   return Object.fromEntries(
-    Object.entries(merged).map(
-      ([key, { read, copied, returned, sent, selected, aliased, values, occurrences }]) => [
-        key,
-        {
-          read: [...read].sort(),
-          copied: [...copied].sort(),
-          returned: [...returned].sort(),
-          ...(sent.size > 0 ? { sent: [...sent].sort() } : {}),
-          ...(selected.size > 0 ? { selected: [...selected].sort() } : {}),
-          ...(aliased.size > 0 ? { aliased: [...aliased].sort() } : {}),
-          ...(values.size > 0 ? { values: [...values].sort() } : {}),
-          ...(occurrences.size > 0 ? { occurrences: [...occurrences].sort() } : {}),
-        },
-      ]
-    )
+    Object.entries(merged).map(([key, use]) => [key, toRecordedFieldUse(use)])
   );
 };
 
