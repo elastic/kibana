@@ -318,7 +318,7 @@ export const LAUNCH_BADGE = i18n.translate(
 );
 export const LAUNCH_LINE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.launchLine',
-  { defaultMessage: 'A process tree seen by Elastic Defend, with no vendor session ID' }
+  { defaultMessage: 'Endpoint activity seen by Elastic Defend only' }
 );
 /** How strong each link is, from the source it came from. Worked out where shown and never stored. */
 export const LINK_REPORTED_BY_DEFEND = i18n.translate(
@@ -360,7 +360,7 @@ export const WHY_CLOSED = i18n.translate(
 );
 export const OPEN_SESSION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.open',
-  { defaultMessage: 'Open the agent on this session' }
+  { defaultMessage: 'Open this session' }
 );
 
 export const COLUMN_MACHINES = i18n.translate(
@@ -427,13 +427,19 @@ export const NO_ALERT_IN_SESSION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.noAlert',
   { defaultMessage: 'No alert fired in this session' }
 );
-export const NO_HOST_FOR_SESSION = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.noHost',
-  { defaultMessage: 'Not sent by Claude Code telemetry' }
-);
+/** The source's own name: no source sends a machine unless Elastic Defend saw the session. */
+export const NO_HOST_FOR_SESSION = (source: string) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessions.noHostFor', {
+    defaultMessage: 'Not sent by {source}',
+    values: { source },
+  });
 export const SESSION_RUNNING = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.running',
   { defaultMessage: 'Running now' }
+);
+export const SESSION_NO_END = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.noEnd',
+  { defaultMessage: 'No end recorded' }
 );
 export const SESSION_PROMPTS_OFF_BADGE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.promptsOffBadge',
@@ -474,7 +480,7 @@ export const SESSIONS_ERROR_BODY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.errorBody',
   {
     defaultMessage:
-      'The sessions could not be read. A direct read needs read access to the vendors\' telemetry and Elastic Defend events, and a stored read needs read access to the .ai-agent-sessions-* indices.',
+      "The sessions could not be read. A direct read needs read access to the vendors' telemetry and Elastic Defend events, and a stored read needs read access to the .ai-agent-sessions-* indices.",
   }
 );
 export const SOURCES_TITLE = i18n.translate(

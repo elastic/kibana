@@ -8,6 +8,7 @@
 import type { FC } from 'react';
 import React, { memo } from 'react';
 import {
+  EuiAccordion,
   EuiFlyoutBody,
   EuiFlyoutHeader,
   EuiSkeletonText,
@@ -20,20 +21,28 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 import type { AgentIdentity } from '../../../../entity_analytics/components/ai_security/types';
 import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
+import { getSessionKindTitle } from '../../../../entity_analytics/components/ai_security/session_view/session_kind_labels';
 import { SingleSession } from '../../../../entity_analytics/components/ai_security/session_view/agent_activity';
 import { SessionMap } from '../../../../entity_analytics/components/ai_security/session_view/session_map';
+import { ActionsExplorer } from '../../../../entity_analytics/components/ai_security/session_view/actions_explorer';
 
 export const AI_AGENT_SESSION_TEST_IDS = {
   root: 'aiAgentSessionFlyout',
   notFound: 'aiAgentSessionFlyoutNotFound',
 } as const;
 
-const TITLE = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.title', {
-  defaultMessage: 'AI agent session',
+const PROMPT = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.prompt', {
+  defaultMessage: 'First prompt:',
 });
 const NOT_FOUND = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.notFound', {
   defaultMessage: 'This session is not in the last 30 days of session summaries.',
 });
+const FULL_TIMELINE = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiAgentSession.fullTimeline',
+  {
+    defaultMessage: 'Full timeline, with prompts and every process',
+  }
+);
 const LOAD_ERROR = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.error', {
   defaultMessage: 'The session could not be loaded',
 });
@@ -41,6 +50,10 @@ const LOAD_ERROR = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentS
 export interface AiAgentSessionProps {
   /** The session's summary ID: the tool and the vendor's session ID, or the tool and the launch's process. */
   sessionId: string;
+  /** The action to open on, by the key the policies use: a finding or an alert names it. */
+  actionKey?: string;
+  /** Select the action a Security alert fired on, when the alert is the way in. */
+  alertId?: string;
   /** Display name, used in the flyout history title. */
   entityName?: string;
   scopeId: string;
@@ -50,7 +63,11 @@ export interface AiAgentSessionProps {
  * One session on its own, with its header from the summary and its timeline from the source events.
  * It needs no agent and no account, so a session the vendor sent with no account opens here.
  */
-export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSession({ sessionId }) {
+export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSession({
+  sessionId,
+  actionKey,
+  alertId,
+}) {
   const { data, record, state, notFound } = useAiAgentSession(sessionId);
   if (state === 'loading') {
     return (
@@ -86,13 +103,43 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
     <>
       <EuiFlyoutHeader hasBorder data-test-subj={AI_AGENT_SESSION_TEST_IDS.root}>
         <EuiTitle size="s">
-          <h2>{`${TITLE} · ${getAgentDisplayName(record.agentName)}`}</h2>
+          <h2>{`${getSessionKindTitle(record.kind)} · ${getAgentDisplayName(
+            record.agentName
+          )}`}</h2>
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         <SessionMap session={record} />
         <EuiSpacer size="m" />
-        <SingleSession agent={identity} sessions={data} />
+        {record.firstPrompt && (
+          <>
+            <EuiText size="s" data-test-subj="aiSessionPrompt">
+              <strong>{PROMPT}</strong> {record.firstPrompt}
+            </EuiText>
+            <EuiSpacer size="m" />
+          </>
+        )}
+        <ActionsExplorer
+          agent={identity}
+          sessions={data}
+          record={record}
+          initialActionKey={actionKey}
+          initialAlertId={alertId}
+        />
+        {/* The full timeline is built on Elastic Defend's processes, so a session no process source saw has none. */}
+        {(record.processEntityId || record.hostId) && (
+          <>
+            <EuiSpacer size="m" />
+            <EuiAccordion
+              id="aiSessionTimeline"
+              buttonContent={FULL_TIMELINE}
+              data-test-subj="aiSessionTimeline"
+            >
+              <EuiSpacer size="s" />
+              <SingleSession agent={identity} sessions={data} />
+            </EuiAccordion>
+          </>
+        )}
       </EuiFlyoutBody>
     </>
   );

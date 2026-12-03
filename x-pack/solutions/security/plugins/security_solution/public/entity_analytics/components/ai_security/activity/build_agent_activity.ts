@@ -10,7 +10,7 @@ import {
   buildRunReach,
   isInsideDirectory,
 } from '../../../../../common/entity_analytics/ai_security/activity/run_reach';
-import { firstString, isMockRow, toNumber, toStringArray } from '../utils';
+import { firstString, isMockRow, toBoolean, toNumber, toStringArray } from '../utils';
 import { isSetupProcess } from '../../../../../common/entity_analytics/ai_security/sessions/endpoint/process_rules';
 import { mergeProcessEvents } from '../../../../../common/entity_analytics/ai_security/activity/process_records';
 import {
@@ -89,6 +89,7 @@ export const toOtelRecord = (row: EsqlRecord): OtelRecord | undefined => {
   if (!timestamp) return undefined;
   return {
     documentId: firstString(row._id),
+    index: firstString(row._index),
     timestamp,
     conversationId: firstString(row.conversation_id),
     eventName: firstString(row.event_name),
@@ -102,6 +103,12 @@ export const toOtelRecord = (row: EsqlRecord): OtelRecord | undefined => {
     model: firstString(row['gen_ai.request.model']),
     inputTokens: toNumber(row['gen_ai.usage.input_tokens']),
     outputTokens: toNumber(row['gen_ai.usage.output_tokens']),
+    success: toBoolean(row['claude_code.events.success']),
+    error: firstString(row['claude_code.events.error']),
+    outcome: firstString(row['event.outcome']),
+    durationMs: toNumber(row['claude_code.events.total_duration_ms']),
+    toolInput: firstString(row['claude_code.events.tool_input']),
+    toolParameters: firstString(row['claude_code.events.tool_parameters']),
     isMock: isMockRow(row),
   };
 };
@@ -325,11 +332,19 @@ const toOtelStep = (event: OtelRecord): ActivityStep | undefined => {
         kind: 'tool_call',
         timestamp: event.timestamp,
         documentId: event.documentId,
+        index: event.index,
+        conversationId: event.conversationId,
         toolName: event.toolName,
         toolCallId: event.toolCallId,
         commandLine: event.commandLine,
         mcpServer: event.mcpServer,
         decision: event.decision,
+        success: event.success,
+        error: event.error,
+        outcome: event.outcome,
+        durationMs: event.durationMs,
+        toolInput: event.toolInput,
+        toolParameters: event.toolParameters,
         isMock: event.isMock,
       };
     case 'tool_decision':

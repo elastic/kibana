@@ -111,10 +111,10 @@ describe('buildAgentSessions', () => {
     expect(session.end).toBe('2026-11-27T10:05:00.000Z');
   });
 
-  it('marks a session running without an end event, and stale after a day', () => {
+  it('marks a session running without an end event, and stale after ten minutes', () => {
     const { sessions } = build({
       ownEvents: [
-        own({ entityId: 'recent', timestamp: '2026-11-27T11:00:00.000Z' }),
+        own({ entityId: 'recent', timestamp: '2026-11-27T11:55:00.000Z' }),
         own({ entityId: 'old', timestamp: '2026-11-20T11:00:00.000Z' }),
       ],
       endTimes: new Map(),
@@ -197,15 +197,15 @@ describe('buildAgentSessions', () => {
 });
 
 describe('getSessionWindow', () => {
-  it('reaches past an ended session, to now for a running one and a day for a stale one', () => {
+  it('reaches past an ended session, to now for a running one and ten minutes for a stale one', () => {
     expect(
       getSessionWindow({ start: '2026-11-27T10:00:00.000Z', end: '2026-11-27T10:10:00.000Z' }, NOW)
     ).toEqual({ from: '2026-11-27T10:00:00.000Z', to: '2026-11-27T10:15:00.000Z' });
-    expect(getSessionWindow({ start: '2026-11-27T10:00:00.000Z' }, NOW).to).toBe(
+    expect(getSessionWindow({ start: '2026-11-27T11:55:00.000Z' }, NOW).to).toBe(
       '2026-11-27T12:00:00.000Z'
     );
     expect(getSessionWindow({ start: '2026-11-20T10:00:00.000Z' }, NOW).to).toBe(
-      '2026-11-21T10:00:00.000Z'
+      '2026-11-20T10:10:00.000Z'
     );
   });
 });

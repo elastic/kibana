@@ -92,15 +92,17 @@ export const buildOtelEventsQuery = (
       : `user.email IN (${toList(match.emails)})${range}`;
   return [
     SET_UNMAPPED_NULLIFY,
-    `FROM ${getClaudeCodeOtelIndex(namespace)} METADATA _id`,
+    `FROM ${getClaudeCodeOtelIndex(namespace)} METADATA _id, _index`,
     '| EVAL conversation_id = COALESCE(gen_ai.conversation.id, claude_code.events.session.id)',
     `| WHERE ${where}`,
     '| EVAL prompt = COALESCE(TO_STRING(gen_ai.input.messages), claude_code.events.prompt_text),',
     '    event_name = COALESCE(claude_code.events.event.name, event.action),',
     '    prompt_id = claude_code.events.prompt.id',
-    '| KEEP _id, @timestamp, conversation_id, event_name, prompt, prompt_id, gen_ai.tool.name, gen_ai.tool.call.id,',
+    '| KEEP _id, _index, @timestamp, conversation_id, event_name, prompt, prompt_id, gen_ai.tool.name, gen_ai.tool.call.id,',
     '    process.command_line, claude_code.events.mcp_server_name, claude_code.events.decision_type,',
-    '    gen_ai.request.model, gen_ai.usage.input_tokens, gen_ai.usage.output_tokens, tags',
+    '    gen_ai.request.model, gen_ai.usage.input_tokens, gen_ai.usage.output_tokens, tags, event.outcome,',
+    '    claude_code.events.success, claude_code.events.error, claude_code.events.total_duration_ms,',
+    '    claude_code.events.tool_input, claude_code.events.tool_parameters',
     '| SORT @timestamp DESC',
     `| LIMIT ${ACTIVITY_MAX_OTEL_EVENTS}`,
   ].join('\n');

@@ -1,0 +1,194 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
+import type {
+  ActivityStep,
+  ProcessStep,
+  RunAlertRecord,
+  ToolCallStep,
+  ToolReport,
+} from '../activity/types';
+import { getToolShellCommand } from '../utils';
+import { buildActivityRows } from './activity_rows';
+
+/** The exact record an action's evidence comes from. */
+export interface RecordRef {
+  readonly index: string;
+  readonly id: string;
+}
+
+/**
+ * One action: a tool call the vendor recorded, or a command Elastic Defend saw run. A tool call
+ * keeps the processes it ran, which are matched from the command text and so are inferred. Every
+ * finding on it, from a policy or from a Security alert, is listed on this one action.
+ */
+export interface ActionItem {
+  /** The same key the policies use for the action, so a finding finds its action. */
+  readonly key: string;
+  readonly kind: 'tool_call' | 'process';
+  readonly title: string;
+  readonly time: string;
+  readonly toolName?: string;
+  readonly mcpServer?: string;
+  /** The command or arguments as the source recorded them. */
+  readonly argumentsText?: string;
+  readonly report?: ToolReport & { readonly decision?: string };
+  /** The vendor's record of the call. */
+  readonly sourceRecord?: RecordRef;
+  /** The Defend process event: the action itself for a command, or the process the call ran (inferred). */
+  readonly processEvent?: RecordRef & { readonly entityId: string; readonly inferred: boolean };
+  readonly policyFindings: readonly PolicyFinding[];
+  readonly alerts: readonly RunAlertRecord[];
+  readonly isMock: boolean;
+}
+
+const MAX_TITLE = 90;
+
+const cut = (text: string, length: number): string =>
+  text.length > length ? `${text.slice(0, length - 1)}…` : text;
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** A plain title from the command: what the tool was asked to do, not the rule that fired on it. */
+export const getActionTitle = ({
+  toolName,
+  command,
+  mcpServer,
+}: {
+  toolName?: string;
+  command?: string;
+  mcpServer?: string;
+}): string => {
+  if (command) return `Ran ${cut(oneLine(command), MAX_TITLE)}`;
+  if (mcpServer) return `Called ${toolName ?? 'a tool'} on the ${mcpServer} MCP server`;
+  return toolName ? `${toolName} call` : 'Tool call';
+};
+
+const processRef = (step: ProcessStep) =>
+  step.process.documentId && step.process.index
+    ? {
+        index: step.process.index,
+        id: step.process.documentId,
+        entityId: step.process.entityId,
+        inferred: false,
+      }
+    : undefined;
+
+const toolArguments = (step: ToolCallStep): string | undefined =>
+  step.toolInput ?? step.toolParameters ?? step.commandLine;
+
+export const toolCallKey = (step: ToolCallStep, hostId?: string): string =>
+  step.conversationId && step.toolCallId
+    ? `${step.conversationId}|${step.toolCallId}`
+    : `${step.index ?? hostId ?? ''}|${step.documentId ?? step.timestamp}`;
+
+export const processKey = (step: ProcessStep, hostId?: string): string =>
+  `${hostId ?? ''}|${step.process.entityId}`;
+
+/**
+ * The actions of a session, from the steps its sources supplied: tool calls and the commands Defend
+ * saw. A prompt or a lifecycle event is not an action. Newest last, as the steps are.
+ */
+export const buildActionItems = ({
+  steps,
+  hostId,
+  conversationId,
+  findings,
+  alertsByProcess,
+}: {
+  steps: readonly ActivityStep[];
+  hostId?: string;
+  conversationId?: string;
+  findings: readonly PolicyFinding[];
+  alertsByProcess: ReadonlyMap<string, readonly RunAlertRecord[]>;
+}): ActionItem[] => {
+  const findingsByKey = new Map<string, PolicyFinding[]>();
+  findings.forEach((finding) =>
+    findingsByKey.set(finding.actionKey, [...(findingsByKey.get(finding.actionKey) ?? []), finding])
+  );
+  const alertsOf = (steps2: readonly ProcessStep[]): RunAlertRecord[] => [
+    ...new Map(
+      steps2
+        .flatMap(({ process }) => alertsByProcess.get(process.entityId) ?? [])
+        .map((a) => [a.id, a])
+    ).values(),
+  ];
+  return buildActivityRows(steps).flatMap((row): ActionItem[] => {
+    if (row.kind === 'tool_call') {
+      const { step } = row;
+      const key = toolCallKey(
+        { ...step, conversationId: step.conversationId ?? conversationId },
+        hostId
+      );
+      const processes = [...(row.shell ? [row.shell] : []), ...row.children];
+      const process = row.children[0] ?? row.shell;
+      const ref = process && processRef(process);
+      return [
+        {
+          key,
+          kind: 'tool_call',
+          title: getActionTitle({
+            toolName: step.toolName,
+            command: step.commandLine,
+            mcpServer: step.mcpServer,
+          }),
+          time: step.timestamp,
+          toolName: step.toolName,
+          mcpServer: step.mcpServer,
+          argumentsText: toolArguments(step),
+          report: {
+            success: step.success,
+            error: step.error,
+            outcome: step.outcome,
+            durationMs: step.durationMs,
+            decision: step.decision,
+          },
+          sourceRecord:
+            step.documentId && step.index ? { index: step.index, id: step.documentId } : undefined,
+          processEvent: ref ? { ...ref, inferred: true } : undefined,
+          policyFindings: findingsByKey.get(key) ?? [],
+          alerts: alertsOf(processes),
+          isMock: step.isMock,
+        },
+      ];
+    }
+    const { step } = row;
+    if (step.kind !== 'process' || step.isAgentProcess || step.isSetup) return [];
+    const command =
+      getToolShellCommand(step.process.commandLine) ??
+      step.process.commandLine ??
+      step.process.name;
+    const key = processKey(step, hostId);
+    return [
+      {
+        key,
+        kind: 'process',
+        title: getActionTitle({ command }),
+        time: step.timestamp,
+        argumentsText: step.process.commandLine,
+        processEvent: processRef(step) && {
+          ...(processRef(step) as RecordRef & { entityId: string; inferred: boolean }),
+        },
+        policyFindings: findingsByKey.get(key) ?? [],
+        alerts: alertsOf([step]),
+        isMock: false,
+      },
+    ];
+  });
+};
+
+/** How the three outcomes of an action read, kept apart: what the tool reported, the process exit code, the target. */
+export const describeToolReport = (report: ActionItem['report']): string => {
+  if (!report) return 'The source reported no outcome';
+  if (report.success === false || report.outcome === 'failure') {
+    return report.error ? `Failed: ${report.error}` : 'Failed';
+  }
+  if (report.success === true || report.outcome === 'success') return 'Succeeded';
+  if (report.decision === 'reject') return 'Rejected before it ran';
+  return 'The source reported no outcome';
+};

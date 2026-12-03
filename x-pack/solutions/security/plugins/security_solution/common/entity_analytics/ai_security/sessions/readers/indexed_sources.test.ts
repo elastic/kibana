@@ -132,9 +132,10 @@ describe('normaliseAgentBuilderTrace', () => {
       nativeId: 'conv-1',
       rootRef: { id: 'CHAIN' },
     });
+    // A bare username is the recorded account. It is never put where an email goes.
+    expect(group?.facts.requesterEmail).toBeUndefined();
     expect(group?.facts).toMatchObject({
-      requesterEmail: 'avery.example',
-      requesterAuthenticated: true,
+      localAccount: 'avery.example',
       agentId: 'agent-1',
       toolNames: ['case_lookup'],
       requests: 1,

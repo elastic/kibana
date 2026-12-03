@@ -45,13 +45,14 @@ import {
   OPEN_SESSION,
   SESSION_HEADLESS_BADGE,
   SESSION_PROMPTS_OFF_BADGE,
+  SESSION_NO_END,
   SESSION_RUNNING,
   SESSION_UNATTENDED_BADGE,
   WHY_CLOSED,
   WHY_MORE_ALERTS,
 } from '../translations';
 import type { SessionListRow } from './build_session_list';
-import { isJoinedBySessionId, isLaunch, isUnattended } from './session_records';
+import { isJoinedBySessionId, isLaunch, isRecent, isUnattended } from './session_records';
 
 export const SESSIONS_TABLE_TEST_ID = 'aiSecuritySessionsTable';
 
@@ -116,7 +117,7 @@ export const SessionsTable = memo(
               {!session.end && (
                 <EuiFlexItem grow={false}>
                   <EuiText size="xs" color="subdued">
-                    {SESSION_RUNNING}
+                    {isRecent(session.start) ? SESSION_RUNNING : SESSION_NO_END}
                   </EuiText>
                 </EuiFlexItem>
               )}
@@ -303,7 +304,7 @@ export const SessionsTable = memo(
                 </EuiText>
               </EuiToolTip>
             ) : (
-              <EmptyReason text={NO_HOST_FOR_SESSION} />
+              <EmptyReason text={NO_HOST_FOR_SESSION(getAgentDisplayName(session.agentName))} />
             ),
         },
       ],

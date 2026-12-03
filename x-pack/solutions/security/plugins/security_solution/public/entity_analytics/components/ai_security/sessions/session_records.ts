@@ -11,6 +11,7 @@ import {
   type AiAgentSessionSummary,
   type SessionKind,
 } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
+import { RUNNING_CAP_MS } from '../../../../../common/entity_analytics/ai_security/activity/session_rules';
 import { firstString, toBoolean, toNumber, toStringArray } from '../utils';
 
 /** A session summary, flattened for the page. See `AiAgentSessionSummary` for the stored shape. */
@@ -213,3 +214,7 @@ export const isLaunch = ({ kind }: SessionRecord): boolean => kind === 'endpoint
 /** A session both Elastic Defend and the vendor's telemetry reported, joined by its session ID. */
 export const isJoinedBySessionId = ({ vendorSessionId, sources }: SessionRecord): boolean =>
   !!vendorSessionId && sources.length > 1;
+
+/** A session with no end record counts as running only while its start is this recent. */
+export const isRecent = (start: string, now: number = Date.now()): boolean =>
+  now - new Date(start).getTime() < RUNNING_CAP_MS;

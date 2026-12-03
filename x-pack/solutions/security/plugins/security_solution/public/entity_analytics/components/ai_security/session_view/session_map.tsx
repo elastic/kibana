@@ -25,6 +25,7 @@ import type { SessionRecord } from '../sessions/session_records';
 import { getAgentDisplayName } from '../utils';
 import { AI_SECURITY_SCOPE_ID } from '../constants';
 import { MockBadge } from '../components/agent_status_badges';
+import { getSessionKindTitle } from './session_kind_labels';
 
 export const SESSION_MAP_TEST_ID = 'aiSessionMap';
 
@@ -40,7 +41,6 @@ const ROLE = {
   executingServiceAccount: t('role.executingServiceAccount', 'Executing service account'),
   creator: t('role.creator', 'Creator'),
   machine: t('role.machine', 'Machine'),
-  session: t('role.session', 'Session'),
   tool: t('role.tool', 'Tool used'),
 };
 const TITLE = t('title', 'Who, where and what');
@@ -189,7 +189,7 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
   const middle: MapNode[] = [
     {
       id: 'session',
-      role: `${ROLE.session} · ${getAgentDisplayName(session.agentName)}`,
+      role: `${getSessionKindTitle(session.kind)} · ${getAgentDisplayName(session.agentName)}`,
       name: session.vendorSessionId ?? session.processEntityId ?? session.id,
     },
   ];

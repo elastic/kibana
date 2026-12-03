@@ -177,13 +177,42 @@ export const EntityAnalyticsAiSecurityPage = () => {
 
   // A session opens on its own. Nothing about it needs a grouping, an agent or the store.
   const onOpenSession = useCallback(
-    ({ session }: SessionListRow) =>
+    ({ session, detection }: SessionListRow) =>
       openAiAgentSessionFlyout({
         sessionId: session.id,
         entityName: getAgentDisplayName(session.agentName),
         scopeId: AI_SECURITY_SCOPE_ID,
+        // A row that has an alert opens on the action the alert fired on.
+        alertId: detection?.alertId,
       }),
     [openAiAgentSessionFlyout]
+  );
+
+  // A policy finding opens the session on its action. An Elastic Defend launch with no vendor session has no
+  // conversation to open, so it opens as endpoint activity with the finding's own view.
+  const onOpenFinding = useCallback(
+    (finding: PolicyFinding) => {
+      const records = sessionRecords.data?.data ?? [];
+      const record = finding.conversationId
+        ? records.find(({ vendorSessionId }) => vendorSessionId === finding.conversationId)
+        : records.find(
+            ({ processEntityId, hostId }) =>
+              !!processEntityId &&
+              processEntityId === finding.processEntityId &&
+              (!finding.hostId || hostId === finding.hostId)
+          );
+      if (record) {
+        openAiAgentSessionFlyout({
+          sessionId: record.id,
+          entityName: getAgentDisplayName(record.agentName),
+          scopeId: AI_SECURITY_SCOPE_ID,
+          actionKey: finding.actionKey,
+        });
+      } else {
+        setOpenFinding(finding);
+      }
+    },
+    [sessionRecords.data, openAiAgentSessionFlyout]
   );
 
   return (
@@ -224,7 +253,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
       </EuiTabs>
       <EuiSpacer size="m" />
       {tab === 'policies' ? (
-        <PoliciesTab onOpenFinding={setOpenFinding} />
+        <PoliciesTab onOpenFinding={onOpenFinding} />
       ) : tab === 'sessions' ? (
         isError || listState === 'error' ? (
           <KbnDangerCallout announceOnMount title={SESSIONS_LOAD_ERROR}>

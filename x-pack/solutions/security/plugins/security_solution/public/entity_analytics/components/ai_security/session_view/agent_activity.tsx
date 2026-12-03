@@ -30,10 +30,8 @@ import { css } from '@emotion/react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { buildDataTableRecord } from '@kbn/discover-utils';
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
-import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 import { useAiAgentSessionCommands, useAiAgentSessionDetail } from '../hooks/use_ai_agent_sessions';
 import type {
   ActivitySection,
@@ -79,8 +77,8 @@ const RECORDED_BY_DEFEND = i18n.translate(
   { defaultMessage: 'Ran, recorded by Elastic Defend' }
 );
 const SESSION_VIEW_LINK = i18n.translate(
-  'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.openProcessTree',
-  { defaultMessage: 'Open in Session View' }
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.openProcessEvent',
+  { defaultMessage: 'Open the process event' }
 );
 const UNNAMED_PROCESS = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.unnamedProcess',
@@ -250,7 +248,7 @@ const ProcessStepRow = memo(
     const stepAlerts = useStepAlerts(process.entityId);
     const toolCommand = getToolShellCommand(process.commandLine);
     const label = labelOverride ?? toolCommand ?? process.commandLine ?? process.name;
-    const canOpenTree = !!process.documentId && !!process.index && !!process.entryLeaderEntityId;
+    const canOpenTree = !!process.documentId && !!process.index;
     return (
       <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
         <EuiFlexItem grow={false}>
@@ -1460,36 +1458,21 @@ const SessionRow = memo(
 );
 SessionRow.displayName = 'SessionRow';
 
-/** Opens Session View for a process step's terminal session. */
+/**
+ * Opens the process event of a step. Session View was the link here, and it rendered nothing for these
+ * events, so the link opens the event's own details, which hold the executable, arguments and exit code.
+ */
 const useOpenProcessTree = () => {
-  const { openSessionView } = useFlyoutApi();
+  const { openDocumentFlyoutFromIndexAsChild } = useFlyoutApi();
   return useCallback(
     ({ process }: ProcessStep) => {
       if (!process.documentId || !process.index) return;
-      const hit = buildDataTableRecord({
-        _id: process.documentId,
-        _index: process.index,
-        fields: {
-          '@timestamp': [process.timestamp],
-          'process.entity_id': [process.entityId],
-          ...(process.entryLeaderEntityId
-            ? { 'process.entry_leader.entity_id': [process.entryLeaderEntityId] }
-            : {}),
-          ...(process.entryLeaderStart
-            ? { 'process.entry_leader.start': [process.entryLeaderStart] }
-            : {}),
-          ...(process.name ? { 'process.name': [process.name] } : {}),
-          'event.kind': ['event'],
-        },
-      });
-      openSessionView({
-        hit,
-        jumpToEntityId: process.entityId,
-        jumpToCursor: process.timestamp,
-        origin: FLYOUT_ORIGIN.SESSION_VIEW_PROCESS,
+      openDocumentFlyoutFromIndexAsChild({
+        documentId: process.documentId,
+        indexName: process.index,
       });
     },
-    [openSessionView]
+    [openDocumentFlyoutFromIndexAsChild]
   );
 };
 

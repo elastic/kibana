@@ -34,6 +34,8 @@ export interface ReviewAlert extends RunAlertRecord {
 
 /** The riskiest alert that fired in a session. */
 export interface SessionDetection {
+  /** The alert this detection shows: opening the session selects the action it fired on. */
+  readonly alertId?: string;
   readonly rule: string;
   readonly severity?: string;
   readonly evidence?: string;
@@ -102,6 +104,7 @@ export const buildSessionList = (
     return {
       session,
       detection: top && {
+        alertId: top.id,
         rule: top.ruleName ?? '',
         severity: top.severity,
         evidence: found.find(({ id }) => id === top.id)?.evidence,

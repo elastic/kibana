@@ -84,12 +84,12 @@ describe('buildSessionsFromSummaries', () => {
     expect(sessions.find(({ id }) => id === 'proc-2')?.alertIds).toEqual(['defend-alert']);
   });
 
-  it('gives a status only to a session Defend saw: ended, running, or stale after a day', () => {
+  it('gives a status only to a session Defend saw: ended, running, or stale after ten minutes', () => {
     const { sessions } = buildSessionsFromSummaries({
       records: [
         record({ id: 'telemetry-only' }),
         record({ id: 'ended', processEntityId: 'p1', end: '2026-12-02T11:00:00.000Z' }),
-        record({ id: 'running', processEntityId: 'p2', start: '2026-12-02T11:00:00.000Z' }),
+        record({ id: 'running', processEntityId: 'p2', start: '2026-12-02T11:55:00.000Z' }),
         record({ id: 'stale', processEntityId: 'p3', start: '2026-11-20T11:00:00.000Z' }),
       ],
       alerts: [],

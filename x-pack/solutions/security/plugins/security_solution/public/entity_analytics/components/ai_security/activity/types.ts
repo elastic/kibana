@@ -31,9 +31,24 @@ export type {
   SideEffects,
 };
 
-export interface OtelRecord {
+/** What the tool reported for a call, from the vendor's own fields. Absent where the source sent none. */
+export interface ToolReport {
+  /** `true` and `false` are `claude_code.events.success`. Absent when the vendor sent neither. */
+  readonly success?: boolean;
+  readonly error?: string;
+  /** `event.outcome`: success or failure, as the pipeline set it. */
+  readonly outcome?: string;
+  readonly durationMs?: number;
+  /** The call's arguments as the vendor sent them: `tool_input`, then `tool_parameters`. */
+  readonly toolInput?: string;
+  readonly toolParameters?: string;
+}
+
+export interface OtelRecord extends ToolReport {
   /** The telemetry document's `_id`, so a step can be cited exactly. */
   readonly documentId?: string;
+  /** The concrete index of the telemetry document, with `documentId` the exact source record. */
+  readonly index?: string;
   readonly timestamp: string;
   readonly conversationId?: string;
   readonly eventName?: string;
@@ -72,11 +87,14 @@ export interface PromptStep {
   readonly isMock: boolean;
 }
 
-export interface ToolCallStep {
+export interface ToolCallStep extends ToolReport {
   readonly kind: 'tool_call';
   readonly timestamp: string;
   /** The telemetry document's `_id`. */
   readonly documentId?: string;
+  readonly index?: string;
+  /** The conversation the call belongs to. */
+  readonly conversationId?: string;
   readonly toolName?: string;
   /** The vendor's tool call ID, as the vendor gave it. */
   readonly toolCallId?: string;

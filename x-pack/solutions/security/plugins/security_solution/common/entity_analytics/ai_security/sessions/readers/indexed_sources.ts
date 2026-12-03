@@ -237,7 +237,10 @@ export const normaliseAgentBuilderTrace = (
       start: stamps[0],
       end: stamps[stamps.length - 1],
       // Agent Builder authenticates the Kibana user who asked, and the trace records the name when asked to.
-      ...(requester && { requesterEmail: requester, requesterAuthenticated: true }),
+      // The trace records the Kibana user's name, which is an email only when the user's name is one. A bare username is the
+      // recorded account and is not put where an email goes.
+      ...(requester?.includes('@') && { requesterEmail: requester, requesterAuthenticated: true }),
+      ...(requester && !requester.includes('@') && { localAccount: requester }),
       ...(agentId && { agentId }),
       ...(firstPrompt && { firstPrompt }),
       toolCalls: toolSpans.length,

@@ -438,10 +438,14 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
     ({ title, origin, ...props }: OpenAiAgentSessionFlyoutParams): EntityFlyoutHandle => {
       const ref = open(
         <AiAgentSession {...props} />,
-        mainProperties(
-          undefined,
-          title ?? formatFlyoutTitle(AI_AGENT_SESSION_TITLE, props.entityName)
-        ),
+        {
+          ...mainProperties(
+            undefined,
+            title ?? formatFlyoutTitle(AI_AGENT_SESSION_TITLE, props.entityName)
+          ),
+          // Wide enough for the actions as navigation beside the selected action.
+          size: 'l' as const,
+        },
         {
           surface: FLYOUT_SURFACE.FLYOUT,
           flyoutType: FLYOUT_TYPE.GENERIC,

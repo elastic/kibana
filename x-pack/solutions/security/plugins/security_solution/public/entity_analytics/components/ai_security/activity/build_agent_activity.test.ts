@@ -443,7 +443,7 @@ describe('run status', () => {
   const root = proc({ entityId: 'agent', isDescendant: false });
 
   it('is running when the root has no end event, ended when it has one', () => {
-    const recent = { ...root, timestamp: '2026-11-27T11:00:00.000Z' };
+    const recent = { ...root, timestamp: '2026-11-27T11:55:00.000Z' };
     expect(getRunStatus(recent, new Set(), now)).toEqual({ kind: 'running' });
     expect(getRunStatus(recent, new Set(['agent']), now)).toEqual({ kind: 'ended' });
   });
@@ -461,7 +461,7 @@ describe('run status', () => {
     const activity = build({
       ownEvents: [
         proc({ entityId: 'a', isDescendant: false, timestamp: '2026-11-27T11:00:00.000Z' }),
-        proc({ entityId: 'b', isDescendant: false, timestamp: '2026-11-27T11:30:00.000Z' }),
+        proc({ entityId: 'b', isDescendant: false, timestamp: '2026-11-27T11:55:00.000Z' }),
       ],
       endedProcessIds: new Set(['a']),
       now,

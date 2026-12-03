@@ -14,7 +14,7 @@ export const RUN_END_MARGIN_MS = 5 * 60_000;
 export const MAX_PARENT_DEPTH = 100;
 
 /** A root with no end event reads as running for this long, then as "no end event since". */
-export const RUNNING_CAP_MS = 24 * 3_600_000;
+export const RUNNING_CAP_MS = 10 * 60_000;
 
 /** Launch flags that turn permission prompts off, by product (Claude CLI docs, Cursor CLI docs). */
 const PERMISSION_BYPASS_FLAGS: Readonly<Record<string, readonly string[]>> = {

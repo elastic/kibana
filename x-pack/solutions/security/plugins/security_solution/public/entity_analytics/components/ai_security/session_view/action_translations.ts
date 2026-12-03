@@ -1,0 +1,76 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { i18n } from '@kbn/i18n';
+
+const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.action';
+const t = (id: string, defaultMessage: string) => i18n.translate(`${ID}.${id}`, { defaultMessage });
+
+export const ARGUMENTS = t('arguments', 'Arguments');
+export const OUTCOMES = t('outcomes', 'Outcome, as three separate facts');
+export const TOOL_REPORTED = t('toolReported', 'What the tool reported');
+export const PROCESS_EXIT = t('processExit', 'Process exit code');
+export const TARGET_EFFECT = t('targetEffect', 'Effect on the target');
+export const NOT_RECORDED = t('notRecorded', 'Not recorded');
+export const NO_PROCESS = t('noProcess', 'No process event for this action');
+export const NO_VENDOR_RECORD = t(
+  'noVendorRecord',
+  'No vendor record: Elastic Defend saw this command'
+);
+export const INFERRED = t('inferred', ' (process matched from the command text)');
+export const ACTORS = t('actors', 'Who and where');
+export const ROLE_AUTHENTICATED = t('roleAuthenticated', 'Authenticated requester');
+export const ROLE_RECORDED = t('roleRecorded', 'Local account · requester unverified');
+export const ROLE_CREATOR = t('roleCreator', 'Creator');
+export const ROLE_SERVICE_ACCOUNT = t('roleServiceAccount', 'Executing service account');
+export const ROLE_LOCAL = t('roleLocal', 'Local account');
+export const ROLE_MACHINE = t('roleMachine', 'Machine');
+export const MOCK = t('mock', 'Mock data');
+export const FINDINGS = (count: number) =>
+  i18n.translate(`${ID}.findings`, {
+    defaultMessage:
+      '{count, plural, one {# finding on this action} other {# findings on this action}}',
+    values: { count },
+  });
+export const NO_FINDINGS = t('noFindings', 'Nothing has fired on this action.');
+export const POLICY_FINDING = t('policyFinding', 'Policy finding');
+export const SECURITY_ALERT = t('securityAlert', 'Security alert');
+export const REVISION = (version: number) =>
+  i18n.translate(`${ID}.revision`, { defaultMessage: 'Revision {version}', values: { version } });
+export const REVISION_VALUES = (label: string, values: string) =>
+  i18n.translate(`${ID}.revisionValues`, {
+    defaultMessage: '{label} at that revision: {values}',
+    values: { label, values },
+  });
+export const REVISION_MISSING = t(
+  'revisionMissing',
+  "The engine's change history has no record of this revision."
+);
+export const NONE = t('none', 'none');
+export const NOT_IN_RISK_SCORE = t('notInRiskScore', 'Not in risk score');
+export const NOT_IN_RISK_SCORE_WHY = t(
+  'notInRiskScoreWhy',
+  "Policy findings come from Universal Alerting. Risk scoring reads Security alerts, so a finding does not add to anyone's score."
+);
+export const ALERT_ON_PROCESS = t(
+  'alertOnProcess',
+  'Fired on the process this call ran, which is matched from the command text.'
+);
+export const OPEN_SOURCE_RECORD = t('openSourceRecord', 'Open the source record');
+export const OPEN_PROCESS = t('openProcess', 'Open the process event');
+export const OPEN_PROCESS_INFERRED = t(
+  'openProcessInferred',
+  'Open the process event (matched from the command)'
+);
+export const STEPS = t('steps', 'Actions');
+export const NO_ACTIONS = (source: string) =>
+  i18n.translate(`${ID}.noActions`, {
+    defaultMessage:
+      'Actions are read from Claude Code telemetry and Elastic Defend. {source} supplies neither here, so only the tools it used are shown above.',
+    values: { source },
+  });
+export const SELECT_ACTION = t('selectAction', 'Select an action');
