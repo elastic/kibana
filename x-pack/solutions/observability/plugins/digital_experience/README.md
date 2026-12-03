@@ -808,6 +808,13 @@ Summaries being rebuilt for another version read the events too. The scorecard a
 events: its baseline reaches back further than the summaries are kept, and its periods compare
 only on the same source.
 
+The Overview's Core Web Vitals panel reads the summaries by the same rules, for the time range
+alone (`summariesCoverPeriod`), so up to the last 30 days: the p75 of each vital merges the
+sessions' `web_vital_histograms`, and the ratings add up their `web_vital_samples`, of the sessions
+that overlap the range. The summaries are searched first, and the logs search then leaves the vitals
+out (`withWebVitals`). A page filter or a KQL query, or a range without sessions, reads the vitals
+from the events, like the load time trend and the filter options always do.
+
 **Sampling.** A summary keeps the share of sessions EDOT Browser records (`session.sampling_rate`,
 1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no
 rate and read as 1. The Overview KPIs split the summaries' counts by rate and scale them up with

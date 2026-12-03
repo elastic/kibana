@@ -10,7 +10,12 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { getOtelOverviewKpis, getOtelPeriodKpis, summariesCover } from './get_otel_overview_kpis';
+import {
+  getOtelOverviewKpis,
+  getOtelPeriodKpis,
+  summariesCover,
+  summariesCoverPeriod,
+} from './get_otel_overview_kpis';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -755,5 +760,13 @@ describe('summariesCover', () => {
 
   it('does not cover anything without summaries', () => {
     expect(summariesCover(...upToNow(DAY), null, NOW)).toBe(false);
+  });
+
+  it('covers one period alone when the summaries are kept from its start', () => {
+    // Up to 30 days, where the KPIs' previous period would start before the summaries are kept.
+    expect(summariesCoverPeriod(...upToNow(30 * DAY), SUMMARIZED, NOW)).toBe(true);
+    expect(summariesCoverPeriod(...upToNow(31 * DAY), SUMMARIZED, NOW)).toBe(false);
+    expect(summariesCoverPeriod(...upToNow(499 * MINUTE), SUMMARIZED, NOW)).toBe(false);
+    expect(summariesCoverPeriod(...upToNow(DAY), null, NOW)).toBe(false);
   });
 });

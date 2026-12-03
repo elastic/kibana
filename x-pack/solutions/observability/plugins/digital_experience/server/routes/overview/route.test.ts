@@ -62,6 +62,7 @@ const runHandler = ({
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    getSessionsServices: async () => ({ taskManager: undefined }),
   });
 };
 
@@ -99,6 +100,12 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
     expect(mockedOtel).toHaveBeenCalledWith(
       expect.objectContaining({ serviceName: 'shop', esClient })
     );
+  });
+
+  it('reads the events alone when Task Manager is not there to tell how far the summaries reach', async () => {
+    await runHandler();
+
+    expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ summaries: null }));
   });
 
   it('converts the ISO range to epoch milliseconds and passes an abort signal', async () => {
