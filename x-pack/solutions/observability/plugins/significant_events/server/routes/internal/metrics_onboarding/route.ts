@@ -30,6 +30,7 @@ import { loadCatalog } from '../../../lib/significant_events/metrics/catalog/loa
 import { buildBindings } from '../../../lib/significant_events/metrics/bindings/build_bindings';
 import { runPreviews } from '../../../lib/significant_events/metrics/definitions/run_previews';
 import { storeDefinitions } from '../../../lib/significant_events/metrics/definitions/store';
+import { pinEsqlToTime } from '../../../lib/significant_events/metrics/onboarding_agent/time_pin';
 
 const POC_CODE_VERSION = 'poc-round3';
 
@@ -51,6 +52,8 @@ const fieldCapsReader =
     const caps = await esClient.fieldCaps({ index: target, fields: '*' }, { signal });
     return caps.fields as Record<string, Record<string, FieldCapsEntry>>;
   };
+
+const isoTime = () => z.iso.datetime({ offset: true });
 
 // POC: dry run of the metrics onboarding agent. Returns proposals; writes nothing.
 const exploreMetricsRoute = createServerRoute({
@@ -79,6 +82,11 @@ const exploreMetricsRoute = createServerRoute({
             .max(20)
             .optional()
             .describe('The only sources whose log KIs the agent may read. None when unset.'),
+          as_of: isoTime().optional().describe('Pins every onboarding read to the past as of this time'),
+          mode: z
+            .enum(['both', 'agent_only'])
+            .optional()
+            .describe('both: catalog bindings by code plus agent definitions; agent_only: the agent alone'),
         })
         .optional(),
     })
@@ -118,6 +126,8 @@ const exploreMetricsRoute = createServerRoute({
       connectorId,
       source: { id: source.id, title: source.title },
       logSourceIds: body.log_source_ids ?? [],
+      asOf: body.as_of,
+      mode: body.mode,
       limits: {
         maxToolCalls: body.maxToolCalls ?? DEFAULT_METRICS_ONBOARDING_BUDGET.maxToolCalls,
         maxQueryMs:
@@ -128,7 +138,9 @@ const exploreMetricsRoute = createServerRoute({
     });
     // Baseline for evaluation: what the deterministic definitions find, computed apart from the agent.
     const { definitions } = await describeKnownDefinitions({
-      esClient: scopedClients.streamDataEsClient,
+      esClient: body.as_of
+        ? pinEsqlToTime(scopedClients.streamDataEsClient, body.as_of)
+        : scopedClients.streamDataEsClient,
       source: { id: source.id, esql: source.esql },
       signal: getRequestAbortSignal(request),
     });
@@ -145,7 +157,6 @@ const exploreMetricsRoute = createServerRoute({
   },
 });
 
-const isoTime = () => z.iso.datetime({ offset: true });
 
 // POC: part B field facts for one index and an absolute window. Reads only; writes nothing.
 const fieldFactsRoute = createServerRoute({

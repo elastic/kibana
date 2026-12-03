@@ -101,6 +101,8 @@ export const runMetricsOnboardingAgent = async ({
   limits,
   logSourceIds = [],
   signal,
+  asOf,
+  mode = 'both',
 }: {
   agentBuilder: AgentBuilderPluginStart;
   request: KibanaRequest;
@@ -109,9 +111,15 @@ export const runMetricsOnboardingAgent = async ({
   limits: MetricsOnboardingBudgetLimits;
   logSourceIds?: readonly string[];
   signal?: AbortSignal;
+  /** Pins every onboarding read to the past as of this time (F6). */
+  asOf?: string;
+  /** Which arm runs (F9). */
+  mode?: MetricsOnboardingBudget['mode'];
 }): Promise<MetricsOnboardingRunResult> => {
   const startedAt = Date.now();
   const budget = createRunBudget(request, limits, source.id, logSourceIds);
+  budget.asOf = asOf;
+  budget.mode = mode;
   // A model that ignores budget errors gets cut off well after the soft limit.
   const hardStop = new AbortController();
   const abortSignal = signal ? AbortSignal.any([signal, hardStop.signal]) : hardStop.signal;

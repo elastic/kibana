@@ -41,6 +41,8 @@ export class MetricsOnboardingBudget {
   }> = [];
   /** Upper time bound for every onboarding read; now when unset (F6, time-pinned runs). */
   asOf?: string;
+  /** Which arm runs (F9): the catalog and the agent, or the agent alone with no catalog coverage. */
+  mode: 'both' | 'agent_only' = 'both';
   /** The last result of propose_definitions: agent-made definitions that passed every check. */
   agentDefinitions?: {
     accepted: MetricDefinition[];

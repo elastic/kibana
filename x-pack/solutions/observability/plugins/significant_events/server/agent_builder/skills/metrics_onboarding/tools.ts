@@ -63,6 +63,7 @@ import type {
 } from '../../../lib/significant_events/metrics/field_facts/gather_field_evidence';
 import { gatherFieldEvidence } from '../../../lib/significant_events/metrics/field_facts/gather_field_evidence';
 import { splitSourceIndex } from '../../../lib/significant_events/metrics/definitions/source_index';
+import { pinEsqlToTime } from '../../../lib/significant_events/metrics/onboarding_agent/time_pin';
 
 export const METRICS_ONBOARDING_TOOL_IDS = {
   sourceOverview: 'platform_sig_events_metrics_source_overview',
@@ -137,7 +138,10 @@ const defineTool = <Schema extends ZodObject<any>>(
       const data = await run(
         params,
         {
-          esClient: scopedClients.streamDataEsClient,
+          // A time-pinned run reads the past as of its as_of; nothing after it (F6).
+          esClient: budget.asOf
+            ? pinEsqlToTime(scopedClients.streamDataEsClient, budget.asOf)
+            : scopedClients.streamDataEsClient,
           source: { id: source.id, esql: source.esql },
           scopedClients,
           budget,
@@ -202,7 +206,8 @@ const getRunFacts = (context: ResolvedContext) =>
     });
     const facts = evidence.map((item) => describeField(item));
     const producedBy = { code_version: 'poc-round3', at: new Date().toISOString() };
-    const catalog = buildBindings(loadCatalog(), facts, producedBy).definitions;
+    // agent_only (F9): no catalog coverage, so the agent may propose what the catalog would bind.
+    const catalog = context.budget.mode === 'agent_only' ? [] : buildBindings(loadCatalog(), facts, producedBy).definitions;
     return { facts, catalog, index, to, runEsql, producedBy };
   });
 
