@@ -52,7 +52,17 @@ Authentication
 | `putParameter` | Create a `String` or `StringList` Parameter Store parameter, or replace the value of an existing one, and return its new version. `SecureString` parameters cannot be written or overwritten. Values over 4,096 characters (up to 8,192) need the account's default parameter tier set to Advanced or Intelligent-Tiering. Parameters: `name`, `value`, `type` (`String`, `StringList`) (all required), `description`, `overwrite` (required to replace an existing value). |
 
 ::::{warning}
-`sendCommand` and `sendCommandToTargets` run commands with the privileges of SSM Agent on the node (usually root or SYSTEM), `startAutomationExecution` runs runbooks that change AWS resources, and `putParameter` can replace parameter values that applications read. An agent this connector is assigned to can call `sendCommand`, `startAutomationExecution`, and `putParameter` without asking for confirmation, and any workflow that uses the connector can call all four. An agent can also run `sendCommandToTargets` through a workflow published as an Agent Builder tool, which doesn't ask for confirmation by default. Before you give such a workflow to an agent, set its **Require user confirmation** option to **Always**. Clients of the Agent Builder MCP server can still run the workflow without confirmation, because the option applies only in Agent Builder conversations. Limit what they can run with the IAM policy described in [Get API credentials](#aws-ssm-api-credentials), and use the connector only in agents and workflows that should change your nodes and resources.
+These actions change your nodes and AWS resources:
+
+- `sendCommand` and `sendCommandToTargets` run commands with the privileges of SSM Agent on the node, usually root or SYSTEM.
+- `startAutomationExecution` runs runbooks that change AWS resources.
+- `putParameter` can replace parameter values that applications read.
+
+An agent this connector is assigned to can call `sendCommand`, `startAutomationExecution`, and `putParameter` without asking for confirmation. Any workflow that uses the connector can call all four.
+
+An agent can also run `sendCommandToTargets` through a workflow published as an Agent Builder tool. These tools don't ask for confirmation by default, so set the workflow's **Require user confirmation** option to **Always** before you give it to an agent. The option applies only in Agent Builder conversations: clients of the Agent Builder MCP server can still run the workflow without confirmation.
+
+Limit what these actions can run with the IAM policy described in [Get API credentials](#aws-ssm-api-credentials), and use the connector only in agents and workflows that should change your nodes and resources.
 ::::
 
 ## Connector networking configuration [aws-ssm-connector-networking-configuration]
