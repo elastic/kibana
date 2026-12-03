@@ -88,10 +88,10 @@ const subDayCase = (
 
 const CASES: readonly ParityCase[] = [
   subDayCase('UTC day', 'UTC', '2024-01-01T00:00:00Z', '2024-01-02T00:00:00Z', 30),
-  // The range end is on a bucket boundary and a document sits exactly on it. Lens time filters are
-  // inclusive, so hourly buckets would be 51 here, and the picker must not choose them for 50.
+  // Both ends are on an hour boundary: `[from, to)` holds exactly 50 hourly buckets, so the picker,
+  // like ES|QL `BUCKET`, chooses hourly buckets for 50.
   subDayCase(
-    'UTC 50 hours with a document on the aligned range end',
+    'UTC 50 hours on aligned range ends',
     'UTC',
     '2024-01-01T00:00:00Z',
     '2024-01-03T02:00:00Z',
@@ -205,8 +205,7 @@ const toRange = ({ zone, from, to }: ParityCase): ZonedDateRange => ({
 const ALL_TIMESTAMPS = CASES.flatMap((parityCase) => {
   const { from, to } = toRange(parityCase);
   const { stepMs } = parityCase;
-  // Inclusive of `to`, like the time filters of Lens: a document sits on it when it is aligned.
-  return Array.from({ length: Math.floor((to - from) / stepMs) + 1 }, (_, i) => from + i * stepMs);
+  return Array.from({ length: Math.ceil((to - from) / stepMs) }, (_, i) => from + i * stepMs);
 });
 
 /** A non-empty bucket as `[key, doc_count]`. */
@@ -226,12 +225,10 @@ const expectedBuckets = (
     throw new Error(`Unsupported interval: ${interval.expression}`);
   }
   const counts = new Map<number, number>();
-  ALL_TIMESTAMPS.filter((timestamp) => timestamp >= from && timestamp <= to).forEach(
-    (timestamp) => {
-      const key = roundToBucketKey(timestamp, rounding, timeZone);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-  );
+  ALL_TIMESTAMPS.filter((timestamp) => timestamp >= from && timestamp < to).forEach((timestamp) => {
+    const key = roundToBucketKey(timestamp, rounding, timeZone);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  });
   return [...counts].sort(([a], [b]) => a - b);
 };
 
@@ -255,7 +252,7 @@ const dateHistogramBuckets = async (
     index: INDEX,
     size: 0,
     query: {
-      range: { '@timestamp': { gte: range.from, lte: range.to, format: 'epoch_millis' } },
+      range: { '@timestamp': { gte: range.from, lt: range.to, format: 'epoch_millis' } },
     },
     aggs: Object.fromEntries(
       intervals.map((interval) => [
@@ -366,9 +363,7 @@ apiTest.describe(
               | SORT bucket`,
             params: [
               { _tstart: new Date(range.from).toISOString() },
-              // ES|QL counts and filters `[?_tstart, ?_tend)`. One more millisecond makes it the same
-              // inclusive range as the picker and the DSL filter.
-              { _tend: new Date(range.to + 1).toISOString() },
+              { _tend: new Date(range.to).toISOString() },
             ],
             time_zone: range.timeZone,
           }),

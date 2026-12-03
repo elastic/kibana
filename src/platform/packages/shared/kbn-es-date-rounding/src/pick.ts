@@ -87,10 +87,10 @@ export const durationAsRange = (durationMs: number): { from: 0; to: number } => 
  * Finest ES DateRoundingPicker interval that produces at most `maxBuckets` in `range`.
  * Searches the day→1ms primary ladder, then falls back through week, month, and year.
  *
- * It follows `DateRoundingPicker` in Elasticsearch's ES|QL `Bucket.java`, with one difference:
- * - The range is inclusive, `[from, to]`, like the `gte` and `lte` time filters of Lens. A bucket
- *   that starts exactly at `to` is counted, so a document on the last millisecond cannot add a
- *   bucket beyond `maxBuckets`. Elasticsearch counts `[from, to)`.
+ * It follows `DateRoundingPicker` in Elasticsearch's ES|QL `Bucket.java`, so the same range and
+ * `maxBuckets` give the same interval as `BUCKET(field, maxBuckets, from, to)`:
+ * - The range is `[from, to)`. A bucket that starts exactly at `to` is not counted, although a
+ *   time filter with `lte` can still return a document in it, as in ES|QL.
  * - If no interval fits, it returns `1y` without checking the count, so a very small `maxBuckets`
  *   can be exceeded, as in Elasticsearch.
  * - Buckets are counted as Elasticsearch counts them. Across a clock rollback that repeats a local
@@ -121,8 +121,8 @@ export const pickDateRounding = (maxBuckets: number, range: ZonedDateRange): Dat
 };
 
 /**
- * Whether `interval` stays within `maxBuckets` over `range`, using the picker's zoned count
- * (inclusive `[from, to]`, otherwise counted like `DateRoundingPicker` in Elasticsearch).
+ * Whether `interval` stays within `maxBuckets` over `range`, `[from, to)`, counted like
+ * `DateRoundingPicker` in Elasticsearch.
  * @throws {Error} If `maxBuckets` is not a positive integer, `range` is invalid, or `interval.expression` is unknown.
  */
 export const fitsInBuckets = (
@@ -150,9 +150,7 @@ const fitsInRange = (
   rounding: DateRounding,
   { from, to, timeZone }: ZonedDateRange,
   maxBuckets: number
-): boolean =>
-  // Inclusive end: count the buckets of `[from, to + 1)`, which includes one that starts at `to`.
-  countBuckets(from, to + 1, rounding, timeZone, maxBuckets) <= maxBuckets;
+): boolean => countBuckets(from, to, rounding, timeZone, maxBuckets) <= maxBuckets;
 
 const assertMaxBuckets = (maxBuckets: number): void => {
   if (!Number.isInteger(maxBuckets) || maxBuckets <= 0) {
