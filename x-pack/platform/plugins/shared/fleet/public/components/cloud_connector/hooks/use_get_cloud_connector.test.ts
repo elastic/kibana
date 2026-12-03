@@ -56,6 +56,27 @@ describe('useGetCloudConnector', () => {
     await waitFor(() => expect(result.current.data).toBeNull());
   });
 
+  it("answers null for the route's real 404 response shape", async () => {
+    mockHttp.get.mockRejectedValue({ response: { status: 404 }, body: { statusCode: 404 } });
+
+    const { result } = renderHook(() => useGetCloudConnector('deleted', { enabled: true }), {
+      wrapper,
+    });
+
+    await waitFor(() => expect(result.current.data).toBeNull());
+  });
+
+  it('reports other failures as errors, not as a missing identity', async () => {
+    mockHttp.get.mockRejectedValue({ response: { status: 400 }, body: { statusCode: 400 } });
+
+    const { result } = renderHook(() => useGetCloudConnector('connector-21', { enabled: true }), {
+      wrapper,
+    });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toBeUndefined();
+  });
+
   it('reads nothing while disabled or without an id', () => {
     renderHook(() => useGetCloudConnector('connector-21', { enabled: false }), { wrapper });
     renderHook(() => useGetCloudConnector(undefined, { enabled: true }), { wrapper });

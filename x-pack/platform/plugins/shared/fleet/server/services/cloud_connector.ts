@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 
@@ -44,6 +45,7 @@ import { isIamRoleArn } from '../../common/services/cloud_connectors';
 import {
   CloudConnectorCreateError,
   CloudConnectorGetListError,
+  CloudConnectorNotFoundError,
   CloudConnectorInvalidVarsError,
   CloudConnectorDeleteError,
   rethrowIfInstanceOrWrap,
@@ -417,6 +419,9 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
       };
     } catch (error) {
       logger.error('Failed to get cloud connector', error.message);
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        throw new CloudConnectorNotFoundError(cloudConnectorId);
+      }
       throw new CloudConnectorGetListError(
         `Failed to get cloud connector: ${error.message}\n${error.stack}`
       );
