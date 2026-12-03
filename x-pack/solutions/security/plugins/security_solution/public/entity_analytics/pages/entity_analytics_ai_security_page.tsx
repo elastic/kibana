@@ -7,7 +7,6 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  EuiButton,
   EuiButtonEmpty,
   EuiEmptyPrompt,
   EuiFieldSearch,
@@ -26,7 +25,6 @@ import { SecurityPageName } from '../../app/types';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { HeaderPage } from '../../common/components/header_page';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
-import { useKibana } from '../../common/lib/kibana';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
 import { useApprovedLists } from '../components/ai_security/hooks/use_approved_lists';
 import { ApprovedToolsControl } from '../components/ai_security/components/approved_tools_control';
@@ -55,7 +53,7 @@ import {
 } from '../components/ai_security/sessions/build_session_list';
 import {
   useSessionRecords,
-  useSessionsEnabled,
+  useSessionsStored,
 } from '../components/ai_security/hooks/use_session_summaries';
 import type { SessionKind } from '../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
@@ -76,13 +74,10 @@ import {
   POC_BADGE,
   SEARCH_PLACEHOLDER,
   SESSIONS_DESCRIPTION,
-  OPEN_SESSIONS_SETTING,
   SESSIONS_EMPTY_BODY,
   SESSIONS_ERROR_BODY,
   SESSIONS_MISSING_BODY,
   SESSIONS_MISSING_TITLE,
-  SESSIONS_OFF_BODY,
-  SESSIONS_OFF_TITLE,
   SESSIONS_EMPTY_TITLE,
   SESSIONS_LOAD_ERROR,
   SESSIONS_SHOWN_BY_KIND,
@@ -112,22 +107,18 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const { openAiAgentSessionFlyout } = useFlyoutApi();
   const sourceData = useSourceData();
   const sourcesMissingData = [...(sourceData.data?.values() ?? [])].some((sending) => !sending);
-  const { application } = useKibana().services;
-  const sessionsSettingUrl = application.getUrlForApp('management', {
-    path: '/kibana/settings?query=AI agent sessions',
-  });
-  const sessionsEnabled = useSessionsEnabled();
+  const sessionsStored = useSessionsStored();
   const statsState = inventory.sessionsState;
   const groupsByKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
   const sessionRecords = useSessionRecords();
   const sessionAlerts = useSessionAlerts();
   const listState = getSessionsState({
-    enabled: sessionsEnabled,
     isLoading: sessionRecords.isLoading,
     isError: sessionRecords.isError,
     missing: sessionRecords.data?.missing,
   });
-  useStartSessionJob({ enabled: sessionsEnabled, missing: listState === 'missing' });
+  // The job only exists with the stored mode on. A direct read never waits for it.
+  useStartSessionJob({ enabled: sessionsStored, missing: listState === 'missing' });
   const allSessionRows = useMemo(
     () => buildSessionList(sessionRecords.data?.data ?? [], sessionAlerts.data ?? []),
     [sessionRecords.data, sessionAlerts.data]
@@ -237,22 +228,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
           <KbnDangerCallout announceOnMount title={SESSIONS_LOAD_ERROR}>
             <p>{SESSIONS_ERROR_BODY}</p>
           </KbnDangerCallout>
-        ) : listState === 'off' ? (
-          <>
-            <EuiEmptyPrompt
-              iconType="sparkles"
-              title={<h2>{SESSIONS_OFF_TITLE}</h2>}
-              body={<p>{SESSIONS_OFF_BODY}</p>}
-              actions={
-                <EuiButton href={sessionsSettingUrl} data-test-subj="aiSecurityOpenSessionsSetting">
-                  {OPEN_SESSIONS_SETTING}
-                </EuiButton>
-              }
-              data-test-subj="aiSecuritySessionsOff"
-            />
-            <EuiSpacer size="l" />
-            <IntegrationCards sendingData={sourceData.data ?? new Map()} />
-          </>
         ) : listState === 'missing' ? (
           <EuiEmptyPrompt
             iconType="sparkles"
@@ -318,21 +293,11 @@ export const EntityAnalyticsAiSecurityPage = () => {
         <KbnDangerCallout announceOnMount title={LOAD_ERROR} />
       ) : !isLoading && rows.length === 0 ? (
         <>
-          {statsState === 'off' || statsState === 'missing' ? (
+          {statsState === 'missing' ? (
             <EuiEmptyPrompt
               iconType="sparkles"
-              title={<h2>{statsState === 'off' ? SESSIONS_OFF_TITLE : SESSIONS_MISSING_TITLE}</h2>}
-              body={<p>{statsState === 'off' ? SESSIONS_OFF_BODY : SESSIONS_MISSING_BODY}</p>}
-              actions={
-                statsState === 'off' ? (
-                  <EuiButton
-                    href={sessionsSettingUrl}
-                    data-test-subj="aiSecurityOpenSessionsSetting"
-                  >
-                    {OPEN_SESSIONS_SETTING}
-                  </EuiButton>
-                ) : undefined
-              }
+              title={<h2>{SESSIONS_MISSING_TITLE}</h2>}
+              body={<p>{SESSIONS_MISSING_BODY}</p>}
               data-test-subj="aiSecurityAgentsSessionsState"
             />
           ) : (

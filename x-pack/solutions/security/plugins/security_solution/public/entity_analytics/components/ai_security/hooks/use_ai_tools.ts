@@ -9,43 +9,20 @@ import { useMemo } from 'react';
 import { useQuery } from '@kbn/react-query';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
-import { getSessionsWindow } from '../activity/build_agent_sessions';
 import { AI_AGENTS_QUERY_KEYS } from '../constants';
-import {
-  buildAiToolSessionsQuery,
-  buildLatestRiskInputsQuery,
-  buildPersonGroupQuery,
-  type AiToolSessionsFilter,
-} from '../queries/ai_tools_queries';
-import { toSessionRecord, type SessionRecord } from '../sessions/session_records';
-import { isDefined, firstString, toStringArray } from '../utils';
+import { buildLatestRiskInputsQuery, buildPersonGroupQuery } from '../queries/ai_tools_queries';
+import type { SessionsFilter } from '../../../../../common/entity_analytics/ai_security/sessions/sessions_filter';
+import { firstString, toStringArray } from '../utils';
 import { esqlRecords, isMissingIndexError } from './esql';
-import { useSessionsEnabled } from './use_session_summaries';
+import { useSessionsRead } from './use_session_summaries';
 
-/** The sessions of the summaries that match the filter, newest first. Empty when the setting is off or there are none. */
-export const useAiToolSessions = (filter: AiToolSessionsFilter | undefined, enabled = true) => {
-  const { data } = useKibana().services;
-  const spaceId = useSpaceId();
-  const sessionsOn = useSessionsEnabled();
-  return useQuery({
-    queryKey: [AI_AGENTS_QUERY_KEYS.aiToolSessions, spaceId, filter],
-    enabled: enabled && sessionsOn && !!spaceId && !!filter,
-    queryFn: async ({ signal }): Promise<SessionRecord[]> => {
-      try {
-        const { from } = getSessionsWindow(Date.now());
-        const rows = await esqlRecords(
-          data.search,
-          buildAiToolSessionsQuery(spaceId ?? 'default', from, filter ?? {}),
-          'ai_tool_sessions',
-          signal
-        );
-        return rows.map(toSessionRecord).filter(isDefined);
-      } catch (error) {
-        if (!signal?.aborted && isMissingIndexError(error)) return [];
-        throw error;
-      }
-    },
-  });
+/** The sessions that match the filter, newest first, read through the sessions route. */
+export const useAiToolSessions = (filter: SessionsFilter | undefined, enabled = true) => {
+  const read = useSessionsRead(filter, enabled && !!filter);
+  return {
+    ...read,
+    data: useMemo(() => read.data?.data, [read.data]),
+  };
 };
 
 /**
@@ -123,8 +100,6 @@ export const useLatestRiskInputIds = (entityId: string | undefined) => {
 const toSet = (...lists: string[][]): ReadonlySet<string> => new Set(lists.flat());
 
 /** Keeps the dependency list of a filter stable between renders. */
-export const useStableFilter = (
-  filter: AiToolSessionsFilter | undefined
-): AiToolSessionsFilter | undefined =>
+export const useStableFilter = (filter: SessionsFilter | undefined): SessionsFilter | undefined =>
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useMemo(() => filter, [JSON.stringify(filter)]);

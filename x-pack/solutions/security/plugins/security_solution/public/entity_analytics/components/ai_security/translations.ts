@@ -216,10 +216,6 @@ export const COLUMN_SESSIONS_TOOLTIP = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.sessionsTooltip',
   { defaultMessage: 'Sessions of this agent in the last 30 days, from the session summaries.' }
 );
-export const SESSIONS_OFF_REASON = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.sessionsOffReason',
-  { defaultMessage: 'Turn on AI agent sessions' }
-);
 export const SESSIONS_TOOLTIP = (unattended: number) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessionsTooltip', {
     defaultMessage:
@@ -291,17 +287,6 @@ export const TAB_AGENTS = i18n.translate(
 export const SESSIONS_EMPTY_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.emptyTitle',
   { defaultMessage: 'No sessions' }
-);
-export const SESSIONS_OFF_TITLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.offTitle',
-  { defaultMessage: 'AI agent sessions are off' }
-);
-export const SESSIONS_OFF_BODY = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.offBody',
-  {
-    defaultMessage:
-      'Turn on AI agent sessions in Advanced Settings to list each session of your agents, from Elastic Defend and the vendor telemetry.',
-  }
 );
 export const SESSIONS_EMPTY_BODY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.emptyBody',
@@ -482,14 +467,14 @@ export const SESSIONS_MISSING_BODY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.missingBody',
   {
     defaultMessage:
-      'AI agent sessions are on for this space, and the maintainer has not written any yet. It runs every 10 minutes.',
+      'Stored sessions are on for this space, and the job has not written any yet. It runs every 10 minutes.',
   }
 );
 export const SESSIONS_ERROR_BODY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.errorBody',
   {
     defaultMessage:
-      'The session index could not be read. If you can read alerts but not sessions, your role needs read access to the .ai-agent-sessions-* indices.',
+      'The sessions could not be read. A direct read needs read access to the vendors\' telemetry and Elastic Defend events, and a stored read needs read access to the .ai-agent-sessions-* indices.',
   }
 );
 export const SOURCES_TITLE = i18n.translate(
@@ -533,10 +518,6 @@ export const SOURCE_CURSOR_ADDS = i18n.translate(
 export const OPEN_INTEGRATION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sources.openIntegration',
   { defaultMessage: 'Open the integration' }
-);
-export const OPEN_SESSIONS_SETTING = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.openSetting',
-  { defaultMessage: 'Open Advanced Settings' }
 );
 
 /** A session the vendor sent no account email for, such as one on an API key, Bedrock, Vertex or Foundry. */

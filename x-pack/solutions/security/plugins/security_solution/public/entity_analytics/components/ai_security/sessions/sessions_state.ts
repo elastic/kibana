@@ -6,24 +6,21 @@
  */
 
 /**
- * What the page knows about the space's sessions. `off` is only the advanced setting being off. An
- * index that isn't there yet (`missing`) and a read that failed (`error`, such as an OS user with no
- * read on the index) are their own states, and so is a read that hasn't finished (`loading`).
+ * What the page knows about the space's sessions. With the stored mode on, an index that isn't there
+ * yet is `missing`. A read that failed is `error`, and a read that hasn't finished is `loading`. A
+ * direct read is never missing.
  */
-export type SessionsState = 'off' | 'loading' | 'missing' | 'error' | 'ready';
+export type SessionsState = 'loading' | 'missing' | 'error' | 'ready';
 
 export const getSessionsState = ({
-  enabled,
   isLoading,
   isError,
   missing,
 }: {
-  readonly enabled: boolean;
   readonly isLoading: boolean;
   readonly isError: boolean;
   readonly missing?: boolean;
 }): SessionsState => {
-  if (!enabled) return 'off';
   if (isError) return 'error';
   if (isLoading) return 'loading';
   return missing ? 'missing' : 'ready';

@@ -8,6 +8,7 @@
 import {
   SESSION_ID_FIELD,
   SESSION_SOURCES_FIELD,
+  type AiAgentSessionSummary,
   type SessionKind,
 } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { firstString, toBoolean, toNumber, toStringArray } from '../utils';
@@ -109,6 +110,45 @@ const KINDS: readonly SessionKind[] = [
 const toSessionKind = (value: unknown): SessionKind | undefined => {
   const kind = firstString(value);
   return KINDS.find((candidate) => candidate === kind);
+};
+
+/** A summary the sessions route returned, as the flat row `toSessionRecord` reads. */
+export const summaryToRow = (summary: AiAgentSessionSummary): Record<string, unknown> => {
+  const { ai_agent_session: session, gen_ai: genAi } = summary;
+  return {
+    [SESSION_ID_FIELD]: session.id,
+    [SESSION_SOURCES_FIELD]: session.sources,
+    'ai_agent_session.kind': session.kind,
+    tags: summary.tags,
+    'event.start': summary.event.start,
+    'event.end': summary.event.end,
+    'gen_ai.agent.id': genAi.agent.id,
+    'gen_ai.agent.name': genAi.agent.name,
+    'gen_ai.request.model': genAi.request?.model,
+    'gen_ai.usage.input_tokens': genAi.usage?.input_tokens,
+    'gen_ai.usage.output_tokens': genAi.usage?.output_tokens,
+    'host.id': summary.host?.id,
+    'host.name': summary.host?.name,
+    'user.name': summary.user?.name,
+    'process.entity_id': summary.process?.entity_id,
+    'process.interactive': summary.process?.interactive,
+    'process.entry_leader.entry_meta.type': summary.process?.entry_leader?.entry_meta?.type,
+    'ai_agent_session.headless': session.headless,
+    'ai_agent_session.permission_prompts_off': session.permission_prompts_off,
+    'ai_agent_session.prompts': session.prompts,
+    'ai_agent_session.tool_calls': session.tool_calls,
+    'ai_agent_session.commands': session.commands,
+    'ai_agent_session.command_names': session.command_names,
+    'ai_agent_session.requester_email': session.requester_email,
+    'ai_agent_session.requester_authenticated': session.requester_authenticated,
+    'ai_agent_session.runtime_account': session.runtime_account,
+    'ai_agent_session.creator': session.creator,
+    'ai_agent_session.tool_names': session.tool_names,
+    'ai_agent_session.first_prompt': session.first_prompt,
+    'ai_agent_session.requests': session.requests,
+    'ai_agent_session.files_outside_working_directory': session.files_outside_working_directory,
+    'ai_agent_session.network_destinations': session.network_destinations,
+  };
 };
 
 export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | undefined => {

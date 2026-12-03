@@ -6,14 +6,14 @@
  */
 
 import type { ISavedObjectsRepository } from '@kbn/core/server';
-import { AI_AGENT_SESSIONS_SETTING } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
+import { AI_AGENT_SESSIONS_STORE_SETTING } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 
 /**
  * Whether the space's advanced setting turns the session maintainer on. The maintainer runs from a
  * task with no request, so it reads the space's `config` saved object directly, which is where
  * Advanced Settings keeps the value. A missing object, or a read that fails, is off.
  */
-export const isAiAgentSessionsEnabled = async ({
+export const isSessionStoreOn = async ({
   repository,
   namespace,
   kibanaVersion,
@@ -26,7 +26,7 @@ export const isAiAgentSessionsEnabled = async ({
     const config = await repository.get<Record<string, unknown>>('config', kibanaVersion, {
       namespace: namespace === 'default' ? undefined : namespace,
     });
-    return config.attributes[AI_AGENT_SESSIONS_SETTING] === true;
+    return config.attributes[AI_AGENT_SESSIONS_STORE_SETTING] === true;
   } catch (error) {
     return false;
   }

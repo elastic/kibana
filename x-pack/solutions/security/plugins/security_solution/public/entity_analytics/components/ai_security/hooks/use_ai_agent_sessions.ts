@@ -36,7 +36,7 @@ import { getSessionsState } from '../sessions/sessions_state';
 import type { AgentIdentity } from '../types';
 import { isClaudeCode, isDefined } from '../utils';
 import { fetchOrderedArgs, optionalRecords, recordsIfIndexExists } from './esql';
-import { useSessionRecords, useSessionsEnabled } from './use_session_summaries';
+import { useSessionRecords } from './use_session_summaries';
 
 const NO_ALERTS: never[] = [];
 
@@ -48,10 +48,8 @@ const NO_ALERTS: never[] = [];
 export const useAiAgentSession = (sessionId: string) => {
   const records = useSessionRecords();
   const alerts = useSessionAlerts();
-  const enabled = useSessionsEnabled();
   const state: SessionsState = getSessionsState({
-    enabled,
-    isLoading: records.isLoading || (enabled && alerts.isLoading),
+    isLoading: records.isLoading || alerts.isLoading,
     isError: records.isError,
     missing: records.data?.missing,
   });

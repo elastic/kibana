@@ -158,6 +158,7 @@ import { supervisesMaintainer } from './lib/entity_analytics/maintainers/supervi
 import { ownsMaintainer } from './lib/entity_analytics/maintainers/owns';
 import { registerAiAgentSessionTask } from './lib/entity_analytics/ai_security/session_job/task';
 import { registerAiAgentSessionRunRoute } from './lib/entity_analytics/ai_security/session_job/route';
+import { registerAiAgentSessionListRoute } from './lib/entity_analytics/ai_security/session_job/list_route';
 import { registerProtectionUpdatesNoteRoutes } from './endpoint/routes/protection_updates_note';
 import {
   allRiskScoreIndexPattern,
@@ -736,6 +737,12 @@ export class Plugin implements ISecuritySolutionPlugin {
     );
 
     registerAiAgentSessionRunRoute({
+      router,
+      logger,
+      getStartServices: core.getStartServices,
+      kibanaVersion: pluginContext.env.packageInfo.version,
+    });
+    registerAiAgentSessionListRoute({
       router,
       logger,
       getStartServices: core.getStartServices,

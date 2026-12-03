@@ -11,7 +11,7 @@ import type {
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import { runAiAgentSessionJob } from './run_session_job';
-import { isAiAgentSessionsEnabled } from './setting';
+import { isSessionStoreOn } from './setting';
 
 export const AI_AGENT_SESSION_TASK_TYPE = 'security:ai_agent_session_summaries';
 const INTERVAL = '10m';
@@ -59,7 +59,7 @@ export const registerAiAgentSessionTask = ({
               return { state };
             }
             const [coreStart] = await getStartServices();
-            const enabled = await isAiAgentSessionsEnabled({
+            const enabled = await isSessionStoreOn({
               repository: coreStart.savedObjects.createInternalRepository(),
               namespace,
               kibanaVersion,

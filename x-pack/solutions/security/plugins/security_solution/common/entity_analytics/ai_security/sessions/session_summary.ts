@@ -5,11 +5,23 @@
  * 2.0.
  */
 
-/** Advanced setting that turns the session maintainer on for a space. Off by default. */
-export const AI_AGENT_SESSIONS_SETTING = 'securitySolution:enableAiAgentSessions';
+/**
+ * Advanced setting that stores a summary of each session and runs the job that writes them. Off by
+ * default: the session list is then read straight from the sources when it is asked for.
+ */
+export const AI_AGENT_SESSIONS_STORE_SETTING = 'securitySolution:storeAiAgentSessions';
 
-/** Runs the session job for the request's space now, and returns what it read and wrote. */
+/** Runs the session job for the request's space now, and returns what it read and wrote. Needs the store setting on. */
 export const AI_AGENT_SESSIONS_RUN_URL = '/internal/security_solution/ai_agent_sessions/run';
+
+/** The session list for a time window and a filter. Everything on the page reads sessions through this route. */
+export const AI_AGENT_SESSIONS_LIST_URL = '/internal/security_solution/ai_agent_sessions/list';
+
+/**
+ * Where the list comes from. `direct` reads the sources and works the sessions out on each request and
+ * stores nothing. `stored` reads the summaries the job wrote.
+ */
+export type SessionsMode = 'direct' | 'stored';
 
 export const AI_AGENT_SESSION_INDEX_PREFIX = '.ai-agent-sessions';
 

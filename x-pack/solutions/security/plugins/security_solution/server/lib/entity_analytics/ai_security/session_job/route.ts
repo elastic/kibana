@@ -15,7 +15,7 @@ import { AI_AGENT_SESSIONS_RUN_URL } from '../../../../../common/entity_analytic
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { runAiAgentSessionJob } from './run_session_job';
 import { ensureAiAgentSessionTaskScheduled } from './task';
-import { isAiAgentSessionsEnabled } from './setting';
+import { isSessionStoreOn } from './setting';
 
 /**
  * Runs the session job for the request's space now, as the caller, and returns what it read and
@@ -57,15 +57,16 @@ export const registerAiAgentSessionRunRoute = ({
         try {
           const [coreStart, startPlugins] = await getStartServices();
           const namespace = (await context.securitySolution).getSpaceId();
-          const enabled = await isAiAgentSessionsEnabled({
+          const enabled = await isSessionStoreOn({
             repository: coreStart.savedObjects.createInternalRepository(),
             namespace,
             kibanaVersion,
           });
-          if (!enabled) return response.ok({ body: { enabled: false } });
+          const dryRun = request.body?.dryRun === true;
+          // A dry run stores nothing, so it works with the setting off. A run that writes needs the setting on.
+          if (!enabled && !dryRun) return response.ok({ body: { enabled: false } });
           const abort = new AbortController();
           request.events.aborted$.subscribe(() => abort.abort());
-          const dryRun = request.body?.dryRun === true;
           if (startPlugins.taskManager && !dryRun) {
             await ensureAiAgentSessionTaskScheduled({
               taskManager: startPlugins.taskManager,
@@ -83,7 +84,7 @@ export const registerAiAgentSessionRunRoute = ({
           });
           return response.ok({
             body: {
-              enabled: true,
+              enabled,
               ...result?.stats,
               ...(dryRun && { summaries: result?.summaries }),
             },

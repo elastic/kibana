@@ -11,7 +11,7 @@ import { buildAgentGroups } from '../sessions/agent_groups';
 import { getSessionsState, type SessionsState } from '../sessions/sessions_state';
 import { useSessionAlerts } from '../sessions/use_session_alerts';
 import type { AgentGroupRow } from '../types';
-import { useSessionRecords, useSessionsEnabled } from './use_session_summaries';
+import { useSessionRecords } from './use_session_summaries';
 import { getRequesterKey, useRequesterPeople } from './use_requester_people';
 
 /**
@@ -22,9 +22,7 @@ import { getRequesterKey, useRequesterPeople } from './use_requester_people';
 export const useAgentGroups = () => {
   const sessions = useSessionRecords();
   const alerts = useSessionAlerts();
-  const enabled = useSessionsEnabled();
   const state: SessionsState = getSessionsState({
-    enabled,
     isLoading: sessions.isLoading,
     isError: sessions.isError,
     missing: sessions.data?.missing,
@@ -60,7 +58,7 @@ export const useAgentGroups = () => {
     /** The space has an Entity Store index. */
     storeInstalled: people.data?.installed ?? false,
     sessionsState: state,
-    isLoading: enabled && sessions.isLoading,
+    isLoading: sessions.isLoading,
     isError: sessions.isError,
     alertsUnavailable: alerts.isError,
   };

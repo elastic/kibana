@@ -99,7 +99,8 @@ export const runAiAgentSessionJob = async ({
 
   // A group that changed may have a stored Defend side on a host that was quiet, and that host's
   // launch has to be read again so the summary stays whole.
-  const storedHosts = await readStoredSessionHosts(esClient, namespace, changedIds);
+  // A dry run reads the whole window and stores nothing, so it doesn't look at what an earlier run stored.
+  const storedHosts = dryRun ? [] : await readStoredSessionHosts(esClient, namespace, changedIds);
   const activeHosts = [
     ...(await readActiveHosts(esClient, namespace, since, signal)),
     ...storedHosts,

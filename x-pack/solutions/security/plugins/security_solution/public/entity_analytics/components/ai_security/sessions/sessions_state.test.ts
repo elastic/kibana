@@ -10,15 +10,10 @@ import { getSessionsState } from './sessions_state';
 const read = { isLoading: false, isError: false };
 
 describe('getSessionsState', () => {
-  it('is off only when the setting is off, whatever the read says', () => {
-    expect(getSessionsState({ enabled: false, ...read })).toBe('off');
-    expect(getSessionsState({ enabled: false, isLoading: false, isError: true })).toBe('off');
-  });
-
-  it('says a failed read failed, a pending one is loading, and a missing index is missing, never off', () => {
-    expect(getSessionsState({ enabled: true, isLoading: false, isError: true })).toBe('error');
-    expect(getSessionsState({ enabled: true, isLoading: true, isError: false })).toBe('loading');
-    expect(getSessionsState({ enabled: true, ...read, missing: true })).toBe('missing');
-    expect(getSessionsState({ enabled: true, ...read, missing: false })).toBe('ready');
+  it('says a failed read failed, a pending one is loading, and a missing index is missing', () => {
+    expect(getSessionsState({ isLoading: false, isError: true })).toBe('error');
+    expect(getSessionsState({ isLoading: true, isError: false })).toBe('loading');
+    expect(getSessionsState({ ...read, missing: true })).toBe('missing');
+    expect(getSessionsState({ ...read, missing: false })).toBe('ready');
   });
 });

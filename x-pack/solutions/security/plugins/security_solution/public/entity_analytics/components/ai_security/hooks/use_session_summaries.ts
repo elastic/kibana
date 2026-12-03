@@ -7,59 +7,76 @@
 
 import { useQuery } from '@kbn/react-query';
 import { useKibana, useUiSetting$ } from '../../../../common/lib/kibana';
-import { AI_AGENT_SESSIONS_SETTING } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
+import {
+  AI_AGENT_SESSIONS_LIST_URL,
+  AI_AGENT_SESSIONS_STORE_SETTING,
+  type AiAgentSessionSummary,
+  type SessionsMode,
+} from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
+import type { SessionsFilter } from '../../../../../common/entity_analytics/ai_security/sessions/sessions_filter';
+import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { AI_AGENTS_QUERY_KEYS } from '../constants';
 import { getSessionsWindow } from '../activity/build_agent_sessions';
-import { buildSessionListQuery } from '../queries/session_summary_queries';
-import { toSessionRecord, type SessionRecord } from '../sessions/session_records';
+import { summaryToRow, toSessionRecord, type SessionRecord } from '../sessions/session_records';
 import { isDefined } from '../utils';
-import { esqlRecords, isMissingIndexError, type SearchService } from './esql';
 
 export interface SessionRead<T> {
   readonly data: T;
-  /** The space has no session index yet, so the maintainer hasn't written anything. */
+  /** `stored` only: the space has no session index yet, so the job hasn't written anything. */
   readonly missing: boolean;
+  readonly mode: SessionsMode;
+  /** What the route read and how long it took. */
+  readonly stats?: SessionsListStats;
 }
 
-const readSessions = async (
-  search: SearchService,
-  query: string,
-  id: string,
-  signal?: AbortSignal
-): Promise<SessionRead<Array<Record<string, unknown>>>> => {
-  try {
-    return { data: await esqlRecords(search, query, id, signal), missing: false };
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    if (isMissingIndexError(error)) return { data: [], missing: true };
-    throw error;
-  }
+export interface SessionsListStats {
+  readonly took: number;
+  readonly recordsRead: number;
+  readonly queries?: number;
+  readonly sessionsInWindow: number;
+  readonly sessions: number;
+}
+
+interface SessionsListResponse {
+  readonly mode: SessionsMode;
+  readonly missing: boolean;
+  readonly summaries: readonly AiAgentSessionSummary[];
+  readonly stats: SessionsListStats;
+}
+
+/** Whether the space stores session summaries. Off by default: the list is then read from the sources. */
+export const useSessionsStored = (): boolean => {
+  const [stored] = useUiSetting$<boolean>(AI_AGENT_SESSIONS_STORE_SETTING);
+  return stored === true;
 };
 
-/** Whether the space's advanced setting has the session maintainer on. */
-export const useSessionsEnabled = (): boolean => {
-  const [enabled] = useUiSetting$<boolean>(AI_AGENT_SESSIONS_SETTING);
-  return enabled === true;
-};
-
-/** Every session in the window, newest first. */
-export const useSessionRecords = () => {
-  const { data } = useKibana().services;
+/**
+ * The page's only read of sessions. The route returns the sessions of a window that match a filter, from
+ * the sources or from stored summaries, and nothing in the browser queries the summaries index.
+ */
+export const useSessionsRead = (filter?: SessionsFilter, enabled = true) => {
+  const { http } = useKibana().services;
   const spaceId = useSpaceId();
-  const enabled = useSessionsEnabled();
+  const stored = useSessionsStored();
   return useQuery({
-    queryKey: [AI_AGENTS_QUERY_KEYS.sessionList, spaceId],
+    queryKey: [AI_AGENTS_QUERY_KEYS.sessionList, spaceId, stored, filter ?? null],
     enabled: enabled && !!spaceId,
     queryFn: async ({ signal }): Promise<SessionRead<SessionRecord[]>> => {
       const { from } = getSessionsWindow(Date.now());
-      const { data: rows, missing } = await readSessions(
-        data.search,
-        buildSessionListQuery(spaceId ?? 'default', from),
-        'session_list',
-        signal
-      );
-      return { data: rows.map(toSessionRecord).filter(isDefined), missing };
+      const response = await http.post<SessionsListResponse>(AI_AGENT_SESSIONS_LIST_URL, {
+        version: API_VERSIONS.internal.v1,
+        body: JSON.stringify({ from, ...(filter && { filter }) }),
+        signal,
+      });
+      return {
+        data: response.summaries.map(summaryToRow).map(toSessionRecord).filter(isDefined),
+        missing: response.missing,
+        mode: response.mode,
+        stats: response.stats,
+      };
     },
   });
 };
+
+export const useSessionRecords = () => useSessionsRead();
