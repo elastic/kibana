@@ -144,7 +144,7 @@ export const EntityDataGrid = ({
   const columns = useMemo<EuiDataGridColumn[]>(
     () =>
       withAlertColumn(
-        shownColumns.map((column) => ({
+        shownColumns.map<EuiDataGridColumn>((column) => ({
           id: column.name,
           isSortable: true,
           initialWidth: getInitialColumnWidth(column.kind),
