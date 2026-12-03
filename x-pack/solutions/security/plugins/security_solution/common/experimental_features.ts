@@ -110,6 +110,12 @@ export const allowedExperimentalValues = Object.freeze({
   endpointResponseActionsSkill: true,
 
   /**
+   * Gates the Elastic Defend response action workflow steps (9.7, tech preview).
+   * Ships disabled by default.
+   */
+  responseActionsWorkflowStepsEnabled: false,
+
+  /**
    * Enables the Assistant Model Evaluation advanced setting and API endpoint, introduced in `8.11.0`.
    */
   assistantModelEvaluation: false,
@@ -313,6 +319,7 @@ export const allowedExperimentalValues = Object.freeze({
    * Enables the Elastic Defend Policy Management Agent Builder skill
    */
   elasticDefendPolicyManagementSkill: true,
+  elasticDefendPolicyManagementUniversalSkill: false,
 
   /**
    * Enables the investigate-rule Agent Builder skill.

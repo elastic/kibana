@@ -28,7 +28,7 @@ import { AlertEpisodeStatusHealth } from '../status/status_badge';
 import { AlertEpisodeAssigneeCell } from '../assignee_cell';
 import { UserProfileDisplay } from '../user_profile_display';
 import { CopyableShortId } from '../copyable_short_id';
-import { AlertEpisodeGroupingSection } from './grouping_section';
+import { AlertEpisodeContextSection } from './context_section';
 import { AlertEpisodeTrendChartSection } from './trend_chart_section';
 import { AlertEpisodeTimelineHeatmapsSection } from './timeline_heatmaps_section';
 import { AlertEpisodeRuleOverviewPanelSection } from './rule_overview_panel_section';
@@ -189,8 +189,6 @@ export const AlertEpisodeDetailsFlyoutContent = ({
   const sourceIcon = connectorSource ? ConnectorIconsMap.get(`.${connectorSource}`) : systemIcon;
 
   const showRuleDependentTabs = isRuleLoaded(ruleState);
-  // The Metadata tab shows while the rule may still load, so the tab bar does not change late.
-  const showMetadataTab = showRuleDependentTabs || isLoading;
   // Related episodes are matched by rule or external source. Until the episode loads the
   // section renders its own loading or error state, so the panel stays.
   const showRelated = !episode || Boolean(episode['rule.id']) || connectorSource !== undefined;
@@ -251,12 +249,6 @@ export const AlertEpisodeDetailsFlyoutContent = ({
     setTab(tabId as TabId);
   };
 
-  /*
-   * The Metadata tab goes away when the rule cannot load. Fall back to overview silently rather
-   * than leaving the user on a blank tab.
-   */
-  const effectiveTab: TabId = !showMetadataTab && tab === 'metadata' ? 'overview' : tab;
-
   const tabs = [
     {
       id: 'overview' as const,
@@ -268,15 +260,11 @@ export const AlertEpisodeDetailsFlyoutContent = ({
       label: i18n.FLYOUT_TAB_TIMELINE,
       'data-test-subj': 'alertingV2EpisodeFlyoutTabTimeline',
     },
-    ...(showMetadataTab
-      ? [
-          {
-            id: 'metadata' as const,
-            label: i18n.FLYOUT_TAB_METADATA,
-            'data-test-subj': 'alertingV2EpisodeFlyoutTabMetadata',
-          },
-        ]
-      : []),
+    {
+      id: 'metadata' as const,
+      label: i18n.FLYOUT_TAB_METADATA,
+      'data-test-subj': 'alertingV2EpisodeFlyoutTabMetadata',
+    },
   ];
 
   // Header badge data
@@ -290,7 +278,7 @@ export const AlertEpisodeDetailsFlyoutContent = ({
   const titleNode = isLoading ? (
     <AlertDetailsTitleSkeleton />
   ) : (
-    ruleName ?? i18n.HEADER_EPISODE_TITLE_FALLBACK
+    (ruleName ?? i18n.HEADER_EPISODE_TITLE_FALLBACK)
   );
 
   const openFullRunbook = () =>
@@ -335,12 +323,7 @@ export const AlertEpisodeDetailsFlyoutContent = ({
     : null;
 
   return (
-    <FlyoutTemplate
-      onClose={onClose}
-      tabs={tabs}
-      selectedTabId={effectiveTab}
-      onTabChange={handleTabChange}
-    >
+    <FlyoutTemplate onClose={onClose} tabs={tabs} selectedTabId={tab} onTabChange={handleTabChange}>
       <FlyoutTemplate.Header title={titleNode} description={descriptionNode}>
         {(status || isLoading) && (
           <FlyoutTemplate.Header.Badge color="hollow">
@@ -424,12 +407,12 @@ export const AlertEpisodeDetailsFlyoutContent = ({
           {isLoading ? (
             <AlertDetailsValueSkeleton />
           ) : (
-            assigneeInlineControl ?? (
+            (assigneeInlineControl ?? (
               <AlertEpisodeAssigneeCell
                 assigneeUid={assigneeUid}
                 userProfile={services.userProfile}
               />
-            )
+            ))
           )}
         </FlyoutTemplate.Header.InfoBlock>
 
@@ -491,7 +474,7 @@ export const AlertEpisodeDetailsFlyoutContent = ({
               data-test-subj="alertingV2EpisodeFlyoutAccordionAbout"
             >
               <EuiFlexGroup direction="column" gutterSize="m" responsive={false}>
-                <AlertEpisodeGroupingSection episodeId={episodeId} services={services} compressed />
+                <AlertEpisodeContextSection episodeId={episodeId} services={services} compressed />
                 <AlertEpisodeTrendChartSection
                   episodeId={episodeId}
                   services={services}
@@ -563,40 +546,38 @@ export const AlertEpisodeDetailsFlyoutContent = ({
         <FlyoutTemplate.Body.TabPanel tabId="timeline">
           <AlertEpisodeTimelineSection
             episodeId={episodeId}
-            seriesId={episode ? episode.series_id ?? null : undefined}
+            seriesId={episode ? (episode.series_id ?? null) : undefined}
             groupHash={episode?.group_hash}
             services={services}
           />
         </FlyoutTemplate.Body.TabPanel>
 
-        {/* Metadata tab */}
-        {showMetadataTab && (
-          <FlyoutTemplate.Body.TabPanel tabId="metadata" data-test-subj={METADATA_PANEL_TEST_SUBJ}>
-            {showRuleDependentTabs ? (
-              <>
-                <Global styles={metadataBodyStyles} />
-                <div
-                  className={METADATA_SCOPE_CLASS}
-                  css={metadataTabStyles}
-                  data-test-subj="alertingV2EpisodeFlyoutMetadataScope"
-                >
-                  <AlertEpisodeMetadataSection
-                    episodeId={episodeId}
-                    services={services}
-                    decreaseAvailableHeightBy={DOC_VIEWER_FLEX_HEIGHT_SENTINEL}
-                    calloutMarginSize="m"
-                    controlsPaddingSize="m"
-                  />
-                </div>
-              </>
-            ) : (
-              <AlertEpisodeDescriptionListSkeleton
-                aria-label={i18n.FLYOUT_METADATA_LOADING}
-                data-test-subj="alertingV2EpisodeFlyoutMetadataSkeleton"
-              />
-            )}
-          </FlyoutTemplate.Body.TabPanel>
-        )}
+        {/* Metadata tab. Without a rule the field types are guessed from the data. */}
+        <FlyoutTemplate.Body.TabPanel tabId="metadata" data-test-subj={METADATA_PANEL_TEST_SUBJ}>
+          {isLoading ? (
+            <AlertEpisodeDescriptionListSkeleton
+              aria-label={i18n.FLYOUT_METADATA_LOADING}
+              data-test-subj="alertingV2EpisodeFlyoutMetadataSkeleton"
+            />
+          ) : (
+            <>
+              <Global styles={metadataBodyStyles} />
+              <div
+                className={METADATA_SCOPE_CLASS}
+                css={metadataTabStyles}
+                data-test-subj="alertingV2EpisodeFlyoutMetadataScope"
+              >
+                <AlertEpisodeMetadataSection
+                  episodeId={episodeId}
+                  services={services}
+                  decreaseAvailableHeightBy={DOC_VIEWER_FLEX_HEIGHT_SENTINEL}
+                  calloutMarginSize="m"
+                  controlsPaddingSize="m"
+                />
+              </div>
+            </>
+          )}
+        </FlyoutTemplate.Body.TabPanel>
       </FlyoutTemplate.Body>
 
       <FlyoutTemplate.Footer data-test-subj={FLYOUT_FOOTER_TEST_SUBJ}>

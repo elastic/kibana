@@ -6,19 +6,23 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup } from '@elastic/eui';
+import { css } from '@emotion/react';
+import { useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { OverviewPercentile } from '../../../../../common/overview_filters';
 import type { ApplicationOverviewKpisResponse } from '../../../../../common/types/overview';
+import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
 import {
   ComparedKpiPanel,
   type ComparedKpiPanelProps,
 } from '../../../../components/compared_kpi_panel';
+import { OpenInDiscoverButton } from '../../../../components/open_in_discover_button';
+import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../../../ebt_constants';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { loadTimeLabel, PAGE_LOADS_LABEL, SESSIONS_LABEL } from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
 
-type Kpi = Exclude<keyof ApplicationOverviewKpisResponse, 'percentile' | 'counts'>;
+type Kpi = Exclude<keyof ApplicationOverviewKpisResponse, 'percentile' | 'counts' | 'discover'>;
 
 type KpiCounts = ApplicationOverviewKpisResponse['counts'];
 
@@ -28,6 +32,12 @@ const NO_COUNTS: KpiCounts = {
   httpRequests: 0,
   failedHttpRequests: 0,
 };
+
+/** The sessions without an error have no events of their own to open, so it opens the errors. */
+const ERROR_FREE_DISCOVER_LABEL = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.errorFreeSessionsDiscover',
+  { defaultMessage: 'Open the errors that lower this share in Discover' }
+);
 
 const loadTimeHint = (sampleCount: number) =>
   i18n.translate('xpack.digitalExperience.overview.kpis.loadTimeTooltip', {
@@ -148,12 +158,34 @@ const kpiPanels = ({
 ];
 
 /**
+ * All the KPIs in a row while they fit, then four and three, and two per row on a narrow page, so
+ * a row is never left with a lone KPI that fills it. Measured in the width of the page, not of the
+ * window, as a flyout beside the page narrows it.
+ */
+const kpiGridCss = (gap: string) =>
+  css({
+    display: 'grid',
+    gap,
+    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    // The last of an odd number takes the row, as it would be alone on it.
+    '> :last-child:nth-child(odd)': { gridColumn: '1 / -1' },
+    '@container (min-width: 560px)': {
+      gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+      '> :last-child:nth-child(odd)': { gridColumn: 'auto' },
+    },
+    '@container (min-width: 1050px)': {
+      gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+    },
+  });
+
+/**
  * The Overview's headline metrics. With Compare on, each shows its change against the period of
  * equal length before the time range, colored by whether it went the better way.
  */
 export function OverviewKpis({
   kpis,
   percentile,
+  discoverHrefs,
   isComparing,
   isLoading,
 }: {
@@ -161,9 +193,12 @@ export function OverviewKpis({
   kpis: ApplicationOverviewKpisResponse | undefined;
   /** The percentile the load time is at, named in its label before its response arrives. */
   percentile: OverviewPercentile;
+  /** Where each tile opens its events in Discover. */
+  discoverHrefs: OverviewDiscoverHrefs;
   isComparing: boolean;
   isLoading: boolean;
 }) {
+  const { euiTheme } = useEuiTheme();
   const { formatNumber, formatKpiPercent } = useFormatters();
   const panels = kpiPanels({
     percentile,
@@ -173,16 +208,29 @@ export function OverviewKpis({
   });
 
   return (
-    <EuiFlexGroup gutterSize="m" wrap data-test-subj="digitalExperienceOverviewKpis">
-      {panels.map(({ kpi, ...panel }) => (
-        <ComparedKpiPanel
-          key={kpi}
-          {...panel}
-          value={kpis?.[kpi]}
-          isComparing={isComparing}
-          isLoading={isLoading}
-        />
-      ))}
-    </EuiFlexGroup>
+    <div css={{ containerType: 'inline-size' }}>
+      <div css={kpiGridCss(euiTheme.size.m)} data-test-subj="digitalExperienceOverviewKpis">
+        {panels.map(({ kpi, ...panel }) => (
+          <ComparedKpiPanel
+            key={kpi}
+            {...panel}
+            value={kpis?.[kpi]}
+            discoverAction={
+              discoverHrefs[kpi] && (
+                <OpenInDiscoverButton
+                  href={discoverHrefs[kpi]}
+                  tileLabel={panel.title}
+                  tooltip={kpi === 'errorFreeSessions' ? ERROR_FREE_DISCOVER_LABEL : undefined}
+                  ebtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.DISCOVER_LINK}
+                  data-test-subj={`${panel['data-test-subj']}Discover`}
+                />
+              )
+            }
+            isComparing={isComparing}
+            isLoading={isLoading}
+          />
+        ))}
+      </div>
+    </div>
   );
 }

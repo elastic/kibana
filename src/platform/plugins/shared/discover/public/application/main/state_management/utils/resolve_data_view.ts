@@ -9,7 +9,9 @@
 
 import { i18n } from '@kbn/i18n';
 import type { DataView, DataViewListItem, DataViewSpec } from '@kbn/data-views-plugin/public';
+import { DATA_VIEW_SAVED_OBJECT_TYPE } from '@kbn/data-views-plugin/public';
 import type { ToastsStart } from '@kbn/core/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
 import type { DiscoverServices } from '../../../../build_services';
 import { isDataViewSource } from '../../../../../common/data_sources';
 import type { DiscoverAppState, RuntimeStateManager } from '../redux';
@@ -241,6 +243,35 @@ export const loadAndResolveDataView = async ({
 };
 
 /**
+ * Whether the error reports a persisted data view that no longer exists
+ */
+export const isMissingDataViewError = (error: unknown): boolean =>
+  error instanceof SavedObjectNotFound && error.savedObjectType === DATA_VIEW_SAVED_OBJECT_TYPE;
+
+/**
+ * The ID of the given persisted data view when it no longer exists
+ */
+export const getMissingDataViewId = async ({
+  dataViewIdOrSpec,
+  services: { dataViews },
+}: {
+  dataViewIdOrSpec: string | DataViewSpec | undefined;
+  services: DiscoverServices;
+}): Promise<string | undefined> => {
+  if (typeof dataViewIdOrSpec !== 'string') {
+    return undefined;
+  }
+
+  try {
+    await dataViews.get(dataViewIdOrSpec);
+    return undefined;
+  } catch (error) {
+    // Other errors keep the fallback to the default data view
+    return isMissingDataViewError(error) ? dataViewIdOrSpec : undefined;
+  }
+};
+
+/**
  * The data view a tab asks for when it opens: the URL data source takes precedence over the saved
  * tab, which overrides the tab's initial state.
  */
@@ -261,14 +292,14 @@ export const getInitialDataViewTarget = ({
       : initialAdHocDataViewSpec?.id;
   const dataViewId = isDataViewSource(dataSource)
     ? dataSource.dataViewId
-    : currentDataView?.id ?? initialDataViewId;
+    : (currentDataView?.id ?? initialDataViewId);
 
   return { dataViewId, initialAdHocDataViewSpec };
 };
 
 /**
  * Whether a tab can open without persisted data views: in ES|QL mode, or with an ad hoc data view
- * from the location state, the tab or a profile.
+ * from the location state, the tab, a profile or another tab of the session.
  */
 export const canOpenWithoutPersistedDataViews = ({
   isEsqlMode,
@@ -290,6 +321,9 @@ export const canOpenWithoutPersistedDataViews = ({
   const hasInitialAdHocDataView =
     Boolean(dataViewId) && initialAdHocDataViewSpec?.id === dataViewId;
   const hasCurrentAdHocDataView = currentDataView?.isPersisted() === false;
+  // Ad hoc data views of the other tabs can be picked as a replacement for a deleted data view
+  const hasSessionAdHocDataView =
+    Boolean(dataViewId) && adHocDataViews.some(({ id }) => id === dataViewId);
   const hasProfileDataView = adHocDataViews.some(
     ({ id }) => id && defaultProfileAdHocDataViewIds.includes(id)
   );
@@ -299,6 +333,7 @@ export const canOpenWithoutPersistedDataViews = ({
     locationStateHasDataViewSpec ||
     hasInitialAdHocDataView ||
     hasCurrentAdHocDataView ||
+    hasSessionAdHocDataView ||
     hasProfileDataView
   );
 };
