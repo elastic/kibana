@@ -295,8 +295,7 @@ export const entityStoreMetrics = {
   ),
 
   extractionRowsUnchanged: counter<ExtractionAttributes>(m('extraction.rows.unchanged'), {
-    description:
-      'Extraction rows identical to the stored entity, with nothing newer. Not written',
+    description: 'Extraction rows identical to the stored entity, with nothing newer. Not written',
     unit: '{row}',
     valueType: ValueType.INT,
   }),

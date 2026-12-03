@@ -59,7 +59,13 @@ describe('ingestEntities', () => {
       refresh: false,
     });
 
-    expect(outcome).toEqual({ created: 2, updated: 1, noop: 1, timestampUpdated: 0, timestampUpdateMissing: 0 });
+    expect(outcome).toEqual({
+      created: 2,
+      updated: 1,
+      noop: 1,
+      timestampUpdated: 0,
+      timestampUpdateMissing: 0,
+    });
   });
 
   it('accounts for every row sent: created + updated + noop + dropped', async () => {
@@ -95,7 +101,13 @@ describe('ingestEntities', () => {
       refresh: false,
     });
 
-    expect(outcome).toEqual({ created: 0, updated: 0, noop: 0, timestampUpdated: 0, timestampUpdateMissing: 0 });
+    expect(outcome).toEqual({
+      created: 0,
+      updated: 0,
+      noop: 0,
+      timestampUpdated: 0,
+      timestampUpdateMissing: 0,
+    });
     expect(impl).not.toHaveBeenCalled();
   });
 
@@ -198,7 +210,11 @@ describe('ingestEntities', () => {
     const T = '2026-01-01T10:00:00.000Z';
 
     const driveBulk = (
-      answer: (operation: Record<string, any>) => { result?: string; status?: number; type?: string }
+      answer: (operation: Record<string, any>) => {
+        result?: string;
+        status?: number;
+        type?: string;
+      }
     ) => {
       const operations: Array<[Record<string, any>, Record<string, any>]> = [];
       esClient.helpers.bulk = jest.fn().mockImplementation(async (opts: any) => {
@@ -246,11 +262,19 @@ describe('ingestEntities', () => {
       expect(operations).toHaveLength(2);
       const [rowOperation, updateOperation] = operations;
       expect(rowOperation[1]).toMatchObject({ doc_as_upsert: true });
-      expect(updateOperation[0].update).toMatchObject({ _id: 'updated-entity', retry_on_conflict: 3 });
+      expect(updateOperation[0].update).toMatchObject({
+        _id: 'updated-entity',
+        retry_on_conflict: 3,
+      });
       expect(updateOperation[1]).toEqual({
         doc: { '@timestamp': T, entity: { lifecycle: { last_seen: T } } },
       });
-      expect(outcome).toMatchObject({ created: 1, updated: 0, timestampUpdated: 1, timestampUpdateMissing: 0 });
+      expect(outcome).toMatchObject({
+        created: 1,
+        updated: 0,
+        timestampUpdated: 1,
+        timestampUpdateMissing: 0,
+      });
     });
 
     it('sends timestamp updates even when no row needs a full write', async () => {

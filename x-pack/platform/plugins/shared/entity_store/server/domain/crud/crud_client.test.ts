@@ -177,13 +177,21 @@ describe('CRUDClient', () => {
       await client.bulkUpdateEntity({
         force: true,
         objects: [
-          { type: 'generic', doc: { entity: { id: 'host-1' }, asset: { criticality: 'low_impact' } } },
-          { type: 'generic', doc: { entity: { id: 'host-2', attributes: { watchlists: ['w1'] } } } },
+          {
+            type: 'generic',
+            doc: { entity: { id: 'host-1' }, asset: { criticality: 'low_impact' } },
+          },
+          {
+            type: 'generic',
+            doc: { entity: { id: 'host-2', attributes: { watchlists: ['w1'] } } },
+          },
         ],
       });
 
       const [withAsset, withWatchlist] = bulkDocs();
-      expect(withAsset).toMatchObject({ entity: { EngineMetadata: { ExtractionContentHash: null } } });
+      expect(withAsset).toMatchObject({
+        entity: { EngineMetadata: { ExtractionContentHash: null } },
+      });
       expect(withWatchlist).not.toHaveProperty('entity.EngineMetadata');
     });
 
@@ -204,7 +212,9 @@ describe('CRUDClient', () => {
         ],
       });
 
-      expect(bulkDocs()[0]).toMatchObject({ entity: { EngineMetadata: { ExtractionContentHash: null } } });
+      expect(bulkDocs()[0]).toMatchObject({
+        entity: { EngineMetadata: { ExtractionContentHash: null } },
+      });
     });
   });
 

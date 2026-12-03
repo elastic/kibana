@@ -28,7 +28,7 @@ import type { TimestampUpdate } from '../../infra/elasticsearch/ingest';
 
 /**
  * How far an unchanged entity's stored `last_seen` may lag behind its row before a timestamp update is sent.
-   */
+ */
 export const STALENESS_MS = 5 * 60_000;
 
 /** Extra query columns carrying the stored values the merge `EVAL` overwrites. Never written. */
@@ -159,7 +159,10 @@ export const detectRowChanges = ({
   const hashIdx = storedHashIdx === -1 ? columns.length : storedHashIdx;
   const outColumns =
     storedHashIdx === -1
-      ? [...columns, { name: ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD, type: 'keyword' as const }]
+      ? [
+          ...columns,
+          { name: ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD, type: 'keyword' as const },
+        ]
       : columns;
 
   const counts: RowChangeCounts = {

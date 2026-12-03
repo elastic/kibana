@@ -13,7 +13,8 @@ import { getEntityDefinition } from './definitions/registry';
  * Holds the content hash of the entity document. Used by the log extraction process to detect
  * changes to the entity document on relevant fields.
  */
-export const ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD = 'entity.EngineMetadata.ExtractionContentHash';
+export const ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD =
+  'entity.EngineMetadata.ExtractionContentHash';
 
 /**
  * Fields the content hash does not cover. The two timestamps change with every extraction and say
@@ -33,7 +34,7 @@ export const isExcludedFromContentHash = (field: string): boolean =>
 /**
  * Returns the update `doc` to send: the original `doc` if the write only touches managed fields and fields excluded from the hash,
  * or a new `doc` with the content hash cleared otherwise.
-*/
+ */
 export const withContentHashGuard = <T extends object>(
   entityType: EntityType,
   namespace: string,

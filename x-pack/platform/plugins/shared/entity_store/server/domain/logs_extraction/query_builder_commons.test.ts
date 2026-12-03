@@ -212,7 +212,12 @@ describe('fieldsToKeep', () => {
       { source: 'c', destination: 'host.name', retention: { operation: 'collect_values' } },
     ];
     const result = fieldsToKeep(definitionFields, [MAIN_ENTITY_ID_FIELD, TIMESTAMP_FIELD]);
-    expect(result.split(',\n')).toEqual(['host.name', 'host.id', MAIN_ENTITY_ID_FIELD, TIMESTAMP_FIELD]);
+    expect(result.split(',\n')).toEqual([
+      'host.name',
+      'host.id',
+      MAIN_ENTITY_ID_FIELD,
+      TIMESTAMP_FIELD,
+    ]);
   });
 
   it('omits managed fields, and no wildcard can match them', () => {

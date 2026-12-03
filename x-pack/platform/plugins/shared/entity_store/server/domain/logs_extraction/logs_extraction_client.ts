@@ -1262,12 +1262,13 @@ export class LogsExtractionClient {
 
       this.logger.debug(`Found ${esqlResponse.values.length}, ingesting them`);
       const ingestStart = Date.now();
-      const rowChanges = changeDetectionEnabled
-        ? detectRowChanges({ esqlResponse })
-        : undefined;
+      const rowChanges = changeDetectionEnabled ? detectRowChanges({ esqlResponse }) : undefined;
       if (rowChanges) {
         const { counts } = rowChanges;
-        entityStoreMetrics.extractionRowsContentChanged.add(counts.contentChanged, metricAttributes);
+        entityStoreMetrics.extractionRowsContentChanged.add(
+          counts.contentChanged,
+          metricAttributes
+        );
         entityStoreMetrics.extractionRowsUnchanged.add(counts.unchanged, metricAttributes);
         entityStoreMetrics.extractionRowsUnchangedWithinWindow.add(
           counts.unchangedWithinWindow,
@@ -1291,8 +1292,8 @@ export class LogsExtractionClient {
         ...(changeDetectionEnabled
           ? { fieldsToIgnore: CHANGE_DETECTION_STORED_COLUMNS }
           : hasStoredContentHash(esqlResponse)
-          ? { transformDocument: clearStoredContentHash }
-          : {}),
+            ? { transformDocument: clearStoredContentHash }
+            : {}),
       });
       entityStoreMetrics.extractionIngestDurationMs.record(
         Date.now() - ingestStart,

@@ -183,7 +183,9 @@ describe('buildLogsExtractionEsqlQuery', () => {
 
         expect(query.indexOf(placeholder)).toBeGreaterThan(query.indexOf('| STATS'));
         expect(query.indexOf(placeholder)).toBeLessThan(query.indexOf('LOOKUP JOIN'));
-        expect(query.slice(query.indexOf('| KEEP '))).toContain('entity.EngineMetadata.ExtractionContentHash');
+        expect(query.slice(query.indexOf('| KEEP '))).toContain(
+          'entity.EngineMetadata.ExtractionContentHash'
+        );
         await expect(validateQuery(query)).resolves.toHaveProperty('errors', []);
       }
     );

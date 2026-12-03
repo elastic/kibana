@@ -182,7 +182,6 @@ export function buildLogsExtractionEsqlQuery({
   parts.push(`| LOOKUP JOIN _coordinator:${latestIndex}
       ON ${recentData(MAIN_ENTITY_ID_FIELD)} == ${MAIN_ENTITY_ID_FIELD}`);
 
-
   // If change detection is on, add the stored `@timestamp` and `entity.lifecycle.last_seen` as two extra columns,
   // so they can be used on the change detection comparison.
   const carriesStoredTimestamps =
@@ -227,7 +226,9 @@ export function buildLogsExtractionEsqlQuery({
   parts.push(
     `| KEEP ${fieldsToKeep(
       fields,
-      carriesStoredTimestamps ? [...FIELDS_TO_KEEP, ...CHANGE_DETECTION_STORED_COLUMNS] : FIELDS_TO_KEEP
+      carriesStoredTimestamps
+        ? [...FIELDS_TO_KEEP, ...CHANGE_DETECTION_STORED_COLUMNS]
+        : FIELDS_TO_KEEP
     )}`
   );
 

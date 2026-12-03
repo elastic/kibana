@@ -91,7 +91,13 @@ jest.mock('../../infra/elasticsearch/ingest');
 const mockExecuteEsqlQuery = executeEsqlQuery as jest.MockedFunction<typeof executeEsqlQuery>;
 const mockIngestEntities = ingestEntities as jest.MockedFunction<typeof ingestEntities>;
 
-const NO_INGEST_CHANGES = { created: 0, updated: 0, noop: 0, timestampUpdated: 0, timestampUpdateMissing: 0 };
+const NO_INGEST_CHANGES = {
+  created: 0,
+  updated: 0,
+  noop: 0,
+  timestampUpdated: 0,
+  timestampUpdateMissing: 0,
+};
 
 function createMockEngineDescriptor(
   type: EntityType = 'user',

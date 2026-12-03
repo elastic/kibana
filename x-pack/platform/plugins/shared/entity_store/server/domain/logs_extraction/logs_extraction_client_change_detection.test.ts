@@ -127,7 +127,9 @@ class FakeLatestIndex {
         });
       }
       if (timestampUpdates.length > 0) {
-        this.timestampUpdatesPerCall.push(timestampUpdates.map(({ id, timestamp }) => ({ id, timestamp })));
+        this.timestampUpdatesPerCall.push(
+          timestampUpdates.map(({ id, timestamp }) => ({ id, timestamp }))
+        );
       }
       for (const { id, timestamp } of timestampUpdates) {
         const stored = this.entities.get(id);
@@ -200,7 +202,10 @@ const setup = (initiallyEnabled: boolean) => {
   /** Slice checkpoints the run persisted on the engine descriptor. */
   const persistedStates = () =>
     engineDescriptorClient.update.mock.calls
-      .map(([, patch]) => (patch as { logExtractionState?: Record<string, unknown> }).logExtractionState)
+      .map(
+        ([, patch]) =>
+          (patch as { logExtractionState?: Record<string, unknown> }).logExtractionState
+      )
       .filter((state): state is Record<string, unknown> => state !== undefined);
 
   return { index, flag, forceRun, scheduledRun, persistedStates };
@@ -240,7 +245,12 @@ describe('LogsExtractionClient change detection', () => {
       await forceRun();
 
       const lastIngest = mockIngestEntities.mock.lastCall?.[0];
-      expect(lastIngest?.transformDocument?.({ 'entity.name': 'x', [ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD]: 'old' })).toEqual({
+      expect(
+        lastIngest?.transformDocument?.({
+          'entity.name': 'x',
+          [ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD]: 'old',
+        })
+      ).toEqual({
         'entity.name': 'x',
         [ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD]: null,
       });
@@ -308,7 +318,10 @@ describe('LogsExtractionClient change detection', () => {
       expect([...index.entities.values()].map(({ timestamp }) => timestamp)).toEqual([T2, T2]);
       // the retry derived the same timestamp updates: the failed attempt left nothing behind to drift
       expect(index.timestampUpdatesPerCall).toHaveLength(1);
-      expect(index.timestampUpdatesPerCall[0].map(({ id }) => id).sort()).toEqual(['hashed-a', 'hashed-b']);
+      expect(index.timestampUpdatesPerCall[0].map(({ id }) => id).sort()).toEqual([
+        'hashed-a',
+        'hashed-b',
+      ]);
     });
   });
 });
