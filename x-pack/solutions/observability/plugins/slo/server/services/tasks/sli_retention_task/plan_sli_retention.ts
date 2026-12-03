@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { DAY_MS, getDatedSliIndexPeriodEnd } from '../sli_indices/sli_indices';
+import { isDatedSliIndexEndedBefore } from '../sli_indices/sli_indices';
 
 interface PlanParams {
   indices: readonly string[];
@@ -13,11 +13,5 @@ interface PlanParams {
   periodDays: number;
 }
 
-export const planSliRetention = ({ indices, now, periodDays }: PlanParams): string[] => {
-  const cutoff = now.getTime() - periodDays * DAY_MS;
-
-  return indices.filter((index) => {
-    const periodEnd = getDatedSliIndexPeriodEnd(index);
-    return periodEnd !== undefined && periodEnd < cutoff;
-  });
-};
+export const planSliRetention = ({ indices, now, periodDays }: PlanParams): string[] =>
+  indices.filter((index) => isDatedSliIndexEndedBefore(index, now, periodDays));

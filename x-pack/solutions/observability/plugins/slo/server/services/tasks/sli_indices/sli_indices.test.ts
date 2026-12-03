@@ -6,10 +6,10 @@
  */
 
 import { SLO_RESOURCES_VERSION_MAJOR } from '../../../../common/constants';
-import { SLI_INDICES_BY_MAJOR_VERSION } from './sli_indices';
+import { DATED_SLI_INDICES_BY_MAJOR_VERSION } from './sli_indices';
 
-describe('SLI_INDICES_BY_MAJOR_VERSION', () => {
+describe('DATED_SLI_INDICES_BY_MAJOR_VERSION', () => {
   it('covers the current resources major version', () => {
-    expect(SLI_INDICES_BY_MAJOR_VERSION.has(SLO_RESOURCES_VERSION_MAJOR)).toBe(true);
+    expect(DATED_SLI_INDICES_BY_MAJOR_VERSION.has(SLO_RESOURCES_VERSION_MAJOR)).toBe(true);
   });
 });

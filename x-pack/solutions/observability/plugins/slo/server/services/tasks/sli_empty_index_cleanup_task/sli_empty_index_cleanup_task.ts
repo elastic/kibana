@@ -76,12 +76,13 @@ export class SliEmptyIndexCleanupTask {
       return;
     }
 
-    this.licensing = plugins.licensing;
-
     if (!this.config.sliEmptyIndexCleanupTaskEnabled) {
       this.logger.debug('Unscheduling task');
       return await plugins.taskManager.removeIfExists(this.taskId);
     }
+
+    // Set only when enabled: a task left scheduled by a failed unscheduling then never runs.
+    this.licensing = plugins.licensing;
 
     this.logger.debug('Scheduling task with [1d] interval');
 
@@ -105,12 +106,6 @@ export class SliEmptyIndexCleanupTask {
     taskInstance: ConcreteTaskInstance,
     signal: AbortSignal
   ): Promise<RunResult | undefined> {
-    // The task stays scheduled when unscheduling it at start failed.
-    if (!this.config.sliEmptyIndexCleanupTaskEnabled) {
-      this.logger.debug('Empty SLI index cleanup is disabled, deleting the task');
-      return getDeleteTaskRunResult();
-    }
-
     if (!this.licensing) {
       this.logger.debug(
         'Skipping empty SLI index cleanup run: the task is not started yet, so the license cannot be checked'

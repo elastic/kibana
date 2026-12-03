@@ -5,16 +5,16 @@
  * 2.0.
  */
 
-export const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-interface SliIndices {
+interface DatedSliIndices {
   indexPattern: string;
   datedIndexRegex: RegExp;
 }
 
 // Keep the entries of previous majors when bumping SLO_RESOURCES_VERSION_MAJOR, so their indices
 // still age out.
-export const SLI_INDICES_BY_MAJOR_VERSION: ReadonlyMap<number, SliIndices> = new Map([
+export const DATED_SLI_INDICES_BY_MAJOR_VERSION: ReadonlyMap<number, DatedSliIndices> = new Map([
   [
     3,
     {
@@ -24,12 +24,12 @@ export const SLI_INDICES_BY_MAJOR_VERSION: ReadonlyMap<number, SliIndices> = new
   ],
 ]);
 
-export const SLI_INDEX_PATTERNS: readonly string[] = [...SLI_INDICES_BY_MAJOR_VERSION.values()].map(
-  ({ indexPattern }) => indexPattern
-);
+export const SLI_INDEX_PATTERNS: readonly string[] = [
+  ...DATED_SLI_INDICES_BY_MAJOR_VERSION.values(),
+].map(({ indexPattern }) => indexPattern);
 
 const matchDatedSliIndex = (index: string): RegExpExecArray | null => {
-  for (const { datedIndexRegex } of SLI_INDICES_BY_MAJOR_VERSION.values()) {
+  for (const { datedIndexRegex } of DATED_SLI_INDICES_BY_MAJOR_VERSION.values()) {
     const match = datedIndexRegex.exec(index);
     if (match) {
       return match;
@@ -40,7 +40,7 @@ const matchDatedSliIndex = (index: string): RegExpExecArray | null => {
 
 // The rounding of a dated SLI index cannot be told from its name: a day-01 index may hold a whole
 // month, any other index a day or a week.
-export const getDatedSliIndexPeriodEnd = (index: string): number | undefined => {
+const getDatedSliIndexPeriodEnd = (index: string): number | undefined => {
   const match = matchDatedSliIndex(index);
   if (!match) {
     return undefined;
@@ -53,4 +53,10 @@ export const getDatedSliIndexPeriodEnd = (index: string): number | undefined => 
   }
 
   return day === 1 ? Date.UTC(year, month, 1) : start.getTime() + 7 * DAY_MS;
+};
+
+/** Whether the index is a dated SLI index whose period ended more than `days` days before `now`. */
+export const isDatedSliIndexEndedBefore = (index: string, now: Date, days: number): boolean => {
+  const periodEnd = getDatedSliIndexPeriodEnd(index);
+  return periodEnd !== undefined && periodEnd < now.getTime() - days * DAY_MS;
 };

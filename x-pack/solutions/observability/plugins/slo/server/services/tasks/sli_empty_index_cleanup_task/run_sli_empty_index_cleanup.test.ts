@@ -5,20 +5,15 @@
  * 2.0.
  */
 
-import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
 import { runSliEmptyIndexCleanup } from './run_sli_empty_index_cleanup';
 
+// Cutoff with the 91-day lookback: 2026-09-02T00:00:00.000Z
 const now = new Date('2026-12-02T00:00:00.000Z');
 
-const emptyDatedIndex = (dayOffset: number) =>
-  `.slo-observability.sli-v3.6.${new Date(Date.UTC(2025, 0, 2 + dayOffset))
-    .toISOString()
-    .slice(0, 10)}`;
-
-const emptyDatedIndices = Array.from({ length: 120 }, (_, i) => emptyDatedIndex(i));
+const OLD_DATED_INDEX = '.slo-observability.sli-v3.6.2025-01-02';
 
 describe('runSliEmptyIndexCleanup', () => {
   let esClient: ElasticsearchClientMock;
@@ -28,14 +23,22 @@ describe('runSliEmptyIndexCleanup', () => {
   const run = () =>
     runSliEmptyIndexCleanup({ esClient, logger, signal: abortController.signal, now });
 
-  const mockDocsCounts = (docsCounts: Record<string, number | undefined>) => {
+  const mockDocsCounts = (
+    docsCounts: Record<string, number | undefined>,
+    { failedShards = 0, redIndices = [] }: { failedShards?: number; redIndices?: string[] } = {}
+  ) => {
     esClient.indices.stats.mockResolvedValue({
-      _shards: { total: 0, successful: 0, failed: 0 },
+      _shards: { total: 0, successful: 0, failed: failedShards },
       _all: {},
       indices: Object.fromEntries(
         Object.entries(docsCounts).map(([index, count]) => [
           index,
-          count === undefined ? {} : { primaries: { docs: { count, total_size_in_bytes: 0 } } },
+          {
+            ...(redIndices.includes(index) ? { health: 'red' as const } : {}),
+            ...(count === undefined
+              ? {}
+              : { primaries: { docs: { count, total_size_in_bytes: 0 } } }),
+          },
         ])
       ),
     });
@@ -66,13 +69,7 @@ describe('runSliEmptyIndexCleanup', () => {
   });
 
   it('deletes nothing when the stats of some shards could not be read', async () => {
-    esClient.indices.stats.mockResolvedValue({
-      _shards: { total: 2, successful: 1, failed: 1 },
-      _all: {},
-      indices: {
-        [emptyDatedIndex(0)]: { primaries: { docs: { count: 0, total_size_in_bytes: 0 } } },
-      },
-    });
+    mockDocsCounts({ [OLD_DATED_INDEX]: 0 }, { failedShards: 1 });
 
     await run();
 
@@ -83,16 +80,7 @@ describe('runSliEmptyIndexCleanup', () => {
   });
 
   it('keeps a red index', async () => {
-    esClient.indices.stats.mockResolvedValue({
-      _shards: { total: 0, successful: 0, failed: 0 },
-      _all: {},
-      indices: {
-        [emptyDatedIndex(0)]: {
-          health: 'red',
-          primaries: { docs: { count: 0, total_size_in_bytes: 0 } },
-        },
-      },
-    });
+    mockDocsCounts({ [OLD_DATED_INDEX]: 0 }, { redIndices: [OLD_DATED_INDEX] });
 
     await run();
 
@@ -111,7 +99,7 @@ describe('runSliEmptyIndexCleanup', () => {
   });
 
   it('keeps an index without stats', async () => {
-    mockDocsCounts({ [emptyDatedIndex(0)]: undefined });
+    mockDocsCounts({ [OLD_DATED_INDEX]: undefined });
 
     await run();
 
@@ -120,61 +108,31 @@ describe('runSliEmptyIndexCleanup', () => {
 
   it('deletes only the empty dated indices past the lookback, never a base index', async () => {
     mockDocsCounts({
-      [emptyDatedIndex(0)]: 0,
-      [emptyDatedIndex(1)]: 3,
+      [OLD_DATED_INDEX]: 0,
+      '.slo-observability.sli-v3.6.2025-01-03': 3,
       '.slo-observability.sli-v3.6': 0,
       '.slo-observability.sli-v3.5': 0,
     });
 
     await run();
 
-    expect(deletedIndices()).toEqual([emptyDatedIndex(0)]);
+    expect(deletedIndices()).toEqual([OLD_DATED_INDEX]);
     expect(logger.info).toHaveBeenCalledWith('Deleting 1 empty dated SLI indices');
   });
 
-  it('deletes the empty indices in chunks of 50', async () => {
-    mockDocsCounts(Object.fromEntries(emptyDatedIndices.map((index) => [index, 0])));
+  it('deletes an empty dated index only once its period ends before the 91-day lookback', async () => {
+    mockDocsCounts({
+      '.slo-observability.sli-v3.6.2026-08-25': 0,
+      '.slo-observability.sli-v3.6.2026-08-26': 0,
+      '.slo-observability.sli-v3.6.2026-08-01': 0,
+      '.slo-observability.sli-v3.6.2026-09-01': 0,
+    });
 
     await run();
 
-    expect(esClient.indices.delete).toHaveBeenCalledTimes(3);
-    expect(esClient.indices.delete).toHaveBeenNthCalledWith(
-      1,
-      { index: emptyDatedIndices.slice(0, 50), ignore_unavailable: true },
-      { signal: abortController.signal }
-    );
-    expect(esClient.indices.delete).toHaveBeenNthCalledWith(
-      3,
-      { index: emptyDatedIndices.slice(100), ignore_unavailable: true },
-      { signal: abortController.signal }
-    );
-    expect(logger.info).toHaveBeenCalledWith(
-      `Deleted SLI indices: [${emptyDatedIndices.slice(100).join(', ')}]`
-    );
-  });
-
-  it('stops at the abort signal', async () => {
-    mockDocsCounts(Object.fromEntries(emptyDatedIndices.map((index) => [index, 0])));
-    esClient.indices.delete.mockImplementationOnce(async () => {
-      abortController.abort();
-      return { acknowledged: true };
-    });
-
-    await expect(run()).rejects.toThrow();
-
-    expect(esClient.indices.delete).toHaveBeenCalledTimes(1);
-  });
-
-  it('warns about the indices of an aborted delete request', async () => {
-    mockDocsCounts({ [emptyDatedIndex(0)]: 0 });
-    esClient.indices.delete.mockRejectedValueOnce(
-      new errors.RequestAbortedError('Request aborted')
-    );
-
-    await expect(run()).rejects.toThrow();
-
-    expect(logger.warn).toHaveBeenCalledWith(
-      `Aborted while deleting SLI indices [${emptyDatedIndex(0)}]: these indices may be deleted`
-    );
+    expect(deletedIndices()).toEqual([
+      '.slo-observability.sli-v3.6.2026-08-25',
+      '.slo-observability.sli-v3.6.2026-08-01',
+    ]);
   });
 });

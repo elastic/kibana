@@ -109,13 +109,15 @@ describe('SliEmptyIndexCleanupTask', () => {
       expect(mockRunSliEmptyIndexCleanup).not.toHaveBeenCalled();
     });
 
-    it('deletes the task instance when the task is disabled', async () => {
+    it('does nothing when the task is disabled and unscheduling it failed', async () => {
       const task = createTask({ sliEmptyIndexCleanupTaskEnabled: false });
-      await task.start(createLicensedStartPlugins().plugins);
+      const { plugins, taskManager } = createLicensedStartPlugins();
+      taskManager.removeIfExists.mockRejectedValue(new Error('unavailable'));
+      await expect(task.start(plugins)).rejects.toThrow('unavailable');
 
       const result = await task.runTask(createTaskInstance(), signal);
 
-      expect(result).toEqual({ state: {}, shouldDeleteTask: true });
+      expect(result).toBeUndefined();
       expect(mockRunSliEmptyIndexCleanup).not.toHaveBeenCalled();
     });
 
