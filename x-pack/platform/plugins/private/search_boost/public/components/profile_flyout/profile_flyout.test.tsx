@@ -142,7 +142,7 @@ describe('ProfileFlyout', () => {
       expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toHaveValue(1);
       expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveValue(19);
       expect(
-        screen.getByText(/The default minimum is 1\. Enter values from 1 to 19\.$/)
+        screen.getByText(/The default minimum is 1\. Enter whole numbers from 1 to 19\.$/)
       ).toBeInTheDocument();
       expect(getField('searchBoostProfileFlyoutOneExtraCopy')).not.toBeChecked();
       expect(getField('searchBoostProfileFlyoutPrewarm')).not.toBeChecked();
@@ -198,7 +198,7 @@ describe('ProfileFlyout', () => {
       renderFlyout();
 
       await typeName('storefront-search');
-      await fill('searchBoostProfileFlyoutMinBoost-indices', '1.5');
+      await fill('searchBoostProfileFlyoutMinBoost-indices', '2');
       await fill('searchBoostProfileFlyoutMaxBoost-indices', '10');
       await userEvent.click(getField('searchBoostProfileFlyoutOneExtraCopy'));
       await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
@@ -209,7 +209,7 @@ describe('ProfileFlyout', () => {
         expect(onSaveSecond).toHaveBeenCalledWith({
           name: 'storefront-search',
           type: 'indices',
-          min_boost: 1.5,
+          min_boost: 2,
           max_boost: 10,
           availability: 'one_extra_copy',
           prewarm: true,
@@ -230,6 +230,20 @@ describe('ProfileFlyout', () => {
       await save();
 
       expect(await screen.findByText(error)).toBeInTheDocument();
+    });
+
+    it.each([
+      ['min', '1.5'],
+      ['max', '18.5'],
+    ])('rejects a %s boost of %p, which is not a whole number', async (field, value) => {
+      renderFlyout();
+
+      await typeName('storefront-search');
+      await fill(`searchBoostProfileFlyout${field === 'min' ? 'Min' : 'Max'}Boost-indices`, value);
+      await save();
+
+      expect(await screen.findByText('Enter a whole number.')).toBeInTheDocument();
+      expect(onSaveFirst).not.toHaveBeenCalled();
     });
 
     it('checks the max boost again when the min boost changes', async () => {
@@ -257,7 +271,7 @@ describe('ProfileFlyout', () => {
 
       expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveValue(4);
 
-      await fill('searchBoostProfileFlyoutMaxBoost-indices', '4.5');
+      await fill('searchBoostProfileFlyoutMaxBoost-indices', '5');
       await save();
 
       expect(
@@ -271,8 +285,8 @@ describe('ProfileFlyout', () => {
 
       expect(maxBoost).toHaveAttribute('max', '4');
 
-      await fill('searchBoostProfileFlyoutMinBoost-indices', '1.2');
-      expect(maxBoost).toHaveAttribute('max', '4.8');
+      await fill('searchBoostProfileFlyoutMinBoost-indices', '2');
+      expect(maxBoost).toHaveAttribute('max', '8');
 
       await fill('searchBoostProfileFlyoutMinBoost-indices', '3');
       expect(maxBoost).toHaveAttribute('max', '12');
@@ -290,8 +304,9 @@ describe('ProfileFlyout', () => {
       const minBoost = getField('searchBoostProfileFlyoutMinBoost-indices');
       expect(minBoost).toHaveAttribute('min', '0');
       expect(minBoost).toHaveAttribute('max', '5000');
-      expect(minBoost).toHaveAttribute('step', 'any');
-      expect(screen.getByText(/Enter values from 0 to 5,000\.$/)).toBeInTheDocument();
+      expect(minBoost).toHaveAttribute('step', '1');
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveAttribute('step', '1');
+      expect(screen.getByText(/Enter whole numbers from 0 to 5,000\.$/)).toBeInTheDocument();
     });
 
     it('says the min boost a new profile starts with, within the limits', () => {
@@ -299,7 +314,7 @@ describe('ProfileFlyout', () => {
 
       expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toHaveValue(2);
       expect(
-        screen.getByText(/The default minimum is 2\. Enter values from 2 to 19\.$/)
+        screen.getByText(/The default minimum is 2\. Enter whole numbers from 2 to 19\.$/)
       ).toBeInTheDocument();
     });
 
@@ -623,6 +638,28 @@ describe('ProfileFlyout', () => {
           prewarm: true,
           pinned: false,
         })
+      );
+    });
+
+    it('shows a saved boost that is not a whole number, and saves once both boosts are', async () => {
+      renderFlyout(editProps({ ...indicesProfile, min_boost: 1.5, max_boost: 8.5 }));
+
+      expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toHaveValue(1.5);
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveValue(8.5);
+
+      await save('saveChanges');
+
+      expect(await screen.findAllByText('Enter a whole number.')).toHaveLength(2);
+      expect(onSaveFirst).not.toHaveBeenCalled();
+
+      await fill('searchBoostProfileFlyoutMinBoost-indices', '2');
+      await fill('searchBoostProfileFlyoutMaxBoost-indices', '8');
+      await save('saveChanges');
+
+      await waitFor(() =>
+        expect(onSaveFirst).toHaveBeenCalledWith(
+          expect.objectContaining({ min_boost: 2, max_boost: 8 })
+        )
       );
     });
 

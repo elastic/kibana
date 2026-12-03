@@ -93,7 +93,7 @@ export const getBoostDescription = ({
 }): string =>
   i18n.translate('xpack.searchBoost.profileFlyout.boostDescription', {
     defaultMessage:
-      'Boost sets how many search resources a profile allocates. Higher values handle more queries; lower values cost less. The default minimum is {defaultMin, number}. Enter values from {min, number} to {max, number}.',
+      'Boost sets how many search resources a profile allocates. Higher values handle more queries; lower values cost less. The default minimum is {defaultMin, number}. Enter whole numbers from {min, number} to {max, number}.',
     values: { defaultMin, min, max },
   });
 
