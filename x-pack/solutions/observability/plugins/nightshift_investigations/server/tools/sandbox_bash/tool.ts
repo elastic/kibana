@@ -19,6 +19,7 @@ import { getConversationId, getSandboxCallContext, getSandboxCaller } from './to
 import { SANDBOX_VIEW_FILE_TOOL_ID } from './view_file_tool';
 import type { SandboxWorkspaceManager } from './sandbox_workspace_manager';
 import type { SandboxAllowlistClient } from '../../sandbox_allowlist';
+import { SANDBOX_BASH_TOOL_DESCRIPTION } from './agent_guidance';
 
 export const SANDBOX_BASH_TOOL_ID = 'nightshift_sandbox_bash';
 
@@ -116,8 +117,7 @@ export const createSandboxBashTool = ({
 }): BuiltinToolDefinition<typeof sandboxBashSchema> => ({
   id: SANDBOX_BASH_TOOL_ID,
   type: ToolType.builtin,
-  description:
-    'Execute a bash command inside a sandboxed container. Use this to run shell commands, scripts, or any computation that requires a shell environment. Python 3 is available as `python` (via /home/appuser/.venv/bin/python). The default working directory is /workspace. To call an external service through a Kibana connector, read /workspace/connectors.md and pass the connector id as `connector_id`: the connector credentials are then available to that single command as CONNECTOR_* environment variables (e.g. `curl -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" "$CONNECTOR_CONFIG_<KEY>/..."`).',
+  description: SANDBOX_BASH_TOOL_DESCRIPTION,
   tags: ['sandbox', 'bash'],
   schema: sandboxBashSchema,
   annotations: {
