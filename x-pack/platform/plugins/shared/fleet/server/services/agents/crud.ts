@@ -45,6 +45,7 @@ import { retryTransientEsErrors } from '../epm/elasticsearch/retry';
 import { searchHitToAgent, agentSOAttributesToFleetServerAgentDoc } from './helpers';
 import { buildAgentStatusRuntimeField } from './build_status_runtime_field';
 import { getLatestAvailableAgentVersion } from './versions';
+import { restrictAgentFreeTextSearch } from './free_text_kuery';
 
 const INACTIVE_AGENT_CONDITION = `status:inactive`;
 const ACTIVE_AGENT_CONDITION = `NOT (${INACTIVE_AGENT_CONDITION})`;
@@ -101,6 +102,16 @@ export function _joinFilters(
   } catch (err) {
     throw new FleetError(`Kuery is malformed: ${err.message}`);
   }
+}
+
+/**
+ * Joins agent kuery filters like {@link _joinFilters}, with free text terms restricted to agent fields.
+ */
+export function _joinAgentFilters(
+  filters: Array<string | undefined | KueryNode>
+): KueryNode | undefined {
+  const kueryNode = _joinFilters(filters);
+  return kueryNode ? restrictAgentFreeTextSearch(kueryNode) : undefined;
 }
 
 export function removeSOAttributes(kuery: string) {
@@ -198,7 +209,7 @@ export async function getAgentTags(
     filters.push(ENROLLED_AGENT_CONDITION);
   }
 
-  const kueryNode = _joinFilters(filters);
+  const kueryNode = _joinAgentFilters(filters);
   const query = kueryNode ? { query: toElasticsearchQuery(kueryNode) } : {};
   const runtimeFields = await buildAgentStatusRuntimeField(soClient);
   try {
@@ -350,7 +361,7 @@ export async function getAgentsByKuery(
     filters.push(ENROLLED_AGENT_CONDITION);
   }
 
-  const kueryNode = _joinFilters(filters);
+  const kueryNode = _joinAgentFilters(filters);
 
   const runtimeFields = await buildAgentStatusRuntimeField(soClient);
 
@@ -563,7 +574,7 @@ export async function fetchAllAgentsByKuery(
   if (showInactive === false) {
     filters.push(ACTIVE_AGENT_CONDITION);
   }
-  const kueryNode = _joinFilters(filters);
+  const kueryNode = _joinAgentFilters(filters);
   const query = kueryNode ? { query: toElasticsearchQuery(kueryNode) } : {};
   const runtimeFields = Object.assign(
     await buildAgentStatusRuntimeField(soClient),
