@@ -81,31 +81,10 @@ describe('TimeBuckets', () => {
 
     const interval = timeBuckets.getInterval();
 
-    expect(interval.description).toEqual('7 days');
+    expect(interval.description).toEqual('day');
     expect(interval.esValue).toEqual(1);
-    expect(interval.esUnit).toEqual('w');
-    expect(interval.expression).toEqual('1w');
-  });
-
-  test('setInterval/getInterval - spaced interval strings still fit-check with bounds', () => {
-    const timeBuckets = new TimeBuckets({
-      ...timeBucketConfig,
-      'histogram:maxBars': 1000,
-    });
-    timeBuckets.setBounds({
-      min: moment.utc('2024-01-01T00:00:00.000Z'),
-      max: moment.utc('2024-01-01T03:00:00.000Z'),
-    });
-    timeBuckets.setInterval('1 h');
-
-    const spacedHour = timeBuckets.getInterval();
-    expect(spacedHour.expression).toEqual('1h');
-    expect(spacedHour.scaled).toBeFalsy();
-
-    timeBuckets.setInterval(' 20m ');
-    const spacedMinutes = timeBuckets.getInterval();
-    expect(spacedMinutes.expression).toEqual('20m');
-    expect(spacedMinutes.scaled).toBeFalsy();
+    expect(interval.esUnit).toEqual('d');
+    expect(interval.expression).toEqual('1d');
   });
 
   test('setInterval/getInterval - intreval is a string and bounds is defined', () => {
@@ -118,14 +97,12 @@ describe('TimeBuckets', () => {
     timeBuckets.setInterval('20m');
     const interval = timeBuckets.getInterval();
 
-    expect(interval.description).toEqual('7 days');
+    expect(interval.description).toEqual('day');
     expect(interval.esValue).toEqual(1);
-    expect(interval.esUnit).toEqual('w');
-    expect(interval.expression).toEqual('1w');
+    expect(interval.esUnit).toEqual('d');
+    expect(interval.expression).toEqual('1d');
     expect(interval.scaled).toBeTruthy();
-    expect(interval.scale).toEqual(
-      Number(moment.duration(20, 'minutes')) / Number(moment.duration(1, 'week'))
-    );
+    expect(interval.scale).toEqual(0.013888888888888888);
 
     if (interval.preScaled) {
       expect(interval.preScaled.description).toEqual('20 minutes');
@@ -146,22 +123,6 @@ describe('TimeBuckets', () => {
     expect(interval.expression).toEqual('0ms');
   });
 
-  test('setInterval/getInterval - auto with equal bounds is 0ms, not a picker throw', () => {
-    const timeBuckets = new TimeBuckets(timeBucketConfig);
-    const instant = moment.utc('2024-01-01T00:00:00.000Z');
-    timeBuckets.setBounds({ min: instant, max: instant.clone() });
-    timeBuckets.setInterval(autoInterval);
-
-    const interval = timeBuckets.getInterval();
-
-    expect(interval.expression).toEqual('0ms');
-    expect(interval.esValue).toEqual(0);
-    expect(interval.esUnit).toEqual('ms');
-
-    timeBuckets.setInterval('20m');
-    expect(timeBuckets.getInterval().expression).toEqual('20m');
-  });
-
   test('setInterval/getInterval - interval is a "auto" (useNormalizedEsInterval is false)', () => {
     const timeBuckets = new TimeBuckets(timeBucketConfig);
     timeBuckets.setInterval(autoInterval);
@@ -180,6 +141,74 @@ describe('TimeBuckets', () => {
     expect(format).toEqual('HH:mm');
   });
 
+  describe('with autoMaxBuckets', () => {
+    const fourDays = { min: moment.utc('2024-01-01'), max: moment.utc('2024-01-05') };
+
+    const autoInterval4Days = (config: TimeBucketsConfig) => {
+      const timeBuckets = new TimeBuckets(config);
+      timeBuckets.setBounds(fourDays);
+      timeBuckets.setInterval(autoInterval);
+      return timeBuckets.getInterval();
+    };
+
+    test('keeps the around histogram:barTarget interval when it is not set', () => {
+      const config = { ...timeBucketConfig, 'histogram:maxBars': 1000, 'histogram:barTarget': 50 };
+
+      // Around 50 bars gives 96 hourly bars over 4 days; at most 50 gives 32 bars of 3 hours.
+      expect(autoInterval4Days(config).expression).toEqual('1h');
+      expect(autoInterval4Days(config).forceFixed).toBeUndefined();
+      expect(autoInterval4Days({ ...config, autoMaxBuckets: 50 }).expression).toEqual('3h');
+    });
+
+    test('picks the finest interval with at most autoMaxBuckets buckets, ignoring histogram:maxBars', () => {
+      const interval = autoInterval4Days({ ...timeBucketConfig, autoMaxBuckets: 100 });
+
+      expect(interval.expression).toEqual('1h');
+      expect(interval.description).toEqual('hour');
+      expect(interval.forceFixed).toBe(true);
+      expect(interval.scaled).toBeUndefined();
+    });
+
+    test('keeps a calendar pick as a calendar interval', () => {
+      const interval = autoInterval4Days({ ...timeBucketConfig, autoMaxBuckets: 4 });
+
+      expect(interval.expression).toEqual('1d');
+      expect(interval.forceFixed).toBeUndefined();
+    });
+
+    test('counts the buckets in dateFormat:tz', () => {
+      // 100 hours from a UTC hour: 100 hourly buckets in UTC, 101 in Asia/Kolkata, where hours
+      // start at half past the UTC hour.
+      const bounds = {
+        min: moment.utc('2024-01-01T00:00:00Z'),
+        max: moment.utc('2024-01-05T04:00:00Z'),
+      };
+      const pick = (timeZone: string) => {
+        const timeBuckets = new TimeBuckets({
+          ...timeBucketConfig,
+          autoMaxBuckets: 100,
+          'dateFormat:tz': timeZone,
+        });
+        timeBuckets.setBounds(bounds);
+        timeBuckets.setInterval(autoInterval);
+        return timeBuckets.getInterval().expression;
+      };
+
+      expect(pick('UTC')).toEqual('1h');
+      expect(pick('Asia/Kolkata')).toEqual('3h');
+    });
+
+    test('still scales a manual interval with histogram:maxBars', () => {
+      const timeBuckets = new TimeBuckets({ ...timeBucketConfig, autoMaxBuckets: 100 });
+      timeBuckets.setBounds(fourDays);
+      timeBuckets.setInterval('1h');
+      const interval = timeBuckets.getInterval();
+
+      expect(interval.scaled).toBe(true);
+      expect(interval.forceFixed).toBeUndefined();
+    });
+  });
+
   test('allows days but throws error on weeks', () => {
     const timeBuckets = new TimeBuckets(timeBucketConfig);
     timeBuckets.setInterval('14d');
@@ -188,189 +217,5 @@ describe('TimeBuckets', () => {
 
     timeBuckets.setInterval('2w');
     expect(() => timeBuckets.getInterval(false)).toThrow(InvalidEsCalendarIntervalError);
-  });
-
-  test('auto, 1h UTC range, barTarget 100 → 1m, forceFixed, not scaled', () => {
-    const timeBuckets = new TimeBuckets({
-      ...timeBucketConfig,
-      'histogram:barTarget': 100,
-      'histogram:maxBars': 1000,
-    });
-    timeBuckets.setBounds({
-      min: moment.utc('2024-01-01T00:00:00.000Z'),
-      max: moment.utc('2024-01-01T01:00:00.000Z'),
-    });
-    timeBuckets.setInterval(autoInterval);
-
-    const interval = timeBuckets.getInterval();
-
-    expect(interval.expression).toEqual('1m');
-    expect(interval.forceFixed).toBe(true);
-    expect(interval.scaled).toBeFalsy();
-  });
-
-  test('auto, 4d UTC range, barTarget 100 → 1h, forceFixed', () => {
-    const timeBuckets = new TimeBuckets({
-      ...timeBucketConfig,
-      'histogram:barTarget': 100,
-      'histogram:maxBars': 1000,
-    });
-    timeBuckets.setBounds({
-      min: moment.utc('2024-01-01T00:00:00.000Z'),
-      max: moment.utc('2024-01-05T00:00:00.000Z'),
-    });
-    timeBuckets.setInterval(autoInterval);
-
-    const interval = timeBuckets.getInterval();
-
-    expect(interval.expression).toEqual('1h');
-    expect(interval.forceFixed).toBe(true);
-  });
-
-  test('auto, 4d UTC range, barTarget 75 → 3h, forceFixed', () => {
-    const timeBuckets = new TimeBuckets({
-      ...timeBucketConfig,
-      'histogram:barTarget': 75,
-      'histogram:maxBars': 1000,
-    });
-    timeBuckets.setBounds({
-      min: moment.utc('2024-01-01T00:00:00.000Z'),
-      max: moment.utc('2024-01-05T00:00:00.000Z'),
-    });
-    timeBuckets.setInterval(autoInterval);
-
-    const interval = timeBuckets.getInterval();
-
-    expect(interval.expression).toEqual('3h');
-    expect(interval.forceFixed).toBe(true);
-  });
-
-  test('auto uses the configured dateFormat:tz, not the bound Moment zone', () => {
-    const bounds = {
-      min: moment.utc('2024-01-01T00:00:00.000Z'),
-      // The end of the last day, as in a Kibana time range. The range end is inclusive.
-      max: moment.utc('2024-04-09T23:59:59.999Z'),
-    };
-    const config = {
-      ...timeBucketConfig,
-      'histogram:barTarget': 100,
-      'histogram:maxBars': 1000,
-    };
-
-    const utcBuckets = new TimeBuckets({ ...config, 'dateFormat:tz': 'UTC' });
-    utcBuckets.setBounds(bounds);
-    utcBuckets.setInterval(autoInterval);
-
-    const nyBuckets = new TimeBuckets({ ...config, 'dateFormat:tz': 'America/New_York' });
-    nyBuckets.setBounds(bounds);
-    nyBuckets.setInterval(autoInterval);
-
-    // 100 UTC calendar days fit 1d. The same instants are 101 days in New York, so 1d is rejected.
-    expect(utcBuckets.getInterval().expression).toEqual('1d');
-    expect(nyBuckets.getInterval().expression).toEqual('1w');
-  });
-
-  test('manual interval with a fractional or invalid maxBars does not throw', () => {
-    const bounds = {
-      min: moment.utc('2024-01-01T00:00:00.000Z'),
-      max: moment.utc('2024-01-02T00:00:00.000Z'),
-    };
-    const intervalFor = (maxBars: number) => {
-      const timeBuckets = new TimeBuckets({ ...timeBucketConfig, 'histogram:maxBars': maxBars });
-      timeBuckets.setBounds(bounds);
-      timeBuckets.setInterval('1m');
-      return timeBuckets.getInterval();
-    };
-
-    // 50.5 behaves like 50: 1m over one day is 1440 buckets, so it is scaled up.
-    expect(intervalFor(50.5).expression).toEqual(intervalFor(50).expression);
-    expect(intervalFor(50.5).scaled).toBe(true);
-    // Without a usable cap, the manual interval is kept as is.
-    expect(intervalFor(0).expression).toEqual('1m');
-    expect(intervalFor(0).scaled).toBeFalsy();
-    expect(intervalFor(NaN).scaled).toBeFalsy();
-    // A positive fraction below 1 still caps, at one bucket.
-    expect(intervalFor(0.5).scaled).toBe(true);
-    expect(intervalFor(0.5).expression).toEqual(intervalFor(1).expression);
-  });
-
-  test('manual interval is not scaled to a finer interval than itself', () => {
-    const timeBuckets = new TimeBuckets({
-      ...timeBucketConfig,
-      'histogram:maxBars': 1,
-      'dateFormat:tz': 'UTC',
-    });
-    timeBuckets.setBounds({
-      min: moment.utc('2000-01-01T00:00:00.000Z'),
-      max: moment.utc('2020-01-01T00:00:00.000Z'),
-    });
-    timeBuckets.setInterval('1000d');
-
-    const interval = timeBuckets.getInterval();
-
-    // Nothing fits one bucket, so the picker falls back to 1y, which would make 20 buckets from 9.
-    expect(interval.expression).toEqual('1000d');
-    expect(interval.scaled).toBeFalsy();
-  });
-
-  test('manual interval is scaled to an equal width interval that fits', () => {
-    const timeBuckets = new TimeBuckets({
-      ...timeBucketConfig,
-      'histogram:maxBars': 1,
-      'dateFormat:tz': 'UTC',
-    });
-    timeBuckets.setBounds({
-      min: moment.utc('2024-01-01T00:00:00.000Z'),
-      max: moment.utc('2024-01-07T00:00:00.000Z'),
-    });
-    timeBuckets.setInterval('7d');
-
-    const interval = timeBuckets.getInterval();
-
-    // A fixed 7d is aligned to Thursdays and spans two buckets here. A calendar 1w starts on Monday
-    // and spans one, so it fits the cap even though both are 7 days wide.
-    expect(interval.expression).toEqual('1w');
-    expect(interval.scaled).toBe(true);
-  });
-
-  test('auto keeps a calendar pick as a calendar duration', () => {
-    const timeBuckets = new TimeBuckets({
-      ...timeBucketConfig,
-      'histogram:barTarget': 100,
-      'histogram:maxBars': 1000,
-      'dateFormat:tz': 'UTC',
-    });
-    timeBuckets.setBounds({
-      min: moment.utc('2020-01-01T00:00:00.000Z'),
-      max: moment.utc('2024-01-01T00:00:00.000Z'),
-    });
-    timeBuckets.setInterval(autoInterval);
-
-    const interval = timeBuckets.getInterval();
-
-    expect(interval.expression).toEqual('1M');
-    expect(interval.months()).toBe(1);
-    // A fixed 30 days would land on March 2, past the March 1 bucket.
-    expect(moment.utc('2023-02-01').add(interval).toISOString()).toEqual(
-      '2023-03-01T00:00:00.000Z'
-    );
-  });
-
-  test('auto is not scaled when maxBars is smaller than the auto bucket count', () => {
-    const timeBuckets = new TimeBuckets({
-      ...timeBucketConfig,
-      'histogram:barTarget': 100,
-      'histogram:maxBars': 10,
-    });
-    timeBuckets.setBounds({
-      min: moment.utc('2024-01-01T00:00:00.000Z'),
-      max: moment.utc('2024-01-05T00:00:00.000Z'),
-    });
-    timeBuckets.setInterval(autoInterval);
-
-    const interval = timeBuckets.getInterval();
-
-    expect(interval.expression).toEqual('1h');
-    expect(interval.scaled).toBeFalsy();
   });
 });

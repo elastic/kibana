@@ -88,6 +88,8 @@ export interface AggParamsDateHistogram extends BaseAggParams {
   min_doc_count?: number;
   extended_bounds?: ExtendedBounds;
   extendToTimeRange?: boolean;
+  /** Pick the `auto` interval as the finest one with at most this many buckets, like ES|QL `BUCKET`. */
+  auto_max_buckets?: number;
 }
 
 export const getDateHistogramBucketAgg = ({
@@ -136,7 +138,10 @@ export const getDateHistogramBucketAgg = ({
               'histogram:barTarget': getConfig(UI_SETTINGS.HISTOGRAM_BAR_TARGET),
               dateFormat: getConfig('dateFormat'),
               'dateFormat:scaled': getConfig('dateFormat:scaled'),
-              'dateFormat:tz': getBucketTimeZone(this, { getConfig, aggExecutionContext }),
+              ...(this.params.auto_max_buckets !== undefined && {
+                autoMaxBuckets: this.params.auto_max_buckets,
+                'dateFormat:tz': getBucketTimeZone(this, { getConfig, aggExecutionContext }),
+              }),
             });
 
             try {
@@ -161,7 +166,13 @@ export const getDateHistogramBucketAgg = ({
       };
     },
     getShiftedKey(agg, key, timeShift) {
-      const tz = getBucketTimeZone(agg, { getConfig, aggExecutionContext });
+      const tz = inferTimeZone(
+        agg.params,
+        agg.getIndexPattern(),
+        'date_histogram',
+        getConfig,
+        aggExecutionContext
+      );
 
       return moment.tz(key, tz).add(timeShift).valueOf();
     },
@@ -208,6 +219,11 @@ export const getDateHistogramBucketAgg = ({
         default: false,
         write: noop,
         advanced: true,
+      },
+      {
+        name: 'auto_max_buckets',
+        default: undefined,
+        write: noop,
       },
       {
         name: 'interval',
@@ -305,7 +321,13 @@ export const getDateHistogramBucketAgg = ({
         write: () => {},
         serialize(val, agg) {
           if (!agg) return undefined;
-          return getBucketTimeZone(agg, { getConfig, aggExecutionContext });
+          return inferTimeZone(
+            agg.params,
+            agg.getIndexPattern(),
+            'date_histogram',
+            getConfig,
+            aggExecutionContext
+          );
         },
         toExpressionAst: () => undefined,
       },
@@ -330,7 +352,13 @@ export const getDateHistogramBucketAgg = ({
         default: {},
         write(agg, output) {
           const val = agg.params.extended_bounds;
-          const tz = getBucketTimeZone(agg, { getConfig, aggExecutionContext });
+          const tz = inferTimeZone(
+            agg.params,
+            agg.getIndexPattern(),
+            'date_histogram',
+            getConfig,
+            aggExecutionContext
+          );
 
           if (val.min != null || val.max != null) {
             output.params.extended_bounds = {

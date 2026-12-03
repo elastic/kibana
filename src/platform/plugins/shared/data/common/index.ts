@@ -16,7 +16,8 @@ export {
   SAVED_QUERY_BASE_URL,
   SCRIPT_LANGUAGES_ROUTE_LATEST_VERSION,
   UI_SETTINGS,
-  getAutoDateBucketTarget,
+  getAutoDateMaxBuckets,
+  MIN_AUTO_DATE_MAX_BUCKETS,
 } from './constants';
 export type { RawValue } from './serializable_field';
 export { SerializableField } from './serializable_field';
