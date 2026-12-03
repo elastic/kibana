@@ -7,6 +7,7 @@
 
 import type { Type } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
+import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
 import {
   DEFAULT_AI_INDEX_QUERY_LIMIT,
   DEFAULT_FEEDBACK_ANALYSIS_INTERVAL,
@@ -35,7 +36,6 @@ import {
   MAX_FEEDBACK_ANALYSIS_SIGNAL_FILTER_LENGTH,
   MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
   MAX_INDEX_NAME_BYTES,
-  MAX_KI_CONTENT_LENGTH,
   MAX_KI_EXCLUDE_TYPES,
   MAX_KI_GROUP_PREVIEW_SIZE,
   MAX_KI_GROUPS,
