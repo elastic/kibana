@@ -176264,8 +176264,9 @@ components:
           type: boolean
         required:
           default: false
-          description: When `true`, dashboard panels do not render until a selection is made in the control. If the dashboard does not auto-apply filters, the selection must also be applied before panels render.
+          description: When `true`, dashboard panels do not render while the control has no selection. If the dashboard's `auto_apply_filters` option is `false`, the selection must also be applied before panels render.
           type: boolean
+          x-state: Generally available; added in 9.7.0
         run_past_timeout:
           default: false
           description: When `true`, the options list query continues running even if it exceeds the configured timeout threshold. Defaults to `false`.
@@ -176381,8 +176382,9 @@ components:
           type: boolean
         required:
           default: false
-          description: When `true`, dashboard panels do not render until a selection is made in the control. If the dashboard does not auto-apply filters, the selection must also be applied before panels render.
+          description: When `true`, dashboard panels do not render while the control has no selection. If the dashboard's `auto_apply_filters` option is `false`, the selection must also be applied before panels render.
           type: boolean
+          x-state: Generally available; added in 9.7.0
         run_past_timeout:
           default: false
           description: When `true`, the options list query continues running even if it exceeds the configured timeout threshold. Defaults to `false`.
@@ -176470,8 +176472,9 @@ components:
           type: boolean
         required:
           default: false
-          description: When `true`, dashboard panels do not render until a selection is made in the control. If the dashboard does not auto-apply filters, the selection must also be applied before panels render.
+          description: When `true`, dashboard panels do not render while the control has no selection. If the dashboard's `auto_apply_filters` option is `false`, the selection must also be applied before panels render.
           type: boolean
+          x-state: Generally available; added in 9.7.0
         step:
           default: 1
           description: The step size between selectable range values.
@@ -176518,8 +176521,9 @@ components:
           type: boolean
         required:
           default: false
-          description: When `true`, dashboard panels do not render until a selection is made in the control. If the dashboard does not auto-apply filters, the selection must also be applied before panels render.
+          description: When `true`, dashboard panels do not render while the control has no selection. If the dashboard's `auto_apply_filters` option is `false`, the selection must also be applied before panels render.
           type: boolean
+          x-state: Generally available; added in 9.7.0
         step:
           default: 1
           description: The step size between selectable range values.
