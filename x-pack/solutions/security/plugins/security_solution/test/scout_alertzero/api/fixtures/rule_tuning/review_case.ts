@@ -51,6 +51,38 @@ export interface ReviewCaseResult {
   space: { apiClient: ApiClientFixture; headers: Record<string, string>; spaceId: string };
 }
 
+export interface ReviewCaseInput {
+  /** Makes the case's space, rule and events unique, so cases do not share them. */
+  name: string;
+  /** Provisions the space and reads the review. The proposals are decided as an analyst. */
+  adminHeaders: Record<string, string>;
+  /** The query of the seeded rule. */
+  query: string;
+  autonomy: 'manual' | 'assisted';
+  decisions: Array<'approve' | 'dismiss'>;
+  /** Points the space at a model, and returns what stops it. */
+  setUpModel: (space: {
+    apiClient: ApiClientFixture;
+    headers: Record<string, string>;
+    spaceId: string;
+  }) => Promise<(() => void) | undefined>;
+  /** Runs before each poll of every wait. */
+  onPoll?: () => void | Promise<void>;
+  /** Runs before the decision at `index` is looked for. */
+  beforeDecision?: (index: number) => void | Promise<void>;
+  /** Checks the ended review, before its status is asserted. */
+  verifyReview?: (review: WorkflowExecutionDto) => void;
+}
+
+export interface ScriptedReviewCaseInput extends Pick<
+  ReviewCaseInput,
+  'name' | 'adminHeaders' | 'query' | 'autonomy' | 'decisions' | 'verifyReview'
+> {
+  proxy: LlmProxy;
+  /** What the scripted model answers when the agent asks for a proposal. */
+  proposal: TuningProposal;
+}
+
 /**
  * An analyst of one space: full access to it and to its alerts, and nothing else. The review's
  * proposals are listed and decided as this user, so the tests show an analyst can act on them
@@ -87,23 +119,7 @@ export const runReviewCase = async (
     onPoll,
     beforeDecision,
     verifyReview,
-  }: {
-    name: string;
-    adminHeaders: Record<string, string>;
-    /** The query of the seeded rule. */
-    query: string;
-    autonomy: 'manual' | 'assisted';
-    decisions: Array<'approve' | 'dismiss'>;
-    setUpModel: (space: {
-      apiClient: ApiClientFixture;
-      headers: Record<string, string>;
-      spaceId: string;
-    }) => Promise<(() => void) | undefined>;
-    onPoll?: () => void | Promise<void>;
-    beforeDecision?: (index: number) => void | Promise<void>;
-    /** Checks the ended review, before its status is asserted. */
-    verifyReview?: (review: WorkflowExecutionDto) => void;
-  },
+  }: ReviewCaseInput,
   check: (result: ReviewCaseResult) => Promise<void>
 ): Promise<void> => {
   const spaceId = `scout-tuning-e2e-${RUN}-${name}`;
@@ -168,22 +184,7 @@ export const runReviewCase = async (
  */
 export const runScriptedReviewCase = async (
   fixtures: ReviewCaseFixtures,
-  {
-    proxy,
-    proposal,
-    autonomy,
-    decisions,
-    ...rest
-  }: {
-    name: string;
-    adminHeaders: Record<string, string>;
-    proxy: LlmProxy;
-    proposal: TuningProposal;
-    autonomy: 'manual' | 'assisted';
-    decisions: Array<'approve' | 'dismiss'>;
-    query: string;
-    verifyReview?: (review: WorkflowExecutionDto) => void;
-  },
+  { proxy, proposal, autonomy, decisions, ...rest }: ScriptedReviewCaseInput,
   check: (result: ReviewCaseResult) => Promise<void>
 ): Promise<void> => {
   let model: ScriptedModel | undefined;
