@@ -63,6 +63,8 @@ describe('ObservableService', () => {
   });
 
   describe('bulkCreate', () => {
+    const twoChunks = Array.from({ length: 1_001 }, (_, index) => toCreate(index));
+
     beforeEach(() => {
       unsecuredSavedObjectsClient.bulkCreate.mockImplementation(async (objects) => ({
         saved_objects: objects.map(({ id, type, attributes: attrs, references }) => ({
@@ -109,12 +111,10 @@ describe('ObservableService', () => {
     });
 
     it('writes at most 1,000 objects per request and waits for the refresh after the last', async () => {
-      const observables = Array.from({ length: 1_001 }, (_, index) => toCreate(index));
-
       const result = await service.bulkCreate({
         caseId: CASE_ID,
         owner: 'securitySolution',
-        observables,
+        observables: twoChunks,
         user,
       });
 
@@ -124,7 +124,42 @@ describe('ObservableService', () => {
       expect(calls[0][1]).toEqual({ refresh: false });
       expect(calls[1][0]).toHaveLength(1);
       expect(calls[1][1]).toEqual({ refresh: 'wait_for' });
-      expect(result.map(({ id }) => id)).toEqual(observables.map(({ id }) => id));
+      expect(result.map(({ id }) => id)).toEqual(twoChunks.map(({ id }) => id));
+    });
+
+    it('writes the next chunk after a chunk with 409s and waits for the refresh after the last', async () => {
+      unsecuredSavedObjectsClient.bulkCreate.mockResolvedValueOnce(
+        bulkResponse([errorResult('observable-0', 409, 'Saved object conflict')])
+      );
+
+      const result = await service.bulkCreate({
+        caseId: CASE_ID,
+        owner: 'securitySolution',
+        observables: twoChunks,
+        user,
+      });
+
+      const { calls } = unsecuredSavedObjectsClient.bulkCreate.mock;
+      expect(calls).toHaveLength(2);
+      expect(calls[0][1]).toEqual({ refresh: false });
+      expect(calls[1][1]).toEqual({ refresh: 'wait_for' });
+      expect(result).toHaveLength(1_001);
+    });
+
+    it('does not write the next chunk after a chunk fails with anything but a 409', async () => {
+      unsecuredSavedObjectsClient.bulkCreate.mockResolvedValueOnce(
+        bulkResponse([errorResult('observable-0', 400, 'mapper_parsing_exception')])
+      );
+
+      await expect(
+        service.bulkCreate({
+          caseId: CASE_ID,
+          owner: 'securitySolution',
+          observables: twoChunks,
+          user,
+        })
+      ).rejects.toThrow('Failed to create 1 observables: observable-0: mapper_parsing_exception');
+      expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledTimes(1);
     });
 
     it('counts an id an earlier attempt already created (409) as created', async () => {
