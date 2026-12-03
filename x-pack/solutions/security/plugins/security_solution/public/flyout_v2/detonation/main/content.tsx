@@ -17,7 +17,6 @@ import {
   EuiFlexItem,
   EuiHorizontalRule,
   EuiIcon,
-  EuiLink,
   EuiPanel,
   EuiSpacer,
   EuiTab,
@@ -29,6 +28,7 @@ import {
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { ExpandableSection } from '../../shared/components/expandable_section';
 import { HighlightedFields } from './highlighted_fields';
+import { useKibana } from '../../../common/lib/kibana';
 import type { ActivityAction, ActivityKind, NetworkFlag, Severity } from '../report_data';
 import {
   ACTIVITY_COUNTS,
@@ -43,6 +43,12 @@ import {
   YARA_MATCHES,
 } from '../report_data';
 import * as i18n from '../translations';
+import { toTitleCase } from '../title_case';
+import { useFlowVariant } from '../flow_variant';
+import { SandboxAlertsSection } from '../sandbox_alerts/mini_section';
+import { ActivityTimeline } from './activity_timeline';
+import { APP_UI_ID, SecurityPageName } from '../../../../common/constants';
+import { getEditRuleUrl } from '../../../common/components/link_to/redirect_to_detection_engine';
 
 export const DETONATION_CONTENT_TEST_ID = 'detonationReportContent';
 
@@ -103,7 +109,7 @@ const Section = ({
 
 const Eyebrow = ({ children }: { children: string }) => (
   <EuiTitle size="xxxs">
-    <h4>{children.toUpperCase()}</h4>
+    <h4>{toTitleCase(children)}</h4>
   </EuiTitle>
 );
 
@@ -147,8 +153,10 @@ const ScoreRing = memo(({ score }: { score: number }) => {
 });
 ScoreRing.displayName = 'ScoreRing';
 
-const VerdictPanel = memo(() => {
+const VerdictPanel = memo(({ noAiSummary }: { noAiSummary: boolean }) => {
   const { euiTheme } = useEuiTheme();
+  const [isGenerated, setIsGenerated] = useState(!noAiSummary);
+  const flowVariant = useFlowVariant();
   return (
     <EuiPanel
       color="plain"
@@ -171,6 +179,35 @@ const VerdictPanel = memo(() => {
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="m" />
+      {!isGenerated ? (
+        <EuiPanel hasBorder hasShadow={false} paddingSize="m" data-test-subj="detonationGenerateAiSummary">
+          <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
+            <EuiFlexItem>
+              <EuiText size="s">{i18n.GENERATE_AI_SUMMARY_TEXT}</EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                color="primary"
+                size="s"
+                iconType="sparkles"
+                css={{
+                  color: '#4A3FB8',
+                  background: 'linear-gradient(90deg, #E4EAFD 0%, #EADFFB 100%)',
+                  '&:hover, &:focus': {
+                    background: 'linear-gradient(90deg, #D8E1FC 0%, #E2D2FA 100%)',
+                  },
+                  '.euiButton__text, .euiIcon, svg': { color: '#4A3FB8', fill: '#4A3FB8' },
+                }}
+                onClick={() => setIsGenerated(true)}
+                data-test-subj="detonationGenerateAiSummaryButton"
+              >
+                {i18n.GENERATE}
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiPanel>
+      ) : (
+        <>
       <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
         <EuiFlexItem grow={false}>
           <Eyebrow>{i18n.AI_SUMMARY}</Eyebrow>
@@ -193,6 +230,8 @@ const VerdictPanel = memo(() => {
           </React.Fragment>
         ))}
       </div>
+        </>
+      )}
       <EuiSpacer size="m" />
       <Eyebrow>{i18n.WHY_THIS_VERDICT}</Eyebrow>
       {VERDICT_REASONS.map((reason) => (
@@ -220,13 +259,53 @@ const VerdictPanel = memo(() => {
           </EuiFlexGroup>
         </React.Fragment>
       ))}
+      {flowVariant === 'modal' && (
+        <>
+          <EuiSpacer size="m" />
+          <SandboxAlertsSection />
+        </>
+      )}
     </EuiPanel>
   );
 });
 VerdictPanel.displayName = 'VerdictPanel';
 
+const buildCaseDescription = () =>
+  [
+    `**File:** ${REPORT.fileName}`,
+    `**SHA-256:** \`${REPORT.sha256}\``,
+    `**Verdict:** ${REPORT.verdict} (score ${REPORT.score}/100)`,
+    `**Detonation report:** ${REPORT.reportId}`,
+    `**Rule:** ${REPORT.ruleName}`,
+    `**Submitted:** ${REPORT.submitted}`,
+    `**Source:** ${REPORT.sourceText}`,
+    '',
+    '**Why it was flagged**',
+    ...VERDICT_REASONS.map(
+      (reason) =>
+        `- [${reason.severity}] ${reason.title}${reason.detail ? ` (${reason.detail})` : ''} +${
+          reason.points
+        }`
+    ),
+  ].join('\n');
+
 const RecommendedActions = memo(() => {
   const isMalicious = REPORT.verdict === 'Malicious';
+  const { cases, application } = useKibana().services;
+  const { useCasesAddToNewCaseFlyout } = cases.hooks;
+  const description = useMemo(buildCaseDescription, []);
+  const newCaseFlyout = useCasesAddToNewCaseFlyout({
+    initialValue: {
+      title: `${REPORT.verdict} file detonated: ${REPORT.fileName}`,
+      description,
+      tags: ['detonation', REPORT.verdict.toLowerCase()],
+    },
+  });
+  const onOpenCase = () => {
+    // The create-case form reads its description from session storage (same workaround as siem readiness)
+    sessionStorage.setItem('cases.securitySolution.createCase.description.markdownEditor', description);
+    newCaseFlyout.open();
+  };
   return (
     <EuiPanel
       hasBorder
@@ -251,9 +330,36 @@ const RecommendedActions = memo(() => {
           <EuiButton
             size="s"
             iconType={isMalicious ? 'briefcase' : 'logoGithub'}
+            onClick={isMalicious ? onOpenCase : undefined}
             data-test-subj={isMalicious ? 'detonationOpenCase' : 'detonationOpenGhTicket'}
           >
             {isMalicious ? i18n.OPEN_CASE : i18n.OPEN_GH_TICKET}
+          </EuiButton>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiHorizontalRule margin="m" />
+      <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
+        <EuiFlexItem>
+          <EuiText size="s">
+            <strong>{i18n.EDIT_RULE}</strong>
+          </EuiText>
+          <EuiText size="xs" color="subdued">
+            {i18n.EDIT_RULE_DESCRIPTION(REPORT.ruleName)}
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButton
+            size="s"
+            iconType="pencil"
+            onClick={() =>
+              application.navigateToApp(APP_UI_ID, {
+                deepLinkId: SecurityPageName.rules,
+                path: getEditRuleUrl(REPORT.ruleId),
+              })
+            }
+            data-test-subj="detonationEditRule"
+          >
+            {i18n.EDIT_RULE}
           </EuiButton>
         </EuiFlexItem>
       </EuiFlexGroup>
@@ -420,21 +526,6 @@ const SuricataAndYara = memo(() => (
 SuricataAndYara.displayName = 'SuricataAndYara';
 
 const FileContext = memo(() => {
-  const columns: Array<EuiBasicTableColumn<(typeof RELATED_FILES)[number]>> = [
-    {
-      field: 'name',
-      name: i18n.FILE,
-      render: (name: string) => <EuiLink>{name}</EuiLink>,
-    },
-    { field: 'relation', name: i18n.RELATION },
-    {
-      field: 'verdict',
-      name: i18n.VERDICT,
-      render: (verdict: 'Malicious' | 'Suspicious') => (
-        <EuiBadge color={verdict === 'Malicious' ? 'danger' : 'warning'}>{verdict}</EuiBadge>
-      ),
-    },
-  ];
   return (
     <Section title={i18n.FILE_CONTEXT} expanded={true} data-test-subj="detonationFileContext">
       <EuiCallOut
@@ -449,15 +540,6 @@ const FileContext = memo(() => {
         compressed
         columnWidths={[1, 2]}
         listItems={FILE_CONTEXT_ROWS.map(([title, description]) => ({ title, description }))}
-      />
-      <EuiSpacer size="m" />
-      <Eyebrow>{`${i18n.RELATED_FILES} (${RELATED_FILES.length})`}</Eyebrow>
-      <EuiSpacer size="s" />
-      <EuiBasicTable
-        tableCaption={i18n.RELATED_FILES}
-        items={RELATED_FILES}
-        columns={columns}
-        itemId="id"
       />
     </Section>
   );
@@ -478,6 +560,170 @@ const Enrichment = memo(() => (
 ));
 Enrichment.displayName = 'Enrichment';
 
+const VisualizationNode = ({
+  title,
+  subtitle,
+  badge,
+  badgeColor,
+  style,
+  testId,
+}: {
+  title: string;
+  subtitle: string;
+  badge: string;
+  badgeColor: string;
+  style: React.CSSProperties;
+  testId: string;
+}) => {
+  const { euiTheme } = useEuiTheme();
+  return (
+    <div
+      css={{
+        position: 'absolute',
+        transform: 'translate(-50%, -50%)',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        width: 168,
+        padding: 8,
+        background: euiTheme.colors.emptyShade,
+        border: `1px solid ${euiTheme.colors.lightShade}`,
+        borderRadius: euiTheme.border.radius.medium,
+        boxShadow: `0 1px 2px ${euiTheme.colors.lightShade}`,
+      }}
+      style={style}
+      data-test-subj={testId}
+    >
+      <div
+        css={{
+          flexShrink: 0,
+          width: 28,
+          height: 28,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: euiTheme.border.radius.small,
+          background: euiTheme.colors.backgroundBasePrimary,
+        }}
+      >
+        <EuiIcon type="document" color="primary" aria-hidden={true} />
+      </div>
+      <div css={{ minWidth: 0, flex: 1 }}>
+        <EuiText
+          size="xs"
+          css={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          title={title}
+        >
+          <strong>{title}</strong>
+        </EuiText>
+        <EuiText size="xs" color="subdued">
+          {subtitle}
+        </EuiText>
+      </div>
+      <EuiBadge color={badgeColor}>{badge}</EuiBadge>
+    </div>
+  );
+};
+
+/**
+ * Visualizations of the overview tab. Looks like the Graph preview of the alert flyout (titled
+ * header and a dotted canvas), but shows the report's file linked to its related files.
+ */
+const Visualizations = memo(() => {
+  const { euiTheme } = useEuiTheme();
+  const count = RELATED_FILES.length;
+  const ys = RELATED_FILES.map((_, index) => (100 / (count + 1)) * (index + 1));
+  const mainX = 24;
+  const relatedX = 76;
+  return (
+    <Section title={i18n.VISUALIZATIONS} expanded={true} data-test-subj="detonationVisualizations">
+      <EuiPanel hasBorder hasShadow={false} paddingSize="none" data-test-subj="detonationRelatedGraph">
+        <div
+          css={{
+            padding: `${euiTheme.size.s} ${euiTheme.size.m}`,
+            background: euiTheme.colors.backgroundBasePrimary,
+            color: euiTheme.colors.primaryText,
+            fontWeight: euiTheme.font.weight.bold,
+            fontSize: euiTheme.size.m,
+            borderBottom: `1px solid ${euiTheme.colors.lightShade}`,
+          }}
+        >
+          {`${i18n.RELATED_FILES} (${count})`}
+        </div>
+        <div
+          css={{
+            position: 'relative',
+            height: 300,
+            backgroundImage: `radial-gradient(${euiTheme.colors.lightShade} 1px, transparent 1px)`,
+            backgroundSize: '16px 16px',
+          }}
+        >
+          <svg
+            width="100%"
+            height="100%"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            css={{ position: 'absolute', inset: 0 }}
+            aria-hidden="true"
+          >
+            {ys.map((y, index) => (
+              <line
+                key={RELATED_FILES[index].id}
+                x1={mainX}
+                y1={50}
+                x2={relatedX}
+                y2={y}
+                stroke={euiTheme.colors.mediumShade}
+                strokeWidth={1}
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </svg>
+          {ys.map((y, index) => (
+            <div
+              key={RELATED_FILES[index].id}
+              css={{
+                position: 'absolute',
+                transform: 'translate(-50%, -50%)',
+                padding: '0 6px',
+                background: euiTheme.colors.emptyShade,
+                border: `1px solid ${euiTheme.colors.lightShade}`,
+                borderRadius: euiTheme.border.radius.medium,
+                fontSize: 11,
+                color: euiTheme.colors.subduedText,
+                whiteSpace: 'nowrap',
+              }}
+              style={{ left: `${(mainX + relatedX) / 2}%`, top: `${(50 + y) / 2}%` }}
+            >
+              {RELATED_FILES[index].relation}
+            </div>
+          ))}
+          <VisualizationNode
+            title={REPORT.fileName}
+            subtitle={i18n.DETONATED_FILE}
+            badge={String(REPORT.score)}
+            badgeColor="danger"
+            style={{ left: `${mainX}%`, top: '50%' }}
+            testId="detonationGraphMainNode"
+          />
+          {RELATED_FILES.map((file, index) => (
+            <VisualizationNode
+              key={file.id}
+              title={file.name}
+              subtitle={i18n.FILE}
+              badge={file.verdict}
+              badgeColor={file.verdict === 'Malicious' ? 'danger' : 'warning'}
+              style={{ left: `${relatedX}%`, top: `${ys[index]}%` }}
+              testId={`detonationGraphNode-${file.id}`}
+            />
+          ))}
+        </div>
+      </EuiPanel>
+    </Section>
+  );
+});
+Visualizations.displayName = 'Visualizations';
+
 type DetonationTab = 'overview' | 'details';
 
 const TABS: Array<{ id: DetonationTab; name: string }> = [
@@ -489,8 +735,14 @@ const TABS: Array<{ id: DetonationTab; name: string }> = [
  * Body of the detonation report flyout: an Overview tab (verdict, highlighted fields) and a
  * Details tab (the rest of the report).
  */
-export const Content = memo(() => {
+export const Content = memo(({ noAiSummary = false }: { noAiSummary?: boolean }) => {
   const [selectedTab, setSelectedTab] = useState<DetonationTab>('overview');
+  // In the Activity timeline flow the Details tab becomes a timeline named Activity, and the file
+  // context moves to the bottom of the Overview tab.
+  const isTimelineFlow = useFlowVariant() === 'chat';
+  const tabs = isTimelineFlow
+    ? TABS.map((tab) => (tab.id === 'details' ? { ...tab, name: i18n.TAB_ACTIVITY } : tab))
+    : TABS;
   return (
     <EuiFlexGroup
       direction="column"
@@ -500,7 +752,7 @@ export const Content = memo(() => {
     >
       <EuiFlexItem grow={false}>
         <EuiTabs size="m" data-test-subj="detonationTabs">
-          {TABS.map((tab) => (
+          {tabs.map((tab) => (
             <EuiTab
               key={tab.id}
               isSelected={tab.id === selectedTab}
@@ -515,7 +767,7 @@ export const Content = memo(() => {
       {selectedTab === 'overview' ? (
         <>
           <EuiFlexItem>
-            <VerdictPanel />
+            <VerdictPanel noAiSummary={noAiSummary} />
           </EuiFlexItem>
           <EuiFlexItem>
             <RecommendedActions />
@@ -523,7 +775,19 @@ export const Content = memo(() => {
           <EuiFlexItem>
             <HighlightedFields />
           </EuiFlexItem>
+          <EuiFlexItem>
+            <Visualizations />
+          </EuiFlexItem>
+          {isTimelineFlow && (
+            <EuiFlexItem>
+              <FileContext />
+            </EuiFlexItem>
+          )}
         </>
+      ) : isTimelineFlow ? (
+        <EuiFlexItem>
+          <ActivityTimeline />
+        </EuiFlexItem>
       ) : (
         <>
           <EuiFlexItem>

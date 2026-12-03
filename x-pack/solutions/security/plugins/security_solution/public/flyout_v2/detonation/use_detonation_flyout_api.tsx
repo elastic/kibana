@@ -14,9 +14,10 @@ import { useOpenFlyout } from '../shared/hooks/use_open_flyout';
 import { buildFlyoutNavTitle } from '../shared/utils/build_flyout_nav_title';
 import { useFlyoutSessionContext } from '../session_context';
 import { useKibana } from '../../common/lib/kibana';
-import { startDetonationJob } from './detonation_jobs';
+import { cancelDetonationJob, startDetonationJob } from './detonation_jobs';
 import { DETONATION_COMPLETE_TITLE, DetonationCompleteToastContent } from './submitted_toast';
 import { DETONATION_REPORT_TITLE } from './translations';
+import type { DetonationFlyoutStatus } from './main';
 
 // Lazy-loaded so the report only loads when the flyout is opened.
 const DetonationReport = lazy(() =>
@@ -26,6 +27,12 @@ const DetonationReport = lazy(() =>
 export interface OpenDetonationFlyoutParams {
   /** Show the existing report straight away, without the "Detonating" step. */
   skipDetonation?: boolean;
+  /** Status of the detonation to show: loader, queued, error or the report (default). */
+  status?: DetonationFlyoutStatus;
+  /** Name of the file, shown while the detonation is queued, running or failed. */
+  fileName?: string;
+  /** Show a "Generate" prompt instead of the AI summary. */
+  noAiSummary?: boolean;
 }
 
 export interface DetonationFlyoutApi {
@@ -80,15 +87,32 @@ export const useDetonationFlyoutApi = (): DetonationFlyoutApi => {
   );
 
   const openDetonationFlyoutAsChild = useCallback(
-    ({ skipDetonation = false }: OpenDetonationFlyoutParams = {}) => {
+    ({
+      skipDetonation = false,
+      noAiSummary = false,
+      status,
+      fileName,
+    }: OpenDetonationFlyoutParams = {}) => {
       const properties: OverlaySystemFlyoutOpenOptions = {
         ...defaultDocumentFlyoutProperties,
         historyKey,
         session: FLYOUT_SESSION_KIND.INHERIT,
         title: buildFlyoutNavTitle(DETONATION_REPORT_TITLE),
       };
-      openFlyout(
-        <DetonationReport skipDetonation={skipDetonation} jobId={startJob(skipDetonation)} />,
+      const jobId = startJob(skipDetonation);
+      const flyoutRef: { current?: { close: () => void } } = {};
+      flyoutRef.current = openFlyout(
+        <DetonationReport
+          skipDetonation={skipDetonation}
+          status={status}
+          fileName={fileName}
+          noAiSummary={noAiSummary}
+          jobId={jobId}
+          onCancel={() => {
+            cancelDetonationJob(jobId);
+            flyoutRef.current?.close();
+          }}
+        />,
         properties,
         undefined,
         FLYOUT_SESSION_KIND.INHERIT
@@ -98,15 +122,32 @@ export const useDetonationFlyoutApi = (): DetonationFlyoutApi => {
   );
 
   const openDetonationFlyout = useCallback(
-    ({ skipDetonation = false }: OpenDetonationFlyoutParams = {}) => {
+    ({
+      skipDetonation = false,
+      noAiSummary = false,
+      status,
+      fileName,
+    }: OpenDetonationFlyoutParams = {}) => {
       const properties: OverlaySystemFlyoutOpenOptions = {
         ...defaultDocumentFlyoutProperties,
         historyKey,
         session: sessionMode,
         title: DETONATION_REPORT_TITLE,
       };
-      openFlyout(
-        <DetonationReport skipDetonation={skipDetonation} jobId={startJob(skipDetonation)} />,
+      const jobId = startJob(skipDetonation);
+      const flyoutRef: { current?: { close: () => void } } = {};
+      flyoutRef.current = openFlyout(
+        <DetonationReport
+          skipDetonation={skipDetonation}
+          status={status}
+          fileName={fileName}
+          noAiSummary={noAiSummary}
+          jobId={jobId}
+          onCancel={() => {
+            cancelDetonationJob(jobId);
+            flyoutRef.current?.close();
+          }}
+        />,
         properties,
         undefined,
         sessionMode

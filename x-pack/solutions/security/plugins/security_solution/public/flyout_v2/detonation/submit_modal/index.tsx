@@ -7,16 +7,16 @@
 
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import {
+  EuiAccordion,
   EuiButton,
   EuiButtonEmpty,
   EuiButtonGroup,
-  EuiDescriptionList,
   EuiFieldText,
   EuiFilePicker,
-  EuiCopy,
   EuiFlexGroup,
   EuiFlexItem,
   EuiForm,
+  EuiIcon,
   EuiFormRow,
   EuiModal,
   EuiModalBody,
@@ -26,8 +26,6 @@ import {
   EuiPanel,
   EuiSpacer,
   EuiSelect,
-  EuiToolTip,
-  EuiButtonIcon,
   EuiText,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -78,8 +76,12 @@ export interface DetonateSubmitModalProps {
  * calls `onSubmit`.
  */
 export const DetonateSubmitModal = memo(
-  ({ sample, onClose, onSubmit, onSeeAnalysis }: DetonateSubmitModalProps) => {
+  ({ sample: initialSample, onClose, onSubmit, onSeeAnalysis }: DetonateSubmitModalProps) => {
+    // Removing the sample from the alert switches the form to uploading a file or entering a URL.
+    const [isSampleRemoved, setIsSampleRemoved] = useState(false);
+    const sample = isSampleRemoved ? undefined : initialSample;
     const modalTitleId = useGeneratedHtmlId({ prefix: 'detonateSubmitModalTitle' });
+    const advancedOptionsId = useGeneratedHtmlId({ prefix: 'detonateAdvancedOptions' });
     const [os, setOs] = useState('windows11');
     const [source, setSource] = useState<SampleSource>('upload');
     const [url, setUrl] = useState('');
@@ -115,56 +117,74 @@ export const DetonateSubmitModal = memo(
             {i18n.MODAL_DESCRIPTION}
           </EuiText>
           <EuiSpacer size="m" />
+          <EuiPanel
+            color="subdued"
+            hasBorder
+            hasShadow={false}
+            paddingSize="m"
+            data-test-subj="detonateDefendBanner"
+          >
+            <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
+              <EuiFlexItem grow={false} css={{ width: 48, height: 48 }}>
+                <EuiIcon type="logoSecurity" size="xxl" aria-hidden={true} css={{ width: '100%', height: '100%' }} />
+              </EuiFlexItem>
+              <EuiFlexItem>
+                <EuiText size="s">{i18n.DEFEND_BANNER_TEXT}</EuiText>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiPanel>
+          <EuiSpacer size="s" />
+          <KbnInfoCallout
+            size="s"
+            text={<p>{i18n.PROCESSING_TIME}</p>}
+            data-test-subj="detonateProcessingTime"
+          />
+          <EuiSpacer size="m" />
           <EuiForm component="form" id="detonateSubmitForm" onSubmit={handleSubmit}>
             {sample ? (
-              <EuiPanel hasBorder hasShadow={false} paddingSize="m">
-                <EuiDescriptionList
-                  type="column"
-                  compressed
-                  columnWidths={[1, 2]}
-                  listItems={[
-                    { title: i18n.FILE_NAME, description: sample.fileName },
-                    {
-                      title: i18n.SHA_256,
-                      description: (
-                        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-                          <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
-                            <EuiText
-                              size="s"
-                              css={{
-                                maxWidth: 220,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                              title={sample.sha256}
-                              data-test-subj="detonateSampleSha"
-                            >
-                              {sample.sha256}
-                            </EuiText>
-                          </EuiFlexItem>
-                          <EuiFlexItem grow={false}>
-                            <EuiCopy textToCopy={sample.sha256}>
-                              {(copy) => (
-                                <EuiToolTip content={i18n.COPY_SHA} disableScreenReaderOutput>
-                                  <EuiButtonIcon
-                                    iconType="copy"
-                                    aria-label={i18n.COPY_SHA}
-                                    size="xs"
-                                    color="text"
-                                    onClick={copy}
-                                    data-test-subj="detonateCopySha"
-                                  />
-                                </EuiToolTip>
-                              )}
-                            </EuiCopy>
-                          </EuiFlexItem>
-                        </EuiFlexGroup>
-                      ),
-                    },
-                    { title: i18n.HOST, description: sample.hostName },
-                  ]}
-                />
+              <EuiPanel
+                hasShadow={false}
+                paddingSize="l"
+                color="transparent"
+                css={({ euiTheme }) => ({
+                  border: `1px dashed ${euiTheme.colors.darkShade}`,
+                  borderRadius: euiTheme.border.radius.medium,
+                })}
+                data-test-subj="detonateSamplePanel"
+              >
+                <EuiFlexGroup
+                  direction="column"
+                  alignItems="center"
+                  gutterSize="s"
+                  responsive={false}
+                >
+                  <EuiFlexItem grow={false}>
+                    <svg
+                      width="24"
+                      height="24"
+                      viewBox="0 0 16 16"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M8.354.646a.5.5 0 0 0-.708 0l-3 3a.5.5 0 1 0 .708.708L7.5 1.707V10.5a.5.5 0 0 0 1 0V1.707l2.646 2.647a.5.5 0 0 0 .708-.708l-3-3ZM1 11.5a.5.5 0 0 1 .5.5v2h13v-2a.5.5 0 0 1 1 0v2.5a.5.5 0 0 1-.5.5H1a.5.5 0 0 1-.5-.5V12a.5.5 0 0 1 .5-.5Z" />
+                    </svg>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiText size="s" textAlign="center" title={sample.sha256}>
+                      <strong data-test-subj="detonateSampleFileName">{sample.fileName}</strong>
+                    </EuiText>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiButtonEmpty
+                      size="xs"
+                      flush="both"
+                      onClick={() => setIsSampleRemoved(true)}
+                      data-test-subj="detonateRemoveSample"
+                    >
+                      {i18n.REMOVE}
+                    </EuiButtonEmpty>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
 
                 {sample.isDetonated && (
                   <>
@@ -222,20 +242,28 @@ export const DetonateSubmitModal = memo(
               </>
             )}
             <EuiSpacer size="m" />
-            <EuiFormRow label={i18n.OPERATING_SYSTEM} fullWidth>
-              <EuiSelect
-                fullWidth
-                options={OS_OPTIONS}
-                value={os}
-                onChange={(e) => setOs(e.target.value)}
-                data-test-subj="detonateOperatingSystem"
-              />
-            </EuiFormRow>
+            <EuiAccordion
+              id={advancedOptionsId}
+              buttonContent={<EuiText size="s">{i18n.ADVANCED_OPTIONS}</EuiText>}
+              paddingSize="s"
+              css={({ euiTheme }) => ({
+                '.euiAccordion__button, .euiAccordion__button:hover, .euiAccordion__button .euiText, .euiAccordion__arrow':
+                  { color: euiTheme.colors.primaryText },
+              })}
+              data-test-subj="detonateAdvancedOptions"
+            >
+              <EuiFormRow label={i18n.OPERATING_SYSTEM} fullWidth>
+                <EuiSelect
+                  fullWidth
+                  options={OS_OPTIONS}
+                  value={os}
+                  onChange={(e) => setOs(e.target.value)}
+                  data-test-subj="detonateOperatingSystem"
+                />
+              </EuiFormRow>
+            </EuiAccordion>
           </EuiForm>
-          <EuiSpacer size="m" />
-          <EuiText size="xs" color="subdued" data-test-subj="detonateProcessingTime">
-            {i18n.PROCESSING_TIME}
-          </EuiText>
+
         </EuiModalBody>
         <EuiModalFooter>
           <EuiButtonEmpty onClick={onClose} data-test-subj="detonateCancel">

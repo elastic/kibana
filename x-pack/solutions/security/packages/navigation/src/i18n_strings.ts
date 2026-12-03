@@ -22,6 +22,11 @@ export const i18nStrings = {
         defaultMessage: 'Views',
       }),
     },
+    sandbox: {
+      title: i18n.translate('securitySolutionPackages.navLinks.alertDetections.sandbox', {
+        defaultMessage: 'Sandbox',
+      }),
+    },
   },
   rules: {
     title: i18n.translate('securitySolutionPackages.navLinks.rules', {

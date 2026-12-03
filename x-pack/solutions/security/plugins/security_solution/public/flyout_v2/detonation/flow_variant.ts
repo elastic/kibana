@@ -16,8 +16,7 @@ export type FlowVariant = 'modal' | 'toast' | 'chat';
 
 export const FLOW_VARIANT_OPTIONS: Array<{ value: FlowVariant; text: string }> = [
   { value: 'modal', text: 'Flow modal' },
-  { value: 'toast', text: 'Flow toast' },
-  { value: 'chat', text: 'Flow chat' },
+  { value: 'chat', text: 'Activity timeline' },
 ];
 
 // Tiny external store: the selector lives in the Kibana top bar, outside the app's React tree.

@@ -14,6 +14,7 @@ import {
   EuiInMemoryTable,
   EuiPanel,
   EuiTitle,
+  EuiToolTip,
 } from '@elastic/eui';
 import { HIGHLIGHTED_FIELDS } from '../report_data';
 import * as i18n from '../translations';
@@ -27,7 +28,7 @@ interface HighlightedFieldRow {
 
 /**
  * Highlighted fields of the detonation, laid out like the highlighted fields in the alert flyout:
- * a title with an Edit button, and a bordered panel with a compact Field / Value table.
+ * a title with an Add Field button, and a bordered panel with a compact Field / Value table.
  */
 export const HighlightedFields = memo(() => {
   const columns = useMemo<Array<EuiBasicTableColumn<HighlightedFieldRow>>>(
@@ -65,9 +66,16 @@ export const HighlightedFields = memo(() => {
             </EuiTitle>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="xs" iconType="pencil" data-test-subj="detonationEditHighlighted">
-              {i18n.EDIT}
-            </EuiButtonEmpty>
+            <EuiToolTip content={i18n.EDIT_HIGHLIGHTED_FIELDS}>
+              <EuiButtonEmpty
+                size="s"
+                iconType="plus"
+                aria-label={i18n.EDIT_HIGHLIGHTED_FIELDS}
+                data-test-subj="detonationEditHighlighted"
+              >
+                {i18n.ADD_FIELD}
+              </EuiButtonEmpty>
+            </EuiToolTip>
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlexItem>

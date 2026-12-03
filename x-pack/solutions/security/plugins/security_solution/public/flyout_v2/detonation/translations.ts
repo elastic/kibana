@@ -247,3 +247,125 @@ export const OPEN_GH_TICKET = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.openGhTicket',
   { defaultMessage: 'Open GH ticket' }
 );
+
+export const ADD_FIELD = i18n.translate('xpack.securitySolution.flyoutV2.detonation.addField', {
+  defaultMessage: 'Add Field',
+});
+export const EDIT_HIGHLIGHTED_FIELDS = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.editHighlightedFields',
+  { defaultMessage: 'Edit highlighted fields' }
+);
+
+export const GENERATE = i18n.translate('xpack.securitySolution.flyoutV2.detonation.generate', {
+  defaultMessage: 'Generate',
+});
+export const GENERATE_AI_SUMMARY_TEXT = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.generateAiSummaryText',
+  {
+    defaultMessage:
+      'Create AI summary of the entity to better understand its key characteristics and see recommended actions.',
+  }
+);
+
+export const CANCEL_DETONATION = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.cancelDetonation',
+  { defaultMessage: 'Cancel' }
+);
+
+export const CANCEL_DETONATION_CONFIRM_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.cancelConfirmTitle',
+  { defaultMessage: 'Cancel this detonation?' }
+);
+export const CANCEL_DETONATION_CONFIRM_BODY = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.cancelConfirmBody',
+  { defaultMessage: 'The sample will stop running in the sandbox and no report will be created.' }
+);
+export const CANCEL_DETONATION_CONFIRM = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.cancelConfirm',
+  { defaultMessage: 'Cancel detonation' }
+);
+export const KEEP_DETONATING = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.keepDetonating',
+  { defaultMessage: 'Keep detonating' }
+);
+
+export const EDIT_RULE = i18n.translate('xpack.securitySolution.flyoutV2.detonation.editRule', {
+  defaultMessage: 'Edit rule',
+});
+export const EDIT_RULE_DESCRIPTION = (ruleName: string) =>
+  i18n.translate('xpack.securitySolution.flyoutV2.detonation.editRuleDescription', {
+    defaultMessage: 'Review and tune {ruleName} to change how it detects and responds to this file.',
+    values: { ruleName },
+  });
+
+export const VISUALIZATIONS = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.visualizations',
+  { defaultMessage: 'Visualizations' }
+);
+export const DETONATED_FILE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.detonatedFile',
+  { defaultMessage: 'Detonated file' }
+);
+
+export const STATUS_QUEUED = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.statusQueued',
+  { defaultMessage: 'Queued' }
+);
+export const STATUS_ERROR = i18n.translate('xpack.securitySolution.flyoutV2.detonation.statusError', {
+  defaultMessage: 'Error',
+});
+export const STATUS_IN_PROGRESS = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.statusInProgress',
+  { defaultMessage: 'In progress' }
+);
+export const DETONATION_QUEUED_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.queuedTitle',
+  { defaultMessage: 'Queued' }
+);
+export const DETONATION_QUEUED_TEXT = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.queuedText',
+  { defaultMessage: 'Waiting for a free sandbox to start the detonation.' }
+);
+export const DETONATION_QUEUED_CALLOUT_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.queuedCalloutTitle',
+  { defaultMessage: 'Detonation will start automatically.' }
+);
+export const DETONATION_ERROR_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.errorTitle',
+  { defaultMessage: 'Detonation failed' }
+);
+export const DETONATION_ERROR_TEXT = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.errorText',
+  { defaultMessage: "The sandbox couldn't finish detonating this file." }
+);
+export const DETONATION_ERROR_CALLOUT_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.errorCalloutTitle',
+  { defaultMessage: 'Sandbox error SBX-1042' }
+);
+export const DETONATION_ERROR_CALLOUT_TEXT = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.errorCalloutText',
+  {
+    defaultMessage:
+      "The sample couldn't be loaded into the VM: unsupported file type for the selected environment (Windows 11 x64). No report was created.",
+  }
+);
+
+export const TAB_ACTIVITY = i18n.translate('xpack.securitySolution.flyoutV2.detonation.tabActivity', {
+  defaultMessage: 'Activity',
+});
+export const TIMELINE_DAY = i18n.translate('xpack.securitySolution.flyoutV2.detonation.timelineDay', {
+  defaultMessage: 'Wednesday, Nov 11',
+});
+export const TIMELINE_SUMMARY = (count: number) =>
+  i18n.translate('xpack.securitySolution.flyoutV2.detonation.timelineSummary', {
+    defaultMessage: 'All {count} events seen while the file ran',
+    values: { count },
+  });
+export const OLDEST_FIRST = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.oldestFirst',
+  { defaultMessage: 'Oldest first' }
+);
+export const NEWEST_FIRST = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.newestFirst',
+  { defaultMessage: 'Newest first' }
+);

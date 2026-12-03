@@ -15,13 +15,19 @@ const t = (key: string, defaultMessage: string) =>
 export const MODAL_TITLE = t('title', 'Submit for detonation');
 export const MODAL_DESCRIPTION = t(
   'description',
-  'Run the sample in an isolated sandbox and get a behavior report with a verdict. This runs on Elastic Defend as part of the Complete Detection suite.'
+  'Run the sample in an isolated sandbox and get a behavior report with a verdict.'
+);
+export const DEFEND_BANNER_TEXT = t(
+  'defendBannerText',
+  'This runs on Elastic Defend as part of the Complete Detection suite.'
 );
 export const FILE_NAME = t('fileName', 'File name');
 export const SHA_256 = t('sha256', 'SHA-256');
 export const HOST = t('host', 'Host');
+export const REMOVE = t('remove', 'Remove');
 export const CANCEL = t('cancel', 'Cancel');
 export const SUBMIT = t('submit', 'Submit');
+export const ADVANCED_OPTIONS = t('advancedOptions', 'Advanced options');
 export const OPERATING_SYSTEM = t('operatingSystem', 'Operating System');
 export const COPY_SHA = t('copySha', 'Copy SHA-256');
 export const ALREADY_DETONATED_TITLE = t(

@@ -99,6 +99,13 @@ export interface EmbeddableConversationProps {
   greetingMessage?: string;
 
   /**
+   * Optional suggested questions shown on the empty "new conversation" screen. When provided
+   * they replace the default conversation starters. Clicking one sends its label as the message.
+   * Labels are rendered as plain text; embedders are expected to pass already-translated strings.
+   */
+  conversationStarters?: Array<{ label: string }>;
+
+  /**
    * Browser API tools that the agent can use to interact with the page.
    * Tools are executed browser-side when the LLM requests them.
    *

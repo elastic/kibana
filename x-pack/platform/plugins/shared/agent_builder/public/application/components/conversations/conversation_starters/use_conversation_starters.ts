@@ -9,6 +9,7 @@ import { useCallback, useMemo } from 'react';
 import type { ConversationStarter } from '@kbn/agent-builder-common';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import { useAgentId } from '../../../hooks/use_conversation';
+import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useAgentModel } from '../../../hooks/agents/use_agent_model';
 import { useExperimentalFeatures } from '../../../hooks/use_experimental_features';
 import { useSubmitMessage } from '../../../hooks/use_submit_message';
@@ -16,7 +17,6 @@ import { DEFAULT_CONVERSATION_STARTERS } from './default_conversation_starters';
 import type { ConversationStartersSource } from './resolve_conversation_starters';
 import { resolveConversationStarters } from './resolve_conversation_starters';
 
-const STARTERS_SOURCE: ConversationStartersSource = 'default';
 
 /**
  * The starters to show, and how to send one. They are shown for the default Elastic AI agent only,
@@ -29,14 +29,20 @@ export const useConversationStarters = () => {
   const { isLoading: isAgentModelLoading } = useAgentModel(agentId);
   const isExperimentalFeaturesEnabled = useExperimentalFeatures();
 
+  const { conversationStarters } = useConversationContext();
+
   const canShow = isExperimentalFeaturesEnabled && agentId === agentBuilderDefaultAgentId;
+  // Starters passed in by the embedder (e.g. a flyout opening the chat) always win.
+  const hasEmbedderStarters = Boolean(conversationStarters && conversationStarters.length > 0);
 
   const starters = useMemo(
     () =>
-      canShow
+      hasEmbedderStarters
+        ? resolveConversationStarters({ defaultStarters: conversationStarters })
+        : canShow
         ? resolveConversationStarters({ defaultStarters: DEFAULT_CONVERSATION_STARTERS })
         : [],
-    [canShow]
+    [canShow, hasEmbedderStarters, conversationStarters]
   );
 
   const onSelect = useCallback(
@@ -48,7 +54,7 @@ export const useConversationStarters = () => {
 
   return {
     starters,
-    source: STARTERS_SOURCE,
+    source: (hasEmbedderStarters ? 'application' : 'default') as ConversationStartersSource,
     onSelect,
     isDisabled: isCreatingConversation || isAgentModelLoading,
   };

@@ -335,6 +335,10 @@ export const TakeActionButton = memo(
               files={detonateFiles}
               isSubmitting={isDetonateSubmitting}
               submitLabel={flowVariant === 'toast' ? DETONATE_ACTION : undefined}
+              onViewResults={() => {
+                closePopoverHandler();
+                openDetonationFlyoutAsChild({ skipDetonation: true });
+              }}
               onContinue={(file) => {
                 if (flowVariant === 'toast') {
                   submitDetonationWithToast(file);
@@ -352,6 +356,7 @@ export const TakeActionButton = memo(
         closePopoverHandler,
         flowVariant,
         isDetonateSubmitting,
+        openDetonationFlyoutAsChild,
         submitDetonationWithToast,
       ]
     );

@@ -10,7 +10,9 @@ import {
   EuiAvatar,
   EuiBadge,
   EuiBasicTable,
+  EuiButtonEmpty,
   EuiButtonIcon,
+  EuiConfirmModal,
   EuiCopy,
   EuiFieldSearch,
   EuiFlexGroup,
@@ -117,13 +119,15 @@ const StatusCell = memo(({ row }: { row: DetonationRow }) => {
         data-test-subj="detonateStatusProgress"
       >
         <EuiFlexItem grow={false} css={{ width: 110 }}>
-          <EuiProgress
-            size="s"
-            color="primary"
-            value={progress}
-            max={100}
-            aria-label={i18n.STATUS_IN_PROGRESS}
-          />
+          <EuiToolTip content={i18n.STARTING_VM} display="block">
+            <EuiProgress
+              size="s"
+              color="primary"
+              value={progress}
+              max={100}
+              aria-label={i18n.STATUS_IN_PROGRESS}
+            />
+          </EuiToolTip>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiText size="xs" color="subdued">{`${Math.round(progress)}%`}</EuiText>
@@ -151,6 +155,9 @@ export const DetonatePage = memo(() => {
     submitters: [],
     statuses: [],
   });
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
+  const [rowsToDelete, setRowsToDelete] = useState<DetonationRow[]>([]);
+  const [selectedRows, setSelectedRows] = useState<DetonationRow[]>([]);
   const pendingDetonations = usePendingDetonations();
   const [now, setNow] = useState(() => Date.now());
 
@@ -210,6 +217,9 @@ export const DetonatePage = memo(() => {
   const filteredRows = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
     return rows.filter((row) => {
+      if (deletedIds.includes(row.id)) {
+        return false;
+      }
       if (filters.verdicts.length > 0 && !filters.verdicts.includes(row.verdict ?? '')) {
         return false;
       }
@@ -232,6 +242,12 @@ export const DetonatePage = memo(() => {
       ].some((value) => value.toLowerCase().includes(term));
     });
   }, [rows, searchTerm, filters]);
+
+  const deleteRows = useCallback((toDelete: DetonationRow[]) => {
+    const ids = toDelete.map((row) => row.id);
+    setDeletedIds((current) => [...current, ...ids]);
+    setSelectedRows((current) => current.filter((row) => !ids.includes(row.id)));
+  }, []);
 
   const handleSubmit = useCallback(() => {
     setIsSubmitModalOpen(false);
@@ -257,17 +273,21 @@ export const DetonatePage = memo(() => {
       {
         field: 'fileName',
         name: i18n.COLUMN_FILE,
-        render: (fileName: string, row: DetonationRow) =>
-          row.status !== 'complete' ? (
-            <EuiText size="s">{fileName}</EuiText>
-          ) : (
-            <EuiLink
-              onClick={() => openDetonationFlyout({ skipDetonation: true })}
-              data-test-subj="detonateRowLink"
-            >
-              {fileName}
-            </EuiLink>
-          ),
+        render: (fileName: string, row: DetonationRow) => (
+          <EuiLink
+            onClick={() =>
+              openDetonationFlyout({
+                skipDetonation: true,
+                noAiSummary: row.noAiSummary,
+                status: row.status,
+                fileName: row.fileName,
+              })
+            }
+            data-test-subj="detonateRowLink"
+          >
+            {fileName}
+          </EuiLink>
+        ),
       },
       {
         field: 'sha256',
@@ -325,15 +345,20 @@ export const DetonatePage = memo(() => {
       },
       {
         name: i18n.COLUMN_ACTIONS,
-        width: '100px',
+        width: '130px',
         actions: [
           {
             name: i18n.ACTION_VIEW_REPORT,
             description: i18n.ACTION_VIEW_REPORT_DESCRIPTION,
             icon: 'eye',
             type: 'icon',
-            enabled: (row: DetonationRow) => row.status === 'complete',
-            onClick: () => openDetonationFlyout({ skipDetonation: true }),
+            onClick: (row: DetonationRow) =>
+              openDetonationFlyout({
+                skipDetonation: true,
+                noAiSummary: row.noAiSummary,
+                status: row.status,
+                fileName: row.fileName,
+              }),
             'data-test-subj': 'detonateActionViewReport',
           },
           {
@@ -354,6 +379,15 @@ export const DetonatePage = memo(() => {
             enabled: (row: DetonationRow) => !isRunning(row),
             onClick: () => openDetonationFlyout(),
             'data-test-subj': 'detonateActionRedetonate',
+          },
+          {
+            name: i18n.ACTION_DELETE,
+            description: i18n.ACTION_DELETE_DESCRIPTION,
+            icon: 'trash',
+            color: 'danger',
+            type: 'icon',
+            onClick: (row: DetonationRow) => setRowsToDelete([row]),
+            'data-test-subj': 'detonateActionDelete',
           },
         ],
       },
@@ -393,13 +427,79 @@ export const DetonatePage = memo(() => {
       <EuiSpacer size="m" />
       <DetonateWidgets rows={rows} />
       <EuiSpacer size="m" />
+      {selectedRows.length > 0 && (
+        <>
+          <EuiFlexGroup
+            gutterSize="s"
+            alignItems="center"
+            responsive={false}
+            data-test-subj="detonateBulkActions"
+          >
+            <EuiFlexItem grow={false}>
+              <EuiText size="s">{i18n.SELECTED_COUNT(selectedRows.length)}</EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                iconType="refresh"
+                isDisabled={selectedRows.some(isRunning)}
+                onClick={() => {
+                  openDetonationFlyout();
+                  setSelectedRows([]);
+                }}
+                data-test-subj="detonateBulkRedetonate"
+              >
+                {i18n.ACTION_REDETONATE}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                color="danger"
+                iconType="trash"
+                onClick={() => setRowsToDelete(selectedRows)}
+                data-test-subj="detonateBulkDelete"
+              >
+                {i18n.ACTION_DELETE}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+          <EuiSpacer size="s" />
+        </>
+      )}
       <EuiBasicTable
         tableCaption={i18n.TABLE_CAPTION}
         items={filteredRows}
         columns={columns}
         itemId="id"
         tableLayout="auto"
+        selection={{
+          onSelectionChange: setSelectedRows,
+          selectable: () => true,
+          selectableMessage: () => '',
+        }}
       />
+      {rowsToDelete.length > 0 && (
+        <EuiConfirmModal
+          title={i18n.DELETE_CONFIRM_TITLE(rowsToDelete.length)}
+          onCancel={() => setRowsToDelete([])}
+          onConfirm={() => {
+            deleteRows(rowsToDelete);
+            setRowsToDelete([]);
+          }}
+          cancelButtonText={i18n.DELETE_CONFIRM_CANCEL}
+          confirmButtonText={i18n.ACTION_DELETE}
+          buttonColor="danger"
+          defaultFocusedButton="cancel"
+          data-test-subj="detonateDeleteConfirmModal"
+        >
+          <p>
+            {rowsToDelete.length === 1
+              ? i18n.DELETE_CONFIRM_BODY_ONE(rowsToDelete[0].fileName)
+              : i18n.DELETE_CONFIRM_BODY_MANY(rowsToDelete.length)}
+          </p>
+        </EuiConfirmModal>
+      )}
       {isSubmitModalOpen && (
         <DetonateSubmitModal onClose={() => setIsSubmitModalOpen(false)} onSubmit={handleSubmit} />
       )}

@@ -25,6 +25,7 @@ import type { RuleResponseAction } from '../../../common/api/detection_engine/mo
 import { ResponseActionTypesEnum } from '../../../common/api/detection_engine/model/rule_response_actions';
 import { OsqueryResponseAction } from './osquery/osquery_response_action';
 import { getActionDetails } from './constants';
+import { DETONATE_RESPONSE_ACTION_TYPE_ID } from './get_supported_response_actions';
 import { useFormData } from '../../shared_imports';
 import type { ArrayItem } from '../../shared_imports';
 
@@ -54,6 +55,16 @@ const ResponseActionTypeFormComponent = ({ item, onDeleteAction }: ResponseActio
     }
     if (action?.actionTypeId === ResponseActionTypesEnum['.endpoint']) {
       return <EndpointResponseAction item={item} editDisabled={editDisabled} />;
+    }
+    if ((action?.actionTypeId as string) === DETONATE_RESPONSE_ACTION_TYPE_ID) {
+      return (
+        <EuiText size="s" color="subdued" data-test-subj="detonate-response-action">
+          {i18n.translate('xpack.securitySolution.actionTypeForm.detonateDescription', {
+            defaultMessage:
+              'Files from the alert are submitted to a sandbox for detonation each time the rule creates an alert. The behavior report and verdict are added to the alert.',
+          })}
+        </EuiText>
+      );
     }
     // Place for other ResponseActionTypes
     return null;

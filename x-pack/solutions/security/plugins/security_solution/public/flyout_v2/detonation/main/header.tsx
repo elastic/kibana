@@ -23,6 +23,7 @@ import {
 import { css } from '@emotion/react';
 import { REPORT } from '../report_data';
 import * as i18n from '../translations';
+import { toTitleCase } from '../title_case';
 
 export const DETONATION_HEADER_TEST_ID = 'detonationReportHeader';
 
@@ -97,7 +98,7 @@ CopyableValue.displayName = 'CopyableValue';
 export const Header = memo(() => (
   <div data-test-subj={DETONATION_HEADER_TEST_ID}>
     <EuiTitle size="xxs">
-      <h3>{i18n.DETONATION_REPORT_TITLE.toUpperCase()}</h3>
+      <h3>{toTitleCase(i18n.DETONATION_REPORT_TITLE)}</h3>
     </EuiTitle>
     <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
       <EuiFlexItem grow={false}>

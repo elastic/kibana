@@ -6,26 +6,30 @@
  */
 
 import type { FC } from 'react';
-import React, { memo } from 'react';
+import React, { memo, useState } from 'react';
 import {
   EuiButton,
+  EuiButtonEmpty,
+  EuiConfirmModal,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyoutBody,
   EuiFlyoutFooter,
   EuiFlyoutHeader,
-  EuiLoadingSpinner,
+  EuiHealth,
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { useKibana } from '../../../common/lib/kibana';
 import { APP_UI_ID, SecurityPageName } from '../../../../common/constants';
+import detonateLoadingSvg from './detonate_loading.svg';
 import { Header } from './header';
 import { Content } from './content';
 import { Footer } from './footer';
 import { useIsDetonationJobDone } from '../detonation_jobs';
 import * as i18n from '../translations';
+import { toTitleCase } from '../title_case';
 
 export const DETONATION_LOADING_TEST_ID = 'detonationReportLoading';
 
@@ -33,25 +37,76 @@ export const DETONATION_LOADING_TEST_ID = 'detonationReportLoading';
  * Detonation report flyout (prototype): shows a "Detonating" spinner until the detonation job
  * is done, then the report.
  */
+/** Which state of the detonation the flyout shows. */
+export type DetonationFlyoutStatus = 'complete' | 'in_progress' | 'queued' | 'error';
+
 export interface DetonationReportProps {
   /** Show the existing report straight away, without the "Detonating" step. */
   skipDetonation?: boolean;
+  /**
+   * Status of the detonation to show. Without it, the flyout shows "Detonating" until the job is
+   * done and then the report.
+   */
+  status?: DetonationFlyoutStatus;
+  /** Name of the file, shown in the queued, detonating and error states. */
+  fileName?: string;
+  /** Show a "Generate" prompt instead of the AI summary. */
+  noAiSummary?: boolean;
+  /** Cancels the running detonation and closes the flyout. */
+  onCancel?: () => void;
   /** Id of the running detonation job; the report is shown once it is done. */
   jobId?: string;
 }
 
-export const DetonationReport: FC<DetonationReportProps> = memo(
-  ({ skipDetonation = false, jobId }) => {
-    const isJobDone = useIsDetonationJobDone(skipDetonation ? undefined : jobId);
-    const isDetonating = !isJobDone;
-    const { application } = useKibana().services;
+const StatusIcon = ({ kind }: { kind: 'queued' | 'error' }) => (
+  <svg
+    width="64"
+    height="64"
+    viewBox="0 0 24 24"
+    fill="none"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    stroke={kind === 'error' ? '#bd271e' : '#69707d'}
+    aria-hidden="true"
+    data-test-subj={`detonationStatusIcon-${kind}`}
+  >
+    {kind === 'queued' ? (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </>
+    ) : (
+      <>
+        <path d="M12 3 2 20h20L12 3Z" />
+        <path d="M12 10v4" />
+        <circle cx="12" cy="17" r="0.5" fill="#bd271e" />
+      </>
+    )}
+  </svg>
+);
 
-    if (isDetonating) {
+export const DetonationReport: FC<DetonationReportProps> = memo(
+  ({ skipDetonation = false, status, fileName, noAiSummary = false, onCancel, jobId }) => {
+    const isJobDone = useIsDetonationJobDone(skipDetonation ? undefined : jobId);
+    const view: DetonationFlyoutStatus =
+      status === 'queued' || status === 'error'
+        ? status
+        : status === 'in_progress' || (status === undefined && !isJobDone)
+        ? 'in_progress'
+        : 'complete';
+    const { application } = useKibana().services;
+    const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
+
+    if (view !== 'complete') {
+      const isError = view === 'error';
+      const isQueued = view === 'queued';
+      const canCancel = !isError;
       return (
         <>
           <EuiFlyoutHeader hasBorder>
             <EuiTitle size="xxs">
-              <h3>{i18n.DETONATION_REPORT_TITLE.toUpperCase()}</h3>
+              <h3>{toTitleCase(i18n.DETONATION_REPORT_TITLE)}</h3>
             </EuiTitle>
           </EuiFlyoutHeader>
           <EuiFlyoutBody>
@@ -65,33 +120,94 @@ export const DetonationReport: FC<DetonationReportProps> = memo(
               data-test-subj={DETONATION_LOADING_TEST_ID}
             >
               <EuiFlexItem grow={false}>
-                <EuiLoadingSpinner size="xxl" />
+                {view === 'in_progress' ? (
+                  <img
+                    src={detonateLoadingSvg}
+                    alt=""
+                    width={128}
+                    height={128}
+                    css={{ display: 'block', marginBlockEnd: -24 }}
+                    data-test-subj="detonationLoadingIllustration"
+                  />
+                ) : (
+                  <StatusIcon kind={view} />
+                )}
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiTitle size="s">
-                  <h2>{`${i18n.DETONATING}…`}</h2>
+                  <h2>
+                    {isError
+                      ? i18n.DETONATION_ERROR_TITLE
+                      : isQueued
+                      ? i18n.DETONATION_QUEUED_TITLE
+                      : `${i18n.DETONATING}…`}
+                  </h2>
                 </EuiTitle>
+              </EuiFlexItem>
+              {fileName && (
+                <EuiFlexItem grow={false}>
+                  <EuiText size="s" textAlign="center" data-test-subj="detonationStatusFileName">
+                    <strong>{fileName}</strong>
+                  </EuiText>
+                </EuiFlexItem>
+              )}
+              <EuiFlexItem grow={false}>
+                <EuiHealth
+                  color={isError ? 'danger' : isQueued ? 'subdued' : 'primary'}
+                  data-test-subj="detonationStatusLabel"
+                >
+                  {isError
+                    ? i18n.STATUS_ERROR
+                    : isQueued
+                    ? i18n.STATUS_QUEUED
+                    : i18n.STATUS_IN_PROGRESS}
+                </EuiHealth>
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiText size="s" color="subdued" textAlign="center">
-                  {i18n.DETONATING_SANDBOX}
+                  {isError
+                    ? i18n.DETONATION_ERROR_TEXT
+                    : isQueued
+                    ? i18n.DETONATION_QUEUED_TEXT
+                    : i18n.DETONATING_SANDBOX}
                 </EuiText>
               </EuiFlexItem>
               <EuiFlexItem grow={false} css={{ alignSelf: 'stretch' }}>
-                <KbnInfoCallout
-                  size="s"
-                  title={
-                    <>
-                      <div>{i18n.DETONATING_DURATION}</div>
-                      <div css={{ fontWeight: 'normal' }}>{i18n.DETONATING_NOTIFY}</div>
-                    </>
-                  }
-                  data-test-subj="detonationLoadingCallout"
-                />
+                {isError ? (
+                  <KbnInfoCallout
+                    size="m"
+                    color="danger"
+                    iconType="error"
+                    title={i18n.DETONATION_ERROR_CALLOUT_TITLE}
+                    text={<p>{i18n.DETONATION_ERROR_CALLOUT_TEXT}</p>}
+                    data-test-subj="detonationErrorCallout"
+                  />
+                ) : (
+                  <KbnInfoCallout
+                    size="m"
+                    title={isQueued ? i18n.DETONATION_QUEUED_CALLOUT_TITLE : i18n.DETONATING_DURATION}
+                    text={<p>{i18n.DETONATING_NOTIFY}</p>}
+                    data-test-subj="detonationLoadingCallout"
+                  />
+                )}
               </EuiFlexItem>
-              <EuiFlexItem grow={false} css={{ alignSelf: 'stretch' }}>
+            </EuiFlexGroup>
+          </EuiFlyoutBody>
+          <EuiFlyoutFooter>
+            <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" responsive={false}>
+              {canCancel && (
+                <EuiFlexItem grow={false}>
+                  <EuiButtonEmpty
+                    color="danger"
+                    onClick={() => setIsCancelConfirmOpen(true)}
+                    data-test-subj="detonationCancel"
+                  >
+                    {i18n.CANCEL_DETONATION}
+                  </EuiButtonEmpty>
+                </EuiFlexItem>
+              )}
+              <EuiFlexItem grow={false}>
                 <EuiButton
-                  fullWidth
                   color="primary"
                   onClick={() =>
                     application.navigateToApp(APP_UI_ID, {
@@ -104,7 +220,24 @@ export const DetonationReport: FC<DetonationReportProps> = memo(
                 </EuiButton>
               </EuiFlexItem>
             </EuiFlexGroup>
-          </EuiFlyoutBody>
+          </EuiFlyoutFooter>
+          {isCancelConfirmOpen && (
+            <EuiConfirmModal
+              title={i18n.CANCEL_DETONATION_CONFIRM_TITLE}
+              onCancel={() => setIsCancelConfirmOpen(false)}
+              onConfirm={() => {
+                setIsCancelConfirmOpen(false);
+                onCancel?.();
+              }}
+              cancelButtonText={i18n.KEEP_DETONATING}
+              confirmButtonText={i18n.CANCEL_DETONATION_CONFIRM}
+              buttonColor="danger"
+              defaultFocusedButton="cancel"
+              data-test-subj="detonationCancelConfirmModal"
+            >
+              <p>{i18n.CANCEL_DETONATION_CONFIRM_BODY}</p>
+            </EuiConfirmModal>
+          )}
         </>
       );
     }
@@ -115,7 +248,7 @@ export const DetonationReport: FC<DetonationReportProps> = memo(
           <Header />
         </EuiFlyoutHeader>
         <EuiFlyoutBody>
-          <Content />
+          <Content noAiSummary={noAiSummary} />
         </EuiFlyoutBody>
         <EuiFlyoutFooter>
           <Footer />

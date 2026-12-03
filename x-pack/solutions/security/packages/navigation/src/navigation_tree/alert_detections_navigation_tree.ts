@@ -29,6 +29,12 @@ export const createAlertDetectionsNavigationTree = (): RootNodePanelOpenerDefini
           id: SecurityPageName.alerts,
           link: securityLink(SecurityPageName.alerts),
         },
+      ],
+    },
+    {
+      title: i18nStrings.alertDetections.sandbox.title,
+      breadcrumbStatus: 'hidden',
+      children: [
         {
           id: SecurityPageName.detonate,
           link: securityLink(SecurityPageName.detonate),

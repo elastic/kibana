@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { css } from '@emotion/react';
 import type { EuiSelectableOption } from '@elastic/eui';
-import { EuiBadge, EuiButton, EuiPanel, EuiSelectable, EuiText } from '@elastic/eui';
+import { EuiBadge, EuiButton, EuiPanel, EuiSelectable, EuiText, EuiToolTip } from '@elastic/eui';
 import type { DetonateSample } from './submit_modal';
 import * as i18n from './select_file_translations';
 
@@ -32,6 +32,8 @@ interface DetonateSelectFilePanelProps {
   isSubmitting?: boolean;
   /** Label of the primary button. Defaults to "Continue". */
   submitLabel?: string;
+  /** Called when the badge of an already detonated file is clicked, to open its results. */
+  onViewResults?: (file: DetonateFileOption) => void;
 }
 
 type FileSelectableOption = EuiSelectableOption;
@@ -43,14 +45,33 @@ const getFile = (option: FileSelectableOption) => option.data?.file as DetonateF
 const getRenderedFile = (option: FileSelectableOption): DetonateFileOption | undefined =>
   (option as FileSelectableOption & { file?: DetonateFileOption }).file ?? option.data?.file;
 
-const toOption = (file: DetonateFileOption): FileSelectableOption => ({
+const toOption = (
+  file: DetonateFileOption,
+  onViewResults: (file: DetonateFileOption) => void
+): FileSelectableOption => ({
   key: file.id,
   label: file.fileName,
   data: { file },
   append: file.badge ? (
-    <EuiBadge color={file.badgeColor ?? 'hollow'} data-test-subj={`detonateFileBadge-${file.id}`}>
-      {file.badge}
-    </EuiBadge>
+    file.isDetonated ? (
+      <EuiToolTip content={i18n.VIEW_DETONATE_RESULTS}>
+        <EuiBadge
+          color={file.badgeColor ?? 'hollow'}
+          onClick={(event: React.MouseEvent) => {
+            event.stopPropagation();
+            onViewResults(file);
+          }}
+          onClickAriaLabel={i18n.VIEW_DETONATE_RESULTS}
+          data-test-subj={`detonateFileBadge-${file.id}`}
+        >
+          {file.badge}
+        </EuiBadge>
+      </EuiToolTip>
+    ) : (
+      <EuiBadge color={file.badgeColor ?? 'hollow'} data-test-subj={`detonateFileBadge-${file.id}`}>
+        {file.badge}
+      </EuiBadge>
+    )
   ) : undefined,
 });
 
@@ -59,8 +80,19 @@ const toOption = (file: DetonateFileOption): FileSelectableOption => ({
  * modal opens. Shaped like the "Select workflow" panel: search, option list, primary button.
  */
 export const DetonateSelectFilePanel = memo(
-  ({ files, onContinue, isSubmitting = false, submitLabel }: DetonateSelectFilePanelProps) => {
-    const initialOptions = useMemo(() => files.map(toOption), [files]);
+  ({
+    files,
+    onContinue,
+    isSubmitting = false,
+    submitLabel,
+    onViewResults,
+  }: DetonateSelectFilePanelProps) => {
+    const onViewResultsRef = useRef(onViewResults);
+    onViewResultsRef.current = onViewResults;
+    const initialOptions = useMemo(
+      () => files.map((file) => toOption(file, (f) => onViewResultsRef.current?.(f))),
+      [files]
+    );
     const [options, setOptions] = useState<FileSelectableOption[]>(initialOptions);
 
     const selected = useMemo(() => {
@@ -88,7 +120,12 @@ export const DetonateSelectFilePanel = memo(
           renderOption={(option) => (
             <>
               <EuiText size="s">{option.label}</EuiText>
-              <EuiText size="xs" color="subdued" css={css({ whiteSpace: 'normal' })}>
+              <EuiText
+                size="xs"
+                color="subdued"
+                css={css({ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' })}
+                title={getRenderedFile(option)?.description}
+              >
                 {getRenderedFile(option)?.description}
               </EuiText>
             </>
@@ -97,14 +134,14 @@ export const DetonateSelectFilePanel = memo(
         >
           {(list, search) => (
             <>
-              <EuiPanel paddingSize="s" hasShadow={false} color="transparent">
+              <EuiPanel paddingSize="s" hasShadow={false} hasBorder={false} color="transparent">
                 {search}
               </EuiPanel>
               {list}
             </>
           )}
         </EuiSelectable>
-        <EuiPanel paddingSize="s" hasShadow={false} color="transparent">
+        <EuiPanel paddingSize="s" hasShadow={false} hasBorder={false} color="transparent">
           <EuiButton
             fill
             fullWidth
