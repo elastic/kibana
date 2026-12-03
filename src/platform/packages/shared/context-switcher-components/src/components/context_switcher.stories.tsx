@@ -226,7 +226,10 @@ const SelfHostedScenario = ({
 
   return (
     <EuiPanel color="subdued" paddingSize="m" hasBorder hasShadow={false}>
-      <ContextSwitcher spaces={spaces} allowSpaceSolutionVisibility={allowSpaceSolutionVisibility} />
+      <ContextSwitcher
+        spaces={spaces}
+        allowSpaceSolutionVisibility={allowSpaceSolutionVisibility}
+      />
     </EuiPanel>
   );
 };

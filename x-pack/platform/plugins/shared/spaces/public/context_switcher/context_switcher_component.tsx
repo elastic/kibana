@@ -23,7 +23,7 @@ import {
   useSpaceItems,
   useSpacesInfo,
 } from './hooks';
-import type { Space} from '../../common';
+import type { Space } from '../../common';
 import { ENTER_SPACE_PATH, SPACE_SEARCH_COUNT_THRESHOLD } from '../../common';
 import type { SpacesManager } from '../spaces_manager';
 

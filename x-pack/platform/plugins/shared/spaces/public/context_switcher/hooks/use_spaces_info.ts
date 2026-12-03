@@ -31,10 +31,10 @@ export const useSpacesInfo = (spacesManager: SpacesManager) => {
     return () => sub.unsubscribe();
   }, [spacesManager, spaces, refetch]);
 
-  return { 
-    spaces, 
-    isLoading: isLoading || isRefetching, 
-    activeSpaceId, 
+  return {
+    spaces,
+    isLoading: isLoading || isRefetching,
+    activeSpaceId,
     refetch,
   };
-}
+};
