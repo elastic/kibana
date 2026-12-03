@@ -76,10 +76,10 @@ The Cisco ISE connector exposes the following actions:
 :   Apply an ANC policy to an endpoint, named by its MAC or IP address, to quarantine it or bounce its port. The policy must already exist on the node; list the policies with `listAncPolicies`. Returns the address and the policy that were sent. `alreadyApplied` is `true` when the endpoint already carried this policy, so a repeat call succeeds rather than failing. Read the result back with `listAncEndpoints` and `getAncEndpoint`.
 
 `terminateSession`
-:   Disconnect an endpoint's active session with a change-of-authorization request, optionally bouncing or shutting down the switch port. The policy service node, the network access device address, and the endpoint address are read from the session when they are not given. Returns whether ISE ran the command and the values it was sent.
+:   Disconnect an endpoint's active session with a change-of-authorization request, optionally bouncing or shutting down the switch port. The policy service node, the network access device address, and the endpoint address are read from the session when they are not given. The action fails when ISE reports that the command did not run; otherwise it returns the values it was sent.
 
 `reauthenticateEndpoint`
-:   Re-authenticate an endpoint's active session with a change-of-authorization request, so a new access policy takes effect without disconnecting the device. The policy service node is read from the session when it is not given. Returns whether ISE ran the command and the values it was sent.
+:   Re-authenticate an endpoint's active session with a change-of-authorization request, so a new access policy takes effect without disconnecting the device. The policy service node is read from the session when it is not given. The action fails when ISE reports that the command did not run; otherwise it returns the values it was sent.
 
 ### Release a device [cisco-ise-release-device]
 

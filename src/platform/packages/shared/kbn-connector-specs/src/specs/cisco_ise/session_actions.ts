@@ -25,6 +25,23 @@ import {
 /** ISE reports a true or false result as text. */
 const isTrue = (value: unknown): boolean => String(value).trim().toLowerCase() === 'true';
 
+/**
+ * ISE answers a change-of-authorization request with HTTP 200 and `<results>false</results>` when
+ * the command did not run, so the result is checked here and a refused command fails the action.
+ */
+const coaRoot = (
+  action: string,
+  root: Record<string, unknown>,
+  macAddress: string
+): Record<string, unknown> => {
+  if (!isTrue(root.results)) {
+    throw new Error(
+      `Cisco ISE ${action}: ISE did not run the change of authorization for ${macAddress} (results was not true).`
+    );
+  }
+  return root;
+};
+
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 
@@ -110,7 +127,7 @@ export const sessionActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Disconnect an endpoint active session with a change-of-authorization request, optionally bouncing or shutting down the switch port. The policy service node, the network access device address and the endpoint address are read from the session when they are not given. Returns whether ISE ran the command and the values it was sent.',
+      'Disconnect an endpoint active session with a change-of-authorization request, optionally bouncing or shutting down the switch port. The policy service node, the network access device address and the endpoint address are read from the session when they are not given. Fails when ISE reports that the command did not run; otherwise returns the values it was sent.',
     input: TerminateSessionInputSchema,
     handler: async (ctx, input: TerminateSessionInput) => {
       const action = 'terminateSession';
@@ -133,12 +150,16 @@ export const sessionActions: ConnectorSpec['actions'] = {
           action,
           input: 'destinationIp',
         });
-      const root = mntRoot(
-        await mntRequest(
-          ctx,
-          action,
-          `/CoA/Disconnect/${psnHostname}/${input.macAddress}/${input.portOption}/${nasIp}/${destinationIp}`
-        )
+      const root = coaRoot(
+        action,
+        mntRoot(
+          await mntRequest(
+            ctx,
+            action,
+            `/CoA/Disconnect/${psnHostname}/${input.macAddress}/${input.portOption}/${nasIp}/${destinationIp}`
+          )
+        ),
+        input.macAddress
       );
       return {
         results: isTrue(root.results),
@@ -158,7 +179,7 @@ export const sessionActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'write',
     description:
-      'Re-authenticate an endpoint active session with a change-of-authorization request, so a new access policy takes effect without disconnecting the device. The policy service node is read from the session when it is not given. Returns whether ISE ran the command and the values it was sent.',
+      'Re-authenticate an endpoint active session with a change-of-authorization request, so a new access policy takes effect without disconnecting the device. The policy service node is read from the session when it is not given. Fails when ISE reports that the command did not run; otherwise returns the values it was sent.',
     input: ReauthenticateEndpointInputSchema,
     handler: async (ctx, input: ReauthenticateEndpointInput) => {
       const action = 'reauthenticateEndpoint';
@@ -169,12 +190,16 @@ export const sessionActions: ConnectorSpec['actions'] = {
       const psnHostname =
         input.psnHostname ??
         fromSession(session, 'acs_server', PsnHostnameSchema, { action, input: 'psnHostname' });
-      const root = mntRoot(
-        await mntRequest(
-          ctx,
-          action,
-          `/CoA/Reauth/${psnHostname}/${input.macAddress}/${input.reauthType}`
-        )
+      const root = coaRoot(
+        action,
+        mntRoot(
+          await mntRequest(
+            ctx,
+            action,
+            `/CoA/Reauth/${psnHostname}/${input.macAddress}/${input.reauthType}`
+          )
+        ),
+        input.macAddress
       );
       return {
         results: isTrue(root.results),

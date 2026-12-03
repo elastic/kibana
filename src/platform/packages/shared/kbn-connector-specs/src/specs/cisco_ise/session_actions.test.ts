@@ -165,7 +165,7 @@ describe('Cisco ISE session actions', () => {
     });
 
     it('sends no session lookup when every path part is given', async () => {
-      const ctx = mockCtx({ request: jest.fn().mockResolvedValue(coa('disconnect', 'false')) });
+      const ctx = mockCtx({ request: jest.fn().mockResolvedValue(coa('disconnect', 'true')) });
       const result = await runAction('terminateSession', ctx, {
         macAddress: MAC,
         psnHostname: 'ise-psn-2',
@@ -176,7 +176,21 @@ describe('Cisco ISE session actions', () => {
       expect(sentRequests(ctx).map((r) => r.url)).toEqual([
         `${MNT}/CoA/Disconnect/ise-psn-2/${MAC}/0/10.0.0.1/10.0.0.2`,
       ]);
-      expect(result.results).toBe(false);
+      expect(result.results).toBe(true);
+    });
+
+    it('fails when ISE reports that the disconnect did not run', async () => {
+      const ctx = mockCtx({ request: jest.fn().mockResolvedValue(coa('disconnect', 'false')) });
+      await expect(
+        runAction('terminateSession', ctx, {
+          macAddress: MAC,
+          psnHostname: 'ise-psn-2',
+          nasIp: '10.0.0.1',
+          destinationIp: '10.0.0.2',
+        })
+      ).rejects.toThrow(
+        `Cisco ISE terminateSession: ISE did not run the change of authorization for ${MAC} (results was not true).`
+      );
     });
 
     it('fails with a clear message and sends no command when the address has no session', async () => {
@@ -272,6 +286,15 @@ describe('Cisco ISE session actions', () => {
       const ctx = mockCtx({ request: jest.fn().mockResolvedValue(coa('reauth', 'true')) });
       await runAction('reauthenticateEndpoint', ctx, { macAddress: MAC, psnHostname: 'ise-psn-1' });
       expect(sentRequests(ctx).map((r) => r.url)).toEqual([`${MNT}/CoA/Reauth/ise-psn-1/${MAC}/0`]);
+    });
+
+    it('fails when ISE reports that the re-authentication did not run', async () => {
+      const ctx = mockCtx({ request: jest.fn().mockResolvedValue(coa('reauth', 'false')) });
+      await expect(
+        runAction('reauthenticateEndpoint', ctx, { macAddress: MAC, psnHostname: 'ise-psn-1' })
+      ).rejects.toThrow(
+        `Cisco ISE reauthenticateEndpoint: ISE did not run the change of authorization for ${MAC} (results was not true).`
+      );
     });
 
     it('fails with a clear message and sends no command when the address has no session', async () => {
