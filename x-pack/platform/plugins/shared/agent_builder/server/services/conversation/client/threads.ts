@@ -19,10 +19,10 @@ import type {
 } from '@kbn/agent-builder-common';
 import {
   TimelineEventType,
+  canStartThreadAt,
   createBadRequestError,
   isThreadStartedEvent,
   isTimelineEvent,
-  threadCutAt,
 } from '@kbn/agent-builder-common';
 import {
   coveredRoundIds,
@@ -38,35 +38,22 @@ export interface ThreadCopy {
   cutEventId?: string;
 }
 
-/** The last place a thread can start: the cut of the last event `threadCutAt` accepts. */
-const defaultCutIndex = (events: ConversationEvent[]): number => {
-  for (let index = events.length - 1; index >= 0; index--) {
-    const cut = threadCutAt(events, events[index].id);
-
-    if (cut !== undefined) {
-      return cut;
-    }
-  }
-
-  return 0;
-};
-
 /**
- * The number of parent events a thread copies: the cut of `threadCutAt` at the given id, or the
- * last such cut without one. An id a thread cannot start at is a bad request.
+ * The number of parent events a thread copies: everything up to and including the event it
+ * starts at, or the last event a thread can start at when none is given.
  */
 export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: string): number => {
   if (cutEventId === undefined) {
-    return defaultCutIndex(events);
+    return events.findLastIndex(canStartThreadAt) + 1;
   }
 
-  const cut = threadCutAt(events, cutEventId);
+  const index = events.findIndex(({ id }) => id === cutEventId);
 
-  if (cut === undefined) {
+  if (index === -1 || !canStartThreadAt(events[index])) {
     throw createBadRequestError(`Starting a thread at event ${cutEventId} is not supported`);
   }
 
-  return cut;
+  return index + 1;
 };
 
 const summaryFitsCopy = ({

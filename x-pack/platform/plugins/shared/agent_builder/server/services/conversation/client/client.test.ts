@@ -404,7 +404,7 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       const thread = await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r2::user_message' },
+        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
         { source: 'http_api' }
       );
 
@@ -483,11 +483,11 @@ describe('ConversationClient', () => {
       );
     });
 
-    it('records the last copied event as the cut of a thread cut before a message', async () => {
+    it('records the given agent response as the cut', async () => {
       serveParentAndIndexed(parentDocument());
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r2::user_message' },
+        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
         { source: 'http_api' }
       );
 
