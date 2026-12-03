@@ -9,6 +9,7 @@ import React from 'react';
 import type { PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import type { ListThreadsResponse } from '../../../../common/http_api/conversations';
 import { useConversationContext } from '../../context/conversation/conversation_context';
 import type { ConversationActions } from '../../context/conversation/use_conversation_actions';
 import { queryKeys } from '../../query_keys';
@@ -27,7 +28,14 @@ jest.mock('../use_agent_builder_service', () => ({
 jest.mock('../use_conversation_stream', () => ({ useConversationStream: jest.fn() }));
 jest.mock('../use_navigation', () => ({ useNavigation: jest.fn() }));
 
-const thread = { id: 'thread-1', agent_id: 'agent-1', events: [] };
+const thread = {
+  id: 'thread-1',
+  agent_id: 'agent-1',
+  title: '',
+  created_at: '2025-01-01T00:00:00.000Z',
+  updated_at: '2025-01-01T00:00:00.000Z',
+  events: [],
+};
 const sendMessage = jest.fn();
 const navigateToAgentBuilderUrl = jest.fn();
 const setConversationId = jest.fn();
@@ -135,10 +143,56 @@ describe('useCreateThread', () => {
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: queryKeys.conversations.byId('parent-1'),
     });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: queryKeys.conversations.threads('parent-1'),
+    });
     expect(navigateToAgentBuilderUrl).toHaveBeenCalledWith(
       '/agents/agent-1/conversations/thread-1'
     );
     expect(setConversationId).not.toHaveBeenCalled();
+  });
+
+  it('seeds the new thread into an already cached parent thread summaries list', async () => {
+    const existingSummary = {
+      id: 'existing-thread',
+      title: 'Existing',
+      created_at: '2024-12-31T00:00:00.000Z',
+      updated_at: '2024-12-31T00:00:00.000Z',
+      message_count: 2,
+      participant_count: 1,
+    };
+    queryClient.setQueryData<ListThreadsResponse>(queryKeys.conversations.threads('parent-1'), {
+      results: [existingSummary],
+    });
+    const { result } = renderHook(() => useCreateThread(), { wrapper });
+
+    await act(() => result.current.mutateAsync({}));
+
+    expect(
+      queryClient.getQueryData<ListThreadsResponse>(queryKeys.conversations.threads('parent-1'))
+    ).toEqual({
+      results: [
+        existingSummary,
+        {
+          id: 'thread-1',
+          title: '',
+          created_at: '2025-01-01T00:00:00.000Z',
+          updated_at: '2025-01-01T00:00:00.000Z',
+          message_count: 0,
+          participant_count: 0,
+        },
+      ],
+    });
+  });
+
+  it('does not create a parent thread summaries cache entry when none was fetched yet', async () => {
+    const { result } = renderHook(() => useCreateThread(), { wrapper });
+
+    await act(() => result.current.mutateAsync({}));
+
+    expect(
+      queryClient.getQueryData<ListThreadsResponse>(queryKeys.conversations.threads('parent-1'))
+    ).toBeUndefined();
   });
 
   it('switches the embedded conversation by state instead of navigating', async () => {

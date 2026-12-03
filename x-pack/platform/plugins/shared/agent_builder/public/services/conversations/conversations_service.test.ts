@@ -55,6 +55,29 @@ describe('ConversationsService', () => {
     });
   });
 
+  it('lists thread summaries for a parent conversation', async () => {
+    const response = {
+      results: [
+        {
+          id: 'thread-1',
+          title: 'Log volume spike',
+          created_at: '2026-12-07T10:00:00.000Z',
+          updated_at: '2026-12-07T10:05:00.000Z',
+          message_count: 2,
+          participant_count: 1,
+        },
+      ],
+    };
+    const http = httpServiceMock.createSetupContract();
+    http.get.mockResolvedValue(response);
+    const service = new ConversationsService({ http });
+
+    const result = await service.listThreads({ parentConversationId: 'parent-1' });
+
+    expect(http.get).toHaveBeenCalledWith(`${internalApiPath}/conversations/parent-1/threads`);
+    expect(result).toEqual(response);
+  });
+
   it('requests _search with the snake_case query mapping', async () => {
     const get = jest.fn().mockResolvedValue({
       pagination: { total: 0, page: 1, per_page: 25 },

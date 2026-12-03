@@ -7,7 +7,10 @@
 
 import type { UseMutationResult } from '@kbn/react-query';
 import { useMutation, useQueryClient } from '@kbn/react-query';
-import type { CreateThreadResponse } from '../../../../common/http_api/conversations';
+import type {
+  CreateThreadResponse,
+  ListThreadsResponse,
+} from '../../../../common/http_api/conversations';
 import { useConversationContext } from '../../context/conversation/conversation_context';
 import { mutationKeys } from '../../mutation_keys';
 import { queryKeys } from '../../query_keys';
@@ -49,9 +52,33 @@ export const useCreateThread = (): UseMutationResult<
       });
       const { id: threadId, agent_id: agentId } = thread;
       queryClient.setQueryData(queryKeys.conversations.byId(threadId), thread);
+      queryClient.setQueryData<ListThreadsResponse>(
+        queryKeys.conversations.threads(parentConversationId),
+        (cached) => {
+          if (!cached || cached.results.some(({ id }) => id === threadId)) {
+            return cached;
+          }
+          return {
+            results: [
+              ...cached.results,
+              {
+                id: threadId,
+                title: thread.title,
+                created_at: thread.created_at,
+                updated_at: thread.updated_at,
+                message_count: 0,
+                participant_count: 0,
+              },
+            ],
+          };
+        }
+      );
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
       queryClient.invalidateQueries({
         queryKey: queryKeys.conversations.byId(parentConversationId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.conversations.threads(parentConversationId),
       });
 
       const trimmedMessage = message?.trim();

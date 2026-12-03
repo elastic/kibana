@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 import type { QueryClient } from '@kbn/react-query';
-import type { Conversation } from '@kbn/agent-builder-common';
+import { isThread, type Conversation } from '@kbn/agent-builder-common';
 import type { ConversationsService } from '../../../services/conversations';
 import { queryKeys } from '../../query_keys';
 
@@ -49,6 +49,13 @@ export const createConversationActions = ({
   const refreshConversationList = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
   };
+  const refreshParentThreads = () => {
+    const conversation = queryClient.getQueryData<Conversation>(queryKey);
+    const parentId = isThread(conversation) ? conversation?.parent_conversation?.id : undefined;
+    if (parentId) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.threads(parentId) });
+    }
+  };
 
   return {
     invalidateConversation: () => {
@@ -57,10 +64,12 @@ export const createConversationActions = ({
 
     onExecutionStarted: () => {
       refreshConversationList();
+      refreshParentThreads();
     },
 
     onExecutionTerminated: () => {
       refreshConversationList();
+      refreshParentThreads();
     },
 
     // A request already in flight was sent before the execution was persisted and would be
