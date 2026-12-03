@@ -13,6 +13,8 @@ import { UI_SETTINGS } from '@kbn/data-service';
 import { HOST_TYPE_FIXTURE } from '../../../__fixtures__/inventory_data';
 import { buildScenarioListResponse } from '../../../__fixtures__/inventory_scenarios';
 import type {
+  AlertCounts,
+  AlertCountsError,
   InventoryRow,
   InventoryType,
   ListResponse,
@@ -20,7 +22,14 @@ import type {
 import { createAppServicesMock } from '../../../mocks';
 import type { EntityDataGridProps } from './entity_data_grid';
 import { EntityDataGrid } from './entity_data_grid';
-import { NO_VALUE_LABEL, RESET_TO_DEFAULT_LABEL } from './translations';
+import { ALERT_COUNT_COLUMN_ID } from '../../utils/alert_counts';
+import { UNKNOWN_ALERT_COUNT_PLACEHOLDER } from './entity_table_cells';
+import {
+  ACTIVE_ALERTS_COLUMN_LABEL,
+  ALERT_COUNT_UNKNOWN_LABEL,
+  NO_VALUE_LABEL,
+  RESET_TO_DEFAULT_LABEL,
+} from './translations';
 import type { EntityTablePreferences } from './use_entity_table_state';
 import { DEFAULT_PAGE_SIZE, NO_PREFERENCES } from './use_entity_table_state';
 
@@ -171,10 +180,15 @@ const openColumnActions = (columnId: string) => {
 
 describe('EntityDataGrid', () => {
   describe('for a type the app has never seen', () => {
-    it('shows every column of the response in response order, except the entity id', () => {
+    it('shows every column of the response in response order, except the entity id, then the active alerts', () => {
       renderWidgetTable();
 
-      expect(getHeaderIds()).toEqual(['widget.name', 'widget.size', 'last_seen']);
+      expect(getHeaderIds()).toEqual([
+        'widget.name',
+        'widget.size',
+        'last_seen',
+        ALERT_COUNT_COLUMN_ID,
+      ]);
     });
 
     it('labels every column by its name', () => {
@@ -217,7 +231,7 @@ describe('EntityDataGrid', () => {
     });
   });
 
-  it('shows every column of the response by default, except the entity id', () => {
+  it('shows every column of the response by default, except the entity id, then the active alerts', () => {
     renderTable(getFixture('normal'));
 
     expect(getHeaderIds()).toEqual([
@@ -237,6 +251,7 @@ describe('EntityDataGrid', () => {
       'os.name',
       'host.os.kernel',
       'last_seen',
+      ALERT_COUNT_COLUMN_ID,
     ]);
   });
 
@@ -345,6 +360,152 @@ describe('EntityDataGrid', () => {
 
     expect(await screen.findByTestId('dataGridHeaderCell-cloud.account.id')).toBeInTheDocument();
   });
+  describe('active alerts', () => {
+    const widgetRow = (entityId: string | null, name: string): InventoryRow => ({
+      ...WIDGET_LIST.rows[0],
+      'entity.id': entityId,
+      'widget.name': name,
+    });
+
+    const countError = (kind: AlertCountsError['kind']): AlertCountsError => ({
+      indexPattern: '.alerts-*',
+      kind,
+      status: null,
+      reason: `alert counts are ${kind}`,
+    });
+
+    const alertCounts = (
+      byEntityId: AlertCounts['byEntityId'],
+      errors: AlertCountsError[] = []
+    ): AlertCounts => ({ byEntityId, query: null, errors });
+
+    // gear has 10 alerts, cog 2, and sprocket none, so the server leaves it out.
+    const listWithCounts = (counts?: AlertCounts): ListResponse => ({
+      ...WIDGET_LIST,
+      rows: [
+        widgetRow('widget:sprocket', 'sprocket'),
+        widgetRow('widget:gear', 'gear'),
+        widgetRow('widget:cog', 'cog'),
+      ],
+      alertCounts: counts,
+    });
+
+    const COUNTS = alertCounts({ 'widget:gear': 10, 'widget:cog': 2 });
+
+    const getAlertCountCells = (rowCount: number) =>
+      Array.from({ length: rowCount }, (_, rowIndex) => getCell(rowIndex, ALERT_COUNT_COLUMN_ID));
+
+    const getNames = (rowCount: number) =>
+      Array.from(
+        { length: rowCount },
+        (_, rowIndex) => getCell(rowIndex, 'widget.name').textContent
+      );
+
+    it('labels the column', () => {
+      renderWidgetTable(NO_PREFERENCES, listWithCounts(COUNTS));
+
+      expect(screen.getByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)).toHaveTextContent(
+        ACTIVE_ALERTS_COLUMN_LABEL
+      );
+    });
+
+    it('shows the count of each entity, and 0 for an entity the counts leave out', () => {
+      renderWidgetTable(NO_PREFERENCES, listWithCounts(COUNTS));
+
+      expect(getAlertCountCells(3).map((cell) => cell.textContent)).toEqual(['0', '10', '2']);
+    });
+
+    it('shows the counts when they may be incomplete', () => {
+      renderWidgetTable(
+        NO_PREFERENCES,
+        listWithCounts(
+          alertCounts(COUNTS.byEntityId, [countError('partial'), countError('limitReached')])
+        )
+      );
+
+      expect(getAlertCountCells(3).map((cell) => cell.textContent)).toEqual(['0', '10', '2']);
+    });
+
+    it('shows the count as unknown on every row when the response has no counts', () => {
+      renderWidgetTable(NO_PREFERENCES, listWithCounts(undefined));
+
+      getAlertCountCells(3).forEach((cell) => {
+        expect(cell).toHaveTextContent(UNKNOWN_ALERT_COUNT_PLACEHOLDER);
+        expect(within(cell as HTMLElement).getByText(ALERT_COUNT_UNKNOWN_LABEL)).toBeTruthy();
+      });
+    });
+
+    it.each(['failed', 'unusable'] as const)(
+      'shows the count as unknown on every row when the counts %s',
+      (kind) => {
+        renderWidgetTable(
+          NO_PREFERENCES,
+          listWithCounts(alertCounts(COUNTS.byEntityId, [countError('partial'), countError(kind)]))
+        );
+
+        getAlertCountCells(3).forEach((cell) => {
+          expect(cell).toHaveTextContent(UNKNOWN_ALERT_COUNT_PLACEHOLDER);
+          expect(cell).not.toHaveTextContent('0');
+        });
+      }
+    );
+
+    it('sorts by the count as a number, ascending, with an unknown count last', () => {
+      const list = listWithCounts(COUNTS);
+      renderWidgetTable(
+        { sortingColumns: [{ id: ALERT_COUNT_COLUMN_ID, direction: 'asc' }] },
+        { ...list, rows: [widgetRow(null, 'anonymous'), ...list.rows] }
+      );
+
+      expect(getNames(4)).toEqual(['sprocket', 'cog', 'gear', 'anonymous']);
+      expect(getCell(3, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(UNKNOWN_ALERT_COUNT_PLACEHOLDER);
+    });
+
+    it('sorts by the count as a number, descending, with an unknown count last', () => {
+      const list = listWithCounts(COUNTS);
+      renderWidgetTable(
+        { sortingColumns: [{ id: ALERT_COUNT_COLUMN_ID, direction: 'desc' }] },
+        { ...list, rows: [widgetRow(null, 'anonymous'), ...list.rows] }
+      );
+
+      expect(getNames(4)).toEqual(['gear', 'cog', 'sprocket', 'anonymous']);
+    });
+
+    it('hides the column when the user hid it', () => {
+      renderWidgetTable({ visibleColumns: ['widget.name', 'last_seen'] }, listWithCounts(COUNTS));
+
+      expect(getHeaderIds()).toEqual(['widget.name', 'last_seen']);
+    });
+
+    it('shows the column again on reset', async () => {
+      render(
+        <I18nProvider>
+          <KibanaContextProvider services={createAppServicesMock()}>
+            <StatefulEntityDataGrid entityType={WIDGET_TYPE} list={listWithCounts(COUNTS)} />
+          </KibanaContextProvider>
+        </I18nProvider>
+      );
+      const hideColumn = within(openColumnActions(ALERT_COUNT_COLUMN_ID))
+        .getAllByRole('button')
+        .find((button) => button.textContent === 'Hide column');
+      if (!hideColumn) {
+        throw new Error('No hide action');
+      }
+      fireEvent.click(hideColumn);
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)
+        ).not.toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: RESET_TO_DEFAULT_LABEL }));
+
+      expect(
+        await screen.findByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)
+      ).toBeInTheDocument();
+    });
+  });
+
   describe('pagination', () => {
     // Newest first, as the route returns them: host-23 first and host-00 last.
     const hostNames = (count: number) =>

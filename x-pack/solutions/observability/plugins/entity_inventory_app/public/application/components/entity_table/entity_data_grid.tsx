@@ -25,9 +25,14 @@ import {
   ENTITY_INVENTORY_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useKibana } from '../../../hooks/use_kibana';
+import { ALERT_COUNT_COLUMN_ID, withAlertCounts } from '../../utils/alert_counts';
 import { sortEntityRows } from '../../utils/sort_entity_rows';
-import { EntityCell } from './entity_table_cells';
-import { RESET_TO_DEFAULT_LABEL, getTableAriaLabel } from './translations';
+import { AlertCountCell, EntityCell } from './entity_table_cells';
+import {
+  ACTIVE_ALERTS_COLUMN_LABEL,
+  RESET_TO_DEFAULT_LABEL,
+  getTableAriaLabel,
+} from './translations';
 import type { EntityTablePreferences } from './use_entity_table_state';
 import { PAGE_SIZE_OPTIONS, useEntityTableState } from './use_entity_table_state';
 
@@ -56,7 +61,7 @@ export interface EntityDataGridProps {
 
 /**
  * One entity type's results as a data grid, with the columns of the response in response order,
- * except the entity id column, which is not shown.
+ * except the entity id column, which is not shown, then the entities' active alert counts.
  * Sorting and pagination run over the loaded rows.
  */
 export const EntityDataGrid = ({
@@ -75,7 +80,15 @@ export const EntityDataGrid = ({
     () => list.columns.filter(({ kind }) => kind !== 'id'),
     [list.columns]
   );
-  const defaultVisibleColumns = useMemo(() => shownColumns.map(({ name }) => name), [shownColumns]);
+  const defaultVisibleColumns = useMemo(
+    () => [...shownColumns.map(({ name }) => name), ALERT_COUNT_COLUMN_ID],
+    [shownColumns]
+  );
+  // The count joins the rows so it sorts like any column.
+  const rows = useMemo(
+    () => withAlertCounts(list.rows, list.alertCounts),
+    [list.rows, list.alertCounts]
+  );
   const {
     visibleColumns,
     setVisibleColumns,
@@ -88,7 +101,7 @@ export const EntityDataGrid = ({
     reset,
   } = useEntityTableState({
     defaultVisibleColumns,
-    rows: list.rows,
+    rows,
     preferences,
     onPreferencesChange,
   });
@@ -102,28 +115,36 @@ export const EntityDataGrid = ({
     [shownColumns]
   );
   const columns = useMemo<EuiDataGridColumn[]>(
-    () =>
-      shownColumns.map((column) => ({
+    () => [
+      ...shownColumns.map((column) => ({
         id: column.name,
         isSortable: true,
         initialWidth: getInitialColumnWidth(column.kind),
       })),
+      {
+        id: ALERT_COUNT_COLUMN_ID,
+        displayAsText: ACTIVE_ALERTS_COLUMN_LABEL,
+        isSortable: true,
+        schema: 'numeric',
+      },
+    ],
     [shownColumns]
   );
+  const columnIds = useMemo(() => new Set(columns.map(({ id }) => id)), [columns]);
   // A kept choice can name a column that a later response of the type does not have.
   const knownVisibleColumns = useMemo(
-    () => visibleColumns.filter((id) => columnKinds.has(id)),
-    [visibleColumns, columnKinds]
+    () => visibleColumns.filter((id) => columnIds.has(id)),
+    [visibleColumns, columnIds]
   );
 
   const knownSortingColumns = useMemo(
-    () => sortingColumns.filter(({ id }) => columnKinds.has(id)),
-    [sortingColumns, columnKinds]
+    () => sortingColumns.filter(({ id }) => columnIds.has(id)),
+    [sortingColumns, columnIds]
   );
 
   const sortedRows = useMemo(
-    () => sortEntityRows(list.rows, knownSortingColumns),
-    [list.rows, knownSortingColumns]
+    () => sortEntityRows(rows, knownSortingColumns),
+    [rows, knownSortingColumns]
   );
 
   const renderCellValue = useCallback(
@@ -131,6 +152,9 @@ export const EntityDataGrid = ({
       const row = sortedRows[rowIndex];
       if (!row) {
         return null;
+      }
+      if (columnId === ALERT_COUNT_COLUMN_ID) {
+        return <AlertCountCell value={row[columnId]} />;
       }
       return (
         <EntityCell

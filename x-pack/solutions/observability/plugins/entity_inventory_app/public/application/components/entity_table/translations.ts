@@ -27,3 +27,14 @@ export const RESET_TO_DEFAULT_LABEL = i18n.translate(
   'xpack.entityInventoryApp.entityTable.resetToDefault',
   { defaultMessage: 'Reset to default' }
 );
+
+export const ACTIVE_ALERTS_COLUMN_LABEL = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.activeAlertsColumn',
+  { defaultMessage: 'Active alerts' }
+);
+
+/** What screen readers hear for an alert count that could not be read. */
+export const ALERT_COUNT_UNKNOWN_LABEL = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.alertCountUnknown',
+  { defaultMessage: 'Unknown' }
+);

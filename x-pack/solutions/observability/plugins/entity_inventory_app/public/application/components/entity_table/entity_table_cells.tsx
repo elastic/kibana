@@ -15,7 +15,11 @@ import type {
 } from '@kbn/entity-inventory-plugin/common';
 import { formatCellValue } from '../../utils/format_cell_value';
 import { formatMetricValue } from '../../utils/format_metric_value';
-import { METRIC_NOT_AVAILABLE_LABEL, NO_VALUE_LABEL } from './translations';
+import {
+  ALERT_COUNT_UNKNOWN_LABEL,
+  METRIC_NOT_AVAILABLE_LABEL,
+  NO_VALUE_LABEL,
+} from './translations';
 
 /** Placeholder for a cell without a value; screen readers hear "No value". */
 export const EmptyCellValue = () => (
@@ -27,12 +31,30 @@ export const EmptyCellValue = () => (
   </EuiText>
 );
 
+/** Visible placeholder for an alert count that could not be read; unlike 0, it is unknown. */
+export const UNKNOWN_ALERT_COUNT_PLACEHOLDER = '--';
+
 /** Visible N/A for a metric cell without a value. */
 export const MetricNotAvailable = () => (
   <EuiText color="subdued" size="s">
     {METRIC_NOT_AVAILABLE_LABEL}
   </EuiText>
 );
+
+/** An entity's active alert count, or the unknown placeholder when the count could not be read. */
+export const AlertCountCell = ({ value }: { value: ESQLValue | undefined }) => {
+  const text = formatMetricValue(value, 'count');
+  return text === null ? (
+    <EuiText color="subdued" size="s">
+      <span aria-hidden={true}>{UNKNOWN_ALERT_COUNT_PLACEHOLDER}</span>
+      <EuiScreenReaderOnly>
+        <span>{ALERT_COUNT_UNKNOWN_LABEL}</span>
+      </EuiScreenReaderOnly>
+    </EuiText>
+  ) : (
+    <>{text}</>
+  );
+};
 
 interface CellRendererProps {
   value: ESQLValue | undefined;
