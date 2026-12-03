@@ -183,6 +183,41 @@ const getModelFactory = (evaluationConnector: EvalConnector) => () => {
   };
 };
 
+/**
+ * The trees and calls the merged-nodes judge reads. With several trees, replay or live, every
+ * tree's markdown sits under a `# tree_id` heading and the calls are keyed by the same ids.
+ */
+export const judgeInputs = (
+  output: ReinforcementTaskOutput,
+  seededId: string | undefined
+): {
+  priorTree: string;
+  submittedTree: string;
+  calls: ReturnType<typeof submissionsForTrees>;
+} => {
+  const trees = output.trees ?? [];
+  if (trees.length > 1) {
+    return {
+      priorTree: trees
+        .map((tree) => `# ${tree.tree_id}\n${tree.prior_mermaid ?? '(no prior tree)'}`)
+        .join('\n\n'),
+      submittedTree: trees
+        .map((tree) => `# ${tree.tree_id}\n${tree.submitted_mermaid ?? ''}`)
+        .join('\n\n'),
+      calls: submissionsForTrees(
+        output.submissions,
+        trees.map(({ tree_id: treeId }) => treeId)
+      ),
+    };
+  }
+  const treeId = trees[0]?.tree_id ?? (output.tree_id || seededId);
+  return {
+    priorTree: output.prior_mermaid,
+    submittedTree: output.submitted_mermaid ?? '',
+    calls: submissionsForTrees(output.submissions, treeId ? [treeId] : []),
+  };
+};
+
 export const createMergedNodesEvaluator = ({
   inferenceClient,
   evaluationConnector,
@@ -200,14 +235,7 @@ export const createMergedNodesEvaluator = ({
         explanation: output.execution_error || 'No submit arguments to judge.',
       };
     }
-    // A replay's markdown holds only the seeded tree; a live run's holds every tree under a heading.
-    const seededId = input.prior_tree?.tree_id;
-    const treeIds = seededId
-      ? [seededId]
-      : output.trees?.length
-        ? output.trees.map(({ tree_id: treeId }) => treeId)
-        : [output.tree_id].filter((id): id is string => Boolean(id));
-    const calls = submissionsForTrees(output.submissions, treeIds);
+    const { priorTree, submittedTree, calls } = judgeInputs(output, input.prior_tree?.tree_id);
     const judged = await withActiveInferenceSpan(
       MERGED_NODES_EVALUATOR,
       { attributes: { [ElasticGenAIAttributes.InferenceSpanKind]: 'CHAIN' } },
@@ -219,8 +247,8 @@ export const createMergedNodesEvaluator = ({
               input: {
                 question: input.question,
                 response: output.response || input.response || '',
-                prior_tree: output.prior_mermaid,
-                submitted_tree: output.submitted_mermaid ?? '',
+                prior_tree: priorTree,
+                submitted_tree: submittedTree,
                 arguments: JSON.stringify(calls),
               },
               toolChoice: scoreTool,
