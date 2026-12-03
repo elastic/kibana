@@ -61,15 +61,20 @@ export const tailSamplingSettingsSchema = lazySchema(() =>
   })
 );
 
-/** An error. Errors make the config invalid. */
+/**
+ * An error. Errors make the config invalid.
+ *
+ * `policyName` and `policyIndex` are set when the error comes from one policy. They are
+ * left out when it is about the whole config.
+ */
 export interface TailSamplingDiagnostic {
-  code: string;
   message: string;
-  // Position of the policy in the list, when the diagnostic is about one policy.
-  policyIndex?: number;
+  // Kind of problem, for example 'duplicate_name'. Set by Kibana's own checks.
+  // The control API may not send one.
+  code?: string;
   policyName?: string;
-  // Path inside the policy, for example ['latency', 'threshold_ms'].
-  path?: Array<string | number>;
+  // Position of the policy that caused the diagnostic.
+  policyIndex?: number;
 }
 
 export interface TailSamplingResponse {
