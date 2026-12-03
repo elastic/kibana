@@ -9,6 +9,7 @@ import Boom from '@hapi/boom';
 import { map } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import type { ConnectorType } from '@kbn/actions-plugin/server';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import { validateHours } from '../../routes/lib/validate_hours';
 import type { RawRule } from '../../types';
 import { RuleNotifyWhen } from '../../types';
@@ -165,7 +166,11 @@ export async function validateActions(
     }
   }
 
-  const scheduleInterval = parseDuration(data.schedule.interval);
+  // Rrule schedules have no single interval to compare an action throttle against, so the
+  // throttle check below only runs for interval schedules.
+  const scheduleInterval = isIntervalSchedule(data.schedule) ? data.schedule.interval : undefined;
+  const scheduleIntervalMs = scheduleInterval ? parseDuration(scheduleInterval) : undefined;
+  const actionsWithoutThrottle = [];
   const actionsWithInvalidThrottles = [];
   const actionWithoutQueryAndTimeframe = [];
   const actionWithInvalidTimeframe = [];
@@ -176,12 +181,14 @@ export async function validateActions(
   for (const action of actions) {
     const { alertsFilter } = action;
 
-    // check for actions throttled shorter than the rule schedule
-    if (
-      action.frequency?.notifyWhen === RuleNotifyWhen.THROTTLE &&
-      parseDuration(action.frequency.throttle!) < scheduleInterval
-    ) {
-      actionsWithInvalidThrottles.push(action);
+    if (action.frequency?.notifyWhen === RuleNotifyWhen.THROTTLE) {
+      const { throttle: actionThrottle } = action.frequency;
+      if (actionThrottle == null) {
+        actionsWithoutThrottle.push(action);
+      } else if (scheduleIntervalMs != null && parseDuration(actionThrottle) < scheduleIntervalMs) {
+        // check for actions throttled shorter than the rule schedule
+        actionsWithInvalidThrottles.push(action);
+      }
     }
 
     if (alertsFilter) {
@@ -220,13 +227,24 @@ export async function validateActions(
     }
   }
 
+  if (actionsWithoutThrottle.length > 0) {
+    errors.push(
+      i18n.translate('xpack.alerting.rulesClient.validateActions.actionsWithoutThrottle', {
+        defaultMessage: 'Actions with a throttled frequency are missing the throttle: {groups}',
+        values: {
+          groups: actionsWithoutThrottle.map((a) => a.group).join(', '),
+        },
+      })
+    );
+  }
+
   if (actionsWithInvalidThrottles.length > 0) {
     errors.push(
       i18n.translate('xpack.alerting.rulesClient.validateActions.actionsWithInvalidThrottles', {
         defaultMessage:
           'Action frequency cannot be shorter than the schedule interval of {scheduleIntervalText}: {groups}',
         values: {
-          scheduleIntervalText: data.schedule.interval,
+          scheduleIntervalText: scheduleInterval ?? '',
           groups: actionsWithInvalidThrottles
             .map((a) => `${a.group} (${a.frequency?.throttle})`)
             .join(', '),

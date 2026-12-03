@@ -1255,6 +1255,65 @@ describe('TaskScheduling', () => {
       ]);
     });
 
+    test.each([true, false])(
+      'should set runAt and scheduledAt to the next rrule occurrence when asked, with runSoon %s',
+      async (runSoon) => {
+        const task = taskManagerMock.createTask({
+          id,
+          enabled: false,
+          schedule: { rrule: { freq: 3, interval: 1, tzid: 'UTC', byhour: [9], byminute: [0] } },
+          runAt: new Date('1969-09-13T21:33:58.285Z'),
+          scheduledAt: new Date('1969-09-10T21:33:58.285Z'),
+        });
+        mockTaskStore.bulkUpdate.mockImplementation(() =>
+          Promise.resolve([{ tag: 'ok', value: task }])
+        );
+        mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
+
+        const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+        await taskScheduling.bulkEnable([id], runSoon, { runRruleAtNextOccurrence: true });
+
+        const bulkUpdatePayload = mockTaskStore.bulkUpdate.mock.calls[0][0];
+
+        expect(bulkUpdatePayload).toEqual([
+          {
+            ...task,
+            enabled: true,
+            runAt: new Date('1970-01-01T09:00:00.000Z'),
+            scheduledAt: new Date('1970-01-01T09:00:00.000Z'),
+          },
+        ]);
+      }
+    );
+
+    test('should run an rrule task now if runSoon is true and the next occurrence is not asked', async () => {
+      const task = taskManagerMock.createTask({
+        id,
+        enabled: false,
+        schedule: { rrule: { freq: 3, interval: 1, tzid: 'UTC', byhour: [9], byminute: [0] } },
+        runAt: new Date('1969-09-13T21:33:58.285Z'),
+        scheduledAt: new Date('1969-09-10T21:33:58.285Z'),
+      });
+      mockTaskStore.bulkUpdate.mockImplementation(() =>
+        Promise.resolve([{ tag: 'ok', value: task }])
+      );
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
+
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      await taskScheduling.bulkEnable([id]);
+
+      const bulkUpdatePayload = mockTaskStore.bulkUpdate.mock.calls[0][0];
+
+      expect(bulkUpdatePayload).toEqual([
+        {
+          ...task,
+          enabled: true,
+          runAt: new Date('1970-01-01T00:00:00.000Z'),
+          scheduledAt: new Date('1970-01-01T00:00:00.000Z'),
+        },
+      ]);
+    });
+
     test('should not set runAt and scheduledAt if runSoon is false', async () => {
       const task = taskManagerMock.createTask({
         id,
@@ -1335,7 +1394,10 @@ describe('TaskScheduling', () => {
       mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
 
       const taskScheduling = new TaskScheduling(taskSchedulingOpts);
-      await taskScheduling.bulkEnable([id], false, { request: mockRequest });
+      await taskScheduling.bulkEnable([id], false, {
+        request: mockRequest,
+        runRruleAtNextOccurrence: true,
+      });
 
       const bulkUpdatePayload = mockTaskStore.bulkUpdate.mock.calls[0];
 

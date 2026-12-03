@@ -30,6 +30,7 @@ import { ensureDeprecatedFieldsAreCorrected } from './lib/correct_deprecated_fie
 import { retryableBulkUpdate } from './lib/retryable_bulk_update';
 import type { ErrorOutput } from './lib/bulk_operation_buffer';
 import { calculateNextRunAtFromSchedule } from './lib/get_next_run_at';
+import { getFirstRunAtFromSchedule } from './lib/get_first_run_at';
 import { TaskAlreadyRunningError } from './lib/errors';
 import type { TaskPollingLifecycle } from './polling_lifecycle';
 import type { TaskTypeDictionary } from './task_type_dictionary';
@@ -45,6 +46,14 @@ import {
   taskManagerClaimNudgeTelemetry,
   type ClaimNudgeSource,
 } from './otel/claim_nudge_telemetry';
+
+export interface BulkEnableOptions extends ApiKeyOptions {
+  /**
+   * When true, tasks with an rrule schedule run at their next occurrence (like newly scheduled
+   * tasks) instead of following `runSoon`
+   */
+  runRruleAtNextOccurrence?: boolean;
+}
 
 const scheduleOptionsToStoreApiKeyOptions = (
   options?: ScheduleOptions
@@ -300,13 +309,18 @@ export class TaskScheduling {
     });
   }
 
-  public async bulkEnable(taskIds: string[], runSoon: boolean = true, options?: ApiKeyOptions) {
+  public async bulkEnable(taskIds: string[], runSoon: boolean = true, options?: BulkEnableOptions) {
+    const { runRruleAtNextOccurrence, ...storeOptions } = options ?? {};
     return await retryableBulkUpdate({
       taskIds,
       store: this.store,
       getTasks: async (ids) => await this.bulkGetTasksHelper(ids),
       filter: (task) => !task.enabled,
       map: (task, i, arr) => {
+        if (runRruleAtNextOccurrence && task.schedule?.rrule) {
+          const runAt = this.getRruleFirstRunAt(task);
+          return { ...task, enabled: true, runAt, scheduledAt: runAt };
+        }
         if (runSoon) {
           // Run now if there is only a single task.
           // Otherwise add jitter to avoid them firing together.
@@ -317,8 +331,17 @@ export class TaskScheduling {
         return { ...task, enabled: true };
       },
       validate: false,
-      options,
+      options: options && storeOptions,
     });
+  }
+
+  private getRruleFirstRunAt(task: ConcreteTaskInstance): Date {
+    try {
+      return getFirstRunAtFromSchedule(task.schedule);
+    } catch (e) {
+      this.logger.error(`runAt for the rrule of task ${task.id} could not be calculated: ${e}`);
+      return new Date();
+    }
   }
 
   public async bulkUpdateState(

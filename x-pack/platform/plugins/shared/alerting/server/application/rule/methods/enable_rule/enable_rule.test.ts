@@ -21,6 +21,8 @@ import {
 } from '../../../../saved_objects';
 import { alertsServiceMock } from '../../../../alerts_service/alerts_service.mock';
 import { getRulesClientMockParams } from '../../../../test_utils';
+import { Frequency } from '@kbn/rrule';
+import { validateScheduleLimit } from '../get_schedule_frequency';
 
 jest.mock('../../../../rules_client/lib/siem_legacy_actions/migrate_legacy_actions', () => {
   return {
@@ -284,7 +286,9 @@ describe('enable()', () => {
       },
       { id: '1', overwrite: true, version: '123', references: [] }
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('enables a rule that does not have an apiKey', async () => {
@@ -348,7 +352,9 @@ describe('enable()', () => {
       },
       { id: '1', overwrite: true, version: '123', references: [] }
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('does not leak stale uiamApiKey when enabling a rule without API key', async () => {
@@ -434,7 +440,9 @@ describe('enable()', () => {
     expect(rulesClientParams.getProfileUid).not.toHaveBeenCalled();
     expect(rulesClientParams.createAPIKey).not.toHaveBeenCalled();
     expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('sets API key when createAPIKey returns one', async () => {
@@ -484,7 +492,9 @@ describe('enable()', () => {
       },
       { id: '1', overwrite: true, version: '123', references: [] }
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('throws an error if API key creation throws', async () => {
@@ -517,7 +527,9 @@ describe('enable()', () => {
     expect(rulesClientParams.logger.error).toHaveBeenCalledWith(
       'enable(): Failed to load API key of alert 1: Fail'
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('throws error when failing to load the saved object using SOC', async () => {
@@ -676,7 +688,9 @@ describe('enable()', () => {
       }
     );
     expect(unsecuredSavedObjectsClient.create).toHaveBeenCalled();
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('throws error when enabling task fails', async () => {
@@ -1172,6 +1186,48 @@ describe('enable()', () => {
         }),
         expect.anything()
       );
+    });
+  });
+  describe('rrule schedules', () => {
+    const mockRruleSchedule = {
+      rrule: {
+        freq: Frequency.DAILY,
+        interval: 1,
+        tzid: 'UTC',
+        byhour: [9],
+        byminute: [0],
+      },
+    };
+
+    const existingRruleRule = {
+      ...existingRule,
+      attributes: { ...existingRule.attributes, schedule: mockRruleSchedule },
+    };
+
+    beforeEach(() => {
+      encryptedSavedObjects.getDecryptedAsInternalUser.mockResolvedValue(existingRruleRule);
+      unsecuredSavedObjectsClient.get.mockResolvedValue(existingRruleRule);
+    });
+
+    // Without a dtstart the occurrence inherits the milliseconds of "now", the same way
+    // Task Manager builds the first run, so the rule's nextRun matches the task's runAt.
+    it('sets nextRun to the next rrule occurrence', async () => {
+      await rulesClient.enableRule({ id: '1' });
+
+      expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+        RULE_SAVED_OBJECT_TYPE,
+        expect.objectContaining({
+          schedule: mockRruleSchedule,
+          nextRun: '2019-02-13T09:00:00.479Z',
+        }),
+        expect.anything()
+      );
+    });
+
+    it('does not run the schedule limit check for rrule schedules', async () => {
+      await rulesClient.enableRule({ id: '1' });
+
+      expect(validateScheduleLimit).not.toHaveBeenCalled();
     });
   });
 });
