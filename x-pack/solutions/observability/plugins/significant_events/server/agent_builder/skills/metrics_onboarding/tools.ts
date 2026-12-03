@@ -11,6 +11,7 @@ import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools/handler';
 import type { Logger } from '@kbn/core/server';
 import { z, lazySchema, type ZodObject } from '@kbn/zod/v4';
+import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { GetScopedClients, RouteHandlerScopedClients } from '../../../routes/types';
 import type { SignificantEventsServer } from '../../../types';
 import { assertCanReadSignificantEvents } from '../../../routes/utils/assert_can_manage_significant_events';
@@ -47,6 +48,21 @@ import {
 } from '../../../lib/significant_events/metrics/onboarding_agent/run_budget';
 import { runBudgetedQuery } from '../../../lib/significant_events/metrics/onboarding_agent/run_query';
 import { buildSafeQuery } from '../../../lib/significant_events/metrics/onboarding_agent/safe_query';
+import { loadCatalog } from '../../../lib/significant_events/metrics/catalog/load_catalog';
+import { buildBindings } from '../../../lib/significant_events/metrics/bindings/build_bindings';
+import {
+  agentProposalSchema,
+  buildAgentDefinitions,
+  MAX_AGENT_PROPOSALS,
+} from '../../../lib/significant_events/metrics/definitions/agent_definitions';
+import { runPreviews } from '../../../lib/significant_events/metrics/definitions/run_previews';
+import { describeField } from '../../../lib/significant_events/metrics/field_facts/describe_field';
+import type {
+  EvidenceRow,
+  FieldCapsEntry,
+} from '../../../lib/significant_events/metrics/field_facts/gather_field_evidence';
+import { gatherFieldEvidence } from '../../../lib/significant_events/metrics/field_facts/gather_field_evidence';
+import { splitSourceIndex } from '../../../lib/significant_events/metrics/definitions/source_index';
 
 export const METRICS_ONBOARDING_TOOL_IDS = {
   sourceOverview: 'platform_sig_events_metrics_source_overview',
@@ -58,6 +74,7 @@ export const METRICS_ONBOARDING_TOOL_IDS = {
   profileMetrics: 'platform_sig_events_metrics_profile_metrics',
   runEsql: 'platform_sig_events_metrics_run_esql',
   getLogKnowledge: 'platform_sig_events_metrics_get_log_knowledge',
+  proposeDefinitions: 'platform_sig_events_metrics_propose_definitions',
   matchLogEntities: 'platform_sig_events_metrics_match_log_entities',
 } as const;
 
@@ -155,6 +172,39 @@ const NO_LOG_SOURCES = {
   log_source_ids: [],
   note: 'No log sources were given for this run, so no log knowledge was read.',
 };
+
+const FACTS_WINDOW_HOURS = 6;
+
+/** Field facts and catalog bindings of the run's source, read once per run inside the time pin. */
+const getRunFacts = (context: ResolvedContext) =>
+  context.cached('round3_field_facts', async () => {
+    const to = context.budget.asOf ?? new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
+    const from = new Date(Date.parse(to) - FACTS_WINDOW_HOURS * 3_600_000).toISOString();
+    const index = splitSourceIndex(context.source.esql);
+    const runEsql = async (query: string): Promise<EvidenceRow[]> => {
+      const response = (await context.esClient.esql.query({ query })) as ESQLSearchResponse;
+      return response.values.map((values) =>
+        response.columns.reduce<EvidenceRow>((row, { name }, i) => {
+          row[name] = values[i] as EvidenceRow[string];
+          return row;
+        }, {})
+      );
+    };
+    const evidence = await gatherFieldEvidence({
+      index,
+      window: { from, to },
+      runEsql,
+      readFieldCaps: async (target) =>
+        (await context.esClient.fieldCaps({ index: target, fields: '*' })).fields as Record<
+          string,
+          Record<string, FieldCapsEntry>
+        >,
+    });
+    const facts = evidence.map((item) => describeField(item));
+    const producedBy = { code_version: 'poc-round3', at: new Date().toISOString() };
+    const catalog = buildBindings(loadCatalog(), facts, producedBy).definitions;
+    return { facts, catalog, index, to, runEsql, producedBy };
+  });
 
 /** Overview, known definitions and formulas, and submission. None writes. */
 export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBoundedTool[] => [
@@ -259,6 +309,46 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
           built_by: builtBy,
           ...(links.length > 0 ? { links: links.length } : {}),
         })),
+        rejected,
+      };
+    },
+  }),
+  defineTool(deps, {
+    id: METRICS_ONBOARDING_TOOL_IDS.proposeDefinitions,
+    description:
+      'Proposes metric definitions for metrics the built-in catalog does not cover; the last call is the result. You choose the metric field, what it is called (signal), its symptom class, which direction is bad, an optional entity dimension and an optional filter on dimensions, and one sentence why. Code fills the reading (counter rate, histogram percentile, gauge), unit, series and pairing, then checks the field reads, the dimensions exist, the class fits, the catalog does not already cover it, and a preview over the last hour returns values. Returns accepted and rejected proposals with reasons; fix the rejected ones and send the full list again.',
+    schema: lazySchema(() =>
+      z.object({ proposals: z.array(agentProposalSchema).max(MAX_AGENT_PROPOSALS) })
+    ),
+    countsAgainstBudget: false,
+    run: async ({ proposals }, context, toolContext) => {
+      const { facts, catalog, index, to, runEsql, producedBy } = await getRunFacts(context);
+      const built = buildAgentDefinitions({
+        proposals,
+        facts,
+        catalogDefinitions: catalog,
+        runId: toolContext.callContext.toolCallId,
+        model: null,
+        producedBy,
+        maxProposals: context.budget.limits.maxProposals,
+      });
+      const previewed = await runPreviews({ definitions: built.accepted, index, to, runEsql });
+      const accepted = previewed.filter(({ definition }) => definition.preview_record?.passed).map(({ definition }) => definition);
+      const failed = previewed
+        .filter(({ definition }) => !definition.preview_record?.passed)
+        .map(({ definition, error }) => ({
+          signal: definition.signal,
+          field: definition.field,
+          reason: error
+            ? 'the preview query failed'
+            : definition.checks.unit_sanity === 'fail'
+            ? 'values break the unit range (a ratio above 1 or a percent above 100)'
+            : 'the preview over the last hour returned no values',
+        }));
+      const rejected = [...built.rejected, ...failed];
+      context.budget.agentDefinitions = { accepted, rejected };
+      return {
+        accepted: accepted.map(({ signal, field, read, unit }) => ({ signal, field, reading: read.recipe, unit })),
         rejected,
       };
     },

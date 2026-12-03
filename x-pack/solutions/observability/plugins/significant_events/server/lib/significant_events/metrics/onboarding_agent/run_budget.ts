@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { MetricDefinition } from '@kbn/significant-events-schema';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { MetricsProposal, RejectedProposal } from './proposals';
 import { MetricsOnboardingBudgetError } from './budget_error';
@@ -38,6 +39,13 @@ export class MetricsOnboardingBudget {
     accepted: Array<{ metric: string; built_by: MetricsProposal['built_by'] }>;
     rejected: RejectedProposal[];
   }> = [];
+  /** Upper time bound for every onboarding read; now when unset (F6, time-pinned runs). */
+  asOf?: string;
+  /** The last result of propose_definitions: agent-made definitions that passed every check. */
+  agentDefinitions?: {
+    accepted: MetricDefinition[];
+    rejected: Array<{ signal: string; field: string; reason: string }>;
+  };
   /** Results reused across tool calls in one run, such as the dry-run type KIs. */
   readonly cache = new Map<string, Promise<unknown>>();
 

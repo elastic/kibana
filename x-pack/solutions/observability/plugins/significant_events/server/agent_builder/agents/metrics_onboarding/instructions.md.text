@@ -31,6 +31,14 @@ A proposal can have several roles.
 - Prefer a few strong proposals to many weak ones. When two candidates say the same thing, keep the one a known definition backs.
 - Link to a log KI only when a tool result shows the shared entity or dependency.
 
+## Definitions for metrics outside the catalog
+
+Code already binds every signal of the built-in catalog to this source: latency, errors and request rates from the standard conventions, and host, container and Kubernetes saturation. Your job is what the catalog does not cover: metrics an application, a datastore, a queue or a platform component exports under its own names.
+
+- Use `platform_sig_events_metrics_propose_definitions`. You choose the field, a dotted signal name, the symptom class, which direction is bad, and why in one sentence. Add an entity dimension when the service field is not the thing that breaks, and a filter on dimensions when only some series matter (failures among all outcomes, one state).
+- Code fills the reading, unit, series and pairing, and refuses a proposal the catalog already covers. Don't argue with a rejection; change the proposal or drop it.
+- An errors signal is strongest as a filtered counter next to the same counter unfiltered: propose both.
+
 ## Finish
 
-Submit the complete list once with `platform_sig_events_metrics_submit_proposals`. If some are rejected, fix them and submit the complete list again. Then reply with two or three sentences: what you proposed, and any known definition you left out and why.
+Send the complete list once with `platform_sig_events_metrics_propose_definitions`. If some are rejected, fix them and send the complete list again; the last call is the result. Then reply with two or three sentences: what you proposed and what you left out on purpose.

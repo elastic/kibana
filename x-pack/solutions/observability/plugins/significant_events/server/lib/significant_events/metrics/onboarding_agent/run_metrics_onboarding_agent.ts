@@ -60,6 +60,8 @@ export interface MetricsOnboardingTokenComposition {
 }
 
 export interface MetricsOnboardingRunResult {
+  /** The last propose_definitions result: agent-made definitions that passed every check. */
+  agent_definitions: NonNullable<MetricsOnboardingBudget['agentDefinitions']>;
   proposals: MetricsProposal[];
   rejected: RejectedProposal[];
   submitted: boolean;
@@ -235,6 +237,7 @@ export const runMetricsOnboardingAgent = async ({
     tokens: chatTokenCountFromModelUsage(usage) ?? { ...EMPTY_TOKENS },
     token_composition: tokenComposition,
     submissions: budget.submissions,
+    agent_definitions: budget.agentDefinitions ?? { accepted: [], rejected: [] },
     source_overview: [...results.values()]
       .filter(({ data }) => sameTool(data.tool_id, METRICS_ONBOARDING_TOOL_IDS.sourceOverview))
       .map(({ data }) => data.results.find(({ type }) => type !== 'error')?.data)
