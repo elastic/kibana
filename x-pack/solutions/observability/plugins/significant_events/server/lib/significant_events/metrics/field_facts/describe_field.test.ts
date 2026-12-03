@@ -225,7 +225,26 @@ describe('describeField', () => {
           dimensions: ['resource.attributes.k8s.pod.name', 'resource.attributes.k8s.pod.uid', 'resource.attributes.host.ip', 'resource.attributes.os.description'],
         })
       );
-      expect(facts.series_split).toEqual(['resource.attributes.k8s.pod.uid']);
+      // The pod already is the entity, so its uid splits nothing further.
+      expect(facts.entity.name_field).toBe('resource.attributes.k8s.pod.name');
+      expect(facts.series_split).toEqual([]);
+    });
+
+    it('splits on one identity per kind among varying resource attributes', () => {
+      const facts = describeField(
+        evidence({
+          dimensions: [
+            'resource.attributes.service.name',
+            'resource.attributes.k8s.pod.name',
+            'resource.attributes.k8s.pod.uid',
+            'resource.attributes.host.ip',
+            'resource.attributes.os.description',
+            'attributes.state',
+          ],
+          varyingDimensions: ['resource.attributes.k8s.pod.name', 'resource.attributes.k8s.pod.uid', 'resource.attributes.host.ip', 'resource.attributes.os.description', 'attributes.state'],
+        })
+      );
+      expect(facts.series_split).toEqual(['resource.attributes.k8s.pod.name', 'attributes.state']);
     });
 
     it('always splits on the service instance', () => {

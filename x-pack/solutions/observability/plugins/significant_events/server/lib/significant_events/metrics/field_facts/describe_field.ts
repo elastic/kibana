@@ -159,6 +159,29 @@ const IDENTITY_FIELDS = [
   'kubernetes_container_name',
 ];
 
+/**
+ * Resource identities, most specific first within each kind. Resource attributes describe the producer;
+ * among them only identities split a series, and one per kind (a pod name says what its uid and ip say).
+ */
+const RESOURCE_IDENTITY_KINDS: ReadonlyArray<readonly string[]> = [
+  ['service_instance_id'],
+  ['k8s_container_name', 'container_name', 'container_id'],
+  ['k8s_pod_name', 'k8s_pod_uid'],
+  ['k8s_node_name', 'host_name', 'host_id'],
+];
+
+const narrowResourceSplit = (dimensions: string[], entityField: string | null): string[] => {
+  const kept = dimensions.filter((dimension) => !dimension.startsWith('resource.attributes.'));
+  const resource = dimensions.filter((dimension) => dimension.startsWith('resource.attributes.'));
+  const entityCanonical = entityField ? canonicalName(entityField) : undefined;
+  for (const kind of RESOURCE_IDENTITY_KINDS) {
+    if (entityCanonical && kind.includes(entityCanonical)) continue;
+    const pick = kind.map((name) => resource.find((dimension) => canonicalName(dimension) === name)).find(Boolean);
+    if (pick) kept.push(pick);
+  }
+  return dimensions.filter((dimension) => kept.includes(dimension));
+};
+
 /** Unit suffixes on a canonical field name, most specific first. */
 const UNIT_SUFFIXES: ReadonlyArray<readonly [RegExp, Unit]> = [
   [/(_|^)(milliseconds|millis|ms)(_total|_sum|_max|_min)?$/, 'ms'],
@@ -480,7 +503,7 @@ export const describeField = (evidence: FieldEvidence, hint?: CatalogUnitHint): 
   const seriesKey = evidence.dimensions.filter((dimension) =>
     SERIES_KEY_FIELDS.includes(canonicalName(dimension))
   );
-  const seriesSplit = evidence.dimensions.filter(
+  const candidateSplit = evidence.dimensions.filter(
     (dimension) =>
       dimension !== entity.name_field &&
       !seriesKey.includes(dimension) &&
@@ -490,6 +513,7 @@ export const describeField = (evidence: FieldEvidence, hint?: CatalogUnitHint): 
         // A process instance is its own series even while only one instance runs.
         INSTANCE_FIELDS.includes(canonicalName(dimension)))
   );
+  const seriesSplit = narrowResourceSplit(candidateSplit, entity.name_field);
 
   return {
     field: evidence.field,
