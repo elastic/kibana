@@ -52678,6 +52678,18 @@ paths:
                   - message
                   - attributes
           description: Bad Request
+        '404':
+          content:
+            application/json:
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                  - message
+          description: The cloud connector was not found.
       summary: Get cloud connector
       tags:
         - Fleet cloud connectors
