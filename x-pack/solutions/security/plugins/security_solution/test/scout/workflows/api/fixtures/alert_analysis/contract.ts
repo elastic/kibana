@@ -128,6 +128,37 @@ const noteHeaders = (headers: Record<string, string>) => ({
   'elastic-api-version': NOTES_API_VERSION,
 });
 
+const settingsHeaders = (headers: Record<string, string>) => ({
+  ...headers,
+  'elastic-api-version': '1',
+});
+
+/** The settings the default space has now, in the shape that the settings route accepts back. */
+export const readSettings = async (
+  apiClient: ApiClient,
+  headers: Record<string, string>
+): Promise<Record<string, unknown>> => {
+  const response = await apiClient.get(SETTINGS_ROUTE, {
+    headers: settingsHeaders(headers),
+    responseType: 'json',
+  });
+  expect(response).toHaveStatusCode(200);
+  return (response.body as { settings: Record<string, unknown> }).settings;
+};
+
+export const restoreSettings = async (
+  apiClient: ApiClient,
+  headers: Record<string, string>,
+  settings: Record<string, unknown>
+): Promise<void> => {
+  const response = await apiClient.put(SETTINGS_ROUTE, {
+    headers: settingsHeaders(headers),
+    responseType: 'json',
+    body: settings,
+  });
+  expect(response).toHaveStatusCode(200);
+};
+
 const applySettings = async ({
   apiClient,
   headers,
@@ -137,7 +168,7 @@ const applySettings = async ({
   settings: ContractSettings;
 }): Promise<void> => {
   const response = await apiClient.put(SETTINGS_ROUTE, {
-    headers: { ...headers, 'elastic-api-version': '1' },
+    headers: settingsHeaders(headers),
     responseType: 'json',
     body: {
       workflowEnabled: settings.workflowEnabled,

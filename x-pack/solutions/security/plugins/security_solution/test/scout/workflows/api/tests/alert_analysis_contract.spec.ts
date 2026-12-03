@@ -13,6 +13,8 @@ import { apiTest, testData } from '../fixtures';
 import {
   ORIGINAL_TARGET,
   createContractContext,
+  readSettings,
+  restoreSettings,
   runScenario,
 } from '../fixtures/alert_analysis/contract';
 import type { ContractTarget, ScenarioResult } from '../fixtures/alert_analysis/contract';
@@ -54,16 +56,23 @@ apiTest.describe(
   () => {
     let headers: Record<string, string>;
     let mockModel: MockModel;
+    let originalSettings: Record<string, unknown>;
     const recorded: Record<string, ScenarioResult> = {};
 
-    apiTest.beforeAll(async ({ samlAuth, apiServices }) => {
+    apiTest.beforeAll(async ({ samlAuth, apiServices, apiClient }) => {
       const credentials = await samlAuth.asInteractiveUser('admin');
       headers = { ...credentials.cookieHeader, ...testData.COMMON_HEADERS };
+      // Every scenario overwrites the default space's settings, so keep them to put them back.
+      originalSettings = await readSettings(apiClient, headers);
       mockModel = await startMockModel({ apiServices, name: 'alert-analysis-contract-model' });
     });
 
-    apiTest.afterAll(async () => {
-      await mockModel.stop();
+    apiTest.afterAll(async ({ apiClient }) => {
+      try {
+        await restoreSettings(apiClient, headers, originalSettings);
+      } finally {
+        await mockModel.stop();
+      }
       if (UPDATE_EXPECTED) {
         fs.writeFileSync(
           EXPECTED_FILE,
