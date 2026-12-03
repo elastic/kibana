@@ -14,4 +14,9 @@ export {
   productDocIndexPattern,
   getProductDocIndexName,
 } from './src/indices';
+export {
+  INFERENCE_ID_MAX_LENGTH,
+  isValidInferenceId,
+  validateInferenceId,
+} from './src/inference_id';
 export type { ProductDocumentationAttributes } from './src/documents';
