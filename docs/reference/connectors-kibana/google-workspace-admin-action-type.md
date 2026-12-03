@@ -51,7 +51,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 #### Bearer token [google-workspace-admin-bearer]
 
-The bearer token option is a legacy authentication type. It isn't offered when you create a connector in {{kib}}, and it stays available for existing connectors. For a short test, you can create the connector with the [Create a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id) API. Put `authType` and `token` in the request's `secrets` object, with `token` set to an OAuth 2.0 access token of a Workspace administrator:
+The bearer token option isn't offered when you create a connector in {{kib}}. You can create a connector that uses it only with the [Create a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id) API, for example for a short test. Put `authType` and `token` in the request's `secrets` object, with `token` set to an OAuth 2.0 access token of a Workspace administrator:
 
 ```console
 POST kbn:/api/actions/connector
@@ -74,7 +74,7 @@ Google Workspace Admin connectors have no URL setting. Google has one Admin SDK 
 Authentication
 :   Select one of the following:
     - **OAuth 2.0 authorization code** (recommended): Enter the **Client ID** and **Client secret** of your own OAuth web application client, then authorize the connector as a Workspace administrator. The connector requests the scopes listed in [Required permissions](#google-workspace-admin-required-permissions) and refreshes the access token automatically. With **Personal credentials**, each {{kib}} user authorizes the connector with their own Workspace administrator account, and actions run with that user's authorization. A user who hasn't authorized it gets an error that asks them to complete the OAuth authorization.
-    - **Bearer token** (legacy): Available for existing connectors and through the API only. An OAuth 2.0 access token of a Workspace administrator with the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). Google access tokens expire after about one hour, so the connector stops working until you enter a new token. Refer to [Bearer token](#google-workspace-admin-bearer).
+    - **Bearer token** (API only): Available only when you create the connector with the API. An OAuth 2.0 access token of a Workspace administrator with the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). Google access tokens expire after about one hour, so the connector stops working until you update it with a new token. Refer to [Bearer token](#google-workspace-admin-bearer).
 
 ### Required permissions [google-workspace-admin-required-permissions]
 
@@ -143,7 +143,7 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
 :   Search directory users. Returns `nextPageToken` and `users`, each with `id`, `primaryEmail`, `fullName`, `suspended`, `suspensionReason`, `archived`, `orgUnitPath`, `isAdmin`, `isDelegatedAdmin`, `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `lastLoginTime`, and `creationTime`.
     - `customer` (optional): The customer ID, or `my_customer`. Used when `domain` isn't set.
     - `domain` (optional): Only users of this domain.
-    - `query` (optional): A user search query, for example `isSuspended=true` or `orgUnitPath=/Sales`. `lastLoginTime` isn't a search field, and Google rejects a query that uses it with HTTP 400. To find users by last sign-in, filter the returned `lastLoginTime` values.
+    - `query` (optional): A user search query, for example `isSuspended=true` or `orgUnitPath=/Sales`. `lastLoginTime` isn't a search field. Google rejects some queries that use it with HTTP 400 and returns no users for others. To find users by last sign-in, filter the returned `lastLoginTime` values.
     - `orderBy` (optional): `email`, `familyName`, or `givenName`.
     - `maxResults` (optional): Page size, 1–100. Defaults to 100.
     - `pageToken` (optional): `nextPageToken` from the previous page.
@@ -199,7 +199,7 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
     - `userKey` (required): The user.
 
 `invalidateVerificationCodes`
-:   Invalidate all current 2-Step Verification backup codes of a user, for example when they might be exposed. The user needs new codes afterward. Returns `userKey`, `invalidated: true`, and `status: invalidated`. Google rejects the call with HTTP 400 when the user has no valid codes left, for example on a repeat call.
+:   Invalidate all current 2-Step Verification backup codes of a user, for example when they might be exposed. The user needs new codes afterward. Returns `userKey`, `invalidated: true`, and `status: invalidated`. The call also succeeds when the user has no valid codes, for example on a repeat call.
     - `userKey` (required): The user.
 
 ### Groups [google-workspace-admin-groups]

@@ -61,7 +61,7 @@ export const userActions = {
     isTool: true,
     scope: 'read',
     description:
-      'Search directory users. Filter with query in the Google user search syntax, for example isSuspended=true or orgUnitPath=/Sales; lastLoginTime is not a search field (Google rejects it), so filter on the returned lastLoginTime instead. Returns users (email, name, suspension, org unit, admin and 2-step verification flags, last sign-in time) and nextPageToken when more pages exist. Use getUser for the full record.',
+      'Search directory users. Filter with query in the Google user search syntax, for example isSuspended=true or orgUnitPath=/Sales; lastLoginTime is not a search field (Google rejects it or returns no users), so filter on the returned lastLoginTime instead. Returns users (email, name, suspension, org unit, admin and 2-step verification flags, last sign-in time) and nextPageToken when more pages exist. Use getUser for the full record.',
     input: ListUsersInputSchema,
     handler: async (ctx, input: ListUsersInput) => {
       const customer = nonBlank(input.customer);
