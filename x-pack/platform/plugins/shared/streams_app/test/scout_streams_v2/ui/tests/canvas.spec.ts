@@ -14,9 +14,11 @@ const SOURCE_NAME = 'OTLP';
 const DESTINATION_NAME = 'Elasticsearch';
 const SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'];
 
-// How long one Tab press waits for focus to land on a node, and how long to keep tabbing.
-const TAB_FOCUS_CHECK_MS = 100;
-const TAB_TO_NODE_TIMEOUT_MS = 30_000;
+// React Flow's focusable wrapper around the destination node; the fixture has one destination.
+const DESTINATION_NODE_WRAPPER =
+  '.react-flow__node:has([data-test-subj="streamsCanvasDestinationNode"])';
+// The search field sits right above the map, so a few Tab presses reach the nodes.
+const MAX_TABS_FROM_SEARCH_TO_NODE = 20;
 
 /**
  * Unit writes go through the config distributor, which the test stack does not
@@ -230,19 +232,19 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     // Tabbing onto a node mirrors its keyboard focus into the canvas selection, so the
     // arrow keys move it with no click and no Enter press.
     await expect(streams.getCanvasDestinationNode(DESTINATION_NAME)).toBeVisible();
-    const focusedNode = streams.canvasTab.locator('.react-flow__node:focus-visible');
-    // Tab through the page until keyboard focus lands on a canvas node.
-    await expect(async () => {
-      await page.keyboard.press('Tab');
-      await expect(focusedNode).toHaveCount(1, { timeout: TAB_FOCUS_CHECK_MS });
-    }).toPass({ timeout: TAB_TO_NODE_TIMEOUT_MS });
-    await expect(focusedNode).toBeFocused();
-    await expect(focusedNode).toHaveClass(/selected/);
-    await expect(streams.canvasUndo).toBeDisabled();
+    await streams.canvasSearch.focus();
+    await page.keyTo(DESTINATION_NODE_WRAPPER, 'Tab', MAX_TABS_FROM_SEARCH_TO_NODE);
+
+    const destinationNode = page.locator(DESTINATION_NODE_WRAPPER);
+    await expect(destinationNode).toHaveClass(/selected/);
+    const positionBefore = await destinationNode.boundingBox();
+    expect(positionBefore).not.toBeNull();
 
     await page.keyboard.press('ArrowRight');
 
-    await expect(streams.canvasUndo).toBeEnabled();
+    await expect
+      .poll(async () => (await destinationNode.boundingBox())?.x)
+      .toBeGreaterThan(positionBefore?.x ?? Number.POSITIVE_INFINITY);
   });
 
   test('warns before leaving the map with unsaved changes, but not for a flyout', async ({
