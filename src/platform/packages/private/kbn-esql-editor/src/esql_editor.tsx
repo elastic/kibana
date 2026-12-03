@@ -104,6 +104,7 @@ import { useQueryActions, type PendingReviewActions } from './hooks/use_query_ac
 import { useQueryValidation } from './hooks/use_query_validation';
 import { useEditorConfig } from './hooks/use_editor_config';
 import { useTimePickerPopover } from './hooks/use_time_picker_popover';
+import { getNoTimeFieldWarning } from './no_time_field_warning';
 import { useDataSourceBrowser } from './resource_browser/use_data_source_browser';
 import { useSourcesBadge } from './resource_browser/use_resource_browser_badge';
 
@@ -150,6 +151,7 @@ const ESQLEditorInternal = function ESQLEditor({
   commandHeat,
   enableResourceBrowser = false,
   enableCreateView = false,
+  showNoTimeFieldWarning = false,
   onESQLDocsFlyoutVisibilityChanged,
   onVisorNlResultReady,
   editorApiRef,
@@ -759,6 +761,14 @@ const ESQLEditorInternal = function ESQLEditor({
     dismissAllReviews,
   });
 
+  const allWarnings = useMemo(
+    () =>
+      showNoTimeFieldWarning
+        ? [...editorMessages.warnings, getNoTimeFieldWarning()]
+        : editorMessages.warnings,
+    [editorMessages.warnings, showNoTimeFieldWarning]
+  );
+
   const showHeatOnEditor = useQueryHeat(commandHeat);
 
   const focusEditor = useCallback(() => editorRef.current?.focus(), []);
@@ -1134,7 +1144,8 @@ const ESQLEditorInternal = function ESQLEditor({
           hideQueryHistory={hideQueryHistory}
           enableCreateView={enableCreateView}
           onESQLDocsFlyoutVisibilityChanged={onESQLDocsFlyoutVisibilityChanged}
-          {...editorMessages}
+          errors={editorMessages.errors}
+          warnings={allWarnings}
           onErrorClick={onErrorClick}
         />
       </EditorOutline>

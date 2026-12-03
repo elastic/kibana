@@ -26,6 +26,7 @@ const UNBIND_CHANNEL_ROUTE = `/internal/significant_events/apps/slack/bindings/{
 
 export const RELAY_APP_BINDINGS_QUERY_KEY = ['relayAppConnectionBindings'] as const;
 export const RELAY_APP_AVAILABLE_CHANNELS_QUERY_KEY = ['relayAppAvailableChannels'] as const;
+const ALL_BINDINGS_QUERY_KEY = [...RELAY_APP_BINDINGS_QUERY_KEY, 'all'] as const;
 
 /** Stable reference for the loading/empty state so the table `items` prop stays referentially equal. */
 const EMPTY_BINDINGS: SlackChannelBinding[] = [];
@@ -65,7 +66,7 @@ export function useAllRelayAppBindings({
   } = useKibana();
 
   const query = useQuery({
-    queryKey: [...RELAY_APP_BINDINGS_QUERY_KEY, 'all'],
+    queryKey: ALL_BINDINGS_QUERY_KEY,
     queryFn: async ({ signal }) => {
       const bindings: SlackChannelBinding[] = [];
       let cursor: string | undefined;
@@ -101,9 +102,11 @@ const EMPTY_AVAILABLE_CHANNELS: SlackAvailableChannel[] = [];
 export interface UseAvailableChannels {
   channels: SlackAvailableChannel[];
   isLoading: boolean;
+  isFetching: boolean;
   isError: boolean;
   /** True when the Relay stopped listing early, so a channel may be missing from `channels`. */
   isTruncated: boolean;
+  refetch: () => void;
 }
 
 /**
@@ -128,8 +131,11 @@ export function useAvailableChannels(): UseAvailableChannels {
   return {
     channels: query.data?.channels ?? EMPTY_AVAILABLE_CHANNELS,
     isLoading: query.isLoading,
+    isFetching: query.isFetching,
     isError: query.isError,
     isTruncated: query.data?.truncated ?? false,
+    // react-query resolves a failed refetch and reports it through `isError`.
+    refetch: () => void query.refetch(),
   };
 }
 
@@ -186,49 +192,78 @@ export const toBindFailure = (error: unknown): BindFailure => {
   };
 };
 
-export interface UseBindChannel {
-  bind: (channelId: string) => Promise<void>;
-  isLoading: boolean;
-  failure?: BindFailure;
-  clearFailure: () => void;
+export interface ChannelToBind {
+  channelId: string;
+  label: string;
 }
 
-/** Mutation hook for binding a channel to this deployment. */
-export function useBindChannel(): UseBindChannel {
+export interface ChannelBindFailure extends ChannelToBind {
+  failure: BindFailure;
+}
+
+export interface UseBindChannels {
+  bindAll: (channels: ChannelToBind[]) => Promise<ChannelBindFailure[]>;
+  isLoading: boolean;
+}
+
+/** Binds channels one at a time, so each gets the Relay's membership check and welcome post. */
+export function useBindChannels(): UseBindChannels {
   const {
     services: { http, notifications },
   } = useKibana();
   const queryClient = useQueryClient();
 
-  const mutation = useMutation<SlackAppBindChannelResponse, Error, string>({
-    mutationFn: (channelId: string) =>
-      http.post<SlackAppBindChannelResponse>(buildPath(BIND_CHANNEL_ROUTE, { channelId })),
+  const mutation = useMutation<
+    { connected: ChannelToBind[]; failures: ChannelBindFailure[] },
+    Error,
+    ChannelToBind[]
+  >({
+    mutationFn: async (channels) => {
+      const connected: ChannelToBind[] = [];
+      const failures: ChannelBindFailure[] = [];
+      for (const channel of channels) {
+        try {
+          await http.post<SlackAppBindChannelResponse>(
+            buildPath(BIND_CHANNEL_ROUTE, { channelId: channel.channelId })
+          );
+          connected.push(channel);
+        } catch (error) {
+          failures.push({ ...channel, failure: toBindFailure(error) });
+        }
+      }
+      return { connected, failures };
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: RELAY_APP_BINDINGS_QUERY_KEY }),
   });
 
-  return {
-    bind: async (channelId: string) => {
-      await mutation.mutateAsync(channelId);
-      // The name comes from the bindings cache; the id is shown when that page isn't cached.
-      const connected = queryClient
-        .getQueriesData<{ bindings: SlackChannelBinding[] }>(RELAY_APP_BINDINGS_QUERY_KEY)
-        .flatMap(([, data]) => data?.bindings ?? [])
-        .find(({ channel }) => channel === channelId);
+  const bindAll = async (channels: ChannelToBind[]): Promise<ChannelBindFailure[]> => {
+    const { connected, failures } = await mutation.mutateAsync(channels);
+    if (connected.length > 0) {
+      // mutateAsync resolves after onSettled's refetch, so the cache can name a pasted channel.
+      const [{ channelId, label }] = connected;
+      const binding = queryClient
+        .getQueryData<{ bindings: SlackChannelBinding[] }>(ALL_BINDINGS_QUERY_KEY)
+        ?.bindings.find(({ channel }) => channel === channelId);
       notifications.toasts.addSuccess({
-        title: i18n.translate('xpack.nightshift.settings.apps.bindChannelSuccessTitle', {
-          defaultMessage: '{channel} connected',
-          values: { channel: connected ? formatChannelLabel(connected) : channelId },
-        }),
-        text: i18n.translate('xpack.nightshift.settings.apps.bindChannelSuccessText', {
+        title: i18n.translate('xpack.nightshift.settings.apps.bindChannelsSuccessTitle', {
           defaultMessage:
-            '@Elastic posted a confirmation in the channel and will answer mentions there.',
+            '{count, plural, one {{channel} connected} other {# Slack channels connected}}',
+          values: {
+            count: connected.length,
+            channel: binding ? formatChannelLabel(binding) : label,
+          },
+        }),
+        text: i18n.translate('xpack.nightshift.settings.apps.bindChannelsSuccessText', {
+          defaultMessage:
+            '@Elastic posted a confirmation in {count, plural, one {the channel} other {each channel}} and will answer mentions there.',
+          values: { count: connected.length },
         }),
       });
-    },
-    isLoading: mutation.isLoading,
-    failure: mutation.error ? toBindFailure(mutation.error) : undefined,
-    clearFailure: mutation.reset,
+    }
+    return failures;
   };
+
+  return { bindAll, isLoading: mutation.isLoading };
 }
 
 export interface UseUnbindChannel {

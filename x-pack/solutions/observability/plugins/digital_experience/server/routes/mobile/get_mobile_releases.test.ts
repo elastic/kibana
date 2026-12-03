@@ -9,6 +9,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
+import { mobileTimeFilter } from '../../lib/esql';
 import { getMobileReleases } from './get_mobile_releases';
 
 const HOUR = 60 * 60 * 1000;
@@ -66,12 +67,13 @@ const setup = ({
 const stats = (
   release: string,
   sessions: number,
-  { exceptions = 0, users = 1, firstSeen = START + HOUR } = {}
+  { exceptions = 0, crashedSessions = 0, users = 1, firstSeen = START + HOUR } = {}
 ) => ({
   release,
   sessions,
   users,
   exceptions,
+  crashed_sessions: crashedSessions,
   first_seen: new Date(firstSeen).toISOString(),
 });
 
@@ -140,11 +142,11 @@ describe('getMobileReleases', () => {
     expect(releases.map(({ release }) => release)).toEqual(['2.0.0', '1.5.0', '1.0.0']);
   });
 
-  it('shows an error rate from 100 sessions: 99 has none', async () => {
+  it('shows crash and error rates from 100 sessions: 99 has none', async () => {
     const { run } = setup({
       stats: [
-        stats('1', 100, { exceptions: 25, users: 10 }),
-        stats('2', 99, { exceptions: 25, users: 9 }),
+        stats('1', 100, { exceptions: 25, crashedSessions: 1, users: 10 }),
+        stats('2', 99, { exceptions: 25, crashedSessions: 1, users: 9 }),
       ],
     });
 
@@ -156,6 +158,7 @@ describe('getMobileReleases', () => {
         isOther: false,
         sessions: 100,
         users: 10,
+        crashRate: 0.01,
         errorRate: 0.25,
         coldStart: null,
         coldStarts: 0,
@@ -165,6 +168,7 @@ describe('getMobileReleases', () => {
         isOther: false,
         sessions: 99,
         users: 9,
+        crashRate: null,
         errorRate: null,
         coldStart: null,
         coldStarts: 0,
@@ -236,7 +240,7 @@ describe('getMobileReleases', () => {
     expect(requests('series')[0].query).toContain('IN ("2.0.0")');
   });
 
-  it('gives each release its points by bucket, with an error rate where it has sessions', async () => {
+  it('gives each release its points by bucket, with crash and error rates where it has sessions', async () => {
     const { run } = setup({
       stats: [stats('1', 300)],
       series: [
@@ -244,6 +248,7 @@ describe('getMobileReleases', () => {
           release_group: '1',
           bucket: new Date(START + HOUR).toISOString(),
           sessions: 40,
+          crashed_sessions: 2,
           exceptions: 20,
         },
         { release_group: '1', bucket: new Date(START).toISOString(), sessions: 50, exceptions: 0 },
@@ -257,8 +262,8 @@ describe('getMobileReleases', () => {
     ]);
     expect(series[0].points).toEqual(
       expect.arrayContaining([
-        { timestamp: START, sessions: 50, errorRate: 0 },
-        { timestamp: START + HOUR, sessions: 40, errorRate: 0.5 },
+        { timestamp: START, sessions: 50, crashRate: 0, errorRate: 0 },
+        { timestamp: START + HOUR, sessions: 40, crashRate: 0.05, errorRate: 0.5 },
       ])
     );
   });
@@ -281,16 +286,21 @@ describe('getMobileReleases', () => {
 
     const { series } = await run();
 
-    const empty = (timestamp: number) => ({ timestamp, sessions: 0, errorRate: null });
+    const empty = (timestamp: number) => ({
+      timestamp,
+      sessions: 0,
+      crashRate: null,
+      errorRate: null,
+    });
     expect(series.map(({ points }) => points)).toEqual([
       [
-        { timestamp: START, sessions: 50, errorRate: 0.1 },
+        { timestamp: START, sessions: 50, crashRate: 0, errorRate: 0.1 },
         empty(START + HOUR),
         empty(START + 2 * HOUR),
       ],
       [
         empty(START),
-        { timestamp: START + HOUR, sessions: 20, errorRate: 0 },
+        { timestamp: START + HOUR, sessions: 20, crashRate: 0, errorRate: 0 },
         empty(START + 2 * HOUR),
       ],
     ]);
@@ -335,15 +345,22 @@ describe('getMobileReleases', () => {
     );
   });
 
-  it('leaves the error rate of a bucket below 10 sessions out: 9 has none', async () => {
+  it('leaves the crash and error rates of a bucket below 10 sessions out: 9 has none', async () => {
     const { run } = setup({
       stats: [stats('1', 300)],
       series: [
-        { release_group: '1', bucket: new Date(START).toISOString(), sessions: 10, exceptions: 1 },
+        {
+          release_group: '1',
+          bucket: new Date(START).toISOString(),
+          sessions: 10,
+          crashed_sessions: 1,
+          exceptions: 1,
+        },
         {
           release_group: '1',
           bucket: new Date(START + HOUR).toISOString(),
           sessions: 9,
+          crashed_sessions: 3,
           exceptions: 3,
         },
       ],
@@ -353,8 +370,8 @@ describe('getMobileReleases', () => {
 
     expect(series[0].points).toEqual(
       expect.arrayContaining([
-        { timestamp: START, sessions: 10, errorRate: 0.1 },
-        { timestamp: START + HOUR, sessions: 9, errorRate: null },
+        { timestamp: START, sessions: 10, crashRate: 0.1, errorRate: 0.1 },
+        { timestamp: START + HOUR, sessions: 9, crashRate: null, errorRate: null },
       ])
     );
   });
@@ -375,14 +392,47 @@ describe('getMobileReleases', () => {
       { release: '3', firstSeen: START + HOUR },
       { release: '2', firstSeen: START + 2 * HOUR },
     ]);
-    // Only before the range, which the stats query already covers
-    expect(requests('seen')[0].filter).toEqual({
+    // Only before the range, which the stats query already covers, with crashes dated and
+    // attributed as in the range: a crash sent in the range by a release seen before it.
+    const [seenRequest] = requests('seen');
+    expect(seenRequest.filter).toEqual({
       bool: {
         filter: [
-          { range: { '@timestamp': { gte: START - 30 * DAY, lt: START, format: 'epoch_millis' } } },
-          expect.anything(),
+          mobileTimeFilter(START - 30 * DAY, START, 'production'),
+          // The releases' documents, and every crash: an EDOT iOS report has its release in its text
+          {
+            bool: {
+              should: [
+                { terms: { 'service.version': ['1', '2', '3'] } },
+                { terms: { event_name: ['app.crash', 'crash'] } },
+              ],
+              minimum_should_match: 1,
+            },
+          },
         ],
       },
     });
+    expect(seenRequest.query).toContain('LIKE "Incident Identifier:*"');
+    // An iOS report without a release is a sighting of none, while the rates count it on its resource's
+    expect(seenRequest.query).toContain('CASE(crash_release IS NULL');
+    expect(requests('stats')[0].query).not.toContain('crash_release IS NULL');
+    expect(seenRequest.params).toEqual([
+      { service_name: 'shop-mobile' },
+      { range_start: new Date(START - 30 * DAY).toISOString() },
+      { range_end: new Date(START).toISOString() },
+    ]);
+    expect(requests('stats')[0].query).toContain('LIKE "Incident Identifier:*"');
+    expect(requests('stats')[0].filter).toEqual(mobileTimeFilter(START, END, 'production'));
+  });
+
+  it('marks no release only EDOT iOS reports without a release attribute to in the range', async () => {
+    const { run } = setup({
+      stats: [stats('1', 300, { firstSeen: START }), { ...stats('2', 200), first_seen: null }],
+    });
+
+    const { releases, markers } = await run();
+
+    expect(releases.map(({ release }) => release)).toEqual(['1', '2']);
+    expect(markers).toEqual([{ release: '1', firstSeen: START }]);
   });
 });
