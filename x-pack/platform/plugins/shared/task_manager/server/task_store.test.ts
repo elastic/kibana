@@ -26,6 +26,8 @@ import {
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { SearchOpts, AggregationOpts } from './task_store';
 import { TaskStore, taskInstanceToAttributes } from './task_store';
+import { TaskScheduling } from './task_scheduling';
+import { createInitialMiddleware } from './lib/middleware';
 import { savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import type {
   SavedObjectAttributes,
@@ -4796,6 +4798,54 @@ describe('TaskStore', () => {
         });
       });
 
+      // Goes through a real TaskStore, as the unit tests of TaskScheduling use a mocked one.
+      test('bulkUpdateParams updates a task with an API key without a request', async () => {
+        mockDecryptedApiKeys([{ task1: 'decryptedKey1' }]);
+        savedObjectsClient.bulkGet.mockResolvedValue({
+          saved_objects: [{ ...taskWithApiKey('task1', 'encryptedKey1'), version: 'WzQsMV0=' }],
+        });
+        esClient.bulk.mockResolvedValue({
+          errors: false,
+          took: 0,
+          items: [
+            {
+              update: {
+                _index: '.kibana_task_manager',
+                _id: 'task:task1',
+                _version: 2,
+                result: 'updated',
+                _shards: { total: 1, successful: 1, failed: 0 },
+                _seq_no: 5,
+                _primary_term: 1,
+                status: 200,
+              },
+            },
+          ],
+        });
+        const scheduling = new TaskScheduling({
+          logger,
+          taskStore: decryptingStore,
+          middleware: createInitialMiddleware(),
+          taskManagerId: '',
+          definitions: taskDefinitions,
+        });
+
+        const result = await scheduling.bulkUpdateParams(['task1'], (params) => ({
+          ...params,
+          definitionHash: 'next',
+        }));
+
+        expect(result).toEqual({ updated: ['task1'], errors: [] });
+        expect(esClient.bulk).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            body: [
+              { update: { _id: 'task:task1', if_primary_term: 1, if_seq_no: 4 } },
+              { doc: { task: { params: '{"definitionHash":"next"}' } } },
+            ],
+          })
+        );
+      });
+
       describe('keys of another snapshot of the task', () => {
         const currentKeyOf = (apiKey: string, apiKeyId = 'EJYCtpUBGuyFd3FroZmZ') => ({
           id: 'task1',
@@ -4854,6 +4904,20 @@ describe('TaskStore', () => {
               },
             }),
           ]);
+        });
+
+        test('returns the task as stored when nothing could be decrypted for it', async () => {
+          // For example a task whose key was not encrypted by this Kibana, or whose encryption key
+          // was lost: the search finds the task, but without any key.
+          esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+            close: jest.fn(),
+            find: function* finder() {
+              yield { saved_objects: [{ id: 'task1', version: '123', attributes: {} }] };
+            },
+          });
+
+          expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['encryptedKey1']);
+          expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
         });
 
         test('leaves reads that do not turn the keys into a request as they were', async () => {

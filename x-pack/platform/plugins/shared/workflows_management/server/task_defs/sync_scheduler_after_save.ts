@@ -10,6 +10,7 @@ import type { EsWorkflow } from '@kbn/workflows';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 
 import { hasScheduledTriggers } from '../lib/schedule_utils';
+import { ConcurrentScheduleUpdateError } from '../tasks/concurrent_schedule_update_error';
 import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 
 /**
@@ -67,6 +68,20 @@ export const syncSchedulerAfterSave = async (params: {
     return;
   }
 
-  await taskScheduler.updateWorkflowTasks(workflow, spaceId, request);
+  try {
+    await taskScheduler.updateWorkflowTasks(workflow, spaceId, request);
+  } catch (error) {
+    if (!(error instanceof ConcurrentScheduleUpdateError)) {
+      throw error;
+    }
+    // Another save created the task for its own yaml. If this save is still the latest, its task
+    // has to replace that one. Otherwise the newer save owns the schedule.
+    const latest = await getWorkflow(workflowId, spaceId);
+    if (latest?.yaml !== savedYaml) {
+      logger.debug(`syncSchedulerAfterSave: workflow ${workflowId} was saved again, skipping sync`);
+      return;
+    }
+    await taskScheduler.updateWorkflowTasks(latest, spaceId, request);
+  }
   logger.debug(`Updated scheduled tasks for workflow ${workflowId}`);
 };

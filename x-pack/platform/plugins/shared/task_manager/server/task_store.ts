@@ -157,6 +157,10 @@ type DecryptedTaskApiKeys = Pick<
   'apiKey' | 'uiamApiKey' | 'userScope'
 > & { version?: string };
 
+/** Whether anything could be decrypted for the task. When nothing was, the task is read as stored. */
+const hasDecryptedCredential = (decrypted: DecryptedTaskApiKeys | undefined): boolean =>
+  Boolean(decrypted?.apiKey || decrypted?.uiamApiKey);
+
 /**
  * Whether decrypted keys belong to the task snapshot they would be merged into. The decrypting
  * search runs apart from the task read, so it can return the keys of an earlier version of a task
@@ -629,7 +633,8 @@ export class TaskStore {
    * Merges decrypted keys into tasks. A caller that turns the keys into a request (the claim and
    * the schedule update) passes `onMismatch`: keys that still do not belong to the task after a
    * read of the task itself are withheld instead of merged, and reported. Other reads keep the keys
-   * the search found.
+   * the search found. A task nothing could be decrypted for (for example, the encryption key was
+   * lost) is not a mismatch, and is returned as stored, as it always was.
    */
   private async bulkGetAndMergeTasksWithDecryptedApiKey(
     tasks: ConcreteTaskInstance[],
@@ -652,7 +657,11 @@ export class TaskStore {
     const tasksWithDecryptedApiKeys = await Promise.all(
       tasks.map(async (task) => {
         let decrypted = decryptedKeysMap.get(task.id);
-        if (onMismatch && decrypted && !hasMatchingDecryptedKeys(task, decrypted)) {
+        if (
+          onMismatch &&
+          hasDecryptedCredential(decrypted) &&
+          !hasMatchingDecryptedKeys(task, decrypted)
+        ) {
           decrypted = await this.getLatestDecryptedApiKeys(task.id);
           if (!hasMatchingDecryptedKeys(task, decrypted)) {
             // Keys that exist but differ mean the task changed after it was read.

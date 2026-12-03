@@ -9,7 +9,8 @@ import sinon from 'sinon';
 import moment from 'moment';
 
 import { TaskScheduling } from './task_scheduling';
-import { asOk } from './lib/result_type';
+import { asErr, asOk } from './lib/result_type';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import type { ConcreteTaskInstance, TaskInstance, TaskRunAs } from './task';
 import { TaskPriority, TaskStatus } from './task';
 import { createInitialMiddleware } from './lib/middleware';
@@ -1382,52 +1383,159 @@ describe('TaskScheduling', () => {
 
   describe('bulkUpdateParams', () => {
     const id = '01ddff11-e88a-4d13-bc4e-256164e755e2';
-    const idleTask = taskManagerMock.createTask({
+    const keyedTask = taskManagerMock.createTask({
       id,
+      version: 'WzEsMV0=',
       status: TaskStatus.Idle,
       schedule: { interval: '3h' },
       params: { workflowId: 'wf-1', definitionHash: 'previous' },
+      apiKey: 'decrypted-key',
+      userScope: { apiKeyId: 'key-id', spaceId: asSpaceId('default'), apiKeyCreatedByUser: false },
     });
+    const nextParams = { workflowId: 'wf-1', definitionHash: 'next' };
+    const setParams = jest.fn();
+
+    const written = (taskId = id) =>
+      asOk({ id: taskId, version: 'WzIsMV0=', params: nextParams }) as never;
+    const writeConflict = (taskId = id) =>
+      asErr({
+        type: 'task',
+        id: taskId,
+        status: 409,
+        error: { type: 'version_conflict_engine_exception', reason: 'conflict' },
+      }) as never;
 
     beforeEach(() => {
-      mockTaskStore.bulkUpdate.mockImplementation(() =>
-        Promise.resolve([{ tag: 'ok', value: idleTask }])
-      );
+      // Mock implementations are reset before each test, so it is set here.
+      setParams.mockReset().mockImplementation((params) => ({ ...params, definitionHash: 'next' }));
+      mockTaskStore.bulkGet.mockReset();
+      mockTaskStore.bulkPartialUpdate.mockReset();
     });
 
-    test('replaces the params of an idle task and leaves the rest of it as it is', async () => {
-      mockTaskStore.bulkGet.mockResolvedValue([asOk(idleTask)]);
-      const paramsMapFn = jest.fn((params) => ({ ...params, definitionHash: 'next' }));
+    test('writes only the params of a task with an API key, version-checked', async () => {
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(keyedTask)]);
+      mockTaskStore.bulkPartialUpdate.mockResolvedValue([written()]);
 
-      await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams([id], paramsMapFn);
+      const result = await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams([id], setParams);
 
-      expect(paramsMapFn).toHaveBeenCalledWith(idleTask.params, id);
-      expect(mockTaskStore.bulkUpdate).toHaveBeenCalledWith(
-        [{ ...idleTask, params: { workflowId: 'wf-1', definitionHash: 'next' } }],
-        expect.objectContaining({ validate: false })
-      );
+      expect(mockTaskStore.bulkPartialUpdate).toHaveBeenCalledWith([
+        { id, version: keyedTask.version, params: nextParams },
+      ]);
+      expect(mockTaskStore.bulkUpdate).not.toHaveBeenCalled();
+      expect(result).toEqual({ updated: [id], errors: [] });
     });
 
-    test('leaves a task alone when the mapper returns undefined', async () => {
-      mockTaskStore.bulkGet.mockResolvedValue([asOk(idleTask)]);
+    test('runs the mapper once per task it reads', async () => {
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(keyedTask)]);
+      mockTaskStore.bulkPartialUpdate.mockResolvedValue([written()]);
 
-      await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams([id], () => undefined);
+      await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams([id], setParams);
 
-      expect(mockTaskStore.bulkUpdate).toHaveBeenCalledWith([], expect.anything());
+      expect(setParams).toHaveBeenCalledTimes(1);
+      expect(setParams).toHaveBeenCalledWith(keyedTask.params, id);
     });
 
-    test.each([TaskStatus.Claiming, TaskStatus.Running, TaskStatus.Failed])(
-      'does not touch a task that is %s',
+    test.each([TaskStatus.Idle, TaskStatus.Running, TaskStatus.Claiming])(
+      'updates a task that is %s',
       async (status) => {
-        mockTaskStore.bulkGet.mockResolvedValue([asOk({ ...idleTask, status })]);
-        const paramsMapFn = jest.fn((params) => params);
+        mockTaskStore.bulkGet.mockResolvedValue([asOk({ ...keyedTask, status })]);
+        mockTaskStore.bulkPartialUpdate.mockResolvedValue([written()]);
 
-        await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams([id], paramsMapFn);
+        const result = await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams(
+          [id],
+          setParams
+        );
 
-        expect(paramsMapFn).not.toHaveBeenCalled();
-        expect(mockTaskStore.bulkUpdate).toHaveBeenCalledWith([], expect.anything());
+        expect(mockTaskStore.bulkPartialUpdate).toHaveBeenCalledWith([
+          { id, version: keyedTask.version, params: nextParams },
+        ]);
+        expect(result.updated).toEqual([id]);
       }
     );
+
+    test('does not touch a failed task, or one the mapper leaves alone', async () => {
+      const other = '11ddff11-e88a-4d13-bc4e-256164e755e2';
+      mockTaskStore.bulkGet.mockResolvedValue([
+        asOk({ ...keyedTask, status: TaskStatus.Failed }),
+        asOk({ ...keyedTask, id: other }),
+      ]);
+      mockTaskStore.bulkPartialUpdate.mockResolvedValue([]);
+
+      const result = await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams(
+        [id, other],
+        (params, taskId) => (taskId === id ? setParams(params) : undefined)
+      );
+
+      expect(setParams).not.toHaveBeenCalled();
+      expect(mockTaskStore.bulkPartialUpdate).toHaveBeenCalledWith([]);
+      expect(result).toEqual({ updated: [], errors: [] });
+    });
+
+    test('reads the task again after a version conflict and maps the fresh params', async () => {
+      const refreshed = {
+        ...keyedTask,
+        version: 'WzMsMV0=',
+        params: { workflowId: 'wf-1', definitionHash: 'newer' },
+      };
+      mockTaskStore.bulkGet
+        .mockResolvedValueOnce([asOk(keyedTask)])
+        .mockResolvedValueOnce([asOk(refreshed)]);
+      mockTaskStore.bulkPartialUpdate
+        .mockResolvedValueOnce([writeConflict()])
+        .mockResolvedValueOnce([written()]);
+
+      const result = await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams([id], setParams);
+
+      expect(setParams).toHaveBeenNthCalledWith(2, refreshed.params, id);
+      expect(mockTaskStore.bulkPartialUpdate).toHaveBeenLastCalledWith([
+        { id, version: refreshed.version, params: nextParams },
+      ]);
+      expect(result).toEqual({ updated: [id], errors: [] });
+    });
+
+    test('reports a conflict that is still there after the retries', async () => {
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(keyedTask)]);
+      mockTaskStore.bulkPartialUpdate.mockResolvedValue([writeConflict()]);
+
+      const result = await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams([id], setParams);
+
+      expect(mockTaskStore.bulkPartialUpdate).toHaveBeenCalledTimes(3);
+      expect(result.updated).toEqual([]);
+      expect(result.errors).toEqual([expect.objectContaining({ id, statusCode: 409 })]);
+    });
+
+    test('reports a task that cannot be read, and a write that fails', async () => {
+      const unreadable = '11ddff11-e88a-4d13-bc4e-256164e755e2';
+      mockTaskStore.bulkGet.mockResolvedValue([
+        asOk(keyedTask),
+        asErr({
+          id: unreadable,
+          type: 'task',
+          error: { statusCode: 404, error: 'Not Found', message: 'not found' },
+        }) as never,
+      ]);
+      mockTaskStore.bulkPartialUpdate.mockResolvedValue([
+        asErr({
+          type: 'task',
+          id,
+          status: 500,
+          error: { type: 'mapper_parsing_exception', reason: 'boom' },
+        }) as never,
+      ]);
+
+      const result = await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams(
+        [id, unreadable],
+        setParams
+      );
+
+      expect(result.updated).toEqual([]);
+      expect(result.errors).toEqual(
+        expect.arrayContaining([
+          { id: unreadable, statusCode: 404, message: 'not found' },
+          { id, statusCode: 500, message: 'boom' },
+        ])
+      );
+    });
   });
 
   describe('bulkUpdateSchedules', () => {

@@ -1159,7 +1159,7 @@ export class WorkflowCrudService {
 
     if (overwrite && taskScheduler) {
       // Overwrite may have removed the scheduled trigger or disabled the workflow — sync to drop orphaned tasks.
-      await Promise.allSettled(
+      const syncResults = await Promise.allSettled(
         successfullyWritten.map((vw) =>
           syncSchedulerAfterSave({
             workflowId: vw.id,
@@ -1172,6 +1172,13 @@ export class WorkflowCrudService {
           })
         )
       );
+      syncResults.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          this.deps.logger.warn(
+            `Failed to sync the schedule of workflow ${successfullyWritten[index].id} after overwrite: ${result.reason}`
+          );
+        }
+      });
     } else {
       const workflowsToSchedule = successfullyWritten.filter((vw) =>
         vw.definition?.triggers?.some((t) => t.type === 'scheduled')

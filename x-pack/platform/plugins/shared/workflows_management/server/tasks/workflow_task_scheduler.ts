@@ -5,13 +5,16 @@
  * 2.0.
  */
 
+import { isEqual } from 'lodash';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   calculateNextRunAtFromSchedule,
   type TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import type { EsWorkflow } from '@kbn/workflows';
 import { computeDefinitionHash } from '@kbn/workflows/server';
+import { ConcurrentScheduleUpdateError } from './concurrent_schedule_update_error';
 import { getReadableFrequency, getReadableInterval } from '../lib/rrule_logging_utils';
 import type { WorkflowTrigger } from '../lib/schedule_utils';
 import { convertWorkflowScheduleToTaskSchedule, getScheduledTriggers } from '../lib/schedule_utils';
@@ -35,7 +38,7 @@ export class WorkflowTaskScheduler {
 
   /**
    * Schedules tasks for all scheduled triggers in a workflow.
-   * Uses idempotent scheduling: if a task already exists, its schedule is updated in place.
+   * A task that already exists is replaced by one for the stored yaml.
    */
   async scheduleWorkflowTasks(
     workflow: EsWorkflow,
@@ -59,9 +62,11 @@ export class WorkflowTaskScheduler {
           `Scheduled workflow task for workflow ${workflow.id}, trigger ${trigger.type}, task ID: ${taskId}`
         );
       } catch (error) {
-        this.logger.error(
-          `Failed to schedule workflow task for workflow ${workflow.id}, trigger ${trigger.type}: ${error}`
-        );
+        if (!(error instanceof ConcurrentScheduleUpdateError)) {
+          this.logger.error(
+            `Failed to schedule workflow task for workflow ${workflow.id}, trigger ${trigger.type}: ${error}`
+          );
+        }
         throw error;
       }
     }
@@ -82,8 +87,8 @@ export class WorkflowTaskScheduler {
     request: KibanaRequest,
     yaml: string
   ): Promise<string> {
-    const schedule = convertWorkflowScheduleToTaskSchedule(trigger);
     const taskId = `workflow:${workflowId}:${trigger.type}`;
+    const schedule = await this.convertScheduleOrRemoveTask(trigger, taskId);
 
     // Log RRule-specific scheduling details
     if ('rrule' in schedule && schedule.rrule) {
@@ -95,12 +100,7 @@ export class WorkflowTaskScheduler {
       );
     }
 
-    const existingTask = await this.taskManager.get(taskId).catch((error) => {
-      if ((error as { statusCode?: number }).statusCode === NOT_FOUND_STATUS) {
-        return undefined;
-      }
-      throw error;
-    });
+    const existingTask = await this.getTaskIfExists(taskId);
 
     const taskInstance = {
       id: taskId,
@@ -119,13 +119,16 @@ export class WorkflowTaskScheduler {
       },
       scope: ['workflows'],
       enabled: true,
-      // Keep the cadence of the task being replaced instead of restarting it from now.
+      // Keep the cadence of the task being replaced instead of restarting it from now. An unchanged
+      // schedule keeps its next run, and a changed one counts from the last time the task was due.
       ...(existingTask
         ? {
             scheduledAt: existingTask.scheduledAt,
-            runAt: new Date(
-              calculateNextRunAtFromSchedule({ schedule, startDate: existingTask.scheduledAt })
-            ),
+            runAt: isEqual(existingTask.schedule, schedule)
+              ? existingTask.runAt
+              : new Date(
+                  calculateNextRunAtFromSchedule({ schedule, startDate: existingTask.scheduledAt })
+                ),
           }
         : {}),
     };
@@ -137,16 +140,49 @@ export class WorkflowTaskScheduler {
       const scheduledTask = await this.taskManager.schedule(taskInstance, { request });
       return scheduledTask.id;
     } catch (err) {
-      // A concurrent save created the task first. Its params carry the hash of the yaml it saved,
-      // and a run only goes ahead when that matches the stored yaml, so the task can stay.
-      if ((err as { statusCode?: number }).statusCode === VERSION_CONFLICT_STATUS) {
-        this.logger.debug(
-          `Scheduled task for workflow ${workflowId} was created by a concurrent save`
-        );
-        return taskId;
+      if (
+        SavedObjectsErrorHelpers.isConflictError(err) ||
+        (err as { statusCode?: number }).statusCode === VERSION_CONFLICT_STATUS
+      ) {
+        // A concurrent save created the task first. It can stay when it is for the same yaml. A
+        // task for another yaml would be skipped by every run until the next save, so the caller
+        // decides whether this save is still the latest and replaces it.
+        const winner = await this.getTaskIfExists(taskId);
+        if (winner?.params?.definitionHash === computeDefinitionHash(yaml)) {
+          this.logger.debug(
+            `Scheduled task for workflow ${workflowId} was created by a concurrent save`
+          );
+          return taskId;
+        }
+        throw new ConcurrentScheduleUpdateError(workflowId);
       }
       throw err;
     }
+  }
+
+  /**
+   * Converts the schedule of a trigger. A schedule that cannot be converted cannot run, so the task
+   * of an earlier save is removed before the error is reported, instead of staying behind.
+   */
+  private async convertScheduleOrRemoveTask(trigger: WorkflowTrigger, taskId: string) {
+    try {
+      return convertWorkflowScheduleToTaskSchedule(trigger);
+    } catch (error) {
+      await this.taskManager.removeIfExists(taskId);
+      throw error;
+    }
+  }
+
+  /** Reads a task, or resolves to `undefined` when there is none. */
+  private async getTaskIfExists(taskId: string) {
+    // Task Manager throws the saved objects error as it is, so it is told apart the way Task
+    // Manager does it. It has no `statusCode` of its own.
+    return await this.taskManager.get(taskId).catch((error) => {
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        return undefined;
+      }
+      throw error;
+    });
   }
 
   /**
@@ -171,10 +207,10 @@ export class WorkflowTaskScheduler {
           ? { ...params, definitionHash }
           : undefined
     );
-    const failure = errors.find(({ error }) => error.statusCode !== NOT_FOUND_STATUS);
+    const failure = errors.find(({ statusCode }) => statusCode !== NOT_FOUND_STATUS);
     if (failure) {
       this.logger.warn(
-        `Failed to rebind scheduled task for workflow ${workflowId}: ${failure.error.message}`
+        `Failed to rebind scheduled task for workflow ${workflowId}: ${failure.message}`
       );
     }
   }

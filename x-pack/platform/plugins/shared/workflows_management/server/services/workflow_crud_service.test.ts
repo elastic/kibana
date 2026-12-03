@@ -2353,6 +2353,47 @@ describe('WorkflowCrudService', () => {
       expect(taskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
     });
 
+    it('overwrite=true logs the workflows whose schedule could not be synced', async () => {
+      const taskScheduler = makeTaskScheduler();
+      taskScheduler.updateWorkflowTasks.mockRejectedValue(new Error('task manager down'));
+      const { deps, client } = makeDeps();
+      (deps as any).getTaskScheduler = () => taskScheduler;
+
+      client.index.mockResolvedValue({ result: 'updated', _seq_no: 8, _primary_term: 1 });
+      client.search
+        .mockResolvedValueOnce({ hits: { hits: [occSearchHit('wf-1', { version: 2 })] } })
+        .mockResolvedValueOnce({ hits: { hits: [occSearchHit('wf-1', { version: 2 })] } })
+        .mockImplementationOnce(
+          readBackAfterWrite(client, {
+            _id: 'wf-1',
+            _source: makeSource({
+              enabled: true,
+              valid: true,
+              definition: {
+                name: 'A',
+                enabled: true,
+                triggers: [{ type: 'scheduled', with: { every: '5m' } }],
+                steps: [],
+              } as any,
+            }),
+          })
+        );
+
+      const service = new WorkflowCrudService(deps);
+      const result = await service.bulkCreateWorkflows(
+        [{ id: 'wf-1', yaml: validYaml('A') }],
+        'default',
+        request,
+        { overwrite: true }
+      );
+
+      expect(result.created).toHaveLength(1);
+      expect(deps.logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to sync the schedule of workflow wf-1')
+      );
+      expect(deps.logger.warn).toHaveBeenCalledWith(expect.stringContaining('task manager down'));
+    });
+
     it('overwrite=true unschedules when the persisted workflow has scheduled triggers but is disabled', async () => {
       const taskScheduler = makeTaskScheduler();
       const { deps, client } = makeDeps();

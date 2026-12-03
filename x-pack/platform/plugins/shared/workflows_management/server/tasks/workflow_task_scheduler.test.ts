@@ -6,6 +6,7 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { SavedObjectError } from '@kbn/core-saved-objects-common';
 import type {
   ConcreteTaskInstance,
@@ -13,6 +14,7 @@ import type {
 } from '@kbn/task-manager-plugin/server';
 import type { EsWorkflow } from '@kbn/workflows';
 import { computeDefinitionHash } from '@kbn/workflows/server';
+import { ConcurrentScheduleUpdateError } from './concurrent_schedule_update_error';
 import { WorkflowTaskScheduler } from './workflow_task_scheduler';
 
 type FetchReturn = Awaited<ReturnType<TaskManagerStartContract['fetch']>>;
@@ -29,12 +31,6 @@ const makeTaskInstance = (
 
 const makeFetchResult = (ids: string[]): FetchReturn =>
   ({ docs: ids.map((id) => ({ id })), versionMap: new Map() }) as unknown as FetchReturn;
-
-const makeBulkError = (id: string, statusCode: number, message: string) => ({
-  id,
-  type: 'task',
-  error: { statusCode, message } as unknown as SavedObjectError,
-});
 
 const makeBulkRemoveStatus = (
   workflowId: string,
@@ -70,7 +66,7 @@ const makeMockTaskManager = (
     fetch: jest.fn().mockResolvedValue(makeFetchResult([])),
     bulkRemove: jest.fn().mockResolvedValue({ statuses: [] }),
     removeIfExists: jest.fn().mockResolvedValue(undefined),
-    bulkUpdateParams: jest.fn().mockResolvedValue({ tasks: [], errors: [] }),
+    bulkUpdateParams: jest.fn().mockResolvedValue({ updated: [], errors: [] }),
     bulkUpdateSchedules: jest.fn().mockResolvedValue({ tasks: [], errors: [] }),
     ...overrides,
   }) as any;
@@ -277,7 +273,9 @@ describe('WorkflowTaskScheduler', () => {
 
     it('creates the task from scratch when none exists', async () => {
       const mockTm = makeMockTaskManager();
-      mockTm.get.mockRejectedValueOnce(withStatus('Not found', 404));
+      mockTm.get.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError('task', taskId)
+      );
       const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
 
       await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
@@ -300,17 +298,121 @@ describe('WorkflowTaskScheduler', () => {
       expect(mockTm.schedule).not.toHaveBeenCalled();
     });
 
-    it('treats a conflict on create as a concurrent save and does not fail', async () => {
-      const mockTm = makeMockTaskManager();
-      mockTm.schedule.mockRejectedValueOnce(withStatus('Conflict', 409));
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+    describe('a conflict on create', () => {
+      const notFound = () => SavedObjectsErrorHelpers.createGenericNotFoundError('task', taskId);
+      const conflict = () => SavedObjectsErrorHelpers.createConflictError('task', taskId);
 
-      const result = await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
+      it('keeps the task another save created for the same yaml', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get.mockRejectedValueOnce(notFound()).mockResolvedValueOnce(
+          makeTaskInstance(taskId, {
+            params: { definitionHash: computeDefinitionHash('name: Test Workflow') },
+          })
+        );
+        mockTm.schedule.mockRejectedValueOnce(conflict());
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
 
-      expect(result).toEqual([taskId]);
-      expect(mockLogger.debug).toHaveBeenCalledWith(
-        expect.stringContaining('created by a concurrent save')
-      );
+        const result = await scheduler.scheduleWorkflowTasks(
+          makeWorkflow(),
+          'default',
+          mockRequest
+        );
+
+        expect(result).toEqual([taskId]);
+        expect(mockLogger.debug).toHaveBeenCalledWith(
+          expect.stringContaining('created by a concurrent save')
+        );
+      });
+
+      it('reports a task another save created for a different yaml, without logging an error', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get
+          .mockRejectedValueOnce(notFound())
+          .mockResolvedValueOnce(
+            makeTaskInstance(taskId, { params: { definitionHash: 'hash-of-another-yaml' } })
+          );
+        mockTm.schedule.mockRejectedValueOnce(conflict());
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await expect(
+          scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest)
+        ).rejects.toBeInstanceOf(ConcurrentScheduleUpdateError);
+        expect(mockLogger.error).not.toHaveBeenCalled();
+      });
+
+      it('reports it when the task is gone again by the time it is read', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get.mockRejectedValue(notFound());
+        mockTm.schedule.mockRejectedValueOnce(conflict());
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await expect(
+          scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest)
+        ).rejects.toBeInstanceOf(ConcurrentScheduleUpdateError);
+      });
+    });
+
+    describe('the next run of a replaced task', () => {
+      const scheduledAt = new Date('2030-01-01T00:00:00.000Z');
+      const runAt = new Date('2030-01-01T00:20:00.000Z');
+
+      it('is kept when the schedule did not change, as for a save that only edits metadata', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get.mockResolvedValueOnce(
+          makeTaskInstance(taskId, { scheduledAt, runAt, schedule: { interval: '30s' } })
+        );
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
+
+        expect(mockTm.schedule).toHaveBeenCalledWith(
+          expect.objectContaining({ scheduledAt, runAt }),
+          { request: mockRequest }
+        );
+      });
+
+      it('counts from when the task was last due when the schedule changed', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get.mockResolvedValueOnce(
+          makeTaskInstance(taskId, { scheduledAt, runAt, schedule: { interval: '10m' } })
+        );
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
+
+        expect(mockTm.schedule).toHaveBeenCalledWith(
+          expect.objectContaining({ scheduledAt, runAt: new Date('2030-01-01T00:00:30.000Z') }),
+          { request: mockRequest }
+        );
+      });
+    });
+
+    describe('a schedule that cannot be converted', () => {
+      const withInvalidSchedule = () =>
+        makeWorkflow({
+          definition: {
+            triggers: [
+              // A weekly recurrence needs `byweekday`, which the yaml schema does not enforce.
+              { type: 'scheduled', with: { rrule: { freq: 'WEEKLY', interval: 1, tzid: 'UTC' } } },
+            ],
+            steps: [],
+            name: 'Invalid schedule',
+            enabled: true,
+            version: '1',
+          },
+        });
+
+      it('removes the task of an earlier save and reports the error', async () => {
+        const mockTm = makeMockTaskManager();
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await expect(
+          scheduler.scheduleWorkflowTasks(withInvalidSchedule(), 'default', mockRequest)
+        ).rejects.toThrow('byweekday');
+
+        expect(mockTm.removeIfExists).toHaveBeenCalledWith(taskId);
+        expect(mockTm.schedule).not.toHaveBeenCalled();
+      });
     });
 
     it('propagates non-409 errors from schedule', async () => {
@@ -330,7 +432,7 @@ describe('WorkflowTaskScheduler', () => {
     const nextHash = computeDefinitionHash('name: Next');
 
     const rebind = async (
-      result = { tasks: [], errors: [] as Array<unknown> },
+      result = { updated: [], errors: [] as Array<unknown> },
       options?: { adoptUnbound?: boolean }
     ) => {
       const mockTm = makeMockTaskManager();
@@ -372,10 +474,13 @@ describe('WorkflowTaskScheduler', () => {
     });
 
     it('ignores a task that no longer exists and warns about other failures', async () => {
-      await rebind({ tasks: [], errors: [makeBulkError(taskId, 404, 'not found')] });
+      await rebind({
+        updated: [],
+        errors: [{ id: taskId, statusCode: 404, message: 'not found' }],
+      });
       expect(mockLogger.warn).not.toHaveBeenCalled();
 
-      await rebind({ tasks: [], errors: [makeBulkError(taskId, 500, 'boom')] });
+      await rebind({ updated: [], errors: [{ id: taskId, statusCode: 500, message: 'boom' }] });
       expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
     });
   });
