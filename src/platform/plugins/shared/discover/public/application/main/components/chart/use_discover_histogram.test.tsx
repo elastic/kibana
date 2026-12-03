@@ -30,7 +30,14 @@ import { checkHitCount, sendErrorTo } from '../../hooks/use_saved_search_message
 import type { UnifiedHistogramCustomization } from '../../../../customizations/customization_types/histogram_customization';
 import { useDiscoverCustomization } from '../../../../customizations';
 import type { DiscoverCustomizationId } from '../../../../customizations/customization_service';
-import { internalStateActions, selectTabRuntimeState } from '../../state_management/redux';
+import {
+  getDataViewOfSource,
+  internalStateActions,
+  selectTabRuntimeState,
+} from '../../state_management/redux';
+import { DataViewSource } from '@kbn/data-source';
+import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
+import type { DataTableRecord } from '@kbn/discover-utils';
 import { DiscoverToolkitTestProvider } from '../../../../__mocks__/test_provider';
 import type { TypedLensByValueInput } from '@kbn/lens-plugin/public';
 import type { DiscoverLatestFetchDetails } from '../../state_management/discover_data_state_container';
@@ -516,6 +523,174 @@ describe('useDiscoverHistogram', () => {
     });
   });
 
+  describe('ES|QL chart loaded', () => {
+    const setupEsqlChart = async () => {
+      const { toolkit } = await setup();
+      toolkit.internalState.dispatch(
+        toolkit.injectCurrentTab(internalStateActions.updateAppState)({
+          appState: { query: { esql: 'from *' } },
+        })
+      );
+      const dataStateContainer = toolkit.getCurrentTabDataStateContainer();
+      const { main$, documents$, totalHits$ } = dataStateContainer.data$;
+      const fetch$ = new Subject<DiscoverLatestFetchDetails>();
+      dataStateContainer.fetchChart$ = fetch$;
+      const fetchAbortController = { current: new AbortController() };
+      dataStateContainer.getAbortController = () => fetchAbortController.current;
+      const { hook } = await renderUseDiscoverHistogram({ toolkit });
+      const api = createMockUnifiedHistogramApi();
+      const state$ = new BehaviorSubject<UnifiedHistogramState>({
+        chartHidden: false,
+        totalHitsStatus: UnifiedHistogramFetchStatus.loading,
+        totalHitsResult: undefined,
+      } as unknown as UnifiedHistogramState);
+      api.state$ = state$;
+      act(() => {
+        hook.result.current.setUnifiedHistogramApi(api);
+      });
+      // start of a fetch, the chart receives the abort controller of it
+      act(() => {
+        main$.next({ fetchStatus: FetchStatus.LOADING });
+        documents$.next({ fetchStatus: FetchStatus.LOADING });
+        totalHits$.next({ fetchStatus: FetchStatus.LOADING });
+        fetch$.next({ abortController: fetchAbortController.current });
+      });
+      const setChartState = (
+        totalHitsStatus: UnifiedHistogramFetchStatus,
+        totalHitsResult?: number | Error
+      ) => {
+        act(() => {
+          state$.next({ ...state$.getValue(), totalHitsStatus, totalHitsResult });
+        });
+      };
+
+      return {
+        toolkit,
+        hook,
+        main$,
+        documents$,
+        totalHits$,
+        fetch$,
+        fetchAbortController,
+        setChartState,
+      };
+    };
+
+    it('should set main$ to PARTIAL and stop the chart loading when the chart completes with results', async () => {
+      const { hook, main$, totalHits$, setChartState } = await setupEsqlChart();
+      expect(hook.result.current.isChartLoading).toBe(true);
+      setChartState(UnifiedHistogramFetchStatus.complete, 5);
+      expect(main$.getValue().fetchStatus).toBe(FetchStatus.PARTIAL);
+      expect(totalHits$.getValue()).toEqual({ fetchStatus: FetchStatus.LOADING });
+      expect(hook.result.current.isChartLoading).toBe(false);
+    });
+
+    it('should ignore a chart of a previous fetch', async () => {
+      const { hook, main$, fetchAbortController, setChartState } = await setupEsqlChart();
+      // a new fetch started, but the chart didn't receive its params yet
+      fetchAbortController.current.abort();
+      fetchAbortController.current = new AbortController();
+      setChartState(UnifiedHistogramFetchStatus.complete, 5);
+      expect(main$.getValue().fetchStatus).toBe(FetchStatus.LOADING);
+      expect(hook.result.current.isChartLoading).toBe(true);
+    });
+
+    it('should ignore a chart which was hidden in the meantime', async () => {
+      const { toolkit, main$, setChartState } = await setupEsqlChart();
+      act(() => {
+        toolkit.internalState.dispatch(
+          toolkit.injectCurrentTab(internalStateActions.updateAppState)({
+            appState: { hideChart: true },
+          })
+        );
+      });
+      setChartState(UnifiedHistogramFetchStatus.complete, 5);
+      expect(main$.getValue().fetchStatus).toBe(FetchStatus.LOADING);
+    });
+
+    it('should not replay the result of the previous fetch when the chart visibility changes', async () => {
+      const { toolkit, main$, fetch$, fetchAbortController, setChartState } =
+        await setupEsqlChart();
+      const setHideChart = (hideChart: boolean) =>
+        act(() => {
+          toolkit.internalState.dispatch(
+            toolkit.injectCurrentTab(internalStateActions.updateAppState)({
+              appState: { hideChart },
+            })
+          );
+        });
+      setChartState(UnifiedHistogramFetchStatus.complete, 5);
+
+      // a new fetch starts, the histogram still holds the result of the previous one
+      act(() => {
+        fetchAbortController.current.abort();
+        fetchAbortController.current = new AbortController();
+        main$.next({ fetchStatus: FetchStatus.LOADING });
+        fetch$.next({ abortController: fetchAbortController.current });
+      });
+      setHideChart(true);
+      setHideChart(false);
+
+      expect(main$.getValue().fetchStatus).toBe(FetchStatus.LOADING);
+    });
+
+    it('should ignore a chart without results', async () => {
+      const { hook, main$, setChartState } = await setupEsqlChart();
+      setChartState(UnifiedHistogramFetchStatus.complete, 0);
+      expect(main$.getValue().fetchStatus).toBe(FetchStatus.LOADING);
+      expect(hook.result.current.isChartLoading).toBe(true);
+    });
+
+    it('should ignore a failed chart', async () => {
+      const { main$, totalHits$, setChartState } = await setupEsqlChart();
+      setChartState(UnifiedHistogramFetchStatus.error, new Error('test'));
+      expect(main$.getValue().fetchStatus).toBe(FetchStatus.LOADING);
+      expect(totalHits$.getValue()).toEqual({ fetchStatus: FetchStatus.LOADING });
+    });
+
+    describe('documents failed before the chart loaded', () => {
+      const error = new Error('documents failed');
+      const setupFailedDocuments = async () => {
+        const result = await setupEsqlChart();
+        act(() => {
+          result.documents$.next({ fetchStatus: FetchStatus.ERROR, error });
+          result.main$.next({ fetchStatus: FetchStatus.ERROR, error });
+        });
+        return result;
+      };
+
+      it('should replace the full page error once the chart has results', async () => {
+        const { main$, setChartState } = await setupFailedDocuments();
+        setChartState(UnifiedHistogramFetchStatus.complete, 5);
+        expect(main$.getValue().fetchStatus).toBe(FetchStatus.COMPLETE);
+      });
+
+      it('should keep the full page error for a chart without results', async () => {
+        const { main$, setChartState } = await setupFailedDocuments();
+        setChartState(UnifiedHistogramFetchStatus.complete, 0);
+        expect(main$.getValue()).toEqual({ fetchStatus: FetchStatus.ERROR, error });
+      });
+
+      it('should keep the full page error for a chart of a previous fetch', async () => {
+        const { main$, fetchAbortController, setChartState } = await setupFailedDocuments();
+        fetchAbortController.current.abort();
+        fetchAbortController.current = new AbortController();
+        setChartState(UnifiedHistogramFetchStatus.complete, 5);
+        expect(main$.getValue()).toEqual({ fetchStatus: FetchStatus.ERROR, error });
+      });
+    });
+
+    it('should not change main$ if it is already in an ERROR state', async () => {
+      const { main$, setChartState } = await setupEsqlChart();
+      const error = new Error('test');
+      act(() => {
+        main$.next({ fetchStatus: FetchStatus.ERROR, error });
+      });
+      setChartState(UnifiedHistogramFetchStatus.complete, 5);
+      expect(main$.getValue()).toEqual({ fetchStatus: FetchStatus.ERROR, error });
+    });
+  });
+
   describe('fetching', () => {
     const setupFetching = async ({ toolkit }: { toolkit: InternalStateMockToolkit }) => {
       const fetch$ = new Subject<DiscoverLatestFetchDetails>();
@@ -543,6 +718,61 @@ describe('useDiscoverHistogram', () => {
     it('should call fetch when fetchChart$ is triggered', async () => {
       const { toolkit } = await setup();
       await setupFetching({ toolkit });
+    });
+
+    it('omits the previous documents table on fetchChart$ and reuses it for a breakdown change', async () => {
+      const { toolkit } = await setup();
+      const dataStateContainer = toolkit.getCurrentTabDataStateContainer();
+      const { currentDataSource$ } = selectTabRuntimeState(
+        toolkit.runtimeStateManager,
+        toolkit.getCurrentTab().id
+      );
+      const esqlSource = createMockEsqlSource(
+        [{ name: 'message', type: 'string', source: 'index' }],
+        [{ id: 'message', name: 'message', meta: { type: 'string' } }],
+        '@timestamp'
+      );
+      const fetch$ = new Subject<DiscoverLatestFetchDetails>();
+      dataStateContainer.fetchChart$ = fetch$;
+      const { hook } = await renderUseDiscoverHistogram({ toolkit });
+      const api = createMockUnifiedHistogramApi();
+      act(() => {
+        hook.result.current.setUnifiedHistogramApi(api);
+      });
+      act(() => {
+        currentDataSource$.next(esqlSource);
+        dataStateContainer.data$.documents$.next({
+          fetchStatus: FetchStatus.COMPLETE,
+          result: [{ raw: { message: 'old' } } as unknown as DataTableRecord],
+        });
+      });
+      act(() => {
+        fetch$.next({ abortController: new AbortController() });
+      });
+
+      expect(api.fetch).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          dataSource: esqlSource,
+          table: undefined,
+        })
+      );
+
+      act(() => {
+        toolkit.internalState.dispatch(
+          toolkit.injectCurrentTab(internalStateActions.updateAppState)({
+            appState: { breakdownField: 'host.name' },
+          })
+        );
+      });
+
+      expect(api.fetch).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          breakdownField: 'host.name',
+          table: expect.objectContaining({
+            rows: [{ message: 'old' }],
+          }),
+        })
+      );
     });
 
     it('should call fetch when only visContext changes', async () => {
@@ -609,6 +839,41 @@ describe('useDiscoverHistogram', () => {
       });
       expect(api.fetch).toHaveBeenCalledTimes(2);
       expect(api.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ timeInterval }));
+    });
+
+    it('should fetch when breakdownField changes even if DataViewSource is a new wrapper', async () => {
+      const { toolkit } = await setup();
+      const { api } = await setupFetching({ toolkit });
+      const tabId = toolkit.getCurrentTab().id;
+      const { currentDataSource$ } = selectTabRuntimeState(toolkit.runtimeStateManager, tabId);
+      const dataView = getDataViewOfSource(currentDataSource$.getValue());
+      const breakdownField = 'host.name';
+
+      act(() => {
+        currentDataSource$.next(new DataViewSource(dataView!));
+        toolkit.internalState.dispatch(
+          toolkit.injectCurrentTab(internalStateActions.updateAppState)({
+            appState: { breakdownField },
+          })
+        );
+      });
+
+      expect(api.fetch).toHaveBeenCalledTimes(2);
+      expect(api.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ breakdownField }));
+    });
+
+    it('should not fetch when only the DataViewSource wrapper identity changes', async () => {
+      const { toolkit } = await setup();
+      const { api } = await setupFetching({ toolkit });
+      const tabId = toolkit.getCurrentTab().id;
+      const { currentDataSource$ } = selectTabRuntimeState(toolkit.runtimeStateManager, tabId);
+      const dataView = getDataViewOfSource(currentDataSource$.getValue());
+
+      act(() => {
+        currentDataSource$.next(new DataViewSource(dataView!));
+      });
+
+      expect(api.fetch).toHaveBeenCalledTimes(1);
     });
   });
 

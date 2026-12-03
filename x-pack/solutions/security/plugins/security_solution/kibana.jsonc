@@ -44,7 +44,6 @@
       "sessionView",
       "spaces",
       "taskManager",
-      "timelines",
       "triggersActionsUi",
       "uiActions",
       "unifiedSearch",
@@ -89,7 +88,9 @@
       "mitreAttack",
       "cps",
       "searchInferenceEndpoints",
-      "esql"
+      "esql",
+      "alertzero",
+      "agenticInvestigations"
     ],
     "requiredBundles": [
       "esUiShared",

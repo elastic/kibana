@@ -6,16 +6,22 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { AiIndexHttpItem, KiTypeCount } from '../../common/http_api/ai_indices';
+import type { AiIndexItem, KiTypeCount } from '../../common/http_api/ai_indices';
+import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX, RELATIONSHIP_KI_TYPE } from '../../common/dreaming';
+import { MEMORY_KI_TYPES, takesMemories } from '../../common/memory';
 import { describeAiIndexAggregations } from './describe_aggregations';
 import { describeAiIndexFields } from './describe_fields';
-import { buildExampleQueries } from './example_queries';
+import { buildExampleQueries, EXCLUDE_MEMORY_KI_TYPES_FILTER } from './example_queries';
 import type { AiIndexField, AiIndexTagCount } from './types';
+
+const MEMORY_KI_TYPE_SET: ReadonlySet<string> = new Set(MEMORY_KI_TYPES);
 
 export interface DescribeAiIndexParams {
   esClient: ElasticsearchClient;
-  aiIndex: AiIndexHttpItem;
+  aiIndex: AiIndexItem;
   spaceId: string;
+  userId?: string;
+  includeMemory: boolean;
 }
 
 const fieldLine = ({ path, type, searchable, aggregatable }: AiIndexField): string =>
@@ -25,10 +31,10 @@ const fieldLine = ({ path, type, searchable, aggregatable }: AiIndexField): stri
     ...(aggregatable ? ['aggregatable'] : []),
   ].join(', ');
 
-const headerSection = ({ id, description, dest }: AiIndexHttpItem): string[] => [
-  `AI index: ${id}`,
+const headerSection = ({ id, description, dest }: AiIndexItem): string[] => [
+  `AI-index registry ID: ${id}`,
   ...(description ? [description] : []),
-  `Query with ES|QL against: ${dest.value}`,
+  `Backing Elasticsearch target (use only in ES|QL queries): ${dest.value}`,
 ];
 
 const fieldsSection = (fields: AiIndexField[], omittedFieldCount: number): string[] => {
@@ -51,7 +57,9 @@ const countsSection = (heading: string, counts: Array<[key: string, count: numbe
 const kiTypeCountsSection = (counts: KiTypeCount[]): string[] =>
   countsSection(
     'Knowledge item types',
-    counts.map(({ type, count }) => [type, count])
+    counts
+      .filter(({ type }) => !MEMORY_KI_TYPE_SET.has(type))
+      .map(({ type, count }) => [type, count])
   );
 
 const tagCountsSection = (counts: AiIndexTagCount[]): string[] =>
@@ -60,9 +68,25 @@ const tagCountsSection = (counts: AiIndexTagCount[]): string[] =>
     counts.map(({ tag, count }) => [tag, count])
   );
 
-const exampleQueriesSection = (target: string): string[] => [
+const memorySection = (aiIndex: AiIndexItem): string[] => {
+  if (!takesMemories(aiIndex)) {
+    return [];
+  }
+
+  return [
+    'Memory',
+    'This AI index takes memories. Agents do not write memory to it directly; dreaming may promote session memories into it.',
+    `Use platform.context_engine.remember to save a session memory, with \`${aiIndex.id}\` in aiIndexIds so dreaming can promote it into this AI index.`,
+    'Use platform.context_engine.forget with the ids returned by remember to forget session memories. It does not change KIs stored in this AI index.',
+    `Dreaming stores what it learns as ${FACT_TYPE_PREFIX}<type> and ${ENTITY_TYPE_PREFIX}<type> KIs, linked by ${RELATIONSHIP_KI_TYPE} KIs. Query them like any other KI.`,
+    `Older ${MEMORY_KI_TYPES.join(' and ')} KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:`,
+    EXCLUDE_MEMORY_KI_TYPES_FILTER,
+  ];
+};
+
+const exampleQueriesSection = (dest: AiIndexItem['dest'], excludeMemory: boolean): string[] => [
   'Example queries (adapt field names for non-canonical indices)',
-  ...buildExampleQueries(target).flatMap(({ title, esql }) => ['', title, esql]),
+  ...buildExampleQueries(dest, { excludeMemory }).flatMap(({ title, esql }) => ['', title, esql]),
 ];
 
 /** One item per line; sections separated by a blank line; empty sections dropped. */
@@ -74,12 +98,14 @@ const renderSections = (sections: string[][]): string =>
 
 /**
  * Free-form context block for an agent: registry entry, what backing indices expose, and how to
- * query them. Read as current user; counts are space-filtered.
+ * query them. Read as current user; counts are space-filtered, and user-filtered when `userId` is set.
  */
 export const describeAiIndex = async ({
   esClient,
   aiIndex,
   spaceId,
+  userId,
+  includeMemory,
 }: DescribeAiIndexParams): Promise<string> => {
   const target = aiIndex.dest.value;
   const { fields, allFields, semanticFields, omittedFieldCount } = await describeAiIndexFields({
@@ -88,8 +114,9 @@ export const describeAiIndex = async ({
   });
   const { kiTypeCounts, tagCounts } = await describeAiIndexAggregations({
     esClient,
-    target,
+    dest: aiIndex.dest,
     spaceId,
+    userId,
     fields: allFields,
   });
 
@@ -99,6 +126,7 @@ export const describeAiIndex = async ({
     semanticFieldsSection(semanticFields),
     kiTypeCountsSection(kiTypeCounts),
     tagCountsSection(tagCounts),
-    exampleQueriesSection(target),
+    includeMemory ? memorySection(aiIndex) : [],
+    exampleQueriesSection(aiIndex.dest, includeMemory),
   ]);
 };

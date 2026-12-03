@@ -87,7 +87,7 @@ export const CaseListItem: React.FC<{
           position: relative;
           isolation: isolate;
           min-height: ${LIST_ITEM_HEIGHT}px;
-          border-radius: ${euiTheme.border.radius.medium};
+          border-radius: ${euiTheme.border.radius.panel};
           transition: background-color 150ms ease-in-out;
 
           &:hover,
@@ -110,7 +110,9 @@ export const CaseListItem: React.FC<{
           opacity: ${showCheckbox ? 1 : 0};
           overflow: hidden;
           margin-right: ${showCheckbox ? euiTheme.size.s : '0'};
-          transition: max-width 150ms ease-in-out, opacity 150ms ease-in-out,
+          transition:
+            max-width 150ms ease-in-out,
+            opacity 150ms ease-in-out,
             margin-right 150ms ease-in-out;
         `,
         titleRow: css`

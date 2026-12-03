@@ -81,6 +81,16 @@ export type ChatCompleteAPI = <TOptions extends ChatCompleteOptions>(
 ) => ChatCompleteAPIResponse<TOptions>;
 
 /**
+ * EIS prompt template. Elasticsearch forwards `id`, `version`, and `variables`
+ * unchanged. The id starts with a dot.
+ */
+export interface ChatCompleteTemplate {
+  id: string;
+  version: number;
+  variables: Record<string, unknown>;
+}
+
+/**
  * Options used to call the {@link ChatCompleteAPI}.
  *
  * `connectorId` accepts both Kibana stack connector IDs (OpenAI, Bedrock, Gemini, etc.)
@@ -98,9 +108,17 @@ export type ChatCompleteOptions = {
    */
   system?: string;
   /**
-   * The list of messages for the current conversation
+   * The list of messages for the current conversation.
+   *
+   * Ignored on the wire when `template` is set. A template-only endpoint rejects
+   * messages, so pass an empty list together with `template`.
    */
   messages: Message[];
+  /**
+   * When set, the inference endpoint adapter sends this template and omits
+   * `messages` and `tools`.
+   */
+  template?: ChatCompleteTemplate;
   /**
    * LLM temperature. All models support the 0-1 range (some supports more).
    * Defaults to 0;
@@ -173,6 +191,28 @@ export type ChatCompleteOptions = {
 } & ToolOptions;
 
 /**
+ * Options used to call the {@link FeatureChatCompleteAPI}.
+ *
+ * The model and `reasoning` come from the feature's configured endpoints,
+ * so they cannot be passed.
+ */
+export type FeatureChatCompleteOptions = Omit<ChatCompleteOptions, 'connectorId' | 'reasoning'> & {
+  /**
+   * The ID of a `chat_completion` feature registered with the inference feature registry.
+   */
+  featureId: string;
+  connectorId?: never;
+  reasoning?: never;
+};
+
+/**
+ * Calls the {@link ChatCompleteAPI} with the top model and parameters configured for a feature.
+ */
+export type FeatureChatCompleteAPI = <TOptions extends FeatureChatCompleteOptions>(
+  options: TOptions
+) => ChatCompleteCompositeResponse<Overwrite<DefaultChatCompleteOptions, TOptions>>;
+
+/**
  * Cache-control directive for EIS prompt caching.
  */
 export interface ChatCompleteCacheControl {
@@ -219,7 +259,7 @@ export interface ChatCompleteRetryConfiguration {
  * whether API was called with stream mode enabled or not.
  */
 export type ChatCompleteCompositeResponse<
-  TOptions extends ChatCompleteCompositeResponseOptions = ChatCompleteCompositeResponseOptions
+  TOptions extends ChatCompleteCompositeResponseOptions = ChatCompleteCompositeResponseOptions,
 > =
   | (true extends TOptions['stream'] ? ChatCompleteStreamResponse<TOptions> : never)
   | (false extends TOptions['stream'] ? Promise<ChatCompleteResponse<TOptions>> : never);
@@ -230,14 +270,14 @@ export type ChatCompleteCompositeResponse<
  * Observable of {@link ChatCompletionEvent}
  */
 export type ChatCompleteStreamResponse<
-  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions
+  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions,
 > = Observable<ChatCompletionEvent<TOptions>>;
 
 /**
  * Response from the {@link ChatCompleteAPI} when streaming is not enabled.
  */
 export interface ChatCompleteResponse<
-  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions
+  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions,
 > {
   /**
    * The text content of the LLM response.

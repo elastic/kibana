@@ -139,6 +139,12 @@ export const createLensEmbeddableFactory = (
         };
       }
 
+      /**
+       * Tracks the most recent applySerializedState call so a slow-resolving
+       * older call cannot overwrite newer state.
+       */
+      let applyGeneration = 0;
+
       const stateApi = initializeStateApi<LensWireAPIConfig>({
         uuid,
         parentApi,
@@ -166,18 +172,23 @@ export const createLensEmbeddableFactory = (
           // set all comparators to 'skip' when inline editing is in progress
           if (internalApi.isEditingInProgress()) {
             const keys = Object.keys(comparators) as (keyof typeof comparators)[];
-            return keys.reduce((acc, key) => {
-              acc[key] = 'skip';
-              return acc;
-            }, {} as Record<keyof typeof comparators, 'skip'>);
+            return keys.reduce(
+              (acc, key) => {
+                acc[key] = 'skip';
+                return acc;
+              },
+              {} as Record<keyof typeof comparators, 'skip'>
+            );
           }
           return comparators;
         },
         applySerializedState: async (nextState) => {
-          actionsConfig.reinitializeState(nextState);
-          dashboardConfig.reinitializeState(nextState);
-          searchContextConfig.reinitializeState(nextState);
+          const generation = ++applyGeneration;
           const nextRuntimeState = await deserializeState(services, nextState);
+          if (generation !== applyGeneration) return; // superseded by a newer apply
+          actionsConfig.reinitializeState(nextState);
+          dashboardConfig.reinitializeState(nextRuntimeState);
+          searchContextConfig.reinitializeState(nextState);
           stateConfig.reinitializeRuntimeState(nextRuntimeState);
         },
       });

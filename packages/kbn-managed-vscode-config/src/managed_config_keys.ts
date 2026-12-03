@@ -25,7 +25,6 @@ export const MANAGED_CONFIG_KEYS: ManagedConfigKey[] = [
     value: {
       ['**/.chromium']: true,
       ['**/.es']: true,
-      ['**/.eslintcache']: true,
       ['**/.pnpm-store']: true,
       ['**/.yarn-local-mirror']: true,
       ['**/*.log']: true,
@@ -74,6 +73,28 @@ export const MANAGED_CONFIG_KEYS: ManagedConfigKey[] = [
         url: './.vscode/kibana-manifest-schema-v2.json',
       },
     ],
+  },
+  // oxlint only auto-discovers `.oxlintrc.json` and `oxlint.config.ts`/`.mts`, so point the Oxc
+  // extension at our config explicitly.
+  {
+    key: 'oxc.configPath',
+    value: '${workspaceFolder}/oxlint.config.mjs',
+  },
+  // Format JS/TS with oxfmt through the Oxc extension (oxc.oxc-vscode). Without it, a Prettier
+  // extension would format with Prettier's defaults since the repo has no Prettier config.
+  ...['javascript', 'javascriptreact', 'typescript', 'typescriptreact'].map((language) => ({
+    key: `[${language}]`,
+    value: { 'editor.defaultFormatter': 'oxc.oxc-vscode' },
+  })),
+];
+
+/**
+ * Defines the keys which we overwrite in the user's `.vscode/extensions.json` for the workspace.
+ */
+export const MANAGED_EXTENSIONS_KEYS: ManagedConfigKey[] = [
+  {
+    key: 'recommendations',
+    value: ['oxc.oxc-vscode', 'stylelint.vscode-stylelint', 'orta.vscode-jest'],
   },
 ];
 

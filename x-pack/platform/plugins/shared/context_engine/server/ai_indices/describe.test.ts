@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { AiIndexHttpItem } from '../../common/http_api/ai_indices';
+import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { describeAiIndex } from './describe';
 import { describeAiIndexAggregations } from './describe_aggregations';
 import { describeAiIndexFields } from './describe_fields';
@@ -18,11 +18,11 @@ jest.mock('./describe_aggregations');
 const describeAiIndexFieldsMock = jest.mocked(describeAiIndexFields);
 const describeAiIndexAggregationsMock = jest.mocked(describeAiIndexAggregations);
 
-const aiIndex: AiIndexHttpItem = {
+const aiIndex: AiIndexItem = {
   id: 'support',
   description: 'Support KIs',
   dest: { type: 'index', value: 'ai-index-idx-support*' },
-  managed: false,
+  managed: true,
   automations: [],
   sources: [],
   traces: [],
@@ -39,12 +39,21 @@ const fields = [
 
 const exampleQueriesBlock = [
   'Example queries (adapt field names for non-canonical indices)',
-  ...buildExampleQueries('ai-index-idx-support*').flatMap(({ title, esql }) => ['', title, esql]),
+  ...buildExampleQueries(aiIndex.dest).flatMap(({ title, esql }) => ['', title, esql]),
+].join('\n');
+
+const memoryAwareExampleQueriesBlock = [
+  'Example queries (adapt field names for non-canonical indices)',
+  ...buildExampleQueries(aiIndex.dest, { excludeMemory: true }).flatMap(({ title, esql }) => [
+    '',
+    title,
+    esql,
+  ]),
 ].join('\n');
 
 describe('describeAiIndex', () => {
   const esClient = {} as ElasticsearchClient;
-  const params = { esClient, aiIndex, spaceId: 'marketing' };
+  const params = { esClient, aiIndex, spaceId: 'marketing', includeMemory: false };
 
   beforeEach(() => {
     describeAiIndexFieldsMock.mockReset();
@@ -73,15 +82,15 @@ describe('describeAiIndex', () => {
     });
     expect(describeAiIndexAggregationsMock).toHaveBeenCalledWith({
       esClient,
-      target: 'ai-index-idx-support*',
+      dest: aiIndex.dest,
       spaceId: 'marketing',
       fields,
     });
     expect(response).toBe(
       [
-        'AI index: support',
+        'AI-index registry ID: support',
         'Support KIs',
-        'Query with ES|QL against: ai-index-idx-support*',
+        'Backing Elasticsearch target (use only in ES|QL queries): ai-index-idx-support*',
         '',
         'Fields',
         'content.semantic: semantic_text, searchable',
@@ -110,8 +119,8 @@ describe('describeAiIndex', () => {
     const response = await describeAiIndex({ ...params, aiIndex: withoutDescription });
 
     expect(response.split('\n').slice(0, 2)).toEqual([
-      'AI index: support',
-      'Query with ES|QL against: ai-index-idx-support*',
+      'AI-index registry ID: support',
+      'Backing Elasticsearch target (use only in ES|QL queries): ai-index-idx-support*',
     ]);
   });
 
@@ -161,6 +170,87 @@ describe('describeAiIndex', () => {
     expect(response).toContain('\n\nFields\n(none)\n\n');
     expect(response).not.toContain('Knowledge item types');
     expect(response).not.toContain('\nTags\n');
+    expect(response.endsWith(exampleQueriesBlock)).toBe(true);
+  });
+
+  it('renders memory capability and counts dreamed KIs but not legacy memory KIs', async () => {
+    describeAiIndexAggregationsMock.mockResolvedValue({
+      kiTypeCounts: [
+        { type: 'memory.session', count: 2 },
+        { type: 'memory.session_fact', count: 7 },
+        { type: 'document', count: 3 },
+        { type: 'memory.relationship', count: 4 },
+      ],
+      tagCounts: [],
+    });
+
+    const response = await describeAiIndex({
+      ...params,
+      aiIndex: {
+        ...aiIndex,
+        managed: false,
+        dreaming: { enabled: true, facts: [{ type: 'preference' }] },
+      },
+      includeMemory: true,
+    });
+
+    expect(response).toContain('\nMemory\nThis AI index takes memories.');
+    expect(response).toContain(`with \`${aiIndex.id}\` in aiIndexIds`);
+    expect(response).toContain('\nKnowledge item types\n"document": 3\n"memory.relationship": 4\n');
+    expect(response).not.toContain('"memory.session": 2');
+    expect(response).not.toContain('"memory.session_fact": 7');
+    expect(response).toContain(
+      '| WHERE type IS NULL OR (type != "memory.session" AND type != "memory.session_fact")'
+    );
+    expect(response).toContain(
+      '\nDreaming stores what it learns as fact.<type> and entity.<type> KIs, linked by memory.relationship KIs.'
+    );
+    expect(response).toContain(
+      '\nOlder memory.session and memory.session_fact KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:\n'
+    );
+    expect(response).not.toContain('type == "memory.session_fact"');
+    expect(response).not.toContain('source conversations');
+    expect(response.endsWith(memoryAwareExampleQueriesBlock)).toBe(true);
+  });
+
+  it('omits memory capability for a managed AI index even with dreaming turned on', async () => {
+    const response = await describeAiIndex({
+      ...params,
+      aiIndex: { ...aiIndex, dreaming: { enabled: true, facts: [{ type: 'preference' }] } },
+      includeMemory: true,
+    });
+
+    expect(response).not.toContain('\nMemory\n');
+  });
+
+  it('omits memory capability when memory writes are disabled', async () => {
+    const response = await describeAiIndex(params);
+
+    expect(response).not.toContain('\nMemory\n');
+    expect(response).not.toContain('platform.context_engine.remember');
+  });
+
+  it('passes the user scope to the counts', async () => {
+    await describeAiIndex({ ...params, userId: 'alice' });
+
+    expect(describeAiIndexAggregationsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ spaceId: 'marketing', userId: 'alice' })
+    );
+  });
+
+  it('omits memory capability when the memory feature flag is disabled', async () => {
+    const response = await describeAiIndex({
+      ...params,
+      aiIndex: {
+        ...aiIndex,
+        managed: false,
+        dreaming: { enabled: true, facts: [{ type: 'preference' }] },
+      },
+    });
+
+    expect(response).not.toContain('\nMemory\n');
+    expect(response).not.toContain('platform.context_engine.remember');
+    expect(response).not.toContain('memory.session');
     expect(response.endsWith(exampleQueriesBlock)).toBe(true);
   });
 });

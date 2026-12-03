@@ -11,10 +11,10 @@ import React, { forwardRef } from 'react';
 import { EuiLoadingSpinner } from '@elastic/eui';
 import useAsync from 'react-use/lib/useAsync';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import type { ESQLEditorProps, RestorableStateProviderApi } from '@kbn/esql-editor';
+import type { ESQLEditorApi, ESQLEditorProps } from '@kbn/esql-editor';
 import { untilPluginStartServicesReady } from './kibana_services';
 
-export const ESQLLangEditor = forwardRef<RestorableStateProviderApi, ESQLEditorProps>(
+export const ESQLLangEditor = forwardRef<ESQLEditorApi, ESQLEditorProps>(
   function ESQLLangEditor(props, ref) {
     const { loading, value } = useAsync(() => {
       const startServicesPromise = untilPluginStartServicesReady();

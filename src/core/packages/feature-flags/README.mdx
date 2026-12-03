@@ -97,23 +97,20 @@ In general, the recommendation is to check our telemetry to validate the usage o
 
 ## Evaluating feature flags
 
-There are 3 typed methods. Each returns an RxJS observable that emits the current value, and again when the flag or evaluation context changes.
+There are 3 typed methods. Each is available as an RxJS observable (`get*Value$`) and, in the browser, as a React hook (`use*Value`). Both follow the current value, and update when the flag or evaluation context changes.
 
-|  Type   | API                                                      |
-|:-------:|:---------------------------------------------------------|
-| Boolean | `core.featureFlags.getBooleanValue$(flagName, fallback)` |
-| String  | `core.featureFlags.getStringValue$(flagName, fallback)`  |
-| Number  | `core.featureFlags.getNumberValue$(flagName, fallback)`  |
+|  Type   | Observable                                               | React                                                |
+|:-------:|:---------------------------------------------------------|:-----------------------------------------------------|
+| Boolean | `core.featureFlags.getBooleanValue$(flagName, fallback)` | `core.featureFlags.useBooleanValue(flagName, fallback)` |
+| String  | `core.featureFlags.getStringValue$(flagName, fallback)`  | `core.featureFlags.useStringValue(flagName, fallback)`  |
+| Number  | `core.featureFlags.getNumberValue$(flagName, fallback)`  | `core.featureFlags.useNumberValue(flagName, fallback)`  |
 
-In React, subscribe with `useObservable`:
+In React, call the `use*Value` hook during render. The first render uses the synchronous evaluation, then the hook updates when the flag or the evaluation context changes:
 
 ```tsx
-import useObservable from 'react-use/lib/useObservable';
-
-const enabled = useObservable(
-  core.featureFlags.getBooleanValue$('myPlugin.exampleBoolean', false),
-  false // value until the first emission
-);
+const enabled = core.featureFlags.useBooleanValue('myPlugin.exampleBoolean', false);
+const variant = core.featureFlags.useStringValue('myPlugin.exampleString', 'default');
+const limit = core.featureFlags.useNumberValue('myPlugin.exampleNumber', 1);
 ```
 
 On the server (and in non-React browser code), subscribe directly:
@@ -183,6 +180,38 @@ PUT kbn:/internal/core/_settings
 > ```yaml
 > coreApp.allowDynamicConfigOverrides: true
 > ```
+
+### Runtime overrides
+
+Runtime overrides are stored in the `feature-flags-overrides` saved object and applied on every Kibana node. They win over `feature_flags.overrides` from `kibana.yml`, and both win over the feature flag provider.
+
+Only a superuser can read or change them, through:
+
+```
+GET    kbn:/internal/feature-flags/overrides
+PUT    kbn:/internal/feature-flags/overrides/{flagKey}
+DELETE kbn:/internal/feature-flags/overrides/{flagKey}
+DELETE kbn:/internal/feature-flags/overrides
+```
+
+`PUT` sends `{ "value": <boolean | number | string> }`. A node applies its own write immediately. Other nodes see it on their next poll, which runs every 10 seconds. The browser then sees the new value on its own 10 second feature-flag poll, or immediately if you refresh the helper.
+
+### Flags helper
+
+Kibana includes a Feature flag helper that allows users to test and troubleshoot their feature flag evaluations. 
+Superusers can see and update the flags to see their effect in Kibana. 
+Lower privileged users only can see the evaluated values without an option to upate it.
+
+The flyout can be opened in two ways:
+
+* When the Developer Toolbar is available, the **Feature flags** pill opens the flyout. That does not show or hide the corner button.
+* `toggleFeatureFlagsHelper()` in the browser console shows or hides the corner button, including when the Developer Toolbar is active. Hiding the button closes the flyout. The choice is remembered for the next page load.
+
+```js
+toggleFeatureFlagsHelper()
+```
+
+Without provider credentials the snapshot is empty, and the flyout still lists the flags Kibana has evaluated, using the value that evaluation returned.
 
 ## Usage in Cloud
 

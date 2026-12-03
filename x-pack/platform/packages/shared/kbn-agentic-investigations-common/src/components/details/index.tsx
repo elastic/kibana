@@ -5,18 +5,14 @@
  * 2.0.
  */
 
+export { OverviewTab, type OverviewTabProps } from './details_flyout_tab_contents';
+export { WhatsHappenedBlock, type WhatsHappenedBlockProps } from './whats_happened_block';
+export { EscalationOverviewTab, type EscalationOverviewTabProps } from './escalation_overview_tab';
+export { StatusToggle, type StatusToggleProps } from './status_toggle';
+export { ProposedActionButton, type ProposedActionButtonProps } from './proposed_action_button';
+export { ProposedActionsList, type ProposedActionsListProps } from './proposed_actions_list';
 export {
-  ConversationDetailsFlyoutHeader,
-  type ConversationDetailsFlyoutHeaderProps,
-} from './flyout_header';
-export {
-  ConversationDetailsFlyoutFooter,
-  type ConversationDetailsFlyoutFooterProps,
-} from './flyout_footer';
-export { InvestigationHeaderBlocks, type InvestigationHeaderBlocksProps } from './header_blocks';
-export {
-  AttachmentsTab,
-  type AttachmentsTabProps,
-  OverviewTab,
-  TimelineTab,
-} from './details_flyout_tab_contents';
+  LinkedInvestigationsList,
+  type LinkedInvestigationItem,
+  type LinkedInvestigationsListProps,
+} from './linked_investigations_list';

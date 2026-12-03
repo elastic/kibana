@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { FETCH_STATUS } from '../../../../hooks/use_fetcher';
 import { TransactionDetailFlyoutRedMetrics } from '.';
 import { useTransactionDetailFlyoutContext } from '../transaction_detail_flyout_context';
@@ -37,8 +37,23 @@ jest.mock('../../service_flyout/overview/chart_configs', () => ({
   ]),
 }));
 jest.mock('../../service_flyout/overview/lens_chart', () => ({
-  FlyoutLensChart: ({ id }: { id: string }) => (
-    <div data-test-subj={`transactionDetailFlyoutLensChart-${id}`} />
+  FlyoutLensChart: ({
+    id,
+    refreshToken,
+    rangeFrom,
+    rangeTo,
+  }: {
+    id: string;
+    refreshToken?: number;
+    rangeFrom: string;
+    rangeTo: string;
+  }) => (
+    <div
+      data-test-subj={`transactionDetailFlyoutLensChart-${id}`}
+      data-refresh-token={refreshToken}
+      data-range-from={rangeFrom}
+      data-range-to={rangeTo}
+    />
   ),
 }));
 
@@ -55,6 +70,8 @@ const FILTERS = {
   environment: 'oteldemo',
   rangeFrom: '2026-08-20T10:00:00.000Z',
   rangeTo: '2026-08-21T10:43:35.610Z',
+  start: '2026-08-20T10:00:00.000Z',
+  end: '2026-08-21T10:43:35.610Z',
 };
 
 const MOCK_INDICES = {
@@ -110,6 +127,18 @@ describe('TransactionDetailFlyoutRedMetrics', () => {
       expect(getEsqlKeyMetricCharts).not.toHaveBeenCalled();
     });
 
+    it('renders the compact latency select on the latency title row', () => {
+      render(<TransactionDetailFlyoutRedMetrics />);
+
+      const latencyHeader = screen.getByTestId(
+        'transactionDetailFlyoutRedMetricsChart-latency-header'
+      );
+      expect(within(latencyHeader).getByText('Latency')).toBeInTheDocument();
+      expect(within(latencyHeader).getByTestId('apmLatencyChartSelect')).toBeInTheDocument();
+      expect(within(latencyHeader).getByRole('option', { name: 'Avg' })).toBeInTheDocument();
+      expect(within(latencyHeader).queryByText('Metric')).not.toBeInTheDocument();
+    });
+
     it('shows a skeleton while charts are loading', () => {
       mockedUseTransactionDetailFlyoutRedMetricsCharts.mockReturnValue({
         ...CHARTS_RESULT,
@@ -158,6 +187,7 @@ describe('TransactionDetailFlyoutRedMetrics', () => {
       mockedUseTransactionDetailFlyoutContext.mockReturnValue({
         deps: { core: { uiSettings: { get: () => 'UTC' } }, lens: LENS, dataViews: DATA_VIEWS },
         filters: FILTERS,
+        refreshToken: 42,
         preferDocumentBasedCharts: true,
         schema: 'ecs',
         indices: MOCK_INDICES,
@@ -166,7 +196,18 @@ describe('TransactionDetailFlyoutRedMetrics', () => {
       render(<TransactionDetailFlyoutRedMetrics />);
 
       expect(screen.getByTestId('transactionDetailFlyoutEsqlRedMetrics')).toBeInTheDocument();
-      expect(screen.getByTestId('transactionDetailFlyoutLensChart-latency')).toBeInTheDocument();
+      expect(screen.getByTestId('transactionDetailFlyoutLensChart-latency')).toHaveAttribute(
+        'data-refresh-token',
+        '42'
+      );
+      expect(screen.getByTestId('transactionDetailFlyoutLensChart-latency')).toHaveAttribute(
+        'data-range-from',
+        FILTERS.start
+      );
+      expect(screen.getByTestId('transactionDetailFlyoutLensChart-latency')).toHaveAttribute(
+        'data-range-to',
+        FILTERS.end
+      );
       expect(
         screen.getByTestId('transactionDetailFlyoutLensChart-failedTransactionRate')
       ).toBeInTheDocument();

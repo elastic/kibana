@@ -17,7 +17,10 @@ import type { OverlayFlyoutOpenOptions } from './flyout';
  *
  * @deprecated Use {@link OverlayFlyoutTemplateOpenOptions} with `openFlyoutTemplate` instead.
  */
-export type OverlaySystemFlyoutOpenOptions = Omit<OverlayFlyoutOpenOptions, 'session'> & {
+export type OverlaySystemFlyoutOpenOptions = Omit<
+  OverlayFlyoutOpenOptions,
+  'session' | 'onClose'
+> & {
   /**
    * Control the flyout session behavior. See {@link EuiFlyoutProps.session}
    * @default "start"
@@ -33,6 +36,11 @@ export type OverlaySystemFlyoutOpenOptions = Omit<OverlayFlyoutOpenOptions, 'ses
    */
   flyoutMenuProps?: EuiFlyoutProps['flyoutMenuProps'];
   /**
+   * Notifies that the flyout was dismissed. The returned {@link OverlayRef} is closed
+   * afterwards, without waiting on the handler.
+   */
+  onClose?: () => void;
+  /**
    * Fires with the new pixel width when the user finishes resizing a `resizable` flyout. Use it to
    * persist the width and reopen the flyout at that size (as a numeric `size`).
    */
@@ -44,6 +52,22 @@ export type OverlaySystemFlyoutOpenOptions = Omit<OverlayFlyoutOpenOptions, 'ses
    */
   defaultSize?: EuiFlyoutProps['size'];
 };
+
+/**
+ * Reference to an opened system flyout. Adds the ability to retitle it after open.
+ */
+export interface OverlaySystemFlyoutRef extends OverlayRef {
+  /**
+   * Replaces the flyout's title (also its label in the flyout manager history menu).
+   * Ignored when the flyout was opened with `flyoutMenuProps.title`, which takes precedence.
+   *
+   * WARNING: EUI captures the title when the flyout registers with the flyout manager, so a title
+   * change re-registers it. For a foreground main flyout that closes every session in its history
+   * group (and their children), not just this one. Only call this when the flyout is alone in its
+   * history group and has no child.
+   */
+  setTitle(title: string): void;
+}
 
 /**
  * APIs to open and manage fly-out dialogs.
@@ -62,7 +86,10 @@ export interface OverlaySystemFlyoutStart {
    *
    * @deprecated Use `openFlyoutTemplate` instead.
    */
-  open(content: React.ReactElement, options?: OverlaySystemFlyoutOpenOptions): OverlayRef;
+  open(
+    content: React.ReactElement,
+    options?: OverlaySystemFlyoutOpenOptions
+  ): OverlaySystemFlyoutRef;
 }
 
 /**

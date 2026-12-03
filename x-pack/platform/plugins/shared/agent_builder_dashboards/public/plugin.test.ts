@@ -34,7 +34,8 @@ describe('AgentBuilderDashboardsPlugin', () => {
         },
       },
       chrome: {},
-    } as unknown as CoreStart);
+      notifications: { toasts: {} },
+    }) as unknown as CoreStart;
 
   const createStartDependencies = () =>
     ({
@@ -53,7 +54,7 @@ describe('AgentBuilderDashboardsPlugin', () => {
       uiActions: {
         registerActionAsync,
       },
-    } as unknown as AgentBuilderDashboardsPluginPublicStartDependencies);
+    }) as unknown as AgentBuilderDashboardsPluginPublicStartDependencies;
 
   beforeEach(() => {
     registerActionAsync.mockClear();
@@ -69,8 +70,7 @@ describe('AgentBuilderDashboardsPlugin', () => {
       OPEN_DASHBOARD_CHAT_ACTION_ID,
       expect.any(Function)
     );
-    // TODO: temporarily disabled
-    expect(registerActionAsync).not.toHaveBeenCalledWith(
+    expect(registerActionAsync).toHaveBeenCalledWith(
       ENHANCE_DASHBOARD_ACTION_ID,
       expect.any(Function)
     );

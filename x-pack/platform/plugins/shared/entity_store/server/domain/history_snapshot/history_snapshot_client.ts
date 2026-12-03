@@ -7,44 +7,69 @@
 
 import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import pLimit from 'p-limit';
 import moment from 'moment';
+import type { ReindexResponse } from '@elastic/elasticsearch/lib/api/types';
 import { entityStoreMetrics } from '../../monitor/metrics';
 import type { EntityStoreGlobalStateClient } from '../saved_objects';
 import {
-  chunkByUrlLength,
+  cancelTask,
   createIndex,
-  reindex,
-  updateByQueryWithScript,
+  deleteIndex,
+  pollTaskUntil,
+  startReindex,
+  toReindexResult,
 } from '../../infra/elasticsearch';
 import { getLatestEntitiesIndexName } from '../../../common/domain/entity_index';
 import { getErrorMessage } from '../../../common';
+import { DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS } from '../saved_objects';
 import {
   getHistorySnapshotIndexName,
   getLegacySecurityHistorySnapshotIndexName,
 } from '../asset_manager/history_snapshot_index';
-import {
-  resolveHistorySnapshotIndexPatterns,
-  resolveLatestEntitiesIndexName,
-} from '../asset_manager/resolve_entity_store_indices';
-import { getHistorySnapshotTaskId } from '../../tasks/config';
-import { HISTORY_SNAPSHOT_RESET_SCRIPT } from './constants';
+import { resolveLatestEntitiesIndexName } from '../asset_manager/resolve_entity_store_indices';
+import { parseDurationToMs } from '../../infra/time';
+import { getHistorySnapshotTaskId, TasksConfig } from '../../tasks/config';
+import { EntityStoreTaskType } from '../../tasks/constants';
+import type { HistorySnapshotState } from '../saved_objects';
+import { HISTORY_SNAPSHOT_STAMP_SCRIPT } from './constants';
+import { deleteExpiredHistorySnapshots } from './expire_history_snapshots';
+import type { SystemEventsWriter, SystemEventTrigger } from '../system_events';
+import { SYSTEM_EVENT_ACTION, SYSTEM_EVENT_REASON } from '../system_events';
+
+/** An unfinished snapshot cycle, kept in task state so the next run can resume it. */
+export interface HistorySnapshotRun {
+  /** `reset` only appears in runs saved by a version that still reset the latest index. */
+  phase: 'reindex' | 'reset';
+  esTaskId: string;
+  latestIndex: string;
+  historySnapshotIndex: string;
+  timestampNow: string;
+  cycleStartedAt: string;
+  phaseStartedAt: string;
+  docCount?: number;
+}
 
 export type RunHistorySnapshotResult =
-  | { ok: true; historySnapshotIndex: string; docCount: number; resetCount: number }
+  | { ok: true; historySnapshotIndex: string; docCount: number }
   | { ok: true; skipped: true }
-  | { ok: false; error: Error };
+  | { ok: true; inProgress: true; run: HistorySnapshotRun }
+  | { ok: false; error: Error; cause?: Error };
 
 export interface RunHistorySnapshotOptions {
   abortSignal?: AbortSignal;
+  /** Who started the run. Recorded on the run's system event. Defaults to `user`. */
+  trigger?: SystemEventTrigger;
+  executionUuid?: string;
+  /** Unfinished cycle returned by a previous call. */
+  run?: HistorySnapshotRun;
+  /** Epoch milliseconds after which the call stops waiting and returns `inProgress`. */
+  deadline?: number;
 }
 
-export { HISTORY_SNAPSHOT_RESET_SCRIPT } from './constants';
+export { HISTORY_SNAPSHOT_STAMP_SCRIPT } from './constants';
 
 const POLL_INTERVAL_MS = 30 * 1000;
 const POLL_MIN_INTERVAL_MS = 5 * 1000;
-
-const BATCH_CONCURRENCY_LIMIT = 10;
 
 export interface HistorySnapshotClientDependencies {
   logger: Logger;
@@ -53,6 +78,7 @@ export interface HistorySnapshotClientDependencies {
   namespace: string;
   globalStateClient: EntityStoreGlobalStateClient;
   taskManager: TaskManagerStartContract;
+  systemEventsWriter?: SystemEventsWriter;
 }
 
 export class HistorySnapshotClient {
@@ -62,6 +88,7 @@ export class HistorySnapshotClient {
   private readonly namespace: string;
   private readonly globalStateClient: EntityStoreGlobalStateClient;
   private readonly taskManager: TaskManagerStartContract;
+  private readonly systemEventsWriter?: SystemEventsWriter;
 
   constructor({
     logger,
@@ -70,6 +97,7 @@ export class HistorySnapshotClient {
     namespace,
     globalStateClient,
     taskManager,
+    systemEventsWriter,
   }: HistorySnapshotClientDependencies) {
     this.logger = logger;
     this.esClient = esClient;
@@ -77,6 +105,7 @@ export class HistorySnapshotClient {
     this.namespace = namespace;
     this.globalStateClient = globalStateClient;
     this.taskManager = taskManager;
+    this.systemEventsWriter = systemEventsWriter;
   }
 
   public async enable(request: KibanaRequest): Promise<void> {
@@ -130,6 +159,73 @@ export class HistorySnapshotClient {
     this.logger.debug(`Enabled history snapshot task ${taskId}`);
   }
 
+  public async updateConfig(
+    request: KibanaRequest,
+    params: Partial<Pick<HistorySnapshotState, 'frequency' | 'retentionDays'>>
+  ): Promise<void> {
+    const historySnapshot: Partial<Pick<HistorySnapshotState, 'frequency' | 'retentionDays'>> = {};
+    if (params.frequency != null) {
+      historySnapshot.frequency = params.frequency;
+    }
+    if (params.retentionDays != null) {
+      historySnapshot.retentionDays = params.retentionDays;
+    }
+    if (Object.keys(historySnapshot).length === 0) {
+      return;
+    }
+
+    await this.globalStateClient.update({ historySnapshot });
+
+    if (params.frequency != null) {
+      await this.reschedule(request, params.frequency);
+    }
+  }
+
+  private async reschedule(request: KibanaRequest, frequency: string): Promise<void> {
+    const taskId = getHistorySnapshotTaskId(this.namespace);
+    try {
+      // `runAt` applies only when this call creates the task. An existing task has its
+      // interval replaced, and Task Manager recomputes the next run from that interval.
+      const firstRunAt = new Date(Date.now() + parseDurationToMs(frequency));
+      await this.taskManager.ensureScheduled(
+        {
+          id: taskId,
+          taskType: TasksConfig[EntityStoreTaskType.enum.historySnapshot].type,
+          runAt: firstRunAt,
+          schedule: { interval: frequency },
+          state: { namespace: this.namespace },
+          params: {},
+        },
+        { request }
+      );
+      this.logger.info(`Rescheduled history snapshot task ${taskId} with interval ${frequency}`);
+    } catch (err) {
+      const message = getErrorMessage(err);
+      this.logger.error(`Failed to reschedule history snapshot task: ${message}`);
+      throw err;
+    }
+    await this.resumePausedCycle(taskId);
+  }
+
+  /**
+   * A new interval replaces the short continuation delay of a cycle that is paused between runs.
+   * Run the task now so the cycle is not postponed by up to the new interval.
+   */
+  private async resumePausedCycle(taskId: string): Promise<void> {
+    try {
+      const task = await this.taskManager.get(taskId);
+      if (task.state?.run) {
+        await this.taskManager.runSoon(taskId);
+      }
+    } catch (err) {
+      this.logger.warn(
+        `History snapshot: failed to resume the paused cycle after rescheduling: ${getErrorMessage(
+          err
+        )}`
+      );
+    }
+  }
+
   public async disable(
     request: KibanaRequest,
     options?: { clearHistorySnapshots?: boolean }
@@ -168,6 +264,8 @@ export class HistorySnapshotClient {
     }
     this.logger.debug(`Disabled history snapshot task ${taskId}`);
 
+    await this.cancelSavedRun(taskId, request);
+
     if (options?.clearHistorySnapshots === true) {
       // Do not block response waiting for indices to finish clearing
       this.clearSnapshotIndices()
@@ -184,124 +282,316 @@ export class HistorySnapshotClient {
     }
   }
 
-  private async clearSnapshotIndices(): Promise<number> {
-    const patterns = await resolveHistorySnapshotIndexPatterns(
-      this.internalEsClient,
-      this.namespace
-    );
-    const resolvedPerPattern = await Promise.all(
-      patterns.map(async (pattern) => {
-        const { indices } = await this.internalEsClient.indices.resolveIndex({
-          name: pattern,
-          ignore_unavailable: true,
-          allow_no_indices: true,
-        });
-        return indices.map((index) => index.name);
-      })
-    );
-    const indices = resolvedPerPattern.flat();
-    if (indices.length > 0) {
-      const limit = pLimit(BATCH_CONCURRENCY_LIMIT);
-      await Promise.all(
-        chunkByUrlLength(indices).map((chunk) =>
-          limit(() => this.internalEsClient.indices.delete({ index: chunk }, { ignore: [404] }))
-        )
+  private async cancelSavedRun(taskId: string, request: KibanaRequest): Promise<void> {
+    let savedRun: HistorySnapshotRun | undefined;
+    try {
+      await this.taskManager.bulkUpdateState(
+        [taskId],
+        ({ run, ...state }) => {
+          savedRun = run as HistorySnapshotRun | undefined;
+          return state;
+        },
+        { request }
       );
-      this.logger.debug(`Cleared history snapshot indices: ${indices.join(', ')}`);
+    } catch (err) {
+      this.logger.warn(
+        `History snapshot: failed to clear the unfinished run from task state: ${getErrorMessage(
+          err
+        )}`
+      );
+      return;
     }
-    return indices.length;
+    if (savedRun) {
+      const { historySnapshotIndex } = savedRun;
+      // The task is already disabled, so a failed cleanup must not fail the disable.
+      await this.discardRun(savedRun).catch((discardErr) => {
+        this.logger.warn(
+          `History snapshot: failed to discard the unfinished copy into ${historySnapshotIndex}: ${getErrorMessage(
+            discardErr
+          )}`
+        );
+      });
+    }
   }
 
+  private async clearSnapshotIndices(): Promise<number> {
+    const { deleted } = await deleteExpiredHistorySnapshots({
+      esClient: this.internalEsClient,
+      namespace: this.namespace,
+      logger: this.logger,
+    });
+    return deleted.length;
+  }
+
+  /**
+   * Advances the snapshot cycle: copy latest into a dated history index, stamping each copy with
+   * the snapshot time. The latest index is not modified.
+   *
+   * Pass `deadline` to stop waiting at that time. The result is then `inProgress` with the
+   * Elasticsearch task to resume from, and the caller passes it back as `run` on the next call.
+   */
   public async runHistorySnapshot(
     options: RunHistorySnapshotOptions = {}
   ): Promise<RunHistorySnapshotResult> {
-    const { abortSignal } = options;
+    const { abortSignal, trigger = 'user', executionUuid, run: previousRun } = options;
+    const startedAt = previousRun ? Date.parse(previousRun.cycleStartedAt) : Date.now();
+    const result = await this.runSnapshot(options);
+    if ('skipped' in result || 'inProgress' in result) {
+      return result;
+    }
+    await this.systemEventsWriter?.writeRun({
+      action: SYSTEM_EVENT_ACTION.historySnapshot,
+      startedAt,
+      trigger,
+      executionUuid,
+      ...(result.ok
+        ? { outcome: 'success', historySnapshot: { doc_count: result.docCount } }
+        : {
+            outcome: 'failure',
+            ...(abortSignal?.aborted ? { reason: SYSTEM_EVENT_REASON.aborted } : {}),
+            error: result.cause ?? result.error,
+          }),
+    });
+    return result;
+  }
 
+  private async runSnapshot(options: RunHistorySnapshotOptions): Promise<RunHistorySnapshotResult> {
+    const { abortSignal, deadline } = options;
     const globalState = await this.globalStateClient.findOrThrow();
 
     if (globalState.historySnapshot?.status !== 'started') {
+      if (options.run) {
+        await this.discardRun(options.run);
+      }
       this.logger.debug('History snapshot status is not started, skipping run');
       return { ok: true, skipped: true };
     }
 
-    const timestampNow = moment.utc().toISOString();
-    const snapshotDate = moment.utc().toDate();
+    let run = options.run;
+    let result: RunHistorySnapshotResult;
+    try {
+      if (run) {
+        this.logger.info(
+          `Resuming history snapshot ${run.phase} into ${run.historySnapshotIndex} (task ${run.esTaskId})`
+        );
+      } else {
+        run = await this.startCycle(abortSignal);
+      }
+      result = await this.advance(run, (current) => (run = current), deadline, abortSignal);
+    } catch (err) {
+      const caughtError = err instanceof Error ? err : new Error(String(err));
+      const unfinishedRun = run;
+      if (unfinishedRun) {
+        // Nothing resumes a failed cycle, and Task Manager does not keep the state of an aborted run.
+        // Stop the copy and drop its partial index so history readers never see an incomplete snapshot.
+        await this.discardRun(unfinishedRun).catch((discardErr) => {
+          this.logger.warn(
+            `history snapshot: failed to discard the unfinished copy into ${
+              unfinishedRun.historySnapshotIndex
+            }: ${getErrorMessage(discardErr)}`
+          );
+        });
+      }
+      this.logger.error(`history snapshot failed: ${caughtError.message}`, { error: caughtError });
+      await this.updateGlobalStateOnError(caughtError);
+      result = { ok: false, error: new Error('History snapshot failed'), cause: caughtError };
+    }
+
+    if ('inProgress' in result) {
+      return result;
+    }
+
+    try {
+      await deleteExpiredHistorySnapshots({
+        esClient: this.esClient,
+        namespace: this.namespace,
+        retentionDays:
+          globalState.historySnapshot?.retentionDays ?? DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS,
+        logger: this.logger,
+        abortSignal,
+      });
+    } catch (cleanupErr) {
+      this.logger.error(
+        `history snapshot: retention cleanup failed: ${getErrorMessage(cleanupErr)}`
+      );
+    }
+
+    return result;
+  }
+
+  /**
+   * Cancels the Elasticsearch task of an unfinished snapshot cycle.
+   */
+  public async cancelRun(
+    run: HistorySnapshotRun,
+    { waitForCompletion }: { waitForCompletion?: boolean } = {}
+  ): Promise<void> {
+    this.logger.info(`Cancelling history snapshot ${run.phase} task ${run.esTaskId}`);
+    await cancelTask({
+      esClient: this.internalEsClient,
+      taskId: run.esTaskId,
+      logger: this.logger,
+      waitForCompletion,
+    });
+  }
+
+  /**
+   * Cancels an unfinished copy and deletes its partial history index.
+   */
+  private async discardRun(run: HistorySnapshotRun): Promise<void> {
+    // Wait for the cancel, or a last reindex batch could create the index again after the delete.
+    await this.cancelRun(run, { waitForCompletion: true });
+    // A run saved in the `reset` phase already finished its copy.
+    if (run.phase === 'reindex') {
+      this.logger.info(`Deleting partial history snapshot index ${run.historySnapshotIndex}`);
+      await deleteIndex(this.internalEsClient, run.historySnapshotIndex);
+    }
+  }
+
+  private async startCycle(abortSignal?: AbortSignal): Promise<HistorySnapshotRun> {
+    const now = moment.utc();
     const latestIndex = await resolveLatestEntitiesIndexName(this.esClient, this.namespace);
     const historySnapshotIndex =
       latestIndex === getLatestEntitiesIndexName(this.namespace)
-        ? getHistorySnapshotIndexName(this.namespace, snapshotDate)
-        : getLegacySecurityHistorySnapshotIndexName(this.namespace, snapshotDate);
+        ? getHistorySnapshotIndexName(this.namespace, now.toDate())
+        : getLegacySecurityHistorySnapshotIndexName(this.namespace, now.toDate());
 
-    try {
-      await createIndex(this.esClient, historySnapshotIndex, { throwIfExists: false });
+    await createIndex(this.esClient, historySnapshotIndex, { throwIfExists: false });
 
-      const reindexStart = Date.now();
-      const reindexResult = await reindex(this.esClient, {
-        source: { index: latestIndex },
-        dest: { index: historySnapshotIndex },
+    return this.startCopy(
+      {
+        phase: 'reindex',
+        latestIndex,
+        historySnapshotIndex,
+        timestampNow: now.toISOString(),
+        cycleStartedAt: now.toISOString(),
+      },
+      abortSignal
+    );
+  }
+
+  private async startCopy(
+    run: Omit<HistorySnapshotRun, 'esTaskId' | 'phaseStartedAt'>,
+    abortSignal?: AbortSignal
+  ): Promise<HistorySnapshotRun> {
+    const esTaskId = await startReindex(this.esClient, {
+      source: { index: run.latestIndex },
+      dest: { index: run.historySnapshotIndex },
+      script: {
+        source: HISTORY_SNAPSHOT_STAMP_SCRIPT,
+        params: { snapshotTimestamp: run.timestampNow },
+      },
+      signal: abortSignal,
+    });
+    this.logger.debug(`Started history snapshot reindex task ${esTaskId}`);
+    return { ...run, esTaskId, phaseStartedAt: moment.utc().toISOString() };
+  }
+
+  /**
+   * Starts the copy again after its Elasticsearch task was lost. The new reindex reads a fresh view
+   * of latest, so the partial destination can hold documents that were deleted since, and the old
+   * snapshot time would stamp new documents with an earlier time. Start over with an empty
+   * destination and a new snapshot time; `cycleStartedAt` keeps the schedule anchor.
+   */
+  private async restartCopy(
+    run: HistorySnapshotRun,
+    abortSignal?: AbortSignal
+  ): Promise<HistorySnapshotRun> {
+    await deleteIndex(this.esClient, run.historySnapshotIndex);
+    await createIndex(this.esClient, run.historySnapshotIndex, { throwIfExists: false });
+    return this.startCopy({ ...run, timestampNow: moment.utc().toISOString() }, abortSignal);
+  }
+
+  private async advance(
+    initialRun: HistorySnapshotRun,
+    onRunChange: (run: HistorySnapshotRun) => void,
+    deadline: number | undefined,
+    abortSignal: AbortSignal | undefined
+  ): Promise<RunHistorySnapshotResult> {
+    let run = initialRun;
+
+    if (run.phase === 'reset') {
+      // Saved by a version that still reset the latest index. The copy already finished.
+      await this.cancelRun(run);
+      return this.completeCycle(run.historySnapshotIndex, run.docCount ?? 0);
+    }
+
+    // A disable that arrives during the run cannot see an Elasticsearch task that is not in the task
+    // state yet, so check before each step that starts or keeps one.
+    const stopIfDisabled = async (
+      tolerateReadFailure = false
+    ): Promise<RunHistorySnapshotResult | undefined> => {
+      const globalState = await this.globalStateClient.findOrThrow().catch((err) => {
+        if (!tolerateReadFailure) throw err;
+      });
+      if (!globalState || globalState.historySnapshot?.status === 'started') {
+        return undefined;
+      }
+      this.logger.info('History snapshot was disabled during the run, cancelling it');
+      await this.discardRun(run);
+      return { ok: true, skipped: true };
+    };
+
+    while (true) {
+      const poll = await pollTaskUntil<ReindexResponse>({
+        esClient: this.esClient,
+        taskId: run.esTaskId,
+        deadline,
+        pollIntervalMs: POLL_INTERVAL_MS,
+        minPollIntervalMs: POLL_MIN_INTERVAL_MS,
+        logger: this.logger,
         signal: abortSignal,
-        waitForTask: {
-          logger: this.logger,
-          minTimeout: POLL_MIN_INTERVAL_MS,
-          maxTimeout: POLL_INTERVAL_MS,
-          forever: true,
-        },
-      });
-      entityStoreMetrics.historySnapshotReindexDurationMs.record(Date.now() - reindexStart, {
-        namespace: this.namespace,
       });
 
-      const docCount = reindexResult.total;
-      if (docCount === 0) {
-        await this.updateGlobalStateOnSuccess();
-        entityStoreMetrics.historySnapshotSuccess.add(1, { namespace: this.namespace });
-        entityStoreMetrics.historySnapshotDocCount.record(0, { namespace: this.namespace });
-        return { ok: true, historySnapshotIndex, docCount: 0, resetCount: 0 };
+      if (poll.status === 'pending') {
+        // A failed read must not drop the run: the Elasticsearch task is still going.
+        const stopped = await stopIfDisabled(true);
+        return stopped ?? { ok: true, inProgress: true, run };
       }
 
-      const resetStart = Date.now();
-      const updateResult = await updateByQueryWithScript(this.esClient, {
-        index: latestIndex,
-        query: { match_all: {} },
-        script: HISTORY_SNAPSHOT_RESET_SCRIPT,
-        params: { timestampNow },
-        signal: abortSignal,
-        waitForTask: {
-          logger: this.logger,
-          minTimeout: POLL_MIN_INTERVAL_MS,
-          maxTimeout: POLL_INTERVAL_MS,
-          forever: true,
-        },
-      });
-      entityStoreMetrics.historySnapshotResetDurationMs.record(Date.now() - resetStart, {
-        namespace: this.namespace,
-      });
+      if (poll.status === 'missing') {
+        const stopped = await stopIfDisabled();
+        if (stopped) return stopped;
+        this.logger.warn(
+          `History snapshot reindex task ${run.esTaskId} no longer exists; starting the copy again from an empty index`
+        );
+        run = await this.restartCopy(run, abortSignal);
+        onRunChange(run);
+        continue;
+      }
 
-      await this.updateGlobalStateOnSuccess();
-      entityStoreMetrics.historySnapshotSuccess.add(1, { namespace: this.namespace });
-      entityStoreMetrics.historySnapshotDocCount.record(docCount, { namespace: this.namespace });
-      return {
-        ok: true,
-        historySnapshotIndex,
-        docCount,
-        resetCount: updateResult.updated,
-      };
-    } catch (err) {
-      const caughtError = err instanceof Error ? err : new Error(String(err));
-      this.logger.error(`history snapshot failed: ${caughtError.message}`, { error: caughtError });
-      await this.updateGlobalStateOnError(caughtError);
-      return { ok: false, error: new Error('History snapshot failed') };
+      const { canceled } = poll.response as { canceled?: string };
+      if (canceled) {
+        throw new Error(`History snapshot reindex task ${run.esTaskId} was cancelled: ${canceled}`);
+      }
+
+      entityStoreMetrics.historySnapshotReindexDurationMs.record(
+        Date.now() - Date.parse(run.phaseStartedAt),
+        { namespace: this.namespace }
+      );
+      return this.completeCycle(run.historySnapshotIndex, toReindexResult(poll.response).total);
     }
+  }
+
+  private async completeCycle(
+    historySnapshotIndex: string,
+    docCount: number
+  ): Promise<RunHistorySnapshotResult> {
+    await this.updateGlobalStateOnSuccess();
+    entityStoreMetrics.historySnapshotSuccess.add(1, { namespace: this.namespace });
+    entityStoreMetrics.historySnapshotDocCount.record(docCount, { namespace: this.namespace });
+    return { ok: true, historySnapshotIndex, docCount };
   }
 
   private async updateGlobalStateOnSuccess(): Promise<void> {
     try {
-      const current = await this.globalStateClient.findOrThrow();
+      // Write only the fields this method changes. Spreading the full current state would
+      // snapshot frequency/retentionDays at read time; a conflict retry would then replay
+      // those stale values over a concurrent config update.
       await this.globalStateClient.update({
         historySnapshot: {
-          ...current.historySnapshot,
           lastExecutionTimestamp: moment.utc().toISOString(),
-          lastError: undefined,
+          lastError: null,
         },
       });
     } catch (updateErr) {
@@ -313,10 +603,9 @@ export class HistorySnapshotClient {
 
   private async updateGlobalStateOnError(error: Error): Promise<void> {
     try {
-      const current = await this.globalStateClient.findOrThrow();
+      // Write only the fields this method changes — same reasoning as updateGlobalStateOnSuccess.
       await this.globalStateClient.update({
         historySnapshot: {
-          ...current.historySnapshot,
           lastError: {
             message: error.message,
             timestamp: moment.utc().toISOString(),

@@ -9,6 +9,7 @@ import type { IRouter, KibanaRequest, Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ApiPrivileges } from '@kbn/core-security-server';
 import { i18n } from '@kbn/i18n';
+import { uniqBy } from 'lodash';
 import type { InferenceConnector } from '@kbn/inference-common';
 import {
   INFERENCE_SETTINGS_SO_TYPE,
@@ -16,46 +17,63 @@ import {
   PLUGIN_ID,
   ROUTE_VERSIONS,
 } from '../../common/constants';
-import type { InferenceSettingsAttributes, InferenceSettingsResponse } from '../../common/types';
+import type {
+  InferenceSettingsAttributes,
+  InferenceSettingsResponse,
+  InvalidEndpoint,
+} from '../../common/types';
 import { APIRoutes } from '../../common/types';
-import { inferenceSettingsSchemaV1 } from '../saved_objects/schema/v1';
+import type { InferenceTaskType } from '../types';
+import { inferenceSettingsSchemaV2 } from '../saved_objects/schema/v2';
 import type { InferenceFeatureRegistry } from '../inference_feature_registry';
-import { resolveFeatureEndpointIds } from '../inference_endpoints';
+import { resolveFeatureEndpoints } from '../inference_endpoints';
 import { errorHandler } from '../utils/error_handler';
-import { parseInferenceSettingsSO, validateInferenceSettings } from '../utils/inference_settings';
+import {
+  parseInferenceSettingsSO,
+  validateEndpointParameters,
+  validateInferenceSettings,
+} from '../utils/inference_settings';
 
 const EMPTY_SETTINGS: InferenceSettingsResponse = {
   _meta: { id: INFERENCE_SETTINGS_ID },
   data: { features: [] },
 };
 
+interface ResolvedEndpointId {
+  id: string;
+  taskType: InferenceTaskType;
+}
+
+/** The endpoint ids every sub-feature resolves to, each with the task type it is looked up by. */
 const resolveAllEndpointIds = (
   settings: InferenceSettingsAttributes,
   featureRegistry: InferenceFeatureRegistry,
   logger: Logger
-): string[] => {
+): ResolvedEndpointId[] => {
   const soFeaturesMap = new Map(settings.features.map((f) => [f.feature_id, f]));
 
   const resolvedEndpointIds = featureRegistry
     .getAll()
     .filter((f) => f.parentFeatureId !== undefined)
-    .flatMap(
-      (f) => resolveFeatureEndpointIds(featureRegistry, soFeaturesMap, f.featureId, logger).ids
+    .flatMap(({ featureId, taskType }) =>
+      resolveFeatureEndpoints(featureRegistry, soFeaturesMap, featureId, logger).endpoints.map(
+        ({ id }) => ({ id, taskType })
+      )
     );
 
-  return [...new Set(resolvedEndpointIds)];
+  return uniqBy(resolvedEndpointIds, ({ id, taskType }) => `${taskType}:${id}`);
 };
 
 const findInvalidEndpoints = async (
-  ids: string[],
-  checkConnector: (id: string) => Promise<InferenceConnector>
-): Promise<string[]> => {
-  const invalid: string[] = [];
-  for (const id of ids) {
+  endpointIds: ResolvedEndpointId[],
+  checkConnector: (id: string, taskType: InferenceTaskType) => Promise<InferenceConnector>
+): Promise<InvalidEndpoint[]> => {
+  const invalid: InvalidEndpoint[] = [];
+  for (const { id, taskType } of endpointIds) {
     try {
-      await checkConnector(id);
+      await checkConnector(id, taskType);
     } catch {
-      invalid.push(id);
+      invalid.push({ id, taskType });
     }
   }
   return invalid;
@@ -70,7 +88,11 @@ export const defineInferenceSettingsRoutes = ({
   logger: Logger;
   router: IRouter;
   featureRegistry: InferenceFeatureRegistry;
-  getConnectorById: (id: string, request: KibanaRequest) => Promise<InferenceConnector>;
+  getConnectorById: (
+    id: string,
+    request: KibanaRequest,
+    taskType?: InferenceTaskType
+  ) => Promise<InferenceConnector>;
 }) => {
   router.versioned
     .get({
@@ -116,13 +138,13 @@ export const defineInferenceSettingsRoutes = ({
           throw e;
         }
 
-        let invalidEndpoints: string[] = [];
+        let invalidEndpoints: InvalidEndpoint[] = [];
 
         if (settingsBody.data.features.length > 0) {
           try {
             const ids = resolveAllEndpointIds(settingsBody.data, featureRegistry, logger);
-            invalidEndpoints = await findInvalidEndpoints(ids, (id) =>
-              getConnectorById(id, request)
+            invalidEndpoints = await findInvalidEndpoints(ids, (id, taskType) =>
+              getConnectorById(id, request, taskType)
             );
           } catch (e) {
             logger.warn(`Failed to validate inference endpoints: ${e.message}`);
@@ -155,7 +177,7 @@ export const defineInferenceSettingsRoutes = ({
         },
         validate: {
           request: {
-            body: inferenceSettingsSchemaV1,
+            body: inferenceSettingsSchemaV2,
           },
         },
         version: ROUTE_VERSIONS.v1,
@@ -163,7 +185,14 @@ export const defineInferenceSettingsRoutes = ({
       errorHandler(logger)(async (context, request, response) => {
         const attrs = request.body;
 
-        const validationErrors = validateInferenceSettings(attrs);
+        let validationErrors = validateInferenceSettings(attrs);
+        if (validationErrors.length === 0) {
+          validationErrors = await validateEndpointParameters(
+            attrs,
+            (id) => getConnectorById(id, request),
+            logger
+          );
+        }
         if (validationErrors.length > 0) {
           return response.badRequest({
             body: {

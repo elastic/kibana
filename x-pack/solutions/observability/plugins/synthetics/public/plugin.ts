@@ -37,7 +37,7 @@ import type {
   ObservabilityPublicSetup,
   ObservabilityPublicStart,
 } from '@kbn/observability-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { Start as InspectorPluginStart } from '@kbn/inspector-plugin/public';
 import type { CasesPublicStart } from '@kbn/cases-plugin/public';
 import type { CloudSetup, CloudStart } from '@kbn/cloud-plugin/public';
@@ -148,9 +148,16 @@ export interface SyntheticsPluginServices extends Partial<CoreStart> {
 export type ClientSetup = void;
 export type ClientStart = void;
 
-export class SyntheticsPlugin
-  implements Plugin<ClientSetup, ClientStart, ClientPluginsSetup, ClientPluginsStart>
-{
+interface SyntheticsClientConfig {
+  secretConnections?: { enabled?: boolean };
+}
+
+export class SyntheticsPlugin implements Plugin<
+  ClientSetup,
+  ClientStart,
+  ClientPluginsSetup,
+  ClientPluginsStart
+> {
   private readonly _packageInfo: Readonly<PackageInfo>;
 
   constructor(private readonly initContext: PluginInitializerContext) {
@@ -175,6 +182,8 @@ export class SyntheticsPlugin
         isDev: this.initContext.env.mode.dev,
         isServerless: this._isServerless,
         isCCSEnabled: !this._isServerless,
+        secretConnectionsEnabled:
+          this.initContext.config.get<SyntheticsClientConfig>().secretConnections?.enabled ?? true,
       });
     });
 
@@ -241,12 +250,18 @@ export class SyntheticsPlugin
   public start(coreStart: CoreStart, pluginsStart: ClientPluginsStart): void {
     const { triggersActionsUi } = pluginsStart;
 
-    if (
-      coreStart.featureFlags.getBooleanValue(
+    let syntheticsCpsEnabled = OBSERVABILITY_SYNTHETICS_CPS_ENABLED_DEFAULT;
+    coreStart.featureFlags
+      .getBooleanValue$(
         OBSERVABILITY_SYNTHETICS_CPS_ENABLED_FEATURE_FLAG,
         OBSERVABILITY_SYNTHETICS_CPS_ENABLED_DEFAULT
       )
-    ) {
+      .subscribe((enabled) => {
+        syntheticsCpsEnabled = enabled;
+      })
+      .unsubscribe();
+
+    if (syntheticsCpsEnabled) {
       pluginsStart.cps?.cpsManager?.registerAppAccess(
         'synthetics',
         getSyntheticsProjectPickerAccess

@@ -18,13 +18,14 @@ import type {
 import type { RunToolReturn } from '../runner/runner';
 import type { ToolHandlerContext } from '../tools/handler';
 
-const createMockRequest = () => ({ headers: {} } as BeforeAgentHookContext['request']);
+const createMockRequest = () => ({ headers: {} }) as BeforeAgentHookContext['request'];
 
 describe('apply_result', () => {
   describe('applyBeforeAgentResult', () => {
     const baseContext: BeforeAgentHookContext = {
       request: createMockRequest(),
       nextInput: { message: 'original', attachments: [] },
+      conversationAccess: 'readWrite',
     };
 
     it('returns context unchanged when result is undefined', () => {
@@ -41,6 +42,20 @@ describe('apply_result', () => {
       const result = applyBeforeAgentResult(baseContext, { nextInput: newInput });
       expect(result).not.toBe(baseContext);
       expect(result.nextInput).toEqual(newInput);
+    });
+
+    it('returns new context with pre-execution workflow data when provided', () => {
+      const preExecutionWorkflow = {
+        model_context: 'model context',
+        workflow_context: {
+          'nightshift.semantic_memory.recall': { version: 1, data: { recalled_ids: ['memory-1'] } },
+        },
+      };
+      const result = applyBeforeAgentResult(baseContext, { preExecutionWorkflow });
+
+      expect(result).not.toBe(baseContext);
+      expect(result.preExecutionWorkflow).toEqual(preExecutionWorkflow);
+      expect(result.nextInput).toBe(baseContext.nextInput);
     });
   });
 

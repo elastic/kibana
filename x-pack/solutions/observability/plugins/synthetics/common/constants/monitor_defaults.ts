@@ -25,6 +25,7 @@ import {
   MonitorTypeEnum,
   FormMonitorType,
   HTTPMethod,
+  KerberosAuthType,
   Mode,
   ResponseBodyIndexPolicy,
   ScheduleUnit,
@@ -114,10 +115,13 @@ export const PROFILE_VALUES: ThrottlingConfig[] = [
   },
 ];
 
-export const PROFILES_MAP = PROFILE_VALUES.reduce((acc, profile) => {
-  acc[profile.id] = profile;
-  return acc;
-}, {} as { [key: string]: ThrottlingConfig });
+export const PROFILES_MAP = PROFILE_VALUES.reduce(
+  (acc, profile) => {
+    acc[profile.id] = profile;
+    return acc;
+  },
+  {} as { [key: string]: ThrottlingConfig }
+);
 
 export const ALLOWED_SCHEDULES_IN_SECONDS = ['10s', '30s'];
 
@@ -257,6 +261,25 @@ export const DEFAULT_HTTP_ADVANCED_FIELDS: HTTPAdvancedFields = {
   [ConfigKey.RESPONSE_BODY_MAX_BYTES]: '1024',
   [ConfigKey.IPV4]: true,
   [ConfigKey.IPV6]: true,
+  [ConfigKey.KERBEROS]: {
+    enabled: false,
+    auth_type: KerberosAuthType.PASSWORD,
+    username: '',
+    password: '',
+    keytab: '',
+    config_path: '',
+    krb5_conf: '',
+    realm: '',
+    service_name: '',
+    enable_krb5_fast: false,
+  },
+  [ConfigKey.NTLM]: {
+    enabled: false,
+    username: '',
+    password: '',
+    domain: '',
+    workstation: '',
+  },
 };
 
 export const DEFAULT_ICMP_SIMPLE_FIELDS: ICMPSimpleFields = {

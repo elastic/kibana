@@ -7,22 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import {
-  VIEW_MODE,
-  type DiscoverSession,
-  type DiscoverSessionTab,
-} from '@kbn/saved-search-plugin/common';
+import { VIEW_MODE, type DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
 import type { SaveDiscoverSessionParams } from '@kbn/saved-search-plugin/public';
-import { savedSearchPluginMock } from '@kbn/saved-search-plugin/public/mocks';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import { DiscoverTabType, UnifiedHistogramSuggestionType } from '@kbn/discover-session-constants';
 import { FilterStateStore } from '@kbn/es-query';
 import { cloneDeep } from 'lodash';
-import type { DiscoverSessionApiTab } from '@kbn/as-code-discover-schema';
-import type { DiscoverSessionApiData, DiscoverSessionApiResponse } from '../../server';
-import type { DiscoverSessionClient, DiscoverSessionGetResult } from './api_client';
-import { createSessionService } from './session_service';
+import type {
+  DiscoverSessionInternalData,
+  DiscoverSessionInternalResponse,
+} from '../../server/api/internal_schema';
+import type { DiscoverSessionClient, DiscoverSessionClientGetResult } from './api_client';
+import { createDiscoverSessionService } from './session_service';
 
 const runtimeTab: DiscoverSessionTab = {
   id: 'logs-tab',
@@ -37,7 +34,7 @@ const runtimeTab: DiscoverSessionTab = {
   serializedSearchSource: { index: 'logs-data-view' },
 };
 
-const apiData: DiscoverSessionApiData = {
+const apiData: DiscoverSessionInternalData = {
   title: 'Session',
   description: '',
   tabs: [
@@ -56,13 +53,13 @@ const apiData: DiscoverSessionApiData = {
   ],
 };
 
-const apiResponse: DiscoverSessionApiResponse = {
+const apiResponse: DiscoverSessionInternalResponse = {
   id: 'session-id',
   data: apiData,
   meta: { managed: false },
 };
 
-const apiGetResponse: DiscoverSessionGetResult = {
+const apiGetResponse: DiscoverSessionClientGetResult = {
   ...apiResponse,
   resolve: {
     outcome: 'conflict',
@@ -85,29 +82,16 @@ const session: SaveDiscoverSessionParams = {
   description: '',
   tabs: [runtimeTab],
 };
-const persistedSession: DiscoverSession = {
-  ...session,
-  id: 'session-id',
-  managed: false,
-};
-
 describe('Discover session service', () => {
-  it('loads through REST with resolution metadata and warnings when the switch is enabled', async () => {
+  it('loads through REST with resolution metadata and warnings', async () => {
     const apiClient = createApiClient();
-    const legacyClient = savedSearchPluginMock.createStartContract();
-    const sessionService = createSessionService({
-      apiClient,
-      legacyClient,
-      useHttpApi: true,
-    });
+    const discoverSessionService = createDiscoverSessionService({ apiClient });
 
-    const loaded = await sessionService.get('session-id');
+    const loaded = await discoverSessionService.get('session-id');
 
     expect(apiClient.get).toHaveBeenCalledWith('session-id');
     expect(apiClient.upsert).not.toHaveBeenCalled();
     expect(apiClient.create).not.toHaveBeenCalled();
-    expect(legacyClient.getDiscoverSession).not.toHaveBeenCalled();
-    expect(legacyClient.saveDiscoverSession).not.toHaveBeenCalled();
     expect(loaded.session.sharingSavedObjectProps).toEqual(apiGetResponse.resolve);
     expect(loaded.warnings).toEqual(apiGetResponse.warnings);
     expect(loaded.session).toEqual(
@@ -142,33 +126,40 @@ describe('Discover session service', () => {
       const { submittedSession, data } = createSaveFixture();
       const beforeSave = cloneDeep(submittedSession);
       const apiClient = createApiClient();
-      const legacyClient = savedSearchPluginMock.createStartContract();
-      // The API omits pin markers, inline IDs, the live fingerprint, and control order numbers.
+      // The API omits pin markers, the live fingerprint, and control order numbers.
       // Saving must keep those local values without rebuilding the tabs from this response.
-      const saveResponse: DiscoverSessionApiResponse = {
+      const saveResponse: DiscoverSessionInternalResponse = {
         id: savedId,
         data,
-        meta: { managed: true },
+        meta: { managed: true, version: 'saved-version' },
       };
       apiClient.create.mockResolvedValue(saveResponse);
       apiClient.upsert.mockResolvedValue(saveResponse);
-      const sessionService = createSessionService({
-        apiClient,
-        legacyClient,
-        useHttpApi: true,
-      });
+      const discoverSessionService = createDiscoverSessionService({ apiClient });
 
-      const savedSession = await sessionService.save(submittedSession, { copyOnSave });
+      const savedSession = await discoverSessionService.save(submittedSession, { copyOnSave });
 
       expect(apiClient[method]).toHaveBeenCalledTimes(1);
       expect(apiClient[method]).toHaveBeenCalledWith(...idArgs, data);
       expect(apiClient[unusedMethod]).not.toHaveBeenCalled();
-      expect(legacyClient.saveDiscoverSession).not.toHaveBeenCalled();
       expect(savedSession).toStrictEqual({
         ...beforeSave,
         id: savedId,
         managed: true,
-        references: [{ id: 'tag-1', type: 'tag', name: 'tag-ref-tag-1' }],
+        version: 'saved-version',
+        references: [
+          { id: 'tag-1', type: 'tag', name: 'tag-ref-tag-1' },
+          {
+            id: 'runtime-inline-a',
+            type: 'index-pattern',
+            name: 'tab_inline-a.kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index',
+          },
+          {
+            id: 'runtime-inline-b',
+            type: 'index-pattern',
+            name: 'tab_inline-b.kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index',
+          },
+        ],
       });
       expect(submittedSession).toStrictEqual(beforeSave);
       expect(apiClient.get).not.toHaveBeenCalled();
@@ -178,13 +169,9 @@ describe('Discover session service', () => {
   it('creates a new session without an ID and keeps the submitted tabs', async () => {
     const { id: _id, ...newSession } = session;
     const apiClient = createApiClient();
-    const sessionService = createSessionService({
-      apiClient,
-      legacyClient: savedSearchPluginMock.createStartContract(),
-      useHttpApi: true,
-    });
+    const discoverSessionService = createDiscoverSessionService({ apiClient });
 
-    const savedSession = await sessionService.save(newSession, {});
+    const savedSession = await discoverSessionService.save(newSession, {});
 
     expect(apiClient.create).toHaveBeenCalledWith(apiData);
     expect(apiClient.upsert).not.toHaveBeenCalled();
@@ -194,29 +181,13 @@ describe('Discover session service', () => {
     expect(newSession).not.toHaveProperty('id');
   });
 
-  it('uses the legacy client when the local switch is disabled', async () => {
+  it('deletes through REST', async () => {
     const apiClient = createApiClient();
-    const legacyClient = savedSearchPluginMock.createStartContract();
-    jest.mocked(legacyClient.getDiscoverSession).mockResolvedValue(persistedSession);
-    jest.mocked(legacyClient.saveDiscoverSession).mockResolvedValue(persistedSession);
-    const sessionService = createSessionService({
-      apiClient,
-      legacyClient,
-      useHttpApi: false,
-    });
+    const discoverSessionService = createDiscoverSessionService({ apiClient });
 
-    const loaded = await sessionService.get('session-id');
-    const savedSession = await sessionService.save(session, { copyOnSave: false });
+    await expect(discoverSessionService.delete('session-id')).resolves.toBeUndefined();
 
-    expect(legacyClient.getDiscoverSession).toHaveBeenCalledWith('session-id');
-    expect(legacyClient.saveDiscoverSession).toHaveBeenCalledWith(session, {
-      copyOnSave: false,
-    });
-    expect(apiClient.get).not.toHaveBeenCalled();
-    expect(apiClient.upsert).not.toHaveBeenCalled();
-    expect(apiClient.create).not.toHaveBeenCalled();
-    expect(loaded).toEqual({ session: persistedSession, warnings: [] });
-    expect(savedSession).toBe(persistedSession);
+    expect(apiClient.delete).toHaveBeenCalledWith('session-id');
   });
 });
 
@@ -224,6 +195,7 @@ const createApiClient = (): jest.Mocked<DiscoverSessionClient> => ({
   create: jest.fn().mockResolvedValue(apiResponse),
   get: jest.fn().mockResolvedValue(apiGetResponse),
   upsert: jest.fn().mockResolvedValue(apiResponse),
+  delete: jest.fn().mockResolvedValue(undefined),
 });
 
 const createSaveFixture = () => {
@@ -248,35 +220,33 @@ const createSaveFixture = () => {
     tags: ['tag-1'],
     tabs: [
       // Identical specs may have different IDs after editing. Saving must keep both IDs.
-      ...['inline-a', 'inline-b'].map(
-        (id): DiscoverSessionTab => ({
-          ...runtimeTab,
-          id,
-          label: id,
-          usesAdHocDataView: true,
-          serializedSearchSource: {
-            index: {
-              id: `runtime-${id}`,
-              title: 'logs-*',
-              timeFieldName: '@timestamp',
-              sourceFilters: [{ value: 'secret.*' }],
-              fieldFormats: {},
-              runtimeFieldMap: {},
-              fieldAttrs: {},
-              allowNoIndex: false,
-              allowHidden: false,
-              managed: false,
-            },
-            filter: [
-              {
-                meta: { index: `runtime-${id}` },
-                query: { match_all: {} },
-                $state: { store: FilterStateStore.GLOBAL_STATE },
-              },
-            ],
+      ...['inline-a', 'inline-b'].map((id): DiscoverSessionTab => ({
+        ...runtimeTab,
+        id,
+        label: id,
+        usesAdHocDataView: true,
+        serializedSearchSource: {
+          index: {
+            id: `runtime-${id}`,
+            title: 'logs-*',
+            timeFieldName: '@timestamp',
+            sourceFilters: [{ value: 'secret.*' }],
+            fieldFormats: {},
+            runtimeFieldMap: {},
+            fieldAttrs: {},
+            allowNoIndex: false,
+            allowHidden: false,
+            managed: false,
           },
-        })
-      ),
+          filter: [
+            {
+              meta: { index: `runtime-${id}` },
+              query: { match_all: {} },
+              $state: { store: FilterStateStore.GLOBAL_STATE },
+            },
+          ],
+        },
+      })),
       {
         ...runtimeTab,
         id: 'esql',
@@ -315,30 +285,35 @@ const createSaveFixture = () => {
     ],
   };
 
-  const data: DiscoverSessionApiData = {
+  const data: DiscoverSessionInternalData = {
     ...apiData,
     tags: ['tag-1'],
     tabs: [
-      ...['inline-a', 'inline-b'].map(
-        (id): DiscoverSessionApiTab => ({
-          id,
-          label: id,
-          type: DiscoverTabType.Default,
-          sort: [],
-          column_order: [],
-          filters: [{ type: 'dsl', dsl: { query: { match_all: {} } } }],
-          data_source: {
-            type: 'data_view_spec',
-            index_pattern: 'logs-*',
-            time_field: '@timestamp',
-            allow_hidden_indices: false,
-            field_filters: ['secret.*'],
+      ...['inline-a', 'inline-b'].map((id): DiscoverSessionInternalData['tabs'][number] => ({
+        id,
+        label: id,
+        type: DiscoverTabType.Default,
+        sort: [],
+        column_order: [],
+        filters: [
+          {
+            type: 'dsl',
+            dsl: { query: { match_all: {} } },
+            data_view_id: `runtime-${id}`,
           },
-          view_mode: VIEW_MODE.DOCUMENT_LEVEL,
-          hide_chart: false,
-          hide_table: false,
-        })
-      ),
+        ],
+        data_source: {
+          type: 'data_view_spec',
+          id: `runtime-${id}`,
+          index_pattern: 'logs-*',
+          time_field: '@timestamp',
+          allow_hidden_indices: false,
+          field_filters: ['secret.*'],
+        },
+        view_mode: VIEW_MODE.DOCUMENT_LEVEL,
+        hide_chart: false,
+        hide_table: false,
+      })),
       {
         id: 'esql',
         label: 'ES|QL',

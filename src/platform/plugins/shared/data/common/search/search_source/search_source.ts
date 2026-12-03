@@ -100,7 +100,6 @@ import type {
 } from './types';
 import { getSearchParamsFromRequest, RequestFailure } from './fetch';
 import type { FetchHandlers, SearchRequest } from './fetch';
-import { getRequestInspectorStats, getResponseInspectorStats } from './inspect';
 
 import { getEsQueryConfig, isRunningResponse, UI_SETTINGS } from '../..';
 import type { AggsStart } from '../aggs';
@@ -110,6 +109,7 @@ import type {
   ExpressionFunctionKibanaContext,
 } from '../expressions';
 import { filtersToAst, queryToAst } from '../expressions';
+import { getRequestInspectorStats, getResponseInspectorStats } from './inspect';
 
 /** @internal */
 export const searchSourceRequiredUiSettings = [
@@ -144,7 +144,10 @@ interface ExpressionAstOptions {
 
 const omitByIsNil = <T>(object: Record<string, T>) => omitBy<T>(object, isNil);
 
-/** @public **/
+/**
+ * @public
+ * @deprecated Don't use in new code. Use the typed search methods (`data.search.dsl`, `esql`, `eql`, `sql`) instead.
+ */
 export class SearchSource {
   private id: string = uniqueId('data_source');
   private shouldOverwriteDataViewType: boolean = false;
@@ -259,15 +262,15 @@ export class SearchSource {
     const queryString = Array.isArray(query)
       ? query.map((q) => q.query)
       : isOfQueryType(query)
-      ? query?.query
-      : undefined;
+        ? query?.query
+        : undefined;
 
     const indexPatternFromQuery =
       typeof queryString === 'string'
         ? this.parseActiveIndexPatternFromQueryString(queryString)
-        : queryString?.reduce((acc: string[], currStr: string) => {
+        : (queryString?.reduce((acc: string[], currStr: string) => {
             return acc.concat(this.parseActiveIndexPatternFromQueryString(currStr));
-          }, []) ?? [];
+          }, []) ?? []);
 
     const activeIndexPattern = filters?.reduce((acc, f) => {
       const isPhraseFilterType = isPhraseFilter(f);
@@ -399,6 +402,15 @@ export class SearchSource {
     handler: (searchSource: SearchSource, options?: SearchSourceSearchOptions) => Promise<unknown>
   ): void {
     this.requestStartHandlers.push(handler);
+  }
+
+  /**
+   * Builds the search request by flattening the inheritance chain.
+   * Returns the request ready to be passed to the search service.
+   * @public
+   */
+  build(): SearchRequest {
+    return this.flatten();
   }
 
   /**
@@ -645,7 +657,7 @@ export class SearchSource {
       case 'filter':
         return addToRoot(
           'filters',
-          (typeof data.filters === 'function' ? data.filters() : data.filters ?? []).concat(val)
+          (typeof data.filters === 'function' ? data.filters() : (data.filters ?? [])).concat(val)
         );
       case 'nonHighlightingFilters':
         return addToRoot('nonHighlightingFilters', (data.nonHighlightingFilters ?? []).concat(val));

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { of } from 'rxjs';
 import type { estypes } from '@elastic/elasticsearch';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import type { InfraPluginStartServicesAccessor, MlSystem, ServerlessInfo } from '../../types';
@@ -18,7 +19,7 @@ const createMlJob = (datafeedConfig?: Record<string, unknown>): estypes.MlJob =>
   ({
     job_id: 'test-job',
     ...(datafeedConfig ? { datafeed_config: datafeedConfig } : {}),
-  } as unknown as estypes.MlJob);
+  }) as unknown as estypes.MlJob;
 
 describe('resolveJobProjectRouting', () => {
   it('returns the stored project routing when the datafeed has one', () => {
@@ -63,9 +64,9 @@ describe('createIsCpsPlatformGateEnabled', () => {
     isFeatureFlagEnabled?: boolean;
     isTierEligible?: boolean;
   } = {}) => {
-    const getBooleanValue = jest.fn().mockResolvedValue(isFeatureFlagEnabled);
+    const getBooleanValue$ = jest.fn().mockReturnValue(of(isFeatureFlagEnabled));
     const isTierEligibleMock = jest.fn().mockResolvedValue(isTierEligible);
-    const getStartServices = jest.fn().mockResolvedValue([{ featureFlags: { getBooleanValue } }]);
+    const getStartServices = jest.fn().mockResolvedValue([{ featureFlags: { getBooleanValue$ } }]);
 
     return {
       gate: createIsCpsPlatformGateEnabled({
@@ -75,7 +76,7 @@ describe('createIsCpsPlatformGateEnabled', () => {
           : undefined,
         getStartServices: getStartServices as unknown as InfraPluginStartServicesAccessor,
       }),
-      getBooleanValue,
+      getBooleanValue$,
       getStartServices,
       isTierEligibleMock,
     };
@@ -127,7 +128,7 @@ describe('createIsCpsPlatformGateEnabled', () => {
 });
 
 describe('fetchIsInfraMlCpsEnabled', () => {
-  const createMlSystem = (mlInfo: jest.Mock): MlSystem => ({ mlInfo } as unknown as MlSystem);
+  const createMlSystem = (mlInfo: jest.Mock): MlSystem => ({ mlInfo }) as unknown as MlSystem;
 
   it('is false without calling ML when the platform gate is disabled', async () => {
     const mlInfo = jest.fn();

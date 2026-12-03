@@ -5,12 +5,13 @@
   },
   "include": ["public/**/*", "public/**/*.json", "test/**/*", "../../../../../typings/**/*"],
   "kbn_references": [
+    "@kbn/data-source",
+    "@kbn/search-sessions-management-plugin",
     "@kbn/core",
     "@kbn/data-plugin",
     "@kbn/data-views-plugin",
     "@kbn/data-view-editor-plugin",
     "@kbn/usage-collection-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/field-formats-plugin",
     "@kbn/es-query",
@@ -50,6 +51,7 @@
     "@kbn/esql-utils",
     "@kbn/licensing-plugin",
     "@kbn/field-formats-common",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": ["target/**/*"]
 }

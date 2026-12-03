@@ -8,7 +8,7 @@
 import React from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import { waitForComponentToUpdate } from '../../../common/test_utils';
 
@@ -51,6 +51,7 @@ const props: CasesTableFiltersProps = {
   filterOptions: DEFAULT_FILTER_OPTIONS,
   availableSolutions: [],
   isLoading: false,
+  canCreateCase: true,
   currentUserProfile: undefined,
   deselectCases: jest.fn(),
   viewMode: VIEW_TOGGLE_TABLE_ID,
@@ -524,6 +525,25 @@ describe('CasesTableFilters ', () => {
       await waitForComponentToUpdate();
       // NOTE: intentionally checking no arguments are passed
       expect(onCreateCasePressed).toHaveBeenCalledWith();
+    });
+
+    it('should disable the create case button without create permission', async () => {
+      const onCreateCasePressed = jest.fn();
+
+      renderWithTestingProviders(
+        <CasesTableFilters
+          {...props}
+          isSelectorView={true}
+          onCreateCasePressed={onCreateCasePressed}
+          canCreateCase={false}
+        />
+      );
+
+      const createCaseButton = await screen.findByTestId('cases-table-add-case-filter-bar');
+      expect(createCaseButton).toBeDisabled();
+
+      await userEvent.click(createCaseButton);
+      expect(onCreateCasePressed).not.toHaveBeenCalled();
     });
   });
 

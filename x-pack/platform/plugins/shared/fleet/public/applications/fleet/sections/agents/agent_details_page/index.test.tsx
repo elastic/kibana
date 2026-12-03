@@ -37,6 +37,7 @@ jest.mock('../../../hooks', () => ({
   sendGetAgentTagsForRq: jest.fn().mockResolvedValue({ items: [] }),
   useAgentlessResources: jest.fn().mockReturnValue({ showAgentless: true }),
   useGetInfoOutputsForPolicy: jest.fn().mockReturnValue({ data: undefined }),
+  useRestartAgentAction: jest.fn().mockReturnValue({ isRestartAgentActionEnabled: true }),
 }));
 jest.mock('./components', () => ({
   AgentLogs: () => <div>{'AgentLogs'}</div>,
@@ -71,7 +72,7 @@ const mockAgent = (overrides: Partial<Agent> = {}): Agent =>
     policy_id: 'policy-1',
     tags: [],
     ...overrides,
-  } as unknown as Agent);
+  }) as unknown as Agent;
 
 describe('AgentDetailsPage', () => {
   const setupMocks = ({

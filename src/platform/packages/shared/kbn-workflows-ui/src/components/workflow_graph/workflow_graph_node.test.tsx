@@ -49,7 +49,7 @@ const makeNodeProps = (
     yPos: 0,
     targetPosition: 'top' as any,
     sourcePosition: 'bottom' as any,
-  } as any);
+  }) as any;
 
 const renderNode = (
   data: Partial<WorkflowGraphNodeData> = {},
@@ -241,7 +241,16 @@ describe('resolveNodeColors', () => {
   // Proxy returns the token name as its value — assertions stay readable.
   const theme = {
     colors: new Proxy({}, { get: (_t, prop) => (typeof prop === 'string' ? prop : String(prop)) }),
-    border: { radius: { medium: 'medium-radius', small: 'small-radius' } },
+    border: {
+      radius: {
+        medium: 'medium-radius',
+        small: 'small-radius',
+        inline: 'inline-radius',
+        control: 'control-radius',
+        panel: 'panel-radius',
+        frame: 'frame-radius',
+      },
+    },
   } as any;
 
   const idle = { isRunning: false, isSuccess: false, isFailed: false };

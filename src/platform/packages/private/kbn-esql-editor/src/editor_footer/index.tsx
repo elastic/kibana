@@ -22,11 +22,11 @@ import type { QuerySource } from '@kbn/esql-types/src/esql_telemetry_types';
 import type { ESQLQueryStats as QueryStats } from '@kbn/esql-types';
 import type { DataErrorsControl, ESQLEditorDeps } from '../types';
 import type { EsqlStarredQueriesService } from './esql_starred_queries_service';
+import { HistoryPanelSlide } from './history_panel_slide';
 import { HistoryAndStarredQueriesTabs } from './history_starred_queries';
-import { KeyboardShortcuts } from './keyboard_shortcuts';
-import { QueryWrapComponent } from './query_wrap_component';
 import { ESQLQueryStats } from './query_stats';
 import { ErrorsWarningsFooterPopover } from './errors_warnings_popover';
+import { ESQLMenu } from '../editor_menu';
 
 interface EditorFooterProps {
   styles: {
@@ -47,10 +47,14 @@ interface EditorFooterProps {
   resizableContainerHeight: number;
   editorIsInline?: boolean;
   isSpaceReduced?: boolean;
+  collapseMenuActions?: boolean;
   displayDocumentationAsFlyout?: boolean;
   dataErrorsControl?: DataErrorsControl;
   starredQueriesService: EsqlStarredQueriesService | null;
   queryStats?: QueryStats;
+  hideQueryHistory?: boolean;
+  onESQLDocsFlyoutVisibilityChanged?: (isOpen: boolean) => void;
+  enableCreateView?: boolean;
 }
 
 const openDocumentationLabel = i18n.translate('esqlEditor.query.documentationAriaLabel', {
@@ -63,6 +67,7 @@ export const EditorFooter = memo(function EditorFooter({
   onPrettifyQuery,
   editorIsInline,
   isSpaceReduced,
+  collapseMenuActions,
   resizableContainerButton,
   resizableContainerHeight,
   isHistoryOpen,
@@ -77,6 +82,9 @@ export const EditorFooter = memo(function EditorFooter({
   dataErrorsControl,
   starredQueriesService,
   queryStats,
+  hideQueryHistory,
+  onESQLDocsFlyoutVisibilityChanged,
+  enableCreateView,
 }: EditorFooterProps) {
   const kibana = useKibana<ESQLEditorDeps>();
   const { docLinks } = kibana.services;
@@ -142,8 +150,13 @@ export const EditorFooter = memo(function EditorFooter({
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiFlexGroup gutterSize="xs" responsive={false} alignItems="center">
-              <KeyboardShortcuts />
-              <QueryWrapComponent onPrettifyQuery={onPrettifyQuery} />
+              <ESQLMenu
+                hideHistory={hideQueryHistory}
+                onESQLDocsFlyoutVisibilityChanged={onESQLDocsFlyoutVisibilityChanged}
+                onPrettifyQuery={onPrettifyQuery}
+                enableCreateView={enableCreateView}
+                collapseActions={collapseMenuActions}
+              />
               {displayDocumentationAsFlyout && (
                 <>
                   <EuiToolTip
@@ -172,7 +185,7 @@ export const EditorFooter = memo(function EditorFooter({
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlexItem>
-      {isHistoryOpen && (
+      <HistoryPanelSlide isOpen={isHistoryOpen}>
         <EuiFlexItem grow={false}>
           <HistoryAndStarredQueriesTabs
             containerCSS={styles.historyContainer}
@@ -182,9 +195,10 @@ export const EditorFooter = memo(function EditorFooter({
             height={resizableContainerHeight}
             isSpaceReduced={isSpaceReduced}
             starredQueriesService={starredQueriesService}
+            enableCreateView={enableCreateView}
           />
         </EuiFlexItem>
-      )}
+      </HistoryPanelSlide>
       {isLanguageComponentOpen && editorIsInline && (
         <EuiFlexItem grow={false}>
           <LanguageDocumentationInline searchInDescription height={resizableContainerHeight} />

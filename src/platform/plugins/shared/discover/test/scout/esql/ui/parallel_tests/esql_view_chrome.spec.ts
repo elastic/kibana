@@ -41,7 +41,7 @@ spaceTest.describe(
       await discover.writeAndSubmitEsqlQuery('from logstash-* | limit 10');
       await unifiedFieldList.waitUntilSidebarHasLoaded();
 
-      await expect(page.testSubj.locator('ESQLEditor')).toBeVisible();
+      await expect(pageObjects.esqlEditor.editor).toBeVisible();
       await expect(page.testSubj.locator('discoverQueryHits')).toBeVisible();
       await expect(page.testSubj.locator('unifiedHistogramChart')).toBeVisible();
       // classic-only controls are hidden
@@ -58,11 +58,12 @@ spaceTest.describe(
           '[data-grid-visible-row-index="0"] [data-test-subj="docTableExpandToggleColumn"]'
         )
       ).toBeVisible();
-      // Alerts and Share stay available in ES|QL mode. Opening the overflow can only
-      // add visibility, so this holds whether an item sits there or at the top level.
+      /*
+       * Share stays available in ES|QL mode. Opening the overflow can only add
+       * visibility, so this holds whether the item sits there or at the top level.
+       */
       await page.testSubj.click('app-menu-overflow-button');
       await expect(page.testSubj.locator('app-menu-popover')).toBeVisible();
-      await expect(page.testSubj.locator('discoverAlertsButton')).toBeVisible();
       await expect(page.testSubj.locator('shareTopNavButton')).toBeVisible();
       await page.testSubj.click('app-menu-overflow-button');
       await expect(page.testSubj.locator('app-menu-popover')).toBeHidden();

@@ -14,12 +14,13 @@ import type {
 } from './events';
 import { CONTEXT_ENGINE_EVENT_TYPES, contextEngineServerEbtEvents } from './events';
 
-export type KiWriteAction = 'create' | 'update' | 'delete';
+export type KiWriteAction = 'create' | 'update' | 'delete' | 'restore';
 
 const KI_EVENT_TYPE_BY_ACTION: Record<KiWriteAction, string> = {
   create: CONTEXT_ENGINE_EVENT_TYPES.KiCreate,
   update: CONTEXT_ENGINE_EVENT_TYPES.KiUpdate,
   delete: CONTEXT_ENGINE_EVENT_TYPES.KiDelete,
+  restore: CONTEXT_ENGINE_EVENT_TYPES.KiRestore,
 };
 
 /**
@@ -31,7 +32,10 @@ const KI_EVENT_TYPE_BY_ACTION: Record<KiWriteAction, string> = {
  * propagates to the caller.
  */
 export class ContextEngineAnalyticsService {
-  constructor(private readonly analytics: AnalyticsServiceSetup, private readonly logger: Logger) {}
+  constructor(
+    private readonly analytics: AnalyticsServiceSetup,
+    private readonly logger: Logger
+  ) {}
 
   registerContextEngineEventTypes(): void {
     contextEngineServerEbtEvents.forEach((eventConfig) => {

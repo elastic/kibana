@@ -17,6 +17,9 @@ import {
   titleComparators,
   apiPublishesSettings,
   initializeStateApi,
+  getViewModeSubject,
+  useStateFromPublishingSubject,
+  type ViewMode,
 } from '@kbn/presentation-publishing';
 import { BehaviorSubject, merge } from 'rxjs';
 import {
@@ -71,12 +74,14 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
     // eslint-disable-next-line prefer-const
     let api: MapApi | undefined;
     const getApi = () => api;
-    const sharingSavedObjectProps = savedMap.getSharingSavedObjectProps();
+    const resolve = savedMap.getResolve();
+    const sourceId = savedMap.getSavedObjectId();
     const spaces = getSpacesApi();
     const controlledBy = getControlledBy(uuid);
     const titleManager = initializeTitleManager(state);
     const timeRangeManager = initializeTimeRangeManager(state);
     const drilldownsManager = initializeDrilldownsManager(uuid, initialState);
+    const viewMode$ = getViewModeSubject(parentApi) ?? new BehaviorSubject<ViewMode>('view');
 
     const defaultTitle$ = new BehaviorSubject<string | undefined>(savedMap.getAttributes().title);
     const defaultDescription$ = new BehaviorSubject<string | undefined>(
@@ -143,6 +148,7 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
           attributes: savedMap.getSavedObjectId() !== undefined ? 'skip' : 'deepEquality',
           mapSettings: 'deepEquality',
           savedObjectId: 'skip',
+          ...(viewMode$.getValue() === 'non-interactive' && { mapCenter: 'skip' }),
         };
       },
       applySerializedState: async (nextState) => {
@@ -202,6 +208,8 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
     return {
       api,
       Component: () => {
+        const viewMode = useStateFromPublishingSubject(viewMode$);
+
         useEffect(() => {
           return () => {
             crossPanelActions.cleanup();
@@ -213,9 +221,7 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
           };
         }, []);
 
-        return sharingSavedObjectProps &&
-          spaces &&
-          sharingSavedObjectProps?.outcome === 'conflict' ? (
+        return resolve && spaces && resolve.outcome === 'conflict' ? (
           <div className="mapEmbeddedError">
             <EuiEmptyPrompt
               iconType="warning"
@@ -223,7 +229,7 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
               data-test-subj="embeddable-maps-failure"
               body={spaces.ui.components.getEmbeddableLegacyUrlConflict({
                 targetType: MAP_SAVED_OBJECT_TYPE,
-                sourceId: sharingSavedObjectProps.sourceId!,
+                sourceId: sourceId!,
               })}
             />
           </div>
@@ -247,6 +253,7 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
                   : undefined
               }
               waitUntilTimeLayersLoad$={waitUntilTimeLayersLoad$(savedMap.getStore())}
+              isInteractive={viewMode !== 'non-interactive'}
             />
           </Provider>
         );
