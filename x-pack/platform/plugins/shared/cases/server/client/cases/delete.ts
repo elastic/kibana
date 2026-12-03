@@ -80,22 +80,22 @@ export async function deleteCases(
       ...userActionIds.map((id) => ({ id, type: CASE_USER_ACTION_SAVED_OBJECT })),
     ];
 
+    const deletedCaseIds = await caseService.bulkDeleteCaseEntities({
+      entities: bulkDeleteEntities,
+      options: { refresh: 'wait_for' },
+    });
+
     const fileIds = fileEntities.map((entity) => entity.id);
     await Promise.all([
       deleteFiles(fileIds, fileService),
-      caseService.bulkDeleteCaseEntities({
-        entities: bulkDeleteEntities,
-        options: { refresh: 'wait_for' },
-      }),
       alertsService.removeCaseIdsFromAllAlerts({ caseIds: ids }),
+      // A case can hold far more observables than one bulk delete should carry.
+      observableService.deleteForDeletedCases(deletedCaseIds),
     ]);
 
     await userActionService.creator.bulkAuditLogCaseDeletion(
       cases.saved_objects.map((caseInfo) => caseInfo.id)
     );
-
-    // A case can hold far more observables than one bulk delete should carry.
-    await observableService.deleteForDeletedCases(ids);
   } catch (error) {
     throw createCaseError({
       message: `Failed to delete cases ids: ${JSON.stringify(ids)}: ${error}`,

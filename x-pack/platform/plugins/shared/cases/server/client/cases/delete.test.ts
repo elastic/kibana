@@ -98,20 +98,45 @@ describe('delete', () => {
 
     describe('observables', () => {
       const caseIds = ['mock-id-1', 'mock-id-2'];
+      const { observableService, caseService, alertsService } = clientArgs.services;
 
-      it('deletes the observables of the cases after the cases are deleted and audited', async () => {
+      beforeEach(() => {
+        caseService.bulkDeleteCaseEntities.mockResolvedValue(caseIds);
+      });
+
+      it('deletes the observables of only the cases the bulk delete deleted, after it', async () => {
+        caseService.bulkDeleteCaseEntities.mockResolvedValueOnce(['mock-id-1']);
+
         await deleteCases(caseIds, clientArgs);
 
-        const { observableService, caseService, userActionService } = clientArgs.services;
-        expect(observableService.deleteForDeletedCases).toHaveBeenCalledWith(caseIds);
-        const [deleteObservablesOrder] =
-          observableService.deleteForDeletedCases.mock.invocationCallOrder;
-        expect(deleteObservablesOrder).toBeGreaterThan(
+        expect(observableService.deleteForDeletedCases).toHaveBeenCalledWith(['mock-id-1']);
+        expect(observableService.deleteForDeletedCases.mock.invocationCallOrder[0]).toBeGreaterThan(
           caseService.bulkDeleteCaseEntities.mock.invocationCallOrder[0]
         );
-        expect(deleteObservablesOrder).toBeGreaterThan(
-          userActionService.creator.bulkAuditLogCaseDeletion.mock.invocationCallOrder[0]
-        );
+      });
+
+      it.each([
+        [
+          'deleting the files',
+          () => {
+            clientArgs.fileService.find.mockResolvedValueOnce({
+              files: [createMockFileJSON()],
+              total: 1,
+            });
+            clientArgs.fileService.delete.mockRejectedValueOnce(new Error('file store down'));
+          },
+        ],
+        [
+          'removing the case ids from the alerts',
+          () => {
+            alertsService.removeCaseIdsFromAllAlerts.mockRejectedValueOnce(new Error('es down'));
+          },
+        ],
+      ])('deletes the observables of the deleted cases when %s fails', async (_, fail) => {
+        fail();
+
+        await expect(deleteCases(caseIds, clientArgs)).rejects.toThrow();
+        expect(observableService.deleteForDeletedCases).toHaveBeenCalledWith(caseIds);
       });
 
       it('does not delete observables when the user may not delete the cases', async () => {

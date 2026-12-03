@@ -5,9 +5,14 @@
  * 2.0.
  */
 
-import { chunk } from 'lodash';
+import { chunk, partition } from 'lodash';
 import type { SavedObject } from '@kbn/core/server';
-import { CASE_OBSERVABLE_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../common/constants';
+import { isSavedObjectErrorResult } from '@kbn/core/server';
+import {
+  CASE_OBSERVABLE_SAVED_OBJECT,
+  CASE_SAVED_OBJECT,
+  MAX_STORED_OBSERVABLES_PER_CASE,
+} from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
 import { CASE_REF_NAME } from '../../common/constants';
 import type { ObservablePersistedAttributes } from '../../common/types/observable';
@@ -142,15 +147,17 @@ export class ObservableService {
   }
 
   /**
-   * Deletes every object of cases that were just deleted, a page at a time. It never rejects,
-   * because the cases are already gone; a failure is logged and their objects stay in the index.
+   * Deletes every object of cases that were just deleted, a page at a time, skipping any case that
+   * still exists. It never rejects, because the cases are already gone; a failure is logged and
+   * their objects stay in the index.
    */
-  public async deleteForDeletedCases(caseIds: string[]): Promise<void> {
+  public async deleteForDeletedCases(deletedCaseIds: string[]): Promise<void> {
     const { log } = this.context;
-    const casesLabel = `[${caseIds.join(', ')}]`;
+    const casesLabel = `[${deletedCaseIds.join(', ')}]`;
 
     try {
-      const deleted = await this.deleteForCases(caseIds);
+      const confirmedCaseIds = await this.confirmDeleted(deletedCaseIds);
+      const deleted = await this.deleteForCases(confirmedCaseIds);
       log.debug(`Deleted ${deleted} observables of deleted cases ${casesLabel}`);
     } catch (error) {
       log.error(
@@ -160,10 +167,44 @@ export class ObservableService {
     }
   }
 
+  /** The cases that are gone; a case that still exists, or could not be read, keeps its objects. */
+  private async confirmDeleted(caseIds: string[]): Promise<string[]> {
+    if (caseIds.length === 0) {
+      return [];
+    }
+
+    const { log } = this.context;
+    const { saved_objects: cases } = await logged(
+      log,
+      `check that ${caseIds.length} cases are deleted`,
+      () =>
+        this.context.unsecuredSavedObjectsClient.bulkGet(
+          caseIds.map((id) => ({ type: CASE_SAVED_OBJECT, id, fields: ['owner'] }))
+        )
+    );
+
+    const [gone, kept] = partition(
+      cases,
+      (result) => isSavedObjectErrorResult(result) && result.error.statusCode === 404
+    );
+
+    if (kept.length > 0) {
+      const keptLabel = kept.map(({ id }) => id).join(', ');
+      log.warn(
+        `Did not delete the observables of cases [${keptLabel}], which still exist or could not be read`
+      );
+    }
+
+    return gone.map(({ id }) => id);
+  }
+
   private async deleteForCases(caseIds: string[]): Promise<number> {
+    // One more page than the cases can fill, for the find that comes back empty after full pages.
+    const maxPages =
+      Math.ceil((caseIds.length * MAX_STORED_OBSERVABLES_PER_CASE) / DELETE_PAGE_SIZE) + 1;
     let deleted = 0;
 
-    for (;;) {
+    for (let page = 1; page <= maxPages; page++) {
       const ids = await this.getter.findIdsForCases(caseIds, DELETE_PAGE_SIZE);
       const pageDeleted = await this.deleteByIds(ids);
       deleted += pageDeleted;
@@ -173,6 +214,10 @@ export class ObservableService {
         return deleted;
       }
     }
+
+    throw new Error(
+      `Deleted ${deleted} observables in ${maxPages} pages, the most the cases can hold, and more are left`
+    );
   }
 
   private async deleteByIds(ids: string[]): Promise<number> {

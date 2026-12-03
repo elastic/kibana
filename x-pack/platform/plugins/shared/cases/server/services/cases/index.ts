@@ -758,13 +758,14 @@ export class CasesService {
     }
   }
 
+  /** Returns the ids of the cases it deleted; none when the request fails. */
   public async bulkDeleteCaseEntities({
     entities,
     options,
   }: {
     entities: SavedObjectsBulkDeleteObject[];
     options?: SavedObjectsBulkDeleteOptions;
-  }) {
+  }): Promise<string[]> {
     try {
       this.log.debug(() => `Attempting to bulk delete case entities ${JSON.stringify(entities)}`);
       const bulkDeleteResult = await this.unsecuredSavedObjectsClient.bulkDelete(entities, options);
@@ -809,8 +810,11 @@ export class CasesService {
       // and unified attachment SO sources via a single
       // delete-by-`case.id` on the analytics index. No-op when empty.
       this.analyticsV2AttachmentsWriter.bulkDeleteAttachmentsByCaseIds(idsToDelete);
+
+      return idsToDelete;
     } catch (error) {
       this.log.error(`Error bulk deleting case entities ${JSON.stringify(entities)}: ${error}`);
+      return [];
     }
   }
 
