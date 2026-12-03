@@ -51,7 +51,7 @@ export const ALERTING_ERROR_CODES = {
    * compose with its `query`.
    */
   INVALID_RULE_QUERY_CONFIG: 'INVALID_RULE_QUERY_CONFIG',
-  /** A rule's `reason.template` is not a valid Liquid template. */
+  /** A rule's `reason.template` is not a valid template. */
   INVALID_REASON_TEMPLATE: 'INVALID_REASON_TEMPLATE',
   /**
    * A by-query bulk operation was submitted with `force: true` and the filter

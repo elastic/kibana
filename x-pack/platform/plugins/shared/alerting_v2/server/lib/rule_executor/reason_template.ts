@@ -75,7 +75,7 @@ export type ReasonTemplateValidation = { valid: true } | { valid: false; message
 
 /**
  * Checks that a reason template parses with the executor's engine, so what is accepted on save is
- * what the executor can render. On failure the message is the Liquid one, which includes the line
+ * what the executor can render. On failure the message is the engine's own, which includes the line
  * and column. Variables are not checked: a missing one renders as an empty string by design.
  */
 export const validateReasonTemplate = (template: string): ReasonTemplateValidation => {

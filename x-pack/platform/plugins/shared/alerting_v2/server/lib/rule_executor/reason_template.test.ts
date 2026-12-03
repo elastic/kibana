@@ -237,7 +237,7 @@ describe('validateReasonTemplate', () => {
     ['an unknown tag', '{% bogus %}', /tag "bogus" not found/i],
     ['an unknown filter', '{{ data.a | nope }}', /undefined filter: nope, line:1, col:1/],
     ['a tag the executor engine does not allow', "{% include 'x' %}", /tag "include" not found/i],
-  ])('rejects %s, reporting the Liquid message and position', (_name, template, message) => {
+  ])('rejects %s, reporting the engine message and position', (_name, template, message) => {
     const result = validateReasonTemplate(template);
 
     expect(result).toEqual({ valid: false, message: expect.stringMatching(message) });
