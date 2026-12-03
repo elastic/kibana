@@ -86,6 +86,34 @@ describe('createKnowledgePurgeTasks', () => {
     expect(taskManager.removeIfExists).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['an empty cutoff', '', 'default'],
+    ['a cutoff over the bound', 'x'.repeat(MAX_PURGE_SINCE_LENGTH + 1), 'default'],
+    ['an oversized space id', SINCE, 'x'.repeat(1000)],
+  ])('refuses %s before it reads or schedules anything', async (_name, since, spaceId) => {
+    const { taskManager, tasks } = setup({ [SLOT_0]: finished });
+
+    await expect(
+      tasks.start(httpServerMock.createKibanaRequest(), spaceId, since)
+    ).rejects.toThrow();
+
+    expect(taskManager.get).not.toHaveBeenCalled();
+    expect(taskManager.schedule).not.toHaveBeenCalled();
+    expect(taskManager.removeIfExists).not.toHaveBeenCalled();
+  });
+
+  it('accepts a cutoff of exactly the bound', async () => {
+    const { taskManager, tasks } = setup();
+
+    await tasks.start(
+      httpServerMock.createKibanaRequest(),
+      'default',
+      'x'.repeat(MAX_PURGE_SINCE_LENGTH)
+    );
+
+    expect(taskManager.schedule).toHaveBeenCalled();
+  });
+
   it('refuses a second purge while one is running', async () => {
     const { taskManager, tasks } = setup({ [SLOT_0]: running });
 
@@ -304,7 +332,10 @@ describe('registerKnowledgePurgeTask', () => {
       KNOWLEDGE_PURGE_TASK_TYPE
     ] as {
       maxAttempts: number;
-      paramsSchema: { validate: (value: unknown) => unknown };
+      stateSchemaByVersion: Record<
+        number,
+        { schema: { validate: (value: unknown) => unknown }; up: (state: never) => unknown }
+      >;
       createTaskRunner: (context: never) => { run: () => Promise<Record<string, unknown>> };
     };
     const run = (context: { state: Record<string, unknown>; fakeRequest?: unknown }) =>
@@ -326,20 +357,22 @@ describe('registerKnowledgePurgeTask', () => {
     jest.useRealTimers();
   });
 
-  it('rejects params that are not a bounded cutoff and space at scheduling time', () => {
-    const { paramsSchema } = setup().definition;
+  it('accepts every state the task writes and rejects one it does not', () => {
+    const { schema } = setup().definition.stateSchemaByVersion[1];
+    const failures = [{ scope: 'wiki_pages', message: 'boom' }];
 
-    expect(() => paramsSchema.validate({ since: SINCE, spaceId: 'default' })).not.toThrow();
-    expect(() => paramsSchema.validate({ spaceId: 'default' })).toThrow();
-    expect(() => paramsSchema.validate({ since: '', spaceId: 'default' })).toThrow();
-    // The route bounds the cutoff with the same constant, so the task accepts exactly that much.
+    expect(() => schema.validate({ status: 'running' })).not.toThrow();
+    expect(() => schema.validate({ status: 'completed', result: RESULT })).not.toThrow();
     expect(() =>
-      paramsSchema.validate({ since: 'x'.repeat(MAX_PURGE_SINCE_LENGTH), spaceId: 'default' })
+      schema.validate({ status: 'completed', result: { ...RESULT, failures } })
     ).not.toThrow();
+    expect(() => schema.validate({ status: 'failed', error: 'The purge failed.' })).not.toThrow();
+    // The retention rerun clears the state before it deletes the task.
+    expect(() => schema.validate({})).not.toThrow();
+    expect(() => schema.validate({ status: 'done' })).toThrow();
     expect(() =>
-      paramsSchema.validate({ since: 'x'.repeat(MAX_PURGE_SINCE_LENGTH + 1), spaceId: 'default' })
+      schema.validate({ status: 'completed', result: { since: SINCE, deleted: {}, failures: [] } })
     ).toThrow();
-    expect(() => paramsSchema.validate({ since: SINCE, spaceId: 'x'.repeat(1000) })).toThrow();
   });
 
   it('never retries, because a purge deletes irreversibly', () => {

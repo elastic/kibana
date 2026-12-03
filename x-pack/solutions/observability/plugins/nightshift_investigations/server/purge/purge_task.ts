@@ -6,11 +6,12 @@
  */
 
 import { conflict } from '@hapi/boom';
-import { schema } from '@kbn/config-schema';
+import { schema, type TypeOf } from '@kbn/config-schema';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import {
   TaskCost,
+  TaskPriority,
   TaskStatus,
   type ConcreteTaskInstance,
   type TaskManagerSetupContract,
@@ -46,10 +47,43 @@ export const RESULT_RETENTION_MS = 60 * 60 * 1000;
 /** A task that never finished (timed out or lost) is treated like a finished one after this. */
 const ORPHAN_EXPIRY_MS = KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES * 60 * 1000 + RESULT_RETENTION_MS;
 
-interface KnowledgePurgeTaskParams {
-  since: string;
-  spaceId: string;
-}
+/**
+ * Task Manager declares `paramsSchema` but never validates against it, so `start` validates the
+ * params itself before it schedules.
+ */
+const paramsSchema = schema.object({
+  // The same bound as the route that produces it.
+  since: schema.string({ minLength: 1, maxLength: MAX_PURGE_SINCE_LENGTH }),
+  spaceId: schema.spaceId(),
+});
+
+type KnowledgePurgeTaskParams = TypeOf<typeof paramsSchema>;
+
+/**
+ * The stored state is the status the route returns. Every key is optional because a finished
+ * task is rescheduled with `{}` once its result has been read for the retention window.
+ */
+const stateSchemaV1 = schema.object({
+  status: schema.maybe(
+    schema.oneOf([schema.literal('running'), schema.literal('completed'), schema.literal('failed')])
+  ),
+  result: schema.maybe(
+    schema.object({
+      since: schema.string(),
+      deleted: schema.object({
+        memory_pages: schema.number(),
+        wiki_pages: schema.number(),
+        decision_trees: schema.number(),
+        investigations: schema.number(),
+      }),
+      failures: schema.arrayOf(
+        schema.object({ scope: schema.string(), message: schema.string() }),
+        { maxSize: KNOWLEDGE_PURGE_SCOPES.length }
+      ),
+    })
+  ),
+  error: schema.maybe(schema.string()),
+});
 
 /**
  * One live task per space, held in one of two slots. A new purge is scheduled in the slot the
@@ -113,16 +147,15 @@ export const registerKnowledgePurgeTask = ({
       description:
         'Deletes the knowledge Nightshift learned after a cutoff, outside the HTTP request so a large space cannot hit the proxy timeout.',
       timeout: TASK_TIMEOUT,
-      // Bad params fail when the purge is scheduled, not halfway through a delete.
-      paramsSchema: schema.object({
-        // The same bound as the route that produces it.
-        since: schema.string({ minLength: 1, maxLength: MAX_PURGE_SINCE_LENGTH }),
-        spaceId: schema.spaceId(),
-      }),
+      paramsSchema,
+      stateSchemaByVersion: { 1: { schema: stateSchemaV1, up: (state) => state } },
       // A purge deletes irreversibly, so a retry after a crash is left to the operator.
       maxAttempts: 1,
       // The work waits on Elasticsearch, so it should not hold a node's whole capacity.
       cost: TaskCost.Large,
+      // A purge can run for the whole timeout, so it yields to regular tasks instead of holding
+      // the regular pool.
+      priority: TaskPriority.Deferrable,
       createTaskRunner: ({ taskInstance, fakeRequest, signal }) => ({
         run: async () => {
           // The finished run reschedules itself once, only to keep the result readable.
@@ -212,6 +245,8 @@ export const createKnowledgePurgeTasks = (
 
   return {
     async start(request, spaceId, since) {
+      // Before any slot is read or removed, so bad params change nothing.
+      const params: KnowledgePurgeTaskParams = paramsSchema.validate({ since, spaceId });
       const taskManager = getTaskManager();
       const { current, stale } = await getCurrent(spaceId);
       if (current && toStatus(current.task).status === 'running') {
@@ -224,7 +259,6 @@ export const createKnowledgePurgeTasks = (
       const slot = current ? otherSlot(current.slot) : SLOTS[0];
       if (stale) await removeIfUnchanged(spaceId, stale.slot, stale.task);
 
-      const params: KnowledgePurgeTaskParams = { since, spaceId };
       try {
         // `schedule`, not `ensureScheduled`: that one answers success for an id that already
         // exists without applying these params, which would drop a concurrent caller's cutoff.
