@@ -377,7 +377,7 @@ describe('EntityDataGrid', () => {
     const alertCounts = (
       byEntityId: AlertCounts['byEntityId'],
       errors: AlertCountsError[] = []
-    ): AlertCounts => ({ byEntityId, query: null, errors });
+    ): AlertCounts => ({ byEntityId, inMaintenanceByEntityId: {}, query: null, errors });
 
     // gear has 10 alerts, cog 2, and sprocket none, so the server leaves it out.
     const listWithCounts = (counts?: AlertCounts): ListResponse => ({

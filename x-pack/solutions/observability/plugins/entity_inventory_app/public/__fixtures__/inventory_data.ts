@@ -205,6 +205,8 @@ export const buildAlertCountsFixture = (rows: readonly InventoryRow[]): AlertCou
       .map((row, index) => [String(row['entity.id']), 1 + (index % 4)] as const)
       .filter((_, index) => index % 3 === 0)
   ),
+  // The table does not show the alerts in a maintenance window yet.
+  inMaintenanceByEntityId: {},
   query: null,
   errors: [],
 });

@@ -96,6 +96,7 @@ describe('EntityTable', () => {
       ...getHostList(),
       alertCounts: {
         byEntityId: {},
+        inMaintenanceByEntityId: {},
         query: null,
         errors: kinds.map((kind) => ({
           indexPattern: '.alerts-*',

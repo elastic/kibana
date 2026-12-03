@@ -17,6 +17,7 @@ const countError = (kind: AlertCountsError['kind']): AlertCountsError => ({
 
 const counts = (errors: AlertCountsError[] = []): AlertCounts => ({
   byEntityId: { 'host:a': 3 },
+  inMaintenanceByEntityId: {},
   query: null,
   errors,
 });
