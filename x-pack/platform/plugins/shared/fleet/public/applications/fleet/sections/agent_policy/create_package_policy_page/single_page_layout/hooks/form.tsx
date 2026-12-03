@@ -467,7 +467,8 @@ export function useOnSubmit({
               'cloud_connector_name',
               'inputs',
               'vars',
-              'elasticsearch',
+              // `elasticsearch` is intentionally not carried over: it is server-owned (derived
+              // from the package on create) and the create API rejects it.
               'overrides',
               'supports_agentless',
               'supports_cloud_connector',

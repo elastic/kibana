@@ -141,13 +141,13 @@ on serverless and stateful.
   and release filters) and releases (on the selected OS), each with its sessions, and the
   platforms and environments.
 - **Release health** (`mobile_overview/release_health/`), below the KPI tiles and only when it
-  shows: a table of sessions, users, crash rate and error rate (exceptions per session, as the KPI
-  tile) per release, the crash and error rates by release over time side by side, the release
+  shows: a table of sessions, users, crash rate, error rate (exceptions per session, as the KPI
+  tile) and freeze rate (see **Stability**) per release, the crash and error rates by release over time side by side, the release
   adoption (sessions per release, stacked) full width below, each chart marking where a release
   first appears. Releases are grouped as the **top 5 by sessions** in the range, and **Other** for
   the rest (last in the table, left out when nothing falls outside the top 5; with a release filter
   there is one group). A release needs **100 sessions** (`MIN_RELEASE_SESSIONS`) in the range for a
-  crash or error rate: below it the table shows "Not enough data" and the rate charts leave the
+  crash, error or freeze rate: below it the table shows "Not enough data" and the rate charts leave the
   release out. Both rate charts also leave a gap for a time bucket with fewer than 10 sessions
   (`MIN_BUCKET_SESSIONS`), where one crash or exception would swing the rate from 0 to a spike; with
   no point left to draw, they say why. The charts' buckets line up with the user's time zone, as the
@@ -172,7 +172,7 @@ on serverless and stateful.
   survives a reload.
   The table, in a bordered panel like the KPIs and charts, shows each release's share of the
   sessions (none while filtered by a release, where it would read 100%), sorts by sessions, users,
-  crash rate, error rate or cold start ("Other" stays last) and shows the crash and error rates with
+  crash rate, error rate, freeze rate or cold start ("Other" stays last) and shows the rates with
   two decimals; a release filters the page by it (the `release` filter; not one longer than
   `MAX_RELEASE_LENGTH`, which the URL and the routes reject, as the release picker leaves it out),
   and the selected one shows as a pill whose cross takes the filter off. Each chart has a one-line
@@ -246,7 +246,8 @@ on serverless and stateful.
   timeout) or `hang` (which EDOT iOS reports when the main thread is blocked for longer than the
   SDK's threshold, so the threshold decides how many there are). The kind is read with
   `TO_STRING`, as any stream can map it as another type. A freeze isn't a crash: crashes are the
-  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64). The
+  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64), and get
+  groups of their own. The
   error rate counts `exception.type`, not the kind, so a freeze counts in it only when it carries
   an exception type; its definition is #103's. Below the **Crash rate over time**, the section
   draws two charts side by side, the ANRs and the hangs per bucket, each with its total in the
@@ -258,9 +259,70 @@ on serverless and stateful.
   every bucket of the range and the totals. The empty-buckets search starts with the freezes'
   query but is awaited only when there are freezes: without any, the route returns no points
   without waiting for it, nor failing with it. No EDOT SDK reports freezes yet, so only synthtrace
-  (`digital_experience_mobile_native`) shows them today. Rates per user or session, the Android
-  0.47% and 8% reference lines, hang durations and grouping by stack trace are rum-dev#67's
-  milestone 2.
+  (`digital_experience_mobile_native`) shows them today. Below them, the **freeze rates**, from
+  `GET .../mobile_applications/{serviceName}/freeze_rates` (the same params), with their own
+  loading and error state. For Android, the **user-perceived ANR rate**: the share of Android
+  users (non-empty `app.installation.id`) with an ANR the user could see, which leaves out those
+  with `attributes.elastic.error.user_perceived: false` (proposed, e.g. a broadcast receiver's),
+  and counts those without it. As Google Play's, it's per day in the user's time zone, for ranges
+  of two days or more: the chart draws the days with at least 10 Android users (`MIN_DAY_USERS`),
+  and the tile averages those wholly in the range (`completeDaysOf`: from the range start to the
+  local midnight of its end's day, as a day lasts 23 or 25 hours when the clocks change), so a
+  quiet or partial first or last day can't swing it. Shorter ranges get one rate over the range,
+  "Not enough data" below 20 users (`MIN_RANGE_USERS`), and the daily chart says so.
+  The tile turns red above Google Play's 0.47% threshold, which the chart draws as a dashed line,
+  and reads "Not enough data" without a day to average. Next to the chart, the **ANR rate by
+  Android device**: the 10 device models (`device.model.name`, or `device.model.identifier` where
+  it's empty) with the most users, which its tooltip says, so a niche model isn't listed however
+  high its rate; 5 per page, sortable by rate, red above Google Play's 8% for a single phone model.
+  Over two days or more, each model's rate is the average over its days wholly in the range with
+  `MIN_DAY_USERS`, as Google Play's, and its users and users with an ANR average those same days
+  (every day without one); shorter ranges get the share over the range, "Not enough data" below
+  `MIN_RANGE_USERS`. For iOS, the shares of **users and sessions with a
+  hang** over the range (sessions case-insensitive, as the crash rate's), "Not enough data" below
+  `MIN_RANGE_USERS` users or `MIN_RANGE_SESSIONS` (100) sessions, with no reference line:
+  Apple publishes none, and how many hangs EDOT iOS reports depends on the threshold the app
+  configures. An SDK that doesn't detect freezes would read 0%, so each platform's rates need the
+  application to have reported a freeze of its kind (whatever the OS and release filters) in the
+  range or the 30 days before its end (`FREEZE_REPORTS_LOOKBACK_MS`, `getFreezeReports`): without
+  one, the route answers no ANR rate, points or devices, or no hang rates, and the panel says the
+  SDK may not detect them. The route reads those reports first, so it skips the device and hang
+  duration queries of a platform without them, and reads its users over the range only. A platform without users or sessions has no tiles; without either, the
+  panel is left out. With iOS users, the
+  **hang durations** chart bins the hangs that carry `attributes.elastic.error.duration` (under 1
+  s, 1 to 2 s, 2 to 5 s, 5 s and over), from the logs only, and its tooltip lists the
+  `elastic.error.threshold` values they were reported with, as a lower threshold reports more,
+  shorter hangs. Both attributes are proposed to the SDKs and read with `TO_DOUBLE`. The release
+  table's **Freeze rate** is the share of a release's sessions (case-insensitive) with an ANR or a
+  hang, on the platforms whose SDK reported a freeze of their kind as above. The route reads those
+  reports first, then the release stats count the sessions with each reported kind
+  (`freezeSessionStats`), and the sessions of its platform only when one kind is reported: a
+  filtered aggregation over every document cost about 2 seconds of 6 on 3 days of synthtrace data.
+  `reportedFreezeSessions` picks the sessions of the reported platforms, so an Android release of an
+  application whose iOS SDK reports hangs isn't a confident 0%. The reports are of the application,
+  not of each release, so a release on an older SDK that doesn't detect freezes reads 0%, as the
+  column's tooltip says. Unlike
+  Google Play's ANR rate, it counts sessions rather than daily users, and every ANR, seen by the
+  user or not. A release with no session on such a platform reads "—" (`freezesReported`), and one
+  with fewer than 100 of them "Not enough data". If the freeze-report lookup fails, the route logs it
+  and the releases keep their other columns, with `freezesReported: null` and no freeze rate. The crash
+  group routes take `kind=freezes` (`CRASH_GROUP_KINDS`; crashes by default) to group the freezes
+  instead, fingerprinted as crashes are: an ANR by its JVM frames, line numbers aside, and a hang by
+  its main thread's frames without their load addresses: an unsymbolicated frame keeps its offset
+  into the image, a symbolicated one its symbol without the offset into it (the `hang` rule of
+  `CRASH_FRAME_RULES`), which an ingest-time fingerprint must apply too. As a freeze's message only
+  says how long it lasted, a freeze group's row reads its `topFrame`, the first of those frames
+  (`TOP_FRAME_RULE`), under its type, and its latest message on hover. A freeze is sent as it
+  happens, so it's dated at its `@timestamp`, never sent late, and read only up to the range's end
+  (`crashScanEnd`); the newest-release lookup behind "New in" still reads the crashes sent up to 24
+  hours later, as one can be a newer release's first sighting. The Crashes tab's **Crashes / ANRs
+  and hangs** toggle picks the kind, kept in the URL as `crashKind=freezes` on the application's
+  route, and in the links between its tabs, so the page's Discover link lists what the tab does
+  and the tab still groups freezes on the way back; switching closes the open group. The tab, table, flyout and timeline take their
+  wording from the kind (`mobile_crashes/crash_kind_labels.ts`), so freezes are never called
+  crashes. A
+  freeze's detail adds the latest freeze's duration, threshold and whether it killed the app
+  (`elastic.error.fatal`, proposed to the SDKs and read with `TO_BOOLEAN`).
 
 ## Pages
 
@@ -594,10 +656,19 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   button to retry. Once set up, a callout flags sessions that were turned off, an API key that no
   longer works (re-granted by itself for a user who can set sessions up, with a **Set up sessions
   again** button to retry), a failing run of the summaries task with its error, or summaries that
-  are behind. Users who manage sessions in all spaces get a **Turn sessions off** action above the
-  list, behind a confirmation, and a **Turn sessions on** button once they are off. A line next to the time
+  are behind. Users who manage sessions in all spaces can turn sessions off from the settings
+  flyout, behind a confirmation, get a **Turn sessions on** button once they are off, and a
+  **Change settings** button on the callout of summaries that are behind. A line next to the time
   picker says up to when events are in. While the sessions index is first built, an empty list says
   sessions are being built.
+- **Settings:** once sessions are set up, users who can manage them in every space (the **Manage
+  session summaries** privilege) get **Sessions settings** in the header's ⋮ menu, as the
+  settings serve every application. Its flyout picks how often the summaries are built (30 seconds
+  to an hour, plus the configured and the saved value when they're others) and how many summary
+  queries run at once (1–4), marks the values of the Kibana configuration as the defaults, can go
+  back to them, and checks the status again after saving, as a new frequency moves when sessions
+  count as behind (see [Session summaries settings](#session-summaries-settings)). Below them, it
+  turns sessions off, which reaches as far: every application in every space.
 - **KPIs:** sessions, sessions with JS errors, sessions with failed requests, frustrated sessions,
   median duration, page views per session and bounce rate, over the listed sessions, so they follow
   the search and filters.
@@ -990,7 +1061,9 @@ Each run rebuilds every session that received new events from its whole history,
 active sessions × events per session. On the same data at about 3M sessions a day, a prototype of
 the same loop used 2 to 3 times less Elasticsearch CPU than the transform: about 23,000 changed
 sessions in 2.1 to 2.7 seconds a run against 7.2 to 9.6, and a 625,000 session backfill in 99 to
-126 seconds against 295. One setting trades cost for freshness, another speed for resources:
+126 seconds against 295. One setting trades cost for freshness, another speed for resources.
+kibana.yml sets their defaults, and settings saved in the app win over them (see
+[Session summaries settings](#session-summaries-settings)):
 
 ```yaml
 xpack.digital_experience.sessions:
@@ -1002,16 +1075,43 @@ xpack.digital_experience.sessions:
   `2m`–`5m` cuts the work roughly 2–5× for long sessions, and adds about the same time to the session
   list's lag. Session detail reads raw events up to the longest a session lasts, so its timeline
   stays current; its summary figures are as fresh as the last run. A changed `frequency` applies
-  after a restart, from the task's next run once it has caught up.
+  from the task's next run once it has caught up.
 - **`concurrency`**: a run rebuilds the changed sessions in queries of 5,000, this many at a time.
   At 75× the scale of the load tests each query took about 2 seconds, so one at a time needed more
   than the minute; each one more in flight costs Elasticsearch CPU and about 50 MB of Kibana memory
-  while a run is busy. On two 32 vCPU Elasticsearch nodes at about 300,000 changed sessions a
-  minute, 4 took runs from about 106 to 77 seconds. It applies after a restart, which is also when
-  the task's Task Manager cost is set from it, so a node budgets for the memory the queries
-  actually hold: `Normal` for one, `Large` for the default two and `ExtraLarge` for three or four,
-  which Task Manager budgets about 50, 100 and 250 MB for. Four is the most that covers, so it is
-  the maximum.
+  while a run is busy. At about 300,000 changed sessions a minute on two 32 vCPU nodes, 4 instead
+  of 2 cut a run from about 106 to 77 seconds, for an ES|QL request breaker peak of 352 MB and a
+  worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
+  budgets a node's capacity by a task type's cost, set from kibana.yml's concurrency when Kibana
+  starts: `Normal` for one, `Large` for the default two and `ExtraLarge` for three or four, which
+  Task Manager budgets about 50, 100 and 250 MB for. A value saved in the app leaves the cost as it
+  is, so one higher than kibana.yml's runs over the task's budget. Four is the most `ExtraLarge`
+  covers, so it is the maximum.
+
+#### Session summaries settings
+
+**Sessions settings** in the ⋮ menu of the Sessions tab opens a flyout that changes both
+settings for every space and for both summaries tasks, browser and mobile. Each task reads them at
+the start of every run, so they apply from its next run without a restart; saving a new frequency
+also runs both right away, so they don't wait out the previous interval. A kibana.yml change still
+needs a restart. The same flyout turns sessions off.
+
+- `GET /internal/digital_experience/sessions/settings`: the settings the tasks run with
+  (`settings`), and kibana.yml's (`defaults`).
+- `PUT /internal/digital_experience/sessions/settings`: saves `{ frequency?, concurrency? }`, with
+  the bounds of kibana.yml, and answers like `GET`. It replaces the saved settings, so each one left
+  out follows kibana.yml again; the flyout leaves out the ones that match kibana.yml. Send `{}` to go
+  back to kibana.yml's settings: a request without a body answers 400. Each save writes a
+  `digital_experience_sessions_settings_update` audit event, successful or not.
+
+Both routes require `manage_digital_experience_sessions`, which the **Sessions → Manage session
+summaries** sub-feature privilege grants, in all spaces only. Both also check it in every space,
+like turning sessions off, and answer 403 without it, as how often and how widely the summaries
+are built sets their cost for the whole cluster; a refused save is audited too. The settings live
+in one hidden, space-agnostic saved object (`digital-experience-sessions-settings`). The privilege
+also grants `all` on its type, so the routes read and write it as the user, and the saved objects
+audit events name them. The tasks and the status, which every reader of sessions checks, read it
+as the internal user; when it can't be read, they warn and use kibana.yml's settings.
 
 Status reports the summaries as lagging when their checkpoint is more than three runs plus the sync
 delay behind, and at least 5 minutes, once they have caught up; the task logs when a run starts
@@ -1126,7 +1226,8 @@ logged and answer 500 without Elasticsearch details:
   `classic/`); `server/routes/overview/` is the EDOT Browser Overview's route. Helpers shared across
   features are in `server/lib/` (`helpers/`, and `otel/` for the OTel queries).
 - `server/services/sessions/`: the session summaries: the task, its ES|QL queries, the index, status,
-  and enabling, with their routes and readers in `server/routes/sessions/`.
+  enabling and settings, with their routes and readers in `server/routes/sessions/`. The settings'
+  saved object type is in `server/saved_objects/`.
 - `public/pages/`: one folder per page (`applications_list/`, `application_details/`, `sessions/`,
   `session_detail/`, `frustration/`) with its own components, hooks and utils; what several pages
   share is in `public/components/`, `public/hooks/` and `public/utils/`. `public/application/` is the

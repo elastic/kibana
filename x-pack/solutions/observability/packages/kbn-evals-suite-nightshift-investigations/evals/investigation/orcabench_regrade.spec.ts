@@ -61,7 +61,7 @@ evaluate.describe(
           evalsClient,
           buildOrcaRegradeDataset(release, stored.outputs, experimentId)
         );
-        const rubrics = await loadOrcaRubrics(evalsClient);
+        const rubrics = await loadOrcaRubrics();
         assertOrcaRubricsCover(dataset.examples, rubrics);
         const judgeConnector = orcaJudgeConnector(evaluationConnector);
         const evaluators = createOrcaEvaluators(
