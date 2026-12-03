@@ -72,6 +72,11 @@ describe('buildAgentDefinitions', () => {
     expect(rejected[0].reason).toMatch(reason);
   });
 
+  it('resolves the passthrough name the catalogue shows', () => {
+    const { accepted } = run([proposal({ field: 'kafka_consumer_records_lag', entity_field: 'service.name' })]);
+    expect(accepted[0]).toMatchObject({ field: 'metrics.kafka_consumer_records_lag', entity: { name_field: SERVICE } });
+  });
+
   it('rejects a duplicate of an accepted proposal', () => {
     const { accepted, rejected } = run([proposal({}), proposal({ signal: 'kafka.lag.again' })]);
     expect(accepted).toHaveLength(1);

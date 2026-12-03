@@ -11,6 +11,7 @@ import type { Condition } from '@kbn/streamlang';
 import type { MetricDefinition } from '@kbn/significant-events-schema';
 import { definitionId } from '../bindings/build_bindings';
 import type { FieldFacts } from '../field_facts/describe_field';
+import { canonicalName } from '../field_facts/names';
 
 export const MAX_AGENT_PROPOSALS = 40;
 
@@ -111,6 +112,15 @@ export const buildAgentDefinitions = ({
   maxProposals?: number;
 }): { accepted: MetricDefinition[]; rejected: RejectedAgentProposal[] } => {
   const byField = new Map(facts.map((item) => [item.field, item]));
+  // The catalogue shows passthrough names (no `metrics.` prefix); resolve them when the match is unique.
+  const byCanonical = new Map<string, FieldFacts[]>();
+  for (const item of facts) byCanonical.set(canonicalName(item.field), [...(byCanonical.get(canonicalName(item.field)) ?? []), item]);
+  const resolveField = (field: string): FieldFacts | undefined => {
+    const exact = byField.get(field);
+    if (exact) return exact;
+    const candidates = byCanonical.get(canonicalName(field)) ?? [];
+    return candidates.length === 1 ? candidates[0] : undefined;
+  };
   const accepted: MetricDefinition[] = [];
   const rejected: RejectedAgentProposal[] = [];
   const reject = (proposal: AgentProposal, reason: string) => rejected.push({ signal: proposal.signal, field: proposal.field, reason });
@@ -120,17 +130,23 @@ export const buildAgentDefinitions = ({
       reject(proposal, `more than ${maxProposals} proposals`);
       continue;
     }
-    const fieldFacts = byField.get(proposal.field);
+    const fieldFacts = resolveField(proposal.field);
     if (!fieldFacts) {
       reject(proposal, 'unknown field: use a field from the catalogue, spelled exactly');
       continue;
     }
-    const entityField = proposal.entity_field ?? fieldFacts.entity.name_field;
+    const resolveDimension = (name: string): string | undefined =>
+      fieldFacts.dimensions.includes(name)
+        ? name
+        : fieldFacts.dimensions.find((dimension) => canonicalName(dimension) === canonicalName(name));
+    const entityField = proposal.entity_field
+      ? resolveDimension(proposal.entity_field) ?? proposal.entity_field
+      : fieldFacts.entity.name_field;
     if (entityField !== null && !fieldFacts.dimensions.includes(entityField)) {
       reject(proposal, `entity_field ${entityField} is not a dimension of this field`);
       continue;
     }
-    const missing = conditionFields(proposal.filters).filter((field) => !fieldFacts.dimensions.includes(field));
+    const missing = conditionFields(proposal.filters).filter((field) => !resolveDimension(field));
     if (missing.length > 0) {
       reject(proposal, `filter reads ${missing.join(', ')}, which is not a dimension of this field`);
       continue;
