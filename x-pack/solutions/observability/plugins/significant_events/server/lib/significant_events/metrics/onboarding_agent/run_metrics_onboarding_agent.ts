@@ -16,7 +16,10 @@ import {
   isToolResultEvent,
 } from '@kbn/agent-builder-common';
 import { EMPTY_TOKENS } from '@kbn/nightshift-ai';
-import { METRICS_ONBOARDING_AGENT_ID } from '../../../../agent_builder/agents/metrics_onboarding';
+import {
+  METRICS_ONBOARDING_AGENT_ID,
+  METRICS_ONBOARDING_GENERIC_AGENT_ID,
+} from '../../../../agent_builder/agents/metrics_onboarding';
 import { METRICS_ONBOARDING_TOOL_IDS } from '../../../../agent_builder/skills/metrics_onboarding';
 import { chatTokenCountFromModelUsage } from '../../features/chat_token_count';
 import type { MetricsProposal, RejectedProposal } from './proposals';
@@ -131,7 +134,10 @@ export const runMetricsOnboardingAgent = async ({
     abortSignal,
     useTaskManager: false,
     params: {
-      agentId: METRICS_ONBOARDING_AGENT_ID,
+      agentId:
+        mode === 'generic_tools'
+          ? METRICS_ONBOARDING_GENERIC_AGENT_ID
+          : METRICS_ONBOARDING_AGENT_ID,
       connectorId,
       nextInput: {
         message: JSON.stringify({

@@ -82,11 +82,15 @@ const exploreMetricsRoute = createServerRoute({
             .max(20)
             .optional()
             .describe('The only sources whose log KIs the agent may read. None when unset.'),
-          as_of: isoTime().optional().describe('Pins every onboarding read to the past as of this time'),
-          mode: z
-            .enum(['both', 'agent_only'])
+          as_of: isoTime()
             .optional()
-            .describe('both: catalog bindings by code plus agent definitions; agent_only: the agent alone'),
+            .describe('Pins every onboarding read to the past as of this time'),
+          mode: z
+            .enum(['both', 'agent_only', 'generic_tools'])
+            .optional()
+            .describe(
+              'both: catalog bindings by code plus agent definitions; agent_only: the agent alone; generic_tools: generic tools only'
+            ),
         })
         .optional(),
     })
@@ -156,7 +160,6 @@ const exploreMetricsRoute = createServerRoute({
     };
   },
 });
-
 
 // POC: part B field facts for one index and an absolute window. Reads only; writes nothing.
 const fieldFactsRoute = createServerRoute({
@@ -257,7 +260,13 @@ const bindingsRoute = createServerRoute({
       code_version: POC_CODE_VERSION,
       at: new Date().toISOString(),
     });
-    const outcomes = await runPreviews({ definitions, index, to, minutes: previewMinutes, runEsql });
+    const outcomes = await runPreviews({
+      definitions,
+      index,
+      to,
+      minutes: previewMinutes,
+      runEsql,
+    });
     const passing = outcomes
       .map(({ definition }) => definition)
       .filter(({ preview_record: record }) => record?.passed);
@@ -281,7 +290,10 @@ const bindingsRoute = createServerRoute({
       bound: definitions.length,
       passing: passing.length,
       stored,
-      definitions: outcomes.map(({ definition, error }) => ({ ...definition, ...(error ? { preview_error: error } : {}) })),
+      definitions: outcomes.map(({ definition, error }) => ({
+        ...definition,
+        ...(error ? { preview_error: error } : {}),
+      })),
       skipped,
     };
   },

@@ -10,7 +10,13 @@ import { defineSkillType } from '@kbn/agent-builder-server/skills/type_definitio
 import type { Logger } from '@kbn/core/server';
 import type { GetScopedClients } from '../../../routes/types';
 import type { SignificantEventsServer } from '../../../types';
-import { createMetricsExplorationTools, createMetricsOnboardingTools } from './tools';
+import {
+  createMetricsExplorationTools,
+  createMetricsGenericTools,
+  createMetricsOnboardingTools,
+} from './tools';
+import genericDescription from './generic_description.text';
+import genericContent from './generic_skill.md.text';
 import description from './description.text';
 import content from './skill.md.text';
 import explorationDescription from './exploration_description.text';
@@ -18,6 +24,7 @@ import explorationContent from './exploration_skill.md.text';
 
 export const METRICS_ONBOARDING_SKILL_ID = 'metrics-onboarding' as const;
 export const METRICS_EXPLORATION_SKILL_ID = 'metrics-exploration' as const;
+export const METRICS_GENERIC_SKILL_ID = 'metrics-generic' as const;
 export { METRICS_ONBOARDING_TOOL_IDS } from './tools';
 
 interface MetricsSkillOptions {
@@ -30,7 +37,21 @@ interface MetricsSkillOptions {
 export const createMetricsOnboardingSkills = (options: MetricsSkillOptions) => [
   createMetricsOnboardingSkill(options),
   createMetricsExplorationSkill(options),
+  createMetricsGenericSkill(options),
 ];
+
+const createMetricsGenericSkill = ({ getScopedClients, server, logger }: MetricsSkillOptions) =>
+  defineSkillType({
+    id: METRICS_GENERIC_SKILL_ID,
+    name: 'metrics-generic',
+    basePath: 'skills/platform/streams',
+    hidden: true,
+    excludeFromElasticCapabilities: true,
+    description: genericDescription,
+    content: genericContent,
+    getInlineTools: (): BuiltinSkillBoundedTool[] =>
+      createMetricsGenericTools({ getScopedClients, server, logger }),
+  });
 
 const createMetricsOnboardingSkill = ({ getScopedClients, server, logger }: MetricsSkillOptions) =>
   defineSkillType({

@@ -76,6 +76,9 @@ export const METRICS_ONBOARDING_TOOL_IDS = {
   runEsql: 'platform_sig_events_metrics_run_esql',
   getLogKnowledge: 'platform_sig_events_metrics_get_log_knowledge',
   proposeDefinitions: 'platform_sig_events_metrics_propose_definitions',
+  genericRunEsql: 'platform_sig_events_metrics_generic_run_esql',
+  genericMetricsInfo: 'platform_sig_events_metrics_generic_metrics_info',
+  genericProposeDefinitions: 'platform_sig_events_metrics_generic_propose_definitions',
   matchLogEntities: 'platform_sig_events_metrics_match_log_entities',
 } as const;
 
@@ -182,7 +185,8 @@ const FACTS_WINDOW_HOURS = 6;
 /** Field facts and catalog bindings of the run's source, read once per run inside the time pin. */
 const getRunFacts = (context: ResolvedContext) =>
   context.cached('round3_field_facts', async () => {
-    const to = context.budget.asOf ?? new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
+    const to =
+      context.budget.asOf ?? new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
     const from = new Date(Date.parse(to) - FACTS_WINDOW_HOURS * 3_600_000).toISOString();
     const index = splitSourceIndex(context.source.esql);
     const runEsql = async (query: string): Promise<EvidenceRow[]> => {
@@ -207,7 +211,10 @@ const getRunFacts = (context: ResolvedContext) =>
     const facts = evidence.map((item) => describeField(item));
     const producedBy = { code_version: 'poc-round3', at: new Date().toISOString() };
     // agent_only (F9): no catalog coverage, so the agent may propose what the catalog would bind.
-    const catalog = context.budget.mode === 'agent_only' ? [] : buildBindings(loadCatalog(), facts, producedBy).definitions;
+    const catalog =
+      context.budget.mode === 'agent_only'
+        ? []
+        : buildBindings(loadCatalog(), facts, producedBy).definitions;
     return { facts, catalog, index, to, runEsql, producedBy };
   });
 
@@ -219,7 +226,10 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
       'One compact view of the source: datasets and the known tables that cover them, streams sharing one metric schema (with their entity values), entity types, known definitions (summary), live metric families, metrics that held one value (always zero or constant, kept and usable), what pruning dropped (no data, rate twins), and what aggregations mean per field type. Exact.',
     schema: noParams,
     run: async (_params, context) => {
-      const [overview, { catalog }] = await Promise.all([getSourceOverview(context), getRunFacts(context)]);
+      const [overview, { catalog }] = await Promise.all([
+        getSourceOverview(context),
+        getRunFacts(context),
+      ]);
       return {
         ...overview,
         // What code already binds from the built-in catalog; propose definitions for the rest.
@@ -345,7 +355,9 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
         maxProposals: context.budget.limits.maxProposals,
       });
       const previewed = await runPreviews({ definitions: built.accepted, index, to, runEsql });
-      const accepted = previewed.filter(({ definition }) => definition.preview_record?.passed).map(({ definition }) => definition);
+      const accepted = previewed
+        .filter(({ definition }) => definition.preview_record?.passed)
+        .map(({ definition }) => definition);
       const failed = previewed
         .filter(({ definition }) => !definition.preview_record?.passed)
         .map(({ definition, error }) => ({
@@ -354,13 +366,18 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
           reason: error
             ? 'the preview query failed'
             : definition.checks.unit_sanity === 'fail'
-            ? 'values break the unit range (a ratio above 1 or a percent above 100)'
-            : 'the preview over the last hour returned no values',
+              ? 'values break the unit range (a ratio above 1 or a percent above 100)'
+              : 'the preview over the last hour returned no values',
         }));
       const rejected = [...built.rejected, ...failed];
       context.budget.agentDefinitions = { accepted, rejected };
       return {
-        accepted: accepted.map(({ signal, field, read, unit }) => ({ signal, field, reading: read.recipe, unit })),
+        accepted: accepted.map(({ signal, field, read, unit }) => ({
+          signal,
+          field,
+          reading: read.recipe,
+          unit,
+        })),
         rejected,
       };
     },
@@ -462,3 +479,41 @@ export const createMetricsExplorationTools = (deps: ToolDeps): BuiltinSkillBound
     },
   }),
 ];
+
+/**
+ * The generic tools arm (F9 generic_tools, Q5 ablation): only a guarded ES|QL tool, METRICS_INFO and the
+ * definition submission, so the run shows what the custom tools add.
+ */
+export const createMetricsGenericTools = (deps: ToolDeps): BuiltinSkillBoundedTool[] => {
+  const pick = (tools: BuiltinSkillBoundedTool[], id: string) => {
+    const tool = tools.find((candidate) => candidate.id === id);
+    if (!tool) throw new Error(`Missing tool ${id}`);
+    return tool;
+  };
+  const exploration = createMetricsExplorationTools(deps);
+  const onboarding = createMetricsOnboardingTools(deps);
+  return [
+    {
+      ...pick(exploration, METRICS_ONBOARDING_TOOL_IDS.runEsql),
+      id: METRICS_ONBOARDING_TOOL_IDS.genericRunEsql,
+    },
+    defineTool(deps, {
+      id: METRICS_ONBOARDING_TOOL_IDS.genericMetricsInfo,
+      description:
+        'METRICS_INFO for the source over the last hour: every metric field with its data stream, unit, metric type, field type and dimension fields. Exact.',
+      schema: noParams,
+      run: async (_params, context) => {
+        const index = splitSourceIndex(context.source.esql);
+        const response = (await context.esClient.esql.query({
+          query: `TS ${index} | WHERE @timestamp > NOW() - 1 hour | METRICS_INFO | LIMIT 2000`,
+        })) as ESQLSearchResponse;
+        const names = response.columns.map(({ name }) => name);
+        return { columns: names, rows: response.values, total: response.values.length };
+      },
+    }),
+    {
+      ...pick(onboarding, METRICS_ONBOARDING_TOOL_IDS.proposeDefinitions),
+      id: METRICS_ONBOARDING_TOOL_IDS.genericProposeDefinitions,
+    },
+  ];
+};

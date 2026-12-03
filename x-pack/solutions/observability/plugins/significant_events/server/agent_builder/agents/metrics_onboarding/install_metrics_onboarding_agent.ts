@@ -11,7 +11,10 @@ import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import {
   METRICS_ONBOARDING_AGENT_ID,
   METRICS_ONBOARDING_AGENT_TYPE_ID,
+  METRICS_ONBOARDING_GENERIC_AGENT_ID,
+  METRICS_ONBOARDING_GENERIC_AGENT_TYPE_ID,
   metricsOnboardingAgentType,
+  metricsOnboardingGenericAgentType,
 } from './metrics_onboarding_agent';
 import { assertNightshiftSpace } from '../../../lib/assert_nightshift_space';
 
@@ -25,22 +28,31 @@ export const installMetricsOnboardingAgent = async ({
   availability?: AgentAvailabilityConfig;
 }): Promise<void> => {
   assertNightshiftSpace(spaceId);
-  await agentBuilder.agents.ensure({
-    spaceId,
-    availability,
-    agent: {
-      id: METRICS_ONBOARDING_AGENT_ID,
-      type: METRICS_ONBOARDING_AGENT_TYPE_ID,
-      name: 'Metrics Onboarding',
-      description: metricsOnboardingAgentType.description,
-      labels: ['observability', 'significant-events', 'metrics-onboarding'],
-      avatar_symbol: 'MO',
-      access_control: { access_mode: AgentAccessControlMode.Public },
-      configuration: {
-        tools: [],
-        skill_ids: [],
-        connector_ids: [],
+  for (const [id, type, definition] of [
+    [METRICS_ONBOARDING_AGENT_ID, METRICS_ONBOARDING_AGENT_TYPE_ID, metricsOnboardingAgentType],
+    [
+      METRICS_ONBOARDING_GENERIC_AGENT_ID,
+      METRICS_ONBOARDING_GENERIC_AGENT_TYPE_ID,
+      metricsOnboardingGenericAgentType,
+    ],
+  ] as const) {
+    await agentBuilder.agents.ensure({
+      spaceId,
+      availability,
+      agent: {
+        id,
+        type,
+        name: definition.name,
+        description: definition.description,
+        labels: ['observability', 'significant-events', 'metrics-onboarding'],
+        avatar_symbol: 'MO',
+        access_control: { access_mode: AgentAccessControlMode.Public },
+        configuration: {
+          tools: [],
+          skill_ids: [],
+          connector_ids: [],
+        },
       },
-    },
-  });
+    });
+  }
 };

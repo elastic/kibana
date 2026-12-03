@@ -9,9 +9,11 @@ import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { AgentTypeDefinition } from '@kbn/agent-builder-server/agents';
 import {
   METRICS_EXPLORATION_SKILL_ID,
+  METRICS_GENERIC_SKILL_ID,
   METRICS_ONBOARDING_SKILL_ID,
 } from '../../skills/metrics_onboarding';
 import instructions from './instructions.md.text';
+import genericInstructions from './generic_instructions.md.text';
 
 export const METRICS_ONBOARDING_AGENT_ID = 'significant-events.metrics-onboarding';
 export const METRICS_ONBOARDING_AGENT_TYPE_ID = 'platform.sig_events.metrics-onboarding-type';
@@ -31,6 +33,23 @@ export const metricsOnboardingAgentType = {
   },
 } as const satisfies AgentTypeDefinition;
 
+export const METRICS_ONBOARDING_GENERIC_AGENT_ID = 'significant-events.metrics-onboarding-generic';
+export const METRICS_ONBOARDING_GENERIC_AGENT_TYPE_ID =
+  'platform.sig_events.metrics-onboarding-generic-type';
+
+/** The generic tools arm of the POC (Q5 ablation): same task, generic tools only. */
+export const metricsOnboardingGenericAgentType = {
+  ...metricsOnboardingAgentType,
+  id: METRICS_ONBOARDING_GENERIC_AGENT_TYPE_ID,
+  name: 'Metrics Onboarding (generic tools)',
+  baseConfiguration: {
+    ...metricsOnboardingAgentType.baseConfiguration,
+    instructions: genericInstructions,
+    skill_ids: [METRICS_GENERIC_SKILL_ID],
+  },
+} as const satisfies AgentTypeDefinition;
+
 export const registerMetricsOnboardingAgentType = (agentBuilder: AgentBuilderPluginSetup): void => {
   agentBuilder.agents.registerType(metricsOnboardingAgentType);
+  agentBuilder.agents.registerType(metricsOnboardingGenericAgentType);
 };

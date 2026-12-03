@@ -7,6 +7,7 @@
 
 export {
   METRICS_ONBOARDING_AGENT_ID,
+  METRICS_ONBOARDING_GENERIC_AGENT_ID,
   METRICS_ONBOARDING_AGENT_TYPE_ID,
   metricsOnboardingAgentType,
   registerMetricsOnboardingAgentType,
