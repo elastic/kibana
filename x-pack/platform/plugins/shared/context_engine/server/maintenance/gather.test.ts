@@ -263,6 +263,7 @@ describe('gatherMaintenance', () => {
       {
         reason:
           '13 items lost all their memories, more than the 10 one run may remove (50% of 20 facts and entities). The others wait for the next runs.',
+        count: 3,
         changes: stale
           .slice(10)
           .map(({ id }) => expect.objectContaining({ id, change: 'tombstoned' })),

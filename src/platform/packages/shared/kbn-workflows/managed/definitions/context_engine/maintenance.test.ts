@@ -466,6 +466,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
           model_written: '${{ variables.model_written }}',
           model_changes: '${{ variables.model_changes }}',
           model_needs_review: '${{ variables.model_needs_review }}',
+          model_removals: '${{ variables.model_removals }}',
           max_model_removals: '${{ steps.gather.output.max_model_removals }}',
           held_back: '${{ variables.held_back }}',
           retried: '${{ steps.gather.output.retried }}',

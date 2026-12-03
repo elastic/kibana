@@ -48,6 +48,9 @@ export const recordMaintenanceRunInputSchema = lazySchema(() =>
       .optional()
       .describe('The changes the model proposed, made or planned; not listed in changes'),
     model_needs_review: z.array(maintenanceChangeSchema).max(MAX_RUN_CHANGES).optional(),
+    model_removals: countSchema
+      .optional()
+      .describe('The removals the model planned; counted from model_changes when left out'),
     max_model_removals: countSchema
       .optional()
       .describe('Over this many removals, none of the model changes are made'),

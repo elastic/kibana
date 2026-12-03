@@ -53,28 +53,29 @@ export const getRecordMaintenanceRunStepDefinition = ({
         held_back: heldBackBefore = [],
         retried = [],
       } = context.input;
-      const removals = modelRemovalsOf(modelChanges);
+      const removals = context.input.model_removals ?? modelRemovalsOf(modelChanges);
       const overLimit = maxModelRemovals !== undefined && removals > maxModelRemovals;
       const written = context.input.written + (overLimit ? 0 : modelWritten);
       const changes = [...context.input.changes, ...(overLimit ? [] : modelChanges)];
       const needsReview = [...context.input.needs_review, ...(overLimit ? [] : modelNeedsReview)];
+      const modelHeld = overLimit ? [...modelChanges, ...modelNeedsReview] : [];
       const heldBack = [
         ...heldBackBefore,
         ...(overLimit
           ? [
               {
                 reason: `The model would remove ${removals} items, more than the ${maxModelRemovals} one run may, so none of its changes were made.`,
-                changes: [...modelChanges, ...modelNeedsReview].slice(
-                  0,
-                  MAX_MAINTENANCE_LISTED_CHANGES
-                ),
+                count: modelHeld.length,
+                changes: modelHeld.slice(0, MAX_MAINTENANCE_LISTED_CHANGES),
               },
             ]
           : []),
       ];
       const retriedIds = new Set(retried);
       const heldBackIds = [
-        ...new Set(heldBack.flatMap((group) => group.changes.map(({ id }) => id))),
+        ...new Set(
+          [...heldBackBefore.flatMap((group) => group.changes), ...modelHeld].map(({ id }) => id)
+        ),
       ].filter((id) => !retriedIds.has(id));
       const output: RecordMaintenanceRunOutput = {
         reviewed,
@@ -86,7 +87,7 @@ export const getRecordMaintenanceRunStepDefinition = ({
         tombstoned: countOf(changes, 'tombstoned'),
         needs_review: needsReview.length,
         rejected: rejected.length,
-        held_back: heldBack.reduce((total, group) => total + group.changes.length, 0),
+        held_back: heldBack.reduce((total, { count }) => total + count, 0),
         changes: [...changes, ...needsReview],
         held_back_changes: heldBack,
         held_back_ids: heldBackIds.slice(0, MAX_MAINTENANCE_RETRY_IDS),

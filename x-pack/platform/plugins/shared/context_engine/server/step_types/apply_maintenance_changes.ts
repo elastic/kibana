@@ -12,11 +12,11 @@ import {
   type ApplyMaintenanceChangesOutput,
   type MaintenanceChangeSet,
 } from '../../common/step_types/apply_maintenance_changes';
+import { MIN_MAINTENANCE_BATCH_REMOVALS } from '../../common/dreaming';
 import { kiUri } from '../../common/ki_uri';
 import {
   MAX_MAINTENANCE_BATCH_REMOVALS_PERCENT,
   MAX_MAINTENANCE_LISTED_CHANGES,
-  MIN_MAINTENANCE_BATCH_REMOVALS,
   type MaintenanceHeldBack,
 } from '../../common/step_types/gather_maintenance';
 import { isKiDeleted } from '../ai_indices/ki_revision';
@@ -160,9 +160,11 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         MIN_MAINTENANCE_BATCH_REMOVALS
       );
       if (batch && removals > removalLimit) {
+        const held = [...planned, ...resolved.needsReview];
         heldBack.push({
           reason: `The model would remove ${removals} items for a batch of ${batch.items.length}, more than the ${removalLimit} one batch may.`,
-          changes: [...planned, ...resolved.needsReview].slice(0, MAX_MAINTENANCE_LISTED_CHANGES),
+          count: held.length,
+          changes: held.slice(0, MAX_MAINTENANCE_LISTED_CHANGES),
         });
         resolved.groups = [];
         resolved.needsReview = [];

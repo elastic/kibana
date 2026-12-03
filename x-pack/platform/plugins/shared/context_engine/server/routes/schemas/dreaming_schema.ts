@@ -12,6 +12,8 @@ import {
   DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT,
   DEFAULT_MAINTENANCE_NEIGHBORS,
   DEFAULT_MAINTENANCE_SWEEP_SIZE,
+  MIN_MAINTENANCE_BATCH_REMOVALS,
+  MIN_MAINTENANCE_STALE_REMOVALS,
   DREAMING_TYPE_PATTERN,
   MAINTENANCE_MODES,
   MAX_MAINTENANCE_NEIGHBORS,
@@ -117,7 +119,7 @@ const maintenanceSchema = schema.object(
         max: 100,
         validate: validateWholeNumber,
         meta: {
-          description: `The percent of the facts and entities one run may remove because all their memories were deleted. The rest wait for later runs. Defaults to ${DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT}.`,
+          description: `The percent of the facts and entities one run may remove because all their memories were deleted, and at least ${MIN_MAINTENANCE_STALE_REMOVALS}. The rest wait for later runs. Defaults to ${DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT}.`,
         },
       })
     ),
@@ -127,7 +129,7 @@ const maintenanceSchema = schema.object(
         max: 100,
         validate: validateWholeNumber,
         meta: {
-          description: `The percent of the reviewed items the model may remove in one run, as duplicates or conflicts. Over it, the run makes none of the model's changes. Defaults to ${DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT}.`,
+          description: `The percent of the reviewed items the model may remove in one run, as duplicates or conflicts, and at least ${MIN_MAINTENANCE_BATCH_REMOVALS}. Over it, the run makes none of the model's changes. Defaults to ${DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT}.`,
         },
       })
     ),

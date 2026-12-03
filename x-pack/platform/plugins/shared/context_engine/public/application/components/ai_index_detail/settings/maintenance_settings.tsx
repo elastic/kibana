@@ -22,6 +22,8 @@ import React from 'react';
 import {
   MAX_MAINTENANCE_NEIGHBORS,
   MAX_MAINTENANCE_SWEEP_SIZE,
+  MIN_MAINTENANCE_BATCH_REMOVALS,
+  MIN_MAINTENANCE_STALE_REMOVALS,
   type MaintenanceMode,
   type ResolvedMaintenanceConfig,
 } from '../../../../../common/dreaming';
@@ -209,7 +211,8 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
                     'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.maxStaleRemovalsHelp',
                     {
                       defaultMessage:
-                        'Of all facts and entities. Items whose memories are all gone; the rest wait for later runs.',
+                        'Of all facts and entities, and at least {min} per run. Items whose memories are all gone; the rest wait for later runs.',
+                      values: { min: MIN_MAINTENANCE_STALE_REMOVALS },
                     }
                   )}
                   isInvalid={errors.max_stale_removals_percent !== undefined}
@@ -237,7 +240,8 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
                     'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.maxModelRemovalsHelp',
                     {
                       defaultMessage:
-                        'Of the items reviewed. Over it, the run makes none of the model’s changes.',
+                        'Of the items reviewed, and at least {min} per run. Over it, the run makes none of the model’s changes.',
+                      values: { min: MIN_MAINTENANCE_BATCH_REMOVALS },
                     }
                   )}
                   isInvalid={errors.max_model_removals_percent !== undefined}

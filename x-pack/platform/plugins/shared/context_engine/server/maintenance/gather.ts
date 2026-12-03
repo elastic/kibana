@@ -9,6 +9,8 @@ import {
   ABOUT_RELATIONSHIP_TYPE,
   DREAMING_MEMORY_KI_TYPES,
   LAST_SEEN_AT_ATTRIBUTE,
+  MIN_MAINTENANCE_BATCH_REMOVALS,
+  MIN_MAINTENANCE_STALE_REMOVALS,
   RELATIONSHIP_KEY_ATTRIBUTE,
   RELATIONSHIP_KI_TYPE,
 } from '../../common/dreaming';
@@ -19,8 +21,6 @@ import {
   MAX_MAINTENANCE_BATCHES,
   MAX_MAINTENANCE_LISTED_CHANGES,
   MAX_MAINTENANCE_REMAINING_MEMORIES,
-  MIN_MAINTENANCE_BATCH_REMOVALS,
-  MIN_MAINTENANCE_STALE_REMOVALS,
   type GatherMaintenanceOutput,
   type MaintenanceBatch,
   type MaintenanceChange,
@@ -297,6 +297,7 @@ export const gatherMaintenance = async (
       const held = fixes.splice(limit);
       heldBack.push({
         reason: `${stale} items lost all their memories, more than the ${limit} one run may remove (${maxStaleRemovalsPercent}% of ${liveItems} facts and entities). The others wait for the next runs.`,
+        count: held.length,
         changes: held.slice(0, MAX_MAINTENANCE_LISTED_CHANGES),
       });
     }

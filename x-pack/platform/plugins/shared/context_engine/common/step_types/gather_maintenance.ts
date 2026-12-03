@@ -27,12 +27,8 @@ export const MAX_MAINTENANCE_LISTED_CHANGES = 1000;
 export const MAX_BATCH_RELATED = 500;
 /** A merge that would absorb more items is left for review. */
 export const MAX_MAINTENANCE_MERGE_ABSORBED = 3;
-/** The removals the model may make in one batch, at least, whatever its size. */
-export const MIN_MAINTENANCE_BATCH_REMOVALS = 3;
 /** The percent of a batch's items the model may remove. */
 export const MAX_MAINTENANCE_BATCH_REMOVALS_PERCENT = 50;
-/** The stale items one run may remove, at least, whatever the size of the AI index. */
-export const MIN_MAINTENANCE_STALE_REMOVALS = 10;
 /** The held-back items one run passes to the next, at most. */
 export const MAX_MAINTENANCE_RETRY_IDS = MAINTENANCE_BATCH_SIZE * MAX_MAINTENANCE_BATCHES;
 const MAX_TIMESTAMP_LENGTH = 64;
@@ -148,6 +144,7 @@ export type MaintenanceChange = z.infer<typeof maintenanceChangeSchema>;
 export const maintenanceHeldBackSchema = lazySchema(() =>
   z.object({
     reason: z.string(),
+    count: z.number().int().min(0).describe('How many changes were held back, listed or not'),
     changes: z.array(maintenanceChangeSchema).max(MAX_MAINTENANCE_LISTED_CHANGES),
   })
 );

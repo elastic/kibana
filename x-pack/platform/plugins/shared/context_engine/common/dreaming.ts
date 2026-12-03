@@ -102,6 +102,10 @@ export const DEFAULT_MAINTENANCE_SWEEP_SIZE = 200;
 export const MAX_MAINTENANCE_SWEEP_SIZE = 1000;
 export const DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT = 50;
 export const DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT = 30;
+/** The stale items one run may remove, at least, whatever the size of the AI index. */
+export const MIN_MAINTENANCE_STALE_REMOVALS = 10;
+/** The removals the model may make in one batch or run, at least, whatever its size. */
+export const MIN_MAINTENANCE_BATCH_REMOVALS = 3;
 
 export const MAINTENANCE_MODES = ['report', 'apply'] as const;
 /** `report` lists the changes maintenance would make; `apply` makes them. */

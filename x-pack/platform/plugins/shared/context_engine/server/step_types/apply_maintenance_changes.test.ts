@@ -179,6 +179,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
             {
               reason:
                 'The model would remove 4 items for a batch of 6, more than the 3 one batch may.',
+              count: 5,
               changes: expect.arrayContaining([
                 expect.objectContaining({ id: 'f-1', change: 'merged' }),
                 expect.objectContaining({ id: 'f-5', change: 'superseded' }),
