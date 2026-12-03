@@ -161,7 +161,7 @@ export const ScanStatusInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
-      .uuid()
+      .guid()
       .describe('Scan ID (UUID) returned by a prior rescan call'),
   })
 );
@@ -216,7 +216,7 @@ export const CensEyeJobStatusInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
-      .uuid()
+      .guid()
       .describe('Censeye job ID (UUID) returned by censEyeCreateAnalysisJob'),
   })
 );
@@ -228,7 +228,7 @@ export const CensEyeJobResultInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
-      .uuid()
+      .guid()
       .describe(
         'Censeye job ID (UUID) whose results to retrieve. Call censEyeJobStatus first to confirm completion.'
       ),

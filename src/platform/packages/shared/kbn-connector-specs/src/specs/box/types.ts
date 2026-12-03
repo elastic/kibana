@@ -42,7 +42,7 @@ export const SearchFilesKeywordInputSchema = lazySchema(() =>
       .max(255)
       .optional()
       .describe(
-        'Restrict search to files inside a specific folder (by folder ID). Leave empty to search all content.'
+        'Restrict search to files inside a specific folder, by its numeric folder ID. Omit to search all content.'
       ),
   })
 );

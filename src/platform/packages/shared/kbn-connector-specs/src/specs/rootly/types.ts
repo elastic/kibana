@@ -10,6 +10,9 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 const MAX_ID_LENGTH = 64;
+// Rootly takes an incident by its UUID or by its slug, as `/v1/incidents/{id}` declares.
+const INCIDENT_ID_PATTERN =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[a-z0-9_-]+)$/;
 const MAX_TITLE_LENGTH = 500;
 const MAX_TEXT_LENGTH = 10000;
 const MAX_ARRAY_LENGTH = 50;
@@ -94,7 +97,12 @@ export type RootlyCreateIncidentInput = z.infer<typeof RootlyCreateIncidentInput
 
 export const RootlyGetIncidentInputSchema = lazySchema(() =>
   z.object({
-    incidentId: z.string().min(1).max(MAX_ID_LENGTH).uuid().describe('The Rootly incident ID.'),
+    incidentId: z
+      .string()
+      .min(1)
+      .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
+      .describe('The Rootly incident ID.'),
   })
 );
 export type RootlyGetIncidentInput = z.infer<typeof RootlyGetIncidentInputSchema>;
@@ -154,7 +162,7 @@ export const RootlyUpdateIncidentInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
-      .uuid()
+      .regex(INCIDENT_ID_PATTERN)
       .describe('The Rootly incident ID to update.'),
     title: z.string().max(MAX_TITLE_LENGTH).optional().describe('New incident title.'),
     summary: z.string().max(MAX_TEXT_LENGTH).optional().describe('New incident summary.'),
@@ -180,7 +188,12 @@ export type RootlyUpdateIncidentInput = z.infer<typeof RootlyUpdateIncidentInput
 
 export const RootlyIncidentLifecycleInputSchema = lazySchema(() =>
   z.object({
-    incidentId: z.string().min(1).max(MAX_ID_LENGTH).uuid().describe('The Rootly incident ID.'),
+    incidentId: z
+      .string()
+      .min(1)
+      .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
+      .describe('The Rootly incident ID.'),
     message: z
       .string()
       .max(MAX_TEXT_LENGTH)
@@ -196,7 +209,7 @@ export const RootlyTriageIncidentInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
-      .uuid()
+      .regex(INCIDENT_ID_PATTERN)
       .describe('The Rootly incident ID to move into triage.'),
   })
 );
@@ -204,7 +217,12 @@ export type RootlyTriageIncidentInput = z.infer<typeof RootlyTriageIncidentInput
 
 export const RootlyAssignIncidentUserInputSchema = lazySchema(() =>
   z.object({
-    incidentId: z.string().min(1).max(MAX_ID_LENGTH).uuid().describe('The Rootly incident ID.'),
+    incidentId: z
+      .string()
+      .min(1)
+      .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
+      .describe('The Rootly incident ID.'),
     userId: z.string().min(1).max(MAX_ID_LENGTH).describe('The Rootly user ID to assign.'),
     incidentRoleId: z
       .string()
@@ -221,7 +239,7 @@ export const RootlyCreateActionItemInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
-      .uuid()
+      .regex(INCIDENT_ID_PATTERN)
       .describe('The Rootly incident ID to file the action item on.'),
     summary: z.string().min(1).max(MAX_TITLE_LENGTH).describe('Action item summary.'),
     description: z.string().max(MAX_TEXT_LENGTH).optional().describe('Action item description.'),
@@ -250,7 +268,7 @@ export const RootlyListActionItemsInputSchema = lazySchema(() =>
     incidentId: z
       .string()
       .max(MAX_ID_LENGTH)
-      .uuid()
+      .regex(INCIDENT_ID_PATTERN)
       .optional()
       .describe("Scope to a single incident's action items. Omit to list org-wide."),
     status: z.string().max(50).optional().describe('Filter by status.'),
@@ -265,7 +283,7 @@ export const RootlyCreateTimelineEventInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
-      .uuid()
+      .regex(INCIDENT_ID_PATTERN)
       .describe('The Rootly incident ID to post the event to.'),
     event: z
       .string()
@@ -299,7 +317,12 @@ export type RootlyListTeamsInput = z.infer<typeof RootlyListTeamsInputSchema>;
 
 export const RootlyAddIncidentSubscribersInputSchema = lazySchema(() =>
   z.object({
-    incidentId: z.string().min(1).max(MAX_ID_LENGTH).uuid().describe('The Rootly incident ID.'),
+    incidentId: z
+      .string()
+      .min(1)
+      .max(MAX_ID_LENGTH)
+      .regex(INCIDENT_ID_PATTERN)
+      .describe('The Rootly incident ID.'),
     userIds: z
       .array(z.string().max(MAX_ID_LENGTH))
       .min(1)

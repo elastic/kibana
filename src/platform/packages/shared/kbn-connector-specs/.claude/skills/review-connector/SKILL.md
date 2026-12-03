@@ -163,9 +163,12 @@ See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/tes
   pass" isn't a reason.
 - **Schema bounds**: a `.max()` tightened to make the contract test pass should match the vendor's
   documented limit, and the action's `.describe()` text should state the same limit. A `.regex()`,
-  `.uuid()` or `.datetime()` added for the strictness check should sit only on the input fed to the
+  `.guid()` or `.datetime()` added for the strictness check should sit only on the input fed to the
   vendor field with that constraint. Flag one copied onto a filter, a prefix or a cursor, which then
-  rejects the wildcards or names its `.describe()` text gives as examples.
+  rejects the wildcards or names its `.describe()` text gives as examples. Flag `.uuid()` for a
+  vendor `format: uuid`, which rejects UUIDs outside versions 1 to 8; `.guid()` matches the format.
+  Each such input should have a row in `src/connector_spec_input_formats.test.ts` whose values come
+  from the vendor's docs or real responses.
 - **Snapshot and manifest diffs**: on a PR that changes the connector, operations added to or removed
   from `manifest.json` should match the handler changes. A snapshot diff means the vendor's spec changed
   (`--refresh`); check whether the connector needs to follow.

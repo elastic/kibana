@@ -317,7 +317,7 @@ export const DeleteBlockedItemInputSchema = lazySchema(() =>
   z.object({
     blockedItemId: z
       .string()
-      .uuid()
+      .guid()
       .max(36)
       .describe('The ID (UUID) of the blocked item to remove. Use listBlockedItems to find it.'),
   })
