@@ -49,6 +49,7 @@ import { createFeedbackAnalysisScheduleService } from './feedback_analysis/sched
 import { createFeedbackAnalysisChangeHandler } from './feedback_analysis/change_handler';
 import { createDreamingChangeHandler } from './dreaming/change_handler';
 import type { DreamingScheduleService, DreamingWorkflowsApi } from './dreaming/schedule';
+import { upgradeManagedWorkflows } from './dreaming/upgrade_managed_workflows';
 import { createDreamingScheduleService } from './dreaming/schedule';
 import {
   createSourceAutomationsChangeHandler,
@@ -556,13 +557,14 @@ export class ContextEnginePlugin implements Plugin<
       sources: [createWorkflowExecutionsSpendSource({ getEsClient: () => internalEsClient })],
     });
 
+    const sessionEvents = createSessionEventsService(this.esClient);
     const sessionMemory = createSessionMemoryService(this.esClient);
     const sessionMemoryClientDeps: SessionMemoryClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
       spaces: startDeps.spaces,
       aiIndexService,
-      sessionEvents: createSessionEventsService(this.esClient),
+      sessionEvents,
       sessionMemory,
       backgroundWrites: this.rememberWriteTracker,
       logger: this.logger.get('session_memory'),
@@ -593,7 +595,10 @@ export class ContextEnginePlugin implements Plugin<
       core: coreStart,
       authz: startDeps.security.authz,
       spaces: startDeps.spaces,
-      recallService: createRecallService({ sessionMemoryService: sessionMemory }),
+      recallService: createRecallService({
+        sessionMemoryService: sessionMemory,
+        sessionEventsService: sessionEvents,
+      }),
       getAiIndexDataReadService: createAiIndexDataReadService,
     };
 
@@ -617,12 +622,22 @@ export class ContextEnginePlugin implements Plugin<
       ...(this.workflowsManagement ? { workflowsManagement: this.workflowsManagement } : {}),
     });
 
-    this.dreamingScheduleService = createDreamingScheduleService({
+    const dreamingScheduleService = createDreamingScheduleService({
       logger: this.logger,
       getManagedWorkflowsClient: () =>
         startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
       getWorkflowsManagement: () => this.workflowsManagementApiPromise,
       getAiIndexService: () => aiIndexService,
+    });
+    this.dreamingScheduleService = dreamingScheduleService;
+
+    // Not awaited: it backfills the batch workflows, then upgrades the stored workflows, and logs
+    // its own failures.
+    void upgradeManagedWorkflows({
+      logger: this.logger,
+      installMissingBatchWorkflows: () => dreamingScheduleService.installMissingBatchWorkflows(),
+      getManagedWorkflowsClient: () =>
+        startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
     });
 
     const soClient = coreStart.savedObjects.createInternalRepository();

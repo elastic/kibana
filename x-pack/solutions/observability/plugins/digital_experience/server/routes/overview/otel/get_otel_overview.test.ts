@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { getOtelOverview } from './get_otel_overview';
 
 // A vital whose first `good` samples are good and the rest poor, none between the thresholds.
