@@ -28,6 +28,7 @@ import { DetectionAccountService } from '../../lib/service_account/detection_acc
 import { DetectionSignalStore } from '../../lib/signals/signal_store';
 import { BaseEngineRoute } from '../base_engine_route';
 import { EngineRouteContext } from '../engine_route_context';
+import { compareReplayedSignals } from './throwaway_baseline';
 
 /**
  * A replay reads the evidence of up to 8 signals one after another, which can outlast Kibana's
@@ -103,8 +104,18 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
               abortSignal,
             });
             const cases = await replayCases({ signals, reader, now: Date.now() });
+            // TEMPORARY (debugging view until #2080): remove with throwaway_baseline.ts.
+            const baselines = await compareReplayedSignals({
+              signals,
+              store: scope.get(DetectionSignalStore),
+              spaceId,
+              abortSignal,
+            });
 
-            return { cases, reader: reader.stats() };
+            return {
+              cases: cases.map((entry, index) => ({ ...entry, baseline: baselines[index] })),
+              reader: reader.stats(),
+            };
           },
         }),
     });
