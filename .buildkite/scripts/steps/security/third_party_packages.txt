@@ -84,3 +84,7 @@ monaco-marker-data-provider
 @opentelemetry/sdk-trace
 tabbable
 @opentelemetry/otlp-grpc-exporter-base
+@configcat/sdk
+@openfeature/config-cat-core
+@openfeature/config-cat-provider
+@spotify-confidence/openfeature-server-provider-local

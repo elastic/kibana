@@ -14,13 +14,18 @@ import type {
 } from '@kbn/core/server';
 import { map, type Subscription } from 'rxjs';
 import { OpenFeature } from '@openfeature/server-sdk';
-import { LaunchDarklyProvider } from '@launchdarkly/openfeature-node-server';
 import type { LogLevelId } from '@kbn/logging';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import { DATA_VIEW_SAVED_OBJECT_TYPE } from '@kbn/data-views-plugin/common';
+import { ProviderWrapper, type ProviderAdapter } from './provider_wrapper';
+import {
+  createConfidenceAdapter,
+  createConfigCatAdapter,
+  createLaunchDarklyAdapter,
+} from './provider_adapters';
 import { initializeMetadata, MetadataService } from '../common/metadata_service';
-import { getAllFlags, registerUsageCollector } from './usage';
+import { registerUsageCollector } from './usage';
 import type { CloudExperimentsConfigType } from './config';
 
 interface CloudExperimentsPluginSetupDeps {
@@ -44,12 +49,13 @@ export class CloudExperimentsPlugin implements Plugin<void, void, CloudExperimen
       this.logger.get('metadata')
     );
 
-    const ldConfig = config.launch_darkly; // If the plugin is enabled and no flag_overrides are provided (dev mode only), launch_darkly must exist
-    if (!ldConfig && !initializerContext.env.mode.dev) {
-      // If the plugin is enabled, and it's in prod mode, launch_darkly must exist
-      // (config-schema should enforce it, but just in case).
+    const hasProviderConfig = Boolean(
+      config.launch_darkly || config.config_cat || config.confidence
+    );
+    if (!hasProviderConfig && !initializerContext.env.mode.dev) {
+      // Devs might rely on `feature_flags.overrides` instead of a provider.
       throw new Error(
-        'xpack.cloud_integrations.experiments.launch_darkly configuration should exist'
+        'One of xpack.cloud_integrations.experiments.{launch_darkly,config_cat,confidence} configurations should exist'
       );
     }
   }
@@ -73,21 +79,18 @@ export class CloudExperimentsPlugin implements Plugin<void, void, CloudExperimen
       logger: this.logger,
     });
 
-    const launchDarklyOpenFeatureProvider = this.createOpenFeatureProvider();
-    if (launchDarklyOpenFeatureProvider) {
-      core.featureFlags.setProvider(launchDarklyOpenFeatureProvider);
-      core.featureFlags.setInitialFeatureFlagsGetter(async () => {
-        const launchDarklyClient = launchDarklyOpenFeatureProvider.getClient();
-        const context = OpenFeature.getContext();
-        const { flags } = await getAllFlags(launchDarklyClient, context);
-        return flags;
-      });
+    const providerAdapter = this.createProviderAdapter();
+    const provider = providerAdapter && new ProviderWrapper(providerAdapter);
+    if (provider) {
+      core.featureFlags.setProvider(provider);
+      core.featureFlags.setInitialFeatureFlagsGetter(
+        async () => (await provider.getAllFlags(OpenFeature.getContext())) ?? {}
+      );
     }
 
-    registerUsageCollector(deps.usageCollection, () => ({
-      launchDarklyClient: launchDarklyOpenFeatureProvider?.getClient(),
-      currentContext: OpenFeature.getContext(),
-    }));
+    registerUsageCollector(deps.usageCollection, async () =>
+      provider?.getAllFlags(OpenFeature.getContext())
+    );
   }
 
   public start(core: CoreStart) {
@@ -111,22 +114,45 @@ export class CloudExperimentsPlugin implements Plugin<void, void, CloudExperimen
     });
   }
 
-  private createOpenFeatureProvider() {
-    const { launch_darkly: ldConfig } =
-      this.initializerContext.config.get<CloudExperimentsConfigType>();
+  private createProviderAdapter(): ProviderAdapter | undefined {
+    const {
+      launch_darkly: ldConfig,
+      confidence,
+      config_cat: configCatConfig,
+    } = this.initializerContext.config.get<CloudExperimentsConfigType>();
+    const { packageInfo } = this.initializerContext.env;
 
-    if (!ldConfig) return;
+    if (ldConfig) {
+      return createLaunchDarklyAdapter({
+        sdkKey: ldConfig.sdk_key,
+        logger: this.logger.get('launch-darkly'),
+        application: {
+          id: 'kibana-server',
+          version:
+            packageInfo.buildFlavor === 'serverless' ? packageInfo.buildSha : packageInfo.version,
+        },
+      });
+    }
 
-    return new LaunchDarklyProvider(ldConfig.sdk_key, {
-      logger: this.logger.get('launch-darkly'),
-      application: {
-        id: 'kibana-server',
-        version:
-          this.initializerContext.env.packageInfo.buildFlavor === 'serverless'
-            ? this.initializerContext.env.packageInfo.buildSha
-            : this.initializerContext.env.packageInfo.version,
-      },
-    });
+    if (configCatConfig) {
+      return createConfigCatAdapter({
+        sdkKey: configCatConfig.sdk_key,
+        logger: this.logger.get('config-cat'),
+        pollIntervalSeconds: configCatConfig.poll_interval.asSeconds(),
+      });
+    }
+
+    if (confidence) {
+      return createConfidenceAdapter({
+        providerOptions: {
+          flagClientSecret: confidence.sdk_key,
+          encryptionKey: confidence.encryption_key,
+          stateUpdateInterval: confidence.poll_interval.asMilliseconds(),
+        },
+        getContext: () => OpenFeature.getContext(),
+        logger: this.logger.get('confidence'),
+      });
+    }
   }
 
   private async addHasDataMetadata(core: CoreStart): Promise<{ has_data: boolean }> {

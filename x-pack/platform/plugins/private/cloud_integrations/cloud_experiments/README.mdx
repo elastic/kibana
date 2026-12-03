@@ -12,10 +12,52 @@ tags: ['kibana', 'dev', 'contributor', 'api docs', 'cloud', 'a/b testing', 'expe
 > [!NOTE]  
 > This plugin no-longer exposes any evaluation APIs. Refer to <DocLink id="kibFeatureFlagsService" /> for more information about how to interact with feature flags.
 
-This plugin registers the LaunchDarkly provider and the evaluation context on the server. Segmentation metadata, including `has_data`, is updated there.
+This plugin registers the feature flag provider (LaunchDarkly, ConfigCat or Confidence) and the evaluation context on the server. Segmentation metadata, including `has_data`, is updated there.
 The browser feature-flags service reads Kibana's internal OFREP endpoints, so this plugin has no browser bundle and the client ID stays on the server.  
 
 The `cloudExperiments` plugin is disabled by default and only enabled on Elastic Cloud deployments.
+
+## Feature flag providers
+
+The plugin supports three providers. Only the provider's SDK is loaded, when the provider initializes.
+
+```yaml
+xpack.cloud_integrations.experiments:
+  launch_darkly:
+    sdk_key: '...'
+  config_cat:
+    sdk_key: '...'
+    poll_interval: 5m # default
+  confidence:
+    sdk_key: '...' # flag client secret
+    encryption_key: '...' # 64 hexadecimal characters
+    poll_interval: 10s # default
+```
+
+If several providers are configured, the plugin uses the first one in this order: `launch_darkly`, `config_cat`, `confidence`. Outside dev mode, at least one of them must be configured.
+
+### Flag keys
+
+Kibana's flag keys (e.g. `fleet.enableOtlpOutput`) are translated into each provider's naming rules, so flags must be created in the provider under the translated key:
+
+| Provider | Translation | Example |
+|---|---|---|
+| LaunchDarkly | None | `fleet.enableOtlpOutput` |
+| ConfigCat | `.` becomes `--` | `fleet--enableOtlpOutput` |
+| Confidence | `.` becomes `---`, and an uppercase letter becomes `--` plus its lowercase form. Each flag holds its value in a `value` property. | `fleet---enable--otlp--output` |
+
+Confidence only supports keys made of letters, digits and dots. Other keys (e.g. with `_`, `-` or `:`) always evaluate to their default values.
+
+### Evaluation context per provider
+
+- **LaunchDarkly** and **Confidence** receive the context as described below.
+- **ConfigCat** doesn't support nested attributes, so the context is flattened into dot-separated attributes (e.g. `kibana.has_data`). Dates such as `organization.trial_end_date` are sent as seconds since the epoch, which ConfigCat's date comparators accept.
+
+### Switching providers
+
+1. Recreate the flags, segments and targeting rules in the new provider, using the translated keys and the context attributes above. Any flag missing from the new provider evaluates to its default value in code.
+2. Add the new provider's configuration.
+3. Remove the configuration of the providers that take precedence over it. For example, a deployment keeps using LaunchDarkly while `launch_darkly` is configured.
 
 ## Evaluation Context
 

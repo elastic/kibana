@@ -310,6 +310,22 @@ describe('FeatureFlagsService Server', () => {
       expect(observedValues).toEqual([value, value, value]);
     });
 
+    test('reevaluates all observed flags when the provider does not tell which flags changed', async () => {
+      jest.useFakeTimers();
+      const observedValues: boolean[] = [];
+      startContract.getBooleanValue$('my-flag', false).subscribe((v) => observedValues.push(v));
+      await jest.advanceTimersByTimeAsync(10);
+      expect(observedValues).toEqual([false]);
+
+      addHandlerSpy.mock.calls[0][1]({});
+      await jest.advanceTimersByTimeAsync(10);
+      expect(observedValues).toEqual([false, false]);
+
+      addHandlerSpy.mock.calls[0][1]();
+      await jest.advanceTimersByTimeAsync(10);
+      expect(observedValues).toEqual([false, false, false]);
+    });
+
     test('debounces rapid triggers and queues one that arrives during an evaluation', async () => {
       jest.useFakeTimers();
       let resolveEvaluation: (value: boolean) => void = () => {};
@@ -1074,6 +1090,18 @@ describe('FeatureFlagsService Server', () => {
       setInitialFeatureFlagsGetter(mockGetter);
       await expect(getInitialFeatureFlags()).resolves.toEqual({ myFlag: true });
       expect(mockGetter).toHaveBeenCalledTimes(1);
+    });
+
+    test('returns empty initial feature flags and logs a warning if the getter fails', async () => {
+      const { setInitialFeatureFlagsGetter, getInitialFeatureFlags } = featureFlagsService.setup({
+        http: httpServiceMock.createInternalSetupContract(),
+        savedObjects: savedObjectsServiceMock.createInternalSetupContract(),
+      });
+      setInitialFeatureFlagsGetter(jest.fn().mockRejectedValue(new Error('Provider is not ready')));
+      await expect(getInitialFeatureFlags()).resolves.toEqual({});
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Failed to get the initial feature flags: Error: Provider is not ready'
+      );
     });
   });
 
