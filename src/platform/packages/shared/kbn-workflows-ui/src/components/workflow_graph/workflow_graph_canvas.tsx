@@ -77,6 +77,8 @@ export interface WorkflowGraphCanvasProps {
   /** Optional precomputed transform result for this workflow snapshot. */
   readonly transformed?: TransformResult;
   readonly stepExecutions?: WorkflowStepExecutionDto[];
+  /** The trigger type that fired the shown execution; only that trigger is lit. */
+  readonly triggeredBy?: string;
   readonly isYamlValid: boolean;
   /** Optional UI rendered inside the ReactFlow canvas (e.g. top-left toolbar). */
   readonly toolbar?: React.ReactNode;
@@ -182,6 +184,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     workflow,
     transformed,
     stepExecutions,
+    triggeredBy,
     isYamlValid,
     toolbar,
     selectedStepId,
@@ -238,6 +241,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     workflow,
     transformed,
     stepExecutions,
+    triggeredBy,
     direction,
     onPerfMark,
     onLayoutFailed,

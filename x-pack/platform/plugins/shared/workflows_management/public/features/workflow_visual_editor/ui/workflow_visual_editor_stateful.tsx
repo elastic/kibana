@@ -57,6 +57,7 @@ import {
   selectEditorWorkflowDefinition,
   selectEditorWorkflowGraph,
   selectEditorYaml,
+  selectExecution,
   selectIsExecutionsTab,
   selectIsYamlSyntaxValid,
   selectStepExecutions,
@@ -329,6 +330,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
 
   const definition = useSelector(selectEditorWorkflowDefinition);
   const stepExecutions = useSelector(selectStepExecutions);
+  const triggeredBy = useSelector(selectExecution)?.triggeredBy;
   const treeRuns = useSelector(selectTreeRuns);
   const isExecutionsTab = useSelector(selectIsExecutionsTab);
   const isYamlValid = useSelector(selectIsYamlSyntaxValid) ?? true;
@@ -1171,6 +1173,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         workflow={workflow}
         transformed={transformed}
         stepExecutions={stepExecutions}
+        triggeredBy={triggeredBy}
         isYamlValid={isYamlValid}
         selectedStepId={selectedStepId}
         selectedNodePanelInset={floatingPanelOpen ? panelWidth + PANEL_MARGIN : undefined}

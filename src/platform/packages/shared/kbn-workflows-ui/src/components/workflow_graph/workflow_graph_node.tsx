@@ -326,6 +326,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
           setMenu({ open: true, at: { x: e.clientX, y: e.clientY } });
         }}
         data-test-subj={`workflowGraphNode-${node.id}`}
+        data-execution-status={stepExecution?.status}
         css={[
           {
             position: 'relative',

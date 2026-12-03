@@ -656,6 +656,126 @@ describe('useWorkflowLayout', () => {
       expect(traversedOf(findForkEdge(edges, 'gate', 'then'))).toBe(false);
       expect(traversedOf(findForkEdge(edges, 'gate', 'else'))).toBe(false);
     });
+
+    it('highlights the taken branch of a failed gate whose child ran', () => {
+      const workflow = minimal({
+        steps: [
+          {
+            name: 'gate',
+            type: 'if',
+            condition: 'x',
+            steps: [{ name: 'then_step', type: 'http' }],
+          },
+          { name: 'after', type: 'http' },
+        ] as unknown as WorkflowYaml['steps'],
+      });
+      const stepExecutions = [
+        stepExec('gate', ExecutionStatus.FAILED),
+        stepExec('then_step', ExecutionStatus.FAILED, { gate: 'gate', scopeId: 'true' }),
+      ];
+      const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+      const { edges } = result.current;
+
+      expect(traversedOf(findForkEdge(edges, 'gate', 'then'))).toBe(true);
+      expect(traversedOf(findForkEdge(edges, 'gate', 'else'))).toBe(false);
+      // The join only lights once the engine has completed the gate.
+      expect(traversedOf(edges.find((e) => e.source === 'gate-join'))).toBe(false);
+    });
+
+    describe('a step behind an `if:` guard', () => {
+      // The engine records a guard as its own `if_<step>` execution; a step whose guard was false
+      // has no execution of its own, yet execution continues past it.
+      const workflow = minimal({
+        steps: [
+          { name: 'first', type: 'http' },
+          { name: 'guarded', type: 'http', if: 'false' },
+          { name: 'last', type: 'http' },
+        ] as unknown as WorkflowYaml['steps'],
+      });
+      const edgeAfterGuarded = (
+        stepExecutions: WorkflowStepExecutionDto[]
+      ): boolean | undefined => {
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+        return traversedOf(
+          result.current.edges.find((e) => e.source === 'guarded' && e.target === 'last')
+        );
+      };
+
+      it('highlights the edge after a step whose guard was false', () => {
+        expect(
+          edgeAfterGuarded([
+            stepExec('first', ExecutionStatus.COMPLETED),
+            stepExec('if_guarded', ExecutionStatus.COMPLETED),
+            stepExec('last', ExecutionStatus.COMPLETED),
+          ])
+        ).toBe(true);
+      });
+
+      it('leaves the edge grey when the step itself ran and failed', () => {
+        expect(
+          edgeAfterGuarded([
+            stepExec('first', ExecutionStatus.COMPLETED),
+            stepExec('if_guarded', ExecutionStatus.COMPLETED),
+            stepExec('guarded', ExecutionStatus.FAILED),
+          ])
+        ).toBe(false);
+      });
+
+      it('leaves the edge grey while the guard has not been evaluated', () => {
+        expect(edgeAfterGuarded([stepExec('first', ExecutionStatus.COMPLETED)])).toBe(false);
+      });
+    });
+
+    describe('with several triggers', () => {
+      const workflow = minimal({
+        triggers: [
+          { type: 'manual', enabled: true },
+          { type: 'scheduled', enabled: true, with: { every: '1d' } },
+        ] as unknown as WorkflowYaml['triggers'],
+        steps: [{ name: 'first', type: 'http' }] as unknown as WorkflowYaml['steps'],
+      });
+      const stepExecutions = [stepExec('first', ExecutionStatus.COMPLETED)];
+      const triggerStatus = (
+        nodes: ReturnType<typeof useWorkflowLayout>['nodes'],
+        id: string
+      ): string | undefined =>
+        (
+          nodes.find((n) => n.id === id)?.data as
+            | { stepExecution?: { status?: string } }
+            | undefined
+        )?.stepExecution?.status;
+
+      it('lights only the trigger that fired the run', () => {
+        const { result } = renderHook(() =>
+          useWorkflowLayout({ workflow, stepExecutions, triggeredBy: 'manual' })
+        );
+        const { nodes, edges } = result.current;
+
+        expect(triggerStatus(nodes, 'manual')).toBe(ExecutionStatus.COMPLETED);
+        expect(triggerStatus(nodes, 'scheduled')).toBeUndefined();
+        expect(traversedOf(edges.find((e) => e.source === 'manual'))).toBe(true);
+        expect(traversedOf(edges.find((e) => e.source === 'scheduled'))).toBe(false);
+      });
+
+      it('lights no trigger when triggeredBy matches none of them', () => {
+        const { result } = renderHook(() =>
+          useWorkflowLayout({ workflow, stepExecutions, triggeredBy: 'alert' })
+        );
+        const { nodes, edges } = result.current;
+
+        expect(triggerStatus(nodes, 'manual')).toBeUndefined();
+        expect(triggerStatus(nodes, 'scheduled')).toBeUndefined();
+        expect(traversedOf(edges.find((e) => e.source === 'manual'))).toBe(false);
+        expect(traversedOf(edges.find((e) => e.source === 'scheduled'))).toBe(false);
+      });
+
+      it('lights every trigger when the caller does not say which one fired', () => {
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+
+        expect(triggerStatus(result.current.nodes, 'manual')).toBe(ExecutionStatus.COMPLETED);
+        expect(triggerStatus(result.current.nodes, 'scheduled')).toBe(ExecutionStatus.COMPLETED);
+      });
+    });
   });
   describe('layout cache key', () => {
     const switchWorkflow = (cases: unknown[]) =>

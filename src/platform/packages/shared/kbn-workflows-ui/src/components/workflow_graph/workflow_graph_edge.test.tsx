@@ -410,3 +410,64 @@ describe('WorkflowGraphEdge — pointer events', () => {
     expect(path?.style.pointerEvents).toBe('none');
   });
 });
+
+describe('WorkflowGraphEdge — execution state', () => {
+  const labelOf = (): HTMLElement => screen.getByTestId('workflowGraphEdgeLabel');
+
+  it('draws a traversed branch label in the colours of the traversed stroke', () => {
+    renderSingleEdge(
+      makeEdgeProps({
+        id: 'e-then',
+        data: { label: 'true', branchType: 'then', traversed: true },
+      })
+    );
+    const path = document.querySelector('path.react-flow__edge-path') as SVGPathElement | null;
+    const stroke = path?.style.stroke;
+    cleanup();
+    renderSingleEdge(
+      makeEdgeProps({
+        id: 'e-else',
+        data: { label: 'false', branchType: 'else', traversed: false },
+      })
+    );
+    const idleBorder = window.getComputedStyle(labelOf()).borderColor;
+    cleanup();
+    renderSingleEdge(
+      makeEdgeProps({
+        id: 'e-then',
+        data: { label: 'true', branchType: 'then', traversed: true },
+      })
+    );
+
+    expect(stroke).toBeTruthy();
+    expect(window.getComputedStyle(labelOf()).borderColor).not.toBe(idleBorder);
+    expect(window.getComputedStyle(labelOf()).borderColor.toLowerCase()).toBe(
+      stroke?.toLowerCase()
+    );
+  });
+
+  it('exposes whether the edge and its label are traversed', () => {
+    renderSingleEdge(
+      makeEdgeProps({
+        id: 'e-then',
+        data: { label: 'true', branchType: 'then', traversed: true },
+      })
+    );
+
+    expect(screen.getByTestId('workflowGraphEdge-e-then')).toHaveAttribute(
+      'data-traversed',
+      'true'
+    );
+    expect(labelOf()).toHaveAttribute('data-traversed', 'true');
+  });
+
+  it('marks an edge that was not taken as not traversed', () => {
+    renderSingleEdge(makeEdgeProps({ id: 'e-else', data: { label: 'false', branchType: 'else' } }));
+
+    expect(screen.getByTestId('workflowGraphEdge-e-else')).toHaveAttribute(
+      'data-traversed',
+      'false'
+    );
+    expect(labelOf()).toHaveAttribute('data-traversed', 'false');
+  });
+});

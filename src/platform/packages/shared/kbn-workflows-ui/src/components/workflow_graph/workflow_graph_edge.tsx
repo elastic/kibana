@@ -123,6 +123,8 @@ function WorkflowGraphEdgeInner(props: WorkflowEdgeProps) {
       </defs>
       <path
         id={id}
+        data-test-subj={`workflowGraphEdge-${id}`}
+        data-traversed={traversed}
         pathLength={drawIn ? 1 : undefined}
         // Edges are display-only: a hit-testable 1px stroke (React Flow lifts edges inside containers
         // above the add-step hover strips) would un-hover the strip on the wire's centre line.
@@ -173,15 +175,24 @@ function WorkflowGraphEdgeInner(props: WorkflowEdgeProps) {
                   ? euiTheme.colors.backgroundBaseDanger
                   : euiTheme.colors.backgroundBasePlain,
                 border: `1px ${isBranchEdge && !isFailure ? 'dashed' : 'solid'} ${
-                  isFailure ? euiTheme.colors.borderBaseDanger : euiTheme.colors.borderBaseProminent
+                  isFailure
+                    ? euiTheme.colors.borderBaseDanger
+                    : traversed
+                      ? euiTheme.colors.success
+                      : euiTheme.colors.borderBaseProminent
                 }`,
-                color: isFailure ? euiTheme.colors.textDanger : euiTheme.colors.textParagraph,
+                color: isFailure
+                  ? euiTheme.colors.textDanger
+                  : traversed
+                    ? euiTheme.colors.textSuccess
+                    : euiTheme.colors.textParagraph,
                 whiteSpace: 'nowrap',
               },
               pillShadow,
             ]}
             data-test-subj={isFailure ? 'workflowGraphEdgeFailureLabel' : 'workflowGraphEdgeLabel'}
             data-label={fullLabel}
+            data-traversed={traversed}
           >
             <EuiToolTip content={fullLabel} position="top">
               {/* eslint-disable-next-line @elastic/eui/tooltip-focusable-anchor */}
