@@ -236,6 +236,8 @@ export interface MobileCrashGroup {
   type: string | null;
   /** The latest crash's. */
   message: string | null;
+  /** A freeze group's first frame, which its message, only a duration, can't tell; `null` for crashes. */
+  topFrame: string | null;
   /** Installations that crashed, so a device stuck in a crash loop counts once. */
   users: number;
   events: number;

@@ -310,7 +310,9 @@ on serverless and stateful.
   instead, fingerprinted as crashes are: an ANR by its JVM frames, line numbers aside, and a hang by
   its main thread's frames without their load addresses: an unsymbolicated frame keeps its offset
   into the image, a symbolicated one its symbol without the offset into it (the `hang` rule of
-  `CRASH_FRAME_RULES`), which an ingest-time fingerprint must apply too. A freeze is sent as it
+  `CRASH_FRAME_RULES`), which an ingest-time fingerprint must apply too. As a freeze's message only
+  says how long it lasted, a freeze group's row reads its `topFrame`, the first of those frames
+  (`TOP_FRAME_RULE`), under its type, and its latest message on hover. A freeze is sent as it
   happens, so it's dated at its `@timestamp`, never sent late, and read only up to the range's end
   (`crashScanEnd`); the newest-release lookup behind "New in" still reads the crashes sent up to 24
   hours later, as one can be a newer release's first sighting. The Crashes tab's **Crashes / ANRs

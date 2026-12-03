@@ -154,6 +154,19 @@ describe('withCrashGroupStats', () => {
   it('ranks by affected users, so a crash loop on one device does not lead', () => {
     expect(query).toContain('| SORT users DESC, events DESC | LIMIT 100');
   });
+
+  it('reads the top frame of freeze groups only, from the frames they are grouped on', () => {
+    const freezes = withCrashGroupStats(
+      withCrashFingerprint(
+        crashEvents({ serviceName: 'ride-ios', start: START, end: END }, { kind: 'freezes' })
+      ),
+      'freezes'
+    ).print('basic');
+
+    expect(query).not.toContain('top_frame');
+    expect(freezes).toContain('top_frame = LAST(REPLACE(CASE(');
+    expect(freezes).toContain('"(?s)^[ \\\\t]*(?:at |\\\\d+ )?([^\\\\n]*).*$", "$1"), crash_time)');
+  });
 });
 
 describe('withCrashGroupHistory', () => {

@@ -57,6 +57,7 @@ const toCrashGroup = (
   fingerprint: row[RESULT_COLUMNS.fingerprint],
   type: row[RESULT_COLUMNS.exceptionType] ?? null,
   message: row[RESULT_COLUMNS.message] ?? null,
+  topFrame: row[RESULT_COLUMNS.topFrame] || null,
   users: row[RESULT_COLUMNS.users],
   events: row[RESULT_COLUMNS.events],
   sessions: row[RESULT_COLUMNS.sessions],
@@ -91,7 +92,10 @@ export const getCrashGroups = async ({
   const rows = await runEsql<CrashGroupRow>(
     esClient,
     'get_mobile_crash_groups',
-    withCrashGroupStats(withCrashFingerprint(crashEvents({ ...filters, start, end }, { kind }))),
+    withCrashGroupStats(
+      withCrashFingerprint(crashEvents({ ...filters, start, end }, { kind })),
+      kind
+    ),
     timeFilter(start, crashScanEnd(end, kind), environment)
   );
   if (rows.length === 0) {

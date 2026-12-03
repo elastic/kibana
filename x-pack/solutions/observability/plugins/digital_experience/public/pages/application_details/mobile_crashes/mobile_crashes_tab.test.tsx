@@ -49,6 +49,7 @@ const GROUP: MobileCrashGroup = {
   fingerprint: 'npe',
   type: 'java.lang.NullPointerException',
   message: null,
+  topFrame: null,
   users: 1,
   events: 1,
   sessions: 1,

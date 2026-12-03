@@ -199,6 +199,22 @@ export const crashFrames = (): ESQLAstExpression => {
 };
 
 /**
+ * The first of a crash's frames as `crashFrames` reads them, without a hang frame's index or a JVM
+ * frame's `at`, e.g. `RideIos + 112` or `com.example.Feed.load(Feed.java)`.
+ */
+export const TOP_FRAME_RULE = {
+  pattern: '^[ \\t]*(?:at |\\d+ )?([^\\n]*).*$',
+  replacement: '$1',
+  dotAll: true,
+} as const satisfies CrashFrameRule;
+
+/**
+ * A crash's first frame, as an ES|QL expression: what tells apart the groups of a type whose
+ * message varies with each crash, as a freeze's duration. An empty string without frames.
+ */
+export const topFrame = (): ESQLAstExpression => withRule(crashFrames(), TOP_FRAME_RULE);
+
+/**
  * A crash's group: the stored fingerprint, or the SHA-256 of its type and frames, so that a rebuild or
  * another launch of the same crash lands in the same group. The computed one is temporary: an
  * ingest-time fingerprint will replace it (https://github.com/elastic/rum-dev/issues/51).

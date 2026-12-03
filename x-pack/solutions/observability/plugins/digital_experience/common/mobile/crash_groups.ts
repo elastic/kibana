@@ -17,6 +17,7 @@ import {
   reportOsVersion,
   reportRelease,
   sightedRelease,
+  topFrame,
 } from './crash_fingerprint';
 import {
   CRASH_DELAY_MS,
@@ -235,28 +236,37 @@ export const withCrashFingerprint = (query: ComposerQuery): ComposerQuery =>
 
 /**
  * One row per crash group, the most affected users first: a device stuck in a crash loop inflates
- * the events, not the users.
+ * the events, not the users. Freeze groups also read their latest `top_frame`, as a freeze's
+ * message only says how long it lasted.
  */
-export const withCrashGroupStats = (query: ComposerQuery): ComposerQuery => {
+export const withCrashGroupStats = (
+  query: ComposerQuery,
+  kind: CrashGroupKind = 'crashes'
+): ComposerQuery => {
   const crashTime = resultColumn('crashTime');
   const users = resultColumn('users');
   const events = resultColumn('events');
-  return query.pipe`STATS
-      ${users} = COUNT_DISTINCT(${nonEmpty(mobileColumn('installationId'))}),
-      ${events} = COUNT(*),
-      ${resultColumn('sessions')} = COUNT_DISTINCT(${nonEmpty(mobileColumn('sessionId'))}),
-      ${resultColumn('firstSeen')} = MIN(${crashTime}),
-      ${resultColumn('lastSeen')} = MAX(${crashTime}),
-      ${resultColumn('exceptionType')} = LAST(${mobileColumn('exceptionType')}, ${crashTime}),
-      ${resultColumn('message')} = LAST(${mobileColumn('exceptionMessage')}, ${crashTime}),
-      ${resultColumn('firstRelease')} = FIRST(${resultColumn('crashRelease')}, ${crashTime}),
-      ${resultColumn('lastRelease')} = LAST(${resultColumn('crashRelease')}, ${crashTime}),
-      ${resultColumn('iosReports')} = COUNT(*) WHERE ${isIosReport()},
-      ${resultColumn('storedFingerprints')} = COUNT(*) WHERE ${mobileColumn(
-        'exceptionFingerprint'
-      )} IS NOT NULL
-    BY ${resultColumn('fingerprint')}`.pipe`SORT ${users} DESC, ${events} DESC`
-    .pipe`LIMIT ${ERROR_GROUPS_ROWS}`;
+  const stats = [
+    esql.exp`${users} = COUNT_DISTINCT(${nonEmpty(mobileColumn('installationId'))})`,
+    esql.exp`${events} = COUNT(*)`,
+    esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${nonEmpty(mobileColumn('sessionId'))})`,
+    esql.exp`${resultColumn('firstSeen')} = MIN(${crashTime})`,
+    esql.exp`${resultColumn('lastSeen')} = MAX(${crashTime})`,
+    esql.exp`${resultColumn('exceptionType')} = LAST(${mobileColumn('exceptionType')}, ${crashTime})`,
+    esql.exp`${resultColumn('message')} = LAST(${mobileColumn('exceptionMessage')}, ${crashTime})`,
+    ...(kind === 'freezes'
+      ? [esql.exp`${resultColumn('topFrame')} = LAST(${topFrame()}, ${crashTime})`]
+      : []),
+    esql.exp`${resultColumn('firstRelease')} = FIRST(${resultColumn('crashRelease')}, ${crashTime})`,
+    esql.exp`${resultColumn('lastRelease')} = LAST(${resultColumn('crashRelease')}, ${crashTime})`,
+    Builder.expression.where([esql.exp`${resultColumn('iosReports')} = COUNT(*)`, isIosReport()]),
+    Builder.expression.where([
+      esql.exp`${resultColumn('storedFingerprints')} = COUNT(*)`,
+      esql.exp`${mobileColumn('exceptionFingerprint')} IS NOT NULL`,
+    ]),
+  ];
+  return query.pipe`STATS ${stats} BY ${resultColumn('fingerprint')}`
+    .pipe`SORT ${users} DESC, ${events} DESC`.pipe`LIMIT ${ERROR_GROUPS_ROWS}`;
 };
 
 /** The releases each of `fingerprints` crashed on, and its first crash. */
@@ -291,6 +301,8 @@ export interface CrashGroupRow {
   [RESULT_COLUMNS.lastSeen]: string;
   [RESULT_COLUMNS.exceptionType]?: string | null;
   [RESULT_COLUMNS.message]?: string | null;
+  /** A freeze group's; empty without frames. */
+  [RESULT_COLUMNS.topFrame]?: string | null;
   [RESULT_COLUMNS.firstRelease]?: string | null;
   [RESULT_COLUMNS.lastRelease]?: string | null;
   /** Crashes reported as EDOT iOS reports, whose fingerprint changes with every build. */

@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import { EuiFlexGrid, EuiFlexItem, EuiSpacer } from '@elastic/eui';
+import { chunk } from 'lodash';
+import { EuiFlexGrid, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { FREEZE_KINDS } from '../../../../../common/mobile/fields';
@@ -141,6 +142,23 @@ function FreezeRatesContent({
   }
   const showsAndroid = hasAndroid && anr.isReported;
   const showsIos = hasIos && hang.isReported;
+  const panels = [
+    ...(showsAndroid
+      ? [<AnrRateChart key="anrRate" anr={anr} onTimeRangeSelect={onTimeRangeSelect} />]
+      : []),
+    ...(showsAndroid && devices.length > 0
+      ? [<DeviceAnrTable key="deviceAnrRates" devices={devices} />]
+      : []),
+    ...(showsIos
+      ? [
+          <HangDurationsChart
+            key="hangDurations"
+            hangDurations={hangDurations}
+            hangThresholds={hangThresholds}
+          />,
+        ]
+      : []),
+  ];
 
   return (
     <>
@@ -170,25 +188,16 @@ function FreezeRatesContent({
           <EuiSpacer size="m" />
         </>
       )}
-      <EuiFlexGrid columns={2} gutterSize="m">
-        {showsAndroid && (
-          <>
-            <EuiFlexItem>
-              <AnrRateChart anr={anr} onTimeRangeSelect={onTimeRangeSelect} />
-            </EuiFlexItem>
-            {devices.length > 0 && (
-              <EuiFlexItem>
-                <DeviceAnrTable devices={devices} />
-              </EuiFlexItem>
-            )}
-          </>
-        )}
-        {showsIos && (
-          <EuiFlexItem>
-            <HangDurationsChart hangDurations={hangDurations} hangThresholds={hangThresholds} />
-          </EuiFlexItem>
-        )}
-      </EuiFlexGrid>
+      {/* Two a row, and a panel alone in its row takes all of it rather than leaving half empty */}
+      <EuiFlexGroup direction="column" gutterSize="m">
+        {chunk(panels, 2).map((row) => (
+          <EuiFlexGroup key={row.map(({ key }) => key).join()} gutterSize="m">
+            {row.map((panel) => (
+              <EuiFlexItem key={panel.key}>{panel}</EuiFlexItem>
+            ))}
+          </EuiFlexGroup>
+        ))}
+      </EuiFlexGroup>
     </>
   );
 }

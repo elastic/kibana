@@ -67,6 +67,28 @@ function Seen({ seen: { time, release } }: { seen: CrashGroupSeen }) {
 }
 
 /**
+ * A freeze group's first frame, which stays as new freezes arrive, its latest message on hover; a
+ * crash group's latest message.
+ */
+function GroupSubtitle({ message, topFrame }: Pick<MobileCrashGroup, 'message' | 'topFrame'>) {
+  const subtitle = topFrame ?? message;
+  if (!subtitle) {
+    return null;
+  }
+  return (
+    <EuiText
+      size="xs"
+      color="subdued"
+      className="eui-textTruncate"
+      title={topFrame && message ? `${topFrame}\n${message}` : subtitle}
+      data-test-subj="digitalExperienceMobileCrashGroupSubtitle"
+    >
+      {subtitle}
+    </EuiText>
+  );
+}
+
+/**
  * A mobile application's crash or freeze groups, the most affected users first, each opening its
  * detail. Groups only the newest release had are marked new in it.
  */
@@ -106,7 +128,10 @@ export function MobileCrashGroupsTable({
       field: 'type',
       name: labels.group,
       nameTooltip: { content: labels.groupTooltip },
-      render: (type: string | null, { fingerprint, message, newInRelease }: MobileCrashGroup) => (
+      render: (
+        type: string | null,
+        { fingerprint, message, topFrame, newInRelease }: MobileCrashGroup
+      ) => (
         <div className="eui-textTruncate">
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
             {/* Shrinks below its text, so a long type ends in an ellipsis before the badge. */}
@@ -140,11 +165,7 @@ export function MobileCrashGroupsTable({
               </EuiFlexItem>
             )}
           </EuiFlexGroup>
-          {message && (
-            <EuiText size="xs" color="subdued" className="eui-textTruncate" title={message}>
-              {message}
-            </EuiText>
-          )}
+          <GroupSubtitle message={message} topFrame={topFrame} />
         </div>
       ),
     },

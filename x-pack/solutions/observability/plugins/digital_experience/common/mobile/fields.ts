@@ -148,6 +148,7 @@ export const RESULT_COLUMNS = {
   events: 'events',
   exceptionType: 'exception_type',
   message: 'message',
+  topFrame: 'top_frame',
   firstRelease: 'first_release',
   lastRelease: 'last_release',
   releases: 'releases',

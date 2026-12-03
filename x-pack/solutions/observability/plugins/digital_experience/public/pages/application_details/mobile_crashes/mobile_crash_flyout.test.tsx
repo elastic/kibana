@@ -32,6 +32,7 @@ const GROUP: MobileCrashGroup = {
   fingerprint: 'npe',
   type: 'java.lang.NullPointerException',
   message: 'TrackRecorder is null',
+  topFrame: null,
   users: 184,
   events: 201,
   sessions: 190,
