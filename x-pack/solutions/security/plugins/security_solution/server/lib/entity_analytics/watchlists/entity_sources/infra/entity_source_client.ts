@@ -79,6 +79,7 @@ export class WatchlistEntitySourceClient {
   }
 
   async create(
+    savedObjectId: string,
     attributes: MonitoringEntitySourceAttributes,
     request?: KibanaRequest
   ): Promise<MonitoringEntitySource> {
@@ -98,13 +99,14 @@ export class WatchlistEntitySourceClient {
       await this.dependencies.soClient.create<MonitoringEntitySourceAttributes>(
         watchlistEntitySourceTypeName,
         { ...attributes, ...apiKey, managed: attributes.managed ?? false },
-        { refresh: 'wait_for' }
+        { id: savedObjectId, refresh: 'wait_for' }
       );
 
     return { ...created, id };
   }
 
   async upsert(
+    savedObjectId: string,
     source: Partial<MonitoringEntitySource>,
     request?: KibanaRequest
   ): Promise<UpsertResult> {
@@ -118,7 +120,7 @@ export class WatchlistEntitySourceClient {
       return { action: 'updated', source: updated };
     }
 
-    const created = await this.create(source, request);
+    const created = await this.create(savedObjectId, source, request);
     return { action: 'created', source: created };
   }
 

@@ -7,11 +7,12 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { esql } from '@elastic/esql';
+import { CRASH_DELAY_MS } from '../../common/mobile/crash_time';
 import {
   createTracedEsClientMock,
   esqlResponse,
 } from './create_digital_experience_traced_es_client.test_helpers';
-import { runEsql, timeFilter } from './esql';
+import { mobileTimeFilter, runEsql, timeFilter } from './esql';
 
 const verificationError = (reason: string) =>
   new errors.ResponseError({
@@ -72,6 +73,32 @@ describe('timeFilter', () => {
       bool: {
         filter: [
           { range: { '@timestamp': { gte: 1000, lt: 2000, format: 'epoch_millis' } } },
+          { match_all: {} },
+        ],
+      },
+    });
+  });
+});
+
+describe('mobileTimeFilter', () => {
+  it('reads the range and only the crashes sent up to CRASH_DELAY_MS after it', () => {
+    expect(mobileTimeFilter(1000, 2000, undefined)).toEqual({
+      bool: {
+        filter: [
+          {
+            range: {
+              '@timestamp': { gte: 1000, lt: 2000 + CRASH_DELAY_MS, format: 'epoch_millis' },
+            },
+          },
+          {
+            bool: {
+              should: [
+                { range: { '@timestamp': { lt: 2000, format: 'epoch_millis' } } },
+                { terms: { event_name: ['app.crash', 'crash'] } },
+              ],
+              minimum_should_match: 1,
+            },
+          },
           { match_all: {} },
         ],
       },
