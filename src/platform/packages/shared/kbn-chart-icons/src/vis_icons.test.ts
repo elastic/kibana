@@ -39,12 +39,9 @@ describe('resolveVisIcon', () => {
     'server',
     'sortUp',
     'warning',
-  ])(
-    'resolves the identifier "%s" to the EUI icon of the same name',
-    (iconId) => {
-      expect(resolveVisIcon(iconId)).toBe(iconId);
-    }
-  );
+  ])('resolves the identifier "%s" to the EUI icon of the same name', (iconId) => {
+    expect(resolveVisIcon(iconId)).toBe(iconId);
+  });
 
   it('resolves Kibana-owned identifiers to their icon components', () => {
     expect(resolveVisIcon('circle')).toBe(IconCircle);
