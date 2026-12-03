@@ -64,13 +64,13 @@ The Microsoft Entra ID connector exposes the following actions. List actions ret
 
 After you create a user or group, Microsoft Graph might report it as not found for up to a minute while the change replicates. If that happens, retry the call.
 
-Each action sends its requests once and doesn't follow redirects. When Microsoft Graph returns an error, the action fails with the status and the message from Microsoft Graph. Actions that look up or change one user, group, or assignment return `found: false` or a `status` of `notFound` when Microsoft Graph answers `404`, except `addUserToGroup`, which fails the action. Microsoft Graph answers `400` for some IDs it can't resolve, and that also fails the action, so an unknown user can take either path.
+Each action sends its requests once and doesn't follow redirects. When Microsoft Graph returns an error, the action fails with the HTTP status, the error code, and the message from Microsoft Graph. Actions that look up or change one user, group, or assignment return `found: false` or a `status` of `notFound` when Microsoft Graph answers `404`, except `addUserToGroup`, which fails the action. Microsoft Graph answers `400` for some IDs it can't resolve, and that also fails the action, so an unknown user can take either path.
 
 ### Users
 
 `getUser`
-:   Gets one user by object ID, user principal name, or email address. Returns `found`, `resolvedBy` (`id`, `userPrincipalName`, or `mail`), and the user's `id`, `userPrincipalName`, `displayName`, `mail`, `accountEnabled`, `department`, `jobTitle`, `signInSessionsValidFromDateTime`, and `lastPasswordChangeDateTime`. `found` is `false` when no user matches. An email address shared by several users is an error that lists their IDs.
-    - `userId` (required): Object ID, user principal name, or email address.
+:   Gets one user by object ID or user principal name. To look a user up by email address, use `listUsers` with a `mail` filter. Returns `found`, `resolvedBy` (`id` or `userPrincipalName`), and the user's `id`, `userPrincipalName`, `displayName`, `mail`, `accountEnabled`, `department`, `jobTitle`, `signInSessionsValidFromDateTime`, and `lastPasswordChangeDateTime`. `found` is `false` when no user matches.
+    - `userId` (required): Object ID or user principal name.
     - `select` (optional): Property names to return instead of the default list. The result always includes `id`.
 
 `listUsers`
@@ -125,12 +125,6 @@ Each action sends its requests once and doesn't follow redirects. When Microsoft
     - `userId` (required): Object ID or user principal name.
     - `methodType` (required): `fido2`, `email`, `microsoftAuthenticator`, `phone`, `softwareOath`, `windowsHelloForBusiness`, or `temporaryAccessPass`.
     - `methodId` (required): The method's `id` from `getUserAuthMethods`.
-
-`resetUserMfa`
-:   Removes every removable method so the user must register MFA again. The action keeps the password. It removes the other methods first, then the phones, and the mobile phone after the alternate mobile phone. Returns `removed`, `failed` (with the reason), and `skipped`. The action doesn't roll back: methods it removed stay removed when others fail. It fails only when it can't remove any method.
-    - `userId` (required): Object ID or user principal name.
-
-### Groups
 
 `getUserGroups`
 :   Lists the groups and directory roles a user belongs to, including nested memberships.
@@ -211,7 +205,7 @@ Grant these Microsoft Graph application permissions to the app registration, the
 | `User.EnableDisableAccount.All` | `disableUser`, `enableUser` (these also need `User.Read.All`) |
 | `User.RevokeSessions.All` | `revokeSignInSessions` |
 | `User-PasswordProfile.ReadWrite.All` | `resetUserPassword` |
-| `UserAuthenticationMethod.ReadWrite.All` | `deleteAuthMethod`, `resetUserMfa` |
+| `UserAuthenticationMethod.ReadWrite.All` | `deleteAuthMethod` |
 | `GroupMember.ReadWrite.All` | `addUserToGroup`, `removeUserFromGroup` (for a role-assignable group these also need `RoleManagement.ReadWrite.Directory`) |
 | `IdentityRiskyUser.ReadWrite.All` | `confirmCompromisedUser`, `dismissRiskyUser` (these also need Microsoft Entra ID P2) |
 | `AppRoleAssignment.ReadWrite.All` | `revokeUserAppAssignment` |

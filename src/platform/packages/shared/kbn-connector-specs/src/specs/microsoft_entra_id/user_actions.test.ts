@@ -76,7 +76,7 @@ describe('Microsoft Entra ID user actions', () => {
       expect(result).toMatchObject({ found: true, resolvedBy: 'userPrincipalName' });
     });
 
-    it('returns found false for an unknown id without a mail lookup', async () => {
+    it('returns found false for an unknown user, after one request', async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(graphError(404));
       await expect(userActions.getUser.handler(ctx, { userId: USER_ID })).resolves.toEqual({
@@ -84,57 +84,6 @@ describe('Microsoft Entra ID user actions', () => {
         userId: USER_ID,
       });
       expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('sends an email with a slash straight to the escaped mail filter, with no path lookup', async () => {
-      const { ctx, request } = makeContext();
-      request.mockResolvedValueOnce({
-        data: { value: [{ id: USER_ID, mail: 'a/b@contoso.com' }] },
-      });
-      const result = await userActions.getUser.handler(ctx, { userId: 'a/b@contoso.com' });
-      expect(request).toHaveBeenCalledTimes(1);
-      expect(request.mock.calls[0][0].url).toBe(
-        `${GRAPH}/users?$filter=${encodeURIComponent("mail eq 'a/b@contoso.com'")}&$select=id%2CuserPrincipalName%2CdisplayName%2Cmail%2CaccountEnabled%2Cdepartment%2CjobTitle%2CsignInSessionsValidFromDateTime%2ClastPasswordChangeDateTime&$top=2`
-      );
-      expect(result).toMatchObject({ found: true, resolvedBy: 'mail', id: USER_ID });
-    });
-
-    it('looks an email up by mail, with single quotes doubled', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockRejectedValueOnce(graphError(404))
-        .mockResolvedValueOnce({ data: { value: [{ id: USER_ID, mail: "o'neil@contoso.com" }] } });
-      const result = await userActions.getUser.handler(ctx, { userId: "o'neil@contoso.com" });
-      expect(sent(request, 1).url).toBe(
-        `${GRAPH}/users?$filter=${encodeURIComponent(
-          "mail eq 'o''neil@contoso.com'"
-        )}&$select=${encodeURIComponent(DEFAULT_SELECT)}&$top=2`
-      );
-      expect(result).toEqual({
-        found: true,
-        resolvedBy: 'mail',
-        id: USER_ID,
-        mail: "o'neil@contoso.com",
-      });
-    });
-
-    it('returns found false when no user has the mail address', async () => {
-      const { ctx, request } = makeContext();
-      request.mockRejectedValueOnce(graphError(404)).mockResolvedValueOnce({ data: { value: [] } });
-      await expect(userActions.getUser.handler(ctx, { userId: 'x@contoso.com' })).resolves.toEqual({
-        found: false,
-        userId: 'x@contoso.com',
-      });
-    });
-
-    it('fails with the matching ids when the mail address is shared', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockRejectedValueOnce(graphError(404))
-        .mockResolvedValueOnce({ data: { value: [{ id: 'a' }, { id: 'b' }] } });
-      await expect(userActions.getUser.handler(ctx, { userId: 'x@contoso.com' })).rejects.toThrow(
-        'more than one user has the mail address x@contoso.com (a, b)'
-      );
     });
 
     it('uses the key form for a userPrincipalName starting with $', async () => {
@@ -148,7 +97,7 @@ describe('Microsoft Entra ID user actions', () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(graphError(403, 'Insufficient privileges'));
       await expect(userActions.getUser.handler(ctx, { userId: USER_ID })).rejects.toThrow(
-        /getUser failed: access denied \(Code\): Insufficient privileges/
+        /getUser failed \(HTTP 403, Code\): Insufficient privileges/
       );
     });
   });
@@ -242,7 +191,7 @@ describe('Microsoft Entra ID user actions', () => {
       request.mockRejectedValue(graphError(503));
       await expect(userActions.disableUser.handler(ctx, { userId: USER_ID })).rejects.toMatchObject(
         {
-          message: expect.stringContaining('temporarily unavailable (HTTP 503)'),
+          message: expect.stringContaining('(HTTP 503'),
           response: { status: 503 },
         }
       );
@@ -398,9 +347,7 @@ describe('Microsoft Entra ID user actions', () => {
     it('does not repeat the create after a 503', async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(graphError(503));
-      await expect(userActions.createUser.handler(ctx, input)).rejects.toThrow(
-        /temporarily unavailable/
-      );
+      await expect(userActions.createUser.handler(ctx, input)).rejects.toThrow(/\(HTTP 503/);
       expect(request).toHaveBeenCalledTimes(1);
     });
 
@@ -468,7 +415,7 @@ describe('Microsoft Entra ID user actions', () => {
       await expect(
         userActions.updateUser.handler(ctx, { userId: USER_ID, properties: { department: 'X' } })
       ).rejects.toThrow(
-        /updateUser failed: Microsoft Graph rejected the request \(Code\): Unable to update .* on-premises mastered/
+        /updateUser failed \(HTTP 400, Code\): Unable to update .* on-premises mastered/
       );
     });
 

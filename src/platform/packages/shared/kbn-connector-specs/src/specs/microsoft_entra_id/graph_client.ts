@@ -106,9 +106,6 @@ export const buildGraphUrl = (
   return `${getGraphOrigin(ctx)}/${version}${path}${search}`;
 };
 
-/** OData string literal: single quotes doubled. */
-export const odataString = (value: string): string => `'${value.replace(/'/g, "''")}'`;
-
 // ---------------------------------------------------------------------------
 // Errors
 // ---------------------------------------------------------------------------
@@ -120,35 +117,9 @@ interface GraphErrorBody {
 export const getStatus = (error: unknown): number | undefined =>
   (error as AxiosError | undefined)?.response?.status;
 
-interface DirectoryErrorBody {
-  'odata.error'?: { code?: string; message?: string | { value?: string } };
-}
-
-/**
- * Some authentication method routes put a directory error, as a JSON string
- * ({"odata.error":{"code":...,"message":{"value":...}}}), in error.message. Returns its code and text.
- */
-const parseDirectoryError = (text: string): { code?: string; message?: string } | undefined => {
-  if (!text.trimStart().startsWith('{')) return undefined;
-  let parsed: DirectoryErrorBody;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  const inner = parsed?.['odata.error'];
-  if (!inner || typeof inner !== 'object') return undefined;
-  const message = typeof inner.message === 'string' ? inner.message : inner.message?.value;
-  return typeof message === 'string' && message ? { code: inner.code, message } : undefined;
-};
-
 export const getGraphErrorDetail = (error: unknown): { code?: string; message?: string } => {
   const data = (error as AxiosError<GraphErrorBody> | undefined)?.response?.data;
-  const code = data?.error?.code;
-  const message = data?.error?.message;
-  const directory = typeof message === 'string' ? parseDirectoryError(message) : undefined;
-  if (directory) return { code: code ?? directory.code, message: directory.message };
-  return { code, message };
+  return { code: data?.error?.code, message: data?.error?.message };
 };
 
 export const isNotFound = (error: unknown): boolean => getStatus(error) === 404;
@@ -174,47 +145,16 @@ export const toGraphError = (error: unknown, action: string): Error => {
   if (error instanceof GraphRequestError) return error;
   const response = (error as AxiosError | undefined)?.response;
   const status = response?.status;
-  const { code, message } = getGraphErrorDetail(error);
-  const detail = message ? `${code ? ` (${code})` : ''}: ${message}` : '';
-  const prefix = `${action} failed`;
-  switch (status) {
-    case undefined: {
-      const reason = error instanceof Error ? error.message : String(error);
-      return new GraphRequestError(`${prefix}: ${reason}`);
-    }
-    case 400:
-      return new GraphRequestError(
-        `${prefix}: Microsoft Graph rejected the request${detail}`,
-        response
-      );
-    case 401:
-      return new GraphRequestError(
-        `${prefix}: authentication failed${detail}. Check the client ID, the client secret or certificate, and the tenant ID in the token URL`,
-        response
-      );
-    case 403:
-      return new GraphRequestError(
-        `${prefix}: access denied${detail}. Grant the application permission this action needs and admin consent; risky-user actions also need Microsoft Entra ID P2`,
-        response
-      );
-    case 404:
-      return new GraphRequestError(`${prefix}: not found${detail}`, response);
-    case 409:
-      return new GraphRequestError(`${prefix}: conflict${detail}`, response);
-    case 429:
-      return new GraphRequestError(
-        `${prefix}: Microsoft Graph rate limit reached; try again later${detail}`,
-        response
-      );
-    case 503:
-    case 504:
-      return new GraphRequestError(
-        `${prefix}: Microsoft Graph is temporarily unavailable (HTTP ${status})${detail}`,
-        response
-      );
-    default:
-      return new GraphRequestError(`${prefix}: HTTP ${status}${detail}`, response);
+  if (status === undefined) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return new GraphRequestError(`${action} failed: ${reason}`);
   }
+  const { code, message } = getGraphErrorDetail(error);
+  const detail = message ? `: ${message}` : '';
+  return new GraphRequestError(
+    `${action} failed (HTTP ${status}${code ? `, ${code}` : ''})${detail}`,
+    response
+  );
 };
 
 /** Sends one Graph request; an error is thrown as Graph returned it. */
@@ -261,33 +201,6 @@ export const callGraphAllowNotFound = async <T = unknown>(
     }
     throw toGraphError(error, action);
   }
-};
-
-const USER_LINK_KEY = /^\/v1\.0\/users(?:\/([^/]+)|\('([^/]+)'\))/i;
-const GROUP_LINK_KEY = /^\/v1\.0\/groups\/([^/]+)/i;
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Refuses a nextLink that was issued for another user or group than the one in the input, so a
- * stale cursor cannot put someone else's results into a containment workflow. Graph may answer a
- * userPrincipalName request with the object id in the link, so that one case is accepted.
- */
-export const checkNextLinkTarget = (
-  nextLinkUrl: string,
-  kind: 'user' | 'group',
-  wantedId: string
-): void => {
-  const match = new URL(nextLinkUrl).pathname.match(
-    kind === 'user' ? USER_LINK_KEY : GROUP_LINK_KEY
-  );
-  // The quoted key form is an OData string literal: a doubled apostrophe stands for one.
-  const raw = match?.[1] ?? match?.[2]?.replace(/''/g, "'") ?? '';
-  const key = (decodeSegment(raw) ?? raw).toLowerCase();
-  const wanted = wantedId.toLowerCase();
-  if (key === wanted || (kind === 'user' && !GUID.test(wanted) && GUID.test(key))) return;
-  throw new GraphRequestError(
-    `nextLink belongs to another ${kind}; pass the nextLink returned for this ${kind}Id`
-  );
 };
 
 /** Drops OData annotations such as @odata.context from a single object. */

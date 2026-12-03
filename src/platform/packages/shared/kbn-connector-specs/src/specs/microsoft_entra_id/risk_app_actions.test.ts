@@ -59,11 +59,11 @@ describe('Microsoft Entra ID risk and application actions', () => {
       expect(result).toEqual({ value: [{ id: USER_ID, riskLevel: 'high' }] });
     });
 
-    it('explains a 403 with the P2 licence hint', async () => {
+    it('fails with the Graph status and message when the tenant is not licensed', async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(graphError(403, 'tenant is not licensed'));
       await expect(riskActions.listRiskyUsers.handler(ctx, {})).rejects.toThrow(
-        /tenant is not licensed.*Microsoft Entra ID P2/
+        /\(HTTP 403, Code\): tenant is not licensed/
       );
     });
   });
@@ -113,7 +113,7 @@ describe('Microsoft Entra ID risk and application actions', () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(graphError(403, 'Insufficient privileges'));
       await expect(riskActions[action].handler(ctx, { userIds: [USER_ID] })).rejects.toThrow(
-        /access denied \(Code\): Insufficient privileges/
+        /\(HTTP 403, Code\): Insufficient privileges/
       );
       expect(request).toHaveBeenCalledTimes(1);
     });
@@ -122,7 +122,7 @@ describe('Microsoft Entra ID risk and application actions', () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValueOnce(graphError(404));
       await expect(riskActions[action].handler(ctx, { userIds: [USER_ID] })).rejects.toMatchObject({
-        message: expect.stringMatching(/not found/),
+        message: expect.stringMatching(/\(HTTP 404/),
         response: { status: 404 },
       });
       expect(request).toHaveBeenCalledTimes(1);
@@ -140,18 +140,7 @@ describe('Microsoft Entra ID risk and application actions', () => {
   });
 
   describe('listUserAppRoleAssignments', () => {
-    it('refuses a nextLink that was issued for another user', async () => {
-      const { ctx, request } = makeContext();
-      await expect(
-        appActions.listUserAppRoleAssignments.handler(ctx, {
-          userId: USER_ID,
-          nextLink: `${GRAPH}/users/11111111-2222-4333-8444-555555555555/appRoleAssignments?$skiptoken=a`,
-        })
-      ).rejects.toThrow(/belongs to another user/);
-      expect(request).not.toHaveBeenCalled();
-    });
-
-    it('follows a nextLink that was issued for the same user', async () => {
+    it('follows a nextLink on the same collection', async () => {
       const { ctx, request } = makeContext();
       request.mockResolvedValue({ data: { value: [] } });
       const nextLink = `${GRAPH}/users/${USER_ID}/appRoleAssignments?$skiptoken=a`;
@@ -245,7 +234,7 @@ describe('Microsoft Entra ID risk and application actions', () => {
           appRoleAssignmentId: 'abc_DEF-1',
         })
       ).rejects.toMatchObject({
-        message: expect.stringMatching(/access denied \(Code\): Insufficient privileges/),
+        message: expect.stringMatching(/\(HTTP 403, Code\): Insufficient privileges/),
         response: { status: 403 },
       });
       expect(request).toHaveBeenCalledTimes(1);
@@ -390,7 +379,7 @@ describe('Microsoft Entra ID risk and application actions', () => {
         await expect(
           appActions.request.handler(ctx, { method: 'DELETE', path: '/users/x' })
         ).rejects.toMatchObject({
-          message: expect.stringMatching(/^request failed: .*denied/),
+          message: `request failed (HTTP ${status}, Code): denied`,
           status,
           response: { status, data: { error: { code: 'Code', message: 'denied' } } },
         });

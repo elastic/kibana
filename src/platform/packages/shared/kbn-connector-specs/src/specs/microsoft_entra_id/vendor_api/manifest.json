@@ -89,23 +89,6 @@
     "getUser": [
       {
         "method": "get",
-        "pagination": {
-          "defaultSize": 100,
-          "request": {
-            "cursorParam": "$skiptoken",
-            "sizeParam": "$top"
-          },
-          "response": {
-            "itemsPath": "value",
-            "nextPath": "[\"@odata.nextLink\"]"
-          },
-          "style": "next_url"
-        },
-        "path": "/users",
-        "source": "v1"
-      },
-      {
-        "method": "get",
         "path": "/users/{user-id}",
         "source": "v1"
       }
@@ -271,49 +254,6 @@
           "style": "next_url"
         },
         "path": "/users",
-        "source": "v1"
-      }
-    ],
-    "resetUserMfa": [
-      {
-        "method": "delete",
-        "path": "/users/{user-id}/authentication/emailMethods/{emailAuthenticationMethod-id}",
-        "source": "v1"
-      },
-      {
-        "method": "delete",
-        "path": "/users/{user-id}/authentication/fido2Methods/{fido2AuthenticationMethod-id}",
-        "source": "v1"
-      },
-      {
-        "method": "get",
-        "pagination": "none",
-        "path": "/users/{user-id}/authentication/methods",
-        "source": "v1"
-      },
-      {
-        "method": "delete",
-        "path": "/users/{user-id}/authentication/microsoftAuthenticatorMethods/{microsoftAuthenticatorAuthenticationMethod-id}",
-        "source": "v1"
-      },
-      {
-        "method": "delete",
-        "path": "/users/{user-id}/authentication/phoneMethods/{phoneAuthenticationMethod-id}",
-        "source": "v1"
-      },
-      {
-        "method": "delete",
-        "path": "/users/{user-id}/authentication/softwareOathMethods/{softwareOathAuthenticationMethod-id}",
-        "source": "v1"
-      },
-      {
-        "method": "delete",
-        "path": "/users/{user-id}/authentication/temporaryAccessPassMethods/{temporaryAccessPassAuthenticationMethod-id}",
-        "source": "v1"
-      },
-      {
-        "method": "delete",
-        "path": "/users/{user-id}/authentication/windowsHelloForBusinessMethods/{windowsHelloForBusinessAuthenticationMethod-id}",
         "source": "v1"
       }
     ],

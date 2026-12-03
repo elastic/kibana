@@ -17,9 +17,7 @@ import {
   callGraphAllowNotFound,
   checkNextLink,
   isNotFoundResult,
-  isSafePathId,
   nextLinkHeaders,
-  odataString,
   toPageResult,
   userSegment,
   withoutContext,
@@ -79,44 +77,20 @@ export const userActions = {
     isTool: true,
     scope: 'read',
     description:
-      'Get one user by object id, userPrincipalName or email address. Returns found, resolvedBy and the user (id, userPrincipalName, displayName, mail, accountEnabled, department, jobTitle, signInSessionsValidFromDateTime, lastPasswordChangeDateTime, or the select list). found is false when no user matches. Call this first to get the id other actions take.',
+      'Get one user by object id or userPrincipalName. Returns found, resolvedBy and the user (id, userPrincipalName, displayName, mail, accountEnabled, department, jobTitle, signInSessionsValidFromDateTime, lastPasswordChangeDateTime, or the select list). found is false when no user matches. Call this first to get the id other actions take; to look a user up by email address use listUsers with a mail filter.',
     input: GetUserInputSchema,
     handler: async (ctx, input: GetUserInput) => {
-      const $select = selectWithId(input.select);
-      // An address with a character that is not safe in a path (for example '/') goes straight to the mail filter.
-      const direct = isSafePathId(input.userId)
-        ? await callGraphAllowNotFound<Record<string, unknown>>(ctx, 'getUser', {
-            method: 'GET',
-            url: buildGraphUrl(ctx, `/${userSegment(input.userId)}`, { $select }),
-          })
-        : { notFound: true as const };
-      if (!isNotFoundResult(direct)) {
-        const resolvedBy = GUID_PATTERN.test(input.userId) ? 'id' : 'userPrincipalName';
-        return { found: true, resolvedBy, ...withoutContext(direct.data) };
-      }
-      if (!input.userId.includes('@')) {
-        return { found: false, userId: input.userId };
-      }
-      // Not an id or userPrincipalName: try the value as a mail address.
-      const byMail = await callGraph<GraphPage>(ctx, 'getUser', {
+      const result = await callGraphAllowNotFound<Record<string, unknown>>(ctx, 'getUser', {
         method: 'GET',
-        url: buildGraphUrl(ctx, '/users', {
-          $filter: `mail eq ${odataString(input.userId)}`,
-          $select,
-          $top: 2,
+        url: buildGraphUrl(ctx, `/${userSegment(input.userId)}`, {
+          $select: selectWithId(input.select),
         }),
       });
-      const matches = byMail.data?.value ?? [];
-      if (matches.length === 0) {
+      if (isNotFoundResult(result)) {
         return { found: false, userId: input.userId };
       }
-      if (matches.length > 1) {
-        const ids = matches.map((user) => user.id).join(', ');
-        throw new GraphRequestError(
-          `getUser failed: more than one user has the mail address ${input.userId} (${ids}); use the object id`
-        );
-      }
-      return { found: true, resolvedBy: 'mail', ...matches[0] };
+      const resolvedBy = GUID_PATTERN.test(input.userId) ? 'id' : 'userPrincipalName';
+      return { found: true, resolvedBy, ...withoutContext(result.data) };
     },
   },
 

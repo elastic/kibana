@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import type { ConnectorSpec } from '../../connector_spec';
 import { GRAPH_VERSION } from './constants';
 import {
   EVENTUAL_CONSISTENCY,
@@ -15,7 +15,6 @@ import {
   callGraph,
   callGraphAllowNotFound,
   checkNextLink,
-  checkNextLinkTarget,
   getGraphOrigin,
   isNotFoundResult,
   nextLinkHeaders,
@@ -40,19 +39,6 @@ import type {
 const USER_MEMBERSHIP_PATH =
   /^\/v1\.0\/users(\/[^/]+|\('[^/]+'\))\/(transitiveMemberOf|memberOf)\/?$/i;
 
-/** checkNextLink, plus a check that the link was issued for the user or group in the input. */
-const checkedLink = (
-  ctx: ActionContext,
-  nextLink: string,
-  pathPattern: RegExp,
-  kind: 'user' | 'group',
-  wantedId: string
-): string => {
-  const url = checkNextLink(ctx, nextLink, pathPattern);
-  checkNextLinkTarget(url, kind, wantedId);
-  return url;
-};
-
 export const groupActions = {
   getUserGroups: {
     isTool: true,
@@ -63,7 +49,7 @@ export const groupActions = {
     handler: async (ctx, input: GetUserGroupsInput) => {
       const relation = input.transitive === false ? 'memberOf' : 'transitiveMemberOf';
       const url = input.nextLink
-        ? checkedLink(ctx, input.nextLink, USER_MEMBERSHIP_PATH, 'user', input.userId)
+        ? checkNextLink(ctx, input.nextLink, USER_MEMBERSHIP_PATH)
         : buildGraphUrl(ctx, `/${userSegment(input.userId)}/${relation}`, { $top: input.top });
       const result = await callGraphAllowNotFound<GraphPage>(ctx, 'getUserGroups', {
         method: 'GET',
@@ -87,13 +73,7 @@ export const groupActions = {
         ? Array.from(new Set(['id', ...input.select])).join(',')
         : undefined;
       const url = input.nextLink
-        ? checkedLink(
-            ctx,
-            input.nextLink,
-            /^\/v1\.0\/groups\/[^/?#]+\/members\/?$/i,
-            'group',
-            input.groupId
-          )
+        ? checkNextLink(ctx, input.nextLink, /^\/v1\.0\/groups\/[^/?#]+\/members\/?$/i)
         : buildGraphUrl(ctx, `/groups/${encodeURIComponent(input.groupId)}/members`, {
             $top: input.top,
             $select,

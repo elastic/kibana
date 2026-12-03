@@ -259,7 +259,7 @@ describe('Microsoft Entra ID product edge cases', () => {
         ).rejects.toMatchObject({
           status: 503,
           response: { status: 503 },
-          message: expect.stringContaining('temporarily unavailable'),
+          message: expect.stringContaining('(HTTP 503'),
         });
         expect(request).toHaveBeenCalledTimes(1);
       }
@@ -289,11 +289,11 @@ describe('Microsoft Entra ID product edge cases', () => {
       }
     );
 
-    it('getUser refuses a dot segment and a path as userId, but accepts an email with a slash', () => {
+    it('getUser refuses a dot segment and a path as userId', () => {
       for (const userId of UNSAFE) {
         expect(parse('getUser', { userId }).success).toBe(false);
       }
-      expect(parse('getUser', { userId: 'first/last@contoso.com' }).success).toBe(true);
+      expect(parse('getUser', { userId: 'first/last@contoso.com' }).success).toBe(false);
       expect(parse('deleteUser', { userId: 'first/last@contoso.com' }).success).toBe(false);
     });
 

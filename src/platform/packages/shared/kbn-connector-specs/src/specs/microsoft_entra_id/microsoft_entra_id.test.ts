@@ -29,7 +29,6 @@ const STATE_CHANGING = [
   'revokeSignInSessions',
   'resetUserPassword',
   'deleteAuthMethod',
-  'resetUserMfa',
   'confirmCompromisedUser',
   'dismissRiskyUser',
   'addUserToGroup',
@@ -221,13 +220,13 @@ describe('MicrosoftEntraId', () => {
           response: { status: 401, data: { error: { code: 'InvalidAuthenticationToken' } } },
         })
       );
-      await expect(MicrosoftEntraId.test.handler(ctx)).rejects.toThrow(/authentication failed/);
+      await expect(MicrosoftEntraId.test.handler(ctx)).rejects.toThrow(/\(HTTP 401/);
     });
 
     it('fails when the permission is missing', async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(Object.assign(new Error('403'), { response: { status: 403 } }));
-      await expect(MicrosoftEntraId.test.handler(ctx)).rejects.toThrow(/access denied/);
+      await expect(MicrosoftEntraId.test.handler(ctx)).rejects.toThrow(/\(HTTP 403/);
     });
   });
 

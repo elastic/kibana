@@ -14,7 +14,6 @@ import {
   callGraph,
   callGraphAllowNotFound,
   checkNextLink,
-  checkNextLinkTarget,
   isNotFoundResult,
   toPageResult,
   userSegment,
@@ -33,13 +32,6 @@ import type {
 
 const ASSIGNMENTS_PATH = /^\/v1\.0\/users(\/[^/]+|\('[^/]+'\))\/appRoleAssignments\/?$/i;
 
-/** checkNextLink, plus a check that the link was issued for the user in the input. */
-const checkedAssignmentsLink = (ctx: ActionContext, nextLink: string, userId: string): string => {
-  const url = checkNextLink(ctx, nextLink, ASSIGNMENTS_PATH);
-  checkNextLinkTarget(url, 'user', userId);
-  return url;
-};
-
 export const appActions = {
   listUserAppRoleAssignments: {
     isTool: true,
@@ -49,7 +41,7 @@ export const appActions = {
     input: ListUserAppRoleAssignmentsInputSchema,
     handler: async (ctx, input: ListUserAppRoleAssignmentsInput) => {
       const url = input.nextLink
-        ? checkedAssignmentsLink(ctx, input.nextLink, input.userId)
+        ? checkNextLink(ctx, input.nextLink, ASSIGNMENTS_PATH)
         : buildGraphUrl(ctx, `/${userSegment(input.userId)}/appRoleAssignments`, {
             $top: input.top ?? 100,
           });

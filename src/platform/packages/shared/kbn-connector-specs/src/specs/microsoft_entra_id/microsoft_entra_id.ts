@@ -215,7 +215,7 @@ export const MicrosoftEntraId: ConnectorSpec = {
     'Investigate accounts in Microsoft Entra ID (formerly Azure Active Directory).',
     '',
     '### Patterns',
-    "- Resolve a person first: call `getUser` with the object id, userPrincipalName or email from the alert, and pass its `id` to the other actions. When `found` is false, try `listUsers` with a filter such as `startsWith(displayName,'Jane')`.",
+    "- Resolve a person first: call `getUser` with the object id or userPrincipalName from the alert, and pass its `id` to the other actions. For an email address or a name, use `listUsers` with a filter such as `mail eq 'jane@contoso.com'` or `startsWith(displayName,'Jane')`.",
     '- Size the blast radius: `getUserGroups` (nested groups and directory roles), `listUserAppRoleAssignments` (applications) and `getUserAuthMethods` (sign-in methods; one registered just before the alert is suspicious).',
     "- Check risk: `listRiskyUsers` with filter `id eq 'user-object-id'` or `riskLevel eq 'high'`. It needs Microsoft Entra ID P2; an access-denied error usually means the licence or the IdentityRiskyUser.Read.All permission is missing.",
     "- Members of a sensitive group: `listGroups` with filter `displayName eq 'name'`, then `listGroupMembers` with its id.",

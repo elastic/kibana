@@ -20,18 +20,6 @@ const graphError = (status: number, message = 'Graph error') =>
     response: { status, data: { error: { code: 'Code', message } }, headers: {} },
   });
 
-// The shape Graph sent live for an unknown FIDO2 key id: a directory error as a JSON string.
-const DIRECTORY_KEY_NOT_FOUND = JSON.stringify({
-  'odata.error': {
-    code: 'directory_error',
-    message: {
-      lang: 'en',
-      value: `A key with identifier 'k1' was not found for user '${USER_ID}'`,
-    },
-    values: [{ item: 'subCode', value: 'error_key_not_found' }],
-  },
-});
-
 const method = (type: string, id: string) => ({
   '@odata.type': `#microsoft.graph.${type}AuthenticationMethod`,
   id,
@@ -101,7 +89,7 @@ describe('Microsoft Entra ID authentication method actions', () => {
           userId: '00000000-0000-0000-0000-000000000000',
         })
       ).rejects.toMatchObject({
-        message: `getUserAuthMethods failed: Microsoft Graph rejected the request (Code): ${message}`,
+        message: `getUserAuthMethods failed (HTTP 400, Code): ${message}`,
         response: { status: 400 },
       });
       expect(request).toHaveBeenCalledTimes(1);
@@ -112,9 +100,7 @@ describe('Microsoft Entra ID authentication method actions', () => {
       request.mockRejectedValue(graphError(400, 'Invalid request'));
       await expect(
         authMethodActions.getUserAuthMethods.handler(ctx, { userId: USER_ID })
-      ).rejects.toThrow(
-        /getUserAuthMethods failed: Microsoft Graph rejected the request \(Code\): Invalid request/
-      );
+      ).rejects.toThrow(/getUserAuthMethods failed \(HTTP 400, Code\): Invalid request/);
     });
   });
 
@@ -166,23 +152,6 @@ describe('Microsoft Entra ID authentication method actions', () => {
       ).resolves.toMatchObject({ status: 'notFound', message: 'not found' });
     });
 
-    it('returns notFound with the plain Graph text when the error message is a directory error JSON string', async () => {
-      const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(404, DIRECTORY_KEY_NOT_FOUND));
-      const result = await authMethodActions.deleteAuthMethod.handler(ctx, {
-        userId: USER_ID,
-        methodType: 'fido2',
-        methodId: 'k1',
-      });
-      expect(result).toEqual({
-        status: 'notFound',
-        userId: USER_ID,
-        methodType: 'fido2',
-        methodId: 'k1',
-        message: `A key with identifier 'k1' was not found for user '${USER_ID}'`,
-      });
-    });
-
     it('surfaces the default phone method refusal', async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(graphError(400, 'cannot delete the default method'));
@@ -192,208 +161,7 @@ describe('Microsoft Entra ID authentication method actions', () => {
           methodType: 'phone',
           methodId: 'x',
         })
-      ).rejects.toThrow(/rejected the request \(Code\): cannot delete the default method/);
-    });
-  });
-
-  describe('resetUserMfa', () => {
-    it('keeps the password, removes the others with phones last, and reports each list', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockResolvedValueOnce({
-          data: {
-            value: [
-              method('password', 'pw'),
-              method('phone', 'ph'),
-              method('fido2', 'fk'),
-              method('platformCredential', 'pc'),
-              method('microsoftAuthenticator', 'ma'),
-            ],
-          },
-        })
-        .mockResolvedValue({ status: 204 });
-      const result = await authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID });
-      const deleted = request.mock.calls.slice(1).map((c) => c[0].url);
-      expect(deleted).toEqual([
-        `${BASE}/fido2Methods/fk`,
-        `${BASE}/microsoftAuthenticatorMethods/ma`,
-        `${BASE}/phoneMethods/ph`,
-      ]);
-      expect(result).toEqual({
-        status: 'requested',
-        userId: USER_ID,
-        removed: [
-          { id: 'fk', methodType: 'fido2' },
-          { id: 'ma', methodType: 'microsoftAuthenticator' },
-          { id: 'ph', methodType: 'phone' },
-        ],
-        failed: [],
-        skipped: [
-          { id: 'pw', methodType: 'password', reason: 'the password method cannot be removed' },
-          {
-            id: 'pc',
-            methodType: 'platformCredential',
-            reason: 'this method type cannot be removed by this action',
-          },
-        ],
-        removedCount: 3,
-        failedCount: 0,
-      });
-    });
-
-    it('lists a refused deletion in failed and keeps going', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockResolvedValueOnce({ data: { value: [method('phone', 'ph'), method('email', 'em')] } })
-        .mockResolvedValueOnce({ status: 204 })
-        .mockRejectedValueOnce(graphError(400, 'default method'));
-      const result = await authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID });
-      expect(result).toMatchObject({
-        status: 'requested',
-        removed: [{ id: 'em', methodType: 'email' }],
-        failed: [{ id: 'ph', methodType: 'phone', status: 400 }],
-        removedCount: 1,
-        failedCount: 1,
-      });
-      expect((result as { failed: Array<{ message: string }> }).failed[0].message).toContain(
-        'default method'
-      );
-    });
-
-    it('gives a failed deletion the plain Graph text when the error message is a directory error JSON string', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockResolvedValueOnce({ data: { value: [method('email', 'em'), method('fido2', 'k1')] } })
-        .mockResolvedValueOnce({ status: 204 })
-        .mockRejectedValueOnce(graphError(400, DIRECTORY_KEY_NOT_FOUND));
-      const result = await authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID });
-      expect(result).toMatchObject({
-        status: 'requested',
-        removed: [{ id: 'em', methodType: 'email' }],
-        failed: [
-          {
-            id: 'k1',
-            methodType: 'fido2',
-            status: 400,
-            message: `Removing fido2 method failed: Microsoft Graph rejected the request (Code): A key with identifier 'k1' was not found for user '${USER_ID}'`,
-          },
-        ],
-      });
-    });
-
-    it('counts a method removed meanwhile as skipped', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockResolvedValueOnce({ data: { value: [method('email', 'em'), method('fido2', 'fk')] } })
-        .mockRejectedValueOnce(graphError(404))
-        .mockResolvedValueOnce({ status: 204 });
-      const result = await authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID });
-      expect(result).toMatchObject({
-        status: 'requested',
-        removed: [{ id: 'fk', methodType: 'fido2' }],
-        skipped: [{ id: 'em', methodType: 'email', reason: 'already removed' }],
-      });
-    });
-
-    it('fails when every deletion fails', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockResolvedValueOnce({ data: { value: [method('email', 'em')] } })
-        .mockRejectedValueOnce(graphError(403, 'denied'));
-      await expect(
-        authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID })
-      ).rejects.toThrow(/no method could be removed\. email em: .*access denied/);
-    });
-
-    it('returns skipped when only the password is registered', async () => {
-      const { ctx, request } = makeContext();
-      request.mockResolvedValueOnce({ data: { value: [method('password', 'pw')] } });
-      const result = await authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID });
-      expect(result).toMatchObject({ status: 'skipped', removedCount: 0, failedCount: 0 });
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('fails with the Graph message when the method list is refused, and deletes nothing', async () => {
-      const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(403, 'Insufficient privileges'));
-      await expect(
-        authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID })
-      ).rejects.toThrow(/resetUserMfa failed: access denied \(Code\): Insufficient privileges/);
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('returns notFound for an unknown user', async () => {
-      const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(404, 'no user'));
-      await expect(
-        authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID })
-      ).resolves.toEqual({ status: 'notFound', userId: USER_ID, message: 'no user' });
-    });
-
-    it('fails and deletes nothing when the method list is refused with a 400', async () => {
-      const { ctx, request } = makeContext();
-      const message =
-        "Unsupported or invalid query filter clause specified for property 'userPrincipalName' of resource 'User'.";
-      request.mockRejectedValue(graphError(400, message));
-      await expect(
-        authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID })
-      ).rejects.toMatchObject({ response: { status: 400 } });
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('removes the alternate mobile phone before the mobile phone, both after other methods', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockResolvedValueOnce({
-          data: {
-            value: [
-              { ...method('phone', 'mobile-id'), phoneType: 'mobile' },
-              { ...method('phone', 'alt-id'), phoneType: 'alternateMobile' },
-              method('email', 'em'),
-              { ...method('phone', 'office-id'), phoneType: 'office' },
-            ],
-          },
-        })
-        .mockResolvedValue({ status: 204 });
-      const result = await authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID });
-      expect(request.mock.calls.slice(1).map((c) => c[0].url)).toEqual([
-        `${BASE}/emailMethods/em`,
-        `${BASE}/phoneMethods/alt-id`,
-        `${BASE}/phoneMethods/office-id`,
-        `${BASE}/phoneMethods/mobile-id`,
-      ]);
-      expect(result).toMatchObject({ status: 'requested', removedCount: 4, failedCount: 0 });
-    });
-
-    it('sends every deletion once, with no time limit and no retry', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockResolvedValueOnce({ data: { value: [method('email', 'em'), method('fido2', 'fk')] } })
-        .mockRejectedValueOnce(graphError(503))
-        .mockResolvedValueOnce({ status: 204 });
-      const result = await authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID });
-      expect(result).toMatchObject({
-        status: 'requested',
-        removed: [{ id: 'fk' }],
-        failed: [{ id: 'em', status: 503 }],
-        skipped: [],
-      });
-      expect(request).toHaveBeenCalledTimes(3);
-    });
-
-    it('keeps the response of the first failed deletion on the error when nothing was removed', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockResolvedValueOnce({ data: { value: [method('email', 'em'), method('fido2', 'fk')] } })
-        .mockRejectedValueOnce(graphError(429))
-        .mockRejectedValueOnce(graphError(403));
-      await expect(
-        authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID })
-      ).rejects.toMatchObject({
-        message: expect.stringContaining('resetUserMfa failed: no method could be removed'),
-        status: 429,
-        response: { status: 429 },
-      });
+      ).rejects.toThrow(/\(HTTP 400, Code\): cannot delete the default method/);
     });
   });
 });

@@ -130,23 +130,9 @@ const NextLinkSchema = lazySchema(() =>
 // Users
 // ---------------------------------------------------------------------------
 
-/**
- * getUser accepts an id, a userPrincipalName or an email address. An address that is not safe in a
- * URL path (for example a slash in the local part) is only used in the escaped mail filter.
- */
-const userIdOrEmail = () =>
-  z
-    .string()
-    .trim()
-    .min(1)
-    .max(MAX_USER_ID_LENGTH)
-    .refine((v) => (isSafePathId(v) && isGuidOrUpn(v)) || UPN_PATTERN.test(v), GUID_OR_UPN_RULE);
-
 export const GetUserInputSchema = lazySchema(() =>
   z.object({
-    userId: userIdOrEmail().describe(
-      'Object id (GUID), userPrincipalName or email address of the user'
-    ),
+    userId: UserIdSchema,
     select: SelectSchema,
   })
 );

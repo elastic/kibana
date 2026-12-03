@@ -88,64 +88,24 @@ describe('graph_client', () => {
   });
 
   describe('toGraphError', () => {
-    it('gives 401 and 403 different explanations and keeps Graph code and message', () => {
-      const unauthorized = toGraphError(graphError(401, 'InvalidAuthenticationToken'), 'getUser');
-      const forbidden = toGraphError(graphError(403, 'Authorization_RequestDenied'), 'getUser');
-      expect(unauthorized.message).toBe(
-        'getUser failed: authentication failed (InvalidAuthenticationToken): Graph says no. Check the client ID, the client secret or certificate, and the tenant ID in the token URL'
+    it('names the action, the HTTP status and the Graph code and message', () => {
+      expect(toGraphError(graphError(403, 'Authorization_RequestDenied'), 'getUser').message).toBe(
+        'getUser failed (HTTP 403, Authorization_RequestDenied): Graph says no'
       );
-      expect(forbidden.message).toContain('access denied (Authorization_RequestDenied)');
-      expect(forbidden.message).toContain('Microsoft Entra ID P2');
-      expect(forbidden.message).not.toContain('client secret');
     });
 
-    it.each([
-      [400, 'Microsoft Graph rejected the request (Code): Graph says no'],
-      [404, 'not found (Code): Graph says no'],
-      [409, 'conflict (Code): Graph says no'],
-      [429, 'Microsoft Graph rate limit reached; try again later (Code): Graph says no'],
-      [503, 'temporarily unavailable (HTTP 503)'],
-      [500, 'HTTP 500 (Code): Graph says no'],
-    ])('maps %s', (status, text) => {
-      expect(toGraphError(graphError(status), 'x').message).toContain(text);
+    it.each([400, 401, 403, 404, 409, 429, 500, 503])('reports HTTP %s the same way', (status) => {
+      expect(toGraphError(graphError(status), 'x').message).toBe(
+        `x failed (HTTP ${status}, Code): Graph says no`
+      );
     });
 
-    it('reads the text and code of a directory error sent as a JSON string in error.message', () => {
-      const directoryError = JSON.stringify({
-        'odata.error': {
-          code: 'directory_error',
-          message: { lang: 'en', value: "A key with identifier 'k1' was not found for user 'u1'" },
-          values: [{ item: 'subCode', value: 'error_key_not_found' }],
-        },
+    it('leaves out the code and the text when Graph sends none', () => {
+      const bare = Object.assign(new Error('status 502'), {
+        response: { status: 502, data: {}, headers: {} },
       });
-      expect(
-        toGraphError(graphError(404, 'Request_ResourceNotFound', directoryError), 'x').message
-      ).toBe(
-        "x failed: not found (Request_ResourceNotFound): A key with identifier 'k1' was not found for user 'u1'"
-      );
-      const withoutOuterCode = Object.assign(new Error('status 404'), {
-        response: { status: 404, data: { error: { message: directoryError } }, headers: {} },
-      });
-      expect(toGraphError(withoutOuterCode, 'x').message).toBe(
-        "x failed: not found (directory_error): A key with identifier 'k1' was not found for user 'u1'"
-      );
+      expect(toGraphError(bare, 'x').message).toBe('x failed (HTTP 502)');
     });
-
-    it.each([
-      ['{not json', '{not json'],
-      ['{"other":{"message":"m"}}', '{"other":{"message":"m"}}'],
-      [
-        '{"odata.error":{"code":"c","message":{"lang":"en"}}}',
-        '{"odata.error":{"code":"c","message":{"lang":"en"}}}',
-      ],
-    ])(
-      'keeps an error message that is not a readable directory error as sent: %s',
-      (raw, shown) => {
-        expect(toGraphError(graphError(400, 'Code', raw), 'x').message).toBe(
-          `x failed: Microsoft Graph rejected the request (Code): ${shown}`
-        );
-      }
-    );
 
     it('reports a transport failure with its own message', () => {
       expect(toGraphError(new Error('socket hang up'), 'x').message).toBe(
@@ -202,8 +162,7 @@ describe('graph_client', () => {
         graphError(429, 'TooManyRequests', 'slow down', { 'retry-after': '50' })
       );
       await expect(callGraph(ctx, 'listUsers', { method: 'GET', url: 'u' })).rejects.toMatchObject({
-        message:
-          'listUsers failed: Microsoft Graph rate limit reached; try again later (TooManyRequests): slow down',
+        message: 'listUsers failed (HTTP 429, TooManyRequests): slow down',
         response: { status: 429, headers: { 'retry-after': '50' } },
       });
       expect(request).toHaveBeenCalledTimes(1);
