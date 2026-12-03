@@ -129,9 +129,12 @@ async function mockCallbackAvailable(page: ScoutPage) {
   );
 }
 
+/** Answers template renders; returns the render requests, which carry the set the template grants. */
 async function mockRenderedTemplate(page: ScoutPage) {
-  await page.route(renderTemplateRoute, (route) =>
-    route.fulfill({
+  const renders: Array<Record<string, any>> = [];
+  await page.route(renderTemplateRoute, (route, request) => {
+    renders.push((request.postDataJSON() as Record<string, any>) ?? {});
+    return route.fulfill({
       json: {
         render: true,
         templateSha: 'sha256:test-template',
@@ -139,8 +142,9 @@ async function mockRenderedTemplate(page: ScoutPage) {
         expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
         blueprint: { id: 'aws/workload_identity_federation', version: '1.4.0' },
       },
-    })
-  );
+    });
+  });
+  return renders;
 }
 
 async function stubAwsConsole(page: ScoutPage) {
@@ -290,15 +294,16 @@ async function mockCallbackRecord(
 }
 
 /**
- * The created identity's template covers every input except EBS metrics. Like the server, the
- * answer echoes the set it checked, which the stack update renders its template for.
+ * The created identity's stack was deployed for a set with or without EBS metrics. As on the server,
+ * the check matches only the set the template was rendered for: a wider or a narrower set renders
+ * another template, so either asks for a stack update. The answer echoes the set it checked.
  */
-async function mockVerifyCoverageWithoutEbs(page: ScoutPage) {
+async function mockVerifyDeployedFor(page: ScoutPage, { withEbs }: { withEbs: boolean }) {
   await page.route(verifyIacKeyRoute, (route, request) => {
     const { integrations = [] } = (request.postDataJSON() ?? {}) as { integrations?: unknown[] };
-    const coversRequest = !JSON.stringify(integrations).includes('"ebs"');
+    const matchesDeployed = JSON.stringify(integrations).includes('"ebs"') === withEbs;
     route.fulfill({
-      json: coversRequest
+      json: matchesDeployed
         ? {
             matches: true,
             outcome: 'matches',
@@ -785,7 +790,7 @@ test.describe(
       await mockCallbackAvailable(page);
       await mockRenderedTemplate(page);
       await stubAwsConsole(page);
-      await mockVerifyCoverageWithoutEbs(page);
+      await mockVerifyDeployedFor(page, { withEbs: false });
       const record = await mockCallbackRecord(page, store);
       await openAgentlessAwsWithIdentityFederation(page);
       await keepOnlyInputs(page, ['Collect billing metrics']);
@@ -816,7 +821,7 @@ test.describe(
       await expect(page.getByTestId(saveButton)).toBeEnabled();
     });
 
-    test('needs no stack update when inputs narrow after the stack created the identity', async ({
+    test('asks for a smaller stack when inputs narrow after the stack created the identity', async ({
       apiServices,
       page,
     }) => {
@@ -828,9 +833,9 @@ test.describe(
       });
       const store = await mockIdentityStore(page);
       await mockCallbackAvailable(page);
-      await mockRenderedTemplate(page);
+      const renders = await mockRenderedTemplate(page);
       await stubAwsConsole(page);
-      await mockVerifyCoverageWithoutEbs(page);
+      await mockVerifyDeployedFor(page, { withEbs: true });
       const record = await mockCallbackRecord(page, store);
       await openAgentlessAwsWithIdentityFederation(page);
       await keepOnlyInputs(page, ['Collect billing metrics', 'Collect EBS metrics']);
@@ -838,11 +843,22 @@ test.describe(
 
       await page.getByRole('switch', { name: 'Collect EBS metrics' }).click();
 
+      // Least privilege: the stack must stop granting what the inputs no longer use.
       await expect(page.getByTestId('aws-cloud-connector-super-select')).toContainText(
         'Callback identity'
       );
+      await expect(page.getByTestId('cloudConnectorIacCheckCallout')).toContainText(
+        'CloudFormation stack update required'
+      );
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+
+      const popupPromise = page.waitForEvent('popup');
+      await page.getByTestId('cloudConnectorIacCheckUpdateStackButton').click();
+      const popup = await popupPromise;
+      await popup.waitForURL(awsConsole);
+      expect(popup.url()).toContain('stacks/update');
+      expect(JSON.stringify(renders.at(-1)?.integrations)).not.toContain('"ebs"');
       await expect(page.getByTestId(saveButton)).toBeEnabled();
-      await expect(page.getByTestId('cloudConnectorIacCheckCallout')).toHaveCount(0);
     });
   }
 );
