@@ -80,4 +80,26 @@ describe('the approved lists', () => {
     expect(rules[0].index).toEqual(['.ai-agent-sessions-gen-v22-off']);
     expect(rules[0].exceptions_list[0].id).toBe('container-id');
   });
+
+  it("sends the API's own date version on every call, which the server rejects otherwise", async () => {
+    const { mock, http: client } = http();
+    await setUpApproval(client, 'gen-v22-off');
+    const versions = mock.post.mock.calls.map(([, options]) => options.version);
+    expect(versions.every((version: string) => /^\d{4}-\d{2}-\d{2}$/.test(version))).toBe(true);
+  });
+
+  it('can be pressed again after a failure part way, leaving what exists as it is', async () => {
+    const { mock, http: client } = http();
+    const conflict = Object.assign(new Error('conflict'), { response: { status: 409 } });
+    mock.post.mockImplementation(async (path: string) => {
+      if (path === '/api/detection_engine/rules') return {};
+      throw conflict;
+    });
+    mock.get.mockResolvedValue({ id: 'existing-container-id' });
+    await expect(setUpApproval(client, 'gen-v22-off')).resolves.toBeUndefined();
+    const rule = JSON.parse(
+      mock.post.mock.calls.find(([path]) => path === '/api/detection_engine/rules')![1].body
+    );
+    expect(rule.exceptions_list[0].id).toBe('existing-container-id');
+  });
 });

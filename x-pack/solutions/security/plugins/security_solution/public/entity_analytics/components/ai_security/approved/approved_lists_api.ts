@@ -74,29 +74,54 @@ export const setUpApproval = async (http: HttpSetup, spaceId: string): Promise<v
     [APPROVED_TOOLS_LIST_ID, 'AI security: approved tools'],
     [APPROVED_DOMAINS_LIST_ID, 'AI security: approved account domains'],
   ]) {
-    await http.post(LISTS, {
-      version: '2023-10-31',
-      body: JSON.stringify({
-        id,
-        name,
-        description: 'Kept on the AI security page',
-        type: 'keyword',
-      }),
-    });
+    await ignoreConflict(
+      http.post(LISTS, {
+        version: '2023-10-31',
+        body: JSON.stringify({
+          id,
+          name,
+          description: 'Kept on the AI security page',
+          type: 'keyword',
+        }),
+      })
+    );
   }
   for (const definition of APPROVAL_RULES) {
     const { list, item } = buildApprovalExceptions(definition);
-    const created = await http.post<{ id: string }>('/api/exception_lists', {
-      version: '2023_10_31',
-      body: JSON.stringify(list),
-    });
-    await http.post('/api/exception_lists/items', {
-      version: '2023_10_31',
-      body: JSON.stringify(item),
-    });
-    await http.post('/api/detection_engine/rules', {
-      version: '2023-10-31',
-      body: JSON.stringify(buildApprovalRuleBody(definition, spaceId, created.id)),
-    });
+    const created =
+      (await ignoreConflict(
+        http.post<{ id: string }>('/api/exception_lists', {
+          version: '2023-10-31',
+          body: JSON.stringify(list),
+        })
+      )) ??
+      (await http.get<{ id: string }>('/api/exception_lists', {
+        version: '2023-10-31',
+        query: { list_id: list.list_id, namespace_type: list.namespace_type },
+      }));
+    await ignoreConflict(
+      http.post('/api/exception_lists/items', {
+        version: '2023-10-31',
+        body: JSON.stringify(item),
+      })
+    );
+    await ignoreConflict(
+      http.post('/api/detection_engine/rules', {
+        version: '2023-10-31',
+        body: JSON.stringify(buildApprovalRuleBody(definition, spaceId, created.id)),
+      })
+    );
+  }
+};
+
+/** Set up can be pressed again after a failure part way: what already exists (409) is left as it is. */
+const ignoreConflict = async <T>(request: Promise<T>): Promise<T | undefined> => {
+  try {
+    return await request;
+  } catch (error) {
+    if ((error as { response?: { status?: number } }).response?.status === 409) {
+      return undefined;
+    }
+    throw error;
   }
 };
