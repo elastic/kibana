@@ -41,7 +41,7 @@ export interface ParsedCatalogManifest {
   catalogVersion: string;
   definitions: CatalogManifestDefinitionEntry[];
   assets: CatalogManifestAssetEntry[];
-  hasSkippedDefinitions: boolean;
+  hasSkippedEntries: boolean;
 }
 
 export interface CatalogSource {
@@ -68,7 +68,9 @@ export interface CatalogSyncResult {
 
 export interface StoredCatalogManifest {
   /** Manifest JSON text as given. */
-  raw: string;
+  raw: string | undefined;
+  seqNo: number;
+  primaryTerm: number;
 }
 
 export interface StoredCatalogDefinition {
@@ -103,5 +105,8 @@ export interface ConnectorCatalogStorage {
   getMissingAssets(sha256s: string[], options?: CatalogRequestOptions): Promise<string[]>;
   createDefinition(definition: StoredCatalogDefinition): Promise<{ created: boolean }>;
   createAsset(asset: StoredCatalogAsset): Promise<{ created: boolean }>;
-  replaceManifest(manifest: StoredCatalogManifest): Promise<void>;
+  replaceManifest(
+    manifest: { raw: string },
+    expected?: Pick<StoredCatalogManifest, 'seqNo' | 'primaryTerm'>
+  ): Promise<{ replaced: boolean }>;
 }

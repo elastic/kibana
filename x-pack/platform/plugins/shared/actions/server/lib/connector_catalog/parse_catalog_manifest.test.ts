@@ -40,7 +40,7 @@ describe('parseCatalogManifest', () => {
         { id: '.example', version: '1.0.0', path: connector.definitionUrl, contentHash },
       ],
       assets: [{ path: icon.path, sha256 }],
-      hasSkippedDefinitions: false,
+      hasSkippedEntries: false,
     });
     expect(logger.warn).not.toHaveBeenCalled();
   });
@@ -79,7 +79,7 @@ describe('parseCatalogManifest', () => {
 
     expect(result.definitions.map(({ id }) => id)).toEqual(['.example']);
     expect(result.assets).toEqual([]);
-    expect(result.hasSkippedDefinitions).toBe(true);
+    expect(result.hasSkippedEntries).toBe(true);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringMatching(/\.bad-version.*\.missing-hash/)
@@ -104,16 +104,17 @@ describe('parseCatalogManifest', () => {
   );
 
   it('warns for a malformed icon hash and accepts metadata without an icon', () => {
-    expect(
-      parse({
-        catalogVersion: '1',
-        connectors: [],
-        typeMetadata: {
-          '.no-icon': {},
-          '.bad-icon': { icon: { ...icon, contentHash: 'sha256:a' } },
-        },
-      }).assets
-    ).toEqual([]);
+    const result = parse({
+      catalogVersion: '1',
+      connectors: [],
+      typeMetadata: {
+        '.no-icon': {},
+        '.bad-icon': { icon: { ...icon, contentHash: 'sha256:a' } },
+      },
+    });
+
+    expect(result.assets).toEqual([]);
+    expect(result.hasSkippedEntries).toBe(true);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('.bad-icon'));
   });

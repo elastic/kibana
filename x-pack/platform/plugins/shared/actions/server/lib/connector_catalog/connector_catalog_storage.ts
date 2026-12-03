@@ -19,7 +19,6 @@ import type {
   CatalogRequestOptions,
   ConnectorCatalogStorage,
   StoredCatalogDefinition,
-  StoredCatalogManifest,
 } from './types';
 
 interface ManifestSource {
@@ -123,8 +122,18 @@ export const createConnectorCatalogStorage = ({
           { index: CONNECTOR_TYPE_CATALOG_INDEX, id: CATALOG_MANIFEST_DOC_ID },
           { signal }
         );
-        const raw = response._source?.raw;
-        return typeof raw === 'string' ? { raw } : undefined;
+        const { found, _source, _seq_no, _primary_term } = response;
+        if (!found) {
+          return undefined;
+        }
+        if (_seq_no === undefined || _primary_term === undefined) {
+          throw new Error('Missing version information for the stored connector catalog manifest');
+        }
+        return {
+          raw: typeof _source?.raw === 'string' ? _source.raw : undefined,
+          seqNo: _seq_no,
+          primaryTerm: _primary_term,
+        };
       } catch (error) {
         if (isResponseErrorWithStatus(error, 404)) {
           return undefined;
@@ -178,12 +187,23 @@ export const createConnectorCatalogStorage = ({
     createAsset: ({ sha256, content }) =>
       createOnly(getCatalogAssetDocId(sha256), { type: 'asset', sha256, content }),
 
-    replaceManifest: async ({ raw }: StoredCatalogManifest) => {
-      await client.index({
-        id: CATALOG_MANIFEST_DOC_ID,
-        document: { type: 'manifest', raw },
-        refresh: false,
-      });
+    replaceManifest: async ({ raw }, expected) => {
+      try {
+        await client.index({
+          id: CATALOG_MANIFEST_DOC_ID,
+          document: { type: 'manifest', raw },
+          refresh: false,
+          ...(expected
+            ? { if_seq_no: expected.seqNo, if_primary_term: expected.primaryTerm }
+            : { op_type: 'create' }),
+        });
+        return { replaced: true };
+      } catch (error) {
+        if (isResponseErrorWithStatus(error, 409)) {
+          return { replaced: false };
+        }
+        throw error;
+      }
     },
   };
 };

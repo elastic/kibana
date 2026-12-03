@@ -67,8 +67,8 @@ export const parseCatalogManifest = (
     }
     return [{ id, version, path: definitionUrl, contentHash }];
   });
-  const hasSkippedDefinitions = skippedDefinitions.length > 0;
-  if (hasSkippedDefinitions) {
+  let hasSkippedEntries = skippedDefinitions.length > 0;
+  if (hasSkippedEntries) {
     logger.warn(`Skipping invalid connector catalog definitions: ${skippedDefinitions.join(', ')}`);
   }
 
@@ -81,6 +81,7 @@ export const parseCatalogManifest = (
     const { path, contentHash } = isRecord(icon) ? icon : {};
     const sha256 = typeof contentHash === 'string' && SHA256_PATTERN.exec(contentHash)?.[1];
     if (!isRelativePath(path) || !sha256) {
+      hasSkippedEntries = true;
       logger.warn(`Skipping invalid connector catalog icon for "${id}"`);
       continue;
     }
@@ -90,5 +91,5 @@ export const parseCatalogManifest = (
     }
   }
 
-  return { catalogVersion, definitions, assets: [...assets.values()], hasSkippedDefinitions };
+  return { catalogVersion, definitions, assets: [...assets.values()], hasSkippedEntries };
 };

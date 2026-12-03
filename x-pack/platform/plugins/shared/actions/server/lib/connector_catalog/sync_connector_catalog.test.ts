@@ -25,6 +25,8 @@ const manifest = JSON.stringify({
   typeMetadata: { [id]: { icon: { path: iconPath, contentHash } } },
 });
 
+const storedManifest = { raw: manifest, seqNo: 0, primaryTerm: 1 };
+
 describe('syncConnectorCatalog', () => {
   let source: jest.Mocked<CatalogSource>;
   let storage: jest.Mocked<ConnectorCatalogStorage>;
@@ -57,7 +59,7 @@ describe('syncConnectorCatalog', () => {
       getMissingAssets: jest.fn().mockImplementation(async (hashes) => hashes),
       createDefinition: jest.fn().mockResolvedValue({ created: true }),
       createAsset: jest.fn().mockResolvedValue({ created: true }),
-      replaceManifest: jest.fn().mockResolvedValue(undefined),
+      replaceManifest: jest.fn().mockResolvedValue({ replaced: true }),
     };
     const acceptAll = createAcceptAllCatalogVerifier();
     verifier = {
@@ -94,12 +96,12 @@ describe('syncConnectorCatalog', () => {
     expect(source.getAsset).toHaveBeenCalledWith(asset, options);
     expect(verifier.verifyAsset).toHaveBeenCalledWith(asset, icon);
     expect(storage.createAsset).toHaveBeenCalledWith({ sha256, content: icon.toString('base64') });
-    expect(storage.replaceManifest).toHaveBeenCalledWith({ raw: manifest });
+    expect(storage.replaceManifest).toHaveBeenCalledWith({ raw: manifest }, undefined);
 
     const callOrder = [
+      storage.getManifest,
       source.getManifest,
       verifier.verifyManifest,
-      storage.getManifest,
       storage.getMissingDefinitions,
       storage.getMissingAssets,
       source.getDefinition,
@@ -114,7 +116,7 @@ describe('syncConnectorCatalog', () => {
   });
 
   it('only downloads the manifest when all of the current catalog is stored', async () => {
-    storage.getManifest.mockResolvedValue({ raw: manifest });
+    storage.getManifest.mockResolvedValue(storedManifest);
     storage.getMissingDefinitions.mockResolvedValue([]);
     storage.getMissingAssets.mockResolvedValue([]);
 
@@ -143,7 +145,7 @@ describe('syncConnectorCatalog', () => {
         ],
       })
     );
-    storage.getManifest.mockResolvedValue({ raw: manifest });
+    storage.getManifest.mockResolvedValue(storedManifest);
     storage.getMissingDefinitions.mockResolvedValue([{ id, version: newVersion }]);
 
     await run();
@@ -179,16 +181,53 @@ describe('syncConnectorCatalog', () => {
     expect(storage.replaceManifest).toHaveBeenCalledTimes(1);
   });
 
-  it('stores valid documents without replacing a manifest when a definition row is skipped', async () => {
-    storage.getManifest.mockResolvedValue({ raw: manifest });
+  it.each([undefined, storedManifest])(
+    'stores valid documents without publishing when a definition row is skipped (stored: %j)',
+    async (previousManifest) => {
+      storage.getManifest.mockResolvedValue(previousManifest);
+      source.getManifest.mockResolvedValue(
+        JSON.stringify({
+          catalogVersion,
+          connectors: [
+            { id, version: '2.0.0', definitionUrl: '/invalid.yaml', contentHash },
+            { id: '.other', version, definitionUrl, contentHash },
+          ],
+          typeMetadata: { '.other': { icon: { path: iconPath, contentHash } } },
+        })
+      );
+
+      await expect(run()).resolves.toEqual({
+        definitionsCreated: 1,
+        assetsCreated: 1,
+        manifestReplaced: false,
+        manifestUpdateSkipped: true,
+      });
+      expect(storage.createDefinition).toHaveBeenCalledWith(
+        expect.objectContaining({ connectorId: '.other' })
+      );
+      expect(storage.createAsset).toHaveBeenCalledWith({
+        sha256,
+        content: icon.toString('base64'),
+      });
+      expect(storage.replaceManifest).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledTimes(2);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(id));
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Skipped publishing the new connector catalog manifest because it contains invalid definitions or icons.'
+      );
+    }
+  );
+
+  it('stores valid documents without publishing when an icon is skipped', async () => {
+    storage.getManifest.mockResolvedValue(storedManifest);
     source.getManifest.mockResolvedValue(
       JSON.stringify({
         catalogVersion,
-        connectors: [
-          { id, version: '2.0.0', definitionUrl: '/invalid.yaml', contentHash },
-          { id: '.other', version, definitionUrl, contentHash },
-        ],
-        typeMetadata: { '.other': { icon: { path: iconPath, contentHash } } },
+        connectors: [{ id, version, definitionUrl, contentHash }],
+        typeMetadata: {
+          [id]: { icon: { path: '/invalid.svg', contentHash: `sha256:${'b'.repeat(64)}` } },
+          '.other': { icon: { path: iconPath, contentHash } },
+        },
       })
     );
 
@@ -198,31 +237,48 @@ describe('syncConnectorCatalog', () => {
       manifestReplaced: false,
       manifestUpdateSkipped: true,
     });
-    expect(storage.createDefinition).toHaveBeenCalledWith(
-      expect.objectContaining({ connectorId: '.other' })
+    expect(source.getAsset).toHaveBeenCalledTimes(1);
+    expect(source.getAsset).toHaveBeenCalledWith(
+      { sha256, path: iconPath },
+      { signal: controller.signal }
     );
-    expect(storage.createAsset).toHaveBeenCalledWith({ sha256, content: icon.toString('base64') });
     expect(storage.replaceManifest).not.toHaveBeenCalled();
-    expect(logger.warn).toHaveBeenCalledTimes(2);
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(id));
     expect(logger.warn).toHaveBeenCalledWith(
-      'The stored connector catalog manifest was kept because some catalog definitions are invalid.'
+      'Skipped publishing the new connector catalog manifest because it contains invalid definitions or icons.'
     );
   });
 
-  it('rejects a manifest over the entry limit before any storage access', async () => {
+  it('reports a skipped update when another writer changed the manifest during sync', async () => {
+    const previousManifest = { ...storedManifest, raw: '{}' };
+    storage.getManifest.mockResolvedValue(previousManifest);
+    storage.replaceManifest.mockResolvedValue({ replaced: false });
+
+    await expect(run()).resolves.toEqual({
+      definitionsCreated: 1,
+      assetsCreated: 1,
+      manifestReplaced: false,
+      manifestUpdateSkipped: true,
+    });
+    expect(storage.getManifest).toHaveBeenCalledTimes(1);
+    expect(storage.replaceManifest).toHaveBeenCalledTimes(1);
+    expect(storage.replaceManifest).toHaveBeenCalledWith({ raw: manifest }, previousManifest);
+  });
+
+  it('rejects a manifest over the entry limit before looking up or writing its documents', async () => {
     await expect(run(1)).rejects.toThrow('entry limit');
-    expect(storage.getManifest).not.toHaveBeenCalled();
+    expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
+    expect(storage.getMissingAssets).not.toHaveBeenCalled();
     expect(storage.createDefinition).not.toHaveBeenCalled();
     expect(storage.createAsset).not.toHaveBeenCalled();
     expect(storage.replaceManifest).not.toHaveBeenCalled();
   });
 
-  it('stops before storage access or downloads if manifest verification fails', async () => {
+  it('stops before looking up, downloading or writing documents if manifest verification fails', async () => {
     verifier.verifyManifest.mockRejectedValue(new Error('invalid manifest'));
 
     await expect(run()).rejects.toThrow('invalid manifest');
-    expect(storage.getManifest).not.toHaveBeenCalled();
+    expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
+    expect(storage.getMissingAssets).not.toHaveBeenCalled();
     expect(source.getDefinition).not.toHaveBeenCalled();
     expect(source.getAsset).not.toHaveBeenCalled();
     expect(storage.createDefinition).not.toHaveBeenCalled();
@@ -249,7 +305,7 @@ describe('syncConnectorCatalog', () => {
       manifestReplaced: true,
       manifestUpdateSkipped: false,
     });
-    expect(storage.replaceManifest).toHaveBeenCalledWith({ raw: manifest });
+    expect(storage.replaceManifest).toHaveBeenCalledWith({ raw: manifest }, undefined);
   });
 
   it('stops before the next download when aborted after a create', async () => {
@@ -274,7 +330,7 @@ describe('syncConnectorCatalog', () => {
   });
 
   it('repairs a missing document without replacing the identical manifest', async () => {
-    storage.getManifest.mockResolvedValue({ raw: manifest });
+    storage.getManifest.mockResolvedValue(storedManifest);
     storage.getMissingDefinitions.mockResolvedValue([]);
 
     await expect(run()).resolves.toEqual({

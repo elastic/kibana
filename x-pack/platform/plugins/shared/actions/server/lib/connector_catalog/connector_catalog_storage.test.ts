@@ -105,10 +105,16 @@ describe('createConnectorCatalogStorage', () => {
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
         _id: 'manifest',
         found: true,
+        _seq_no: 0,
+        _primary_term: 1,
         _source: { type: 'manifest', raw: '{"connectors":[]}' },
       });
 
-      await expect(storage.getManifest()).resolves.toEqual({ raw: '{"connectors":[]}' });
+      await expect(storage.getManifest()).resolves.toEqual({
+        raw: '{"connectors":[]}',
+        seqNo: 0,
+        primaryTerm: 1,
+      });
       expect(esClient.get).toHaveBeenCalledWith(
         { index: CONNECTOR_TYPE_CATALOG_INDEX, id: 'manifest' },
         { signal: undefined }
@@ -346,7 +352,7 @@ describe('createConnectorCatalogStorage', () => {
   });
 
   describe('replaceManifest', () => {
-    it('overwrites the document with the fixed id', async () => {
+    it('updates the manifest with the version observed by the caller', async () => {
       esClient.index.mockResolvedValue({
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
         _id: 'manifest',
@@ -357,18 +363,47 @@ describe('createConnectorCatalogStorage', () => {
         _primary_term: 1,
       });
 
-      await storage.replaceManifest({ raw: '{"connectors":[]}' });
+      await expect(
+        storage.replaceManifest({ raw: '{"connectors":[]}' }, { seqNo: 0, primaryTerm: 1 })
+      ).resolves.toEqual({ replaced: true });
 
       expect(esClient.index).toHaveBeenCalledWith(
         expect.objectContaining({
           index: CONNECTOR_TYPE_CATALOG_INDEX,
           id: 'manifest',
           document: { type: 'manifest', raw: '{"connectors":[]}' },
+          if_seq_no: 0,
+          if_primary_term: 1,
         })
       );
       expect(esClient.index).not.toHaveBeenCalledWith(
         expect.objectContaining({ op_type: 'create' })
       );
     });
+
+    it('creates the manifest only if it was absent', async () => {
+      esClient.index.mockResolvedValue({} as never);
+
+      await expect(storage.replaceManifest({ raw: '{}' })).resolves.toEqual({ replaced: true });
+
+      expect(esClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'manifest', op_type: 'create' })
+      );
+    });
+
+    it.each([undefined, { seqNo: 0, primaryTerm: 1 }])(
+      'does not retry a manifest write after a conflict with expected version %j',
+      async (expected) => {
+        esClient.index.mockRejectedValue(
+          createResponseError(409, 'version_conflict_engine_exception')
+        );
+
+        await expect(storage.replaceManifest({ raw: '{}' }, expected)).resolves.toEqual({
+          replaced: false,
+        });
+
+        expect(esClient.index).toHaveBeenCalledTimes(1);
+      }
+    );
   });
 });

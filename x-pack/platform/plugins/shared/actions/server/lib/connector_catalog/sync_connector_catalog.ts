@@ -32,15 +32,17 @@ export const syncConnectorCatalog = async ({
 }): Promise<CatalogSyncResult> => {
   const options = { signal };
   signal.throwIfAborted();
+  // Use the version observed before the download to detect another publisher during this sync.
+  const storedManifest = await storage.getManifest(options);
+  signal.throwIfAborted();
   const raw = await source.getManifest(options);
   await verifier.verifyManifest(raw);
-  const { catalogVersion, definitions, assets, hasSkippedDefinitions } = parseCatalogManifest(raw, {
+  const { catalogVersion, definitions, assets, hasSkippedEntries } = parseCatalogManifest(raw, {
     maxEntries: maxManifestEntries,
     logger,
   });
 
   signal.throwIfAborted();
-  const storedManifest = await storage.getManifest(options);
   const missingDefinitions = await storage.getMissingDefinitions(
     definitions.map(({ id, version }) => ({ id, version })),
     options
@@ -91,14 +93,20 @@ export const syncConnectorCatalog = async ({
 
   signal.throwIfAborted();
   const manifestChanged = storedManifest?.raw !== raw;
-  const manifestUpdateSkipped = manifestChanged && hasSkippedDefinitions;
-  const manifestReplaced = manifestChanged && !hasSkippedDefinitions;
-  if (manifestReplaced) {
-    await storage.replaceManifest({ raw });
-  } else if (manifestUpdateSkipped) {
-    logger.warn(
-      'The stored connector catalog manifest was kept because some catalog definitions are invalid.'
-    );
+  let manifestReplaced = false;
+  if (manifestChanged) {
+    if (hasSkippedEntries) {
+      logger.warn(
+        'Skipped publishing the new connector catalog manifest because it contains invalid definitions or icons.'
+      );
+    } else {
+      ({ replaced: manifestReplaced } = await storage.replaceManifest({ raw }, storedManifest));
+    }
   }
-  return { definitionsCreated, assetsCreated, manifestReplaced, manifestUpdateSkipped };
+  return {
+    definitionsCreated,
+    assetsCreated,
+    manifestReplaced,
+    manifestUpdateSkipped: manifestChanged && !manifestReplaced,
+  };
 };
