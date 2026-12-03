@@ -60,15 +60,14 @@ const PAGE_RATE_LIMITED_MESSAGE = i18n.translate('workflows.pages.rateLimitedMes
 
 export type PageRequest = WorkflowPageRef & { secret: string };
 
-/** Why a page request got the 404. Only the audit log sees it. */
+/** Why a page request was refused: a 404, or a 429 for the rate limits. Only the audit log sees it. */
 export type PageMissReason =
   | WorkflowPageMissReason
   | 'pages_disabled'
   | 'run_failed'
   | 'unexpected_error'
-  | 'address_rate_limited'
   | 'in_flight_limit'
-  | 'page_rate_limited';
+  | 'submit_rate_limited';
 
 // Misses decided before the secret matched. The URL's workflow and page ids are only a claim.
 // `page_offline` is decided after the secret matched: it means a real link to an offline page.
@@ -78,7 +77,6 @@ const UNVERIFIED_REASONS: ReadonlySet<PageMissReason> = new Set<PageMissReason>(
   'page_not_found',
   'secret_mismatch',
   'unexpected_error',
-  'address_rate_limited',
   'in_flight_limit',
 ]);
 
@@ -95,8 +93,8 @@ export interface PageSubmissionDeps {
   arePagesEnabled: () => Promise<boolean>;
   resolveWorkflowPage: (ref: WorkflowPageRef, secret: string) => Promise<ResolveWorkflowPageResult>;
   executeWorkflowAsServiceAccount: WorkflowsExecutionEnginePluginStart['executeWorkflowAsServiceAccount'];
-  /** Counts one request whose secret matched against the budget of the page. */
-  consumePageBudget: (ref: WorkflowPageRef) => InboundRateLimitDecision;
+  /** Counts one submit whose secret matched against the submit budget of the page. */
+  consumeSubmitBudget: (ref: WorkflowPageRef) => InboundRateLimitDecision;
 }
 
 /** The query a successful submit redirects to, so a refresh does not submit again. */
@@ -126,9 +124,9 @@ export const notFoundPage = (reason: PageMissReason): PageResponse => ({
   reason,
 });
 
-/** A 429 with `Retry-After`. Only a verified page or the in-flight cap answers with it. */
+/** A 429 with `Retry-After`. Only a verified submit or the in-flight cap answers with it. */
 export const rateLimitedPage = (
-  reason: Extract<PageMissReason, 'in_flight_limit' | 'page_rate_limited'>,
+  reason: Extract<PageMissReason, 'in_flight_limit' | 'submit_rate_limited'>,
   retryAfterSeconds: number
 ): PageResponse => ({
   statusCode: 429,
@@ -154,15 +152,7 @@ const resolvePage = async (
     (candidate): candidate is PageTrigger =>
       isPageTrigger(candidate) && getPageTriggerId(candidate) === ref.pageId
   );
-  if (!trigger) {
-    return notFoundPage('trigger_missing');
-  }
-  // The secret matched, so a 429 does not show that the page exists.
-  const decision = deps.consumePageBudget(ref);
-  if (!decision.allowed) {
-    return rateLimitedPage('page_rate_limited', decision.retryAfterSeconds);
-  }
-  return { workflow: result.workflow, trigger };
+  return trigger ? { workflow: result.workflow, trigger } : notFoundPage('trigger_missing');
 };
 
 const renderForm = (
@@ -227,6 +217,12 @@ export const submitPage = async (
   const page = await resolvePage(deps, request);
   if (!('workflow' in page)) {
     return page;
+  }
+  // Only a submit counts, and only once the secret matched, so a 429 does not show that the page
+  // exists. An invalid form counts too: it reads the page as much as a valid one.
+  const decision = deps.consumeSubmitBudget(request);
+  if (!decision.allowed) {
+    return rateLimitedPage('submit_rate_limited', decision.retryAfterSeconds);
   }
 
   const validation = validatePageSubmission(body, page.trigger.inputs);

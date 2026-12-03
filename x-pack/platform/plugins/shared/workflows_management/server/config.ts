@@ -24,16 +24,13 @@ const pagesWindowSchema = (defaultValue: string) =>
   });
 
 /**
- * Per-process limits for the public page routes. A bad secret spends the `remoteAddress` budget
- * of that socket and page. A request whose secret matches spends the `page` budget.
+ * Per-process limit on form submits for each page. Only a submit whose secret matches counts.
+ * Kibana sees the proxy, not the visitor, so there is no per-address limit: on Cloud one address
+ * is shared by every visitor.
  */
 const pagesRateLimitSchema = schema.object({
   enabled: schema.boolean({ defaultValue: true }),
-  remoteAddress: schema.object({
-    limit: schema.number({ defaultValue: 10, min: PAGES_LIMIT_MIN, max: PAGES_PER_WINDOW_MAX }),
-    window: pagesWindowSchema('1m'),
-  }),
-  page: schema.object({
+  submissions: schema.object({
     limit: schema.number({ defaultValue: 60, min: PAGES_LIMIT_MIN, max: PAGES_PER_WINDOW_MAX }),
     window: pagesWindowSchema('1m'),
   }),

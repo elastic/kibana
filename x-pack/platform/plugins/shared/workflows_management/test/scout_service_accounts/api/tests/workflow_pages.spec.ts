@@ -22,10 +22,8 @@ const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const USER_AGENT = `scout-workflow-pages-${Date.now()}`;
 // Creating, running, and waiting for a service-account run takes longer than the default.
 const RUN_TEST_TIMEOUT_MS = 120_000;
-// How long to keep requesting a page until its request budget answers 429.
+// How long to keep submitting to a page until its submit budget answers 429.
 const BUDGET_POLL_TIMEOUT_MS = 30_000;
-// How long to retry the wrong-secret sequence on fresh pages until no minute boundary interrupts it.
-const LOCKOUT_POLL_TIMEOUT_MS = 60_000;
 
 const DEFAULT_PAGE_STEPS = `${authenticationStep}  - name: echo
     type: console
@@ -562,80 +560,29 @@ steps:
       });
     });
 
-    // The defaults: 10 wrong secrets per socket and page, and 60 verified requests per page, each
-    // minute. Every test publishes its own page, so the budgets of other tests do not count.
+    // The default: 60 submits per page each minute. Every test publishes its own page, so the
+    // budgets of other tests do not count.
     apiTest(
-      'a socket over its wrong-secret budget gets the 404 for the real secret too',
+      'a page over its submit budget answers 429 with Retry-After and still serves the form',
       async ({ apiClient }) => {
         apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
-        // A minute boundary inside the sequence lets the real secret through, because the window
-        // slides. Each attempt runs the whole sequence on a fresh page, so the limit stays at 10.
-        let id = '';
-        let missBody = '';
-        let locked = await apiClient.get('pages/none/default/k/none', { responseType: 'text' });
-        let lockedSubmit = locked;
-        await expect
-          .poll(
-            async () => {
-              const page = await createPublishedPage(apiClient);
-              id = page.id;
-              const wrong = page.path.replace(/\/k\/.+$/, '/k/wrong-secret');
-              const wrongStatuses: number[] = [];
-              // The first miss is an ordinary 404: the budget is not spent yet.
-              const firstMiss = await apiClient.get(wrong, { responseType: 'text' });
-              wrongStatuses.push(firstMiss.statusCode);
-              missBody = firstMiss.body as string;
-              for (let attempt = 2; attempt <= 10; attempt++) {
-                wrongStatuses.push(
-                  (await apiClient.get(wrong, { responseType: 'text' })).statusCode
-                );
-              }
-              locked = await apiClient.get(page.path, { responseType: 'text' });
-              // An invalid form: an admitted submit answers 400 and starts no run, so a retried
-              // attempt cannot leave a run behind.
-              lockedSubmit = await submit(apiClient, page.path, 'summary=x');
-              return [...new Set(wrongStatuses), locked.statusCode, lockedSubmit.statusCode];
-            },
-            { intervals: [0], timeout: LOCKOUT_POLL_TIMEOUT_MS }
-          )
-          .toStrictEqual([404, 404, 404]);
-
-        // The same 404 as any miss: a 429 here would show that the page exists.
-        expect(locked).toHaveStatusCode(404);
-        expect(locked.body).toBe(missBody);
-        expect(locked.headers['retry-after']).toBeUndefined();
-        expect(lockedSubmit).toHaveStatusCode(404);
-        expect(await listExecutions(apiClient, id)).toStrictEqual([]);
-        // The audit logger writes the file asynchronously.
-        await expect
-          .poll(() =>
-            readAuditLog().some(
-              ({ message }) =>
-                message?.includes(`[claimedWorkflowId=${id}] [claimedPageId=default]`) &&
-                message.includes('[outcome=rate_limited] [reason=address_rate_limited]')
-            )
-          )
-          .toBe(true);
-      }
-    );
-
-    apiTest(
-      'a page over its request budget answers 429 with Retry-After',
-      async ({ apiClient }) => {
         const { id, path } = await createPublishedPage(apiClient);
+        // An invalid form spends the budget like a valid one, answers 400, and starts no run.
+        const invalidSubmit = () =>
+          apiClient.post(path, { headers: FORM, body: 'summary=x', responseType: 'text' });
 
-        // One at a time: requests in parallel would also meet the in-flight cap.
+        // One at a time: submits in parallel would also meet the in-flight cap.
         for (let request = 1; request <= 60; request++) {
-          expect(await apiClient.get(path, { responseType: 'text' })).toHaveStatusCode(200);
+          expect(await invalidSubmit()).toHaveStatusCode(400);
         }
         // The window slides, so a minute boundary in the loop can let a few more through.
         // Keep the response that answered 429 and check that one.
-        let limited = await apiClient.get(path, { responseType: 'text' });
+        let limited = await invalidSubmit();
         const exhaustBudget = () =>
           expect
             .poll(
               async () => {
-                limited = await apiClient.get(path, { responseType: 'text' });
+                limited = await invalidSubmit();
                 return limited.statusCode;
               },
               { intervals: [0], timeout: BUDGET_POLL_TIMEOUT_MS }
@@ -647,7 +594,14 @@ steps:
         expect(Number(limited.headers['retry-after'])).toBeLessThanOrEqual(60);
         expect(limited.headers['cache-control']).toContain('no-store');
         expect(limited.body).toContain('Too many requests');
-        // Spend the budget again right before the submit, so a boundary in between does not admit it.
+
+        // Opening the form and the confirmation do not count.
+        expect(await apiClient.get(path, { responseType: 'text' })).toHaveStatusCode(200);
+        expect(
+          await apiClient.get(`${path}?submitted=1`, { responseType: 'text' })
+        ).toHaveStatusCode(200);
+
+        // Spend the budget again right before the valid submit, so a boundary does not admit it.
         await exhaustBudget();
         expect(await submit(apiClient, path, 'summary=Login+fails')).toHaveStatusCode(429);
         expect(await listExecutions(apiClient, id)).toStrictEqual([]);

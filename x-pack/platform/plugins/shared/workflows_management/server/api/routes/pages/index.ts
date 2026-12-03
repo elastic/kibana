@@ -12,7 +12,6 @@ import { isLicenseValid } from '../../../availability/is_license_valid';
 import {
   createPageRateLimits,
   getPageKey,
-  getRemoteAddressKey,
   limitPageRequest,
 } from '../../../pages/page_rate_limits';
 import type { PageRequest, PageResponse, PageSubmissionDeps } from '../../../pages/page_submission';
@@ -94,7 +93,7 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
         workflow,
         context
       ),
-    consumePageBudget: (ref) => limits.limiter.consume('page', getPageKey(ref)),
+    consumeSubmitBudget: (ref) => limits.limiter.consume('submissions', getPageKey(ref)),
   };
 
   const handle = async (
@@ -110,7 +109,6 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
     const result = await limitPageRequest({
       limits,
       ref,
-      remoteAddressKey: getRemoteAddressKey(request, ref),
       run: async () =>
         (await isAvailable(context)) ? run({ ...ref, secret }) : notFoundPage('pages_disabled'),
     });
