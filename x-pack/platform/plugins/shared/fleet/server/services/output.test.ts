@@ -3289,6 +3289,7 @@ describe('Output Service', () => {
       mockedAppContextService.getEncryptedSavedObjectsSetup.mockReturnValue({
         canEncrypt: true,
       } as any);
+      mockedIsOutputSecretStorageEnabled.mockResolvedValue(false);
       mockedPackagePolicyService.list.mockResolvedValue({ items: [] } as any);
       mockedAgentPolicyService.list.mockResolvedValue({ items: [] } as any);
       // A role with Fleet privileges in the default space only.
