@@ -266,8 +266,10 @@ describe('EntityDataGrid', () => {
 
       expect(getHeaderIds()).toEqual(['widget.size', 'widget.name']);
     });
+  });
 
-    it('lists the default columns first in the column selector, then the hidden ones in response order', () => {
+  describe('the column selector', () => {
+    it('lists the default columns first, then the hidden ones in response order', () => {
       renderTable(getFixture('normal'));
 
       expect(getColumnSelectorIds()).toEqual([
@@ -394,6 +396,34 @@ describe('EntityDataGrid', () => {
       expect(
         within(getCell(0, 'widget.name') as HTMLElement).getByText(NO_VALUE_LABEL)
       ).toBeTruthy();
+    });
+
+    it('is not filled when the first declared default column is not in the response', () => {
+      const [sprocket] = WIDGET_LIST.rows;
+      renderWidgetTable(
+        NO_PREFERENCES,
+        { ...WIDGET_LIST, rows: [{ ...sprocket, 'widget.name': null }] },
+        {
+          ...WIDGET_TYPE,
+          identityFields: ['widget.size'],
+          defaultColumns: ['widget.color', 'widget.name'],
+        }
+      );
+
+      expect(
+        within(getCell(0, 'widget.name') as HTMLElement).getByText(NO_VALUE_LABEL)
+      ).toBeTruthy();
+    });
+
+    it('shows the fallback as text when the name column is a date', () => {
+      const [sprocket] = WIDGET_LIST.rows;
+      renderWidgetTable(
+        NO_PREFERENCES,
+        { ...WIDGET_LIST, rows: [{ ...sprocket, 'widget.name': 'web-001', last_seen: null }] },
+        { ...WIDGET_TYPE, defaultColumns: ['last_seen', 'widget.name'] }
+      );
+
+      expect(getCell(0, 'last_seen')).toHaveTextContent(/^web-001$/);
     });
   });
 

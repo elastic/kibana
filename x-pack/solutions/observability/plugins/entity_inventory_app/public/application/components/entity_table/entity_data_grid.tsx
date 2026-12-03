@@ -85,11 +85,13 @@ export const EntityDataGrid = ({
     () => getDefaultVisibleColumns(defaultColumns, shownColumnNames),
     [defaultColumns, shownColumnNames]
   );
-  // The first declared default column the response has names the entity.
-  const nameColumnId = useMemo(
-    () => defaultColumns?.find((name) => shownColumnNames.includes(name)),
-    [defaultColumns, shownColumnNames]
-  );
+  // The first declared default column names the entity, when the response has it.
+  const nameColumnId = useMemo(() => {
+    const [firstDefault] = defaultColumns ?? [];
+    return firstDefault !== undefined && shownColumnNames.includes(firstDefault)
+      ? firstDefault
+      : undefined;
+  }, [defaultColumns, shownColumnNames]);
   // The `_list` response carries no labels; the type's columns do.
   const columnLabels = useMemo(
     () => new Map(typeColumns.map(({ name, label }) => [name, label])),
@@ -157,15 +159,13 @@ export const EntityDataGrid = ({
         return null;
       }
       const value = row[columnId];
-      const shownValue =
-        columnId === nameColumnId && formatCellValue(value) === null
-          ? getEntityNameFallback(row, identityFields)
-          : value;
+      const usesNameFallback = columnId === nameColumnId && formatCellValue(value) === null;
+      // The fallback is an identity value, so it is shown as text whatever the name column's kind.
       return (
         <EntityCell
-          value={shownValue}
-          kind={columnKinds.get(columnId)}
-          unit={columnUnits.get(columnId)}
+          value={usesNameFallback ? getEntityNameFallback(row, identityFields) : value}
+          kind={usesNameFallback ? undefined : columnKinds.get(columnId)}
+          unit={usesNameFallback ? undefined : columnUnits.get(columnId)}
           dateFormat={dateFormat}
         />
       );
