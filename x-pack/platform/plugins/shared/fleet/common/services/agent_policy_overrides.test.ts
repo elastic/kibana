@@ -43,7 +43,10 @@ describe('agent policy overrides', () => {
       ['agent.download', { 'agent.download': { sourceURI: 'https://artifacts.example' } }],
       ['agent.download dotted', { 'agent.download.sourceURI': 'https://artifacts.example' }],
       // Nested form must be caught too: it deep-merges identically to the dotted form.
-      ['agent.download nested', { agent: { download: { sourceURI: 'https://artifacts.example' } } }],
+      [
+        'agent.download nested',
+        { agent: { download: { sourceURI: 'https://artifacts.example' } } },
+      ],
       ['outputs nested', { outputs: { default: { hosts: ['https://es.example:9200'] } } }],
       ['fleet nested', { fleet: { hosts: ['https://fleet.example:8220'] } }],
       ['gated among others', { 'agent.logging.level': 'debug', outputs: {} }],

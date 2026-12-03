@@ -25,10 +25,7 @@ import {
   buildPolicyIdOrVariantsKuery,
 } from '../../../common/services/version_specific_policies_utils';
 
-import {
-  fullAgentPolicyToYaml,
-  overridesRequireSettingsPrivilege,
-} from '../../../common/services';
+import { fullAgentPolicyToYaml, overridesRequireSettingsPrivilege } from '../../../common/services';
 import { redactProxySecretsFromPolicy } from '../../services/agent_policies/full_agent_policy';
 import { listFleetProxies } from '../../services/fleet_proxies';
 import {

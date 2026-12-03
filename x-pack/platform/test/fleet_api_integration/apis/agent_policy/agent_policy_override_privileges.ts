@@ -113,7 +113,11 @@ export default function (providerContext: FtrProviderContext) {
           .post('/api/fleet/agent_policies')
           .auth(agentPoliciesAllOnly.username, agentPoliciesAllOnly.password)
           .set('kbn-xsrf', 'xxxx')
-          .send({ name: `ungated-${Date.now()}`, namespace: 'default', overrides: UNGATED_OVERRIDE })
+          .send({
+            name: `ungated-${Date.now()}`,
+            namespace: 'default',
+            overrides: UNGATED_OVERRIDE,
+          })
           .expect(200);
         createdPolicyIds.push(body.item.id);
       });
