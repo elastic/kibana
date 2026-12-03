@@ -119,6 +119,18 @@ describe('ServiceMapEdge', () => {
     expect(path).toBeInTheDocument();
   });
 
+  it('renders in a map without a hover provider, like the contextual map', () => {
+    const { container } = render(
+      <ReactFlowProvider>
+        <svg>
+          <ServiceMapEdge {...createEdgeProps(false)} data={createEdgeData()} selected={false} />
+        </svg>
+      </ReactFlowProvider>
+    );
+
+    expect(container.querySelector('path')?.style.opacity).toBe('');
+  });
+
   describe('calls inside an open group', () => {
     const intraGroupData = createEdgeData({ isIntraGroup: true });
 

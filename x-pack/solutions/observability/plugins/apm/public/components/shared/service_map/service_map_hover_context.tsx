@@ -93,19 +93,25 @@ const subscribeToNothing = () => () => {};
 
 /**
  * Whether the pointer is on the source or the target of a call. A call that is not tracked (the
- * ones that never fade) does not subscribe, so the pointer moving costs it nothing.
+ * ones that never fade) does not subscribe, so the pointer moving costs it nothing. Neither does a
+ * call in a map without a provider, like the contextual map, that does not track the pointer: it is
+ * never hovered.
  */
 export const useIsServiceMapCallHovered = (
   source: string,
   target: string,
   isTracked: boolean = true
 ): boolean => {
-  const { getHoveredNodeId, subscribe } = useServiceMapHoverStore();
+  const store = useContext(ServiceMapHoverContext);
+  const isTracking = isTracked && store !== null;
   const getSnapshot = useCallback(() => {
-    if (!isTracked) return false;
-    const hoveredNodeId = getHoveredNodeId();
+    if (!isTracking || !store) return false;
+    const hoveredNodeId = store.getHoveredNodeId();
     return hoveredNodeId !== null && (hoveredNodeId === source || hoveredNodeId === target);
-  }, [getHoveredNodeId, isTracked, source, target]);
+  }, [isTracking, store, source, target]);
 
-  return useSyncExternalStore(isTracked ? subscribe : subscribeToNothing, getSnapshot);
+  return useSyncExternalStore(
+    isTracking && store ? store.subscribe : subscribeToNothing,
+    getSnapshot
+  );
 };

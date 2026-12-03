@@ -135,6 +135,12 @@ describe('useIsServiceMapCallHovered', () => {
     expect(subscribe).toHaveBeenCalledTimes(1);
   });
 
+  it('is never hovered, and does not throw, in a map without a provider', () => {
+    const { result } = renderHook(() => useIsServiceMapCallHovered('a', 'b'));
+
+    expect(result.current).toBe(false);
+  });
+
   it('does not share the hovered node between two providers', () => {
     const first = renderWithStore('a', 'b');
     const second = renderWithStore('a', 'b');
