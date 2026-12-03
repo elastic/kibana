@@ -76,7 +76,7 @@ const getVerdict = ({
       return {
         label: 'Continues the event',
         color: 'success',
-        explanation: `The signal updates its member of the event: value ${result.patch.value}, peak ${result.patch.peak_value}.`,
+        explanation: `The signal updates its member of the event: value ${result.patch.value ?? 'unchanged (older bucket)'}, peak ${result.patch.peak_value}.`,
       };
     case 'new_episode':
       return result.held

@@ -39,16 +39,52 @@ describe('resolveIdentity', () => {
       });
     });
 
-    it('raises the peak when the value is higher, and never moves last_seen back', () => {
+    it('raises the peak and moves the latest fields when the bucket is newer', () => {
       const result = resolveIdentity({
-        signal: withData({ value: 50, bucket_end: 100 }),
+        signal: withData({ value: 50, bucket_end: 600 }),
         events: [event()],
+        threshold: 4,
       });
 
       expect(result).toMatchObject({
         outcome: 'continue',
-        patch: { value: 50, peak_value: 50, last_seen: 500, threshold: null },
+        patch: { value: 50, peak_value: 50, last_seen: 600, threshold: 4 },
       });
+    });
+
+    it('takes the latest fields from a bucket at the member last_seen', () => {
+      const result = resolveIdentity({
+        signal: withData({ value: 7, bucket_end: 500 }),
+        events: [event()],
+        threshold: 4,
+      });
+
+      expect(result).toMatchObject({
+        outcome: 'continue',
+        patch: {
+          value: 7,
+          peak_value: 20,
+          last_seen: 500,
+          threshold: 4,
+          evidence_esql: 'FROM logs-new',
+        },
+      });
+    });
+
+    it.each([
+      ['raises the peak', 50, 50],
+      ['keeps the peak', 3, 20],
+    ])('only moves the peak of a bucket older than last_seen: %s', (_name, value, peak) => {
+      const result = resolveIdentity({
+        signal: withData({ value, bucket_end: 100 }),
+        events: [event()],
+        threshold: 4,
+      });
+
+      expect(result).toHaveProperty('patch', { peak_value: peak, last_seen: 500 });
+      expect(result).not.toHaveProperty('patch.value');
+      expect(result).not.toHaveProperty('patch.threshold');
+      expect(result).not.toHaveProperty('patch.evidence_esql');
     });
 
     it('lets a supporting signal continue an open event', () => {

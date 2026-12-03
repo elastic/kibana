@@ -46,15 +46,27 @@ export interface IdentityEvent {
   dismissal?: IdentityDismissal;
 }
 
-/** What a continued event's member takes from the signal. */
-export interface MemberPatch {
-  value: number;
-  peak_value: number;
-  /** What the comparison with normal found; `null` when there was none. */
-  threshold: number | null;
-  last_seen: number;
-  evidence_esql: string;
-}
+/**
+ * What a continued event's member takes from the signal. A signal older than the member's
+ * `last_seen` only raises `peak_value`: `value`, `threshold` and `evidence_esql` are absent, so the
+ * member keeps the ones of its newest bucket.
+ */
+export type MemberPatch =
+  | {
+      value: number;
+      peak_value: number;
+      /** What the comparison with normal found; `null` when there was none. */
+      threshold: number | null;
+      last_seen: number;
+      evidence_esql: string;
+    }
+  | {
+      peak_value: number;
+      last_seen: number;
+      value?: never;
+      threshold?: never;
+      evidence_esql?: never;
+    };
 
 /**
  * Why a signal resolves to no event:

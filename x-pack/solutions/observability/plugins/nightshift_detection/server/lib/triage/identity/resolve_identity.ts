@@ -26,13 +26,20 @@ const getPatch = ({
   member: SeriesOwner['member'];
   value: number;
   threshold: number | null;
-}): MemberPatch => ({
-  value,
-  peak_value: Math.max(member.peak_value, value),
-  threshold,
-  last_seen: Math.max(member.last_seen, data.bucket_end),
-  evidence_esql: data.evidence_esql,
-});
+}): MemberPatch => {
+  const peakValue = Math.max(member.peak_value, value);
+  // An older bucket is still an observation, so the peak takes it, but it is not the latest one.
+  if (data.bucket_end < member.last_seen) {
+    return { peak_value: peakValue, last_seen: member.last_seen };
+  }
+  return {
+    value,
+    peak_value: peakValue,
+    threshold,
+    last_seen: data.bucket_end,
+    evidence_esql: data.evidence_esql,
+  };
+};
 
 const getContinuedRecord = ({
   signal,
