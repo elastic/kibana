@@ -58478,7 +58478,6 @@
     "xpack.securitySolution.endpointActionResponseCodes.getFile.notPermitted": "Endpoint não conseguiu ler o arquivo solicitado (não permitido)",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.queueTimeout": "O endpoint expirou ao tentar conectar à API de upload",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.tooBig": "O arquivo solicitado é muito grande e não pode ser recuperado",
-    "xpack.securitySolution.endpointActionResponseCodes.getFile.uploadApiUnreachable": "A API de upload de arquivos (Fleet Server) está inacessível",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.uploadTimeout": "O upload do arquivo atingiu o tempo limite",
     "xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorInvalidInput": "Entrada inválida",
     "xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorNotPermitted": "O processo não pode ser encerrado",

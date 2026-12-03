@@ -58471,7 +58471,6 @@
     "xpack.securitySolution.endpointActionResponseCodes.getFile.notPermitted": "エンドポイントはリクエストされたファイルを読み取れません（許可されていません）",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.queueTimeout": "APIのアップロードで接続中にエンドポイントがタイムアウトしました",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.tooBig": "リクエストされたファイルが大きすぎるため、取得できませんでした",
-    "xpack.securitySolution.endpointActionResponseCodes.getFile.uploadApiUnreachable": "ファイルアップロードAPI（Fleetサーバー）と通信できません",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.uploadTimeout": "ファイルアップロードがタイムアウトしました",
     "xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorInvalidInput": "無効なインプット",
     "xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorNotPermitted": "プロセスを強制終了できません",

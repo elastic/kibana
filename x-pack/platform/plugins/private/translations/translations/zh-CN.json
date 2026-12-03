@@ -58455,7 +58455,6 @@
     "xpack.securitySolution.endpointActionResponseCodes.getFile.notPermitted": "终端无法读取请求的文件（不允许）",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.queueTimeout": "尝试连接到上传 API 时终端超时",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.tooBig": "请求的文件太大，无法检索",
-    "xpack.securitySolution.endpointActionResponseCodes.getFile.uploadApiUnreachable": "无法访问文件上传 API（Fleet 服务器）",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.uploadTimeout": "文件上传超时",
     "xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorInvalidInput": "无效输入",
     "xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorNotPermitted": "无法终止进程",
