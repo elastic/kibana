@@ -650,11 +650,18 @@ export class EncryptedSavedObjectsService {
       }
 
       if (typeof attributeValue !== 'string') {
-        throw new Error(
-          `Encrypted "${attributeName}" attribute should be a string, but found ${typeDetect(
-            attributeValue
-          )}`
+        const errorMessage = `Encrypted "${attributeName}" attribute should be a string, but found ${typeDetect(
+          attributeValue
+        )}`;
+        // Log this failure like a failed decryption, so that a caller that handles the error does
+        // not have to log it.
+        this.options.logger.error(
+          `Failed to decrypt attribute "${attributeName}" of saved object "${descriptorToArray(
+            descriptor
+          )}": ${errorMessage}`
         );
+
+        throw new Error(errorMessage);
       }
       if (!encryptionAADs.length) {
         if (params?.isTypeBeingConverted) {

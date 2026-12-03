@@ -42,13 +42,15 @@ function createNodeCryptMock(encryptionKey: string) {
 }
 
 let mockNodeCrypto: jest.Mocked<Crypto>;
+let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
 let service: EncryptedSavedObjectsService;
 beforeEach(() => {
   mockNodeCrypto = createNodeCryptMock('encryption-key-abc');
+  mockLogger = loggingSystemMock.createLogger();
 
   service = new EncryptedSavedObjectsService({
     primaryCrypto: mockNodeCrypto,
-    logger: loggingSystemMock.create().get(),
+    logger: mockLogger,
   });
 });
 
@@ -1251,6 +1253,10 @@ describe('#decryptAttributes', () => {
           { user: mockUser }
         )
       ).rejects.toThrow('Encrypted "attrThree" attribute should be a string, but found number');
+      expect(mockLogger.error).toHaveBeenCalledTimes(1);
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Failed to decrypt attribute "attrThree" of saved object "known-type-1,object-id": Encrypted "attrThree" attribute should be a string, but found number'
+      );
     });
 
     it('fails to decrypt if encrypted attribute is not correct', async () => {
@@ -2189,6 +2195,10 @@ describe('#decryptAttributesSync', () => {
           }
         )
       ).toThrow('Encrypted "attrThree" attribute should be a string, but found number');
+      expect(mockLogger.error).toHaveBeenCalledTimes(1);
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Failed to decrypt attribute "attrThree" of saved object "known-type-1,object-id": Encrypted "attrThree" attribute should be a string, but found number'
+      );
     });
 
     it('fails to decrypt if encrypted attribute is not correct', () => {
