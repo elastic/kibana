@@ -45,8 +45,8 @@ jest.mock('@kbn/flyout-sections', () => ({
   ),
 }));
 
-jest.mock('./grouping_section', () => ({
-  AlertEpisodeGroupingSection: () => <div data-test-subj="groupingSectionStub" />,
+jest.mock('./context_section', () => ({
+  AlertEpisodeContextSection: () => <div data-test-subj="groupingSectionStub" />,
 }));
 jest.mock('./trend_chart_section', () => ({
   AlertEpisodeTrendChartSection: () => <div data-test-subj="trendChartSectionStub" />,
