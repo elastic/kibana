@@ -81,6 +81,16 @@ describe('Forescout eyeSight connector', () => {
     );
   });
 
+  it('accepts the server address only, without a path, query or fragment', () => {
+    const { schema } = ForescoutEyesight;
+    if (!schema) throw new Error('the connector has no config schema');
+    expect(schema.safeParse({ url: `${BASE}/` }).success).toBe(true);
+    expect(schema.safeParse({ url: `${BASE}:8443` }).success).toBe(true);
+    expect(schema.safeParse({ url: `${BASE}/forescout` }).success).toBe(false);
+    expect(schema.safeParse({ url: `${BASE}/?site=a` }).success).toBe(false);
+    expect(schema.safeParse({ url: `${BASE}/#top` }).success).toBe(false);
+  });
+
   it('tests the connection by reading the host-field index', async () => {
     mockClient.get.mockResolvedValue(reply({ hostFields: HOST_FIELDS }));
 

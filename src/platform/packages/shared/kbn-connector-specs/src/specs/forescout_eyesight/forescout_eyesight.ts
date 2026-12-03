@@ -86,6 +86,14 @@ export const ForescoutEyesight: ConnectorSpec = {
       url: z
         .url({ protocol: /^https$/ })
         .max(2048)
+        .refine((value) => {
+          try {
+            const { pathname, search, hash } = new URL(value);
+            return pathname === '/' && search === '' && hash === '';
+          } catch {
+            return false;
+          }
+        }, 'Enter the address only, without a path, query or fragment')
         .describe('Forescout Enterprise Manager URL')
         .meta({
           widget: 'text',
