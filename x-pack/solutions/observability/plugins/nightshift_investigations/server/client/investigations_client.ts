@@ -28,11 +28,7 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { AgentBuilderPluginStart, ConversationPublicClient } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
-import {
-  isConversationNotFoundError,
-  isZeroModelUsage,
-  type ConversationRound,
-} from '@kbn/agent-builder-common';
+import { isConversationNotFoundError, isZeroModelUsage } from '@kbn/agent-builder-common';
 import type {
   Investigation as SharedInvestigation,
   InvestigationSubject as StoredInvestigationSubject,
@@ -1052,19 +1048,6 @@ export class NightshiftInvestigationsClient {
     return this.ensureInvestigationConversation(investigationId, executionId, false, reason);
   }
 
-  async getManagedRunInfo(
-    investigationId: string,
-    executionId: string
-  ): Promise<{ emitsLegacyEvents: boolean }> {
-    const { execution } = await this.readInvestigationExecution(investigationId, executionId);
-    const stepNames = (execution.workflowDefinition?.steps ?? []).map(({ name }) => name);
-    return {
-      emitsLegacyEvents: stepNames.some(
-        (name) => name === 'emit_investigation_started' || name === 'emit_investigation_completed'
-      ),
-    };
-  }
-
   async markRoundFailed({
     investigationId,
     roundId,
@@ -1415,8 +1398,7 @@ export class NightshiftInvestigationsClient {
   async reportRunEnded(
     investigationId: string,
     executionId: string,
-    outcome: InvestigationRunOutcome,
-    roundUsage?: ConversationRound['model_usage']
+    outcome: InvestigationRunOutcome
   ): Promise<void> {
     if (!this.telemetry) {
       return;
@@ -1488,12 +1470,10 @@ export class NightshiftInvestigationsClient {
         const round = rounds.find(
           ({ started_at: startedAt }) => Date.parse(startedAt) >= startedAtMs
         );
-        // A round given by the caller has not been saved yet, so it is not in the conversation.
-        const modelUsage = roundUsage ?? round?.model_usage;
         // An interrupted round has unknown usage, which zeros would report as free.
-        if (modelUsage && !isZeroModelUsage(modelUsage)) {
+        if (round && !isZeroModelUsage(round.model_usage)) {
           const usage = new ModelUsageCollector();
-          usage.addRound(modelUsage);
+          usage.addRound(round.model_usage);
           Object.assign(event, usage.summarize());
         }
       } catch (error) {

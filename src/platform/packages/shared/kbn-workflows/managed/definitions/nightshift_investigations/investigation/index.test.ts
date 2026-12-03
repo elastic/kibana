@@ -74,14 +74,16 @@ const workflow = parse(NIGHTSHIFT_INVESTIGATION_WORKFLOW.yaml) as {
 describe('Nightshift investigation workflow', () => {
   it('records the investigation through the agent tools rather than persist steps', () => {
     expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.id).toBe('system-nightshift-investigation');
-    expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.version).toBe(8);
+    expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.version).toBe(7);
     expect(investigation.name).toBe('Nightshift Investigation');
     expect(investigation.steps.map((step) => step.name)).toEqual([
       'resolve_model',
       'ensure_investigation_agent',
       'persist_investigation_started',
+      'emit_investigation_started',
       'notify_started',
       'investigate',
+      'emit_investigation_completed',
       'notify_completed',
       'classify_for_online_evals',
       'start_online_evals',
@@ -348,10 +350,11 @@ describe('Nightshift investigation workflow', () => {
     expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.yaml).not.toContain('inputs.conversation_id');
   });
 
-  it('leaves lifecycle events and failure marking to the agent', () => {
+  it('emits completion only on the success path and delegates failures to the hook', () => {
+    expect(requireStep('emit_investigation_completed').with?.body).toEqual({ status: 'completed' });
+    expect(requireStep('emit_investigation_completed').if).toBeUndefined();
     expect(requireStep('investigate')['on-failure']).toBeUndefined();
     expect(investigation.steps.some(({ type }) => type === 'workflow.fail')).toBe(false);
-    expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.yaml).not.toMatch(/lifecycle_events/);
   });
 
   describe('online evals hand-off', () => {

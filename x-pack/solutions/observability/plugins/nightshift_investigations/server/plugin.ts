@@ -479,9 +479,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       registerRoundLifecycleHooks({
         agentBuilder: plugins.agentBuilder,
         deps: {
-          getAgentBuilder: () => this.agentBuilder,
           getInvestigationsClient: (request) => this.getInvestigationsClient(request),
-          getTriggerEmitter,
           logger: this.logger.get('round_lifecycle'),
         },
       });
@@ -613,7 +611,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
                 this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
               isEvalsAvailable: () => this.evals !== undefined,
               isPaused: isOnlineEvalsPaused,
-              telemetry,
               logger: this.logger.get('online_evals'),
             },
           });

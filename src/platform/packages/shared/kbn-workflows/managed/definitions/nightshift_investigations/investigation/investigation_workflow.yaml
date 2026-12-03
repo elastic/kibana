@@ -154,6 +154,18 @@ steps:
           on-failure:
             continue: true
 
+  - name: emit_investigation_started
+    type: kibana.request
+    with:
+      method: POST
+      path: '/s/{{ workflow.spaceId }}/internal/nightshift/investigations/{{ inputs.investigation_id | default: execution.id }}/lifecycle_events'
+      headers:
+        x-elastic-internal-origin: 'kibana'
+      body:
+        status: 'running'
+    on-failure:
+      continue: true
+
   - name: notify_started
     type: nightshift.sendNotifications
     with:
@@ -186,6 +198,18 @@ steps:
         | append: '}' | append: '}]'
         | json_parse
         | where_exp: 'attachment', 'inputs.context.size > 0 and inputs.context.source != "alert"' }}
+
+  - name: emit_investigation_completed
+    type: kibana.request
+    with:
+      method: POST
+      path: '/s/{{ workflow.spaceId }}/internal/nightshift/investigations/{{ inputs.investigation_id | default: execution.id }}/lifecycle_events'
+      headers:
+        x-elastic-internal-origin: 'kibana'
+      body:
+        status: 'completed'
+    on-failure:
+      continue: true
 
   - name: notify_completed
     type: nightshift.sendNotifications

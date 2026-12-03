@@ -533,19 +533,16 @@ export const waitForCompletedRound = async ({
   conversationId,
   roundId,
   logger,
-  signal,
 }: {
   agentBuilder: AgentBuilderPluginStart | undefined;
   request: KibanaRequest;
   conversationId: string;
   roundId: string;
   logger: Pick<Logger, 'debug' | 'warn'>;
-  signal?: AbortSignal;
 }): Promise<boolean> => {
   for (let attempt = 0; attempt <= COMPLETED_ROUND_WAIT_DELAYS_MS.length; attempt++) {
     if (attempt > 0) {
-      await sleep(COMPLETED_ROUND_WAIT_DELAYS_MS[attempt - 1], signal);
-      if (signal?.aborted) return false;
+      await sleep(COMPLETED_ROUND_WAIT_DELAYS_MS[attempt - 1]);
     }
     const loaded = await loadInvestigationRound({
       agentBuilder,
@@ -554,7 +551,6 @@ export const waitForCompletedRound = async ({
       roundId,
       // A round that is not saved yet is the expected case here, not a warning.
       logger: { debug: logger.debug.bind(logger), warn: logger.debug.bind(logger) },
-      signal,
       retryDelaysMs: [],
     });
     if (loaded.source === 'conversation_unreadable') return false;

@@ -94,8 +94,6 @@ export interface AfterExecutionFailureHookContext extends Omit<
   conversationId?: string;
   conversationAccess: ExecutionConversationAccess;
   conversationAccessControl?: ConversationAccessControl;
-  connectorId?: string;
-  agentConfiguration: AgentConfiguration;
 }
 
 export interface HookContextByLifecycle {

@@ -15,13 +15,9 @@ import {
 import { ConversationRoundStatus } from '@kbn/agent-builder-common';
 import { NIGHTSHIFT_ONLINE_EVALS_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../common';
+import { resolveRound } from '../investigation_round';
 import { waitForCompletedRound } from '../investigation_round/round_loader';
 import type { GetWorkflowsManagement } from '../routes/types';
-import type { NightshiftTelemetryClient } from '../telemetry';
-import { classifyRound } from './classify_round';
-import { getFailureCode } from './step_failure';
-
-const ONLINE_EVALS_HOOK_ID = 'nightshift-online-evals';
 
 interface OnlineEvalsHookDeps {
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
@@ -29,7 +25,6 @@ interface OnlineEvalsHookDeps {
   getSpaceId: (request: KibanaRequest) => string;
   isEvalsAvailable: () => boolean;
   isPaused: () => boolean;
-  telemetry: NightshiftTelemetryClient;
   logger: Logger;
 }
 
@@ -40,9 +35,9 @@ export const registerOnlineEvalsHook = ({
   agentBuilder: AgentBuilderPluginSetup;
   deps: OnlineEvalsHookDeps;
 }): void => {
-  const { logger, telemetry } = deps;
+  const { logger } = deps;
   agentBuilder.hooks.register({
-    id: ONLINE_EVALS_HOOK_ID,
+    id: 'nightshift-online-evals',
     hooks: {
       [HookLifecycle.afterExecution]: {
         mode: HookExecutionMode.nonBlocking,
@@ -55,9 +50,7 @@ export const registerOnlineEvalsHook = ({
           request,
           runAs,
           workflowExecutionId,
-          abortSignal,
         }) => {
-          // The investigation workflow scores its own rounds, with its own steps.
           if (
             agentId !== NIGHTSHIFT_INVESTIGATION_AGENT_ID ||
             !conversationId ||
@@ -69,8 +62,8 @@ export const registerOnlineEvalsHook = ({
           ) {
             return;
           }
-          // Scoring runs as the Nightshift service account or not at all: without it no round ran
-          // before either, and the hooks runner only swaps in the account's request when `runAs` is set.
+          // The hooks runner hands a non-blocking hook a request that still authenticates after the
+          // round only when the round ran as a service account.
           if (!runAs) {
             logger.debug(
               `Not scoring round ${round.id} of investigation ${conversationId}: it did not run as a service account`
@@ -79,29 +72,28 @@ export const registerOnlineEvalsHook = ({
           }
 
           try {
-            const output = await classifyRound({
-              getAgentBuilder: deps.getAgentBuilder,
+            const agentBuilderStart = deps.getAgentBuilder();
+            const conversations = await agentBuilderStart?.conversations.getScopedClient({
               request,
-              investigationId: conversationId,
-              roundId: round.id,
             });
-            if (!output.should_score || !output.round_id || !output.round_kind) {
+            const conversation = await conversations?.get(conversationId);
+            if (
+              !conversation ||
+              resolveRound(conversation, { roundId: round.id })?.roundKind !== 'initial'
+            ) {
               return;
             }
 
             // Agent Builder runs hooks before it saves the round, and the scoring workflow reads it.
             const saved = await waitForCompletedRound({
-              agentBuilder: deps.getAgentBuilder(),
+              agentBuilder: agentBuilderStart,
               request,
               conversationId,
               roundId: round.id,
               logger,
-              signal: abortSignal,
             });
             if (!saved) {
-              throw new Error(
-                `Round "${round.id}" was not saved as completed in time to be scored`
-              );
+              throw new Error('the round was not stored as completed in time');
             }
 
             const management = deps.getWorkflowsManagement()?.management;
@@ -112,15 +104,15 @@ export const registerOnlineEvalsHook = ({
               request
             );
             if (!management || !workflow?.definition) {
-              throw new Error('The online evals workflow is not installed');
+              throw new Error('the online evals workflow is not installed');
             }
             await management.runWorkflow(
               { ...workflow, definition: workflow.definition },
               spaceId,
               {
                 investigation_id: conversationId,
-                round_id: output.round_id,
-                round_kind: output.round_kind,
+                round_id: round.id,
+                round_kind: 'initial',
                 investigation_started_at: round.started_at,
                 investigation_ended_at: new Date().toISOString(),
               },
@@ -129,17 +121,10 @@ export const registerOnlineEvalsHook = ({
             );
           } catch (error) {
             logger.warn(
-              `Could not start online evals for investigation ${conversationId} round ${round.id}: ${
+              `Could not start online evals for round ${round.id} of investigation ${conversationId}: ${
                 error instanceof Error ? error.message : String(error)
               }`
             );
-            telemetry.reportOnlineEvalsStepFailed({
-              step: 'classify_round',
-              code: getFailureCode(error),
-              investigation_id: conversationId,
-              round_id: round.id,
-              space_id: deps.getSpaceId(request),
-            });
           }
         },
       },

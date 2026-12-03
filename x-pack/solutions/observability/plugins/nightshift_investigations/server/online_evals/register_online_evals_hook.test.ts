@@ -28,7 +28,6 @@ const setup = ({
   const register = jest.fn();
   const runWorkflow = jest.fn().mockResolvedValue('scoring-run-1');
   const getWorkflow = jest.fn().mockResolvedValue({ id: 'online-evals', definition: {} });
-  const telemetry = { reportOnlineEvalsStepFailed: jest.fn() };
   (waitForCompletedRound as jest.Mock).mockResolvedValue(saved);
   registerOnlineEvalsHook({
     agentBuilder: { hooks: { register } } as never,
@@ -43,12 +42,11 @@ const setup = ({
       getSpaceId: () => 'default',
       isEvalsAvailable: () => evalsAvailable,
       isPaused: () => paused,
-      telemetry: telemetry as never,
       logger: loggerMock.create(),
     },
   });
   const [{ hooks }] = register.mock.calls[0];
-  return { handler: hooks[HookLifecycle.afterExecution].handler, runWorkflow, telemetry };
+  return { handler: hooks[HookLifecycle.afterExecution].handler, runWorkflow };
 };
 
 const context = {
@@ -97,22 +95,18 @@ describe('registerOnlineEvalsHook', () => {
     ['the paused flag', { paused: true }, {}],
     ['a follow-up round', { rounds: [{ id: 'earlier', started_at: '2025-12-31T00:00:00Z' }] }, {}],
   ])('starts no scoring for %s', async (_case, options, override) => {
-    const { handler, runWorkflow, telemetry } = setup(options);
+    const { handler, runWorkflow } = setup(options);
 
     await handler({ ...context, ...override });
 
     expect(runWorkflow).not.toHaveBeenCalled();
-    expect(telemetry.reportOnlineEvalsStepFailed).not.toHaveBeenCalled();
   });
 
-  it('reports instead of scoring when the stored round never becomes completed', async () => {
-    const { handler, runWorkflow, telemetry } = setup({ saved: false });
+  it('starts no scoring, and does not fail the round, when the stored round never becomes completed', async () => {
+    const { handler, runWorkflow } = setup({ saved: false });
 
     await expect(handler(context)).resolves.toBeUndefined();
 
     expect(runWorkflow).not.toHaveBeenCalled();
-    expect(telemetry.reportOnlineEvalsStepFailed).toHaveBeenCalledWith(
-      expect.objectContaining({ investigation_id: 'inv-1', round_id: 'round-1' })
-    );
   });
 });

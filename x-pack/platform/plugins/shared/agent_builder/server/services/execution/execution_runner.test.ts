@@ -149,6 +149,7 @@ const createDeps = ({
   ({
     logger: loggingSystemMock.createLogger(),
     runAgent: jest.fn(),
+    hooks: { run: jest.fn().mockResolvedValue(undefined) },
     agentService: {
       getRegistry: jest
         .fn()
@@ -1824,6 +1825,69 @@ describe('handleAgentExecution — interrupted executions', () => {
       'round-1::execution_failed',
     ]);
     expect(seen.map((event) => event.type)).toContain(TimelineEventType.executionFailed);
+  });
+
+  it.each([
+    ['a setup failure', 'setup'],
+    ['a failure in the round', 'round'],
+    ['an abort', 'abort'],
+  ] as const)('runs the failure hooks once for %s', async (_case, failure) => {
+    const conversation = createEmptyConversation({ id: 'conversation-1', agent_id: 'test-agent' });
+    const conversationClient = echoingClient();
+    conversationClient.get.mockResolvedValue(conversation);
+    const abortController = new AbortController();
+    const source$ = new Subject<ChatAgentEvent>();
+    executeAgentMock.mockReturnValue(source$.pipe(shareReplay()));
+    stubResolveServices(conversationClient);
+    if (failure === 'setup') resolveServicesMock.mockRejectedValue(new Error('no connector'));
+    const deps = createDeps({ conversationClient });
+
+    const events$ = await handleAgentExecution({
+      execution: {
+        executionId: 'execution-1',
+        executionMode: AgentExecutionMode.conversation,
+        owner: { id: 'owner-1', username: 'owner' },
+        runAs: { type: 'service_account', serviceAccountId: 'account-1' },
+        agentParams: {
+          agentId: 'test-agent',
+          conversationId: 'conversation-1',
+          roundId: 'round-1',
+          conversationOperation: 'UPDATE',
+          receivedAt: '2024-01-01T00:00:00.000Z',
+          workflowExecutionId: 'run-1',
+          nextInput: { message: 'Hello' },
+        },
+      } as never,
+      deps,
+      request: { headers: {} } as never,
+      abortSignal: abortController.signal,
+    });
+    const collected = collect(events$);
+    await flushMicrotasks();
+    if (failure !== 'setup') source$.next(makeRoundStartedEvent());
+    if (failure === 'abort') abortController.abort();
+    if (failure !== 'setup') source$.error(new Error('agent exploded'));
+    await collected;
+
+    const { run } = (deps as unknown as { hooks: { run: jest.Mock } }).hooks;
+    expect(run).toHaveBeenCalledTimes(1);
+    const [lifecycle, context] = run.mock.calls[0];
+    expect(lifecycle).toBe('afterExecutionFailure');
+    expect(context).toMatchObject({
+      agentId: 'test-agent',
+      runAs: 'account-1',
+      workflowExecutionId: 'run-1',
+      roundId: 'round-1',
+      conversationId: 'conversation-1',
+      conversationAccess: 'readWrite',
+      aborted: failure === 'abort',
+      error: expect.objectContaining({
+        message: expect.stringContaining(
+          { setup: 'no connector', round: 'agent exploded', abort: 'aborted' }[failure]
+        ),
+      }),
+    });
+    expect(context).not.toHaveProperty('abortSignal');
   });
 
   it('a service/connector resolution failure is caught by the same guard as a later setup failure', async () => {

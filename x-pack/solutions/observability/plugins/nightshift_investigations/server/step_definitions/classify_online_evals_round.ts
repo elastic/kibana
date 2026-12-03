@@ -6,16 +6,11 @@
  */
 
 import { lazySchema, z } from '@kbn/zod/v4';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
-import {
-  CLASSIFY_ROUND_SKIP_REASONS,
-  classifyRound,
-  skipClassification,
-  type ClassifyRoundSkipReason,
-} from '../online_evals/classify_round';
-import { reportOnlineEvalsStepFailure } from '../online_evals/step_failure';
+import { resolveRound, type RoundResolution } from '../investigation_round';
+import { OnlineEvalsStepError, reportOnlineEvalsStepFailure } from '../online_evals/step_failure';
 import type { NightshiftTelemetryClient } from '../telemetry';
 
 const inputSchema = lazySchema(() =>
@@ -34,9 +29,35 @@ const inputSchema = lazySchema(() =>
   })
 );
 
-const skipReasonSchema = lazySchema(() => z.enum(CLASSIFY_ROUND_SKIP_REASONS));
+const skipReasonSchema = lazySchema(() =>
+  z.enum([
+    'evals_unavailable',
+    'paused',
+    'no_round',
+    'follow_up_not_scored',
+    'classification_failed',
+  ])
+);
 
-const skip = (skipReason: ClassifyRoundSkipReason) => ({ output: skipClassification(skipReason) });
+type SkipReason = z.infer<typeof skipReasonSchema>;
+
+/**
+ * Scores initial rounds and every alert recovery. Follow-ups aren't scored yet: telling a
+ * follow-up that changes the root cause from a question or Slack chatter comes with follow-up
+ * scoring.
+ */
+const getRoundSkipReason = ({ roundKind }: RoundResolution): SkipReason | undefined => {
+  // A recovery that leaves no confirmed cause is still scored: it may refute the first round's
+  // cause, or show the alert was benign. Each alert-outcome judge decides whether it applies.
+  if (roundKind === 'follow_up') {
+    return 'follow_up_not_scored';
+  }
+  return undefined;
+};
+
+const skip = (skipReason: SkipReason) => ({
+  output: { should_score: false, skip_reason: skipReason },
+});
 
 export const classifyOnlineEvalsRoundStepDefinition = ({
   getAgentBuilder,
@@ -60,11 +81,17 @@ export const classifyOnlineEvalsRoundStepDefinition = ({
     inputSchema,
     outputSchema: z.object({
       should_score: z.boolean().describe('Whether to start the scoring workflow for this round.'),
-      round_kind: z.enum(['initial', 'follow_up', 'alert_recovery']).optional(),
-      round_id: z.string().optional(),
+      round_kind: z
+        .enum(['initial', 'follow_up', 'alert_recovery'])
+        .optional()
+        .describe('What kind of round this run created.'),
+      round_id: z.string().optional().describe('The round this run created.'),
       root_cause_outcome: z
         .enum(['found', 'changed', 'withdrawn', 'unchanged', 'unknown'])
-        .optional(),
+        .optional()
+        .describe(
+          "What the round did to the confirmed root cause, from the findings recorder's hypotheses before and after it. `unknown` when they can't be compared."
+        ),
       skip_reason: skipReasonSchema.optional().describe('Why the round is not scored.'),
     }),
     handler: async (context) => {
@@ -74,17 +101,46 @@ export const classifyOnlineEvalsRoundStepDefinition = ({
       if (isPaused()) {
         return skip('paused');
       }
+
       try {
         const input = inputSchema.parse(context.input);
-        return {
-          output: await classifyRound({
-            getAgentBuilder,
-            request: context.contextManager.getFakeRequest(),
-            investigationId: input.investigation_id,
-            followUp: input.follow_up,
-            runStartedAt: input.investigation_started_at,
-          }),
+        const agentBuilder = getAgentBuilder();
+        if (!agentBuilder) {
+          throw new OnlineEvalsStepError(
+            'agent_builder_unavailable',
+            'Agent Builder is not available, so the investigation cannot be read'
+          );
+        }
+        const conversation = await agentBuilder.conversations
+          .getScopedClient({ request: context.contextManager.getFakeRequest() })
+          .then((conversations) => conversations.get(input.investigation_id))
+          .catch((error) => {
+            throw new OnlineEvalsStepError(
+              'investigation_unavailable',
+              error instanceof Error ? error.message : String(error)
+            );
+          });
+
+        // Runs after the agent's round, so the latest round is the one this run created.
+        const resolution = resolveRound(conversation, {
+          followUp: input.follow_up || undefined,
+          runStartedAt: input.investigation_started_at,
+        });
+        if (!resolution) {
+          return skip('no_round');
+        }
+
+        const { roundKind, roundId, outcome } = resolution;
+        const roundOutput = {
+          round_kind: roundKind,
+          round_id: roundId,
+          root_cause_outcome: outcome,
         };
+
+        const skipReason = getRoundSkipReason(resolution);
+        return skipReason
+          ? { output: { should_score: false, ...roundOutput, skip_reason: skipReason } }
+          : { output: { should_score: true, ...roundOutput } };
       } catch (error) {
         // Runs inside the investigation workflow, so a failure here must never fail the investigation.
         reportOnlineEvalsStepFailure({ step: 'classify_round', error, context, telemetry });
