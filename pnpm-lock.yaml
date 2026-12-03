@@ -2057,6 +2057,12 @@ importers:
       '@kbn/elastic-agent-utils':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-elastic-agent-utils
+      '@kbn/elastic-apps-common':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-elastic-apps-common
+      '@kbn/elastic-apps-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/elastic_apps
       '@kbn/elastic-assistant':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-elastic-assistant
@@ -9268,6 +9274,8 @@ importers:
 
   x-pack/platform/packages/shared/kbn-elastic-agent-condition-language: {}
 
+  x-pack/platform/packages/shared/kbn-elastic-apps-common: {}
+
   x-pack/platform/packages/shared/kbn-elastic-assistant: {}
 
   x-pack/platform/packages/shared/kbn-elastic-assistant-common: {}
@@ -9613,6 +9621,8 @@ importers:
   x-pack/platform/plugins/shared/data_quality: {}
 
   x-pack/platform/plugins/shared/dataset_quality: {}
+
+  x-pack/platform/plugins/shared/elastic_apps: {}
 
   x-pack/platform/plugins/shared/elastic_console: {}
 
