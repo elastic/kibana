@@ -20,11 +20,24 @@ export interface SpaceItem {
   avatar?: (size: 's' | 'l') => ReactElement;
   /** Optional solution badge or metadata shown alongside. */
   badge?: ReactNode;
-  /** Solution name (e.g. "Security", "Observability"). Used to derive labels and icons. */
+  /** Solution View name (e.g. "Security", "Observability"). Used to derive labels and icons. */
   solution?: string;
-  /** Solution icon type (e.g. "logoSecurity"). Used for trigger button and environment row avatar. */
+  /** Solution View icon type (e.g. "logoSecurity"). Used for trigger button and environment row avatar. */
   solutionIcon?: IconType;
 }
+
+export interface LinksListItem {
+  id: string;
+  label: ReactNode;
+  href?: string;
+  onClick?: () => void;
+  external?: boolean;
+  disabled?: boolean;
+  iconType?: IconType;
+  ['data-test-subj']?: string;
+}
+
+export type ActionConfig = Omit<LinksListItem, 'iconType'>;
 
 export interface ContextSwitcherSpacesConfig {
   /** The currently active space. */
@@ -49,7 +62,7 @@ export interface ContextSwitcherEnvironmentConfig {
   /** Submenu link items (e.g. "Manage project", "View all deployments"). */
   submenuItems: LinksListItem[];
   /** Submenu footer action (e.g. "Create project"). */
-  submenuFooterAction?: ActionConfig;
+  submenuFooterAction?: LinksListItem[];
 }
 
 export interface ContextSwitcherProps {
@@ -65,27 +78,6 @@ export interface ContextSwitcherProps {
   footerLinks?: LinksListItem[];
   /** Called when the popover opens. */
   onOpen?: () => void;
-}
-
-export interface LinksListItem {
-  id: string;
-  label: ReactNode;
-  href?: string;
-  onClick?: () => void;
-  external?: boolean;
-  disabled?: boolean;
-  iconType?: IconType;
-  ['data-test-subj']?: string;
-}
-
-export interface ActionConfig {
-  id: string;
-  label: string;
-  href?: string;
-  onClick?: () => void;
-  external?: boolean;
-  disabled?: boolean;
-  ['data-test-subj']?: string;
 }
 
 export interface ContextRowModel {

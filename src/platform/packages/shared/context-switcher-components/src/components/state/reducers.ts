@@ -8,27 +8,40 @@
  */
 
 
-import type { PopoverViewId, SpaceItem, ContextSwitcherEnvironmentConfig } from '../types';
+import type { SpaceItem, ContextSwitcherEnvironmentConfig } from '../types';
 
 export interface ContextSwitcherState {
-    readonly currentView: PopoverViewId;
     readonly spaces: SpaceItem[];
     readonly activeSpaceId: string;
     readonly environmentContext?: ContextSwitcherEnvironmentConfig;
 }
 
+/** The part of the state that is owned by the `ContextSwitcher` props and kept in sync with them. */
+export type ContextSwitcherSyncedState = Pick<
+    ContextSwitcherState,
+    'spaces' | 'activeSpaceId' | 'environmentContext'
+>;
+
 export const createContextSwitcherStoreReducer = () => {
     return {
-        _setStoreState(state: ContextSwitcherState, payload: Pick<ContextSwitcherState, 'spaces'>) {
+        /**
+         * Syncs the prop-owned state into the store.
+         * Returns the same state when nothing changed so React skips the re-render.
+         */
+        _setStoreState(state: ContextSwitcherState, payload: ContextSwitcherSyncedState) {
+            if (
+                state.spaces === payload.spaces &&
+                state.activeSpaceId === payload.activeSpaceId &&
+                state.environmentContext === payload.environmentContext
+            ) {
+                return state;
+            }
+
             return {
                 ...state,
                 spaces: payload.spaces,
-            }
-        },
-        setActiveSpaceId(state: ContextSwitcherState, payload: string) {
-            return {
-                ...state,
-                activeSpaceId: payload
+                activeSpaceId: payload.activeSpaceId,
+                environmentContext: payload.environmentContext,
             }
         },
     }
