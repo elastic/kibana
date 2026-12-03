@@ -18,7 +18,6 @@
       "visualizations",
       "dataViews",
       "kql",
-      "kibanaUtils",
       "contentManagement",
       "embeddable",
       "uiActions"
