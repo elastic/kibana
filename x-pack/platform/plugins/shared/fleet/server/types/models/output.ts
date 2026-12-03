@@ -17,6 +17,7 @@ import {
   kafkaPartitionType,
   kafkaSaslMechanism,
   kafkaVerificationModes,
+  KAFKA_KERBEROS_USERNAME_MAX_LENGTH,
   MAX_HOSTS,
   otlpCompressionType,
   otlpProtocol,
@@ -335,58 +336,79 @@ const KafkaOAuth2Schema = schema.object({
   claims: schema.maybe(schema.recordOf(schema.string(), schema.any())),
 });
 
+// `minLength` accepts spaces: a blank value of a Kerberos setting is rejected here, as the
+// preconfigured outputs only log the validation errors of the service
+const validateNotBlank = (value: string) => (value.trim() === '' ? 'must not be blank' : undefined);
+
 /**
  * Settings of the Kerberos authentication method, they follow the `kerberos` settings of the Kafka
  * output of Beats. The password is in `secrets`. The paths are paths on the host of the agent.
  */
-const KafkaKerberosSchema = schema.object({
-  auth_type: schema.oneOf(
-    [schema.literal(kafkaKerberosAuthType.Keytab), schema.literal(kafkaKerberosAuthType.Password)],
-    {
+const KafkaKerberosSchema = schema.object(
+  {
+    auth_type: schema.oneOf(
+      [
+        schema.literal(kafkaKerberosAuthType.Keytab),
+        schema.literal(kafkaKerberosAuthType.Password),
+      ],
+      {
+        meta: {
+          description:
+            'How the agent authenticates with Kerberos: a keytab file, or a username and password.',
+        },
+      }
+    ),
+    config_path: schema.string({
+      minLength: 1,
+      validate: validateNotBlank,
+      meta: {
+        description: 'Path to the Kerberos configuration file (`krb5.conf`) on the agent host.',
+      },
+    }),
+    keytab: schema.maybe(
+      schema.string({
+        meta: {
+          description:
+            'Path to the keytab file on the agent host. Required when `auth_type` is `keytab`.',
+        },
+      })
+    ),
+    username: schema.string({
+      minLength: 1,
+      maxLength: KAFKA_KERBEROS_USERNAME_MAX_LENGTH,
+      validate: validateNotBlank,
       meta: {
         description:
-          'How the agent authenticates with Kerberos: a keytab file, or a username and password.',
+          'Kerberos username (the principal). Required. When `auth_type` is `keytab`, it is the principal to look up in the keytab file; when it is `password`, the password is set in `secrets.kerberos.password`.',
       },
-    }
-  ),
-  config_path: schema.string({
-    minLength: 1,
-    meta: {
-      description: 'Path to the Kerberos configuration file (`krb5.conf`) on the agent host.',
-    },
-  }),
-  keytab: schema.maybe(
-    schema.string({
-      meta: {
-        description:
-          'Path to the keytab file on the agent host. Required when `auth_type` is `keytab`.',
-      },
-    })
-  ),
-  username: schema.maybe(
-    schema.string({
-      meta: {
-        description:
-          'Kerberos username. Required when `auth_type` is `password`; the password is set in `secrets.kerberos.password`.',
-      },
-    })
-  ),
-  service_name: schema.maybe(
-    schema.string({ meta: { description: 'Kerberos service name of the Kafka brokers.' } })
-  ),
-  realm: schema.string({
-    minLength: 1,
-    meta: { description: 'Kerberos realm. This is usually the domain name in uppercase.' },
-  }),
-  enable_krb5_fast: schema.maybe(
-    schema.boolean({
-      meta: {
-        description:
-          'Whether to use Kerberos FAST authentication. This can conflict with some Active Directory installations. It defaults to `false` when not set.',
-      },
-    })
-  ),
-});
+    }),
+    service_name: schema.maybe(
+      schema.string({ meta: { description: 'Kerberos service name of the Kafka brokers.' } })
+    ),
+    realm: schema.string({
+      minLength: 1,
+      validate: validateNotBlank,
+      meta: { description: 'Kerberos realm. This is usually the domain name in uppercase.' },
+    }),
+    enable_krb5_fast: schema.maybe(
+      schema.boolean({
+        meta: {
+          description:
+            'Whether to use Kerberos FAST authentication. This can conflict with some Active Directory installations. It defaults to `false` when not set.',
+        },
+      })
+    ),
+  },
+  {
+    // only the keytab authentication uses the keytab: the other one ignores it, and an existing
+    // preconfigured output may carry an empty one that must still be accepted
+    // an object-level error is not prefixed with the field, so the message names it
+    validate: ({ auth_type: authType, keytab }) =>
+      authType === kafkaKerberosAuthType.Keytab && keytab !== undefined && keytab.trim() === ''
+        ? 'keytab must not be blank'
+        : undefined,
+  }
+);
 
 export const KafkaSchema = {
   ...BeatsBaseSchema,

@@ -1290,7 +1290,12 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
             )
           : inputs;
 
-        const elasticsearch = pkgInfo?.elasticsearch;
+        // Only package-level privileges belong on the package policy (read back to build the agent
+        // API key role descriptors). Always assigned so any incoming value is overwritten.
+        const elasticsearchPrivileges = pkgInfo?.elasticsearch?.privileges;
+        const elasticsearch = elasticsearchPrivileges
+          ? { privileges: elasticsearchPrivileges }
+          : undefined;
 
         const requiresRoot = isRootPrivilegesRequired(pkgInfo);
         if (packagePolicy.package && requiresRoot) {
@@ -1377,8 +1382,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       const pkgInfo = packageInfos.get(
         `${newSo.attributes.package?.name}-${newSo.attributes.package?.version}`
       )!;
-      const assetsMap = packageInfosandAssetsMap.get(`${pkgInfo.name}-${pkgInfo.version}`)
-        ?.assetsMap!;
+      const assetsMap = packageInfosandAssetsMap.get(
+        `${pkgInfo.name}-${pkgInfo.version}`
+      )?.assetsMap!;
       agentVersionConditionsUnchanged &&= addsNoAgentVersionConditions(pkgInfo, assetsMap);
       await this.compilePackagePolicyForVersions(
         soClient,
@@ -1445,7 +1451,10 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       ? await _compilePackagePolicyInputs(pkgInfo, packagePolicy.vars || {}, inputs, assetsMap)
       : inputs;
 
-    const elasticsearch = pkgInfo?.elasticsearch;
+    const elasticsearchPrivileges = pkgInfo?.elasticsearch?.privileges;
+    const elasticsearch = elasticsearchPrivileges
+      ? { privileges: elasticsearchPrivileges }
+      : undefined;
 
     return {
       id: packagePolicy.id,
@@ -2865,7 +2874,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     });
 
     const bumpPromise =
-      options?.bumpRevision ?? true
+      (options?.bumpRevision ?? true)
         ? this.bumpAgentPoliciesRevision({ soClient, esClient }, [...associatedPolicyIds], {
             user: options?.user,
             asyncDeploy: options?.asyncDeploy,
@@ -4929,10 +4938,10 @@ export function updatePackageInputs(
       const policyInputEffectiveId = getInputEffectiveName(input);
       const policyTemplateStillIncludesInput = isInputOnlyPolicyTemplate(policyTemplate)
         ? policyTemplate.input === input.type
-        : policyTemplate.inputs?.some(
+        : (policyTemplate.inputs?.some(
             (policyTemplateInput) =>
               getInputEffectiveName(policyTemplateInput) === policyInputEffectiveId
-          ) ?? false;
+          ) ?? false);
       return policyTemplateStillIncludesInput;
     }),
   ];
