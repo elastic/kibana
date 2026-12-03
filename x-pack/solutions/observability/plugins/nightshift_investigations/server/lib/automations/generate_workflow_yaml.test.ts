@@ -472,7 +472,7 @@ describe('generateWorkflowYaml', () => {
         expect(workflow.settings.concurrency.key).toContain('{{ event.alert.id }}');
         const matches = (
           alert: Record<string, unknown>,
-          source = SIGNIFICANT_EVENTS_ALERT_SOURCE
+          source: string = SIGNIFICANT_EVENTS_ALERT_SOURCE
         ) => evaluateKql(workflow.triggers[0].on.condition, v2Event(alert, null, source));
         const activation = { status: 'active', severity: 'high', previousStatus: 'pending' };
         expect(matches(activation)).toBe(true);
@@ -560,6 +560,22 @@ describe('generateWorkflowYaml', () => {
           expect(v2Matches(row, significantEvent)).toBe(false);
           expect(v2Matches(row, sourceEvent('pagerduty'))).toBe(false);
           expect(v2Matches(row, sourceEvent('internal'))).toBe(true);
+        });
+
+        it('ignores a significant-event source explicitly included in an alert-only row', () => {
+          const row: AlertRow = {
+            kind: 'alert',
+            excludeSignificantEvents: true,
+            alertSources: [SIGNIFICANT_EVENTS_ALERT_SOURCE, 'internal'],
+          };
+          expect(v2Matches(row, sourceEvent(SIGNIFICANT_EVENTS_ALERT_SOURCE))).toBe(false);
+          expect(v2Matches(row, sourceEvent('internal'))).toBe(true);
+
+          const automation = baseAutomation();
+          automation.trigger.rows = [{ ...row, alertSources: [SIGNIFICANT_EVENTS_ALERT_SOURCE] }];
+          expect(() => generateWorkflowYaml({ automationId: 'auto-123', automation })).toThrow(
+            'no available trigger'
+          );
         });
 
         it('keeps only the included sources', () => {

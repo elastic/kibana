@@ -93,6 +93,16 @@ describe('AlertSourcePicker', () => {
     );
   });
 
+  it.each(['Significant events', 'elastic.significant_events'])(
+    'does not add the restricted source as a custom value: %s',
+    (value) => {
+      render(<Picker initial={alertTrigger({ excludeSignificantEvents: true })} />);
+      fireEvent.change(comboInput(), { target: { value } });
+      fireEvent.keyDown(comboInput(), { key: 'Enter' });
+      expect(onChange).not.toHaveBeenCalled();
+    }
+  );
+
   it('switches the mode and keeps the selected sources', () => {
     render(<Picker initial={alertTrigger({ alertSources: ['internal'] })} />);
 

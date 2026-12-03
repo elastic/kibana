@@ -231,7 +231,7 @@ describe('automation request', () => {
     ] as const)(
       'preserves legacy source matching when editing a %s row with sources %j',
       (alertSourceMode, alertSources) => {
-        const row = { kind: 'alert', alertSourceMode, alertSources: [...alertSources] } as const;
+        const row = { kind: 'alert' as const, alertSourceMode, alertSources: [...alertSources] };
         const automation = buildAutomation({ trigger: { rows: [row] } });
         const values = toAutomationFormValues(automation);
         if (values.trigger?.kind !== 'alert') throw new Error('Expected an alert form trigger');

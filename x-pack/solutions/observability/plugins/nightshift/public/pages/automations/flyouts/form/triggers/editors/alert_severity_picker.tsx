@@ -8,7 +8,6 @@
 import React from 'react';
 import { EuiBadge, EuiSelectable } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { getEbtProps } from '@kbn/ebt-click';
 import { ALERT_SEVERITY_VALUES, type AlertSeverity } from '@kbn/rule-data-utils';
 import {
   NIGHTSHIFT_EBT_ACTIONS,
@@ -64,11 +63,6 @@ export const AlertSeverityPicker = <Severity extends AlertSeverity>({
             value,
             label: alertSeverityOptions[value],
             checked: values.includes(value) ? 'on' : undefined,
-            ...getEbtProps({
-              action: NIGHTSHIFT_EBT_ACTIONS.CHOOSE_AUTOMATION_TRIGGER_SEVERITY,
-              element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATION_TRIGGER_SEVERITY_PICKER,
-              detail: value,
-            }),
           }))}
           onChange={(options) =>
             onChange(options.filter(({ checked }) => checked === 'on').map(({ value }) => value))

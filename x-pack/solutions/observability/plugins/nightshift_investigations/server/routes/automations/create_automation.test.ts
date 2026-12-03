@@ -194,6 +194,13 @@ describe('request validation', () => {
     ).toThrow();
   });
 
+  it('preserves the alert scope and accepts only significant-event severities for the dedicated trigger', () => {
+    const alert = { kind: 'alert', excludeSignificantEvents: true };
+    const event = { kind: 'significant_event', severities: ['high'] };
+    expect(parseRows([alert, event]).body.trigger.rows).toEqual([alert, event]);
+    expect(() => parseRows([{ ...event, severities: ['info'] }])).toThrow();
+  });
+
   it('accepts Slack trigger rows and keeps their fields', () => {
     expect(parseRows([slackRow]).body.trigger.rows).toEqual([slackRow]);
   });

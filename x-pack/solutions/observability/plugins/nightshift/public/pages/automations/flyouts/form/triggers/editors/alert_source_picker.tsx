@@ -82,11 +82,10 @@ export const AlertSourcePicker = ({
       }))}
       onCreateOption={(value) => {
         const source = value.trim();
-        if (
-          !source ||
-          (trigger.excludeSignificantEvents && source === SIGNIFICANT_EVENTS_ALERT_SOURCE)
-        )
-          return;
+        const isSignificantEventsSource =
+          source === SIGNIFICANT_EVENTS_ALERT_SOURCE ||
+          source.toLocaleLowerCase() === alertSourceLabels.significantEvents.toLocaleLowerCase();
+        if (!source || (trigger.excludeSignificantEvents && isSignificantEventsSource)) return;
         onChange({ ...trigger, alertSources: [...new Set([...trigger.alertSources, source])] });
       }}
       onChange={(options) =>
