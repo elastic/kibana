@@ -77,10 +77,29 @@ describe('runSliEmptyIndexCleanup', () => {
         index: ['.slo-observability.sli-v3*'],
         metric: 'docs',
         expand_wildcards: ['open', 'hidden'],
-        filter_path: ['indices.*.primaries.docs.count', 'indices.*.health'],
+        filter_path: ['_shards.failed', 'indices.*.primaries.docs.count', 'indices.*.health'],
       },
       { signal: abortController.signal }
     );
+  });
+
+  it('deletes nothing when the stats of some shards could not be read', async () => {
+    esClient.indices.stats.mockResolvedValue({
+      _shards: { total: 2, successful: 1, failed: 1 },
+      _all: {},
+      indices: {
+        [emptyDatedIndex(0)]: { primaries: { docs: { count: 0, total_size_in_bytes: 0 } } },
+        [OLD_BASE_INDEX]: { primaries: { docs: { count: 0, total_size_in_bytes: 0 } } },
+      },
+    });
+
+    await run();
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Skipping the empty SLI index cleanup: the stats of 1 shards could not be read'
+    );
+    expect(esClient.transform.getTransform).not.toHaveBeenCalled();
+    expect(esClient.indices.delete).not.toHaveBeenCalled();
   });
 
   it('keeps a red index', async () => {

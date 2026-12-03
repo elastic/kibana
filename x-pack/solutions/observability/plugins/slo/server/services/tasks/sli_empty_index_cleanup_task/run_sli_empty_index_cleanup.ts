@@ -29,17 +29,25 @@ export const runSliEmptyIndexCleanup = async ({
   signal,
   now,
 }: Dependencies): Promise<void> => {
-  const { indices = {} } = await esClient.indices.stats(
+  const { _shards: shards, indices = {} } = await esClient.indices.stats(
     {
       index: [...SLI_INDEX_PATTERNS],
       metric: 'docs',
       // Closed indices are left out: they make the stats request fail, and with
       // forbid_closed_indices: false they report no document even when they hold some.
       expand_wildcards: ['open', 'hidden'],
-      filter_path: ['indices.*.primaries.docs.count', 'indices.*.health'],
+      filter_path: ['_shards.failed', 'indices.*.primaries.docs.count', 'indices.*.health'],
     },
     { signal }
   );
+
+  // The stats request succeeds when shards fail, leaving their documents out of the counts.
+  if (shards?.failed) {
+    logger.warn(
+      `Skipping the empty SLI index cleanup: the stats of ${shards.failed} shards could not be read`
+    );
+    return;
+  }
 
   const docsCountByIndex = new Map<string, number>();
   for (const [index, { primaries, health }] of Object.entries(indices)) {
