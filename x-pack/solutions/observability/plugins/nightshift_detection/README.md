@@ -8,10 +8,13 @@ what they find as detection signals. The server is built with Kibana DI (`server
 `public/` holds one hidden page for the engine's developers, `/app/nightshiftDetectionDebug`. It
 calls `_tick` and `_reconcile` in the current space and shows what they return. **Set up this
 space** finds or creates the `nightshift_detection` service account as the current user and calls
-`_enable` with it; on stateful the account's role must exist first (`ensureNightshiftServiceAccountRoles`). It has no nav link
-and no gate besides the plugin being enabled, so it is deleted, with `public/` and the
-`nightshiftDetection` entry in `packages/kbn-rspack-optimizer/limits.yml`, before the plugin is
-turned on in any shipped config.
+`_enable` with it; on stateful the account's role must exist first (`ensureNightshiftServiceAccountRoles`). The header shows
+the engine's health (`/health`); **Runs** lists the space's newest run summaries through
+`GET /internal/nightshift/detection/_debug/runs` (`manage_nightshift`), and a run opens what each
+strategy did and noted. It has no nav link
+and no gate besides the plugin being enabled, so it is deleted, with `public/`, the `_debug` routes
+and the `nightshiftDetection` entry in `packages/kbn-rspack-optimizer/limits.yml`, before the plugin
+is turned on in any shipped config.
 
 ## Availability
 
@@ -108,6 +111,12 @@ delay), failures in a row, last error and signals in the last hour. The space re
 strategy lags more than three cadences or failed three runs in a row, `stalled` when no run ended in
 the last 7 minutes (busy ticks don't count, so a run that never ends and keeps the lock reads
 `stalled`), and `not_set_up` without a service account; `reasons` says why in words.
+
+`GET /internal/nightshift/detection/strategies` (`read_nightshift`) lists every registered strategy
+with its description, cadence and settle delay, the alerting rules it owns (read as the space's
+detection service account, so the reader needs no Alerting privilege) and its health, including what
+its last run noted. In a space that is not set up, every strategy has `rules: null` and the response
+says `rules_unavailable_reason: 'not_set_up'`.
 
 ## Running it locally
 

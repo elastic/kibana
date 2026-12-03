@@ -8,6 +8,7 @@
 import { STRATEGY_STATUSES } from './judges/recovery_due_diligence/causal_checklist/prompt';
 import { EVIDENCE_FAMILY_IDS } from './judges/recovery_due_diligence/families';
 import { CAUSAL_STRATEGY_IDS } from './judges/recovery_due_diligence/strategies';
+import { FAILURE_TAGS } from './judges/tool_call_health/attribute_failures';
 
 const EVIDENCE_LEVELS = ['evidenced', 'partial', 'none'] as const;
 
@@ -26,6 +27,8 @@ export const ALLOWED_SCORE_TAGS: ReadonlySet<string> = new Set([
   'unsupported_claim:true',
   'unsupported_claim:false',
   ...EVIDENCE_FAMILY_IDS.map((id) => `family:${id}`),
+  // The tool call health judge.
+  ...FAILURE_TAGS,
 ]);
 
 export const MAX_TAGS_PER_SCORE = 24;
