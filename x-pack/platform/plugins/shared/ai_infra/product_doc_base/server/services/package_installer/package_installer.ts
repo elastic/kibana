@@ -47,6 +47,7 @@ import {
 import { majorMinor, latestVersion } from './utils/semver';
 import {
   validateArtifactArchive,
+  validateEncryptedArtifactContent,
   validateOpenApiArtifactArchive,
   fetchArtifactVersions,
   fetchSecurityLabsArtifacts,
@@ -822,6 +823,12 @@ export class PackageInstaller {
 
       zipArchive = await openZipArchive(artifactFullPath);
       this.assertValidArtifactArchive(zipArchive, artifactFullPath);
+      const decryptionResult = await validateEncryptedArtifactContent(zipArchive, {
+        archivePath: artifactFullPath,
+      });
+      if (!decryptionResult.valid) {
+        throw new Error(`Artifact archive validation failed: ${decryptionResult.error}`);
+      }
 
       const [manifest, mappings] = await Promise.all([
         loadManifestFile(zipArchive),

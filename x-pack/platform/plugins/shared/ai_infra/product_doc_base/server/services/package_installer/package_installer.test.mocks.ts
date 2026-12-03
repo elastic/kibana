@@ -6,6 +6,7 @@
  */
 
 export const validateArtifactArchiveMock = jest.fn();
+export const validateEncryptedArtifactContentMock = jest.fn();
 export const validateOpenApiArtifactArchiveMock = jest.fn();
 export const fetchArtifactVersionsMock = jest.fn();
 export const fetchSecurityLabsArtifactsMock = jest.fn();
@@ -18,6 +19,7 @@ jest.doMock('./steps', () => {
   return {
     ...actual,
     validateArtifactArchive: validateArtifactArchiveMock,
+    validateEncryptedArtifactContent: validateEncryptedArtifactContentMock,
     validateOpenApiArtifactArchive: validateOpenApiArtifactArchiveMock,
     fetchArtifactVersions: fetchArtifactVersionsMock,
     fetchSecurityLabsArtifacts: fetchSecurityLabsArtifactsMock,

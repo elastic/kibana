@@ -13,6 +13,7 @@ import {
   loadManifestFileMock,
   openZipArchiveMock,
   validateArtifactArchiveMock,
+  validateEncryptedArtifactContentMock,
   validateOpenApiArtifactArchiveMock,
   fetchArtifactVersionsMock,
   fetchSecurityLabsArtifactsMock,
@@ -106,6 +107,7 @@ describe('PackageInstaller', () => {
     });
 
     validateArtifactArchiveMock.mockReturnValue({ valid: true });
+    validateEncryptedArtifactContentMock.mockResolvedValue({ valid: true });
     validateOpenApiArtifactArchiveMock.mockReturnValue({ valid: true });
     checkArtifactAvailableMock.mockResolvedValue(undefined);
     productDocClient.getInstallationStatusOrThrow.mockResolvedValue({} as never);
@@ -121,6 +123,7 @@ describe('PackageInstaller', () => {
     loadManifestFileMock.mockReset();
     openZipArchiveMock.mockReset();
     validateArtifactArchiveMock.mockReset();
+    validateEncryptedArtifactContentMock.mockReset();
     validateOpenApiArtifactArchiveMock.mockReset();
     fetchArtifactVersionsMock.mockReset();
     fetchSecurityLabsArtifactsMock.mockReset();
@@ -1722,6 +1725,27 @@ describe('PackageInstaller', () => {
       await expect(
         packageInstaller.installSecurityLabs({ inferenceId: defaultInferenceEndpoints.ELSER })
       ).rejects.toThrow('network down');
+
+      expect(productDocClient.setSecurityLabsInstallationStarted).not.toHaveBeenCalled();
+      expect(productDocClient.setSecurityLabsInstallationFailed).not.toHaveBeenCalled();
+      expect(esClient.indices.delete).not.toHaveBeenCalled();
+    });
+
+    it('keeps a previously installed status when the new archive cannot be decrypted', async () => {
+      productDocClient.getSecurityLabsInstallationStatus.mockResolvedValue({
+        status: 'installed',
+        version: '2025.11.01',
+      });
+      downloadToDiskMock.mockImplementation(async (_url: string, path: string) => path);
+      openZipArchiveMock.mockResolvedValue({ close: jest.fn() });
+      validateEncryptedArtifactContentMock.mockResolvedValue({
+        valid: false,
+        error: 'bad decrypt',
+      });
+
+      await expect(
+        packageInstaller.installSecurityLabs({ inferenceId: defaultInferenceEndpoints.ELSER })
+      ).rejects.toThrow('Artifact archive validation failed: bad decrypt');
 
       expect(productDocClient.setSecurityLabsInstallationStarted).not.toHaveBeenCalled();
       expect(productDocClient.setSecurityLabsInstallationFailed).not.toHaveBeenCalled();

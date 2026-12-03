@@ -9,6 +9,7 @@ export { createIndex } from './create_index';
 export { populateIndex } from './populate_index';
 export {
   validateArtifactArchive,
+  validateEncryptedArtifactContent,
   validateOpenApiArtifactArchive,
 } from './validate_artifact_archive';
 export {
