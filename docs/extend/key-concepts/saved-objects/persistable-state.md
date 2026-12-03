@@ -31,7 +31,7 @@ Any plugin that stores any persistable state as part of their saved object shoul
 and reference extraction and injection methods correctly use the matching `PersistableStateService` implementation for the state they are storing.
 
 ::::{note}
-Since 8.10.0, saved object `migrations` can no longer be added. Saved object types must use [model versions](./update.md) to change their stored shape. The `migrations` handling described in this section, and the examples below, only apply to state stored by older versions.
+Since 8.10.0, saved object types can't add `migrations`; use [model versions](./update.md) to change their stored shape. The `migrations` handling in this section and the example below only apply to state stored by earlier versions. Persistable state migrations still apply to state stored outside saved objects, such as in URLs.
 ::::
 
 Take a look at [example saved object](https://github.com/elastic/kibana/blob/8.9/examples/embeddable_examples/server/searchable_list_saved_object.ts#L32) which stores an embeddable state. Note how the `migrations`, `extractReferences` and `injectReferences` are defined.
