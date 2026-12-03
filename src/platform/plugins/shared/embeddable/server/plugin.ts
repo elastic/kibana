@@ -22,7 +22,7 @@ import type {
   PersistableStateMigrateFn,
   MigrateFunctionsObject,
   PersistableState,
-} from '@kbn/kibana-utils-plugin/common';
+} from '@kbn/kibana-utils-common';
 import type { ZodObjectType } from '@kbn/zod';
 import type { StateComparators } from '@kbn/presentation-publishing';
 import type { EmbeddableFactoryRegistry, EmbeddableRegistryDefinition } from './types';
@@ -48,7 +48,7 @@ export interface EmbeddableSetup extends PersistableStateService<EmbeddableState
    */
   registerDrilldown: <
     StoredState extends DrilldownState = DrilldownState,
-    State extends DrilldownState = DrilldownState
+    State extends DrilldownState = DrilldownState,
   >(
     type: string,
     drilldown: DrilldownSetup<StoredState, State>

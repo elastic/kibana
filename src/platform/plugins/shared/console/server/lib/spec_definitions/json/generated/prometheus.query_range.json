@@ -1,0 +1,30 @@
+{
+  "prometheus.query_range": {
+    "url_params": {
+      "error_trace": "__flag__",
+      "filter_path": [],
+      "human": "__flag__",
+      "pretty": "__flag__",
+      "query": "",
+      "start": "",
+      "end": "",
+      "step": "",
+      "limit": "",
+      "timeout": ""
+    },
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "patterns": [
+      "_prometheus/api/v1/query_range",
+      "_prometheus/{index}/api/v1/query_range"
+    ],
+    "documentation": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-prometheus-query-range",
+    "documentation_serverless": "https://www.elastic.co/docs/api/doc/elasticsearch-serverless/operation/operation-prometheus-query-range",
+    "availability": {
+      "stack": true,
+      "serverless": true
+    }
+  }
+}
