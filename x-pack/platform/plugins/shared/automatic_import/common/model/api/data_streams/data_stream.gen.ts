@@ -259,11 +259,11 @@ export const ApplyDataStreamEditsRequestBody = lazySchema(() =>
   z
     .object({
       /**
-       * JSON string (max 10MiB) or pipeline object. When an object, `processors` is capped at 10000 entries.
+       * JSON string (max 4MiB) or pipeline object. When an object, `processors` is capped at 10000 entries. The request body is capped at 20MiB.
        */
       ingest_pipeline: z
         .union([
-          z.string().max(10485760),
+          z.string().max(4194304),
           z
             .object({
               processors: z.array(z.object({}).catchall(z.unknown())).max(10000).optional(),
@@ -271,7 +271,7 @@ export const ApplyDataStreamEditsRequestBody = lazySchema(() =>
             .catchall(z.unknown()),
         ])
         .describe(
-          'JSON string (max 10MiB) or pipeline object. When an object, `processors` is capped at 10000 entries.'
+          'JSON string (max 4MiB) or pipeline object. When an object, `processors` is capped at 10000 entries. The request body is capped at 20MiB.'
         ),
       /**
        * Field type changes. Setting a field back to its original type removes the change.

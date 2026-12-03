@@ -31,13 +31,15 @@ export type SupportedFieldType = (typeof SUPPORTED_FIELD_TYPES)[number];
 export const MAX_FIELD_TYPE_OVERRIDES = 1000;
 export const MAX_FIELD_NAME_LENGTH = 1024;
 export const MAX_FIELD_TYPE_LENGTH = 1024;
+/** Maximum length of the edits request's `ingest_pipeline` string. Must match the API schema. */
+export const APPLY_DATA_STREAM_EDITS_MAX_PIPELINE_LENGTH = 4 * 1024 * 1024;
 
 /**
- * Maximum byte size of a data stream edits request body. Must match the route `body.maxBytes`.
- * The API accepts a 10 MiB pipeline string, which takes more bytes once JSON-escaped, plus the
- * field type changes. Kibana's default `server.maxPayload` is 1 MB.
+ * Maximum byte size of a data stream edits request body, used as the route `body.maxBytes`.
+ * Fits the largest request the API schema accepts: once JSON-encoded as UTF-8, each character of
+ * valid text takes at most 3 bytes, so a 4 MiB pipeline plus 1000 field type changes is about 18 MB.
  */
-export const APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES = 12 * 1024 * 1024;
+export const APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES = 20 * 1024 * 1024;
 
 export const isSupportedFieldType = (type: string): type is SupportedFieldType =>
   SUPPORTED_FIELD_TYPES.some((supportedType) => supportedType === type);

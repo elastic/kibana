@@ -104,7 +104,7 @@ describe('Data stream routes - upload samples', () => {
     );
   });
 
-  it('raises the edits route body limit so a 10 MiB pipeline reaches validation', () => {
+  it('raises the edits route body limit so the largest accepted request reaches validation', () => {
     expect(capturedEditsRouteConfig.options?.body?.maxBytes).toBe(
       APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES
     );
