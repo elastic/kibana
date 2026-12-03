@@ -53,5 +53,7 @@ export function getExternals(): Record<string, string> {
     'mysql2/promise': 'commonjs mysql2/promise',
     // Redis client (RESP protocol) — server-only, keep out of the browser bundle.
     ioredis: 'commonjs ioredis',
+    // LDAP client — server-only, keep out of the browser bundle.
+    ldapts: 'commonjs ldapts',
   };
 }

@@ -12,9 +12,11 @@ import type { MongoClient } from 'mongodb';
 import type { ConnectionPool as MssqlPool } from 'mssql';
 import type { Pool as Mysql2Pool } from 'mysql2/promise';
 import type { Redis } from 'ioredis';
+import type { LdapClient } from './ldap/ldap_client';
 import type { ClientTypeSpec } from './client_type_spec';
 
 export interface ClientRegistry {
+  ldap: LdapClient;
   mcp: McpClient;
   mongodb: MongoClient;
   mssql: MssqlPool;
