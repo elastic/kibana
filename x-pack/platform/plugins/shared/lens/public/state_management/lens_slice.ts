@@ -211,7 +211,6 @@ export const switchVisualization = createAction<{
 }>('lens/switchVisualization');
 export const rollbackSuggestion = createAction<void>('lens/rollbackSuggestion');
 export const setToggleFullscreen = createAction<void>('lens/setToggleFullscreen');
-export const setIsLoadLibraryVisible = createAction<boolean>('lens/setIsLoadLibraryVisible');
 export const submitSuggestion = createAction<void>('lens/submitSuggestion');
 export const switchDatasource = createAction<{
   newDatasourceId: string;
@@ -326,7 +325,6 @@ export const lensActions = {
   switchVisualization,
   rollbackSuggestion,
   setToggleFullscreen,
-  setIsLoadLibraryVisible,
   submitSuggestion,
   switchDatasource,
   switchAndCleanDatasource,
