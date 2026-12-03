@@ -4920,7 +4920,6 @@
     "esqlEditor.lookupIndex.view": "ルックアップインデックスを表示",
     "esqlEditor.menu.exampleQueries": "推奨クエリ",
     "esqlEditor.menu.helpLabel": "ES|QLヘルプ",
-    "esqlEditor.menu.quickReference": "ヘルプ",
     "esqlEditor.menu.searchTooltipLabel": "KQLを使用してデータを検索",
     "esqlEditor.menu.searchWithNlTooltipLabel": "KQLまたは自然言語を使用してデータを検索",
     "esqlEditor.placeholder": "ES|QLの入力を開始するか、「//」コメントで求めている内容を説明し、{commandKey}+Jを押してクエリを生成してください",
