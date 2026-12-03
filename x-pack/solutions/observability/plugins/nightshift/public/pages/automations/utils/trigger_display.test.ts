@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getTriggerDisplay } from './trigger_display';
+import { getTriggerDisplay, getTriggerIcon } from './trigger_display';
 
 describe('getTriggerDisplay', () => {
   it('maps each trigger row to its label and icon', () => {
@@ -13,6 +13,9 @@ describe('getTriggerDisplay', () => {
       label: 'Alert',
       icon: 'logoElastic',
     });
+    const event = getTriggerDisplay({ kind: 'significant_event' });
+    expect(event).toEqual({ label: 'Significant event', icon: 'logoElastic' });
+    expect(getTriggerIcon(event.label)).toBe(event.icon);
     expect(getTriggerDisplay({ kind: 'schedule', schedulePreset: 'hourly' })).toEqual({
       label: 'Scheduled',
       icon: 'calendar',

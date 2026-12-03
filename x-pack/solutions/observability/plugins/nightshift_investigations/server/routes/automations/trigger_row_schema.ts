@@ -7,6 +7,7 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { ALERT_SEVERITY_VALUES } from '@kbn/rule-data-utils';
+import { SEVERITY_OPTIONS, severitySchema } from '@kbn/significant-events-schema';
 import { presetScheduleSchema } from '../../../common/automation_schedule';
 import {
   MAX_ALERT_SOURCES,
@@ -32,6 +33,11 @@ export const triggerRowSchema = lazySchema(() =>
         .max(MAX_ALERT_SOURCES)
         .optional(),
       alertSourceMode: z.enum(['include', 'exclude']).optional(),
+      excludeSignificantEvents: z.boolean().optional(),
+    }),
+    z.object({
+      kind: z.literal('significant_event'),
+      severities: z.array(severitySchema).max(SEVERITY_OPTIONS.length).optional(),
     }),
     presetScheduleSchema.and(
       z.object({

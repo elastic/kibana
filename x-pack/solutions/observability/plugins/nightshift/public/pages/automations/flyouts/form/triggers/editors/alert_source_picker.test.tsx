@@ -45,8 +45,11 @@ const comboInput = () =>
   within(screen.getByTestId('automationAlertSourcesInput')).getByRole('combobox');
 
 describe('alertSourcePillLabel', () => {
-  it('reads "any source" when nothing is selected', () => {
-    expect(alertSourcePillLabel(alertTrigger())).toBe('any source');
+  it('distinguishes the default source scope from the legacy scope', () => {
+    expect(alertSourcePillLabel(alertTrigger())).toBe('any source, including significant events');
+    expect(alertSourcePillLabel(alertTrigger({ excludeSignificantEvents: true }))).toBe(
+      'any alert source'
+    );
   });
 
   it('names known sources by label and unknown sources by their value', () => {

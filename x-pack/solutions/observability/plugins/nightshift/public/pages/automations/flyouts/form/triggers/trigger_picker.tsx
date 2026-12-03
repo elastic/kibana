@@ -14,6 +14,12 @@ import {
   useEuiTheme,
   type EuiSelectableOption,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_DETAILS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../../../common/ebt_constants';
 import type { SlackTriggerKind, TriggerFormValues } from '../automation_form_values';
 import { triggerLabels } from './translations';
 import { slackTriggerLabels, triggerTypeLabels } from '../../../utils/trigger_display';
@@ -36,6 +42,16 @@ export const TriggerPicker = ({
       label: triggerTypeLabels.alertTriggered,
       kind: 'alert',
       prepend: <EuiIcon type="logoElastic" aria-hidden={true} />,
+    },
+    {
+      label: triggerTypeLabels.significantEventRaised,
+      kind: 'significant_event',
+      prepend: <EuiIcon type="logoElastic" aria-hidden={true} />,
+      ...getEbtProps({
+        action: NIGHTSHIFT_EBT_ACTIONS.CHOOSE_AUTOMATION_TRIGGER,
+        element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATION_TRIGGER_PICKER,
+        detail: NIGHTSHIFT_EBT_DETAILS.SIGNIFICANT_EVENT_TRIGGER,
+      }),
     },
     { label: triggerLabels.slack, isGroupLabel: true, css: groupLabelCss },
     ...(Object.keys(slackTriggerLabels) as SlackTriggerKind[]).map((kind) => ({

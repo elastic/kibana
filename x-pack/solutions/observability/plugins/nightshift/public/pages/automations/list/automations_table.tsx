@@ -153,13 +153,7 @@ export const AutomationsTable = ({
             responsive={false}
           >
             {Array.from(triggers, ([label, icon]) => (
-              <EuiFlexGroup
-                key={label}
-                alignItems="center"
-                gutterSize="xs"
-                responsive={false}
-                css={{ whiteSpace: 'nowrap' }}
-              >
+              <EuiFlexGroup key={label} alignItems="center" gutterSize="xs" responsive={false}>
                 <EuiIcon type={icon} size="s" aria-hidden css={{ flexShrink: 0 }} />
                 {label}
               </EuiFlexGroup>

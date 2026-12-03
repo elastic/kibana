@@ -8,6 +8,7 @@
 import { EBT_CLICK_ACTIONS } from '@kbn/ebt-click';
 
 export const NIGHTSHIFT_EBT_ACTIONS = {
+  ADD_AUTOMATION_TRIGGER: 'addAutomationTrigger',
   ADD_RECOMMENDED_SOURCES: 'addRecommendedSources',
   ASSIGN_INVESTIGATION: 'assignInvestigation',
   CANCEL_AUTOMATION_EDIT: 'cancelAutomationEdit',
@@ -23,6 +24,10 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   CLONE_AUTOMATION: 'cloneAutomation',
   CONFIGURE_DETECTION: 'configureDetection',
   CREATE_AUTOMATION: 'createAutomation',
+  CHOOSE_AUTOMATION_TRIGGER: 'chooseAutomationTrigger',
+  CHOOSE_AUTOMATION_TRIGGER_SEVERITY: 'chooseAutomationTriggerSeverity',
+  OPEN_AUTOMATION_TRIGGER_FILTER: 'openAutomationTriggerFilter',
+  OPEN_AUTOMATION_TRIGGER_SEVERITY: 'openAutomationTriggerSeverity',
   OPEN_NIGHTSHIFT_IN_DEFAULT_SPACE: 'openNightshiftInDefaultSpace',
   CREATE_DRAFT_SOURCE: 'createDraftSource',
   CANCEL_DELETE_CONNECTOR: 'cancelDeleteConnector',
@@ -109,6 +114,8 @@ export const NIGHTSHIFT_EBT_ELEMENTS = {
   AUTOMATIONS_CREATE_FLYOUT: 'automationsCreateFlyout',
   AUTOMATIONS_DETAIL_FLYOUT: 'automationsDetailFlyout',
   AUTOMATIONS_FORM: 'automationsForm',
+  AUTOMATION_TRIGGER_PICKER: 'automationTriggerPicker',
+  AUTOMATION_TRIGGER_SEVERITY_PICKER: 'automationTriggerSeverityPicker',
   AUTOMATIONS_LIST: 'automationsList',
   IMPACTED_SERVICES: 'nightshiftImpactedServices',
   INVESTIGATIONS_LIST: 'nightshiftInvestigationsList',
@@ -141,6 +148,7 @@ export const NIGHTSHIFT_EBT_ELEMENTS = {
 } as const;
 
 export const NIGHTSHIFT_EBT_DETAILS = {
+  SIGNIFICANT_EVENT_TRIGGER: 'significant_event',
   // Entity filters report the row kind, never the slug: slugs are customer service names.
   DISABLE: 'disable',
   ENABLE: 'enable',

@@ -21,6 +21,7 @@ import { useRuleCatalog } from '../../../../data/rules/use_rule_catalog';
 import {
   createAutomationFormValues,
   type AutomationFormValues,
+  type TriggerFormValues,
 } from '../form/automation_form_values';
 import { AutomationFormBody } from '../form/automation_form_body';
 import { AutomationFlyoutFooter } from './automation_flyout_footer';
@@ -75,12 +76,17 @@ export const CreateAutomationFlyout = ({
   onClose,
   onCreated,
   tagSuggestions = [],
+  initialTrigger,
 }: {
   onClose: () => void;
   onCreated: (id: string) => void;
   tagSuggestions?: string[];
+  initialTrigger?: TriggerFormValues;
 }): React.ReactElement => {
-  const [initialValues] = useState(createAutomationFormValues);
+  const [initialValues] = useState(() => ({
+    ...createAutomationFormValues(),
+    trigger: initialTrigger,
+  }));
   const [values, setValues] = useState(initialValues);
   const [isNameInvalid, setIsNameInvalid] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
