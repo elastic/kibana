@@ -34,7 +34,7 @@ import {
   getMockedControlGroupRenderer,
 } from './mocks/control_group_renderer';
 import { URL_PARAM_ARRAY_EXCEPTION_MSG } from './translations';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { FilterGroupProps } from './types';
 
 const controlGroupMock = getControlGroupMock();
