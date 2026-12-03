@@ -178,6 +178,30 @@ describe('StepConfigPanel', () => {
     expect(screen.getByTestId('workflowStepConfigPanelTypeSubtitle')).toHaveTextContent(/^slack$/);
   });
 
+  describe('empty required fields', () => {
+    const EMPTY_MESSAGE = 'name: notify\ntype: slack\nconnector-id: abc\nwith:\n  message: ""\n';
+
+    it('flags an empty required field as soon as an existing step is opened', () => {
+      renderPanel({ mode: 'edit', initialFragment: EMPTY_MESSAGE });
+      expect(screen.getByText('Message is required')).toBeInTheDocument();
+    });
+
+    it('leaves a step that was just inserted alone until its field is left', () => {
+      renderPanel({ mode: 'insert', initialFragment: EMPTY_MESSAGE });
+      expect(screen.queryByText('Message is required')).not.toBeInTheDocument();
+    });
+
+    it('does not flag it in a read-only panel', () => {
+      renderPanel({ mode: 'edit', readOnly: true, initialFragment: EMPTY_MESSAGE });
+      expect(screen.queryByText('Message is required')).not.toBeInTheDocument();
+    });
+
+    it('does not flag a required field that has a value', () => {
+      renderPanel({ mode: 'edit' });
+      expect(screen.queryByText(/is required/)).not.toBeInTheDocument();
+    });
+  });
+
   describe('read-only', () => {
     it('shows the step without any way to add, remove, rename or reset', () => {
       renderPanel({ readOnly: true });
@@ -1037,7 +1061,10 @@ with:
   });
 
   it('validates on blur; incomplete/misconfigured edits still live-apply (no Done gate)', () => {
+    // A step just inserted waits for blur; an existing one is flagged on open (see
+    // 'empty required fields').
     const { onFragmentChange } = renderPanel({
+      mode: 'insert',
       initialFragment: 'name: n\ntype: slack\nconnector-id: abc\nwith: {}\n',
     });
     const messageField = () => screen.getByTestId('workflowStepConfigField-with.message');

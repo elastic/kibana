@@ -704,6 +704,7 @@ export function StepConfigPanel({
                           hasSchema={schema !== undefined}
                           step={parsed}
                           showValidation={showValidation}
+                          accuseEmptyRequired={mode === 'edit' && !readOnly}
                           referenceCatalog={referenceCatalog}
                           onChange={handleFieldChange}
                           onDraftErrorChange={handleDraftErrorChange}
