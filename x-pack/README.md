@@ -80,11 +80,13 @@ node scripts/functional_tests --config test/api_integration/config
 
 #### Running SAML API integration tests
 
-We also have SAML API integration tests which set up Elasticsearch and Kibana with SAML support. Run _only_ API integration tests with SAML enabled like so:
+We also have SAML API integration tests which set up Elasticsearch and Kibana with SAML support. They run on Scout, not on the functional test runner. Run the SAML tests that can share a server in parallel like so:
 
 ```sh
-node scripts/functional_tests --config test/security_api_integration/saml.config
+node scripts/scout run-tests --arch stateful --domain classic --config x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel.playwright.config.ts
 ```
+
+The tests that delete token documents or read the audit log run on their own, with `x-pack/platform/plugins/shared/security/test/scout_saml/api/playwright.config.ts`.
 
 #### Running Jest integration tests
 
