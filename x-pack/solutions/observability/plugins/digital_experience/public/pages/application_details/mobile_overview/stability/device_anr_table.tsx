@@ -72,6 +72,7 @@ const columns = ({
     name: USERS_COLUMN,
     nameTooltip: { content: USERS_DESCRIPTION },
     ...metricColumnPreset<MobileDeviceAnrRate>(),
+    sortable: true,
     render: (users: number) => formatNumber(users),
   },
   {
@@ -79,6 +80,8 @@ const columns = ({
     name: RATE_COLUMN,
     nameTooltip: { content: DEVICE_ANR_RATE_DESCRIPTION },
     ...metricColumnPreset<MobileDeviceAnrRate>(),
+    // Below any rate, so the models without one end up last when sorted by the highest rates
+    sortable: ({ rate }: MobileDeviceAnrRate) => rate ?? -1,
     'data-test-subj': 'digitalExperienceMobileDeviceAnrRate',
     render: (rate: number | null) => {
       if (rate === null) {
@@ -119,6 +122,7 @@ export function DeviceAnrTable({ devices }: { devices: MobileDeviceAnrRate[] }) 
         itemId="model"
         rowHeader="model"
         columns={columns(formatters)}
+        sorting={{ sort: { field: 'users', direction: 'desc' } }}
         pagination={
           devices.length > PAGE_SIZE ? { pageSize: PAGE_SIZE, showPerPageOptions: false } : false
         }
