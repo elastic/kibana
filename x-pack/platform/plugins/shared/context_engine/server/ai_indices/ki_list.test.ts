@@ -1353,6 +1353,81 @@ describe('getKiTypeCounts', () => {
     });
     expect(query).toHaveBeenCalledTimes(1);
   });
+
+  it('does not truncate at exactly MAX_KI_TYPE_COUNTS distinct types', async () => {
+    const rows = Array.from(
+      { length: MAX_KI_TYPE_COUNTS },
+      (_, i) => [`type-${i}`, 1] as [string, number]
+    );
+    query.mockResolvedValueOnce(typeCountsResponse(rows));
+
+    const result = await getKiTypeCounts(esClient, OPTIONS);
+
+    expect(result.truncated).toBe(false);
+    expect(result.types).toHaveLength(MAX_KI_TYPE_COUNTS);
+  });
+
+  it('requests exact results from ES|QL', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, OPTIONS);
+
+    expect(queryCall(0).allow_partial_results).toBe(false);
+  });
+
+  it('aggregates groupable types sorted by count', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, OPTIONS);
+
+    expect(queryText(0)).toContain('type IS NOT NULL AND BYTE_LENGTH(type) <= 256');
+    expect(queryText(0)).toContain('STATS count = COUNT(*) BY type');
+    expect(queryText(0)).toContain('SORT count DESC, type ASC');
+  });
+
+  it('drops rows whose type or count is not a string and number', async () => {
+    query.mockResolvedValueOnce({
+      columns: [{ name: 'type' }, { name: 'count' }],
+      values: [
+        ['valid', 1],
+        [123, 2],
+        ['other', 'nope'],
+        ['good', 3],
+      ],
+    });
+
+    await expect(getKiTypeCounts(esClient, OPTIONS)).resolves.toEqual({
+      types: [
+        { type: 'valid', count: 1 },
+        { type: 'good', count: 3 },
+      ],
+      truncated: false,
+    });
+  });
+
+  it('rethrows probe failures other than a missing index', async () => {
+    query.mockReset();
+    const cause = new Error('boom');
+    query.mockRejectedValueOnce(cause);
+
+    await expect(getKiTypeCounts(esClient, OPTIONS)).rejects.toBe(cause);
+  });
+
+  it('rethrows when the type-counts query fails', async () => {
+    const cause = new Error('esql failed');
+    query.mockRejectedValueOnce(cause);
+
+    await expect(getKiTypeCounts(esClient, OPTIONS)).rejects.toBe(cause);
+  });
+
+  it('treats an empty types list like no pattern filter', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, { ...OPTIONS, types: [] });
+
+    expect(queryText(0)).not.toContain('type LIKE');
+    expect(queryCall(0).params).toBeUndefined();
+  });
 });
 
 describe('kiHistogramDays', () => {
