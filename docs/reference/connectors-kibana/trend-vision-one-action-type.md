@@ -12,7 +12,7 @@ applies_to:
 The TrendAI Vision One connector connects to the TrendAI Vision One public API (v3.0) of your tenant's region. Use it to list Workbench alerts, read Observed Attack Techniques detections, find endpoints, follow response tasks, and read the result of a sandbox analysis.
 
 ::::{note}
-This connector is currently available in **Agent Builder** only. Agents can only read data. Actions that change data in TrendAI Vision One are marked _(API only)_. Agents can't use them yet, but you can run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+This connector is currently available in **Agent Builder** only. Agents can only read data. Actions that change data in TrendAI Vision One are marked _(API only)_. Agents can't use them yet, but you can run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 ## Create connectors in {{kib}} [define-trend-vision-one-ui]

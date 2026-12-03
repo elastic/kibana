@@ -16,9 +16,7 @@
       "security",
       "usageCollection"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ],
+    "requiredBundles": [],
     "extraPublicDirs": [
       "common"
     ]
