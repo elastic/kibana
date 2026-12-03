@@ -151,7 +151,8 @@ export const computeLaunchSessions = ({
       if (rootId && process.sessionId && !sessionIdByRoot.has(rootId)) {
         sessionIdByRoot.set(rootId, process.sessionId);
       }
-      if (!parent || !(own.has(parent) || kept.has(parent)) || rules.isStartupNoise(process)) return;
+      if (!parent || !(own.has(parent) || kept.has(parent)) || rules.isStartupNoise(process))
+        return;
       kept.add(process.entityId);
       if (rootId)
         descendantsByRoot.set(rootId, [...(descendantsByRoot.get(rootId) ?? []), process]);
@@ -189,10 +190,11 @@ export const computeLaunchSessions = ({
         [...members, ...(descendantsByRoot.get(session.id) ?? [])],
         sideEffects
       );
-    const timestamps = [session.start, group?.facts.start].filter((value): value is string => !!value).sort();
+    const timestamps = [session.start, group?.facts.start]
+      .filter((value): value is string => !!value)
+      .sort();
     const start = timestamps[0];
-    const end =
-      session.status?.kind === 'ended' ? session.end ?? group?.facts.end : undefined;
+    const end = session.status?.kind === 'ended' ? session.end ?? group?.facts.end : undefined;
     const sources: SessionSource[] = ['endpoint', ...(group ? [group.source] : [])];
     const endpointRef: SourceRef | undefined =
       session.root.documentId && session.root.index

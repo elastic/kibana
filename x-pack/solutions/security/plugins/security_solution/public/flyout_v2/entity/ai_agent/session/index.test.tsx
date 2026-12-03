@@ -11,11 +11,14 @@ import { AiAgentSession, AI_AGENT_SESSION_TEST_IDS } from '.';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 
 jest.mock('../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions');
-jest.mock('../../../../entity_analytics/components/ai_security/session_view/agent_activity', () => ({
-  SingleSession: ({ agent }: { agent: { entityId: string; agentName: string } }) => (
-    <div data-test-subj="mockSingleSession">{`${agent.agentName} ${agent.entityId}`}</div>
-  ),
-}));
+jest.mock(
+  '../../../../entity_analytics/components/ai_security/session_view/agent_activity',
+  () => ({
+    SingleSession: ({ agent }: { agent: { entityId: string; agentName: string } }) => (
+      <div data-test-subj="mockSingleSession">{`${agent.agentName} ${agent.entityId}`}</div>
+    ),
+  })
+);
 
 jest.mock('../../../../entity_analytics/components/ai_security/session_view/session_map', () => ({
   SessionMap: () => <div data-test-subj="mockSessionMap" />,

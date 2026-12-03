@@ -19,7 +19,13 @@ import { AI_AGENTS_QUERY_KEYS } from '../constants';
  * on the server hears about an advanced setting changing, and the task needs a user's key, so the
  * first page open after the switch is what starts it.
  */
-export const useStartSessionJob = ({ enabled, missing }: { enabled: boolean; missing: boolean }) => {
+export const useStartSessionJob = ({
+  enabled,
+  missing,
+}: {
+  enabled: boolean;
+  missing: boolean;
+}) => {
   const { http } = useKibana().services;
   const queryClient = useQueryClient();
   const started = useRef(false);

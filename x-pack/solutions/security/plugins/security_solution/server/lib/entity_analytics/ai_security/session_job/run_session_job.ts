@@ -139,7 +139,9 @@ export const runAiAgentSessionJob = async ({
   };
 
   // Tools whose sources carry the session ID Defend carries: only those launches join a group.
-  const linkedTools = new Set(SOURCE_READERS.flatMap(({ endpointLink }) => endpointLink?.agentName ?? []));
+  const linkedTools = new Set(
+    SOURCE_READERS.flatMap(({ endpointLink }) => endpointLink?.agentName ?? [])
+  );
   const noGroups: ReadonlyMap<string, NormalisedGroup> = new Map();
 
   // The process join, one step for every source with an exact session link. Pass one finds each
@@ -175,7 +177,9 @@ export const runAiAgentSessionJob = async ({
     });
   };
 
-  const firstPass = (await Promise.all(installs.map((install) => joinInstall(install, noGroups, false)))).flat();
+  const firstPass = (
+    await Promise.all(installs.map((install) => joinInstall(install, noGroups, false)))
+  ).flat();
   const firstPassIds = [...new Set(firstPass.flatMap((doc) => getSessionId(doc) ?? []))];
   // Step two and three, per source: read the groups that changed, and for a source whose session ID
   // Defend carries, the groups the launches name. Then normalise them to facts.
@@ -191,7 +195,10 @@ export const runAiAgentSessionJob = async ({
     })
   );
   const groups = read.flat().map(({ group }) => group);
-  const changedGroups = read.flat().filter(({ changed }) => changed).map(({ group }) => group);
+  const changedGroups = read
+    .flat()
+    .filter(({ changed }) => changed)
+    .map(({ group }) => group);
   const groupsByNativeId = new Map(
     groups.filter(({ endpointLink }) => !!endpointLink).map((group) => [group.nativeId, group])
   );

@@ -38,10 +38,14 @@ const readerFor = (
       { signal }
     );
     const buckets =
-      (response.aggregations?.groups as { buckets?: Array<{ key: string }> } | undefined)?.buckets ?? [];
+      (response.aggregations?.groups as { buckets?: Array<{ key: string }> } | undefined)
+        ?.buckets ?? [];
     return buckets.map(({ key }) => key);
   };
-  const readGroups = async ({ esClient, namespace, signal }: ReadContext, ids: readonly string[]) => {
+  const readGroups = async (
+    { esClient, namespace, signal }: ReadContext,
+    ids: readonly string[]
+  ) => {
     const bySession = new Map<string, SourceDocument[]>();
     if (ids.length === 0) return bySession;
     const response = await esClient.search(
@@ -55,21 +59,38 @@ const readerFor = (
       { signal }
     );
     response.hits.hits.forEach((hit) => {
-      const document = { id: hit._id, index: hit._index, source: (hit._source ?? {}) as Record<string, unknown> };
+      const document = {
+        id: hit._id,
+        index: hit._index,
+        source: (hit._source ?? {}) as Record<string, unknown>,
+      };
       const key = get(document.source, groupField) as string | undefined;
       if (!key) return;
       bySession.set(key, [...(bySession.get(key) ?? []), document]);
     });
     return bySession;
   };
-  return { source, discoverChanged, readGroups, normalise: normalise as SourceReader<SourceDocument[]>['normalise'] };
+  return {
+    source,
+    discoverChanged,
+    readGroups,
+    normalise: normalise as SourceReader<SourceDocument[]>['normalise'],
+  };
 };
 
 /** Google ADK: each run writes one session record and one record per tool call. The group is the session ID. */
 export const googleAdkReader = readerFor('google_adk', 'session.id', normaliseGoogleAdkRun);
 /** Claude Desktop's MCP bridge: one connection per session ID. */
-export const claudeDesktopReader = readerFor('claude_desktop', 'session.id', normaliseClaudeDesktopConnection);
+export const claudeDesktopReader = readerFor(
+  'claude_desktop',
+  'session.id',
+  normaliseClaudeDesktopConnection
+);
 /** Codex: one local session per rollout thread. */
 export const codexReader = readerFor('codex', 'session.id', normaliseCodexSession);
 /** Agent Builder's traces: the spans of one invocation share a trace ID. */
-export const agentBuilderReader = readerFor('agent_builder', 'trace_id', normaliseAgentBuilderTrace);
+export const agentBuilderReader = readerFor(
+  'agent_builder',
+  'trace_id',
+  normaliseAgentBuilderTrace
+);

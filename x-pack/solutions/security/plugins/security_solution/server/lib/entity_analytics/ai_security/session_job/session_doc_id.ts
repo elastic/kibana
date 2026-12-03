@@ -6,7 +6,10 @@
  */
 
 import { createHash } from 'crypto';
-import type { SessionKind, SessionSource } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
+import type {
+  SessionKind,
+  SessionSource,
+} from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 
 export interface SessionDocIdInput {
   /** The space. */

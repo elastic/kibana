@@ -6,6 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { i18n } from '@kbn/i18n';
 import {
   useAiToolSessions,
   useLatestRiskInputIds,
@@ -13,12 +14,14 @@ import {
   useStableFilter,
 } from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_tools';
 import { AiToolsSection } from './ai_tools_section';
-import { i18n } from '@kbn/i18n';
 
-const MATCHED_BY_EMAIL = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.matchedByEmail', {
-  defaultMessage:
-    'Through the person’s AI accounts in Entity Store, and by email where a source reported an account Entity Store has no row for.',
-});
+const MATCHED_BY_EMAIL = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiTools.matchedByEmail',
+  {
+    defaultMessage:
+      'Through the person’s AI accounts in Entity Store, and by email where a source reported an account Entity Store has no row for.',
+  }
+);
 const LOCAL_ONLY = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.localOnly', {
   defaultMessage:
     'Sessions run as this local account. Turn on Entity Store to see sessions this person requested.',
@@ -75,7 +78,9 @@ export const HostAiToolsSection = ({
   hostId?: string;
   hostName?: string;
 }) => {
-  const filter = useStableFilter(useMemo(() => (hostId || hostName ? { hostId, hostName } : undefined), [hostId, hostName]));
+  const filter = useStableFilter(
+    useMemo(() => (hostId || hostName ? { hostId, hostName } : undefined), [hostId, hostName])
+  );
   const sessions = useAiToolSessions(filter);
   return <AiToolsSection sessions={sessions.data ?? []} note={HOST_NOTE} />;
 };

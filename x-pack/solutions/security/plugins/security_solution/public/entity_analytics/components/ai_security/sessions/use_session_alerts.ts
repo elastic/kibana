@@ -15,9 +15,8 @@ import {
   buildSessionAlertsQuery,
   buildTelemetryAlertSessionsQuery,
 } from '../queries/session_review_queries';
-import { isDefined } from '../utils';
+import { isDefined, firstString, isMockRow, toNumber, toStringArray } from '../utils';
 import { optionalRecords, recordsIfIndexExists } from '../hooks/esql';
-import { firstString, isMockRow, toNumber, toStringArray } from '../utils';
 import { toDefendEvidence, toTelemetryEvidence } from './alert_evidence';
 import type { ReviewAlert } from './build_session_list';
 

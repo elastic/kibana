@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { escapeStringValue } from '@kbn/esql-utils';
 import { getClaudeCodeOtelIndex } from '../../../../../../common/entity_analytics/ai_security/activity/constants';
 import {
   firstString,
@@ -18,7 +19,6 @@ import {
   normaliseClaudeCodeSession,
   type ClaudeCodeEvent,
 } from '../../../../../../common/entity_analytics/ai_security/sessions/readers/claude_code';
-import { escapeStringValue } from '@kbn/esql-utils';
 import { esqlRecords } from '../read_session_inputs';
 import type { SourceReader } from './types';
 

@@ -100,7 +100,6 @@ export const useAiAgentSessionDetail = ({
 }: UseAiAgentSessionDetailParams) => {
   const { data } = useKibana().services;
   const spaceId = useSpaceId();
-  const accountEmails = 'accountEmails' in agent ? agent.accountEmails : [];
   return useQuery({
     queryKey: [
       AI_AGENTS_QUERY_KEYS.sessionDetail,
@@ -168,9 +167,6 @@ export const useAiAgentSessionDetail = ({
       if (isClaudeCode(agentName) && sessionIds.length > 0) {
         otelMatch = 'session';
         otelQuery = buildOtelEventsQuery(space, { sessionIds, from, to });
-      } else if (isClaudeCode(agentName) && accountEmails.length > 0) {
-        otelMatch = 'account';
-        otelQuery = buildOtelEventsQuery(space, { emails: accountEmails, from, to });
       }
 
       const rootDocumentIds = ownInRange

@@ -54,7 +54,11 @@ describe('normaliseClaudeCodeSession', () => {
 
   it('says permission prompts were off only when a mode change said so, and keeps the source record', () => {
     const { facts, rootRef } = group([
-      event({ id: 'doc-1', index: 'logs-claude_code.events.otel-x', timestamp: '2026-12-01T10:00:01.000Z' }),
+      event({
+        id: 'doc-1',
+        index: 'logs-claude_code.events.otel-x',
+        timestamp: '2026-12-01T10:00:01.000Z',
+      }),
       event({
         timestamp: '2026-12-01T10:00:02.000Z',
         eventName: 'permission_mode_changed',
@@ -83,8 +87,21 @@ describe('computeLaunchSessions', () => {
     }),
   ];
   const descendantEvents = [
-    proc({ entityId: 'sh', parentEntityId: 'root', name: 'bash', isDescendant: true, timestamp: '2026-12-01T10:00:02.000Z' }),
-    proc({ entityId: 'aws', parentEntityId: 'sh', ancestry: ['sh', 'root'], name: 'aws', isDescendant: true, timestamp: '2026-12-01T10:00:04.000Z' }),
+    proc({
+      entityId: 'sh',
+      parentEntityId: 'root',
+      name: 'bash',
+      isDescendant: true,
+      timestamp: '2026-12-01T10:00:02.000Z',
+    }),
+    proc({
+      entityId: 'aws',
+      parentEntityId: 'sh',
+      ancestry: ['sh', 'root'],
+      name: 'aws',
+      isDescendant: true,
+      timestamp: '2026-12-01T10:00:04.000Z',
+    }),
   ];
   const base = {
     rules: TOOL_PROCESS_RULES.claude_code,
@@ -100,7 +117,13 @@ describe('computeLaunchSessions', () => {
 
   it('joins a launch to the group with the same native session ID and says which kind it is', () => {
     const joined = group([
-      event({ id: 'otel-1', index: 'logs-claude_code.events.otel-x', timestamp: '2026-12-01T10:00:01.000Z', eventName: 'user_prompt', promptText: 'fix it' }),
+      event({
+        id: 'otel-1',
+        index: 'logs-claude_code.events.otel-x',
+        timestamp: '2026-12-01T10:00:01.000Z',
+        eventName: 'user_prompt',
+        promptText: 'fix it',
+      }),
     ]);
     const [doc] = computeLaunchSessions({ ...base, groups: new Map([['s1', joined]]) });
     expect(getSessionId(doc)).toBe('s1');
@@ -126,15 +149,25 @@ describe('computeLaunchSessions', () => {
     expect(doc.ai_agent_session.kind).toBe('endpoint_launch');
     expect(doc.ai_agent_session.sources).toEqual(['endpoint']);
     // Defend saw the launch and its commands, so those counts are observations.
-    expect(doc.ai_agent_session).toMatchObject({ headless: true, commands: 1, command_names: ['aws'] });
+    expect(doc.ai_agent_session).toMatchObject({
+      headless: true,
+      commands: 1,
+      command_names: ['aws'],
+    });
     expect(doc.ai_agent_session).not.toHaveProperty('prompts');
     expect(doc.ai_agent_session).not.toHaveProperty('tool_calls');
     expect(doc.ai_agent_session).not.toHaveProperty('requests');
   });
 
   it('does not join a launch of a tool whose sources carry no session ID Defend carries', () => {
-    const joined = group([event({ timestamp: '2026-12-01T10:00:01.000Z', eventName: 'user_prompt' })]);
-    const [doc] = computeLaunchSessions({ ...base, linkedToGroups: false, groups: new Map([['s1', joined]]) });
+    const joined = group([
+      event({ timestamp: '2026-12-01T10:00:01.000Z', eventName: 'user_prompt' }),
+    ]);
+    const [doc] = computeLaunchSessions({
+      ...base,
+      linkedToGroups: false,
+      groups: new Map([['s1', joined]]),
+    });
     expect(doc.ai_agent_session.kind).toBe('endpoint_launch');
     expect(getSessionId(doc)).toBeUndefined();
   });
@@ -147,15 +180,28 @@ describe('computeGroupSessions', () => {
       () => undefined
     );
     expect(doc).not.toHaveProperty('host');
-    expect(doc.ai_agent_session).toMatchObject({ kind: 'conversation', sources: ['claude_code'], prompts: 1 });
-    ['headless', 'permission_prompts_off', 'commands', 'command_names', 'requests', 'first_prompt'].forEach((field) =>
-      expect(doc.ai_agent_session).not.toHaveProperty(field)
-    );
+    expect(doc.ai_agent_session).toMatchObject({
+      kind: 'conversation',
+      sources: ['claude_code'],
+      prompts: 1,
+    });
+    [
+      'headless',
+      'permission_prompts_off',
+      'commands',
+      'command_names',
+      'requests',
+      'first_prompt',
+    ].forEach((field) => expect(doc.ai_agent_session).not.toHaveProperty(field));
   });
 
   it('keeps a session with no account email, and makes no requester or agent for it', () => {
     const [doc] = computeGroupSessions(
-      [group([{ sessionId: 's2', timestamp: '2026-12-01T10:00:01.000Z', eventName: 'user_prompt' }])],
+      [
+        group([
+          { sessionId: 's2', timestamp: '2026-12-01T10:00:01.000Z', eventName: 'user_prompt' },
+        ]),
+      ],
       () => undefined
     );
     expect(doc.ai_agent_session).not.toHaveProperty('requester_email');

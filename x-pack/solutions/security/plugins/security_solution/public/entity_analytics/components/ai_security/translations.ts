@@ -561,8 +561,7 @@ export const NO_TELEMETRY_FOR_PROMPT = i18n.translate(
 export const STORE_ADDS_LINE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.storeAdds',
   {
-    defaultMessage:
-      'Turn on Entity Store to add the person behind each account and their risk.',
+    defaultMessage: 'Turn on Entity Store to add the person behind each account and their risk.',
   }
 );
 export const STORE_ONLY_AGENTS = (count: number) =>
@@ -635,10 +634,13 @@ export const SESSION_KIND_COUNT = (
         values: { count },
       });
     case 'mcp_connection':
-      return i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.kind.mcpConnection', {
-        defaultMessage: '{count, plural, one {# MCP connection} other {# MCP connections}}',
-        values: { count },
-      });
+      return i18n.translate(
+        'xpack.securitySolution.entityAnalytics.aiSecurity.kind.mcpConnection',
+        {
+          defaultMessage: '{count, plural, one {# MCP connection} other {# MCP connections}}',
+          values: { count },
+        }
+      );
     case 'endpoint_launch':
       return i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.kind.launch', {
         defaultMessage: '{count, plural, one {# launch} other {# launches}}',

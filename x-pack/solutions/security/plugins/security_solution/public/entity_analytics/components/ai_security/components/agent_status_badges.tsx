@@ -80,5 +80,10 @@ export const UnattendedBadge = (props: StatusBadgeProps) => (
 
 /** The records behind a row were generated, so nothing from a fixture reads as collected. */
 export const MockBadge = (props: StatusBadgeProps) => (
-  <AgentStatusBadge label={MOCK_BADGE} tooltip={MOCK_BADGE_TOOLTIP} data-test-subj="aiSecurityMockBadge" {...props} />
+  <AgentStatusBadge
+    label={MOCK_BADGE}
+    tooltip={MOCK_BADGE_TOOLTIP}
+    data-test-subj="aiSecurityMockBadge"
+    {...props}
+  />
 );

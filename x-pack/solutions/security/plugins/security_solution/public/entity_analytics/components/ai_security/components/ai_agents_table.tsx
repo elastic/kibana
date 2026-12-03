@@ -28,8 +28,8 @@ import { getAgentIconType } from './agent_logo';
 import { TopDetectionBadge } from './detection_badge';
 import { EmptyReason } from './empty_reason';
 import { SeenByCell } from './seen_by_cell';
-import { MockBadge } from './agent_status_badges';
 import {
+  MockBadge,
   NotApprovedBadge,
   PersonalAccountBadge,
   SuspiciousActivityBadge,
@@ -140,7 +140,10 @@ export const AiAgentsTable = memo(
                 />
               ),
               approvedLists && approval.notApproved && (
-                <NotApprovedBadge key="notApproved" data-test-subj="aiAgentsTableNotApprovedBadge" />
+                <NotApprovedBadge
+                  key="notApproved"
+                  data-test-subj="aiAgentsTableNotApprovedBadge"
+                />
               ),
               approvedLists && approval.personalAccount && (
                 <PersonalAccountBadge
@@ -168,7 +171,11 @@ export const AiAgentsTable = memo(
                       <strong>{getAgentDisplayName(toolName)}</strong>
                     </EuiFlexItem>
                     <EuiFlexItem css={{ minWidth: 0 }}>
-                      <EuiText size="s" className="eui-textTruncate" data-test-subj="aiAgentsTableLabel">
+                      <EuiText
+                        size="s"
+                        className="eui-textTruncate"
+                        data-test-subj="aiAgentsTableLabel"
+                      >
                         {getGroupLabel(row)}
                       </EuiText>
                     </EuiFlexItem>
@@ -215,7 +222,11 @@ export const AiAgentsTable = memo(
           width: '16%',
           nameTooltip: { content: COLUMN_SESSIONS_TOOLTIP },
           render: (row: AgentGroupRow) => (
-            <EuiFlexGroup direction="column" gutterSize="none" data-test-subj="aiAgentsTableSessions">
+            <EuiFlexGroup
+              direction="column"
+              gutterSize="none"
+              data-test-subj="aiAgentsTableSessions"
+            >
               {getKindCounts(row.counts).map(({ kind, count }) => (
                 <EuiFlexItem key={kind} grow={false}>
                   <EuiText size="s">{SESSION_KIND_COUNT(kind, count)}</EuiText>

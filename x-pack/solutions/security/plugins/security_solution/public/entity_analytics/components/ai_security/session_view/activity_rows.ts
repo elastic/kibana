@@ -5,15 +5,8 @@
  * 2.0.
  */
 
-import type {
-  ActivityStep,
-  ProcessStep,
-  ToolCallStep,
-} from '../activity/types';
-import {
-  getToolShellCommand,
-  normaliseToolCommand,
-} from '../utils';
+import type { ActivityStep, ProcessStep, ToolCallStep } from '../activity/types';
+import { getToolShellCommand, normaliseToolCommand } from '../utils';
 
 export type ActivityRow =
   | { readonly kind: 'step'; readonly step: ActivityStep }

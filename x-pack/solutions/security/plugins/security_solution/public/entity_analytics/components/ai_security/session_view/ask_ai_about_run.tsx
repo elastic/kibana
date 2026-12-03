@@ -21,9 +21,7 @@ import { useAgentBuilderAvailability } from '../../../../agent_builder/hooks/use
 import { useReportAddToChat } from '../../../../agent_builder/hooks/use_report_add_to_chat';
 import { UPGRADE_TO_ENTERPRISE_TO_USE_AGENT_BUILDER_CHAT } from '../../../../agent_builder/components/translations';
 import type { AgentRun } from '../activity/types';
-import type {
-  AgentIdentity,
-} from '../types';
+import type { AgentIdentity } from '../types';
 import {
   buildRunChatAttachments,
   RUN_QUESTION_MESSAGES,

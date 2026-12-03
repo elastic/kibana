@@ -54,7 +54,10 @@ const promptFacts = (docs: readonly SourceDocument[]) => {
 
 const times = (docs: readonly SourceDocument[]) => {
   const session = sessionDoc(docs);
-  const stamps = docs.map((doc) => str(doc, '@timestamp')).filter((v): v is string => !!v).sort();
+  const stamps = docs
+    .map((doc) => str(doc, '@timestamp'))
+    .filter((v): v is string => !!v)
+    .sort();
   return {
     start: (session && str(session, 'session.start')) ?? stamps[0],
     end: (session && str(session, 'session.last_seen')) ?? stamps[stamps.length - 1],
@@ -71,7 +74,9 @@ const root = (docs: readonly SourceDocument[]) => {
  * which the application verified, so the caller is authenticated. The runtime service account is a
  * different actor, and the run's own agent ID is the hash the importer makes of the project and service.
  */
-export const normaliseGoogleAdkRun = (docs: readonly SourceDocument[]): NormalisedGroup | undefined => {
+export const normaliseGoogleAdkRun = (
+  docs: readonly SourceDocument[]
+): NormalisedGroup | undefined => {
   const first = docs[0];
   const nativeId = first && str(first, 'session.id');
   const { start, end } = times(docs);
@@ -93,11 +98,17 @@ export const normaliseGoogleAdkRun = (docs: readonly SourceDocument[]): Normalis
       ...(end && { end }),
       ...(requester && { requesterEmail: requester }),
       // Only a requester the application verified is an authenticated one.
-      ...(requester && get(first.source, 'google_adk.requester.authenticated') === true && { requesterAuthenticated: true }),
+      ...(requester &&
+        get(first.source, 'google_adk.requester.authenticated') === true && {
+          requesterAuthenticated: true,
+        }),
       ...(runtimeAccount && { runtimeAccount }),
       ...(tenantId && { tenantId }),
       ...(str(first, 'agent.id') && { agentId: str(first, 'agent.id') }),
-      ...(prompts && { prompts: prompts.count, ...(prompts.first && { firstPrompt: prompts.first }) }),
+      ...(prompts && {
+        prompts: prompts.count,
+        ...(prompts.first && { firstPrompt: prompts.first }),
+      }),
       toolCalls: tools.count,
       ...(tools.names.length > 0 && { toolNames: tools.names }),
       ...(model && { models: [model] }),
@@ -142,7 +153,9 @@ export const normaliseClaudeDesktopConnection = (
  * Codex: one local session (a rollout thread). It has no requester. The creator of the session is a
  * different actor and never stands in for one. Prompts exist only where content capture is on.
  */
-export const normaliseCodexSession = (docs: readonly SourceDocument[]): NormalisedGroup | undefined => {
+export const normaliseCodexSession = (
+  docs: readonly SourceDocument[]
+): NormalisedGroup | undefined => {
   const first = docs[0];
   const nativeId = first && str(first, 'session.id');
   const { start, end } = times(docs);
@@ -164,7 +177,10 @@ export const normaliseCodexSession = (docs: readonly SourceDocument[]): Normalis
       ...(str(first, 'agent.id') && { agentId: str(first, 'agent.id') }),
       ...(local && { localAccount: local }),
       ...(creator && { creator }),
-      ...(prompts && { prompts: prompts.count, ...(prompts.first && { firstPrompt: prompts.first }) }),
+      ...(prompts && {
+        prompts: prompts.count,
+        ...(prompts.first && { firstPrompt: prompts.first }),
+      }),
       toolCalls: tools.count,
       ...(tools.names.length > 0 && { toolNames: tools.names }),
       ...(model && { models: [model] }),
@@ -179,7 +195,9 @@ export const normaliseCodexSession = (docs: readonly SourceDocument[]): Normalis
  * and only when tracing is set to include the user. A default trace has a hash, which is not an account.
  * The tools are the tool spans that ran. A tool the agent is configured with and never ran is not here.
  */
-export const normaliseAgentBuilderTrace = (docs: readonly SourceDocument[]): NormalisedGroup | undefined => {
+export const normaliseAgentBuilderTrace = (
+  docs: readonly SourceDocument[]
+): NormalisedGroup | undefined => {
   const attr = (doc: SourceDocument, key: string): string | undefined => {
     const value = get(doc.source, ['attributes', key]) as unknown;
     return typeof value === 'string' && value !== '' ? value : undefined;
@@ -189,7 +207,10 @@ export const normaliseAgentBuilderTrace = (docs: readonly SourceDocument[]): Nor
     return typeof value === 'number' ? value : undefined;
   };
   const kindOf = (doc: SourceDocument) => attr(doc, 'elastic.inference.span.kind');
-  const stamps = docs.map((doc) => str(doc, '@timestamp')).filter((v): v is string => !!v).sort();
+  const stamps = docs
+    .map((doc) => str(doc, '@timestamp'))
+    .filter((v): v is string => !!v)
+    .sort();
   const chain = docs.find((doc) => kindOf(doc) === 'CHAIN');
   const agent = docs.find((doc) => kindOf(doc) === 'AGENT') ?? chain;
   const conversationId = docs.map((doc) => attr(doc, 'gen_ai.conversation.id')).find(Boolean);
@@ -224,8 +245,14 @@ export const normaliseAgentBuilderTrace = (docs: readonly SourceDocument[]): Nor
       ...(llm.length > 0 && {
         requests: llm.length,
         ...(models.length > 0 && { models }),
-        inputTokens: llm.reduce((sum, doc) => sum + (num(doc, 'gen_ai.usage.input_tokens') ?? 0), 0),
-        outputTokens: llm.reduce((sum, doc) => sum + (num(doc, 'gen_ai.usage.output_tokens') ?? 0), 0),
+        inputTokens: llm.reduce(
+          (sum, doc) => sum + (num(doc, 'gen_ai.usage.input_tokens') ?? 0),
+          0
+        ),
+        outputTokens: llm.reduce(
+          (sum, doc) => sum + (num(doc, 'gen_ai.usage.output_tokens') ?? 0),
+          0
+        ),
       }),
       ...(isMock(docs) && { mock: true }),
     },
@@ -235,8 +262,12 @@ export const normaliseAgentBuilderTrace = (docs: readonly SourceDocument[]): Nor
 /** The first user message of a `gen_ai.input.messages` JSON string. Absent when it isn't text. */
 const extractFirstUserText = (messages: string): string | undefined => {
   try {
-    const parsed = JSON.parse(messages) as Array<{ role?: string; parts?: Array<{ content?: string }> }>;
-    return parsed.find(({ role }) => role === 'user')?.parts?.find(({ content }) => !!content)?.content;
+    const parsed = JSON.parse(messages) as Array<{
+      role?: string;
+      parts?: Array<{ content?: string }>;
+    }>;
+    return parsed.find(({ role }) => role === 'user')?.parts?.find(({ content }) => !!content)
+      ?.content;
   } catch {
     return undefined;
   }

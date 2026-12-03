@@ -5,8 +5,12 @@
  * 2.0.
  */
 
-import { getEntityAlias, SET_UNMAPPED_NULLIFY, toList } from '../../home/entities_grid/queries/esql';
 import { escapeStringValue } from '@kbn/esql-utils';
+import {
+  getEntityAlias,
+  SET_UNMAPPED_NULLIFY,
+  toList,
+} from '../../home/entities_grid/queries/esql';
 
 /** What the person lookup reads from a user row. */
 const USER_ROW_COLUMNS = [

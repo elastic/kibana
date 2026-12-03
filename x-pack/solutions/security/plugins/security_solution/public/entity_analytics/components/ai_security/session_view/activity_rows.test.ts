@@ -5,12 +5,7 @@
  * 2.0.
  */
 
-import type {
-  ActivityStep,
-  ProcessRecord,
-  ProcessStep,
-  ToolCallStep,
-} from '../activity/types';
+import type { ActivityStep, ProcessRecord, ProcessStep, ToolCallStep } from '../activity/types';
 import { buildActivityRows, getRootCommandLabel } from './activity_rows';
 
 const processStep = (

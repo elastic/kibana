@@ -7,10 +7,7 @@
 
 import moment from 'moment';
 import { i18n } from '@kbn/i18n';
-import type {
-  AgentSession,
-  LaunchMode,
-} from '../activity/types';
+import type { AgentSession, LaunchMode } from '../activity/types';
 
 export const LAUNCH_MODE_LABELS: Readonly<Record<LaunchMode, string>> = {
   interactive: i18n.translate(

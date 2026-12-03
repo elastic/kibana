@@ -66,7 +66,8 @@ export const useRequesterPeople = (
   const { data } = useKibana().services;
   const spaceId = useSpaceId();
   const tools = useMemo(
-    () => [...new Set(groups.filter(({ accountEmail }) => accountEmail).map((g) => g.toolName))].sort(),
+    () =>
+      [...new Set(groups.filter(({ accountEmail }) => accountEmail).map((g) => g.toolName))].sort(),
     [groups]
   );
   return useQuery({
@@ -78,7 +79,12 @@ export const useRequesterPeople = (
       const space = spaceId ?? 'default';
       let accountRows: EsqlRecord[];
       try {
-        accountRows = await esqlRecords(data.search, buildAccountRowsQuery(space, tools), 'requesters', signal);
+        accountRows = await esqlRecords(
+          data.search,
+          buildAccountRowsQuery(space, tools),
+          'requesters',
+          signal
+        );
       } catch (error) {
         if (!signal?.aborted && isMissingIndexError(error)) {
           return { installed: false, byAccount: new Map() };
@@ -95,7 +101,12 @@ export const useRequesterPeople = (
       let targets: EsqlRecord[] = [];
       if (targetIds.length > 0) {
         try {
-          targets = await esqlRecords(data.search, buildPeopleQuery(space, targetIds), 'people', signal);
+          targets = await esqlRecords(
+            data.search,
+            buildPeopleQuery(space, targetIds),
+            'people',
+            signal
+          );
         } catch (error) {
           if (signal?.aborted) throw error;
         }

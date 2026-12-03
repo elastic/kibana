@@ -8,7 +8,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EuiBadge,
-  EuiButtonEmpty,
   EuiButtonIcon,
   EuiLink,
   EuiCode,
@@ -35,10 +34,7 @@ import { buildDataTableRecord } from '@kbn/discover-utils';
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
-import {
-  useAiAgentSessionCommands,
-  useAiAgentSessionDetail,
-} from '../hooks/use_ai_agent_sessions';
+import { useAiAgentSessionCommands, useAiAgentSessionDetail } from '../hooks/use_ai_agent_sessions';
 import type {
   ActivitySection,
   ActivityStep,
@@ -52,13 +48,8 @@ import type {
   SideEffects,
   ToolCallStep,
 } from '../activity/types';
-import type {
-  AgentIdentity,
-} from '../types';
-import {
-  getToolShellCommand,
-  normaliseToolCommand,
-} from '../utils';
+import type { AgentIdentity } from '../types';
+import { getToolShellCommand, normaliseToolCommand } from '../utils';
 import { buildActivityRows, getRootCommandLabel, type ActivityRow } from './activity_rows';
 import { AskAiAboutRun } from './ask_ai_about_run';
 import { formatSessionDuration, formatSessionStart, getLaunchLabel } from './session_labels';
@@ -71,10 +62,7 @@ import {
 import { SessionFacts } from '../components/session_facts';
 import { parseHeadlessPrompt } from '../../../../../common/entity_analytics/ai_security/activity/session_rules';
 import { findPhraseRanges } from '../activity/rule_phrases';
-import {
-  useRulePromptPhrases,
-  type RulePhrases,
-} from '../hooks/use_rule_phrases';
+import { useRulePromptPhrases, type RulePhrases } from '../hooks/use_rule_phrases';
 import {
   alertsByProcess,
   SessionAlerts,
@@ -84,10 +72,7 @@ import {
 } from './session_alerts';
 import { AI_AGENT_TEST_IDS } from './test_ids';
 import { INFERRED_FROM_COMMAND } from './translations';
-import {
-  LAUNCH_BADGE,
-  LAUNCH_LINE,
-} from '../translations';
+import { LAUNCH_BADGE, LAUNCH_LINE } from '../translations';
 
 const RECORDED_BY_DEFEND = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.recordedByDefend',
@@ -1509,13 +1494,7 @@ const useOpenProcessTree = () => {
 };
 
 export const SingleSession = memo(
-  ({
-    agent,
-    sessions,
-  }: {
-    readonly agent: AgentIdentity;
-    readonly sessions: AgentSessions;
-  }) => {
+  ({ agent, sessions }: { readonly agent: AgentIdentity; readonly sessions: AgentSessions }) => {
     const { data: commands } = useAiAgentSessionCommands(agent, sessions);
     const newCommands = useMemo(
       () => (commands ? findNewCommands(sessions, commands) : undefined),

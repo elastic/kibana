@@ -26,7 +26,10 @@ const getDocId = (namespace: string, summary: AiAgentSessionSummary): string => 
   const { kind, sources } = summary.ai_agent_session;
   return getSessionDocId({
     namespace,
-    source: kind === 'endpoint_launch' ? 'endpoint' : sources.find((name) => name !== 'endpoint') ?? 'endpoint',
+    source:
+      kind === 'endpoint_launch'
+        ? 'endpoint'
+        : sources.find((name) => name !== 'endpoint') ?? 'endpoint',
     tenantId: summary.organization?.id,
     kind,
     // A launch is named by its root process, which Defend always has. Any other group by its source's ID.

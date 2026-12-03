@@ -282,15 +282,14 @@ export const SessionsTable = memo(
         {
           name: COLUMN_COMMANDS,
           width: '7%',
-          render: ({ session }: SessionListRow) => (
+          render: ({ session }: SessionListRow) =>
             session.commands === undefined ? (
               <span>{'-'}</span>
             ) : (
               <EuiToolTip content={(session.commandNames ?? []).join(', ')}>
                 <span tabIndex={0}>{session.commands}</span>
               </EuiToolTip>
-            )
-          ),
+            ),
         },
         {
           name: COLUMN_MACHINE,

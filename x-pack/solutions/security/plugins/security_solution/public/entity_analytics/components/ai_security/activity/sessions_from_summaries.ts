@@ -116,7 +116,12 @@ export const getSessionCommands = (sessions: AgentSessions): Map<string, Session
     sessions.sessions.flatMap(
       (session): Array<[string, SessionCommands]> =>
         session.summary?.commands !== undefined
-          ? [[session.id, { count: session.summary.commands, names: session.summary.commandNames ?? [] }]]
+          ? [
+              [
+                session.id,
+                { count: session.summary.commands, names: session.summary.commandNames ?? [] },
+              ],
+            ]
           : []
     )
   );

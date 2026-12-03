@@ -7,7 +7,12 @@
 
 import { getSessionDocId } from './session_doc_id';
 
-const base = { namespace: 'gen-v3-on', source: 'claude_code', kind: 'conversation', nativeId: 's1' } as const;
+const base = {
+  namespace: 'gen-v3-on',
+  source: 'claude_code',
+  kind: 'conversation',
+  nativeId: 's1',
+} as const;
 
 describe('getSessionDocId', () => {
   it('is the same for the same group, so a rewrite replaces the summary', () => {
@@ -30,6 +35,8 @@ describe('getSessionDocId', () => {
     expect(getSessionDocId({ ...base, namespace: 'a', nativeId: 'b|c' })).not.toBe(
       getSessionDocId({ ...base, namespace: 'a|b', nativeId: 'c' })
     );
-    expect(getSessionDocId({ ...base, nativeId: 'weird/../id with spaces' })).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(getSessionDocId({ ...base, nativeId: 'weird/../id with spaces' })).toMatch(
+      /^[A-Za-z0-9_-]+$/
+    );
   });
 });

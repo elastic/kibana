@@ -36,7 +36,10 @@ export const SOURCE_CONFIG: Readonly<Record<SourceKey, { name: string; fallbackI
     cursor: { name: SOURCE_CURSOR_NAME, fallbackIcon: getAgentIconType('cursor') },
     osquery_manager: { name: SEEN_BY_OSQUERY, fallbackIcon: 'logoOsquery' },
     agent_builder: { name: SOURCE_AGENT_BUILDER_NAME, fallbackIcon: 'productAgent' },
-    claude_desktop: { name: SOURCE_CLAUDE_DESKTOP_NAME, fallbackIcon: getAgentIconType('claude_code') },
+    claude_desktop: {
+      name: SOURCE_CLAUDE_DESKTOP_NAME,
+      fallbackIcon: getAgentIconType('claude_code'),
+    },
     google_adk: { name: SOURCE_GOOGLE_ADK_NAME, fallbackIcon: 'logoGoogleG' },
     codex: { name: SOURCE_CODEX_NAME, fallbackIcon: 'sparkles' },
   };

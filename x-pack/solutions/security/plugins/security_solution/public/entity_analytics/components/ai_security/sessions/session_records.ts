@@ -99,7 +99,12 @@ export const SESSION_COLUMNS = [
   'ai_agent_session.network_destinations',
 ] as const;
 
-const KINDS: readonly SessionKind[] = ['conversation', 'agent_run', 'mcp_connection', 'endpoint_launch'];
+const KINDS: readonly SessionKind[] = [
+  'conversation',
+  'agent_run',
+  'mcp_connection',
+  'endpoint_launch',
+];
 
 const toSessionKind = (value: unknown): SessionKind | undefined => {
   const kind = firstString(value);
@@ -128,9 +133,13 @@ export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | u
     requesterAuthenticated: toBoolean(row['ai_agent_session.requester_authenticated']),
     runtimeAccount: firstString(row['ai_agent_session.runtime_account']),
     creator: firstString(row['ai_agent_session.creator']),
-    toolNames: row['ai_agent_session.tool_names'] == null ? undefined : toStringArray(row['ai_agent_session.tool_names']),
+    toolNames:
+      row['ai_agent_session.tool_names'] == null
+        ? undefined
+        : toStringArray(row['ai_agent_session.tool_names']),
     firstPrompt: firstString(row['ai_agent_session.first_prompt']),
-    models: row['gen_ai.request.model'] == null ? undefined : toStringArray(row['gen_ai.request.model']),
+    models:
+      row['gen_ai.request.model'] == null ? undefined : toStringArray(row['gen_ai.request.model']),
     requests: toNumber(row['ai_agent_session.requests']),
     inputTokens: toNumber(row['gen_ai.usage.input_tokens']),
     outputTokens: toNumber(row['gen_ai.usage.output_tokens']),

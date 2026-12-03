@@ -57,7 +57,12 @@ export const usePersonAiAccounts = (entityRecord: unknown) => {
   const { data } = useKibana().services;
   const spaceId = useSpaceId();
   const record = entityRecord as
-    | { entity?: { id?: string; relationships?: { resolution?: { resolved_to?: string | string[] } } } }
+    | {
+        entity?: {
+          id?: string;
+          relationships?: { resolution?: { resolved_to?: string | string[] } };
+        };
+      }
     | undefined;
   const resolvedTo = record?.entity?.relationships?.resolution?.resolved_to;
   const targetId = firstString(resolvedTo) ?? record?.entity?.id;
@@ -118,6 +123,8 @@ export const useLatestRiskInputIds = (entityId: string | undefined) => {
 const toSet = (...lists: string[][]): ReadonlySet<string> => new Set(lists.flat());
 
 /** Keeps the dependency list of a filter stable between renders. */
-export const useStableFilter = (filter: AiToolSessionsFilter | undefined): AiToolSessionsFilter | undefined =>
+export const useStableFilter = (
+  filter: AiToolSessionsFilter | undefined
+): AiToolSessionsFilter | undefined =>
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useMemo(() => filter, [JSON.stringify(filter)]);

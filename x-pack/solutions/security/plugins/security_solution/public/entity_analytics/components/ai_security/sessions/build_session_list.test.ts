@@ -9,6 +9,7 @@ import { buildSessionList, type ReviewAlert } from './build_session_list';
 import type { SessionRecord } from './session_records';
 
 const session = (overrides: Partial<SessionRecord> & { id: string }): SessionRecord => ({
+  kind: 'conversation',
   vendorSessionId: overrides.id,
   sources: ['endpoint'],
   start: '2026-12-01T10:00:00.000Z',

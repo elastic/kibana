@@ -11,18 +11,9 @@ import {
   ALERTS_BATCH_MAX_SIZE,
   SecurityAgentBuilderAttachments,
 } from '../../../../../common/constants';
-import type {
-  AgentRun,
-  ProcessRecord,
-  SideEffects,
-} from '../activity/types';
-import type {
-  AgentIdentity,
-} from '../types';
-import {
-  getAgentDisplayName,
-  getToolShellCommand,
-} from '../utils';
+import type { AgentRun, ProcessRecord, SideEffects } from '../activity/types';
+import type { AgentIdentity } from '../types';
+import { getAgentDisplayName, getToolShellCommand } from '../utils';
 import { buildActivityRows, type ActivityRow } from './activity_rows';
 
 /** The `security.investigation.timeline` attachment's event cap and field limits. */
@@ -214,11 +205,7 @@ export const buildRunChatAttachments = (
   identity: AgentIdentity,
   run: AgentRun
 ): AttachmentInput[] => {
-  const { events, total } = buildRunTimelineEvents(
-    run,
-    identity.agentName,
-    identity.hostId
-  );
+  const { events, total } = buildRunTimelineEvents(run, identity.agentName, identity.hostId);
   const alertsAttachment: AttachmentInput[] =
     run.alertIds.length > 0
       ? [

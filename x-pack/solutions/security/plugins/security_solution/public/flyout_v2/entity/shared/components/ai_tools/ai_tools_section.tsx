@@ -26,7 +26,10 @@ import { useApprovedLists } from '../../../../../entity_analytics/components/ai_
 import { useSessionAlerts } from '../../../../../entity_analytics/components/ai_security/sessions/use_session_alerts';
 import { placeAlertsInSessions } from '../../../../../entity_analytics/components/ai_security/sessions/build_session_list';
 import { getKindCounts } from '../../../../../entity_analytics/components/ai_security/sessions/agent_groups';
-import { isUnattended, type SessionRecord } from '../../../../../entity_analytics/components/ai_security/sessions/session_records';
+import {
+  isUnattended,
+  type SessionRecord,
+} from '../../../../../entity_analytics/components/ai_security/sessions/session_records';
 import { SESSION_KIND_COUNT } from '../../../../../entity_analytics/components/ai_security/translations';
 import { getAgentDisplayName } from '../../../../../entity_analytics/components/ai_security/utils';
 import { getApproval } from '../../../../../../common/entity_analytics/ai_security/approved/approval';
@@ -42,9 +45,12 @@ export const AI_TOOLS_SECTION_TEST_ID = 'aiToolsSection';
 const TITLE = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.title', {
   defaultMessage: 'AI tools',
 });
-const ROLE_REQUESTER = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.roleRequester', {
-  defaultMessage: 'Recorded account · authentication unverified',
-});
+const ROLE_REQUESTER = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiTools.roleRequester',
+  {
+    defaultMessage: 'Recorded account · authentication unverified',
+  }
+);
 const ROLE_LOCAL = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.roleLocal', {
   defaultMessage: 'Local account · requester unverified',
 });
@@ -63,9 +69,12 @@ const COL_SESSIONS = i18n.translate('xpack.securitySolution.flyout.entity.aiTool
 const COL_LAST = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.colLast', {
   defaultMessage: 'Last seen',
 });
-const ACCOUNT_NOT_REPORTED = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.noAccount', {
-  defaultMessage: 'Account not reported',
-});
+const ACCOUNT_NOT_REPORTED = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiTools.noAccount',
+  {
+    defaultMessage: 'Account not reported',
+  }
+);
 const ALERTS_TITLE = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.alerts', {
   defaultMessage: 'Alerts raised through these sessions',
 });
@@ -79,7 +88,7 @@ const OPEN_SESSION = i18n.translate('xpack.securitySolution.flyout.entity.aiTool
   defaultMessage: 'Open session',
 });
 
-interface Row {
+interface ToolRow {
   readonly key: string;
   readonly tool: string;
   readonly requester?: string;
@@ -112,10 +121,17 @@ export const AiToolsSection = ({
   const { openAiAgentSessionFlyout } = useFlyoutApi();
   const approved = useApprovedLists();
   const alerts = useSessionAlerts();
-  const rows = useMemo((): Row[] => {
-    const byKey = new Map<string, { row: Omit<Row, 'counts'>; counts: Record<string, number> }>();
+  const rows = useMemo((): ToolRow[] => {
+    const byKey = new Map<
+      string,
+      { row: Omit<ToolRow, 'counts'>; counts: Record<string, number> }
+    >();
     sessions.forEach((session) => {
-      const key = [session.agentName, session.requesterEmail?.toLowerCase() ?? '', session.userName ?? ''].join('|');
+      const key = [
+        session.agentName,
+        session.requesterEmail?.toLowerCase() ?? '',
+        session.userName ?? '',
+      ].join('|');
       const known = byKey.get(key);
       byKey.set(key, {
         row: {
@@ -136,16 +152,20 @@ export const AiToolsSection = ({
   const sessionAlerts = useMemo(() => {
     const placed = placeAlertsInSessions(sessions, alerts.data ?? []);
     return [...placed.entries()].flatMap(([sessionId, found]) =>
-      found.map((alert) => ({ alert, session: sessions.find(({ id }) => id === sessionId) as SessionRecord }))
+      found.map((alert) => ({
+        alert,
+        session: sessions.find(({ id }) => id === sessionId) as SessionRecord,
+      }))
     );
   }, [sessions, alerts.data]);
 
   if (sessions.length === 0) return null;
 
-  const columns: Array<EuiBasicTableColumn<Row>> = [
+  const columns: Array<EuiBasicTableColumn<ToolRow>> = [
     {
       name: COL_TOOL,
-      render: ({ tool, unattended, requester }: Row) => {
+      render: (row: ToolRow) => {
+        const { tool, unattended, requester } = row;
         const approval = getApproval({ tool, email: requester }, approved.lists);
         return (
           <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
@@ -173,10 +193,10 @@ export const AiToolsSection = ({
     },
     {
       name: COL_REQUESTER,
-      render: ({ requester }: Row) =>
-        requester ? (
+      render: (row: ToolRow) =>
+        row.requester ? (
           <EuiToolTip content={ROLE_REQUESTER}>
-            <span tabIndex={0}>{requester}</span>
+            <span tabIndex={0}>{row.requester}</span>
           </EuiToolTip>
         ) : (
           <EuiText size="xs" color="subdued">
@@ -186,10 +206,10 @@ export const AiToolsSection = ({
     },
     {
       name: COL_LOCAL,
-      render: ({ localUser }: Row) =>
-        localUser ? (
+      render: (row: ToolRow) =>
+        row.localUser ? (
           <EuiToolTip content={ROLE_LOCAL}>
-            <span tabIndex={0}>{localUser}</span>
+            <span tabIndex={0}>{row.localUser}</span>
           </EuiToolTip>
         ) : (
           '-'
@@ -197,9 +217,9 @@ export const AiToolsSection = ({
     },
     {
       name: COL_SESSIONS,
-      render: ({ counts }: Row) => (
+      render: (row: ToolRow) => (
         <EuiFlexGroup direction="column" gutterSize="none">
-          {counts.map(({ kind, count }) => (
+          {row.counts.map(({ kind, count }) => (
             <EuiFlexItem key={kind} grow={false}>
               <EuiText size="s">{SESSION_KIND_COUNT(kind, count)}</EuiText>
             </EuiFlexItem>
@@ -209,7 +229,7 @@ export const AiToolsSection = ({
     },
     {
       name: COL_LAST,
-      render: ({ last }: Row) => <FormattedRelativePreferenceDate value={last} />,
+      render: (row: ToolRow) => <FormattedRelativePreferenceDate value={row.last} />,
     },
   ];
 
@@ -233,7 +253,13 @@ export const AiToolsSection = ({
             <EuiSpacer size="xs" />
           </>
         )}
-        <EuiBasicTable<Row> items={rows} columns={columns} tableLayout="auto" tableCaption={TITLE} rowHeader="key" />
+        <EuiBasicTable<ToolRow>
+          items={rows}
+          columns={columns}
+          tableLayout="auto"
+          tableCaption={TITLE}
+          rowHeader="key"
+        />
         {sessionAlerts.length > 0 && (
           <>
             <EuiSpacer size="m" />

@@ -18,7 +18,9 @@ export const buildPersonGroupQuery = (spaceId: string, targetId: string): string
     `FROM ${getEntityAlias(spaceId)}`,
     `| WHERE entity.EngineMetadata.Type == "user" AND (entity.id == ${escapeStringValue(
       targetId
-    )} OR MV_CONTAINS(entity.relationships.resolution.resolved_to, ${escapeStringValue(targetId)}))`,
+    )} OR MV_CONTAINS(entity.relationships.resolution.resolved_to, ${escapeStringValue(
+      targetId
+    )}))`,
     '| KEEP entity.id, entity.namespace, user.email',
     '| LIMIT 100',
   ].join('\n');
@@ -35,7 +37,13 @@ export interface AiToolSessionsFilter {
   readonly userName?: string;
 }
 
-const clauses = ({ accounts = [], emails = [], hostId, hostName, userName }: AiToolSessionsFilter) => [
+const clauses = ({
+  accounts = [],
+  emails = [],
+  hostId,
+  hostName,
+  userName,
+}: AiToolSessionsFilter) => [
   ...accounts.map(
     ({ tool, email }) =>
       `(gen_ai.agent.name == ${escapeStringValue(tool)} AND requester_lower == ${escapeStringValue(
@@ -72,7 +80,9 @@ export const buildLatestRiskInputsQuery = (spaceId: string, entityId: string): s
   [
     SET_UNMAPPED_NULLIFY,
     `FROM risk-score.risk-score-${spaceId}`,
-    `| WHERE user.name == ${escapeStringValue(entityId)} OR host.name == ${escapeStringValue(entityId)}`,
+    `| WHERE user.name == ${escapeStringValue(entityId)} OR host.name == ${escapeStringValue(
+      entityId
+    )}`,
     '| SORT @timestamp DESC',
     '| LIMIT 1',
     '| KEEP @timestamp, user.risk.inputs.id, host.risk.inputs.id',

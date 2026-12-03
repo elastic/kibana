@@ -6,7 +6,16 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiIcon, EuiLink, EuiPanel, EuiText, EuiTitle } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiLink,
+  EuiPanel,
+  EuiText,
+  EuiTitle,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { buildDataTableRecord } from '@kbn/discover-utils';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
@@ -19,7 +28,9 @@ import { MockBadge } from '../components/agent_status_badges';
 export const SESSION_MAP_TEST_ID = 'aiSessionMap';
 
 const t = (id: string, defaultMessage: string) =>
-  i18n.translate(`xpack.securitySolution.entityAnalytics.aiSecurity.sessionMap.${id}`, { defaultMessage });
+  i18n.translate(`xpack.securitySolution.entityAnalytics.aiSecurity.sessionMap.${id}`, {
+    defaultMessage,
+  });
 
 const ROLE = {
   authenticatedRequester: t('role.authenticatedRequester', 'Authenticated requester'),
@@ -55,7 +66,11 @@ const NodeCard = ({ node }: { node: MapNode }) => (
       {node.role}
     </EuiText>
     {node.onOpen ? (
-      <EuiLink onClick={node.onOpen} aria-label={node.openLabel} data-test-subj={`aiSessionMapOpen-${node.id}`}>
+      <EuiLink
+        onClick={node.onOpen}
+        aria-label={node.openLabel}
+        data-test-subj={`aiSessionMapOpen-${node.id}`}
+      >
         {node.name}
       </EuiLink>
     ) : (
@@ -92,7 +107,10 @@ const Arrow = () => (
 export const SessionMap = ({ session }: { session: SessionRecord }) => {
   const { openUserFlyout, openHostFlyout } = useFlyoutApi();
   const accounts = useMemo(
-    () => (session.requesterEmail ? [{ toolName: session.agentName, accountEmail: session.requesterEmail }] : []),
+    () =>
+      session.requesterEmail
+        ? [{ toolName: session.agentName, accountEmail: session.requesterEmail }]
+        : [],
     [session.agentName, session.requesterEmail]
   );
   const people = useRequesterPeople(accounts);
@@ -105,7 +123,9 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
       ? [
           {
             id: 'requester',
-            role: session.requesterAuthenticated ? ROLE.authenticatedRequester : ROLE.recordedAccount,
+            role: session.requesterAuthenticated
+              ? ROLE.authenticatedRequester
+              : ROLE.recordedAccount,
             name: stored?.person?.name ?? session.requesterEmail,
             ...(stored && {
               onOpen: () =>
@@ -132,7 +152,7 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
             role: ROLE.machine,
             name: session.hostName ?? session.hostId ?? '',
             // The host flyout opens with or without the store: its AI tools come from the summaries.
-            ...({
+            ...{
               onOpen: () =>
                 openHostFlyout({
                   hostName: session.hostName ?? session.hostId ?? '',
@@ -144,7 +164,7 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
                   scopeId: AI_SECURITY_SCOPE_ID,
                 }),
               openLabel: OPEN_HOST,
-            }),
+            },
           },
         ]
       : []),

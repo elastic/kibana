@@ -37,7 +37,8 @@ const rulesFor = (name: string): ToolProcessRules => ({
   isHeadless: (root) => parseHeadlessPrompt(root.args, root.commandLine).isHeadless,
   hasPermissionPromptsOff: (root) => hasPermissionBypass(name, root),
   isStartupNoise: isSetupProcess,
-  isWrapper: ({ name: processName }) => !!processName && WRAPPER_NAMES.has(processName.toLowerCase()),
+  isWrapper: ({ name: processName }) =>
+    !!processName && WRAPPER_NAMES.has(processName.toLowerCase()),
   commandName: firstWord,
 });
 

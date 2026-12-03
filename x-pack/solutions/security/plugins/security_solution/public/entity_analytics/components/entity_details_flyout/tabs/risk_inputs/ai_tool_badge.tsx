@@ -55,5 +55,9 @@ export const AiToolBadge = ({ rawSource }: { rawSource?: Record<string, unknown>
       {getAgentDisplayName(found.tool)}
     </EuiBadge>
   );
-  return found.sessionId ? <EuiToolTip content={TOOLTIP(found.sessionId)}>{badge}</EuiToolTip> : badge;
+  return found.sessionId ? (
+    <EuiToolTip content={TOOLTIP(found.sessionId)}>{badge}</EuiToolTip>
+  ) : (
+    badge
+  );
 };

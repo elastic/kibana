@@ -20,7 +20,11 @@ const summary = (
   event: { start: '2026-12-01T10:00:00.000Z' },
   gen_ai: { agent: { name: 'claude_code' } },
   ...(processEntityId && { process: { entity_id: processEntityId } }),
-  ai_agent_session: buildSessionIdFields(sessionId, sessionId ? 'conversation' : 'endpoint_launch', ['endpoint']),
+  ai_agent_session: buildSessionIdFields(
+    sessionId,
+    sessionId ? 'conversation' : 'endpoint_launch',
+    ['endpoint']
+  ),
 });
 
 describe('the session summary ID', () => {
@@ -35,8 +39,9 @@ describe('the session summary ID', () => {
     expect(summary(undefined, 'root-1').ai_agent_session.kind).toBe('endpoint_launch');
     expect(summary('s1').ai_agent_session).not.toHaveProperty('source_refs');
     expect(
-      buildSessionIdFields('s1', 'conversation', ['claude_code'], { claude_code: { index: 'i', id: 'd' } })
-        .source_refs
+      buildSessionIdFields('s1', 'conversation', ['claude_code'], {
+        claude_code: { index: 'i', id: 'd' },
+      }).source_refs
     ).toEqual({ claude_code: { index: 'i', id: 'd' } });
   });
 });

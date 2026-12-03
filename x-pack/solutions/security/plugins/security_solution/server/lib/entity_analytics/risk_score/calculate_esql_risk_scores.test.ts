@@ -398,7 +398,9 @@ describe('Calculate risk scores with ESQL', () => {
           '.alerts-security.alerts-default'
         );
 
-        expect(query).toContain('NOT has_stamp AND (stamped_ids IS NULL OR stamped_ids == MV_FIRST(kibana.alert.entity.id))');
+        expect(query).toContain(
+          'NOT has_stamp AND (stamped_ids IS NULL OR stamped_ids == MV_FIRST(kibana.alert.entity.id))'
+        );
       });
 
       it('expands the stamped IDs in getResolutionScoreESQLByIds for host and user', () => {

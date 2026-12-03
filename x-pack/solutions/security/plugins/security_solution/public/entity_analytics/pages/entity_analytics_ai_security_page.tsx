@@ -33,7 +33,7 @@ import { ApprovedToolsControl } from '../components/ai_security/components/appro
 import { getEmailDomain } from '../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { useAgentGroups } from '../components/ai_security/hooks/use_agent_groups';
 import { useStartSessionJob } from '../components/ai_security/hooks/use_start_session_job';
-import { AiAgentsTable } from '../components/ai_security/components/ai_agents_table';
+import { AiAgentsTable, getGroupLabel } from '../components/ai_security/components/ai_agents_table';
 import { AiAgentTiles } from '../components/ai_security/components/ai_agent_tiles';
 import { IntegrationCards } from '../components/ai_security/components/integration_cards';
 import { useSourceData } from '../components/ai_security/hooks/use_source_data';
@@ -62,7 +62,6 @@ import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
 import type { AgentGroupRow } from '../components/ai_security/types';
 import { getAgentDisplayName } from '../components/ai_security/utils';
 import { getSessionGroup } from '../components/ai_security/sessions/agent_groups';
-import { getGroupLabel } from '../components/ai_security/components/ai_agents_table';
 import {
   AGENTS_EMPTY_BODY,
   AGENTS_EMPTY_TITLE,
@@ -142,11 +141,18 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [allSessionRows, sessionGroup]
   );
 
-  const tileContext = useMemo((): TileContext => ({ approvedLists: approved.lists }), [approved.lists]);
+  const tileContext = useMemo(
+    (): TileContext => ({ approvedLists: approved.lists }),
+    [approved.lists]
+  );
   // The tools and account domains the sessions show, for the switches.
-  const toolsSeen = useMemo(() => [...new Set(rows.map(({ toolName }) => toolName))].sort(), [rows]);
+  const toolsSeen = useMemo(
+    () => [...new Set(rows.map(({ toolName }) => toolName))].sort(),
+    [rows]
+  );
   const domainsSeen = useMemo(
-    () => [...new Set(rows.flatMap(({ accountEmail }) => getEmailDomain(accountEmail) ?? []))].sort(),
+    () =>
+      [...new Set(rows.flatMap(({ accountEmail }) => getEmailDomain(accountEmail) ?? []))].sort(),
     [rows]
   );
   const shownRows = useMemo(() => {
@@ -277,7 +283,9 @@ export const EntityAnalyticsAiSecurityPage = () => {
                   <EuiFlexItem grow={false}>
                     <EuiText size="s" data-test-subj="aiSecuritySessionsOfGroup">
                       {SHOWING_SESSIONS_OF(
-                        `${getAgentDisplayName(sessionGroup.toolName)} ${getGroupLabel(sessionGroup)}`
+                        `${getAgentDisplayName(sessionGroup.toolName)} ${getGroupLabel(
+                          sessionGroup
+                        )}`
                       )}
                     </EuiText>
                   </EuiFlexItem>

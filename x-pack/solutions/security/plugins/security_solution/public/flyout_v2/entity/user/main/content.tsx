@@ -215,7 +215,11 @@ export const Content = ({
             <EuiHorizontalRule />
           </>
         )}
-      <UserAiToolsSection entityRecord={entityRecord} userName={userName} storeOn={!noEntityInStore} />
+      <UserAiToolsSection
+        entityRecord={entityRecord}
+        userName={userName}
+        storeOn={!noEntityInStore}
+      />
       {isNewEntityAnalyticsPage && resolutionSection}
       {loadAnomalies &&
         (anomalyOverview.isLoading || anomalyOverview.isError || anomalyOverview.data) && (

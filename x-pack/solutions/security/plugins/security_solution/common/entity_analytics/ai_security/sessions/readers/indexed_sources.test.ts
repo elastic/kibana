@@ -13,7 +13,11 @@ import {
   type SourceDocument,
 } from './indexed_sources';
 
-const doc = (source: Record<string, unknown>, id = 'doc'): SourceDocument => ({ id, index: 'idx', source });
+const doc = (source: Record<string, unknown>, id = 'doc'): SourceDocument => ({
+  id,
+  index: 'idx',
+  source,
+});
 
 describe('normaliseGoogleAdkRun', () => {
   const session = doc({
@@ -32,7 +36,12 @@ describe('normaliseGoogleAdkRun', () => {
     },
   });
   const call = (id: string) =>
-    doc({ '@timestamp': '2026-12-03T07:59:00Z', session: { id: 'run-1' }, event: { action: 'tool_call' }, tool: { name: 'read_case', call: { id } } });
+    doc({
+      '@timestamp': '2026-12-03T07:59:00Z',
+      session: { id: 'run-1' },
+      event: { action: 'tool_call' },
+      tool: { name: 'read_case', call: { id } },
+    });
 
   it('keeps the requester, the runtime account and the project apart, and counts a tool call once', () => {
     const group = normaliseGoogleAdkRun([session, call('c1'), call('c1')]);
@@ -101,12 +110,28 @@ describe('normaliseAgentBuilderTrace', () => {
 
   it('reads the requester from the CHAIN span only and lists the tools that ran, not the ones configured', () => {
     const group = normaliseAgentBuilderTrace([
-      span('CHAIN', { 'gen_ai.conversation.id': 'conv-1', 'gen_ai.agent.id': 'agent-1', 'user.name': 'avery.example' }),
+      span('CHAIN', {
+        'gen_ai.conversation.id': 'conv-1',
+        'gen_ai.agent.id': 'agent-1',
+        'user.name': 'avery.example',
+      }),
       span('AGENT', { 'gen_ai.conversation.id': 'conv-1', 'gen_ai.agent.id': 'agent-1' }),
       span('TOOL', { 'gen_ai.tool.name': 'case_lookup' }, 't1'),
-      span('LLM', { 'gen_ai.request.model': 'm', 'gen_ai.usage.input_tokens': 10, 'gen_ai.usage.output_tokens': 2 }, 'l1'),
+      span(
+        'LLM',
+        {
+          'gen_ai.request.model': 'm',
+          'gen_ai.usage.input_tokens': 10,
+          'gen_ai.usage.output_tokens': 2,
+        },
+        'l1'
+      ),
     ]);
-    expect(group).toMatchObject({ kind: 'conversation', nativeId: 'conv-1', rootRef: { id: 'CHAIN' } });
+    expect(group).toMatchObject({
+      kind: 'conversation',
+      nativeId: 'conv-1',
+      rootRef: { id: 'CHAIN' },
+    });
     expect(group?.facts).toMatchObject({
       requesterEmail: 'avery.example',
       requesterAuthenticated: true,

@@ -13,6 +13,7 @@ const NOW = new Date('2026-12-02T12:00:00.000Z').getTime();
 
 const record = (overrides: Partial<SessionRecord>): SessionRecord => ({
   id: 'session-1',
+  kind: 'conversation',
   vendorSessionId: 'session-1',
   sources: ['claude_code'],
   start: '2026-12-02T10:00:00.000Z',
