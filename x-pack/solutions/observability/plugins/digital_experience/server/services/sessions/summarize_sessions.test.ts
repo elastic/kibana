@@ -142,6 +142,29 @@ const paramOf = (params: estypes.EsqlNamedValue[], name: string) =>
 
 const logger = loggingSystemMock.createLogger();
 
+const IDS_PER_RANGE = 12_000;
+/** Three hash ranges of `IDS_PER_RANGE` ids each, named after where each range starts. */
+const threeRanges = {
+  changed: () => 2 * IDS_PER_QUERY + 1,
+  ids: (params: estypes.EsqlNamedValue[]) =>
+    Array.from(
+      { length: IDS_PER_RANGE },
+      (_, index) => `${paramOf(params, 'hash_from') ?? 'start'}-${index}`
+    ),
+};
+
+/** Each query of a run, as `count`, `ids` or the size of the summary batch. */
+const queriesOf = (esClient: ReturnType<typeof setUp>): Array<string | number> =>
+  esClient.esql.query.mock.calls.map(([{ query }]) => {
+    if (query.includes('sessions = COUNT_DISTINCT')) {
+      return 'count';
+    }
+    if (query.includes('VALUES(session_id)')) {
+      return 'ids';
+    }
+    return query.match(/IN \(([^)]*)\)/)?.[1].split(', ').length ?? 0;
+  });
+
 const run = (esClient: ReturnType<typeof setUp>, overrides = {}) =>
   summarizeSessions({
     platform: BROWSER_SESSIONS_PLATFORM,
@@ -413,6 +436,46 @@ describe('summarizeSessions', () => {
         })
       ).rejects.toThrow(windowTooLargeMessage(batches * SESSIONS_PER_QUERY, 2 * MINUTE));
     });
+
+    it('queries no further range of ids once the time limit is reached', async () => {
+      const esClient = setUp({
+        ...threeRanges,
+        beforeSummary: async () => {
+          now += SUMMARY_MS;
+        },
+      });
+
+      const progress = await run(esClient, { concurrency: 1, timeLimitMs: 2 * MINUTE });
+
+      // Two batches of the first range use up the limit; the other ranges are never queried.
+      expect(progress.caughtUp).toBe(false);
+      expect(queriesOf(esClient)).toEqual(['count', 'ids', SESSIONS_PER_QUERY, SESSIONS_PER_QUERY]);
+    });
+  });
+
+  it('queries a range of ids only once fewer than a round of them are left, in full batches', async () => {
+    const esClient = setUp(threeRanges);
+
+    const progress = await run(esClient, { concurrency: 1 });
+
+    expect(progress.caughtUp).toBe(true);
+    // The window never holds more than a range and a batch of ids, and a batch takes the ids left
+    // of one range with the first of the next, so only the window's last batch is short.
+    const full = SESSIONS_PER_QUERY;
+    expect(queriesOf(esClient)).toEqual([
+      'count',
+      'ids',
+      full,
+      full,
+      'ids',
+      full,
+      full,
+      'ids',
+      full,
+      full,
+      full,
+      3 * IDS_PER_RANGE - 7 * full,
+    ]);
   });
 
   it('fetches the changed ids in a query per IDS_PER_QUERY sessions', async () => {

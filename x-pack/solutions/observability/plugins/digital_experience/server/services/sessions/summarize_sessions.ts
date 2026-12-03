@@ -9,7 +9,6 @@ import { Readable } from 'stream';
 import { setImmediate as yieldToEventLoop } from 'timers/promises';
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { chunk } from 'lodash';
 import {
   SESSIONS_LOOKBACK_DAYS,
   SESSIONS_MAX_ID_LENGTH,
@@ -254,32 +253,30 @@ const writeSessions = async (
   return written.summaries;
 };
 
-/** The ids of the sessions with an event in the window, `IDS_PER_QUERY` hash range at a time. */
-const changedSessionIds = async (
+/**
+ * The ids of the sessions with an event in the window, an `IDS_PER_QUERY` hash range per query, each
+ * queried only when it is asked for.
+ */
+async function* changedSessionIds(
   esClient: ElasticsearchClient,
   window: ChangedWindow,
   events: SessionEvents,
   changedSessions: number,
   signal: AbortSignal,
   maxRows: number
-): Promise<string[]> => {
-  let ids: string[] = [];
+): AsyncGenerator<string[]> {
   for (const range of hashRanges(Math.ceil(changedSessions / IDS_PER_QUERY))) {
     const rows = await runEsql(
       esClient,
       changedSessionIdsQuery(window, range, events, maxRows),
       signal
     );
-    // `concat`, as spreading 100,000 ids into `push` can overflow the call stack.
-    ids = ids.concat(
-      ...rows.map((row) =>
-        // A longer id could be summarized but never opened, as the detail route refuses it.
-        stringsOf(row[SESSION_IDS_COLUMN]).filter(({ length }) => length <= SESSIONS_MAX_ID_LENGTH)
-      )
+    yield rows.flatMap((row) =>
+      // A longer id could be summarized but never opened, as the detail route refuses it.
+      stringsOf(row[SESSION_IDS_COLUMN]).filter(({ length }) => length <= SESSIONS_MAX_ID_LENGTH)
     );
   }
-  return ids;
-};
+}
 
 /** The sessions written, or the two halves of a batch whose rows filled the ES|QL response. */
 type BatchResult = { written: number } | { halves: [string[], string[]] };
@@ -302,29 +299,55 @@ const summarizeBatch = async (
 };
 
 /**
- * Rebuilds the sessions of `ids` in batches whose rows fit an ES|QL response, `concurrency` at a
- * time; a batch that still fills one, as ids that several applications share have a row each, is
- * split in two. A failed batch fails the window once the others of its round are done. Starts no
- * round after `stopAt`, and then reports the window unfinished.
+ * Rebuilds the sessions of the window's id ranges in batches whose rows fit an ES|QL response,
+ * `concurrency` at a time; a batch that still fills one, as ids that several applications share have
+ * a row each, is split in two. It queries a range's ids only once fewer than a round's are left, so
+ * a window holds about one range of ids rather than all of them (320,000 ids took 19.5 MB), and
+ * every round but the last is full. A failed batch fails the window once the others of its round
+ * are done. Starts no round after `stopAt`, and then reports the window unfinished.
  */
 const summarizeSessionIds = async (
   platform: SessionsPlatform,
   esClient: ElasticsearchClient,
   window: RebuildWindow,
-  ids: string[],
+  idRanges: AsyncIterable<string[]>,
   signal: AbortSignal,
   concurrency: number,
   logger: Logger,
   maxRows: number,
   stopAt: number
 ): Promise<{ written: number; finished: boolean }> => {
-  const batches = chunk(ids, sessionsPerQuery(maxRows));
+  const batchSize = sessionsPerQuery(maxRows);
+  const roundSize = Math.max(1, concurrency);
+  const ranges = idRanges[Symbol.asyncIterator]();
+  let rangesLeft = true;
+  // The ids queried so far, of which those from `next` on are in no batch yet.
+  let ids: string[] = [];
+  let next = 0;
+  const halves: string[][] = [];
   let written = 0;
-  while (batches.length > 0) {
+  while (rangesLeft || next < ids.length || halves.length > 0) {
     if (Date.now() >= stopAt) {
       return { written, finished: false };
     }
-    const round = batches.splice(0, Math.max(1, concurrency));
+    while (rangesLeft && ids.length - next < roundSize * batchSize) {
+      const range = await ranges.next();
+      if (range.done) {
+        rangesLeft = false;
+      } else {
+        // `concat`, as spreading 100,000 ids into `push` can overflow the call stack.
+        ids = ids.slice(next).concat(range.value);
+        next = 0;
+      }
+    }
+    const round: string[][] = [];
+    for (; round.length < roundSize && next < ids.length; next += batchSize) {
+      round.push(ids.slice(next, next + batchSize));
+    }
+    round.push(...halves.splice(0, roundSize - round.length));
+    if (round.length === 0) {
+      break;
+    }
     const results = await Promise.allSettled(
       round.map((batch) =>
         summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows)
@@ -335,7 +358,7 @@ const summarizeSessionIds = async (
         throw result.reason;
       }
       if ('halves' in result.value) {
-        batches.push(...result.value.halves);
+        halves.push(...result.value.halves);
       } else {
         written += result.value.written;
       }
@@ -390,14 +413,6 @@ export const summarizeSessions = async ({
       size = Math.max(MIN_WINDOW_MS, Math.floor((to - from) / 2));
     } else {
       if (changed > 0) {
-        const ids = await changedSessionIds(
-          esClient,
-          window,
-          platform.events,
-          changed,
-          signal,
-          maxRows
-        );
         const { written, finished } = await summarizeSessionIds(
           platform,
           esClient,
@@ -405,7 +420,7 @@ export const summarizeSessions = async ({
             changedTo: iso(Math.max(to, rebuildUntil ?? to)),
             rebuildFrom: iso(Math.max(earliest, from - platform.rebuildHours * HOUR_MS)),
           },
-          ids,
+          changedSessionIds(esClient, window, platform.events, changed, signal, maxRows),
           signal,
           concurrency,
           logger,
