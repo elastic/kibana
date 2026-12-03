@@ -34,7 +34,12 @@ import { addOrcaReport, assertOrcaReportsWritten } from './orca/report';
 import { assertOrcaRubricsCover, loadOrcaRubrics } from './orca/rubrics';
 import { orcaJudgeConnector } from './orca_judge';
 import { efficiencyEvaluators } from './efficiency_evaluators';
-import { INVESTIGATION_TIMEOUT_MS, runInvestigation, waitForInvestigationToEnd } from './task';
+import {
+  INVESTIGATION_REASONING_LEVEL,
+  INVESTIGATION_TIMEOUT_MS,
+  runInvestigation,
+  waitForInvestigationToEnd,
+} from './task';
 import { assertScoresWithinQueryLimit } from './score_budget';
 import { assertSuccessfulSandboxCommand } from './trace_evidence';
 import { enableNightshiftSpace } from './space_setup';
@@ -246,6 +251,9 @@ export const registerInvestigationEvaluation = ({
                   ...experimentMetadata,
                   ...knowledgeMetadata,
                   concurrency,
+                  ...(INVESTIGATION_REASONING_LEVEL
+                    ? { reasoning_level: INVESTIGATION_REASONING_LEVEL }
+                    : {}),
                   ...(orca ? { telemetry_cutoffs: cutoffs.length } : {}),
                 },
                 task,

@@ -113,7 +113,7 @@ it('no longer accepts a concurrency key', () => {
   ).not.toHaveProperty('concurrency_key');
 });
 
-it('forwards connector_id for an alert investigation', async () => {
+it('forwards connector_id and reasoning_level for an alert investigation', async () => {
   await handler({
     request: { spaceId: 'default' },
     getInvestigationsClient,
@@ -123,12 +123,18 @@ it('forwards connector_id for an alert investigation', async () => {
       body: {
         subject: { type: 'alert', ids: ['alert-1'] },
         connector_id: 'custom-model',
+        reasoning_level: 'low',
       },
     },
   } as never);
-  expect(start).toHaveBeenCalledWith(expect.objectContaining({ connector_id: 'custom-model' }), {
-    entryPoint: 'start_api',
-  });
+  expect(start).toHaveBeenCalledWith(
+    expect.objectContaining({ connector_id: 'custom-model', reasoning_level: 'low' }),
+    { entryPoint: 'start_api' }
+  );
+  expect(
+    schema.safeParse({ subject: { type: 'alert', ids: ['alert-1'] }, reasoning_level: 'turbo' })
+      .success
+  ).toBe(false);
 });
 
 it('starts a manual investigation from the question alone', async () => {
