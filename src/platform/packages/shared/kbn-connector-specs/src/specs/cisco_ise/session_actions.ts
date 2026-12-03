@@ -46,19 +46,20 @@ const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 
 /**
- * A path part read from the session record. It must pass the same check as the input it stands
- * in for, so a value that would change the route is never sent.
+ * A path part read from the session record, from the first of `fields` that holds a value. It must
+ * pass the same check as the input it stands in for, so a value that would change the route is
+ * never sent.
  */
 const fromSession = (
   session: Record<string, unknown>,
-  field: string,
+  fields: string[],
   schema: typeof PsnHostnameSchema | typeof IpAddressSchema,
   { action, input }: { action: string; input: string }
 ): string => {
-  const value = text(session[field]);
+  const value = fields.map((field) => text(session[field])).find((v) => v !== undefined);
   if (value === undefined || !schema.safeParse(value).success) {
     throw new Error(
-      `Cisco ISE ${action}: the session record has no usable ${field}. Give ${input} on the call instead.`
+      `Cisco ISE ${action}: the session record has no usable ${fields.join(' or ')}. Give ${input} on the call instead.`
     );
   }
   return value;
@@ -140,13 +141,18 @@ export const sessionActions: ConnectorSpec['actions'] = {
         : {};
       const psnHostname =
         input.psnHostname ??
-        fromSession(session, 'acs_server', PsnHostnameSchema, { action, input: 'psnHostname' });
+        fromSession(session, ['acs_server'], PsnHostnameSchema, { action, input: 'psnHostname' });
       const nasIp =
         input.nasIp ??
-        fromSession(session, 'nas_ip_address', IpAddressSchema, { action, input: 'nasIp' });
+        // A session ISE knows only from the authentication has no nas_ip_address; the network
+        // access device address is then in device_ip_address.
+        fromSession(session, ['nas_ip_address', 'device_ip_address'], IpAddressSchema, {
+          action,
+          input: 'nasIp',
+        });
       const destinationIp =
         input.destinationIp ??
-        fromSession(session, 'framed_ip_address', IpAddressSchema, {
+        fromSession(session, ['framed_ip_address'], IpAddressSchema, {
           action,
           input: 'destinationIp',
         });
@@ -188,7 +194,7 @@ export const sessionActions: ConnectorSpec['actions'] = {
           : {};
       const psnHostname =
         input.psnHostname ??
-        fromSession(session, 'acs_server', PsnHostnameSchema, { action, input: 'psnHostname' });
+        fromSession(session, ['acs_server'], PsnHostnameSchema, { action, input: 'psnHostname' });
       const root = coaRoot(
         action,
         mntRoot(

@@ -63,6 +63,13 @@ describe('Cisco ISE connector', () => {
       expect(schema?.safeParse({ url: NODE_URL, region: 'eu' }).success).toBe(false);
     });
 
+    it('rejects an http address and an over-long address when the connector is saved', () => {
+      expect(schema?.safeParse({ url: 'http://ise.example.com' }).success).toBe(false);
+      expect(
+        schema?.safeParse({ url: `https://ise.example.com/${'a'.repeat(2048)}` }).success
+      ).toBe(false);
+    });
+
     it('sends requests to the origin of an https address only', () => {
       expect(getBaseUrl(mockCtx({ config: { url: 'https://ise.example.com/admin/' } }))).toBe(
         'https://ise.example.com'

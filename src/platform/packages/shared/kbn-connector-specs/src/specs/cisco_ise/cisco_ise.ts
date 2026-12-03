@@ -22,7 +22,6 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
-import { UISchemas } from '../../connector_spec';
 import { ancActions } from './anc_actions';
 import { ersRequest, type SearchResultBody } from './client';
 import { endpointActions } from './endpoint_actions';
@@ -52,7 +51,7 @@ export const CiscoIse: ConnectorSpec = {
             username: {
               helpText: i18n.translate('connectorSpecs.ciscoIse.auth.username.helpText', {
                 defaultMessage:
-                  'An ISE administrator account that may use both APIs this connector calls. For the configuration API the account must be in an ERS administrator group and the External RESTful Services API must be turned on for the node (Administration, System, Settings, API Settings). For the session and change-of-authorization actions it must be an internal account that may use the Monitoring API.',
+                  'An ISE administrator account that may use both APIs this connector calls. For the configuration API the account must be in the ERS Admin group (ERS Operator is enough when only agents use the connector), and the External RESTful Services API must be turned on for the node (Administration, System, Settings, API Settings). For the session and change-of-authorization actions it must be in the MnT Admin group.',
               }),
             },
             caCert: {
@@ -76,15 +75,19 @@ export const CiscoIse: ConnectorSpec = {
   schema: lazySchema(() =>
     z
       .object({
-        url: UISchemas.url('https://ise.example.com')
+        url: z
+          .url({ protocol: /^https$/ })
+          .max(2048)
           .describe('Cisco ISE administration node address')
           .meta({
+            widget: 'text',
+            placeholder: 'https://ise.example.com',
             label: i18n.translate('connectorSpecs.ciscoIse.config.url.label', {
               defaultMessage: 'ISE URL',
             }),
             helpText: i18n.translate('connectorSpecs.ciscoIse.config.url.helpText', {
               defaultMessage:
-                'Address of your own ISE administration node with https, for example https://ise.example.com. ISE is customer-hosted, so there is no vendor address and no region to choose. Both interfaces this connector uses are reached through it on port 443, and the connector adds the API paths itself, so do not include a path. If you use xpack.actions.allowedHosts, add this host.',
+                'Address of your ISE administration node with https, for example https://ise.example.com. Do not include a path. Both interfaces this connector uses are reached through it on port 443. If you use xpack.actions.allowedHosts, add this host.',
             }),
           }),
       })
@@ -110,6 +113,7 @@ export const CiscoIse: ConnectorSpec = {
     '- `getEndpoint` takes an endpoint identifier or a MAC address; `listEndpoints`, `listEndpointGroups` and `listNetworkDevices` take an optional filter, given as `filterField`, `filterOperator` and `filterValue` together.',
     '',
     '### Contain',
+    '- `applyAncPolicy`, `terminateSession`, `reauthenticateEndpoint` and `clearAncPolicy` are not agent tools: they run only from workflows or the connector API. Find the endpoint, its session and the policy name, then tell the user which action to run with which values.',
     '- `listAncPolicies` gives the policy names; `applyAncPolicy` applies one to a MAC or an IP address. ISE resolves an IP address to the endpoint itself.',
     '- Confirm a quarantine with `listAncEndpoints`, then `getAncEndpoint` with the identifier it returns: the list itself carries no MAC address or policy name.',
     '- `terminateSession` and `reauthenticateEndpoint` need the policy service node that owns the session. Leave `psnHostname` out and the connector reads it from the session, or take it from `listIseNodes`.',

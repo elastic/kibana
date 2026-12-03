@@ -213,20 +213,42 @@ describe('Cisco ISE session actions', () => {
     });
 
     it.each([
-      ['acs_server', 'ise-psn-1', '<acs_server>../x</acs_server>', 'psnHostname'],
-      ['nas_ip_address', '192.0.2.1', '', 'nasIp'],
+      ['acs_server', 'ise-psn-1', '<acs_server>../x</acs_server>', 'acs_server', 'psnHostname'],
+      ['nas_ip_address', '192.0.2.1', '', 'nas_ip_address or device_ip_address', 'nasIp'],
     ])(
       'sends no command when the session %s is unusable or missing',
-      async (field, value, bad, input) => {
+      async (field, value, bad, named, input) => {
         const xml = SESSION_XML.replace(`<${field}>${value}</${field}>`, bad);
         const ctx = mockCtx({ request: jest.fn().mockResolvedValue(xmlResponse(xml)) });
 
         await expect(runAction('terminateSession', ctx, { macAddress: MAC })).rejects.toThrow(
-          `Cisco ISE terminateSession: the session record has no usable ${field}. Give ${input} on the call instead.`
+          `Cisco ISE terminateSession: the session record has no usable ${named}. Give ${input} on the call instead.`
         );
         expect(ctx.client.request).toHaveBeenCalledTimes(1);
       }
     );
+
+    it.each([
+      ['only device_ip_address', '<device_ip_address>192.0.2.5</device_ip_address>', '192.0.2.5'],
+      [
+        'both addresses',
+        '<nas_ip_address>192.0.2.1</nas_ip_address><device_ip_address>192.0.2.5</device_ip_address>',
+        '192.0.2.1',
+      ],
+    ])('reads the device address from a session with %s', async (_, addresses, nasIp) => {
+      const xml = SESSION_XML.replace('<nas_ip_address>192.0.2.1</nas_ip_address>', addresses);
+      const request = jest
+        .fn()
+        .mockResolvedValueOnce(xmlResponse(xml))
+        .mockResolvedValueOnce(coa('disconnect', 'true'));
+      const ctx = mockCtx({ request });
+      const result = await runAction('terminateSession', ctx, { macAddress: MAC });
+
+      expect(sentRequests(ctx)[1].url).toBe(
+        `${MNT}/CoA/Disconnect/ise-psn-1/${MAC}/0/${nasIp}/192.0.2.10`
+      );
+      expect(result.nasIp).toBe(nasIp);
+    });
 
     it('fails on a repeat call once the session is gone', async () => {
       const request = jest
