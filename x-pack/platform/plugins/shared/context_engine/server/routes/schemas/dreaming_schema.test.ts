@@ -104,10 +104,10 @@ describe('dreamingConfigSchema', () => {
     ).toThrow();
   });
 
-  it('accepts settle minutes from 0 to 60', () => {
-    expect(dreamingConfigSchema.validate({ ...config, settle_minutes: 0 })).toEqual({
+  it('accepts settle minutes from 1 to 60', () => {
+    expect(dreamingConfigSchema.validate({ ...config, settle_minutes: 1 })).toEqual({
       ...config,
-      settle_minutes: 0,
+      settle_minutes: 1,
     });
     expect(dreamingConfigSchema.validate({ ...config, settle_minutes: 60 })).toEqual({
       ...config,
@@ -115,7 +115,7 @@ describe('dreamingConfigSchema', () => {
     });
   });
 
-  it.each([-1, 61, 2.5])('rejects settle minutes of %d', (settleMinutes) => {
+  it.each([0, -1, 61, 2.5])('rejects settle minutes of %d', (settleMinutes) => {
     expect(() =>
       dreamingConfigSchema.validate({ ...config, settle_minutes: settleMinutes })
     ).toThrow();

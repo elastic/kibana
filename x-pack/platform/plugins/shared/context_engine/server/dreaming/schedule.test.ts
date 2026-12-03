@@ -169,17 +169,17 @@ describe('createDreamingScheduleService', () => {
     );
   });
 
-  it('passes the configured settle minutes, 0 included', async () => {
+  it('passes the configured settle minutes', async () => {
     await createService(workflowsManagement).reconcile({
       aiIndex: aiIndex({
-        dreaming: { enabled: true, settle_minutes: 0, facts: [{ type: 'note' }] },
+        dreaming: { enabled: true, settle_minutes: 1, facts: [{ type: 'note' }] },
       }),
       spaceId: SPACE,
       request,
     });
 
     expect(client.install.mock.calls[0][1].values).toEqual(
-      expect.objectContaining({ settleMinutes: 0 })
+      expect.objectContaining({ settleMinutes: 1 })
     );
   });
 

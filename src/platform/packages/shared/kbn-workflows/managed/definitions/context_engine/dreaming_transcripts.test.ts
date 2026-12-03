@@ -212,7 +212,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
         'read_transcripts'
       ).with?.settle_minutes;
 
-    expect(settle(0)).toBe(0);
+    expect(settle(1)).toBe(1);
     expect(settle(20)).toBe(20);
   });
 

@@ -149,7 +149,7 @@ export interface AiIndexDreamingConfig {
   connector_id?: string;
   /**
    * How long, in minutes, transcript dreaming leaves events it has just saved for the next run,
-   * so a turn still running is not read half way. 0 to 60. Missing: 5.
+   * so a turn still running is not read half way. 1 to 60. Missing: 5.
    */
   settle_minutes?: number;
   /** Fact types to build. Missing or empty: no facts. */
