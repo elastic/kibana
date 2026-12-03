@@ -20,6 +20,12 @@ const GATED_OVERRIDE_CASES = [
     label: 'agent.download',
     overrides: { 'agent.download.sourceURI': 'https://artifacts.example' },
   },
+  // Nested form of a gated sub-path: deep-merges identically to the dotted form, so it must be
+  // gated too.
+  {
+    label: 'agent.download (nested)',
+    overrides: { agent: { download: { sourceURI: 'https://artifacts.example' } } },
+  },
 ];
 
 // An override that any agent-policy-only user may set.

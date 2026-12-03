@@ -42,6 +42,10 @@ describe('agent policy overrides', () => {
       ['fleet dotted', { 'fleet.hosts': ['https://fleet.example:8220'] }],
       ['agent.download', { 'agent.download': { sourceURI: 'https://artifacts.example' } }],
       ['agent.download dotted', { 'agent.download.sourceURI': 'https://artifacts.example' }],
+      // Nested form must be caught too: it deep-merges identically to the dotted form.
+      ['agent.download nested', { agent: { download: { sourceURI: 'https://artifacts.example' } } }],
+      ['outputs nested', { outputs: { default: { hosts: ['https://es.example:9200'] } } }],
+      ['fleet nested', { fleet: { hosts: ['https://fleet.example:8220'] } }],
       ['gated among others', { 'agent.logging.level': 'debug', outputs: {} }],
     ])('requires Settings for %s', (_label, overrides) => {
       expect(overridesRequireSettingsPrivilege(overrides)).toBe(true);
@@ -52,7 +56,9 @@ describe('agent policy overrides', () => {
       ['null', null],
       ['empty', {}],
       ['agent.logging.level', { 'agent.logging.level': 'debug' }],
+      ['agent.logging.level nested', { agent: { logging: { level: 'debug' } } }],
       ['agent.monitoring', { 'agent.monitoring': { enabled: true } }],
+      ['agent.monitoring nested', { agent: { monitoring: { enabled: true } } }],
       // `agent.download` gating must not catch other `agent.*` or prefix-collision keys.
       ['agent.downloadfoo', { 'agent.downloadfoo': {} }],
       ['outputsfoo', { outputsfoo: {} }],

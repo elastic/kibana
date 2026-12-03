@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { getFlattenedObject } from '@kbn/std';
+
 /**
  * Top-level agent policy keys that can never be set through `overrides`.
  */
@@ -40,9 +42,14 @@ export function getDeniedAgentPolicyOverrideKey(key: string): string | undefined
 }
 
 /**
- * True when `overrides` sets any Settings-gated key (exact key or a dotted path below it), so the
- * caller must hold Settings: All in addition to Agent policies: All. Same dotted-path matching as
- * {@link getDeniedAgentPolicyOverrideKey}.
+ * True when `overrides` sets any Settings-gated key, so the caller must hold Settings: All in
+ * addition to Agent policies: All.
+ *
+ * A gated sub-path such as `agent.download` can be supplied either dotted
+ * (`{ 'agent.download.sourceURI': ... }`) or nested (`{ agent: { download: { sourceURI: ... } } }`);
+ * both forms are merged identically into the delivered agent policy, so we match against the
+ * flattened dotted paths as well as the raw top-level keys (the latter keeps an inert `{ outputs: {} }`
+ * flagged even though it flattens to nothing).
  */
 export function overridesRequireSettingsPrivilege(
   overrides?: Record<string, unknown> | null
@@ -50,7 +57,8 @@ export function overridesRequireSettingsPrivilege(
   if (!overrides) {
     return false;
   }
-  return Object.keys(overrides).some((key) =>
+  const keys = [...Object.keys(overrides), ...Object.keys(getFlattenedObject(overrides))];
+  return keys.some((key) =>
     SETTINGS_GATED_AGENT_POLICY_OVERRIDE_KEYS.some(
       (gated) => key === gated || key.startsWith(`${gated}.`)
     )
