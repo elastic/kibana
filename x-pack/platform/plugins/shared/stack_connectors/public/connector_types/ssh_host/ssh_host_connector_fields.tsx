@@ -174,59 +174,61 @@ const SshHostConnectorFieldsComponent: React.FunctionComponent<ActionConnectorFi
         componentProps={{ options: authOptions }}
       />
       <EuiSpacer size="m" />
-      <UseField
-        path="config.hostKey"
-        component={TextAreaField}
-        config={{
-          label: i18n.translate('xpack.stackConnectors.components.sshHost.hostKeyLabel', {
-            defaultMessage: 'Host key',
-          }),
-          helpText: i18n.translate('xpack.stackConnectors.components.sshHost.hostKeyHelp', {
-            defaultMessage:
-              'The server public key, as an OpenSSH line (ssh-ed25519 AAAA...) or the base64 key.',
-          }),
-          validations: [
-            {
-              validator: ({ value }) => {
-                if (skipHostKeyVerification) {
-                  return;
-                }
-                const text = typeof value === 'string' ? value : '';
-                if (!text.trim()) {
-                  return {
-                    message: i18n.translate(
-                      'xpack.stackConnectors.components.sshHost.hostKeyRequired',
-                      {
-                        defaultMessage: 'Host key is required.',
-                      }
-                    ),
-                  };
-                }
-                if (!parsePinnedHostKey(text)) {
-                  return {
-                    message: i18n.translate(
-                      'xpack.stackConnectors.components.sshHost.hostKeyInvalid',
-                      {
-                        defaultMessage:
-                          'Enter an OpenSSH public key line or the base64 key from that line.',
-                      }
-                    ),
-                  };
-                }
+      <div hidden={skipHostKeyVerification}>
+        <UseField
+          path="config.hostKey"
+          component={TextAreaField}
+          config={{
+            label: i18n.translate('xpack.stackConnectors.components.sshHost.hostKeyLabel', {
+              defaultMessage: 'Host key',
+            }),
+            helpText: i18n.translate('xpack.stackConnectors.components.sshHost.hostKeyHelp', {
+              defaultMessage:
+                'The server public key, as an OpenSSH line (ssh-ed25519 AAAA...) or the base64 key.',
+            }),
+            validations: [
+              {
+                validator: ({ value }) => {
+                  if (skipHostKeyVerification) {
+                    return;
+                  }
+                  const text = typeof value === 'string' ? value : '';
+                  if (!text.trim()) {
+                    return {
+                      message: i18n.translate(
+                        'xpack.stackConnectors.components.sshHost.hostKeyRequired',
+                        {
+                          defaultMessage: 'Host key is required.',
+                        }
+                      ),
+                    };
+                  }
+                  if (!parsePinnedHostKey(text)) {
+                    return {
+                      message: i18n.translate(
+                        'xpack.stackConnectors.components.sshHost.hostKeyInvalid',
+                        {
+                          defaultMessage:
+                            'Enter an OpenSSH public key line or the base64 key from that line.',
+                        }
+                      ),
+                    };
+                  }
+                },
               },
+            ],
+          }}
+          componentProps={{
+            euiFieldProps: {
+              readOnly,
+              rows: 4,
+              fullWidth: true,
+              'data-test-subj': 'sshHostKeyInput',
             },
-          ],
-        }}
-        componentProps={{
-          euiFieldProps: {
-            readOnly,
-            rows: 4,
-            fullWidth: true,
-            'data-test-subj': 'sshHostKeyInput',
-          },
-        }}
-      />
-      <EuiSpacer size="m" />
+          }}
+        />
+        <EuiSpacer size="m" />
+      </div>
       {skipHostKeyVerification ? (
         <KbnWarningCallout
           size="s"
