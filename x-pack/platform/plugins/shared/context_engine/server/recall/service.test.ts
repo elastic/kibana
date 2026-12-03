@@ -7,7 +7,7 @@
 
 import type { RecallRequest } from '@kbn/context-engine-common';
 import type { AiIndexSearchResult } from '../ai_indices/data_read_service';
-import type { SessionEventSearchResult, SessionEventsService } from '../session_events/types';
+import type { RecalledSessionEvent, SessionEventsService } from '../session_events/types';
 import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
 import { createRecallService, type RecallContext } from './service';
 
@@ -27,13 +27,10 @@ const memory = (overrides: Partial<SessionMemory> = {}): SessionMemory => ({
 });
 
 const sessionEvent = (
-  overrides: Partial<SessionEventSearchResult> = {}
-): SessionEventSearchResult => ({
+  overrides: Partial<RecalledSessionEvent> = {}
+): RecalledSessionEvent => ({
   id: 'event-1',
   sessionId: 'session-1',
-  turnId: 'turn-1',
-  userId: USER_ID,
-  aiIndexIds: ['ops'],
   role: 'user',
   content: 'Where is the deployment checklist?',
   eventAt: '2026-11-21T09:55:00.000Z',
@@ -262,7 +259,7 @@ describe('createRecallService', () => {
     it('searches AI indices, session memory, and session events concurrently and returns results in order', async () => {
       let resolveAiIndices: (results: AiIndexSearchResult[]) => void = () => {};
       let resolveMemories: (results: SessionMemory[]) => void = () => {};
-      let resolveEvents: (results: SessionEventSearchResult[]) => void = () => {};
+      let resolveEvents: (results: RecalledSessionEvent[]) => void = () => {};
       search.mockReturnValue(new Promise((resolve) => (resolveAiIndices = resolve)));
       searchSessionMemories.mockReturnValue(new Promise((resolve) => (resolveMemories = resolve)));
       searchSessionEvents.mockReturnValue(new Promise((resolve) => (resolveEvents = resolve)));

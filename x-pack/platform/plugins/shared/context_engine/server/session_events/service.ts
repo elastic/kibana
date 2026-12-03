@@ -5,20 +5,12 @@
  * 2.0.
  */
 
-import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { SessionEventRole } from '@kbn/context-engine-common';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
-import {
-  MAX_RECALL_SESSION_IDS,
-  MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
-  MAX_SESSION_EVENTS_SEARCH_SIZE,
-} from '../../common/constants';
-import { SESSION_EVENTS_DATA_STREAM } from './data_streams';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_EVENTS_SEARCH_SIZE } from '../../common/constants';
 import type {
   SaveEventResult,
   SearchSessionEventsInput,
-  SessionEventSearchResult,
   SessionEventsScope,
   SessionEventsService,
   StoredSessionEvent,
@@ -28,6 +20,18 @@ const SAVE_EVENT_PATH = '/_context_engine/memory/_save_event';
 
 const EVENTS_PATH = '/_context_engine/memory/_events';
 const TURN_PATH = '/_context_engine/memory/_turn';
+const RECALL_PATH = '/_context_engine/_recall';
+
+interface RecallResponse {
+  results: Array<{
+    id: string;
+    session_id: string;
+    source: 'session_events';
+    date: string;
+    role: SessionEventRole;
+    content: string;
+  }>;
+}
 
 interface ListEventsResponse {
   count: number;
@@ -42,18 +46,6 @@ interface TurnResponse {
 interface SaveEventResponse {
   results: Array<{ id: string; result: 'created' | 'failed'; error?: string }>;
 }
-
-const SEARCHABLE_EVENT_ROLES: readonly SessionEventRole[] = ['user', 'assistant'];
-const SEARCH_SOURCE_FIELDS = [
-  'id',
-  'session_id',
-  'turn_id',
-  'user_id',
-  'ai_index_id',
-  'type',
-  'content',
-  'event_at',
-] as const;
 
 const assertScope = ({ space, userId }: SessionEventsScope): void => {
   if (space.trim() === '') {
@@ -90,75 +82,6 @@ const validateSearchInput = ({ query, sessionIds, size }: SearchSessionEventsInp
     throw new Error(`Cannot search more than ${MAX_RECALL_SESSION_IDS} sessions at once`);
   }
   return uniqueSessionIds;
-};
-
-const isNonBlankString = (value: string | undefined): value is string =>
-  typeof value === 'string' && value.trim() !== '';
-
-const parseSearchHit = (
-  source: StoredSessionEvent | undefined
-): SessionEventSearchResult | undefined => {
-  if (!source || (source.type !== 'user' && source.type !== 'assistant')) {
-    return undefined;
-  }
-  const {
-    id,
-    session_id: sessionId,
-    turn_id: turnId,
-    user_id: userId,
-    ai_index_id: aiIndexIds,
-    type: role,
-    content,
-    event_at: eventAt,
-  } = source;
-  if (
-    !isNonBlankString(id) ||
-    !isNonBlankString(sessionId) ||
-    !isNonBlankString(turnId) ||
-    !isNonBlankString(userId) ||
-    !isNonBlankString(content) ||
-    !isNonBlankString(eventAt)
-  ) {
-    return undefined;
-  }
-  return {
-    id,
-    sessionId,
-    turnId,
-    userId,
-    aiIndexIds: Array.isArray(aiIndexIds) ? aiIndexIds : [],
-    role,
-    content,
-    eventAt,
-  };
-};
-
-const collectSearchResults = (
-  hits: ReadonlyArray<{ readonly _source?: StoredSessionEvent }>,
-  size: number
-): SessionEventSearchResult[] => {
-  const seenBySession = new Map<string, Set<string>>();
-  const results: SessionEventSearchResult[] = [];
-  for (const { _source } of hits) {
-    if (results.length >= size) {
-      break;
-    }
-    const parsed = parseSearchHit(_source);
-    if (!parsed) {
-      continue;
-    }
-    let seenIds = seenBySession.get(parsed.sessionId);
-    if (!seenIds) {
-      seenIds = new Set<string>();
-      seenBySession.set(parsed.sessionId, seenIds);
-    }
-    if (seenIds.has(parsed.id)) {
-      continue;
-    }
-    seenIds.add(parsed.id);
-    results.push(parsed);
-  }
-  return results;
 };
 
 /** Creates the service that saves and reads session events through the Elasticsearch Context Engine memory APIs. */
@@ -224,8 +147,6 @@ export const createSessionEventsService = (
     return results;
   },
 
-  // Temporarily uses Query DSL until Elasticsearch ES|QL fixes the hardcoded k = 10 limit on
-  // dense semantic_text (elastic/elasticsearch#137538).
   search: async (scope, input) => {
     assertScope(scope);
     const uniqueSessionIds = validateSearchInput(input);
@@ -235,48 +156,23 @@ export const createSessionEventsService = (
     }
 
     const { space, userId } = scope;
-    const filter: QueryDslQueryContainer[] = [
-      { term: { space } },
-      { term: { user_id: userId } },
-      { terms: { type: [...SEARCHABLE_EVENT_ROLES] } },
-      ...(uniqueSessionIds.length > 0 ? [{ terms: { session_id: uniqueSessionIds } }] : []),
-    ];
-
-    const retriever = {
-      rrf: {
-        retrievers: [
-          { standard: { query: { match: { content: query } } } },
-          { standard: { query: { match: { 'content.semantic_text': query } } } },
-        ],
-        filter,
-        rank_window_size: size,
+    const { results } = await esClient.transport.request<RecallResponse>({
+      method: 'POST',
+      path: RECALL_PATH,
+      body: {
+        space,
+        user_id: userId,
+        query,
+        include: ['session_events'],
+        ...(uniqueSessionIds.length > 0 && { session_ids: uniqueSessionIds }),
       },
-    };
-    const transportOptions = {
-      maxResponseSize: MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
-      // Keep the byte cap on the uncompressed response even if elasticsearch.compression is enabled.
-      headers: { 'accept-encoding': 'identity' },
-    };
-
-    for (let fetchSize = size; ; fetchSize = Math.floor(fetchSize / 2)) {
-      try {
-        const response = await esClient.search<StoredSessionEvent>(
-          {
-            index: SESSION_EVENTS_DATA_STREAM,
-            ignore_unavailable: true,
-            allow_partial_search_results: false,
-            size: fetchSize,
-            _source: [...SEARCH_SOURCE_FIELDS],
-            retriever,
-          },
-          transportOptions
-        );
-        return collectSearchResults(response.hits.hits, fetchSize);
-      } catch (error) {
-        if (fetchSize <= 1 || !isMaximumResponseSizeExceededError(error)) {
-          throw error;
-        }
-      }
-    }
+    });
+    return results.slice(0, size).map((event) => ({
+      id: event.id,
+      sessionId: event.session_id,
+      role: event.role,
+      content: event.content,
+      eventAt: event.date,
+    }));
   },
 });

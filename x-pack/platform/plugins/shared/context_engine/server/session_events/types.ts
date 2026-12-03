@@ -145,12 +145,10 @@ export interface SearchSessionEventsInput {
   readonly size: number;
 }
 
-export interface SessionEventSearchResult {
+/** A session event as recall returns it. */
+export interface RecalledSessionEvent {
   readonly id: string;
   readonly sessionId: string;
-  readonly turnId: string;
-  readonly userId: string;
-  readonly aiIndexIds: readonly string[];
   readonly role: SessionEventRole;
   readonly content: string;
   readonly eventAt: string;
@@ -175,5 +173,5 @@ export interface SessionEventsService {
   search(
     scope: SessionEventsScope,
     input: SearchSessionEventsInput
-  ): Promise<SessionEventSearchResult[]>;
+  ): Promise<RecalledSessionEvent[]>;
 }

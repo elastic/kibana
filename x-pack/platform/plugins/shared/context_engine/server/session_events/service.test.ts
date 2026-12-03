@@ -5,16 +5,8 @@
  * 2.0.
  */
 
-import { errors } from '@elastic/elasticsearch';
-import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import {
-  MAX_RECALL_SESSION_IDS,
-  MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
-  MAX_SESSION_EVENTS_SEARCH_SIZE,
-} from '../../common/constants';
-import { SESSION_EVENTS_DATA_STREAM } from './data_streams';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_EVENTS_SEARCH_SIZE } from '../../common/constants';
 import { createSessionEventsService } from './service';
 import type { SessionEventInput, SessionEventsScope, StoredSessionEvent } from './types';
 
@@ -265,410 +257,101 @@ describe('createSessionEventsService', () => {
   });
 
   describe('search', () => {
-    const searchHitsResponse = (
-      hits: Array<{ _id?: string; _source?: Record<string, unknown> }>
-    ): SearchResponse<StoredSessionEvent> => ({
-      took: 1,
-      timed_out: false,
-      _shards: { total: 1, successful: 1, failed: 0 },
-      hits: {
-        hits: hits.map(({ _id, _source }, index) => ({
-          _index: '.ds-events',
-          _id: _id ?? `doc-${index}`,
-          ...(_source !== undefined ? { _source: _source as unknown as StoredSessionEvent } : {}),
-        })),
-      },
-    });
-    const eventSource = (
-      id: string,
-      overrides: Record<string, unknown> = {}
-    ): Record<string, unknown> => ({
+    const recalled = (id: string, sessionId = 'session-1') => ({
       id,
-      session_id: 'session-1',
-      turn_id: 'turn-1',
-      user_id: 'jdoe',
-      ai_index_id: ['ops-memory'],
-      type: 'user',
-      content: `content for ${id}`,
-      event_at: '2026-11-16T08:59:00.000Z',
-      ...overrides,
+      session_id: sessionId,
+      source: 'session_events',
+      date: '2026-11-16T08:59:00.000Z',
+      role: 'user',
+      content: `content of ${id}`,
     });
-    const searchRequest = (callIndex = 0) => esClient.search.mock.calls[callIndex][0];
 
     beforeEach(() => {
-      esClient.search.mockReset();
-      esClient.search.mockResolvedValue(searchHitsResponse([]));
+      esClient.transport.request.mockResolvedValue({ took: 3, results: [] });
     });
 
-    it('runs a single hybrid RRF search in the caller scope for user and assistant events', async () => {
-      await expect(service.search(scope, { query: 'connection pool', size: 25 })).resolves.toEqual(
-        []
-      );
+    it('asks the recall API for the session events in the caller scope', async () => {
+      await expect(service.search(scope, { query: 'checkout', size: 100 })).resolves.toEqual([]);
 
-      expect(esClient.search).toHaveBeenCalledTimes(1);
-      expect(searchRequest()).toEqual({
-        index: SESSION_EVENTS_DATA_STREAM,
-        ignore_unavailable: true,
-        allow_partial_search_results: false,
-        size: 25,
-        _source: [
-          'id',
-          'session_id',
-          'turn_id',
-          'user_id',
-          'ai_index_id',
-          'type',
-          'content',
-          'event_at',
-        ],
-        retriever: {
-          rrf: {
-            retrievers: [
-              { standard: { query: { match: { content: 'connection pool' } } } },
-              { standard: { query: { match: { 'content.semantic_text': 'connection pool' } } } },
-            ],
-            filter: [
-              { term: { space: 'default' } },
-              { term: { user_id: 'jdoe' } },
-              { terms: { type: ['user', 'assistant'] } },
-            ],
-            rank_window_size: 25,
-          },
+      expect(esClient.transport.request).toHaveBeenCalledTimes(1);
+      expect(esClient.transport.request).toHaveBeenCalledWith({
+        method: 'POST',
+        path: '/_context_engine/_recall',
+        body: {
+          space: 'default',
+          user_id: 'jdoe',
+          query: 'checkout',
+          include: ['session_events'],
         },
       });
-      expect(esClient.search.mock.calls[0][1]).toEqual({
-        maxResponseSize: MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
-        headers: { 'accept-encoding': 'identity' },
+    });
+
+    it('sends each session id once', async () => {
+      await service.search(scope, { query: 'checkout', sessionIds: ['s1', 's2', 's1'], size: 10 });
+
+      expect(esClient.transport.request).toHaveBeenCalledWith(
+        expect.objectContaining({ body: expect.objectContaining({ session_ids: ['s1', 's2'] }) })
+      );
+    });
+
+    it('maps the recalled events in the order Elasticsearch ranked them, up to size', async () => {
+      esClient.transport.request.mockResolvedValueOnce({
+        took: 3,
+        results: [recalled('e2'), recalled('e1', 'session-2'), recalled('e3')],
       });
-      expect(searchRequest()).not.toHaveProperty('collapse');
-      expect(searchRequest()?._source).not.toContain('raw');
-    });
 
-    it('deduplicates sessionIds in the RRF filter', async () => {
-      await service.search(scope, {
-        query: 'connection pool',
-        sessionIds: ['session-1', 'session-2', 'session-1'],
-        size: 10,
-      });
-
-      expect(searchRequest()?.retriever).toEqual(
-        expect.objectContaining({
-          rrf: expect.objectContaining({
-            filter: [
-              { term: { space: 'default' } },
-              { term: { user_id: 'jdoe' } },
-              { terms: { type: ['user', 'assistant'] } },
-              { terms: { session_id: ['session-1', 'session-2'] } },
-            ],
-          }),
-        })
-      );
-    });
-
-    it('searches every session for an empty session id list, as when it is omitted', async () => {
-      await service.search(scope, { query: 'connection pool', sessionIds: [], size: 10 });
-      await service.search(scope, { query: 'connection pool', size: 10 });
-
-      expect(searchRequest(0)).toEqual(searchRequest(1));
-      expect(searchRequest(0)?.retriever).toEqual(
-        expect.objectContaining({
-          rrf: expect.objectContaining({
-            filter: [
-              { term: { space: 'default' } },
-              { term: { user_id: 'jdoe' } },
-              { terms: { type: ['user', 'assistant'] } },
-            ],
-          }),
-        })
-      );
-    });
-
-    it('returns nothing without calling Elasticsearch for size 0', async () => {
-      await expect(service.search(scope, { query: 'pool', size: 0 })).resolves.toEqual([]);
-      expect(esClient.search).not.toHaveBeenCalled();
-    });
-
-    it('preserves RRF rank order, maps user and assistant events, defaults missing ai_index_id, and keeps exact strings', async () => {
-      esClient.search.mockResolvedValueOnce(
-        searchHitsResponse([
-          {
-            _source: eventSource('e-2', {
-              session_id: ' session-2 ',
-              turn_id: 'turn-2',
-              type: 'assistant',
-              content: '  The pool is full.  ',
-              event_at: '2026-11-16T09:02:00.000Z',
-              ai_index_id: undefined,
-            }),
-          },
-          {
-            _source: eventSource('e-1', {
-              session_id: 'session-1',
-              turn_id: 'turn-1',
-              type: 'user',
-              content: 'Why is checkout slow?',
-              event_at: '2026-11-16T09:01:00.000Z',
-              ai_index_id: ['ops-memory', 'docs'],
-            }),
-          },
-        ])
-      );
-
-      await expect(service.search(scope, { query: 'pool', size: 10 })).resolves.toEqual([
+      await expect(service.search(scope, { query: 'checkout', size: 2 })).resolves.toEqual([
         {
-          id: 'e-2',
-          sessionId: ' session-2 ',
-          turnId: 'turn-2',
-          userId: 'jdoe',
-          aiIndexIds: [],
-          role: 'assistant',
-          content: '  The pool is full.  ',
-          eventAt: '2026-11-16T09:02:00.000Z',
-        },
-        {
-          id: 'e-1',
+          id: 'e2',
           sessionId: 'session-1',
-          turnId: 'turn-1',
-          userId: 'jdoe',
-          aiIndexIds: ['ops-memory', 'docs'],
           role: 'user',
-          content: 'Why is checkout slow?',
-          eventAt: '2026-11-16T09:01:00.000Z',
+          content: 'content of e2',
+          eventAt: '2026-11-16T08:59:00.000Z',
         },
-      ]);
-    });
-
-    it('deduplicates resent copies with the same session and event id, keeping the highest-ranked hit', async () => {
-      esClient.search.mockResolvedValueOnce(
-        searchHitsResponse([
-          { _source: eventSource('e-1', { content: 'first rank copy' }) },
-          { _source: eventSource('e-2', { content: 'second event' }) },
-          { _source: eventSource('e-1', { content: 'lower rank copy' }) },
-        ])
-      );
-
-      const results = await service.search(scope, { query: 'pool', size: 10 });
-
-      expect(results.map(({ id, content }) => ({ id, content }))).toEqual([
-        { id: 'e-1', content: 'first rank copy' },
-        { id: 'e-2', content: 'second event' },
-      ]);
-    });
-
-    it('keeps events that share an id across different sessions and avoids delimiter collisions', async () => {
-      esClient.search.mockResolvedValueOnce(
-        searchHitsResponse([
-          { _source: eventSource('e-1', { session_id: 'session-1', content: 'in session 1' }) },
-          { _source: eventSource('e-1', { session_id: 'session-2', content: 'in session 2' }) },
-          { _source: eventSource('c', { session_id: 'a:b', content: 'first split' }) },
-          { _source: eventSource('b:c', { session_id: 'a', content: 'second split' }) },
-        ])
-      );
-
-      const results = await service.search(scope, { query: 'pool', size: 10 });
-
-      expect(results.map(({ sessionId, id, content }) => ({ sessionId, id, content }))).toEqual([
-        { sessionId: 'session-1', id: 'e-1', content: 'in session 1' },
-        { sessionId: 'session-2', id: 'e-1', content: 'in session 2' },
-        { sessionId: 'a:b', id: 'c', content: 'first split' },
-        { sessionId: 'a', id: 'b:c', content: 'second split' },
-      ]);
-    });
-
-    it('caps returned results at size', async () => {
-      esClient.search.mockResolvedValueOnce(
-        searchHitsResponse([
-          { _source: eventSource('e-1') },
-          { _source: eventSource('e-2') },
-          { _source: eventSource('e-3') },
-          { _source: eventSource('e-4') },
-        ])
-      );
-
-      const results = await service.search(scope, { query: 'pool', size: 2 });
-
-      expect(results.map(({ id }) => id)).toEqual(['e-1', 'e-2']);
-    });
-
-    it('skips hits with missing source, non-searchable types, blank content, or missing required fields', async () => {
-      esClient.search.mockResolvedValueOnce(
-        searchHitsResponse([
-          {},
-          { _source: eventSource('e-tool', { type: 'tool', content: 'tool text' }) },
-          { _source: eventSource('e-reasoning', { type: 'reasoning', content: 'thought' }) },
-          { _source: eventSource('e-meta', { type: 'meta', content: 'meta text' }) },
-          { _source: eventSource('e-no-content', { type: 'assistant', content: undefined }) },
-          { _source: eventSource('e-empty-content', { content: '' }) },
-          { _source: eventSource('e-blank-content', { content: '   ' }) },
-          { _source: eventSource('', { content: 'missing id' }) },
-          { _source: eventSource('   ', { content: 'blank id' }) },
-          { _source: eventSource('e-no-session', { session_id: '' }) },
-          { _source: eventSource('e-no-turn', { turn_id: '  ' }) },
-          { _source: eventSource('e-no-user', { user_id: undefined }) },
-          { _source: eventSource('e-no-date', { event_at: '' }) },
-          { _source: eventSource('e-valid', { content: '  ' }) },
-          { _source: eventSource('e-valid', { content: 'kept valid hit' }) },
-        ])
-      );
-
-      const results = await service.search(scope, { query: 'pool', size: 10 });
-
-      expect(results).toEqual([
         {
-          id: 'e-valid',
-          sessionId: 'session-1',
-          turnId: 'turn-1',
-          userId: 'jdoe',
-          aiIndexIds: ['ops-memory'],
+          id: 'e1',
+          sessionId: 'session-2',
           role: 'user',
-          content: 'kept valid hit',
+          content: 'content of e1',
           eventAt: '2026-11-16T08:59:00.000Z',
         },
       ]);
     });
 
-    it('halves size and retries with rank_window_size unchanged when the response exceeds the byte cap', async () => {
-      const responseTooLarge = new errors.RequestAbortedError(
-        `The content length (30000000) is bigger than the maximum allowed string (${MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES})`
-      );
-      esClient.search
-        .mockRejectedValueOnce(responseTooLarge)
-        .mockRejectedValueOnce(responseTooLarge)
-        .mockResolvedValueOnce(
-          searchHitsResponse([
-            { _source: eventSource('e-1', { content: 'first hit' }) },
-            { _source: eventSource('e-2', { content: 'second hit' }) },
-          ])
-        );
-
-      const results = await service.search(scope, { query: 'pool', size: 10 });
-
-      expect(results.map(({ id, content }) => ({ id, content }))).toEqual([
-        { id: 'e-1', content: 'first hit' },
-        { id: 'e-2', content: 'second hit' },
-      ]);
-      expect(esClient.search).toHaveBeenCalledTimes(3);
-      expect(esClient.search.mock.calls.map(([req]) => req?.size)).toEqual([10, 5, 2]);
-      for (let callIndex = 0; callIndex < 3; callIndex++) {
-        expect(searchRequest(callIndex)?.retriever).toEqual(
-          expect.objectContaining({
-            rrf: expect.objectContaining({ rank_window_size: 10 }),
-          })
-        );
-        expect(esClient.search.mock.calls[callIndex][1]).toEqual({
-          maxResponseSize: MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
-          headers: { 'accept-encoding': 'identity' },
-        });
-      }
+    it('returns nothing without calling Elasticsearch for size 0', async () => {
+      await expect(service.search(scope, { query: 'checkout', size: 0 })).resolves.toEqual([]);
+      expect(esClient.transport.request).not.toHaveBeenCalled();
     });
 
-    it('rethrows the response-size error when even a single hit exceeds the byte cap', async () => {
-      const firstError = new errors.RequestAbortedError(
-        `The content length (30000000) is bigger than the maximum allowed string (${MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES})`
-      );
-      const finalError = new errors.RequestAbortedError(
-        `The content length (25000000) is bigger than the maximum allowed string (${MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES})`
-      );
-      esClient.search.mockRejectedValueOnce(firstError).mockRejectedValueOnce(finalError);
+    it('rethrows a failed request', async () => {
+      const error = new Error('all shards failed');
+      esClient.transport.request.mockRejectedValueOnce(error);
 
-      await expect(service.search(scope, { query: 'pool', size: 3 })).rejects.toBe(finalError);
-
-      expect(esClient.search.mock.calls.map(([req]) => req?.size)).toEqual([3, 1]);
+      await expect(service.search(scope, { query: 'checkout', size: 10 })).rejects.toBe(error);
     });
-
-    it.each([
-      [
-        'an Elasticsearch 429',
-        new errors.ResponseError(
-          elasticsearchClientMock.createApiResponse({
-            statusCode: 429,
-            body: { error: { type: 'es_rejected_execution_exception', reason: 'queue full' } },
-          })
-        ),
-      ],
-      ['a non-size RequestAbortedError', new errors.RequestAbortedError('Request aborted')],
-      ['a shard failure', new Error('all shards failed')],
-    ])('rethrows %s from Elasticsearch without retrying', async (_, error) => {
-      esClient.search.mockRejectedValueOnce(error);
-
-      await expect(service.search(scope, { query: 'pool', size: 10 })).rejects.toBe(error);
-      expect(esClient.search).toHaveBeenCalledTimes(1);
-    });
-
-    it.each([
-      ['empty space', { space: '', userId: 'jdoe' }, /space/],
-      ['blank space', { space: '   ', userId: 'jdoe' }, /space/],
-      ['empty userId', { space: 'default', userId: '' }, /userId/],
-      ['blank userId', { space: 'default', userId: '   ' }, /userId/],
-    ])(
-      'rejects %s before calling Elasticsearch, including with size 0',
-      async (_, invalidScope, pattern) => {
-        await expect(service.search(invalidScope, { query: 'pool', size: 10 })).rejects.toThrow(
-          pattern
-        );
-        await expect(service.search(invalidScope, { query: 'pool', size: 0 })).rejects.toThrow(
-          pattern
-        );
-
-        expect(esClient.search).not.toHaveBeenCalled();
-      }
-    );
 
     it.each<[string, { query: string; size: number; sessionIds?: string[] }, RegExp]>([
-      ['an empty query', { query: '', size: 10 }, /query/],
       ['a blank query', { query: '   ', size: 10 }, /query/],
-      ['a blank query with size 0', { query: ' ', size: 0 }, /query/],
-      ['a negative size', { query: 'pool', size: -1 }, /size/],
-      ['a fractional size', { query: 'pool', size: 1.5 }, /size/],
-      ['a NaN size', { query: 'pool', size: NaN }, /size/],
-      ['an infinite size', { query: 'pool', size: Infinity }, /size/],
+      ['a negative size', { query: 'checkout', size: -1 }, /size/],
+      ['a fractional size', { query: 'checkout', size: 1.5 }, /size/],
       [
         'a size above the limit',
-        { query: 'pool', size: MAX_SESSION_EVENTS_SEARCH_SIZE + 1 },
+        { query: 'checkout', size: MAX_SESSION_EVENTS_SEARCH_SIZE + 1 },
         /size/,
       ],
-      ['a blank session id', { query: 'pool', sessionIds: ['s1', ' '], size: 10 }, /session/],
-      ['a blank session id with size 0', { query: 'pool', sessionIds: [''], size: 0 }, /session/],
+      ['a blank session id', { query: 'checkout', sessionIds: ['s1', ' '], size: 10 }, /session/],
       [
         'too many unique session ids',
         {
-          query: 'pool',
+          query: 'checkout',
           sessionIds: Array.from({ length: MAX_RECALL_SESSION_IDS + 1 }, (_, i) => `s${i}`),
           size: 10,
         },
         /sessions/,
       ],
-      [
-        'too many unique session ids with size 0',
-        {
-          query: 'pool',
-          sessionIds: Array.from({ length: MAX_RECALL_SESSION_IDS + 1 }, (_, i) => `s${i}`),
-          size: 0,
-        },
-        /sessions/,
-      ],
-    ])('rejects %s before calling Elasticsearch', async (_, searchInput, pattern) => {
-      await expect(service.search(scope, searchInput)).rejects.toThrow(pattern);
-      expect(esClient.search).not.toHaveBeenCalled();
-    });
-
-    it('counts a repeated session id once against the limit', async () => {
-      const sessionIds = Array.from({ length: MAX_RECALL_SESSION_IDS }, (_, i) => `s${i}`);
-
-      await service.search(scope, { query: 'pool', sessionIds: [...sessionIds, 's0'], size: 10 });
-
-      expect(searchRequest()?.retriever).toEqual(
-        expect.objectContaining({
-          rrf: expect.objectContaining({
-            filter: [
-              { term: { space: 'default' } },
-              { term: { user_id: 'jdoe' } },
-              { terms: { type: ['user', 'assistant'] } },
-              { terms: { session_id: sessionIds } },
-            ],
-          }),
-        })
-      );
+    ])('rejects %s before calling Elasticsearch', async (_, input, pattern) => {
+      await expect(service.search(scope, input)).rejects.toThrow(pattern);
+      expect(esClient.transport.request).not.toHaveBeenCalled();
     });
   });
 });

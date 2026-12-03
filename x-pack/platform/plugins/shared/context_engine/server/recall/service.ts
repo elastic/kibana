@@ -18,7 +18,7 @@ import type {
   AiIndexSearchResult,
   SearchAiIndicesRequest,
 } from '../ai_indices/data_read_service';
-import type { SessionEventSearchResult, SessionEventsService } from '../session_events/types';
+import type { RecalledSessionEvent, SessionEventsService } from '../session_events/types';
 import type { RecalledSessionMemory, SessionMemoryService } from '../session_memory/types';
 import { parseRecallInclude, type RecallAiIndexSelector } from './include';
 
@@ -102,7 +102,7 @@ const toSessionEventRecallResult = ({
   eventAt,
   role,
   content,
-}: SessionEventSearchResult): SessionEventRecallResult => ({
+}: RecalledSessionEvent): SessionEventRecallResult => ({
   id,
   session_id: sessionId,
   source: 'session_events',

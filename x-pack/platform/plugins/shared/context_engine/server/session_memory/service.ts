@@ -18,25 +18,12 @@ import type {
   SessionMemoryService,
 } from './types';
 
-// Still read directly by `readByIds`, which has no Elasticsearch API yet.
-const SESSION_MEMORY_DATA_STREAM = '.context-engine-session-memory';
-
-interface StoredSessionMemory {
-  '@timestamp': string;
-  id: string;
-  session_id: string;
-  user_id: string;
-  ai_index_id: string[];
-  content?: string;
-  attributes?: Record<string, string>;
-  deleted_at?: string;
-}
-
 const REMEMBER_PATH = '/_context_engine/memory/_remember';
 const FORGET_PATH = '/_context_engine/memory/_forget';
 const RECALL_PATH = '/_context_engine/_recall';
 const EXISTS_PATH = '/_context_engine/memory/_exists';
 const REVISED_PATH = '/_context_engine/memory/_revised';
+const MGET_PATH = '/_context_engine/memory/_mget';
 
 interface RememberResponse {
   id: string;
@@ -231,35 +218,11 @@ export const createSessionMemoryService = (
     if (uniqueIds.length === 0) {
       return [];
     }
-    const latest = await esClient.search<StoredSessionMemory>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size: uniqueIds.length,
-      query: { bool: { filter: [{ term: { space } }, { terms: { id: uniqueIds } }] } },
-      collapse: { field: 'id' },
-      sort: [{ '@timestamp': 'desc' }],
+    const { results } = await esClient.transport.request<RevisedResponse>({
+      method: 'POST',
+      path: MGET_PATH,
+      body: { space, ai_index_id: aiIndexId, ids: uniqueIds },
     });
-    const byId = new Map(
-      latest.hits.hits.flatMap(({ _source }) => (_source ? [[_source.id, _source] as const] : []))
-    );
-    return uniqueIds.flatMap((id) => {
-      const revision = byId.get(id);
-      return revision &&
-        revision.deleted_at === undefined &&
-        revision.ai_index_id.includes(aiIndexId)
-        ? [
-            {
-              id: revision.id,
-              sessionId: revision.session_id,
-              userId: revision.user_id,
-              aiIndexIds: revision.ai_index_id,
-              content: revision.content ?? '',
-              attributes: revision.attributes ?? {},
-              revisedAt: revision['@timestamp'],
-            },
-          ]
-        : [];
-    });
+    return results.map(toSessionMemory);
   },
 });
