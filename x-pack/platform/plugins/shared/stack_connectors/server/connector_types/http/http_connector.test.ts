@@ -684,6 +684,21 @@ describe('execute()', () => {
     expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual([]);
   });
 
+  test('does not mark a secret header replaced by a params header with other casing', async () => {
+    await connectorType.executor?.({
+      actionId: 'some-id',
+      services,
+      config: { ...emptyConfig, url: 'https://abc.def' },
+      secrets: { ...emptySecrets, secretHeaders: { 'X-Token': 'secret-token' } },
+      params: { method: 'GET', path: '/', headers: { 'x-token': 'public' } },
+      configurationUtilities,
+      logger: mockedLogger,
+      connectorUsageCollector,
+    });
+
+    expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual([]);
+  });
+
   test('marks secret headers that are sent as secret', async () => {
     await connectorType.executor?.({
       actionId: 'some-id',
