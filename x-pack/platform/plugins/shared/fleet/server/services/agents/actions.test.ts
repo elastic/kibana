@@ -567,10 +567,7 @@ describe('Agent actions', () => {
       // policy is not found, the error is only logged, and the cancel silently leaves the agents
       // scheduled for unenroll. Regression guard for the privilege narrowing and its space scoping.
       soClient.getCurrentNamespace.mockReturnValue('space-a');
-      const getSpaceClientSpy = jest.spyOn(
-        appContextService,
-        'getInternalUserSOClientForSpaceId'
-      );
+      const getSpaceClientSpy = jest.spyOn(appContextService, 'getInternalUserSOClientForSpaceId');
 
       await cancelAgentAction(esClient, soClient, scheduledActionId);
 
