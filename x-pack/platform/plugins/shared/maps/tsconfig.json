@@ -31,7 +31,6 @@
     "@kbn/charts-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/screenshot-mode-plugin",
     "@kbn/cloud-plugin",
     "@kbn/features-plugin",
@@ -62,6 +61,9 @@
     "@kbn/custom-integrations-plugin",
     "@kbn/config-schema",
     "@kbn/zod",
+    "@kbn/core-http-server",
+    "@kbn/as-code-shared-schemas",
+    "@kbn/as-code-shared-transforms",
     "@kbn/as-code-data-views-schema",
     "@kbn/as-code-data-views-transforms",
     "@kbn/data-views-types",
@@ -110,7 +112,9 @@
     "@kbn/kql",
     "@kbn/cps-utils",
     "@kbn/ui-callout",
-    "@kbn/test-jest-helpers"
+    "@kbn/test-jest-helpers",
+    "@kbn/kibana-utils-common",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": [
     "target/**/*"

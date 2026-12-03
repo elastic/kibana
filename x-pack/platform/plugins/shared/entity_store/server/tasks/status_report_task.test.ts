@@ -5,22 +5,35 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 
 import {
   registerStatusReportTask,
   getEntityRiskScoreDistribution,
   getEntitySourceDistribution,
+  getResolutionRulesState,
   getResolutionState,
 } from './status_report_task';
-import { createAssetManagerClient } from './factories';
+import { createAssetManagerClient, createLogsExtractionClient } from './factories';
 import {
   ENTITY_STORE_METADATA_USAGE_EVENT,
+  ENTITY_STORE_ENTITY_METADATA_EVENT,
+  ENTITY_STORE_LOG_COVERAGE_EVENT,
+  ENTITY_STORE_HEALTH_REPORT_EVENT,
+  ENTITY_STORE_SOURCE_STATE_EVENT,
+  ENTITY_STORE_RESOLUTION_RULES_STATE_EVENT,
   ENTITY_STORE_RESOLUTION_STATE_EVENT,
   ENTITY_STORE_USAGE_EVENT,
 } from '../telemetry/events';
+import { RESOLUTION_RULE_CONFIGS, ResolutionRulesClient } from '../domain/resolution/rules';
+import {
+  RESOLUTION_RULE_IDS,
+  RESOLUTION_RULE_KINDS,
+} from '../../common/domain/resolution_rules/constants';
 import { ENTITY_STORE_STATUS } from '../domain/constants';
 import { getMetadataEntitiesDataStreamName } from '../domain/asset_manager/metadata_data_stream';
 import { ALL_ENTITY_TYPES } from '../../common/domain/definitions/entity_schema';
@@ -38,19 +51,31 @@ jest.mock('../telemetry/traces', () => ({
 }));
 
 const createAssetManagerClientMock = createAssetManagerClient as jest.Mock;
+const createLogsExtractionClientMock = createLogsExtractionClient as jest.Mock;
 
 const NAMESPACE = 'default';
 const METADATA_INDEX = getMetadataEntitiesDataStreamName(NAMESPACE);
 const LATEST_INDEX = getLatestEntitiesIndexName(NAMESPACE);
 
+const EMAIL_RULE_DISABLED_OVERRIDE = {
+  attributes: {
+    id: RESOLUTION_RULE_IDS.EMAIL_EXACT_MATCH,
+    kind: RESOLUTION_RULE_KINDS.SAME_FIELD,
+    managed: true,
+    enabled: false,
+  },
+};
+
+// Rows are [groups, size]: how many resolution groups have this size (target + aliases).
 const makeEsqlResponse = (values: Array<Array<number | null>>) => ({
   columns: [
-    { name: 'resolvedEntities', type: 'long' },
-    { name: 'resolutionGroups', type: 'long' },
-    { name: 'maxGroupAliases', type: 'long' },
+    { name: 'groups', type: 'long' },
+    { name: 'size', type: 'long' },
   ],
   values,
 });
+
+const isResolutionStateQuery = ({ query }: { query: string }) => query.includes('aliasCount');
 
 describe('getEntityRiskScoreDistribution', () => {
   let logger: MockedLogger;
@@ -512,7 +537,13 @@ describe('getEntitySourceDistribution', () => {
 describe('getResolutionState', () => {
   it('returns correct values for a populated resolution state', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
-    esClient.esql.query.mockResolvedValue(makeEsqlResponse([[4, 2, 3]]));
+    // Two groups: a target with 3 aliases (size 4) and a target with 1 alias (size 2)
+    esClient.esql.query.mockResolvedValue(
+      makeEsqlResponse([
+        [1, 4],
+        [1, 2],
+      ])
+    );
 
     const result = await getResolutionState(
       esClient,
@@ -526,12 +557,16 @@ describe('getResolutionState', () => {
       targetEntities: 2,
       maxGroupSize: 4,
       avgGroupSize: 3,
+      groupSizes: [
+        { size: 2, groups: 1 },
+        { size: 4, groups: 1 },
+      ],
     });
   });
 
-  it('returns all zeros when the ESQL summary row has null counts', async () => {
+  it('returns all zeros when the ESQL rows have null counts', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
-    esClient.esql.query.mockResolvedValue(makeEsqlResponse([[null, 0, null]]));
+    esClient.esql.query.mockResolvedValue(makeEsqlResponse([[null, null]]));
 
     const result = await getResolutionState(
       esClient,
@@ -545,6 +580,7 @@ describe('getResolutionState', () => {
       targetEntities: 0,
       maxGroupSize: 0,
       avgGroupSize: 0,
+      groupSizes: [],
     });
   });
 
@@ -564,6 +600,7 @@ describe('getResolutionState', () => {
       targetEntities: 0,
       maxGroupSize: 0,
       avgGroupSize: 0,
+      groupSizes: [],
     });
   });
 
@@ -571,11 +608,13 @@ describe('getResolutionState', () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     esClient.esql.query.mockResolvedValue({
       columns: [
-        { name: 'maxGroupAliases', type: 'long' },
-        { name: 'resolvedEntities', type: 'long' },
-        { name: 'resolutionGroups', type: 'long' },
+        { name: 'size', type: 'long' },
+        { name: 'groups', type: 'long' },
       ],
-      values: [[3, 4, 2]],
+      values: [
+        [4, 1],
+        [2, 1],
+      ],
     });
 
     const result = await getResolutionState(
@@ -590,12 +629,16 @@ describe('getResolutionState', () => {
       targetEntities: 2,
       maxGroupSize: 4,
       avgGroupSize: 3,
+      groupSizes: [
+        { size: 2, groups: 1 },
+        { size: 4, groups: 1 },
+      ],
     });
   });
 
   it('passes the abort controller signal to the ESQL query call', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
-    esClient.esql.query.mockResolvedValue(makeEsqlResponse([[0, 0, 0]]));
+    esClient.esql.query.mockResolvedValue(makeEsqlResponse([]));
     const { signal } = new AbortController();
 
     await getResolutionState(esClient, 'my-index', 'generic', signal);
@@ -607,7 +650,7 @@ describe('getResolutionState', () => {
 
   it('queries the given index and scopes to the entity type in the ESQL pipeline', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
-    esClient.esql.query.mockResolvedValue(makeEsqlResponse([[0, 0, 0]]));
+    esClient.esql.query.mockResolvedValue(makeEsqlResponse([]));
 
     await getResolutionState(esClient, 'my-index', 'host', new AbortController().signal);
 
@@ -615,9 +658,7 @@ describe('getResolutionState', () => {
     expect(queryParams.query).toContain('FROM my-index');
     expect(queryParams.query).toContain('entity.EngineMetadata.Type == "host"');
     expect(queryParams.query).toContain('entity.relationships.resolution.resolved_to IS NOT NULL');
-    expect(queryParams.query).toContain(
-      'STATS resolvedEntities = SUM(aliasCount), resolutionGroups = COUNT(*), maxGroupAliases = MAX(aliasCount)'
-    );
+    expect(queryParams.query).toContain('STATS groups = COUNT(*) BY size = aliasCount + 1');
   });
 });
 
@@ -629,10 +670,17 @@ describe('status report task — usage, resolution state & metadata telemetry', 
   let getStatus: jest.Mock;
   let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
   let withContextSpy: jest.Mock;
+  let soFind: jest.Mock;
+  let getIndexTemplate: jest.Mock;
+  let getLocalIndexPatterns: jest.Mock;
+  let asScopedMock: jest.Mock;
 
   // Drives the task the way task-manager does: register, grab the definition,
   // build the runner and run it once.
-  const runStatusReportTask = async () => {
+  const runStatusReportTask = async (
+    extraState: Record<string, unknown> = {},
+    { isServerless = false, spaceClient }: { isServerless?: boolean; spaceClient?: unknown } = {}
+  ) => {
     const taskManager = {
       registerTaskDefinitions: jest.fn(),
     } as unknown as TaskManagerSetupContract;
@@ -641,22 +689,32 @@ describe('status report task — usage, resolution state & metadata telemetry', 
       getStartServices: jest.fn().mockResolvedValue([
         {
           executionContext: { withContext: withContextSpy },
+          elasticsearch: {
+            client: {
+              asInternalUser: { indices: { getIndexTemplate } },
+              asScoped: asScopedMock.mockReturnValue({ asCurrentUser: spaceClient }),
+            },
+          },
           savedObjects: {
             createInternalRepository: jest.fn().mockReturnValue({
               find: jest.fn().mockResolvedValue({ saved_objects: [{ id: 'engine' }], total: 1 }),
             }),
+            getScopedClient: jest.fn().mockReturnValue({ find: soFind }),
           },
         },
         {},
       ]),
     } as unknown as EntityStoreCoreSetup;
 
-    registerStatusReportTask({ taskManager, logger, core });
+    registerStatusReportTask({ taskManager, logger, core, isServerless });
 
     const [definitions] = (taskManager.registerTaskDefinitions as jest.Mock).mock.calls[0];
     const [taskType] = Object.keys(definitions);
     const runner = definitions[taskType].createTaskRunner({
-      taskInstance: { id: `status:${NAMESPACE}`, state: { namespace: NAMESPACE } },
+      taskInstance: {
+        id: `status:${NAMESPACE}`,
+        state: { namespace: NAMESPACE, ...extraState },
+      },
       fakeRequest: {},
       signal: new AbortController().signal,
     });
@@ -666,18 +724,27 @@ describe('status report task — usage, resolution state & metadata telemetry', 
   beforeEach(() => {
     jest.clearAllMocks();
     logger = loggerMock.create();
+    asScopedMock = jest.fn();
     reportEvent = jest.fn();
     withContextSpy = jest.fn(<T>(_ctx: unknown, fn: () => T) => fn());
+    soFind = jest.fn().mockResolvedValue({ saved_objects: [] });
+    getIndexTemplate = jest.fn().mockResolvedValue({ index_templates: [] });
     getStatus = jest.fn().mockResolvedValue({ status: ENTITY_STORE_STATUS.NOT_INSTALLED });
     // Store-usage counts carry a `query`; the metadata-datastream count does not.
     count = jest.fn(async (params: { query?: unknown }) =>
       params.query ? { count: 5 } : { count: 42 }
     );
-    // Default resolution state: 3 resolved entities in 1 group, max bucket = 2 aliases
-    esqlQuery = jest.fn().mockResolvedValue(makeEsqlResponse([[3, 1, 2]]));
+    // Default resolution state: one group of 3 (a target and 2 aliases)
+    esqlQuery = jest.fn().mockResolvedValue(makeEsqlResponse([[1, 3]]));
     esClient = elasticsearchServiceMock.createElasticsearchClient();
     esClient.count.mockImplementation(count);
     esClient.esql.query.mockImplementation(esqlQuery);
+
+    // No index patterns by default, so the log probe is skipped and sends no ES|QL.
+    getLocalIndexPatterns = jest.fn().mockResolvedValue([]);
+    createLogsExtractionClientMock.mockResolvedValue({
+      logsExtractionClient: { getLocalIndexPatterns },
+    });
 
     createAssetManagerClientMock.mockResolvedValue({
       assetManagerClient: { getStatus },
@@ -709,7 +776,9 @@ describe('status report task — usage, resolution state & metadata telemetry', 
       throw new Error('index_not_found_exception');
     });
 
-    await expect(runStatusReportTask()).resolves.toEqual({ state: { namespace: NAMESPACE } });
+    await expect(runStatusReportTask()).resolves.toEqual({
+      state: { namespace: NAMESPACE, logCoverageTargetDocs: expect.any(Number) },
+    });
 
     const reportedMetadata = reportEvent.mock.calls.some(
       ([eventType]) => eventType === ENTITY_STORE_METADATA_USAGE_EVENT.eventType
@@ -728,7 +797,12 @@ describe('status report task — usage, resolution state & metadata telemetry', 
     count.mockImplementation(async (params: { query?: unknown }) =>
       params.query ? { count: 7 } : { count: 42 }
     );
-    esqlQuery.mockResolvedValue(makeEsqlResponse([[4, 2, 3]]));
+    esqlQuery.mockResolvedValue(
+      makeEsqlResponse([
+        [1, 4],
+        [1, 2],
+      ])
+    );
 
     await runStatusReportTask();
 
@@ -758,7 +832,7 @@ describe('status report task — usage, resolution state & metadata telemetry', 
 
   it('reports zeros for the no-resolution case and treats all entities as standalone', async () => {
     // storeSize = 5, no resolution groups → standaloneEntities = totalEntities, avgGroupSize = 0
-    esqlQuery.mockResolvedValue(makeEsqlResponse([[null, 0, null]]));
+    esqlQuery.mockResolvedValue(makeEsqlResponse([]));
 
     await runStatusReportTask();
 
@@ -778,8 +852,13 @@ describe('status report task — usage, resolution state & metadata telemetry', 
   });
 
   it('reports a fractional avgGroupSize when the average is non-integer', async () => {
-    // resolvedEntities=5 across resolutionGroups=2 → avgGroupSize = 5/2 + 1 = 3.5 (float field)
-    esqlQuery.mockResolvedValue(makeEsqlResponse([[5, 2, 3]]));
+    // resolvedEntities=5 across 2 groups (sizes 4 and 3) → avgGroupSize = 5/2 + 1 = 3.5 (float field)
+    esqlQuery.mockResolvedValue(
+      makeEsqlResponse([
+        [1, 4],
+        [1, 3],
+      ])
+    );
 
     await runStatusReportTask();
 
@@ -790,10 +869,12 @@ describe('status report task — usage, resolution state & metadata telemetry', 
     expect(payload.avgGroupSize).toBe(3.5);
   });
 
-  it('collects the error, does not report resolution state, and rethrows when the ESQL query fails', async () => {
+  it('collects the error, does not report resolution state, and returns the error when the ESQL query fails', async () => {
     esqlQuery.mockRejectedValue(new Error('boom'));
 
-    await expect(runStatusReportTask()).rejects.toThrow('boom');
+    expect(await runStatusReportTask()).toMatchObject({
+      error: expect.objectContaining({ message: expect.stringContaining('boom') }),
+    });
 
     const reportedResolutionState = reportEvent.mock.calls.some(
       ([eventType]) => eventType === ENTITY_STORE_RESOLUTION_STATE_EVENT.eventType
@@ -806,7 +887,13 @@ describe('status report task — usage, resolution state & metadata telemetry', 
 
   it('clamps standaloneEntities to 0 when arithmetic would go negative', async () => {
     // storeSize = 5, resolvedEntities=4, targetEntities=3 → 5 - 4 - 3 = -2 → clamped to 0
-    esqlQuery.mockResolvedValue(makeEsqlResponse([[4, 3, 1]]));
+    // Three groups (sizes 3, 2, 2): resolvedEntities = 4, targetEntities = 3
+    esqlQuery.mockResolvedValue(
+      makeEsqlResponse([
+        [1, 3],
+        [2, 2],
+      ])
+    );
 
     await runStatusReportTask();
 
@@ -826,7 +913,10 @@ describe('status report task — usage, resolution state & metadata telemetry', 
       expect(params.index).toBe(LATEST_INDEX);
     });
 
-    expect(esqlQuery).toHaveBeenCalledTimes(ALL_ENTITY_TYPES.length);
+    const resolutionStateCalls = esqlQuery.mock.calls.filter(([params]) =>
+      isResolutionStateQuery(params)
+    );
+    expect(resolutionStateCalls).toHaveLength(ALL_ENTITY_TYPES.length);
     esqlQuery.mock.calls.forEach(([params]) => {
       expect(params.query).toContain(`FROM ${LATEST_INDEX}`);
     });
@@ -839,7 +929,9 @@ describe('status report task — usage, resolution state & metadata telemetry', 
       return { count: 42 };
     });
 
-    await expect(runStatusReportTask()).rejects.toThrow('count_boom');
+    expect(await runStatusReportTask()).toMatchObject({
+      error: expect.objectContaining({ message: expect.stringContaining('count_boom') }),
+    });
 
     const usageReported = reportEvent.mock.calls.some(
       ([eventType]) => eventType === ENTITY_STORE_USAGE_EVENT.eventType
@@ -859,11 +951,15 @@ describe('status report task — usage, resolution state & metadata telemetry', 
   it('isolates failures per entity type — a failure for one type still reports the others', async () => {
     const [failingType] = ALL_ENTITY_TYPES;
     esqlQuery.mockImplementation(async ({ query }: { query: string }) => {
-      if (query.includes(`"${failingType}"`)) throw new Error('boom');
-      return makeEsqlResponse([[3, 1, 2]]);
+      if (isResolutionStateQuery({ query }) && query.includes(`"${failingType}"`)) {
+        throw new Error('boom');
+      }
+      return makeEsqlResponse([[1, 3]]);
     });
 
-    await expect(runStatusReportTask()).rejects.toThrow('boom');
+    expect(await runStatusReportTask()).toMatchObject({
+      error: expect.objectContaining({ message: expect.stringContaining('boom') }),
+    });
 
     const resolutionStateTypes = reportEvent.mock.calls
       .filter(([eventType]) => eventType === ENTITY_STORE_RESOLUTION_STATE_EVENT.eventType)
@@ -916,7 +1012,419 @@ describe('status report task — usage, resolution state & metadata telemetry', 
         sources: { elastic_defend: 3, other: 1 },
       });
     });
-    expect(esClient.search).toHaveBeenCalledTimes(ALL_ENTITY_TYPES.length * 3);
+    // Three usage searches per type. The metadata searches are counted in their own tests.
+    const usageSearches = esClient.search.mock.calls.filter(
+      ([params]) => !params?.aggs?.withoutSource && !params?.runtime_mappings
+    );
+    expect(usageSearches).toHaveLength(ALL_ENTITY_TYPES.length * 3);
+  });
+
+  describe('log coverage', () => {
+    const reportedCoverage = () =>
+      reportEvent.mock.calls
+        .filter(([eventType]) => eventType === ENTITY_STORE_LOG_COVERAGE_EVENT.eventType)
+        .map(([, payload]) => payload);
+
+    it('reports a skipped outcome when there are no index patterns', async () => {
+      await runStatusReportTask();
+
+      expect(reportedCoverage()).toEqual([
+        expect.objectContaining({ namespace: NAMESPACE, outcome: 'skipped', windowHours: 12 }),
+      ]);
+    });
+
+    it('counts, samples with the configured patterns and excluded users, and reports the sources', async () => {
+      getLocalIndexPatterns.mockResolvedValue(['logs-*', 'extra-*']);
+      getStatus.mockResolvedValue({
+        status: ENTITY_STORE_STATUS.RUNNING,
+        engines: [],
+        logsExtractionConfigByType: {
+          user: { additionalIndexPatterns: ['extra-*'], excludedIndexPatterns: ['skip-*'] },
+        },
+        excludedUserNames: ['svc_backup'],
+      });
+      esqlQuery.mockImplementation(async (params: { query: string }) => {
+        if (isResolutionStateQuery(params)) return makeEsqlResponse([[1, 3]]);
+        if (params.query.includes('totalDocs')) {
+          return { columns: [{ name: 'totalDocs', type: 'long' }], values: [[1_000_000]] };
+        }
+        return {
+          columns: [
+            'sampledDocs',
+            'withUserName',
+            'withUserEmail',
+            'withUserId',
+            'withHostId',
+            'withHostName',
+            'matchesCreationRule',
+            'entity.source',
+          ].map((name) => ({ name, type: 'long' })),
+          values: [
+            [400, 390, 10, 20, 300, 350, 5, 'system.auth'],
+            [100, 0, 0, 0, 0, 0, 0, null],
+          ],
+        };
+      });
+
+      const result = await runStatusReportTask();
+
+      expect(getLocalIndexPatterns).toHaveBeenCalledWith(['extra-*'], ['skip-*']);
+      const sampleQuery = esqlQuery.mock.calls
+        .map(([params]) => params.query as string)
+        .find((query) => query.includes('sampledDocs'))!;
+      expect(sampleQuery).toContain('SAMPLE 0.05');
+      expect(sampleQuery).toContain('"svc_backup"');
+      expect(reportedCoverage()).toEqual([
+        {
+          namespace: NAMESPACE,
+          outcome: 'complete',
+          windowHours: 12,
+          durationMs: expect.any(Number),
+          totalDocs: 1_000_000,
+          sampleRate: 0.05,
+          sampledDocs: 500,
+          sources: [
+            {
+              source: 'system.auth',
+              sampledDocs: 400,
+              withUserName: 390,
+              withUserEmail: 10,
+              withUserId: 20,
+              withHostId: 300,
+              withHostName: 350,
+              matchesCreationRule: 5,
+            },
+            expect.objectContaining({ source: 'unknown', sampledDocs: 100 }),
+          ],
+        },
+      ]);
+      // A successful sample grows the next one, up to the cap.
+      expect(result).toEqual({
+        state: { namespace: NAMESPACE, logCoverageTargetDocs: 50_000 },
+      });
+    });
+
+    describe('which client reads the logs', () => {
+      beforeEach(() => {
+        getLocalIndexPatterns.mockResolvedValue(['logs-*']);
+      });
+
+      it('uses the space-routed client on Serverless, like user extraction', async () => {
+        const spaceClient = elasticsearchServiceMock.createElasticsearchClient();
+        spaceClient.esql.query.mockImplementation((async () => ({
+          columns: [{ name: 'totalDocs', type: 'long' }],
+          values: [[10]],
+        })) as never);
+
+        await runStatusReportTask({}, { isServerless: true, spaceClient });
+
+        expect(asScopedMock).toHaveBeenCalledWith({}, { projectRouting: 'space' });
+        expect(spaceClient.esql.query).toHaveBeenCalled();
+        expect(
+          esClient.esql.query.mock.calls.some(([params]) => params.query.includes('FROM logs-*'))
+        ).toBe(false);
+        expect(createLogsExtractionClientMock).toHaveBeenCalledWith(
+          expect.objectContaining({ isServerless: true })
+        );
+      });
+
+      it('keeps the default client when not on Serverless', async () => {
+        await runStatusReportTask();
+
+        expect(asScopedMock).not.toHaveBeenCalled();
+        expect(
+          esClient.esql.query.mock.calls.some(([params]) => params.query.includes('FROM logs-*'))
+        ).toBe(true);
+        expect(createLogsExtractionClientMock).toHaveBeenCalledWith(
+          expect.objectContaining({ isServerless: false })
+        );
+      });
+    });
+
+    it('reports failed, keeps the sample size and does not fail the task when the probe breaks', async () => {
+      getLocalIndexPatterns.mockResolvedValue(['logs-*']);
+      esqlQuery.mockImplementation(async (params: { query: string }) => {
+        if (isResolutionStateQuery(params)) return makeEsqlResponse([[1, 3]]);
+        throw new Error('esql_boom');
+      });
+
+      await expect(runStatusReportTask()).resolves.toEqual({
+        state: { namespace: NAMESPACE, logCoverageTargetDocs: 50_000 },
+      });
+
+      expect(reportedCoverage()).toEqual([expect.objectContaining({ outcome: 'failed' })]);
+    });
+
+    it('reads the store-wide patterns when the user engine is not installed', async () => {
+      getLocalIndexPatterns.mockResolvedValue(['logs-*', 'extra-*']);
+      getStatus.mockResolvedValue({
+        status: ENTITY_STORE_STATUS.RUNNING,
+        engines: [],
+        // A host-only store has no entry for `user`.
+        logsExtractionConfigByType: { host: { additionalIndexPatterns: ['host-only-*'] } },
+        logsExtractionConfig: {
+          additionalIndexPatterns: ['extra-*'],
+          excludedIndexPatterns: ['skip-*'],
+        },
+        excludedUserNames: [],
+      });
+
+      await runStatusReportTask();
+
+      expect(getLocalIndexPatterns).toHaveBeenCalledWith(['extra-*'], ['skip-*']);
+    });
+
+    it('skips the probe and keeps the sample size when the status lookup fails', async () => {
+      getLocalIndexPatterns.mockResolvedValue(['logs-*']);
+      getStatus.mockRejectedValue(new Error('status_boom'));
+
+      expect(await runStatusReportTask({ logCoverageTargetDocs: 12_345 })).toEqual({
+        state: { namespace: NAMESPACE, logCoverageTargetDocs: 12_345 },
+        error: new Error('status_boom'),
+      });
+
+      expect(reportedCoverage()).toEqual([
+        expect.objectContaining({ namespace: NAMESPACE, outcome: 'skipped', windowHours: 12 }),
+      ]);
+      expect(getLocalIndexPatterns).not.toHaveBeenCalled();
+    });
+
+    it('reports failed when the index patterns cannot be resolved', async () => {
+      getLocalIndexPatterns.mockRejectedValue(new Error('data_view_boom'));
+
+      await runStatusReportTask();
+
+      expect(reportedCoverage()).toEqual([expect.objectContaining({ outcome: 'failed' })]);
+    });
+
+    it('reads the sample size from the task state', async () => {
+      getLocalIndexPatterns.mockResolvedValue(['logs-*']);
+      esqlQuery.mockImplementation(async (params: { query: string }) => {
+        if (isResolutionStateQuery(params)) return makeEsqlResponse([[1, 3]]);
+        return params.query.includes('totalDocs')
+          ? { columns: [{ name: 'totalDocs', type: 'long' }], values: [[100_000]] }
+          : { columns: [], values: [] };
+      });
+
+      await runStatusReportTask({ logCoverageTargetDocs: 10_000 });
+
+      const sampleQuery = esqlQuery.mock.calls
+        .map(([params]) => params.query as string)
+        .find((query) => query.includes('sampledDocs'))!;
+      // 10k target over 100k docs
+      expect(sampleQuery).toContain('SAMPLE 0.1');
+    });
+
+    it('returns the grown sample size together with the error when another step fails', async () => {
+      getLocalIndexPatterns.mockResolvedValue(['logs-*']);
+      esqlQuery.mockImplementation(async (params: { query: string }) => {
+        if (isResolutionStateQuery(params)) throw new Error('boom');
+        return params.query.includes('totalDocs')
+          ? { columns: [{ name: 'totalDocs', type: 'long' }], values: [[100_000]] }
+          : { columns: [], values: [] };
+      });
+
+      expect(await runStatusReportTask({ logCoverageTargetDocs: 10_000 })).toEqual({
+        state: { namespace: NAMESPACE, logCoverageTargetDocs: 15_000 },
+        error: expect.any(Error),
+      });
+    });
+  });
+
+  describe('entity metadata', () => {
+    const metadataAggregations = {
+      sources: {
+        buckets: [
+          {
+            key: 'okta',
+            doc_count: 6,
+            resolved: { doc_count: 2 },
+            withRiskScore: { doc_count: 3 },
+            watchlistManaged: { doc_count: 1 },
+            watchlistCustom: { doc_count: 4 },
+          },
+          { key: 'my_app', doc_count: 2 },
+        ],
+      },
+      withoutSource: { doc_count: 1 },
+      withMultipleSources: { doc_count: 2 },
+      byCreator: {
+        buckets: [
+          { key: 'logs_extraction', doc_count: 7 },
+          { key: 'risk_score_maintainer', doc_count: 1 },
+        ],
+      },
+      byIdentityProvider: { buckets: [{ key: 'okta', doc_count: 6 }] },
+      activity: {
+        buckets: {
+          seenLast24h: { doc_count: 3 },
+          seenLast7d: { doc_count: 5 },
+          seenLast30d: { doc_count: 7 },
+          notSeenIn30d: { doc_count: 1 },
+        },
+      },
+      criticality: { buckets: [{ key: 'high_impact', doc_count: 2 }] },
+      onAnyWatchlist: { doc_count: 5 },
+      relationships: { buckets: { owns: { doc_count: 2 } } },
+      attr_asset: {
+        buckets: [
+          { key: 1, key_as_string: 'true', doc_count: 4 },
+          { key: 0, key_as_string: 'false', doc_count: 1 },
+        ],
+      },
+    };
+
+    const reportedMetadata = () =>
+      reportEvent.mock.calls
+        .filter(([eventType]) => eventType === ENTITY_STORE_ENTITY_METADATA_EVENT.eventType)
+        .map(([, payload]) => payload);
+
+    beforeEach(() => {
+      esClient.search.mockImplementation((async (params?: estypes.SearchRequest) =>
+        params?.aggs?.withoutSource
+          ? { aggregations: metadataAggregations }
+          : { aggregations: {} }) as never);
+      getIndexTemplate.mockResolvedValue({
+        index_templates: [
+          { index_template: { _meta: { managed_by: 'fleet', package: { name: 'okta' } } } },
+          { index_template: { _meta: { managed_by: 'custom', package: { name: 'my_app' } } } },
+        ],
+      });
+    });
+
+    it('reports one metadata event per entity type with the resolution group sizes', async () => {
+      esqlQuery.mockImplementation(async (params: { query: string }) =>
+        isResolutionStateQuery(params)
+          ? makeEsqlResponse([
+              [1, 4],
+              [1, 2],
+            ])
+          : makeEsqlResponse([])
+      );
+
+      await runStatusReportTask();
+
+      const events = reportedMetadata();
+      expect(events.map((event) => event.entityType).sort()).toEqual([...ALL_ENTITY_TYPES].sort());
+      events.forEach((event) => {
+        expect(event).toMatchObject({
+          namespace: NAMESPACE,
+          totalEntities: 5,
+          resolution: {
+            groupSizes: [
+              { size: 2, groups: 1 },
+              { size: 4, groups: 1 },
+            ],
+          },
+          origin: { withMultipleSources: 2, withoutSource: 1 },
+          activity: { seenLast24h: 3, seenLast7d: 5, seenLast30d: 7, notSeenIn30d: 1 },
+          securityContext: { onAnyWatchlist: 5, criticality: { highImpact: 2, lowImpact: 0 } },
+        });
+        expect(event.enrichment.attributes).toContainEqual({
+          attribute: 'asset',
+          setTrue: 4,
+          setFalse: 1,
+        });
+        expect(event.enrichment.relationships).toContainEqual({ type: 'owns', entities: 2 });
+      });
+    });
+
+    it('reports the health event before any entity metadata, so a slow collection cannot drop it', async () => {
+      await runStatusReportTask();
+
+      const eventTypes = reportEvent.mock.calls.map(([eventType]) => eventType);
+      const healthAt = eventTypes.indexOf(ENTITY_STORE_HEALTH_REPORT_EVENT.eventType);
+      expect(healthAt).toBeGreaterThanOrEqual(0);
+      expect(healthAt).toBeLessThan(
+        eventTypes.indexOf(ENTITY_STORE_ENTITY_METADATA_EVENT.eventType)
+      );
+      expect(healthAt).toBeLessThan(eventTypes.indexOf(ENTITY_STORE_SOURCE_STATE_EVENT.eventType));
+    });
+
+    it('passes the task signal to the Fleet template lookup', async () => {
+      await runStatusReportTask();
+
+      expect(getIndexTemplate).toHaveBeenCalledWith(expect.anything(), {
+        signal: expect.any(AbortSignal),
+      });
+    });
+
+    it('only reports type-specific fields for the types they apply to', async () => {
+      await runStatusReportTask();
+
+      const byType = Object.fromEntries(
+        reportedMetadata().map((event) => [event.entityType, event])
+      );
+      expect(byType.user.origin.byIdentityProvider).toEqual([{ provider: 'okta', entities: 6 }]);
+      expect(byType.host.origin.byIdentityProvider).toBeUndefined();
+      expect(byType.service.origin.byIdentityProvider).toBeUndefined();
+      expect(byType.generic.origin.byIdentityProvider).toBeUndefined();
+      expect(byType.generic.unlinkedDuplicates).toEqual({});
+      expect(byType.generic.identifiers).toBeUndefined();
+    });
+
+    it('reports a missing creator as logs_extraction and tags the source kind', async () => {
+      await runStatusReportTask();
+
+      const sourceStates = reportEvent.mock.calls
+        .filter(([eventType]) => eventType === ENTITY_STORE_SOURCE_STATE_EVENT.eventType)
+        .map(([, payload]) => payload)
+        .filter((payload) => payload.entityType === 'user');
+      expect(sourceStates).toHaveLength(2);
+      expect(sourceStates.find((payload) => payload.source === 'okta')).toMatchObject({
+        sourceKind: 'integration',
+        entities: 6,
+        resolved: 2,
+        withRiskScore: 3,
+        onWatchlist: { managed: 1, custom: 4 },
+      });
+      expect(sourceStates.find((payload) => payload.source === 'my_app')).toMatchObject({
+        sourceKind: 'custom',
+        entities: 2,
+      });
+      expect(reportedMetadata()[0].origin.byCreator).toContainEqual({
+        creator: 'logs_extraction',
+        entities: 7,
+      });
+    });
+
+    it('still reports the event when an expensive part fails, and says which one', async () => {
+      esqlQuery.mockImplementation(async (params: { query: string }) => {
+        if (isResolutionStateQuery(params)) return makeEsqlResponse([[1, 3]]);
+        throw new Error('esql_boom');
+      });
+
+      await expect(runStatusReportTask()).resolves.toEqual({
+        state: { namespace: NAMESPACE, logCoverageTargetDocs: expect.any(Number) },
+      });
+
+      const user = reportedMetadata().find((event) => event.entityType === 'user');
+      expect(user).toBeDefined();
+      expect(user.unlinkedDuplicates).toEqual({});
+      expect(user.collection).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ part: 'sameIdDifferentCase', outcome: 'failed' }),
+          expect.objectContaining({ part: 'sameValueAcrossSources.user.email', outcome: 'failed' }),
+          expect.objectContaining({ part: 'sourceResolution', outcome: 'failed' }),
+        ])
+      );
+    });
+
+    it('does not report metadata when the cheap pass search fails', async () => {
+      esClient.search.mockImplementation((async (params?: estypes.SearchRequest) => {
+        if (params?.aggs?.withoutSource) throw new Error('search_boom');
+        return { aggregations: {} };
+      }) as never);
+
+      await expect(runStatusReportTask()).resolves.toEqual({
+        state: { namespace: NAMESPACE, logCoverageTargetDocs: expect.any(Number) },
+      });
+
+      expect(reportedMetadata()).toHaveLength(0);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to report entity metadata for')
+      );
+    });
   });
 
   it('adds base and resolution risk score distributions to the usage event', async () => {
@@ -1013,5 +1521,60 @@ describe('status report task — usage, resolution state & metadata telemetry', 
     expect(failingUsageCall?.[1].baseScoreDistribution).toEqual({});
 
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('source_boom'));
+  });
+
+  it('reports the resolution rules state once per namespace', async () => {
+    soFind.mockResolvedValue({ saved_objects: [EMAIL_RULE_DISABLED_OVERRIDE] });
+
+    await runStatusReportTask();
+
+    const rulesStateCalls = reportEvent.mock.calls.filter(
+      ([eventType]) => eventType === ENTITY_STORE_RESOLUTION_RULES_STATE_EVENT.eventType
+    );
+    expect(rulesStateCalls).toHaveLength(1);
+    expect(rulesStateCalls[0][1].namespace).toBe(NAMESPACE);
+    expect(rulesStateCalls[0][1].rules).toHaveLength(RESOLUTION_RULE_CONFIGS.length);
+    expect(rulesStateCalls[0][1].rules).toContainEqual({
+      id: RESOLUTION_RULE_IDS.EMAIL_EXACT_MATCH,
+      enabled: false,
+      defaultEnabled: true,
+    });
+  });
+
+  it('keeps reporting other events when the resolution rules lookup fails', async () => {
+    soFind.mockRejectedValue(new Error('so_boom'));
+
+    await expect(runStatusReportTask()).resolves.toEqual({
+      state: { namespace: NAMESPACE, logCoverageTargetDocs: expect.any(Number) },
+    });
+
+    const reportedRulesState = reportEvent.mock.calls.some(
+      ([eventType]) => eventType === ENTITY_STORE_RESOLUTION_RULES_STATE_EVENT.eventType
+    );
+    expect(reportedRulesState).toBe(false);
+    expect(reportEvent).toHaveBeenCalledWith(
+      ENTITY_STORE_METADATA_USAGE_EVENT.eventType,
+      expect.any(Object)
+    );
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('so_boom'));
+  });
+});
+
+describe('getResolutionRulesState', () => {
+  it('returns every rule with its effective and default enabled state', async () => {
+    const soClient = {
+      find: jest.fn().mockResolvedValue({ saved_objects: [EMAIL_RULE_DISABLED_OVERRIDE] }),
+    } as unknown as SavedObjectsClientContract;
+    const rulesClient = new ResolutionRulesClient(soClient, NAMESPACE, loggerMock.create());
+
+    const rules = await getResolutionRulesState(rulesClient);
+
+    expect(rules).toEqual(
+      RESOLUTION_RULE_CONFIGS.map(({ id, defaultEnabled }) => ({
+        id,
+        enabled: id === RESOLUTION_RULE_IDS.EMAIL_EXACT_MATCH ? false : defaultEnabled,
+        defaultEnabled,
+      }))
+    );
   });
 });
