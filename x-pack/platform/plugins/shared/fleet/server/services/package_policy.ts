@@ -266,6 +266,7 @@ import {
   hasAgentVersionConditionInInputTemplate,
 } from './utils/version_specific_policies';
 import { recompileInputsWithAgentVersion } from './agent_policies/package_policies_to_agent_inputs';
+import { getDataStreamAllowedIndexPrivileges } from './agent_policies/data_stream_index_privileges';
 import {
   findInputForMigration,
   applyInputLevelMigration,
@@ -4673,15 +4674,7 @@ export function _applyIndexPrivileges(
     return streamOut;
   }
 
-  const isServerless = appContextService.getCloud()?.isServerlessEnabled;
-  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = new Set([
-    'auto_configure',
-    'create_doc',
-    'maintenance',
-    'monitor',
-    'read',
-    ...(isServerless ? [] : ['read_cross_cluster']),
-  ]);
+  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = getDataStreamAllowedIndexPrivileges();
   const [valid, invalid] = partition(indexPrivileges, (permission) =>
     DATA_STREAM_ALLOWED_INDEX_PRIVILEGES.has(permission)
   );
