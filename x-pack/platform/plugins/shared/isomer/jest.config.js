@@ -9,4 +9,8 @@ module.exports = {
   preset: '@kbn/jest/jest_node',
   rootDir: '../../../../..',
   roots: ['<rootDir>/x-pack/platform/plugins/shared/isomer'],
+  // Kibana's resolver ignores `exports`; `renderChart` needs `<Chart>` from the same Node build as `/headless`.
+  moduleNameMapper: {
+    '^@elastic/charts$': '<rootDir>/node_modules/@elastic/charts/dist/node/cjs/index.js',
+  },
 };
