@@ -218,7 +218,7 @@ export function buildPackageInputs(
       // other than its path (e.g. aws_otel's `ec2` stream writes to `aws.ec2`).
       const streamKey = isInputPackage
         ? `${service.packageName}.${ptName}`
-        : service.varDefsByDataStream?.[dsId]?.dataset ?? `${service.packageName}.${dsId}`;
+        : (service.varDefsByDataStream?.[dsId]?.dataset ?? `${service.packageName}.${dsId}`);
 
       for (const inputType of activeInputs) {
         const inputKey = `${ptName}-${inputType}`;

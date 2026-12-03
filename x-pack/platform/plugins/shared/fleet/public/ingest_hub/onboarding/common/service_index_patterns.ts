@@ -42,7 +42,7 @@ export function getServiceIndexPatterns(
       // Composable packages (e.g. aws_otel) pin the dataset on the data stream manifest instead.
       const baseDataset =
         entry.dataFormat === 'otel'
-          ? getInputVarDefault(dsInfo.varDefsByInput, 'data_stream.dataset') ?? dsInfo.dataset
+          ? (getInputVarDefault(dsInfo.varDefsByInput, 'data_stream.dataset') ?? dsInfo.dataset)
           : dsInfo.dataset;
       // Data ingested through the `otelcol` input lands in `<dataset>.otel`, not in the manifest default.
       const dataset =
