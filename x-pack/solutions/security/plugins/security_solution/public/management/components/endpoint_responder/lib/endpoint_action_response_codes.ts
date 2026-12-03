@@ -60,7 +60,7 @@ const CODES = Object.freeze({
 
   /** The upload target (Fleet Server, or the export storage with --export) was unreachable (not just busy) */
   'ra_get-file_error_upload-api-unreachable': i18n.translate(
-    'xpack.securitySolution.endpointActionResponseCodes.getFile.uploadApiUnreachable',
+    'xpack.securitySolution.endpointActionResponseCodes.getFile.uploadServiceUnreachable',
     { defaultMessage: 'File upload service is unreachable' }
   ),
 

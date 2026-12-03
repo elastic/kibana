@@ -58149,7 +58149,6 @@
     "xpack.securitySolution.endpointActionResponseCodes.getFile.notPermitted": "Le point de terminaison n'arrive pas à lire le fichier demandé (pas d'autorisation)",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.queueTimeout": "Le point de terminaison a expiré lors de la connexion pour charger l'API",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.tooBig": "Le fichier demandé est trop volumineux et ne peut pas être récupéré",
-    "xpack.securitySolution.endpointActionResponseCodes.getFile.uploadApiUnreachable": "Impossible d'atteindre l'API de chargement du fichier (fleet-server)",
     "xpack.securitySolution.endpointActionResponseCodes.getFile.uploadTimeout": "Le chargement du fichier a expiré",
     "xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorInvalidInput": "Entrée non valide",
     "xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorNotPermitted": "Le processus ne peut pas être arrêté",
