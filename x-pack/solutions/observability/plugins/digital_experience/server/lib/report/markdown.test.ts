@@ -46,6 +46,11 @@ describe('markdownCode', () => {
     expect(markdownCode('/products/{slug}')).toBe('`/products/{slug}`');
     expect(markdownCode('/a`b|c\nd')).toBe('`/a b\\|c d`');
   });
+
+  it('escapes a backslash first, so one before a pipe cannot escape the escape', () => {
+    expect(markdownCode('a\\b')).toBe('`a\\\\b`');
+    expect(markdownCode('a\\|b')).toBe('`a\\\\\\|b`');
+  });
 });
 
 describe('markdownHeading', () => {

@@ -13,7 +13,6 @@ import {
   getOtelPeriodKpis,
   type PeriodKpis,
 } from '../../routes/overview/otel/get_otel_overview_kpis';
-import { getOtelUsage } from '../../routes/usage/otel/get_otel_usage';
 import type { ApplicationSearch } from '../../routes/application_tab_route';
 import { sortEnvironments } from '../helpers/environment';
 import {
@@ -28,9 +27,11 @@ import {
   webVitalsSearch,
   type WebVitalsAggregations,
 } from './web_vitals_search';
+import { toWorstPages, worstPagesSearch, type WorstPagesAggregations } from './worst_pages_search';
 
 const WEB_VITALS_SEARCH_SPAN_NAME = 'get_scorecard_web_vitals';
 const BASELINE_KPIS_SPAN_NAME = 'get_scorecard_baseline_kpis';
+const WORST_PAGES_SEARCH_SPAN_NAME = 'get_scorecard_worst_pages';
 
 /** Whether the application sent anything in a period: a page load, session, JS error or request. */
 const hasTelemetry = ({
@@ -108,7 +109,7 @@ export const getScorecardReport = async ({
     );
   };
 
-  const [kpis, current, previous, baselineKpis, baseline, usage] = await Promise.all([
+  const [kpis, current, previous, baselineKpis, baseline, worstPages] = await Promise.all([
     getOtelOverviewKpis({ ...search, esClient }),
     webVitalsOf(start, end, includeFilterOptions),
     webVitalsOf(previousPeriod.start, previousPeriod.end),
@@ -123,7 +124,9 @@ export const getScorecardReport = async ({
       )
     ),
     webVitalsOf(baselinePeriod.start, baselinePeriod.end),
-    getOtelUsage({ ...search, esClient }),
+    esClient
+      .search(WORST_PAGES_SEARCH_SPAN_NAME, worstPagesSearch({ ...search, start, end }))
+      .then(({ aggregations }) => toWorstPages(aggregations as unknown as WorstPagesAggregations)),
   ]);
 
   const hasUrlTextFilter = URL_FILTER_NAMES.some(
@@ -147,7 +150,7 @@ export const getScorecardReport = async ({
     previousPeriod,
     baselinePeriod,
     generatedAt: Date.now(),
-    topPages: usage.topPages,
+    worstPages,
     suppressJsErrorsPer100: hasUrlTextFilter,
   });
 

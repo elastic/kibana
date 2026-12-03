@@ -110,32 +110,60 @@ export interface PdfReport {
 }
 
 /** A moment as `2026-11-16 08:00 UTC`. */
-export const formatUtcDateTime = (timestamp: number): string =>
-  `${new Date(timestamp).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+export const formatUtcDateTime = (timestamp: number): string => {
+  const date = new Date(timestamp);
+  // A date that cannot be written, like one out of range, is not a reason to fail the report.
+  return Number.isNaN(date.getTime())
+    ? '-'
+    : `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+};
 
 interface Fonts {
   regular: PDFFont;
   bold: PDFFont;
 }
 
+const characterSets = new WeakMap<PDFFont, Set<number>>();
+
+/** The characters a font encodes, read once per font: it is a list of thousands. */
+const characterSetOf = (font: PDFFont): Set<number> => {
+  const known = characterSets.get(font);
+  if (known) {
+    return known;
+  }
+  const characters = new Set(font.getCharacterSet());
+  characterSets.set(font, characters);
+  return characters;
+};
+
 /** Standard PDF fonts only encode Latin-1 text; anything else, e.g. in an application name, is replaced. */
 const toEncodable = (font: PDFFont, text: string): string => {
-  const supported = new Set(font.getCharacterSet());
+  const supported = characterSetOf(font);
   return Array.from(text.replace(/\s+/g, ' '))
     .map((character) => (supported.has(character.codePointAt(0) ?? -1) ? character : '?'))
     .join('');
 };
 
+const ELLIPSIS = '...';
+
+/** The text, or the most of its start that fits `maxWidth` followed by an ellipsis. */
 const fit = (font: PDFFont, size: number, text: string, maxWidth: number): string => {
   const safe = toEncodable(font, text);
   if (font.widthOfTextAtSize(safe, size) <= maxWidth) {
     return safe;
   }
-  let shortened = safe;
-  while (shortened.length > 1 && font.widthOfTextAtSize(`${shortened}...`, size) > maxWidth) {
-    shortened = shortened.slice(0, -1);
+  // The longest start that fits, by bisection: each step measures once, however long the text is.
+  let low = 1;
+  let high = safe.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (font.widthOfTextAtSize(`${safe.slice(0, middle)}${ELLIPSIS}`, size) <= maxWidth) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
   }
-  return `${shortened}...`;
+  return `${safe.slice(0, low)}${ELLIPSIS}`;
 };
 
 class Canvas {
@@ -150,12 +178,14 @@ class Canvas {
     this.y = PAGE_HEIGHT - MARGIN;
   }
 
-  ensureSpace(height: number): void {
+  /** Starts a new page when `height` does not fit on this one; whether it did. */
+  ensureSpace(height: number): boolean {
     if (this.y - height >= MARGIN + 20) {
-      return;
+      return false;
     }
     this.page = this.doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     this.y = PAGE_HEIGHT - MARGIN;
+    return true;
   }
 
   text(
@@ -186,6 +216,9 @@ class Canvas {
     this.page.drawRectangle({ x, y, width, height, color });
   }
 }
+
+const PDF_PRODUCER = 'Elastic Kibana';
+const PDF_CREATOR = 'Elastic Digital Experience';
 
 const HEADER_HEIGHT = 96;
 
@@ -233,6 +266,10 @@ const ROW_HEIGHT = 24;
 const ROW_WITH_SHARES_HEIGHT = 34;
 const SHARES_BAR_WIDTH = 200;
 
+/** A share is between none and all of the samples, whatever the data says. */
+const toShare = (value: number): number =>
+  Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+
 const drawShares = (canvas: Canvas, shares: PdfShares, x: number, y: number): void => {
   let left = x;
   [
@@ -240,7 +277,7 @@ const drawShares = (canvas: Canvas, shares: PdfShares, x: number, y: number): vo
     [shares.needsImprovement, COLOR.needsImprovement],
     [shares.poor, COLOR.poor],
   ].forEach(([share, color]) => {
-    const width = (share as number) * SHARES_BAR_WIDTH;
+    const width = toShare(share as number) * SHARES_BAR_WIDTH;
     if (width > 0) {
       canvas.rect(left, y, width, 4, color as PdfColor);
       left += width;
@@ -255,13 +292,7 @@ const drawShares = (canvas: Canvas, shares: PdfShares, x: number, y: number): vo
 
 const rowHeightOf = ({ shares }: PdfRow): number => (shares ? ROW_WITH_SHARES_HEIGHT : ROW_HEIGHT);
 
-const drawTable = (canvas: Canvas, { title, columns, rows, keepTogether }: PdfTable): void => {
-  canvas.ensureSpace(
-    keepTogether ? 60 + rows.reduce((height, row) => height + rowHeightOf(row), 0) : 60
-  );
-  canvas.text(title, MARGIN, canvas.y, { size: 13, bold: true });
-  canvas.y -= 18;
-
+const drawHeadings = (canvas: Canvas, columns: PdfColumn[]): void => {
   columns.forEach(({ heading, align, offset }) =>
     canvas.text(heading, MARGIN + offset, canvas.y, {
       size: 8,
@@ -272,11 +303,21 @@ const drawTable = (canvas: Canvas, { title, columns, rows, keepTogether }: PdfTa
   );
   canvas.y -= 6;
   canvas.rect(MARGIN, canvas.y, PDF_CONTENT_WIDTH, 0.75, COLOR.rule);
+};
+
+const drawTable = (canvas: Canvas, { title, columns, rows, keepTogether }: PdfTable): void => {
+  canvas.ensureSpace(
+    keepTogether ? 60 + rows.reduce((height, row) => height + rowHeightOf(row), 0) : 60
+  );
+  canvas.text(title, MARGIN, canvas.y, { size: 13, bold: true });
+  canvas.y -= 18;
+  drawHeadings(canvas, columns);
 
   rows.forEach((row, index) => {
     const rowHeight = rowHeightOf(row);
-    if (!keepTogether) {
-      canvas.ensureSpace(rowHeight);
+    // The rows go on at the top of the next page, under the headings again.
+    if (!keepTogether && canvas.ensureSpace(rowHeight)) {
+      drawHeadings(canvas, columns);
     }
     const top = canvas.y;
     const bottom = top - rowHeight;
@@ -306,6 +347,9 @@ const drawTable = (canvas: Canvas, { title, columns, rows, keepTogether }: PdfTa
 export const renderReportPdf = async (report: PdfReport): Promise<Uint8Array> => {
   const doc = await PDFDocument.create();
   doc.setTitle(report.documentTitle);
+  // pdf-lib names itself as the producer and creator otherwise.
+  doc.setProducer(PDF_PRODUCER);
+  doc.setCreator(PDF_CREATOR);
   doc.setCreationDate(new Date(report.generatedAt));
   const fonts: Fonts = {
     regular: await doc.embedFont(StandardFonts.Helvetica),

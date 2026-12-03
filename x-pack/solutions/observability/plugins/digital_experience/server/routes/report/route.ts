@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { lazySchema, z } from '@kbn/zod/v4';
 import { SCORECARD_PDF_PATH } from '../../../common/report_routes';
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import { getScorecardReport } from '../../lib/report/get_scorecard_report';
@@ -17,6 +18,13 @@ import {
   toApplicationSearch,
 } from '../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import {
+  filteredTimeRangeShape,
+  isStartBeforeEnd,
+  serviceNameParam,
+  START_AFTER_END_ISSUE,
+  timeZoneShape,
+} from '../params';
 
 export const APPLICATION_SCORECARD_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/report/scorecard' as const;
@@ -32,14 +40,26 @@ const scorecardRoute = createDigitalExperienceServerRoute({
     getScorecardReport({ ...(await toApplicationSearch(resources)), includeFilterOptions: true }),
 });
 
+/** The params of the scorecard's route, and the time zone the days of the PDF's periods are in. */
+const scorecardPdfParams = lazySchema(() =>
+  z.object({
+    path: z.object({ serviceName: serviceNameParam() }),
+    query: z
+      .object({ ...filteredTimeRangeShape(), ...timeZoneShape() })
+      .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+  })
+);
+
 const scorecardPdfRoute = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_SCORECARD_PDF_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: filteredApplicationTabRouteParams,
+  params: scorecardPdfParams,
   handler: async (resources) => {
     const report = await getScorecardReport(await toApplicationSearch(resources));
-    const pdf = await renderScorecardPdf(report);
+    const pdf = await renderScorecardPdf(report, {
+      timeZone: resources.params.query.timeZone,
+    });
 
     return resources.response.ok(
       toPdfResponseOptions({

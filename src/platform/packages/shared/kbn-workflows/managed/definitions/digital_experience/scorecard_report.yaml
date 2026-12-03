@@ -29,6 +29,7 @@ steps:
     type: digital-experience.renderScorecardPdf
     with:
       report: ${{ steps.scorecard.output.report }}
+      time_zone: __TIME_ZONE__
   - name: send_email
     type: email
     connector-id: __CONNECTOR_ID__

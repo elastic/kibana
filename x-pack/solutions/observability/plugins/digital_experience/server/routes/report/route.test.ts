@@ -10,6 +10,7 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import { getScorecardReport } from '../../lib/report/get_scorecard_report';
+import { asDrawn, contentOfPage } from '../../lib/report/pdf/pdf_test_helpers';
 import {
   APPLICATION_SCORECARD_ENDPOINT,
   APPLICATION_SCORECARD_PDF_ENDPOINT,
@@ -48,6 +49,7 @@ const runHandler = (
     environment?: string;
     filters?: string;
     kuery?: string;
+    timeZone?: string;
   }
 ) => {
   const handler = reportRouteRepository[endpoint].handler as unknown as (
@@ -112,5 +114,36 @@ describe('GET /internal/digital_experience/applications/{serviceName}/report/sco
     });
     const { body } = ok.mock.calls[0][0] as { body: Buffer };
     expect(body.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('writes the days of the periods in the PDF in the time zone of the request', async () => {
+    mockedReport.mockResolvedValue({
+      ...REPORT,
+      // Midnight in New York is 05:00 UTC.
+      period: { start: Date.UTC(2026, 10, 9, 5), end: Date.UTC(2026, 10, 16, 5) },
+    });
+
+    await runHandler(APPLICATION_SCORECARD_PDF_ENDPOINT, {
+      start: START,
+      end: END,
+      timeZone: 'America/New_York',
+    });
+
+    const { body } = ok.mock.calls[0][0] as { body: Buffer };
+    expect(await contentOfPage(body, 0)).toContain(
+      asDrawn('Period: 2026-11-09 - 2026-11-15 (America/New_York)')
+    );
+  });
+
+  it('names the PDF by the application and the day', async () => {
+    await runHandler(APPLICATION_SCORECARD_PDF_ENDPOINT, { start: START, end: END });
+
+    expect(ok).toHaveBeenCalledWith({
+      body: expect.any(Buffer),
+      headers: expect.objectContaining({
+        'content-disposition':
+          'attachment; filename="digital-experience-scorecard-shop-2021-01-18.pdf"',
+      }),
+    });
   });
 });

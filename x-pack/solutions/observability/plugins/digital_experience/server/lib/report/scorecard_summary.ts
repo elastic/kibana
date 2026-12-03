@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import moment from 'moment-timezone';
 import { ENVIRONMENT_ALL_VALUE, getEnvironmentLabel } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
 import type { VitalRating } from '../../../common/core_web_vitals';
@@ -14,9 +13,7 @@ import type { OverviewFilters } from '../../../common/overview_filters';
 import type {
   AssessedCoreWebVital,
   CoreWebVitalsAssessment,
-  MeasureUnit,
   ScorecardMeasure,
-  ScorecardPeriod,
   ScorecardReport,
   ScorecardSection,
   ScorecardVerdict,
@@ -32,26 +29,9 @@ import {
   markdownTable,
   TONE_MARKERS,
 } from './markdown';
+import { formatMeasureValue, formatReportPeriod, formatSignedDelta, noValue } from './format';
 
-const NO_VALUE = '–';
-
-const formatValue = (value: number | null, unit: MeasureUnit): string => {
-  if (value === null) {
-    return NO_VALUE;
-  }
-  switch (unit) {
-    case 'count':
-      return value.toLocaleString('en-US');
-    case 'ms':
-      return value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${Math.round(value)} ms`;
-    case 'score':
-      return value.toFixed(3);
-    case 'rate':
-      return value.toFixed(1);
-    case 'ratio':
-      return `${(value * 100).toFixed(2)}%`;
-  }
-};
+const NO_VALUE = noValue();
 
 const formatGoodShare = (share: number): string => {
   const rounded = (share * 100).toFixed(1);
@@ -182,12 +162,6 @@ const WORST_PAGES_COLUMNS = {
   cls: ASSESSED_VITAL_LABELS.cls,
 };
 
-const formatSignedDelta = (change: number, changeUnit: ScorecardMeasure['changeUnit']): string => {
-  const suffix = changeUnit === 'percentagePoints' ? ' pp' : '%';
-  const amount = Math.abs(change * 100).toFixed(1);
-  return Number(amount) === 0 ? `0.0${suffix}` : `${change > 0 ? '+' : '−'}${amount}${suffix}`;
-};
-
 const formatChangeCell = ({ change, changeUnit, direction }: ScorecardMeasure): string => {
   const label = DIRECTION_LABELS[direction];
   let text: string;
@@ -204,16 +178,6 @@ const formatChangeCell = ({ change, changeUnit, direction }: ScorecardMeasure): 
   const marker = VERDICT_MARKERS[direction];
   const emphasized = direction === 'worse' ? `**${text}**` : text;
   return marker ? `${marker} ${emphasized}` : emphasized;
-};
-
-const formatDay = (timestamp: number, timeZone: string): string =>
-  moment.tz(timestamp, timeZone).format('YYYY-MM-DD');
-
-const formatPeriod = ({ start, end }: ScorecardPeriod, timeZone: string): string => {
-  const startDay = formatDay(start, timeZone);
-  // Periods are half-open `[start, end)`, so step back 1 ms to display the inclusive last day.
-  const endDay = formatDay(Math.max(start, end - 1), timeZone);
-  return startDay === endDay ? startDay : `${startDay} – ${endDay}`;
 };
 
 /** The assessment as a title and its details: the vitals that fail and the previous period's result. */
@@ -250,7 +214,7 @@ const formatAssessment = (coreWebVitals: ScorecardReport['coreWebVitals']): stri
 };
 
 const formatHighlightItem = (measure: ScorecardMeasure): string => {
-  const value = formatValue(measure.value, measure.unit);
+  const value = formatMeasureValue(measure.unit, measure.value);
   const label = measure.label.replace(/[\r\n]+/g, ' ');
   if (measure.change === null) {
     return `${label}: ${value}`;
@@ -300,18 +264,18 @@ const formatSectionTable = ({ id, title, measures }: ScorecardSection): string =
     isWebVitals
       ? [
           escapeTableCell(measure.label),
-          formatValue(measure.value, measure.unit),
+          formatMeasureValue(measure.unit, measure.value),
           measure.rating
             ? `${RATING_MARKERS[measure.rating]} ${RATING_LABELS[measure.rating]}`
             : NO_VALUE,
           measure.ratings ? formatGoodShare(measure.ratings.good) : NO_VALUE,
-          formatValue(measure.previous, measure.unit),
+          formatMeasureValue(measure.unit, measure.previous),
           formatChangeCell(measure),
         ]
       : [
           escapeTableCell(measure.label),
-          formatValue(measure.value, measure.unit),
-          formatValue(measure.previous, measure.unit),
+          formatMeasureValue(measure.unit, measure.value),
+          formatMeasureValue(measure.unit, measure.previous),
           formatChangeCell(measure),
         ]
   );
@@ -330,10 +294,10 @@ const formatWorstPagesTable = (
   const vitalCell = (page: ScorecardWorstPage, vital: ScorecardWorstPage['failing'][number]) => {
     const value =
       vital === 'lcp'
-        ? formatValue(page.lcpP75Ms, 'ms')
+        ? formatMeasureValue('ms', page.lcpP75Ms)
         : vital === 'inp'
-          ? formatValue(page.inpP75Ms, 'ms')
-          : formatValue(page.clsP75, 'score');
+          ? formatMeasureValue('ms', page.inpP75Ms)
+          : formatMeasureValue('score', page.clsP75);
     return page.failing.includes(vital) ? `**${value}**` : value;
   };
   const rows = worstPages.map((page) => [
@@ -386,8 +350,8 @@ export const buildScorecardSummary = (
   const periods = i18n.translate('xpack.digitalExperience.report.summary.periods', {
     defaultMessage: '{period}, compared with {previousPeriod}',
     values: {
-      period: formatPeriod(period, timeZone),
-      previousPeriod: formatPeriod(previousPeriod, timeZone),
+      period: formatReportPeriod(period, timeZone),
+      previousPeriod: formatReportPeriod(previousPeriod, timeZone),
     },
   });
 

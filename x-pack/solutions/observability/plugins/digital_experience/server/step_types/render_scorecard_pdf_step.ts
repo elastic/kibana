@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import moment from 'moment-timezone';
 import { ExecutionError } from '@kbn/workflows/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { z } from '@kbn/zod/v4';
@@ -29,9 +30,17 @@ export const renderScorecardPdfStepDefinition = () =>
           }),
         };
       }
-      const { report } = parsed.data;
+      const { report, time_zone: timeZone } = parsed.data;
+      if (moment.tz.zone(timeZone) === null) {
+        return {
+          error: new ExecutionError({
+            type: 'ValidationError',
+            message: `Unknown time zone: ${timeZone}`,
+          }),
+        };
+      }
       try {
-        const pdf = await renderScorecardPdf(report);
+        const pdf = await renderScorecardPdf(report, { timeZone });
         return {
           output: toPdfAttachment({
             pdf,

@@ -7,7 +7,8 @@
 
 import { PDFDocument } from 'pdf-lib';
 import type { ScorecardMeasure, ScorecardReport } from '../../../common/types/scorecard';
-import { formatChange, formatMeasureValue, renderScorecardPdf } from './scorecard_pdf';
+import { asDrawn, contentOfPage } from './pdf/pdf_test_helpers';
+import { formatChange, renderScorecardPdf } from './scorecard_pdf';
 
 const measure = (overrides: Partial<ScorecardMeasure> = {}): ScorecardMeasure => ({
   id: 'm',
@@ -143,17 +144,67 @@ describe('renderScorecardPdf', () => {
   });
 });
 
-describe('formatMeasureValue', () => {
+describe('the text of the PDF', () => {
+  it('is English by the id of each measure, whatever language the data is labelled in', async () => {
+    const base = report('shop');
+    const translated = {
+      ...base,
+      sections: base.sections.map((section) => ({
+        ...section,
+        title: '訪問',
+        measures: section.measures.map((entry) => ({ ...entry, label: '訪問数' })),
+      })),
+    };
+
+    const content = await contentOfPage(await renderScorecardPdf(translated), 0);
+
+    expect(content).toContain(asDrawn('Traffic and errors'));
+    expect(content).toContain(asDrawn('Core Web Vitals'));
+    expect(content).not.toContain(asDrawn('?'.repeat(2)));
+  });
+
+  it('keeps the label of a measure it does not know', async () => {
+    const base = report('shop');
+    const content = await contentOfPage(
+      await renderScorecardPdf({
+        ...base,
+        sections: [
+          {
+            id: 'traffic',
+            title: 'Traffic',
+            measures: [measure({ id: 'future', label: 'New measure' })],
+          },
+        ],
+      }),
+      0
+    );
+
+    expect(content).toContain(asDrawn('New measure'));
+  });
+
+  it('writes the periods in the time zone, as their first and last day', async () => {
+    const base = report('shop');
+    // Midnight in New York is 05:00 UTC.
+    const period = { start: Date.UTC(2026, 10, 9, 5), end: Date.UTC(2026, 10, 16, 5) };
+    const content = await contentOfPage(
+      await renderScorecardPdf({ ...base, period }, { timeZone: 'America/New_York' }),
+      0
+    );
+
+    expect(content).toContain(asDrawn('Period: 2026-11-09 - 2026-11-15 (America/New_York)'));
+  });
+
   it.each([
-    ['count', 12345, '12,345'],
-    ['ms', 450, '450 ms'],
-    ['ms', 2450, '2.45 s'],
-    ['score', 0.1234, '0.123'],
-    ['rate', 2.5, '2.50'],
-    ['ratio', 0.0123, '1.2%'],
-    ['count', null, '-'],
-  ] as const)('formats %s %s as %s', (unit, value, expected) => {
-    expect(formatMeasureValue(unit, value)).toBe(expected);
+    ['ENVIRONMENT_ALL', 'All environments'],
+    ['ENVIRONMENT_NOT_DEFINED', 'Not defined'],
+    ['production', 'production'],
+  ])('names the environment %s as %s', async (environment, label) => {
+    const content = await contentOfPage(
+      await renderScorecardPdf({ ...report('shop'), environment }),
+      0
+    );
+
+    expect(content).toContain(asDrawn(label));
   });
 });
 

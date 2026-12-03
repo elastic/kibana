@@ -14,11 +14,19 @@ import { PdfAttachmentSchema } from './pdf_attachment';
 
 export const RenderScorecardPdfStepTypeId = 'digital-experience.renderScorecardPdf';
 
+const MAX_TIME_ZONE_LENGTH = 64;
+
 export const InputSchema = lazySchema(() =>
   z.object({
     report: ScorecardReportSchema.describe(
       'The scorecard to render, the `report` output of the scorecard step.'
     ),
+    time_zone: z
+      .string()
+      .min(1)
+      .max(MAX_TIME_ZONE_LENGTH)
+      .default('UTC')
+      .describe('IANA time zone of the days the periods in the PDF are written in.'),
   })
 );
 
@@ -57,6 +65,7 @@ export const renderScorecardPdfStepCommonDefinition: CommonStepDefinition<
   type: ${RenderScorecardPdfStepTypeId}
   with:
     report: \${{ steps.scorecard.output.report }}
+    time_zone: "UTC"
 - name: send_email
   type: email
   connector-id: my-email-connector

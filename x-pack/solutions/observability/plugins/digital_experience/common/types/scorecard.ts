@@ -89,6 +89,9 @@ export interface CoreWebVitalsAssessment {
 /** How many pages failing the Core Web Vitals the scorecard lists. */
 export const MAX_WORST_PAGES = 5;
 
+/** The longest page a worst page can be: a route, which is short, since only a page with one has vitals. */
+export const MAX_WORST_PAGE_LENGTH = 512;
+
 /** A page that fails the Core Web Vitals assessment: a vital that is not good at its 75th percentile. */
 export interface ScorecardWorstPage {
   /** The route the app reports for the page, like `/products/{slug}`, or its URL without one. */

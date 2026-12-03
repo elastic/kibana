@@ -9,6 +9,7 @@ import { useCallback, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { toScorecardPdfPath } from '../../../../common/report_routes';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useOverviewSearchParams } from '../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../hooks/use_time_range';
@@ -34,12 +35,14 @@ export const useDownloadScorecardPdf = (
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
   const searchParams = useOverviewSearchParams();
+  // The days of the PDF's periods are those the page shows, in the time zone of Kibana's settings.
+  const { timeZone } = useFormatters();
   const [isDownloading, setIsDownloading] = useState(false);
 
   const download = useCallback(async () => {
     setIsDownloading(true);
     try {
-      const query = { ...toTimeRangeQuery(timeRange, environment), ...searchParams };
+      const query = { ...toTimeRangeQuery(timeRange, environment, timeZone), ...searchParams };
       const { response } = await http.fetch(toScorecardPdfPath(serviceName), {
         query: Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined)),
         // The body is a PDF, which the client would read as text: take the response as it is.
@@ -59,7 +62,7 @@ export const useDownloadScorecardPdf = (
     } finally {
       setIsDownloading(false);
     }
-  }, [environment, http, searchParams, serviceName, timeRange, toasts]);
+  }, [environment, http, searchParams, serviceName, timeRange, timeZone, toasts]);
 
   return { download, isDownloading };
 };

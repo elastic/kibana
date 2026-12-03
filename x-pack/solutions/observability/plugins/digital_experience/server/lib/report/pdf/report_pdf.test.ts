@@ -6,6 +6,7 @@
  */
 
 import { PDFDocument } from 'pdf-lib';
+import { asDrawn, contentOfPage as contentOf } from './pdf_test_helpers';
 import type { PdfReport, PdfRow, PdfTable } from './report_pdf';
 import { formatUtcDateTime, PDF_CONTENT_WIDTH, renderReportPdf } from './report_pdf';
 
@@ -107,8 +108,78 @@ describe('renderReportPdf', () => {
   });
 });
 
+describe('renderReportPdf, over many pages', () => {
+  it('draws the headings of a table again at the top of each page it continues on', async () => {
+    const pdf = await renderReportPdf(
+      report([{ title: 'Many', columns: COLUMNS, rows: rows(60) }])
+    );
+
+    const pages = await pageCountOf(pdf);
+    expect(pages).toBeGreaterThan(1);
+    // `Name` is the heading of the first column: on every page, since each starts with its rows.
+    for (let index = 0; index < pages; index++) {
+      expect(await contentOf(pdf, index)).toContain(asDrawn('Name'));
+    }
+  });
+
+  it('does not stall on a label of a hundred thousand characters', async () => {
+    const started = Date.now();
+    const pdf = await renderReportPdf(
+      report([
+        {
+          title: 'Long',
+          columns: COLUMNS,
+          rows: [row(1, { cells: [{ text: 'x'.repeat(100000) }, { text: '1' }] })],
+        },
+      ])
+    );
+
+    await expect(PDFDocument.load(pdf)).resolves.toBeDefined();
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('keeps the bar of shares out of range within the page', async () => {
+    const pdf = await renderReportPdf(
+      report([
+        {
+          title: 'Vitals',
+          columns: COLUMNS,
+          rows: [
+            row(1, { shares: { good: 5, needsImprovement: -1, poor: Number.NaN, label: 'x' } }),
+          ],
+        },
+      ])
+    );
+
+    // pdf-lib draws a rectangle as a path: moved to its corner, then its height and its width.
+    const rectangles = [
+      ...(await contentOf(pdf, 0)).matchAll(
+        /1 0 0 1 ([\d.-]+) [\d.-]+ cm\n1 0 0 1 0 0 cm\n1 0 0 1 0 0 cm\n0 0 m\n0 [\d.-]+ l\n([\d.-]+) [\d.-]+ l/g
+      ),
+    ];
+    expect(rectangles.length).toBeGreaterThan(0);
+    rectangles.forEach(([, x, width]) =>
+      expect(Number(x) + Number(width)).toBeLessThanOrEqual(596)
+    );
+  });
+
+  it('names Kibana as its producer, not the library', async () => {
+    const document = await PDFDocument.load(await renderReportPdf(report([])), {
+      updateMetadata: false,
+    });
+
+    expect(document.getProducer()).toBe('Elastic Kibana');
+    expect(document.getCreator()).toBe('Elastic Digital Experience');
+  });
+});
+
 describe('formatUtcDateTime', () => {
   it('writes the minute in UTC', () => {
     expect(formatUtcDateTime(Date.UTC(2026, 10, 16, 8, 5, 59))).toBe('2026-11-16 08:05 UTC');
+  });
+
+  it('does not fail on a date that cannot be written', () => {
+    expect(formatUtcDateTime(1e20)).toBe('-');
+    expect(formatUtcDateTime(Number.NaN)).toBe('-');
   });
 });

@@ -17,6 +17,9 @@ jest.mock('../../../hooks/use_time_range', () => ({
     timeRange: { rangeFrom: '2026-11-09T00:00:00.000Z', rangeTo: '2026-11-16T00:00:00.000Z' },
   }),
 }));
+jest.mock('../../../hooks/use_formatters', () => ({
+  useFormatters: () => ({ timeZone: 'Europe/Paris' }),
+}));
 jest.mock('../../../hooks/use_environment', () => ({
   useEnvironment: () => ({ environment: 'production' }),
 }));
@@ -59,6 +62,7 @@ describe('useDownloadScorecardPdf', () => {
           start: '2026-11-09T00:00:00.000Z',
           end: '2026-11-16T00:00:00.000Z',
           environment: 'production',
+          timeZone: 'Europe/Paris',
           filters: '!(filters)',
         },
         asResponse: true,

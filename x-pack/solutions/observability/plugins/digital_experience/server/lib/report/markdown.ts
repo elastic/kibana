@@ -43,9 +43,15 @@ export const escapeMarkdownUrl = (url: string): string =>
 export const markdownLink = (text: string, url: string): string =>
   `[${text}](${escapeMarkdownUrl(url)})`;
 
-/** Text in monospace, like a route, with what would end the span or the cell removed. */
+/**
+ * Text in monospace, like a route, with what would end the span or the table cell removed or
+ * escaped: line breaks and backticks, and the backslashes and pipes the cell syntax reads.
+ */
 export const markdownCode = (value: string): string =>
-  `\`${value.replace(/[\r\n`]+/g, ' ').replace(/\|/g, '\\|')}\``;
+  `\`${value
+    .replace(/[\r\n`]+/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')}\``;
 
 /** A heading with an optional marker in front of its text. */
 export const markdownHeading = (level: 2 | 3, text: string, marker?: string): string =>

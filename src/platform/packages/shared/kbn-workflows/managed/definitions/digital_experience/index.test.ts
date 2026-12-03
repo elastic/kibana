@@ -74,7 +74,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         {
           name: 'scorecard_pdf',
           type: 'digital-experience.renderScorecardPdf',
-          with: { report: '${{ steps.scorecard.output.report }}' },
+          with: { report: '${{ steps.scorecard.output.report }}', time_zone: 'UTC' },
         },
         {
           name: 'send_email',
