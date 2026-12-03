@@ -93,6 +93,20 @@ describe('ReferenceValueBox', () => {
       );
     });
 
+    it('shows a reference followed by a trailing space as typed, not as empty', () => {
+      renderBox('{{ consts.name }} ');
+      expect(screen.getByTestId(`${TEST_ID}-expression`)).toHaveTextContent('{{ consts.name }}');
+      expect(screen.queryByText('Select data from an earlier step')).not.toBeInTheDocument();
+      expect(screen.getByTestId(`${TEST_ID}-clear`)).toBeInTheDocument();
+    });
+
+    it('shows a reference surrounded by text as typed', () => {
+      renderBox('prefix-{{ consts.name }}-suffix');
+      expect(screen.getByTestId(`${TEST_ID}-expression`)).toHaveTextContent(
+        'prefix-{{ consts.name }}-suffix'
+      );
+    });
+
     it('shows a Liquid tag, which is not one whole reference, as typed', () => {
       renderBox('{% if consts.name %}x{% endif %}');
       expect(screen.getByTestId(`${TEST_ID}-expression`)).toHaveTextContent(
