@@ -567,6 +567,60 @@ describe('S3', () => {
         .destinationName
     ).toBe('duplicate');
   });
+
+  it('frees the name of a destination removed on the Map, but not its credential names', () => {
+    const merged: StreamsUnit.GetResponse = {
+      ...unitDefinition,
+      unit: {
+        ...unitDefinition.unit,
+        destinations: [
+          {
+            id: 's3-archive',
+            name: 'S3 archive',
+            type: 'elasticsearch',
+            supported_telemetry: ['traces'],
+          },
+        ],
+      },
+    };
+    const withRemovedSource: StreamsUnit.GetResponse = {
+      ...unitDefinition,
+      unit: {
+        ...unitDefinition.unit,
+        sources: [
+          {
+            id: 'src',
+            type: 'otlp',
+            supported_telemetry: ['logs'],
+            config: [{ name: 'token', value: { credential: 's3-archive-access-key-id' } }],
+          },
+        ],
+      },
+    };
+    const formData = s3Form({});
+
+    expect(
+      getDestinationCreationFormErrors({
+        formData,
+        unitDefinition: merged,
+        mapUnitDefinition: unitDefinition,
+      }).destinationName
+    ).toBeUndefined();
+    expect(
+      canSubmitDestinationForm({
+        formData,
+        unitDefinition: merged,
+        mapUnitDefinition: unitDefinition,
+      })
+    ).toBe(true);
+    expect(
+      getDestinationCreationFormErrors({
+        formData,
+        unitDefinition: withRemovedSource,
+        mapUnitDefinition: unitDefinition,
+      }).destinationName
+    ).toBe('credentialConflict');
+  });
 });
 
 describe('getVisibleDestinationFormErrors', () => {

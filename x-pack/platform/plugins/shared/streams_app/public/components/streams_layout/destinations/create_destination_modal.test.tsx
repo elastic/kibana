@@ -49,6 +49,7 @@ const renderModal = (overrides: Partial<ModalDestinations> = {}) => {
       <CreateDestinationModal
         destinations={{
           createDestination,
+          unitDefinition: reservedUnitDefinition,
           reservedUnitDefinition,
           reservedIds: [],
           isUnitSaving: false,
@@ -723,6 +724,27 @@ describe('CreateDestinationModal', () => {
     setFieldValue('streamsCreateDestinationName', 'Prod logs');
 
     expect(screen.queryByText(duplicateNameError)).not.toBeInTheDocument();
+    expect(screen.getByTestId('streamsCreateDestinationSubmit')).toBeEnabled();
+  });
+
+  it('accepts the name of a destination removed on the Map but not saved', () => {
+    const savedUnit = createDefaultUnit();
+    renderModal({
+      reservedUnitDefinition: savedUnit,
+      unitDefinition: {
+        ...savedUnit,
+        unit: {
+          ...savedUnit.unit,
+          destinations: savedUnit.unit.destinations.filter(({ name }) => name !== 'Debug'),
+        },
+      },
+    });
+
+    setFieldValue('streamsCreateDestinationName', 'Debug');
+
+    expect(
+      screen.queryByText('A destination with this name already exists.')
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId('streamsCreateDestinationSubmit')).toBeEnabled();
   });
 });

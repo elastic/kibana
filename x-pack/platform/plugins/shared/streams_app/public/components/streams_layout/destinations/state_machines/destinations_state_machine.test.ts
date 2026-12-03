@@ -321,39 +321,75 @@ describe('destinationsStateMachine', () => {
   });
 
   describe('creating after a staged deletion', () => {
-    beforeEach(() => {
-      const persistedUnitDefinition = {
-        ...unitDefinition,
-        unit: {
-          ...unitDefinition.unit,
-          destinations: [
-            ...unitDefinition.unit.destinations,
-            {
-              id: 'archive',
-              name: 'Old archive',
-              type: 'elasticsearch',
-              supported_telemetry: ['logs' as const],
-            },
-          ],
-        },
-      };
-      const stagedLoad = { type: 'unit.loaded' as const, unitDefinition, persistedUnitDefinition };
-      actor.send(stagedLoad);
-    });
+    const persistedUnitDefinition = {
+      ...unitDefinition,
+      unit: {
+        ...unitDefinition.unit,
+        destinations: [
+          ...unitDefinition.unit.destinations,
+          {
+            id: 'archive',
+            name: 'Archive',
+            type: 'elasticsearch',
+            supported_telemetry: ['logs' as const],
+          },
+        ],
+      },
+    };
+    const loadOnMap = (staged: typeof unitDefinition, reservedIds?: string[]) =>
+      actor.send({
+        type: 'unit.loaded',
+        unitDefinition: staged,
+        persistedUnitDefinition,
+        reservedIds,
+      });
+    const expectRefused = () => {
+      expect(parentSend).not.toHaveBeenCalled();
+      expect(actor.getSnapshot().matches({ configuring: 'supplyingConfiguration' })).toBe(true);
+      actor.send({ type: 'modal.closeCreate' });
+    };
 
-    it('allocates a new destination id against the saved unit too', () => {
+    beforeEach(() => loadOnMap(unitDefinition));
+
+    it('reuses the name of the removed destination with the next id', () => {
       createS3Destination('Archive');
 
       expect(parentSend).toHaveBeenCalledWith(
         expect.objectContaining({ destinationIds: ['archive-2'] })
       );
+      const [[{ unitDefinition: sent }]] = parentSend.mock.calls;
+      expect(
+        sent.unit.destinations
+          .filter(({ name }: UnitDestination) => name === 'Archive')
+          .map(({ id }: UnitDestination) => id)
+      ).toEqual(['archive-2']);
     });
 
-    it('treats a name the saved unit still uses as taken', () => {
-      createS3Destination('Old archive');
+    it('takes the name back on Undo and never reuses archive-2 after Redo', () => {
+      createS3Destination('Archive');
+      const [[{ unitDefinition: recreated }]] = parentSend.mock.calls;
+      actor.send({ type: 'unit.staged' });
+      parentSend.mockClear();
+      const reservedIds = ['archive', 'archive-2'];
 
-      expect(parentSend).not.toHaveBeenCalled();
-      expect(actor.getSnapshot().matches({ configuring: 'supplyingConfiguration' })).toBe(true);
+      // Undo the create, then the removal: the saved destination is back on the Map.
+      loadOnMap(unitDefinition, reservedIds);
+      loadOnMap(persistedUnitDefinition, reservedIds);
+      createS3Destination('Archive');
+      expectRefused();
+
+      // Redo both: the re-created destination is on the Map again.
+      loadOnMap(unitDefinition, reservedIds);
+      loadOnMap(recreated, reservedIds);
+      createS3Destination('Archive');
+      expectRefused();
+
+      // Undo the create once more: the name is free, but archive-2 stays taken.
+      loadOnMap(unitDefinition, reservedIds);
+      createS3Destination('Archive');
+      expect(parentSend).toHaveBeenCalledWith(
+        expect.objectContaining({ destinationIds: ['archive-3'] })
+      );
     });
   });
 

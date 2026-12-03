@@ -123,6 +123,7 @@ interface CreateDestinationModalProps {
   destinations: Pick<
     DestinationsController,
     | 'createDestination'
+    | 'unitDefinition'
     | 'reservedUnitDefinition'
     | 'reservedIds'
     | 'isUnitSaving'
@@ -137,6 +138,7 @@ interface CreateDestinationModalProps {
 export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinationModalProps) => {
   const {
     createDestination,
+    unitDefinition,
     reservedUnitDefinition,
     reservedIds,
     isUnitSaving,
@@ -171,6 +173,7 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
     canSubmit,
   } = useDestinationCreationForm({
     unitDefinition: reservedUnitDefinition,
+    mapUnitDefinition: unitDefinition,
     reservedIds,
   });
   // The destination being saved is already in the unit, so its own name would read as taken.

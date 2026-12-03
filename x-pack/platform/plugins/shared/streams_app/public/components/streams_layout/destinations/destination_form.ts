@@ -263,10 +263,13 @@ const getLocalElasticsearchErrors = (
 export const getDestinationCreationFormErrors = ({
   formData,
   unitDefinition,
+  mapUnitDefinition = unitDefinition,
   reservedIds = [],
 }: {
   formData: DestinationCreationFormData;
   unitDefinition: Unit;
+  /** The name is checked only against the Map, so a destination removed there frees its name. */
+  mapUnitDefinition?: Unit;
   /** Ids the new destination cannot take although the unit lacks them, such as undone drafts. */
   reservedIds?: readonly string[];
 }): DestinationCreationFormErrors => {
@@ -274,7 +277,7 @@ export const getDestinationCreationFormErrors = ({
     const destinationName =
       getDestinationNameValidationError({
         destinationName: formData.destinationName,
-        unitDefinition,
+        unitDefinition: mapUnitDefinition,
         signals: DESTINATION_SIGNALS,
       }) ??
       getCredentialNameError({
@@ -290,7 +293,7 @@ export const getDestinationCreationFormErrors = ({
     const destinationName =
       getDestinationNameValidationError({
         destinationName: formData.destinationName,
-        unitDefinition,
+        unitDefinition: mapUnitDefinition,
         signals: getRemoteDestinationSignals(remoteElasticsearch),
       }) ??
       getCredentialNameError({
@@ -305,7 +308,7 @@ export const getDestinationCreationFormErrors = ({
     destinationName:
       getDestinationNameValidationError({
         destinationName: formData.destinationName,
-        unitDefinition,
+        unitDefinition: mapUnitDefinition,
         signals: getFormDestinationSignals(formData.elasticsearch),
       }) ??
       getCredentialNameError({
@@ -374,10 +377,12 @@ export const getVisibleDestinationFormErrors = ({
 export const canSubmitDestinationForm = ({
   formData,
   unitDefinition,
+  mapUnitDefinition,
   reservedIds,
 }: {
   formData: DestinationCreationFormData;
   unitDefinition: Unit;
+  mapUnitDefinition?: Unit;
   reservedIds?: readonly string[];
 }): boolean => {
   if (!getDestinationTypeDefinition(formData.storageKind).available) {
@@ -386,6 +391,11 @@ export const canSubmitDestinationForm = ({
   if (!formData.destinationName.trim()) {
     return false;
   }
-  const errors = getDestinationCreationFormErrors({ formData, unitDefinition, reservedIds });
+  const errors = getDestinationCreationFormErrors({
+    formData,
+    unitDefinition,
+    mapUnitDefinition,
+    reservedIds,
+  });
   return Object.values(errors).every((error) => !error);
 };

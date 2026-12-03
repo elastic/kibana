@@ -676,6 +676,7 @@ export const destinationsStateMachine = setup({
       canSubmitDestinationForm({
         formData: event.formData,
         unitDefinition: getReservedUnitDefinition(context),
+        mapUnitDefinition: context.unitDefinition,
         reservedIds: context.reservedIds,
       }),
     isCreatedDestination: ({ context, event }) => {

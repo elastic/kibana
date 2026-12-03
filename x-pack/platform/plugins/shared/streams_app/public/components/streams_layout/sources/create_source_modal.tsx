@@ -42,6 +42,7 @@ interface CreateSourceModalProps {
   sources: Pick<
     SourcesController,
     | 'createSource'
+    | 'unitDefinition'
     | 'reservedUnitDefinition'
     | 'availableSourceTypes'
     | 'isUnitSaving'
@@ -59,6 +60,7 @@ interface CreateSourceModalProps {
 export const CreateSourceModal = ({ sources, onClose }: CreateSourceModalProps) => {
   const {
     createSource,
+    unitDefinition,
     reservedUnitDefinition,
     availableSourceTypes,
     isUnitSaving,
@@ -76,7 +78,11 @@ export const CreateSourceModal = ({ sources, onClose }: CreateSourceModalProps) 
     formErrors: { sourceName: sourceNameError, signals: sourceSignalsError },
     canSubmit,
     selectSourceType,
-  } = useSourceCreationForm({ unitDefinition: reservedUnitDefinition, availableSourceTypes });
+  } = useSourceCreationForm({
+    unitDefinition: reservedUnitDefinition,
+    mapUnitDefinition: unitDefinition,
+    availableSourceTypes,
+  });
   const formId = useGeneratedHtmlId({ prefix: 'streamsCreateSourceForm' });
 
   const sourceTypeOptions = useMemo(
@@ -99,7 +105,11 @@ export const CreateSourceModal = ({ sources, onClose }: CreateSourceModalProps) 
         ? i18n.translate('xpack.streams.sources.sourceNameDuplicateError', {
             defaultMessage: 'A source with this name already exists.',
           })
-        : undefined;
+        : sourceNameError === 'removedUnsaved'
+          ? i18n.translate('xpack.streams.sources.sourceNameRemovedUnsavedError', {
+              defaultMessage: 'A removed source still uses this name. Save the map to free it.',
+            })
+          : undefined;
   const isSetup = Boolean(createdSource && !isCreatingSource && !isCreateFailed);
   const modalTitle = i18n.translate('xpack.streams.sources.createSourceModalTitle', {
     defaultMessage: 'Create source',
