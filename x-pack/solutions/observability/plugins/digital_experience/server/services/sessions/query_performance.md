@@ -281,6 +281,17 @@ Both wrote the same 19,855 summaries, identical by id and source.
   run summarizes it again. A mapping error halfway through the body fails it the same way.
 - The Task Manager cost tiers still budget about 50 MB per summary query in flight
   (`MB_PER_SUMMARY_QUERY`). They are left as they are, and could be revisited.
+- **Arrow responses** (`helpers.esql().toArrowReader()`), on the same data, with identical
+  documents. Each cell decoded to what the JSON format has, so the summaries are built the same:
+
+  | | JSON, streamed body | Arrow, read whole | Arrow, written as it arrives |
+  | --- | --- | --- | --- |
+  | 1 batch | 8.1–8.2 MB | 12.2–19.5 MB | 13.1–14.0 MB |
+  | 4 batches | 23.0–29.6 MB | 37.8–39.7 MB | 30.3–31.5 MB |
+  | Kibana CPU a run, 1 / 4 batches | 404 / 362 ms | 707 / 790 ms | 619 / 621 ms |
+
+  The response is mostly strings, which Arrow holds as UTF-8 but the summaries need as JS strings,
+  and decoding cell by cell costs more than `JSON.parse`. Dropped.
 
 ## Tried and dropped
 
