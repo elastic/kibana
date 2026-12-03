@@ -132,8 +132,8 @@ describe('Connector catalog at start', () => {
           // The adapter creates the template and the index on the first write.
           await storage.createDefinition({
             connectorId: CATALOG_TYPE_ID,
-            version: '1.1.0',
-            yaml: loadFixture('abuseipdb-1.1.0.yaml').replace(
+            version: '1.1',
+            yaml: loadFixture('abuseipdb-1.1.yaml').replace(
               'id: .abuseipdb',
               `id: ${CATALOG_TYPE_ID}`
             ),
@@ -141,7 +141,7 @@ describe('Connector catalog at start', () => {
             catalogVersion: '2026.11.1',
           });
           await storage.replaceManifest({
-            raw: JSON.stringify({ connectors: [{ id: CATALOG_TYPE_ID, version: '1.1.0' }] }),
+            raw: JSON.stringify({ connectors: [{ id: CATALOG_TYPE_ID, version: '1.1' }] }),
           });
           await esClient.indices.refresh({ index: CONNECTOR_TYPE_CATALOG_INDEX });
         },

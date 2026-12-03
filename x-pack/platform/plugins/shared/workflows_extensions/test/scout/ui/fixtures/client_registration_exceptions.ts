@@ -38,30 +38,4 @@ export const CLIENT_REGISTRATION_EXCEPTIONS: readonly string[] = [
   // @elastic/nightshift — significant_events
   'significantEvents.classifyDetections',
   'significantEvents.resolveModel',
-
-  // @elastic/alertzero-common-layer — alertzero
-  'alertzero.investigation.summarize',
-  'alertzero.resolveProposals',
-  'alertzero.triage.groupFpCandidates',
-  'alertzero.triage.headroom',
-  'alertzero.triage.joinProposal',
-  'alertzero.triage.loadAlerts',
-  'alertzero.triage.planSweep',
-  'alertzero.triage.retagProposalAlerts',
-  'alertzero.triage.tagPatternKeys',
-  'hunt.packageReport',
-
-  // @elastic/alertzero-common-layer — proposals
-  'proposals.getLatestRevision',
-
-  // @elastic/context-eng — context_engine
-  'context-engine.applyDreamChanges',
-  'context-engine.applyDreamRelationships',
-  'context-engine.createKi',
-  'context-engine.deleteKi',
-  'context-engine.getDreamingStatus',
-  'context-engine.getFeedbackContext',
-  'context-engine.readTraceTranscripts',
-  'context-engine.recordImprovements',
-  'context-engine.updateKi',
 ];

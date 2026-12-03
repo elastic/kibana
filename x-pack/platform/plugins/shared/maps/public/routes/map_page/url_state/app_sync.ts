@@ -8,8 +8,8 @@
 import { map } from 'rxjs';
 import { FilterStateStore } from '@kbn/es-query';
 import { connectToQueryState } from '@kbn/data-plugin/public';
-import type { IKbnUrlStateStorage, BaseStateContainer } from '@kbn/kibana-utils-plugin/public';
-import { syncState } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage, BaseStateContainer } from '@kbn/kibana-utils-browser';
+import { syncState } from '@kbn/kibana-utils-browser';
 import { getData } from '../../../kibana_services';
 import type { AppStateManager } from './app_state_manager';
 
