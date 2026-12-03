@@ -11,35 +11,24 @@ import { ecsSliceToFlattenedDocument } from './ecs_slice_to_flattened_document';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/**
- * Collects one-level flat keys such as `host.name` from `_source`, which is how a
- * `logsdb_columnar` index returns documents. Deeper keys such as `host.os.name` are left out.
- */
+// One-level flat keys such as `host.name`, which is how a `logsdb_columnar` index returns documents.
 const collectFlatSlice = (
   source: Record<string, unknown>,
-  prefix: string,
-  nested: Record<string, unknown> | undefined
+  prefix: string
 ): Record<string, unknown> => {
-  const slice: Record<string, unknown> = {};
   const keyPrefix = `${prefix}.`;
-  for (const key of Object.keys(source)) {
-    if (key.startsWith(keyPrefix)) {
-      const field = key.slice(keyPrefix.length);
-      if (field !== '' && !field.includes('.') && !(nested && field in nested)) {
-        slice[field] = source[key];
-      }
-    }
-  }
-  return slice;
+  return Object.fromEntries(
+    Object.entries(source)
+      .filter(([key]) => key.startsWith(keyPrefix) && !key.includes('.', keyPrefix.length))
+      .map(([key, value]) => [key.slice(keyPrefix.length), value])
+  );
 };
 
 /**
  * Builds a {@link GetFieldsData} reader from alert/event `_source` so entity insight resolution
  * (`resolveHostNameForEntityInsightsWithFallback`, etc.) can read `host.name`, `user.name`, and
- * `@timestamp` the same way as document-details insights do via indexed fields.
- *
- * `host` and `user` are read from a nested object and from one-level flat keys (`host.name`).
- * When both shapes carry the same field, the nested object wins.
+ * `@timestamp` the same way as document-details insights do via indexed fields. A flat key
+ * (`host.name`) wins over the nested object, as it does in the entity store EUID reader.
  */
 export const createGetFieldsDataFromAlertSource = (
   source: Record<string, unknown> | undefined
@@ -47,14 +36,12 @@ export const createGetFieldsDataFromAlertSource = (
   const flat: Record<string, string> = {};
 
   if (isRecord(source)) {
-    for (const prefix of ['host', 'user']) {
-      const nested = isRecord(source[prefix])
-        ? (source[prefix] as Record<string, unknown>)
-        : undefined;
+    for (const prefix of ['host', 'user'] as const) {
+      const nested = source[prefix];
       Object.assign(
         flat,
-        ecsSliceToFlattenedDocument(prefix, collectFlatSlice(source, prefix, nested)),
-        ecsSliceToFlattenedDocument(prefix, nested)
+        ecsSliceToFlattenedDocument(prefix, isRecord(nested) ? nested : undefined),
+        ecsSliceToFlattenedDocument(prefix, collectFlatSlice(source, prefix))
       );
     }
     const ts = source['@timestamp'];

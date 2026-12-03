@@ -62,31 +62,32 @@ describe('createGetFieldsDataFromAlertSource', () => {
       expect(getFieldsData('host.name')).toBe('host-a');
     });
 
-    it('prefers the nested object when both shapes are present', () => {
+    it('prefers the flat key when both shapes are present', () => {
+      const getFieldsData = createGetFieldsDataFromAlertSource({
+        host: { name: 'nested-host', id: 'nested-id' },
+        'host.name': 'flat-host',
+      });
+
+      expect(getFieldsData('host.name')).toBe('flat-host');
+      expect(getFieldsData('host.id')).toBe('nested-id');
+    });
+
+    it('falls back to the nested value when the flat one is empty', () => {
       const getFieldsData = createGetFieldsDataFromAlertSource({
         host: { name: 'nested-host' },
-        'host.name': 'flat-host',
-        'host.id': 'flat-id',
+        'host.name': '',
       });
 
       expect(getFieldsData('host.name')).toBe('nested-host');
-      expect(getFieldsData('host.id')).toBe('flat-id');
     });
 
-    it('gives the same values for flat and nested source', () => {
-      const nested = createGetFieldsDataFromAlertSource({
-        host: { name: 'host-a', id: 'uuid-host' },
-        user: { name: 'alice' },
-      });
-      const flat = createGetFieldsDataFromAlertSource({
-        'host.name': 'host-a',
-        'host.id': 'uuid-host',
+    it('reads the flat key when the nested value is empty', () => {
+      const getFieldsData = createGetFieldsDataFromAlertSource({
+        user: { name: [] },
         'user.name': 'alice',
       });
 
-      for (const field of ['host.name', 'host.id', 'user.name']) {
-        expect(flat(field)).toBe(nested(field));
-      }
+      expect(getFieldsData('user.name')).toBe('alice');
     });
   });
 });

@@ -5,8 +5,11 @@
  * 2.0.
  */
 
+import type { IScopedClusterClient } from '@kbn/core/server';
+import { httpServerMock } from '@kbn/core/server/mocks';
 import type { RuleRegistryPluginStartContract } from '@kbn/rule-registry-plugin/server';
 import type { ResolverPaginatedEvents } from '../../../../common/endpoint/types';
+import type { SecuritySolutionRequestHandlerContext } from '../../../types';
 import { handleEvents } from './events';
 import { PaginationBuilder, urlDecodeCursor } from './utils/pagination';
 
@@ -32,31 +35,29 @@ const pages = [
 const setup = () => {
   const search = jest.fn();
   pages.forEach((hits) => search.mockResolvedValueOnce({ hits: { hits } }));
+  const client = { asCurrentUser: { search } } as unknown as IScopedClusterClient;
   const handler = handleEvents(
     async () =>
       ({
         getRacClientWithRequest: async () => ({ find: jest.fn() }),
       }) as unknown as RuleRegistryPluginStartContract,
-    async () => ({ client: { asCurrentUser: { search } }, cpsRead: false }) as never
+    async () => ({ client, cpsRead: false })
   );
   const context = {
     core: Promise.resolve({ uiSettings: { client: { get: jest.fn().mockResolvedValue(false) } } }),
-  };
-  const call = async (afterEvent?: string) => {
-    const response = { ok: jest.fn(({ body }) => body) };
-    const request = {
+  } as unknown as SecuritySolutionRequestHandlerContext;
+  const call = async (afterEvent?: string): Promise<ResolverPaginatedEvents> => {
+    const response = httpServerMock.createResponseFactory();
+    const request = httpServerMock.createKibanaRequest({
       query: { limit: LIMIT, afterEvent },
       body: {
         indexPatterns: ['logs-endpoint.events.process-default'],
         timeRange: { from: '2026-12-01T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z' },
         filter: JSON.stringify({ term: { 'process.entity_id': 'node-1' } }),
       },
-    };
-    return (await handler(
-      context as never,
-      request as never,
-      response as never
-    )) as unknown as ResolverPaginatedEvents;
+    });
+    await handler(context, request, response);
+    return response.ok.mock.calls[0][0]?.body as ResolverPaginatedEvents;
   };
   return { search, call };
 };

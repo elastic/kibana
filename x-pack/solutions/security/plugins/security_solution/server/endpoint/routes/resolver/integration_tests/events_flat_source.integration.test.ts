@@ -49,8 +49,6 @@ describe('EventsQuery against a logsdb_columnar index', () => {
   };
 
   beforeAll(async () => {
-    jest.setTimeout(120_000);
-
     esServer = createTestEsCluster({
       log: new ToolingLog({ writeTo: process.stdout, level: 'info' }),
     });
@@ -75,7 +73,7 @@ describe('EventsQuery against a logsdb_columnar index', () => {
       },
     });
     // Nested documents. The logsdb_columnar index returns them with flat dotted keys in `_source`.
-    await rawClient.bulk({
+    const { errors } = await rawClient.bulk({
       refresh: 'wait_for',
       operations: Array.from({ length: EVENT_COUNT }, (_, i) => [
         { index: { _index: TEST_INDEX } },
@@ -90,10 +88,18 @@ describe('EventsQuery against a logsdb_columnar index', () => {
         },
       ]).flat(),
     });
+    expect(errors).toBe(false);
   });
 
   afterAll(async () => {
     await esServer?.stop();
+  });
+
+  it('gets a flat _source from Elasticsearch for the nested documents', async () => {
+    const { hits } = await rawClient.search({ index: TEST_INDEX, size: 1 });
+
+    expect(hits.hits[0]._source).toHaveProperty(['event.id']);
+    expect(hits.hits[0]._source).not.toHaveProperty('event');
   });
 
   it('returns events with readable ids and a second page of different events', async () => {
