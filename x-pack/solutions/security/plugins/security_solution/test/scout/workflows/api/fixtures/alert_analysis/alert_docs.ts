@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { set } from '@kbn/safer-lodash-set';
 import type { EsClient } from '@kbn/scout-security';
 
 /** The alias the workflow reads, and the backing index it expects when the alias is missing. */
@@ -83,6 +84,22 @@ const buildDocument = ({
   'process.command_line': 'contract.exe --run',
 });
 
+/**
+ * The alert as a workflow caller (the Worker) passes it in `alerts`: the whole indexed document
+ * with nested fields (`kibana.alert.workflow_tags`, `host.name`), which the workflow reads inline.
+ */
+const toCallerAlert = ({
+  id,
+  document,
+}: {
+  id: string;
+  document: Record<string, unknown>;
+}): Record<string, unknown> =>
+  Object.entries(document).reduce<Record<string, unknown>>(
+    (nested, [field, value]) => set(nested, field, value),
+    { _id: id, _index: ALERTS_BACKING_INDEX }
+  );
+
 /** Writes the alerts of one scenario into the alerts index and returns them with their ids. */
 export const seedAlerts = async ({
   esClient,
@@ -98,24 +115,20 @@ export const seedAlerts = async ({
   const timestamp = new Date(Date.now() - 60_000).toISOString();
   const seeded = alerts.map(({ key, workflowTags = [] }) => {
     const id = `${scenarioId}.${key}`;
+    const document = buildDocument({ id, ruleId, timestamp, workflowTags });
     return {
       id,
       key,
-      workflowTags,
-      callerAlert: {
-        _id: id,
-        _index: ALERTS_BACKING_INDEX,
-        '@timestamp': timestamp,
-        kibana: { alert: { rule: { uuid: ruleId, name: 'Contract rule' } } },
-      },
+      document,
+      callerAlert: toCallerAlert({ id, document }),
     };
   });
 
   await esClient.bulk({
     refresh: 'wait_for',
-    operations: seeded.flatMap(({ id, workflowTags }) => [
+    operations: seeded.flatMap(({ id, document }) => [
       { index: { _index: ALERTS_ALIAS, _id: id } },
-      buildDocument({ id, ruleId, timestamp, workflowTags }),
+      document,
     ]),
   });
 
