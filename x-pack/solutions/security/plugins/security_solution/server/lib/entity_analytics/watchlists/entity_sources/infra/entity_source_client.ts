@@ -307,11 +307,13 @@ export class WatchlistEntitySourceClient {
 
   private async assertNameUniqueness(attributes: Partial<MonitoringEntitySource>): Promise<void> {
     if (attributes.name) {
+      // `name` is a `text` field, so the lookup also returns names that tokenize the same, such as
+      // `ad hoc` for `ad`, or names that only differ in case. Keep the exact matches.
       const { sources } = await this.list({ name: attributes.name });
 
-      const filtered = attributes.id ? sources.filter((so) => so.id !== attributes.id) : sources;
+      const taken = sources.filter((so) => so.name === attributes.name && so.id !== attributes.id);
 
-      if (filtered.length > 0) {
+      if (taken.length > 0) {
         throw new Error(
           `A watchlist entity source with the name "${attributes.name}" already exists.`
         );
