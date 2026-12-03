@@ -1413,6 +1413,21 @@ describe('execute()', () => {
       expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual([]);
     });
 
+    test('does not mark a secret header replaced by a params header with other casing', async () => {
+      await connectorType.executor?.({
+        actionId: 'some-id',
+        services,
+        config: baseConfig,
+        secrets: { ...emptySecrets, secretHeaders: { 'X-Token': 'secret-token' } },
+        params: { method: 'GET', path: '/', headers: { 'x-token': 'public' } },
+        configurationUtilities,
+        logger: mockedLogger,
+        connectorUsageCollector,
+      });
+
+      expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual([]);
+    });
+
     test('strips user-supplied Content-Type so axios can set the multipart boundary', async () => {
       await connectorType.executor?.({
         actionId: 'some-id',
