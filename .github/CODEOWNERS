@@ -1258,6 +1258,7 @@ x-pack/platform/plugins/private/indices_metadata @elastic/security-solution
 x-pack/platform/plugins/private/intercepts @elastic/appex-sharedux
 x-pack/platform/plugins/private/license_api_guard @elastic/kibana-management
 x-pack/platform/plugins/private/logstash @elastic/logstash
+x-pack/platform/plugins/private/metrics_exemplars @elastic/obs-signals-metrics-team
 x-pack/platform/plugins/private/monitoring @elastic/stack-monitoring
 x-pack/platform/plugins/private/monitoring_collection @elastic/stack-monitoring
 x-pack/platform/plugins/private/observability_ai_assistant_management @elastic/nightshift-context-and-research-team
@@ -2166,9 +2167,6 @@ x-pack/solutions/observability/plugins/significant_events/test/scout/api/tests/s
 /src/platform/test/accessibility/apps/filter_panel.ts @elastic/kibana-dashboards
 /x-pack/platform/test/functional/apps/dashboard @elastic/kibana-dashboards
 /x-pack/platform/test/accessibility/apps/group3/maps.ts  @elastic/kibana-dashboards
-/x-pack/platform/test/accessibility/apps/group1/dashboard_panel_options.ts  @elastic/kibana-dashboards
-/x-pack/platform/test/accessibility/apps/group1/dashboard_links.ts  @elastic/kibana-dashboards
-/x-pack/platform/test/accessibility/apps/group1/dashboard_controls.ts  @elastic/kibana-dashboards
 /src/platform/test/functional/apps/dashboard/  @elastic/kibana-dashboards
 /src/platform/test/functional/apps/dashboard_elements/  @elastic/kibana-dashboards
 /src/platform/test/functional/services/dashboard/  @elastic/kibana-dashboards
@@ -2558,9 +2556,6 @@ packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-securi
 /src/platform/packages/shared/kbn-ols/src/acl/types.ts @elastic/kibana-security @elastic/kibana-core
 /src/platform/test/plugin_functional/plugins/hardening @elastic/kibana-security
 /src/platform/test/plugin_functional/test_suites/hardening @elastic/kibana-security
-/x-pack/platform/test/accessibility/apps/group1/login_page.ts @elastic/kibana-security
-/x-pack/platform/test/accessibility/apps/group1/roles.ts @elastic/kibana-security
-/x-pack/platform/test/accessibility/apps/group1/users.ts @elastic/kibana-security
 /x-pack/platform/test/api_integration/apis/security/ @elastic/kibana-security
 /x-pack/platform/test/api_integration/apis/spaces/ @elastic/kibana-security
 /x-pack/platform/test/api_integration_basic/apis/security/ @elastic/kibana-security
@@ -2787,6 +2782,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/okta/** @elastic/work
 src/platform/packages/shared/kbn-connector-specs/src/specs/one_drive/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/argocd/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/one_password/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/onelogin/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/opensearch_aws_opensearch_service/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/outlook/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/pagerduty/** @elastic/workchat-eng
