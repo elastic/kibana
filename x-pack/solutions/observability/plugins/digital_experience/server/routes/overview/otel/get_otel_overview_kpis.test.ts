@@ -126,7 +126,6 @@ const sessionsResponse = (sessions: number, aggregations: Record<string, unknown
       requestDurationMs: { value: 0 },
       timedHttpRequests: { value: 0 },
       loadTime: { values: [{ key: 75, value: null }] },
-      histogramLoadTimes: { value: 0 },
       ...overall,
     },
   } as never;
@@ -459,20 +458,19 @@ describe('getOtelOverviewKpis', () => {
       timedHttpRequests: { value: 40 },
     });
 
-    it('reads every KPI from the summaries, with no events query, when they have the histograms and durations', async () => {
+    it('reads every KPI from the summaries, with no events query', async () => {
       const { client, esClient } = setup();
-      const withLoadTimes = (response: never, loadTime: number, histogramLoadTimes: number) =>
+      const withLoadTime = (response: never, loadTime: number) =>
         ({
           ...(response as object),
           aggregations: {
             ...(response as { aggregations: object }).aggregations,
             loadTime: { values: [{ key: 95, value: loadTime }] },
-            histogramLoadTimes: { value: histogramLoadTimes },
           },
         }) as never;
       client.search
-        .mockResolvedValueOnce(withLoadTimes(CURRENT_SESSIONS, 2900, 100))
-        .mockResolvedValueOnce(withLoadTimes(PREVIOUS_SESSIONS, 3100, 90));
+        .mockResolvedValueOnce(withLoadTime(CURRENT_SESSIONS, 2900))
+        .mockResolvedValueOnce(withLoadTime(PREVIOUS_SESSIONS, 3100));
 
       const kpis = await getOtelOverviewKpis({
         esClient,
@@ -484,9 +482,20 @@ describe('getOtelOverviewKpis', () => {
       });
 
       expect(client.esql.query).not.toHaveBeenCalled();
-      expect(kpis.loadTime).toEqual({ value: 2900, previous: 3100, delta: -200 });
-      expect(kpis.requestLatency).toEqual({ value: 250, previous: 200, delta: 50 });
+      expect(kpis.sessions).toEqual({ value: 40, previous: 32, delta: 8 });
+      expect(kpis.errorFreeSessions.value).toBeCloseTo(0.9);
+      expect(kpis.errorFreeSessions.previous).toBeCloseTo(0.9375);
       expect(kpis.pageLoads).toEqual({ value: 120, previous: 100, delta: 20 });
+      expect(kpis.loadTime).toEqual({ value: 2900, previous: 3100, delta: -200 });
+      expect(kpis.jsErrors).toEqual({ value: 6, previous: 3, delta: 3 });
+      expect(kpis.failedHttpRequests.value).toBeCloseTo(0.1);
+      expect(kpis.requestLatency).toEqual({ value: 250, previous: 200, delta: 50 });
+      expect(kpis.counts).toEqual({
+        sessionsWithErrors: 4,
+        loadTimeSamples: 100,
+        httpRequests: 50,
+        failedHttpRequests: 5,
+      });
       const [[request]] = client.search.mock.calls;
       expect(JSON.stringify(request)).toContain(
         '"percentiles":{"field":"load_time.histogram","percents":[95]'
@@ -510,13 +519,12 @@ describe('getOtelOverviewKpis', () => {
                   httpRequests: { value: 5 },
                   failedHttpRequests: { value: 1 },
                 }),
-                // And those of an SDK that reports no rate, or summaries written before the rate.
+                // And those of an SDK that reports no rate.
                 rateBucket(1, 2, { pageLoads: { value: 5 }, httpRequests: { value: 1 } }),
               ],
             },
             loadTime: { values: [{ key: 75, value: 1800 }] },
             loadTimeSamples: { value: 17 },
-            histogramLoadTimes: { value: 17 },
             timedHttpRequests: { value: 6 },
             requestDurationMs: { value: 1200 },
           },
@@ -525,7 +533,6 @@ describe('getOtelOverviewKpis', () => {
         sessionsResponse(32, {
           loadTime: { values: [{ key: 75, value: 2000 }] },
           loadTimeSamples: { value: 90 },
-          histogramLoadTimes: { value: 90 },
         })
       );
 
@@ -549,81 +556,13 @@ describe('getOtelOverviewKpis', () => {
       expect(kpis.requestLatency.value).toBe(200);
       const [[request]] = client.search.mock.calls;
       expect(JSON.stringify(request)).toContain(
-        '"terms":{"field":"session.sampling_rate","missing":1,"value_type":"double","size":100}'
+        '"terms":{"field":"session.sampling_rate","size":100}'
       );
-    });
-
-    it('reads the load time from the page loads when a summary predates the load time histograms', async () => {
-      const { client, esClient } = setup();
-      client.search
-        .mockResolvedValueOnce(CURRENT_SESSIONS)
-        .mockResolvedValueOnce(PREVIOUS_SESSIONS);
-      client.esql.query
-        .mockResolvedValueOnce(esqlResponse([{ load_time: 1800 }]))
-        .mockResolvedValueOnce(esqlResponse([{ load_time: 2000 }]));
-
-      const kpis = await getOtelOverviewKpis({
-        esClient,
-        serviceName: 'storefront-web',
-        start: 2 * HOUR,
-        end: 3 * HOUR,
-        summaries: reach(3 * HOUR),
-      });
-
-      expect(kpis.sessions).toEqual({ value: 40, previous: 32, delta: 8 });
-      expect(kpis.errorFreeSessions.value).toBeCloseTo(0.9);
-      expect(kpis.errorFreeSessions.previous).toBeCloseTo(0.9375);
-      expect(kpis.pageLoads).toEqual({ value: 120, previous: 100, delta: 20 });
-      expect(kpis.loadTime).toEqual({ value: 1800, previous: 2000, delta: -200 });
-      expect(kpis.jsErrors).toEqual({ value: 6, previous: 3, delta: 3 });
-      expect(kpis.failedHttpRequests.value).toBeCloseTo(0.1);
-      expect(kpis.requestLatency).toEqual({ value: 250, previous: 200, delta: 50 });
-      expect(kpis.counts).toEqual({
-        sessionsWithErrors: 4,
-        loadTimeSamples: 100,
-        httpRequests: 50,
-        failedHttpRequests: 5,
-      });
-
-      const [[{ query, filter }]] = client.esql.query.mock.calls;
-      expect(query).toContain('PERCENTILE(');
-      expect(query).not.toContain('AVG(');
-      expect(query).not.toContain('COUNT_DISTINCT');
-      // Elasticsearch reads only the page loads.
-      const filterText = JSON.stringify(filter);
-      expect(filterText).toContain('{"term":{"event_name":"browser.navigation_timing"}}');
-      expect(filterText).not.toContain('"kind"');
-    });
-
-    it('reads the latency of both periods from the request spans when a summary predates the request durations', async () => {
-      const { client, esClient } = setup();
-      client.search
-        .mockResolvedValueOnce(CURRENT_SESSIONS)
-        .mockResolvedValueOnce(
-          sessionsResponse(32, { httpRequests: { value: 40 }, timedHttpRequests: { value: 0 } })
-        );
-      client.esql.query
-        .mockResolvedValueOnce(esqlResponse([{ load_time: 1800, request_duration: 300_000_000 }]))
-        .mockResolvedValueOnce(esqlResponse([{ load_time: 2000, request_duration: 200_000_000 }]));
-
-      const kpis = await getOtelOverviewKpis({
-        esClient,
-        serviceName: 'storefront-web',
-        start: 2 * HOUR,
-        end: 3 * HOUR,
-        summaries: reach(3 * HOUR),
-      });
-
-      expect(kpis.requestLatency).toEqual({ value: 300, previous: 200, delta: 100 });
-      const [[{ query, filter }]] = client.esql.query.mock.calls;
-      expect(query).toContain('AVG(duration) WHERE is_http_request');
-      expect(JSON.stringify(filter)).toContain('{"term":{"kind":"Client"}}');
     });
 
     it('searches the sessions that overlap each period, with the environment and the filters', async () => {
       const { client, esClient } = setup();
       client.search.mockResolvedValue(CURRENT_SESSIONS);
-      client.esql.query.mockResolvedValue(esqlResponse([{ load_time: 1800 }]));
 
       await getOtelOverviewKpis({
         esClient,
@@ -719,7 +658,6 @@ describe('getOtelOverviewKpis', () => {
       client.search
         .mockResolvedValueOnce(CURRENT_SESSIONS)
         .mockResolvedValueOnce(sessionsResponse(0));
-      client.esql.query.mockResolvedValue(esqlResponse([{ load_time: 1800 }]));
 
       const kpis = await getOtelOverviewKpis({
         esClient,
@@ -768,7 +706,6 @@ describe('getOtelOverviewKpis', () => {
       client.search
         .mockResolvedValueOnce(CURRENT_SESSIONS)
         .mockResolvedValueOnce(PREVIOUS_SESSIONS);
-      client.esql.query.mockResolvedValue(esqlResponse([{ load_time: 1800 }]));
 
       const kpis = await getOtelOverviewKpis({
         esClient,

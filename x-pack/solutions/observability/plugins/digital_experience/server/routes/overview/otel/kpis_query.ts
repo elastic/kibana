@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import { esql, type ComposerQuery } from '@elastic/esql';
-import { DURATION, HTTP_REQUEST_METHOD, KIND, OTEL_EVENT_NAME } from '@kbn/apm-types';
+import { DURATION, OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import type { OverviewFilters, OverviewPercentile } from '../../../../common/overview_filters';
 import {
@@ -15,7 +14,6 @@ import {
   EVENT_NAVIGATION_TIMING,
   OTEL_TELEMETRY_LOGS_INDEX,
   OTEL_TRACES_INDEX,
-  SPAN_KIND_CLIENT,
 } from '../../../../common/otel_data';
 import {
   SOURCE_LOAD_EVENT_END_FIELD,
@@ -60,11 +58,6 @@ export interface OverviewKpiCountsRow {
 }
 
 const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
-
-const loadTimeStat = (percentile: OverviewPercentile) =>
-  `load_time = PERCENTILE(${SOURCE_LOAD_EVENT_END_FIELD}, ${percentile}) WHERE is_page_load`;
-
-const REQUEST_DURATION_STAT = `request_duration = AVG(${DURATION}) WHERE is_http_request`;
 
 /**
  * The documents of both KPI queries: the `filter` of the request keeps the application, period,
@@ -115,70 +108,12 @@ export const overviewKpisQuery = (
   return withUnmappedAsNull(
     [
       ...kpisDocuments(filters),
-      `| STATS ${loadTimeStat(percentile)},
+      `| STATS load_time = PERCENTILE(${SOURCE_LOAD_EVENT_END_FIELD}, ${percentile}) WHERE is_page_load,
        load_time_samples = COUNT(${SOURCE_LOAD_EVENT_END_FIELD}) WHERE is_page_load,
-       ${REQUEST_DURATION_STAT}`,
+       request_duration = AVG(${DURATION}) WHERE is_http_request`,
     ].join('\n')
   );
 };
-
-/** The row of `overviewTimingsQuery`. */
-export type OverviewTimingsRow = Pick<OverviewKpisRow, 'load_time' | 'request_duration'>;
-
-/** The timings an events query reads where the session summaries can't give them. */
-export interface TimingsOptions {
-  /** The load time, for summaries written before they kept the load times' histogram. */
-  withLoadTime: boolean;
-  /** The request latency, for summaries written before they kept the request durations. */
-  withLatency: boolean;
-}
-
-/**
- * Only the timings the session summaries can't give, for summaries written before they kept them.
- * The summaries have the rest (`sessions_kpis.ts`).
- */
-export const overviewTimingsQuery = (
-  filters: OverviewFilters,
-  percentile: OverviewPercentile,
-  { withLoadTime, withLatency }: TimingsOptions
-): ComposerQuery => {
-  const stats = [
-    ...(withLoadTime ? [loadTimeStat(percentile)] : []),
-    ...(withLatency ? [REQUEST_DURATION_STAT] : []),
-  ];
-  return withUnmappedAsNull(
-    [...kpisDocuments(filters), `| STATS ${stats.join(',\n       ')}`].join('\n')
-  );
-};
-
-/**
- * The documents `overviewTimingsQuery` reads, as a filter Elasticsearch applies before ES|QL: the
- * page loads `withLoadTime` and the HTTP request spans `withLatency`, instead of every browser log
- * and span.
- */
-export const timingsDocuments = ({
-  withLoadTime,
-  withLatency,
-}: TimingsOptions): estypes.QueryDslQueryContainer => ({
-  bool: {
-    should: [
-      ...(withLoadTime ? [{ term: { [OTEL_EVENT_NAME]: EVENT_NAVIGATION_TIMING } }] : []),
-      ...(withLatency
-        ? [
-            {
-              bool: {
-                filter: [
-                  { term: { [KIND]: SPAN_KIND_CLIENT } },
-                  { exists: { field: HTTP_REQUEST_METHOD } },
-                ],
-              },
-            },
-          ]
-        : []),
-    ],
-    minimum_should_match: 1,
-  },
-});
 
 /**
  * The counts of the same documents per session rate. The route adds them up with each standing for

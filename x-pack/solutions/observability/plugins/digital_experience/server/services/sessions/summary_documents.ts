@@ -76,7 +76,6 @@ const toWebVitalSamples = (row: EsqlRow, vital: CoreWebVital): WebVitalSamples =
   };
 };
 
-/** The document id of a session: the same id can be reused by another application. */
 const LOG_BUCKET_RATIO = Math.log(SESSIONS_HISTOGRAM_BUCKET_RATIO);
 
 /**
@@ -126,6 +125,7 @@ const toVitalHistograms = (row: EsqlRow): SessionDocument['web_vital_histograms'
     ).filter(([, histogram]) => histogram !== undefined)
   );
 
+/** The document id of a session: the same id can be reused by another application. */
 export const sessionDocumentId = (serviceName: string, sessionId: string): string =>
   createHash('sha256')
     .update(JSON.stringify([serviceName, sessionId]))

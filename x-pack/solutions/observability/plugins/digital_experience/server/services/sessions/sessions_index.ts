@@ -49,10 +49,8 @@ export interface SessionDocument {
     /**
      * The share of sessions EDOT Browser records (`session.sampling_rate`), 1 when it reports none:
      * each recorded session stands for `1 / sampling_rate` sessions in the counts over sessions.
-     * Mapped without a `SESSIONS_VERSION` bump: readers take a summary without it as recorded in
-     * full.
      */
-    sampling_rate?: number;
+    sampling_rate: number;
   };
   /** The application, and the version its latest event reports. */
   service: { name: string; version?: string | null };
@@ -74,11 +72,7 @@ export interface SessionDocument {
   load_time: {
     p75: number | null;
     count: number;
-    /**
-     * The load times as a histogram, absent without one. Mapped without a `SESSIONS_VERSION` bump:
-     * readers find none in a summary written before, or an index created before, and read the
-     * load time from the events instead.
-     */
+    /** The load times as a histogram, absent when no page load reported one. */
     histogram?: SessionHistogram;
   };
   /** HTTP requests the browser made with a known outcome, and the failed ones. */
@@ -86,11 +80,9 @@ export interface SessionDocument {
   http_failed_request_count: number;
   /**
    * The total duration in milliseconds of the HTTP requests that report one, and how many did, so
-   * that the average latency adds up across sessions. Mapped without a `SESSIONS_VERSION` bump, like
-   * the frustration signals: a summary written before has none, and an index created before doesn't
-   * map it, so readers find no timed request there and read the latency from the events instead.
+   * that the average latency adds up across sessions.
    */
-  http_request_duration?: { sum_ms: number; count: number };
+  http_request_duration: { sum_ms: number; count: number };
   bounced: boolean;
   /**
    * Whether the session has a recorded replay: at least one `elastic.replay.start` record, which
@@ -134,7 +126,7 @@ export interface SessionDocument {
   /** The samples of each vital by rating, which add up across sessions, unlike the p75. */
   web_vital_samples: Record<CoreWebVital, WebVitalSamples>;
   /** Each vital's samples as a histogram, like `load_time.histogram`; a vital without any has none. */
-  web_vital_histograms?: Partial<Record<CoreWebVital, SessionHistogram>>;
+  web_vital_histograms: Partial<Record<CoreWebVital, SessionHistogram>>;
   /** Lowercased values the list's search matches anywhere in. */
   search: string[];
 }

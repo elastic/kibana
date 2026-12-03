@@ -787,11 +787,10 @@ keep Elasticsearch from applying it to the index.
 The field was mapped without a `SESSIONS_VERSION` bump, so a summary has it once its session gets
 new events. Until then the API exposes it as `hasReplay: null`, which is not the same as `false`.
 
-`load_time`, `http_request_duration`, `load_time.histogram` and `web_vital_histograms` were added
-without a bump too. An index built before them keeps them in `_source` only (`dynamic: false`), and
-the summaries it already holds lack them until their session gets new events. The Overview KPIs,
-their first reader, take a period whose summaries have load times or requests but none in a
-histogram or timed from the events instead, for both periods so that they compare.
+`load_time`, `http_request_duration`, `load_time.histogram`, `web_vital_histograms` and
+`session.sampling_rate` were added without a bump too, as sessions have not shipped: the Overview
+KPIs, their first reader, expect every summary to have them. A summaries index built before them
+has to be deleted, and the task rebuilds it with them.
 
 The Overview KPIs read the summaries only when they cover both periods (`summariesCover`, with the
 task's checkpoint and lag threshold from `getSummariesReach`):
@@ -813,10 +812,7 @@ only on the same source.
 1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no
 rate and read as 1. The Overview KPIs split the summaries' counts by rate and scale them up with
 `extrapolatedCount`, as the events' counts are, so that both sources count every session a sampled
-one stands for. Percentiles, sample counts and the latency stay those of the recorded sessions. The
-rate was mapped without a `SESSIONS_VERSION` bump: a summary without it counts as recorded in full,
-and the search reads the rate as a `double` (`value_type`) so that an index created before, which
-doesn't map it, merges with the others.
+one stands for. Percentiles, sample counts and the latency stay those of the recorded sessions.
 
 **Histograms.** A percentile across sessions can't come from each session's own p75: on the
 synthtrace data the p75 of p75s was 3% to 5% higher than the p75 of the samples for LCP, INP, FCP

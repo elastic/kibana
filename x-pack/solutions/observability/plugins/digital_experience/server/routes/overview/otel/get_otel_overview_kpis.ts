@@ -26,12 +26,8 @@ import { overviewDiscoverQueries } from './discover_queries';
 import {
   overviewKpiCountsQuery,
   overviewKpisQuery,
-  overviewTimingsQuery,
   type OverviewKpiCountsRow,
   type OverviewKpisRow,
-  type OverviewTimingsRow,
-  type TimingsOptions,
-  timingsDocuments,
 } from './kpis_query';
 import { getSessionsKpis, type SessionsKpisRow } from './sessions_kpis';
 import { canReadSummaries } from './summary_filters';
@@ -237,56 +233,20 @@ const getEventsKpis = async ({
 };
 
 /**
- * A summary written before the summaries kept the request durations has requests but none timed;
- * the events then give the latency.
- */
-const lacksRequestDurations = ({ counts, timed_http_requests: timed }: SessionsKpisRow) =>
-  timed === 0 && counts.some(({ http_requests: requests }) => (requests ?? 0) > 0);
-
-/**
- * A summary written before the summaries kept the load times' histogram has load times but none in
- * a histogram; the page loads then give the load time.
- */
-const lacksLoadTimeHistograms = ({
-  load_time_samples: loadTimes,
-  histogram_load_times: inHistograms,
-}: SessionsKpisRow) => (loadTimes ?? 0) > 0 && inHistograms === 0;
-
-/** The timings of both periods from the events, or none when the summaries have them all. */
-const getEventsTimings = async (
-  { esClient, start, end, filters, percentile, application, previousPeriod }: KpisSearch,
-  options: TimingsOptions
-): Promise<Array<OverviewTimingsRow | undefined>> => {
-  if (!options.withLoadTime && !options.withLatency) {
-    return [undefined, undefined];
-  }
-  const query = overviewTimingsQuery(filters, percentile, options);
-  const timingsFilter = (periodStart: number, periodEnd: number) => ({
-    bool: {
-      filter: [periodFilter(application, periodStart, periodEnd), timingsDocuments(options)],
-    },
-  });
-  const [[current], [previous]] = await Promise.all([
-    runEsql<OverviewTimingsRow>(esClient, 'get_overview_timings', query, timingsFilter(start, end)),
-    runEsql<OverviewTimingsRow>(
-      esClient,
-      'get_overview_timings_previous',
-      query,
-      timingsFilter(previousPeriod.start, previousPeriod.end)
-    ),
-  ]);
-  return [current, previous];
-};
-
-/**
  * Every KPI from the session summaries, which are cheap to read. `undefined` where the summaries
  * can't answer, don't cover both periods (`summariesCover`), or the request has a filter or a KQL
- * query that reads single events. A timing the summaries of either period predate comes from
- * the events for both, so that they compare.
+ * query that reads single events.
  */
-const getSummariesKpis = async (search: KpisSearch) => {
-  const { esClient, start, end, filters, percentile, application, previousPeriod, summaries } =
-    search;
+const getSummariesKpis = async ({
+  esClient,
+  start,
+  end,
+  filters,
+  percentile,
+  application,
+  previousPeriod,
+  summaries,
+}: KpisSearch) => {
   if (!canReadSummaries(filters, application.kuery) || !summariesCover(start, end, summaries)) {
     return undefined;
   }
@@ -305,35 +265,10 @@ const getSummariesKpis = async (search: KpisSearch) => {
   if (!sessions) {
     return undefined;
   }
-  const periods = [sessions.current, sessions.previous];
-  const options: TimingsOptions = {
-    withLoadTime: periods.some(lacksLoadTimeHistograms),
-    withLatency: periods.some(lacksRequestDurations),
-  };
-  const [currentTimings, previousTimings] = await getEventsTimings(search, options);
-  const toPeriodKpis = (
-    {
-      counts,
-      request_latency_ms: requestLatencyMs,
-      load_time: loadTime,
-      load_time_samples: loadTimeSamples,
-    }: SessionsKpisRow,
-    timings: OverviewTimingsRow | undefined
-  ) =>
-    toKpis(
-      {
-        load_time: options.withLoadTime ? timings?.load_time : loadTime,
-        load_time_samples: loadTimeSamples,
-        request_duration: timings?.request_duration,
-        ...(options.withLatency ? {} : { request_latency_ms: requestLatencyMs }),
-      },
-      // Each sampled session stands for `1 / rate` sessions, as in the events' counts.
-      extrapolatedCounts(counts)
-    );
-  return {
-    current: toPeriodKpis(sessions.current, currentTimings),
-    previous: toPeriodKpis(sessions.previous, previousTimings),
-  };
+  const toPeriodKpis = ({ counts, ...timings }: SessionsKpisRow) =>
+    // Each sampled session stands for `1 / rate` sessions, as in the events' counts.
+    toKpis(timings, extrapolatedCounts(counts));
+  return { current: toPeriodKpis(sessions.current), previous: toPeriodKpis(sessions.previous) };
 };
 
 export const getOtelOverviewKpis = async ({

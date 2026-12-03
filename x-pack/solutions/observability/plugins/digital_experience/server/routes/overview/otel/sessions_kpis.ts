@@ -82,11 +82,8 @@ export const sessionsKpisSearch = ({
     },
   },
   aggs: {
-    // A summary written before it kept the rate is of a session recorded in full. An index
-    // created before doesn't map the rate: `value_type` keeps its rate a number, which merges with
-    // the other indices' instead of failing the search.
     byRate: {
-      terms: { field: SAMPLING_RATE, missing: 1, value_type: 'double', size: MAX_SAMPLING_RATES },
+      terms: { field: SAMPLING_RATE, size: MAX_SAMPLING_RATES },
       aggs: {
         sessionsWithErrors: {
           filter: {
@@ -107,8 +104,6 @@ export const sessionsKpisSearch = ({
     timedHttpRequests: sumOf('http_request_duration.count'),
     // The load times of every session as one distribution, which a summary's own p75 can't give.
     loadTime: percentileOf(LOAD_TIME_HISTOGRAM, percentile),
-    // A `value_count` of a histogram adds up its counts.
-    histogramLoadTimes: { value_count: { field: LOAD_TIME_HISTOGRAM } },
   },
 });
 
@@ -130,7 +125,6 @@ interface SessionsKpisAggregations {
   requestDurationMs: { value: number | null };
   timedHttpRequests: { value: number | null };
   loadTime: PercentilesAggregation;
-  histogramLoadTimes: { value: number | null };
 }
 
 /**
@@ -139,14 +133,7 @@ interface SessionsKpisAggregations {
 export type SessionsKpisRow = Omit<OverviewKpisRow, 'request_duration'> & {
   /** The counts of the sessions of each sampling rate, as the events' `overviewKpiCountsQuery`. */
   counts: OverviewKpiCountsRow[];
-  /**
-   * The page loads with a load time in the summaries' histograms: none where the summaries
-   * predate them, while `load_time_samples` has some.
-   */
-  histogram_load_times: number;
-  /** The HTTP requests that report a duration, which the latency averages over. */
-  timed_http_requests: number;
-  /** The average duration of those requests, `null` without any. */
+  /** The average duration of the HTTP requests that report one, `null` without any. */
   request_latency_ms: number | null;
 };
 
@@ -165,8 +152,6 @@ const toRow = (response: estypes.SearchResponse<unknown>): SessionsKpisRow => {
     })),
     load_time_samples: aggregations?.loadTimeSamples.value ?? 0,
     load_time: aggregations ? getPercentile(aggregations.loadTime) : null,
-    histogram_load_times: aggregations?.histogramLoadTimes.value ?? 0,
-    timed_http_requests: timedHttpRequests,
     request_latency_ms:
       timedHttpRequests > 0
         ? (aggregations?.requestDurationMs.value ?? 0) / timedHttpRequests

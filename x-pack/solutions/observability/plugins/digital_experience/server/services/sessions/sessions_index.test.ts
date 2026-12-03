@@ -38,9 +38,9 @@ interface MappingNode {
 
 const samples = { count: 4, good: 2, needs_improvement: 1, poor: 1 };
 
-/** A summary with every field set, so each one's path can be checked against the mappings. */
 const histogram = { values: [1817], counts: [1] };
 
+/** A summary with every field set, so each one's path can be checked against the mappings. */
 const fullDocument: SessionDocument = {
   session: { id: 'session-a', sampling_rate: 0.5 },
   service: { name: 'storefront-web', version: '2.4.0' },
