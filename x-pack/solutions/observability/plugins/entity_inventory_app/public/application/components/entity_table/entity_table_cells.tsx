@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiScreenReaderOnly, EuiText } from '@elastic/eui';
+import { EuiBadge, EuiScreenReaderOnly, EuiText } from '@elastic/eui';
 import moment from 'moment';
 import type {
   DynamicMetricUnit,
@@ -19,6 +19,7 @@ import {
   ALERT_COUNT_UNKNOWN_LABEL,
   METRIC_NOT_AVAILABLE_LABEL,
   NO_VALUE_LABEL,
+  getActiveAlertsBadgeLabel,
 } from './translations';
 
 /** Placeholder for a cell without a value; screen readers hear "No value". */
@@ -41,20 +42,26 @@ export const MetricNotAvailable = () => (
   </EuiText>
 );
 
-/** An entity's active alert count, or the unknown placeholder when the count could not be read. */
-export const AlertCountCell = ({ value }: { value: ESQLValue | undefined }) => {
-  const text = formatMetricValue(value, 'count');
-  return text === null ? (
+/**
+ * An entity's active alert count as a badge, red with alerts and green without, or the unknown
+ * placeholder when the count could not be read.
+ */
+export const AlertCountCell = ({ value }: { value: ESQLValue | undefined }) =>
+  typeof value === 'number' ? (
+    <EuiBadge
+      color={value > 0 ? 'danger' : 'success'}
+      data-test-subj="entityInventoryAlertCountBadge"
+    >
+      {getActiveAlertsBadgeLabel(value)}
+    </EuiBadge>
+  ) : (
     <EuiText color="subdued" size="s">
       <span aria-hidden={true}>{UNKNOWN_ALERT_COUNT_PLACEHOLDER}</span>
       <EuiScreenReaderOnly>
         <span>{ALERT_COUNT_UNKNOWN_LABEL}</span>
       </EuiScreenReaderOnly>
     </EuiText>
-  ) : (
-    <>{text}</>
   );
-};
 
 interface CellRendererProps {
   value: ESQLValue | undefined;

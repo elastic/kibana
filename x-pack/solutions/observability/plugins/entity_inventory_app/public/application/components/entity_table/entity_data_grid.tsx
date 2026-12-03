@@ -125,7 +125,6 @@ export const EntityDataGrid = ({
         id: ALERT_COUNT_COLUMN_ID,
         displayAsText: ACTIVE_ALERTS_COLUMN_LABEL,
         isSortable: true,
-        schema: 'numeric',
       },
     ],
     [shownColumns]

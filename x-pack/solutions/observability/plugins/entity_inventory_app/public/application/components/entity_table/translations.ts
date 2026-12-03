@@ -33,6 +33,12 @@ export const ACTIVE_ALERTS_COLUMN_LABEL = i18n.translate(
   { defaultMessage: 'Active alerts' }
 );
 
+export const getActiveAlertsBadgeLabel = (count: number) =>
+  i18n.translate('xpack.entityInventoryApp.entityTable.activeAlertsBadge', {
+    defaultMessage: '{count, plural, one {# active alert} other {# active alerts}}',
+    values: { count },
+  });
+
 /** What screen readers hear for an alert count that could not be read. */
 export const ALERT_COUNT_UNKNOWN_LABEL = i18n.translate(
   'xpack.entityInventoryApp.entityTable.alertCountUnknown',

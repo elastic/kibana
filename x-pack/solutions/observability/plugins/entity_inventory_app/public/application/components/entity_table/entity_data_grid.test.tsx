@@ -29,6 +29,7 @@ import {
   ALERT_COUNT_UNKNOWN_LABEL,
   NO_VALUE_LABEL,
   RESET_TO_DEFAULT_LABEL,
+  getActiveAlertsBadgeLabel,
 } from './translations';
 import type { EntityTablePreferences } from './use_entity_table_state';
 import { DEFAULT_PAGE_SIZE, NO_PREFERENCES } from './use_entity_table_state';
@@ -412,7 +413,15 @@ describe('EntityDataGrid', () => {
     it('shows the count of each entity, and 0 for an entity the counts leave out', () => {
       renderWidgetTable(NO_PREFERENCES, listWithCounts(COUNTS));
 
-      expect(getAlertCountCells(3).map((cell) => cell.textContent)).toEqual(['0', '10', '2']);
+      expect(getAlertCountCells(3).map((cell) => cell.textContent)).toEqual(
+        [0, 10, 2].map(getActiveAlertsBadgeLabel)
+      );
+    });
+
+    it('aligns the count to the left like the other cells', () => {
+      renderWidgetTable(NO_PREFERENCES, listWithCounts(COUNTS));
+
+      expect(getCell(0, ALERT_COUNT_COLUMN_ID)).not.toHaveClass('euiDataGridRowCell--numeric');
     });
 
     it('shows the counts when they may be incomplete', () => {
@@ -423,7 +432,9 @@ describe('EntityDataGrid', () => {
         )
       );
 
-      expect(getAlertCountCells(3).map((cell) => cell.textContent)).toEqual(['0', '10', '2']);
+      expect(getAlertCountCells(3).map((cell) => cell.textContent)).toEqual(
+        [0, 10, 2].map(getActiveAlertsBadgeLabel)
+      );
     });
 
     it('shows the count as unknown on every row when the response has no counts', () => {
