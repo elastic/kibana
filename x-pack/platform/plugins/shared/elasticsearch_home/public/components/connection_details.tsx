@@ -14,19 +14,20 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiPanel,
-  EuiSpacer,
   EuiToolTip,
 } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
-import { EndpointUrl } from '@kbn/shared-components';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import { useTelemetryId } from '../context';
 import { useElasticsearchUrl } from '../hooks/use_elasticsearch_url';
 import {
-  connectionDetailsPanel,
-  endpointUrlFieldItem,
-  endpointUrlItem,
-} from './connection_details_styles';
+  connectionDetailsAriaLabel,
+  connectionDetailsTooltip,
+  copyUrlAriaLabel,
+  copyUrlTooltip,
+  endpointUrlAriaLabel,
+  generateApiKeyLabel,
+} from './connection_details_messages';
+import { connectionDetailsPanel, endpointUrlFieldItem } from './connection_details_styles';
 
 const GenerateApiKeyButton = ({
   testSubj,
@@ -43,26 +44,13 @@ const GenerateApiKeyButton = ({
     data-test-subj={testSubj}
     data-telemetry-id={telemetryId}
   >
-    {i18n.translate('xpack.elasticsearchHome.home.connectionDetails.generateApiKey', {
-      defaultMessage: 'Generate API key',
-    })}
+    {generateApiKeyLabel}
   </EuiButton>
 );
 
 export const ConnectionDetails = () => {
   const { url, isLoading } = useElasticsearchUrl();
   const getTelemetryId = useTelemetryId();
-
-  const copyAriaLabel = i18n.translate(
-    'xpack.elasticsearchHome.home.connectionDetails.copyUrlAriaLabel',
-    { defaultMessage: 'Copy Elasticsearch URL' }
-  );
-  const connectionDetailsAriaLabel = i18n.translate(
-    'xpack.elasticsearchHome.home.connectionDetails.ariaLabel',
-    {
-      defaultMessage: 'Show connection details for connecting to the Elasticsearch API',
-    }
-  );
 
   return (
     <EuiPanel
@@ -81,20 +69,10 @@ export const ConnectionDetails = () => {
               value={url ?? ''}
               // Display only. A no-op keeps the default field background.
               onChange={() => undefined}
-              aria-label={i18n.translate(
-                'xpack.elasticsearchHome.home.connectionDetails.endpointUrlAriaLabel',
-                { defaultMessage: 'Elasticsearch URL' }
-              )}
+              aria-label={endpointUrlAriaLabel}
               data-test-subj="elasticsearchHomeEndpointUrlField"
               prepend={
-                <EuiToolTip
-                  content={i18n.translate(
-                    'xpack.elasticsearchHome.home.connectionDetails.tooltip',
-                    {
-                      defaultMessage: 'Connection details',
-                    }
-                  )}
-                >
+                <EuiToolTip content={connectionDetailsTooltip}>
                   <EuiButtonIcon
                     iconType="plugs"
                     color="text"
@@ -108,18 +86,13 @@ export const ConnectionDetails = () => {
               append={
                 <EuiCopy textToCopy={url || ''}>
                   {(copy) => (
-                    <EuiToolTip
-                      content={i18n.translate(
-                        'xpack.elasticsearchHome.home.connectionDetails.copyUrlTooltip',
-                        { defaultMessage: 'Copy' }
-                      )}
-                      disableScreenReaderOutput
-                    >
+                    <EuiToolTip content={copyUrlTooltip} disableScreenReaderOutput>
                       <EuiButtonIcon
                         iconType="copy"
                         color="text"
                         onClick={copy}
-                        aria-label={copyAriaLabel}
+                        isDisabled={!url}
+                        aria-label={copyUrlAriaLabel}
                         data-test-subj="elasticsearchHomeEndpointUrlCopyButton"
                         data-telemetry-id={getTelemetryId('endpointUrlField-copy')}
                       />
