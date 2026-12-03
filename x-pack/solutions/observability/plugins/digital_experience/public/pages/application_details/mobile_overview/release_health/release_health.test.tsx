@@ -11,7 +11,11 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { MobileReleasesResponse } from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
-import { ReleaseAdoptionChart, ReleaseErrorRateChart } from './release_charts';
+import {
+  ReleaseAdoptionChart,
+  ReleaseCrashRateChart,
+  ReleaseErrorRateChart,
+} from './release_charts';
 import { ReleaseHealth } from './release_health';
 import { ReleaseTable } from './release_table';
 import type { MobileReleasesState } from './use_mobile_releases';
@@ -21,6 +25,9 @@ jest.mock('./release_table', () => ({
   ReleaseTable: jest.fn(() => <div data-test-subj="digitalExperienceMobileReleaseTable" />),
 }));
 jest.mock('./release_charts', () => ({
+  ReleaseCrashRateChart: jest.fn(() => (
+    <div data-test-subj="digitalExperienceMobileReleaseCrashRateChart" />
+  )),
   ReleaseErrorRateChart: jest.fn(() => (
     <div data-test-subj="digitalExperienceMobileReleaseErrorRateChart" />
   )),
@@ -43,7 +50,18 @@ beforeEach(() => {
 
 const RELEASES: MobileReleasesResponse = {
   histogram: { interval: { value: 60, unit: 's' }, start: 0, end: 3_600_000 },
-  releases: [{ release: '1.0.0', isOther: false, sessions: 120, users: 30, errorRate: 0.1 }],
+  releases: [
+    {
+      release: '1.0.0',
+      isOther: false,
+      sessions: 120,
+      users: 30,
+      crashRate: 0.005,
+      errorRate: 0.1,
+      coldStart: null,
+      coldStarts: 0,
+    },
+  ],
   series: [{ release: '1.0.0', isOther: false, points: [] }],
   markers: [],
 };
@@ -75,11 +93,12 @@ const renderSection = (state: Partial<MobileReleasesState>) =>
   });
 
 describe('ReleaseHealth', () => {
-  it('shows the title, the table and both charts', () => {
+  it('shows the title, the table and all three charts', () => {
     renderSection({ releases: RELEASES });
 
     expect(screen.getByText('Release health')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceMobileReleaseTable')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobileReleaseCrashRateChart')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceMobileReleaseErrorRateChart')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceMobileReleaseAdoptionChart')).toBeInTheDocument();
   });
@@ -90,7 +109,7 @@ describe('ReleaseHealth', () => {
     expect(jest.mocked(ReleaseTable).mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({ selectedRelease: '1.0.0', onSelectRelease })
     );
-    [ReleaseErrorRateChart, ReleaseAdoptionChart].forEach((chart) =>
+    [ReleaseCrashRateChart, ReleaseErrorRateChart, ReleaseAdoptionChart].forEach((chart) =>
       expect(jest.mocked(chart).mock.calls.at(-1)?.[0]).toEqual(
         expect.objectContaining({ onTimeRangeSelect: setTimeRange })
       )

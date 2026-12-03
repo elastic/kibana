@@ -15,6 +15,7 @@
     "@kbn/core",
     "@kbn/crypto",
     "@kbn/human-readable-id",
+    "@kbn/inbound-rate-limiter",
     "@kbn/spaces-plugin",
     "@kbn/security-plugin",
     "@kbn/licensing-plugin",

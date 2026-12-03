@@ -118,9 +118,11 @@ describe('OnPreRouting', () => {
     });
 
     let urlAfterForwarding;
+    let kibanaRoutePathAfterForwarding;
     registerOnPreRouting((req, res, t) => {
       // used by legacy platform
       urlAfterForwarding = ensureRawRequest(req).raw.req.url;
+      kibanaRoutePathAfterForwarding = req.route.path;
       return t.next();
     });
 
@@ -130,6 +132,7 @@ describe('OnPreRouting', () => {
 
     expect(urlBeforeForwarding).toBe('/initial');
     expect(urlAfterForwarding).toBe('/redirectUrl');
+    expect(kibanaRoutePathAfterForwarding).toBe('/redirectUrl');
   });
 
   it('provides original request url', async () => {
@@ -321,7 +324,7 @@ describe('OnPreRouting', () => {
       (context, req, res) => res.ok()
     );
 
-    registerOnPreRouting((req, res, t) => ({} as any));
+    registerOnPreRouting((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -482,7 +485,7 @@ describe('OnPreAuth', () => {
       (context, req, res) => res.ok()
     );
 
-    registerOnPreAuth((req, res, t) => ({} as any));
+    registerOnPreAuth((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -589,6 +592,62 @@ describe('OnPostAuth', () => {
     expect(callingOrder).toEqual(['first', 'second']);
   });
 
+  it('observes headers added by authentication', async () => {
+    const {
+      registerAuth,
+      registerOnPreAuth,
+      registerOnPostAuth,
+      server: innerServer,
+      createRouter,
+    } = await server.setup(setupDeps);
+    const router = createRouter('/');
+    let preAuthHeader;
+    let postAuthHeader;
+
+    registerOnPreAuth((req, res, t) => {
+      preAuthHeader = req.headers['x-authenticated'];
+      return t.next();
+    });
+    registerAuth((req, res, t) =>
+      t.authenticated({ requestHeaders: { 'x-authenticated': 'true' } })
+    );
+    registerOnPostAuth((req, res, t) => {
+      postAuthHeader = req.headers['x-authenticated'];
+      return t.next();
+    });
+    router.get(
+      { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
+      (context, req, res) => res.ok()
+    );
+
+    await server.start();
+    await supertest(innerServer.listener).get('/').expect(200);
+
+    expect(preAuthHeader).toBeUndefined();
+    expect(postAuthHeader).toBe('true');
+  });
+
+  it('observes authorization results from earlier interceptors', async () => {
+    const { registerOnPostAuth, server: innerServer, createRouter } = await server.setup(setupDeps);
+    const router = createRouter('/');
+    let observedAuthzResult;
+
+    registerOnPostAuth((req, res, t) => t.authzResultNext({ feature: true }));
+    registerOnPostAuth((req, res, t) => {
+      observedAuthzResult = req.authzResult;
+      return t.next();
+    });
+    router.get(
+      { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
+      (context, req, res) => res.ok({ body: req.authzResult })
+    );
+
+    await server.start();
+    await supertest(innerServer.listener).get('/').expect(200, { feature: true });
+
+    expect(observedAuthzResult).toEqual({ feature: true });
+  });
+
   it('supports redirection from the interceptor', async () => {
     const { registerOnPostAuth, server: innerServer, createRouter } = await server.setup(setupDeps);
     const router = createRouter('/');
@@ -670,7 +729,7 @@ describe('OnPostAuth', () => {
       { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
       (context, req, res) => res.ok()
     );
-    registerOnPostAuth((req, res, t) => ({} as any));
+    registerOnPostAuth((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -958,9 +1017,8 @@ describe('Auth', () => {
       (context, req, res) => res.ok()
     );
 
-    const sessionStorageFactory = await createCookieSessionStorageFactory<StorageData>(
-      cookieOptions
-    );
+    const sessionStorageFactory =
+      await createCookieSessionStorageFactory<StorageData>(cookieOptions);
     registerAuth((req, res, toolkit) => {
       const user = { id: '42' };
       const sessionStorage = sessionStorageFactory.asScoped(req);
@@ -996,9 +1054,8 @@ describe('Auth', () => {
     } = await server.setup(setupDeps);
     const router = createRouter('/');
 
-    const sessionStorageFactory = await createCookieSessionStorageFactory<StorageData>(
-      cookieOptions
-    );
+    const sessionStorageFactory =
+      await createCookieSessionStorageFactory<StorageData>(cookieOptions);
     registerAuth((req, res, toolkit) => {
       const user = { id: '42' };
       const sessionStorage = sessionStorageFactory.asScoped(req);
@@ -1282,7 +1339,7 @@ describe('Auth', () => {
       { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
       (context, req, res) => res.ok()
     );
-    registerOnPostAuth((req, res, t) => ({} as any));
+    registerOnPostAuth((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -1393,6 +1450,36 @@ describe('OnPreResponse', () => {
     expect(callingOrder).toEqual(['first', 'second']);
   });
 
+  it(`doesn't share request object between interceptors`, async () => {
+    const {
+      registerOnPreResponse,
+      server: innerServer,
+      createRouter,
+    } = await server.setup(setupDeps);
+    const router = createRouter('/');
+
+    registerOnPreResponse((req, res, t) => {
+      // @ts-expect-error customField property is not defined on request object
+      req.customField = { value: 42 };
+      return t.next();
+    });
+    registerOnPreResponse((req, res, t) => {
+      // @ts-expect-error customField property is not defined on request object
+      if (typeof req.customField !== 'undefined') {
+        throw new Error('Request object was mutated');
+      }
+      return t.next();
+    });
+    router.get(
+      { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
+      (context, req, res) => res.ok({ body: 'ok' })
+    );
+
+    await server.start();
+
+    await supertest(innerServer.listener).get('/').expect(200, 'ok');
+  });
+
   it('supports additional headers attachments', async () => {
     const {
       registerOnPreResponse,
@@ -1500,7 +1587,7 @@ describe('OnPreResponse', () => {
       { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
       (context, req, res) => res.ok()
     );
-    registerOnPreResponse((req, res, t) => ({} as any));
+    registerOnPreResponse((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -1674,10 +1761,10 @@ describe('runs with default preResponse handlers', () => {
     expect(response.header.foo).toBe('bar');
     expect(response.header['kbn-name']).toBe('kibana');
     expect(response.header['content-security-policy']).toBe(
-      `script-src 'report-sample' 'self' 'unsafe-eval'; worker-src 'report-sample' 'self' blob:; style-src 'report-sample' 'self' 'unsafe-inline'; object-src 'report-sample' 'none'; form-action 'report-sample' 'self'; frame-src 'report-sample' 'self' kibana.estccdn.com play.vidyard.com videos.elastic.co ela.st`
+      `script-src 'report-sample' 'self' 'unsafe-eval'; worker-src 'report-sample' 'self' blob:; style-src 'report-sample' 'self' 'unsafe-inline'; object-src 'report-sample' 'none'; form-action 'report-sample' 'self'; frame-src 'report-sample' 'self' kibana.estccdn.com play.vidyard.com videos.elastic.co ela.st; font-src 'self' data:; img-src 'self' data: blob: https: http:; media-src 'self' kibana.estccdn.com`
     );
     expect(response.header['content-security-policy-report-only']).toBe(
-      `default-src 'report-sample' 'none'; font-src 'report-sample' 'self'; img-src 'report-sample' 'self' data: tiles.maps.elastic.co; connect-src 'report-sample' 'self' telemetry.elastic.co telemetry-staging.elastic.co feeds.elastic.co tiles.maps.elastic.co vector.maps.elastic.co; script-src 'report-sample' 'self' 'unsafe-eval'; worker-src 'report-sample' 'self' blob:; style-src 'report-sample' 'self' 'unsafe-inline'; object-src 'report-sample' 'none'; frame-src 'report-sample' 'self' kibana.estccdn.com play.vidyard.com videos.elastic.co ela.st`
+      `default-src 'report-sample' 'none'; font-src 'report-sample' 'self' data:; img-src 'report-sample' 'self' data: tiles.maps.elastic.co blob: https: http:; connect-src 'report-sample' 'self' telemetry.elastic.co telemetry-staging.elastic.co feeds.elastic.co tiles.maps.elastic.co vector.maps.elastic.co; script-src 'report-sample' 'self' 'unsafe-eval'; worker-src 'report-sample' 'self' blob:; style-src 'report-sample' 'self' 'unsafe-inline'; object-src 'report-sample' 'none'; frame-src 'report-sample' 'self' kibana.estccdn.com play.vidyard.com videos.elastic.co ela.st; media-src 'self' kibana.estccdn.com`
     );
   });
 });

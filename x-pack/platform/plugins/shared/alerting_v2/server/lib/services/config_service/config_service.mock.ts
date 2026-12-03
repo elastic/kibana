@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { coreMock } from '@kbn/core/server/mocks';
 import type { PluginConfig } from '../../../config';
 import { ConfigService } from './config_service';
 
@@ -14,4 +13,4 @@ import { ConfigService } from './config_service';
  * exercise the actual path-based `get` resolution.
  */
 export const createConfigServiceMock = (config: PluginConfig): ConfigService =>
-  new ConfigService(coreMock.createPluginInitializerContext<PluginConfig>(config).config);
+  new ConfigService({ get: jest.fn().mockReturnValue(config) });

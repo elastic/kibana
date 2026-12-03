@@ -34,7 +34,6 @@ dependsOn:
   - '@kbn/share-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/saved-objects-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/embeddable-plugin'
   - '@kbn/presentation-util-plugin'
@@ -170,6 +169,8 @@ dependsOn:
   - '@kbn/core-chrome-browser-context-mocks'
   - '@kbn/coloring-components'
   - '@kbn/palettes-components'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
