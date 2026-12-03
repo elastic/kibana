@@ -1482,35 +1482,10 @@ const SessionRow = memo(
 );
 SessionRow.displayName = 'SessionRow';
 
-export const SESSIONS_PAGE_SIZE = 20;
-
-export interface AgentActivityProps {
-  readonly agent: AgentRow | AgentIdentity;
-  /** A session to expand and scroll to, such as the one the overview's card opens. */
-  readonly focusSessionId?: string;
-}
-
-/**
- * Agent activity: the agent's sessions in the last 30 days. A summary and a sessions-per-day
- * histogram sit above one collapsed row per session, newest first. Expanding a row reads what that
- * session did. Process steps open Session View for their terminal session.
- */
-export const AgentActivity = memo(({ agent, focusSessionId }: AgentActivityProps) => {
-  const { data, state, isLoading } = useAiAgentSessions(agent);
-  const { data: commands } = useAiAgentSessionCommands(agent, data);
-  const newCommands = useMemo(
-    () => (data && commands ? findNewCommands(data, commands) : undefined),
-    [data, commands]
-  );
+/** Opens Session View for a process step's terminal session. */
+const useOpenProcessTree = () => {
   const { openSessionView } = useFlyoutApi();
-  const [visibleCount, setVisibleCount] = useState(SESSIONS_PAGE_SIZE);
-  const focusIndex = data?.sessions.findIndex(({ id }) => id === focusSessionId) ?? -1;
-  useEffect(() => {
-    // Page far enough to show the focused session.
-    if (focusIndex >= 0) setVisibleCount((count) => Math.max(count, focusIndex + 1));
-  }, [focusIndex]);
-
-  const onOpenProcessTree = useCallback(
+  return useCallback(
     ({ process }: ProcessStep) => {
       if (!process.documentId || !process.index) return;
       const hit = buildDataTableRecord({
@@ -1538,6 +1513,35 @@ export const AgentActivity = memo(({ agent, focusSessionId }: AgentActivityProps
     },
     [openSessionView]
   );
+};
+
+export const SESSIONS_PAGE_SIZE = 20;
+
+export interface AgentActivityProps {
+  readonly agent: AgentRow | AgentIdentity;
+  /** A session to expand and scroll to, such as the one the overview's card opens. */
+  readonly focusSessionId?: string;
+}
+
+/**
+ * Agent activity: the agent's sessions in the last 30 days. A summary and a sessions-per-day
+ * histogram sit above one collapsed row per session, newest first. Expanding a row reads what that
+ * session did. Process steps open Session View for their terminal session.
+ */
+export const AgentActivity = memo(({ agent, focusSessionId }: AgentActivityProps) => {
+  const { data, state, isLoading } = useAiAgentSessions(agent);
+  const { data: commands } = useAiAgentSessionCommands(agent, data);
+  const newCommands = useMemo(
+    () => (data && commands ? findNewCommands(data, commands) : undefined),
+    [data, commands]
+  );
+  const onOpenProcessTree = useOpenProcessTree();
+  const [visibleCount, setVisibleCount] = useState(SESSIONS_PAGE_SIZE);
+  const focusIndex = data?.sessions.findIndex(({ id }) => id === focusSessionId) ?? -1;
+  useEffect(() => {
+    // Page far enough to show the focused session.
+    if (focusIndex >= 0) setVisibleCount((count) => Math.max(count, focusIndex + 1));
+  }, [focusIndex]);
 
   if (isLoading) return <EuiSkeletonText lines={6} />;
   if (state === 'error') {
@@ -1624,3 +1628,41 @@ export const AgentActivity = memo(({ agent, focusSessionId }: AgentActivityProps
   );
 });
 AgentActivity.displayName = 'AgentActivity';
+
+/**
+ * One session on its own: its header from the summary and its timeline from the source events. Used
+ * for a session no agent owns, such as one the vendor sent with no account, and by anything that
+ * opens a session without its agent.
+ */
+export const SingleSession = memo(
+  ({
+    agent,
+    sessions,
+  }: {
+    readonly agent: AgentRow | AgentIdentity;
+    readonly sessions: AgentSessions;
+  }) => {
+    const { data: commands } = useAiAgentSessionCommands(agent, sessions);
+    const newCommands = useMemo(
+      () => (commands ? findNewCommands(sessions, commands) : undefined),
+      [sessions, commands]
+    );
+    const onOpenProcessTree = useOpenProcessTree();
+    const [session] = sessions.sessions;
+    if (!session) return null;
+    return (
+      <div data-test-subj={AI_AGENT_TEST_IDS.activity}>
+        <SessionRow
+          agent={agent}
+          sessions={sessions}
+          session={session}
+          commands={commands?.get(session.id)}
+          newCommands={newCommands?.get(session.id)}
+          isFocused
+          onOpenProcessTree={onOpenProcessTree}
+        />
+      </div>
+    );
+  }
+);
+SingleSession.displayName = 'SingleSession';

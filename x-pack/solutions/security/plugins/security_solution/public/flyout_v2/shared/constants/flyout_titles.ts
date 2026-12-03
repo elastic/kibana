@@ -68,6 +68,11 @@ export const AI_AGENT_TITLE = i18n.translate('xpack.securitySolution.flyoutV2.ti
   defaultMessage: 'AI agent',
 });
 
+export const AI_AGENT_SESSION_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.titles.aiAgentSession',
+  { defaultMessage: 'AI agent session' }
+);
+
 export const GENERIC_ENTITY_TITLE = i18n.translate(
   'xpack.securitySolution.flyoutV2.titles.genericEntity',
   { defaultMessage: 'Entity' }

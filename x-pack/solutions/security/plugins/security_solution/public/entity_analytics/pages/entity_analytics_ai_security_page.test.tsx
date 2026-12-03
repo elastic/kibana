@@ -23,6 +23,8 @@ import { useSourceData } from '../components/ai_security/hooks/use_source_data';
 import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
 import { EntityAnalyticsAiSecurityPage } from './entity_analytics_ai_security_page';
 
+const mockFlyoutApi = { openAiAgentFlyout: jest.fn(), openAiAgentSessionFlyout: jest.fn() };
+
 jest.mock('@kbn/charts-theme', () => ({ useElasticChartsTheme: () => ({}) }));
 jest.mock('@elastic/charts', () => ({
   Chart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -69,7 +71,7 @@ jest.mock('../components/ai_security/sessions/use_session_alerts', () => ({
   useSessionAlerts: jest.fn(),
 }));
 jest.mock('../../flyout_v2/use_flyout_api', () => ({
-  useFlyoutApi: () => ({ openAiAgentFlyout: jest.fn() }),
+  useFlyoutApi: () => mockFlyoutApi,
 }));
 jest.mock('../api/hooks/use_get_watchlists', () => ({
   useGetWatchlists: () => ({ data: [] }),
@@ -193,6 +195,8 @@ const shownRowIds = () =>
 
 describe('EntityAnalyticsAiSecurityPage', () => {
   beforeEach(() => {
+    mockFlyoutApi.openAiAgentFlyout.mockClear();
+    mockFlyoutApi.openAiAgentSessionFlyout.mockClear();
     mockInventory({});
     mockApproved(undefined);
     (useSessionsEnabled as jest.Mock).mockReturnValue(true);
@@ -493,7 +497,7 @@ describe('EntityAnalyticsAiSecurityPage', () => {
     });
   });
 
-  it('lists a session whose vendor sent no account, says so, and opens it with what its summary holds', () => {
+  it('lists a session whose vendor sent no account, says so, and opens it on its own', () => {
     (useSessionRecords as jest.Mock).mockReturnValue({
       data: {
         missing: false,
@@ -523,8 +527,9 @@ describe('EntityAnalyticsAiSecurityPage', () => {
       'Prompt text not sent by the vendor'
     );
     fireEvent.click(within(sessionRow).getByTestId('aiSecuritySessionsOpen'));
-    expect(screen.getByTestId('aiSecuritySessionExpanded')).toHaveTextContent(
-      'Account not reported by the vendor'
+    expect(mockFlyoutApi.openAiAgentSessionFlyout).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: 's-api-key' })
     );
+    expect(mockFlyoutApi.openAiAgentFlyout).not.toHaveBeenCalled();
   });
 });

@@ -23,6 +23,7 @@ export const createEntityFlyoutApiMock = (): jest.Mocked<EntityFlyoutApi> => ({
   openGenericEntityFlyoutAsChild: jest.fn(),
   openAiAgentFlyout: jest.fn(),
   openAiAgentFlyoutAsChild: jest.fn(),
+  openAiAgentSessionFlyout: jest.fn(),
   openEntityFlyout: jest.fn(),
   openEntityDetailsAsChild: jest.fn(),
   openEntityRiskInputs: jest.fn(),

@@ -37,7 +37,11 @@ import { getSessionsState } from '../sessions/sessions_state';
 import type { AgentIdentity, AgentRow } from '../types';
 import { isClaudeCode } from '../utils';
 import { fetchOrderedArgs, optionalRecords, recordsIfIndexExists } from './use_ai_agents';
-import { useAgentSessionRecords, useSessionsEnabled } from './use_session_summaries';
+import {
+  useAgentSessionRecords,
+  useSessionRecords,
+  useSessionsEnabled,
+} from './use_session_summaries';
 
 const NO_ALERTS: never[] = [];
 
@@ -67,6 +71,33 @@ export const useAiAgentSessions = (agent: AgentRow | AgentIdentity | undefined) 
     });
   }, [agentId, state, records.data, records.dataUpdatedAt, alerts.data]);
   return { data, state, isLoading: state === 'loading', isError: state === 'error' };
+};
+
+/**
+ * One session by its summary ID, whether or not it has an agent or an account. It is built the same
+ * way as an agent's sessions, so the same row and the same timeline show it. `notFound` is true when
+ * the summaries were read and none has this ID.
+ */
+export const useAiAgentSession = (sessionId: string) => {
+  const records = useSessionRecords();
+  const alerts = useSessionAlerts();
+  const enabled = useSessionsEnabled();
+  const state: SessionsState = getSessionsState({
+    enabled,
+    isLoading: records.isLoading || (enabled && alerts.isLoading),
+    isError: records.isError,
+    missing: records.data?.missing,
+  });
+  const record = records.data?.data.find(({ id }) => id === sessionId);
+  const data = useMemo((): AgentSessions | undefined => {
+    if (state !== 'ready' || !record) return undefined;
+    return buildSessionsFromSummaries({
+      records: [record],
+      alerts: alerts.data ?? NO_ALERTS,
+      now: records.dataUpdatedAt,
+    });
+  }, [state, record, records.dataUpdatedAt, alerts.data]);
+  return { data, record, state, notFound: state === 'ready' && !record };
 };
 
 /** The commands each session ran, for the session rows, from the session summaries. */

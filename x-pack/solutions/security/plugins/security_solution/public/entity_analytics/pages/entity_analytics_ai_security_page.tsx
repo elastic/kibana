@@ -110,7 +110,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const inventory = useAgentInventory();
   const approved = useApprovedLists();
   const { rows, isLoading, isError, storeInstalled, storeHasAgents, storeOnlyCount } = inventory;
-  const { openAiAgentFlyout } = useFlyoutApi();
+  const { openAiAgentFlyout, openAiAgentSessionFlyout } = useFlyoutApi();
   const watchlistLookup = useWatchlistLookup();
   const sourceData = useSourceData();
   const sourcesMissingData = [...(sourceData.data?.values() ?? [])].some((sending) => !sending);
@@ -200,16 +200,22 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [openAiAgentFlyout]
   );
 
+  // A session opens in its agent's flyout, focused, and one with no agent opens on its own.
   const onOpenSession = useCallback(
     ({ session }: SessionListRow) =>
-      session.agentId &&
-      openAiAgentFlyout({
-        entityId: session.agentId,
-        entityName: getAgentDisplayName(session.agentName),
-        scopeId: AI_SECURITY_SCOPE_ID,
-        sessionId: session.id,
-      }),
-    [openAiAgentFlyout]
+      session.agentId
+        ? openAiAgentFlyout({
+            entityId: session.agentId,
+            entityName: getAgentDisplayName(session.agentName),
+            scopeId: AI_SECURITY_SCOPE_ID,
+            sessionId: session.id,
+          })
+        : openAiAgentSessionFlyout({
+            sessionId: session.id,
+            entityName: getAgentDisplayName(session.agentName),
+            scopeId: AI_SECURITY_SCOPE_ID,
+          }),
+    [openAiAgentFlyout, openAiAgentSessionFlyout]
   );
 
   return (

@@ -20,6 +20,7 @@ import {
 } from '../shared/hooks/use_default_flyout_properties';
 import { useOpenFlyout } from '../shared/hooks/use_open_flyout';
 import {
+  AI_AGENT_SESSION_TITLE,
   AI_AGENT_TITLE,
   ALERTS_INSIGHTS_TITLE,
   ANOMALY_INSIGHTS_TITLE,
@@ -44,6 +45,7 @@ import type { UserProps } from './user/main';
 import type { ServiceProps } from './service/main';
 import type { GenericEntityProps } from './generic/main';
 import type { AiAgentProps } from './ai_agent/main';
+import type { AiAgentSessionProps } from './ai_agent/session';
 import type { VulnerabilityInsightsProps } from './host/tools/vulnerability_insights';
 import type { EntraInsightsProps } from './user/tools/entra_insights';
 import type { OktaInsightsProps } from './user/tools/okta_insights';
@@ -75,6 +77,9 @@ const GenericEntity = lazy(() =>
   import('./generic/main').then((m) => ({ default: m.GenericEntity }))
 );
 const AiAgent = lazy(() => import('./ai_agent/main').then((m) => ({ default: m.AiAgent })));
+const AiAgentSession = lazy(() =>
+  import('./ai_agent/session').then((m) => ({ default: m.AiAgentSession }))
+);
 
 /** AI agent flyouts are a proof of concept, routed only with `entityAnalyticsAiSecurityPoc` on. */
 const isAiAgentFlyoutEnabled = (): boolean => {
@@ -133,6 +138,7 @@ export type OpenUserFlyoutParams = UserProps & WithTitle;
 export type OpenServiceFlyoutParams = ServiceProps & WithTitle;
 export type OpenGenericEntityFlyoutParams = GenericEntityProps & WithTitle;
 export type OpenAiAgentFlyoutParams = AiAgentProps & WithTitle;
+export type OpenAiAgentSessionFlyoutParams = AiAgentSessionProps & WithTitle;
 
 export interface OpenEntityDetailsParams extends WithTitle {
   /** Entity Store engine type (`host` | `user` | `service` | other → generic). */
@@ -200,6 +206,8 @@ export interface EntityFlyoutApi {
   openAiAgentFlyout: (params: OpenAiAgentFlyoutParams) => EntityFlyoutHandle;
   /** Opens the AI agent flyout (proof of concept) as a child of the currently open flyout. */
   openAiAgentFlyoutAsChild: (params: OpenAiAgentFlyoutParams) => void;
+  /** Opens one AI agent session (proof of concept) on its own, with or without an agent. Not URL-synced. */
+  openAiAgentSessionFlyout: (params: OpenAiAgentSessionFlyoutParams) => EntityFlyoutHandle;
   /**
    * Opens the matching entity details flyout (host/user/service/generic, by `engineType`) as a
    * new, top-level flyout. Use when navigating to an entity from a table or list.
@@ -513,6 +521,25 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
       const ref = open(
         <AiAgent {...props} />,
         mainProperties(undefined, title ?? formatFlyoutTitle(AI_AGENT_TITLE, props.entityName)),
+        {
+          surface: FLYOUT_SURFACE.FLYOUT,
+          flyoutType: FLYOUT_TYPE.GENERIC,
+          session: sessionMode,
+          origin,
+        }
+      );
+      return { close: () => ref.close(), onClose: ref.onClose };
+    },
+    [open, mainProperties, sessionMode]
+  );
+  const openAiAgentSessionFlyout = useCallback(
+    ({ title, origin, ...props }: OpenAiAgentSessionFlyoutParams): EntityFlyoutHandle => {
+      const ref = open(
+        <AiAgentSession {...props} />,
+        mainProperties(
+          undefined,
+          title ?? formatFlyoutTitle(AI_AGENT_SESSION_TITLE, props.entityName)
+        ),
         {
           surface: FLYOUT_SURFACE.FLYOUT,
           flyoutType: FLYOUT_TYPE.GENERIC,
@@ -1037,6 +1064,7 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
       openGenericEntityFlyoutAsChild,
       openAiAgentFlyout,
       openAiAgentFlyoutAsChild,
+      openAiAgentSessionFlyout,
       openEntityFlyout,
       openEntityDetailsAsChild,
       openEntityRiskInputs,
@@ -1061,6 +1089,7 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
       openGenericEntityFlyoutAsChild,
       openAiAgentFlyout,
       openAiAgentFlyoutAsChild,
+      openAiAgentSessionFlyout,
       openEntityFlyout,
       openEntityDetailsAsChild,
       openEntityRiskInputs,
