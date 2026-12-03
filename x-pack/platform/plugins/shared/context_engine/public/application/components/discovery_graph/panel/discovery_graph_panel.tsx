@@ -13,6 +13,7 @@ import React, { useMemo } from 'react';
 import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
 import { useKiTypeCounts } from '../../../hooks/use_ki_type_counts';
 import { getErrorMessage } from '../../../utils/get_error_message';
+import { DISCOVERY_GRAPH_TYPE_PATTERNS } from '../constants';
 import { packTypeLayout } from '../graph/layout/pack_layout';
 import { DiscoveryGraphBody } from './discovery_graph_body';
 
@@ -69,6 +70,7 @@ export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): Reac
     error: typeCountsError,
   } = useKiTypeCounts({
     aiIndexId: aiIndex.id,
+    types: DISCOVERY_GRAPH_TYPE_PATTERNS,
   });
 
   const layout = useMemo(

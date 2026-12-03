@@ -19,12 +19,14 @@ const KI_TYPE_COUNTS_IDLE_KEY = '_idle' as const;
 
 interface UseKiTypeCountsArgs {
   aiIndexId: string | undefined;
+  types?: readonly string[];
   enabled?: boolean;
   notifyOnError?: boolean;
 }
 
 export const useKiTypeCounts = ({
   aiIndexId,
+  types,
   enabled = true,
   notifyOnError = false,
 }: UseKiTypeCountsArgs): UseQueryResult<ListKiTypeCountsResponse, Error> => {
@@ -36,13 +38,18 @@ export const useKiTypeCounts = ({
 
   const queryResult = useQuery<ListKiTypeCountsResponse, Error>({
     queryKey: contextEngineQueryKeys.aiIndex.kiTypeCounts(
-      canFetch ? aiIndexId : KI_TYPE_COUNTS_IDLE_KEY
+      canFetch ? aiIndexId : KI_TYPE_COUNTS_IDLE_KEY,
+      types
     ),
     queryFn: ({ signal }) => {
       if (aiIndexId === undefined) {
         throw new Error('AI index id is required');
       }
-      return listKiTypeCounts(http, { aiIndexId, signal });
+      return listKiTypeCounts(http, {
+        aiIndexId,
+        ...(types !== undefined && types.length > 0 ? { types: [...types] } : {}),
+        signal,
+      });
     },
     enabled: canFetch,
     refetchOnWindowFocus: false,

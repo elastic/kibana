@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
 import React, { useMemo, useState } from 'react';
-import { MAX_KI_DISCOVERY_GRAPH_TYPES, MAX_KI_PAGE_SIZE } from '../../../../../common/constants';
+import { MAX_KI_PAGE_SIZE, MAX_KI_TYPE_COUNTS } from '../../../../../common/constants';
 import { getErrorMessage } from '../../../utils/get_error_message';
 import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
 import { useDiscoveryCamera } from '../graph/canvas/use_camera';
@@ -22,7 +22,7 @@ import { useDiscoveryKiNodes } from './use_discovery_ki_nodes';
 
 const truncatedNotice = i18n.translate('xpack.contextEngine.discoveryGraph.truncatedNotice', {
   defaultMessage: 'Showing the {max, number} most common types. Some types are omitted.',
-  values: { max: MAX_KI_DISCOVERY_GRAPH_TYPES },
+  values: { max: MAX_KI_TYPE_COUNTS },
 });
 
 const kiListLoadErrorTitle = i18n.translate(

@@ -5,6 +5,14 @@
  * 2.0.
  */
 
+import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../common/dreaming';
+
+/** Type patterns requested for discovery graph type-count aggregation. */
+export const DISCOVERY_GRAPH_TYPE_PATTERNS: readonly string[] = [
+  `${FACT_TYPE_PREFIX}*`,
+  `${ENTITY_TYPE_PREFIX}*`,
+];
+
 /** Side of the square world the graph is laid out in. All node geometry is in these units. */
 export const WORLD_SIZE = 2000;
 

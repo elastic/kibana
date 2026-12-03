@@ -63,15 +63,19 @@ export const listKis = (
 
 interface ListKiTypeCountsArgs {
   aiIndexId: string;
+  types?: string[];
   signal?: AbortSignal;
 }
 
 export const listKiTypeCounts = (
   http: HttpStart,
-  { aiIndexId, signal }: ListKiTypeCountsArgs
+  { aiIndexId, types, signal }: ListKiTypeCountsArgs
 ): Promise<ListKiTypeCountsResponse> =>
   http.get<ListKiTypeCountsResponse>(buildPath(AI_INDEX_KI_TYPE_COUNTS_PATH, { aiIndexId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
+    query: {
+      ...(types !== undefined && types.length > 0 ? { types } : {}),
+    },
     ...(signal ? { signal } : {}),
   });
 
