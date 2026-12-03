@@ -27,6 +27,10 @@ const areCountsKnown = (alertCounts: AlertCounts | undefined): alertCounts is Al
   alertCounts !== undefined &&
   !alertCounts.errors.some(({ kind }) => UNKNOWN_COUNT_ERROR_KINDS.has(kind));
 
+/** Whether the counts are shown but some may be missing: a partial result or a hit limit. */
+export const areAlertCountsIncomplete = (alertCounts: AlertCounts | undefined): boolean =>
+  areCountsKnown(alertCounts) && alertCounts.errors.length > 0;
+
 /**
  * The rows with their active alert count under `ALERT_COUNT_COLUMN_ID`, so the count sorts like any
  * column: 0 for an entity the counts leave out, and null on every row when the counts are unknown.

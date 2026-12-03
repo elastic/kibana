@@ -6,7 +6,7 @@
  */
 
 import type { AlertCounts, AlertCountsError } from '@kbn/entity-inventory-plugin/common';
-import { ALERT_COUNT_COLUMN_ID, withAlertCounts } from './alert_counts';
+import { ALERT_COUNT_COLUMN_ID, areAlertCountsIncomplete, withAlertCounts } from './alert_counts';
 
 const countError = (kind: AlertCountsError['kind']): AlertCountsError => ({
   indexPattern: '.alerts-*',
@@ -60,4 +60,27 @@ describe('withAlertCounts', () => {
       { 'entity.id': 'constructor', [ALERT_COUNT_COLUMN_ID]: 0 },
     ]);
   });
+});
+
+describe('areAlertCountsIncomplete', () => {
+  it.each(['partial', 'limitReached'] as const)('is true when the counts are %s', (kind) => {
+    expect(areAlertCountsIncomplete(counts([countError(kind)]))).toBe(true);
+  });
+
+  it('is false when the counts are complete', () => {
+    expect(areAlertCountsIncomplete(counts())).toBe(false);
+  });
+
+  it('is false when there are no counts', () => {
+    expect(areAlertCountsIncomplete(undefined)).toBe(false);
+  });
+
+  it.each(['failed', 'unusable'] as const)(
+    'is false when the counts %s, as no count is shown',
+    (kind) => {
+      expect(areAlertCountsIncomplete(counts([countError('partial'), countError(kind)]))).toBe(
+        false
+      );
+    }
+  );
 });

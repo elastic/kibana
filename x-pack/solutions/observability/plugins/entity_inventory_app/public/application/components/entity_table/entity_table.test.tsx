@@ -9,7 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
+import type { AlertCountsError, ListResponse } from '@kbn/entity-inventory-plugin/common';
 import { HOST_TYPE_FIXTURE } from '../../../__fixtures__/inventory_data';
 import { buildScenarioListResponse } from '../../../__fixtures__/inventory_scenarios';
 import { createAppServicesMock } from '../../../mocks';
@@ -17,6 +17,7 @@ import { EntityTablePreferencesProvider } from '../../context/entity_table_prefe
 import type { EntityListResult } from '../../hooks/use_entity_list';
 import { INITIAL_LIST_RESPONSE } from '../../hooks/use_entity_list';
 import { EntityTable } from './entity_table';
+import { ALERT_COUNTS_INCOMPLETE_TITLE } from './translations';
 
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
 jest.setTimeout(30_000);
@@ -86,6 +87,68 @@ describe('EntityTable', () => {
 
     expect(screen.getByTestId('entityInventoryTableEmpty')).toBeInTheDocument();
     expect(screen.queryByTestId('entityInventoryTable')).not.toBeInTheDocument();
+  });
+
+  describe('alert counts warning', () => {
+    const CALLOUT_TEST_SUBJ = 'entityInventoryAlertCountsIncompleteCallout';
+
+    const withCountErrors = (kinds: Array<AlertCountsError['kind']>): ListResponse => ({
+      ...getHostList(),
+      alertCounts: {
+        byEntityId: {},
+        query: null,
+        errors: kinds.map((kind) => ({
+          indexPattern: '.alerts-*',
+          kind,
+          status: null,
+          reason: kind,
+        })),
+      },
+    });
+
+    it.each(['partial', 'limitReached'] as const)(
+      'warns above the grid that the counts may be incomplete when they are %s',
+      (kind) => {
+        renderTable({ data: withCountErrors([kind]) });
+
+        const callout = screen.getByTestId(CALLOUT_TEST_SUBJ);
+        expect(callout).toHaveTextContent(ALERT_COUNTS_INCOMPLETE_TITLE);
+        // `querySelectorAll` returns elements in document order.
+        const order = Array.from(
+          document.querySelectorAll(
+            `[data-test-subj="${CALLOUT_TEST_SUBJ}"], [data-test-subj="entityInventoryTable"]`
+          )
+        ).map((element) => element.getAttribute('data-test-subj'));
+        expect(order).toEqual([CALLOUT_TEST_SUBJ, 'entityInventoryTable']);
+      }
+    );
+
+    it('warns once when the counts are both partial and limited', () => {
+      renderTable({ data: withCountErrors(['partial', 'limitReached']) });
+
+      expect(screen.getAllByTestId(CALLOUT_TEST_SUBJ)).toHaveLength(1);
+    });
+
+    it('does not warn when the counts are complete', () => {
+      renderTable({ data: withCountErrors([]) });
+
+      expect(screen.queryByTestId(CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
+    });
+
+    it.each(['failed', 'unusable'] as const)(
+      'does not warn when the counts %s, as every count shows as unknown',
+      (kind) => {
+        renderTable({ data: withCountErrors(['partial', kind]) });
+
+        expect(screen.queryByTestId(CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
+      }
+    );
+
+    it('does not warn when no entities match', () => {
+      renderTable({ data: { ...withCountErrors(['partial']), rows: [] } });
+
+      expect(screen.queryByTestId(CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
+    });
   });
 
   it('shows the grid when the list has rows', () => {

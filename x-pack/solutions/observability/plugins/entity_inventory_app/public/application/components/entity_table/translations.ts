@@ -38,3 +38,8 @@ export const ALERT_COUNT_UNKNOWN_LABEL = i18n.translate(
   'xpack.entityInventoryApp.entityTable.alertCountUnknown',
   { defaultMessage: 'Unknown' }
 );
+
+export const ALERT_COUNTS_INCOMPLETE_TITLE = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.alertCountsIncompleteTitle',
+  { defaultMessage: 'Active alert counts may be incomplete' }
+);
