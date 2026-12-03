@@ -194,7 +194,7 @@ export const validateSourceQuery = (esql: string): string | undefined => {
 
   const [firstCommand] = root.commands;
   if (!firstCommand || !SOURCE_COMMANDS.has(firstCommand.name)) {
-    return 'A source query must start with FROM or TS';
+    return 'A source query must start with FROM';
   }
 
   const disallowedCommand = Walker.commands(root).find(
@@ -251,7 +251,7 @@ const classifySourceQuery = ({ esql }: { esql: string }): SourceTypeAnalysis => 
   const { root } = Parser.parse(esql);
   const [firstCommand] = root.commands;
   if (!firstCommand) {
-    return { error: 'A source query must start with FROM or TS' };
+    return { error: 'A source query must start with FROM' };
   }
 
   const indices = targetedIndices(firstCommand);

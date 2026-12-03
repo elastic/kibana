@@ -49,7 +49,7 @@ apiTest.describe(
 
     const rejected = [
       ['a query that does not parse', 'FROM logs-* | WHERE', 'Invalid ES|QL query'],
-      ['a first command that is not FROM or TS', 'ROW a = 1', 'must start with FROM or TS'],
+      ['a first command that is not FROM or TS', 'ROW a = 1', 'must start with FROM'],
       // ES rejects a view that starts with TS and has no STATS after it
       // (elastic/elasticsearch#162011), so TS is refused before anything is written.
       ['TS', `TS ${index}-none-*`, "Metrics sources can't use TS yet"],

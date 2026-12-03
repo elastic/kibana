@@ -69,8 +69,8 @@ describe('validateSourceQuery', () => {
     });
 
     it('a first command that is not FROM or TS', () => {
-      expectRejected('ROW a = 1', 'must start with FROM or TS');
-      expectRejected('SHOW INFO', 'must start with FROM or TS');
+      expectRejected('ROW a = 1', 'must start with FROM');
+      expectRejected('SHOW INFO', 'must start with FROM');
     });
 
     it.each([
@@ -203,7 +203,7 @@ describe('analyzeSourceQuery', () => {
 
   it('returns the structural error without classifying', () => {
     expect(analyzeSourceQuery({ esql: 'ROW a = 1' })).toEqual({
-      error: expect.stringContaining('must start with FROM or TS'),
+      error: expect.stringContaining('must start with FROM'),
     });
   });
 });
