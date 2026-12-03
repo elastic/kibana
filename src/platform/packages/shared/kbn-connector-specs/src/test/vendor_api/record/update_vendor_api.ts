@@ -188,6 +188,8 @@ const describeFinding = (finding: RecordingFinding): string => {
       const { input, operation, parameter, gap } = finding.loose;
       return `input "${input}" accepts more than ${operation} allows for its ${parameter}, which declares ${gap.keyword} ${gap.vendor} where the input declares ${gap.connector}; tighten the input, or record why it is looser under "looseInputs" in ${FIXTURES}`;
     }
+    case 'unused-loose-input':
+      return `lists input "${finding.input}" under "looseInputs" in ${FIXTURES}, but it is no looser than the vendor field it feeds; remove it`;
   }
 };
 
@@ -206,7 +208,8 @@ const isProblem = ({ kind }: RecordingFinding): boolean =>
   kind === 'read-scope' ||
   kind === 'unused-query' ||
   kind === 'rejected-response' ||
-  kind === 'loose-input';
+  kind === 'loose-input' ||
+  kind === 'unused-loose-input';
 
 /**
  * Regenerates a connector's `vendor_api` artifacts: records its actions against the vendor

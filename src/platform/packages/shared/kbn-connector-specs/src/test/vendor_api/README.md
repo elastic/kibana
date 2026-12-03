@@ -124,6 +124,7 @@ The script fails when:
 - a `queries` entry is never needed;
 - a response override breaks the spec;
 - an input accepts values the vendor field it feeds rejects, and isn't listed in `looseInputs`;
+- a `looseInputs` entry names an input that is no looser than the vendor field it feeds;
 - a request matches no operation and isn't listed in `unmatched`;
 - an operation looks like it returns a collection, but has no `pagination` and none could be proposed;
 - an action throws before sending a request under every auth type, so nothing it calls would be recorded.
@@ -174,6 +175,8 @@ A failure names the action, the status or collection size, and what the handler 
   }
 }
 ```
+
+An operation or status listed there that the check no longer reaches, as the action stopped calling the operation or the status isn't served, fails the contract test until it is removed.
 
 ### `manifest.json`
 

@@ -109,6 +109,16 @@ export type ResponseHandlingFinding =
       readonly action: string;
       readonly operation: string;
       readonly status: number;
+    }
+  /**
+   * An operation or status a `responseChecks` opt-out lists that its check no longer reaches: the
+   * action doesn't call the operation, the operation isn't paginated, or the status isn't served.
+   */
+  | {
+      readonly kind: 'unused-opt-out';
+      readonly action: string;
+      readonly check: 'pagination' | 'errors';
+      readonly entry: string;
     };
 
 /** Whether a finding is a problem with the handler, rather than a check that couldn't run. */
@@ -312,6 +322,12 @@ const runChecks = async ({
     // A reason opts the action out of the check; `{ reason, operations }` only those operations.
     const enabled = (mode: ResponseCheckMode) =>
       modes.includes(mode) && typeof fixture.responseChecks?.[mode] !== 'string';
+    // The listed operations and statuses each scoped opt-out matched, so the ones the checks no
+    // longer reach are reported.
+    const reached = {
+      pagination: { operations: new Set<number>(), statuses: new Set<number>() },
+      errors: { operations: new Set<number>(), statuses: new Set<number>() },
+    };
     // A scoped opt-out without operations covers every operation, and one without statuses every
     // status.
     const isOptedOut = (
@@ -325,17 +341,36 @@ const runChecks = async ({
       }
       const { operations } = optOut;
       const statuses = 'statuses' in optOut ? optOut.statuses : undefined;
-      const coversOperation =
-        operations === undefined ||
-        operations.some(
-          (ref) =>
-            ref.method.toLowerCase() === operation.method &&
-            ref.path === operation.path &&
-            (ref.source === undefined || ref.source === operation.source)
-        );
-      const coversStatus =
-        statuses === undefined || status === undefined || statuses.includes(status);
-      return coversOperation && coversStatus;
+      const matching = (operations ?? []).flatMap((ref, index) =>
+        ref.method.toLowerCase() === operation.method &&
+        ref.path === operation.path &&
+        (ref.source === undefined || ref.source === operation.source)
+          ? [index]
+          : []
+      );
+      if (operations !== undefined && matching.length === 0) {
+        return false;
+      }
+      matching.forEach((index) => reached[mode].operations.add(index));
+      if (status !== undefined && statuses?.includes(status)) {
+        reached[mode].statuses.add(status);
+      }
+      return statuses === undefined || status === undefined || statuses.includes(status);
+    };
+    const unusedOptOuts = (mode: 'pagination' | 'errors'): ResponseHandlingFinding[] => {
+      const optOut = fixture.responseChecks?.[mode];
+      if (typeof optOut !== 'object') {
+        return [];
+      }
+      const statuses = 'statuses' in optOut ? optOut.statuses : undefined;
+      return [
+        ...(optOut.operations ?? [])
+          .filter((_, index) => !reached[mode].operations.has(index))
+          .map((ref) => describe({ ...ref, method: ref.method.toLowerCase() })),
+        ...(statuses ?? [])
+          .filter((status) => !reached[mode].statuses.has(status))
+          .map((status) => `HTTP ${status}`),
+      ].map((entry) => ({ kind: 'unused-opt-out', action, check: mode, entry }));
     };
     const hasOverrides = (fixture.responses?.length ?? 0) > 0;
     if (!ALL_MODES.some(enabled)) {
@@ -674,6 +709,12 @@ const runChecks = async ({
         }
       }
     }
+
+    for (const mode of ['pagination', 'errors'] as const) {
+      if (enabled(mode)) {
+        findings.push(...unusedOptOuts(mode));
+      }
+    }
   }
   return findings;
 };
@@ -702,6 +743,8 @@ export const describeResponseFinding = (finding: ResponseHandlingFinding): strin
       return `${action}: crashed on HTTP ${finding.status} from ${finding.operation}: ${finding.message}`;
     case 'error-swallowed':
       return `${action}: returned a result for HTTP ${finding.status} from ${finding.operation}`;
+    case 'unused-opt-out':
+      return `${action}: "responseChecks.${finding.check}" in fixtures.json lists ${finding.entry}, which the ${finding.check} check doesn't reach; remove it`;
   }
 };
 
@@ -755,7 +798,7 @@ export const describeResponseFindings = (
 };
 
 const modeOf = (finding: ResponseHandlingFinding): ResponseCheckMode =>
-  finding.kind === 'check-skipped'
+  finding.kind === 'check-skipped' || finding.kind === 'unused-opt-out'
     ? finding.check
     : finding.kind === 'boundary-failure'
       ? 'boundary'
@@ -773,7 +816,11 @@ export const formatResponseFindings = (
 ): string => {
   const lines = describeResponseFindings(findings);
   const optOuts = [
-    ...new Set(findings.map((finding) => `${finding.action} ${modeOf(finding)}`)),
+    ...new Set(
+      findings
+        .filter(({ kind }) => kind !== 'unused-opt-out')
+        .map((finding) => `${finding.action} ${modeOf(finding)}`)
+    ),
   ].map((entry) => {
     const [action, mode] = entry.split(' ');
     return `    "${action}": { "responseChecks": { "${mode}": "<why it differs on purpose>" } }`;
@@ -783,9 +830,13 @@ export const formatResponseFindings = (
       lines.length === 1 ? 'problem' : 'problems'
     } with how handlers handle responses the vendor's spec allows:`,
     ...lines.map((line) => `  - ${line}`),
-    '',
-    'Fix the handler. If it behaves this way on purpose, opt the action out of that check with a',
-    `reason in ${fixturesFile}:`,
-    ...optOuts,
+    ...(optOuts.length === 0
+      ? []
+      : [
+          '',
+          'Fix the handler. If it behaves this way on purpose, opt the action out of that check with a',
+          `reason in ${fixturesFile}:`,
+          ...optOuts,
+        ]),
   ].join('\n');
 };

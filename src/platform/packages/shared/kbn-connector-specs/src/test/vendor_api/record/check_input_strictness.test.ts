@@ -12,6 +12,9 @@ import { z } from '@kbn/zod/v4';
 import { checkInputStrictness } from './check_input_strictness';
 import { toInputJsonSchema } from './generate_action_inputs';
 
+const looseOf = (options: Parameters<typeof checkInputStrictness>[0]) =>
+  checkInputStrictness(options).loose;
+
 const call = (method: string, path: string, url: string, source = 'v1'): ContractCall =>
   ({
     request: `${method.toUpperCase()} ${url}`,
@@ -27,7 +30,7 @@ const document = (paths: Record<string, unknown>, components?: unknown): OpenApi
 
 describe('checkInputStrictness', () => {
   it('reports an input with no format where the vendor requires a uuid', () => {
-    const problems = checkInputStrictness({
+    const problems = looseOf({
       inputSchema: { type: 'object', properties: { jobId: { type: 'string' } } },
       runs: [
         {
@@ -58,7 +61,7 @@ describe('checkInputStrictness', () => {
   });
 
   it('follows a renamed input through the request URL', () => {
-    const problems = checkInputStrictness({
+    const problems = looseOf({
       inputSchema: { type: 'object', properties: { cardId: { type: 'string' } } },
       runs: [
         {
@@ -91,7 +94,7 @@ describe('checkInputStrictness', () => {
   });
 
   it('matches a query parameter whose spelling differs', () => {
-    const problems = checkInputStrictness({
+    const problems = looseOf({
       inputSchema: { type: 'object', properties: { pageSize: { type: 'integer' } } },
       runs: [{ input: { pageSize: 10 }, calls: [call('get', '/items', 'https://x.test/items')] }],
       documents: {
@@ -112,7 +115,7 @@ describe('checkInputStrictness', () => {
   });
 
   it('compares request body properties and resolves their refs', () => {
-    const problems = checkInputStrictness({
+    const problems = looseOf({
       inputSchema: { type: 'object', properties: { start: { type: 'string' } } },
       runs: [
         {
@@ -148,7 +151,7 @@ describe('checkInputStrictness', () => {
   });
 
   it('follows a body the vendor wraps, as Datadog wraps a downtime schedule', () => {
-    const problems = checkInputStrictness({
+    const problems = looseOf({
       inputSchema: { type: 'object', properties: { start: { type: 'string' } } },
       runs: [
         {
@@ -203,7 +206,7 @@ describe('checkInputStrictness', () => {
 
   it('compares an input only with the closest of the body fields its name matches', () => {
     const kinds = { type: 'string', enum: ['cidr', 'fqdn'] };
-    const problems = checkInputStrictness({
+    const problems = looseOf({
       inputSchema: {
         type: 'object',
         properties: {
@@ -268,7 +271,7 @@ describe('checkInputStrictness', () => {
 
   it('says nothing when the input is already at least as strict', () => {
     expect(
-      checkInputStrictness({
+      looseOf({
         inputSchema: {
           type: 'object',
           properties: { jobId: { type: 'string', format: 'uuid' } },
@@ -315,13 +318,45 @@ describe('checkInputStrictness', () => {
         }),
       },
     };
-    expect(checkInputStrictness(options)).toHaveLength(1);
-    expect(checkInputStrictness({ ...options, allowed: ['jobId'] })).toEqual([]);
+    expect(looseOf(options)).toHaveLength(1);
+    expect(checkInputStrictness({ ...options, allowed: ['jobId'] })).toEqual({
+      loose: [],
+      unusedAllowed: [],
+    });
+  });
+
+  it('names the deliberately loose inputs that are no looser than their vendor field', () => {
+    const options = {
+      inputSchema: {
+        type: 'object',
+        properties: { jobId: { type: 'string', format: 'uuid' }, note: { type: 'string' } },
+      },
+      runs: [
+        {
+          input: { jobId: '3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b' },
+          calls: [call('get', '/jobs/{job_id}', 'https://x.test/jobs/3f2a1b4c')],
+        },
+      ],
+      documents: {
+        v1: document({
+          '/jobs/{job_id}': {
+            get: {
+              parameters: [
+                { name: 'job_id', in: 'path', schema: { type: 'string', format: 'uuid' } },
+              ],
+            },
+          },
+        }),
+      },
+      allowed: ['jobId', 'note'],
+    };
+    expect(checkInputStrictness(options).unusedAllowed).toEqual(['jobId', 'note']);
+    expect(checkInputStrictness({ ...options, runs: [] }).unusedAllowed).toEqual([]);
   });
 
   it('says nothing about an operation no call matched', () => {
     expect(
-      checkInputStrictness({
+      looseOf({
         inputSchema: { type: 'object', properties: { jobId: { type: 'string' } } },
         runs: [{ input: { jobId: 'abc' }, calls: [] }],
         documents: {
@@ -345,7 +380,7 @@ describe('checkInputStrictness', () => {
       calls: [call('get', '/jobs/{job_id}', 'https://x.test/jobs/abc')],
     };
     expect(
-      checkInputStrictness({
+      looseOf({
         inputSchema: { type: 'object', properties: { jobId: { type: 'string' } } },
         runs: [one, { ...one, input: { jobId: 'def' } }],
         documents: {
@@ -365,7 +400,7 @@ describe('checkInputStrictness', () => {
 
   it('compares an array input against the item rules of the field it feeds', () => {
     expect(
-      checkInputStrictness({
+      looseOf({
         inputSchema: {
           type: 'object',
           properties: { tags: { type: 'array', items: { type: 'string' } } },
@@ -408,7 +443,7 @@ describe('checkInputStrictness', () => {
       }),
     });
     const check = (input: z.ZodType, value: unknown, properties: Record<string, unknown>) =>
-      checkInputStrictness({
+      looseOf({
         inputSchema: toInputJsonSchema({ input }),
         runs: [{ input: value, calls: [call('post', '/items', 'https://x.test/items')] }],
         documents: bodyDocument(properties),
@@ -493,7 +528,7 @@ describe('checkInputStrictness', () => {
 
   it('skips a call whose source it was not given, rather than comparing with another spec', () => {
     expect(
-      checkInputStrictness({
+      looseOf({
         inputSchema: { type: 'object', properties: { jobId: { type: 'string' } } },
         runs: [
           {

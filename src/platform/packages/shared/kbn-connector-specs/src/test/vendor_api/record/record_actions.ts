@@ -134,7 +134,9 @@ export type RecordingFinding =
       readonly violations: readonly Violation[];
     }
   /** An input accepts values the vendor field it feeds rejects. */
-  | { readonly kind: 'loose-input'; readonly action: string; readonly loose: LooseInput };
+  | { readonly kind: 'loose-input'; readonly action: string; readonly loose: LooseInput }
+  /** A `looseInputs` entry no gap needs: the input is no looser than the vendor field it feeds. */
+  | { readonly kind: 'unused-loose-input'; readonly action: string; readonly input: string };
 
 export interface ActionsRecording {
   /** Per action, the operations its runs matched, sorted by source, path and method. */
@@ -499,13 +501,17 @@ export const recordActions = async ({
         'name' in query ? query.name : `${query.method.toUpperCase()} ${query.path}`;
       findings.push({ kind: 'unused-query', action, operation });
     }
-    for (const loose of checkInputStrictness({
+    const strictness = checkInputStrictness({
       inputSchema: toInputJsonSchema(connector.actions[action]),
       runs,
       documents: openApiDocuments,
       allowed: fixture.looseInputs?.inputs,
-    })) {
+    });
+    for (const loose of strictness.loose) {
       findings.push({ kind: 'loose-input', action, loose });
+    }
+    for (const input of strictness.unusedAllowed) {
+      findings.push({ kind: 'unused-loose-input', action, input });
     }
     operations[action] = uniqueSorted(
       calls.flatMap(({ matched }): ManifestCall[] => {

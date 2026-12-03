@@ -623,6 +623,30 @@ describe('checkResponseHandling', () => {
         expect.objectContaining({ action: 'getEither', operation: 'v1 GET /tags' })
       );
     });
+
+    it('reports the operations and statuses it names that the check does not reach', async () => {
+      const result = await check({
+        modes: ['errors'],
+        fixtures: {
+          getEither: {
+            responseChecks: {
+              errors: {
+                reason,
+                operations: [
+                  { source: 'v1', method: 'get', path: '/items/{id}' },
+                  { source: 'v1', method: 'get', path: '/gone' },
+                ],
+                statuses: [500, 418],
+              },
+            },
+          },
+        },
+      });
+      expect(result.filter(({ kind }) => kind === 'unused-opt-out')).toEqual([
+        { kind: 'unused-opt-out', action: 'getEither', check: 'errors', entry: 'v1 GET /gone' },
+        { kind: 'unused-opt-out', action: 'getEither', check: 'errors', entry: 'HTTP 418' },
+      ]);
+    });
   });
 
   describe('an action that needs the responses in its fixture to run', () => {

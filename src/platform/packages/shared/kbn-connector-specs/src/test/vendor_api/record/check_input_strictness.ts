@@ -366,6 +366,12 @@ const closestFields = (fed: readonly FedField[]): FedField[] => {
   });
 };
 
+export interface InputStrictness {
+  readonly loose: LooseInput[];
+  /** The `allowed` inputs that are no looser than the vendor field they feed, or feed none. */
+  readonly unusedAllowed: string[];
+}
+
 /**
  * The inputs of an action that accept values its vendor rejects, found by comparing each input
  * with the vendor field it feeds. Only what the action actually called is compared, so an
@@ -376,8 +382,9 @@ export const checkInputStrictness = ({
   runs,
   documents,
   allowed = [],
-}: CheckInputStrictnessOptions): LooseInput[] => {
+}: CheckInputStrictnessOptions): InputStrictness => {
   const found = new Map<string, LooseInput>();
+  const excused = new Set<string>();
   for (const { input, calls } of runs) {
     const leaves = leavesOf(input);
     for (const call of calls) {
@@ -400,23 +407,32 @@ export const checkInputStrictness = ({
         (field) => inputFor(field, leaves, field.in === 'path' ? sent[field.name] : undefined) ?? []
       );
       for (const { field, input: path } of closestFields(fed)) {
-        if (allowed.includes(path)) {
-          continue;
-        }
         const connectorSchema = schemaAt(inputSchema, path);
         if (connectorSchema === undefined) {
           continue;
         }
-        for (const gap of compareInputStrictness(field.schema, connectorSchema)) {
+        const gaps = compareInputStrictness(field.schema, connectorSchema);
+        if (allowed.includes(path)) {
+          if (gaps.length > 0) {
+            excused.add(path);
+          }
+          continue;
+        }
+        for (const gap of gaps) {
           const problem: LooseInput = { input: path, operation, parameter: field.label, gap };
           found.set(`${path}|${operation}|${field.label}|${gap.keyword}`, problem);
         }
       }
     }
   }
-  return [...found.values()].sort((left, right) =>
-    `${left.input}${left.operation}${left.parameter}${left.gap.keyword}`.localeCompare(
-      `${right.input}${right.operation}${right.parameter}${right.gap.keyword}`
-    )
-  );
+  // An action that reached no operation shows nothing about its inputs, so none counts as unused.
+  const reachedAny = runs.some(({ calls }) => calls.length > 0);
+  return {
+    loose: [...found.values()].sort((left, right) =>
+      `${left.input}${left.operation}${left.parameter}${left.gap.keyword}`.localeCompare(
+        `${right.input}${right.operation}${right.parameter}${right.gap.keyword}`
+      )
+    ),
+    unusedAllowed: reachedAny ? allowed.filter((path) => !excused.has(path)) : [],
+  };
 };

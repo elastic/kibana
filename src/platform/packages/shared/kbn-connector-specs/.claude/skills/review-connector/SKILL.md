@@ -160,7 +160,8 @@ See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/tes
   generated values can't, such as an ID in the vendor's format. A `looseInputs` or `responseChecks`
   entry turns a check off, so its reason should name why the action is meant to differ: a refinement
   that validates the input another way, or a response the action handles on purpose. "Makes the test
-  pass" isn't a reason.
+  pass" isn't a reason. The contract test fails on an entry that no longer turns anything off, so a
+  change that tightens an input or drops a call should remove the entry too.
 - **Schema bounds**: a `.max()` tightened to make the contract test pass should match the vendor's
   documented limit, and the action's `.describe()` text should state the same limit. A `.regex()`,
   `.guid()` or `.datetime()` added for the strictness check should sit only on the input fed to the
