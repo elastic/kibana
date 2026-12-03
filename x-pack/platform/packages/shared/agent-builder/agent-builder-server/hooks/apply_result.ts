@@ -12,7 +12,6 @@ import {
   type BeforeToolCallHookContext,
   type AfterToolCallHookContext,
   type AfterExecutionHookContext,
-  type AfterExecutionFailureHookContext,
   type HookHandlerResult,
 } from './types';
 
@@ -67,13 +66,6 @@ export function applyAfterExecutionResult(
 /**
  * Map of each hook lifecycle to its corresponding apply-result function.
  */
-export function applyAfterExecutionFailureResult(
-  context: AfterExecutionFailureHookContext,
-  _result: void | HookHandlerResult<HookLifecycle.afterExecutionFailure>
-): AfterExecutionFailureHookContext {
-  return context;
-}
-
 export type ApplyHookResultByLifecycle = {
   [K in HookLifecycle]: (
     context: HookContextByLifecycle[K],
@@ -86,5 +78,4 @@ export const applyHookResultByLifecycle: ApplyHookResultByLifecycle = {
   [HookLifecycle.beforeToolCall]: applyBeforeToolCallResult,
   [HookLifecycle.afterToolCall]: applyAfterToolCallResult,
   [HookLifecycle.afterExecution]: applyAfterExecutionResult,
-  [HookLifecycle.afterExecutionFailure]: applyAfterExecutionFailureResult,
 };

@@ -1048,29 +1048,6 @@ export class NightshiftInvestigationsClient {
     return this.ensureInvestigationConversation(investigationId, executionId, false, reason);
   }
 
-  async markRoundFailed({
-    investigationId,
-    roundId,
-    reason,
-  }: {
-    investigationId: string;
-    roundId: string;
-    reason: string;
-  }): Promise<void> {
-    const { agentBuilder } = this.requireWriteDeps();
-    const conversations = await agentBuilder.conversations.getScopedClient({
-      request: this.request,
-    });
-    const error = await this.recordInvestigationRunFailure({
-      conversations,
-      conversationId: investigationId,
-      executionId: roundId,
-      reason,
-      eventType: INVESTIGATION_RUN_FAILED_EVENT_TYPE,
-    });
-    if (error) throw error;
-  }
-
   private async ensureInvestigationConversation(
     investigationId: string,
     executionId: string,

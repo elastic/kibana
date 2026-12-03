@@ -415,7 +415,6 @@ export interface AgentHandlerContext {
    * Id of the parent execution that spawned this one, when applicable.
    */
   parentExecutionId?: string;
-  workflowExecutionId?: string;
   /**
    * How this run relates to its conversation, see {@link ExecutionConversationAccess}.
    */

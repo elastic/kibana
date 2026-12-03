@@ -26,6 +26,7 @@ import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extens
 import type { InvestigationAttachmentDocService } from '@kbn/agentic-investigations-plugin/server';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { LockManagerService } from '@kbn/lock-manager';
+import { INVESTIGATION_TEMPLATE_ID } from '@kbn/agentic-investigations-plugin/common';
 import type { NightshiftInvestigationsConfig } from './config';
 import {
   InvestigationLocatorDefinition,
@@ -59,6 +60,7 @@ import { sendNotificationsStepDefinition } from './step_definitions/send_notific
 import { handleInvestigationFailureStepDefinition } from './step_definitions/handle_investigation_failure';
 import { renderSlackMessageStepDefinition } from './step_definitions/render_slack_message';
 import { triggerInvestigationStepDefinition } from './step_definitions/trigger_investigation';
+import { investigationRoundAttributionStepDefinition } from './step_definitions/investigation_round_attribution';
 import { followUpRecoveredAlertStepDefinition } from './step_definitions/follow_up_recovered_alert';
 import { classifyOnlineEvalsRoundStepDefinition } from './step_definitions/classify_online_evals_round';
 import { scoreOnlineEvalsRoundStepDefinition } from './step_definitions/score_online_evals_round';
@@ -106,8 +108,6 @@ import { registerInvestigationsWorkflowTriggers } from './workflows/triggers/reg
 import type { NightshiftAgentTypeOptions } from './agents/investigation';
 import { registerInvestigationAgentType } from './agents/investigation';
 import { registerFindingsRecorder } from './findings_recorder';
-import { registerOnlineEvalsHook } from './online_evals/register_online_evals_hook';
-import { registerRoundLifecycleHooks } from './round_lifecycle/register_round_lifecycle_hooks';
 import { createRecorderProposals } from './findings_recorder/proposals_adapter';
 import { createRecorderWorkspace } from './findings_recorder/workspace_tools';
 import { registerDecisionTreeReinforcementAgentType } from './agents/decision_tree_reinforcement';
@@ -397,6 +397,19 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           logger: this.logger,
         })
       );
+      plugins.agentBuilder.conversations.enableUpdatedTrigger({
+        templateIds: [INVESTIGATION_TEMPLATE_ID],
+        isEnabled: async (request) => {
+          const spaceId = this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+          const [{ savedObjects, uiSettings }] = await core.getStartServices();
+          const { status } = await this.getInvestigationAvailability().handler({
+            request,
+            spaceId,
+            uiSettings: uiSettings.asScopedToClient(savedObjects.getScopedClient(request)),
+          });
+          return status === 'available';
+        },
+      });
       const config = this.ctx.config.get();
       const nightshiftAgentOptions: NightshiftAgentTypeOptions = {
         sandboxEnabled: plugins.sandbox?.isAvailable ?? false,
@@ -476,13 +489,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           logger: this.logger.get('findings_recorder'),
         });
       }
-      registerRoundLifecycleHooks({
-        agentBuilder: plugins.agentBuilder,
-        deps: {
-          getInvestigationsClient: (request) => this.getInvestigationsClient(request),
-          logger: this.logger.get('round_lifecycle'),
-        },
-      });
       plugins.agentBuilder.tools.register(createTimeConverterTool());
       const sandboxToolAvailability = createSandboxToolAvailability({
         getDeps: () => ({ featureFlags: this.featureFlags, security: this.securityStart }),
@@ -597,24 +603,16 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           )
         );
         plugins.workflowsExtensions.registerStepDefinition(
+          investigationRoundAttributionStepDefinition({
+            getAgentBuilder: () => this.agentBuilder,
+            getWorkflowsManagement: () => this.workflowsManagement,
+          })
+        );
+        plugins.workflowsExtensions.registerStepDefinition(
           followUpRecoveredAlertStepDefinition(this.getInvestigationsClient)
         );
         const isOnlineEvalsPaused = createIsOnlineEvalsPaused(core.getStartServices);
         const shouldIncludeExplanations = createShouldIncludeExplanations(core.getStartServices);
-        if (plugins.agentBuilder) {
-          registerOnlineEvalsHook({
-            agentBuilder: plugins.agentBuilder,
-            deps: {
-              getAgentBuilder: () => this.agentBuilder,
-              getWorkflowsManagement: () => this.workflowsManagement,
-              getSpaceId: (request) =>
-                this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
-              isEvalsAvailable: () => this.evals !== undefined,
-              isPaused: isOnlineEvalsPaused,
-              logger: this.logger.get('online_evals'),
-            },
-          });
-        }
         plugins.workflowsExtensions.registerStepDefinition(
           classifyOnlineEvalsRoundStepDefinition({
             getAgentBuilder: () => this.agentBuilder,

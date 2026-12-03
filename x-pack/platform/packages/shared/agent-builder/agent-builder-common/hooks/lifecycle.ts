@@ -15,7 +15,6 @@ export enum HookLifecycle {
   beforeToolCall = 'beforeToolCall',
   afterToolCall = 'afterToolCall',
   afterExecution = 'afterExecution',
-  afterExecutionFailure = 'afterExecutionFailure',
 }
 
 /**

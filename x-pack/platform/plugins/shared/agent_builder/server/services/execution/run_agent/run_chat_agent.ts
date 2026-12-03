@@ -143,7 +143,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     renderers,
     conversationClient,
     conversationAccess,
-    workflowExecutionId,
   } = context;
   const storesConversation = conversationAccess === 'readWrite';
 
@@ -280,7 +279,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     nextInput: processedConversation.nextInput,
     agentId,
     runAs: context.runAs,
-    workflowExecutionId,
     conversationId: conversation?.id,
     conversationAccess,
     roundExecutionIndex,
@@ -645,7 +643,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         abortSignal,
         agentId,
         runAs: context.runAs,
-        workflowExecutionId,
         round,
         conversationId: conversation?.id,
         conversationAccess,

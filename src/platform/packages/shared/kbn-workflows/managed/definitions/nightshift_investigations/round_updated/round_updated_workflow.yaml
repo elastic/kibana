@@ -1,0 +1,52 @@
+version: '1'
+name: Nightshift Round Updated
+description: >
+  Runs when an investigation conversation round ends. Rounds started by a chat turn, not by an
+  investigation workflow run, are scored with online evals.
+enabled: true
+settings:
+  run_as: __SERVICE_ACCOUNT_ID__
+tags:
+  - observability
+  - investigation
+  - nightshift
+
+triggers:
+  - type: ai.conversation.updated
+    on:
+      # Failed and aborted writes reach the trigger without a user identity, so their runs can't
+      # start. Agent Builder already shows failed rounds.
+      condition: 'event.templateId: "investigation" and event.eventTypes: "execution_terminated"'
+
+steps:
+  - name: attribute_round
+    type: nightshift.investigationRoundAttribution
+    with:
+      executionId: '{{ event.executionId }}'
+      conversationId: '{{ event.conversationId }}'
+
+  - name: classify_for_online_evals
+    type: nightshift.onlineEvals.classifyRound
+    if: "${{ steps.attribute_round.output.is_nightshift_converse_round == true and steps.attribute_round.output.round_status == 'completed' }}"
+    with:
+      investigation_id: '{{ event.conversationId }}'
+      investigation_started_at: '{{ steps.attribute_round.output.round_started_at }}'
+    on-failure:
+      continue: true
+
+  # Started without waiting, so the judges run after this run ends. The scoring workflow has no
+  # account of its own and runs as this run's.
+  - name: start_online_evals
+    type: workflow.executeAsync
+    if: '${{ steps.classify_for_online_evals.output.should_score == true }}'
+    with:
+      workflow-id: system-nightshift-online-evals
+      run-as-mode: inherit
+      inputs:
+        investigation_id: '{{ event.conversationId }}'
+        round_id: '{{ steps.classify_for_online_evals.output.round_id }}'
+        round_kind: '{{ steps.classify_for_online_evals.output.round_kind }}'
+        investigation_started_at: '{{ steps.attribute_round.output.round_started_at }}'
+        investigation_ended_at: '{{ "now" | date: "%Y-%m-%dT%H:%M:%S.%L%:z" }}'
+    on-failure:
+      continue: true

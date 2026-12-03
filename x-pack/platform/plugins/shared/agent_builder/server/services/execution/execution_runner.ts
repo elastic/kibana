@@ -9,7 +9,6 @@ import {
   merge,
   of,
   from,
-  defer,
   concat,
   filter,
   identity,
@@ -31,11 +30,7 @@ import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type {
-  ExecutionConversationAccess,
-  HooksServiceStart,
-  RunAgentFn,
-} from '@kbn/agent-builder-server';
+import type { ExecutionConversationAccess, RunAgentFn } from '@kbn/agent-builder-server';
 import type { ConversationOperation } from '@kbn/agent-builder-server/execution';
 import type { ChatEvent, ConverseInput, ConversationRoundAuthor } from '@kbn/agent-builder-common';
 import {
@@ -45,7 +40,6 @@ import {
   isRoundInterruptedEvent,
   isAgentBuilderError,
   AgentExecutionMode,
-  HookLifecycle,
   createInternalError,
   normalizeInteractive,
   DEFAULT_CONVERSATION_TITLE,
@@ -111,7 +105,6 @@ export interface AgentExecutionDeps {
   trackingService?: TrackingService;
   analyticsService?: AnalyticsService;
   searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
-  hooks: HooksServiceStart;
 }
 
 export const setUserAttributes = (
@@ -251,28 +244,6 @@ const handleConversationExecution = async ({
           subagentCreation,
         });
   const conversationAccess = toConversationAccess({ storeConversation, conversationOperation });
-
-  // Every way a conversation run fails ends here once: a setup error, or an error in the stream.
-  const notifyFailure = async (error: Error): Promise<void> => {
-    try {
-      await deps.hooks.run(HookLifecycle.afterExecutionFailure, {
-        request,
-        agentId,
-        runAs: execution.runAs?.serviceAccountId,
-        workflowExecutionId,
-        error,
-        aborted: abortSignal.aborted,
-        roundId,
-        conversationId: conversation.id,
-        conversationAccess,
-        conversationAccessControl: conversation.access_control,
-      });
-    } catch (hookError) {
-      logger.error(
-        `Failure hooks failed: ${hookError instanceof Error ? hookError.message : String(hookError)}`
-      );
-    }
-  };
 
   // Matches the receipt-time write's timestamp, so a rebuilt interruption event lands with the
   // same created_at rather than moving to when this run picked the record up.
@@ -435,12 +406,6 @@ const handleConversationExecution = async ({
           // Graceful cancellation first, so an abort is normalised to RequestAbortedError before the
           // interruption tracker classifies the error.
           handleCancellation(abortSignal),
-          catchError((error) =>
-            defer(async () => {
-              await notifyFailure(toClientError(error));
-              throw error;
-            })
-          ),
           storeConversation
             ? trackExecutionInterruption({
                 persist: ({ error, interrupted, completed }) =>
@@ -518,7 +483,6 @@ const handleConversationExecution = async ({
           logger,
         })
       : [];
-    await notifyFailure(normalized);
     // Surfaced as a stream — the persisted terminal, then the error — so live clients and
     // followers see the same thing a reloaded conversation shows, and the stream-based status
     // writers record the outcome exactly as they do for a failure mid-run.
