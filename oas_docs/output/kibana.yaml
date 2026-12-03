@@ -152215,7 +152215,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Resume a paused workflow execution with the provided input.<br/><br/>[Required authorization] Route required privileges: workflowsManagement:execute.
+        Resume a paused workflow execution with the provided input. Also continues a debug test run paused at a breakpoint.<br/><br/>[Required authorization] Route required privileges: workflowsManagement:execute.
       operationId: post-workflows-executions-executionid-resume
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -152250,10 +152250,10 @@ paths:
                 input:
                   additionalProperties:
                     nullable: true
-                  description: Input data to resume the execution with.
+                  description: Input data to resume the execution with. At a breakpoint, an empty object continues with the step's current input and a non-empty object replaces it. Replacing it requires permission to edit the workflow, and `manage_security` if the workflow runs as a service account (`settings.run_as`).
                   type: object
                 stepExecutionId:
-                  description: Step execution ID of the HITL wait to claim. When omitted, the server looks up the waiting step.
+                  description: Step execution ID of the HITL wait or breakpoint pause to claim. When omitted, the server looks up the waiting step.
                   maxLength: 1024
                   minLength: 1
                   type: string
@@ -153307,11 +153307,11 @@ paths:
               properties:
                 debug:
                   additionalProperties: false
-                  description: 'Debug options for the test run: step mocks and breakpoints. Debugging a saved workflow requires permission to edit it.'
+                  description: 'Debug options for the test run: step mocks and breakpoints. Debugging a saved workflow requires permission to edit it. Debugging a workflow that runs as a service account (`settings.run_as`) also requires the `manage_security` cluster privilege.'
                   type: object
                   properties:
                     breakpoints:
-                      description: Names of the steps to pause at. Each name must match the `name` of a step in the workflow YAML. Execution pauses before that step runs. Ignored unless `enabled` is `true`. Steps inside parallel branches don't pause.
+                      description: Names of the steps to pause at, before each step runs. To continue, use the resume execution API. Names that don't match a step are ignored. Flow-control steps such as `if` and `foreach`, and steps in parallel branches, don't pause.
                       items:
                         maxLength: 512
                         minLength: 1
@@ -153319,7 +153319,7 @@ paths:
                       maxItems: 200
                       type: array
                     enabled:
-                      description: Enables debug mode. When `true`, steps use their mock definitions and execution pauses at breakpoints. When `false`, both are ignored.
+                      description: When `true`, steps with a `mock` return the mocked output or error instead of running, and execution pauses at breakpoints. When `false`, mocks and breakpoints are ignored and steps run normally, including calls to connectors and external services.
                       type: boolean
                   required:
                     - enabled
