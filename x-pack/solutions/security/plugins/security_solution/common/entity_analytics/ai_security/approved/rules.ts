@@ -73,6 +73,10 @@ export const buildApprovalRuleBody = (
   interval: '5m',
   from: 'now-30m',
   to: 'now',
+  // The rule reads the sessions written since its last run. A summary's @timestamp is when the session started,
+  // so a session the job writes late, or writes again, would fall outside the window by that field.
+  timestamp_override: 'event.ingested',
+  timestamp_override_fallback_disabled: true,
   risk_score: 47,
   severity: 'medium' as const,
   enabled: true,
@@ -87,7 +91,7 @@ export const buildApprovalRuleBody = (
   ],
   alert_suppression: {
     group_by: [...SESSION_SUPPRESSION_FIELDS],
-    duration: { value: 7, unit: 'd' as const },
+    duration: { value: 168, unit: 'h' as const },
     missing_fields_strategy: 'suppress' as const,
   },
 });

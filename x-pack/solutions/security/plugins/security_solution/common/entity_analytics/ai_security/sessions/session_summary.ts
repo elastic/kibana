@@ -51,7 +51,12 @@ export const SESSION_SOURCES_FIELD = 'ai_agent_session.sources';
  */
 export interface AiAgentSessionSummary {
   readonly '@timestamp': string;
-  readonly event: { readonly start: string; readonly end?: string };
+  readonly event: {
+    readonly start: string;
+    readonly end?: string;
+    /** When the job last wrote this summary. Set at write, so a rule can read the sessions written since its last run. */
+    readonly ingested?: string;
+  };
   readonly gen_ai: {
     readonly agent: {
       /**
@@ -106,7 +111,9 @@ export const AI_AGENT_SESSION_MAPPINGS = {
   dynamic: 'strict',
   properties: {
     '@timestamp': { type: 'date' },
-    event: { properties: { start: { type: 'date' }, end: { type: 'date' } } },
+    event: {
+      properties: { start: { type: 'date' }, end: { type: 'date' }, ingested: { type: 'date' } },
+    },
     gen_ai: {
       properties: {
         agent: { properties: { id: { type: 'keyword' }, name: { type: 'keyword' } } },

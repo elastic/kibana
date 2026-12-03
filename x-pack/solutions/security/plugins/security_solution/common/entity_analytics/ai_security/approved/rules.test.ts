@@ -32,7 +32,7 @@ describe('the approval rules', () => {
     expect(body.index).toEqual(['.ai-agent-sessions-gen-v22-off']);
     expect(body.alert_suppression).toEqual({
       group_by: ['ai_agent_session.id', 'process.entity_id'],
-      duration: { value: 7, unit: 'd' },
+      duration: { value: 168, unit: 'h' },
       missing_fields_strategy: 'suppress',
     });
     expect(body.exceptions_list).toEqual([
@@ -43,6 +43,12 @@ describe('the approval rules', () => {
         namespace_type: 'single',
       },
     ]);
+  });
+
+  it('read the time the job wrote a summary, not when the session started, so a session written late is not missed', () => {
+    const body = buildApprovalRuleBody(tools, 'gen-v22-off', 'saved-object-id');
+    expect(body.timestamp_override).toBe('event.ingested');
+    expect(body.timestamp_override_fallback_disabled).toBe(true);
   });
 
   it('match every session that has the field the exception tests, so a session with no account never matches the domain rule', () => {

@@ -55,6 +55,7 @@ export const writeSessions = async (
   summaries: readonly AiAgentSessionSummary[]
 ): Promise<{ written: number; failed: number }> => {
   const index = getAiAgentSessionIndex(namespace);
+  const ingested = new Date().toISOString();
   let failed = 0;
   for (let start = 0; start < summaries.length; start += WRITE_CHUNK_SIZE) {
     const chunk = summaries.slice(start, start + WRITE_CHUNK_SIZE);
@@ -62,7 +63,7 @@ export const writeSessions = async (
       refresh: false,
       operations: chunk.flatMap((doc) => [
         { index: { _index: index, _id: getSessionDocId(doc) } },
-        doc,
+        { ...doc, event: { ...doc.event, ingested } },
       ]),
     });
     failed += response.items.filter((item) => item.index?.error).length;
