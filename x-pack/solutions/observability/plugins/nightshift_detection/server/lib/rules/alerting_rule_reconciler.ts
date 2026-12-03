@@ -243,16 +243,22 @@ const fitRulesToBudget = ({
     .filter(({ id, enabled }) => enabled && !leaving.has(id))
     .reduce((sum, { every }) => sum + getRunsPerMinute(every), 0);
 
+  // A rule to turn on runs on the schedule Alerting holds, which a hand edit may have changed.
+  const everyById = new Map(existing.map(({ id, every }) => [id, every]));
+  const withCost = (rule: DesiredRule) => ({
+    rule,
+    cost: getRunsPerMinute(everyById.get(rule.id) ?? rule.data.schedule.every),
+  });
+  const byCostThenId = (a: ReturnType<typeof withCost>, b: ReturnType<typeof withCost>) =>
+    a.cost - b.cost || (a.rule.id < b.rule.id ? -1 : 1);
   const candidates = [...changes.toCreate.filter(({ enabled }) => enabled), ...changes.toEnable]
-    .map((rule) => ({ rule, cost: getRuleRunsPerMinute(rule) }))
-    .sort((a, b) => a.cost - b.cost || (a.rule.id < b.rule.id ? -1 : 1));
+    .map(withCost)
+    .sort(byCostThenId);
 
-  const admitted = new Set<string>();
   const skipped: Array<{ rule_id: string; reason: string }> = [];
   candidates.forEach(({ rule, cost }) => {
     if (used + cost <= maxRunsPerMinute + BUDGET_TOLERANCE) {
       used += cost;
-      admitted.add(rule.id);
       return;
     }
     skipped.push({
