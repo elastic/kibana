@@ -26,6 +26,7 @@ import { type Document, isMap, parseDocument, stringify as stringifyYaml } from 
 import { CodeEditor } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { YAML_LANG_ID } from '@kbn/monaco';
+import type { monaco } from '@kbn/monaco';
 import {
   ensureWorkflowGraphEuiIcons,
   resolveNodeChipStyle,
@@ -79,6 +80,11 @@ export interface TriggerConfigPanelProps {
   readonly readOnly?: boolean;
   /** Read-only footer action: show this trigger in the workflow's YAML. */
   readonly onOpenInYaml?: () => void;
+  /**
+   * Mount hook for the YAML tab's `CodeEditor` — the stateful shell uses this to validate the
+   * fragment inside the full workflow (see `useStepFragmentYamlSupport`), not as a workflow of its own.
+   */
+  readonly onYamlEditorMount?: (editor: monaco.editor.IStandaloneCodeEditor) => void;
 }
 
 type ParametersMode = 'form' | 'yaml';
@@ -146,6 +152,7 @@ export function TriggerConfigPanel({
   onFragmentChange,
   readOnly = false,
   onOpenInYaml,
+  onYamlEditorMount,
 }: TriggerConfigPanelProps) {
   const { euiTheme } = useEuiTheme();
   const [parametersMode, setParametersMode] = useState<ParametersMode>('form');
@@ -504,6 +511,7 @@ export function TriggerConfigPanel({
                   chromeOverrides={workflowsEditorChromeOverrides}
                   value={fragment}
                   onChange={setFragment}
+                  editorDidMount={onYamlEditorMount}
                   height="100%"
                   aria-label={i18n.translate('workflows.triggerConfigPanel.yamlAriaLabel', {
                     defaultMessage: 'Trigger YAML',

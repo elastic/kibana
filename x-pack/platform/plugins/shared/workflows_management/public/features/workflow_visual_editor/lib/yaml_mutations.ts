@@ -421,6 +421,24 @@ export const getTriggerFragment = (yaml: string, triggerIndex: number): string |
 };
 
 /**
+ * Source character range `[start, end)` of the trigger at `triggerIndex`, like
+ * `getStepSourceRange` is for a step.
+ */
+export const getTriggerSourceRange = (
+  yaml: string,
+  triggerIndex: number
+): readonly [number, number] | undefined => {
+  const doc = parseDocument(yaml);
+  const triggers = isMap(doc.contents) ? doc.contents.get('triggers') : undefined;
+  if (!isSeq(triggers) || triggerIndex < 0 || triggerIndex >= triggers.items.length) {
+    return undefined;
+  }
+  const item = triggers.items[triggerIndex];
+  if (!isMap(item) || !item.range) return undefined;
+  return [item.range[0], item.range[1]];
+};
+
+/**
  * Replaces the trigger at `triggerIndex` with the parsed fragment. Comments and
  * unknown keys inside the fragment are carried over verbatim.
  */
