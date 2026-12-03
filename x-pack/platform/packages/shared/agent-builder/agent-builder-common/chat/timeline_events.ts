@@ -120,6 +120,9 @@ export enum TimelineEventType {
   attachmentUpdated = 'attachment_updated',
   attachmentDeleted = 'attachment_deleted',
   attachmentRestored = 'attachment_restored',
+  // Threads
+  threadStarted = 'thread_started',
+  threadCreated = 'thread_created',
 }
 
 /** Fields the server fills in when an event is accepted; absent on producer input. */
@@ -134,8 +137,10 @@ export interface ServerAssignedEventFields {
  * `TType` is open here; `BaseTimelineEventInput` re-adds the `TimelineEventType` constraint so
  * the closed `TimelineEvent` union and all existing narrowing remain unaffected.
  */
-export interface ConversationEventInput<TType extends string = string, TData = object>
-  extends Partial<ServerAssignedEventFields> {
+export interface ConversationEventInput<
+  TType extends string = string,
+  TData = object,
+> extends Partial<ServerAssignedEventFields> {
   /** The event type discriminator. */
   type: TType;
   /** The type-specific payload. */
@@ -149,7 +154,7 @@ export interface ConversationEventInput<TType extends string = string, TData = o
 /** A stored conversation event: producer fields plus server-assigned fields made required. */
 export type ConversationEvent<
   TType extends string = string,
-  TData = object
+  TData = object,
 > = ConversationEventInput<TType, TData> & ServerAssignedEventFields;
 
 /** The fields a producer supplies for a timeline event. */
@@ -216,6 +221,38 @@ export type AgentMessageEvent = BaseTimelineEvent<
 
 /** A message that starts a run or is read by the next one, whoever posted it. */
 export type MessageEvent = UserMessageEvent | AgentMessageEvent;
+
+/** A pure marker: the thread's link to its parent lives on the conversation. */
+export type ThreadStartedEventData = Record<string, never>;
+/** The first event of a thread's own history, after the events copied from its parent. */
+export type ThreadStartedEvent = BaseTimelineEvent<
+  TimelineEventType.threadStarted,
+  ThreadStartedEventData
+>;
+
+export interface ThreadCreatedEventData {
+  /** The thread's conversation id. */
+  conversation_id: string;
+  /** The last parent event the thread copied, absent when it copied none. */
+  cut_event_id?: string;
+}
+/** Written on the parent when a thread is started from it. */
+export type ThreadCreatedEvent = BaseTimelineEvent<
+  TimelineEventType.threadCreated,
+  ThreadCreatedEventData
+>;
+
+export const isThreadStartedEvent = (event: { type: string }): event is ThreadStartedEvent =>
+  event.type === TimelineEventType.threadStarted;
+
+export const isThreadCreatedEvent = (event: { type: string }): event is ThreadCreatedEvent =>
+  event.type === TimelineEventType.threadCreated;
+
+/** True for the standalone events a thread writes, on itself or on its parent. */
+export const isThreadEvent = (event: {
+  type: string;
+}): event is ThreadStartedEvent | ThreadCreatedEvent =>
+  isThreadStartedEvent(event) || isThreadCreatedEvent(event);
 
 export const isMessageEvent = <E extends { type: string }>(
   event: E
@@ -616,7 +653,9 @@ export type TimelineEvent =
   | AttachmentAddedEvent
   | AttachmentUpdatedEvent
   | AttachmentDeletedEvent
-  | AttachmentRestoredEvent;
+  | AttachmentRestoredEvent
+  | ThreadStartedEvent
+  | ThreadCreatedEvent;
 
 /** A timeline event as supplied by a caller, before the server assigns id/created_at/actor. */
 export type TimelineEventInput =
@@ -631,7 +670,9 @@ export type TimelineEventInput =
   | BaseTimelineEventInput<TimelineEventType.attachmentAdded, AttachmentAddedEventData>
   | BaseTimelineEventInput<TimelineEventType.attachmentUpdated, AttachmentUpdatedEventData>
   | BaseTimelineEventInput<TimelineEventType.attachmentDeleted, AttachmentDeletedEventData>
-  | BaseTimelineEventInput<TimelineEventType.attachmentRestored, AttachmentRestoredEventData>;
+  | BaseTimelineEventInput<TimelineEventType.attachmentRestored, AttachmentRestoredEventData>
+  | BaseTimelineEventInput<TimelineEventType.threadStarted, ThreadStartedEventData>
+  | BaseTimelineEventInput<TimelineEventType.threadCreated, ThreadCreatedEventData>;
 
 /**
  * The run lock held on a conversation while an execution is active.
@@ -774,10 +815,10 @@ export type ValidConversationEventType<T extends string> =
   T extends `${string}${typeof CONVERSATION_EVENT_ID_DELIMITER}${string}`
     ? never
     : T extends ReservedConversationEventType
-    ? never
-    : T extends BuiltInConversationEventTypeValue
-    ? never
-    : T;
+      ? never
+      : T extends BuiltInConversationEventTypeValue
+        ? never
+        : T;
 
 /**
  * Validates a conversation event type name at runtime, throwing a descriptive error if invalid.

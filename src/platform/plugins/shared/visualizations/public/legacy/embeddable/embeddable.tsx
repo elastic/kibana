@@ -12,7 +12,7 @@ import { cloneDeep } from 'lodash';
 import * as Rx from 'rxjs';
 import { merge } from 'rxjs';
 import { debounceTime, distinctUntilChanged, map, skip } from 'rxjs';
-import { RenderCompleteDispatcher } from '@kbn/kibana-utils-plugin/public';
+import { RenderCompleteDispatcher } from '@kbn/kibana-utils-browser';
 import type { Adapters } from '@kbn/inspector-plugin/public';
 import type {
   EmbeddableError,
@@ -34,9 +34,8 @@ function getPanelDescription(input: EmbeddableInput, output: EmbeddableOutput) {
 export abstract class Embeddable<
   TEmbeddableInput extends EmbeddableInput = EmbeddableInput,
   TEmbeddableOutput extends EmbeddableOutput = EmbeddableOutput,
-  TNode = any
-> implements IEmbeddable<TEmbeddableInput, TEmbeddableOutput, TNode>
-{
+  TNode = any,
+> implements IEmbeddable<TEmbeddableInput, TEmbeddableOutput, TNode> {
   static runtimeId: number = 0;
 
   public readonly runtimeId = Embeddable.runtimeId++;

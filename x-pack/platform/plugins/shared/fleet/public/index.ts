@@ -101,9 +101,9 @@ export { FleetStatusProvider } from './hooks/use_fleet_status';
 export type { FleetStatusProviderProps } from './hooks/use_fleet_status';
 
 export const LazyPackagePolicyInputVarField = lazy(() =>
-  import(
-    './applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_input_var_field'
-  ).then((module) => ({ default: module.PackagePolicyInputVarField }))
+  import('./applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_input_var_field').then(
+    (module) => ({ default: module.PackagePolicyInputVarField })
+  )
 );
 export type { PackageListGridProps } from './applications/integrations/sections/epm/components/package_list_grid';
 export type { AvailablePackagesHookType } from './applications/integrations/sections/epm/screens/home/hooks/use_available_packages';
@@ -116,9 +116,7 @@ export const PackageList = () => {
   return import('./applications/integrations/sections/epm/components/package_list_grid');
 };
 export const AvailablePackagesHook = () => {
-  return import(
-    './applications/integrations/sections/epm/screens/home/hooks/use_available_packages'
-  );
+  return import('./applications/integrations/sections/epm/screens/home/hooks/use_available_packages');
 };
 export const LocalSearchHook = () => {
   return import('./applications/integrations/hooks/use_local_search');
@@ -239,7 +237,7 @@ export { KibanaVersionContext } from './hooks/use_kibana_version';
 // See: public/hooks/use_flyout_context.tsx
 export { FlyoutContextProvider } from './hooks/use_flyout_context';
 
-// AgentEnrollmentFlyout — ingest_hub is the first plugin to render this outside Fleet.
+// AgentEnrollmentFlyout — rendered by Ingest Hub (public/ingest_hub) outside the Fleet app.
 // Justification: ~1500 lines of platform-tab / enroll-command / root-privileges /
 // confirmation logic that must stay bit-identical; duplicating it guarantees drift.
 // Two providers MUST be present in the host app for this to render without throwing:
@@ -266,7 +264,7 @@ export interface AgentEnrollmentFlyoutProps {
 // AgentPolicy is required by AgentEnrollmentFlyoutProps — type-only, zero bundle cost.
 export type { AgentPolicy, NewAgentPolicy } from './types';
 
-// Agent policy integration form and validation — used by ingest_hub to render the policy config step.
+// Agent policy integration form and validation — used by Ingest Hub (public/ingest_hub) to render the policy config step.
 // Lazy-loaded to avoid pulling Fleet's applications/ subtree into the eager page-load bundle.
 export const LazyAgentPolicyIntegrationForm = lazy(() =>
   import('./applications/fleet/sections/agent_policy/components/agent_policy_integration').then(
@@ -284,7 +282,7 @@ export const LazyAwsTemporaryKeysForm = lazy(() =>
 );
 export type { AwsTemporaryKeysFormProps } from './components/cloud_connector/aws_connect_setup/aws_temporary_keys_form';
 
-// Agent policies query — used by the agent-based policy selector in ingest_hub
+// Agent policies query — used by the agent-based policy selector in Ingest Hub (public/ingest_hub)
 export {
   useGetAgentPoliciesQuery,
   useBulkGetAgentPoliciesQuery,
@@ -307,7 +305,7 @@ export { useGetEnrollmentAPIKeysQuery } from './hooks/use_request/enrollment_api
 export { sendCreateAgentPolicyWithPackagePolicies } from './hooks/use_request/agent_policy';
 export { sendGetPackagePolicies } from './hooks/use_request/package_policy';
 
-// Package policy creation — used by the existing-agent-policy path in ingest_hub
+// Package policy creation — used by the existing-agent-policy path in Ingest Hub (public/ingest_hub)
 export { sendCreatePackagePolicyForRq as sendCreatePackagePolicy } from './hooks/use_request/package_policy';
 
 // Agents of a set of agent policies and the incoming-data check — used by step 4 to resolve the

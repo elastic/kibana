@@ -14,7 +14,9 @@ import { CoreStart, Request } from '@kbn/core-di-server';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import type { NightshiftSourcesServerStart } from '@kbn/nightshift-sources-plugin/server';
 import type { SignificantEventsServerStart } from '@kbn/significant-events-plugin/server';
+import { ActivityLog, DataStreamActivityLog } from '../activity/activity_log';
 import { EngineHttpError } from '../errors/engine_http_error';
+import { getTooManySourcesMessage } from '../error_messages';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { getErrorMessage } from '../errors/get_error_message';
 import { DetectionRulesClient } from '../rules/tokens';
@@ -27,9 +29,10 @@ const MAX_LISTED_SOURCES = 10_000;
 type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
 
 /**
- * Runs a tick or a rule reconciliation in its own scope: it forks the container, binds what is read
- * as the account behind a request, so the services resolved in it know no identity, and releases the
- * scope once the work is done.
+ * Runs work done as the space's account, such as a tick, a rule reconciliation or a read of its
+ * rules, in its own scope: it forks the container, binds what is read as the account behind a
+ * request, so the services resolved in it know no identity, and releases the scope once the work is
+ * done.
  */
 @injectable()
 export class AccountScope {
@@ -37,6 +40,8 @@ export class AccountScope {
     @inject(CoreStart('injection')) private readonly injection: CoreDiServiceStart,
     @inject(CoreStart('elasticsearch'))
     private readonly elasticsearch: CoreStartContract['elasticsearch'],
+    @inject(CoreStart('dataStreams'))
+    private readonly dataStreams: CoreStartContract['dataStreams'],
     @inject(PluginStart<NightshiftSourcesServerStart>('nightshiftSources'))
     private readonly nightshiftSources: NightshiftSourcesServerStart,
     @inject(PluginStart<SignificantEventsServerStart>('significantEvents'))
@@ -50,21 +55,28 @@ export class AccountScope {
    * Runs `fn` in a scope built for the account, then releases the scope, whether `fn` succeeded or
    * not.
    * @param accountRequest A request authenticated as the space's detection service account.
+   * @param runId Stamped on what the work records in the activity log.
    */
   public async run<T>({
     accountRequest,
     spaceId,
+    runId,
     fn,
   }: {
     accountRequest: KibanaRequest;
     spaceId: string;
+    runId: string;
     fn: (scope: AccountScopeContainer) => Promise<T>;
   }): Promise<T> {
-    const scope = await this.fork({ accountRequest, spaceId });
+    const scope = await this.fork({ accountRequest, spaceId, runId });
 
     try {
       return await fn(scope);
     } finally {
+      // Once per run, also when the work throws. A tick flushes after its run lock is released, a
+      // reconciliation inside its lock, so the flush gives up on a slow write; it never throws, so a
+      // lost entry never fails the work.
+      await scope.get(ActivityLog).flush();
       // A failing cleanup must not replace the work's result, or its own error, with another one.
       try {
         await scope.unbindAllAsync();
@@ -77,15 +89,26 @@ export class AccountScope {
   private async fork({
     accountRequest,
     spaceId,
+    runId,
   }: {
     accountRequest: KibanaRequest;
     spaceId: string;
+    runId: string;
   }): Promise<AccountScopeContainer> {
     // Branded before forking, so a malformed id throws without leaving a forked container behind.
     const space = asSpaceId(spaceId);
     const scope = this.injection.fork();
 
     scope.bind(Request).toConstantValue(accountRequest);
+    // One log per run: its entries carry the run id, and `run` flushes it once the work ends.
+    scope.bind(ActivityLog).toConstantValue(
+      new DataStreamActivityLog({
+        spaceId,
+        runId,
+        dataStreams: this.dataStreams,
+        logger: this.logger.get('activity'),
+      })
+    );
     // Customer data is read as the account, never as kibana_system.
     scope
       .bind(DetectionEngineDataClient)
@@ -131,10 +154,7 @@ export class AccountScope {
     });
 
     if (total > sources.length) {
-      throw new EngineHttpError(
-        `The space has ${total} sources, more than the ${MAX_LISTED_SOURCES} the engine reads.`,
-        400
-      );
+      throw new EngineHttpError(getTooManySourcesMessage({ total, max: MAX_LISTED_SOURCES }), 400);
     }
 
     return sources;

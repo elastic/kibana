@@ -39,7 +39,6 @@ export const storybookAliases = {
   esql_editor: 'src/platform/packages/private/kbn-esql-editor/.storybook',
   esql_resource_browser: 'src/platform/packages/shared/kbn-esql-resource-browser-storybook-config',
   event_stacktrace: 'x-pack/platform/packages/shared/kbn-event-stacktrace/.storybook',
-  expandable_flyout: 'x-pack/solutions/security/packages/expandable-flyout/.storybook',
   expression_metric_vis:
     'src/platform/plugins/shared/chart_expressions/expression_legacy_metric/.storybook',
   expression_partition_vis:
