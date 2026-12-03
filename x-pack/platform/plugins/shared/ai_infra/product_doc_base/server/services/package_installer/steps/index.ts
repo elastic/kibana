@@ -17,4 +17,5 @@ export {
   fetchSecurityLabsVersions,
   fetchLocalRepositoryVersion,
   type ArtifactRepositoryVersions,
+  type SecurityLabsArtifact,
 } from './fetch_artifact_versions';

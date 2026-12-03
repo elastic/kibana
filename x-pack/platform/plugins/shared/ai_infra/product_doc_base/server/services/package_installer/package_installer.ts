@@ -55,6 +55,7 @@ import {
   createIndex,
   populateIndex,
   type ArtifactRepositoryVersions,
+  type SecurityLabsArtifact,
 } from './steps';
 
 import { overrideInferenceSettings } from './steps/create_index';
@@ -753,9 +754,12 @@ export class PackageInstaller {
   async installSecurityLabs({
     version,
     inferenceId,
+    availableArtifacts: knownArtifacts,
   }: {
     version?: string;
     inferenceId?: string;
+    /** Artifacts the caller already listed for this inference ID, to avoid listing them again */
+    availableArtifacts?: SecurityLabsArtifact[];
   }): Promise<void> {
     const effectiveInferenceId = inferenceId || this.elserInferenceId;
 
@@ -776,10 +780,12 @@ export class PackageInstaller {
     try {
       await this.ensureInferenceEndpointReady({ inferenceId: effectiveInferenceId });
 
-      const availableArtifacts = await fetchSecurityLabsArtifacts({
-        ...this.getArtifactRepositoryOptions(),
-        inferenceId: effectiveInferenceId,
-      });
+      const availableArtifacts =
+        knownArtifacts ??
+        (await fetchSecurityLabsArtifacts({
+          ...this.getArtifactRepositoryOptions(),
+          inferenceId: effectiveInferenceId,
+        }));
 
       // Determine version to install
       selectedVersion = version;
@@ -975,14 +981,17 @@ export class PackageInstaller {
       return;
     }
 
-    const availableVersions = await fetchSecurityLabsVersions({
+    const availableArtifacts = await fetchSecurityLabsArtifacts({
       ...this.getArtifactRepositoryOptions(),
       inferenceId,
     });
-    if (availableVersions.length === 0) {
+    if (availableArtifacts.length === 0) {
       return;
     }
-    const latest = availableVersions.sort().reverse()[0];
+    const latest = availableArtifacts
+      .map((artifact) => artifact.version)
+      .sort()
+      .reverse()[0];
     const installedVersion = status.version;
 
     // Never downgrade: an older node's repository may lag behind what a newer one installed
@@ -990,7 +999,7 @@ export class PackageInstaller {
       return;
     }
 
-    await this.installSecurityLabs({ version: latest, inferenceId });
+    await this.installSecurityLabs({ version: latest, inferenceId, availableArtifacts });
   }
 
   // OpenAPI Spec methods

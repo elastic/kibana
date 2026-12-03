@@ -1583,6 +1583,20 @@ describe('PackageInstaller', () => {
         expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW }));
       });
 
+      it('reuses artifacts already listed by the caller instead of listing the repository again', async () => {
+        await packageInstaller.installSecurityLabs({
+          version: VERSION_NEW,
+          inferenceId: defaultInferenceEndpoints.ELSER,
+          availableArtifacts: [
+            { version: VERSION_NEW, encrypted: false },
+            { version: VERSION_NEW, encrypted: true },
+          ],
+        });
+
+        expect(fetchSecurityLabsArtifactsMock).not.toHaveBeenCalled();
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW, encrypted: true }));
+      });
+
       it('installs an encrypted-only version', async () => {
         fetchSecurityLabsArtifactsMock.mockResolvedValue([
           { version: VERSION_OLD, encrypted: false },
@@ -1622,13 +1636,20 @@ describe('PackageInstaller', () => {
         status: 'installed',
         version: '2026.07.10-152831',
       });
-      fetchSecurityLabsVersionsMock.mockResolvedValue(['2026.07.10-152831', '2026.07.28-052323']);
+      const availableArtifacts = [
+        { version: '2026.07.10-152831', encrypted: false },
+        { version: '2026.07.28-052323', encrypted: false },
+        { version: '2026.07.28-052323', encrypted: true },
+      ];
+      fetchSecurityLabsArtifactsMock.mockResolvedValue(availableArtifacts);
 
       await packageInstaller.ensureSecurityLabsUpToDate({ inferenceId: '.elser' });
 
+      expect(fetchSecurityLabsArtifactsMock).toHaveBeenCalledTimes(1);
       expect(packageInstaller.installSecurityLabs).toHaveBeenCalledWith({
         version: '2026.07.28-052323',
         inferenceId: '.elser',
+        availableArtifacts,
       });
     });
 
@@ -1637,7 +1658,8 @@ describe('PackageInstaller', () => {
         status: 'installed',
         version: '2026.07.28-052323',
       });
-      fetchSecurityLabsVersionsMock.mockResolvedValue(['2026.07.10-152831']);
+      const availableArtifacts = [{ version: '2026.07.10-152831', encrypted: false }];
+      fetchSecurityLabsArtifactsMock.mockResolvedValue(availableArtifacts);
 
       await packageInstaller.ensureSecurityLabsUpToDate({ inferenceId: '.elser' });
       expect(packageInstaller.installSecurityLabs).not.toHaveBeenCalled();
@@ -1649,6 +1671,7 @@ describe('PackageInstaller', () => {
       expect(packageInstaller.installSecurityLabs).toHaveBeenCalledWith({
         version: '2026.07.10-152831',
         inferenceId: '.elser',
+        availableArtifacts,
       });
     });
   });

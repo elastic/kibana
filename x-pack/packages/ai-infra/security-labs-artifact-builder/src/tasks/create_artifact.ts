@@ -40,10 +40,10 @@ export const encryptContentFile = (content: Buffer): Buffer => {
  * Writes an encrypted artifact (`security-labs-encrypted-*`, `.ndjson.enc` content files) for
  * Kibana versions that can decrypt it, and a plaintext artifact for those that cannot.
  *
- * For timestamped ELSER builds, also writes a plaintext legacy `YYYY.MM.DD` alias zip for
- * Kibana 9.3-9.5 BWC (date-only parsers from
+ * For timestamped ELSER builds, also writes legacy `YYYY.MM.DD` alias zips, one plaintext and
+ * one encrypted, for Kibana 9.3-9.5 BWC (date-only parsers from
  * https://github.com/elastic/kibana/pull/246099). Jina / non-ELSER builds do not
- * get an alias.
+ * get aliases.
  */
 export const createArtifact = async ({
   buildFolder,
