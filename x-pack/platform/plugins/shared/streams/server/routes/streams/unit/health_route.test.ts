@@ -18,6 +18,14 @@ jest.mock('../../../lib/saved_objects/streams_unit_service', () => ({
 
 const liveness = { state: 'up', last_seen: '2026-11-25T18:37:31.248Z' };
 
+const createdAt = '2026-11-25T10:00:00.000Z';
+
+const storedUnit = (destinations: Array<{ id: string; type: string }>) => ({
+  unit: { sources: [], destinations, pipelines: [] },
+  ui_metadata: {},
+  metadata: { created_at: createdAt },
+});
+
 const route = getStreamsUnitHealthRoute['GET /internal/streams/unit/{id}/_health'];
 
 const callHandler = ({ canvasEnabled = true }: { canvasEnabled?: boolean } = {}) =>
@@ -38,15 +46,27 @@ const callHandler = ({ canvasEnabled = true }: { canvasEnabled?: boolean } = {})
 
 describe('GET /internal/streams/unit/{id}/_health handler', () => {
   beforeEach(() => {
-    mockGetUnit.mockReset().mockResolvedValue({ unit: {}, ui_metadata: {} });
+    mockGetUnit.mockReset().mockResolvedValue(storedUnit([{ id: 'es', type: 'elasticsearch' }]));
     mockGetUnitLiveness.mockReset().mockResolvedValue(liveness);
   });
 
-  it('returns the liveness of the unit', async () => {
+  it('returns the liveness of the unit, given when it was created and that it can report', async () => {
     const response = await callHandler();
 
-    expect(mockGetUnitLiveness).toHaveBeenCalledWith({ unitId: 'default' });
+    expect(mockGetUnitLiveness).toHaveBeenCalledWith({
+      unitId: 'default',
+      createdAt,
+      canReport: true,
+    });
     expect(response).toEqual({ liveness });
+  });
+
+  it('says the unit cannot report when it has no local Elasticsearch destination', async () => {
+    mockGetUnit.mockResolvedValue(storedUnit([{ id: 's3', type: 's3' }]));
+
+    await callHandler();
+
+    expect(mockGetUnitLiveness).toHaveBeenCalledWith(expect.objectContaining({ canReport: false }));
   });
 
   it('is a 404 when the canvas setting is off', async () => {

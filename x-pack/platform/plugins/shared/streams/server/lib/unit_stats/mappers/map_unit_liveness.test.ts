@@ -5,52 +5,170 @@
  * 2.0.
  */
 
-import { STATS_COLUMN, UNIT_HEARTBEAT_DOWN_THRESHOLD_MS } from '../constants';
-import { mapUnitLivenessRows, NO_UNIT_LIVENESS } from './map_unit_liveness';
+import {
+  NEW_UNIT_COME_UP_PERIOD_MS,
+  STATS_COLUMN,
+  UNIT_HEARTBEAT_DOWN_THRESHOLD_MS,
+} from '../constants';
+import { readHeartbeatLastSeen, toUnitLiveness } from './map_unit_liveness';
 
 const now = new Date('2026-11-25T12:00:00.000Z');
 
-/** The row of the heartbeat query for a heartbeat this long before now. */
-const rowAgo = (ms: number) => [
-  { [STATS_COLUMN.lastSeen]: new Date(now.getTime() - ms).toISOString() },
-];
+const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
 
-describe('mapUnitLivenessRows', () => {
-  it('is no heartbeat when the query returned no row', () => {
-    expect(mapUnitLivenessRows({ rows: [], now })).toEqual(NO_UNIT_LIVENESS);
+const STALE_MS = UNIT_HEARTBEAT_DOWN_THRESHOLD_MS * 10;
+const OLD_MS = NEW_UNIT_COME_UP_PERIOD_MS * 100;
+
+describe('readHeartbeatLastSeen', () => {
+  it('is null when the query returned no row', () => {
+    expect(readHeartbeatLastSeen([])).toBeNull();
   });
 
-  it('is no heartbeat when the row has no last seen, as with no match in the lookback', () => {
-    expect(mapUnitLivenessRows({ rows: [{ [STATS_COLUMN.lastSeen]: null }], now })).toEqual({
-      state: 'no_heartbeat',
-      last_seen: null,
+  it('is null when the row has no last seen, as with no match in the lookback', () => {
+    expect(readHeartbeatLastSeen([{ [STATS_COLUMN.lastSeen]: null }])).toBeNull();
+  });
+
+  it('is the last seen time of the row', () => {
+    const lastSeen = ago(30_000);
+
+    expect(readHeartbeatLastSeen([{ [STATS_COLUMN.lastSeen]: lastSeen }])).toBe(lastSeen);
+  });
+});
+
+describe('toUnitLiveness', () => {
+  const liveness = (input: {
+    lastSeen?: string | null;
+    createdAt?: string | undefined;
+    canReport?: boolean;
+  }) =>
+    toUnitLiveness({
+      lastSeen: null,
+      createdAt: ago(OLD_MS),
+      canReport: true,
+      now,
+      ...input,
+    });
+
+  describe('up', () => {
+    it('is up, with its heartbeat time, for a recent heartbeat', () => {
+      const lastSeen = ago(30_000);
+
+      expect(liveness({ lastSeen })).toEqual({ state: 'up', last_seen: lastSeen });
+    });
+
+    it('is up at exactly the down threshold, and not past it', () => {
+      expect(liveness({ lastSeen: ago(UNIT_HEARTBEAT_DOWN_THRESHOLD_MS) }).state).toBe('up');
+      expect(liveness({ lastSeen: ago(UNIT_HEARTBEAT_DOWN_THRESHOLD_MS + 1) }).state).not.toBe(
+        'up'
+      );
+    });
+
+    it('is up whatever the creation time says', () => {
+      const lastSeen = ago(30_000);
+
+      expect(liveness({ lastSeen, createdAt: ago(1_000) }).state).toBe('up');
+      expect(liveness({ lastSeen, createdAt: ago(OLD_MS) }).state).toBe('up');
+      expect(liveness({ lastSeen, createdAt: undefined }).state).toBe('up');
+    });
+
+    it('is up for a unit that cannot report but sends a heartbeat', () => {
+      const lastSeen = ago(30_000);
+
+      expect(liveness({ lastSeen, canReport: false })).toEqual({
+        state: 'up',
+        last_seen: lastSeen,
+      });
     });
   });
 
-  it('is up, with the time it was last seen, for a recent heartbeat', () => {
-    const rows = rowAgo(30_000);
+  describe('a unit that cannot report', () => {
+    it('is no heartbeat with no last seen, with or without an old heartbeat', () => {
+      const expected = { state: 'no_heartbeat', last_seen: null };
 
-    expect(mapUnitLivenessRows({ rows, now })).toEqual({
-      state: 'up',
-      last_seen: rows[0][STATS_COLUMN.lastSeen],
+      expect(liveness({ canReport: false })).toEqual(expected);
+      expect(liveness({ canReport: false, lastSeen: ago(STALE_MS) })).toEqual(expected);
+    });
+
+    it('is no heartbeat however old or recent the creation time is', () => {
+      const expected = { state: 'no_heartbeat', last_seen: null };
+
+      expect(liveness({ canReport: false, createdAt: ago(1_000) })).toEqual(expected);
+      expect(liveness({ canReport: false, createdAt: ago(OLD_MS) })).toEqual(expected);
     });
   });
 
-  it('is up at exactly the down threshold, and down just past it', () => {
-    expect(mapUnitLivenessRows({ rows: rowAgo(UNIT_HEARTBEAT_DOWN_THRESHOLD_MS), now }).state).toBe(
-      'up'
-    );
-    expect(
-      mapUnitLivenessRows({ rows: rowAgo(UNIT_HEARTBEAT_DOWN_THRESHOLD_MS + 1), now }).state
-    ).toBe('down');
+  describe('the come-up period', () => {
+    it('is no heartbeat for a recently created unit with no heartbeat', () => {
+      expect(liveness({ createdAt: ago(1_000) })).toEqual({
+        state: 'no_heartbeat',
+        last_seen: null,
+      });
+    });
+
+    it('is no heartbeat, keeping the old heartbeat time, for a stale unit that was just saved', () => {
+      const lastSeen = ago(STALE_MS);
+
+      expect(liveness({ lastSeen, createdAt: ago(1_000) })).toEqual({
+        state: 'no_heartbeat',
+        last_seen: lastSeen,
+      });
+    });
+
+    it('ends at the come-up period, and not before', () => {
+      const lastSeen = ago(STALE_MS);
+
+      expect(liveness({ lastSeen, createdAt: ago(NEW_UNIT_COME_UP_PERIOD_MS - 1) }).state).toBe(
+        'no_heartbeat'
+      );
+      expect(liveness({ lastSeen, createdAt: ago(NEW_UNIT_COME_UP_PERIOD_MS) }).state).toBe('down');
+    });
+
+    it('gives a re-saved stale unit no heartbeat until the period ends, then down', () => {
+      const lastSeen = ago(STALE_MS);
+      const savedAt = new Date(now.getTime() - 1_000);
+      const at = (elapsedMs: number) =>
+        toUnitLiveness({
+          lastSeen,
+          createdAt: savedAt.toISOString(),
+          canReport: true,
+          now: new Date(now.getTime() + elapsedMs),
+        });
+
+      expect(at(0).state).toBe('no_heartbeat');
+      expect(at(NEW_UNIT_COME_UP_PERIOD_MS - 1_001).state).toBe('no_heartbeat');
+      expect(at(NEW_UNIT_COME_UP_PERIOD_MS - 1_000)).toEqual({
+        state: 'down',
+        last_seen: lastSeen,
+      });
+    });
   });
 
-  it('is down, with the time it was last seen, for an old heartbeat', () => {
-    const rows = rowAgo(UNIT_HEARTBEAT_DOWN_THRESHOLD_MS * 10);
+  describe('down', () => {
+    it('is down, with its heartbeat time, for an old heartbeat and an old unit', () => {
+      const lastSeen = ago(STALE_MS);
 
-    expect(mapUnitLivenessRows({ rows, now })).toEqual({
-      state: 'down',
-      last_seen: rows[0][STATS_COLUMN.lastSeen],
+      expect(liveness({ lastSeen })).toEqual({ state: 'down', last_seen: lastSeen });
+    });
+
+    it('is down when the creation time is missing or not a date', () => {
+      const lastSeen = ago(STALE_MS);
+      const expected = { state: 'down', last_seen: lastSeen };
+
+      expect(liveness({ lastSeen, createdAt: undefined })).toEqual(expected);
+      expect(liveness({ lastSeen, createdAt: 'not a date' })).toEqual(expected);
+    });
+  });
+
+  describe('no heartbeat', () => {
+    it('is no heartbeat for an old unit that never reported in the lookback', () => {
+      expect(liveness({})).toEqual({ state: 'no_heartbeat', last_seen: null });
+    });
+
+    it('is no heartbeat when the creation time is missing or not a date', () => {
+      const expected = { state: 'no_heartbeat', last_seen: null };
+
+      expect(liveness({ createdAt: undefined })).toEqual(expected);
+      expect(liveness({ createdAt: 'not a date' })).toEqual(expected);
     });
   });
 });

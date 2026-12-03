@@ -14,7 +14,7 @@ import {
   type StreamsUnit,
 } from '@kbn/streams-schema';
 import { UnitStatsClient } from './client';
-import { UNIT_HEARTBEAT_DOWN_THRESHOLD_MS } from './constants';
+import { NEW_UNIT_COME_UP_PERIOD_MS, UNIT_HEARTBEAT_DOWN_THRESHOLD_MS } from './constants';
 
 const unit: StreamsUnit.Configuration = {
   sources: [{ id: 'otlp-input', type: 'otlp', supported_telemetry: ['logs'] }],
@@ -1307,14 +1307,20 @@ describe('UnitStatsClient.getUnitLiveness', () => {
   const heartbeatEsql = (respond: () => EsqlResponse = () => heartbeatAgo(30_000)) =>
     jest.fn(async ({ query }: { query: string }) => (isProbe(query) ? responses.probe : respond()));
 
-  const getLiveness = (esql: jest.Mock, logger = loggingSystemMock.createLogger()) =>
+  const oldCreatedAt = new Date(now.getTime() - NEW_UNIT_COME_UP_PERIOD_MS * 100).toISOString();
+
+  const getLiveness = (
+    esql: jest.Mock,
+    logger = loggingSystemMock.createLogger(),
+    { createdAt = oldCreatedAt, canReport = true } = {}
+  ) =>
     new UnitStatsClient({
       esClient: {
         esql: { query: esql },
         security: { hasPrivileges },
       } as unknown as ElasticsearchClient,
       logger,
-    }).getUnitLiveness({ unitId: 'default', now });
+    }).getUnitLiveness({ unitId: 'default', createdAt, canReport, now });
 
   beforeEach(() => {
     hasPrivileges.mockReset().mockResolvedValue({ has_all_requested: true });
@@ -1349,6 +1355,32 @@ describe('UnitStatsClient.getUnitLiveness', () => {
     expect(query).toContain('resource.attributes.unit.id == "default"');
     expect(query).toContain('metrics.streams.unit.uptime IS NOT NULL');
     expect(query).toContain(`@timestamp < "${now.toISOString()}"`);
+  });
+
+  it('is no heartbeat, keeping the heartbeat time, for a stale unit created within the come-up period', async () => {
+    const stale = UNIT_HEARTBEAT_DOWN_THRESHOLD_MS + 1;
+    const createdAt = new Date(now.getTime() - 1_000).toISOString();
+
+    await expect(
+      getLiveness(
+        heartbeatEsql(() => heartbeatAgo(stale)),
+        undefined,
+        { createdAt }
+      )
+    ).resolves.toEqual({
+      state: 'no_heartbeat',
+      last_seen: new Date(now.getTime() - stale).toISOString(),
+    });
+  });
+
+  it('is no heartbeat for a unit that cannot report and has no heartbeat', async () => {
+    await expect(
+      getLiveness(
+        heartbeatEsql(() => heartbeatAgo(null)),
+        undefined,
+        { canReport: false }
+      )
+    ).resolves.toEqual({ state: 'no_heartbeat', last_seen: null });
   });
 
   it('is no heartbeat, with no heartbeat query, while the stats stream does not exist', async () => {

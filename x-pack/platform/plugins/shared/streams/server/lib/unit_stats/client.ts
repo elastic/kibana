@@ -34,7 +34,7 @@ import {
 import { withDeliverySeries } from './mappers/map_delivery_series';
 import { mapProcessorStatsRows, noProcessorStats } from './mappers/map_processor_stats_result';
 import { mapSourceStatsRows, noSourceStats } from './mappers/map_source_stats_result';
-import { mapUnitLivenessRows, NO_UNIT_LIVENESS } from './mappers/map_unit_liveness';
+import { readHeartbeatLastSeen, toUnitLiveness } from './mappers/map_unit_liveness';
 import { buildDestinationCollectionsQuery } from './query_builders/build_destination_collections_query';
 import {
   buildDestinationRateQuery,
@@ -185,24 +185,29 @@ export class UnitStatsClient {
   }
 
   /**
-   * Whether the unit is up, from its newest heartbeat, read relative to now. A unit that has not
-   * reported yet has no stream and no heartbeat. A failure throws as a `UnitStatsError`.
+   * Whether the unit is up, from its newest heartbeat and when the unit was created, read relative
+   * to now. A unit that has not reported yet has no stream, so it has no heartbeat and the query
+   * is skipped. A failure throws as a `UnitStatsError`.
    */
   async getUnitLiveness({
     unitId,
+    createdAt,
+    canReport,
     now = new Date(),
   }: {
     unitId: string;
+    createdAt: string | undefined;
+    canReport: boolean;
     now?: Date;
   }): Promise<StreamsUnit.HealthResponse['liveness']> {
     const what = 'unit heartbeat';
 
     try {
-      if (!(await this.doesUnitMetricsStreamExist())) return NO_UNIT_LIVENESS;
+      const lastSeen = (await this.doesUnitMetricsStreamExist())
+        ? readHeartbeatLastSeen(await this.runQuery(buildUnitHeartbeatQuery({ unitId, now })))
+        : null;
 
-      const rows = await this.runQuery(buildUnitHeartbeatQuery({ unitId, now }));
-
-      return mapUnitLivenessRows({ rows, now });
+      return toUnitLiveness({ lastSeen, createdAt, canReport, now });
     } catch (error) {
       const failure = toSearchError(error, what);
       this.logFailure(failure, { unitId, what });

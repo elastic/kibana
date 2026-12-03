@@ -6,30 +6,56 @@
  */
 
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { STATS_COLUMN, UNIT_HEARTBEAT_DOWN_THRESHOLD_MS } from '../constants';
+import {
+  NEW_UNIT_COME_UP_PERIOD_MS,
+  STATS_COLUMN,
+  UNIT_HEARTBEAT_DOWN_THRESHOLD_MS,
+} from '../constants';
 import { stringOrNull, type EsqlRow } from './esql_rows';
 
-export const NO_UNIT_LIVENESS: StreamsUnit.HealthResponse['liveness'] = {
-  state: 'no_heartbeat',
-  last_seen: null,
-};
+/** The newest heartbeat time from the row of the heartbeat query. Null when there is none. */
+export const readHeartbeatLastSeen = (rows: EsqlRow[]): string | null =>
+  stringOrNull(rows[0]?.[STATS_COLUMN.lastSeen]);
 
 /**
- * The liveness from the row of the heartbeat query. A row with no `last_seen` is no heartbeat.
- * Otherwise the unit is up while its newest heartbeat is no older than the down threshold.
+ * The liveness of a unit, from its newest heartbeat in the lookback and `createdAt`, the time of
+ * its last full save. The first match wins:
+ * 1. A heartbeat no older than the down threshold is `up`, even for a unit that cannot report.
+ * 2. A unit that cannot report is `no_heartbeat`. It has no heartbeat to wait for.
+ * 3. A unit created within the come-up period is `no_heartbeat`, as it may still be starting.
+ * 4. Any heartbeat in the lookback is then `down`.
+ * 5. Anything else is `no_heartbeat`.
+ * A `createdAt` that is missing or not a date counts as an old one.
  */
-export const mapUnitLivenessRows = ({
-  rows,
+export const toUnitLiveness = ({
+  lastSeen,
+  createdAt,
+  canReport,
   now,
 }: {
-  rows: EsqlRow[];
+  lastSeen: string | null;
+  createdAt: string | undefined;
+  canReport: boolean;
   now: Date;
 }): StreamsUnit.HealthResponse['liveness'] => {
-  const [row] = rows;
-  const lastSeen = stringOrNull(row?.[STATS_COLUMN.lastSeen]);
-  if (lastSeen === null) return NO_UNIT_LIVENESS;
+  const nowMs = now.getTime();
 
-  const isUp = now.getTime() - Date.parse(lastSeen) <= UNIT_HEARTBEAT_DOWN_THRESHOLD_MS;
+  if (lastSeen !== null && nowMs - Date.parse(lastSeen) <= UNIT_HEARTBEAT_DOWN_THRESHOLD_MS) {
+    return { state: 'up', last_seen: lastSeen };
+  }
 
-  return { state: isUp ? 'up' : 'down', last_seen: lastSeen };
+  if (!canReport) {
+    return { state: 'no_heartbeat', last_seen: null };
+  }
+
+  // A missing or unparseable `createdAt` gives NaN, which is never less than the period.
+  if (nowMs - Date.parse(createdAt ?? '') < NEW_UNIT_COME_UP_PERIOD_MS) {
+    return { state: 'no_heartbeat', last_seen: lastSeen };
+  }
+
+  if (lastSeen !== null) {
+    return { state: 'down', last_seen: lastSeen };
+  }
+
+  return { state: 'no_heartbeat', last_seen: null };
 };
