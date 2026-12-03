@@ -42,7 +42,6 @@
     "@kbn/field-formats-common",
     "@kbn/visualizations-common",
     "@kbn/ui-actions-plugin",
-    "@kbn/css-utils",
     "@kbn/palettes-components",
   ],
   "exclude": [

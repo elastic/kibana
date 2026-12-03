@@ -8,7 +8,7 @@
  */
 
 import type { DatatableColumn } from '@kbn/expressions-plugin/common';
-import { isFilterableColumnSet } from './computed_column_warning';
+import { isFilterableColumnSet } from './filterable_columns';
 
 function buildColumn(overrides: Partial<DatatableColumn> = {}): DatatableColumn {
   return {

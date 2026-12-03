@@ -11,6 +11,5 @@ export {
   VisualizationContainer,
   VisualizationNoResults,
   VisualizationError,
-  ChartTooltipFooterMessage,
 } from './components';
 export { visualizeClassName, visContainerStyle } from './vis.styles';

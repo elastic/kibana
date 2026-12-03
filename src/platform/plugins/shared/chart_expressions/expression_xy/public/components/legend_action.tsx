@@ -119,7 +119,7 @@ export const getLegendAction = (
         label={label}
         onFilter={filterHandler}
         legendCellValueActions={legendCellValueActions}
-        showDisabledFilterActions={!isFilterable}
+        hideFilterActions={!isFilterable}
       />
     );
   });

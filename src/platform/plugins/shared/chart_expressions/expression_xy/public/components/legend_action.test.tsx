@@ -357,7 +357,6 @@ describe('getLegendAction', () => {
       expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeEnabled();
     });
     // there is nothing to explain, as the column can be filtered
-    expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
   });
 
   it('omits Filter for/out for a non-filterable computed date column, but keeps other cell actions', async () => {
@@ -390,7 +389,6 @@ describe('getLegendAction', () => {
     expect(await screen.findByText('Action 1')).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Filter for' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Filter out' })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
   });
 
   it('does not render an action button for a non-filterable computed date column with no other actions', () => {
@@ -476,7 +474,6 @@ describe('getLegendAction', () => {
       expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
       expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeEnabled();
     });
-    expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
   });
 
   it('renders the action button when the split column has isComputedColumn set to false', () => {

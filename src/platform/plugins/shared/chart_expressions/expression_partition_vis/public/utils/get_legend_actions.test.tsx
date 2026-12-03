@@ -204,7 +204,6 @@ describe('getLegendActions', () => {
       const Component = getComputedColumnLegendActions(esqlVisDataWithComputedColumn);
       await renderAndOpen(Component);
       await screen.findByRole('menuitem', { name: 'Filter for' });
-      expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
     });
 
     it('does not render an action button for a computed date column with no other actions', () => {
@@ -233,7 +232,6 @@ describe('getLegendActions', () => {
         expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
         expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeEnabled();
       });
-      expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
     });
   });
 
@@ -249,7 +247,6 @@ describe('getLegendActions', () => {
         fieldFormatsMock as unknown as FieldFormatsStart
       );
       await renderAndOpen(Component);
-      expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
     });
   });
 
@@ -271,7 +268,6 @@ describe('getLegendActions', () => {
         fieldFormatsMock as unknown as FieldFormatsStart
       );
       await renderAndOpen(Component);
-      expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
     });
   });
 });

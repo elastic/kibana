@@ -371,7 +371,9 @@ describe('getComputedColumnsInOutput', () => {
   });
 
   it('does not return columns for a query with syntax errors', async () => {
+    // without the check, the columns before the error would be returned
     expect(await getColumns('FROM logs | EVAL a = | STATS')).toEqual([]);
+    expect(await getColumns('FROM logs | EVAL syntax_error = 1 | WHERE')).toEqual([]);
   });
 
   describe('unmapped fields', () => {
