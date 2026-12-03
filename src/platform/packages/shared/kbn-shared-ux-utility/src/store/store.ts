@@ -51,7 +51,8 @@ export interface CreateStoreProps<S, R extends ReducersMap<S>> {
    */
   reducers: R;
   /**
-   * Defines the functions that will be used to compute the state, these functions are typically invoked by the reducers as a side effect of reducer function execution.
+   * Defines state keys that are computed from the rest of the state. The store applies them, in array order,
+   * to the initial state and again after every reducer invocation. Must be referentially stable across renders.
    */
   derivatives?: Array<StoreDerivative<S, keyof S>>;
 }
