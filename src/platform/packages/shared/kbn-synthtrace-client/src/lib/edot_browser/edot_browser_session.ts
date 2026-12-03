@@ -17,6 +17,7 @@ import type {
   NavigationTimingType,
   ResourceTimingValues,
 } from './edot_browser_client';
+import type { EdotBackendSpanDocument } from './edot_backend_span';
 import type { EdotBrowserSpanDocument } from './edot_browser_span';
 import { sample, type Distribution, type HealthProfile } from './health_profiles';
 import { between, pick, pickWeighted, randomHex } from '../edot_shared/random';
@@ -216,6 +217,14 @@ export type EdotBrowserSessionOptions = SessionAnchor & {
    */
   reportResourceTimings?: boolean;
   /**
+   * Whether the app has a backend that continues the trace of its own requests, false when unset:
+   * most requests to the app's origin then get a server span of `<app>-api` in their trace, and a
+   * few don't, as when the browser did not send the trace context to the service (see
+   * `BACKEND_PROPAGATION_RATE`). Requests to other origins never do, and neither do failures
+   * without a response.
+   */
+  backendSpans?: boolean;
+  /**
    * Whether the logs carry the route of the page as `url.template`, true when unset. Turn it off to
    * simulate an SDK that doesn't add page routes, or an app that sets `pageRoute: false`.
    */
@@ -240,7 +249,11 @@ export type EdotBrowserSessionOptions = SessionAnchor & {
   random?: () => number;
 };
 
-export type EdotBrowserDocument = OtelLogDocument | EdotBrowserSpanDocument;
+export type EdotBrowserDocument =
+  | OtelLogDocument
+  | EdotBrowserSpanDocument
+  // The server side of a browser request's trace, when the app has a backend
+  | EdotBackendSpanDocument;
 export type EdotBrowserEvent = Serializable<EdotBrowserDocument>;
 
 const MIN_RESOURCES = 3;
@@ -446,6 +459,7 @@ interface SessionContext {
   reportExceptions: boolean;
   reportResourceTimings: boolean;
   reportPageRoutes: boolean;
+  backendSpans: boolean;
   frustrationRandom?: () => number;
   /**
    * Multiplies how often the user rage-clicks, drawn from `frustrationRandom` once per session:
@@ -665,6 +679,26 @@ const networkFactorAt = (
   );
 
 /**
+ * The share of the requests to the app's own origin that carry the trace context to its backend. The
+ * rest, as when a proxy or a CORS policy drops the `traceparent` header, leave a trace with no
+ * backend span.
+ */
+export const BACKEND_PROPAGATION_RATE = 0.8;
+
+/** The latency the backend adds to the first part of a request, as shares of the request's duration. */
+const BACKEND_START_SHARE = 0.1;
+const BACKEND_DURATION_SHARE = 0.6;
+
+/**
+ * Whether the backend of the app continues the trace of a request: the request is to the app's own
+ * origin and the browser sent it the trace context. Decided by the trace ID, which is random, so
+ * that a seed gives the same traces with and without backend spans, and no draw is added.
+ */
+const hasBackendSpan = (url: string, site: EdotBrowserSite, traceId: string): boolean =>
+  new URL(url).origin === new URL(site.origin).origin &&
+  Number.parseInt(traceId.slice(0, 8), 16) / 0x1_0000_0000 < BACKEND_PROPAGATION_RATE;
+
+/**
  * A fetch/XHR span, its resource timing entry, which the instrumentation links to the span, and,
  * for some failures, an uncaught exception.
  */
@@ -679,7 +713,16 @@ const sendRequest = (
 ): SentRequest => {
   // The request, and with it its 1ms minimum duration, must end within the page view
   const time = Math.min(requestedTime, latestEnd - 1);
-  const { client, site, health, random, slowdown, reportExceptions, reportResourceTimings } = ctx;
+  const {
+    client,
+    site,
+    health,
+    random,
+    slowdown,
+    reportExceptions,
+    reportResourceTimings,
+    backendSpans,
+  } = ctx;
   const {
     method,
     instrumentation = 'fetch',
@@ -731,6 +774,21 @@ const sendRequest = (
       .timestamp(time)
       .duration(duration),
   ];
+
+  if (backendSpans && statusCode !== undefined && hasBackendSpan(url, site, traceContext.traceId)) {
+    events.push(
+      client
+        .backendSpan({
+          method,
+          route: request.url.startsWith('/') ? request.url.split('?')[0] : new URL(url).pathname,
+          statusCode,
+          traceId: traceContext.traceId,
+          parentSpanId: traceContext.spanId,
+        })
+        .timestamp(time + duration * BACKEND_START_SHARE)
+        .duration(duration * BACKEND_DURATION_SHARE)
+    );
+  }
 
   const endTime = Math.floor(time + duration);
   if (statusCode !== undefined) {
@@ -1391,6 +1449,7 @@ export const sessionWithDocuments = (
     reportExceptions = true,
     reportResourceTimings = true,
     reportPageRoutes = true,
+    backendSpans = false,
     signIn,
     frustrationRandom,
     networkSlowdowns = [],
@@ -1409,6 +1468,7 @@ export const sessionWithDocuments = (
     reportExceptions,
     reportResourceTimings,
     reportPageRoutes,
+    backendSpans,
     frustrationRandom,
     impatience: frustrationRandom
       ? MIN_IMPATIENCE + IMPATIENCE_SPREAD * frustrationRandom() ** 3
@@ -1517,6 +1577,7 @@ export const idleTab = ({
     reportResourceTimings,
     // The page the tab shows is not known
     reportPageRoutes: false,
+    backendSpans: false,
     impatience: 1,
     persistentHits: new Map(),
   };

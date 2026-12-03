@@ -15,10 +15,12 @@ import {
   REPLAY_INDEX,
   SEVERITY_ERROR,
   SEVERITY_INFO,
+  TRACES_INDEX,
 } from '../edot_shared/constants';
 import { EdotLog } from '../edot_shared/edot_log';
 import { EdotSpan } from '../edot_shared/edot_span';
 import { asFloat } from '../edot_shared/as_float';
+import type { EdotBackendSpan, EdotBackendSpanDocument } from './edot_backend_span';
 import type { EdotBrowserSpan, EdotBrowserSpanDocument } from './edot_browser_span';
 import type { EdotBrowserGeo } from './geo_profiles';
 import { getWebVitalRating, type WebVitalName } from './health_profiles';
@@ -572,6 +574,56 @@ export class EdotBrowserClient {
         ...(statusCode !== undefined ? { 'http.response.status_code': statusCode } : {}),
         ...(isError && resolvedErrorType ? { 'error.type': resolvedErrorType } : {}),
         ...this.processorAttributes,
+      },
+    });
+  }
+
+  /**
+   * The span of a backend service that serves a request of this client, in the trace the browser
+   * started: a server span whose parent is the request's client span, which only exists when the
+   * browser sent the trace context to the service. The service is the app's API, named after the
+   * app (`<app>-api`), in its environment, and written to the shared OTel traces index.
+   */
+  backendSpan({
+    method,
+    route,
+    statusCode,
+    traceId,
+    parentSpanId,
+    spanId = generateShortId(),
+  }: {
+    method: string;
+    /** The route the service matched, e.g. `/api/orders/{id}`. */
+    route: string;
+    statusCode: number;
+    traceId: string;
+    /** The span of the browser's request. */
+    parentSpanId: string;
+    spanId?: string;
+  }): EdotBackendSpan {
+    const environment = this.resourceAttributes['deployment.environment.name'];
+    const serviceName = `${String(this.resourceAttributes['service.name'])}-api`;
+    return new EdotSpan<EdotBackendSpanDocument>({
+      _index: TRACES_INDEX,
+      trace_id: traceId,
+      span_id: spanId,
+      parent_span_id: parentSpanId,
+      name: `${method} ${route}`,
+      kind: 'Server',
+      status: { code: statusCode >= 500 ? 'Error' : 'Unset' },
+      scope: { name: '@opentelemetry/instrumentation-http', version: '0.57.0' },
+      resource: {
+        attributes: {
+          'service.name': serviceName,
+          'telemetry.sdk.language': 'nodejs',
+          'telemetry.sdk.name': 'opentelemetry',
+          ...(environment !== undefined ? { 'deployment.environment.name': environment } : {}),
+        },
+      },
+      attributes: {
+        'http.request.method': method,
+        'http.route': route,
+        'http.response.status_code': statusCode,
       },
     });
   }

@@ -142,6 +142,14 @@ export interface DigitalExperienceScenarioOpts {
    */
   edgeCases: boolean;
   /**
+   * Give the apps a backend that continues the trace of their own requests, for the traces of the
+   * Network tab and of the session's requests: most requests to an app's origin get a server span of
+   * `<app>-api` in their trace, in `traces-generic.otel-default`, and about one in five does not,
+   * as when the browser did not send the trace context to the service. Requests to other origins
+   * and requests that got no response have none. The browser data is the same with or without it.
+   */
+  backendSpans: boolean;
+  /**
    * Share of sessions (0 to 1) recorded for session replay from the start of every page load, like
    * `replay.sampleRate` of EDOT Browser. A session's replay records carry its `session.id`.
    */
@@ -200,6 +208,7 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   environments: false,
   geo: true,
   edgeCases: false,
+  backendSpans: false,
   replayRate: 0,
   errorReplayRate: 0,
   replaySize: 'typical',
@@ -1435,6 +1444,7 @@ type BooleanOptKey =
   | 'environments'
   | 'geo'
   | 'edgeCases'
+  | 'backendSpans'
   | 'ongoingSessions'
   | 'frustration';
 
@@ -1578,6 +1588,7 @@ export const parseDigitalExperienceScenarioOpts = (
     environments: parseBooleanOpt(opts, 'environments'),
     geo: parseBooleanOpt(opts, 'geo'),
     edgeCases: parseBooleanOpt(opts, 'edgeCases'),
+    backendSpans: parseBooleanOpt(opts, 'backendSpans'),
     replayRate: parseRate('replayRate', opts?.replayRate, DEFAULT_SCENARIO_OPTS.replayRate),
     errorReplayRate: parseRate(
       'errorReplayRate',
@@ -1960,6 +1971,7 @@ export const generateEdotBrowserSessions = (
     environments: withEnvironments,
     geo: withGeo,
     edgeCases: withEdgeCases,
+    backendSpans: withBackendSpans,
     replayRate,
     errorReplayRate,
     replaySize,
@@ -2062,6 +2074,7 @@ export const generateEdotBrowserSessions = (
           reportExceptions: !withoutExceptions,
           reportResourceTimings: !withoutResourceTimings,
           reportPageRoutes: withPageRoute && !withoutPageRoutes,
+          backendSpans: withBackendSpans,
         };
         const perMinute =
           ((sessionsPerMinute * scale * weight) / totalWeight) * PEAK_TRAFFIC_FACTOR;
