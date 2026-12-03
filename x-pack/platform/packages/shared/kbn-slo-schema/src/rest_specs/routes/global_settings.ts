@@ -7,15 +7,26 @@
 import { z, lazySchema } from '@kbn/zod';
 
 import { dateType } from '../../schema/common';
-import { sliRetentionSchema } from '../../schema/global_settings';
+import { sliIndexRoundingSchema, sliRetentionSchema } from '../../schema/global_settings';
 
 const putSLOGlobalSettingsParamsSchema = lazySchema(() =>
   z.object({
-    body: z.object({
-      sliRetention: sliRetentionSchema.describe(
-        'The SLI retention settings. The request replaces the whole block.'
+    body: z
+      .object({
+        sliRetention: sliRetentionSchema
+          .describe('The SLI retention settings. The request replaces the whole block.')
+          .optional(),
+        sliIndexRounding: sliIndexRoundingSchema
+          .describe(
+            'The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day.'
+          )
+          .optional(),
+      })
+      .refine(
+        ({ sliRetention, sliIndexRounding }) =>
+          sliRetention !== undefined || sliIndexRounding !== undefined,
+        { message: 'At least one settings block is required' }
       ),
-    }),
   })
 );
 
@@ -54,6 +65,16 @@ const sloGlobalSettingsResponseSchema = lazySchema(() =>
         .meta({
           description:
             '`enabled` and `periodDays` hold the saved values, or the defaults when nothing was saved.',
+          additionalProperties: true,
+        }),
+      sliIndexRounding: sliIndexRoundingSchema
+        .extend({
+          updatedAt: dateType
+            .describe('When the SLI index rounding was last saved, or null when it was never saved')
+            .nullable(),
+        })
+        .meta({
+          description: '`rounding` holds the saved value, or `automatic` when nothing was saved.',
           additionalProperties: true,
         }),
     })

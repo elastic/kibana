@@ -22,7 +22,7 @@ export const updateGlobalSettings = async ({
   override,
   settings,
 }: Params): Promise<PutSLOGlobalSettingsResponse> => {
-  const stored = await repository.save(settings);
+  await repository.save(settings);
 
-  return toGlobalSettingsResponse({ stored, override });
+  return toGlobalSettingsResponse({ stored: await repository.get(), override });
 };

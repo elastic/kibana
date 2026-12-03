@@ -1,0 +1,22 @@
+{
+  "10.1.0": [
+    {
+      "sliRetention": {
+        "enabled": true,
+        "periodDays": 365,
+        "updatedAt": "2026-11-24T10:00:00.000Z"
+      }
+    },
+    {}
+  ],
+  "10.2.0": [
+    {
+      "sliRetention": {
+        "enabled": true,
+        "periodDays": 365,
+        "updatedAt": "2026-11-24T10:00:00.000Z"
+      }
+    },
+    {}
+  ]
+}

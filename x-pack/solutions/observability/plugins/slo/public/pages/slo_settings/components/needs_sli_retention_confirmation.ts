@@ -7,7 +7,7 @@
 
 import type { PutSLOGlobalSettingsParams } from '@kbn/slo-schema';
 
-export type SliRetentionValue = PutSLOGlobalSettingsParams['sliRetention'];
+export type SliRetentionValue = NonNullable<PutSLOGlobalSettingsParams['sliRetention']>;
 
 export const needsSliRetentionConfirmation = ({
   stored,

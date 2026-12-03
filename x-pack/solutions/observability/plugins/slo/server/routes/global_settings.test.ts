@@ -39,14 +39,16 @@ describe('global SLO settings routes', () => {
 
     const response = await getSLOGlobalSettingsRoute[GET_ENDPOINT].handler(resources as never);
 
-    expect(response).toEqual({
-      sliRetention: expect.objectContaining({
-        effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
-      }),
-    });
+    expect(response).toEqual(
+      expect.objectContaining({
+        sliRetention: expect.objectContaining({
+          effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
+        }),
+      })
+    );
   });
 
-  it('PUT requires the SLI index deletion privilege, GET does not', async () => {
+  const createRbacResources = () => {
     const { globalSettingsRepository, resources } = createResources();
     const { authz } = securityMock.createSetup();
     authz.mode.useRbacForRequest.mockReturnValue(true);
@@ -63,6 +65,11 @@ describe('global SLO settings routes', () => {
       ...resources,
       plugins: { ...resources.plugins, security: { setup: { authz } } },
     };
+    return { globalSettingsRepository, rbacResources };
+  };
+
+  it('PUT of the SLI retention requires the SLI index deletion privilege, GET does not', async () => {
+    const { globalSettingsRepository, rbacResources } = createRbacResources();
 
     await expect(
       getSLOGlobalSettingsRoute[GET_ENDPOINT].handler(rbacResources as never)
@@ -76,10 +83,23 @@ describe('global SLO settings routes', () => {
     expect(globalSettingsRepository.save).not.toHaveBeenCalled();
   });
 
+  it('PUT of the SLI index rounding alone does not require the SLI index deletion privilege', async () => {
+    const { globalSettingsRepository, rbacResources } = createRbacResources();
+    const sliIndexRounding = { rounding: 'daily' };
+
+    await expect(
+      updateSLOGlobalSettingsRoute[PUT_ENDPOINT].handler({
+        ...rbacResources,
+        params: { body: { sliIndexRounding } },
+      } as never)
+    ).resolves.toBeDefined();
+    expect(globalSettingsRepository.save).toHaveBeenCalledWith({ sliIndexRounding });
+  });
+
   it('PUT saves and resolves the effective settings from the kibana.yml override', async () => {
     const { globalSettingsRepository, resources } = createResources();
     const sliRetention = { enabled: false, periodDays: 400 };
-    globalSettingsRepository.save.mockResolvedValue({
+    globalSettingsRepository.get.mockResolvedValue({
       sliRetention: { ...sliRetention, updatedAt: new Date() },
     });
 
@@ -89,11 +109,13 @@ describe('global SLO settings routes', () => {
     } as never);
 
     expect(globalSettingsRepository.save).toHaveBeenCalledWith({ sliRetention });
-    expect(response).toEqual({
-      sliRetention: expect.objectContaining({
-        ...sliRetention,
-        effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
-      }),
-    });
+    expect(response).toEqual(
+      expect.objectContaining({
+        sliRetention: expect.objectContaining({
+          ...sliRetention,
+          effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
+        }),
+      })
+    );
   });
 });
