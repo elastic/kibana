@@ -541,4 +541,8 @@ export const ConnectorIconsMap: Map<
     '.fortigate',
     lazy(() => import(/* webpackChunkName: "connectorIconFortigate" */ './specs/fortigate/icon')),
   ],
+  [
+    '.onelogin',
+    lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
+  ],
 ]);
