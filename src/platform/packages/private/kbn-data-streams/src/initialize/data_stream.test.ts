@@ -123,10 +123,13 @@ describe('initializeDataStream', () => {
         existingIndexTemplate,
         skipCreation: false,
       });
-      const assertion = expect(initialization).resolves.toEqual({ uptoDate: true });
+      const outcome = initialization.then(
+        (value) => ({ value }),
+        (error: Error) => ({ error })
+      );
       await jest.advanceTimersByTimeAsync(20_000);
-      await assertion;
 
+      expect(await outcome).toEqual({ value: { uptoDate: true } });
       expect(elasticsearchClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(2);
       expect(elasticsearchClient.indices.putMapping).toHaveBeenCalledWith({
         index: '.ds-test-data-stream-000001',
@@ -162,12 +165,17 @@ describe('initializeDataStream', () => {
         existingIndexTemplate,
         skipCreation: false,
       });
-      const assertion = expect(initialization).rejects.toThrow(
-        'Template simulation for data stream [test-data-stream] did not include mappings'
+      const outcome = initialization.then(
+        (value) => ({ value }),
+        (error: Error) => ({ error })
       );
       await jest.advanceTimersByTimeAsync(20_000);
-      await assertion;
 
+      expect(await outcome).toEqual({
+        error: new Error(
+          'Template simulation for data stream [test-data-stream] did not include mappings'
+        ),
+      });
       expect(elasticsearchClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(4);
       expect(elasticsearchClient.indices.putMapping).not.toHaveBeenCalled();
     } finally {
