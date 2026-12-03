@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { boundedString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { wrapIntoCustomErrorResponse } from '../../errors';
@@ -19,9 +19,14 @@ export function defineBulkGetUserProfilesRoute({
     {
       path: '/internal/security/user_profile/_bulk_get',
       validate: {
-        body: schema.object({
-          uids: schema.arrayOf(schema.string(), { minSize: 1, maxSize: 1000 }),
-          dataPath: schema.maybe(schema.string()),
+        body: z.strictObject({
+          uids: z
+            .array(boundedString.warn({ maxLength: 1024, label: 'security.profileUid' }))
+            .min(1)
+            .max(1000),
+          dataPath: boundedString
+            .warn({ maxLength: 1024, label: 'security.profileDataPath' })
+            .optional(),
         }),
       },
       security: {

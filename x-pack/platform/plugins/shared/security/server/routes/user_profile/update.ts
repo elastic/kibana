@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { sanitizeImageDataUrl } from '@kbn/content-sanitization';
 import type { UserProfileData } from '@kbn/core-user-profile-common';
 import {
@@ -15,6 +14,7 @@ import {
   USER_AVATAR_MAX_INITIALS_CODE_UNITS,
 } from '@kbn/user-profile-components/server';
 import type { DotKeysOf } from '@kbn/utility-types';
+import { boundedString, urlString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { IMAGE_FILE_TYPES } from '../../../common/constants';
@@ -44,47 +44,38 @@ const MAX_USER_PROFILE_DATA_SIZE_BYTES = 1000 * 1024;
 /** Stringified JSON map (space id → seen); cap is defensive and stays well under {@link MAX_USER_PROFILE_DATA_SIZE_BYTES}. */
 const MAX_AGENT_BUILDER_ANNOUNCEMENT_SPACE_JSON_CHARS = 64 * 1024;
 
-const userProfileUpdateSchema = schema.object({
-  avatar: schema.maybe(
-    schema.object({
-      initials: schema.nullable(
-        schema.string({
-          maxLength: USER_AVATAR_MAX_INITIALS_CODE_UNITS,
-          validate: (value) =>
-            isValidUserProfileAvatarInitials(value)
-              ? undefined
-              : `must have at most ${USER_AVATAR_MAX_INITIALS} characters`,
-        })
-      ),
-      color: schema.nullable(schema.string({ maxLength: MAX_STRING_FIELD_LENGTH })),
-      imageUrl: schema.nullable(schema.string()),
-    })
-  ),
-  userSettings: schema.maybe(
-    schema.object({
-      darkMode: schema.maybe(
-        schema.oneOf([
-          schema.literal('system'),
-          schema.literal('dark'),
-          schema.literal('light'),
-          schema.literal('space_default'),
-        ])
-      ),
-      contrastMode: schema.maybe(
-        schema.oneOf([schema.literal('system'), schema.literal('standard'), schema.literal('high')])
-      ),
-      agentBuilderAnnouncementModalSeen: schema.maybe(schema.boolean()),
-      agentBuilderAnnouncementModalSeenBySpaceJson: schema.maybe(
-        schema.string({ maxLength: MAX_AGENT_BUILDER_ANNOUNCEMENT_SPACE_JSON_CHARS })
-      ),
-      locale: schema.maybe(schema.string({ maxLength: MAX_STRING_FIELD_LENGTH })),
-      rememberSelectedSpace: schema.maybe(schema.boolean()),
-      lastSelectedSpaceId: schema.maybe(
-        schema.nullable(schema.string({ maxLength: MAX_STRING_FIELD_LENGTH }))
-      ),
-    })
-  ),
-});
+const userProfileUpdateSchema = z
+  .strictObject({
+    avatar: z
+      .strictObject({
+        initials: boundedString({ maxLength: USER_AVATAR_MAX_INITIALS_CODE_UNITS })
+          .refine(
+            isValidUserProfileAvatarInitials,
+            `must have at most ${USER_AVATAR_MAX_INITIALS} characters`
+          )
+          .nullable()
+          .default(null),
+        color: boundedString({ maxLength: MAX_STRING_FIELD_LENGTH }).nullable().default(null),
+        imageUrl: urlString.warn({ label: 'security.avatarImageUrl' }).nullable().default(null),
+      })
+      .optional(),
+    userSettings: z
+      .strictObject({
+        darkMode: z.enum(['system', 'dark', 'light', 'space_default']).optional(),
+        contrastMode: z.enum(['system', 'standard', 'high']).optional(),
+        agentBuilderAnnouncementModalSeen: z.boolean().optional(),
+        agentBuilderAnnouncementModalSeenBySpaceJson: boundedString({
+          maxLength: MAX_AGENT_BUILDER_ANNOUNCEMENT_SPACE_JSON_CHARS,
+        }).optional(),
+        locale: boundedString({ maxLength: MAX_STRING_FIELD_LENGTH }).optional(),
+        rememberSelectedSpace: z.boolean().optional(),
+        lastSelectedSpaceId: boundedString({ maxLength: MAX_STRING_FIELD_LENGTH })
+          .nullable()
+          .optional(),
+      })
+      .optional(),
+  })
+  .default({});
 
 export function defineUpdateUserProfileDataRoute({
   router,
