@@ -17,7 +17,6 @@
       "observabilityShared",
       "slo",
       "share",
-      "kibanaUtils",
       "dataQuality",
       "logsDataAccess"
     ],
