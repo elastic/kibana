@@ -37,7 +37,25 @@ describe('buildConfiguredDestinationNode', () => {
     const node = buildConfiguredDestinationNode(s3Destination, false, [], false);
 
     expect(node.ariaLabel).toBe('Destination: Archive, Logs, no source');
-    expect(node.data.subtitle).toBe('No source');
+    expect(node.data.notice).toBe('No source');
+  });
+
+  it('gives Amazon S3 its logo and the Elasticsearch destinations the database icon', () => {
+    const remoteDestination: RemoteElasticsearchDestinationViewModel = {
+      id: 'backup',
+      name: 'Backup',
+      type: REMOTE_ELASTICSEARCH_TYPE,
+      signals: ['logs'],
+      endpoint: 'https://my-cluster.es.example.com:9243',
+      mode: 'static',
+      indexBySignal: { logs: 'remote-logs' },
+    };
+    const iconOf = (destination: Parameters<typeof buildConfiguredDestinationNode>[0]) =>
+      buildConfiguredDestinationNode(destination, true, [], true).data.iconType;
+
+    expect(iconOf(s3Destination)).toBe('logoAWS');
+    expect(iconOf(elasticsearchDestination)).toBe('database');
+    expect(iconOf(remoteDestination)).toBe('database');
   });
 
   it('sets the saved source flag apart from the staged connection', () => {
@@ -47,7 +65,7 @@ describe('buildConfiguredDestinationNode', () => {
     expect(buildConfiguredDestinationNode(s3Destination, false, [], true).data.hasSavedSource).toBe(
       true
     );
-    expect(buildConfiguredDestinationNode(s3Destination, false, [], true).data.subtitle).toBe(
+    expect(buildConfiguredDestinationNode(s3Destination, false, [], true).data.notice).toBe(
       'No source'
     );
   });
@@ -110,7 +128,7 @@ describe('buildConfiguredDestinationNode', () => {
     expect(node.data.subtitle).toBe('Application logs');
   });
 
-  it('keeps the no source label ahead of the description', () => {
+  it('keeps the description beside the no source notice', () => {
     const node = buildConfiguredDestinationNode(
       { ...s3Destination, description: 'Long-term log archive' },
       false,
@@ -118,7 +136,14 @@ describe('buildConfiguredDestinationNode', () => {
       false
     );
 
-    expect(node.data.subtitle).toBe('No source');
+    expect(node.data.notice).toBe('No source');
+    expect(node.data.subtitle).toBe('Long-term log archive');
+  });
+
+  it('has no notice once a source is connected', () => {
+    expect(buildConfiguredDestinationNode(s3Destination, true, [], true).data.notice).toBe(
+      undefined
+    );
   });
 
   describe('remote Elasticsearch', () => {
@@ -139,7 +164,7 @@ describe('buildConfiguredDestinationNode', () => {
       const node = buildConfiguredDestinationNode(remoteDestination(), false, [], false);
 
       expect(node.ariaLabel).toBe('Destination: Backup, Logs, Traces, no source');
-      expect(node.data.subtitle).toBe('No source');
+      expect(node.data.notice).toBe('No source');
     });
 
     it('shows the endpoint host for a connected remote destination', () => {
@@ -220,6 +245,7 @@ describe('buildConfiguredDestinationNode', () => {
         'destinationId',
         'destinationType',
         'hasSavedSource',
+        'iconType',
         'indexCount',
         'signals',
         'streamName',
@@ -237,6 +263,7 @@ describe('buildConfiguredDestinationNode', () => {
         'destinationId',
         'destinationType',
         'hasSavedSource',
+        'iconType',
         'signals',
         'subtitle',
         'title',

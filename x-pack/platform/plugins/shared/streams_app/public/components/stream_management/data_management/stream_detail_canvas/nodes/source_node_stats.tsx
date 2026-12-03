@@ -11,6 +11,7 @@ import { EuiHealth, EuiText, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { formatEventsRate } from '../../../../../services/unit_stats_client/format_stats';
 import { useSourceStats } from '../../../../unit_stats/state_management/use_stats_manager';
+import { getStatNumberStyles } from './node_card_styles';
 import { getSourceFlowStatus } from './source_stats_status';
 import { StatsProblemIcon } from './stats_problem_icon';
 
@@ -49,7 +50,12 @@ export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
               defaultMessage: 'Live',
             })}
           </EuiHealth>
-          <EuiText size="xs" data-test-subj="streamsCanvasSourceRate">
+          <EuiText
+            size="xs"
+            color="subdued"
+            css={getStatNumberStyles(euiTheme)}
+            data-test-subj="streamsCanvasSourceRate"
+          >
             {formatEventsRate(entry?.stats?.acceptedRate ?? null)}
           </EuiText>
         </>
