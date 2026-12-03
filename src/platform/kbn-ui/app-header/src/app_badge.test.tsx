@@ -130,4 +130,47 @@ describe('AppBadge', () => {
 
     expect(screen.getByText('Read only')).toBeInTheDocument();
   });
+
+  describe('when isLoading is true', () => {
+    it('shows a loading spinner and ignores clicks on a menu badge without disabling focus', () => {
+      render(
+        <AppBadge
+          badge={{
+            label: 'Enabled',
+            isLoading: true,
+            items: [{ name: 'Disable', onClick: jest.fn() }],
+          }}
+        />
+      );
+
+      const badge = screen.getByRole('button', { name: 'Click Enabled badge' });
+      expect(badge).not.toBeDisabled();
+      expect(badge).toHaveAttribute('aria-disabled', 'true');
+      expect(badge).toHaveAttribute('aria-busy', 'true');
+      expect(badge.querySelector('[data-euiicon-type="BadgeLoadingSpinner"]')).toBeInTheDocument();
+
+      fireEvent.click(badge);
+      expect(screen.queryByText('Disable')).not.toBeInTheDocument();
+    });
+
+    it('does not call onClick on a clickable badge while loading', () => {
+      const onClick = jest.fn();
+      render(
+        <AppBadge
+          badge={{
+            label: 'Syncing',
+            isLoading: true,
+            onClick,
+            onClickAriaLabel: 'Sync now',
+          }}
+        />
+      );
+
+      const badge = screen.getByRole('button', { name: 'Sync now' });
+      expect(badge).not.toBeDisabled();
+      expect(badge).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(badge);
+      expect(onClick).not.toHaveBeenCalled();
+    });
+  });
 });

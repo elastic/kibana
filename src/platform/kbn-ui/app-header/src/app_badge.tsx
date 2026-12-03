@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { EuiBadge, EuiContextMenu, EuiPopover, EuiToolTip } from '@elastic/eui';
+import { EuiBadge, EuiContextMenu, EuiLoadingSpinner, EuiPopover, EuiToolTip } from '@elastic/eui';
 import type {
   EuiContextMenuPanelDescriptor,
   EuiContextMenuPanelItemDescriptor,
@@ -19,13 +19,29 @@ import type { AppHeaderBadge, AppHeaderBadgeItem } from './types';
 import { asOptionalPlainText, asPlainText } from './as_plain_text';
 import { APP_HEADER_TEST_SUBJECTS } from './test_subjects';
 
+const BadgeLoadingSpinner = ({
+  className,
+  style,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+}) => (
+  <span
+    className={className}
+    style={{ ...style, display: 'inline-flex', alignItems: 'center' }}
+    aria-hidden="true"
+  >
+    <EuiLoadingSpinner size="s" color={{ border: 'transparent', highlight: 'currentColor' }} />
+  </span>
+);
+
 /**
  * Recursively builds flat EuiContextMenu panels from nested badge menu items.
  */
 const buildPanels = (
   items: AppHeaderBadgeItem[],
   panelId: number,
-  closePopover: () => void,
+  onLeafClick: () => void,
   width?: number,
   title?: string
 ): EuiContextMenuPanelDescriptor[] => {
@@ -40,11 +56,10 @@ const buildPanels = (
     const panelItem: EuiContextMenuPanelItemDescriptor = {
       name,
       icon: item.icon,
-      // Leaf actions close the menu first so it closes even if the action throws or is slow.
       onClick:
         isLeaf && onClick
           ? () => {
-              closePopover();
+              onLeafClick();
               onClick();
             }
           : onClick,
@@ -54,7 +69,7 @@ const buildPanels = (
     };
     if (!isLeaf) {
       const childPanelId = nextPanelId;
-      const childPanels = buildPanels(childItems, childPanelId, closePopover, childWidth, name);
+      const childPanels = buildPanels(childItems, childPanelId, onLeafClick, childWidth, name);
       nextPanelId = childPanelId + childPanels.length;
       panels.push(...childPanels);
       return { ...panelItem, panel: childPanelId };
@@ -77,6 +92,10 @@ const useBadgeStyle = () => {
   return useMemo(() => {
     const badge = css`
       max-width: 200px;
+
+      &[aria-disabled='true'] {
+        cursor: default;
+      }
     `;
 
     return { badge };
@@ -99,8 +118,13 @@ export const AppBadge = ({ badge }: { badge: AppHeaderBadge }) => {
   }
 
   const hasItems = 'items' in badge && badge.items !== undefined;
+  const isLoading = Boolean(badge.isLoading);
   const isClickable = hasItems || badge.onClick !== undefined;
   const isTooltipOnly = Boolean(tooltip) && !isClickable;
+
+  if (isLoading && isPopoverOpen) {
+    setIsPopoverOpen(false);
+  }
 
   const badgeOnClickAriaLabel =
     onClickAriaLabel ??
@@ -110,6 +134,9 @@ export const AppBadge = ({ badge }: { badge: AppHeaderBadge }) => {
     });
 
   const handleBadgeClick = () => {
+    if (isLoading) {
+      return;
+    }
     if (hasItems) {
       togglePopover();
       return;
@@ -121,14 +148,22 @@ export const AppBadge = ({ badge }: { badge: AppHeaderBadge }) => {
     ? { onClick: handleBadgeClick, onClickAriaLabel: badgeOnClickAriaLabel }
     : {};
 
+  const badgeIconType = isLoading
+    ? BadgeLoadingSpinner
+    : hasItems
+    ? 'chevronSingleDown'
+    : undefined;
+
   const badgeComponent = (
     <EuiBadge
       {...interactionProps}
       color={badge?.color ?? 'hollow'}
       data-test-subj={badge?.['data-test-subj'] ?? APP_HEADER_TEST_SUBJECTS.badge}
       css={badgeStyle}
-      iconType={hasItems ? 'chevronSingleDown' : undefined}
-      iconSide={hasItems ? 'right' : undefined}
+      iconType={badgeIconType}
+      iconSide={badgeIconType ? 'right' : undefined}
+      aria-disabled={isClickable && isLoading ? true : undefined}
+      aria-busy={isLoading || undefined}
       tabIndex={isTooltipOnly ? 0 : undefined}
     >
       {label}
@@ -145,7 +180,7 @@ export const AppBadge = ({ badge }: { badge: AppHeaderBadge }) => {
     return (
       <EuiPopover
         button={wrappedBadge}
-        isOpen={isPopoverOpen}
+        isOpen={isPopoverOpen && !isLoading}
         closePopover={closePopover}
         panelPaddingSize="none"
         aria-label={label}
