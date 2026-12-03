@@ -98,7 +98,6 @@ describe('generateLlmGatewayConnectors', () => {
         baseUrl: BASE_URL,
         token: TOKEN,
         allowedModels: ALLOWED,
-        allowedModels: ALLOWED,
         modelsRaw: 'openai/gpt-5.4,openai/does-not-exist',
         httpJsonFn: httpJsonFor([{ id: 'openai/gpt-5.4' }]),
       })

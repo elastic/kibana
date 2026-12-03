@@ -11,11 +11,12 @@
  * (Agent Router).
  *
  * This script:
- * - fetches models available to this API key via GET {baseUrl}/models
+ * - fetches the models the gateway lists for this token via GET {baseUrl}/models
  *   (OpenAI-compatible)
  * - emits a `chat_completion` inference endpoint definition per requested model
- *   (`--models` / `EVAL_MODEL_GROUPS`).
- * - when none are requested, emits every key-available model that advertises tool calling
+ *   (`--models` / `EVAL_MODEL_GROUPS`) that is in the supported models (`--allowed-models`, from
+ *   `llmGateway.models` in the vault config). A requested model outside that list is skipped.
+ * - when none are requested, emits every supported model the gateway lists
  * - skips EIS (`eis/*`) entries (handled separately)
  *
  * Auth: LLM Gateway token via Authorization Bearer.

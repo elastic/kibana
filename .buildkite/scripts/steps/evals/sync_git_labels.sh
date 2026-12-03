@@ -59,7 +59,7 @@ fi
 
 # --- Source 2: LLM Gateway model discovery ---
 # Decode vault config from KBN_EVALS_CONFIG_B64 to a temp file so create_models_labels.sh
-# can read LLM Gateway credentials (baseUrl, apiKey).
+# can read the LLM Gateway settings (baseUrl, models).
 VAULT_CONFIG_TMP=""
 GATEWAY_LABELS_OK="false"
 

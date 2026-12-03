@@ -812,6 +812,8 @@ Update Vault config:
 
 Log in to the matching Vault first; the scripts print the login command if your token is missing or expired. `--vault ci-prod` ignores `VAULT_ADDR`; set `KBN_EVALS_CI_PROD_VAULT_ADDR` to override its address.
 
+`llmGateway.models` lists the LLM Gateway model ids evals support. To run a new gateway model, add its id here first and upload the config. A requested model that is not in the list is skipped with a warning.
+
 ```bash
 # Sync scripts/vault/config.json from Vault, edit it, then upload it:
 node scripts/vault/retrieve_secrets.js --vault ci-prod
