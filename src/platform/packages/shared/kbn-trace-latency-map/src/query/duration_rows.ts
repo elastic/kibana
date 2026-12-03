@@ -64,6 +64,14 @@ export function rowToDuration(row: number, stats: DurationStats): number {
   return Math.pow(10, logMin + (row / LATENCY_MAP_INNER_ROWS) * (logMax - logMin));
 }
 
+/**
+ * Where each row starts, in ns, ascending: row `yi` covers `[edges[yi], edges[yi + 1])`. For a
+ * host that bins the durations itself, with the first row taking anything faster and the last
+ * anything slower, as the map's own query does.
+ */
+export const getRowEdges = (stats: DurationStats): number[] =>
+  Array.from({ length: LATENCY_MAP_ROWS }, (_, row) => rowToDuration(row, stats));
+
 /** Fractional row position of a duration (ns), the inverse of {@link rowToDuration}. */
 export function durationToRow(duration: number, stats: DurationStats): number {
   const topRowStart = getTopRowStart(stats);

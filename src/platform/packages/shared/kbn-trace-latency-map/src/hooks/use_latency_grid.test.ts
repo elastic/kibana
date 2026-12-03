@@ -9,7 +9,8 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ESQLSearchResponse } from '@kbn/es-types';
-import type { TraceSource } from '../types';
+import type { LatencyMapLoader, TraceSource } from '../types';
+import { getRowEdges } from '../query/duration_rows';
 import {
   LATENCY_GRID_CACHE_MAX_AGE_MS,
   LATENCY_GRID_CACHE_SIZE,
@@ -430,6 +431,184 @@ describe('useLatencyGrid', () => {
       // A transient failure is not cached as "no bands": the next load asks again.
       rerender({ targetBins: 120 });
       await waitFor(() => expect(result.current.operations).toHaveLength(1));
+    });
+  });
+
+  describe('with a host loader', () => {
+    const stats = {
+      min: 100_000,
+      p90: 5_000_000,
+      p95: 8_000_000,
+      p99: 10_000_000,
+      max: 2_000_000_000,
+      spans: 100,
+    };
+    const loadStats: LatencyMapLoader['loadStats'] = async () => stats;
+    const loadCells: LatencyMapLoader['loadCells'] = async () => [
+      { xi: 1, yi: 2, spans: 7, failed: 3 },
+    ];
+    /** A loader answering with the statistics and one cell, or as the given steps do. */
+    const createLoader = (steps: Partial<LatencyMapLoader> = {}) => ({
+      loadStats: jest.fn(steps.loadStats ?? loadStats),
+      loadCells: jest.fn(steps.loadCells ?? loadCells),
+    });
+
+    it('loads the statistics, then the cells of the columns and rows it names, without a query', async () => {
+      const loader = createLoader();
+      const runEsql = createRunner(statsTable(100), gridTable([]));
+      const { result } = renderHook(() =>
+        useLatencyGrid({ source, runEsql, loader, targetBins: 60 })
+      );
+      expect(result.current.isLoading).toBe(true);
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(runEsql).not.toHaveBeenCalled();
+      expect(loader.loadStats).toHaveBeenCalledTimes(1);
+      expect(loader.loadStats.mock.calls[0][0]).toEqual(source);
+      expect(loader.loadCells).toHaveBeenCalledTimes(1);
+      const [cellsSource, request, options] = loader.loadCells.mock.calls[0];
+      expect(cellsSource).toEqual(source);
+      expect(request.timeGrid).toEqual({
+        fromMs: Date.parse(source.timeRange.from),
+        binMs: 60_000,
+        bins: 60,
+      });
+      expect(request.rowEdges).toEqual(getRowEdges(stats));
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+      expect([...result.current.grid!.cells.values()]).toEqual([
+        { xi: 1, yi: 2, spans: 7, failed: 3 },
+      ]);
+      expect(result.current.stats).toEqual(stats);
+      expect(result.current.loadedSource).toEqual(source);
+    });
+
+    it('needs no runner', async () => {
+      const loader = createLoader();
+      const { result } = renderHook(() => useLatencyGrid({ source, loader, targetBins: 60 }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.error).toBeUndefined();
+      expect(result.current.grid?.cells.size).toBe(1);
+    });
+
+    it('reports a map with neither a runner nor a loader as an error', async () => {
+      const { result } = renderHook(() => useLatencyGrid({ source, targetBins: 60 }));
+      await waitFor(() => expect(result.current.error).toBeDefined());
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    it('never samples, however many spans there are', async () => {
+      const loader = createLoader({ loadStats: async () => ({ ...stats, spans: 2_000_000 }) });
+      const { result } = renderHook(() => useLatencyGrid({ source, loader, targetBins: 60 }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.sampling).toBeUndefined();
+      expect(loader.loadCells).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports a range without spans as empty, without loading the cells', async () => {
+      const loader = createLoader({ loadStats: async () => ({ ...stats, spans: 0 }) });
+      const { result } = renderHook(() => useLatencyGrid({ source, loader, targetBins: 60 }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.isEmpty).toBe(true);
+      expect(loader.loadCells).not.toHaveBeenCalled();
+    });
+
+    it('reports the error of the loader', async () => {
+      const loader = createLoader({ loadCells: () => Promise.reject(new Error('boom')) });
+      const { result } = renderHook(() => useLatencyGrid({ source, loader, targetBins: 60 }));
+      await waitFor(() => expect(result.current.error?.message).toBe('boom'));
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    it('asks for columns a whole number of the resolution wide', async () => {
+      const loader = createLoader();
+      const { result } = renderHook(() =>
+        useLatencyGrid({ source, loader, targetBins: 415, timeResolutionMs: 60_000 })
+      );
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      // An hour in 415 columns would be 8,675 ms each: the data tells minutes apart, no finer.
+      expect(loader.loadCells.mock.calls[0][1].timeGrid).toMatchObject({ binMs: 60_000, bins: 60 });
+      expect(result.current.timeGrid?.binMs).toBe(60_000);
+    });
+
+    it('has no histograms to load, and does not wait for any', async () => {
+      const loader = createLoader();
+      const runEsql = createRunner(statsTable(100), gridTable([]));
+      const { result } = renderHook(() =>
+        useLatencyGrid({ source, runEsql, loader, targetBins: 60, loadOperations: true })
+      );
+      await waitFor(() => expect(result.current.operations).toEqual([]));
+      expect(runEsql).not.toHaveBeenCalled();
+    });
+
+    it('reuses the statistics when only the columns change, and loads again for a new context', async () => {
+      const loader = createLoader();
+      const { result, rerender } = renderHook(
+        (props: { targetBins: number; source: TraceSource }) =>
+          useLatencyGrid({ loader, ...props }),
+        { initialProps: { targetBins: 60, source } }
+      );
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      rerender({ targetBins: 120, source });
+      await waitFor(() => expect(result.current.timeGrid?.bins).toBe(120));
+      expect(loader.loadStats).toHaveBeenCalledTimes(1);
+      expect(loader.loadCells).toHaveBeenCalledTimes(2);
+
+      // What the host reads changed: it says so in the context key.
+      rerender({ targetBins: 120, source: { ...source, contextKey: 'production' } });
+      await waitFor(() => expect(loader.loadStats).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.loadedSource?.contextKey).toBe('production'));
+    });
+
+    it('cancels the load of a source that was replaced', async () => {
+      const signals: AbortSignal[] = [];
+      const loader = createLoader({
+        loadStats: async (_source, { signal }) => {
+          signals.push(signal);
+          return stats;
+        },
+      });
+      const { result, rerender } = renderHook(
+        (props: { source: TraceSource }) => useLatencyGrid({ ...props, loader, targetBins: 60 }),
+        { initialProps: { source } }
+      );
+      const next = { ...source, contextKey: 'next' };
+      rerender({ source: next });
+      await waitFor(() => expect(result.current.loadedSource).toEqual(next));
+      expect(signals[0].aborted).toBe(true);
+      expect(signals[1].aborted).toBe(false);
+    });
+
+    it('keeps what a loader loaded apart from what the queries load of the same source', async () => {
+      const runEsql = createRunner(statsTable(100), gridTable([[4, 4, 9, 0]]));
+      const queried = renderHook(() => useLatencyGrid({ source, runEsql, targetBins: 60 }));
+      await waitFor(() => expect(queried.result.current.isLoading).toBe(false));
+      queried.unmount();
+
+      // The same source, loaded by a host: not the map the queries made.
+      const loader = createLoader();
+      const loaded = renderHook(() => useLatencyGrid({ source, loader, targetBins: 60 }));
+      expect(loaded.result.current.isLoading).toBe(true);
+      await waitFor(() => expect(loaded.result.current.isLoading).toBe(false));
+      expect([...loaded.result.current.grid!.cells.values()][0]).toMatchObject({ xi: 1, yi: 2 });
+      loaded.unmount();
+
+      // And the queries still find theirs, without asking again.
+      const again = renderHook(() => useLatencyGrid({ source, runEsql, targetBins: 60 }));
+      expect(again.result.current.isLoading).toBe(false);
+      expect([...again.result.current.grid!.cells.values()][0]).toMatchObject({ xi: 4, yi: 4 });
+      expect(runEsql).toHaveBeenCalledTimes(2);
+    });
+
+    it('serves a source loaded before at once after a remount', async () => {
+      const loader = createLoader();
+      const first = renderHook(() => useLatencyGrid({ source, loader, targetBins: 60 }));
+      await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+      first.unmount();
+      const again = renderHook(() => useLatencyGrid({ source, loader, targetBins: 60 }));
+      expect(again.result.current.isLoading).toBe(false);
+      expect(loader.loadStats).toHaveBeenCalledTimes(1);
+      expect(loader.loadCells).toHaveBeenCalledTimes(1);
     });
   });
 
