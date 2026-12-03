@@ -65,6 +65,7 @@ export const installSecurityManagedWorkflowsAndMarkReady = async ({
     logger.warn('Failed to install the alert analysis workflow', { error });
   }
 
+  let threatIntelStepFailed = false;
   try {
     if (threatIntelSupplyEnabled) {
       await bootstrapReady;
@@ -82,6 +83,7 @@ export const installSecurityManagedWorkflowsAndMarkReady = async ({
       });
     }
   } catch (error) {
+    threatIntelStepFailed = true;
     logger.warn('Failed to install or uninstall threat intelligence managed workflows', {
       error,
     });
@@ -95,6 +97,17 @@ export const installSecurityManagedWorkflowsAndMarkReady = async ({
     });
   } catch (error) {
     logger.warn('Failed to install or uninstall the endpoint managed workflows', { error });
+  }
+
+  // ready() deletes stored static workflows that were not installed this boot. A failed TI step
+  // (e.g. bootstrap on cold shards) would make it delete the live TI workflows as orphans. All
+  // securitySolution workflows are static, so skipping ready() delays no upgrades; the next boot
+  // reconciles.
+  if (threatIntelStepFailed) {
+    logger.warn(
+      'Skipping securitySolution managed workflows ready() because the threat intelligence step failed; orphan cleanup runs on the next boot'
+    );
+    return;
   }
 
   try {
