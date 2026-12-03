@@ -58,8 +58,6 @@ To support persisting your state in saved objects owned by another plugin, the `
 
 As your plugin evolves, you may need to change your state in a breaking way. If that happens, you should write a migration to upgrade the state that existed prior to the change.
 
-Saved object types can no longer add `migrations` (since 8.10.0). Use [model versions](./update.md) instead. Migrations in this section apply to state stored outside saved objects, such as in URLs, and to legacy migrations that already exist.
-
 [How to write a migration](./create.md).
 
 [See an example saved object storing embeddable state implementing saved object migration function](https://github.com/elastic/kibana/blob/8.9/examples/embeddable_examples/server/searchable_list_saved_object.ts)
