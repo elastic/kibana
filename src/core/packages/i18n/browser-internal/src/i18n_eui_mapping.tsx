@@ -1916,5 +1916,11 @@ export const getEuiContextMapping = (): EuiTokensObject => {
       defaultMessage: 'Invalid expression',
       description: 'Screen reader label for the warning icon shown on an invalid EuiExpression',
     }),
+    'euiColorPicker.closeButtonLabel': i18n.translate('core.euiColorPicker.closeButtonLabel', {
+      defaultMessage: 'Close color selection dialog',
+    }),
+    'euiColorPicker.openButtonLabel': i18n.translate('core.euiColorPicker.openButtonLabel', {
+      defaultMessage: 'Open color selection dialog',
+    }),
   };
 };
