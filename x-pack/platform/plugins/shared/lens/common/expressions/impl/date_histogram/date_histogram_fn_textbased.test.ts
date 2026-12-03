@@ -223,6 +223,67 @@ describe('lens_date_histogram_textbased', () => {
       });
     });
 
+    it('aligns a fixed 7 day width to the epoch, not to ISO weeks', async () => {
+      // A fixed width such as `168 hours` is reported as 7 days; a calendar week is reported as 1 week.
+      const input: Datatable = {
+        type: 'datatable',
+        columns: [
+          buildBucketColumn({
+            bucket: { interval: 7, unit: 'day' },
+            appliedTimeRange: {
+              from: '2026-01-05T00:00:00.000Z',
+              to: '2026-02-02T00:00:00.000Z',
+            },
+          }),
+          { id: 'b', name: 'B', meta: { type: 'number' } },
+        ],
+        rows: [{ a: Date.parse('2026-01-15T00:00:00.000Z'), b: 1 }],
+      };
+
+      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+
+      expect(result.columns[0].meta.sourceParams?.computedDomain).toEqual({
+        min: Date.parse('2026-01-08T00:00:00.000Z'),
+        max: Date.parse('2026-01-22T00:00:00.000Z'),
+      });
+    });
+
+    it('aligns quarter buckets to January', async () => {
+      const april = Date.parse('2026-04-01T00:00:00.000Z');
+      const july = Date.parse('2026-07-01T00:00:00.000Z');
+
+      const input: Datatable = {
+        type: 'datatable',
+        columns: [
+          buildBucketColumn({
+            bucket: { interval: 1, unit: 'quarter' },
+            appliedTimeRange: {
+              from: '2026-02-15T00:00:00.000Z',
+              to: '2026-11-15T00:00:00.000Z',
+            },
+          }),
+          { id: 'b', name: 'B', meta: { type: 'number' } },
+        ],
+        rows: [
+          { a: Date.parse('2026-01-01T00:00:00.000Z'), b: 1 },
+          { a: april, b: 2 },
+          { a: july, b: 3 },
+          { a: Date.parse('2026-10-01T00:00:00.000Z'), b: 4 },
+        ],
+      };
+
+      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+
+      expect(result.rows).toStrictEqual([
+        { a: april, b: 2 },
+        { a: july, b: 3 },
+      ]);
+      expect(result.columns[0].meta.sourceParams?.computedDomain).toEqual({
+        min: april,
+        max: july,
+      });
+    });
+
     it('aligns multi-month calendar buckets and drops the trailing partial', async () => {
       const january = Date.parse('2026-01-01T00:00:00.000Z');
       const april = Date.parse('2026-04-01T00:00:00.000Z');
@@ -503,6 +564,55 @@ describe('lens_date_histogram_textbased', () => {
     const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
 
     expect(result).toBe(input);
+  });
+
+  it.each([
+    [
+      'sets its own time zone',
+      'SET time_zone = "Europe/Rome"; FROM logs | STATS c = COUNT(*) BY a = TBUCKET(1 hour)',
+    ],
+    ['uses TSTEP', 'FROM logs | STATS c = COUNT(*) BY a = TSTEP(1 hour)'],
+    ['uses PROMQL', 'PROMQL index=logs step=1h (rate(bytes[5m]))'],
+  ])('returns the table unchanged when the query %s', async (_, query) => {
+    const input: Datatable = {
+      type: 'datatable',
+      meta: { type: 'es_ql', query },
+      columns: [
+        buildBucketColumn({
+          bucket: { interval: 1, unit: 'hour' },
+          dropPartials: true,
+          appliedTimeRange: { from: '2026-06-29T00:30:00.000Z', to: '2026-06-29T02:30:00.000Z' },
+        }),
+      ],
+      rows: [{ a: '2026-06-29T00:00:00.000Z' }, { a: '2026-06-29T02:00:00.000Z' }],
+    };
+
+    const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+
+    expect(result).toBe(input);
+  });
+
+  it('rounds the buckets of a query that uses the request time zone', async () => {
+    const input: Datatable = {
+      type: 'datatable',
+      meta: {
+        type: 'es_ql',
+        query:
+          'SET unmapped_fields = "FAIL"; FROM logs | STATS c = COUNT(*) BY a = TBUCKET(1 hour)',
+      },
+      columns: [
+        buildBucketColumn({
+          bucket: { interval: 1, unit: 'hour' },
+          dropPartials: true,
+          appliedTimeRange: { from: '2026-06-29T00:30:00.000Z', to: '2026-06-29T02:30:00.000Z' },
+        }),
+      ],
+      rows: [{ a: '2026-06-29T00:00:00.000Z' }, { a: '2026-06-29T01:00:00.000Z' }],
+    };
+
+    const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+
+    expect(result.rows).toStrictEqual([{ a: '2026-06-29T01:00:00.000Z' }]);
   });
 
   describe.each([true, false])(

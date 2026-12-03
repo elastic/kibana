@@ -11,11 +11,12 @@ import {
   ianaTimeZoneOrUtc,
   nextBucketKey,
   roundToBucketKey,
-  toDateRounding,
+  toEsqlBucketRounding,
 } from '@kbn/es-date-rounding';
 import type { ExecutionContext } from '@kbn/expressions-plugin/common';
 import moment from 'moment-timezone';
 import type { DateHistogramTextBasedExpressionFunction } from '../../defs/date_histogram/types';
+import { canRoundEsqlBuckets } from './can_round_esql_buckets';
 
 /**
  * Keys of the first and last buckets of the time range, rounded like ES|QL `BUCKET`.
@@ -64,6 +65,11 @@ export const dateHistogramTextBasedFn =
       return input;
     }
 
+    const query = input.meta?.query;
+    if (typeof query === 'string' && !canRoundEsqlBuckets(query)) {
+      return input;
+    }
+
     const contextTimeZone = await getTimezone(context);
     const datatableUtilities = await getDatatableUtilities(context);
 
@@ -81,7 +87,7 @@ export const dateHistogramTextBasedFn =
       return input;
     }
 
-    const rounding = toDateRounding(intervalString);
+    const rounding = toEsqlBucketRounding(intervalString);
     if (!rounding) {
       return input;
     }
