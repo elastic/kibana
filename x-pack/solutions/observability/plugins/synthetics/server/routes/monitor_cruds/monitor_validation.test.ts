@@ -1014,6 +1014,48 @@ describe('validateMonitor', () => {
         details: 'Kerberos authentication requires a realm.',
       });
     });
+
+    // Monitors saved before these checks existed must stay switchable off: the enable toggle
+    // (single and bulk) revalidates the whole merged monitor.
+    describe('when the monitor is disabled', () => {
+      it.each(authCases)('accepts %s on a public location', (_name, auth) => {
+        const monitor = buildMonitor(auth, [publicLocation]);
+
+        expect(validateMonitor(monitor, 'default')).toMatchObject({ valid: false });
+        expect(
+          validateMonitor({ ...monitor, [ConfigKey.ENABLED]: false } as MonitorFields, 'default')
+        ).toMatchObject({ valid: true, reason: '', details: '' });
+      });
+
+      it('accepts Kerberos with an empty realm on a private location', () => {
+        const monitor = buildMonitor({ [ConfigKey.KERBEROS]: { ...kerberos, realm: '' } }, [
+          privateLocation,
+        ]);
+
+        expect(validateMonitor(monitor, 'default')).toMatchObject({ valid: false });
+        expect(
+          validateMonitor({ ...monitor, [ConfigKey.ENABLED]: false } as MonitorFields, 'default')
+        ).toMatchObject({ valid: true, reason: '', details: '' });
+      });
+
+      it('still validates the rest of the Kerberos configuration', () => {
+        const result = validateMonitor(
+          buildMonitor(
+            {
+              [ConfigKey.ENABLED]: false,
+              [ConfigKey.KERBEROS]: { ...kerberos, config_path: '', krb5_conf: '' },
+            },
+            [privateLocation]
+          ),
+          'default'
+        );
+
+        expect(result).toMatchObject({
+          valid: false,
+          reason: 'Monitor authentication configuration is invalid',
+        });
+      });
+    });
   });
 
   describe('should invalidate when incomplete properties are received', () => {

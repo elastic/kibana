@@ -518,8 +518,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage:
         'Where do you want to run this test from? Additional locations will increase your total cost.',
     }),
-    dependencies: [ConfigKey.MONITOR_TYPE, 'authType'],
-    validation: ([monitorType, authType]) => ({
+    dependencies: [ConfigKey.MONITOR_TYPE, 'authType', ConfigKey.ENABLED],
+    validation: ([monitorType, authType, isEnabled]) => ({
       validate: {
         privateLocationsOnly: (value: FormLocation[]) => {
           if (!monitorTypeRequiresPrivateLocations(monitorType as string)) {
@@ -530,6 +530,10 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
             : true;
         },
         privateLocationsForHttpAuth: (value: FormLocation[]) => {
+          // A disabled monitor never runs, so it can still be saved (matches the server check).
+          if (isEnabled === false) {
+            return true;
+          }
           if (authType !== HttpAuthMethod.KERBEROS && authType !== HttpAuthMethod.NTLM) {
             return true;
           }
@@ -1031,7 +1035,9 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       const [authType] = dependencies;
       return authType !== HttpAuthMethod.KERBEROS;
     },
-    dependencies: ['authType'],
+    dependencies: ['authType', ConfigKey.ENABLED],
+    // A disabled monitor never runs, so it can still be saved without a realm (matches the server check).
+    validation: ([, isEnabled]) => ({ required: isEnabled !== false }),
     props: (): EuiFieldTextProps => ({
       'data-test-subj': 'syntheticsMonitorConfigKerberosRealm',
       readOnly,

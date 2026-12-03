@@ -237,11 +237,20 @@ export function validateMonitor(
       };
     }
 
+    // The next two checks only guard what a running monitor would send. A disabled monitor never
+    // runs, so it must stay saveable: otherwise monitors created before these checks existed
+    // could not be switched off through the enable toggle, which revalidates the whole monitor.
+    const isMonitorEnabled = monitorFields[ConfigKey.ENABLED] !== false;
+
     // TODO: Elastic managed locations run a Heartbeat that predates Kerberos/NTLM support for
     // HTTP monitors, so it would ignore these blocks and send the request unauthenticated.
     // Lift this check once the synthetics service ships a Heartbeat that includes
     // elastic/beats#51223.
-    if ((kerberos?.enabled || ntlm?.enabled) && hasPublicServiceLocation(monitorFields.locations)) {
+    if (
+      isMonitorEnabled &&
+      (kerberos?.enabled || ntlm?.enabled) &&
+      hasPublicServiceLocation(monitorFields.locations)
+    ) {
       return {
         valid: false,
         reason: INVALID_AUTH_CONFIGURATION_ERROR,
@@ -252,7 +261,7 @@ export function validateMonitor(
 
     if (kerberos?.enabled) {
       // Heartbeat: `realm` is `validate:"required"` in the libbeat Kerberos config.
-      if (!kerberos.realm?.trim()) {
+      if (isMonitorEnabled && !kerberos.realm?.trim()) {
         return {
           valid: false,
           reason: INVALID_AUTH_CONFIGURATION_ERROR,

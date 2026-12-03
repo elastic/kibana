@@ -48,10 +48,11 @@ describe('FIELD locations validation for Kerberos and NTLM', () => {
   const managedLocation = { id: 'eu-west-1', label: 'EU West', isServiceManaged: true };
   const privateLocation = { id: 'private-1', label: 'Private', isServiceManaged: false };
 
-  const validate = (authType: HttpAuthMethod, locations: unknown[]) => {
+  const validate = (authType: HttpAuthMethod, locations: unknown[], isEnabled = true) => {
     const rules = FIELD()[ConfigKey.LOCATIONS]?.validation?.([
       MonitorTypeEnum.HTTP,
       authType,
+      isEnabled,
     ])?.validate;
     if (!rules || typeof rules === 'function' || !rules.privateLocationsForHttpAuth) {
       throw new Error('Expected a privateLocationsForHttpAuth validator on the locations field');
@@ -81,6 +82,14 @@ describe('FIELD locations validation for Kerberos and NTLM', () => {
       expect(validate(authType, [managedLocation])).toBe(true);
     }
   );
+
+  // A disabled monitor never runs, so existing ones on managed locations can still be saved.
+  it.each([HttpAuthMethod.KERBEROS, HttpAuthMethod.NTLM])(
+    'accepts an Elastic managed location with %s auth when the monitor is disabled',
+    (authType) => {
+      expect(validate(authType, [managedLocation], false)).toBe(true);
+    }
+  );
 });
 
 describe('FIELD Kerberos realm', () => {
@@ -88,5 +97,14 @@ describe('FIELD Kerberos realm', () => {
   // resolve a nested key such as `kerberos.realm`, so the field must be controlled.
   it('is required and controlled so its error message renders', () => {
     expect(FIELD()['kerberos.realm']).toMatchObject({ required: true, controlled: true });
+  });
+
+  it.each([
+    [true, true],
+    [undefined, true],
+    [false, false],
+  ])('with the monitor enabled=%s, required rule is %s', (isEnabled, required) => {
+    const rules = FIELD()['kerberos.realm']?.validation?.([HttpAuthMethod.KERBEROS, isEnabled]);
+    expect(rules).toMatchObject({ required });
   });
 });
