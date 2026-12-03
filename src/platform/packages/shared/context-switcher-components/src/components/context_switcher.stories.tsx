@@ -150,11 +150,14 @@ const CloudScenario = ({ searchThreshold }: { searchThreshold: number }) => {
               onClick: () => action('view-all-deployments')(),
             },
           ],
-          submenuFooterAction: {
-            id: 'create-deployment',
-            label: 'Create deployment',
-            onClick: () => action('create-deployment')(),
-          },
+          submenuFooterAction: [
+            {
+              id: 'create-deployment',
+              label: 'Create deployment',
+              iconType: 'plus',
+              onClick: () => action('create-deployment')(),
+            },
+          ],
         }}
         footerLinks={MOCK_FOOTER_LINKS}
       />
@@ -186,11 +189,14 @@ const ServerlessScenario = ({ searchThreshold }: { searchThreshold: number }) =>
               onClick: () => action('view-all-projects')(),
             },
           ],
-          submenuFooterAction: {
-            id: 'create-project',
-            label: 'Create project',
-            onClick: () => action('create-project')(),
-          },
+          submenuFooterAction: [
+            {
+              id: 'create-project',
+              label: 'Create project',
+              iconType: 'plus',
+              onClick: () => action('create-project')(),
+            },
+          ],
         }}
         footerLinks={MOCK_FOOTER_LINKS}
       />

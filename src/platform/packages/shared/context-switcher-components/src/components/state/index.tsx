@@ -45,7 +45,6 @@ export const ContextSwitcherStoreProvider = ({ children, spaces, activeSpaceId, 
     const reducers = useMemo(() => createContextSwitcherStoreReducer(), []);
     
     const initialState = useMemo<ContextSwitcherState>(() => ({
-        currentView: 'root' as const,
         spaces,
         activeSpaceId,
         environmentContext
@@ -56,15 +55,19 @@ export const ContextSwitcherStoreProvider = ({ children, spaces, activeSpaceId, 
         reducers
     });
 
+    const { state, actions } = store;
+
+    // Keep the store in sync with the props, e.g. spaces that load after the first render
+    // or an active space that changes after a selection.
     useEffect(() => {
-        store.actions._setStoreState({ spaces });
-    }, [spaces, store.actions]);
+        actions._setStoreState({ spaces, activeSpaceId, environmentContext });
+    }, [actions, spaces, activeSpaceId, environmentContext]);
 
     const contextValue = useMemo(() => {
-        const { _setStoreState, ...publicActions } = store.actions;
+        const { _setStoreState, ...publicActions } = actions;
 
-        return ({ state: store.state, actions: publicActions })
-    }, [store]);
+        return { state, actions: publicActions };
+    }, [state, actions]);
 
     return (
         <StoreContext.Provider value={contextValue}>
