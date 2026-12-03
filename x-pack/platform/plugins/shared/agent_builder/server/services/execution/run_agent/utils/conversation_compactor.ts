@@ -209,7 +209,8 @@ export const compactContext = async (
   }
 
   const existingSummaryTokens = await visibleSummaryTokens({ conversation, run }, deps);
-  const tokensBefore = rendered.reduce((sum, { tokens }) => sum + tokens, 0) + existingSummaryTokens;
+  const tokensBefore =
+    rendered.reduce((sum, { tokens }) => sum + tokens, 0) + existingSummaryTokens;
   if (!cursor || tokensBefore < COMPACTION_TAIL_FLOOR_TOKENS) {
     deps.logger.debug(
       `[compactor] no-op: units=${rendered.length} covered=${coveredCount} tokensBefore=${tokensBefore} tailCap=${tailCapTokens} floor=${COMPACTION_TAIL_FLOOR_TOKENS}`
