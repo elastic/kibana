@@ -19,6 +19,7 @@ import { runBudgetedQuery, type QueryRow } from './run_query';
 import { buildSafeQuery, getSourceIndexPatterns, toEsqlFieldName } from './safe_query';
 
 const MAX_FAMILIES = 40;
+const MAX_FAMILY_LINES = 400;
 const MAX_FAMILY_FIELDS = 60;
 const MAX_PROFILES = 20;
 const PROFILE_CONCURRENCY = 3;
@@ -103,9 +104,17 @@ export const summarizeFamilies = (fields: InventoryField[]) => {
         right.metrics - left.metrics ||
         Object.keys(right.kinds).length - Object.keys(left.kinds).length
     );
+  // Every family, one line each, so the agent never needs a family call just to learn what exists (F4).
   return {
     families_total: summaries.length,
-    families: summaries.slice(0, MAX_FAMILIES),
+    families: summaries
+      .slice(0, MAX_FAMILY_LINES)
+      .map(
+        ({ family, metrics, kinds }) =>
+          `${family}: ${metrics} metrics (${Object.entries(kinds)
+            .map(([kind, count]) => `${kind} ${count}`)
+            .join(', ')})`
+      ),
   };
 };
 

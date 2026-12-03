@@ -218,7 +218,14 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
     description:
       'One compact view of the source: datasets and the known tables that cover them, streams sharing one metric schema (with their entity values), entity types, known definitions (summary), live metric families, metrics that held one value (always zero or constant, kept and usable), what pruning dropped (no data, rate twins), and what aggregations mean per field type. Exact.',
     schema: noParams,
-    run: async (_params, context) => getSourceOverview(context),
+    run: async (_params, context) => {
+      const [overview, { catalog }] = await Promise.all([getSourceOverview(context), getRunFacts(context)]);
+      return {
+        ...overview,
+        // What code already binds from the built-in catalog; propose definitions for the rest.
+        catalog_bindings: catalog.map(({ signal, field }) => `${signal} <- ${field}`),
+      };
+    },
   }),
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.getKnownDefinitions,
