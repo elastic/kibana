@@ -87,6 +87,14 @@ describe('<ResponseSectionContent />', () => {
     expect(setExpanded).toHaveBeenCalledWith(false);
   });
 
+  it('is collapsed by default when nothing is stored', () => {
+    renderResponseSectionContent();
+
+    expect(mockUseOverviewSectionExpanded).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: false })
+    );
+  });
+
   it('should render the component collapsed if value is false in local storage', () => {
     mockUseOverviewSectionExpanded.mockReturnValue([false, jest.fn()]);
 

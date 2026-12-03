@@ -154,6 +154,14 @@ describe('VisualizationsSection', () => {
     expect(setExpanded).toHaveBeenCalledWith(false);
   });
 
+  it('is collapsed by default when nothing is stored', () => {
+    renderVisualizationsSection();
+
+    expect(mockUseOverviewSectionExpanded).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: false })
+    );
+  });
+
   it('renders the component collapsed if value is false in local storage', async () => {
     mockUseOverviewSectionExpanded.mockReturnValue([false, jest.fn()]);
 

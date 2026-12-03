@@ -90,6 +90,19 @@ describe('AboutSection', () => {
     expect(getByTestId(`${ABOUT_SECTION_TEST_ID}Header`)).toHaveTextContent(ABOUT_SECTION_TITLE);
   });
 
+  it('is expanded by default when nothing is stored', () => {
+    mockUseOverviewSectionExpanded.mockReturnValue([true, jest.fn()]);
+    render(
+      <IntlProvider locale="en">
+        <AboutSection hit={alertHit} />
+      </IntlProvider>
+    );
+
+    expect(mockUseOverviewSectionExpanded).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: true })
+    );
+  });
+
   it('renders the component collapsed if value is false in local storage', async () => {
     mockUseOverviewSectionExpanded.mockReturnValue([false, jest.fn()]);
 

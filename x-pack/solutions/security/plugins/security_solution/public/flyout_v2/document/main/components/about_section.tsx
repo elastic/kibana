@@ -10,7 +10,7 @@ import { type DataTableRecord, getFieldValue } from '@kbn/discover-utils';
 import React, { memo, useCallback, useMemo } from 'react';
 import { ALERT_RULE_NAME, ALERT_RULE_UUID, EVENT_KIND } from '@kbn/rule-data-utils';
 import { EventKind } from '../constants/event_kinds';
-import { PREFIX } from '../../../../flyout/shared/test_ids';
+import { PREFIX } from '../../../shared/test_ids';
 import { ExpandableSection } from '../../../shared/components/expandable_section';
 import { useOverviewSectionExpanded } from '../hooks/use_overview_section_expanded';
 import { isEcsAllowedValue } from '../utils/event_utils';

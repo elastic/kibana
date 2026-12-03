@@ -129,8 +129,8 @@ jest.mock('../../../../common/get_experimental_features', () => ({
   getIsExperimentalFeatureEnabled: jest.fn(),
 }));
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => {
-  const originalModule = jest.requireActual('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser', () => {
+  const originalModule = jest.requireActual('@kbn/kibana-utils-browser');
   return {
     ...originalModule,
     createKbnUrlStateStorage: jest.fn(() => ({

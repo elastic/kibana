@@ -49,8 +49,8 @@ export interface DocumentSummarySectionProps {
  * provider.
  *
  * Visually mirrors the "Entity summary" section
- * (`EntityHighlightsAccordion`): an `EuiAccordion` that defaults open, an
- * `<h3>` title with an inline sparkles icon, the options menu in
+ * (`EntityHighlightsAccordion`): an `EuiAccordion` that defaults closed
+ * (like the other secondary overview sections), an `<h3>` title with an inline sparkles icon, the options menu in
  * `extraAction`, and a trailing `EuiHorizontalRule` so each host flyout
  * gets the same chrome without per-flyout overrides.
  */
@@ -85,7 +85,7 @@ export const DocumentSummarySection = memo(
 
     const [expanded, setExpanded] = useOverviewSectionExpanded({
       sectionId: LOCAL_STORAGE_SECTION_KEY,
-      defaultValue: true,
+      defaultValue: false,
     });
 
     const optionsMenu = (

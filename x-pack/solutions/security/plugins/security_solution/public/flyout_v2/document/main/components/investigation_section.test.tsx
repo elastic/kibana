@@ -162,6 +162,22 @@ describe('InvestigationSection', () => {
     expect(setExpanded).toHaveBeenCalledWith(false);
   });
 
+  it('is expanded by default when nothing is stored', () => {
+    render(
+      <IntlProvider locale="en">
+        <Provider store={store}>
+          <Router history={history}>
+            <InvestigationSection hit={mockHit} renderCellActions={mockRenderCellActions} />
+          </Router>
+        </Provider>
+      </IntlProvider>
+    );
+
+    expect(mockUseOverviewSectionExpanded).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: true })
+    );
+  });
+
   it('renders the component collapsed if value is false in local storage', () => {
     mockUseOverviewSectionExpanded.mockReturnValue([false, jest.fn()]);
 

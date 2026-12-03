@@ -12,6 +12,7 @@ import { usageSearch } from './search_request';
 const PAGE_FIELD = 'digital_experience_filter_pageUrl';
 
 const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
+const SEGMENT_PARAMS = { ...PARAMS, withSegments: true };
 
 const inEnvironment = (request: ReturnType<typeof usageSearch>) => {
   return request.aggs.inEnvironment;
@@ -55,7 +56,7 @@ describe('usageSearch', () => {
     });
     // By the indexed route, no script: these events carry no URL to fall back to. More candidates
     // than rows, as the pages with the most vitals need not be the most loaded.
-    expect(pageSignals.aggs.pages.terms).toEqual({ field: 'attributes.url.template', size: 30 });
+    expect(pageSignals.aggs.pages.terms).toEqual({ field: 'attributes.url.template', size: 150 });
     expect(pageSignals.aggs.pages.aggs.lcp).toEqual({
       filter: { term: { 'browser.web_vital.name': { value: 'lcp', case_insensitive: true } } },
       aggs: {
@@ -90,7 +91,8 @@ describe('usageSearch', () => {
     // The route of the page, or its URL for an app that reports none: the field the page filter reads
     expect(pageLoads.aggs.topPages.terms).toEqual({
       field: 'digital_experience_filter_pageUrl',
-      size: 10,
+      // The pages the table pages through, ten at a time.
+      size: 50,
     });
     expect(pageLoads.aggs.topPages.aggs.loadTime.percentiles).toMatchObject({
       field: 'browser.navigation_timing.load_event_end',
@@ -99,7 +101,7 @@ describe('usageSearch', () => {
   });
 
   it('reads the breakdowns from the fields the filters read, so a row is a value to filter on', () => {
-    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs;
+    const { pageLoads } = inEnvironment(usageSearch(SEGMENT_PARAMS)).aggs;
 
     expect(pageLoads.aggs.browsers.terms).toEqual({
       field: 'digital_experience_filter_browser',
@@ -113,6 +115,44 @@ describe('usageSearch', () => {
       field: 'digital_experience_filter_device',
       size: 10,
     });
+    // Every country the list pages through, not only the top ten of the other breakdowns.
+    expect(pageLoads.aggs.countries?.terms).toEqual({
+      field: 'digital_experience_filter_country',
+      size: 50,
+    });
+  });
+
+  it('reads the vitals and errors of each segment from the same fields, over the vital and error events', () => {
+    const { segmentSignals } = inEnvironment(usageSearch(SEGMENT_PARAMS)).aggs;
+
+    expect(segmentSignals?.filter.bool.filter).toEqual([
+      { terms: { event_name: ['browser.web_vital', 'exception'] } },
+    ]);
+    expect(segmentSignals?.aggs.browsers.terms).toEqual({
+      field: 'digital_experience_filter_browser',
+      size: 30,
+    });
+    expect(segmentSignals?.aggs.countries.terms).toEqual({
+      field: 'digital_experience_filter_country',
+      size: 30,
+    });
+    expect(Object.keys(segmentSignals?.aggs.devices.aggs ?? {})).toEqual([
+      'lcp',
+      'inp',
+      'jsErrors',
+    ]);
+  });
+
+  it('leaves the countries and the signals of the segments out unless asked, as the frustration page shows none', () => {
+    const { pageLoads, segmentSignals } = inEnvironment(usageSearch(PARAMS)).aggs;
+
+    expect(Object.keys(pageLoads.aggs)).toEqual([
+      'topPages',
+      'browsers',
+      'operatingSystems',
+      'devices',
+    ]);
+    expect(segmentSignals).toBeUndefined();
   });
 
   it('counts the clicks by selector with its tag name', () => {
