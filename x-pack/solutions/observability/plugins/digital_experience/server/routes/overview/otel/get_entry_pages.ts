@@ -10,12 +10,13 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { partitionFilterValues } from '../../../../common/filter_values';
 import type { OverviewFilterName, OverviewFilters } from '../../../../common/overview_filters';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import { PAGE_LIST_ROWS } from '../../../../common/top_rows';
 import type { ApplicationEntryPagesResponse } from '../../../../common/types/overview';
 import type { CountedTermsAggregation } from '../../../lib/helpers/aggregations';
 import { SESSION_FACET_FIELDS, sessionScopeFilters } from '../../sessions/list_sessions';
 
-/** How many entry pages the Overview lists. */
-export const ENTRY_PAGES_SIZE = 10;
+/** How many entry pages the Overview holds, which its table pages through. */
+export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS;
 
 /**
  * The summary field of each Overview filter the session summaries have too, which they fill from

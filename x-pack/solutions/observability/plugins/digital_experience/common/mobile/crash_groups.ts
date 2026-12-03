@@ -8,7 +8,6 @@
 import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLColumn } from '@elastic/esql/types';
 import { CRASH_EVENTS, OTEL_LOGS_INDEX } from '../otel_data';
-import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../sessions';
 import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../top_rows';
 import {
   computedCrashFingerprint,
@@ -17,24 +16,22 @@ import {
   isIosReport,
   reportOsVersion,
   reportRelease,
+  sightedRelease,
 } from './crash_fingerprint';
 import {
+  CRASH_DELAY_MS,
   CRASH_TIME,
   CRASH_TIME_WITH_SENT_LATE,
   MAX_OBSERVED_CRASH_AGE_DAYS,
-  SENT_LATE,
   inDiscoverRange,
 } from './crash_time';
+import { isCrashEvent } from './crash_rate';
 import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
-import { inValues, mobileColumn, resultColumn } from './fields';
+import { inValues, mobileColumn, nonEmpty, resultColumn } from './fields';
 import { mobilePanelQuery, type MobilePanelFilters } from './filters';
 
-/**
- * How far past the range the `@timestamp` filter of a crash query reaches: EDOT iOS sends a crash
- * on the next launch, which is its `@timestamp`.
- */
-export const CRASH_DELAY_MS = MOBILE_MAX_CRASH_DELAY_HOURS * 60 * 60 * 1000;
+export { CRASH_DELAY_MS };
 
 /**
  * How far past the range the `@timestamp` filter of a query with the crashes sent late reaches: as
@@ -54,10 +51,6 @@ export interface CrashEventsParams extends MobilePanelFilters {
 }
 
 const crashTimeOf = (): ESQLAstExpression => esql.exp(CRASH_TIME);
-
-/** A keyword that is `NULL` when empty, as some SDKs send an empty value for none. */
-const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
-  esql.exp`CASE(${column} != "", ${column}, NULL)`;
 
 export interface CrashEventsOptions {
   /**
@@ -80,12 +73,11 @@ const crashesInRange = (
 ): ComposerQuery => {
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
-  const isCrash = inValues('eventName', CRASH_EVENTS);
   const logs = mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }));
   const crashes = includeSentLate
-    ? logs.pipe`WHERE ${isCrash}`.pipe`EVAL ${crashTime} = ${esql.exp(CRASH_TIME_WITH_SENT_LATE)}`
-    : logs.pipe`WHERE ${isCrash} AND NOT COALESCE(${esql.exp(SENT_LATE)}, false)`
-        .pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
+    ? logs.pipe`WHERE ${inValues('eventName', CRASH_EVENTS)}`
+        .pipe`EVAL ${crashTime} = ${esql.exp(CRASH_TIME_WITH_SENT_LATE)}`
+    : logs.pipe`WHERE ${isCrashEvent()}`.pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
   const crashOsVersion = resultColumn('crashOsVersion');
   const query = inRange(crashes, crashTime).pipe`EVAL ${crashRelease} = ${reportRelease()},
       ${crashOsVersion} = ${reportOsVersion()}`.pipe`EVAL
@@ -152,11 +144,7 @@ export const withReleaseSightings = (query: ComposerQuery, end: number): Compose
         | EVAL ${crashTime} = ${crashTimeOf()}
         | WHERE ${crashTime} < ${releaseEnd}
         | EVAL ${crashRelease} = ${reportRelease()}
-        | EVAL ${serviceVersion} = CASE(
-            ${crashRelease} IS NULL,
-            ${serviceVersion},
-            ${nonEmpty(crashRelease)}
-          ),
+        | EVAL ${serviceVersion} = ${sightedRelease(crashRelease, serviceVersion)},
           ${releaseSeenAt} = ${crashTime})`;
 };
 
