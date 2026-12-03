@@ -795,8 +795,8 @@ has to be deleted, and the task rebuilds it with them.
 The Overview reads the summaries only for a time range they cover (`summaries_cover.ts`, with the
 task's checkpoint and lag threshold from `getSummariesReach`):
 
-- The range must be at least a day long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. A session
-  counts with all its events, also those outside the range, which a day hides and an hour doesn't.
+- The range must be at least 6 hours long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. Shorter
+  ones almost always fail the bound below, and their events are cheap to read.
 - It must start within the 30 days the summaries are kept. The KPIs compare it with the period
   before (`summariesCover`), which must start within them too, so the last 15 days is the longest
   range they answer; the panels below have no previous period (`summariesCoverPeriod`), so up to
@@ -804,8 +804,17 @@ task's checkpoint and lag threshold from `getSummariesReach`):
 - A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
   least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
   and only while they reach within that 1% of its end, so that refreshing it doesn't switch it
-  between the two sources. With the default schedule a day is enough; a slower schedule needs a
-  longer range.
+  between the two sources. With the default schedule that is 8 hours 20 minutes; a slower schedule
+  needs a longer range.
+- Each summaries search then bounds its own error (`withinEdgeShare`). A session counts with all
+  its events, also those outside the range, and only the sessions crossing its edges (started
+  before it, or ending after it) have any: what they hold is the most the summaries can count
+  beyond the events. Every count of 50 or more (the sessions, page loads, JS errors, requests, load
+  time and vital samples, in total and in each breakdown row) must have at most 2% of it there
+  (`MAX_EDGE_SHARE`), or the request reads the events. A count stays within 2% of the events', and
+  a percentile is one of the events' within two points (p73 to p77 for the p75). How long the
+  sessions last decides which ranges pass, so the gate holds for any application without a range
+  length tuned on test data.
 
 Summaries being rebuilt for another version, a page filter or a KQL query read the events too. The
 scorecard always reads the events: its baseline reaches back further than the summaries are kept,
@@ -821,22 +830,28 @@ Read from the summaries by those rules, of the sessions that overlap the range:
   JS errors of each browser, system, device and country. The usage search then leaves them out
   (`withBreakdowns`), and the usage response carries the summaries' query (`summariesQuery`).
 - The country map, which takes that query: a Lens region map on a data view of the summaries, with
-  the p75 of `web_vital_histograms`. ES|QL can't take a percentile of a `histogram` field, and the
-  p75 of the sessions' own p75s was 3% to 6% off at the median and up to 88% for a country. The map
-  waits for the usage to know which source to draw.
+  the p75 of `web_vital_histograms`. ES|QL takes a percentile of a `histogram` field only cast to
+  `tdigest` or `exponential_histogram` (`PERCENTILE(field::tdigest, 75)`, Elasticsearch 9.4), which
+  gave the same p75s within 1.3%; without the cast, the p75 of the sessions' own p75s was 3% to 6%
+  off at the median and up to 88% for a country. The map waits for the usage to know which source
+  to draw.
 
-Checked against the events on 48 hours of synthtrace data (typical and long sessions), two apps:
+How far the summaries are from the events depends on how long the sessions last, which is why the
+gate measures it instead of trusting a range length. On 48 hours of synthtrace data, two apps,
+every row with 50 or more of a count compared:
 
-| Range | Page loads (worst row) | LCP / INP p75 (worst row) | JS errors (worst row) |
-| --- | --- | --- | --- |
-| 1 hour up to now | +15 to +26% | up to 10% | up to 60% |
-| past 2 hours | +13 to +30% | up to 11% | up to 51% |
-| 8 to 12 hours | +2 to +11% | within 2.5% | up to 42% |
-| 24 hours | within 1.9% | within 1.6% | within 6% |
-| 46 hours | within 0.8% | within 1% | within 1.7% |
+| Sessions in the data | Worst row, 24 hours | Worst row, 46 hours |
+| --- | --- | --- |
+| up to 30 minutes | 3% to 4% | 4% to 7% |
+| up to 45 minutes | 4% to 5% | 5% to 7% |
+| also 30 minutes to 2 hours | 14% to 74% | 5% to 12% |
+| also most of a day | 74% to 142% | 10% |
 
-The country map's p75 from the histograms was within 0.5% of the events at the median and 3.2% for
-any country over 24 hours and more.
+Over the top few rows alone, sessions up to about 40 minutes were within 2% from 24 hours. The bound
+kept every range above 2% on the events, and passed only where the share of the crossing sessions
+was at most 2% (the KPI row of one app over 24 hours). The country map's p75 from the histograms was
+within 0.5% of the events at the median. The bound added no measurable time: the breakdowns search
+took 9 to 39 ms with and without it, the KPI search 2 to 7 ms.
 
 The sessions trend stays on the events. It counts a session in each bucket it has an event in, and
 the summaries know only when a session starts and ends: counting the sessions that overlap each

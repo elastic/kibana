@@ -439,7 +439,7 @@ describe('getOtelOverviewKpis', () => {
   });
 
   describe('with the session summaries', () => {
-    // A day, the shortest range the summaries give, and the one before it.
+    // A day, and the one before it.
     beforeEach(() => {
       jest.spyOn(Date, 'now').mockReturnValue(3 * DAY + HOUR);
     });
@@ -567,6 +567,69 @@ describe('getOtelOverviewKpis', () => {
       );
     });
 
+    /** The sessions crossing the period's edges, holding `counts` of it. */
+    const withCrossing = (response: never, counts: Record<string, number>): never =>
+      ({
+        ...(response as object),
+        aggregations: {
+          ...(response as { aggregations: object }).aggregations,
+          crossingEdges: {
+            doc_count: counts.sessions ?? 0,
+            ...Object.fromEntries(
+              [
+                'pageLoads',
+                'jsErrors',
+                'httpRequests',
+                'failedHttpRequests',
+                'loadTimeSamples',
+                'timedHttpRequests',
+              ].map((name) => [name, { value: counts[name] ?? 0 }])
+            ),
+          },
+        },
+      }) as never;
+
+    it('keeps the summaries while the sessions crossing the edges hold at most 2% of each count', async () => {
+      const { client, esClient } = setup();
+      client.search
+        // 2 of 120 page loads, and 1 of 40 sessions: one under 50 is left out.
+        .mockResolvedValueOnce(withCrossing(CURRENT_SESSIONS, { pageLoads: 2, sessions: 1 }))
+        .mockResolvedValueOnce(PREVIOUS_SESSIONS);
+
+      await getOtelOverviewKpis({
+        esClient,
+        serviceName: 'storefront-web',
+        start: 2 * DAY,
+        end: 3 * DAY,
+        summaries: reach(3 * DAY),
+      });
+
+      expect(client.esql.query).not.toHaveBeenCalled();
+      const [[request]] = client.search.mock.calls;
+      expect(JSON.stringify(request)).toContain('"crossingEdges"');
+    });
+
+    it('reads every KPI from the events when the sessions crossing an edge of either period hold more than 2% of a count', async () => {
+      const { client, esClient } = setup();
+      client.search
+        .mockResolvedValueOnce(CURRENT_SESSIONS)
+        // 2 of the previous period's 90 load time samples.
+        .mockResolvedValueOnce(withCrossing(PREVIOUS_SESSIONS, { loadTimeSamples: 2 }));
+      mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] }, DAY);
+
+      const kpis = await getOtelOverviewKpis({
+        esClient,
+        serviceName: 'storefront-web',
+        start: 2 * DAY,
+        end: 3 * DAY,
+        summaries: reach(3 * DAY),
+      });
+
+      expect(kpis.sessions.value).toBe(40);
+      // Both periods' timings and counts.
+      expect(client.esql.query).toHaveBeenCalledTimes(4);
+    });
+
     it('searches the sessions that overlap each period, with the environment and the filters', async () => {
       const { client, esClient } = setup();
       client.search.mockResolvedValue(CURRENT_SESSIONS);
@@ -679,7 +742,7 @@ describe('getOtelOverviewKpis', () => {
     });
 
     it.each([
-      ['reach a range shorter than a day', 2 * DAY, 2 * DAY + 23 * HOUR, reach(3 * DAY)],
+      ['reach a range shorter than 6 hours', 2 * DAY, 2 * DAY + 5 * HOUR, reach(3 * DAY)],
       ['lag more than 1% of the range', 2 * DAY, 3 * DAY, reach(3 * DAY - 20 * MINUTE)],
       ['are not there or are rebuilt', 2 * DAY, 3 * DAY, null],
     ])(

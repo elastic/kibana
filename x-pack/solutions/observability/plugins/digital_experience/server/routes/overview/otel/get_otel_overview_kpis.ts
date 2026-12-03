@@ -234,9 +234,21 @@ const getSummariesKpis = async ({
   if (!sessions) {
     return undefined;
   }
-  const toPeriodKpis = ({ counts, ...timings }: SessionsKpisRow) =>
-    // Each sampled session stands for `1 / rate` sessions, as in the events' counts.
-    toKpis(timings, extrapolatedCounts(counts));
+  const toPeriodKpis = ({
+    counts,
+    load_time: loadTime,
+    load_time_samples: loadTimeSamples,
+    request_latency_ms: requestLatencyMs,
+  }: SessionsKpisRow) =>
+    toKpis(
+      {
+        load_time: loadTime,
+        load_time_samples: loadTimeSamples,
+        request_latency_ms: requestLatencyMs,
+      },
+      // Each sampled session stands for `1 / rate` sessions, as in the events' counts.
+      extrapolatedCounts(counts)
+    );
   return { current: toPeriodKpis(sessions.current), previous: toPeriodKpis(sessions.previous) };
 };
 

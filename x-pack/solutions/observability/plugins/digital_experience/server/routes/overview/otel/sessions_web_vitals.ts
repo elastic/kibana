@@ -13,13 +13,14 @@ import { CORE_WEB_VITALS, type CoreWebVital } from '../../../../common/core_web_
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import type { WebVitals } from '../../../../common/types/applications';
-import { p75Of, type PercentilesAggregation } from '../../../lib/helpers/aggregations';
+import { p75Of, sumOf, type PercentilesAggregation } from '../../../lib/helpers/aggregations';
 import {
   summedVitalAggs,
   toSummedVitalAggregation,
   toWebVitals,
   type SummedVitalBucket,
 } from '../../../lib/helpers/web_vitals';
+import { crossingEdgesFilter, withinEdgeShare } from '../../../services/sessions/summaries_cover';
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { OVERVIEW_SESSIONS_WEB_VITALS_SPAN_NAME } from '../constants';
 import { summaryFilterClauses } from './summary_filters';
@@ -70,15 +71,34 @@ export const sessionsWebVitalsSearch = ({
   aggs: Object.fromEntries(
     CORE_WEB_VITALS.map((vital) => [
       vital,
-      summedVitalAggs(vital, { p75: p75Of(`web_vital_histograms.${vital}`) }),
+      summedVitalAggs(vital, {
+        p75: p75Of(`web_vital_histograms.${vital}`),
+        // The samples of the sessions crossing the period's edges, which bound those the
+        // summaries have beyond the events.
+        crossingEdges: {
+          filter: crossingEdgesFilter(start, end),
+          aggs: { samples: sumOf(`web_vital_samples.${vital}.count`) },
+        },
+      }),
     ])
   ),
 });
 
 type SessionsWebVitalsAggregations = Record<
   CoreWebVital,
-  SummedVitalBucket & { p75: PercentilesAggregation }
+  SummedVitalBucket & {
+    p75: PercentilesAggregation;
+    crossingEdges: { samples: { value: number | null } };
+  }
 >;
+
+const isWithinEdgeShare = (aggregations: SessionsWebVitalsAggregations): boolean =>
+  withinEdgeShare(
+    CORE_WEB_VITALS.map((vital) => ({
+      total: aggregations[vital].samples.value,
+      crossing: aggregations[vital].crossingEdges.samples.value ?? 0,
+    }))
+  );
 
 const toSessionsWebVitals = (aggregations: SessionsWebVitalsAggregations): WebVitals => {
   const vitalOf = (vital: CoreWebVital) =>
@@ -97,8 +117,9 @@ const hasHits = ({ hits }: estypes.SearchResponse<unknown>): boolean =>
 
 /**
  * The web vitals of the period from the session summaries, or `undefined` when they can't answer:
- * the user can't read them, or the period has no session, as when sessions are not enabled (yet),
- * and the events have to.
+ * the user can't read them, the period has no session, as when sessions are not enabled (yet), or
+ * the sessions crossing its edges hold too many of a vital's samples (`withinEdgeShare`), and the
+ * events have to.
  */
 export const getSessionsWebVitals = (
   esClient: ElasticsearchClient,
@@ -108,8 +129,11 @@ export const getSessionsWebVitals = (
   withSpan(OVERVIEW_SESSIONS_WEB_VITALS_SPAN_NAME, async () => {
     try {
       const response = await esClient.search(sessionsWebVitalsSearch(params), { signal });
-      return hasHits(response) && response.aggregations
-        ? toSessionsWebVitals(response.aggregations as unknown as SessionsWebVitalsAggregations)
+      const aggregations = response.aggregations as unknown as
+        | SessionsWebVitalsAggregations
+        | undefined;
+      return hasHits(response) && aggregations && isWithinEdgeShare(aggregations)
+        ? toSessionsWebVitals(aggregations)
         : undefined;
     } catch (error) {
       // The Overview route asks for the Overview's privileges, not the read of the summaries.

@@ -335,23 +335,25 @@ describe('getOtelOverview', () => {
     const HOUR = 60 * MINUTE;
     const DAY = 24 * HOUR;
     const NOW = Date.UTC(2026, 10, 20, 12);
-    // A day, the shortest range the summaries give, that ended before their checkpoint.
+    // A day that ended before the summaries' checkpoint.
     const PERIOD = { ...PARAMS, start: NOW - 2 * DAY, end: NOW - DAY };
     const summaries = { until: NOW - 2 * MINUTE, lagThresholdMs: 5 * MINUTE };
 
-    // A summed vital whose `good` samples are good and the rest poor.
-    const summedVital = (p75: number | null, samples: number, good = samples) => ({
+    // A summed vital whose `good` samples are good and the rest poor, `crossing` of its samples
+    // from the sessions crossing the period's edges.
+    const summedVital = (p75: number | null, samples: number, good = samples, crossing = 0) => ({
       doc_count: 1,
       samples: { value: samples },
       good: { value: good },
       needsImprovement: { value: 0 },
       p75: { values: p75 === null ? [] : [{ key: 75, value: p75 }] },
+      crossingEdges: { samples: { value: crossing } },
     });
 
-    const sessionsResponse = (sessions: number) => ({
+    const sessionsResponse = (sessions: number, lcpCrossing = 0) => ({
       hits: { total: { value: sessions, relation: 'eq' }, hits: [] },
       aggregations: {
-        lcp: summedVital(2100, 10),
+        lcp: summedVital(2100, 100, 100, lcpCrossing),
         inp: summedVital(150, 4, 2),
         cls: summedVital(0.05, 9),
         fcp: summedVital(900, 10),
@@ -381,7 +383,7 @@ describe('getOtelOverview', () => {
 
       const { overview } = await getOtelOverview({ esClient, ...PERIOD, summaries });
 
-      expect(overview.webVitals.lcp).toEqual({ p75Ms: 2100, sampleCount: 10, ratings: ALL_GOOD });
+      expect(overview.webVitals.lcp).toEqual({ p75Ms: 2100, sampleCount: 100, ratings: ALL_GOOD });
       expect(overview.webVitals.inp).toEqual({
         p75Ms: 150,
         sampleCount: 4,
@@ -398,6 +400,18 @@ describe('getOtelOverview', () => {
         term: { 'service.name': 'shop' },
       });
       expect(Object.keys(logsRequest?.aggs?.inEnvironment?.aggs ?? {})).not.toContain('lcp');
+    });
+
+    it('reads the web vitals from the logs when the sessions crossing its edges hold more than 2% of a vital', async () => {
+      // 3 of the 100 LCP samples.
+      const esClient = setupWithSessions(sessionsResponse(3, 3));
+
+      const { overview } = await getOtelOverview({ esClient, ...PERIOD, summaries });
+
+      expect(overview.webVitals.lcp.p75Ms).toBe(3000);
+      const [[sessionsRequest], [logsRequest]] = esClient.search.mock.calls;
+      expect(JSON.stringify(sessionsRequest?.aggs)).toContain('"crossingEdges"');
+      expect(Object.keys(logsRequest?.aggs?.inEnvironment?.aggs ?? {})).toContain('lcp');
     });
 
     it('reads the web vitals from the logs when the period has no session', async () => {
@@ -435,7 +449,7 @@ describe('getOtelOverview', () => {
     it.each([
       ['a KQL query', { kuery: { term: { 'user.id': 'u-1' } } }],
       ['a page filter', { filters: { pageUrl: [{ value: '/cart', exclude: false }] } }],
-      ['a range shorter than a day', { start: NOW - 2 * DAY, end: NOW - DAY - HOUR }],
+      ['a range shorter than 6 hours', { start: NOW - 2 * DAY, end: NOW - 2 * DAY + 5 * HOUR }],
       [
         'summaries that lag more than 1% of a range up to now',
         { start: NOW - DAY, end: NOW, summaries: { ...summaries, until: NOW - 20 * MINUTE } },

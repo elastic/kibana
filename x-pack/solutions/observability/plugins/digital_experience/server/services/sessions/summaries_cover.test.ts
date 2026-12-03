@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { summariesCover, summariesCoverPeriod } from './summaries_cover';
+import {
+  crossingEdgesFilter,
+  summariesCover,
+  summariesCoverPeriod,
+  withinEdgeShare,
+} from './summaries_cover';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -18,20 +23,24 @@ const SUMMARIZED = reach(NOW - 2 * MINUTE);
 const upToNow = (length: number) => [NOW - length, NOW] as const;
 
 describe('summariesCoverPeriod', () => {
-  it('covers a range of a day or longer that the summaries reach the end of', () => {
-    expect(summariesCoverPeriod(NOW - 3 * DAY, NOW - 2 * DAY, SUMMARIZED, NOW)).toBe(true);
+  it('covers a range of 6 hours or longer that the summaries reach the end of', () => {
+    expect(summariesCoverPeriod(NOW - DAY, NOW - DAY + 6 * HOUR, SUMMARIZED, NOW)).toBe(true);
     expect(summariesCoverPeriod(NOW - 3 * DAY, NOW - DAY, SUMMARIZED, NOW)).toBe(true);
   });
 
-  it('does not cover a range shorter than a day, even one the summaries reach the end of', () => {
-    // A session counts with all its events, which a short range doesn't hide.
+  it('does not cover a range shorter than 6 hours, even one the summaries reach the end of', () => {
+    // The sessions crossing its edges would hold too much of it, and the search would only delay
+    // the events'.
     expect(summariesCoverPeriod(NOW - 3 * HOUR, NOW - HOUR, SUMMARIZED, NOW)).toBe(false);
-    expect(summariesCoverPeriod(NOW - 2 * DAY, NOW - DAY - MINUTE, SUMMARIZED, NOW)).toBe(false);
-    expect(summariesCoverPeriod(...upToNow(DAY - MINUTE), SUMMARIZED, NOW)).toBe(false);
+    expect(summariesCoverPeriod(NOW - DAY, NOW - DAY + 6 * HOUR - MINUTE, SUMMARIZED, NOW)).toBe(
+      false
+    );
   });
 
   it('covers a range up to now only while the summaries lag less than 1% of it', () => {
-    // 1% of a day is 14.4 minutes.
+    // 1% of 8 hours 20 minutes is the five minutes of the lag threshold, of a day 14.4 minutes.
+    expect(summariesCoverPeriod(...upToNow(500 * MINUTE), SUMMARIZED, NOW)).toBe(true);
+    expect(summariesCoverPeriod(...upToNow(499 * MINUTE), SUMMARIZED, NOW)).toBe(false);
     expect(summariesCoverPeriod(...upToNow(DAY), SUMMARIZED, NOW)).toBe(true);
     expect(summariesCoverPeriod(...upToNow(DAY), reach(NOW - 20 * MINUTE), NOW)).toBe(false);
     expect(summariesCoverPeriod(...upToNow(7 * DAY), reach(NOW - 20 * MINUTE), NOW)).toBe(true);
@@ -62,7 +71,43 @@ describe('summariesCover', () => {
   });
 
   it('does not cover what one period alone would not', () => {
-    expect(summariesCover(...upToNow(DAY - MINUTE), SUMMARIZED, NOW)).toBe(false);
+    expect(summariesCover(...upToNow(499 * MINUTE), SUMMARIZED, NOW)).toBe(false);
     expect(summariesCover(...upToNow(DAY), null, NOW)).toBe(false);
+  });
+});
+
+describe('crossingEdgesFilter', () => {
+  it('selects the sessions that started before the range or end after it', () => {
+    expect(crossingEdgesFilter(DAY, 2 * DAY)).toEqual({
+      bool: {
+        should: [
+          { range: { start_time: { lt: new Date(DAY).toISOString() } } },
+          { range: { end_time: { gt: new Date(2 * DAY).toISOString() } } },
+        ],
+        minimum_should_match: 1,
+      },
+    });
+  });
+});
+
+describe('withinEdgeShare', () => {
+  it('holds while the crossing sessions hold at most 2% of every count', () => {
+    expect(withinEdgeShare([{ total: 1000, crossing: 20 }])).toBe(true);
+    expect(withinEdgeShare([{ total: 1000, crossing: 21 }])).toBe(false);
+    expect(
+      withinEdgeShare([
+        { total: 1000, crossing: 5 },
+        { total: 200, crossing: 5 },
+      ])
+    ).toBe(false);
+  });
+
+  it('leaves out a count under 50, which one session moves by more than 2%', () => {
+    expect(withinEdgeShare([{ total: 49, crossing: 10 }])).toBe(true);
+    expect(withinEdgeShare([{ total: 50, crossing: 2 }])).toBe(false);
+  });
+
+  it('holds without any count', () => {
+    expect(withinEdgeShare([])).toBe(true);
   });
 });

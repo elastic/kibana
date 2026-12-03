@@ -16,6 +16,11 @@ import {
   sumOf,
   type PercentilesAggregation,
 } from '../../../lib/helpers/aggregations';
+import {
+  crossingEdgesFilter,
+  withinEdgeShare,
+  type EdgeCount,
+} from '../../../services/sessions/summaries_cover';
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { OVERVIEW_SESSIONS_KPIS_SPAN_NAME } from '../constants';
 import type { OverviewKpiCountsRow, OverviewKpisRow } from './kpis_query';
@@ -40,6 +45,18 @@ const SAMPLING_RATE = 'session.sampling_rate';
  * application has a few, one per release that changed it at most.
  */
 const MAX_SAMPLING_RATES = 100;
+
+/** The counts the bound applies to, by their summary field. */
+const BOUNDED_COUNTS = {
+  pageLoads: 'page_load_count',
+  jsErrors: 'js_error_count',
+  httpRequests: 'http_request_count',
+  failedHttpRequests: 'http_failed_request_count',
+  loadTimeSamples: 'load_time.count',
+  timedHttpRequests: 'http_request_duration.count',
+} as const;
+
+type BoundedCount = keyof typeof BOUNDED_COUNTS;
 
 const atLeastOne = (field: string): estypes.QueryDslQueryContainer => ({
   range: { [field]: { gte: 1 } },
@@ -104,6 +121,14 @@ export const sessionsKpisSearch = ({
     timedHttpRequests: sumOf('http_request_duration.count'),
     // The load times of every session as one distribution, which a summary's own p75 can't give.
     loadTime: percentileOf(LOAD_TIME_HISTOGRAM, percentile),
+    // What the sessions crossing the period's edges hold, which bounds what the summaries count
+    // beyond the events.
+    crossingEdges: {
+      filter: crossingEdgesFilter(start, end),
+      aggs: Object.fromEntries(
+        Object.entries(BOUNDED_COUNTS).map(([name, field]) => [name, sumOf(field)])
+      ),
+    },
   },
 });
 
@@ -125,6 +150,7 @@ interface SessionsKpisAggregations {
   requestDurationMs: { value: number | null };
   timedHttpRequests: { value: number | null };
   loadTime: PercentilesAggregation;
+  crossingEdges: { doc_count: number } & Record<BoundedCount, { value: number | null }>;
 }
 
 /**
@@ -135,11 +161,25 @@ export type SessionsKpisRow = Omit<OverviewKpisRow, 'request_duration'> & {
   counts: OverviewKpiCountsRow[];
   /** The average duration of the HTTP requests that report one, `null` without any. */
   request_latency_ms: number | null;
+  /** The sessions and each count, and what the sessions crossing the period's edges hold of them. */
+  edge_counts: EdgeCount[];
 };
 
 const toRow = (response: estypes.SearchResponse<unknown>): SessionsKpisRow => {
   const aggregations = response.aggregations as unknown as SessionsKpisAggregations | undefined;
   const timedHttpRequests = aggregations?.timedHttpRequests.value ?? 0;
+  const buckets = aggregations?.byRate.buckets ?? [];
+  const crossing = aggregations?.crossingEdges;
+  const totalOf = (name: 'pageLoads' | 'jsErrors' | 'httpRequests' | 'failedHttpRequests') =>
+    buckets.reduce((sum, bucket) => sum + (bucket[name].value ?? 0), 0);
+  const totals: Record<BoundedCount, number> = {
+    pageLoads: totalOf('pageLoads'),
+    jsErrors: totalOf('jsErrors'),
+    httpRequests: totalOf('httpRequests'),
+    failedHttpRequests: totalOf('failedHttpRequests'),
+    loadTimeSamples: aggregations?.loadTimeSamples.value ?? 0,
+    timedHttpRequests,
+  };
   return {
     counts: (aggregations?.byRate.buckets ?? []).map((bucket) => ({
       session_rate: bucket.key,
@@ -156,13 +196,24 @@ const toRow = (response: estypes.SearchResponse<unknown>): SessionsKpisRow => {
       timedHttpRequests > 0
         ? (aggregations?.requestDurationMs.value ?? 0) / timedHttpRequests
         : null,
+    edge_counts: [
+      {
+        total: buckets.reduce((sum, bucket) => sum + bucket.doc_count, 0),
+        crossing: crossing?.doc_count ?? 0,
+      },
+      ...(Object.keys(BOUNDED_COUNTS) as BoundedCount[]).map((name) => ({
+        total: totals[name],
+        crossing: crossing?.[name].value ?? 0,
+      })),
+    ],
   };
 };
 
 /**
  * The KPIs of both periods from the session summaries, or `undefined` when they can't answer: the
- * user can't read them, or neither period has a session, as when sessions are not enabled (yet),
- * and the events have to.
+ * user can't read them, neither period has a session, as when sessions are not enabled (yet), or
+ * the sessions crossing either period's edges hold too much of a count (`withinEdgeShare`), and the
+ * events have to.
  */
 export const getSessionsKpis = async (
   esClient: TracedElasticsearchClient,
@@ -176,9 +227,11 @@ export const getSessionsKpis = async (
       )
     );
     // A rate has a bucket only with sessions.
-    return current.counts.length === 0 && previous.counts.length === 0
-      ? undefined
-      : { current, previous };
+    const hasSessions = current.counts.length > 0 || previous.counts.length > 0;
+    return hasSessions &&
+      [current, previous].every(({ edge_counts: edges }) => withinEdgeShare(edges))
+      ? { current, previous }
+      : undefined;
   } catch (error) {
     // The KPI route asks for the Overview's privileges, not the read of the summaries.
     if (isResponseError(error) && error.statusCode === 403) {

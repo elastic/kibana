@@ -47,7 +47,8 @@ const ALL_COUNTRIES = 300;
 /**
  * A region map that shades each country by the vital's p75 over the session summaries that `query`
  * scopes, as the usage's breakdowns read them: the percentile merges the sessions' histograms of
- * the vital, which ES|QL can't. The summaries have no time field, so the query carries the range.
+ * the vital, which ES|QL does only with a cast (9.4). The summaries have no time field, so the
+ * query carries the range.
  */
 export const audienceMapSummariesConfig = ({
   vital,
