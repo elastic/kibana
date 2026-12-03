@@ -107,15 +107,16 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
     const authorizationHeader = HTTPAuthorizationHeader.parseFromRequest(request);
     const isUiamRequest = !!authorizationHeader && isUiamCredential(authorizationHeader);
 
-    // A UIAM credential that must not be reused as-is gets a single freshly granted UIAM key
-    // and skips the ES path: UIAM has no clone endpoint, and `cloneAsInternalUser` rejects raw
-    // `essu_` credentials. That is every clone, and every fake request. A fake request's key
-    // belongs to another task, and a fake request's bearer token has no principal (unless the
-    // service accounts backend minted it), so a UIAM service-account token on one (e.g. the
-    // Actions inbound events route scheduling on behalf of Relay) cannot be told apart from a
-    // session token, and the ES grant fails for the former. Until all fake requests carry a
-    // principal, the UIAM grant is the only one that works for every `essu_` bearer. Real
-    // non-clone requests keep the existing ES (+ UIAM) behavior.
+    // A UIAM credential that must not be reused as-is gets a single freshly copied UIAM key
+    // and skips the ES path: `cloneAsInternalUser` rejects raw `essu_` credentials. The copy
+    // keeps the creator of a UIAM API key, where a grant from it would belong to the key. That
+    // is every clone, and every fake request. A fake request's key belongs to another task, and a
+    // fake request's bearer token has no principal (unless the service accounts backend minted
+    // it), so a UIAM service-account token on one (e.g. the Actions inbound events route
+    // scheduling on behalf of Relay) cannot be told apart from a session token, and the ES grant
+    // fails for the former. Until all fake requests carry a principal, the UIAM copy is the only
+    // one that works for every `essu_` bearer. Real non-clone requests keep the existing ES
+    // (+ UIAM) behavior.
     const mintsFreshUiamKey = isUiamRequest && (cloneApiKey || request.isFakeRequest);
 
     // A UIAM service account takes the same branch, cloned or not: Elasticsearch cannot grant a
@@ -279,7 +280,7 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
       const apiKeyName = user ? `${apiKeyNamePrefix} - ${user.username}` : apiKeyNamePrefix;
 
       try {
-        const uiamResult = await uiam.grant(request, {
+        const uiamResult = await uiam.grantOrClone(request, {
           name: truncate(apiKeyName, { length: 256 }),
         });
         if (!uiamResult) {

@@ -17,7 +17,7 @@ describe('createApiKeyStrategy', () => {
   const uiamAvailable = () => {
     const coreStart = coreMock.createStart();
     coreStart.security.authc.apiKeys.uiam = {
-      grant: jest.fn(),
+      grantOrClone: jest.fn(),
       invalidate: jest.fn(),
       convert: jest.fn(),
     } as never;
