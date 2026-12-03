@@ -28,9 +28,9 @@ export const RESET_TO_DEFAULT_LABEL = i18n.translate(
   { defaultMessage: 'Reset to default' }
 );
 
-export const ACTIVE_ALERTS_COLUMN_LABEL = i18n.translate(
-  'xpack.entityInventoryApp.entityTable.activeAlertsColumn',
-  { defaultMessage: 'Active alerts' }
+export const ALERTS_COLUMN_LABEL = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.alertsColumn',
+  { defaultMessage: 'Alerts' }
 );
 
 export const getActiveAlertsBadgeLabel = (count: number) =>

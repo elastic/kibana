@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { getActiveAlertsBadgeLabel } from './translations';
+import { ALERTS_COLUMN_LABEL, getActiveAlertsBadgeLabel } from './translations';
+
+describe('ALERTS_COLUMN_LABEL', () => {
+  it('reads as the design header', () => {
+    expect(ALERTS_COLUMN_LABEL).toBe('Alerts');
+  });
+});
 
 describe('getActiveAlertsBadgeLabel', () => {
   it('uses the singular for one alert', () => {

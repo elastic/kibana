@@ -25,7 +25,7 @@ import { EntityDataGrid } from './entity_data_grid';
 import { ALERT_COUNT_COLUMN_ID } from '../../utils/alert_counts';
 import { UNKNOWN_ALERT_COUNT_PLACEHOLDER } from './entity_table_cells';
 import {
-  ACTIVE_ALERTS_COLUMN_LABEL,
+  ALERTS_COLUMN_LABEL,
   ALERT_COUNT_UNKNOWN_LABEL,
   NO_VALUE_LABEL,
   RESET_TO_DEFAULT_LABEL,
@@ -406,7 +406,7 @@ describe('EntityDataGrid', () => {
       renderWidgetTable(NO_PREFERENCES, listWithCounts(COUNTS));
 
       expect(screen.getByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)).toHaveTextContent(
-        ACTIVE_ALERTS_COLUMN_LABEL
+        ALERTS_COLUMN_LABEL
       );
     });
 

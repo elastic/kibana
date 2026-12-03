@@ -28,11 +28,7 @@ import { useKibana } from '../../../hooks/use_kibana';
 import { ALERT_COUNT_COLUMN_ID, withAlertCounts } from '../../utils/alert_counts';
 import { sortEntityRows } from '../../utils/sort_entity_rows';
 import { AlertCountCell, EntityCell } from './entity_table_cells';
-import {
-  ACTIVE_ALERTS_COLUMN_LABEL,
-  RESET_TO_DEFAULT_LABEL,
-  getTableAriaLabel,
-} from './translations';
+import { ALERTS_COLUMN_LABEL, RESET_TO_DEFAULT_LABEL, getTableAriaLabel } from './translations';
 import type { EntityTablePreferences } from './use_entity_table_state';
 import { PAGE_SIZE_OPTIONS, useEntityTableState } from './use_entity_table_state';
 
@@ -123,7 +119,7 @@ export const EntityDataGrid = ({
       })),
       {
         id: ALERT_COUNT_COLUMN_ID,
-        displayAsText: ACTIVE_ALERTS_COLUMN_LABEL,
+        displayAsText: ALERTS_COLUMN_LABEL,
         isSortable: true,
       },
     ],
