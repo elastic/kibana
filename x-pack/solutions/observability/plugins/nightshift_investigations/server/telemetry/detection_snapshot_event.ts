@@ -37,6 +37,8 @@ export interface DetectionSnapshotEvent extends Partial<DetectionSnapshotKnowled
   automations_enabled: number;
   automations_alert_total: number;
   automations_alert_enabled: number;
+  automations_significant_event_total: number;
+  automations_significant_event_enabled: number;
   automations_schedule_total: number;
   automations_schedule_enabled: number;
   automations_slack_total: number;
@@ -88,6 +90,10 @@ const detectionSnapshotSchema: RootSchema<DetectionSnapshotEvent> = {
     'Automations with an alert trigger. An automation counts once under each trigger kind it has, so the kinds can sum above automations_total.'
   ),
   automations_alert_enabled: count('Enabled automations with an alert trigger.'),
+  automations_significant_event_total: count('Automations with a significant event trigger.'),
+  automations_significant_event_enabled: count(
+    'Enabled automations with a significant event trigger.'
+  ),
   automations_schedule_total: count('Automations with a schedule trigger.'),
   automations_schedule_enabled: count('Enabled automations with a schedule trigger.'),
   automations_slack_total: count('Automations with a Slack trigger.'),

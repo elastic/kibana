@@ -28,8 +28,16 @@ const KNOWN_SOURCES = [
 const sourceLabel = (source: string) =>
   KNOWN_SOURCES.find(({ key }) => key === source)?.label ?? source;
 
-export const alertSourcePillLabel = ({ alertSources, alertSourceMode }: AlertTrigger) => {
-  if (alertSources.length === 0) return alertSourceLabels.anySource;
+export const alertSourcePillLabel = ({
+  alertSources,
+  alertSourceMode,
+  excludeSignificantEvents,
+}: AlertTrigger) => {
+  if (alertSources.length === 0) {
+    return excludeSignificantEvents
+      ? alertSourceLabels.anyAlertSource
+      : alertSourceLabels.anySource;
+  }
   const names = alertSources.map(sourceLabel).join(', ');
   return alertSourceMode === 'exclude' ? `${alertSourceLabels.exclude}: ${names}` : names;
 };
@@ -63,14 +71,21 @@ export const AlertSourcePicker = ({
       compressed
       aria-label={alertSourceLabels.title}
       placeholder={alertSourceLabels.title}
-      options={KNOWN_SOURCES}
+      options={
+        trigger.excludeSignificantEvents
+          ? KNOWN_SOURCES.filter(({ key }) => key !== SIGNIFICANT_EVENTS_ALERT_SOURCE)
+          : KNOWN_SOURCES
+      }
       selectedOptions={trigger.alertSources.map((source) => ({
         key: source,
         label: sourceLabel(source),
       }))}
       onCreateOption={(value) => {
         const source = value.trim();
-        if (!source) return;
+        const isSignificantEventsSource =
+          source === SIGNIFICANT_EVENTS_ALERT_SOURCE ||
+          source.toLocaleLowerCase() === alertSourceLabels.significantEvents.toLocaleLowerCase();
+        if (!source || (trigger.excludeSignificantEvents && isSignificantEventsSource)) return;
         onChange({ ...trigger, alertSources: [...new Set([...trigger.alertSources, source])] });
       }}
       onChange={(options) =>

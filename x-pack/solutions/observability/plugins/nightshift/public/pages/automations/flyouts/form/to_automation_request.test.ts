@@ -14,6 +14,7 @@ import {
 } from './automation_form_values';
 import type { Automation } from '../../../../data/automations/use_automations';
 import type { AlertSeverity } from '@kbn/rule-data-utils';
+import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import { toAutomationRequestBody, toAutomationUpdateBody } from './to_automation_request';
 
 const buildAutomation = (overrides: Partial<Automation>): Automation => ({
@@ -198,6 +199,51 @@ describe('automation request', () => {
       trigger: { ...createTriggerFormValues('alert'), ruleNamePattern: 'cpu' },
     } as Parameters<typeof toAutomationUpdateBody>[0];
 
+    it('reopens the dedicated event trigger and clears its severity without changing the trigger kind', () => {
+      const automation = buildAutomation({
+        trigger: { rows: [{ kind: 'significant_event', severities: ['high'] }] },
+      });
+      const values = toAutomationFormValues(automation);
+      expect(values.trigger).toEqual({ kind: 'significant_event', severities: ['high'] });
+      expect(
+        toAutomationUpdateBody(
+          { ...values, trigger: { kind: 'significant_event', severities: [] } },
+          automation
+        ).trigger
+      ).toEqual({ rows: [{ kind: 'significant_event' }] });
+    });
+
+    it('keeps an unrestricted legacy alert trigger unrestricted when editing severity', () => {
+      const automation = buildAutomation({});
+      const values = toAutomationFormValues(automation);
+      if (values.trigger?.kind !== 'alert') throw new Error('Expected an alert form trigger');
+      const update = toAutomationUpdateBody(
+        { ...values, trigger: { ...values.trigger, severities: ['high'] } },
+        automation
+      );
+      expect(update.trigger).toEqual({ rows: [{ kind: 'alert', severities: ['high'] }] });
+    });
+
+    it.each([
+      ['include', [SIGNIFICANT_EVENTS_ALERT_SOURCE]],
+      ['include', [SIGNIFICANT_EVENTS_ALERT_SOURCE, 'internal']],
+      ['exclude', [SIGNIFICANT_EVENTS_ALERT_SOURCE, 'external']],
+    ] as const)(
+      'preserves legacy source matching when editing a %s row with sources %j',
+      (alertSourceMode, alertSources) => {
+        const row = { kind: 'alert' as const, alertSourceMode, alertSources: [...alertSources] };
+        const automation = buildAutomation({ trigger: { rows: [row] } });
+        const values = toAutomationFormValues(automation);
+        if (values.trigger?.kind !== 'alert') throw new Error('Expected an alert form trigger');
+        expect(
+          toAutomationUpdateBody(
+            { ...values, trigger: { ...values.trigger, severities: ['high'] } },
+            automation
+          ).trigger
+        ).toEqual({ rows: [{ ...row, severities: ['high'] }] });
+      }
+    );
+
     it('edits and clears instructions while preserving a legacy reasoning mode', () => {
       const automation = buildAutomation({
         execution: { promptTemplate: 'Original focus', reasoningMode: 'observe' },
@@ -270,7 +316,14 @@ describe('automation request', () => {
         },
       });
 
-      expect(toAutomationUpdateBody(alertValues, automation).trigger).toEqual({
+      const values = toAutomationFormValues(automation);
+      if (values.trigger?.kind !== 'alert') throw new Error('Expected an alert form trigger');
+      expect(
+        toAutomationUpdateBody(
+          { ...values, trigger: { ...values.trigger, ruleNamePattern: 'cpu' } },
+          automation
+        ).trigger
+      ).toEqual({
         rows: [
           { kind: 'alert', ruleNamePattern: 'cpu', ruleNameMatchMode: 'regex' },
           { kind: 'schedule', schedulePreset: 'daily', time: '09:00' },
@@ -315,7 +368,7 @@ describe('automation request', () => {
       });
 
       expect(toAutomationUpdateBody(alertValues, automation).trigger).toEqual({
-        rows: [{ kind: 'alert', ruleNamePattern: 'cpu' }],
+        rows: [{ kind: 'alert', ruleNamePattern: 'cpu', excludeSignificantEvents: true }],
       });
     });
 

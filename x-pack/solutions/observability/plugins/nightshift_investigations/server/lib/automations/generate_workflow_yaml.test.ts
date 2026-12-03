@@ -7,7 +7,7 @@
 
 import { parse } from 'yaml';
 import { evaluateKql } from '@kbn/eval-kql';
-import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
+import { MAX_TEXT_LENGTH, SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import { WorkflowSchemaBase } from '@kbn/workflows';
 import { generateWorkflowYaml, SLACK_MESSAGE_TEXT_LIMIT } from './generate_workflow_yaml';
 import { MAX_ALERT_SOURCE_LENGTH, MAX_ALERT_SOURCES } from '../../../common/automation_limits';
@@ -462,6 +462,55 @@ describe('generateWorkflowYaml', () => {
         );
       });
 
+      it('uses only the v2 alert lifecycle for a dedicated significant event trigger', () => {
+        const automation = baseAutomation();
+        automation.trigger.rows = [{ kind: 'significant_event', severities: ['high'] }];
+        const workflow = parse(generateWorkflowYaml({ automationId: 'auto-123', automation }));
+        expect(workflow.triggers.map(({ type }: { type: string }) => type)).toEqual([
+          'alerting.alertStatusChanged',
+        ]);
+        expect(workflow.settings.concurrency.key).toContain('{{ event.alert.id }}');
+        const matches = (
+          alert: Record<string, unknown>,
+          source: string = SIGNIFICANT_EVENTS_ALERT_SOURCE
+        ) => evaluateKql(workflow.triggers[0].on.condition, v2Event(alert, null, source));
+        const activation = { status: 'active', severity: 'high', previousStatus: 'pending' };
+        expect(matches(activation)).toBe(true);
+        expect(matches({ ...activation, severity: 'medium' })).toBe(false);
+        expect(matches(activation, 'internal')).toBe(false);
+        expect(matches(activation, 'pagerduty')).toBe(false);
+        expect(matches({ ...activation, previousStatus: 'recovering' })).toBe(false);
+        expect(matches({ status: 'inactive', previousStatus: 'recovering' })).toBe(true);
+        expect(() =>
+          generateWorkflowYaml({ automationId: 'auto-123', automation, universalAlerts: false })
+        ).toThrow('Significant event raised trigger is unavailable');
+      });
+
+      it('combines dedicated and ordinary alert rows in one v2 trigger and retains classic alerting', () => {
+        const automation = baseAutomation();
+        automation.trigger.rows = [
+          { kind: 'alert', excludeSignificantEvents: true },
+          { kind: 'significant_event', severities: ['high'] },
+        ];
+        const workflow = parse(generateWorkflowYaml({ automationId: 'auto-123', automation }));
+        expect(workflow.triggers.map(({ type }: { type: string }) => type)).toEqual([
+          'alerting.v1.alertStatusChanged',
+          'alerting.alertStatusChanged',
+        ]);
+        const condition = workflow.triggers[1].on.condition;
+        const activation = { status: 'active', severity: 'high', previousStatus: null };
+        expect(
+          evaluateKql(condition, v2Event(activation, null, SIGNIFICANT_EVENTS_ALERT_SOURCE))
+        ).toBe(true);
+        expect(
+          evaluateKql(
+            condition,
+            v2Event({ ...activation, severity: 'low' }, null, SIGNIFICANT_EVENTS_ALERT_SOURCE)
+          )
+        ).toBe(false);
+        expect(evaluateKql(condition, v2Event(activation, rule, 'internal'))).toBe(true);
+      });
+
       it('does not match an alert without a rule when the row filters by rule, and matches it otherwise', () => {
         const event = v2Event({ status: 'active', previousStatus: null }, null);
         expect(v2Matches({ kind: 'alert' }, event)).toBe(true);
@@ -495,6 +544,39 @@ describe('generateWorkflowYaml', () => {
 
         const sourceEvent = (source: string) =>
           v2Event({ status: 'active', previousStatus: null }, rule, source);
+
+        it('excludes significant events from new alert rows with either an empty or an exclusion filter', () => {
+          const significantEvent = sourceEvent(SIGNIFICANT_EVENTS_ALERT_SOURCE);
+          expect(v2Matches({ kind: 'alert' }, significantEvent)).toBe(true);
+          expect(
+            v2Matches({ kind: 'alert', excludeSignificantEvents: true }, significantEvent)
+          ).toBe(false);
+          const row: AlertRow = {
+            kind: 'alert',
+            excludeSignificantEvents: true,
+            alertSources: ['external'],
+            alertSourceMode: 'exclude',
+          };
+          expect(v2Matches(row, significantEvent)).toBe(false);
+          expect(v2Matches(row, sourceEvent('pagerduty'))).toBe(false);
+          expect(v2Matches(row, sourceEvent('internal'))).toBe(true);
+        });
+
+        it('ignores a significant-event source explicitly included in an alert-only row', () => {
+          const row: AlertRow = {
+            kind: 'alert',
+            excludeSignificantEvents: true,
+            alertSources: [SIGNIFICANT_EVENTS_ALERT_SOURCE, 'internal'],
+          };
+          expect(v2Matches(row, sourceEvent(SIGNIFICANT_EVENTS_ALERT_SOURCE))).toBe(false);
+          expect(v2Matches(row, sourceEvent('internal'))).toBe(true);
+
+          const automation = baseAutomation();
+          automation.trigger.rows = [{ ...row, alertSources: [SIGNIFICANT_EVENTS_ALERT_SOURCE] }];
+          expect(() => generateWorkflowYaml({ automationId: 'auto-123', automation })).toThrow(
+            'no available trigger'
+          );
+        });
 
         it('keeps only the included sources', () => {
           const row: AlertRow = {

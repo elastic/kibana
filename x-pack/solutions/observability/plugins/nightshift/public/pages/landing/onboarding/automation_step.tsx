@@ -75,6 +75,12 @@ const AUTOMATION_PITCH = i18n.translate('xpack.nightshift.onboarding.automate.au
 const TRIGGER_ALERT = i18n.translate('xpack.nightshift.onboarding.automate.triggerAlert', {
   defaultMessage: 'alert',
 });
+const TRIGGER_SIGNIFICANT_EVENT = i18n.translate(
+  'xpack.nightshift.onboarding.automate.triggerSignificantEventLabel',
+  {
+    defaultMessage: 'a significant event',
+  }
+);
 const TRIGGER_SLACK = i18n.translate('xpack.nightshift.onboarding.automate.triggerSlack', {
   defaultMessage: 'a Slack message',
 });
@@ -88,6 +94,7 @@ const triggeredByLabel = (automation: Automation): string => {
       automation.trigger.rows.map((row) => {
         if (row.kind === 'slack') return TRIGGER_SLACK;
         if (row.kind === 'schedule') return TRIGGER_SCHEDULE;
+        if (row.kind === 'significant_event') return TRIGGER_SIGNIFICANT_EVENT;
         return TRIGGER_ALERT;
       })
     ),

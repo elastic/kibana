@@ -13,6 +13,12 @@ export const triggerTypeLabels = {
   alertTriggered: i18n.translate('xpack.nightshift.automations.flyout.alertTriggered', {
     defaultMessage: 'Alert triggered',
   }),
+  significantEventRaised: i18n.translate(
+    'xpack.nightshift.automations.flyout.significantEventRaisedLabel',
+    {
+      defaultMessage: 'Significant event raised',
+    }
+  ),
   scheduled: i18n.translate('xpack.nightshift.automations.flyout.scheduledGroup', {
     defaultMessage: 'Scheduled',
   }),
@@ -28,12 +34,20 @@ const alertTriggerLabel = i18n.translate('xpack.nightshift.automations.alertTrig
   defaultMessage: 'Alert',
 });
 
+const significantEventTriggerLabel = i18n.translate(
+  'xpack.nightshift.automations.significantEventTriggerLabel',
+  {
+    defaultMessage: 'Significant event',
+  }
+);
+
 const slackTriggerLabel = i18n.translate('xpack.nightshift.automations.slackMessageTriggerLabel', {
   defaultMessage: 'Slack',
 });
 
 export const TRIGGER_LABEL_ORDER = [
   alertTriggerLabel,
+  significantEventTriggerLabel,
   slackTriggerLabel,
   triggerTypeLabels.scheduled,
 ];
@@ -47,11 +61,14 @@ export const getTriggerDisplay = (
   if (row.kind === 'schedule') {
     return { label: triggerTypeLabels.scheduled, icon: 'calendar' };
   }
-  return { label: alertTriggerLabel, icon: 'logoElastic' };
+  return {
+    label: row.kind === 'significant_event' ? significantEventTriggerLabel : alertTriggerLabel,
+    icon: 'logoElastic',
+  };
 };
 
 export const getTriggerIcon = (label: string): string => {
-  if (label === alertTriggerLabel) return 'logoElastic';
+  if (label === alertTriggerLabel || label === significantEventTriggerLabel) return 'logoElastic';
   if (label === triggerTypeLabels.scheduled) return 'calendar';
   return 'logoSlack';
 };

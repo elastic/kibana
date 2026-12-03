@@ -32,9 +32,16 @@ const toTriggerRow = (
       ...(trigger.ruleNames.length ? { ruleNames: trigger.ruleNames } : {}),
       ...(trigger.ruleTags.length ? { tags: trigger.ruleTags } : {}),
       ...(trigger.severities.length ? { severities: trigger.severities } : {}),
+      ...(trigger.excludeSignificantEvents ? { excludeSignificantEvents: true } : {}),
       ...(trigger.alertSources.length
         ? { alertSources: trigger.alertSources, alertSourceMode: trigger.alertSourceMode }
         : {}),
+    };
+  }
+  if (trigger.kind === 'significant_event') {
+    return {
+      kind: trigger.kind,
+      ...(trigger.severities.length ? { severities: trigger.severities } : {}),
     };
   }
   if (isSlackTrigger(trigger)) {

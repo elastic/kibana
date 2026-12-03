@@ -37,6 +37,11 @@ export const TriggerPicker = ({
       kind: 'alert',
       prepend: <EuiIcon type="logoElastic" aria-hidden={true} />,
     },
+    {
+      label: triggerTypeLabels.significantEventRaised,
+      kind: 'significant_event',
+      prepend: <EuiIcon type="logoElastic" aria-hidden={true} />,
+    },
     { label: triggerLabels.slack, isGroupLabel: true, css: groupLabelCss },
     ...(Object.keys(slackTriggerLabels) as SlackTriggerKind[]).map((kind) => ({
       label: slackTriggerLabels[kind],

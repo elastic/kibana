@@ -11,6 +11,7 @@ import {
   type PresetSchedule,
 } from '@kbn/nightshift-investigations-plugin/common';
 import type { AlertSeverity } from '@kbn/rule-data-utils';
+import type { Severity } from '@kbn/significant-events-schema';
 import type { Automation } from '../../../../data/automations/use_automations';
 import { UNLIMITED_DAILY_LIMIT } from '../../utils/daily_usage';
 
@@ -39,6 +40,11 @@ export type TriggerFormValues =
       severities: AlertSeverity[];
       alertSources: string[];
       alertSourceMode: AlertSourceMode;
+      excludeSignificantEvents?: boolean;
+    }
+  | {
+      kind: 'significant_event';
+      severities: Severity[];
     }
   | {
       kind: 'every';
@@ -97,7 +103,11 @@ export const createTriggerFormValues = (kind: TriggerFormValues['kind']): Trigge
       severities: [],
       alertSources: [],
       alertSourceMode: 'include',
+      excludeSignificantEvents: true,
     };
+  }
+  if (kind === 'significant_event') {
+    return { kind, severities: [] };
   }
   return {
     kind,
@@ -152,60 +162,64 @@ export const getScheduledRunsPerDay = (trigger: TriggerFormValues): number | und
   return Number(trigger.endTime.slice(0, 2)) - Number(trigger.startTime.slice(0, 2)) + 1;
 };
 
+const toTriggerFormValues = (
+  row?: Automation['trigger']['rows'][number]
+): TriggerFormValues | undefined => {
+  if (!row) return undefined;
+  if (row.kind === 'alert') {
+    return {
+      kind: 'alert',
+      ruleNamePattern: row.ruleNamePattern ?? '',
+      ruleNames: row.ruleNames ?? [],
+      ruleTags: row.tags ?? [],
+      severities: row.severities ?? [],
+      alertSources: row.alertSources ?? [],
+      alertSourceMode: row.alertSourceMode ?? 'include',
+      ...(row.excludeSignificantEvents ? { excludeSignificantEvents: true } : {}),
+    };
+  }
+  if (row.kind === 'significant_event') {
+    return { kind: row.kind, severities: row.severities ?? [] };
+  }
+  if (row.kind === 'slack') {
+    return {
+      kind: SLACK_EVENT_TO_FORM_KIND[row.event],
+      channels: row.channels ?? [],
+      users: row.users ?? [],
+      bots: row.bots ?? [],
+      messageFilter: row.messageFilter ?? '',
+    };
+  }
+  const parsed = parsePresetSchedule(row);
+  if (!parsed.success) return undefined;
+  const { schedule: preset } = parsed;
+  const hourWindow = preset.schedulePreset === 'hourly' ? preset.hourWindow : undefined;
+  return {
+    kind: 'every',
+    unit:
+      preset.schedulePreset === 'hourly'
+        ? 'hour'
+        : preset.schedulePreset === 'weekly'
+          ? 'week'
+          : 'day',
+    time: preset.schedulePreset === 'hourly' ? '09:00' : preset.time,
+    daysOfWeek: preset.schedulePreset === 'weekly' ? preset.daysOfWeek : WEEKDAYS,
+    betweenHours: hourWindow !== undefined,
+    startTime: hourWindow ? `${String(hourWindow.start).padStart(2, '0')}:00` : '09:00',
+    endTime: hourWindow ? `${String(hourWindow.end).padStart(2, '0')}:00` : '17:00',
+    timezone: preset.timezone ?? DEFAULT_TIMEZONE,
+  };
+};
+
 export const toAutomationFormValues = (automation: Automation): AutomationFormValues => {
-  const row = automation.trigger.rows[0];
+  const [row] = automation.trigger.rows;
   const [completion] = automation.completions;
-  const schedule = row?.kind === 'schedule' ? row : undefined;
-  const parsed = schedule ? parsePresetSchedule(schedule) : undefined;
-  const preset = parsed?.success ? parsed.schedule : undefined;
-  const trigger: TriggerFormValues | undefined =
-    row?.kind === 'alert'
-      ? {
-          kind: 'alert',
-          ruleNamePattern: row.ruleNamePattern ?? '',
-          ruleNames: row.ruleNames ?? [],
-          ruleTags: row.tags ?? [],
-          severities: row.severities ?? [],
-          alertSources: row.alertSources ?? [],
-          alertSourceMode: row.alertSourceMode ?? 'include',
-        }
-      : row?.kind === 'slack'
-        ? {
-            kind: SLACK_EVENT_TO_FORM_KIND[row.event],
-            channels: row.channels ?? [],
-            users: row.users ?? [],
-            bots: row.bots ?? [],
-            messageFilter: row.messageFilter ?? '',
-          }
-        : preset
-          ? {
-              kind: 'every',
-              unit:
-                preset.schedulePreset === 'hourly'
-                  ? 'hour'
-                  : preset.schedulePreset === 'weekly'
-                    ? 'week'
-                    : 'day',
-              time: preset.schedulePreset === 'hourly' ? '09:00' : preset.time,
-              daysOfWeek: preset.schedulePreset === 'weekly' ? preset.daysOfWeek : WEEKDAYS,
-              betweenHours: preset.schedulePreset === 'hourly' && preset.hourWindow !== undefined,
-              startTime:
-                preset.schedulePreset === 'hourly' && preset.hourWindow
-                  ? `${String(preset.hourWindow.start).padStart(2, '0')}:00`
-                  : '09:00',
-              endTime:
-                preset.schedulePreset === 'hourly' && preset.hourWindow
-                  ? `${String(preset.hourWindow.end).padStart(2, '0')}:00`
-                  : '17:00',
-              timezone: preset.timezone ?? DEFAULT_TIMEZONE,
-            }
-          : undefined;
 
   return {
     name: automation.name,
     tags: automation.tags ?? [],
     description: automation.description ?? '',
-    trigger,
+    trigger: toTriggerFormValues(row),
     dailyDispatchLimit:
       automation.runtime.dailyDispatchLimit === undefined
         ? UNLIMITED_DAILY_LIMIT

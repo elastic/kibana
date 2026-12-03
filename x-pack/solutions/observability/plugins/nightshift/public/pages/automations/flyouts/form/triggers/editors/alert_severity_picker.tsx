@@ -9,20 +9,26 @@ import React from 'react';
 import { EuiBadge, EuiSelectable } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { ALERT_SEVERITY_VALUES, type AlertSeverity } from '@kbn/rule-data-utils';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../../../../common/ebt_constants';
 import { PillPopover } from '../pills/pill_popover';
 import { alertSeverityLabels, alertSeverityOptions } from '../translations';
 
-export const AlertSeverityPicker = ({
+export const AlertSeverityPicker = <Severity extends AlertSeverity>({
   values,
   supportedValues,
-  isInvalid,
+  isInvalid = false,
+  ariaLabel = alertSeverityLabels.title,
   onChange,
   readOnly,
 }: {
-  values: AlertSeverity[];
-  supportedValues: readonly AlertSeverity[];
-  isInvalid: boolean;
-  onChange: (values: AlertSeverity[]) => void;
+  values: Severity[];
+  supportedValues: readonly Severity[];
+  isInvalid?: boolean;
+  ariaLabel?: string;
+  onChange: (values: Severity[]) => void;
   readOnly: boolean;
 }) => {
   const label = values.length
@@ -34,19 +40,25 @@ export const AlertSeverityPicker = ({
 
   if (readOnly) return <EuiBadge>{label}</EuiBadge>;
 
+  const selectableValues = [...new Set([...supportedValues, ...values])].sort(
+    (left, right) => ALERT_SEVERITY_VALUES.indexOf(left) - ALERT_SEVERITY_VALUES.indexOf(right)
+  );
+
   return (
     <PillPopover
-      ariaLabel={alertSeverityLabels.title}
+      ariaLabel={ariaLabel}
       label={label}
       testSubject="automationAlertSeverity"
       isInvalid={isInvalid}
+      buttonEbt={{
+        action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION_TRIGGER_SEVERITY,
+        element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATION_TRIGGER_SEVERITY_PICKER,
+      }}
     >
       {() => (
-        <EuiSelectable<{ value: AlertSeverity }>
-          aria-label={alertSeverityLabels.title}
-          options={ALERT_SEVERITY_VALUES.filter(
-            (value) => supportedValues.includes(value) || values.includes(value)
-          ).map((value) => ({
+        <EuiSelectable<{ value: Severity }>
+          aria-label={ariaLabel}
+          options={selectableValues.map((value) => ({
             key: value,
             value,
             label: alertSeverityOptions[value],

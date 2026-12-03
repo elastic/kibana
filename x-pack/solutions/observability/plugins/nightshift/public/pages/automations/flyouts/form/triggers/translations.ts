@@ -25,6 +25,28 @@ export const alertSeverityLabels = {
   }),
 };
 
+export const significantEventTriggerLabels = {
+  whenRaised: i18n.translate(
+    'xpack.nightshift.automations.significantEventTrigger.whenRaisedLabel',
+    {
+      defaultMessage: 'When a significant event is raised',
+    }
+  ),
+  severity: i18n.translate(
+    'xpack.nightshift.automations.significantEventTrigger.severityAriaLabel',
+    {
+      defaultMessage: 'Significant event severity',
+    }
+  ),
+  severityHelp: i18n.translate(
+    'xpack.nightshift.automations.significantEventTrigger.severityDescription',
+    {
+      defaultMessage:
+        'Severity is checked when the event is raised. Later severity changes do not trigger an investigation.',
+    }
+  ),
+};
+
 export const alertSeverityOptions: Record<AlertSeverity, string> = {
   critical: i18n.translate(
     'xpack.nightshift.automations.alertSeverity.criticalDropDownOptionLabel',
@@ -258,8 +280,11 @@ export const slackTriggerLeads: Record<SlackTriggerKind, string> = {
 };
 
 export const alertSourceLabels = {
-  anySource: i18n.translate('xpack.nightshift.automations.flyout.anySource', {
-    defaultMessage: 'any source',
+  anyAlertSource: i18n.translate('xpack.nightshift.automations.flyout.anyAlertSourceLabel', {
+    defaultMessage: 'any alert source',
+  }),
+  anySource: i18n.translate('xpack.nightshift.automations.flyout.legacyAnyAlertSourceLabel', {
+    defaultMessage: 'any source, including significant events',
   }),
   title: i18n.translate('xpack.nightshift.automations.flyout.alertSources', {
     defaultMessage: 'Alert sources',

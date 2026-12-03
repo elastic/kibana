@@ -40,6 +40,13 @@ const labels = {
         'Optionally add context or priorities to guide the investigation when an alert triggers this automation…',
     }
   ),
+  significantEventPlaceholder: i18n.translate(
+    'xpack.nightshift.automations.flyout.significantEventInstructionsPlaceholder',
+    {
+      defaultMessage:
+        'Optionally add context or priorities to guide the investigation when a significant event is raised…',
+    }
+  ),
   slackPlaceholder: i18n.translate(
     'xpack.nightshift.automations.flyout.slackInstructionsPlaceholder',
     {
@@ -115,7 +122,9 @@ export const AutomationInstructions = ({
               ? labels.schedulePlaceholder
               : trigger.kind === 'alert'
                 ? labels.alertPlaceholder
-                : labels.slackPlaceholder
+                : trigger.kind === 'significant_event'
+                  ? labels.significantEventPlaceholder
+                  : labels.slackPlaceholder
           }
           value={instructions}
           onChange={(event) => onInstructionsChange(event.target.value)}

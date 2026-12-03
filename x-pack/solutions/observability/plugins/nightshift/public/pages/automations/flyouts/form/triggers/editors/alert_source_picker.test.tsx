@@ -45,8 +45,11 @@ const comboInput = () =>
   within(screen.getByTestId('automationAlertSourcesInput')).getByRole('combobox');
 
 describe('alertSourcePillLabel', () => {
-  it('reads "any source" when nothing is selected', () => {
-    expect(alertSourcePillLabel(alertTrigger())).toBe('any source');
+  it('distinguishes the default source scope from the legacy scope', () => {
+    expect(alertSourcePillLabel(alertTrigger())).toBe('any source, including significant events');
+    expect(alertSourcePillLabel(alertTrigger({ excludeSignificantEvents: true }))).toBe(
+      'any alert source'
+    );
   });
 
   it('names known sources by label and unknown sources by their value', () => {
@@ -89,6 +92,16 @@ describe('AlertSourcePicker', () => {
       expect.objectContaining({ alertSources: ['datadog', 'pagerduty'] })
     );
   });
+
+  it.each(['Significant events', 'elastic.significant_events'])(
+    'does not add the restricted source as a custom value: %s',
+    (value) => {
+      render(<Picker initial={alertTrigger({ excludeSignificantEvents: true })} />);
+      fireEvent.change(comboInput(), { target: { value } });
+      fireEvent.keyDown(comboInput(), { key: 'Enter' });
+      expect(onChange).not.toHaveBeenCalled();
+    }
+  );
 
   it('switches the mode and keeps the selected sources', () => {
     render(<Picker initial={alertTrigger({ alertSources: ['internal'] })} />);

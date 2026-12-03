@@ -183,6 +183,8 @@ const collectSpaceSnapshot = async (
     connectors_by_type: countConnectorsByType(connectors),
     automations_alert_total: countByTrigger(automations, 'alert'),
     automations_alert_enabled: countByTrigger(enabledAutomations, 'alert'),
+    automations_significant_event_total: countByTrigger(automations, 'significant_event'),
+    automations_significant_event_enabled: countByTrigger(enabledAutomations, 'significant_event'),
     automations_schedule_total: countByTrigger(automations, 'schedule'),
     automations_schedule_enabled: countByTrigger(enabledAutomations, 'schedule'),
     automations_slack_total: countByTrigger(automations, 'slack'),
