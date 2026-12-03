@@ -12,6 +12,7 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { MAX_OBSERVABLES_PER_CASE } from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
 import { UserActionTypes, CaseSchema } from '../../../common/types/domain';
+import type { ObservablesActionType } from '../../../common/types/domain/user_action/observables/v1';
 import {
   type AddObservableRequest,
   type UpdateObservableRequest,
@@ -172,6 +173,21 @@ async function writeObservablesWithRetry<TResult>({
  */
 const toObservableWriteError = (message: string, error: unknown): Boom.Boom =>
   Boom.isBoom(error, 409) ? error : Boom.badRequest(`${message}: ${error}`);
+
+const createObservablesUserAction = (
+  theCase: CaseSavedObjectTransformed,
+  observables: { actionType: ObservablesActionType; count: number },
+  { services: { userActionService }, user }: CasesClientArgs
+): Promise<void> =>
+  userActionService.creator.createUserAction({
+    userAction: {
+      type: UserActionTypes.observables,
+      caseId: theCase.id,
+      owner: theCase.attributes.owner,
+      user,
+      payload: { observables },
+    },
+  });
 
 /** Sets the stored total after a write to `cases-observables` objects, which leaves the case field as it is. */
 const setObservablesTotal = (
@@ -417,18 +433,18 @@ interface UpdateObservableInStoreArgs {
   clientArgs: CasesClientArgs;
 }
 
-const updateObservableInField = ({
+const updateObservableInField = async ({
   observableId,
   patch,
   retrievedCase,
   originalObservable,
-  clientArgs: {
-    services: { caseService, observableService },
-  },
+  clientArgs,
 }: UpdateObservableInStoreArgs & {
   originalObservable: Observable;
-}): Promise<ObservablesWriteOutcome<undefined>> =>
-  writeObservablesWithRetry({
+}): Promise<ObservablesWriteOutcome<undefined>> => {
+  const { caseService, observableService } = clientArgs.services;
+
+  const outcome = await writeObservablesWithRetry({
     caseId: retrievedCase.id,
     prefetchedCase: retrievedCase,
     caseService,
@@ -478,7 +494,19 @@ const updateObservableInField = ({
     },
   });
 
-/** Edits a `cases-observables` object in place with its version, then sets the case's stored total. */
+  await createObservablesUserAction(
+    outcome.retrievedCase,
+    { count: 1, actionType: 'update' },
+    clientArgs
+  );
+
+  return outcome;
+};
+
+/**
+ * Edits a `cases-observables` object in place with its version, records the edit, then sets the
+ * case's stored total. The edit is recorded first because a failed total write keeps it.
+ */
 const updateObservableInType = async ({
   observableId,
   patch,
@@ -489,13 +517,14 @@ const updateObservableInType = async ({
     services: { observableService },
     user,
   } = clientArgs;
+  const notFoundMessage = `Failed to update observable: observable id ${observableId} not found`;
 
   const {
     found: [storedObservable],
   } = await observableService.getter.getForCase(retrievedCase.id, [observableId]);
 
   if (storedObservable === undefined) {
-    throw Boom.notFound(`Failed to update observable: observable id ${observableId} not found`);
+    throw Boom.notFound(notFoundMessage);
   }
 
   const { type_key: typeKey, value } = storedObservable.attributes;
@@ -530,8 +559,14 @@ const updateObservableInType = async ({
     if (SavedObjectsErrorHelpers.isConflictError(error as Error)) {
       throw Boom.conflict(MODIFIED_BY_ANOTHER_REQUEST_MESSAGE(observableId));
     }
+    // Another request deleted the object after this one found it.
+    if (SavedObjectsErrorHelpers.isNotFoundError(error as Error)) {
+      throw Boom.notFound(notFoundMessage);
+    }
     throw error;
   }
+
+  await createObservablesUserAction(retrievedCase, { count: 1, actionType: 'update' }, clientArgs);
 
   return setObservablesTotal(retrievedCase, clientArgs);
 };
@@ -544,9 +579,8 @@ export const updateObservable = async (
   casesClient: CasesClient
 ) => {
   const {
-    services: { caseService, licensingService, userActionService, observableService },
+    services: { caseService, licensingService, observableService },
     authorization,
-    user,
   } = clientArgs;
 
   const hasPlatinumLicenseOrGreater = await licensingService.isAtLeastPlatinum();
@@ -575,18 +609,6 @@ export const updateObservable = async (
         ? await updateObservableInField({ ...storeArgs, originalObservable })
         : await updateObservableInType(storeArgs);
 
-    await userActionService.creator.createUserAction({
-      userAction: {
-        type: UserActionTypes.observables,
-        caseId: latestCase.id,
-        owner: latestCase.attributes.owner,
-        user,
-        payload: {
-          observables: { count: 1, actionType: 'update' },
-        },
-      },
-    });
-
     const flattenedCase = flattenCaseSavedObject({
       savedObject: {
         ...latestCase,
@@ -606,12 +628,14 @@ export const updateObservable = async (
   }
 };
 
-const deleteObservableInField = (
+const deleteObservableInField = async (
   observableId: string,
   retrievedCase: CaseSavedObjectTransformed,
-  { services: { caseService, observableService } }: CasesClientArgs
-): Promise<ObservablesWriteOutcome<undefined>> =>
-  writeObservablesWithRetry({
+  clientArgs: CasesClientArgs
+): Promise<void> => {
+  const { caseService, observableService } = clientArgs.services;
+
+  const { retrievedCase: latestCase } = await writeObservablesWithRetry({
     caseId: retrievedCase.id,
     prefetchedCase: retrievedCase,
     caseService,
@@ -630,12 +654,18 @@ const deleteObservableInField = (
     },
   });
 
-/** Deletes a `cases-observables` object, then sets the case's stored total. */
+  await createObservablesUserAction(latestCase, { count: 1, actionType: 'delete' }, clientArgs);
+};
+
+/**
+ * Deletes a `cases-observables` object, records the deletion, then sets the case's stored total. The
+ * deletion is recorded first because a failed total write keeps it.
+ */
 const deleteObservableInType = async (
   observableId: string,
   retrievedCase: CaseSavedObjectTransformed,
   clientArgs: CasesClientArgs
-): Promise<ObservablesWriteOutcome<undefined>> => {
+): Promise<void> => {
   const { observableService } = clientArgs.services;
   const notFoundMessage = `Failed to delete observable: observable id ${observableId} not found`;
   const { found } = await observableService.getter.getForCase(retrievedCase.id, [observableId]);
@@ -650,7 +680,8 @@ const deleteObservableInType = async (
     throw Boom.notFound(notFoundMessage);
   }
 
-  return setObservablesTotal(retrievedCase, clientArgs);
+  await createObservablesUserAction(retrievedCase, { count: 1, actionType: 'delete' }, clientArgs);
+  await setObservablesTotal(retrievedCase, clientArgs);
 };
 
 export const deleteObservable = async (
@@ -660,9 +691,8 @@ export const deleteObservable = async (
   casesClient: CasesClient
 ) => {
   const {
-    services: { caseService, licensingService, userActionService },
+    services: { caseService, licensingService },
     authorization,
-    user,
   } = clientArgs;
 
   const hasPlatinumLicenseOrGreater = await licensingService.isAtLeastPlatinum();
@@ -682,21 +712,11 @@ export const deleteObservable = async (
     const isInField = (retrievedCase.attributes.observables ?? []).some(
       ({ id }) => id === observableId
     );
-    const { retrievedCase: latestCase } = isInField
-      ? await deleteObservableInField(observableId, retrievedCase, clientArgs)
-      : await deleteObservableInType(observableId, retrievedCase, clientArgs);
-
-    await userActionService.creator.createUserAction({
-      userAction: {
-        type: UserActionTypes.observables,
-        caseId: latestCase.id,
-        owner: latestCase.attributes.owner,
-        user,
-        payload: {
-          observables: { count: 1, actionType: 'delete' },
-        },
-      },
-    });
+    if (isInField) {
+      await deleteObservableInField(observableId, retrievedCase, clientArgs);
+    } else {
+      await deleteObservableInType(observableId, retrievedCase, clientArgs);
+    }
   } catch (error) {
     throw toObservableWriteError(`Failed to delete observable id: ${observableId}`, error);
   }
@@ -772,14 +792,35 @@ export const bulkAddObservables = async (
   return decodedCase;
 };
 
+/**
+ * The error for a bulk delete whose case write failed after it deleted `cases-observables` objects.
+ * A repeat of the request would fail on the deleted ids, so it names the ids left to delete.
+ */
+const toPartialBulkDeleteError = (
+  deletedIds: string[],
+  remainingIds: string[],
+  error: unknown
+): Boom.Boom => {
+  const deleted = deletedIds.join(', ');
+  const remaining = remainingIds.join(', ');
+  const message =
+    remainingIds.length > 0
+      ? `observable ids ${deleted} were deleted but ${remaining} were not. Delete ${remaining} again.`
+      : `observable ids ${deleted} were deleted but the observables total of the case was not updated.`;
+
+  return new Boom.Boom(`Failed to bulk delete observables: ${message}`, {
+    statusCode: Boom.isBoom(error) ? error.output.statusCode : 500,
+  });
+};
+
 export const bulkDeleteObservables = async (
   params: BulkDeleteObservablesRequest,
   clientArgs: CasesClientArgs
 ) => {
   const {
-    services: { caseService, licensingService, userActionService, observableService },
+    services: { caseService, licensingService, observableService },
     authorization,
-    user,
+    logger,
   } = clientArgs;
 
   const hasPlatinumLicenseOrGreater = await licensingService.isAtLeastPlatinum();
@@ -836,21 +877,38 @@ export const bulkDeleteObservables = async (
 
       return { ...(removed > 0 && { observables: updatedObservables }), result: removed };
     },
+  }).catch(async (error) => {
+    if (typeObservables.length === 0) {
+      throw error;
+    }
+
+    // The objects stay deleted, so their deletion is still recorded.
+    logger.error(
+      `Failed to write case ${retrievedCase.id} after deleting its observables: ${error}`,
+      { error }
+    );
+    if (deletedFromType > 0) {
+      await createObservablesUserAction(
+        retrievedCase,
+        { count: deletedFromType, actionType: 'delete' },
+        clientArgs
+      );
+    }
+
+    throw toPartialBulkDeleteError(
+      typeObservables.map(({ id }) => id),
+      [...fieldIds],
+      error
+    );
   });
 
   const deletedCount = removedFromField + deletedFromType;
   if (deletedCount > 0) {
-    await userActionService.creator.createUserAction({
-      userAction: {
-        type: UserActionTypes.observables,
-        caseId: latestCase.id,
-        owner: latestCase.attributes.owner,
-        user,
-        payload: {
-          observables: { count: deletedCount, actionType: 'delete' },
-        },
-      },
-    });
+    await createObservablesUserAction(
+      latestCase,
+      { count: deletedCount, actionType: 'delete' },
+      clientArgs
+    );
   }
 
   const flattenedCase = flattenCaseSavedObject({
@@ -891,7 +949,7 @@ export const bulkGetObservables = async (
     const theCase = await caseService.getCase({ id: caseId });
 
     await authorization.ensureAuthorized({
-      operation: Operations.findObservables,
+      operation: Operations.getCase,
       entities: [{ id: theCase.id, owner: theCase.attributes.owner }],
     });
 
