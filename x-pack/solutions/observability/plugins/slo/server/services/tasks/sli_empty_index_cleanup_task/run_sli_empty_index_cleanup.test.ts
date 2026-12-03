@@ -22,6 +22,9 @@ const emptyDatedIndices = Array.from({ length: 120 }, (_, i) => emptyDatedIndex(
 
 const OLD_BASE_INDEX = '.slo-observability.sli-v3.5';
 
+// A full page of transforms writing to the current base index.
+const FULL_TRANSFORM_PAGE = Array.from({ length: 1000 }, () => '.slo-observability.sli-v3.6');
+
 describe('runSliEmptyIndexCleanup', () => {
   let esClient: ElasticsearchClientMock;
   let logger: MockedLogger;
@@ -131,13 +134,12 @@ describe('runSliEmptyIndexCleanup', () => {
   });
 
   it('lists the SLO transforms by pages and keeps the old base indices they write to', async () => {
-    const transformIndices = Array.from({ length: 1000 }, () => '.slo-observability.sli-v3.6');
     mockDocsCounts({
       [OLD_BASE_INDEX]: 0,
       '.slo-observability.sli-v3.4': 0,
       '.slo-observability.sli-v3': 0,
     });
-    mockTransformPages(1001, [transformIndices, ['.slo-observability.sli-v3.4']]);
+    mockTransformPages(1001, [FULL_TRANSFORM_PAGE, ['.slo-observability.sli-v3.4']]);
 
     await run();
 
@@ -177,9 +179,8 @@ describe('runSliEmptyIndexCleanup', () => {
   });
 
   it('keeps the old base indices when the transforms change between pages', async () => {
-    const transformIndices = Array.from({ length: 1000 }, () => '.slo-observability.sli-v3.6');
     mockDocsCounts({ [OLD_BASE_INDEX]: 0, [emptyDatedIndex(0)]: 0 });
-    mockTransformPages(1002, [transformIndices]);
+    mockTransformPages(1002, [FULL_TRANSFORM_PAGE]);
     mockTransformPages(1001, [[OLD_BASE_INDEX]]);
 
     await run();
@@ -229,7 +230,7 @@ describe('runSliEmptyIndexCleanup', () => {
       { signal: abortController.signal }
     );
     expect(logger.info).toHaveBeenCalledWith(
-      `Deleted empty SLI indices: [${emptyDatedIndices.slice(100).join(', ')}]`
+      `Deleted SLI indices: [${emptyDatedIndices.slice(100).join(', ')}]`
     );
   });
 
@@ -254,7 +255,7 @@ describe('runSliEmptyIndexCleanup', () => {
     await expect(run()).rejects.toThrow();
 
     expect(logger.warn).toHaveBeenCalledWith(
-      `Empty SLI index cleanup aborted while deleting [${emptyDatedIndex(0)}]: these indices may be deleted`
+      `Aborted while deleting SLI indices [${emptyDatedIndex(0)}]: these indices may be deleted`
     );
   });
 });

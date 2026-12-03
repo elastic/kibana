@@ -7,7 +7,7 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { deleteSliIndices } from '../sli_indices/delete_sli_indices';
-import { SLI_INDICES_BY_MAJOR_VERSION } from '../sli_indices/sli_indices';
+import { SLI_INDEX_PATTERNS } from '../sli_indices/sli_indices';
 import { planSliRetention } from './plan_sli_retention';
 
 interface Dependencies {
@@ -27,7 +27,7 @@ export const runSliRetention = async ({
 }: Dependencies): Promise<void> => {
   const { indices } = await esClient.indices.resolveIndex(
     {
-      name: [...SLI_INDICES_BY_MAJOR_VERSION.values()].map(({ indexPattern }) => indexPattern),
+      name: [...SLI_INDEX_PATTERNS],
       expand_wildcards: 'all',
     },
     { signal }
@@ -43,12 +43,5 @@ export const runSliRetention = async ({
     `Deleting ${toDelete.length} SLI indices older than the ${periodDays}-day retention period`
   );
 
-  await deleteSliIndices({
-    esClient,
-    logger,
-    signal,
-    indices: toDelete,
-    kind: 'aged-out',
-    taskName: 'SLI retention',
-  });
+  await deleteSliIndices({ esClient, logger, signal, indices: toDelete });
 };

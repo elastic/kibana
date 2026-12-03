@@ -6,10 +6,11 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import { SLO_TRANSFORM_PATTERN } from '../../../../common/constants';
 import { isAbortError } from '../../../utils/with_deadline';
 import { deleteSliIndices } from '../sli_indices/delete_sli_indices';
-import { SLI_INDICES_BY_MAJOR_VERSION } from '../sli_indices/sli_indices';
-import { hasEmptyOldBaseCandidate, planSliEmptyIndexCleanup } from './plan_sli_empty_index_cleanup';
+import { SLI_INDEX_PATTERNS } from '../sli_indices/sli_indices';
+import { planSliEmptyIndexCleanup } from './plan_sli_empty_index_cleanup';
 
 // Maximum `size` accepted by the get transforms API. The API also caps `from + size` at 10,000: above
 // 10,000 SLO transforms the listing fails, so the old base indices are kept.
@@ -30,7 +31,7 @@ export const runSliEmptyIndexCleanup = async ({
 }: Dependencies): Promise<void> => {
   const { indices = {} } = await esClient.indices.stats(
     {
-      index: [...SLI_INDICES_BY_MAJOR_VERSION.values()].map(({ indexPattern }) => indexPattern),
+      index: [...SLI_INDEX_PATTERNS],
       metric: 'docs',
       // Closed indices are left out: they make the stats request fail, and with
       // forbid_closed_indices: false they report no document even when they hold some.
@@ -49,15 +50,20 @@ export const runSliEmptyIndexCleanup = async ({
     }
   }
 
-  const transformDestIndices = hasEmptyOldBaseCandidate(docsCountByIndex)
-    ? await fetchTransformDestIndices({ esClient, logger, signal })
-    : undefined;
-
-  const { emptyDated, emptyOldBase } = planSliEmptyIndexCleanup({
+  const { emptyDated, emptyOldBaseCandidates } = planSliEmptyIndexCleanup({
     docsCountByIndex,
-    transformDestIndices,
     now,
   });
+
+  const transformDestIndices =
+    emptyOldBaseCandidates.length > 0
+      ? await fetchTransformDestIndices({ esClient, logger, signal })
+      : undefined;
+  // When the transform destinations are unknown, every old base index is kept.
+  const emptyOldBase = transformDestIndices
+    ? emptyOldBaseCandidates.filter((index) => !transformDestIndices.has(index))
+    : [];
+
   const toDelete = [...emptyDated, ...emptyOldBase];
   if (toDelete.length === 0) {
     logger.debug('No empty SLI index to delete');
@@ -68,14 +74,7 @@ export const runSliEmptyIndexCleanup = async ({
     `Deleting ${toDelete.length} empty SLI indices (dated: ${emptyDated.length}, old base: ${emptyOldBase.length})`
   );
 
-  await deleteSliIndices({
-    esClient,
-    logger,
-    signal,
-    indices: toDelete,
-    kind: 'empty',
-    taskName: 'Empty SLI index cleanup',
-  });
+  await deleteSliIndices({ esClient, logger, signal, indices: toDelete });
 };
 
 // Returns the destination indices of the SLO transforms, or undefined when they cannot all be listed.
@@ -91,7 +90,7 @@ const fetchTransformDestIndices = async ({
     do {
       const { count, transforms = [] } = await esClient.transform.getTransform(
         {
-          transform_id: 'slo-*',
+          transform_id: SLO_TRANSFORM_PATTERN,
           from: listed,
           size: TRANSFORMS_PAGE_SIZE,
           allow_no_match: true,

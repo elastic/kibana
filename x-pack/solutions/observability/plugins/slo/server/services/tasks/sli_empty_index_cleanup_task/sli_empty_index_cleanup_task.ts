@@ -120,22 +120,14 @@ export class SliEmptyIndexCleanupTask {
       return getDeleteTaskRunResult();
     }
 
-    const licenseStatus = await checkTaskLicense({ licensing: this.licensing, signal });
-    if (licenseStatus === 'cancelled') {
-      this.logger.debug('Empty SLI index cleanup run was cancelled while waiting for the license');
-      return { state: {} };
-    }
-    if (licenseStatus === 'unavailable') {
-      return {
-        state: {},
-        error: new Error(
-          'Skipping empty SLI index cleanup run: the license is not available, the next run will check it again'
-        ),
-      };
-    }
-    if (licenseStatus === 'invalid') {
-      this.logger.debug('Skipping empty SLI index cleanup run: a platinum license is required');
-      return { state: {} };
+    const licenseSkipResult = await checkTaskLicense({
+      licensing: this.licensing,
+      signal,
+      logger: this.logger,
+      runName: 'empty SLI index cleanup',
+    });
+    if (licenseSkipResult) {
+      return licenseSkipResult;
     }
 
     try {

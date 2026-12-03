@@ -6,6 +6,7 @@
  */
 
 import pLimit from 'p-limit';
+import { SLO_TRANSFORM_PATTERN } from '../../../../common/constants';
 import { findSloDefinitionMap, getKey, type SLO } from './find_slo_definitions';
 import { isAbortError, type Dependencies, type RunResult } from './types';
 
@@ -22,7 +23,6 @@ const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_MAX_PAGES = 10;
 const DEFAULT_CONCURRENCY = 5;
 
-const SLO_TRANSFORM_PATTERN = 'slo-*';
 const SLO_TRANSFORM_ID_REGEX = /^slo-(?:summary-)?(?<id>.+)-(?<revision>\d+)$/;
 
 export function parseSloTransformId(transformId: string): SLO | null {

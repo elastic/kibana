@@ -121,22 +121,14 @@ export class SliRetentionTask {
       return getDeleteTaskRunResult();
     }
 
-    const licenseStatus = await checkTaskLicense({ licensing: this.licensing, signal });
-    if (licenseStatus === 'cancelled') {
-      this.logger.debug('SLI retention run was cancelled while waiting for the license');
-      return { state: {} };
-    }
-    if (licenseStatus === 'unavailable') {
-      return {
-        state: {},
-        error: new Error(
-          'Skipping SLI retention run: the license is not available, the next run will check it again'
-        ),
-      };
-    }
-    if (licenseStatus === 'invalid') {
-      this.logger.debug('Skipping SLI retention run: a platinum license is required');
-      return { state: {} };
+    const licenseSkipResult = await checkTaskLicense({
+      licensing: this.licensing,
+      signal,
+      logger: this.logger,
+      runName: 'SLI retention',
+    });
+    if (licenseSkipResult) {
+      return licenseSkipResult;
     }
 
     try {

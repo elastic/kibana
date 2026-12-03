@@ -83,7 +83,7 @@ describe('runSliRetention', () => {
       { signal: abortController.signal }
     );
     expect(logger.info).toHaveBeenCalledWith(
-      `Deleted aged-out SLI indices: [${agedOutIndices.slice(100).join(', ')}]`
+      `Deleted SLI indices: [${agedOutIndices.slice(100).join(', ')}]`
     );
   });
 
@@ -107,7 +107,7 @@ describe('runSliRetention', () => {
     await expect(run()).rejects.toBe(abortError);
 
     expect(logger.warn).toHaveBeenCalledWith(
-      `SLI retention aborted while deleting [${agedOutIndex(0)}]: these indices may be deleted`
+      `Aborted while deleting SLI indices [${agedOutIndex(0)}]: these indices may be deleted`
     );
   });
 

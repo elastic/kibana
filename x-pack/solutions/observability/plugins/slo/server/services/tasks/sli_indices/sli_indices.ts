@@ -5,15 +5,18 @@
  * 2.0.
  */
 
+import { SLI_DESTINATION_INDEX_NAME } from '../../../../common/constants';
+
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface SliIndices {
   indexPattern: string;
   datedIndexRegex: RegExp;
+  // Captures the minor version, absent for minor 0.
   baseIndexRegex: RegExp;
 }
 
-export interface SliIndexVersion {
+interface SliIndexVersion {
   major: number;
   minor: number;
 }
@@ -26,10 +29,14 @@ export const SLI_INDICES_BY_MAJOR_VERSION: ReadonlyMap<number, SliIndices> = new
     {
       indexPattern: '.slo-observability.sli-v3*',
       datedIndexRegex: /^\.slo-observability\.sli-v3(?:\.\d+)?\.(\d{4})-(\d{2})-(\d{2})$/,
-      baseIndexRegex: /^\.slo-observability\.sli-v(3)(?:\.(\d+))?$/,
+      baseIndexRegex: /^\.slo-observability\.sli-v3(?:\.(\d+))?$/,
     },
   ],
 ]);
+
+export const SLI_INDEX_PATTERNS: readonly string[] = [...SLI_INDICES_BY_MAJOR_VERSION.values()].map(
+  ({ indexPattern }) => indexPattern
+);
 
 const matchDatedSliIndex = (index: string): RegExpExecArray | null => {
   for (const { datedIndexRegex } of SLI_INDICES_BY_MAJOR_VERSION.values()) {
@@ -58,15 +65,25 @@ export const getDatedSliIndexPeriodEnd = (index: string): number | undefined => 
   return day === 1 ? Date.UTC(year, month, 1) : start.getTime() + 7 * DAY_MS;
 };
 
-export const parseSliBaseIndexVersion = (index: string): SliIndexVersion | undefined => {
-  for (const { baseIndexRegex } of SLI_INDICES_BY_MAJOR_VERSION.values()) {
+const parseSliBaseIndexVersion = (index: string): SliIndexVersion | undefined => {
+  for (const [major, { baseIndexRegex }] of SLI_INDICES_BY_MAJOR_VERSION) {
     const match = baseIndexRegex.exec(index);
     if (match) {
-      return { major: Number(match[1]), minor: match[2] === undefined ? 0 : Number(match[2]) };
+      return { major, minor: match[1] === undefined ? 0 : Number(match[1]) };
     }
   }
   return undefined;
 };
 
-export const compareSliIndexVersions = (left: SliIndexVersion, right: SliIndexVersion): number =>
-  left.major !== right.major ? left.major - right.major : left.minor - right.minor;
+const CURRENT_VERSION = parseSliBaseIndexVersion(SLI_DESTINATION_INDEX_NAME);
+
+/** Whether the index is the base SLI index of a resources version older than the current one. */
+export const isOldSliBaseIndex = (index: string): boolean => {
+  const version = parseSliBaseIndexVersion(index);
+  if (version === undefined || CURRENT_VERSION === undefined) {
+    return false;
+  }
+  return version.major !== CURRENT_VERSION.major
+    ? version.major < CURRENT_VERSION.major
+    : version.minor < CURRENT_VERSION.minor;
+};

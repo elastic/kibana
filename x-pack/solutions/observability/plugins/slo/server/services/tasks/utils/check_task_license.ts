@@ -5,27 +5,38 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
-import type { LicenseType } from '@kbn/licensing-types';
+import type { RunResult } from '@kbn/task-manager-plugin/server/task';
+import { upperFirst } from 'lodash';
 import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
-
-export type TaskLicenseStatus = 'valid' | 'invalid' | 'unavailable' | 'cancelled';
 
 interface CheckTaskLicenseParams {
   licensing: LicensingPluginStart;
   signal: AbortSignal;
-  minimumLicenseType?: LicenseType;
+  logger: Logger;
+  // Run name as it reads mid-sentence in the log and error messages, e.g. 'SLI retention'.
+  runName: string;
 }
 
-/** Reads the current license for a task run, without waiting past the run's abort signal. */
+/**
+ * Checks for a platinum license before a task run, without waiting past the run's abort signal.
+ * Returns the result to end the run with, or undefined when the run can proceed.
+ */
 export const checkTaskLicense = async ({
   licensing,
   signal,
-  minimumLicenseType = 'platinum',
-}: CheckTaskLicenseParams): Promise<TaskLicenseStatus> => {
+  logger,
+  runName,
+}: CheckTaskLicenseParams): Promise<RunResult | undefined> => {
+  const cancelled = (): RunResult => {
+    logger.debug(`${upperFirst(runName)} run was cancelled while waiting for the license`);
+    return { state: {} };
+  };
+
   // fromEvent never fires for a signal aborted before the subscription.
   if (signal.aborted) {
-    return 'cancelled';
+    return cancelled();
   }
 
   const license = await firstValueFrom(
@@ -33,8 +44,21 @@ export const checkTaskLicense = async ({
     { defaultValue: undefined }
   );
   if (!license) {
-    return signal.aborted ? 'cancelled' : 'unavailable';
+    if (signal.aborted) {
+      return cancelled();
+    }
+    return {
+      state: {},
+      error: new Error(
+        `Skipping ${runName} run: the license is not available, the next run will check it again`
+      ),
+    };
   }
 
-  return license.hasAtLeast(minimumLicenseType) ? 'valid' : 'invalid';
+  if (!license.hasAtLeast('platinum')) {
+    logger.debug(`Skipping ${runName} run: a platinum license is required`);
+    return { state: {} };
+  }
+
+  return undefined;
 };

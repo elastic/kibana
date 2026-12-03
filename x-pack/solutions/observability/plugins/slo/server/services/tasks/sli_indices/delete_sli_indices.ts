@@ -16,8 +16,6 @@ interface Dependencies {
   logger: Logger;
   signal: AbortSignal;
   indices: readonly string[];
-  kind: 'aged-out' | 'empty';
-  taskName: string;
 }
 
 /** Deletes the SLI indices in chunks, stopping at the abort signal. */
@@ -26,8 +24,6 @@ export const deleteSliIndices = async ({
   logger,
   signal,
   indices,
-  kind,
-  taskName,
 }: Dependencies): Promise<void> => {
   for (const names of chunk(indices, DELETE_CHUNK_SIZE)) {
     signal.throwIfAborted();
@@ -37,11 +33,11 @@ export const deleteSliIndices = async ({
       // Aborting the request does not cancel the deletion on the Elasticsearch side.
       if (isAbortError(error)) {
         logger.warn(
-          `${taskName} aborted while deleting [${names.join(', ')}]: these indices may be deleted`
+          `Aborted while deleting SLI indices [${names.join(', ')}]: these indices may be deleted`
         );
       }
       throw error;
     }
-    logger.info(`Deleted ${kind} SLI indices: [${names.join(', ')}]`);
+    logger.info(`Deleted SLI indices: [${names.join(', ')}]`);
   }
 };

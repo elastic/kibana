@@ -7,11 +7,10 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
-import { BehaviorSubject, EMPTY, Subject } from 'rxjs';
 import { TaskCost, TaskPriority } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import type { SLOConfig, SLOPluginStartDependencies } from '../../../types';
+import type { SLOConfig } from '../../../types';
+import { baseTaskConfig, createLicensedStartPlugins } from '../utils/task_fixtures.mock';
 import { runSliEmptyIndexCleanup } from './run_sli_empty_index_cleanup';
 import { SliEmptyIndexCleanupTask, TYPE } from './sli_empty_index_cleanup_task';
 
@@ -21,35 +20,8 @@ const mockRunSliEmptyIndexCleanup = jest.mocked(runSliEmptyIndexCleanup);
 
 const TASK_ID = `${TYPE}:1.0.0`;
 
-const baseConfig: SLOConfig = {
-  sloOrphanSummaryCleanUpTaskEnabled: true,
-  tempSummaryCleanupTaskEnabled: true,
-  healthScanTaskEnabled: true,
-  staleInstancesCleanupTaskEnabled: false,
-  compositeSloSummaryTaskEnabled: true,
-  sliEmptyIndexCleanupTaskEnabled: true,
-  enabled: true,
-};
-
 const createTaskInstance = (id: string = TASK_ID) =>
   taskManagerMock.createTask({ id, taskType: TYPE, params: {}, state: {} });
-
-const createStartPlugins = () => {
-  const taskManager = taskManagerMock.createStart();
-  const licensing = licensingMock.createStart();
-  const setLicense = (type: 'platinum' | 'basic') => {
-    licensing.license$ = new BehaviorSubject(licensingMock.createLicense({ license: { type } }));
-  };
-  const setLicensePending = () => {
-    licensing.license$ = new Subject();
-  };
-  const setLicenseUnavailable = () => {
-    licensing.license$ = EMPTY;
-  };
-  setLicense('platinum');
-  const plugins = { licensing, taskManager } as unknown as SLOPluginStartDependencies;
-  return { plugins, taskManager, setLicense, setLicensePending, setLicenseUnavailable };
-};
 
 describe('SliEmptyIndexCleanupTask', () => {
   let loggingSystem: ReturnType<typeof loggingSystemMock.create>;
@@ -65,7 +37,7 @@ describe('SliEmptyIndexCleanupTask', () => {
       core,
       taskManager: taskManagerSetup,
       logFactory: loggingSystem,
-      config: { ...baseConfig, ...config },
+      config: { ...baseTaskConfig, ...config },
     });
   };
 
@@ -93,7 +65,7 @@ describe('SliEmptyIndexCleanupTask', () => {
 
   describe('start', () => {
     it('schedules the task every day', async () => {
-      const { plugins, taskManager } = createStartPlugins();
+      const { plugins, taskManager } = createLicensedStartPlugins();
 
       await createTask().start(plugins);
 
@@ -103,7 +75,7 @@ describe('SliEmptyIndexCleanupTask', () => {
     });
 
     it('schedules the task without a platinum license, which is checked on each run', async () => {
-      const { plugins, taskManager, setLicense } = createStartPlugins();
+      const { plugins, taskManager, setLicense } = createLicensedStartPlugins();
       setLicense('basic');
 
       await createTask().start(plugins);
@@ -114,7 +86,7 @@ describe('SliEmptyIndexCleanupTask', () => {
     });
 
     it('unschedules the task when it is disabled', async () => {
-      const { plugins, taskManager } = createStartPlugins();
+      const { plugins, taskManager } = createLicensedStartPlugins();
 
       await createTask({ sliEmptyIndexCleanupTaskEnabled: false }).start(plugins);
 
@@ -126,7 +98,7 @@ describe('SliEmptyIndexCleanupTask', () => {
   describe('runTask', () => {
     const startTask = async () => {
       const task = createTask();
-      const startPlugins = createStartPlugins();
+      const startPlugins = createLicensedStartPlugins();
       await task.start(startPlugins.plugins);
       return { task, ...startPlugins };
     };

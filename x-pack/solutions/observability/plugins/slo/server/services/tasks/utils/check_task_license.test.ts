@@ -6,13 +6,24 @@
  */
 
 import type { LicenseType } from '@kbn/licensing-types';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
+import type { MockedLogger } from '@kbn/logging-mocks';
 import { BehaviorSubject, EMPTY, Subject } from 'rxjs';
 import { checkTaskLicense } from './check_task_license';
 
 describe('checkTaskLicense', () => {
   let licensing: ReturnType<typeof licensingMock.createStart>;
+  let logger: MockedLogger;
   let abortController: AbortController;
+
+  const check = () =>
+    checkTaskLicense({
+      licensing,
+      signal: abortController.signal,
+      logger,
+      runName: 'SLI retention',
+    });
 
   const setLicense = (type: LicenseType) => {
     licensing.license$ = new BehaviorSubject(licensingMock.createLicense({ license: { type } }));
@@ -20,56 +31,52 @@ describe('checkTaskLicense', () => {
 
   beforeEach(() => {
     licensing = licensingMock.createStart();
+    logger = loggingSystemMock.createLogger();
     abortController = new AbortController();
   });
 
-  it('accepts a platinum license by default', async () => {
+  it('lets the run proceed with a platinum license', async () => {
     setLicense('platinum');
 
-    await expect(checkTaskLicense({ licensing, signal: abortController.signal })).resolves.toBe(
-      'valid'
-    );
+    await expect(check()).resolves.toBeUndefined();
   });
 
-  it('rejects a license below platinum by default', async () => {
-    setLicense('basic');
-
-    await expect(checkTaskLicense({ licensing, signal: abortController.signal })).resolves.toBe(
-      'invalid'
-    );
-  });
-
-  it('accepts a license matching the given minimum license type', async () => {
+  it('skips the run with a license below platinum', async () => {
     setLicense('gold');
 
-    await expect(
-      checkTaskLicense({ licensing, signal: abortController.signal, minimumLicenseType: 'gold' })
-    ).resolves.toBe('valid');
+    await expect(check()).resolves.toEqual({ state: {} });
+    expect(logger.debug).toHaveBeenCalledWith(
+      'Skipping SLI retention run: a platinum license is required'
+    );
   });
 
-  it('reports an unavailable license when the license stream ends without a license', async () => {
+  it('fails the run when the license stream ends without a license', async () => {
     licensing.license$ = EMPTY;
 
-    await expect(checkTaskLicense({ licensing, signal: abortController.signal })).resolves.toBe(
-      'unavailable'
-    );
+    await expect(check()).resolves.toEqual({
+      state: {},
+      error: new Error(
+        'Skipping SLI retention run: the license is not available, the next run will check it again'
+      ),
+    });
   });
 
   it('stops waiting for the license when the run is cancelled', async () => {
     licensing.license$ = new Subject();
 
-    const check = checkTaskLicense({ licensing, signal: abortController.signal });
+    const result = check();
     abortController.abort();
 
-    await expect(check).resolves.toBe('cancelled');
+    await expect(result).resolves.toEqual({ state: {} });
+    expect(logger.debug).toHaveBeenCalledWith(
+      'SLI retention run was cancelled while waiting for the license'
+    );
   });
 
   it('does not wait for the license when the run is already cancelled', async () => {
     licensing.license$ = new Subject();
     abortController.abort();
 
-    await expect(checkTaskLicense({ licensing, signal: abortController.signal })).resolves.toBe(
-      'cancelled'
-    );
+    await expect(check()).resolves.toEqual({ state: {} });
   });
 });
