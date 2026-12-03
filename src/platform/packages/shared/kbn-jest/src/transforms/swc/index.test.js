@@ -10,7 +10,8 @@
 import Path from 'path';
 import { SourceMap } from 'node:module';
 import vm from 'vm';
-import transformer from '.';
+
+const transformer = require('.');
 
 const makeTransformOptions = (rootDir = process.cwd(), overrides = {}) => ({
   config: {
@@ -624,6 +625,36 @@ throw new Error('after');`,
       expect(code).toMatch(/"px;",\s*"label:withSemi"/);
     });
 
+    it('delimits Emotion labels when lazy requires defer the Emotion import', () => {
+      const { code } = transformer.process(
+        `
+          import { css } from '@emotion/react';
+          export const noSemi = (width: number) => css\`width: ${'${width}'}px\`;
+        `,
+        '/repo/emotion.ts',
+        makeTransformOptions(undefined, { transformerConfig: { lazyRequire: 'all' } })
+      );
+
+      // SWC 1.15 prints `_react().css`, SWC 1.16 `(_react()).css`.
+      expect(code).toMatch(/\(?_react\(\)\)?\.css/);
+      expect(code).toMatch(/"px",\s*";label:noSemi"/);
+    });
+
+    it('keeps a side-effect import eager when the file also imports the module by name', () => {
+      const { code } = transformer.process(
+        `
+          import './theming';
+          export { THEME_ID } from './theming';
+          export { other } from './other';
+        `,
+        '/repo/imports.ts',
+        makeTransformOptions(undefined, { transformerConfig: { lazyRequire: 'all' } })
+      );
+
+      expect(code).toMatch(/^const _theming = require\("\.\/theming"\);$/m);
+      expect(code).toContain('function _other()');
+    });
+
     it('labels styled components', () => {
       const code = getCode(
         `
@@ -746,6 +777,13 @@ export function update() {
           'export const value = 1;',
           __filename,
           makeTransformOptions(process.cwd(), { supportsStaticESM: true })
+        )
+      ).not.toBe(first);
+      expect(
+        transformer.getCacheKey(
+          'export const value = 1;',
+          __filename,
+          makeTransformOptions(process.cwd(), { transformerConfig: { lazyRequire: 'all' } })
         )
       ).not.toBe(first);
     });

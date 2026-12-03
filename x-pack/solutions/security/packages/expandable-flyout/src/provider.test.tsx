@@ -9,7 +9,7 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { TestProvider } from './test/provider';
 import { UrlSynchronizer } from './provider';
-import * as actions from './store/actions';
+import { urlChangedAction } from './store/actions';
 import type { State } from './store/state';
 import { initialUiState } from './store/state';
 import { of } from 'rxjs';
@@ -19,6 +19,14 @@ const mockSet = jest.fn();
 const mockChange$ = jest.fn().mockReturnValue(of({}));
 jest.mock('@kbn/kibana-utils-plugin/public');
 const { createKbnUrlStateStorage } = jest.requireMock('@kbn/kibana-utils-plugin/public');
+jest.mock('./store/actions', () => {
+  const actual = jest.requireActual('./store/actions');
+  return {
+    ...actual,
+    // keep the action creator's `type` and `match` so reducers built from it keep working
+    urlChangedAction: Object.assign(jest.fn(actual.urlChangedAction), actual.urlChangedAction),
+  };
+});
 
 const urlKey = 'urlKey';
 
@@ -32,8 +40,6 @@ describe('UrlSynchronizer', () => {
   });
 
   it(`should not dispatch any actions or update url if urlKey isn't passed`, () => {
-    const urlChangedAction = jest.spyOn(actions, 'urlChangedAction');
-
     const initialState: State = {
       panels: {
         byId: {
@@ -87,8 +93,6 @@ describe('UrlSynchronizer', () => {
   });
 
   it('should dispatch action and update url with the correct value', () => {
-    const urlChangedAction = jest.spyOn(actions, 'urlChangedAction');
-
     (createKbnUrlStateStorage as jest.Mock).mockReturnValue({
       get: jest.fn().mockReturnValue({}),
       set: mockSet,
@@ -124,8 +128,6 @@ describe('UrlSynchronizer', () => {
   });
 
   it('should clear panels when url state is missing', () => {
-    const urlChangedAction = jest.spyOn(actions, 'urlChangedAction');
-
     (createKbnUrlStateStorage as jest.Mock).mockReturnValue({
       get: jest.fn().mockReturnValue(undefined),
       set: mockSet,
