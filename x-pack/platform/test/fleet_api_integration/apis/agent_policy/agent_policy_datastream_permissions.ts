@@ -124,6 +124,89 @@ export default function (providerContext: FtrProviderContext) {
           .set('kbn-xsrf', 'xxxx')
           .expect(200);
       });
+
+      it('derives output permissions from the manifest, not from stream-supplied values', async () => {
+        const {
+          body: {
+            item: { id: agentPolicyId },
+          },
+        } = await supertest
+          .post(`/api/fleet/agent_policies`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({
+            name: `Test policy ${uuidv4()}`,
+            namespace: 'default',
+            monitoring_enabled: [],
+          })
+          .expect(200);
+
+        // Post a package policy whose stream sets a wildcard data_stream.type and
+        // index privileges that are not part of the package manifest. The generated
+        // output permissions must follow the manifest rather than these stream values.
+        const {
+          body: {
+            item: { id: packagePolicyId },
+          },
+        } = await supertest
+          .post(`/api/fleet/package_policies`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({
+            name: `injected-${uuidv4()}`,
+            description: '',
+            namespace: 'default',
+            policy_ids: [agentPolicyId],
+            enabled: true,
+            package: { name: 'dynamic_datastream', version: '1.2.0' },
+            inputs: [
+              {
+                type: 'logfile',
+                policy_template: 'dynamic_datastream',
+                enabled: true,
+                streams: [
+                  {
+                    enabled: true,
+                    data_stream: {
+                      type: '*',
+                      dataset: 'dynamic_datastream.test_logs',
+                      elasticsearch: {
+                        dynamic_dataset: true,
+                        dynamic_namespace: true,
+                        privileges: { indices: ['all'] },
+                      },
+                    },
+                    vars: {
+                      paths: { type: 'text', value: ['/var/log/auth.log*'] },
+                    },
+                  },
+                ],
+              },
+            ],
+          })
+          .expect(200);
+
+        const {
+          body: { item: fullAgentPolicy },
+        } = await supertest
+          .get(`/api/fleet/agent_policies/${agentPolicyId}/full`)
+          .set('kbn-xsrf', 'xxxx');
+
+        const indices = (Object.values(fullAgentPolicy.output_permissions)[0] as any)[
+          packagePolicyId
+        ].indices as Array<{ names: string[]; privileges: string[] }>;
+
+        // Manifest-derived pattern and default privileges, not `*-*-*` or `all`.
+        expect(indices).to.eql([
+          { names: ['logs-*-*'], privileges: ['auto_configure', 'create_doc'] },
+        ]);
+        expect(indices.some((i) => i.names.includes('*-*-*'))).to.eql(false);
+        expect(indices.some((i) => i.privileges.includes('all'))).to.eql(false);
+
+        await supertest
+          .post(`/api/fleet/agent_policies/delete`)
+          .send({ agentPolicyId })
+          .set('kbn-xsrf', 'xxxx')
+          .expect(200);
+      });
     });
   });
 }

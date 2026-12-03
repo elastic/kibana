@@ -635,6 +635,124 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
     });
   });
 
+  describe('derives index privileges, type and dynamic flags from the manifest', () => {
+    const buildPolicy = (dataStreamOverride: any, vars?: any): PackagePolicy[] => [
+      {
+        id: 'package-policy-uuid-test-123',
+        name: 'test-policy',
+        namespace: 'test',
+        enabled: true,
+        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        inputs: [
+          {
+            type: 'test-logs',
+            enabled: true,
+            streams: [
+              {
+                id: 'test-logs',
+                enabled: true,
+                data_stream: dataStreamOverride,
+                ...(vars ? { vars } : {}),
+              },
+            ],
+          },
+        ],
+        created_at: '',
+        updated_at: '',
+        created_by: '',
+        updated_by: '',
+        revision: 1,
+        policy_id: '',
+        policy_ids: [''],
+      } as PackagePolicy,
+    ];
+
+    it('uses the manifest over stream-supplied privileges, wildcard type and dynamic flags', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        buildPolicy({
+          type: '*',
+          dataset: 'some-logs',
+          elasticsearch: {
+            dynamic_dataset: true,
+            dynamic_namespace: true,
+            privileges: { indices: ['all'] },
+          },
+        })
+      );
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [
+            {
+              names: ['logs-some-logs-test'],
+              privileges: ['auto_configure', 'create_doc'],
+            },
+          ],
+        },
+      });
+    });
+
+    it('ignores client dynamic flags when the manifest does not set them', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        buildPolicy({
+          type: 'logs',
+          dataset: 'some-logs',
+          elasticsearch: { dynamic_dataset: true, dynamic_namespace: true },
+        })
+      );
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [
+            {
+              names: ['logs-some-logs-test'],
+              privileges: ['auto_configure', 'create_doc'],
+            },
+          ],
+        },
+      });
+    });
+
+    it('skips a wildcard-type stream that has no manifest data stream', async () => {
+      const permissions = (await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        buildPolicy({
+          type: '*',
+          dataset: 'not-in-manifest',
+          elasticsearch: { privileges: { indices: ['all'] } },
+        })
+      )) as Record<string, { indices?: unknown[] }>;
+      expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
+    });
+
+    it('skips a stream whose data_stream.type var is a wildcard', async () => {
+      const permissions = (await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        buildPolicy(
+          { type: 'logs', dataset: 'some-logs' },
+          { [DATA_STREAM_TYPE_VAR_NAME]: { value: '*' } }
+        )
+      )) as Record<string, { indices?: unknown[] }>;
+      expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
+    });
+
+    it('skips a stream whose data_stream.type var is not a supported type', async () => {
+      const permissions = (await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        buildPolicy(
+          { type: 'logs', dataset: 'some-logs' },
+          { [DATA_STREAM_TYPE_VAR_NAME]: { value: 'not-a-type' } }
+        )
+      )) as Record<string, { indices?: unknown[] }>;
+      expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
+    });
+  });
+
   describe('agentless permissions', () => {
     let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
 
