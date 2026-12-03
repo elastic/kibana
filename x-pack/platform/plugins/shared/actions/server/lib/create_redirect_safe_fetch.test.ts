@@ -212,7 +212,7 @@ describe('createRedirectSafeFetch', () => {
   });
 
   test('keeps only safe headers and the body on a cross-origin 307 redirect', async () => {
-    const safeFetch = setup(redirectTo('https://evil.example.org/capture', 307));
+    const safeFetch = setup(redirectTo('https://evil.example.org/capture?sig=secret', 307));
 
     await safeFetch('https://api.example.com/v1', {
       method: 'POST',
@@ -228,10 +228,11 @@ describe('createRedirectSafeFetch', () => {
       agent: redirectAgents.httpsAgent,
     });
     expect(sentInit(1).headers).not.toHaveProperty('api-key');
+    // The redirect path and query can hold secrets, and getCustomAgents logs the URL it gets.
     expect(getCustomAgents).toHaveBeenCalledWith(
       configurationUtilities,
       logger,
-      'https://evil.example.org/capture'
+      'https://evil.example.org'
     );
   });
 

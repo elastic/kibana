@@ -168,8 +168,13 @@ export const createRedirectSafeFetch = ({
 
     if (new URL(url).origin !== new URL(nextUrl).origin) {
       // The original agent carries proxy and TLS settings (including client certificates) for the
-      // original host, so the new origin gets the agent configured for it.
-      const { httpAgent, httpsAgent } = getCustomAgents(configurationUtilities, logger, nextUrl);
+      // original host, so the new origin gets the agent configured for it. Only the origin is
+      // passed, because the helper logs the URL and the redirect path or query can hold secrets.
+      const { httpAgent, httpsAgent } = getCustomAgents(
+        configurationUtilities,
+        logger,
+        new URL(nextUrl).origin
+      );
       next.agent = nextUrl.startsWith('https:') ? httpsAgent : httpAgent;
     }
 
