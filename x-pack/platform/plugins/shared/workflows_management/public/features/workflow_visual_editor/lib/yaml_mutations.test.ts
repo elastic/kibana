@@ -17,6 +17,7 @@ import {
   getStepFragment,
   getStepSourceRange,
   getTriggerFragment,
+  getTriggerSourceRange,
   insertStepAfterName,
   insertStepIntoBranch,
   prependStep,
@@ -198,6 +199,34 @@ describe('yaml_mutations', () => {
 
       expect(fragment).toContain('&hdr');
       expect(fragment).toContain('*hdr');
+    });
+  });
+
+  describe('getTriggerSourceRange', () => {
+    const WITH_TRIGGERS = `name: demo
+triggers:
+  - type: manual
+  - type: scheduled
+    with:
+      every: 5m
+steps:
+  - name: first
+    type: console
+`;
+
+    it('returns the range of a trigger by index, slicing to its own text', () => {
+      const first = getTriggerSourceRange(WITH_TRIGGERS, 0);
+      expect(first && WITH_TRIGGERS.slice(first[0], first[1])).toBe('type: manual\n');
+      const second = getTriggerSourceRange(WITH_TRIGGERS, 1);
+      expect(second && WITH_TRIGGERS.slice(second[0], second[1])).toBe(
+        'type: scheduled\n    with:\n      every: 5m\n'
+      );
+    });
+
+    it('returns undefined for an index with no trigger, or when there are none', () => {
+      expect(getTriggerSourceRange(WITH_TRIGGERS, 2)).toBeUndefined();
+      expect(getTriggerSourceRange(WITH_TRIGGERS, -1)).toBeUndefined();
+      expect(getTriggerSourceRange('name: demo\nsteps: []\n', 0)).toBeUndefined();
     });
   });
 
