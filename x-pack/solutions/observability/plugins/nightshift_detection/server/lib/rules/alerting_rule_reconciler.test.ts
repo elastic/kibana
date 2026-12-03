@@ -55,15 +55,20 @@ const getRuleId = ({ strategy, resource }: StrategyAlertingRule) =>
     data: resource.data,
   });
 
-const setUp = (options?: ConstructorParameters<typeof InMemoryRulesClient>[0]) => {
-  const rulesClient = new InMemoryRulesClient(options);
+const setUp = (
+  options?: ConstructorParameters<typeof InMemoryRulesClient>[0] & { engineBudget?: number }
+) => {
+  // The engine's budget is off unless a test sets it, so the others reach Alerting's own limit.
+  const { engineBudget = Infinity, ...clientOptions } = options ?? {};
+  const rulesClient = new InMemoryRulesClient(clientOptions);
   const client = rulesClient as unknown as RulesClientApi;
   const activity = new InMemoryActivityLog();
   const reconciler = new AlertingRuleReconciler(
     client,
     new ManagedRuleReader(client, {} as ElasticsearchClient, loggingSystemMock.createLogger()),
     activity,
-    loggingSystemMock.createLogger()
+    loggingSystemMock.createLogger(),
+    engineBudget
   );
   const reconcile = (
     desired: StrategyAlertingRule[],
@@ -201,6 +206,43 @@ describe('AlertingRuleReconciler', () => {
     expect(result.created).toBe(40);
     expect(result.skipped).toHaveLength(60);
     expect(result.failures).toEqual([]);
+  });
+
+  it('creates only the rules that fit the engine budget and skips the same ones on every run', async () => {
+    const rules = Array.from({ length: 100 }, (_, index) =>
+      createRule({ sourceId: `source-${index}` })
+    );
+    // Eight runs a minute hold forty rules that run every five minutes.
+    const { rulesClient, reconcile } = setUp({ engineBudget: 8 });
+
+    const first = await reconcile(rules);
+    const second = await reconcile([...rules].reverse());
+
+    expect(first.created).toBe(40);
+    expect(first.skipped).toHaveLength(60);
+    expect(first.skipped.every(({ reason }) => reason.includes('budget of 8'))).toBe(true);
+    // Alerting is never asked for a rule past the budget, so it refuses nothing.
+    expect(rulesClient.createCalls).toEqual([expect.any(Array)]);
+    expect(rulesClient.createCalls[0]).toHaveLength(40);
+    expect(second).toMatchObject({ created: 0, enabled: 0 });
+    expect(second.skipped).toEqual(first.skipped);
+  });
+
+  it('counts the rules that are already on, and admits the cheaper rule first', async () => {
+    const existing = createRule({ sourceId: 'existing', every: '1m' });
+    const frequent = createRule({ sourceId: 'frequent', every: '30s' });
+    const rare = createRule({ sourceId: 'rare', every: '5m' });
+    const { rulesClient, reconcile } = setUp({ engineBudget: 1.5 });
+    await reconcile([existing]);
+
+    const result = await reconcile([existing, frequent, rare]);
+
+    expect(result.skipped).toEqual([
+      { rule_id: getRuleId(frequent), reason: expect.stringContaining('budget of 1.5') },
+    ]);
+    expect([...rulesClient.rules.keys()].sort()).toEqual(
+      [getRuleId(existing), getRuleId(rare)].sort()
+    );
   });
 
   it('still creates a rule that runs less often than one the budget refused', async () => {

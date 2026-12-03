@@ -53,9 +53,12 @@ function createContainer() {
   container.bind(CoreStart('pricing')).toConstantValue(core.pricing);
   container.bind(CoreStart('security')).toConstantValue(core.security);
   container.bind(CoreSetup('security')).toConstantValue(coreSetup.security);
-  container
-    .bind(PluginInitializer('env'))
-    .toConstantValue(coreMock.createPluginInitializerContext().env);
+  const initializerContext = coreMock.createPluginInitializerContext({
+    enabled: true,
+    rules: { maxRunsPerMinute: 400 },
+  });
+  container.bind(PluginInitializer('env')).toConstantValue(initializerContext.env);
+  container.bind(PluginInitializer('config')).toConstantValue(initializerContext.config);
   container.bind(Request).toConstantValue(httpServerMock.createKibanaRequest());
   const createSignalEvent = jest.fn().mockResolvedValue({ group_hash: 'hash' });
   const alerting = {
@@ -226,6 +229,7 @@ describe('module', () => {
           {
             id: 'orphan',
             enabled: true,
+            schedule: { every: '5m' },
             created_at: '2026-11-13T10:00:00.000Z',
             metadata: { name: 'Gone: orphan', tags: [MANAGED_RULE_TAG, getStrategyTag('gone')] },
           },

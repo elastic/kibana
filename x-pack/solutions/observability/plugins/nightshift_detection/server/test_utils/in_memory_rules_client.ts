@@ -59,6 +59,7 @@ export class InMemoryRulesClient {
     const items = matching.slice((page - 1) * perPage, page * perPage).map((rule) => ({
       id: rule.id,
       enabled: rule.enabled,
+      schedule: { every: rule.every },
       created_at: '2026-11-20T00:00:00.000Z',
       metadata: { name: rule.name, tags: rule.tags },
     }));
