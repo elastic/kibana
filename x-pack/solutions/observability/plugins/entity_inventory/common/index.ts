@@ -43,6 +43,13 @@ export interface SourceError {
  */
 export interface AttributeValuesSourceError {
   indexPattern: string;
+  /**
+   * - `failed`: the probe or the values query failed, so values may be missing.
+   * - `partial`: some shards or clusters did not answer, so values may be missing.
+   * - `noReadableIndex`: nothing the user may read matches the pattern. This is routine when a
+   *   definition declares several sources and the deployment has data for only some of them.
+   */
+  kind: 'failed' | 'partial' | 'noReadableIndex';
   /** The HTTP status Elasticsearch answered with, null when there was no response. */
   status: number | null;
   reason: string;
@@ -92,6 +99,12 @@ export interface InventoryType {
   suggestedFilters: string[];
   /** The definition's `dynamic.sources`, in source order. */
   sources: InventoryTypeSource[];
+  /**
+   * Columns visible by default, in display order; absent shows every column. The first one leads
+   * the row and names the entity, and the app falls back to the first non-null identity field when
+   * it is empty. The app does not read it yet.
+   */
+  defaultColumns?: string[];
 }
 
 export interface GetTypesResponse {

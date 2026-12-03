@@ -15,12 +15,14 @@ const PATTERN = 'entity-approved-pattern--1';
 const setup = ({
   recalled,
   relationshipKeys = [`${FACT}|about|${PATTERN}`],
+  patternAttributes = null,
 }: {
-  recalled: Array<{ id: string; content: string }>;
+  recalled: Array<{ id: string; content: string; attributes?: Record<string, string | string[]> }>;
   relationshipKeys?: string[];
+  patternAttributes?: Record<string, string> | null;
 }) => {
   const recall = jest.fn(async () => ({
-    results: recalled.map(({ id, content }) => ({ id, source: 'ai_index:shared', content })),
+    results: recalled.map((item) => ({ ...item, source: 'ai_index:shared' })),
     took_ms: 1,
   }));
   const query = jest.fn(async ({ query: esql }: { query: string }) =>
@@ -30,8 +32,8 @@ const setup = ({
           values: relationshipKeys.map((key) => [{ 'memory.key': key }]),
         }
       : {
-          columns: [{ name: 'id' }, { name: 'content' }],
-          values: [[PATTERN, 'All conditions of the approved pattern.']],
+          columns: [{ name: 'id' }, { name: 'content' }, { name: 'attributes' }],
+          values: [[PATTERN, 'All conditions of the approved pattern.', patternAttributes]],
         }
   );
   const contextEngine = {
@@ -91,6 +93,31 @@ describe('POC recall learned knowledge step', () => {
 
     expect(output.linked).toEqual([]);
     expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes each item's attributes to the agent, except the access patterns its content already shows", async () => {
+    const { run } = setup({
+      recalled: [
+        {
+          id: FACT,
+          content: 'Alerts matching pattern X are expected.',
+          attributes: { esql: ['FROM alerts'], access_patterns: ['{}'], decision_id: 'd-1' },
+        },
+      ],
+      patternAttributes: { contested_by: 'memory-2' },
+    });
+
+    const output = await run();
+
+    expect(output.recalled[0].attributes).toEqual({
+      esql: ['FROM alerts'],
+      access_patterns: ['{}'],
+      decision_id: 'd-1',
+    });
+    expect(output.linked[0].attributes).toEqual({ contested_by: 'memory-2' });
+    expect(output.text).toContain('Attributes: {"decision_id":"d-1"}');
+    expect(output.text).toContain('Attributes: {"contested_by":"memory-2"}');
+    expect(output.text).not.toContain('FROM alerts');
   });
 
   it('leaves relationships out of the agent text and skips the second read when asked', async () => {

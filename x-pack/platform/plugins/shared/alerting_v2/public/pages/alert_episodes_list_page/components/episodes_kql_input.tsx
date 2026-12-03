@@ -5,17 +5,16 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import type { DataViewSpec } from '@kbn/data-views-plugin/common';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { Query } from '@kbn/es-query';
 import type { KqlPluginStart, SuggestionsAbstraction } from '@kbn/kql/public';
 import { useService } from '@kbn/core-di-browser';
 import { PluginStart } from '@kbn/core-di';
-import type { HttpStart, IHttpFetchError } from '@kbn/core-http-browser';
-import { ALERTING_V2_INTERNAL_SUGGESTIONS_RULE_EVENT_FIELDS_API_PATH } from '@kbn/alerting-v2-constants';
+import type { HttpStart } from '@kbn/core-http-browser';
 import { EPISODE_KQL_FIELDS } from '@kbn/alerting-v2-common-queries';
-import { useAdditionalEpisodesDataSource } from '@kbn/alerting-v2-episodes-ui/context/episode_data_source_context';
+import { useEpisodeSearchFields } from '@kbn/alerting-v2-episodes-ui/hooks/use_episode_search_fields';
 import type { EpisodeSearchField } from '@kbn/alerting-v2-episodes-ui/types/episode_data_source';
 import useAsync from 'react-use/lib/useAsync';
 import { validateEpisodeKql } from '../utils/episodes_query_filter';
@@ -45,14 +44,6 @@ const EPISODE_BASE_FIELDS: EpisodeSearchField[] = EPISODE_KQL_FIELDS.map(({ name
   aggregatable: true,
 }));
 
-const reportUnexpectedFieldLoadError = (message: string, error: unknown) => {
-  const status = (error as IHttpFetchError | undefined)?.response?.status;
-  if ((error as Error | undefined)?.name === 'AbortError' || status === 403) {
-    return;
-  }
-  window.console.warn(message, error);
-};
-
 export const EpisodesKqlInput = ({
   value,
   onChange,
@@ -63,37 +54,7 @@ export const EpisodesKqlInput = ({
 }: EpisodesKqlInputProps) => {
   const { QueryStringInput } = useService(PluginStart('kql')) as KqlPluginStart;
   const dataViews = useService<DataViewsPublicPluginStart>(PluginStart('dataViews'));
-  const additionalDataSource = useAdditionalEpisodesDataSource();
-  const [dataFieldNames, setDataFieldNames] = useState<string[]>([]);
-  const [additionalSourceFields, setAdditionalSourceFields] = useState<EpisodeSearchField[]>([]);
-
-  useEffect(() => {
-    const abortController = new AbortController();
-    http
-      .get<string[]>(ALERTING_V2_INTERNAL_SUGGESTIONS_RULE_EVENT_FIELDS_API_PATH, {
-        signal: abortController.signal,
-      })
-      .then(setDataFieldNames)
-      .catch((error) =>
-        reportUnexpectedFieldLoadError('Failed to load alert search fields.', error)
-      );
-
-    return () => abortController.abort();
-  }, [http]);
-
-  useEffect(() => {
-    const abortController = new AbortController();
-    if (additionalDataSource?.fetchSearchFields) {
-      additionalDataSource
-        .fetchSearchFields({ services: { http }, abortSignal: abortController.signal })
-        .then(setAdditionalSourceFields)
-        .catch((error) =>
-          reportUnexpectedFieldLoadError('Failed to load additional alert search fields.', error)
-        );
-    }
-
-    return () => abortController.abort();
-  }, [additionalDataSource, http]);
+  const { dataFieldNames, additionalSourceFields } = useEpisodeSearchFields({ http });
 
   const syntheticDataViewSpec = useMemo<DataViewSpec>(() => {
     const dataFields = dataFieldNames.map(keywordField);

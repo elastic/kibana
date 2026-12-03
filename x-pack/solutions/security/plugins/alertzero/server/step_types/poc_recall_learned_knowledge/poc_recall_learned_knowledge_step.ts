@@ -11,7 +11,8 @@
  * Recall has no workflow step or tool a Worker can call, and it does not follow relationships. This
  * step does both for one run: it recalls as the run's own identity (a Worker's service account), then
  * reads each item a recalled fact is `about`, through the same caller-scoped AI index reads, so the
- * lifecycle filters that hide deleted or expired knowledge apply to both reads.
+ * lifecycle filters that hide deleted or expired knowledge apply to both reads. Each item's
+ * attributes go to the agent with its content: a marker such as `contested_by` lives only there.
  */
 
 import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
@@ -22,11 +23,19 @@ import { pocRecallLearnedKnowledgeStepCommonDefinition } from '../../../common/s
 const MAX_CONTENT_LENGTH = 6000;
 const AI_INDEX_SOURCE_PREFIX = 'ai_index:';
 const RELATIONSHIP_ID_PREFIX = 'relationship-';
+// The content already renders the access patterns these attributes hold.
+const UNRENDERED_ATTRIBUTES = new Set(['access_patterns', 'esql']);
+
+type RecallResult = Awaited<
+  ReturnType<ReturnType<ContextEnginePluginStart['getRecallClient']>['recall']>
+>['results'][number];
+type KnowledgeAttributes = NonNullable<RecallResult['attributes']>;
 
 interface KnowledgeItem {
   id: string;
   ai_index_id: string;
   content: string;
+  attributes?: KnowledgeAttributes;
 }
 
 interface LinkedItem extends KnowledgeItem {
@@ -44,9 +53,18 @@ const toRows = ({
 }): Array<Record<string, unknown>> =>
   values.map((row) => Object.fromEntries(columns.map(({ name }, i) => [name, row[i]])));
 
+const isAttributes = (value: unknown): value is KnowledgeAttributes =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const renderedAttributes = (attributes: KnowledgeAttributes | undefined): string[] => {
+  const shown = Object.entries(attributes ?? {}).filter(([key]) => !UNRENDERED_ATTRIBUTES.has(key));
+  return shown.length > 0 ? [`Attributes: ${JSON.stringify(Object.fromEntries(shown))}`] : [];
+};
+
 const render = (item: KnowledgeItem, note?: string): string =>
   [
     `[${item.ai_index_id}/${item.id}]${note ? ` ${note}` : ''}`,
+    ...renderedAttributes(item.attributes),
     item.content.slice(0, MAX_CONTENT_LENGTH),
   ].join('\n');
 
@@ -73,10 +91,11 @@ export const getPocRecallLearnedKnowledgeStepDefinition = ({
         query: input.query,
         include: input.ai_index_ids.map((id) => `${AI_INDEX_SOURCE_PREFIX}${id}` as const),
       });
-      const recalled: KnowledgeItem[] = results.map(({ id, source, content }) => ({
+      const recalled: KnowledgeItem[] = results.map(({ id, source, content, attributes }) => ({
         id,
         ai_index_id: source.slice(AI_INDEX_SOURCE_PREFIX.length),
         content,
+        ...(attributes !== undefined && { attributes }),
       }));
 
       const linked: LinkedItem[] = [];
@@ -119,16 +138,17 @@ export const getPocRecallLearnedKnowledgeStepDefinition = ({
             query: [
               `FROM ${dest.value}`,
               `| WHERE id IN (${[...aboutOf.keys()].map(esqlString).join(', ')})`,
-              '| KEEP id, content',
+              '| KEEP id, content, attributes',
               '| LIMIT 50',
             ].join('\n'),
           });
-          for (const { id, content } of toRows(targets)) {
+          for (const { id, content, attributes } of toRows(targets)) {
             if (typeof id !== 'string' || typeof content !== 'string') continue;
             linked.push({
               id,
               ai_index_id: aiIndexId,
               content,
+              ...(isAttributes(attributes) && { attributes }),
               about_of: [...(aboutOf.get(id) ?? [])],
             });
           }

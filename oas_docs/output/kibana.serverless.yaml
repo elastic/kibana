@@ -124,7 +124,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -387,7 +387,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -759,7 +759,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -24013,10 +24013,6 @@ paths:
                   maxLength: 256
                   minLength: 1
                   type: string
-                memory_enabled:
-                  deprecated: true
-                  description: Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.
-                  type: boolean
                 sources:
                   default: []
                   description: Additional sources that provide context for the AI Index. Defaults to an empty array when omitted.
@@ -25190,10 +25186,6 @@ paths:
                       description: Which signals the analysis reads. A read filter only.
                   required:
                     - enabled
-                memory_enabled:
-                  deprecated: true
-                  description: Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.
-                  type: boolean
                 sources:
                   default: []
                   description: Additional sources that provide context for the AI Index. Defaults to an empty array when omitted.
@@ -26902,7 +26894,7 @@ paths:
 
                           &nbsp;
 
-                          Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
+                          Created with the [Dashboards API](https://www.elastic.co/docs/api/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
                           - This markdown panel
                           - 2 metrics, showing request count and average response size
                           - A line chart based on an ES|QL query
@@ -27687,7 +27679,7 @@ paths:
 
                               &nbsp;
 
-                              Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
+                              Created with the [Dashboards API](https://www.elastic.co/docs/api/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
                               - This markdown panel
                               - 2 metrics, showing request count and average response size
                               - A line chart based on an ES|QL query
@@ -28745,7 +28737,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Swap saved object references from one data view to another. Use this endpoint to update dashboards, visualizations, and other saved objects that reference a data view. WARNING: Misuse can break large numbers of saved objects! Use the [`_preview`](https://www.elastic.co/docs/api/doc/kibana/operation/operation-previewswapdataviewsdefault) endpoint to see which saved objects would be affected before making changes.
+        Swap saved object references from one data view to another. Use this endpoint to update dashboards, visualizations, and other saved objects that reference a data view. WARNING: Misuse can break large numbers of saved objects! Use the [`_preview`](https://www.elastic.co/docs/api/kibana/operation/operation-previewswapdataviewsdefault) endpoint to see which saved objects would be affected before making changes.
       operationId: swapDataViewsDefault
       parameters:
         - $ref: '#/components/parameters/Data_views_kbn_xsrf'
@@ -30475,13 +30467,13 @@ paths:
         > info
         > For more information on PagerDuty fields, see [Send a v2 Event](https://developer.pagerduty.com/docs/events-api-v2/trigger-events/).
 
-        To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-findsavedobjects) with `"type": "action"` in the request payload.
+        To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/kibana/operation/operation-get-saved-objects-find) with `"type": "action"` in the request payload.
 
         For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-        * [Kibana Classic Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
+        * [Kibana Classic Alerting API](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting)
         * [Kibana Classic Alerting](https://www.elastic.co/docs/explore-analyze/alerting/alerts)
-        * [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+        * [Connectors API](https://www.elastic.co/docs/api/kibana/group/endpoint-connectors)
       operationId: CreateRule
       requestBody:
         content:
@@ -38097,6 +38089,26 @@ paths:
                           $ref: '#/components/schemas/Security_Entity_Analytics_API_MonitoringEntitySource'
                         type: array
           description: Watchlist created successfully
+        '409':
+          content:
+            application/json:
+              examples:
+                DuplicateWatchlistName:
+                  summary: Name already used
+                  value:
+                    message: A watchlist named "High Risk Vendors" already exists
+                    status_code: 409
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: integer
+                required:
+                  - status_code
+                  - message
+          description: Conflict. Another watchlist in the current space already has this name, or the name is reserved for a system watchlist.
       summary: Create a new watchlist
       tags:
         - Security Entity Analytics API
@@ -38155,7 +38167,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist.
+        Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist. Optionally also sets its rule-based data sources in the same request
       operationId: UpdateWatchlist
       parameters:
         - description: The ID of the watchlist to update
@@ -38176,6 +38188,16 @@ paths:
                   managed: false
                   name: High Risk Vendors
                   riskModifier: 1.5
+              UpdateWatchlistWithSourcesRequest:
+                summary: Update watchlist and replace its data source
+                value:
+                  description: High risk vendor watchlist
+                  entitySources:
+                    - name: High Risk Vendors-store
+                      queryRule: 'entity.name: *-vendor'
+                      type: store
+                  name: High Risk Vendors
+                  riskModifier: 1.5
             schema:
               type: object
               properties:
@@ -38183,6 +38205,40 @@ paths:
                   description: Description of the watchlist
                   maxLength: 1000
                   type: string
+                entitySources:
+                  description: The rule-based data sources (entity store or index) the watchlist should have after the update, at most one of each type. Omit it to leave the data sources as they are; an empty array removes them. A watchlist that is not managed can have only one rule-based source in this array; its integration sources are not counted and are not changed. An entity store source requires a non-empty `queryRule`. An index source requires Elasticsearch `read` privileges on its `indexPattern` (and encrypted saved objects to be configured on self-managed deployments), and accepts a `range`; `range` is ignored for entity store sources. Managed data sources are not changed.
+                  items:
+                    additionalProperties: false
+                    type: object
+                    properties:
+                      enabled:
+                        type: boolean
+                      identifierField:
+                        description: Field used to query the entity store for index-type sources
+                        maxLength: 256
+                        type: string
+                      indexPattern:
+                        maxLength: 1000
+                        type: string
+                      name:
+                        maxLength: 256
+                        type: string
+                      queryRule:
+                        description: KQL query. For an index source, it filters the documents read from the index pattern. For an entity store source, it filters the entity store and is required.
+                        maxLength: 4096
+                        type: string
+                      range:
+                        $ref: '#/components/schemas/Security_Entity_Analytics_API_DateRange'
+                      type:
+                        enum:
+                          - index
+                          - store
+                        type: string
+                    required:
+                      - type
+                      - name
+                  maxItems: 2
+                  type: array
                 managed:
                   description: Indicates if the watchlist is managed by the system
                   type: boolean
@@ -38217,6 +38273,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/Security_Entity_Analytics_API_WatchlistObject'
           description: Watchlist updated successfully
+        '409':
+          content:
+            application/json:
+              examples:
+                DuplicateWatchlistName:
+                  summary: Name already used
+                  value:
+                    message: A watchlist named "High Risk Vendors" already exists
+                    status_code: 409
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: integer
+                required:
+                  - status_code
+                  - message
+          description: Conflict. Another watchlist in the current space already has the new name, the name is reserved for a system watchlist, or a data source name is already used.
       summary: Update an existing watchlist
       tags:
         - Security Entity Analytics API
@@ -69848,6 +69924,323 @@ paths:
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
+  /api/observability/slo_settings/global:
+    get:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb get">get</span>&nbsp;<span class="operation-path">/s/{space_id}/api/observability/slo_settings/global</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. The response holds the saved settings and the resolved settings, which the `xpack.slo.sliRetention` setting in `kibana.yml` can override.<br/><br/>[Required authorization] Route required privileges: slo_write.
+      operationId: getSloGlobalSettingsOp
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            examples: {}
+            schema:
+              anyOf:
+                - additionalProperties: false
+                  type: object
+                  properties: {}
+                - {}
+              nullable: true
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                configOverrideGlobalSettingsResponse:
+                  summary: Saved settings overridden in kibana.yml
+                  value:
+                    sliRetention:
+                      effective:
+                        enabled: true
+                        periodDays: 200
+                        source: config
+                      enabled: false
+                      periodDays: 400
+                      updatedAt: '2026-11-20T10:00:00.000Z'
+                defaultGlobalSettingsResponse:
+                  summary: Global SLO settings that were never saved
+                  value:
+                    sliRetention:
+                      effective:
+                        enabled: false
+                        periodDays: 365
+                        source: default
+                      enabled: false
+                      periodDays: 365
+                      updatedAt: null
+              schema:
+                $ref: '#/components/schemas/Kibana_HTTP_APIs_SLOGlobalSettingsResponse'
+          description: Successful request
+        '401':
+          content:
+            application/json:
+              examples:
+                unauthorizedExample:
+                  summary: Unauthorized
+                  value:
+                    error: Unauthorized
+                    message: |-
+                      [security_exception
+                      	Root causes:
+                      		security_exception: unable to authenticate user [elastic] for REST request [/_security/_authenticate]]: unable to authenticate user [elastic] for REST request [/_security/_authenticate]
+                    statusCode: 401
+              schema:
+                properties:
+                  error:
+                    example: Unauthorized
+                    type: string
+                  message:
+                    example: |-
+                      [security_exception
+                      	Root causes:
+                      		security_exception: unable to authenticate user [elastic] for REST request [/_security/_authenticate]]: unable to authenticate user [elastic] for REST request [/_security/_authenticate]
+                    type: string
+                  statusCode:
+                    example: 401
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Unauthorized
+                type: object
+          description: Unauthorized response
+        '403':
+          content:
+            application/json:
+              examples:
+                forbiddenExample:
+                  summary: Missing the SLO privilege in some spaces
+                  value:
+                    error: Forbidden
+                    message: Global SLO settings require the SLO "All" privilege in all spaces
+                    statusCode: 403
+              schema:
+                properties:
+                  error:
+                    example: Forbidden
+                    type: string
+                  message:
+                    example: API [POST /api/observability/slos] is unauthorized for user, this action is granted by the Kibana privileges [slo_write]
+                    type: string
+                  statusCode:
+                    example: 403
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Forbidden
+                type: object
+          description: Forbidden response
+      summary: Get the global SLO settings
+      tags:
+        - slo
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+    put:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb put">put</span>&nbsp;<span class="operation-path">/s/{space_id}/api/observability/slo_settings/global</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. You must also have the `delete_index` index privilege on `.slo-observability.sli-*`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is replaced as a whole. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed.<br/><br/>[Required authorization] Route required privileges: slo_write.
+      operationId: updateSloGlobalSettingsOp
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              enableSliRetention:
+                summary: Enable SLI retention for one year
+                value:
+                  sliRetention:
+                    enabled: true
+                    periodDays: 365
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                sliRetention:
+                  additionalProperties: false
+                  description: The SLI retention settings. The request replaces the whole block.
+                  type: object
+                  properties:
+                    enabled:
+                      description: Indicates if dated SLI indices older than the retention period are deleted
+                      type: boolean
+                    periodDays:
+                      description: The number of days of SLI data kept when SLI retention is enabled
+                      maximum: 3650
+                      minimum: 180
+                      type: integer
+                  required:
+                    - enabled
+                    - periodDays
+              required:
+                - sliRetention
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                updateGlobalSettingsResponse:
+                  summary: Saved global SLO settings
+                  value:
+                    sliRetention:
+                      effective:
+                        enabled: true
+                        periodDays: 365
+                        source: settings
+                      enabled: true
+                      periodDays: 365
+                      updatedAt: '2026-11-24T10:00:00.000Z'
+              schema:
+                $ref: '#/components/schemas/Kibana_HTTP_APIs_SLOGlobalSettingsResponse'
+          description: Successful request
+        '400':
+          content:
+            application/json:
+              examples:
+                invalidPeriodExample:
+                  summary: Retention period below the minimum
+                  value:
+                    error: Bad Request
+                    message: |-
+                      [
+                        {
+                          "origin": "number",
+                          "code": "too_small",
+                          "minimum": 180,
+                          "inclusive": true,
+                          "path": [
+                            "sliRetention",
+                            "periodDays"
+                          ],
+                          "message": "Too small: expected number to be >=180"
+                        }
+                      ]
+                    statusCode: 400
+              schema:
+                properties:
+                  error:
+                    example: Bad Request
+                    type: string
+                  message:
+                    example: |-
+                      [
+                        {
+                          "expected": "string",
+                          "code": "invalid_type",
+                          "path": [
+                            "name"
+                          ],
+                          "message": "Invalid input: expected string, received undefined"
+                        }
+                      ]
+                    type: string
+                  statusCode:
+                    example: 400
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Bad request
+                type: object
+          description: Bad request
+        '401':
+          content:
+            application/json:
+              examples:
+                unauthorizedExample:
+                  summary: Unauthorized
+                  value:
+                    error: Unauthorized
+                    message: |-
+                      [security_exception
+                      	Root causes:
+                      		security_exception: unable to authenticate user [elastic] for REST request [/_security/_authenticate]]: unable to authenticate user [elastic] for REST request [/_security/_authenticate]
+                    statusCode: 401
+              schema:
+                properties:
+                  error:
+                    example: Unauthorized
+                    type: string
+                  message:
+                    example: |-
+                      [security_exception
+                      	Root causes:
+                      		security_exception: unable to authenticate user [elastic] for REST request [/_security/_authenticate]]: unable to authenticate user [elastic] for REST request [/_security/_authenticate]
+                    type: string
+                  statusCode:
+                    example: 401
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Unauthorized
+                type: object
+          description: Unauthorized response
+        '403':
+          content:
+            application/json:
+              examples:
+                forbiddenExample:
+                  summary: Missing the SLO privilege in some spaces
+                  value:
+                    error: Forbidden
+                    message: Global SLO settings require the SLO "All" privilege in all spaces
+                    statusCode: 403
+                missingIndexPrivilegeExample:
+                  summary: Missing the SLI index delete privilege
+                  value:
+                    error: Forbidden
+                    message: Updating global SLO settings requires the "delete_index" privilege on .slo-observability.sli-* indices
+                    statusCode: 403
+              schema:
+                properties:
+                  error:
+                    example: Forbidden
+                    type: string
+                  message:
+                    example: API [POST /api/observability/slos] is unauthorized for user, this action is granted by the Kibana privileges [slo_write]
+                    type: string
+                  statusCode:
+                    example: 403
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Forbidden
+                type: object
+          description: Forbidden response
+      summary: Update the global SLO settings
+      tags:
+        - slo
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
   /api/observability/slos:
     get:
       description: |-
@@ -74293,6 +74686,7 @@ paths:
           required: false
           schema:
             description: A base64-encoded cursor for pagination. Use the value from the previous response to fetch the next page.
+            maxLength: 4096
             type: string
         - description: A search string to filter history entries by pack name, query text, or query ID.
           in: query
@@ -74300,6 +74694,7 @@ paths:
           required: false
           schema:
             description: A search string to filter history entries by pack name, query text, or query ID.
+            maxLength: 65536
             type: string
         - description: Comma-separated list of user IDs to filter live query history.
           in: query
@@ -74308,6 +74703,16 @@ paths:
           schema:
             description: Comma-separated list of user IDs to filter live query history.
             example: elastic,admin
+            maxLength: 65536
+            type: string
+        - description: A JSON-encoded array of tags to filter live query history. A comma-separated list is also accepted when the value is not valid JSON. Scheduled query runs have no tags, so they are left out when this filter is set.
+          in: query
+          name: tags
+          required: false
+          schema:
+            description: A JSON-encoded array of tags to filter live query history.
+            example: '["incident-42","prod"]'
+            maxLength: 65536
             type: string
         - description: Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.
           in: query
@@ -74316,6 +74721,7 @@ paths:
           schema:
             description: Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.
             example: live,scheduled
+            maxLength: 64
             type: string
         - description: The start of the time range filter (ISO 8601).
           in: query
@@ -74324,6 +74730,7 @@ paths:
           schema:
             description: The start of the time range filter (ISO 8601).
             example: '2024-01-01T00:00:00Z'
+            maxLength: 64
             type: string
         - description: The end of the time range filter (ISO 8601).
           in: query
@@ -74332,6 +74739,7 @@ paths:
           schema:
             description: The end of the time range filter (ISO 8601).
             example: '2024-12-31T23:59:59Z'
+            maxLength: 64
             type: string
       responses:
         '200':
@@ -74731,6 +75139,7 @@ paths:
           schema:
             description: The ID of the live query.
             example: 3c42c847-eb30-4452-80e0-728584042334
+            maxLength: 1024
             type: string
         - description: The query action ID whose results are exported. Filters the export to rows for this specific per-agent action.
           in: path
@@ -74739,6 +75148,7 @@ paths:
           schema:
             description: The ID of the query action.
             example: 609c4c66-ba3d-43fa-afdd-53e244577aa0
+            maxLength: 1024
             type: string
         - description: The output format of the exported file.
           in: query
@@ -75584,6 +75994,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: pack_my_pack_uptime
+            maxLength: 1024
             type: string
         - description: The execution count for this scheduled query run.
           in: path
@@ -75598,7 +76009,11 @@ paths:
           name: kuery
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_KueryOrUndefined'
+            description: The kuery to filter the results by.
+            example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
+            maxLength: 65536
+            nullable: true
+            type: string
         - description: The page number to return. The default is 1.
           in: query
           name: page
@@ -75616,7 +76031,12 @@ paths:
           name: sort
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_SortOrUndefined'
+            default: createdAt
+            description: The field that is used to sort the results.
+            example: agent.name
+            maxLength: 256
+            nullable: true
+            type: string
         - description: Specifies the sort order.
           in: query
           name: sortOrder
@@ -75684,6 +76104,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: 90f342ee-9c05-4844-849b-173993234f22
+            maxLength: 1024
             type: string
         - description: The execution counter for the scheduled query run whose results are exported. Must be a non-negative integer.
           in: path
@@ -75816,6 +76237,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: pack_my_pack_uptime
+            maxLength: 1024
             type: string
         - description: The execution count for this scheduled query run.
           in: path
@@ -75830,7 +76252,20 @@ paths:
           name: kuery
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_KueryOrUndefined'
+            description: The kuery to filter the results by.
+            example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
+            maxLength: 65536
+            nullable: true
+            type: string
+        - description: A JSON-encoded array of Kibana filters, such as the search bar filter pills, to apply to the results. A value that is not valid JSON or not a filters array returns a 400 error.
+          in: query
+          name: esFilters
+          required: false
+          schema:
+            description: A JSON-encoded array of Kibana filters to apply to the results.
+            example: '[{"meta":{"key":"agent.name","type":"phrase","params":{"query":"prod-host-1"}},"query":{"match_phrase":{"agent.name":"prod-host-1"}}}]'
+            maxLength: 65536
+            type: string
         - description: The page number to return. The default is 1.
           in: query
           name: page
@@ -75848,7 +76283,12 @@ paths:
           name: sort
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_SortOrUndefined'
+            default: createdAt
+            description: The field that is used to sort the results.
+            example: agent.name
+            maxLength: 256
+            nullable: true
+            type: string
         - description: Specifies the sort order.
           in: query
           name: sortOrder
@@ -75862,6 +76302,7 @@ paths:
           schema:
             description: The start date filter (ISO 8601) to narrow down results.
             example: '2024-01-01T00:00:00Z'
+            maxLength: 64
             type: string
       responses:
         '200':
@@ -179175,16 +179616,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
         id:
           type: string
         is_default:
@@ -179216,6 +179659,25 @@ components:
               additionalProperties: false
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: false
@@ -180203,6 +180665,47 @@ components:
         - scheme
       title: otlp_auth_header
       type: object
+    Kibana_HTTP_APIs_otlp_azure_auth:
+      additionalProperties: false
+      properties:
+        azure_auth_method:
+          description: 'How the collector gets the Microsoft Entra ID token: `managed_identity` uses the managed identity of the Azure resource the agent runs on, `service_principal` uses an application registration and its client secret, set in `secrets.auth.azure_client_secret`.'
+          enum:
+            - managed_identity
+            - service_principal
+          type: string
+          x-state: Generally available
+        client_id:
+          description: Client ID of the service principal. Required when `azure_auth_method` is `service_principal`. For `managed_identity`, the client ID of a user-assigned identity; omit it to use the system-assigned identity.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        scopes:
+          description: The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.
+          items:
+            maxLength: 2048
+            minLength: 1
+            type: string
+          maxItems: 1
+          minItems: 1
+          type: array
+          x-state: Generally available
+        tenant_id:
+          description: Microsoft Entra tenant of the service principal (tenant ID or domain name). Required when `azure_auth_method` is `service_principal`. Not accepted for `managed_identity`.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        type:
+          enum:
+            - azure
+          type: string
+      required:
+        - type
+        - azure_auth_method
+      title: otlp_azure_auth
+      type: object
     Kibana_HTTP_APIs_otlp_custom_auth_header:
       additionalProperties: false
       properties:
@@ -180748,6 +181251,47 @@ components:
         - type
         - scheme
       title: otlp_response_auth_header
+      type: object
+    Kibana_HTTP_APIs_otlp_response_azure_auth:
+      additionalProperties: true
+      properties:
+        azure_auth_method:
+          description: 'How the collector gets the Microsoft Entra ID token: `managed_identity` uses the managed identity of the Azure resource the agent runs on, `service_principal` uses an application registration and its client secret, set in `secrets.auth.azure_client_secret`.'
+          enum:
+            - managed_identity
+            - service_principal
+          type: string
+          x-state: Generally available
+        client_id:
+          description: Client ID of the service principal. Required when `azure_auth_method` is `service_principal`. For `managed_identity`, the client ID of a user-assigned identity; omit it to use the system-assigned identity.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        scopes:
+          description: The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.
+          items:
+            maxLength: 2048
+            minLength: 1
+            type: string
+          maxItems: 1
+          minItems: 1
+          type: array
+          x-state: Generally available
+        tenant_id:
+          description: Microsoft Entra tenant of the service principal (tenant ID or domain name). Required when `azure_auth_method` is `service_principal`. Not accepted for `managed_identity`.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        type:
+          enum:
+            - azure
+          type: string
+      required:
+        - type
+        - azure_auth_method
+      title: otlp_response_azure_auth
       type: object
     Kibana_HTTP_APIs_otlp_response_custom_auth_header:
       additionalProperties: true
@@ -181826,16 +182370,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_azure_auth'
         id:
           type: string
         is_default:
@@ -181867,6 +182413,25 @@ components:
               additionalProperties: true
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: true
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: true
@@ -182307,7 +182872,7 @@ components:
           additionalProperties:
             items:
               $ref: '#/components/schemas/Kibana_HTTP_APIs_package_info_kibana_asset_reference'
-            maxItems: 100
+            maxItems: 10000
             type: array
           type: object
         created_at:
@@ -185760,6 +186325,29 @@ components:
         - updatedAt
         - groupBy
         - version
+    Kibana_HTTP_APIs_SLOEffectiveSliRetention:
+      additionalProperties: true
+      type: object
+      properties:
+        enabled:
+          description: Indicates if SLI retention is enabled
+          type: boolean
+        periodDays:
+          description: The number of days of SLI data to keep
+          maximum: 9007199254740991
+          minimum: 1
+          type: integer
+        source:
+          description: 'Where the resolved value comes from: `default` is the built-in value, `settings` is the saved value, and `config` is the `xpack.slo.sliRetention` setting in `kibana.yml`'
+          enum:
+            - default
+            - settings
+            - config
+          type: string
+      required:
+        - enabled
+        - periodDays
+        - source
     Kibana_HTTP_APIs_SLOErrorBudget:
       additionalProperties: true
       type: object
@@ -185919,6 +186507,40 @@ components:
         - perPage
         - total
         - results
+    Kibana_HTTP_APIs_SLOGlobalSettingsResponse:
+      additionalProperties: true
+      description: The saved global SLO settings, the date they were last saved, and the resolved settings
+      type: object
+      properties:
+        sliRetention:
+          additionalProperties: true
+          description: '`enabled` and `periodDays` hold the saved values, or the defaults when nothing was saved.'
+          type: object
+          properties:
+            effective:
+              $ref: '#/components/schemas/Kibana_HTTP_APIs_SLOEffectiveSliRetention'
+              description: The SLI retention policy resolved from the saved value and kibana.yml, which can differ from the saved value
+            enabled:
+              description: Indicates if dated SLI indices older than the retention period are deleted
+              type: boolean
+            periodDays:
+              description: The number of days of SLI data kept when SLI retention is enabled
+              maximum: 9007199254740991
+              minimum: 1
+              type: integer
+            updatedAt:
+              description: When the SLI retention was last saved, or null when it was never saved
+              format: date-time
+              maxLength: 128
+              nullable: true
+              type: string
+          required:
+            - enabled
+            - periodDays
+            - updatedAt
+            - effective
+      required:
+        - sliRetention
     Kibana_HTTP_APIs_SLOGroupBy:
       anyOf:
         - anyOf:
@@ -189663,16 +190285,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
         id:
           type: string
         is_default:
@@ -189702,6 +190326,26 @@ components:
               additionalProperties: false
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`. On update, `null` removes the stored secret.
+                  nullable: true
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: false
@@ -215415,7 +216059,9 @@ components:
             - 980a6b73-0b03-4d1e-8915-67c202e4a980
             - e40fde1c-5729-4885-b0b2-16a42e9332e3
           items:
+            maxLength: 1024
             type: string
+          maxItems: 100000
           nullable: true
           type: array
         esFilters:
@@ -215439,6 +216085,7 @@ components:
           description: |
             An optional KQL filter appended (with AND) to the base action/schedule filter. The filter is wrapped in parentheses so it cannot override or escape the built-in action_id / schedule_id gate.
           example: 'host.name: "prod-host-1"'
+          maxLength: 65536
           nullable: true
           type: string
     Security_Osquery_API_ExportResultRow:
@@ -219931,20 +220578,3 @@ components:
       in: header
       name: Authorization
       type: apiKey
-x-topics:
-  - title: Kibana spaces
-    content: |
-      Spaces enable you to organize your dashboards and other saved objects into meaningful categories.
-      You can use the default space or create your own spaces.
-
-      To run APIs in non-default spaces, you must add `s/{space_id}/` to the path.
-      For example:
-
-      ```bash
-      curl -X GET "http://${KIBANA_URL}/s/marketing/api/data_views" \
-        -H "Authorization: ApiKey ${API_KEY}"
-      ```
-
-      If you use the Kibana console to send API requests, it automatically adds the appropriate space identifier.
-
-      To learn more, check out [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces).

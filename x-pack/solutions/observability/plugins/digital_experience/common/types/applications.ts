@@ -156,7 +156,7 @@ export interface MobileApplicationSummary {
   sessions: { count: number };
   /** Distinct `app.installation.id`. */
   users: { count: number };
-  /** Share of sessions without a crash, 0 to 1; `null` until a crash is defined (#64). */
+  /** Share of sessions without a crash, 0 to 1; `null` without sessions. */
   crashFreeSessions: ComparedValue;
   /** Exceptions per session, `null` without sessions. */
   errorRate: number | null;

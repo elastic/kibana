@@ -18,7 +18,7 @@ describe('resolveConfiguration', () => {
 
   it('passes assigned AI indices through and resolves the catalog', async () => {
     const resolved = await resolveConfiguration(configuration, {
-      aiIndicesEnabled: true,
+      memoryToolsEnabled: true,
       request,
     });
 
@@ -29,9 +29,9 @@ describe('resolveConfiguration', () => {
     ]);
   });
 
-  it('omits the catalog when AI indices are disabled', async () => {
+  it('omits the catalog when the run offers no memory tools', async () => {
     const resolved = await resolveConfiguration(configuration, {
-      aiIndicesEnabled: false,
+      memoryToolsEnabled: false,
       request,
     });
 
@@ -40,7 +40,7 @@ describe('resolveConfiguration', () => {
   });
 
   describe('capabilities.attachmentTools', () => {
-    describe.each([true, false])('with AI indices enabled: %s', (aiIndicesEnabled) => {
+    describe.each([true, false])('with memory tools enabled: %s', (memoryToolsEnabled) => {
       it.each([
         ['no capabilities', {}],
         ['empty capabilities', { capabilities: {} }],
@@ -49,7 +49,7 @@ describe('resolveConfiguration', () => {
       ])('is on for %s', async (_label, extra) => {
         const resolved = await resolveConfiguration(
           { ...configuration, ...extra },
-          { aiIndicesEnabled, request }
+          { memoryToolsEnabled, request }
         );
 
         expect(resolved.capabilities).toEqual({
@@ -62,7 +62,7 @@ describe('resolveConfiguration', () => {
       it('is off only for enabled: false', async () => {
         const resolved = await resolveConfiguration(
           { ...configuration, capabilities: { attachment_tools: { enabled: false } } },
-          { aiIndicesEnabled, request }
+          { memoryToolsEnabled, request }
         );
 
         expect(resolved.capabilities).toEqual({
@@ -83,7 +83,7 @@ describe('resolveConfiguration', () => {
     ])('is on for %s', async (_label, extra) => {
       const resolved = await resolveConfiguration(
         { ...configuration, ...extra },
-        { aiIndicesEnabled: false, request }
+        { memoryToolsEnabled: false, request }
       );
 
       expect(resolved.capabilities.bashTool).toBe(true);
@@ -92,7 +92,7 @@ describe('resolveConfiguration', () => {
     it('is off only for enabled: false, leaving the other capabilities on', async () => {
       const resolved = await resolveConfiguration(
         { ...configuration, capabilities: { bash_tool: { enabled: false } } },
-        { aiIndicesEnabled: false, request }
+        { memoryToolsEnabled: false, request }
       );
 
       expect(resolved.capabilities).toEqual({
