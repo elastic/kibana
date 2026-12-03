@@ -320,7 +320,7 @@ export const StepLogsView: React.FC<StepLogsViewProps> = ({ stepExecution, confi
       return (
         <EuiText color="danger" size="s">
           <p data-test-subj="workflowExecutionStepLogsError">
-            {i18n.translate('workflowsManagement.stepLogsView.fetchError', {
+            {i18n.translate('workflows.executionFlyout.stepDetail.logsFetchErrorMessage', {
               defaultMessage: 'Failed to load logs.',
             })}
           </p>
@@ -335,7 +335,7 @@ export const StepLogsView: React.FC<StepLogsViewProps> = ({ stepExecution, confi
       {hasError && (
         <EuiText color="danger" size="s" css={{ marginBottom: 8 }}>
           <p data-test-subj="workflowExecutionStepLogsError">
-            {i18n.translate('workflowsManagement.stepLogsView.fetchErrorRefresh', {
+            {i18n.translate('workflows.executionFlyout.stepDetail.logsRefreshErrorMessage', {
               defaultMessage: 'Failed to refresh logs. Showing the last successful load.',
             })}
           </p>
@@ -344,7 +344,7 @@ export const StepLogsView: React.FC<StepLogsViewProps> = ({ stepExecution, confi
       {entries.length === 0 ? (
         <EuiText color="subdued" size="s">
           <p>
-            {i18n.translate('workflowsManagement.stepLogsView.emptyPlaceholder', {
+            {i18n.translate('workflows.executionFlyout.stepDetail.logsEmptyDescription', {
               defaultMessage: 'No logs.',
             })}
           </p>
