@@ -46,6 +46,27 @@ const collectLeaves = (prefix: string[], value: unknown, leaves: Leaf[]): void =
   entries.forEach(([key, child]) => collectLeaves([...prefix, ...key.split('.')], child, leaves));
 };
 
+const isEmptyObject = (value: unknown): boolean =>
+  isPlainObject(value) && Object.keys(value as Document).length === 0;
+
+/**
+ * Combines two leaves that resolved to the same path (`threat: { indicator: { domain: 'a' } }`
+ * next to `'threat.indicator.domain': 'b'`). Elasticsearch indexes both into the same field and
+ * returns them as one multi-valued field, in document order, so the result is the concatenation
+ * of the two, in the order they were read: `['a', 'b']`. An empty object leaf (an empty
+ * `nested`/object field) adds nothing, so the other side is kept as-is.
+ */
+const mergeLeafValues = (existing: unknown, incoming: unknown): unknown => {
+  if (isEmptyObject(existing)) {
+    return incoming;
+  }
+  if (isEmptyObject(incoming)) {
+    return existing;
+  }
+  const toList = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
+  return [...toList(existing), ...toList(incoming)];
+};
+
 /**
  * Builds one nested object from the leaves in a single pass over them.
  *
@@ -53,8 +74,8 @@ const collectLeaves = (prefix: string[], value: unknown, leaves: Leaf[]): void =
  * result independent of the order the keys were read in when a value and a longer path share a
  * prefix, which Elasticsearch allows with `subobjects: false` (`latency: 10` next to
  * `latency.max: 20`): the value keeps the plain key and the longer path stays dotted beside it
- * (`{ latency: 10, 'latency.max': 20 }`), so neither is lost. Two leaves at the same path keep
- * the later one.
+ * (`{ latency: 10, 'latency.max': 20 }`), so neither is lost. Two leaves at the same path are
+ * merged into one multi-valued leaf (see `mergeLeafValues`).
  */
 const buildTree = (leaves: Leaf[]): Document => {
   const root: Document = {};
@@ -75,7 +96,13 @@ const buildTree = (leaves: Leaf[]): Document => {
           return;
         }
       }
-      setOwn(cursor, segments[segments.length - 1], value);
+      const leafKey = segments[segments.length - 1];
+      const existingLeaf = getOwn(cursor, leafKey);
+      setOwn(
+        cursor,
+        leafKey,
+        existingLeaf === undefined ? value : mergeLeafValues(existingLeaf, value)
+      );
     });
   return root;
 };
@@ -98,7 +125,7 @@ export const expandDottedKeys = (value: unknown): unknown => {
 
 /**
  * Walks `document` and collects everything that lives under `path` into `leaves`.
- * Returns the last non-object value found at `path` itself, if any.
+ * Non-object values found at `path` itself are merged into `state.whole`, in document order.
  */
 const gather = (
   path: string,
@@ -109,7 +136,9 @@ const gather = (
   const contribute = (prefix: string[], value: unknown) => {
     state.found = true;
     if (prefix.length === 0 && !isPlainObject(value)) {
-      state.whole = expandDottedKeys(value);
+      const expanded = expandDottedKeys(value);
+      state.whole =
+        state.whole === undefined ? expanded : mergeLeafValues(state.whole, expanded);
       return;
     }
     collectLeaves(prefix, value, leaves);

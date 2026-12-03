@@ -120,6 +120,98 @@ describe('robustGetSubtree', () => {
     });
   });
 
+  describe('nested and dotted keys that resolve to the same leaf', () => {
+    // Elasticsearch indexes both into the same field and returns them as one multi-valued field
+    // in document order (`fields: { 'threat.indicator.domain': ['a', 'b'] }`), so the enrichment
+    // carries both the same way it carries a columnar multi-valued leaf.
+    it('merges leaf and leaf, in document order', () => {
+      expect(
+        robustGetSubtree({
+          path: 'threat.indicator',
+          document: { threat: { indicator: { domain: 'a' } }, 'threat.indicator.domain': 'b' },
+        })
+      ).toEqual({ domain: ['a', 'b'] });
+      expect(
+        robustGetSubtree({
+          path: 'threat.indicator',
+          document: { 'threat.indicator.domain': 'b', threat: { indicator: { domain: 'a' } } },
+        })
+      ).toEqual({ domain: ['b', 'a'] });
+    });
+
+    it('merges leaf and array, in document order', () => {
+      expect(
+        robustGetSubtree({
+          path: 'threat.indicator',
+          document: {
+            threat: { indicator: { domain: 'a' } },
+            'threat.indicator.domain': ['b', 'c'],
+          },
+        })
+      ).toEqual({ domain: ['a', 'b', 'c'] });
+      expect(
+        robustGetSubtree({
+          path: 'threat.indicator',
+          document: {
+            'threat.indicator.domain': ['b', 'c'],
+            threat: { indicator: { domain: 'a' } },
+          },
+        })
+      ).toEqual({ domain: ['b', 'c', 'a'] });
+    });
+
+    it('merges array and array, in document order, with duplicates', () => {
+      expect(
+        robustGetSubtree({
+          path: 'threat.indicator',
+          document: {
+            threat: { indicator: { domain: ['a', 'b'] } },
+            'threat.indicator.domain': ['b', 'c'],
+          },
+        })
+      ).toEqual({ domain: ['a', 'b', 'b', 'c'] });
+    });
+
+    it('merges across three notations of the same leaf', () => {
+      expect(
+        robustGetSubtree({
+          path: 'threat.indicator',
+          document: {
+            threat: { indicator: { domain: 'a' }, 'indicator.domain': 'b' },
+            'threat.indicator.domain': 'c',
+          },
+        })
+      ).toEqual({ domain: ['a', 'b', 'c'] });
+    });
+
+    it('merges values found at the path itself (nested mapping in mixed notation)', () => {
+      expect(
+        robustGetSubtree({
+          path: 'threat.indicator',
+          document: {
+            threat: { indicator: [{ domain: 'a' }] },
+            'threat.indicator': [{ domain: 'b' }],
+          },
+        })
+      ).toEqual([{ domain: 'a' }, { domain: 'b' }]);
+    });
+
+    it('lets a value win over an empty object at the same leaf', () => {
+      expect(
+        robustGetSubtree({
+          path: 'threat.indicator',
+          document: { threat: { indicator: { file: {} } }, 'threat.indicator.file': 'f' },
+        })
+      ).toEqual({ file: 'f' });
+      expect(
+        robustGetSubtree({
+          path: 'threat.indicator',
+          document: { 'threat.indicator.file': 'f', threat: { indicator: { file: {} } } },
+        })
+      ).toEqual({ file: 'f' });
+    });
+  });
+
   it('returns an array of objects as-is when the path itself holds one (nested mapping on columnar)', () => {
     const document = {
       'threat.indicator': [
