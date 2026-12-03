@@ -31,7 +31,10 @@ import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-plugin/server';
 import type { AgentBuilderSmlPluginSetup } from '@kbn/agent-builder-sml-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
-import type { ChangeHistoryInsightsPluginSetup } from '@kbn/change-history-insights-plugin/server';
+import type {
+  ChangeHistoryInsightsPluginSetup,
+  ChangeHistoryInsightsPluginStart,
+} from '@kbn/change-history-insights-plugin/server';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import type { RulesClient, CreateRulesClientOptions } from './lib/rules_client';
 import type { ActionPolicyClient } from './lib/action_policy_client';
@@ -149,4 +152,5 @@ export interface AlertingServerStartDependencies {
   eventLog: IEventLogClientService;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;
   licensing: LicensingPluginStart;
+  changeHistoryInsights?: ChangeHistoryInsightsPluginStart;
 }
