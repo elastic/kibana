@@ -199,14 +199,16 @@ curl -u elastic:changeme http://localhost:9200/_inference/.elser-2-elasticsearch
 
 Each publish typically produces six CDN objects (when both ELSER and Jina are built):
 
-| Object | Purpose |
-|--------|---------|
-| `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}.zip` | Encrypted ELSER artifact, preferred by Kibana releases that can read it |
-| `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Encrypted Jina variant |
-| `security-labs-{YYYY.MM.DD-HHMMSS}.zip` | Plaintext ELSER artifact for releases that cannot read encrypted artifacts |
-| `security-labs-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Plaintext Jina variant |
-| `security-labs-{YYYY.MM.DD}.zip` | Plaintext ELSER alias (same bytes) for Kibana **9.3–9.5** BWC — those releases only parse date-only names from [#246099](https://github.com/elastic/kibana/pull/246099) |
-| `security-labs-encrypted-{YYYY.MM.DD}.zip` | Encrypted ELSER alias (same bytes) for 9.4/9.5 patches that read encrypted artifacts but still only parse date-only names |
+| Object | Read by | Stop publishing when |
+|--------|---------|----------------------|
+| `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}.zip` | ELSER installs on Kibana releases that read encrypted artifacts (9.6+ and serverless) | Long-term artifact |
+| `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Jina installs on the same releases | Long-term artifact |
+| `security-labs-{YYYY.MM.DD-HHMMSS}.zip` | ELSER installs on timestamp-aware releases without encrypted support: 9.6 and serverless builds from before [#309002](https://github.com/elastic/kibana/pull/309002) | 9.6.0 ships with encrypted support and serverless has rolled past it |
+| `security-labs-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Jina installs on the same releases | Same as above |
+| `security-labs-{YYYY.MM.DD}.zip` | 9.3, and 9.4/9.5 patches without encrypted support. Same bytes as the timestamped plaintext ELSER artifact | 9.3–9.5 are out of support |
+| `security-labs-encrypted-{YYYY.MM.DD}.zip` | 9.4/9.5 patches with encrypted support, which still only parse date-only names. Same bytes as the timestamped encrypted ELSER artifact | 9.4 and 9.5 are out of support |
+
+Never delete published objects. Kibana installs the newest artifact it can read, so dropping a variant only stops content updates for the releases that read it. Their existing installs keep working, and new installs get the last version published for them.
 
 > **Why the artifacts are encrypted:** Security Labs articles are malware research and quote real attack commands. Antivirus software can flag the plaintext NDJSON as malware, which gets in the way of anyone who mirrors the CDN to host the artifacts themselves (e.g. for air-gapped installs). Encrypted artifacts store each content file as `content/content-N.ndjson.enc`: the gzipped NDJSON, AES-256-ECB encrypted with the SHA-256 of `ELASTIC` — the same obfuscation the bundled `@kbn/ai-security-labs-content` files use. It is not a security boundary. The `encrypted-` prefix keeps these names invisible to older parsers, which keep installing the plaintext artifacts. Stop publishing plaintext artifacts once every supported release reads encrypted ones.
 
