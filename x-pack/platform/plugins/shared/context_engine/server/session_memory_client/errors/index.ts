@@ -16,5 +16,4 @@ export {
   READ_REQUIRED_MESSAGE,
   WRITE_REQUIRED_MESSAGE,
 } from './memory_forbidden_error';
-export { RememberCapacityError } from './remember_capacity_error';
 export { SessionMemoryNotFoundError } from './session_memory_not_found_error';

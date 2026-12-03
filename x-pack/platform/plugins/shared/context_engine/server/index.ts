@@ -29,7 +29,6 @@ export {
   ContextEngineDisabledError,
   MemoryDisabledError,
   MemoryForbiddenError,
-  RememberCapacityError,
   SessionMemoryNotFoundError,
 } from './session_memory_client/errors';
 

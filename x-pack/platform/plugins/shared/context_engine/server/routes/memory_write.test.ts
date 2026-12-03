@@ -12,7 +12,6 @@ import {
   MEMORY_DISABLED_MESSAGE,
   MemoryDisabledError,
   MemoryForbiddenError,
-  RememberCapacityError,
   SessionMemoryNotFoundError,
 } from '../session_memory_client/errors';
 import { toMemoryErrorResponse } from './memory_write';
@@ -51,16 +50,6 @@ describe('toMemoryErrorResponse', () => {
     toMemoryErrorResponse(error, response);
 
     expect(response.forbidden).toHaveBeenCalledWith({ body: { message: error.message } });
-  });
-
-  it('answers 429 with Retry-After when too many writes are in flight', () => {
-    toMemoryErrorResponse(new RememberCapacityError(), response);
-
-    expect(response.customError).toHaveBeenCalledWith({
-      statusCode: 429,
-      body: { message: expect.stringContaining('Too many session memory writes') },
-      headers: { 'Retry-After': '1' },
-    });
   });
 
   it('rethrows any other error', () => {

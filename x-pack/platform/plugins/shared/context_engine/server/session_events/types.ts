@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { SessionEventRole } from '@kbn/context-engine-common';
 import type {
   SaveSessionEventResult,
   SaveSessionEventsResponse,
@@ -139,23 +138,6 @@ export interface GetSessionTurnInput {
   limit: number;
 }
 
-export interface SearchSessionEventsInput {
-  readonly query: string;
-  readonly sessionIds?: readonly string[];
-  readonly size: number;
-}
-
-export interface SessionEventSearchResult {
-  readonly id: string;
-  readonly sessionId: string;
-  readonly turnId: string;
-  readonly userId: string;
-  readonly aiIndexIds: readonly string[];
-  readonly role: SessionEventRole;
-  readonly content: string;
-  readonly eventAt: string;
-}
-
 export interface SessionEventsService {
   /**
    * Writes one document per event. A resent event is stored again, so readers drop duplicates by
@@ -172,8 +154,4 @@ export interface SessionEventsService {
    * order the agent created them: by `seq` when every event has one, else by `event_at`.
    */
   getTurn(input: GetSessionTurnInput): Promise<StoredSessionEvent[]>;
-  search(
-    scope: SessionEventsScope,
-    input: SearchSessionEventsInput
-  ): Promise<SessionEventSearchResult[]>;
 }

@@ -53,14 +53,10 @@ export const MAX_MEMORY_AI_INDEX_IDS = 100;
 
 export const MAX_SESSION_EVENTS_BODY_BYTES = 10 * 1024 * 1024;
 export const MAX_SESSION_EVENTS_PER_REQUEST = 1000;
-export const MAX_SESSION_EVENTS_SEARCH_SIZE = 1000;
-export const MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES = 20 * 1024 * 1024;
 export const MAX_SESSION_EVENT_TOOL_NAME_LENGTH = 256;
 export const MAX_SESSION_EVENT_TOOL_CALLS = 128;
 export const MAX_SESSION_EVENT_TIMESTAMP_LENGTH = 64;
 export const MAX_SESSION_EVENT_TEXT_LENGTH = 1024 * 1024;
-
-export const MAX_SESSION_MEMORY_SEARCH_SIZE = 1000;
 
 /** Default and maximum page size when listing Knowledge Indicators for an AI index. */
 export const DEFAULT_KI_PAGE_SIZE = 25;
