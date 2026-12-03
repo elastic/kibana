@@ -704,7 +704,7 @@ export const getCommandAutocompleteDefinitions = (commands: string[]): ISuggesti
 };
 
 export const getDateHistogramCompletionItem: (histogramBarTarget?: number) => ISuggestionItem = (
-  histogramBarTarget: number = 50
+  histogramBarTarget: number = 100
 ) =>
   withAutoSuggest({
     label: i18n.translate('esqlLanguage.esql.autocomplete.addDateHistogram', {
@@ -721,7 +721,7 @@ export const getDateHistogramCompletionItem: (histogramBarTarget?: number) => IS
 
 export const getTimeseriesDateHistogramCompletionItem: (
   histogramBarTarget?: number
-) => ISuggestionItem = (histogramBarTarget: number = 50) =>
+) => ISuggestionItem = (histogramBarTarget: number = 100) =>
   withAutoSuggest({
     label: i18n.translate('esqlLanguage.esql.autocomplete.addTimeseriesDateHistogram', {
       defaultMessage: 'Add date histogram',

@@ -197,7 +197,7 @@ export const mockContext: ICommandContext = {
   joinSources: joinIndices,
   timeSeriesSources: timeseriesIndices,
   inferenceEndpoints,
-  histogramBarTarget: 50,
+  histogramBarTarget: 100,
   activeProduct: {
     type: 'observability',
     tier: 'complete',
