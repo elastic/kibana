@@ -407,4 +407,93 @@ describe('createSessionMemoryService', () => {
       expect(esClient.transport.request).not.toHaveBeenCalled();
     });
   });
+
+  describe('readByIds', () => {
+    interface StoredSessionMemory {
+      '@timestamp': string;
+      id: string;
+      session_id: string;
+      user_id: string;
+      ai_index_id: string[];
+      content?: string;
+      attributes?: Record<string, string>;
+      deleted_at?: string;
+    }
+    const storedMemory: StoredSessionMemory = {
+      '@timestamp': '2026-11-09T09:00:00.000Z',
+      id: 'memory-1',
+      session_id: 'session-1',
+      user_id: 'jdoe',
+      ai_index_id: ['ops-memory'],
+      content: 'checkout-service latency comes from the connection pool limit',
+      attributes: { incident: 'INC-4211' },
+    };
+    const forgottenMemory: StoredSessionMemory = {
+      ...storedMemory,
+      id: 'memory-2',
+      content: undefined,
+      deleted_at: '2026-11-09T09:30:00.000Z',
+    };
+    const searchResponse = (sources: StoredSessionMemory[]) => ({
+      took: 1,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, failed: 0 },
+      hits: {
+        hits: sources.map((_source, index) => ({ _index: '.ds-memory', _id: `doc-${index}`, _source })),
+      },
+    });
+    const revision = (
+      id: string,
+      overrides: Partial<StoredSessionMemory> = {}
+    ): StoredSessionMemory =>
+      ({
+        ...storedMemory,
+        id,
+        '@timestamp': '2026-11-09T02:00:00.000Z',
+        ...overrides,
+      }) as StoredSessionMemory;
+
+    it('returns the latest revision of each memory in the order given, leaving out forgotten ones and other AI indices', async () => {
+      esClient.search.mockResolvedValueOnce(
+        searchResponse([
+          revision('memory-1'),
+          { ...forgottenMemory, id: 'memory-2' },
+          revision('memory-3', { ai_index_id: ['other'] }),
+          revision('memory-4'),
+        ])
+      );
+
+      const memories = await service.readByIds({
+        space: 'default',
+        aiIndexId: 'ops-memory',
+        ids: ['memory-4', 'memory-2', 'memory-3', 'memory-1', 'memory-4', 'memory-9'],
+      });
+
+      expect(memories.map(({ id }) => id)).toEqual(['memory-4', 'memory-1']);
+      expect(esClient.search.mock.calls[0][0]).toEqual(
+        expect.objectContaining({
+          collapse: { field: 'id' },
+          size: 5,
+          query: {
+            bool: {
+              filter: [
+                { term: { space: 'default' } },
+                { terms: { id: ['memory-4', 'memory-2', 'memory-3', 'memory-1', 'memory-9'] } },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('reads nothing for no ids, and requires a space', async () => {
+      await expect(
+        service.readByIds({ space: 'default', aiIndexId: 'ops-memory', ids: [] })
+      ).resolves.toEqual([]);
+      expect(esClient.search).not.toHaveBeenCalled();
+      await expect(
+        service.readByIds({ space: ' ', aiIndexId: 'ops-memory', ids: ['memory-1'] })
+      ).rejects.toThrow('space');
+    });
+  });
 });

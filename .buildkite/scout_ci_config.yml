@@ -20,6 +20,7 @@ plugins:
     - content_management
     - context_engine
     - context_engine_agent_builder
+    - controls
     - cross_cluster_replication
     - custom_branding
     - custom_content
@@ -59,7 +60,6 @@ plugins:
     - index_lifecycle_management
     - index_management
     - infra
-    - ingest_hub
     - ingest_pipelines
     - interactive_setup
     - intercepts
@@ -115,6 +115,7 @@ plugins:
     - subscription_status
     - synthetics
     - task_manager
+    - telemetry
     - transform
     - triggers_actions_ui
     - unified_search

@@ -1709,13 +1709,14 @@ export class WorkflowsManagementApi {
   /**
    * Claims the waiting HITL step before scheduling the resume so every resume
    * channel shares the same audit stamp and first-writer-wins guard.
+   * `fastResume` is for callers whose user waits on the outcome; see the engine's option.
    */
   public async resumeWorkflowExecution(
     executionId: string,
     spaceId: string,
     input: Record<string, unknown>,
     request: KibanaRequest,
-    options?: { channel?: string; stepExecutionId?: string }
+    options?: { channel?: string; stepExecutionId?: string; fastResume?: boolean }
   ): Promise<ResumeWorkflowExecutionResponseDto> {
     await this.assertExecutionAccess(executionId, spaceId, 'execute', request);
     const channel = options?.channel;
@@ -1762,7 +1763,14 @@ export class WorkflowsManagementApi {
             claimReleased = released;
           },
         },
-        () => workflowsExecutionEngine.resumeWorkflowExecution(executionId, spaceId, input, request)
+        () =>
+          workflowsExecutionEngine.resumeWorkflowExecution(
+            executionId,
+            spaceId,
+            input,
+            request,
+            options?.fastResume === true ? { fastResume: true } : undefined
+          )
       );
       this.audit?.logExecutionResumed(request, {
         executionId,

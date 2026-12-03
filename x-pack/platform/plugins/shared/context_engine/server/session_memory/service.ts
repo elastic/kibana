@@ -18,6 +18,20 @@ import type {
   SessionMemoryService,
 } from './types';
 
+// Still read directly by `readByIds`, which has no Elasticsearch API yet.
+const SESSION_MEMORY_DATA_STREAM = '.context-engine-session-memory';
+
+interface StoredSessionMemory {
+  '@timestamp': string;
+  id: string;
+  session_id: string;
+  user_id: string;
+  ai_index_id: string[];
+  content?: string;
+  attributes?: Record<string, string>;
+  deleted_at?: string;
+}
+
 const REMEMBER_PATH = '/_context_engine/memory/_remember';
 const FORGET_PATH = '/_context_engine/memory/_forget';
 const RECALL_PATH = '/_context_engine/_recall';
@@ -207,5 +221,45 @@ export const createSessionMemoryService = (
       memories: results.map(toSessionMemory),
       ...(next && { next: { revisedAt: next.revised_at, id: next.id } }),
     };
+  },
+
+  readByIds: async ({ space, aiIndexId, ids }) => {
+    if (space.trim() === '') {
+      throw new Error('Reading session memories requires a non-empty space');
+    }
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) {
+      return [];
+    }
+    const latest = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: uniqueIds.length,
+      query: { bool: { filter: [{ term: { space } }, { terms: { id: uniqueIds } }] } },
+      collapse: { field: 'id' },
+      sort: [{ '@timestamp': 'desc' }],
+    });
+    const byId = new Map(
+      latest.hits.hits.flatMap(({ _source }) => (_source ? [[_source.id, _source] as const] : []))
+    );
+    return uniqueIds.flatMap((id) => {
+      const revision = byId.get(id);
+      return revision &&
+        revision.deleted_at === undefined &&
+        revision.ai_index_id.includes(aiIndexId)
+        ? [
+            {
+              id: revision.id,
+              sessionId: revision.session_id,
+              userId: revision.user_id,
+              aiIndexIds: revision.ai_index_id,
+              content: revision.content ?? '',
+              attributes: revision.attributes ?? {},
+              revisedAt: revision['@timestamp'],
+            },
+          ]
+        : [];
+    });
   },
 });
