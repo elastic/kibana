@@ -67,11 +67,6 @@ export interface DuplicateArgumentError {
   meta: { operation: string; params: string };
 }
 
-export interface DuplicateArgumentError {
-  id: 'duplicateArgument';
-  meta: { operation: string; params: string };
-}
-
 export interface MissingMathArgumentError {
   id: 'missingMathArgument';
   meta: { operation: string; count: number; params: string };
