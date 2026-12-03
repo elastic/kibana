@@ -170,6 +170,24 @@ describe('planAdjustments', () => {
     ]);
   });
 
+  it('expires a relationship no later than the earlier of its two ends', () => {
+    const { updates } = plan(
+      [
+        item('entity-pattern', ['memory-a'], { type: 'entity.approved_pattern' }),
+        item('entity-program', ['memory-a', 'memory-b'], { type: 'entity.program' }),
+        item('relationship-1', [], {
+          type: 'memory.relationship',
+          attributes: { 'memory.key': 'entity-pattern|involves|entity-program' },
+        }),
+      ],
+      [decision({ id: 'a', expires_at: PAST }), decision({ id: 'b', expires_at: LATER })]
+    );
+
+    expect(updates.find(({ ki_id: id }) => id === 'relationship-1')).toEqual(
+      expect.objectContaining({ expires_at: PAST, attributes: {} })
+    );
+  });
+
   it('leaves items that rest on no decision, relationships and items already up to date alone', () => {
     const settled = item('fact-1', ['memory-a'], {
       expires_at: FUTURE,

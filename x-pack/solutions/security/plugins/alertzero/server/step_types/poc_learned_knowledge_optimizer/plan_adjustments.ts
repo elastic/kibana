@@ -26,6 +26,8 @@
  * - Retraction: an item whose decisions were all revoked is retracted, unless a person edited it,
  *   which is flagged for review instead. Counter-evidence it also cites stays as its own memory.
  *   Stands in for PR #308549, which would rewrite such an item from the memories it keeps.
+ *   Context Engine deletes a retracted item's relationships with it; an expiring item's
+ *   relationships expire no later than the earlier of their two ends, since each states its ends.
  */
 
 import { OPTIMIZER_ATTRIBUTES as ATTR } from '../../../common/step_types/poc_learned_knowledge_optimizer';
@@ -89,11 +91,20 @@ const memoryIdsOf = (item: LearnedItem): string[] =>
 const isActive = (decision: DecisionRecord, now: number): boolean =>
   !decision.revoked && decision.expires_at !== undefined && Date.parse(decision.expires_at) > now;
 
-const latest = (dates: Array<string | undefined>): string | undefined =>
+const sortedDates = (dates: Array<string | null | undefined>): string[] =>
   dates
-    .filter((date): date is string => date !== undefined)
-    .sort((a, b) => Date.parse(a) - Date.parse(b))
-    .pop();
+    .filter((date): date is string => typeof date === 'string')
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
+
+const latest = (dates: Array<string | undefined>): string | undefined => sortedDates(dates).pop();
+
+/** The two items a relationship links, from its `memory.key` (`from|relation|to`). */
+const endsOf = (item: LearnedItem): string[] => {
+  const key = item.attributes?.['memory.key'];
+  if (typeof key !== 'string') return [];
+  const [from, , to] = key.split('|');
+  return [from, to].filter(Boolean);
+};
 
 const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -219,6 +230,24 @@ export const planAdjustments = ({
       references: [...existing, ...links],
       expires_at: expiresAt,
       reasons,
+    });
+  }
+
+  const plannedExpiry = new Map(plan.updates.map(({ ki_id: id, expires_at: at }) => [id, at]));
+  const expiryOf = (id: string): string | null | undefined =>
+    plannedExpiry.has(id)
+      ? plannedExpiry.get(id)
+      : items.find((other) => other.id === id)?.expires_at;
+  for (const item of items) {
+    if (item.type !== RELATIONSHIP_TYPE) continue;
+    const earliest = sortedDates(endsOf(item).map(expiryOf))[0];
+    if (earliest === undefined || sameValue(item.expires_at ?? null, earliest)) continue;
+    plan.updates.push({
+      ki_id: item.id,
+      attributes: {},
+      references: item.references ?? [],
+      expires_at: earliest,
+      reasons: [`expires_at → ${earliest}, the earlier of its ends`],
     });
   }
   return plan;
