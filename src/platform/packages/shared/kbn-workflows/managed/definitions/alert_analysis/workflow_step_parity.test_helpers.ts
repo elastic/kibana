@@ -12,10 +12,16 @@ import { parse } from 'yaml';
 
 type StepRecord = Record<string, unknown>;
 
+interface ParentRef {
+  name: string;
+  /** The list of the parent that holds the step (`steps`, `else`). */
+  listKey: string;
+}
+
 interface FlatStep {
   name: string;
-  /** Names of the enclosing steps, outermost first. */
-  parents: string[];
+  /** The enclosing steps and the list of each that holds the step, outermost first. */
+  parents: ParentRef[];
   /** The step without its nested steps. Nested steps are compared as steps of their own. */
   own: StepRecord;
 }
@@ -51,25 +57,26 @@ const isStepList = (value: unknown): value is StepRecord[] =>
     (item) => isStepRecord(item) && typeof item.name === 'string' && typeof item.type === 'string'
   );
 
-const flattenSteps = (steps: StepRecord[], parents: string[] = []): FlatStep[] =>
+const flattenSteps = (steps: StepRecord[], parents: ParentRef[] = []): FlatStep[] =>
   steps.flatMap((step) => {
     const own: StepRecord = {};
-    const nested: StepRecord[][] = [];
+    const nested: Array<{ listKey: string; children: StepRecord[] }> = [];
     for (const [key, value] of Object.entries(step)) {
       if (isStepList(value)) {
-        nested.push(value);
+        nested.push({ listKey: key, children: value });
       } else {
         own[key] = value;
       }
     }
-    // The key a nested list sits under (`steps`, `else`) is part of the parent, so moving a child
-    // from `steps` to `else` shows up as a rewrite of the parent.
-    const nestedKeys = Object.keys(step).filter((key) => isStepList(step[key]));
-    own.__nestedKeys = nestedKeys;
+    // Which lists exist is part of the parent: dropping a whole list shows up as a rewrite of it.
+    // A child that moves between lists (`steps` to `else`) shows up as moved, through `parents`.
+    own.__nestedKeys = nested.map(({ listKey }) => listKey);
     const name = String(step.name);
     return [
       { name, parents, own },
-      ...nested.flatMap((children) => flattenSteps(children, [...parents, name])),
+      ...nested.flatMap(({ listKey, children }) =>
+        flattenSteps(children, [...parents, { name, listKey }])
+      ),
     ];
   });
 
@@ -158,7 +165,8 @@ export const compareWorkflowSteps = (originalYaml: string, copyYaml: string): St
         });
       }
       // A removed ancestor is not a move: only compare the parents the copy kept.
-      const keptParents = (parents: string[]) => parents.filter((parent) => copyByName.has(parent));
+      const keptParents = (parents: ParentRef[]) =>
+        parents.filter(({ name }) => copyByName.has(name));
       if (!isEqual(keptParents(counterpart.parents), keptParents(step.parents))) {
         moved.push(step.name);
       }

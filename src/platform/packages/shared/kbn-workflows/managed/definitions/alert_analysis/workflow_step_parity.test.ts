@@ -105,6 +105,16 @@ steps:
     expect(compareWorkflowSteps(ORIGINAL, copy).moved).toEqual(['last']);
   });
 
+  it('lists a step that moved to another list of the same parent as moved', () => {
+    const copy = ORIGINAL.replace(
+      /      - name: inside\n        type: console\n        with:\n          message: inside\n    else:\n/,
+      '    else:\n      - name: inside\n        type: console\n        with:\n          message: inside\n'
+    );
+    const report = compareWorkflowSteps(ORIGINAL, copy);
+    expect(report.moved).toEqual(['inside']);
+    expect(report.removed).toEqual([]);
+  });
+
   it('lists kept steps that swapped order as reordered', () => {
     const copy = `
 name: copy
