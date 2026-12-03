@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import type { Rule } from '@kbn/alerts-ui-shared';
+import type { AlertDiscoverLinkResolver } from '@kbn/alerting-v2-plugin/public';
 import { type TLSRuleParams } from '@kbn/response-ops-rule-params/synthetics_tls';
 import { nodeBuilder, toKqlExpression, type KueryNode } from '@kbn/es-query';
 import moment from 'moment';
+import { getAlertRuleParams } from './get_alert_rule_params';
 import { SYNTHETICS_TEMP_DATA_VIEW, mapExtraSyntheticsFilters } from './synthetics_common';
 
 /**
@@ -17,7 +18,7 @@ import { SYNTHETICS_TEMP_DATA_VIEW, mapExtraSyntheticsFilters } from './syntheti
  * @param params from a Synthetics TLS Alert
  * @returns KQL query string
  */
-export function syntheticsTlsAlertParamsToKqlQuery(params: TLSRuleParams): string {
+export function syntheticsTlsAlertParamsToKqlQuery(params: Partial<TLSRuleParams>): string {
   // Browser-cert params have no Discover field mapping; exclude them so `rest`
   // stays array-only and feeds only monitor-selection filters into the query.
   const {
@@ -68,15 +69,13 @@ export function syntheticsTlsAlertParamsToKqlQuery(params: TLSRuleParams): strin
   return toKqlExpression(nodeBuilder.and(filters));
 }
 
-export const getSyntheticsTlsRuleData = ({ rule }: { rule: Rule }) => {
-  const params = rule.params as TLSRuleParams;
-  const query = syntheticsTlsAlertParamsToKqlQuery(params);
+/** Opens the TLS checks of the monitors the rule selects. */
+export const resolveSyntheticsTlsTarget: AlertDiscoverLinkResolver = (alert) => {
+  const params = getAlertRuleParams<TLSRuleParams>(alert);
+
   return {
-    discoverAppLocatorParams: {
-      query: {
-        language: 'kuery',
-        query,
-      },
+    locatorParams: {
+      query: { language: 'kuery', query: syntheticsTlsAlertParamsToKqlQuery(params) },
       dataViewSpec: SYNTHETICS_TEMP_DATA_VIEW,
     },
   };

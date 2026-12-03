@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ALERT_INDEX_PATTERN, ApmRuleType } from '@kbn/rule-data-utils';
+import { ALERT_INDEX_PATTERN, ALERT_RULE_PARAMETERS, ApmRuleType } from '@kbn/rule-data-utils';
 import type { Rule } from '@kbn/alerts-ui-shared';
 import {
   ERROR_GROUP_ID,
@@ -14,10 +14,19 @@ import {
   SERVICE_NAME,
   TRANSACTION_NAME,
 } from '@kbn/apm-types';
-import type { TopAlert } from '../../../../../typings/alerts';
-import { getApmErrorCountRuleData } from './apm_error_count_rule';
+import type { TopAlert } from '../typings/alerts';
+import { resolveApmErrorCountTarget } from './apm_error_count_rule';
 
-describe('getApmErrorCountRuleData', () => {
+/** Resolves the target from the alert fields, with the rule params stored on the alert. */
+const getApmErrorCountRuleData = ({ alert, rule }: { alert: TopAlert; rule: Rule }) => {
+  const target = resolveApmErrorCountTarget({
+    ...alert.fields,
+    [ALERT_RULE_PARAMETERS]: rule.params,
+  });
+  return target && 'locatorParams' in target ? target : undefined;
+};
+
+describe('resolveApmErrorCountTarget', () => {
   const mockAlert: TopAlert = {
     fields: {
       [ALERT_INDEX_PATTERN]: 'logs-apm.error-*',
@@ -43,7 +52,7 @@ describe('getApmErrorCountRuleData', () => {
 
       const result = getApmErrorCountRuleData({ alert: alertWithoutIndex, rule: baseRule });
 
-      expect(result).toBeNull();
+      expect(result).toBeUndefined();
     });
   });
 
@@ -52,7 +61,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert: mockAlert, rule: baseRule });
 
       expect(result).toEqual({
-        discoverAppLocatorParams: {
+        locatorParams: {
           dataViewSpec: {
             title: 'logs-apm.error-*',
             timeFieldName: '@timestamp',
@@ -78,7 +87,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND error.grouping_key:"abc123" AND service.environment:"production" AND processor.event:"error")'
       );
     });
@@ -95,7 +104,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND error.grouping_name:"NullPointerException" AND service.environment:"production" AND processor.event:"error")'
       );
     });
@@ -112,7 +121,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND transaction.name:"GET /api/users" AND service.environment:"production" AND processor.event:"error")'
       );
     });
@@ -131,7 +140,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND error.grouping_key:"abc123" AND error.grouping_name:"NullPointerException" AND transaction.name:"GET /api/users" AND service.environment:"production" AND processor.event:"error")'
       );
     });
@@ -148,7 +157,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND processor.event:"error")'
       );
     });
@@ -165,7 +174,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND NOT service.environment:* AND processor.event:"error")'
       );
     });
@@ -174,14 +183,14 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert: mockAlert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.language).toBe('kuery');
+      expect(result.locatorParams?.query?.language).toBe('kuery');
     });
 
     it('sets @timestamp as timeFieldName', () => {
       const result = getApmErrorCountRuleData({ alert: mockAlert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.dataViewSpec?.timeFieldName).toBe('@timestamp');
+      expect(result.locatorParams?.dataViewSpec?.timeFieldName).toBe('@timestamp');
     });
 
     it('uses index pattern from alert fields', () => {
@@ -196,7 +205,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert: customIndexAlert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.dataViewSpec?.title).toBe('custom-apm-index-*');
+      expect(result.locatorParams?.dataViewSpec?.title).toBe('custom-apm-index-*');
     });
   });
 
@@ -224,7 +233,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert, rule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(custom.field: "custom-value" AND another.field: 123) AND ((service.name:"my-service" AND error.grouping_key:"abc123" AND service.environment:"production" AND processor.event:"error"))'
       );
     });
@@ -244,7 +253,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert: mockAlert, rule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(my.custom.query: true) AND ((service.name:"my-service" AND service.environment:"production" AND processor.event:"error"))'
       );
     });
@@ -264,7 +273,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert: mockAlert, rule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND service.environment:"production" AND processor.event:"error")'
       );
     });
@@ -282,7 +291,7 @@ describe('getApmErrorCountRuleData', () => {
       const result = getApmErrorCountRuleData({ alert: mockAlert, rule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND service.environment:"production" AND processor.event:"error")'
       );
     });
