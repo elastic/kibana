@@ -24,7 +24,7 @@ describe('createWaitForTaskCompletion', () => {
       status: TaskStatus.Idle,
       schedule: undefined,
       ...overrides,
-    } as ConcreteTaskInstance);
+    }) as ConcreteTaskInstance;
 
   const waitForTaskCompletion = createWaitForTaskCompletion({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
