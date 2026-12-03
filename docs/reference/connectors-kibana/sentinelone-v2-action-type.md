@@ -13,7 +13,7 @@ The SentinelOne (v2) connector connects to the SentinelOne management API (v2.1)
 
 You can also manage blocklist entries, exclusions, threat intelligence indicators, firewall rules, and custom detection Storyline Active Response (STAR) rules.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Create connectors in {{kib}} [define-sentinelone-v2-ui]
 
@@ -46,9 +46,6 @@ API token
 You can test connectors when you create or edit the connector in {{kib}}. The test lists one agent (`GET /web/api/v2.1/agents?limit=1`), which confirms the tenant URL, the API token, and the Endpoints: view permission. The connector page offers only this connectivity test. Run the actions from Agent Builder, a workflow, or the connector execute API.
 
 ## Connector actions [sentinelone-v2-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The SentinelOne (v2) connector exposes the following actions:
 

@@ -11,7 +11,7 @@ applies_to:
 
 Use the Azure SQL connector to query tables, search rows, and explore schema in an Azure SQL Database from chat conversations. The connector also provides an **Execute SQL** action for statements that change data.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 :::{include} _snippets/native-driver-memory-note.md
 :::
@@ -69,9 +69,6 @@ Password
 You can test connectors as you're creating or editing the connector in {{kib}}.
 
 ## Azure SQL connector actions [azure-sql-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The Azure SQL connector has the following actions:
 

@@ -11,7 +11,7 @@ applies_to:
 
 The Redis connector connects directly to a Redis server so you can browse keys, read values, and inspect the server from chat conversations.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 :::{include} _snippets/native-driver-memory-note.md
 :::
@@ -65,9 +65,6 @@ TLS
 You can test connectors as you're creating or editing the connector in {{kib}}. The test sends a `PING` to the server.
 
 ## Redis connector actions [redis-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The Redis connector has the following actions:
 

@@ -1,1 +1,0 @@
-Actions marked _(Not exposed to agents)_ aren't available to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.

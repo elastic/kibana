@@ -11,7 +11,7 @@ applies_to:
 
 The GraphQL connector lets AI agents run queries and introspect the schema of any GraphQL API endpoint.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Create connectors in {{kib}} [define-graphql-ui]
 
@@ -48,9 +48,6 @@ Authentication
 You can test connectors as you're creating or editing the connector in {{kib}}. The test sends a minimal introspection probe (`{ __typename }`) to the configured endpoint to verify connectivity and authentication.
 
 ## Actions [graphql-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The GraphQL connector provides the following actions:
 

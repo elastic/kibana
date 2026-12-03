@@ -11,7 +11,7 @@ applies_to:
 
 The Amazon EKS connector gives an agent the AWS control-plane side of managed Kubernetes: it discovers clusters, reads cluster and node group state, scales node groups to add or drain capacity, and audits who can reach a cluster through EKS access entries and access policies. Through the connector execute API, it also manages access entries and mints the short-lived Kubernetes bearer token that EKS requires, without an interactive `aws eks get-token`.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 It does not touch workloads. Pods, deployments, logs, and `kubectl`-style apply, scale, and rollout belong to the [Kubernetes connector](/reference/connectors-kibana/kubernetes-action-type.md), which accepts the same AWS access key through its **Amazon EKS** authentication type. The `getCluster` action returns the endpoint and CA certificate that connector needs.
 
@@ -49,9 +49,6 @@ Secret Access Key
 You can test connectors when you create or edit the connector in {{kib}}. The test calls the EKS `ListClusters` API in the configured Region to verify connectivity and that the credentials can authenticate.
 
 ## Connector actions [aws-eks-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 Every action accepts an optional `region` that overrides the connector setting.
 

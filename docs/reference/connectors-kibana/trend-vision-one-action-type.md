@@ -11,7 +11,7 @@ applies_to:
 
 The TrendAI Vision One connector connects to the TrendAI Vision One public API (v3.0) of your tenant's region. Use it to list Workbench alerts, read Observed Attack Techniques detections, find endpoints, follow response tasks, and read the result of a sandbox analysis.
 
-You can use this connector in **Agent Builder** and **Workflows**. Agents can only read data. Actions that change data in TrendAI Vision One are not exposed to agents.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Agents can only read data.
 
 ## Create connectors in {{kib}} [define-trend-vision-one-ui]
 
@@ -57,9 +57,6 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 You can test connectors when you create or edit the connector in {{kib}}. The test runs the TrendAI Vision One connectivity check, which confirms the region API URL and the API key. It needs no role permission. An invalid or expired key, or a key from another region, fails the test.
 
 ## Connector actions [trend-vision-one-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The TrendAI Vision One connector exposes the following actions:
 

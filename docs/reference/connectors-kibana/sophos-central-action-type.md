@@ -11,7 +11,7 @@ applies_to:
 
 The Sophos Central connector connects {{kib}} to Sophos Central. Use it to manage alerts, isolate and scan endpoints, maintain IOC block and allow lists, control tamper protection, and query XDR detections.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Create connectors in {{kib}} [define-sophos-central-ui]
 
@@ -42,9 +42,6 @@ If you are using the [`xpack.actions.allowedHosts`](/reference/configuration-ref
 You can test connectors when you create or edit the connector in {{kib}}. The test verifies connectivity by calling the Sophos Central whoami endpoint and confirming the tenant ID and regional data center.
 
 ## Connector actions [sophos-central-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The Sophos Central connector exposes the following actions:
 

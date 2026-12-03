@@ -11,7 +11,7 @@ applies_to:
 
 The MySQL connector connects directly to a MySQL database so you can search, query, and explore schema from chat conversations.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 :::{include} _snippets/native-driver-memory-note.md
 :::
@@ -66,9 +66,6 @@ TLS
 You can test connectors as you're creating or editing the connector in {{kib}}.
 
 ## MySQL Connector actions [mysql-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The MySQL connector has the following actions:
 

@@ -11,7 +11,7 @@ applies_to:
 
 The MongoDB connector provides access to MongoDB collections using the native MongoDB driver. AI agents use it to query documents, run aggregation pipelines, and discover collection structure through the read-only actions (find, aggregate, count, listCollections). The write actions (insertOne, updateOne, deleteOne) are never exposed to agents. You can use them in workflows. It supports any MongoDB deployment reachable through a connection URI, using either the `mongodb://` or `mongodb+srv://` (DNS seedlist) scheme: replica sets, sharded clusters, and standalone instances.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 :::{include} _snippets/native-driver-memory-note.md
 :::
@@ -38,9 +38,6 @@ Password
 You can test connectors when you create or edit the connector in {{kib}}. The test verifies connectivity by pinging the MongoDB deployment.
 
 ## Connector actions [mongodb-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 List collections
 :   List all collections in a database. Returns collection names and types. Use this first to discover what data is available before calling find, aggregate, or count.

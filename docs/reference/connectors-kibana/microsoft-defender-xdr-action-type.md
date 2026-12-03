@@ -11,7 +11,7 @@ applies_to:
 
 The Microsoft Defender XDR connector uses the [Microsoft Graph Security API](https://learn.microsoft.com/en-us/graph/api/resources/security-api-overview) so agents can manage incidents and alerts, run advanced hunting KQL queries, audit custom detection rules, enrich threat intelligence, and report on secure score against Microsoft Defender XDR threat data.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Create connectors in {{kib}} [define-microsoft-defender-xdr-ui]
 
@@ -97,9 +97,6 @@ OAuth scope
 As an alternative to a client secret, authenticate with an X.509 certificate. Upload the PEM-encoded public certificate and private key. The certificate must first be uploaded to your app registration under **Certificates & secrets > Certificates**.
 
 ## Connector actions [microsoft-defender-xdr-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The following actions are available for the Microsoft Defender XDR connector. To call an action through the {{kib}} [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API, set `params.subAction` to the action name and place the action's input parameters under `params.subActionParams`. If the connector was saved with an action allowlist (`config.selectedActions`), each action you want to call must be explicitly included in that list, otherwise `/_execute` returns HTTP 200 with `status: "error"` — check the `status` field and read `service_message` for the reason, rather than relying on the HTTP status code alone. For example, to call `updateIncident`:
 

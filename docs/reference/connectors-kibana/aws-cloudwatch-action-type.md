@@ -11,7 +11,7 @@ applies_to:
 
 The AWS CloudWatch connector calls the [Amazon CloudWatch](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/Welcome.html) and [Amazon CloudWatch Logs](https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/Welcome.html) APIs so an agent can triage alerts: list and suppress noisy alarms, pull the metric data and dashboards behind an alert, and search or query the logs around an incident.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Create connectors in {{kib}} [define-aws-cloudwatch-ui]
 
@@ -39,9 +39,6 @@ Secret Access Key
 You can test connectors when you create or edit the connector in {{kib}}. The test calls the CloudWatch `ListMetrics` API to verify connectivity and that the credentials can authenticate against CloudWatch in the configured region.
 
 ## Connector actions [aws-cloudwatch-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The AWS CloudWatch connector has the following actions:
 

@@ -11,7 +11,7 @@ applies_to:
 
 Use the Microsoft Defender for Endpoint (v2) connector to contain and investigate devices in Microsoft Defender for Endpoint. You can list, isolate, and release devices, run live response scripts and antivirus scans, and manage block and allow indicators.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 The actions marked _(Not exposed to agents)_ run arbitrary scripts on a device or change many tenant-wide indicators in one call, so they aren't available to agents.
 
@@ -70,9 +70,6 @@ Scope
 You can test connectors when you create or edit the connector in {{kib}}. The test requests an access token and lists one device to verify the credentials, the Defender cloud, and the API URL.
 
 ## Connector actions [microsoft-defender-for-endpoint-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The Microsoft Defender for Endpoint (v2) connector has the following actions. List actions return one page per call. Pass `top` (default 100, up to 500) and `skip` to page through results. The API sends no next-page link: when `hasMore` is `true`, call the action again with `skip` set to `nextSkip`. Many list actions also accept `filter`, an OData `$filter` expression of up to 2,000 characters. A filter that matches nothing returns an empty list, not an error.
 

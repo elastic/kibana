@@ -11,7 +11,7 @@ applies_to:
 
 Use the Microsoft SQL Server connector to query tables, search rows, and explore schema in a SQL Server database from chat conversations.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 :::{include} _snippets/native-driver-memory-note.md
 :::
@@ -71,9 +71,6 @@ Password
 You can test connectors as you're creating or editing the connector in {{kib}}.
 
 ## Microsoft SQL Server connector actions [microsoft-sql-server-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 The Microsoft SQL Server connector has the following actions:
 

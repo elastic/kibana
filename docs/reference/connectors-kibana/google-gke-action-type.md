@@ -11,7 +11,7 @@ applies_to:
 
 The Google Kubernetes Engine (GKE) connector lets an agent operate the managed infrastructure around a GKE cluster without an SRE running `gcloud` by hand. It discovers clusters and node pools, scales and autoscales node pools, upgrades and rolls back, toggles network and security policy, provisions and tears down clusters, and tracks the asynchronous operation every change returns.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 It does not touch workloads. Pods, deployments, logs, and `kubectl`-style apply, scale, and rollout belong to the [Kubernetes connector](/reference/connectors-kibana/kubernetes-action-type.md). The `getCluster` action returns the API server endpoint and CA certificate that connector needs, and the same service account key authenticates there through its GKE authentication type.
 
@@ -41,9 +41,6 @@ Default location
 :   Optional. The zone (for example `us-central1-a`) or region (for example `us-central1`) used when an action does not specify one. Leave it empty to list across every location and require a location on cluster actions.
 
 ## Connector actions [google-gke-connector-actions]
-
-:::{include} _snippets/actions-not-exposed-to-agents.md
-:::
 
 Every cluster action accepts an optional `projectId` and a `location` (the zone of a zonal cluster or the region of a regional cluster) plus `clusterId`. Take `location` and `clusterId` from the `listClusters` result.
 
