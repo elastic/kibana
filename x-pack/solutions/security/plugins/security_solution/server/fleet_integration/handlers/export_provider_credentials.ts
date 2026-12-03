@@ -356,10 +356,10 @@ export const filterExportProviderKeyReferences = async ({
             metadata === undefined
               ? 'key object not found'
               : !isOwned
-              ? 'key object belongs to another package policy'
-              : isForAnotherAccount
-              ? 'key object was saved for another storage account'
-              : 'reference is not yet in the stored policy and the key is older than the minimum age'
+                ? 'key object belongs to another package policy'
+                : isForAnotherAccount
+                  ? 'key object was saved for another storage account'
+                  : 'reference is not yet in the stored policy and the key is older than the minimum age'
           }`
       );
     }
