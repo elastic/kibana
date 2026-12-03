@@ -341,7 +341,7 @@ describe('Calculate risk scores with ESQL', () => {
 
   describe('stored-EUID fast path', () => {
     describe('buildEuidRuntimeMappingWithStoredFieldFastPath', () => {
-      it('reads the stored kibana.alert.entity.id array first and short-circuits on a type-prefixed match', () => {
+      it('reads the stored kibana.alert.entity.id array first and emits every type-prefixed match', () => {
         const mapping = buildEuidRuntimeMappingWithStoredFieldFastPath(EntityType.host);
 
         expect(mapping.type).toBe('keyword');
@@ -349,9 +349,10 @@ describe('Calculate risk scores with ESQL', () => {
         expect(source).toContain("doc.containsKey('kibana.alert.entity.id')");
         expect(source).toContain("for (def __id : doc['kibana.alert.entity.id'])");
         expect(source).toContain("__id.startsWith('host:')");
-        expect(source).toContain('emit(__id); return;');
+        // Every stamped ID of the type is emitted, so an alert naming two users makes two buckets.
+        expect(source).toContain('emit(__id); ___stamped = true;');
         // The full Painless derivation remains as the fallback for alerts written before the stamp.
-        expect(source).toContain('String ___euid = ___euid_rt_eval(doc);');
+        expect(source).toContain('if (!___stamped) { String ___euid = ___euid_rt_eval(doc);');
       });
 
       it('guards the fast path with the entity type prefix for user', () => {
@@ -371,24 +372,8 @@ describe('Calculate risk scores with ESQL', () => {
       });
     });
 
-    describe('storedEuidCoalesceClause', () => {
-      it('emits the coalesce clause in getBaseScoreESQL for host, scanning all three array positions', () => {
-        const query = getBaseScoreESQL(
-          EntityType.host,
-          { lower: 'host:a', upper: 'host:z' },
-          10000,
-          3500,
-          '.alerts-security.alerts-default'
-        );
-
-        expect(query).toContain(
-          'EVAL entity_id = CASE(STARTS_WITH(MV_FIRST(MV_SLICE(kibana.alert.entity.id, 0, 0)), "host:")'
-        );
-        expect(query).toContain('MV_SLICE(kibana.alert.entity.id, 1, 1)');
-        expect(query).toContain('MV_SLICE(kibana.alert.entity.id, 2, 2)');
-      });
-
-      it('emits the coalesce clause in getBaseScoreESQL for user', () => {
+    describe('stamped EUIDs of an alert', () => {
+      it('makes a row for every stamped ID of the type in getBaseScoreESQL, whatever order they come back in', () => {
         const query = getBaseScoreESQL(
           EntityType.user,
           { lower: 'user:a', upper: 'user:z' },
@@ -397,35 +382,38 @@ describe('Calculate risk scores with ESQL', () => {
           '.alerts-security.alerts-default'
         );
 
-        expect(query).toContain(
-          'STARTS_WITH(MV_FIRST(MV_SLICE(kibana.alert.entity.id, 0, 0)), "user:")'
-        );
+        expect(query).toContain('MV_EXPAND stamped_ids');
+        expect(query).toContain('STARTS_WITH(stamped_ids, "user:")');
+        // An alert stamped with a user is kept even when its own fields derive none.
+        expect(query).toContain('LIKE "*|user:*"');
+        expect(query).not.toContain('MV_SLICE');
       });
 
-      it('emits the coalesce clause in getResolutionScoreESQLByIds for host and user', () => {
-        const hostQuery = getResolutionScoreESQLByIds(
+      it('keeps one row of the derived ID for an alert with no stamp of the type', () => {
+        const query = getBaseScoreESQL(
           EntityType.host,
-          ['host:target-a'],
-          5000,
-          1000,
-          '.alerts-security.alerts-default',
-          '.entity_analytics.risk_score.lookup-default'
-        );
-        expect(hostQuery).toContain(
-          'STARTS_WITH(MV_FIRST(MV_SLICE(kibana.alert.entity.id, 0, 0)), "host:")'
+          { lower: 'host:a', upper: 'host:z' },
+          10000,
+          3500,
+          '.alerts-security.alerts-default'
         );
 
-        const userQuery = getResolutionScoreESQLByIds(
-          EntityType.user,
-          ['user:target-a'],
-          5000,
-          1000,
-          '.alerts-security.alerts-default',
-          '.entity_analytics.risk_score.lookup-default'
-        );
-        expect(userQuery).toContain(
-          'STARTS_WITH(MV_FIRST(MV_SLICE(kibana.alert.entity.id, 0, 0)), "user:")'
-        );
+        expect(query).toContain('NOT has_stamp AND (stamped_ids IS NULL OR stamped_ids == MV_FIRST(kibana.alert.entity.id))');
+      });
+
+      it('expands the stamped IDs in getResolutionScoreESQLByIds for host and user', () => {
+        [EntityType.host, EntityType.user].forEach((entityType) => {
+          const query = getResolutionScoreESQLByIds(
+            entityType,
+            [`${entityType}:target-a`],
+            5000,
+            1000,
+            '.alerts-security.alerts-default',
+            '.entity_analytics.risk_score.lookup-default'
+          );
+          expect(query).toContain('MV_EXPAND stamped_ids');
+          expect(query).toContain(`STARTS_WITH(stamped_ids, "${entityType}:")`);
+        });
       });
     });
   });

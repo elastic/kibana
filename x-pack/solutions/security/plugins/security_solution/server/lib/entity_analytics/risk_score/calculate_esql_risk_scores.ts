@@ -44,14 +44,18 @@ export const buildEuidRuntimeMappingWithStoredFieldFastPath = (
   );
   const typePrefix = `${entityType}:`;
 
+  // An alert can name more than one entity of a type (two users, for instance). Emit every stamped
+  // ID of the type, so the composite aggregation makes a bucket for each, and derive the ID from the
+  // alert's fields only when it has none stamped.
   const source = [
     `String ___euid_rt_eval(def doc) { ${evalScript} }`,
+    `boolean ___stamped = false;`,
     `if (doc.containsKey('${ALERT_ENTITY_ID}') && doc['${ALERT_ENTITY_ID}'].size() > 0) {`,
     `  for (def __id : doc['${ALERT_ENTITY_ID}']) {`,
-    `    if (__id != null && __id.startsWith('${typePrefix}')) { emit(__id); return; }`,
+    `    if (__id != null && __id.startsWith('${typePrefix}')) { emit(__id); ___stamped = true; }`,
     `  }`,
     `}`,
-    `String ___euid = ___euid_rt_eval(doc); if (___euid != null) { emit(___euid); }`,
+    `if (!___stamped) { String ___euid = ___euid_rt_eval(doc); if (___euid != null) { emit(___euid); } }`,
   ].join(' ');
 
   return { type: 'keyword', script: { source } };
@@ -103,6 +107,39 @@ export interface EuidCompositeAggregation {
 }
 
 /**
+ * Selects the alerts that resolve to an entity of this type, and gives each one row per entity of
+ * the type it names.
+ *
+ * An alert stamps at most one EUID per entity it names, so it can stamp two users (the requester
+ * of an AI tool and the local OS user). `MV_EXPAND` makes a row for each stamped value and the rows
+ * of other types are dropped, so every user the alert names is scored, in whatever order the
+ * keyword doc values come back. An alert with none of the type stamped keeps the ID derived from
+ * its fields, on a single row. An alert with a stamp of the type is kept even when its fields alone
+ * wouldn't derive an ID, such as an alert built from a session summary.
+ */
+const buildStampedEuidClauses = (
+  entityType: EntityType,
+  containsIdFilter: string
+): { alertsWithEuidClause: string; storedEuidClause: string } => {
+  const f = ALERT_ENTITY_ID;
+  const prefix = `${entityType}:`;
+  const hasStamp = `CONCAT("|", COALESCE(MV_CONCAT(${f}, "|"), "")) LIKE "*|${prefix}*"`;
+  return {
+    alertsWithEuidClause: [
+      '| WHERE kibana.alert.risk_score IS NOT NULL',
+      `| EVAL has_stamp = ${hasStamp}`,
+      `| WHERE has_stamp OR (${containsIdFilter})`,
+    ].join('\n    '),
+    storedEuidClause: [
+      `| EVAL stamped_ids = ${f}`,
+      '| MV_EXPAND stamped_ids',
+      `| EVAL entity_id = CASE(STARTS_WITH(stamped_ids, "${prefix}"), stamped_ids, NOT has_stamp AND (stamped_ids IS NULL OR stamped_ids == MV_FIRST(${f})), entity_id)`,
+      '| WHERE entity_id IS NOT NULL',
+    ].join('\n    '),
+  };
+};
+
+/**
  * Returns an ES|QL query that:
  * 1. Filters documents where the entity has an identifiable EUID
  * 2. Uses the entity store EUID evaluation logic to compute entity_id
@@ -151,18 +188,10 @@ export const getBaseScoreESQL = (
     : undefined;
   const rangeClause = [lower, upper].filter(Boolean).join(' AND ');
 
-  // Prefer the pre-stamped field over the EVAL-derived value. The array holds at most one EUID
-  // per entity type (host/user/service), so at most 3 elements. Scan all positions with
-  // MV_SLICE so multi-entity alerts are handled regardless of write order, mirroring the
-  // Painless loop in buildEuidRuntimeMappingWithStoredFieldFastPath.
-  const f = ALERT_ENTITY_ID;
-  const p = `"${entityType}:"`;
-  const storedEuidCoalesceClause =
-    `| EVAL entity_id = CASE(` +
-    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 0, 0)), ${p}), MV_FIRST(MV_SLICE(${f}, 0, 0)), ` +
-    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 1, 1)), ${p}), MV_FIRST(MV_SLICE(${f}, 1, 1)), ` +
-    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 2, 2)), ${p}), MV_FIRST(MV_SLICE(${f}, 2, 2)), ` +
-    `entity_id)`;
+  const { alertsWithEuidClause, storedEuidClause } = buildStampedEuidClauses(
+    entityType,
+    containsIdFilter
+  );
 
   // Filter on entity_id (computed from cheap field evals) BEFORE the
   // CONCAT/base64 builders run, so non-matching alerts skip the per-row
@@ -170,10 +199,10 @@ export const getBaseScoreESQL = (
   const query = /* esql */ `
   SET unmapped_fields="nullify";
   FROM ${index} METADATA _index
-    | WHERE kibana.alert.risk_score IS NOT NULL AND (${containsIdFilter})
+    ${alertsWithEuidClause}
     ${fieldEvalsClause}
     ${euidEvalClause}
-    ${storedEuidCoalesceClause}
+    ${storedEuidClause}
     | WHERE ${rangeClause}
     | RENAME kibana.alert.risk_score as risk_score,
              kibana.alert.rule.name as rule_name,
@@ -349,14 +378,10 @@ const buildResolutionScoreESQL = ({
     withTypeId: true,
   })}`;
 
-  const f = ALERT_ENTITY_ID;
-  const p = `"${entityType}:"`;
-  const storedEuidCoalesceClause =
-    `| EVAL entity_id = CASE(` +
-    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 0, 0)), ${p}), MV_FIRST(MV_SLICE(${f}, 0, 0)), ` +
-    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 1, 1)), ${p}), MV_FIRST(MV_SLICE(${f}, 1, 1)), ` +
-    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 2, 2)), ${p}), MV_FIRST(MV_SLICE(${f}, 2, 2)), ` +
-    `entity_id)`;
+  const { alertsWithEuidClause, storedEuidClause } = buildStampedEuidClauses(
+    entityType,
+    containsIdFilter
+  );
 
   // Compute entity_id (cheap), then override with the pre-stamped field when present,
   // then LOOKUP JOIN to recover resolution_target_id, then filter on resolution_target_id
@@ -367,10 +392,10 @@ const buildResolutionScoreESQL = ({
   const query = /* esql */ `
   SET unmapped_fields="nullify";
   FROM ${alertsIndex} METADATA _index
-    | WHERE kibana.alert.risk_score IS NOT NULL AND (${containsIdFilter})
+    ${alertsWithEuidClause}
     ${fieldEvalsClause}
     ${euidEvalClause}
-    ${storedEuidCoalesceClause}
+    ${storedEuidClause}
     | RENAME @timestamp as time
     | LOOKUP JOIN ${lookupIndex} ON entity_id
     ${membershipClause}
