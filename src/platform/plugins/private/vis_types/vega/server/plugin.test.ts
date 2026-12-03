@@ -74,7 +74,11 @@ describe('VisTypeVegaPlugin (server)', () => {
     expect(() => schema!.parse({})).toThrow();
     expect(() => schema!.parse({ spec: 123 })).toThrow();
     expect(() => schema!.parse({ spec: '' })).toThrow();
-    expect(() => schema!.parse({ spec: { format: 'hjson', value: '' } })).toThrow();
+    // An empty HJSON spec is valid, so the panel renders the Vega spec error in place.
+    expect(schema!.parse({ spec: { format: 'hjson', value: '' } }).spec).toEqual({
+      format: 'hjson',
+      value: '',
+    });
     expect(() => schema!.parse({ spec: { format: 'json', value: 'not-an-object' } })).toThrow();
 
     // The library item owns the query and filters.

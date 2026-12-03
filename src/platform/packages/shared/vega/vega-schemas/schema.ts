@@ -22,7 +22,7 @@ export const vegaSpecSchema = lazySchema(() =>
       z
         .object({
           format: z.literal('hjson'),
-          value: z.string().min(1).max(VEGA_MAX_SPEC_LENGTH).meta({
+          value: z.string().max(VEGA_MAX_SPEC_LENGTH).meta({
             description:
               'The Vega or Vega-Lite specification in HJSON format. Comments and unquoted keys are preserved.',
           }),

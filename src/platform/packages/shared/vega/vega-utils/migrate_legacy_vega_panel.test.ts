@@ -219,12 +219,18 @@ describe('migrateLegacyVegaPanel', () => {
     });
   });
 
-  test.each([
-    ['no spec', {}],
-    ['an empty spec', { spec: '' }],
-  ])('throws when the visualization has %s', (_, params) => {
+  test('throws when the visualization has no spec', () => {
     expect(() =>
-      migrateLegacyVegaPanelResult({ savedVis: { ...getSavedVis(), params }, panelConfig: {} })
+      migrateLegacyVegaPanelResult({ savedVis: { ...getSavedVis(), params: {} }, panelConfig: {} })
     ).toThrow('By-value Vega visualization is missing spec');
+  });
+
+  test('migrates an empty spec so the vega panel shows the spec error in place', () => {
+    const config = migrateLegacyVegaPanel({
+      savedVis: { ...getSavedVis(), params: { spec: '' } },
+      panelConfig: {},
+    });
+    expect(config.spec).toEqual({ format: 'hjson', value: '' });
+    expect(vegaByValuePanelSchema.parse(config).spec).toEqual({ format: 'hjson', value: '' });
   });
 });

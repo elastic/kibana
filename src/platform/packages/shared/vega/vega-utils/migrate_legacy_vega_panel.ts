@@ -58,7 +58,7 @@ export const migrateLegacyVegaPanel = <Drilldowns = unknown>({
   logger?: Logger;
 }): LegacyVegaPanelMigrationResult<Drilldowns> => {
   const { spec } = savedVis.params;
-  if (typeof spec !== 'string' || spec.length === 0) {
+  if (typeof spec !== 'string') {
     throw new Error('By-value Vega visualization is missing spec');
   }
 
