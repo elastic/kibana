@@ -63,6 +63,7 @@ describe('AwsIamRoleAuth', () => {
     let interceptor: RequestInterceptor | undefined;
     const axiosInstance = {
       defaults,
+      post: mockStsPost,
       interceptors: {
         request: {
           use: (fn: RequestInterceptor) => {
@@ -97,7 +98,6 @@ describe('AwsIamRoleAuth', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockStsPost.mockResolvedValue(stsSuccess());
-    jest.spyOn(axios, 'create').mockReturnValue({ post: mockStsPost } as unknown as AxiosInstance);
   });
 
   afterEach(() => {
@@ -233,12 +233,22 @@ describe('AwsIamRoleAuth', () => {
 
     it("does not tie the shared AssumeRole call to one caller's abort signal", async () => {
       const controller = new AbortController();
+      const interceptor = await getInterceptor(makeSecret(), { signal: controller.signal });
 
-      await getInterceptor(makeSecret(), { timeout: 30_000, signal: controller.signal });
+      await interceptor(makeRequest());
 
-      const [stsConfig] = (axios.create as jest.Mock).mock.calls[0];
-      expect(stsConfig.signal).toBeUndefined();
-      expect(stsConfig.timeout).toBe(30_000);
+      const [, , options] = mockStsPost.mock.calls[0];
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+      expect(options.signal).not.toBe(controller.signal);
+    });
+
+    it('flags the AssumeRole request so the signing interceptor leaves it alone', async () => {
+      const interceptor = await getInterceptor(makeSecret());
+
+      await interceptor(makeRequest());
+
+      const [, , options] = mockStsPost.mock.calls[0];
+      expect(options.awsSkipSigning).toBe(true);
     });
 
     it("lets callers stop waiting on their own signal without cancelling the others' wait", async () => {
@@ -499,5 +509,102 @@ describe('AwsIamRoleAuth', () => {
     ])('validates %j as %s', (value, valid) => {
       expect(parse(value).success).toBe(valid);
     });
+  });
+});
+
+// Actions builds the connector's axios instance with a proxy/TLS agent interceptor registered before
+// the auth type is configured and an allowed-hosts interceptor registered after it. These tests use a
+// real axios instance to check that the AssumeRole call goes through both, as the connector's own
+// requests do.
+describe('AwsIamRoleAuth on an instance with the Actions interceptors', () => {
+  const agentMarker = { agent: 'custom-agent' };
+  let uniqueId = 0;
+
+  const setup = () => {
+    const controller = new AbortController();
+    const sent: InternalAxiosRequestConfig[] = [];
+    const checkedUrls: string[] = [];
+    const instance = axios.create({
+      signal: controller.signal,
+      adapter: async (config) => {
+        sent.push(config);
+        const isSts = String(config.url).includes('://sts.');
+        return {
+          data: isSts ? stsSuccess().data : '{}',
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      },
+    });
+    instance.interceptors.request.use((config) => {
+      config.httpsAgent = agentMarker;
+      return config;
+    });
+    const secret = {
+      accessKeyId: `AKIAACTIONS${uniqueId++}`,
+      secretAccessKey: 'base-secret',
+      roleArn: ROLE_ARN,
+      roleSessionName: 'kibana-connector',
+    };
+    const configured = AwsIamRoleAuth.configure({} as AuthContext, instance, secret);
+    return { instance, controller, sent, checkedUrls, secret, configured };
+  };
+
+  const registerAllowedHosts = (
+    instance: AxiosInstance,
+    checkedUrls: string[],
+    blockedHost?: string
+  ) =>
+    instance.interceptors.request.use((config) => {
+      checkedUrls.push(String(config.url));
+      if (blockedHost && String(config.url).includes(blockedHost)) {
+        throw new Error(`${blockedHost} is not allowed`);
+      }
+      return config;
+    });
+
+  const callDynamoDb = (instance: AxiosInstance) =>
+    instance.post(DYNAMODB_URL, '{}', {
+      headers: { 'Content-Type': 'application/x-amz-json-1.0' },
+    });
+
+  it('sends AssumeRole through the instance, signed with the base credentials only', async () => {
+    const { instance, controller, sent, checkedUrls, secret, configured } = setup();
+    await configured;
+    registerAllowedHosts(instance, checkedUrls);
+
+    await callDynamoDb(instance);
+
+    // The allowed-hosts check saw the STS endpoint as well as DynamoDB.
+    expect(checkedUrls).toEqual([DYNAMODB_URL, 'https://sts.us-east-1.amazonaws.com/']);
+    expect(sent).toHaveLength(2);
+    const [sts, dynamoDb] = sent;
+    // Both requests carry the agent the platform picked for them.
+    expect(sts.httpsAgent).toBe(agentMarker);
+    expect(dynamoDb.httpsAgent).toBe(agentMarker);
+    // AssumeRole is signed once, with the long-lived key and no session token.
+    expect(sts.headers.get('Authorization')).toContain(`Credential=${secret.accessKeyId}/`);
+    expect(sts.headers.get('X-Amz-Security-Token')).toBeUndefined();
+    // The connector's own request is signed with the temporary credentials.
+    expect(dynamoDb.headers.get('Authorization')).toContain('Credential=ASIATEMPORARY/');
+    expect(dynamoDb.headers.get('X-Amz-Security-Token')).toBe('temporary-session-token');
+    // AssumeRole runs on its own signal, so the execution's signal cannot cancel the shared call.
+    expect(dynamoDb.signal).toBe(controller.signal);
+    expect(sts.signal).toBeInstanceOf(AbortSignal);
+    expect(sts.signal).not.toBe(controller.signal);
+    expect(sts.maxRedirects).toBe(0);
+  });
+
+  it('fails without sending the request when the STS host is not allowed', async () => {
+    const { instance, sent, checkedUrls, configured } = setup();
+    await configured;
+    registerAllowedHosts(instance, checkedUrls, 'sts.us-east-1.amazonaws.com');
+
+    await expect(callDynamoDb(instance)).rejects.toThrow(
+      'AWS STS AssumeRole failed: sts.us-east-1.amazonaws.com is not allowed'
+    );
+    expect(sent).toHaveLength(0);
   });
 });

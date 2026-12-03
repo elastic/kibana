@@ -7,15 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import axios from 'axios';
 import { z, lazySchema } from '@kbn/zod/v4';
-import type { AxiosInstance } from 'axios';
+import type { AxiosInstance, AxiosRequestConfig } from 'axios';
 import { Parser } from 'xml2js';
 import type { AuthContext, AuthTypeSpec } from '../connector_spec';
 import * as i18n from './translations';
 import { signRequest } from './aws_credential_helpers';
 import { sha256Hash } from './aws_crypto_helpers';
 import { createAwsSigV4Interceptor } from './aws_sigv4_interceptor';
+import type { AwsSigningRequestConfig } from './aws_sigv4_interceptor';
 
 const DEFAULT_ROLE_SESSION_NAME = 'kibana-connector';
 
@@ -191,16 +191,22 @@ async function callAssumeRole(
   // (`xpack.actions.responseTimeout: 0`) and only covers an idle socket.
   const deadline = new AbortController();
   const deadlineTimer = setTimeout(() => deadline.abort(), STS_DEADLINE_MS);
+  const requestConfig: AxiosRequestConfig & AwsSigningRequestConfig = {
+    headers: {
+      ...sigHeaders,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    // The signed request carries the long-lived access key; never follow it to another host.
+    maxRedirects: 0,
+    // Replaces the per-execution signal on the instance, so one caller disconnecting does not
+    // cancel the refresh the other callers share.
+    signal: deadline.signal,
+    // Signed above with the base credentials; the SigV4 interceptor would sign it with the
+    // temporary ones it is waiting for.
+    awsSkipSigning: true,
+  };
   try {
-    response = await httpClient.post(`https://${host}/`, body, {
-      headers: {
-        ...sigHeaders,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      // The signed request carries the long-lived access key; never follow it to another host.
-      maxRedirects: 0,
-      signal: deadline.signal,
-    });
+    response = await httpClient.post(`https://${host}/`, body, requestConfig);
   } catch (error: unknown) {
     if (deadline.signal.aborted) {
       throw new Error(
@@ -367,19 +373,16 @@ export const AwsIamRoleAuth: AuthTypeSpec<AuthSchemaType> = {
     // A blank session name from the form falls back to the default rather than failing in STS.
     const roleSessionName = secret.roleSessionName || DEFAULT_ROLE_SESSION_NAME;
 
-    // Create a separate client for STS AssumeRole calls, inheriting the platform's
-    // configured defaults (timeouts, base headers, etc.) but without our signing
-    // interceptor — which would otherwise create a circular dependency since STS
-    // is also an *.amazonaws.com host.
-    // The per-execution abort signal is dropped: concurrent executions share one AssumeRole call, so
-    // one caller disconnecting must not cancel it for the others. Each caller stops waiting on its own
-    // signal instead, and the call has its own deadline.
-    const stsClient = axios.create({ ...axiosInstance.defaults, signal: undefined });
-
+    // AssumeRole goes through the same instance as the connector's own requests, so it gets the
+    // proxy, TLS and allowed-hosts handling the platform applies to them. It is flagged
+    // `awsSkipSigning` because it is signed with the base credentials, and the interceptor
+    // below would otherwise wait on the temporary credentials this very call produces.
+    // Concurrent executions share one AssumeRole call, so it runs on a signal of its own and
+    // each caller stops waiting on its own signal instead.
     axiosInstance.interceptors.request.use(
       createAwsSigV4Interceptor(({ region, signal }) =>
         getTemporaryCredentials(
-          stsClient,
+          axiosInstance,
           region,
           accessKeyId,
           secretAccessKey,

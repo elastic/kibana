@@ -19,6 +19,8 @@ import {
 export interface AwsSigningRequestConfig {
   /** Overrides the signing name parsed from the hostname (e.g. bedrock-runtime signs as bedrock). */
   awsSigningName?: string;
+  /** Set on a request the auth type signs itself, such as STS AssumeRole, so the interceptor leaves it as is. */
+  awsSkipSigning?: boolean;
 }
 
 /** What the interceptor knows about the request being signed. */
@@ -53,7 +55,7 @@ export const createAwsSigV4Interceptor =
     config: InternalAxiosRequestConfig & AwsSigningRequestConfig
   ): Promise<InternalAxiosRequestConfig> => {
     const requestUrl = config.url;
-    if (!requestUrl) {
+    if (!requestUrl || config.awsSkipSigning) {
       return config;
     }
 

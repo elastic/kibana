@@ -193,9 +193,10 @@ export const QueryInputSchema = lazySchema(() =>
       .enum(['ALL_ATTRIBUTES', 'ALL_PROJECTED_ATTRIBUTES', 'SPECIFIC_ATTRIBUTES', 'COUNT'])
       .optional()
       .describe(
-        'What to return: "ALL_ATTRIBUTES" (default for a table), "ALL_PROJECTED_ATTRIBUTES" (index only, and the default for an index), ' +
+        'What to return. Usually omit it: DynamoDB then returns all attributes of a table item, or the projected attributes of an index item. ' +
+          'Values: "ALL_ATTRIBUTES" (a table, or an index that projects every attribute), "ALL_PROJECTED_ATTRIBUTES" (index only), ' +
           '"SPECIFIC_ATTRIBUTES" (requires projectionExpression), or "COUNT" (returns only the count of matching items). ' +
-          'Omit it unless you need a non-default value, because ALL_ATTRIBUTES fails on a global secondary index that does not project every attribute.'
+          'When projectionExpression is set, omit select or use "SPECIFIC_ATTRIBUTES"; any other value is rejected.'
       ),
   })
 );
@@ -258,9 +259,10 @@ export const ScanInputSchema = lazySchema(() =>
       .enum(['ALL_ATTRIBUTES', 'ALL_PROJECTED_ATTRIBUTES', 'SPECIFIC_ATTRIBUTES', 'COUNT'])
       .optional()
       .describe(
-        'What to return: "ALL_ATTRIBUTES" (default for a table), "ALL_PROJECTED_ATTRIBUTES" (index only, and the default for an index), ' +
+        'What to return. Usually omit it: DynamoDB then returns all attributes of a table item, or the projected attributes of an index item. ' +
+          'Values: "ALL_ATTRIBUTES" (a table, or an index that projects every attribute), "ALL_PROJECTED_ATTRIBUTES" (index only), ' +
           '"SPECIFIC_ATTRIBUTES" (requires projectionExpression), or "COUNT" (returns only the count of matching items). ' +
-          'Omit it unless you need a non-default value, because ALL_ATTRIBUTES fails on a global secondary index that does not project every attribute.'
+          'When projectionExpression is set, omit select or use "SPECIFIC_ATTRIBUTES"; any other value is rejected.'
       ),
   })
 );

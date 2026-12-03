@@ -130,7 +130,7 @@ Session name
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-These settings apply to the requests to DynamoDB. They do not apply to the AWS STS `AssumeRole` request that the **AWS IAM Role** authentication type makes to the regional STS endpoint, `sts.<region>.amazonaws.com`. That request ignores the proxy, certificate, TLS, and allowed hosts settings above. It follows the proxy environment variables of the {{kib}} process: `HTTPS_PROXY` or `ALL_PROXY` set the proxy, and `NO_PROXY` lists the hosts that bypass it. If none are set, it connects directly. If your deployment needs the {{kib}} proxy or custom certificate settings to reach AWS, use **AWS Credentials** instead.
+These settings apply to the requests to DynamoDB. With the **AWS IAM Role** authentication type, they also apply to the AWS STS `AssumeRole` request that {{kib}} makes to the regional STS endpoint, `sts.<region>.amazonaws.com`. If you set `xpack.actions.allowedHosts`, include that host.
 
 ### Test connectors [amazon-dynamodb-action-configuration]
 
