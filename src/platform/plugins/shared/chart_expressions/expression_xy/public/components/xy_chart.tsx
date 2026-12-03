@@ -749,7 +749,7 @@ export function XYChart({
       return;
     }
     const [min, max] = x;
-    if (!xAxisColumn || !isHistogramVis) {
+    if (!xAxisColumn || !isHistogramVis || (isEsqlMode && !isTimeVis)) {
       return;
     }
 
@@ -1185,6 +1185,8 @@ export function XYChart({
             ) : null}
             {(rangeAnnotations.length || lineAnnotations.length) && isTimeVis ? (
               <Annotations
+                columns={annotations?.datatable.columns}
+                formatFactory={formatFactory}
                 rangeAnnotations={rangeAnnotations}
                 groupedLineAnnotations={groupedLineAnnotations}
                 timeFormat={timeFormat}

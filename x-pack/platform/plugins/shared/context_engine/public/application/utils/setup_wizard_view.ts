@@ -28,6 +28,11 @@ export interface SetupWizardStepRules {
   readonly isAvailable?: (progress: SetupWizardProgress) => boolean;
   /** An optional step doesn't block finishing setup, and Continue works before it is done. */
   readonly isOptional?: boolean;
+  /**
+   * An intro step only explains setup. The wizard opens on it while no step is stored, and it never
+   * counts for finishing setup.
+   */
+  readonly isIntro?: boolean;
 }
 
 export type SetupWizardView<Step extends SetupWizardStepRules> =
@@ -36,7 +41,8 @@ export type SetupWizardView<Step extends SetupWizardStepRules> =
 
 /**
  * Whether an AI index's Overview shows the setup wizard, and on which step it opens: the stored
- * step, else the first step that is not done. It hides once every required step is done.
+ * step, else the intro step when nothing is stored yet, else the first step that is not done. It
+ * hides once every required step is done.
  */
 export const getSetupWizardView = <Step extends SetupWizardStepRules>({
   steps,
@@ -52,7 +58,7 @@ export const getSetupWizardView = <Step extends SetupWizardStepRules>({
   }
 
   const availableSteps = steps.filter((step) => step.isAvailable?.(progress) ?? true);
-  const notDoneSteps = availableSteps.filter((step) => !step.isDone(progress));
+  const notDoneSteps = availableSteps.filter((step) => !step.isIntro && !step.isDone(progress));
   const firstNotDone: Step | undefined = notDoneSteps[0];
 
   if (firstNotDone === undefined || notDoneSteps.every((step) => step.isOptional)) {
@@ -60,8 +66,14 @@ export const getSetupWizardView = <Step extends SetupWizardStepRules>({
   }
 
   const storedStep = availableSteps.find((step) => step.id === stored);
+  // A stored step that no longer exists means setup already started, so the intro is not shown again.
+  const introStep = stored === undefined ? availableSteps.find((step) => step.isIntro) : undefined;
 
-  return { show: true, steps: availableSteps, initialStepId: (storedStep ?? firstNotDone).id };
+  return {
+    show: true,
+    steps: availableSteps,
+    initialStepId: (storedStep ?? introStep ?? firstNotDone).id,
+  };
 };
 
 export const getDoneStepIds = (

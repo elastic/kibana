@@ -31,7 +31,20 @@ A call is either FAILED or NO DATA, never both: if it failed, do not also list i
 
 Refer to calls by the number printed in their "Tool call N" heading.
 
+## Why a call failed
+For every failed call, give one cause in `failure_causes`:
+- `unresolved_reference`: the command used a variable that was empty or unset, which often shows
+  up as a malformed URL ("No host part in the URL", "Could not resolve host");
+- `command_not_found`, `missing_path` (a file or directory that does not exist);
+- `auth`, `remote_not_found`, `rate_limited`, `server_error`: the remote service refused or failed,
+  including a body like `{"message": "Bad credentials"}` behind a successful exit code;
+- `timeout`;
+- `query_error`: a query or script the agent wrote was rejected (syntax, unknown field or column,
+  a jq, python or bash error);
+- `other_error`.
+Add `subject` only when one literal name is to blame, copied exactly from the call.
+
 ## Keep the answer short
-List every failed and every no-data call by its number: the counts come from your lists. Do not explain
-each call. Write one short summary per list (at most 200 characters) of the most important ones, naming
+List every failed and every no-data call by its number: the counts come from your lists. Beyond its
+cause, do not explain each call. Write one short summary per list (at most 200 characters) of the most important ones, naming
 them by number. When many calls fail for the same cause, say so once.

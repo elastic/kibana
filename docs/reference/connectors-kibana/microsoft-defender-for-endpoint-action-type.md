@@ -12,7 +12,7 @@ applies_to:
 Use the Microsoft Defender for Endpoint (v2) connector to contain and investigate devices in Microsoft Defender for Endpoint. You can list, isolate, and release devices, run live response scripts and antivirus scans, and manage block and allow indicators.
 
 ::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ aren't available to agents yet. You can run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ aren't available to agents yet. You can run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 The actions marked _(API only)_ run arbitrary scripts on a device or change many tenant-wide indicators in one call, so they aren't available to agents.

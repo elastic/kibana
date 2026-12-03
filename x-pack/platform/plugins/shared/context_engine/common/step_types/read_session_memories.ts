@@ -82,6 +82,7 @@ export const readSessionMemoriesStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'managed_only',
   inputSchema: readSessionMemoriesInputSchema,
   outputSchema: readSessionMemoriesOutputSchema,
   documentation: {
