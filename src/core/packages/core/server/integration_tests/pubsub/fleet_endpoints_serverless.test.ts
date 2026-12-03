@@ -9,7 +9,7 @@
 
 import type { TestServerlessESUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServerlessInstances } from '@kbn/core-test-helpers-kbn-server';
-import { probeFleetEndpoints } from '@kbn/core-pubsub-server-internal';
+import { probeFleetEndpointsOnBothIndexKinds } from '@kbn/core-pubsub-server-internal';
 
 describe('Fleet checkpoint endpoints for the durable event bus, on serverless ES', () => {
   let serverlessES: TestServerlessESUtils;
@@ -25,9 +25,13 @@ describe('Fleet checkpoint endpoints for the durable event bus, on serverless ES
     await serverlessES?.stop();
   });
 
-  it('wakes up on new writes and reads them all, in order, from a single-shard index', async () => {
-    const report = await probeFleetEndpoints(serverlessES.getClient());
+  it('wakes up on new writes and reads them all, in order, on both index kinds', async () => {
+    const client = serverlessES
+      .getClient()
+      .child({ headers: { 'x-elastic-product-origin': 'kibana' } });
+    const { regularIndex, systemIndex } = await probeFleetEndpointsOnBothIndexKinds(client);
 
-    expect(report.steps.filter(({ ok }) => !ok)).toEqual([]);
+    expect(regularIndex.steps.filter(({ ok }) => !ok)).toEqual([]);
+    expect(systemIndex.steps.filter(({ ok }) => !ok)).toEqual([]);
   });
 });

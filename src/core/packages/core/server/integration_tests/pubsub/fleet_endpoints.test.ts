@@ -10,7 +10,7 @@
 import { Client } from '@elastic/elasticsearch';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
-import { probeFleetEndpoints } from '@kbn/core-pubsub-server-internal';
+import { probeFleetEndpointsOnBothIndexKinds } from '@kbn/core-pubsub-server-internal';
 import { kibanaServerTestUser } from '@kbn/test';
 
 describe('Fleet checkpoint endpoints for the durable event bus, on a basic license', () => {
@@ -23,7 +23,12 @@ describe('Fleet checkpoint endpoints for the durable event bus, on a basic licen
       settings: { es: { license: 'basic' } },
     });
     esServer = await startES();
-    kibanaSystemClient = new Client({ node: esServer.hosts[0], auth: kibanaServerTestUser });
+    // Kibana's own client sends this origin, which system indices require.
+    kibanaSystemClient = new Client({
+      node: esServer.hosts[0],
+      auth: kibanaServerTestUser,
+      headers: { 'x-elastic-product-origin': 'kibana' },
+    });
   });
 
   afterAll(async () => {
@@ -31,9 +36,11 @@ describe('Fleet checkpoint endpoints for the durable event bus, on a basic licen
     await esServer?.stop();
   });
 
-  it('lets kibana_system wake up on new writes and read them all, in order', async () => {
-    const report = await probeFleetEndpoints(kibanaSystemClient);
+  it('lets kibana_system wake up on new writes and read them all, in order, on both index kinds', async () => {
+    const { regularIndex, systemIndex } =
+      await probeFleetEndpointsOnBothIndexKinds(kibanaSystemClient);
 
-    expect(report.steps.filter(({ ok }) => !ok)).toEqual([]);
+    expect(regularIndex.steps.filter(({ ok }) => !ok)).toEqual([]);
+    expect(systemIndex.steps.filter(({ ok }) => !ok)).toEqual([]);
   });
 });

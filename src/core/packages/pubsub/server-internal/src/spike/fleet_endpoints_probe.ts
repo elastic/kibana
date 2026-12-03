@@ -37,6 +37,18 @@ interface ProbeEvent {
   readonly published_at: string;
 }
 
+/** Both reports, one per kind of index the events could live in. */
+export interface FleetEndpointsProbeReports {
+  readonly ok: boolean;
+  /** `.kibana-*` names are hidden indices, not system indices. */
+  readonly regularIndex: FleetEndpointsProbeReport;
+  /** `.kibana_*` names match Elasticsearch's Kibana system index descriptor. */
+  readonly systemIndex: FleetEndpointsProbeReport;
+}
+
+const REGULAR_INDEX_PREFIX = '.kibana-pubsub-spike-';
+const SYSTEM_INDEX_PREFIX = '.kibana_pubsub_spike_';
+
 const LONG_POLL_TIMEOUT = '20s';
 const WRITE_DELAY_MS = 500;
 const EVENTS: readonly ProbeEvent[] = ['spike.a', 'spike.b', 'spike.a'].map((topic) => ({
@@ -107,9 +119,10 @@ const hitSeqNos = (hits: ReadonlyArray<estypes.SearchHit<unknown>>) =>
  * those writes are visible and supports ranges on `_seq_no`. Creates and deletes a throwaway index.
  */
 export const probeFleetEndpoints = async (
-  esClient: ElasticsearchClient
+  esClient: ElasticsearchClient,
+  indexPrefix: string = REGULAR_INDEX_PREFIX
 ): Promise<FleetEndpointsProbeReport> => {
-  const index = `.kibana-pubsub-spike-${Date.now()}`;
+  const index = `${indexPrefix}${Date.now()}`;
   const steps: FleetEndpointsProbeStep[] = [];
   const mappings: estypes.MappingTypeMapping = {
     dynamic: false,
@@ -287,4 +300,14 @@ export const probeFleetEndpoints = async (
     ok: steps.every(({ name, ok }) => ok || optionalSteps.has(name)),
     steps,
   };
+};
+
+/** Probes a hidden `.kibana-*` index, then a `.kibana_*` system index. */
+export const probeFleetEndpointsOnBothIndexKinds = async (
+  esClient: ElasticsearchClient
+): Promise<FleetEndpointsProbeReports> => {
+  const regularIndex = await probeFleetEndpoints(esClient, REGULAR_INDEX_PREFIX);
+  const systemIndex = await probeFleetEndpoints(esClient, SYSTEM_INDEX_PREFIX);
+
+  return { ok: regularIndex.ok && systemIndex.ok, regularIndex, systemIndex };
 };

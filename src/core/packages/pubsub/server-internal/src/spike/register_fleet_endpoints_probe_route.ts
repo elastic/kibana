@@ -11,7 +11,7 @@ import type { IRouter } from '@kbn/core-http-server';
 import { ReservedPrivilegesSet } from '@kbn/core-http-server';
 import type { RequestHandlerContext } from '@kbn/core-http-request-handler-context-server';
 import type { Logger } from '@kbn/logging';
-import { probeFleetEndpoints } from './fleet_endpoints_probe';
+import { probeFleetEndpointsOnBothIndexKinds } from './fleet_endpoints_probe';
 
 export const FLEET_ENDPOINTS_PROBE_PATH = '/internal/core/pubsub/_spike/fleet_endpoints';
 
@@ -30,7 +30,7 @@ export const registerFleetEndpointsProbeRoute = (
     },
     async (context, _request, response) => {
       const { elasticsearch } = await context.core;
-      const report = await probeFleetEndpoints(elasticsearch.client.asInternalUser);
+      const report = await probeFleetEndpointsOnBothIndexKinds(elasticsearch.client.asInternalUser);
       logger.info(`Fleet endpoints probe report: ${JSON.stringify(report)}`);
       return response.ok({ body: report });
     }
