@@ -9,6 +9,7 @@ import { createHash } from 'crypto';
 import {
   CRASH_FRAME_RULES,
   IOS_REPORT_MARKER,
+  JAVASCRIPT_EXCEPTION_SOURCE,
   JAVASCRIPT_EXCEPTION_SUFFIX,
   crashFrameRuleFlags,
   type CrashFrameRule,
@@ -19,6 +20,8 @@ export interface CrashFields {
   type?: string;
   message?: string;
   stacktrace?: string;
+  /** `elastic.exception.source`. */
+  source?: string;
   storedFingerprint?: string;
 }
 
@@ -33,9 +36,25 @@ const applyRules = (input: string, kind: CrashKind): string =>
 export const isIosReportOf = ({ stacktrace }: CrashFields): boolean =>
   stacktrace?.startsWith(IOS_REPORT_MARKER) ?? false;
 
+/** Whether `isJavascriptCrash` holds for a crash, computed in JavaScript. */
+export const isJavascriptCrashOf = ({ type, source }: CrashFields): boolean =>
+  (type?.endsWith(JAVASCRIPT_EXCEPTION_SUFFIX) ?? false) || source === JAVASCRIPT_EXCEPTION_SOURCE;
+
 /** The frames `crashFrames` computes in ES|QL, computed in JavaScript from the same rules. */
-export const crashFramesOf = ({ type, message, stacktrace }: CrashFields): string | null => {
-  if (type?.endsWith(JAVASCRIPT_EXCEPTION_SUFFIX)) {
+export const crashFramesOf = ({
+  type,
+  message,
+  stacktrace,
+  source,
+}: CrashFields): string | null => {
+  const javascriptStack =
+    source === JAVASCRIPT_EXCEPTION_SOURCE && stacktrace !== undefined
+      ? applyRules(stacktrace, 'javascriptStack')
+      : '';
+  if (javascriptStack !== '') {
+    return javascriptStack;
+  }
+  if (isJavascriptCrashOf({ type, source })) {
     return message === undefined ? null : applyRules(message, 'javascript');
   }
   if (stacktrace === undefined) {
@@ -146,6 +165,46 @@ const javascriptCrash = (message: string): CrashFields => ({
   ].join('\n'),
 });
 
+const JAVASCRIPT_SOURCE_MESSAGE = "undefined is not an object (evaluating 'payee.iban')";
+
+/** A JavaScript error as EDOT React Native reports it: its own type, and the JavaScript stack. */
+const javascriptSourceCrash = (stacktrace: string): CrashFields => ({
+  type: 'TypeError',
+  message: JAVASCRIPT_SOURCE_MESSAGE,
+  stacktrace,
+  source: JAVASCRIPT_EXCEPTION_SOURCE,
+});
+
+/** A Hermes stack: the message, then the frames. */
+const hermesStack = (caller: string, column: number): string =>
+  [
+    `TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`,
+    `    at ${caller} (index.android.bundle:1:${column})`,
+    '    at onPress (index.android.bundle:1:20117)',
+  ].join('\n');
+
+/** A Hermes stack whose message ends in a time, as a frame ends in its line and column. */
+const timedHermesStack = (time: string): string =>
+  hermesStack('submitTransfer', 48213).replace(
+    `TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`,
+    `TypeError: Request timed out at ${time}`
+  );
+
+/** A Hermes stack whose message spans lines, as React's component stack makes it. */
+const multilineHermesStack = (component: string): string =>
+  hermesStack('submitTransfer', 48213).replace(
+    `TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`,
+    `TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}\n\nThis error is located at:\n    in ${component}\n    in App`
+  );
+
+/** A JavaScriptCore stack: the frames alone, the crash site first. */
+const javascriptCoreStack = (caller: string, column: number): string =>
+  [`${caller}@main.jsbundle:1:${column}`, 'onPress@main.jsbundle:1:20117'].join('\n');
+
+/** A JavaScriptCore stack whose crash site is a native function. */
+const nativeJavascriptCoreStack = (native: string): string =>
+  [`${native}@[native code]`, javascriptCoreStack('submitTransfer', 48213)].join('\n');
+
 /** Crashes that must share a fingerprint, or not, in ES|QL and at ingest alike. */
 export const CRASH_FINGERPRINT_CASES = {
   jvmLine88: {
@@ -225,6 +284,24 @@ export const CRASH_FINGERPRINT_CASES = {
   javascriptMap: javascriptCrash(
     "TypeError: Cannot read property 'map' of undefined, js engine: hermes"
   ),
+  javascriptSourceA: javascriptSourceCrash(hermesStack('submitTransfer', 48213)),
+  javascriptSourceB: javascriptSourceCrash(hermesStack('submitTransfer', 51877)),
+  javascriptSourceOtherCaller: javascriptSourceCrash(hermesStack('loadPayees', 48213)),
+  javascriptSourceCoreA: javascriptSourceCrash(javascriptCoreStack('submitTransfer', 48213)),
+  javascriptSourceCoreB: javascriptSourceCrash(javascriptCoreStack('submitTransfer', 51877)),
+  javascriptSourceCoreOtherCaller: javascriptSourceCrash(javascriptCoreStack('loadPayees', 48213)),
+  javascriptSourceCoreOneFrame: javascriptSourceCrash('submitTransfer@main.jsbundle:1:48213'),
+  javascriptSourceCoreNativeParse: javascriptSourceCrash(nativeJavascriptCoreStack('parse')),
+  javascriptSourceCoreNativeStringify: javascriptSourceCrash(
+    nativeJavascriptCoreStack('stringify')
+  ),
+  javascriptSourceNoFrames: javascriptSourceCrash(`TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`),
+  javascriptSourceHeaderLine: javascriptSourceCrash(`TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}\n`),
+  javascriptSourceTimedA: javascriptSourceCrash(timedHermesStack('12:34:56')),
+  javascriptSourceTimedB: javascriptSourceCrash(timedHermesStack('13:34:56')),
+  javascriptSourceTimedNoFrames: javascriptSourceCrash('TypeError: Request timed out at 12:34:56'),
+  javascriptSourceMultilineA: javascriptSourceCrash(multilineHermesStack('TransferScreen')),
+  javascriptSourceMultilineB: javascriptSourceCrash(multilineHermesStack('PayeeScreen')),
   // Errors that mention an iOS report's lines: still read as what they are, not as iOS reports.
   jvmMentioningCrashed: {
     type: 'java.lang.IllegalStateException',
@@ -255,14 +332,33 @@ export const EXPECTED_CRASH_FINGERPRINTS: Record<keyof typeof CRASH_FINGERPRINT_
   iosExceptionA: 'b514cfbd8ddc65d16c3b79fb02481d43247ac3fb6860d3ecdb3058af88ecf709',
   iosExceptionB: 'b514cfbd8ddc65d16c3b79fb02481d43247ac3fb6860d3ecdb3058af88ecf709',
   iosCrlf: '2ff3f68c306a93625ec7cfe1d2db4587704a34b76bbfa9ed31afd8f69e8a0014',
-  iosHeaderOnlyA: '3005496ec4d1df64b0b8dd7156f3dad8f0620a373c2670c1a7f5ac1888d1eaed',
-  iosHeaderOnlyB: '3005496ec4d1df64b0b8dd7156f3dad8f0620a373c2670c1a7f5ac1888d1eaed',
+  iosHeaderOnlyA: '1cceb465279e199ae8fa96c61b6c019b848408134fe32b2bfa1624bca73e0e62',
+  iosHeaderOnlyB: '1cceb465279e199ae8fa96c61b6c019b848408134fe32b2bfa1624bca73e0e62',
   iosSymbolicatedA: 'f5a8725a56365c22ec6ee0aa21420567f609035ed6c378035cf881a4cf2c737b',
   iosSymbolicatedB: 'f5a8725a56365c22ec6ee0aa21420567f609035ed6c378035cf881a4cf2c737b',
   javascriptIndex5: '6fa897602de144d6484f9c78f7c7b442366dc466558d05a95c0c33b4d33190c2',
   javascriptIndex7: '6fa897602de144d6484f9c78f7c7b442366dc466558d05a95c0c33b4d33190c2',
   javascriptIban: '9cd1dde79ac088d104d51199ed83de21adee4505e4618b2df6e9221aa9bea494',
   javascriptMap: '5637ee732bc0a49b4e67e4e8fc8ce33e76ffdf371129843438e41c46229f72fb',
+  javascriptSourceA: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
+  javascriptSourceB: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
+  javascriptSourceOtherCaller: '69e920a14886caaaeab8e912227a72de53fcfde019777a67c5f997c522edcef7',
+  javascriptSourceCoreA: '15025dd6ee96a64e0796923a882dd14c8739b6bde1172e2b78984517e37b64ee',
+  javascriptSourceCoreB: '15025dd6ee96a64e0796923a882dd14c8739b6bde1172e2b78984517e37b64ee',
+  javascriptSourceCoreOtherCaller:
+    '9cedf54ad665e19f5b266d74c537c77520373d1b47c52d13ee58518893b51d18',
+  javascriptSourceCoreOneFrame: 'f1cc1af1a1579fad904c0a436e741319da0a7eae8578a0628c537971c79c13a9',
+  javascriptSourceCoreNativeParse:
+    '33402f0dbb70d8ddd51ce1b70a0113c1563415b02e1819b3eabdf080f3bcbc4b',
+  javascriptSourceCoreNativeStringify:
+    'c62087e769617e020fc247e1b8ca1137814d819cd68c51ac49d76704b8a85eb5',
+  javascriptSourceNoFrames: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
+  javascriptSourceHeaderLine: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
+  javascriptSourceTimedA: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
+  javascriptSourceTimedB: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
+  javascriptSourceTimedNoFrames: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
+  javascriptSourceMultilineA: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
+  javascriptSourceMultilineB: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
   jvmMentioningCrashed: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   jvmMentioningIncident: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   javascriptMentioningCrashed: '911c7fe74e02926a1dd689a73b2dd2635fad699bb11aa8c2af2fe929d4693390',

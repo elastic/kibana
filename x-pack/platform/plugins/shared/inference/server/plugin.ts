@@ -39,7 +39,7 @@ import type {
   InferenceSetupDependencies,
   InferenceStartDependencies,
 } from './types';
-import { getConnectorList } from './util/get_connector_list';
+import { getConnectorList, type GetConnectorListFilter } from './util/get_connector_list';
 import { loadDefaultConnector } from './util/load_default_connector';
 import {
   getConnectorById,
@@ -420,13 +420,14 @@ export class InferencePlugin implements Plugin<
         });
       },
 
-      getConnectorList: async (request: KibanaRequest) => {
+      getConnectorList: async (request: KibanaRequest, filter?: GetConnectorListFilter) => {
         const esClient = core.elasticsearch.client.asInternalUser;
         return getConnectorList({
           actions: pluginsStart.actions,
           request,
           esClient,
           logger: this.logger,
+          taskType: filter?.taskType,
         });
       },
       getDefaultConnector: async (request: KibanaRequest) => {
@@ -441,7 +442,11 @@ export class InferencePlugin implements Plugin<
           logger: this.logger,
         });
       },
-      getConnectorById: async (id: string, request: KibanaRequest) => {
+      getConnectorById: async (
+        id: string,
+        request: KibanaRequest,
+        filter?: GetConnectorListFilter
+      ) => {
         const esClient = core.elasticsearch.client.asInternalUser;
         return getConnectorById({
           connectorId: id,
@@ -449,6 +454,7 @@ export class InferencePlugin implements Plugin<
           request,
           esClient,
           logger: this.logger,
+          taskType: filter?.taskType,
         });
       },
       getConnectorsByIds: async (ids: string[], request: KibanaRequest) => {

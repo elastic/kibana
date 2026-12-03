@@ -1,5 +1,5 @@
 {
-  "sha1": "57cfb88c6a3ca111105b79f23a422a317a3f240f",
+  "sha1": "060599b8ea16c059813ec9128e502eec14728ced",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,6 +13,45 @@
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/global.setup.ts",
         "line": 7,
         "column": 1
+      }
+    },
+    {
+      "id": "822742ab343a479-aec6cc26b2f6b5a",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation mounts only the rows near the viewport of a long document",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 62,
+        "column": 25
+      }
+    },
+    {
+      "id": "822742ab343a479-1133c77ca9534b8",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation moves focus to the off-screen last row with Ctrl+End",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 71,
+        "column": 7
+      }
+    },
+    {
+      "id": "822742ab343a479-001dcdb67c5d867",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation has no accessibility violations in the doc viewer",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 84,
+        "column": 10
       }
     },
     {

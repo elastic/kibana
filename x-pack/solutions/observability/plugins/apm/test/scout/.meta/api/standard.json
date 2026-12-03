@@ -1,5 +1,5 @@
 {
-  "sha1": "e591db3d114b3dd868d53d899123de6e1704a568",
+  "sha1": "76aed38416eb3acbada58df88ce3eab8542334ce",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -32,13 +32,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping_flag_off.spec.ts",
-        "line": 32,
+        "line": 33,
         "column": 17
       }
     },
     {
-      "id": "330bc4659d4e93d-aba0dd0a9d74aba",
-      "title": "Service map grouping by calls groups every service on the map by its calls, shown automatically",
+      "id": "330bc4659d4e93d-80552d2a0e8da1c",
+      "title": "Service map grouping groups every service on the map by its calls, shown automatically",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -46,41 +46,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 66,
-        "column": 15
-      }
-    },
-    {
-      "id": "330bc4659d4e93d-0c269b5a201f596",
-      "title": "Service map grouping by calls finds each team, named after one of its services",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@local-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 77,
-        "column": 66
-      }
-    },
-    {
-      "id": "330bc4659d4e93d-ea88b834645b1ac",
-      "title": "Service map grouping by calls puts the services every team calls in the shared group, and those cut off from the rest in the not connected group",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@local-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 89,
+        "line": 90,
         "column": 13
       }
     },
     {
-      "id": "330bc4659d4e93d-2c8e08928ab843b",
-      "title": "Service map grouping by calls does not group a map with fewer than 100 services",
+      "id": "330bc4659d4e93d-b83422989497fc3",
+      "title": "Service map grouping finds each team, named after one of its services",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -88,13 +60,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 95,
-        "column": 27
+        "line": 97,
+        "column": 7
       }
     },
     {
-      "id": "330bc4659d4e93d-0b3958bae714074",
-      "title": "Service map grouping by calls does not group the map of a single service",
+      "id": "330bc4659d4e93d-7b82ec9f3498b68",
+      "title": "Service map grouping puts the services every team calls in the shared group, and those cut off from the rest in the not connected group",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -102,8 +74,92 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 111,
-        "column": 16
+        "line": 114,
+        "column": 90
+      }
+    },
+    {
+      "id": "330bc4659d4e93d-19c9236a9899179",
+      "title": "Service map grouping groups every service by its service.namespace in service-map-grouping, and those with none in a single group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
+        "line": 128,
+        "column": 9
+      }
+    },
+    {
+      "id": "330bc4659d4e93d-2dafcaba43a9801",
+      "title": "Service map grouping groups every service by its kubernetes.namespace in service-map-grouping, and those with none in a single group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
+        "line": 162,
+        "column": 41
+      }
+    },
+    {
+      "id": "330bc4659d4e93d-e78399d247794e4",
+      "title": "Service map grouping groups every service by its service.namespace in service-map-grouping-other, and those with none in a single group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
+        "line": 128,
+        "column": 9
+      }
+    },
+    {
+      "id": "330bc4659d4e93d-7f9ca4bf00a3f1f",
+      "title": "Service map grouping groups every service by its kubernetes.namespace in service-map-grouping-other, and those with none in a single group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
+        "line": 162,
+        "column": 41
+      }
+    },
+    {
+      "id": "330bc4659d4e93d-757e7cc35319e04",
+      "title": "Service map grouping does not group a map with fewer than 100 services",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
+        "line": 223,
+        "column": 14
+      }
+    },
+    {
+      "id": "330bc4659d4e93d-f5090d84fb35fbe",
+      "title": "Service map grouping does not group the map of a single service",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
+        "line": 248,
+        "column": 18
       }
     },
     {

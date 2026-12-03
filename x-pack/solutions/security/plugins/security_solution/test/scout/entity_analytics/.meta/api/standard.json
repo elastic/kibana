@@ -1,5 +1,5 @@
 {
-  "sha1": "1dbb6d172a8d6c9306d1e9d89a770a212195fb8e",
+  "sha1": "7ee298685a3cf60abf90c0c54c511344c3a13f37",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1818,6 +1818,182 @@
       }
     },
     {
+      "id": "ad38957f343ac06-f92c04fa2210ed6",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) writes one report onto the manager entity",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 143,
+        "column": 32
+      }
+    },
+    {
+      "id": "ad38957f343ac06-ff8965c8274fd34",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) writes both reports of a shared manager onto that manager",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 160,
+        "column": 13
+      }
+    },
+    {
+      "id": "ad38957f343ac06-c17ae637017e842",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) writes the report onto every manager when a user has several manager relations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 208,
+        "column": 9
+      }
+    },
+    {
+      "id": "ad38957f343ac06-2d4311317a2081a",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) writes nothing for a user with no manager",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 245,
+        "column": 48
+      }
+    },
+    {
+      "id": "ad38957f343ac06-42fd72539b66ac5",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) drops the relationship when the manager is not in the entity store",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 257,
+        "column": 29
+      }
+    },
+    {
+      "id": "ad38957f343ac06-d6509d71e35eed0",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) drops the relationship when the report is not in the entity store",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 286,
+        "column": 27
+      }
+    },
+    {
+      "id": "ad38957f343ac06-8771cc050c194c9",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) follows a manager change instead of reporting to both managers",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 311,
+        "column": 25
+      }
+    },
+    {
+      "id": "ad38957f343ac06-1a7ace98b24e038",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) moves the report to the new manager when the user is reassigned",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 363,
+        "column": 9
+      }
+    },
+    {
+      "id": "ad38957f343ac06-0f8914251104f18",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) does not clear a supervises relationship on an entity from a different source",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 417,
+        "column": 9
+      }
+    },
+    {
+      "id": "ad38957f343ac06-78c9d0f5393fd98",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) keeps a manager who still has reports after the reset",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 470,
+        "column": 36
+      }
+    },
+    {
+      "id": "ad38957f343ac06-b7b08cb4ab901e1",
+      "title": "Entity Store supervises maintainer (google_workspace, log-inverted) keeps existing relationships when the feed stopped and only expired snapshots remain",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/maintainers/google_workspace_supervises_maintainer.spec.ts",
+        "line": 521,
+        "column": 31
+      }
+    },
+    {
       "id": "7eca0ac9750c8af-eac777ba948903c",
       "title": "Entity Store supervises maintainer (SailPoint, user → user) resolves supervises.ids for a manager's email-keyed reports",
       "expectedStatus": "passed",
@@ -3095,6 +3271,216 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/risk_score/risk_inputs_ranking.spec.ts",
         "line": 132,
         "column": 11
+      }
+    },
+    {
+      "id": "84bd7bae693dd1b-5a3c71247f043ae",
+      "title": "Watchlists - unique names within a space rejects a second watchlist with the same name in the space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_name_uniqueness.spec.ts",
+        "line": 60,
+        "column": 49
+      }
+    },
+    {
+      "id": "84bd7bae693dd1b-a087f938c081dc1",
+      "title": "Watchlists - unique names within a space treats names that differ only by surrounding spaces as the same",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_name_uniqueness.spec.ts",
+        "line": 70,
+        "column": 84
+      }
+    },
+    {
+      "id": "84bd7bae693dd1b-a6fcb2c8e957606",
+      "title": "Watchlists - unique names within a space allows the same name in another space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_name_uniqueness.spec.ts",
+        "line": 76,
+        "column": 24
+      }
+    },
+    {
+      "id": "84bd7bae693dd1b-48566a5769dae3b",
+      "title": "Watchlists - unique names within a space rejects renaming a watchlist onto an existing name",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_name_uniqueness.spec.ts",
+        "line": 80,
+        "column": 40
+      }
+    },
+    {
+      "id": "84bd7bae693dd1b-869f122270c98ca",
+      "title": "Watchlists - unique names within a space lets a watchlist keep its name when other fields change",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_name_uniqueness.spec.ts",
+        "line": 108,
+        "column": 27
+      }
+    },
+    {
+      "id": "84bd7bae693dd1b-619601c2ba424bb",
+      "title": "Watchlists - unique names within a space does not let a user create a watchlist with a system watchlist name",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_name_uniqueness.spec.ts",
+        "line": 120,
+        "column": 23
+      }
+    },
+    {
+      "id": "84bd7bae693dd1b-bb684571f3d5de7",
+      "title": "Watchlists - unique names within a space treats special characters in names as plain text",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_name_uniqueness.spec.ts",
+        "line": 125,
+        "column": 97
+      }
+    },
+    {
+      "id": "d9a98f1488831e4-53cbf8d852ad6d6",
+      "title": "Watchlists - updating a watchlist together with its data sources adds a data source and renames the watchlist in one request",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_update_with_sources.spec.ts",
+        "line": 99,
+        "column": 30
+      }
+    },
+    {
+      "id": "d9a98f1488831e4-401dcaafb3ea66d",
+      "title": "Watchlists - updating a watchlist together with its data sources removes the data source when empty entitySources array is provided",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_update_with_sources.spec.ts",
+        "line": 114,
+        "column": 24
+      }
+    },
+    {
+      "id": "d9a98f1488831e4-103978a4e088806",
+      "title": "Watchlists - updating a watchlist together with its data sources leaves the data sources alone when the request does not mention them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_update_with_sources.spec.ts",
+        "line": 131,
+        "column": 32
+      }
+    },
+    {
+      "id": "d9a98f1488831e4-72fe7899ac4fb7c",
+      "title": "Watchlists - updating a watchlist together with its data sources rejects a name another watchlist uses and leaves the data source as it was",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_update_with_sources.spec.ts",
+        "line": 144,
+        "column": 80
+      }
+    },
+    {
+      "id": "d9a98f1488831e4-0db07a593e81e09",
+      "title": "Watchlists - updating a watchlist together with its data sources switches from an entity store source to an index source and renames in one request",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_update_with_sources.spec.ts",
+        "line": 167,
+        "column": 22
+      }
+    },
+    {
+      "id": "d9a98f1488831e4-1b05e0998c43bdc",
+      "title": "Watchlists - updating a watchlist together with its data sources keeps the index source when switching to an entity store source fails on a taken name, and switches once the name is free",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_update_with_sources.spec.ts",
+        "line": 199,
+        "column": 32
+      }
+    },
+    {
+      "id": "d9a98f1488831e4-110dfe36e5bdbd5",
+      "title": "Watchlists - updating a watchlist together with its data sources rejects more than one data source for a watchlist that is not managed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_update_with_sources.spec.ts",
+        "line": 243,
+        "column": 51
+      }
+    },
+    {
+      "id": "d9a98f1488831e4-40fbd7cc760e1c6",
+      "title": "Watchlists - updating a watchlist together with its data sources rejects an entity store source without a query",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/watchlist_update_with_sources.spec.ts",
+        "line": 264,
+        "column": 7
       }
     }
   ]

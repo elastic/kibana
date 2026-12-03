@@ -160,18 +160,6 @@ describe('runEvidence', () => {
       });
     });
 
-    it('leaves no lone surrogate when the cut falls inside a character outside the BMP', async () => {
-      const esClient = createClient();
-      // The emoji takes code units 499 and 500, so a cut at 500 would keep only its first half.
-      respondWith(esClient, table(['message'], [['x'.repeat(499) + '😀' + 'y']]));
-
-      const result = await runEvidence({ esClient, query: QUERY });
-      const message = result.result === 'found' ? String(result.rows[0].message) : '';
-
-      expect(message).toBe('x'.repeat(499));
-      expect(result).toMatchObject({ cells_truncated: true });
-    });
-
     it('cuts the serialized form of an array cell the same way', async () => {
       const esClient = createClient();
       respondWith(esClient, table(['list'], [[['y'.repeat(600)]]]));

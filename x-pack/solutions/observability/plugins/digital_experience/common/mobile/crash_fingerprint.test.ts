@@ -9,6 +9,7 @@ import { esql } from '@elastic/esql';
 import {
   IOS_REPORT_OS_VERSION_RULE,
   IOS_REPORT_RELEASE_RULE,
+  canBeComputedFingerprint,
   crashFingerprint,
   crashFrameRuleFlags,
 } from './crash_fingerprint';
@@ -81,7 +82,11 @@ describe('crash fingerprint rules', () => {
 
   it("groups iOS reports without a crashed thread by type, never by their header's identifier", () => {
     expect(fingerprintOf('iosHeaderOnlyA')).toBe(fingerprintOf('iosHeaderOnlyB'));
-    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.iosHeaderOnlyA)).toBe('');
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.iosHeaderOnlyA)).toBe('ios:');
+  });
+
+  it('never groups an iOS report without frames with a crash of its type without a stack trace', () => {
+    expect(fingerprintOf('iosHeaderOnlyA')).not.toBe(fingerprintOf('noStacktrace'));
   });
 
   it('ignores the address of a symbolicated iOS frame, which changes per launch', () => {
@@ -99,6 +104,63 @@ describe('crash fingerprint rules', () => {
     );
   });
 
+  it('groups the JavaScript errors EDOT React Native reports itself by frames, lines and columns aside', () => {
+    expect(fingerprintOf('javascriptSourceA')).toBe(fingerprintOf('javascriptSourceB'));
+    expect(fingerprintOf('javascriptSourceCoreA')).toBe(fingerprintOf('javascriptSourceCoreB'));
+    expect(fingerprintOf('javascriptSourceA')).not.toBe(
+      fingerprintOf('javascriptSourceOtherCaller')
+    );
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceA)).toBe(
+      '    at submitTransfer (index.android.bundle)\n    at onPress (index.android.bundle)'
+    );
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceCoreA)).toBe(
+      'submitTransfer@main.jsbundle\nonPress@main.jsbundle'
+    );
+  });
+
+  it('keeps the crash site of a JavaScriptCore stack, which has no message line', () => {
+    expect(fingerprintOf('javascriptSourceCoreA')).not.toBe(
+      fingerprintOf('javascriptSourceCoreOtherCaller')
+    );
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceCoreOneFrame)).toBe(
+      'submitTransfer@main.jsbundle'
+    );
+  });
+
+  it('keeps the native frames a JavaScriptCore stack starts with when a native function crashes', () => {
+    expect(fingerprintOf('javascriptSourceCoreNativeParse')).not.toBe(
+      fingerprintOf('javascriptSourceCoreNativeStringify')
+    );
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceCoreNativeParse)).toBe(
+      'parse@[native code]\nsubmitTransfer@main.jsbundle\nonPress@main.jsbundle'
+    );
+  });
+
+  it('groups a JavaScript error EDOT React Native reports without frames by message', () => {
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceNoFrames)).toBe(
+      "undefined is not an object (evaluating 'payee.iban')"
+    );
+    expect(fingerprintOf('javascriptSourceHeaderLine')).toBe(
+      fingerprintOf('javascriptSourceNoFrames')
+    );
+  });
+
+  it('leaves out every line of a message that spans lines, whatever they say', () => {
+    expect(fingerprintOf('javascriptSourceMultilineA')).toBe(
+      fingerprintOf('javascriptSourceMultilineB')
+    );
+    expect(fingerprintOf('javascriptSourceMultilineA')).toBe(fingerprintOf('javascriptSourceA'));
+  });
+
+  it("doesn't take a message ending in a time for a frame", () => {
+    expect(fingerprintOf('javascriptSourceTimedA')).toBe(fingerprintOf('javascriptSourceTimedB'));
+    expect(fingerprintOf('javascriptSourceTimedA')).toBe(fingerprintOf('javascriptSourceA'));
+    // Without frames, grouped by its message, not by a stack left empty.
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceTimedNoFrames)).toBe(
+      "undefined is not an object (evaluating 'payee.iban')"
+    );
+  });
+
   it("tells an iOS report by how it starts, not by a line an error's message can repeat", () => {
     expect(isIosReportOf(CRASH_FINGERPRINT_CASES.iosLaunchA)).toBe(true);
     expect(isIosReportOf(CRASH_FINGERPRINT_CASES.jvmMentioningCrashed)).toBe(false);
@@ -111,6 +173,21 @@ describe('crash fingerprint rules', () => {
 
   it('keeps the stored fingerprint over the computed one', () => {
     expect(fingerprintOf('stored')).toBe('ingest-fingerprint');
+  });
+});
+
+describe('canBeComputedFingerprint', () => {
+  it('accepts every fingerprint Elasticsearch computes', () => {
+    const { stored, ...computed } = EXPECTED_CRASH_FINGERPRINTS;
+    Object.values(computed).forEach((fingerprint) =>
+      expect(canBeComputedFingerprint(fingerprint)).toBe(true)
+    );
+    expect(canBeComputedFingerprint(stored)).toBe(false);
+  });
+
+  it('rejects a key SHA256 never prints', () => {
+    expect(canBeComputedFingerprint('A'.repeat(64))).toBe(false);
+    expect(canBeComputedFingerprint('a'.repeat(63))).toBe(false);
   });
 });
 
@@ -158,11 +235,18 @@ describe('crashFingerprint', () => {
   const printed = esql`FROM logs`.pipe`EVAL fingerprint = ${crashFingerprint()}`.print('basic');
 
   it('prefers the stored fingerprint', () => {
-    expect(printed).toContain('COALESCE(`attributes.exception.fingerprint`, SHA256(');
+    expect(printed).toContain('COALESCE(`attributes.elastic.error.grouping_key`, SHA256(');
   });
 
-  it('reads JavaScript errors from their message and other crashes from their stack trace', () => {
-    expect(printed).toContain('`attributes.exception.type` LIKE "*JavascriptException"');
+  it('reads JavaScript errors from their stack or message, other crashes from their stack trace', () => {
+    expect(printed).toContain(
+      '`attributes.elastic.exception.source` == "javascript" AND REPLACE(REPLACE(`attributes.exception.stacktrace`,'
+    );
+    // Only a stack with frames left is grouped on them.
+    expect(printed).toContain('"$1") != ""');
+    expect(printed).toContain(
+      '`attributes.exception.type` LIKE "*JavascriptException" OR `attributes.elastic.exception.source` == "javascript"'
+    );
     expect(printed).toContain('REPLACE(`attributes.exception.message`, "(?s)\\\\n.*", "")');
     expect(printed).toContain('`attributes.exception.stacktrace` LIKE "Incident Identifier:*"');
   });
