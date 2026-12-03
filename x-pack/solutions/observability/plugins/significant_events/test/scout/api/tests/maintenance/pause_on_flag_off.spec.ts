@@ -16,6 +16,7 @@ import { computeRuleId } from '../../../../../server/lib/knowledge_indicators/he
 import { NIGHTSHIFT_FLAG_SETTLE_MS } from '../../../../../server/lib/maintenance/when_nightshift_turns_off';
 import { significantEventsApiTest as apiTest } from '../../fixtures';
 import { COMMON_API_HEADERS, PUBLIC_API_HEADERS } from '../../fixtures/constants';
+import { listPausedSpaceIds, toSpaceIds } from '../../fixtures/spaces';
 
 // A shared managed workflow, installed as soon as Significant Events is available. Every space
 // uses it, so the pause leaves it enabled.
@@ -48,33 +49,6 @@ const unsetAlertingV2 = async (kbnClient: KbnClient) => {
     path: ALERTING_V2_ENABLED_SETTING_PATH,
     method: 'DELETE',
   });
-};
-
-const isSpaceList = (value: unknown): value is Array<{ id: string }> =>
-  Array.isArray(value) &&
-  value.every((space) => typeof space === 'object' && space !== null && 'id' in space);
-
-const toSpaceIds = (value: unknown): string[] =>
-  isSpaceList(value) ? value.map(({ id }) => id) : [];
-
-const hasMaintenanceState = (value: unknown): value is { state: string } =>
-  typeof value === 'object' && value !== null && 'state' in value;
-
-/** Ids of the spaces whose Significant Events activity is paused right now. */
-const listPausedSpaceIds = async (kbnClient: KbnClient): Promise<Set<string>> => {
-  const spaceIds = toSpaceIds(await kbnClient.spaces.list());
-  const states = await Promise.all(
-    spaceIds.map(async (id) => {
-      const { data } = await kbnClient.request<unknown>({
-        method: 'GET',
-        path: `/s/${id}/internal/significant_events/maintenance/_status`,
-        headers: COMMON_API_HEADERS,
-        ignoreErrors: [403, 404],
-      });
-      return { id, state: hasMaintenanceState(data) ? data.state : undefined };
-    })
-  );
-  return new Set(states.filter(({ state }) => state === 'paused').map(({ id }) => id));
 };
 
 interface IRoleSessions {
@@ -264,8 +238,9 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ apiServices, apiClient, kbnClient, samlAuth }) => {
-      // The enable gate (up to 30s read timeout) plus the resume retry (up to 30s) can pass the 60s default.
-      apiTest.setTimeout(120_000);
+      // Worst case before the source delete: enable gate 30s, default-space resume 30s,
+      // per-space resume 30s and query delete 45s, about 135s, past the 60s default.
+      apiTest.setTimeout(240_000);
       const cleanupFailures: unknown[] = [];
       const runCleanup = async (cleanup: () => Promise<unknown>) => {
         try {

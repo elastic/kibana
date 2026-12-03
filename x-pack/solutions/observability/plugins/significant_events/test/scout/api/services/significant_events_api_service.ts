@@ -142,23 +142,37 @@ export function getSignificantEventsTestApiService({
         'significantEventsTestApi.resumeSignificantEvents',
         async () => {
           const deadline = Date.now() + RESUME_PROPAGATION_TIMEOUT_MS;
+          let lastError: unknown;
           while (true) {
-            const { status } = await kbnClient.request({
-              method: 'POST',
-              path: `${
-                spaceId ? `/s/${spaceId}` : ''
-              }/internal/significant_events/maintenance/_resume`,
-              headers: COMMON_API_HEADERS,
-              // A space that no longer exists answers 404 and has nothing to resume.
-              ignoreErrors: [403, 404],
-            });
-            if (status !== 403) {
-              return;
-            }
-            if (Date.now() >= deadline) {
+            const remainingMs = deadline - Date.now();
+            if (remainingMs <= 0) {
               throw new Error(
-                `Resume still rejected (403) ${RESUME_PROPAGATION_TIMEOUT_MS}ms after enabling the flag`
+                `Resume still rejected (403) or failing ${RESUME_PROPAGATION_TIMEOUT_MS}ms after enabling the flag`,
+                { cause: lastError }
               );
+            }
+            const signal = timeoutSignal(remainingMs);
+            try {
+              const { status } = await kbnClient.request({
+                method: 'POST',
+                path: `${
+                  spaceId ? `/s/${spaceId}` : ''
+                }/internal/significant_events/maintenance/_resume`,
+                headers: COMMON_API_HEADERS,
+                // A space that no longer exists answers 404 and has nothing to resume.
+                ignoreErrors: [403, 404],
+                retries: 0,
+                signal,
+              });
+              if (status !== 403) {
+                return;
+              }
+            } catch (error) {
+              lastError = error;
+              // Each request has its own deadline and retries are disabled. Continue polling
+              // through transient request failures until the shared deadline expires.
+            } finally {
+              signal.dispose();
             }
             await delay(RESUME_RETRY_INTERVAL_MS);
           }

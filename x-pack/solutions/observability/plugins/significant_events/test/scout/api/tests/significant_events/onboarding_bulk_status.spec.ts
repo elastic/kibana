@@ -11,45 +11,12 @@ import type { KbnClient } from '@kbn/scout-oblt';
 import { v4 as uuidv4 } from 'uuid';
 import { significantEventsApiTest as apiTest } from '../../fixtures';
 import { COMMON_API_HEADERS } from '../../fixtures/constants';
+import { listPausedSpaceIds, toSpaceIds } from '../../fixtures/spaces';
 
 const BULK_STATUS_ENDPOINT = 'internal/streams/onboarding/_bulk_status';
 // On Cloud a flag override only applies on the node that served the PUT; the others pick it up
 // through core's ~10s dynamic config poll.
 const FLAG_PROPAGATION_POLL_OPTIONS = { timeout: 45_000, intervals: [1_000] };
-
-const toSpaceIds = (value: unknown): string[] =>
-  Array.isArray(value) &&
-  value.every(
-    (space) =>
-      typeof space === 'object' && space !== null && 'id' in space && typeof space.id === 'string'
-  )
-    ? value.map((space) => space.id)
-    : [];
-
-const listPausedSpaceIds = async (kbnClient: KbnClient): Promise<Set<string>> => {
-  const spaceIds = toSpaceIds(await kbnClient.spaces.list());
-  const states = await Promise.all(
-    spaceIds.map(async (id) => {
-      const { data } = await kbnClient.request<unknown>({
-        method: 'GET',
-        path: `/s/${id}/internal/significant_events/maintenance/_status`,
-        headers: COMMON_API_HEADERS,
-        ignoreErrors: [403, 404],
-      });
-      return {
-        id,
-        state:
-          typeof data === 'object' &&
-          data !== null &&
-          'state' in data &&
-          typeof data.state === 'string'
-            ? data.state
-            : undefined,
-      };
-    })
-  );
-  return new Set(states.filter(({ state }) => state === 'paused').map(({ id }) => id));
-};
 
 const resumeNewlyPausedSpaces = async ({
   kbnClient,
@@ -66,12 +33,28 @@ const resumeNewlyPausedSpaces = async ({
     return;
   }
 
-  const spaceIds = toSpaceIds(await kbnClient.spaces.list());
-  await Promise.all(
-    spaceIds
-      .filter((id) => !spaceIdsPausedBeforeTest.has(id))
-      .map((id) => resumeSignificantEvents(id === 'default' ? undefined : { spaceId: id }))
+  const resume = (ids: string[]) =>
+    Promise.all(
+      ids.map((id) => resumeSignificantEvents(id === 'default' ? undefined : { spaceId: id }))
+    );
+  const spaceIds = toSpaceIds(await kbnClient.spaces.list()).filter(
+    (id) => !spaceIdsPausedBeforeTest.has(id)
   );
+  await resume(spaceIds);
+
+  // A node that still saw the flag off can pause a space after its resume, so check the state and
+  // resume again whatever reads paused.
+  await expect
+    .poll(
+      async () => {
+        const pausedSpaceIds = await listPausedSpaceIds(kbnClient);
+        const stillPaused = spaceIds.filter((id) => pausedSpaceIds.has(id));
+        await resume(stillPaused);
+        return stillPaused;
+      },
+      { ...FLAG_PROPAGATION_POLL_OPTIONS, message: 'every resumed space stays resumed' }
+    )
+    .toStrictEqual([]);
 };
 
 apiTest.describe(
@@ -122,11 +105,16 @@ apiTest.describe(
     apiTest(
       'returns 403 when significant events is disabled',
       async ({ apiClient, samlAuth, apiServices, kbnClient }) => {
-        apiTest.setTimeout(120_000);
+        // Worst case: 45s flag-off poll, 30s enable, 30s resume and a 45s resumed-state poll.
+        apiTest.setTimeout(240_000);
         const { cookieHeader } = await samlAuth.asStreamsAdmin();
         const sourceIds = [uuidv4()];
         let spaceIdsPausedBeforeTest = new Set<string>();
         let disableAttempted = false;
+
+        let testError: unknown;
+        let testFailed = false;
+        const cleanupFailures: unknown[] = [];
 
         try {
           spaceIdsPausedBeforeTest = await listPausedSpaceIds(kbnClient);
@@ -149,16 +137,38 @@ apiTest.describe(
               }
             )
             .toBe(403);
-        } finally {
+        } catch (error) {
+          testFailed = true;
+          testError = error;
+        }
+
+        try {
           await apiServices.significantEventsTest.enableSignificantEvents();
-          // Flag-off pauses every space and turning the flag back on does not resume.
+        } catch (error) {
+          cleanupFailures.push(error);
+        }
+        // Flag-off pauses every space and turning the flag back on does not resume.
+        try {
           await resumeNewlyPausedSpaces({
             kbnClient,
             disableAttempted,
             spaceIdsPausedBeforeTest,
             resumeSignificantEvents: apiServices.significantEventsTest.resumeSignificantEvents,
           });
+        } catch (error) {
+          cleanupFailures.push(error);
         }
+
+        if (cleanupFailures.length === 0) {
+          if (testFailed) {
+            throw testError;
+          }
+          return;
+        }
+        throw new AggregateError(
+          testFailed ? [testError, ...cleanupFailures] : cleanupFailures,
+          'Failed to clean up the onboarding bulk status test'
+        );
       }
     );
   }
