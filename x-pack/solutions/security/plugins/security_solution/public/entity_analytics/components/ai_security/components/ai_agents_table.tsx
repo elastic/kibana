@@ -25,6 +25,7 @@ import { getKindCounts } from '../sessions/agent_groups';
 import type { TopDetection } from '../sessions/build_detections';
 import { getRowApproval, hasSuspiciousActivity, runsUnattended } from './agent_filters';
 import { getAgentIconType } from './agent_logo';
+import { ASSET_KIND_LABEL, getAssetKind } from '../inventory/asset_kind';
 import { TopDetectionBadge } from './detection_badge';
 import { EmptyReason } from './empty_reason';
 import { SeenByCell } from './seen_by_cell';
@@ -52,6 +53,7 @@ import {
   GROUPED_BY_INSTALL,
   NO_LAST_SEEN_REASON,
   NO_PERSON_REASON,
+  NO_PERSON_WHY,
   OPEN_SESSIONS_OF_GROUP,
   SESSION_KIND_COUNT,
 } from '../translations';
@@ -207,8 +209,12 @@ export const AiAgentsTable = memo(
           width: '14%',
           truncateText: true,
           sortable: true,
-          render: (kind: AgentGroupRow['kind']) => (
-            <span data-test-subj="aiAgentsTableGroupedBy">{GROUPED_BY[kind]}</span>
+          render: (kind: AgentGroupRow['kind'], row: AgentGroupRow) => (
+            <EuiToolTip content={GROUPED_BY[kind]} display="block">
+              <span data-test-subj="aiAgentsTableGroupedBy" tabIndex={0}>
+                {ASSET_KIND_LABEL[getAssetKind(row)]}
+              </span>
+            </EuiToolTip>
           ),
         },
         {
@@ -280,7 +286,11 @@ export const AiAgentsTable = memo(
                 ) : row.person ? (
                   <span data-test-subj="aiAgentsTablePerson">{row.person.name}</span>
                 ) : (
-                  <EmptyReason text={NO_PERSON_REASON} />
+                  <EuiToolTip content={NO_PERSON_WHY} display="block">
+                    <span tabIndex={0} data-test-subj="aiAgentsTableNoPerson">
+                      {NO_PERSON_REASON}
+                    </span>
+                  </EuiToolTip>
                 ),
             },
             {

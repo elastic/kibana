@@ -37,8 +37,57 @@ export interface ListSessionsResult {
     readonly sessionsInWindow: number;
     /** Sessions returned. */
     readonly sessions: number;
+    /** What each source supplied in the window, before the filter. */
+    readonly bySource: Readonly<Record<string, SourceStats>>;
   };
 }
+
+export interface SourceStats {
+  /** Sessions, in the source's own unit, that this source contributed to. */
+  readonly sessions: number;
+  /** The newest record the source sent for a session in the window. */
+  readonly lastRecordAt?: string;
+  /** `stored` only: when the job last wrote a summary this source contributed to. */
+  readonly lastWrittenAt?: string;
+  /** Every session of the source is generated, not collected. */
+  readonly mockOnly: boolean;
+}
+
+/** Per source: how many sessions it contributed to, the newest record it sent, and whether all of it is mock. */
+export const summariseSources = (
+  summaries: readonly AiAgentSessionSummary[]
+): Record<string, SourceStats> => {
+  const stats = new Map<
+    string,
+    { sessions: number; last?: string; written?: string; mock: number }
+  >();
+  summaries.forEach((summary) => {
+    const stamp = summary.event.end ?? summary.event.start;
+    summary.ai_agent_session.sources.forEach((source) => {
+      const current = stats.get(source) ?? { sessions: 0, mock: 0 };
+      stats.set(source, {
+        sessions: current.sessions + 1,
+        last: !current.last || stamp > current.last ? stamp : current.last,
+        written:
+          summary.event.ingested && (!current.written || summary.event.ingested > current.written)
+            ? summary.event.ingested
+            : current.written,
+        mock: current.mock + (summary.tags?.includes('poc-mock') ? 1 : 0),
+      });
+    });
+  });
+  return Object.fromEntries(
+    [...stats.entries()].map(([source, { sessions, last, written, mock }]) => [
+      source,
+      {
+        sessions,
+        ...(last && { lastRecordAt: last }),
+        ...(written && { lastWrittenAt: written }),
+        mockOnly: mock === sessions,
+      },
+    ])
+  );
+};
 
 /** Counts the rows the readers' ES|QL queries return, so a read can say how much it read. */
 const withRowCount = (esClient: ElasticsearchClient) => {
@@ -118,6 +167,7 @@ export const listSessions = async ({
         recordsRead: summaries.length,
         sessionsInWindow: summaries.length,
         sessions: selected.length,
+        bySource: summariseSources(summaries),
       },
     };
   }
@@ -141,6 +191,7 @@ export const listSessions = async ({
       queries: tally.queries,
       sessionsInWindow: all.length,
       sessions: selected.length,
+      bySource: summariseSources(all),
     },
   };
 };

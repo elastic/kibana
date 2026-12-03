@@ -36,15 +36,15 @@ export const NAV_LINK_LABEL = i18n.translate(
 
 export const TILES_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.title',
-  { defaultMessage: 'Agents that need your attention' }
+  { defaultMessage: 'Filter the inventory' }
 );
 export const TILE_SUSPICIOUS_ACTIVITY_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.suspiciousActivity.title',
-  { defaultMessage: 'Suspicious activity' }
+  { defaultMessage: 'Open high or critical alerts' }
 );
 export const TILE_SUSPICIOUS_ACTIVITY_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.suspiciousActivity.description',
-  { defaultMessage: 'Open high or critical alerts in the last 7 days' }
+  { defaultMessage: 'Assets with an open high or critical alert, last 30 days' }
 );
 export const SUSPICIOUS_ACTIVITY_BADGE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.suspiciousActivityBadge',
@@ -55,17 +55,17 @@ export const SUSPICIOUS_ACTIVITY_BADGE_TOOLTIP = (count: number) =>
     'xpack.securitySolution.entityAnalytics.aiSecurity.suspiciousActivityBadgeTooltip',
     {
       defaultMessage:
-        '{count, plural, one {# open high or critical alert} other {# open high or critical alerts}} in the last 7 days',
+        '{count, plural, one {# open high or critical alert} other {# open high or critical alerts}} in the last 30 days',
       values: { count },
     }
   );
 export const TILE_UNSANCTIONED_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.unsanctioned.title',
-  { defaultMessage: 'Unsanctioned' }
+  { defaultMessage: 'Not approved' }
 );
 export const TILE_APPROVAL_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.unsanctioned.approvalDescription',
-  { defaultMessage: 'A tool or an account that is not on the approved lists' }
+  { defaultMessage: 'Assets whose tool or account is not approved by a policy, last 30 days' }
 );
 export const NOT_APPROVED_BADGE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.badges.notApproved',
@@ -282,7 +282,7 @@ export const TAB_SESSIONS = i18n.translate(
 );
 export const TAB_AGENTS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tabs.agents',
-  { defaultMessage: 'Agents' }
+  { defaultMessage: 'Inventory' }
 );
 export const SESSIONS_EMPTY_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.emptyTitle',
@@ -411,7 +411,7 @@ export const DETECTION_BADGE_TOOLTIP = (rule: string, severity: string, alerts: 
   });
 export const DETECTIONS_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.detections.title',
-  { defaultMessage: 'Detections in the last 7 days' }
+  { defaultMessage: 'Detections in the last 30 days' }
 );
 export const DETECTION_COUNTS = (alerts: number, agents: number) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.detections.counts', {
@@ -564,7 +564,33 @@ export const SESSION_OPEN_NO_AGENT = i18n.translate(
 
 export const COLUMN_GROUPED_BY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.groupedBy',
-  { defaultMessage: 'Grouped by' }
+  { defaultMessage: 'Kind' }
+);
+export const NO_PERSON_WHY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.noPersonWhy',
+  {
+    defaultMessage:
+      "No identity provider row in Entity Store has this account's email, so there is no person to link it to. The account is the vendor's record and not an authenticated person.",
+  }
+);
+export const LINKED_ACCOUNTS = (linked: number, unlinked: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.linkedAccounts', {
+    defaultMessage:
+      '{linked, plural, one {# account is} other {# accounts are}} linked to a person, and {unlinked} {unlinked, plural, one {is} other {are}} not.',
+    values: { linked, unlinked },
+  });
+export const SHOW_UNLINKED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.showUnlinked',
+  { defaultMessage: 'Show the accounts not linked' }
+);
+export const MOCK_SWITCH = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.mockSwitch', {
+    defaultMessage: 'Count mock data ({count})',
+    values: { count },
+  });
+export const WINDOW_LINE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.windowLine',
+  { defaultMessage: 'Every count and list on this page covers the last 30 days.' }
 );
 
 export const GROUPED_BY_ACCOUNT = i18n.translate(
@@ -602,7 +628,7 @@ export const COLUMN_PERSON_RISK_TOOLTIP = i18n.translate(
 
 export const NO_PERSON_REASON = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.noPersonReason',
-  { defaultMessage: 'Not linked to a person' }
+  { defaultMessage: 'Account not linked to a person' }
 );
 
 export const SESSION_KIND_COUNT = (

@@ -11,11 +11,11 @@ import { getSessionGroup } from './agent_groups';
 import type { SessionRecord } from './session_records';
 
 /** Open high or critical alerts from this many days count as suspicious activity, and the detections strip reads the same window. */
-export const ALERT_WINDOW_DAYS = 7;
+export const ALERT_WINDOW_DAYS = 30;
 
 export interface GroupAlertCounts {
   readonly open: number;
-  /** Open high or critical alerts from the last 7 days: the "Suspicious activity" signal. */
+  /** Open high or critical alerts from the last 30 days: the "Suspicious activity" signal. */
   readonly recentSevere: number;
 }
 

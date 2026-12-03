@@ -145,10 +145,11 @@ export const SessionsTable = memo(
                       <EuiText
                         size="s"
                         className="eui-textTruncate"
-                        title={detection.rule}
+                        title={detection.evidence ?? detection.rule}
                         data-test-subj="aiSecuritySessionsWhy"
                       >
-                        <strong>{getShortRuleName(detection.rule)}</strong>
+                        {/* What happened and the command lead. The rule that fired is second. */}
+                        <strong>{detection.evidence ?? getShortRuleName(detection.rule)}</strong>
                       </EuiText>
                     </EuiFlexItem>
                     {detection.alertCount > 1 && (
@@ -171,11 +172,10 @@ export const SessionsTable = memo(
                       size="xs"
                       color="subdued"
                       className="eui-textTruncate"
-                      title={detection.evidence}
-                      css={({ euiTheme }) => ({ fontFamily: euiTheme.font.familyCode })}
+                      title={detection.rule}
                       data-test-subj="aiSecuritySessionsEvidence"
                     >
-                      {detection.evidence}
+                      {getShortRuleName(detection.rule)}
                     </EuiText>
                   </EuiFlexItem>
                 )}

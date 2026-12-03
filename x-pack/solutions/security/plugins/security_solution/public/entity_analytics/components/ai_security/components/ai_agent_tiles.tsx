@@ -109,7 +109,7 @@ export const AiAgentTiles = ({
             <SignalCard
               card={card}
               selected={activeTile === tileId}
-              timeRange="7d"
+              timeRange="30d"
               onToggle={() => onToggleTile(tileId)}
             />
           </div>

@@ -36,6 +36,17 @@ export interface SessionsListStats {
   readonly queries?: number;
   readonly sessionsInWindow: number;
   readonly sessions: number;
+  readonly bySource: Readonly<
+    Record<
+      string,
+      {
+        readonly sessions: number;
+        readonly lastRecordAt?: string;
+        readonly lastWrittenAt?: string;
+        readonly mockOnly: boolean;
+      }
+    >
+  >;
 }
 
 interface SessionsListResponse {

@@ -12,9 +12,11 @@ import {
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLink,
   EuiNotificationBadge,
   EuiPanel,
   EuiSpacer,
+  EuiSwitch,
   EuiTab,
   EuiTabs,
   EuiText,
@@ -26,11 +28,22 @@ import { SecuritySolutionPageWrapper } from '../../common/components/page_wrappe
 import { HeaderPage } from '../../common/components/header_page';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
-import { useApprovedLists } from '../components/ai_security/hooks/use_policies';
+import { useApprovedLists, usePolicyFindings } from '../components/ai_security/hooks/use_policies';
+import { SourcesTab } from '../components/ai_security/sources/sources_tab';
 import { PoliciesTab } from '../components/ai_security/policies/policies_tab';
+import { NeedsReviewPanel } from '../components/ai_security/inventory/needs_review_panel';
+import {
+  buildNeedsReview,
+  type NeedsReviewItem,
+} from '../components/ai_security/inventory/needs_review';
+import {
+  ASSET_KIND_PLURAL,
+  countByAssetKind,
+} from '../components/ai_security/inventory/asset_kind';
 import { PolicyFindingFlyout } from '../components/ai_security/policies/finding_flyout';
 import type { PolicyFinding } from '../../../common/entity_analytics/ai_security/policies/policy_types';
 import { TAB_POLICIES } from '../components/ai_security/policies/tab_label';
+import { TAB_SOURCES } from '../components/ai_security/sources/tab_label';
 import { useAgentGroups } from '../components/ai_security/hooks/use_agent_groups';
 import { useStartSessionJob } from '../components/ai_security/hooks/use_start_session_job';
 import { AiAgentsTable, getGroupLabel } from '../components/ai_security/components/ai_agents_table';
@@ -86,12 +99,16 @@ import {
   SESSION_KIND_COUNT,
   TAB_AGENTS,
   TAB_SESSIONS,
+  LINKED_ACCOUNTS,
+  MOCK_SWITCH,
+  SHOW_UNLINKED,
   TILES_TITLE,
+  WINDOW_LINE,
 } from '../components/ai_security/translations';
 
 export const AI_SECURITY_PAGE_TEST_ID = 'entityAnalyticsAiSecurityPage';
 
-type PageTab = 'sessions' | 'agents' | 'policies';
+type PageTab = 'sessions' | 'agents' | 'policies' | 'sources';
 
 const STORE_FREE_TILES: readonly AiAgentTileId[] = ['suspiciousActivity'];
 
@@ -105,7 +122,20 @@ const countByKind = (kinds: readonly SessionKind[]): Partial<Record<SessionKind,
 export const EntityAnalyticsAiSecurityPage = () => {
   const inventory = useAgentGroups();
   const approved = useApprovedLists();
-  const { rows, isLoading, isError, storeInstalled } = inventory;
+  const { rows: allRows, isLoading, isError, storeInstalled } = inventory;
+  // Mock rows stay in the list and sort after the real ones. They count in the headline numbers only when asked.
+  const [includeMock, setIncludeMock] = useState(false);
+  const [onlyUnlinked, setOnlyUnlinked] = useState(false);
+  const mockCount = useMemo(() => allRows.filter(({ mockOnly }) => mockOnly).length, [allRows]);
+  const rows = useMemo(
+    () => [...allRows].sort((a, b) => Number(!!a.mockOnly) - Number(!!b.mockOnly)),
+    [allRows]
+  );
+  const countedRows = useMemo(
+    () => (includeMock ? rows : rows.filter(({ mockOnly }) => !mockOnly)),
+    [rows, includeMock]
+  );
+  const policyFindings = usePolicyFindings();
   const { openAiAgentSessionFlyout } = useFlyoutApi();
   const sourceData = useSourceData();
   const sourcesMissingData = [...(sourceData.data?.values() ?? [])].some((sending) => !sending);
@@ -126,6 +156,19 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [sessionRecords.data, sessionAlerts.data]
   );
 
+  const accountRows = useMemo(
+    () => countedRows.filter(({ kind }) => kind === 'account'),
+    [countedRows]
+  );
+  const needsReview = useMemo(
+    () =>
+      buildNeedsReview({
+        findings: policyFindings.data?.findings ?? [],
+        sessions: allSessionRows,
+        includeMock,
+      }),
+    [policyFindings.data, allSessionRows, includeMock]
+  );
   const [activeTile, setActiveTile] = useState<AiAgentTileId | null>(null);
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<PageTab>('agents');
@@ -133,7 +176,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const [activeDetection, setActiveDetection] = useState<string | null>(null);
   // A grouping whose sessions the Sessions tab shows. Set by opening a row of the Agents tab.
   const [sessionGroup, setSessionGroup] = useState<AgentGroupRow | null>(null);
-  const detections = useDetections(rows, inventory.detectionCounts);
+  const detections = useDetections(countedRows, inventory.detectionCounts);
 
   const sessionRows = useMemo(
     () =>
@@ -148,9 +191,12 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [approved.lists]
   );
   const shownRows = useMemo(() => {
-    const tileRows = activeTile
-      ? rows.filter((row) => matchesTile(activeTile, row, tileContext))
+    const linkedRows = onlyUnlinked
+      ? rows.filter((row) => row.kind === 'account' && !row.person)
       : rows;
+    const tileRows = activeTile
+      ? linkedRows.filter((row) => matchesTile(activeTile, row, tileContext))
+      : linkedRows;
     const detectionRowIds = activeDetection
       ? new Set(detections.strip.find(({ rule }) => rule === activeDetection)?.rowIds)
       : undefined;
@@ -158,7 +204,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
       ? tileRows.filter(({ key }) => detectionRowIds.has(key))
       : tileRows;
     return filterBySearch(detectionRows, search);
-  }, [rows, activeTile, activeDetection, detections.strip, tileContext, search]);
+  }, [rows, activeTile, activeDetection, detections.strip, tileContext, search, onlyUnlinked]);
 
   const onToggleTile = useCallback(
     (tileId: AiAgentTileId) => setActiveTile((current) => (current === tileId ? null : tileId)),
@@ -215,6 +261,12 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [sessionRecords.data, openAiAgentSessionFlyout]
   );
 
+  const onOpenNeedsReview = useCallback(
+    (item: NeedsReviewItem) =>
+      item.kind === 'finding' ? onOpenFinding(item.finding) : onOpenSession(item.row),
+    [onOpenFinding, onOpenSession]
+  );
+
   return (
     <SecuritySolutionPageWrapper data-test-subj={AI_SECURITY_PAGE_TEST_ID}>
       <HeaderPage
@@ -229,7 +281,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
           onClick={() => setTab('agents')}
           append={
             isLoading || isError ? undefined : (
-              <EuiNotificationBadge color="subdued">{rows.length}</EuiNotificationBadge>
+              <EuiNotificationBadge color="subdued">{countedRows.length}</EuiNotificationBadge>
             )
           }
           data-test-subj="aiSecurityTab-agents"
@@ -250,9 +302,18 @@ export const EntityAnalyticsAiSecurityPage = () => {
         >
           {TAB_POLICIES}
         </EuiTab>
+        <EuiTab
+          isSelected={tab === 'sources'}
+          onClick={() => setTab('sources')}
+          data-test-subj="aiSecurityTab-sources"
+        >
+          {TAB_SOURCES}
+        </EuiTab>
       </EuiTabs>
       <EuiSpacer size="m" />
-      {tab === 'policies' ? (
+      {tab === 'sources' ? (
+        <SourcesTab />
+      ) : tab === 'policies' ? (
         <PoliciesTab onOpenFinding={onOpenFinding} />
       ) : tab === 'sessions' ? (
         isError || listState === 'error' ? (
@@ -344,13 +405,58 @@ export const EntityAnalyticsAiSecurityPage = () => {
         </>
       ) : (
         <>
+          <NeedsReviewPanel items={needsReview} onOpen={onOpenNeedsReview} />
+          <EuiSpacer size="m" />
+          <EuiFlexGroup gutterSize="m" alignItems="center" responsive wrap>
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued" data-test-subj="aiSecurityKindCounts">
+                {[
+                  `${countedRows.length} assets`,
+                  ...countByAssetKind(countedRows).map(({ kind, count }) =>
+                    ASSET_KIND_PLURAL(kind, count)
+                  ),
+                ].join(' · ')}
+              </EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued">
+                {WINDOW_LINE}
+              </EuiText>
+            </EuiFlexItem>
+            {mockCount > 0 && (
+              <EuiFlexItem grow={false}>
+                <EuiSwitch
+                  compressed
+                  label={MOCK_SWITCH(mockCount)}
+                  checked={includeMock}
+                  onChange={(event) => setIncludeMock(event.target.checked)}
+                  data-test-subj="aiSecurityMockSwitch"
+                />
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+          {storeInstalled && (
+            <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLinkedAccounts">
+              {LINKED_ACCOUNTS(
+                accountRows.filter(({ person }) => !!person).length,
+                accountRows.filter(({ person }) => !person).length
+              )}{' '}
+              <EuiLink
+                onClick={() => setOnlyUnlinked((current) => !current)}
+                data-test-subj="aiSecurityShowUnlinked"
+              >
+                {SHOW_UNLINKED}
+              </EuiLink>
+            </EuiText>
+          )}
+          <EuiSpacer size="m" />
           <EuiTitle size="xs">
             <h4>{TILES_TITLE}</h4>
           </EuiTitle>
           <EuiSpacer size="s" />
           <AiAgentTiles
             tileIds={approved.lists ? [...STORE_FREE_TILES, 'unsanctioned'] : STORE_FREE_TILES}
-            rows={rows}
+            rows={countedRows}
             isLoading={isLoading}
             context={tileContext}
             activeTile={activeTile}

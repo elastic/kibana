@@ -1,0 +1,170 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useMemo } from 'react';
+import {
+  EuiBasicTable,
+  EuiHealth,
+  EuiLoadingSpinner,
+  EuiText,
+  EuiTitle,
+  type EuiBasicTableColumn,
+} from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import {
+  SOURCE_CAPABILITIES,
+  SOURCE_ORDER,
+  type SourceCapabilities,
+} from '../../../../../common/entity_analytics/ai_security/sessions/source_capabilities';
+import { useSessionsRead } from '../hooks/use_session_summaries';
+import { useSourceData } from '../hooks/use_source_data';
+
+const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.sourcesTab';
+const t = (id: string, defaultMessage: string) => i18n.translate(`${ID}.${id}`, { defaultMessage });
+
+export const SOURCES_TAB_TEST_ID = 'aiSecuritySources';
+
+const UNIT: Record<SourceCapabilities['unit'], string> = {
+  conversation: t('unit.conversation', 'conversations'),
+  agent_run: t('unit.agentRun', 'agent runs'),
+  mcp_connection: t('unit.mcp', 'MCP connections'),
+  endpoint_launch: t('unit.launch', 'launches'),
+  audit_event: t('unit.audit', 'audit events, no sessions'),
+};
+
+type Status = 'collecting' | 'no_data' | 'mock';
+
+type SourceRow = Readonly<{
+  capabilities: SourceCapabilities;
+  status: Status;
+  sessions: number;
+  lastRecordAt?: string;
+  lastWrittenAt?: string;
+}>;
+
+/**
+ * One row per source: whether it is collecting, the last record it sent, what it supplies and what it
+ * cannot. Whether the session list is read from the sources or from stored summaries is said above the table.
+ */
+export const SourcesTab = () => {
+  const read = useSessionsRead();
+  const probes = useSourceData();
+  const stored = read.data?.mode === 'stored';
+  const rows = useMemo((): SourceRow[] => {
+    const bySource = read.data?.stats?.bySource ?? {};
+    return SOURCE_ORDER.map((source) => {
+      const stats = bySource[source];
+      const sending = (probes.data as ReadonlyMap<string, boolean> | undefined)?.get(source);
+      const status: Status = stats
+        ? stats.mockOnly
+          ? 'mock'
+          : 'collecting'
+        : sending
+        ? 'collecting'
+        : 'no_data';
+      return {
+        capabilities: SOURCE_CAPABILITIES[source],
+        status,
+        sessions: stats?.sessions ?? 0,
+        lastRecordAt: stats?.lastRecordAt,
+        lastWrittenAt: stats?.lastWrittenAt,
+      };
+    });
+  }, [read.data, probes.data]);
+
+  const columns: Array<EuiBasicTableColumn<SourceRow>> = [
+    {
+      name: t('column.source', 'Source'),
+      render: ({ capabilities }: SourceRow) => <strong>{capabilities.label}</strong>,
+      width: '14%',
+    },
+    {
+      name: t('column.status', 'Status'),
+      width: '12%',
+      render: ({ status }: SourceRow) => (
+        <EuiHealth
+          color={status === 'collecting' ? 'success' : status === 'mock' ? 'warning' : 'subdued'}
+          data-test-subj="aiSecuritySourceStatus"
+        >
+          {status === 'collecting'
+            ? t('status.collecting', 'Collecting')
+            : status === 'mock'
+            ? t('status.mock', 'Mock data')
+            : t('status.noData', 'No data')}
+        </EuiHealth>
+      ),
+    },
+    {
+      name: t('column.last', 'Last record seen'),
+      width: '14%',
+      render: ({ lastRecordAt }: SourceRow) =>
+        lastRecordAt ? new Date(lastRecordAt).toLocaleString() : t('none', 'None in 30 days'),
+    },
+    {
+      name: t('column.unit', 'In 30 days'),
+      width: '12%',
+      render: ({ capabilities, sessions }: SourceRow) => `${sessions} ${UNIT[capabilities.unit]}`,
+    },
+    {
+      name: t('column.supplies', 'Supplies'),
+      render: ({ capabilities }: SourceRow) => capabilities.supplies.join(' · '),
+    },
+    {
+      name: t('column.cannot', "Can't supply"),
+      render: ({ capabilities }: SourceRow) => capabilities.cannot.join(' · '),
+    },
+    ...(stored
+      ? [
+          {
+            name: t('column.job', 'Job last wrote'),
+            width: '12%',
+            render: ({ lastWrittenAt }: SourceRow) =>
+              lastWrittenAt ? new Date(lastWrittenAt).toLocaleString() : '-',
+          },
+        ]
+      : []),
+  ];
+  if (read.isLoading) return <EuiLoadingSpinner size="l" />;
+  const writtenAt = rows
+    .map(({ lastWrittenAt }) => lastWrittenAt)
+    .filter(Boolean)
+    .sort()
+    .pop();
+  return (
+    <div data-test-subj={SOURCES_TAB_TEST_ID}>
+      <EuiTitle size="xs">
+        <h3>{t('title', 'Sources')}</h3>
+      </EuiTitle>
+      <EuiText size="s" data-test-subj="aiSecuritySourcesMode">
+        {stored
+          ? i18n.translate(`${ID}.mode.stored`, {
+              defaultMessage:
+                'The session list is read from stored summaries, which the session job writes. Its last write was {when}.',
+              values: { when: writtenAt ? new Date(writtenAt).toLocaleString() : 'never' },
+            })
+          : t(
+              'mode.direct',
+              'The session list is read directly from these sources each time it is asked for. Nothing is stored.'
+            )}
+      </EuiText>
+      <EuiText size="xs" color="subdued">
+        {t(
+          'fixture',
+          'A fixture shows the page can hold a shape. It does not show that a provider sends the field.'
+        )}
+      </EuiText>
+      <EuiBasicTable<SourceRow>
+        items={rows}
+        columns={columns}
+        tableCaption={t('title', 'Sources')}
+        rowProps={({ capabilities }) => ({
+          'data-test-subj': `aiSecuritySource-${capabilities.source}`,
+        })}
+      />
+    </div>
+  );
+};
