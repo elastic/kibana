@@ -16,7 +16,7 @@ import {
   BUTTON_NEXT_TEST_SUBJ,
   COUNTER_TEST_SUBJ,
   HIGHLIGHT_CLASS_NAME,
-} from '@kbn/data-grid-in-table-search';
+} from '@kbn/data-grid-in-table-search/constants';
 import type {
   WebElementWrapper,
   CustomCheerioStatic,
@@ -948,8 +948,8 @@ export class DataGridService extends FtrService {
           decoration: decoration.includes('underline')
             ? 'added'
             : decoration.includes('line-through')
-            ? 'removed'
-            : undefined,
+              ? 'removed'
+              : undefined,
           value: await segment.getVisibleText(),
         };
       })

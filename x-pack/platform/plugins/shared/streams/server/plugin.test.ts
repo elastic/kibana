@@ -44,11 +44,25 @@ jest.mock('./lib/unit_config/seal_credentials', () => {
   return { ...actual, createCredentialPreparer: jest.fn(actual.createCredentialPreparer) };
 });
 
+// A stub: the real client reads the certificate files as soon as it has a URL.
+jest.mock('./lib/unit_preview/preview_service_client', () => ({
+  createPreviewServiceClient: jest.fn(() => ({ sample: jest.fn(), simulate: jest.fn() })),
+}));
+
+jest.mock('@kbn/server-route-repository', () => {
+  const actual = jest.requireActual('@kbn/server-route-repository');
+  return { ...actual, registerRoutes: jest.fn(actual.registerRoutes) };
+});
+
 const { registerStreamsAgentBuilder } = jest.requireMock('./agent_builder/register');
 const { createCredentialPreparer } = jest.requireMock('./lib/unit_config/seal_credentials');
 const { createConfigDistributorClient } = jest.requireMock(
   './lib/unit_config/config_distributor_client'
 );
+const { createPreviewServiceClient } = jest.requireMock(
+  './lib/unit_preview/preview_service_client'
+);
+const { registerRoutes } = jest.requireMock('@kbn/server-route-repository');
 
 const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -56,6 +70,7 @@ function getConfig(overrides: Partial<StreamsConfig> = {}): StreamsConfig {
   return {
     canvas: { enabled: false },
     distributor: { ssl: {} },
+    preview: {},
     encryptionKey: {},
     preconfigured: { enabled: false, stream_definitions: [] },
     workers: {
@@ -90,6 +105,51 @@ function createPluginsSetup(): jest.Mocked<StreamsPluginSetupDependencies> {
     taskManager: taskManagerMock.createSetup(),
   } as unknown as jest.Mocked<StreamsPluginSetupDependencies>;
 }
+
+describe('StreamsPlugin V2 feature registration', () => {
+  const registeredFeatureIds = (pluginsSetup: jest.Mocked<StreamsPluginSetupDependencies>) =>
+    jest.mocked(pluginsSetup.features.registerKibanaFeature).mock.calls.map(([{ id }]) => id);
+
+  it('registers the V2 feature, included in base privileges, when the canvas is enabled', () => {
+    const pluginsSetup = createPluginsSetup();
+    new StreamsPlugin(
+      coreMock.createPluginInitializerContext(
+        getConfig({ canvas: { enabled: true } } as Partial<StreamsConfig>)
+      )
+    ).setup(coreMock.createSetup(), pluginsSetup);
+
+    const [[feature]] = jest
+      .mocked(pluginsSetup.features.registerKibanaFeature)
+      .mock.calls.filter(([{ id }]) => id === 'streamsV2');
+    expect(feature).toMatchObject({
+      app: ['streams'],
+      privileges: {
+        all: {
+          api: ['read_streams_v2', 'manage_streams_v2'],
+          ui: ['show', 'manage'],
+          savedObject: { all: [], read: [] },
+        },
+        read: {
+          api: ['read_streams_v2'],
+          ui: ['show'],
+          savedObject: { all: [], read: [] },
+        },
+      },
+    });
+    expect(feature.privileges?.all).not.toHaveProperty('excludeFromBasePrivileges');
+    expect(feature.privileges?.read).not.toHaveProperty('excludeFromBasePrivileges');
+  });
+
+  it('does not register the V2 feature when the canvas is disabled', () => {
+    const pluginsSetup = createPluginsSetup();
+    new StreamsPlugin(coreMock.createPluginInitializerContext(getConfig())).setup(
+      coreMock.createSetup(),
+      pluginsSetup
+    );
+
+    expect(registeredFeatureIds(pluginsSetup)).toEqual(['streams']);
+  });
+});
 
 describe('StreamsPlugin agent builder registration gating', () => {
   let context: PluginInitializerContext<StreamsConfig>;
@@ -256,6 +316,42 @@ describe('StreamsPlugin credential sealing wiring', () => {
   });
 });
 
+describe('StreamsPlugin pipeline preview wiring', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const setupPlugin = (config: StreamsConfig) =>
+    new StreamsPlugin(coreMock.createPluginInitializerContext(config)).setup(
+      coreMock.createSetup(),
+      createPluginsSetup()
+    );
+
+  it('builds the preview client from the preview URL and the distributor certificate', () => {
+    const ssl = {
+      certificate: '/certs/tls.crt',
+      key: '/certs/tls.key',
+      certificateAuthorities: '/certs/ca.crt',
+    };
+    setupPlugin(getConfig({ distributor: { ssl }, preview: { url: 'https://preview.example' } }));
+
+    expect(createPreviewServiceClient).toHaveBeenCalledTimes(1);
+    expect(createPreviewServiceClient).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { url: 'https://preview.example', ssl } })
+    );
+  });
+
+  it('hands the preview client to the routes, also when the preview URL is unset', () => {
+    setupPlugin(getConfig());
+
+    expect(createPreviewServiceClient).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { url: undefined, ssl: {} } })
+    );
+    const [{ dependencies }] = registerRoutes.mock.calls[0];
+    expect(dependencies.unitPreview).toBe(createPreviewServiceClient.mock.results[0].value);
+  });
+});
+
 describe('StreamsPlugin unit republish task', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -306,7 +402,12 @@ describe('StreamsPlugin unit republish task', () => {
       type: 'streams-configuration',
       version: 'v1',
       references: [],
-      attributes: { unit_id: 'default', unit: {}, secrets: {}, sealed_credentials: [] },
+      attributes: {
+        unit_id: 'default',
+        unit: { sources: [{ id: 'nop-input', type: 'nop' }], destinations: [], pipelines: [] },
+        secrets: {},
+        sealed_credentials: [],
+      },
     };
     const encryptedSavedObjectsClient = {
       getDecryptedAsInternalUser: jest.fn().mockResolvedValue(storedConfiguration),

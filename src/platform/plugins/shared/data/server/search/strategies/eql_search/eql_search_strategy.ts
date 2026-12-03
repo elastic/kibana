@@ -53,9 +53,8 @@ export const eqlSearchStrategyProvider = (
       const client = esClient.asCurrentUser.eql;
 
       const search = async () => {
-        const { track_total_hits: _, ...defaultParams } = await getDefaultSearchParams(
-          uiSettingsClient
-        );
+        const { track_total_hits: _, ...defaultParams } =
+          await getDefaultSearchParams(uiSettingsClient);
         const params = id
           ? getCommonDefaultAsyncGetParams(searchConfig, options, {
               /* disable until full eql support */ disableSearchSessions: true,
@@ -76,6 +75,7 @@ export const eqlSearchStrategyProvider = (
                 ...options.transport,
                 signal: options.abortSignal,
                 meta: true,
+                requestTimeout: 600_000, // large enough to never interfere with `wait_for_completion_timeout`, which should control the timeout of the poll
               }
             )
           : // @ts-expect-error optional key cannot be used since search doesn't expect undefined

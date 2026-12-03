@@ -6,12 +6,17 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import type { EisInferenceEndpoint } from '../../../common/types';
+import { TASK_TYPE_DESCRIPTIONS } from '@kbn/inference-endpoint-ui-common';
 import { ModelDetailFlyout } from './model_detail_flyout';
 import { useKibana } from '../../hooks/use_kibana';
 
 jest.mock('../../hooks/use_kibana');
+jest.mock('@kbn/inference-endpoint-ui-common', () => ({
+  ...jest.requireActual('@kbn/inference-endpoint-ui-common'),
+  useInferenceEndpointMutation: () => ({ mutate: jest.fn(), isLoading: false }),
+}));
 
 const mockUseKibana = useKibana as jest.Mock;
 
@@ -33,7 +38,12 @@ describe('ModelDetailFlyout', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseKibana.mockReturnValue({ services: {} });
+    mockUseKibana.mockReturnValue({
+      services: {
+        http: {},
+        notifications: { toasts: { addSuccess: jest.fn(), addDanger: jest.fn() } },
+      },
+    });
   });
 
   const renderFlyout = (
@@ -141,6 +151,16 @@ describe('ModelDetailFlyout', () => {
 
     expect(screen.getByText('endpoint-a')).toBeInTheDocument();
     expect(screen.getByText('endpoint-b')).toBeInTheDocument();
+  });
+
+  it('describes the decision task type in the add endpoint modal', async () => {
+    renderFlyout(MODEL_ID, [
+      createEndpoint({ task_type: 'decision' as EisInferenceEndpoint['task_type'] }),
+    ]);
+    fireEvent.click(screen.getByTestId('modelDetailFlyoutAddEndpointButton'));
+    expect(await screen.findByTestId('addEndpointModal')).toHaveTextContent(
+      TASK_TYPE_DESCRIPTIONS.decision as string
+    );
   });
 
   it('calls onClose when close button is clicked', () => {
@@ -403,59 +423,13 @@ describe('ModelDetailFlyout', () => {
     });
   });
 
-  describe('data retention', () => {
-    it('renders Zero Data Retention when properties include zero-data-retention', () => {
-      renderFlyout(MODEL_ID, [
-        createEndpoint({
-          metadata: { heuristics: { properties: ['zero-data-retention'] } },
-        }),
-      ]);
+  it('does not render data retention information', () => {
+    renderFlyout(MODEL_ID, [
+      createEndpoint({
+        metadata: { heuristics: { properties: ['zero-data-retention'] } },
+      }),
+    ]);
 
-      expect(screen.getByTestId('modelDetailFlyoutDataRetentionBadge')).toHaveTextContent(
-        'Zero Data Retention'
-      );
-      expect(screen.queryByTestId('modelDetailFlyoutDataRetentionTooltip')).not.toBeInTheDocument();
-    });
-
-    it('renders Retains data and a tooltip when metadata has no zero-data-retention property', async () => {
-      renderFlyout(MODEL_ID, [
-        createEndpoint({
-          metadata: { heuristics: { properties: ['multilingual'] } },
-        }),
-      ]);
-
-      const badge = screen.getByTestId('modelDetailFlyoutDataRetentionBadge');
-      expect(badge).toHaveTextContent('Data retained by provider');
-      expect(badge).not.toHaveTextContent('days');
-      expect(screen.queryByTestId('modelDetailFlyoutDataRetentionTooltip')).not.toBeInTheDocument();
-
-      fireEvent.mouseOver(badge);
-
-      await waitFor(() => {
-        expect(screen.getByTestId('modelDetailFlyoutDataRetentionTooltip')).toHaveTextContent(
-          'The provider of this model retains the data used with it for a period of time. Your inputs are not used to train the models. Refer to the provider for more information on their policy.'
-        );
-      });
-    });
-
-    it('renders Retains data when metadata has no properties list', () => {
-      renderFlyout(MODEL_ID, [
-        createEndpoint({
-          metadata: { heuristics: { status: 'ga' } },
-        }),
-      ]);
-
-      expect(screen.getByTestId('modelDetailFlyoutDataRetentionBadge')).toHaveTextContent(
-        'Data retained by provider'
-      );
-    });
-
-    it('renders Retains data when metadata is absent', () => {
-      renderFlyout();
-
-      expect(screen.getByTestId('modelDetailFlyoutDataRetentionBadge')).toHaveTextContent(
-        'Data retained by provider'
-      );
-    });
+    expect(screen.getByTestId('modelDetailFlyout')).not.toHaveTextContent(/retention|retained/i);
   });
 });

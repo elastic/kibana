@@ -69,7 +69,6 @@ dependsOn:
   - '@kbn/alerting-types'
   - '@kbn/core-http-common'
   - '@kbn/scout'
-  - '@kbn/esql-language'
   - '@kbn/esql-types'
   - '@kbn/esql'
   - '@kbn/logging-mocks'
@@ -97,6 +96,7 @@ tags:
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*

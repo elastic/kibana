@@ -21,6 +21,8 @@ export type AlertingLabels = Partial<{
   rule_template_id: string;
   space_id: string;
   policy_id: string;
+  external_source_id: string;
+  connector_id: string;
   group_id: string;
   group_hash: string;
   alert_id: string;
@@ -54,6 +56,8 @@ export type AlertingSubsystemName =
   | 'rulesClient'
   | 'ruleTemplateClient'
   | 'actionPolicyClient'
+  | 'actionPolicyTest'
+  | 'externalSourceClient'
   | 'ruleExecutor'
   | 'director'
   | 'dispatcher'

@@ -49,9 +49,12 @@ export const createAlertEventStepCommonDefinition: CommonStepDefinition<
     fingerprint: "{{ inputs.payload.monitor_id }}"
     alert_status: "active"
     severity: "high"
+    routing:
+      tags:
+        - "payments"
     data:
       rule_name: "{{ inputs.payload.monitor_name }}"
-      alert_url: "{{ inputs.payload.url }}"
+      source_alert_url: "{{ inputs.payload.url }}"
 \`\`\``,
     ],
   },

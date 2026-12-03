@@ -142,7 +142,7 @@ export type AppHeaderMetadataItem =
 export type AppHeaderMetadataItems = readonly [
   AppHeaderMetadataItem,
   AppHeaderMetadataItem?,
-  AppHeaderMetadataItem?
+  AppHeaderMetadataItem?,
 ];
 
 export interface AppHeaderMetadataTextItem {
@@ -225,6 +225,8 @@ export interface AppHeaderFavoriteAction {
   status: AppHeaderFavoriteStatus;
   onToggle: () => void;
   isDisabled?: boolean;
+  /** Icon and labels: `star` (Add to Starred) or `pin` (Pin). Defaults to `star`. */
+  variant?: 'star' | 'pin';
 }
 
 /**

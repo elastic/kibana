@@ -7,17 +7,14 @@
 
 import type { EntityDefinitionWithoutId } from '@kbn/entity-store/common';
 import { hostLikeFixture, k8sDeploymentFixture, k8sNodeFixture } from '../__fixtures__/definitions';
-import { buildColumns, planColumnNames } from './columns';
+import { probeAllAs } from '../__fixtures__/source_probes';
+import { buildColumns, fieldOfColumn, planColumnNames } from './columns';
 import { InventoryDefinitionError } from './errors';
 import { resolveIdentityPlan } from './identity';
 import { planSources } from './source_plans';
-import type { QueryEngine } from './types';
 
 const plansOf = (definition: EntityDefinitionWithoutId) =>
-  planSources(
-    definition,
-    (definition.dynamic?.sources ?? []).map((): QueryEngine => 'FROM')
-  );
+  planSources(definition, probeAllAs(definition, false));
 
 const columnsOf = (definition: EntityDefinitionWithoutId) =>
   buildColumns(definition, plansOf(definition), resolveIdentityPlan(definition));
@@ -190,5 +187,175 @@ describe('planColumnNames', () => {
         'last_seen',
       ],
     ]);
+  });
+
+  it('omits rate metrics from KEEP under FROM while keeping them under TS', () => {
+    const definition: EntityDefinitionWithoutId = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: 'metrics-host.network-*',
+            metrics: [
+              { name: 'cpu', field: 'system.cpu.pct', agg: 'last' },
+              { name: 'network_bytes', field: 'host.network.bytes', agg: 'sum_rate' },
+            ],
+          },
+        ],
+      },
+    };
+    const plans = planSources(definition, probeAllAs(definition, true));
+    const columns = buildColumns(definition, plans, resolveIdentityPlan(definition));
+    const [tsPlan, fromPlan] = plans;
+
+    expect(planColumnNames(columns, tsPlan)).toEqual([
+      'entity.id',
+      'kubernetes.node.name',
+      'cpu',
+      'network_bytes',
+      'last_seen',
+    ]);
+    expect(planColumnNames(columns, fromPlan)).toEqual([
+      'entity.id',
+      'kubernetes.node.name',
+      'cpu',
+      'last_seen',
+    ]);
+  });
+});
+
+describe('buildColumns with metrics', () => {
+  it('records metric columns with kind, agg, and unit', () => {
+    const definition: EntityDefinitionWithoutId = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: 'metrics-*',
+            metrics: [{ name: 'cpu', field: 'system.cpu.pct', agg: 'last', unit: 'percent' }],
+          },
+        ],
+      },
+    };
+    expect(columnsOf(definition).filter(({ kind }) => kind === 'metric')).toEqual([
+      {
+        name: 'cpu',
+        kind: 'metric',
+        fieldByPlan: { 0: 'system.cpu.pct' },
+        agg: 'last',
+        unit: 'percent',
+      },
+    ]);
+  });
+
+  it('throws when a metric name collides with an attribute', () => {
+    const definition: EntityDefinitionWithoutId = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: 'metrics-a-*',
+            attributes: [{ name: 'cpu', field: 'host.os.name' }],
+            metrics: [{ name: 'cpu', field: 'system.cpu.pct', agg: 'last' }],
+          },
+        ],
+      },
+    };
+    expect(() => columnsOf(definition)).toThrow(InventoryDefinitionError);
+    expect(() => columnsOf(definition)).toThrow(
+      'metric name "cpu" collides with an attribute of definition "k8s.node"'
+    );
+  });
+
+  it('throws when the same metric name has different aggs across plans', () => {
+    const definition: EntityDefinitionWithoutId = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'cpu', field: 'system.cpu.pct', agg: 'last', unit: 'percent' }],
+          },
+          {
+            indexPattern: 'metrics-b-*',
+            metrics: [{ name: 'cpu', field: 'host.cpu.pct', agg: 'avg', unit: 'percent' }],
+          },
+        ],
+      },
+    };
+    expect(() => columnsOf(definition)).toThrow(InventoryDefinitionError);
+    expect(() => columnsOf(definition)).toThrow(
+      'metric "cpu" must keep the same agg and unit across plans of definition "k8s.node"'
+    );
+  });
+
+  it('merges the same metric name with the same agg and unit across plans into one column', () => {
+    const definition: EntityDefinitionWithoutId = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [
+              {
+                name: 'available',
+                field: 'kubernetes.deployment.replicas.available',
+                agg: 'last',
+                unit: 'count',
+              },
+            ],
+          },
+          {
+            indexPattern: 'metrics-b-*',
+            metrics: [
+              {
+                name: 'available',
+                field: 'k8s.deployment.available',
+                agg: 'last',
+                unit: 'count',
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const columns = columnsOf(definition);
+    expect(columns.filter((column) => column.name === 'available')).toEqual([
+      {
+        name: 'available',
+        kind: 'metric',
+        agg: 'last',
+        unit: 'count',
+        fieldByPlan: {
+          0: 'kubernetes.deployment.replicas.available',
+          1: 'k8s.deployment.available',
+        },
+      },
+    ]);
+  });
+});
+
+describe('fieldOfColumn', () => {
+  // Plan 0 reads the first source, which declares `cluster`; plan 1 the second, which declares
+  // `cluster` and `paused`.
+  const plans = plansOf(k8sDeploymentFixture);
+  const columns = columnsOf(k8sDeploymentFixture);
+
+  it("reads an attribute from the field of the plan's source", () => {
+    expect(fieldOfColumn(columns, 'cluster', plans[0])).toBe('orchestrator.cluster.name');
+    expect(fieldOfColumn(columns, 'paused', plans[1])).toBe('kubernetes.deployment.paused');
+  });
+
+  it('has no field for an attribute the plan source does not declare', () => {
+    expect(fieldOfColumn(columns, 'paused', plans[0])).toBeUndefined();
+  });
+
+  it('reads an identity column from its own field in every plan', () => {
+    expect(fieldOfColumn(columns, 'kubernetes.namespace', plans[0])).toBe('kubernetes.namespace');
+    expect(fieldOfColumn(columns, 'kubernetes.namespace', plans[1])).toBe('kubernetes.namespace');
+  });
+
+  it.each(['entity.id', 'last_seen', 'unknown'])('has no field for the column %s', (name) => {
+    expect(fieldOfColumn(columns, name, plans[0])).toBeUndefined();
   });
 });

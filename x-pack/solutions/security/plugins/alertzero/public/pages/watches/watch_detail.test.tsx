@@ -44,6 +44,9 @@ jest.mock('../../hooks/use_can_write_alertzero', () => ({
 }));
 jest.mock('../../hooks/use_watches_api');
 jest.mock('../../hooks/use_workers_api');
+jest.mock('../../hooks/hunt/use_hunt_worker_index_coverage', () => ({
+  useHuntWorkerIndexCoverage: jest.fn(() => ({ data: undefined })),
+}));
 jest.mock('../../hooks/hunt/use_hunt_threat_intel_supply', () => ({
   useHuntThreatIntelSupplyStatus: jest.fn(() => ({
     data: {
@@ -93,6 +96,13 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
       application: {
         getUrlForApp: jest.fn(() => '/app/workflows'),
         navigateToUrl: mockNavigateToUrl,
+      },
+      docLinks: {
+        links: {
+          securitySolution: {
+            alertZero: { continuousThreatHunt: 'https://docs.example.com/continuous-threat-hunt' },
+          },
+        },
       },
       overlays: { openConfirm: mockOpenConfirm },
       appParams: {
@@ -190,6 +200,7 @@ const createWorker = (
     state: 'paused',
     settingsRevision: null,
     workflowId: null,
+    workflowOutdated: false,
     blockingReasons: [],
     settings: {
       workerId: overrides.id,
@@ -400,7 +411,7 @@ describe('WatchDetailPage', () => {
       within(attackDiscovery).getByTestId(
         `alertZeroWorkerScheduleBadge-${SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID}`
       )
-    ).toHaveTextContent('Every 24 hours');
+    ).toHaveTextContent('Runs every 24 hours');
     expect(
       within(alertTriage).queryByTestId(
         `alertZeroWorkerScheduleBadge-${SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID}`
@@ -858,8 +869,8 @@ describe('WatchDetailPage', () => {
       within(within(section).getByTestId('alertZeroAutonomyCard-manual')).getByRole('radio')
     ).toBeChecked();
     expect(within(section).queryByTestId('alertZeroScheduleIntervalField')).not.toBeInTheDocument();
-    expect(within(section).getAllByTestId('alertZeroAutonomyCardWho')[0]).toHaveTextContent(
-      /Runs a forensics pass for an investigation and attaches findings to it/i
+    expect(within(section).getAllByTestId('alertZeroAutonomyCardFact')[0]).toHaveTextContent(
+      /adds an attack timeline, indicators of compromise, and its rationale to the investigation/i
     );
   });
 
@@ -952,7 +963,7 @@ describe('WatchDetailPage', () => {
   it('blocks Save while the Worker reload has failed, asks before Discard, and allows the retry with the original revision', async () => {
     const installed = detectionWorkers.map((worker) => ({ ...worker, settingsRevision: 1 }));
     const workersQuery = (error: Error | null) =>
-      ({ data: { workers: installed }, isLoading: false, error, refetch: jest.fn() } as never);
+      ({ data: { workers: installed }, isLoading: false, error, refetch: jest.fn() }) as never;
     mockUseWatch.mockReturnValue({
       data: { watch: createCatalogWatchPlaceholder(SYSTEM_SECURITY_WATCH_DETECTION_ID) },
       isLoading: false,
@@ -1305,7 +1316,7 @@ describe('WatchDetailPage', () => {
         refetch: jest.fn(),
       } as never);
       const workersQuery = (workers: Worker[]) =>
-        ({ data: { workers }, isLoading: false, error: null, refetch: jest.fn() } as never);
+        ({ data: { workers }, isLoading: false, error: null, refetch: jest.fn() }) as never;
       mockUseWorkers.mockReturnValue(workersQuery(detectionWorkers));
       const mutateAsync = jest.fn();
       mockUseUpdateWorker.mockReturnValue({ mutate: jest.fn(), mutateAsync } as never);
@@ -1973,9 +1984,10 @@ describe('WatchDetailPage', () => {
     });
 
     it('still asks before turning off a blocked Continuous Threat Hunt while Rule Coverage is enabled', () => {
-      const workers = allWorkers([HUNT, RULE_COVERAGE]).map(
-        (worker): Worker => ({ ...worker, blockingReasons: ['no_model'] })
-      );
+      const workers = allWorkers([HUNT, RULE_COVERAGE]).map((worker): Worker => ({
+        ...worker,
+        blockingReasons: ['no_model'],
+      }));
       renderWatch(SYSTEM_SECURITY_WATCH_HUNT_ID, workers);
 
       expect(enabledSwitch(HUNT)).toBeEnabled();
@@ -2054,7 +2066,7 @@ describe('WatchDetailPage', () => {
           isLoading: false,
           error: null,
           refetch: jest.fn(),
-        } as never);
+        }) as never;
       mockUseWatch.mockReturnValue(watchQuery(SYSTEM_SECURITY_WATCH_DETECTION_ID));
       const history = createMemoryHistory({
         initialEntries: [`/watches/${SYSTEM_SECURITY_WATCH_DETECTION_ID}`],
