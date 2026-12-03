@@ -1503,11 +1503,9 @@ describe('the stored ACL', () => {
     expect(actual.acl).toEqual(STORED_ACL);
   });
 
-  it('reads the ACL for every type, whether or not access control is enabled', () => {
+  it('reads the ACL for every namespace type', () => {
     const source = { acl: { version: 1, owner: { type: 'user', id: 'u_owner' } } };
-    expect(
-      accessControlDisabledSerializer.rawToSavedObject(rawDoc(source), withAcl).acl
-    ).toBeDefined();
+    expect(multiNamespaceSerializer.rawToSavedObject(rawDoc(source), withAcl).acl).toBeDefined();
     expect(singleNamespaceSerializer.rawToSavedObject(rawDoc(source), withAcl).acl).toBeDefined();
   });
 

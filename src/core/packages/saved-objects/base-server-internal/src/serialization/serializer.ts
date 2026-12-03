@@ -18,6 +18,7 @@ import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { toAclSource } from '@kbn/ols';
 import { LEGACY_URL_ALIAS_TYPE } from '../legacy_alias';
 import { decodeVersion, encodeVersion } from '../version';
+import { readAclFromRawSource } from './acl';
 import type { ISavedObjectTypeRegistryInternal } from '../saved_objects_type_registry';
 
 /**
