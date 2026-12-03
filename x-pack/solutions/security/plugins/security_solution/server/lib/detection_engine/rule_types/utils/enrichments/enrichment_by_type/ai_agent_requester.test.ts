@@ -32,7 +32,7 @@ describe('the requester of an AI agent alert', () => {
   it.each([
     ['claude_code', 'avery@example.org', 'user:avery@example.org@claude_code'],
     ['cursor', 'avery@example.org', 'user:avery@example.org@cursor'],
-    ['claude_code', 'Avery.Quinn@Example.ORG', 'user:avery.quinn@example.org@claude_code'],
+    ['claude_code', 'Avery.Quinn@Example.ORG', 'user:Avery.Quinn@Example.ORG@claude_code'],
   ])('is the user ID of the account: %s, %s', (name, email, expected) => {
     expect(getAiAgentRequesterEuidFromAlert(defendAlert({ name, email }))).toBe(expected);
   });
@@ -49,7 +49,7 @@ describe('the requester of an AI agent alert', () => {
       gen_ai: { agent: { name: 'cursor' } },
       ai_agent_session: { requester_email: 'Avery@Example.org' },
     });
-    expect(getAiAgentRequesterEuidFromAlert(summaryAlert)).toBe('user:avery@example.org@cursor');
+    expect(getAiAgentRequesterEuidFromAlert(summaryAlert)).toBe('user:Avery@Example.org@cursor');
     expect(
       getAiAgentRequesterEuidFromAlert(createAlert('n', { gen_ai: { agent: { name: 'cursor' } } }))
     ).toBeUndefined();

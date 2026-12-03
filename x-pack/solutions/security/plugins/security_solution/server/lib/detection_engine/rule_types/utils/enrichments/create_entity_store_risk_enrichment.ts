@@ -73,7 +73,7 @@ const listEntitiesForEuidChunk = async ({
  * The user ID of the account an AI tool's user works with, from the alert itself. A Defend alert carries the
  * account email and the tool on `process.ai_agent` (an alert from a session summary has them as
  * `ai_agent_session.requester_email` and `gen_ai.agent.name`), and the user definition makes the ID from them
- * as it does for the vendor's own documents: the tool is the namespace and the email is lower-cased.
+ * as it does for the vendor's own documents: the tool is the namespace and the email is as the source spelt it.
  * An alert with no email, or from a tool whose vendor reports no account, has none.
  */
 export const getAiAgentRequesterEuidFromAlert = <T extends DetectionAlertLatest>(

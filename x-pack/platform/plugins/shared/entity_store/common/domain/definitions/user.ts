@@ -182,21 +182,6 @@ export function buildUserEntityDefinition(
             ],
           },
           {
-            // The email is lower-cased where the ID is built, because the store's email rule ignores
-            // case and an alert's ID has to match the row's however the vendor spelt the address.
-            // The branch names its namespaces, so no other namespace's ID changes, and the fallback
-            // is the ID those namespaces had before.
-            when: vendorAccountGate,
-            ranking: [
-              [
-                { field: 'user.email', lowercase: true },
-                { sep: '@' },
-                { field: 'entity.namespace' },
-              ],
-              [{ field: 'user.id' }, { sep: '@' }, { field: 'entity.namespace' }],
-            ],
-          },
-          {
             ranking: defaultEuidRanking,
           },
         ],

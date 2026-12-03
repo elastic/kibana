@@ -16,8 +16,8 @@ const definition = getBuiltInEntityDefinition('user');
 /**
  * Documents from every source the user definition knows, with the ID each made before the vendor
  * accounts were added. The IDs were derived from the ranking and namespace rules of the definition
- * on `ai-agent-poc-v2`, and a change to any of them moves a stored entity, so none may change. The
- * mixed-case email stays mixed-case: only the vendor namespaces lower-case.
+ * on upstream, and a change to any of them moves a stored entity, so none may change. A mixed-case
+ * email stays mixed-case.
  */
 const idsBefore: Array<{ name: string; doc: Record<string, unknown>; id: string }> = [
   {
@@ -118,24 +118,24 @@ describe('user entity IDs', () => {
       );
     });
 
-    it('lower-cases the email in the ID, so a row and the alerts naming it always match', () => {
+    it('keeps the email as the source spelt it, as every other namespace does', () => {
       expect(getEuidFromObject(definition, claudeCode({ email: 'Chad.Rau@Example.ORG' }))).toBe(
-        'user:chad.rau@example.org@claude_code'
+        'user:Chad.Rau@Example.ORG@claude_code'
       );
       expect(
         getEuidFromObjectForSearch(definition, cursorAudit({ email: 'Chad.Rau@Example.ORG' }))
-      ).toBe('user:chad.rau@example.org@cursor');
+      ).toBe('user:Chad.Rau@Example.ORG@cursor');
     });
 
-    it('makes no row from a document that has no email, and still gives it its old ID for a lookup', () => {
+    it('makes no row from a document that has no email, and gives it its upstream ID for a lookup', () => {
       const doc = claudeCode({ id: 'abc123' });
       expect(getEuidFromObject(definition, doc)).toBeUndefined();
       expect(getEuidFromObjectForSearch(definition, doc)).toBe('user:abc123@claude_code');
     });
 
-    it('builds the same ID in ES|QL and Painless as in memory', () => {
-      expect(getEuidEsqlEvaluation(definition, 'entity.id')).toContain('TO_LOWER(');
-      expect(getEuidPainlessEvaluation(definition)).toContain('.toLowerCase()');
+    it('builds the same ID in ES|QL and Painless as in memory, with no lower-casing', () => {
+      expect(getEuidEsqlEvaluation(definition, 'entity.id')).not.toContain('TO_LOWER(');
+      expect(getEuidPainlessEvaluation(definition)).not.toContain('.toLowerCase()');
     });
   });
 });

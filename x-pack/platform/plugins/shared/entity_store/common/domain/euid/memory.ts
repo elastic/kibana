@@ -180,8 +180,7 @@ function getComposedFieldValues(doc: any, euidFields: EuidAttribute[][]): string
   for (const composition of euidFields) {
     const composedFieldValues = composition.map((attr) => {
       if (isEuidField(attr)) {
-        const value = getFieldValue(doc, attr.field);
-        return attr.lowercase && typeof value === 'string' ? value.toLowerCase() : value;
+        return getFieldValue(doc, attr.field);
       }
       return attr.sep;
     });
