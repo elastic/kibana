@@ -68,22 +68,31 @@ const getSolutionViewInfo = (solution?: SolutionKey) => {
   return SOLUTION_VIEW_INFO[solution];
 };
 
-export const useSpaceItems = ({
-  spaces,
-  activeSpace,
-  isServerless,
-  allowSolutionVisibility,
-  serverlessProjectType,
-}: {
+interface UseSpaceItemsProps {
   spaces?: Space[];
-  activeSpace: Space | null;
+  activeSpaceId: string | null;
   isServerless?: boolean;
   allowSolutionVisibility: boolean;
   serverlessProjectType?: SolutionKey;
-}): { spaceItems: SpaceItem[]; activeSpaceItem?: SpaceItem } => {
+}
+
+interface UseSpaceItemsResult {
+  spaceItems: SpaceItem[];
+  activeSpaceItem?: SpaceItem;
+}
+
+export const useSpaceItems = ({
+  spaces,
+  activeSpaceId,
+  isServerless,
+  allowSolutionVisibility,
+  serverlessProjectType,
+}: UseSpaceItemsProps): UseSpaceItemsResult => {
   const showSolution = allowSolutionVisibility && !isServerless;
   const serverlessProjectSolutionInfo =
     isServerless && serverlessProjectType ? getSolutionViewInfo(serverlessProjectType) : undefined;
+
+  const activeSpace = spaces?.find((s) => s.id === activeSpaceId);
 
   const spaceItems = useMemo<SpaceItem[]>(
     () =>
@@ -109,13 +118,9 @@ export const useSpaceItems = ({
   );
 
   const activeSpaceItem = useMemo<SpaceItem | undefined>(() => {
-    if (!activeSpace) return undefined;
-
-    const activeItemFromSpacesList = spaceItems.find((s) => s.id === activeSpace.id);
-    const activeItemBase = activeItemFromSpacesList ?? {
-      id: activeSpace.id,
-      name: activeSpace.name,
-    };
+    const activeItemBase = spaceItems.find((s) => s.id === activeSpace?.id);
+    
+    if (!activeItemBase) return undefined;
 
     // If serverless, force solution icon/label for the environment row avatar
     if (serverlessProjectSolutionInfo) {
@@ -125,7 +130,9 @@ export const useSpaceItems = ({
         solutionIcon: serverlessProjectSolutionInfo.iconType,
       };
     }
-    const solutionInfo = showSolution ? getSolutionViewInfo(activeSpace.solution) : undefined;
+    
+    const solutionInfo = showSolution ? getSolutionViewInfo(activeSpace?.solution) : undefined;
+    
     return {
       ...activeItemBase,
       solution: solutionInfo?.label,

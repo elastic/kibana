@@ -12,19 +12,16 @@ import type { ReactElement } from 'react';
 import {
   EuiAvatar,
   EuiButtonEmpty,
-  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHorizontalRule,
   EuiPopoverTitle,
   EuiSpacer,
-  EuiToolTip,
   useEuiTheme,
   type UseEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 
-import { i18n } from '@kbn/i18n';
 import { SelectableList } from '../blocks/selectable_list/selectable_list';
 import type {
   SelectableListItem,
@@ -35,12 +32,6 @@ import type {
 import { Footer } from '../footer';
 import type { ActionConfig, SpaceItem } from '../types';
 
-const BACK_BUTTON_ARIA_LABEL = i18n.translate(
-  'contextSwitcherComponents.spacesListView.backButtonAriaLabel',
-  {
-    defaultMessage: 'Back',
-  }
-);
 export interface SpacesListViewProps {
   readonly id: string;
   readonly title: string;
@@ -51,10 +42,9 @@ export interface SpacesListViewProps {
   readonly loadingMessage?: string;
   readonly noMatchesMessage?: ReactElement;
   readonly footerAction?: ActionConfig;
-  readonly onBack?: () => void;
   /**
-   * Hides the title row (title + back button). Use when the title is rendered by a parent,
-   * e.g. as the title of an `EuiContextMenu` panel. The header action and search stay visible.
+   * Hides the title row (title and header action). Use when the parent renders them,
+   * e.g. in the title of an `EuiContextMenu` panel. The search stays visible.
    */
   readonly hideTitle?: boolean;
   readonly onSelect: SelectableListProps['onSelect'];
@@ -87,7 +77,6 @@ const createSpacesListStyles = ({ euiTheme}: Pick<UseEuiTheme, 'euiTheme'>) => {
 export const SpacesListView = ({
   id,
   title,
-  onBack,
   headerAction,
   items,
   onSelect,
@@ -114,42 +103,18 @@ export const SpacesListView = ({
       >
         {({ list, search: searchNode }) => (
           <>
-            {(!hideTitle || headerAction || searchNode) && (
+            {(!hideTitle || searchNode) && (
               <EuiPopoverTitle css={styles.spacesListTitle}>
-                {(!hideTitle || headerAction) && (
+                {!hideTitle && (
                   <EuiFlexGroup
                     alignItems="center"
-                    justifyContent={hideTitle ? 'flexEnd' : 'spaceBetween'}
+                    justifyContent="spaceBetween"
                     gutterSize="s"
                     responsive={false}
                   >
-                    {!hideTitle && (
-                      <EuiFlexItem grow={false}>
-                        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                          {onBack && (
-                            <EuiFlexItem grow={false}>
-                              <EuiToolTip content={BACK_BUTTON_ARIA_LABEL} disableScreenReaderOutput>
-                                <EuiButtonIcon
-                                  iconType="chevronSingleLeft"
-                                  aria-label={BACK_BUTTON_ARIA_LABEL}
-                                  color="text"
-                                  display="empty"
-                                  size="s"
-                                  onClick={onBack}
-                                  data-test-subj="contextSwitcherSpacesBackButton"
-                                />
-                              </EuiToolTip>
-                            </EuiFlexItem>
-                          )}
-                          <EuiFlexItem
-                            grow={false}
-                            css={!onBack ? styles.spacesListTitlePaddingLeft : undefined}
-                          >
-                            {title}
-                          </EuiFlexItem>
-                        </EuiFlexGroup>
-                      </EuiFlexItem>
-                    )}
+                    <EuiFlexItem grow={false} css={styles.spacesListTitlePaddingLeft}>
+                      {title}
+                    </EuiFlexItem>
                     {headerAction && (
                       <EuiFlexItem grow={false}>
                         <EuiButtonEmpty

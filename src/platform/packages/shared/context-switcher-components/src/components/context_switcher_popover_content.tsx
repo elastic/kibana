@@ -7,208 +7,245 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+
 import {
-  useEuiTheme,
   EuiAvatar,
+  EuiButtonEmpty,
+  EuiContextMenu,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
-  EuiContextMenu,
+  EuiText,
   type EuiContextMenuPanelDescriptor,
   type EuiContextMenuPanelItemDescriptor,
 } from '@elastic/eui';
-import { i18n } from "@kbn/i18n";
-import React, { useMemo, useCallback } from "react";
-import type { ReactElement } from "react";
-import { FormattedMessage } from "@kbn/i18n-react";
-import { SEARCH_THRESHOLD, POPOVER_WIDTH_PX } from "./constants";
-import { useContextSwitcherState } from "./state";
-import type { ContextSwitcherSpacesConfig, LinksListItem, ActionConfig } from "./types";
-import { isProjectType, isDeploymentType } from "./utils";
-import { SpacesListView, mapSpaceToSelectableItem } from "./views/spaces_list";
-import type { SpacesListViewProps } from "./views/spaces_list";
-import { ContextRowLabel } from "./blocks/context_row";
-
-const SUBMENU_TITLES: Record<'project' | 'deployment', string> = {
-    project: i18n.translate('contextSwitcherComponents.submenuTitle.projects', {
-      defaultMessage: 'My projects',
-    }),
-    deployment: i18n.translate('contextSwitcherComponents.submenuTitle.deployments', {
-      defaultMessage: 'My deployments',
-    }),
-};
+import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
+import React, { useCallback, useMemo } from 'react';
+import { ContextRowLabel } from './blocks/context_row';
+import { SEARCH_THRESHOLD } from './constants';
+import { contextMenuStyles, ROOT_PANEL_CLASS, SPACES_PANEL_CLASS } from './context_menu.styles';
+import { useContextSwitcherState } from './state';
+import type {
+  ActionConfig,
+  ContextRowModel,
+  ContextSwitcherSpacesConfig,
+  LinksListItem,
+} from './types';
+import { isDeploymentType } from './utils';
+import { SpacesListView, mapSpaceToSelectableItem } from './views/spaces_list';
+import type { SpacesListViewProps } from './views/spaces_list';
 
 const SPACES_TITLE = i18n.translate('contextSwitcherComponents.spacesTitle', {
-    defaultMessage: 'My spaces',
+  defaultMessage: 'My spaces',
 });
+
+const NO_SPACES_FOUND_MESSAGE = (
+  <FormattedMessage
+    id="contextSwitcherComponents.spacesList.noSpacesFound"
+    defaultMessage="No spaces found"
+  />
+);
 
 const ROOT_PANEL_ID = 'root';
 const SPACES_PANEL_ID = 'spaces';
 
 interface ContextSwitcherContextMenuProps {
-    readonly rootView: Omit<ContextMenuViewProps, 'onClickEnvironmentRow' | 'onClickSpacesRow'>;
-    readonly environmentSubmenuView: Omit<ContextSubmenuViewProps, 'onBack'>;
-    readonly spacesSubmenuView: Omit<SpacesListViewProps, 'onBack'>;
+  /** The row that opens the spaces panel. */
+  readonly spacesRow: ContextRowModel;
+  /** Links shown below the spaces row. */
+  readonly footerLinks?: ReadonlyArray<LinksListItem>;
+  /** Environment links (e.g. "Manage this project"). */
+  readonly environmentLinks: ReadonlyArray<LinksListItem>;
+  /** Environment footer links (e.g. "Create project"), separated from the environment links. */
+  readonly environmentFooterLinks: ReadonlyArray<LinksListItem>;
+  readonly spacesView: SpacesListViewProps;
 }
 
 const linkToMenuItem = (link: LinksListItem): EuiContextMenuPanelItemDescriptor => ({
-    key: link.id,
-    name: link.label,
-    icon: link.iconType,
-    href: link.href,
-    onClick: link.onClick,
-    external: link.external,
-    target: link.external ? '_blank' : undefined,
-    disabled: link.disabled,
-    'data-test-subj': link['data-test-subj'],
-});
-
-const actionToMenuItem = (action: ActionConfig): EuiContextMenuPanelItemDescriptor => ({
-    key: action.id,
-    name: action.label,
-    icon: 'plus',
-    href: action.href,
-    onClick: action.onClick,
-    external: action.external,
-    target: action.external ? '_blank' : undefined,
-    disabled: action.disabled,
-    'data-test-subj': action['data-test-subj'],
+  key: link.id,
+  name: link.label,
+  icon: link.iconType,
+  href: link.href,
+  onClick: link.onClick,
+  external: link.external,
+  target: link.external ? '_blank' : undefined,
+  disabled: link.disabled,
+  'data-test-subj': link['data-test-subj'],
 });
 
 /**
  * Two step popover content built on `EuiContextMenu`.
- * The root panel links to the environment and spaces panels. `EuiContextMenu` owns the
- * panel navigation, the transitions and the back button (rendered from each panel's `title`).
+ * The root panel holds the spaces row, the footer links and the environment links, and opens
+ * the spaces panel. `EuiContextMenu` owns the panel navigation, the transitions and the back
+ * button (rendered from the panel's `title`).
  */
 const ContextSwitcherContextMenu = ({
-    rootView,
-    environmentSubmenuView,
-    spacesSubmenuView,
+  spacesRow,
+  footerLinks,
+  environmentLinks,
+  environmentFooterLinks,
+  spacesView,
 }: ContextSwitcherContextMenuProps) => {
-    const { spacesRow, footerLinks } = rootView;
-    const { items: environmentItems, footerAction: environmentFooterAction } = environmentSubmenuView;
+  const panels = useMemo<EuiContextMenuPanelDescriptor[]>(() => {
+    const rootItems: EuiContextMenuPanelItemDescriptor[] = [
+      {
+        key: spacesRow.id,
+        name: <ContextRowLabel row={spacesRow} />,
+        icon: spacesRow.prepend,
+        panel: SPACES_PANEL_ID,
+        disabled: spacesRow.disabled,
+        'aria-label': spacesRow.ariaLabel,
+        'data-test-subj': spacesRow['data-test-subj'],
+      },
+    ];
 
-    const panels = useMemo<EuiContextMenuPanelDescriptor[]>(() => {
-        const rootItems: EuiContextMenuPanelItemDescriptor[] = [
-            {
-                key: spacesRow.id,
-                name: <ContextRowLabel row={spacesRow} />,
-                icon: spacesRow.prepend,
-                panel: SPACES_PANEL_ID,
-                disabled: spacesRow.disabled,
-                'aria-label': spacesRow.ariaLabel,
-                'data-test-subj': spacesRow['data-test-subj'],
-            },
-        ];
+    if (footerLinks?.length) {
+      rootItems.push({ key: 'footer-links-separator', isSeparator: true, margin: 'xs' });
+      rootItems.push(...footerLinks.map(linkToMenuItem));
+    }
 
-        if (footerLinks?.length) {
-            rootItems.push({ key: 'footer-links-separator', isSeparator: true, margin: 'xs' });
-            rootItems.push(...footerLinks.map(linkToMenuItem));
-        }
+    rootItems.push(...environmentLinks.map(linkToMenuItem));
 
-        const environmentPanelItems: EuiContextMenuPanelItemDescriptor[] = environmentItems.map(linkToMenuItem);
+    if (environmentFooterLinks.length) {
+      rootItems.push({ key: 'environment-footer-separator', isSeparator: true, margin: 'xs' });
+      rootItems.push(...environmentFooterLinks.map(linkToMenuItem));
+    }
 
-        if (environmentFooterAction) {
-            environmentPanelItems.push({ key: 'environment-footer-separator', isSeparator: true, margin: 'xs' });
-            environmentPanelItems.push(actionToMenuItem(environmentFooterAction));
-        }
+    // The header action lives in the panel title, next to the back button rendered by EuiContextMenu.
+    const { headerAction, ...spacesListProps } = spacesView;
 
-        rootItems.push(...environmentPanelItems);
+    return [
+      {
+        id: ROOT_PANEL_ID,
+        className: ROOT_PANEL_CLASS,
+        items: rootItems,
+      },
+      {
+        id: SPACES_PANEL_ID,
+        className: SPACES_PANEL_CLASS,
+        title: (
+          <EuiFlexGroup
+            alignItems="center"
+            justifyContent="spaceBetween"
+            gutterSize="xs"
+            responsive={false}
+            component="span"
+          >
+            <EuiFlexItem grow={false}>
+              <EuiText component="span">{spacesView.title}</EuiText>
+            </EuiFlexItem>
+            {headerAction && (
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  size="s"
+                  flush="right"
+                  onClick={headerAction.onClick}
+                  data-test-subj={headerAction['data-test-subj']}
+                  isDisabled={headerAction.disabled}
+                >
+                  {headerAction.label}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+        ),
+        content: <SpacesListView {...spacesListProps} hideTitle />,
+      },
+    ];
+  }, [spacesRow, footerLinks, environmentLinks, environmentFooterLinks, spacesView]);
 
-        return [
-            {
-                id: ROOT_PANEL_ID,
-                width: POPOVER_WIDTH_PX,
-                items: rootItems,
-            },
-            {
-                id: SPACES_PANEL_ID,
-                title: spacesSubmenuView.title,
-                width: POPOVER_WIDTH_PX,
-                // The panel title (with back button) is rendered by EuiContextMenu.
-                content: <SpacesListView {...spacesSubmenuView} hideTitle />,
-            },
-        ];
-    }, [
-        spacesRow,
-        footerLinks,
-        environmentItems,
-        environmentFooterAction,
-        spacesSubmenuView,
-    ]);
-
-    return <EuiContextMenu initialPanelId={ROOT_PANEL_ID} panels={panels} />;
+  return (
+    <EuiContextMenu css={contextMenuStyles} initialPanelId={ROOT_PANEL_ID} panels={panels} />
+  );
 };
 
 interface ContextSwitcherPopoverContentProps {
-    readonly spacesConfig: Omit<ContextSwitcherSpacesConfig, 'items'>;
-    readonly footerLinks?: LinksListItem[];
-    readonly closePopover: () => void;
+  readonly spacesConfig: Omit<ContextSwitcherSpacesConfig, 'items'>;
+  readonly footerLinks?: LinksListItem[];
+  readonly closePopover: () => void;
 }
 
-export const ContextSwitcherPopoverContent = ({ closePopover, footerLinks, spacesConfig }: ContextSwitcherPopoverContentProps) => {
-    const { euiTheme } = useEuiTheme();
-    const { environmentContext, spaces, activeSpaceId } = useContextSwitcherState();
-    const activeSpace = useMemo(() => spaces.find((space) => space.id === activeSpaceId), [spaces, activeSpaceId]);
-  
-    const isProject = isProjectType(environmentContext);
-    const isDeployment = isDeploymentType(environmentContext);
-  
-    const selectableItems = useMemo(
-      () => spaces.map((space) => mapSpaceToSelectableItem(space, activeSpaceId)),
-      [spaces, activeSpaceId]
-    );
-  
-    const handleSpaceSelect = useCallback<SpacesListViewProps['onSelect']>(
-      ({ item, event }) => {
-        spacesConfig.onSelect(item.id, event);
-  
-        // Keep popover open when opening in a new tab/window (cmd/ctrl/shift).
-        if (event.ctrlKey || event.metaKey || event.shiftKey) {
-          return;
-        }
-  
-        closePopover();
-      },
-      [spacesConfig, closePopover]
-    );
-  
-    const withClosePopover = useCallback(
-      (onClick?: () => void) => () => {
-        closePopover();
-        onClick?.();
-      },
-      [closePopover]
-    );
-  
-    const withClosePopoverAction = useCallback(
-      (action?: ActionConfig): ActionConfig | undefined =>
-        action ? { ...action, onClick: withClosePopover(action.onClick) } : undefined,
-      [withClosePopover]
-    );
+export const ContextSwitcherPopoverContent = ({
+  closePopover,
+  footerLinks,
+  spacesConfig,
+}: ContextSwitcherPopoverContentProps) => {
+  const { environmentContext, spaces, activeSpaceId } = useContextSwitcherState();
+  const activeSpace = useMemo(
+    () => spaces.find((space) => space.id === activeSpaceId),
+    [spaces, activeSpaceId]
+  );
 
-    const withClosePopoverLink = useCallback(
-      (item: LinksListItem): LinksListItem => ({ ...item, onClick: withClosePopover(item.onClick) }),
-      [withClosePopover]
-    );
-  
-    const footerLinksWithClose = useMemo(
-      () => footerLinks?.map(withClosePopoverLink),
-      [footerLinks, withClosePopoverLink]
-    );
-  
-    const environmentItemsWithClose = useMemo(
-      () => environmentContext?.submenuItems.map(withClosePopoverLink) ?? [],
-      [environmentContext, withClosePopoverLink]
-    );
-  
-    const searchConfig =
-      selectableItems.length >= (spacesConfig.search?.threshold ?? SEARCH_THRESHOLD)
+  const isDeployment = isDeploymentType(environmentContext);
+
+  const { onSelect, search, isLoading, headerAction, footerAction } = spacesConfig;
+
+  const selectableItems = useMemo(
+    () => spaces.map((space) => mapSpaceToSelectableItem(space, activeSpaceId)),
+    [spaces, activeSpaceId]
+  );
+
+  const handleSpaceSelect = useCallback<SpacesListViewProps['onSelect']>(
+    ({ item, event }) => {
+      onSelect(item.id, event);
+
+      // Keep popover open when opening in a new tab/window (cmd/ctrl/shift).
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+      }
+
+      closePopover();
+    },
+    [onSelect, closePopover]
+  );
+
+  const withClosePopover = useCallback(
+    (onClick?: () => void) => () => {
+      closePopover();
+      onClick?.();
+    },
+    [closePopover]
+  );
+
+  const withClosePopoverAction = useCallback(
+    (action?: ActionConfig): ActionConfig | undefined =>
+      action ? { ...action, onClick: withClosePopover(action.onClick) } : undefined,
+    [withClosePopover]
+  );
+
+  const withClosePopoverLink = useCallback(
+    (item: LinksListItem): LinksListItem => ({ ...item, onClick: withClosePopover(item.onClick) }),
+    [withClosePopover]
+  );
+
+  const footerLinksWithClose = useMemo(
+    () => footerLinks?.map(withClosePopoverLink),
+    [footerLinks, withClosePopoverLink]
+  );
+
+  const environmentLinksWithClose = useMemo(
+    () => environmentContext?.submenuItems.map(withClosePopoverLink) ?? [],
+    [environmentContext?.submenuItems, withClosePopoverLink]
+  );
+
+  const environmentFooterLinksWithClose = useMemo(
+    () => environmentContext?.submenuFooterAction?.map(withClosePopoverLink) ?? [],
+    [environmentContext?.submenuFooterAction, withClosePopoverLink]
+  );
+
+  const searchPlaceholder = search?.placeholder;
+  const searchThreshold = search?.threshold ?? SEARCH_THRESHOLD;
+  const hasSearch = selectableItems.length >= searchThreshold;
+
+  const searchConfig = useMemo<SpacesListViewProps['search']>(
+    () =>
+      hasSearch
         ? {
             enabled: true,
             props: {
               placeholder:
-              spacesConfig.search?.placeholder ??
+                searchPlaceholder ??
                 i18n.translate('contextSwitcherComponents.searchPlaceholder', {
                   defaultMessage: 'Find a space',
                 }),
@@ -216,48 +253,38 @@ export const ContextSwitcherPopoverContent = ({ closePopover, footerLinks, space
               'data-test-subj': 'contextSwitcherSpacesSearchInput',
             },
           }
-        : undefined;
-  
-    const spacesViewProps = {
+        : undefined,
+    [hasSearch, searchPlaceholder]
+  );
+
+  const spacesView = useMemo<SpacesListViewProps>(
+    () => ({
       id: 'contextSwitcherSpacesList',
       title: SPACES_TITLE,
-      headerAction: withClosePopoverAction(spacesConfig.headerAction),
+      headerAction: withClosePopoverAction(headerAction),
       items: selectableItems,
       onSelect: handleSpaceSelect,
       search: searchConfig,
-      isLoading: spacesConfig.isLoading,
-      noMatchesMessage: (
-        <FormattedMessage
-          id="contextSwitcherComponents.spacesList.noSpacesFound"
-          defaultMessage="No spaces found"
-        />
-      ),
-      footerAction: withClosePopoverAction(spacesConfig.footerAction),
-    };
-  
-    const environmentDescription = isProject
-      ? i18n.translate('contextSwitcherComponents.environmentContext.projectDescription', {
-          defaultMessage: '{solution} project',
-          values: { solution: activeSpace?.solution },
-        })
-      : i18n.translate('contextSwitcherComponents.environmentContext.deploymentDescription', {
-          defaultMessage: 'Deployment',
-        });
-  
-    const environmentIcon: ReactElement | undefined =
-      isProject && activeSpace?.solutionIcon ? (
-        <EuiAvatar
-          type="space"
-          name={activeSpace.solution ?? ''}
-          iconType={activeSpace.solutionIcon}
-          iconSize="m"
-          size="l"
-          color={euiTheme.colors.backgroundBaseSubdued}
-        />
-      ) : undefined;
-  
-    const spacesDescription =
-      isDeployment && activeSpace?.solution ? (
+      isLoading,
+      noMatchesMessage: NO_SPACES_FOUND_MESSAGE,
+      footerAction: withClosePopoverAction(footerAction),
+    }),
+    [
+      withClosePopoverAction,
+      headerAction,
+      selectableItems,
+      handleSpaceSelect,
+      searchConfig,
+      isLoading,
+      footerAction,
+    ]
+  );
+
+  const spacesRow = useMemo<ContextRowModel | undefined>(() => {
+    if (!activeSpace) return undefined;
+
+    const description =
+      isDeployment && activeSpace.solution ? (
         <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false} component="span">
           {activeSpace.solutionIcon && (
             <EuiFlexItem grow={false} component="span">
@@ -276,38 +303,27 @@ export const ContextSwitcherPopoverContent = ({ closePopover, footerLinks, space
           defaultMessage: 'Space',
         })
       );
-    
-    return (
-      environmentContext && activeSpace ? (
-        <ContextSwitcherContextMenu
-          rootView={{
-            environmentRow: {
-              id: environmentContext.environmentType,
-              label: environmentContext.name,
-              value: environmentDescription,
-              prepend: environmentIcon,
-              'data-test-subj': 'contextSwitcherEnvironmentRow',
-            },
-            spacesRow: {
-              id: 'spaces',
-              label: activeSpace.name,
-              prepend: activeSpace.avatar?.('l') ?? (
-                <EuiAvatar type="space" name={activeSpace.name} size="l" />
-              ),
-              value: spacesDescription,
-              'data-test-subj': 'contextSwitcherSpacesRow',
-            },
-            footerLinks: footerLinksWithClose,
-          }}
-          environmentSubmenuView={{
-            title: SUBMENU_TITLES[environmentContext.environmentType],
-            items: environmentItemsWithClose,
-            footerAction: withClosePopoverAction(environmentContext.submenuFooterAction),
-          }}
-          spacesSubmenuView={spacesViewProps}
-        />
-      ) : (
-        <SpacesListView {...spacesViewProps} />
-      ) 
-    );
+
+    return {
+      id: 'spaces',
+      label: activeSpace.name,
+      prepend: activeSpace.avatar?.('l') ?? (
+        <EuiAvatar type="space" name={activeSpace.name} size="l" />
+      ),
+      value: description,
+      'data-test-subj': 'contextSwitcherSpacesRow',
+    };
+  }, [activeSpace, isDeployment]);
+
+  return environmentContext && spacesRow ? (
+    <ContextSwitcherContextMenu
+      spacesRow={spacesRow}
+      footerLinks={footerLinksWithClose}
+      environmentLinks={environmentLinksWithClose}
+      environmentFooterLinks={environmentFooterLinksWithClose}
+      spacesView={spacesView}
+    />
+  ) : (
+    <SpacesListView {...spacesView} />
+  );
 };
