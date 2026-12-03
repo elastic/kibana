@@ -65,7 +65,7 @@ function filterByMetaData<FilterType extends ESQLControlVariable | Filter>(
   );
 }
 
-function selectTimeRange({
+export function selectTimeRange({
   local,
   parent,
   resolvedParent,

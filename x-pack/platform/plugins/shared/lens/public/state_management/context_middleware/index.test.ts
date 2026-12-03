@@ -10,13 +10,18 @@ import moment from 'moment';
 import { contextMiddleware } from '.';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import { applyChanges, initialState } from '../lens_slice';
-import type { LensAppState } from '@kbn/lens-common';
+import type { LensAppState, LensStoreDeps } from '@kbn/lens-common';
 import { mockDataPlugin, mockStoreDeps } from '../../mocks';
 
 const storeDeps = mockStoreDeps();
-const createMiddleware = (data: DataPublicPluginStart, state?: Partial<LensAppState>) => {
+const createMiddleware = (
+  data: DataPublicPluginStart,
+  state?: Partial<LensAppState>,
+  depsOverrides?: Partial<LensStoreDeps>
+) => {
   const middleware = contextMiddleware({
     ...storeDeps,
+    ...depsOverrides,
     lensServices: {
       ...storeDeps.lensServices,
       data,
@@ -91,6 +96,30 @@ describe('contextMiddleware', () => {
         },
         type: 'lens/setExecutionContext',
       });
+      expect(next).toHaveBeenCalledWith(action);
+    });
+    it('does not update the searchSessionId when the host manages the search session', () => {
+      const data = mockDataPlugin();
+      storeDeps.datasourceMap.formBased.isTimeBased = () => true;
+      (data.nowProvider.get as jest.Mock).mockReturnValue(new Date(Date.now() - 30000));
+      (data.query.timefilter.timefilter.getTime as jest.Mock).mockReturnValue({
+        from: 'now-2m',
+        to: 'now',
+      });
+      (data.query.timefilter.timefilter.getBounds as jest.Mock).mockReturnValue({
+        min: moment(Date.now() - 100000),
+        max: moment(Date.now() - 30000),
+      });
+      const { next, invoke, store } = createMiddleware(data, undefined, {
+        isSearchSessionManagedByHost: () => true,
+      });
+      const action = {
+        type: 'lens/setExecutionContext',
+        payload: { visualization: { state: {}, activeId: 'id2', selectedLayerId: null } },
+      };
+      invoke(action);
+      expect(data.search.session.start).not.toHaveBeenCalled();
+      expect(store.dispatch).not.toHaveBeenCalled();
       expect(next).toHaveBeenCalledWith(action);
     });
     it('does not update the searchSessionId when current state is not time based', () => {

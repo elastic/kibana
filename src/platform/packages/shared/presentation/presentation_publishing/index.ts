@@ -31,7 +31,7 @@ export {
   apiCanLockHoverActions,
   type CanLockHoverActions,
 } from './interfaces/can_lock_hover_actions';
-export { fetch$, useFetchContext } from './interfaces/fetch/fetch';
+export { fetch$, selectTimeRange, useFetchContext } from './interfaces/fetch/fetch';
 export type { FetchContext } from './interfaces/fetch/fetch_context';
 export {
   type PublishesPauseFetch,

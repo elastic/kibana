@@ -41,6 +41,7 @@ export const contextMiddleware =
         action.payload.searchSessionId;
       if (
         !hasSearchSessionId &&
+        !storeDeps.isSearchSessionManagedByHost?.() &&
         !onActiveDataChange.match(action) &&
         (selectAutoApplyEnabled(store.getState()) || applyChanges.match(action)) &&
         isTimeBased(store.getState(), storeDeps.datasourceMap)
