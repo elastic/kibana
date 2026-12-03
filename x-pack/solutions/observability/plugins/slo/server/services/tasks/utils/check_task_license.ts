@@ -19,10 +19,7 @@ interface CheckTaskLicenseParams {
   runName: string;
 }
 
-/**
- * Checks for a platinum license before a task run, without waiting past the run's abort signal.
- * Returns the result to end the run with, or undefined when the run can proceed.
- */
+/** Checks for a platinum license without waiting past the abort signal, returning the result to end the run with or undefined to proceed. */
 export const checkTaskLicense = async ({
   licensing,
   signal,

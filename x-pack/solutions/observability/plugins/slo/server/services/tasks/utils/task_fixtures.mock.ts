@@ -20,8 +20,16 @@ export const baseTaskConfig: SLOConfig = {
   enabled: true,
 };
 
+interface LicensedStartPlugins {
+  plugins: SLOPluginStartDependencies;
+  taskManager: ReturnType<typeof taskManagerMock.createStart>;
+  setLicense: (type: 'platinum' | 'basic') => void;
+  setLicensePending: () => void;
+  setLicenseUnavailable: () => void;
+}
+
 /** Start plugins with a platinum license, and setters to change the license stream. */
-export const createLicensedStartPlugins = () => {
+export const createLicensedStartPlugins = (): LicensedStartPlugins => {
   const taskManager = taskManagerMock.createStart();
   const licensing = licensingMock.createStart();
   const setLicense = (type: 'platinum' | 'basic') => {
