@@ -10,12 +10,12 @@ env:
 steps:
   # Registers every long-running step for cancel-on-gate-failure, so a failing
   # CHECK_GATE step ends the build (and releases the merge queue) right away.
-  # Gate steps only start after pre_build, so registration always comes first.
+  # Register before pre_build.sh since check_types also runs alongside pre_build.
   - command:
-      - .buildkite/scripts/lifecycle/pre_build.sh
       - |
         buildkite-agent meta-data set cancel_on_gate_failure_batch:merge_queue \
           '["pick_test_group_run_order","build","check_oas_snapshot","quick_checks","checks","linting","linting_with_types","check_types"]'
+      - .buildkite/scripts/lifecycle/pre_build.sh
     label: Pre-Build
     key: pre_build
     timeout_in_minutes: 10
@@ -50,6 +50,29 @@ steps:
       automatic:
         - exit_status: '*'
           limit: 1
+
+  # Check Types does not need Pre-Build outputs (ES snapshot manifest / CI Stats)
+  # and sits on the merge-queue critical path, so start it immediately.
+  - command: .buildkite/scripts/steps/typecheck/check_types.sh
+    label: 'Check Types'
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      machineType: n4-highcpu-32
+      diskType: hyperdisk-balanced
+      preemptible: true
+      spotZones: us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c
+    key: check_types
+    timeout_in_minutes: 60
+    env:
+      CHECK_GATE: 'true'
+      RESTORE_ARCHIVE: 'true'
+      UPLOAD_ARCHIVE: 'true'
+    retry:
+      automatic:
+        - exit_status: '-1'
+          limit: 3
 
   - wait: ~
     depends_on: pre_build
@@ -183,27 +206,6 @@ steps:
     env:
       CHECK_GATE: 'true'
     timeout_in_minutes: 60
-    retry:
-      automatic:
-        - exit_status: '-1'
-          limit: 3
-
-  - command: .buildkite/scripts/steps/typecheck/check_types.sh
-    label: 'Check Types'
-    agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
-      machineType: n4-highcpu-32
-      diskType: hyperdisk-balanced
-      preemptible: true
-      spotZones: us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c
-    key: check_types
-    timeout_in_minutes: 60
-    env:
-      CHECK_GATE: 'true'
-      RESTORE_ARCHIVE: 'true'
-      UPLOAD_ARCHIVE: 'true'
     retry:
       automatic:
         - exit_status: '-1'

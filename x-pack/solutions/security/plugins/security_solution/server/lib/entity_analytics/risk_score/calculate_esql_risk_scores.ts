@@ -110,8 +110,8 @@ export interface EuidCompositeAggregation {
  * 4. STATs alert_count, scores (MV_PSERIES_WEIGHTED_SUM), risk_inputs, source_alert_counts BY entity_id.
  *    Each `source_alert_counts` value is `<alert count>:<source>`, so the counts are exact per source.
  *
- * Column order: [alert_count, scores, risk_inputs, source_alert_counts, entity_id]
- * This order must match buildBaseScoreRiskScoreBucket().
+ * Column order: [alert_count, scores, risk_inputs, source_alert_counts, entity_id].
+ * `parseEsqlBaseScoreRow` reads the row by position.
  */
 export const getBaseScoreESQL = (
   entityType: EntityType,
@@ -206,6 +206,51 @@ export const getBaseScoreESQL = (
 
   return query;
 };
+
+/** Extends the base score query with a join of each page entity to its entity store document. */
+export const getBaseScoreWithStoreJoinESQL = (
+  entityType: EntityType,
+  bounds: { lower?: string; upper?: string },
+  sampleSize: number,
+  pageSize: number,
+  index: string,
+  entityStoreIndex: string
+): string => {
+  const baseQuery = getBaseScoreESQL(entityType, bounds, sampleSize, pageSize, index);
+  return `${baseQuery.trimEnd()}${buildStoreJoinClause(entityStoreIndex)}\n  `;
+};
+
+/** The join follows the page `LIMIT`, so it looks up one page of entities and not every alert group. */
+function buildStoreJoinClause(entityStoreIndex: string): string {
+  assertValidEsqlSourceIndex(entityStoreIndex);
+
+  return `
+    | RENAME entity_id AS entity.id
+    | LOOKUP JOIN ${entityStoreIndex} ON entity.id
+    | KEEP ${BASE_SCORE_ROW_COLUMNS.join(', ')}`;
+}
+
+/**
+ * `LOOKUP JOIN` returns no match flag, so a null value in this column marks an entity without a
+ * store document. Every entity store write path sets `@timestamp`, and the base query renames the
+ * alert timestamp to `time`, so no other column is named `@timestamp` at the join.
+ */
+export const STORE_PRESENCE_FIELD = '@timestamp';
+
+const STORE_JOIN_FIELDS = [
+  STORE_PRESENCE_FIELD,
+  'asset.criticality',
+  'entity.attributes.watchlists',
+] as const;
+
+export const BASE_SCORE_ROW_COLUMNS = [
+  'alert_count',
+  'scores',
+  'risk_inputs',
+  'source_alert_counts',
+  'entity.id',
+  ...STORE_JOIN_FIELDS,
+] as const;
 
 export const getResolutionCompositeQuery = (
   entityType: EntityType,
