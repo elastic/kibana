@@ -69,7 +69,7 @@ const urlList = (required: boolean) =>
 
 export const ActiveDirectoryConnector: ConnectorSpec = {
   metadata: {
-    id: '.ad',
+    id: '.active_directory',
     displayName: 'Active Directory',
     description: i18n.translate('connectorSpecs.activeDirectory.metadata.description', {
       defaultMessage:

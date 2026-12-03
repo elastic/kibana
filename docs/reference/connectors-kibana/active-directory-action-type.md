@@ -7,7 +7,7 @@ applies_to:
   serverless: preview
 ---
 
-# Active Directory connector [ad-action-type]
+# Active Directory connector [active-directory-action-type]
 
 The Active Directory connector connects to your on-premises Active Directory Domain Services domain controllers over LDAP so you can look up users, computers and groups, contain a compromised account by disabling it, and manage group membership.
 
@@ -17,7 +17,7 @@ You can use this connector in **Agent Builder** and **Workflows**.
 `resetPassword`, `unlockAccount`, `forcePasswordChange`, `modifyEntry`, `moveEntry`, `addEntry` and `deleteEntry` change accounts or entries in ways the connector can't undo, so they aren't available to agents. You can run them from Workflows or through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
-## Requirements [ad-requirements]
+## Requirements [active-directory-requirements]
 
 Every connection is encrypted with TLS, and certificate and host name verification are always on. The domain controllers must be reachable from your {{kib}} instance.
 
@@ -25,21 +25,21 @@ The connector doesn't create the service account, grant it any permissions, issu
 
 1. One or more domain controllers that accept LDAPS (port 636) or StartTLS on LDAP (port 389).
 2. The certificate of the CA that issued the domain controller certificates, when it is an internal CA.
-3. A service account with the access your actions need (see [Service account permissions](#ad-security)).
-4. Network access from {{kib}} to the domain controllers (see [Connector networking configuration](#ad-connector-networking-configuration)).
+3. A service account with the access your actions need (see [Service account permissions](#active-directory-security)).
+4. Network access from {{kib}} to the domain controllers (see [Connector networking configuration](#active-directory-connector-networking-configuration)).
 
-## Create connectors in {{kib}} [define-ad-ui]
+## Create connectors in {{kib}} [define-active-directory-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
-### Get API credentials [ad-api-credentials]
+### Get API credentials [active-directory-api-credentials]
 
 1. List the domain controllers to use, in the order they should be tried, for example `ldaps://dc1.example.com:636`.
 2. Note the base DN of the domain, for example `DC=example,DC=com`.
 3. Create a service account and note its DN or user principal name (for example `svc-elastic@example.com`) and its password.
 4. Export the issuing CA certificate in PEM format if the domain controllers use an internal CA.
 
-### Connector configuration [ad-connector-configuration]
+### Connector configuration [active-directory-connector-configuration]
 
 Active Directory connectors have the following configuration properties:
 
@@ -67,7 +67,7 @@ Username
 Password
 :   The password of the service account.
 
-### Connector networking configuration [ad-connector-networking-configuration]
+### Connector networking configuration [active-directory-connector-networking-configuration]
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to control which hosts the connector can reach.
 
@@ -79,7 +79,7 @@ LDAP connections can't go through the proxy set in `xpack.actions.proxyUrl`. If 
 
 The connector opens the connection from the {{kib}} server to the domain controller URLs, on the LDAPS port 636, port 389 with StartTLS, or the Global Catalog ports 3269 and 3268. With self-managed {{kib}}, the {{kib}} host must be able to reach the domain controllers. With {{ech}} and {{serverless-full}}, the domain controllers must be reachable from the internet on those ports, and their firewall must allow the outbound IP addresses of your deployment or project. The connector doesn't provide a VPN, network peering, a relay or an agent. A domain controller that is reachable only on a private network isn't supported from {{ech}} or {{serverless-full}} unless you provide the network connection yourself. Adding a host name to `xpack.actions.allowedHosts` and trusting its CA don't create a network route to it.
 
-### Test connectors [ad-action-configuration]
+### Test connectors [active-directory-action-configuration]
 
 You can test connectors when you create or edit the connector in {{kib}}. The test connects to the first reachable domain controller, completes TLS, binds as the service account, and reads the base DN.
 
@@ -89,7 +89,7 @@ If the test fails because the bind was rejected, correct the username or passwor
 
 If the test fails because the service account can't read the base DN, check that the DN exists and that the account has read permission on it.
 
-## Active Directory connector actions [ad-connector-actions]
+## Active Directory connector actions [active-directory-connector-actions]
 
 The Active Directory connector has the following actions. Every action takes distinguished names (DNs).
 
@@ -106,7 +106,7 @@ A misspelled attribute name isn't an error. It returns no value, and in a filter
 A result larger than the {{kib}} response limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) fails with a message to request fewer attributes or a smaller page. A search also stops at the first page it reads that is larger than the limit, including the pages it reads to reach the cursor.
 
 `searchEntries`
-:   Search with an LDAP filter and return one page of entries with their attributes. For paging, see [Usage notes](#ad-usage-notes).
+:   Search with an LDAP filter and return one page of entries with their attributes. For paging, see [Usage notes](#active-directory-usage-notes).
     - **filter** (required): An RFC 4515 filter, for example `(&(objectClass=user)(sAMAccountName=jdoe))`. Escape `*`, `(`, `)` and `\` in values as `\2a`, `\28`, `\29` and `\5c`. A filter can't test a secret attribute, and an extensible match must name an attribute.
     - **baseDn** (optional): The search base. The default is the connector's base DN.
     - **scope** (optional): `base`, `one`, or `sub` (default). With `base`, the entry's `dn` is the base DN as you typed it, and `attributes.distinguishedName` holds the DN as stored.
@@ -178,14 +178,14 @@ A result larger than the {{kib}} response limit (`xpack.actions.maxResponseConte
 :   Delete an entry that has no child entries.
     - **dn** (required): The DN of the entry.
 
-## Usage notes [ad-usage-notes]
+## Usage notes [active-directory-usage-notes]
 
 * **Paging.** `searchEntries` and `getUserGroups` return one page per call. To get the next page, send the **cursor** from the result with the same inputs.
 * **Shifting pages.** Entries added or removed between calls can shift the pages.
 * **Paging limit.** Paging stops after the first 10,000 entries. Narrow the filter or the base DN to reach the rest.
 * **Referrals.** The connector doesn't follow referrals to other domains. Search those domains through their own domain controllers or the Global Catalog.
 
-## Service account permissions [ad-security]
+## Service account permissions [active-directory-security]
 
 Use a dedicated service account that has only the access your actions need:
 

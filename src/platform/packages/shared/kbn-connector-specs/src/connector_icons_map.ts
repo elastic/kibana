@@ -89,7 +89,7 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconAbuseipdb" */ './specs/abuseipdb/icon')),
   ],
   [
-    '.ad',
+    '.active_directory',
     lazy(
       () =>
         import(
