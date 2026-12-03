@@ -10,14 +10,19 @@ import type { TimeRange } from '@kbn/es-query';
 import type { LocatorDefinition } from '@kbn/share-plugin/common';
 import type { SerializableRecord } from '@kbn/utility-types';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
-import { APPLICATION_TAB_IDS, type ApplicationTabId } from './types/applications';
+import {
+  APPLICATION_TAB_IDS,
+  REPORT_TEMPLATE_IDS,
+  type ApplicationTabId,
+  type ReportTemplateId,
+} from './types/applications';
 
 export const DIGITAL_EXPERIENCE_LOCATOR_ID = 'DIGITAL_EXPERIENCE_LOCATOR';
 
 /**
  * The params of the app's pages that a link keeps, as the URL holds them: the time range,
- * environment and source, the Overview's filters, KQL query and percentile, and the Sessions
- * list's own state. Any other param is left out of the location, so a stored link can only set
+ * environment and source, the Overview's filters, KQL query and percentile, the mobile page's
+ * filters and open crash group, and the Sessions list's own state. Any other param is left out of the location, so a stored link can only set
  * these. The routes check their values, and replace an invalid one by its default.
  *
  * The params of a locator end up in short URLs and in whatever else stores a link, so they live as
@@ -35,6 +40,7 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'osName',
   'release',
   'compare',
+  'crashGroup',
   'filters',
   'kuery',
   'percentile',
@@ -45,6 +51,9 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'entryPage',
   'withJsErrors',
   'withFailedRequests',
+  'withFrustration',
+  'frustrationTarget',
+  'frustrationPage',
   'duration',
   'sortField',
   'sortDirection',
@@ -62,15 +71,19 @@ type QueryValue = string | number | boolean;
  * `serviceName`, with the state of the page as its URL holds it.
  */
 export interface DigitalExperienceLocatorParams
-  extends SerializableRecord,
-    Partial<Record<DigitalExperienceLocatorQueryKey, QueryValue>> {
+  extends SerializableRecord, Partial<Record<DigitalExperienceLocatorQueryKey, QueryValue>> {
   serviceName?: string;
   /** The tab of the application; the Overview when unset or unknown. */
   tab?: ApplicationTabId;
+  /** The report open on the Reports tab; the template gallery when unset or unknown. */
+  report?: ReportTemplateId;
 }
 
 const isTab = (tab: unknown): tab is ApplicationTabId =>
   APPLICATION_TAB_IDS.some((known) => known === tab);
+
+const isReport = (report: unknown): report is ReportTemplateId =>
+  REPORT_TEMPLATE_IDS.some((known) => known === report);
 
 const isQueryValue = (value: unknown): value is QueryValue =>
   (typeof value === 'string' && value !== '') ||
@@ -90,17 +103,20 @@ export const pickLocatorQuery = (params: Record<string, unknown>): Record<string
     })
   );
 
-const pathOf = ({ serviceName, tab }: DigitalExperienceLocatorParams): string => {
+const pathOf = ({ serviceName, tab, report }: DigitalExperienceLocatorParams): string => {
   if (!serviceName) {
     return '/';
   }
   const application = `/${encodeURIComponent(serviceName)}`;
-  return isTab(tab) && tab !== 'overview' ? `${application}/${tab}` : application;
+  if (!isTab(tab) || tab === 'overview') {
+    return application;
+  }
+  return tab === 'reports' && isReport(report)
+    ? `${application}/reports/${report}`
+    : `${application}/${tab}`;
 };
 
-export class DigitalExperienceLocatorDefinition
-  implements LocatorDefinition<DigitalExperienceLocatorParams>
-{
+export class DigitalExperienceLocatorDefinition implements LocatorDefinition<DigitalExperienceLocatorParams> {
   public readonly id = DIGITAL_EXPERIENCE_LOCATOR_ID;
 
   public readonly getLocation = async (params: DigitalExperienceLocatorParams) => {

@@ -7,6 +7,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { InMemoryActivityLog } from '../../test_utils/in_memory_activity_log';
 import { InMemoryRulesClient } from '../../test_utils/in_memory_rules_client';
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import { AlertingRuleReconciler, type StrategyAlertingRule } from './alerting_rule_reconciler';
@@ -46,22 +47,22 @@ const createRule = ({
   },
 });
 
-const getRuleId = ({ strategy, resource }: StrategyAlertingRule) => {
-  const { metadata, ...rule } = resource.data;
-  return computeRuleId({
+const getRuleId = ({ strategy, resource }: StrategyAlertingRule) =>
+  computeRuleId({
     spaceId: SPACE_ID,
     strategy: strategy.id,
     sourceId: resource.source_id,
-    rule,
+    data: resource.data,
   });
-};
 
 const setUp = (options?: ConstructorParameters<typeof InMemoryRulesClient>[0]) => {
   const rulesClient = new InMemoryRulesClient(options);
   const client = rulesClient as unknown as RulesClientApi;
+  const activity = new InMemoryActivityLog();
   const reconciler = new AlertingRuleReconciler(
     client,
     new ManagedRuleReader(client, {} as ElasticsearchClient, loggingSystemMock.createLogger()),
+    activity,
     loggingSystemMock.createLogger()
   );
   const reconcile = (
@@ -85,7 +86,7 @@ const setUp = (options?: ConstructorParameters<typeof InMemoryRulesClient>[0]) =
       })),
     });
 
-  return { rulesClient, reconcile };
+  return { rulesClient, reconcile, activity };
 };
 
 describe('AlertingRuleReconciler', () => {
@@ -205,7 +206,7 @@ describe('AlertingRuleReconciler', () => {
   it('still creates a rule that runs less often than one the budget refused', async () => {
     const frequent = createRule({ sourceId: 'frequent', every: '30s' });
     const rare = createRule({ sourceId: 'rare', every: '5m' });
-    const { rulesClient, reconcile } = setUp({ maxRunsPerMinute: 1 });
+    const { rulesClient, reconcile, activity } = setUp({ maxRunsPerMinute: 1 });
 
     const result = await reconcile([frequent, rare]);
 
@@ -213,6 +214,9 @@ describe('AlertingRuleReconciler', () => {
       { rule_id: getRuleId(frequent), reason: 'Too many schedules' },
     ]);
     expect([...rulesClient.rules.keys()]).toEqual([getRuleId(rare)]);
+    expect(activity.recorded).toContainEqual(
+      expect.objectContaining({ step: 'rules', action: 'skipped', rule_id: getRuleId(frequent) })
+    );
   });
 
   it('turns a rule off before creating one in its slot, and skips a turn on the budget refuses', async () => {
@@ -276,11 +280,72 @@ describe('AlertingRuleReconciler', () => {
     expect([...rulesClient.rules.keys()]).toEqual([getRuleId(rules[100])]);
   });
 
+  it('records one entry per rule change, failure and failed strategy', async () => {
+    const kept = createRule({ sourceId: 'kept' });
+    const removed = createRule({ sourceId: 'removed' });
+    const invalid = createRule({ sourceId: 'invalid' });
+    const { reconcile, activity } = setUp({ invalidRuleIds: new Set([getRuleId(invalid)]) });
+    await reconcile([kept, removed]);
+    await reconcile([createRule({ sourceId: 'kept', enabled: false }), invalid], {
+      failed: ['other_strategy'],
+    });
+    await reconcile([kept]);
+
+    expect(activity.recorded.map(({ action, rule_id: ruleId }) => [action, ruleId])).toEqual([
+      ['created', getRuleId(kept)],
+      ['created', getRuleId(removed)],
+      ['strategy_error', undefined],
+      ['deleted', getRuleId(removed)],
+      ['disabled', getRuleId(kept)],
+      ['failed', getRuleId(invalid)],
+      ['enabled', getRuleId(kept)],
+    ]);
+    expect(activity.recorded[0]).toEqual({
+      step: 'rules',
+      action: 'created',
+      rule_id: getRuleId(kept),
+      strategy: STRATEGY.id,
+      message: expect.stringMatching(
+        /^Created rule 'Known failures: Timeouts \([0-9a-f]{8}\)' for source kept\.$/
+      ),
+    });
+    expect(activity.recorded[5].message).toMatch(
+      /^Could not create rule .* for source invalid: Invalid rule data\.$/
+    );
+  });
+
+  it('logs a rule edited in Alerting under its stored name, but with its desired strategy and source', async () => {
+    const { rulesClient, reconcile, activity } = setUp();
+    const rule = createRule();
+    const ruleId = getRuleId(rule);
+    await reconcile([rule]);
+    // A user renamed the rule and dropped its strategy and source tags; the reconciler leaves such
+    // edits alone and still toggles the rule.
+    rulesClient.rules.set(ruleId, {
+      ...rulesClient.rules.get(ruleId)!,
+      name: 'Checkout timeouts, renamed',
+      tags: [MANAGED_RULE_TAG],
+    });
+    activity.recorded.length = 0;
+
+    await reconcile([rule], { paused: true });
+
+    expect(activity.recorded).toEqual([
+      expect.objectContaining({
+        action: 'disabled',
+        rule_id: ruleId,
+        strategy: STRATEGY.id,
+        message: expect.stringContaining(`rule 'Checkout timeouts, renamed' for source source-1`),
+      }),
+    ]);
+  });
+
   it('never deletes a rule it does not manage', async () => {
     const { rulesClient, reconcile } = setUp();
     rulesClient.rules.set('customer-rule', {
       id: 'customer-rule',
       enabled: true,
+      name: 'A customer rule',
       tags: ['nightshift:source:source-1'],
       query: 'FROM logs',
       every: '5m',

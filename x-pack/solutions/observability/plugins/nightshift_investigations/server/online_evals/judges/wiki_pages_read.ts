@@ -6,7 +6,7 @@
  */
 
 import type { RegisteredEvaluatorDefinition } from '@kbn/evals-plugin/server';
-import { collectWikiPageReads } from './wiki_pages';
+import { collectKnowledgeReads } from './knowledge_reads';
 
 export const wikiPagesReadJudge: RegisteredEvaluatorDefinition = {
   name: 'nightshift_wiki_pages_read',
@@ -16,7 +16,7 @@ export const wikiPagesReadJudge: RegisteredEvaluatorDefinition = {
   description:
     'Reference-free: how many distinct Wiki pages the investigator opened. Failed reads and the index do not count.',
   async evaluate({ round }) {
-    const pages = collectWikiPageReads(round);
+    const pages = collectKnowledgeReads(round).wiki;
     return {
       scores: [
         {

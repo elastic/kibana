@@ -35,6 +35,7 @@ interface StoryArgs {
   applicationBottomBarHeight: number;
   applicationMarginTop: number;
   applicationMarginBottom: number;
+  applicationMarginLeft: number;
   applicationMarginRight: number;
   includeSidebar: boolean;
   includeBanner: boolean;
@@ -179,6 +180,7 @@ export const Layout: StoryObj<PropsAndArgs> = {
     applicationBottomBarHeight: 48,
     applicationMarginTop: 0,
     applicationMarginBottom: 0,
+    applicationMarginLeft: 0,
     applicationMarginRight: 0,
   },
   argTypes: {
@@ -234,6 +236,11 @@ export const Layout: StoryObj<PropsAndArgs> = {
     applicationMarginBottom: {
       control: 'number',
       description: 'Bottom margin of the application area',
+    },
+    applicationMarginLeft: {
+      control: 'number',
+      description:
+        'Left margin of the application area. Reserved for layouts with no navigation. Otherwise keep at 0.',
     },
     applicationMarginRight: {
       control: 'number',
