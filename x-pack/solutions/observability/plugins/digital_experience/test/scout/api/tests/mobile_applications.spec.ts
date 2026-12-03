@@ -295,6 +295,15 @@ apiTest.describe(
           crashRate: { value: 1 },
           crashFreeSessions: { value: 0 },
         });
+        // And to the OS that crashed, from its `OS Version:` line.
+        expect(
+          await getIosKpis({ filters: mobileFilters({ osVersion: ['iOS 16'] }) })
+        ).toMatchObject({
+          hasData: true,
+          sessions: { value: 1 },
+          crashRate: { value: 1 },
+          crashFreeSessions: { value: 0 },
+        });
         // Both 8.5.0 users crashed: device 2 in its sessionless crash, which counts no session.
         expect(await getIosKpis({ filters: mobileFilters({ release: ['8.5.0'] }) })).toMatchObject({
           sessions: { value: 2 },

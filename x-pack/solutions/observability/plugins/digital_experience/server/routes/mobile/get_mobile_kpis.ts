@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { compact } from 'lodash';
+import { castArray } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { toAppStart, type StartType } from '../../../common/mobile/app_starts';
 import {
@@ -30,7 +30,6 @@ import {
   withNewestReleasesFirst,
   withOsCounts,
   withOsVersionCounts,
-  withPlatforms,
   withReleaseCounts,
 } from '../../lib/mobile/queries';
 import {
@@ -46,7 +45,6 @@ import type {
   NetworkTypeRow,
   OsRow,
   OsVersionRow,
-  PlatformRow,
   ReleaseRow,
 } from '../../lib/mobile/rows';
 
@@ -117,61 +115,49 @@ export const getMobileKpis = async ({
   const pickerQuery = (name: MobileFilterName) =>
     mobilePanelRangeQuery(withoutMobileFilters(filters, [name]), start, end);
 
-  const [
-    [current],
-    [before],
-    releaseRows,
-    osRows,
-    osVersionRows,
-    networkRows,
-    platformRows,
-    environmentRows,
-  ] = await Promise.all([
-    runEsql<KpiRow>(
-      esClient,
-      'get_mobile_kpis',
-      withKpiStats(mobilePanelRangeQuery(filters, start, end)),
-      rangeFilter
-    ),
-    runEsql<KpiRow>(
-      esClient,
-      'get_mobile_kpis_previous',
-      withKpiStats(mobilePanelRangeQuery(filters, previous.start, previous.end)),
-      mobileTimeFilter(previous.start, previous.end, environment)
-    ),
-    runEsql<ReleaseRow>(
-      esClient,
-      'get_mobile_releases',
-      withNewestReleasesFirst(withReleaseCounts(pickerQuery('release'), MAX_RELEASE_ROWS)),
-      rangeFilter
-    ),
-    runEsql<OsRow>(esClient, 'get_mobile_os_names', withOsCounts(pickerQuery('os')), rangeFilter),
-    runEsql<OsVersionRow>(
-      esClient,
-      'get_mobile_os_versions',
-      withOsVersionCounts(pickerQuery('osVersion')),
-      rangeFilter
-    ),
-    runEsql<NetworkTypeRow>(
-      esClient,
-      'get_mobile_network_types',
-      withNetworkCounts(pickerQuery('network')),
-      rangeFilter
-    ),
-    // The header's platforms are the application's, whatever the filters.
-    runEsql<PlatformRow>(
-      esClient,
-      'get_mobile_platforms',
-      withPlatforms(mobilePanelRangeQuery(application, start, end)),
-      rangeFilter
-    ),
-    runEsql<EnvironmentRow>(
-      esClient,
-      'get_mobile_application_environments',
-      withEnvironmentCounts(mobilePanelRangeQuery(application, start, end)),
-      mobileTimeFilter(start, end, undefined)
-    ),
-  ]);
+  const [[current], [before], releaseRows, osRows, osVersionRows, networkRows, environmentRows] =
+    await Promise.all([
+      runEsql<KpiRow>(
+        esClient,
+        'get_mobile_kpis',
+        withKpiStats(mobilePanelRangeQuery(filters, start, end)),
+        rangeFilter
+      ),
+      runEsql<KpiRow>(
+        esClient,
+        'get_mobile_kpis_previous',
+        withKpiStats(mobilePanelRangeQuery(filters, previous.start, previous.end)),
+        mobileTimeFilter(previous.start, previous.end, environment)
+      ),
+      runEsql<ReleaseRow>(
+        esClient,
+        'get_mobile_releases',
+        withNewestReleasesFirst(withReleaseCounts(pickerQuery('release'), MAX_RELEASE_ROWS)),
+        rangeFilter
+      ),
+      runEsql<OsRow>(esClient, 'get_mobile_os_names', withOsCounts(pickerQuery('os')), rangeFilter),
+      runEsql<OsVersionRow>(
+        esClient,
+        'get_mobile_os_versions',
+        withOsVersionCounts(pickerQuery('osVersion')),
+        rangeFilter
+      ),
+      runEsql<NetworkTypeRow>(
+        esClient,
+        'get_mobile_network_types',
+        withNetworkCounts(pickerQuery('network')),
+        rangeFilter
+      ),
+      // With the header's platforms, the application's in every environment, whatever the filters.
+      runEsql<EnvironmentRow>(
+        esClient,
+        'get_mobile_application_environments',
+        withEnvironmentCounts(mobilePanelRangeQuery(application, start, end), {
+          withPlatforms: true,
+        }),
+        mobileTimeFilter(start, end, undefined)
+      ),
+    ]);
 
   return {
     hasData: (kpiOf(current, RESULT_COLUMNS.docs) ?? 0) > 0,
@@ -197,7 +183,9 @@ export const getMobileKpis = async ({
     osVersions: toOsVersions(osVersionRows),
     networkTypes: toNetworkTypes(networkRows),
     platforms: toPlatforms(
-      compact(platformRows.map(({ [RESULT_COLUMNS.platform]: platform }) => platform))
+      environmentRows.flatMap(({ [RESULT_COLUMNS.platforms]: platforms }) =>
+        castArray(platforms ?? [])
+      )
     ),
     environments: toEnvironments(environmentRows),
   };

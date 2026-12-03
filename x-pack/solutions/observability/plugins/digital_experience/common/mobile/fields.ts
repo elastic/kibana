@@ -226,17 +226,23 @@ export const deviceModelOf = (): ESQLAstExpression =>
 export const sessionsStat = (): ESQLSingleAstItem =>
   esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${normalizedSessionId()})`;
 
+/** `value IN (values)`, the values as escaped string literals. */
+export const isAnyOf = (
+  value: ESQLAstExpression,
+  values: readonly string[]
+): ESQLBinaryExpression =>
+  Builder.expression.func.binary('in', [
+    value,
+    Builder.expression.list.tuple({
+      values: values.map((item) => Builder.expression.literal.string(item)),
+    }),
+  ]);
+
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (
   field: keyof typeof MOBILE_FIELDS,
   values: readonly string[]
-): ESQLBinaryExpression =>
-  Builder.expression.func.binary('in', [
-    mobileColumn(field),
-    Builder.expression.list.tuple({
-      values: values.map((value) => Builder.expression.literal.string(value)),
-    }),
-  ]);
+): ESQLBinaryExpression => isAnyOf(mobileColumn(field), values);
 
 /**
  * The resource `os.name` of each platform. Not `os.type`, which can't tell them apart (Android

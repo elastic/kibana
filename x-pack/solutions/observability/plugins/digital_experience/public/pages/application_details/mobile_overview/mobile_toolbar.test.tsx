@@ -101,25 +101,28 @@ describe('MobileToolbar', () => {
     expect(setFilter).toHaveBeenCalledWith('network', excluded);
   });
 
-  it("lists a tab's own releases instead", () => {
+  it("lists a tab's own values instead, per filter", () => {
     const buckets = [{ key: '8.4.0', count: 1 }];
+    const networkBuckets = [{ key: 'cell', count: 1 }];
     render(
       <MobileToolbar
         kpis={KPIS}
-        releaseOptions={{ buckets }}
+        options={{ release: { buckets }, network: { buckets: networkBuckets } }}
         isLoading={false}
         onRefresh={jest.fn()}
       />
     );
 
     expect(releaseFilterProps()).toEqual(expect.objectContaining({ buckets }));
+    expect(filterProps('digitalExperienceMobileNetworkFilter')?.buckets).toBe(networkBuckets);
+    expect(filterProps('digitalExperienceMobileOsVersionFilter')?.buckets).toBe(KPIS.osVersions);
   });
 
   it("never falls back to the KPIs' releases while a tab's own load, or when they fail", () => {
     const { rerender } = render(
       <MobileToolbar
         kpis={KPIS}
-        releaseOptions={{ buckets: undefined }}
+        options={{ release: { buckets: undefined } }}
         isLoading
         onRefresh={jest.fn()}
       />
@@ -129,7 +132,7 @@ describe('MobileToolbar', () => {
     rerender(
       <MobileToolbar
         kpis={KPIS}
-        releaseOptions={{ buckets: undefined }}
+        options={{ release: { buckets: undefined } }}
         isLoading={false}
         onRefresh={jest.fn()}
       />

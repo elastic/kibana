@@ -136,14 +136,15 @@ on serverless and stateful.
   can't read every OTel index, as the counts may then miss data. Without mobile data it links to
   the EDOT Android and iOS setup docs, unless the user can't read every OTel index: then it says
   nothing matched in the indices they can read and asks them to check their access, on this page
-  and on the list's Mobile tab. With a filter set (environment, OS or release) and full access, it
-  says no data matches the filters instead of linking to the setup docs. Both prompts then offer
-  **Clear filters**, which removes the three filters in one history entry, and the list keeps its
-  "Show all environments" action.
+  and on the list's Mobile tab. With a filter set (the environment or any of the four) and full
+  access, it says no data matches the filters instead of linking to the setup docs. Both prompts
+  then offer **Clear filters**, which removes every filter in one history entry, and the list keeps
+  its "Show all environments" action.
 - **Route:** `GET /internal/digital_experience/mobile_applications/{serviceName}/kpis`, with an
-  optional `osName` and `release`. It also lists, for the pickers, the OS names (whatever the OS
-  and release filters) and releases (on the selected OS), each with its sessions, and the
-  platforms and environments.
+  optional `filters` (the `mobileFilters` param). It also lists, for the pickers, the OS names, OS
+  versions, releases and connection types, each with its sessions in the other filters, and the
+  environments with the header's platforms, the application's in every environment whatever the
+  filters, in one query.
 - **Release health** (`mobile_overview/release_health/`), below the KPI tiles and only when it
   shows: a table of sessions, users, crash rate, error rate (exceptions per session, as the KPI
   tile) and freeze rate (see **Stability**) per release, the crash and error rates by release over time side by side, the release
@@ -190,9 +191,11 @@ on serverless and stateful.
   false)` from `common/mobile/crash_time.ts`, matching the Crashes tab and session summaries).
   Queries read the crashes sent up to 24 hours past the range (`CRASH_DELAY_MS`, a Query DSL
   filter in `mobileTimeFilter`, so no other late document is read), date crashes at `CRASH_TIME`,
-  and attribute EDOT iOS PLCrashReporter reports to the `Version:` in the report
-  (`reportRelease()`) before grouping or filtering by release, so delayed reports land in the
-  period and release that crashed rather than the relaunch that sent them. The KPIs, crash rate
+  and attribute EDOT iOS PLCrashReporter reports to the `Version:` and `OS Version:` in the report
+  (`reportRelease()`, `reportOsVersion()`) before grouping or filtering by release or OS version,
+  so delayed reports land in the period, release and OS that crashed rather than the relaunch that
+  sent them. A crash keeps the connection of the launch that sent it, which the Network filter's
+  note says. The KPIs, crash rate
   and release health queries and the applications list do (`withCrashEventsInRange`), the latest
   release and the 30-day release-marker lookback included. A report without a `Version:` counts on
   its resource's release in the rates, but on no release for the latest release and the lookback
@@ -507,9 +510,8 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   A filter without a button is still in its pill, the count of **All filters** and the flyout, and
   its button is back when the window grows. The KQL bar is never narrower than 300px and the date
   picker takes the width of its label, which a range changes, so below roughly 1350px of window
-  width the row still wraps. When it does, or when it wraps with no filter button left, the buttons
-  move to a row of their own below the KQL bar, which keeps the date picker beside it, and as many
-  of them come back as that row fits.
+  width the date picker still moves down. When it does, or when it wraps with no filter button
+  left, every button comes back, as taking them away does not help.
 - **Filters:** browser, OS, app version, country and page have a button in the row, which counts the
   values it selects; **All filters** opens a flyout with every filter, device included, whose picks
   apply together. Each filter lists its ten most

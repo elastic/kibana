@@ -10,7 +10,12 @@ import type { ESQLAstExpression, ESQLSingleAstItem } from '@elastic/esql/types';
 import { partitionFilterValues } from '../filter_values';
 import { CRASH_EVENTS } from '../otel_data';
 import type { HistogramInterval } from '../types/applications';
-import { isJavascriptCrash, reportRelease, sightedRelease } from './crash_fingerprint';
+import {
+  isJavascriptCrash,
+  reportOsVersion,
+  reportRelease,
+  sightedRelease,
+} from './crash_fingerprint';
 import { CRASH_TIME, SENT_LATE } from './crash_time';
 import type { RESULT_COLUMNS } from './fields';
 import {
@@ -22,14 +27,25 @@ import {
   sessionsStat,
 } from './fields';
 import { mobilePanelQuery, withMobileFilters, type MobilePanelFilters } from './filters';
-import { omitMobileFilters, type MobileFilters } from './mobile_filters';
+import { omitMobileFilters, type MobileFilterName, type MobileFilters } from './mobile_filters';
 import { MAX_SERIES_ROWS, shareOf, toEsqlDuration } from './series';
+
+/**
+ * The filters on what crashed, which an EDOT iOS report's own lines tell: it is sent with the
+ * resource of the next launch, which may run an update of the app or the OS.
+ */
+export const CRASHED_FILTER_NAMES = [
+  'release',
+  'osVersion',
+] as const satisfies readonly MobileFilterName[];
 
 export interface CrashEventsRange {
   start: number;
   end: number;
   /** The release filter's values, applied after attributing EDOT iOS crash reports to the release in the report. */
   release?: MobileFilters['release'];
+  /** The OS version filter's values, applied after attributing EDOT iOS crash reports to the OS in the report. */
+  osVersion?: MobileFilters['osVersion'];
 }
 
 /** Whether a document is an on-time crash reported by EDOT Android or EDOT iOS. */
@@ -51,6 +67,10 @@ const isCrashEventName = (): ESQLAstExpression =>
 const crashReportRelease = (isCrash: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${isCrash}, ${reportRelease()}, NULL)`;
 
+/** The OS version in a crash's EDOT iOS report, as `crashReportRelease` reads its release. */
+const crashReportOsVersion = (isCrash: ESQLAstExpression): ESQLAstExpression =>
+  esql.exp`CASE(${isCrash}, ${reportOsVersion()}, NULL)`;
+
 export interface CrashEventsInRangeOptions {
   /** For which releases ran: an EDOT iOS report without a `Version:` line counts on no release. */
   releaseSightings?: boolean;
@@ -58,17 +78,20 @@ export interface CrashEventsInRangeOptions {
 
 /**
  * Documents of `[start, end)` when run with a `mobileTimeFilter(start, end, ...)` window: non-crash
- * events keep `@timestamp` and `service.version`, while on-time crashes are dated at `CRASH_TIME`
- * and attributed to the release in an EDOT iOS report. `release_sighting` says whether a document
- * shows its release ran: all but an EDOT iOS crash report without a `Version:` line.
+ * events keep `@timestamp`, `service.version` and `os.version`, while on-time crashes are dated at
+ * `CRASH_TIME` and attributed to the release and OS version in an EDOT iOS report.
+ * `release_sighting` says whether a document shows its release ran: all but an EDOT iOS crash
+ * report without a `Version:` line.
  */
 export const withCrashEventsInRange = (
   query: ComposerQuery,
-  { start, end, release = [] }: CrashEventsRange,
+  { start, end, release = [], osVersion }: CrashEventsRange,
   { releaseSightings = false }: CrashEventsInRangeOptions = {}
 ): ComposerQuery => {
   const serviceVersion = mobileColumn('serviceVersion');
+  const osVersionColumn = mobileColumn('osVersion');
   const crashRelease = resultColumn('crashRelease');
+  const crashOsVersion = resultColumn('crashOsVersion');
   const isCrash = resultColumn('isCrash');
   const ranRelease = releaseSightings
     ? sightedRelease(crashRelease, esql.exp`TO_STRING(${serviceVersion})`)
@@ -87,10 +110,13 @@ export const withCrashEventsInRange = (
     .pipe`WHERE @timestamp >= TO_DATETIME(${{ range_start: new Date(start).toISOString() }})
       AND @timestamp < TO_DATETIME(${{ range_end: new Date(end).toISOString() }})`
     .pipe`EVAL ${crashRelease} = ${crashReportRelease(isCrash)},
+      ${crashOsVersion} = ${crashReportOsVersion(isCrash)},
       ${resultColumn('releaseSighting')} = COALESCE(${crashRelease} != "", true)`
-    .pipe`EVAL ${serviceVersion} = ${ranRelease}`.pipe`DROP ${isCrash}, ${crashRelease}`;
+    .pipe`EVAL ${serviceVersion} = ${ranRelease},
+      ${osVersionColumn} = COALESCE(${nonEmpty(crashOsVersion)}, ${osVersionColumn})`
+    .pipe`DROP ${isCrash}, ${crashRelease}, ${crashOsVersion}`;
 
-  return withMobileFilters(inRange, { release });
+  return withMobileFilters(inRange, { release, osVersion });
 };
 
 /** Panel documents in `[start, end)`, attributing delayed EDOT iOS crashes to when and where they crashed. */
@@ -101,8 +127,8 @@ export const mobilePanelRangeQuery = (
   options?: CrashEventsInRangeOptions
 ): ComposerQuery =>
   withCrashEventsInRange(
-    mobilePanelQuery({ serviceName, filters: omitMobileFilters(filters, ['release']) }),
-    { start, end, release: filters.release },
+    mobilePanelQuery({ serviceName, filters: omitMobileFilters(filters, CRASHED_FILTER_NAMES) }),
+    { start, end, release: filters.release, osVersion: filters.osVersion },
     options
   );
 

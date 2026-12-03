@@ -43,6 +43,24 @@ describe('useMobileFilters', () => {
       mobileFilters: mobileFiltersParam.encode({ ...filters, network: include('wifi') }),
     });
   });
+
+  it('counts the OS and release of an older URL before the redirect moves them', () => {
+    mockQuery({
+      mobileFilters: mobileFiltersParam.encode({ network: include('cell') }),
+      osName: 'iOS',
+      release: '2.0.0',
+    });
+
+    const { result } = renderHook(() => useMobileFilters());
+
+    const filters: MobileFilters = {
+      network: include('cell'),
+      os: include('iOS'),
+      release: include('2.0.0'),
+    };
+    expect(result.current.filters).toEqual(filters);
+    expect(result.current.param).toBe(mobileFiltersParam.encode(filters));
+  });
 });
 
 describe('useLegacyMobileFiltersRedirect', () => {

@@ -16,15 +16,21 @@ import { MAX_ENVIRONMENTS } from '../constants';
 /** The most used combinations of the environment fields to read; `toEnvironments` caps the names. */
 const MAX_ENVIRONMENT_ROWS = MAX_ENVIRONMENTS * MAX_ENVIRONMENTS;
 
-/** The documents counted per environment, by both environment fields. */
-export const withEnvironmentCounts = (query: ComposerQuery): ComposerQuery =>
-  query.pipe`STATS ${resultColumn('docs')} = COUNT(*)
-      BY ${mobileColumn('environment')}, ${mobileColumn('environmentName')}`
+/**
+ * The documents counted per environment, by both environment fields, and the platforms they are on
+ * when `withPlatforms`.
+ */
+export const withEnvironmentCounts = (
+  query: ComposerQuery,
+  { withPlatforms = false }: { withPlatforms?: boolean } = {}
+): ComposerQuery =>
+  query.pipe`STATS ${[
+    esql.exp`${resultColumn('docs')} = COUNT(*)`,
+    ...(withPlatforms
+      ? [esql.exp`${resultColumn('platforms')} = VALUES(${resultColumn('platform')})`]
+      : []),
+  ]} BY ${mobileColumn('environment')}, ${mobileColumn('environmentName')}`
     .pipe`SORT ${resultColumn('docs')} DESC`.pipe`LIMIT ${MAX_ENVIRONMENT_ROWS}`;
-
-/** The platforms the documents are on. */
-export const withPlatforms = (query: ComposerQuery): ComposerQuery =>
-  query.pipe`STATS BY ${resultColumn('platform')}`;
 
 /** The sessions per OS name and platform, most first. */
 export const withOsCounts = (query: ComposerQuery): ComposerQuery =>

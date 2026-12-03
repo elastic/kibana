@@ -29,6 +29,8 @@ export interface EnvironmentRow {
   [RESULT_COLUMNS.docs]: number;
   [MOBILE_FIELDS.environment]: string | null;
   [MOBILE_FIELDS.environmentName]: string | null;
+  /** With `withPlatforms`, a `VALUES` column. */
+  [RESULT_COLUMNS.platforms]?: string | string[] | null;
 }
 export interface ReleaseRow {
   [RESULT_COLUMNS.release]: string | null;
@@ -47,10 +49,6 @@ export interface NetworkTypeRow {
   [RESULT_COLUMNS.networkType]: string | null;
   [RESULT_COLUMNS.sessions]: number;
 }
-export interface PlatformRow {
-  [RESULT_COLUMNS.platform]: string | null;
-}
-
 /** The platforms of `values`, sorted: a `VALUES` column is a single value when there is one. */
 export const toPlatforms = (values: string | string[] | null | undefined): MobilePlatform[] =>
   sortBy(uniq(castArray(values ?? []).filter(isMobilePlatform)));
@@ -104,6 +102,14 @@ export const toOsName = (osName: string | null | undefined): string | null =>
 /** A release the KPI route accepts as a filter, or `null`. */
 export const toRelease = (release: string | null | undefined): string | null =>
   accepted([release ?? null], MAX_RELEASE_LENGTH)[0] ?? null;
+
+/** An OS major, e.g. `iOS 18`, the KPI route accepts as a filter, or `null`. */
+export const toOsVersion = (osVersion: string | null | undefined): string | null =>
+  accepted([osVersion ?? null], MAX_OS_VERSION_LENGTH)[0] ?? null;
+
+/** A connection type the KPI route accepts as a filter, or `null`. */
+export const toNetworkType = (type: string | null | undefined): string | null =>
+  accepted([type ?? null], MAX_NETWORK_TYPE_LENGTH)[0] ?? null;
 
 /**
  * "Not defined" as the KPI filters (`withEnvironment`, `environmentNotDefinedFilter`) apply it:

@@ -58,7 +58,9 @@ describe('release queries', () => {
       ANRS_ONLY
     ).toRequest().query;
 
-    expect(esql.split('LIKE "Incident Identifier:*"')).toHaveLength(2);
+    // Once for the release and once for the OS version.
+    expect(esql.split('LIKE "Incident Identifier:*"')).toHaveLength(3);
+    expect(esql.split('crash_release = CASE(')).toHaveLength(2);
   });
 
   it('counts every release but the top ones together for "Other"', () => {

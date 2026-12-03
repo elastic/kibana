@@ -9,7 +9,7 @@ import { pick } from 'lodash';
 import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLColumn } from '@elastic/esql/types';
 import { CRASH_EVENTS, OTEL_LOGS_INDEX } from '../otel_data';
-import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../top_rows';
+import { ERROR_GROUPS_ROWS, NETWORK_TYPE_ROWS, OS_NAME_ROWS, OS_VERSION_ROWS } from '../top_rows';
 import {
   computedCrashFingerprint,
   crashFingerprint,
@@ -27,7 +27,7 @@ import {
   MAX_OBSERVED_CRASH_AGE_DAYS,
   inDiscoverRange,
 } from './crash_time';
-import { isCrashEvent } from './crash_rate';
+import { CRASHED_FILTER_NAMES, isCrashEvent } from './crash_rate';
 import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
 import { deviceModelOf, inValues, mobileColumn, nonEmpty, resultColumn } from './fields';
@@ -39,7 +39,7 @@ import {
   type MobilePanelFilters,
 } from './filters';
 import { isFreeze } from './freezes';
-import { omitMobileFilters, type MobileFilterName } from './mobile_filters';
+import { omitMobileFilters } from './mobile_filters';
 
 export { CRASH_DELAY_MS };
 
@@ -86,12 +86,6 @@ export interface CrashEventsOptions {
   /** Crashes by default. */
   kind?: CrashGroupKind;
 }
-
-/** The filters on what crashed, which an EDOT iOS report's own lines tell. */
-const CRASHED_FILTER_NAMES = [
-  'release',
-  'osVersion',
-] as const satisfies readonly MobileFilterName[];
 
 /**
  * The crashes or freezes of `logs`, each with its `crash_time`. Freezes are sent as they happen, so
@@ -223,6 +217,48 @@ export const withCrashOsCounts = (query: ComposerQuery): ComposerQuery =>
 /** The row of `withCrashOsCounts`. */
 export interface CrashOsRow {
   [RESULT_COLUMNS.osName]?: string | null;
+  [RESULT_COLUMNS.events]: number;
+}
+
+/** The crashes per value of `value` as `column`, most first, without the crashes that have none. */
+const withCrashCounts = (
+  query: ComposerQuery,
+  column: 'osVersion' | 'networkType',
+  value: ESQLAstExpression,
+  limit: number
+): ComposerQuery =>
+  query.pipe`STATS ${resultColumn('events')} = COUNT(*)
+      BY ${resultColumn(column)} = ${value}`.pipe`WHERE ${resultColumn(column)} IS NOT NULL`
+    .pipe`SORT ${resultColumn('events')} DESC, ${resultColumn(column)}`.pipe`LIMIT ${limit}`;
+
+/**
+ * The crashes per OS name and major of the OS that crashed, e.g. `iOS 18`, most first, for the
+ * OS version picker, as the release picker counts them.
+ */
+export const withCrashOsVersionCounts = (query: ComposerQuery): ComposerQuery =>
+  withCrashCounts(
+    query,
+    'osVersion',
+    osMajorVersion(resultColumn('crashOsVersion')),
+    OS_VERSION_ROWS
+  );
+
+/** The row of `withCrashOsVersionCounts`. */
+export interface CrashOsVersionRow {
+  [RESULT_COLUMNS.osVersion]?: string | null;
+  [RESULT_COLUMNS.events]: number;
+}
+
+/**
+ * The crashes per connection type of the launch that sent them, most first, for the network
+ * picker, as the release picker counts them.
+ */
+export const withCrashNetworkCounts = (query: ComposerQuery): ComposerQuery =>
+  withCrashCounts(query, 'networkType', mobileColumn('networkConnectionType'), NETWORK_TYPE_ROWS);
+
+/** The row of `withCrashNetworkCounts`. */
+export interface CrashNetworkTypeRow {
+  [RESULT_COLUMNS.networkType]?: string | null;
   [RESULT_COLUMNS.events]: number;
 }
 

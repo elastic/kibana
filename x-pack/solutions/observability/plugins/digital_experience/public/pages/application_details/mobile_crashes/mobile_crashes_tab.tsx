@@ -121,8 +121,12 @@ export function MobileCrashesTab({
       <MobileToolbar
         kpis={kpisState.kpis}
         // What crashed, kept while the list refreshes: crashes sent after the range are listed too.
-        releaseOptions={{ buckets: lastResponse?.releases }}
-        osOptions={{ buckets: lastResponse?.osNames }}
+        options={{
+          release: { buckets: lastResponse?.releases },
+          os: { buckets: lastResponse?.osNames },
+          osVersion: { buckets: lastResponse?.osVersions },
+          network: { buckets: lastResponse?.networkTypes },
+        }}
         environmentOptions={{ environments: lastResponse?.environments }}
         isLoading={isLoading}
         onRefresh={refreshAll}

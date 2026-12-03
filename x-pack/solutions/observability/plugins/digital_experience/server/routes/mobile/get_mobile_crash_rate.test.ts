@@ -127,7 +127,7 @@ describe('getMobileCrashRate', () => {
     ]);
     expect(request.query).toContain('`resource.attributes.os.name` IN ("iOS")');
     expect(request.query).toContain(
-      '| DROP is_crash, crash_release | WHERE `service.version` IN ("2.0.0")'
+      '| DROP is_crash, crash_release, crash_os_version | WHERE `service.version` IN ("2.0.0")'
     );
   });
 });

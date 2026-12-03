@@ -22,7 +22,10 @@ import { FILTER_VALUE_CAP, partitionFilterValues, type FilterValue } from './fil
  * a filter's values.
  */
 
-/** The longest filters param: every filter of every field, with the values it can hold. */
+/**
+ * A bound on the filters param, well above what the pickers produce, though not every value a
+ * filter accepts at its longest.
+ */
 export const FILTERS_PARAM_MAX_LENGTH = 8192;
 
 /**

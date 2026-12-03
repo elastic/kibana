@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { Builder, esql, type ComposerQuery } from '@elastic/esql';
+import { esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
 import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { partitionFilterValues } from '../filter_values';
 import { mobileDocuments } from './documents';
-import { mobileColumn } from './fields';
+import { isAnyOf, mobileColumn } from './fields';
 import {
   MOBILE_FILTER_NAMES,
   omitMobileFilters,
@@ -47,15 +47,6 @@ export const MOBILE_FILTER_VALUES: MobileFilterValues = {
   release: () => mobileColumn('serviceVersion'),
   network: () => mobileColumn('networkConnectionType'),
 };
-
-/** `value IN (values)`, the values as escaped string literals. */
-const isAnyOf = (value: ESQLAstExpression, values: readonly string[]): ESQLAstExpression =>
-  Builder.expression.func.binary('in', [
-    value,
-    Builder.expression.list.tuple({
-      values: values.map((item) => Builder.expression.literal.string(item)),
-    }),
-  ]);
 
 /**
  * `query` narrowed by `filters`: the documents with any included value of each filter, and none

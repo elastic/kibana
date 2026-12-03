@@ -45,13 +45,13 @@ const listRoute = createDigitalExperienceServerRoute({
     });
     const filters = toMobilePanelFilters(serviceName, params.query.filters);
     const search = { esClient, filters, start, end, environment, kind };
-    const [crashGroups, releases, { osNames, environments }, isPartial] = await Promise.all([
+    const [crashGroups, releases, filterOptions, isPartial] = await Promise.all([
       getCrashGroups(search),
       getCrashReleases(search),
       getCrashFilterOptions(search),
       isMobilePartialRead({ context, request, logger }),
     ]);
-    return { crashGroups, releases, osNames, environments, isPartial };
+    return { crashGroups, releases, ...filterOptions, isPartial };
   },
 });
 

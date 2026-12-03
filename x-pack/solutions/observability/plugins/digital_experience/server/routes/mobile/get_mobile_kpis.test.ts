@@ -121,8 +121,12 @@ describe('getMobileKpis', () => {
       )
       .mockResolvedValueOnce(esqlResponse([{ sessions: 3, os_version: 'iOS 18' }]))
       .mockResolvedValueOnce(esqlResponse([{ sessions: 2, network_type: 'wifi' }]))
-      .mockResolvedValueOnce(esqlResponse([{ platform: 'android' }, { platform: 'ios' }]))
-      .mockResolvedValueOnce(esqlResponse([{ docs: 20, 'service.environment': 'production' }]));
+      .mockResolvedValueOnce(
+        esqlResponse([
+          { docs: 20, 'service.environment': 'production', platforms: ['ios', 'android'] },
+          { docs: 5, 'service.environment': 'staging', platforms: 'ios' },
+        ])
+      );
 
     const kpis = await getMobileKpis({
       esClient,
@@ -159,9 +163,10 @@ describe('getMobileKpis', () => {
         osVersions: [{ key: 'iOS 18', count: 3 }],
         networkTypes: [{ key: 'wifi', count: 2 }],
         platforms: ['android', 'ios'],
-        environments: ['production'],
+        environments: ['production', 'staging'],
       })
     );
+    expect(client.esql.query).toHaveBeenCalledTimes(7);
     const [
       [currentRequest],
       [previousRequest],
@@ -169,7 +174,7 @@ describe('getMobileKpis', () => {
       [osRequest],
       [osVersionsRequest],
       [networkRequest],
-      [platformsRequest],
+      [environmentsRequest],
     ] = client.esql.query.mock.calls;
     // Both periods read the crashes sent after them, so delayed iOS crashes land in their crash period.
     expect(currentRequest.filter).toEqual(mobileTimeFilter(HOUR, 2 * HOUR, 'production'));
@@ -196,9 +201,11 @@ describe('getMobileKpis', () => {
       expect(query).toContain('`resource.attributes.os.name` IN ("iOS")');
       expect(query).toContain('NOT (`service.version` IN ("1.0.0"))');
     });
-    // The header's platforms are the application's, whatever the filters.
-    expect(platformsRequest.query).not.toContain(' IN ("iOS")');
-    expect(platformsRequest.query).not.toContain('`service.version` IN');
+    // The header's platforms are the application's in every environment, whatever the filters.
+    expect(environmentsRequest.query).toContain('platforms = VALUES(platform)');
+    expect(environmentsRequest.query).not.toContain(' IN ("iOS")');
+    expect(environmentsRequest.query).not.toContain('`service.version` IN');
+    expect(environmentsRequest.filter).toEqual(mobileTimeFilter(HOUR, 2 * HOUR, undefined));
     // The page builds its Discover query from its URL, so the response has none.
     expect(kpis).not.toHaveProperty('esql');
   });

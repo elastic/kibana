@@ -18,16 +18,21 @@ import { useUpdateUrlQuery } from './use_update_url_query';
 
 /**
  * The mobile application page's filters from the URL's `mobileFilters` param (see
- * `use_filters_param.ts`), and the param the routes take as `filters`.
+ * `use_filters_param.ts`), and the param the routes take as `filters`. The OS and release of a URL
+ * from before that param count already, so the first requests have them.
  */
 export const useMobileFilters = (): FiltersParamState<MobileFilterName> => {
-  const { query } = useDigitalExperienceParams('/{serviceName}');
-  return useFiltersParam(mobileFiltersParam, MOBILE_FILTERS_URL_PARAM, query.mobileFilters);
+  const {
+    query: { mobileFilters, osName, release },
+  } = useDigitalExperienceParams('/{serviceName}');
+  const raw =
+    osName || release ? withLegacyMobileFilters(mobileFilters, { osName, release }) : mobileFilters;
+  return useFiltersParam(mobileFiltersParam, MOBILE_FILTERS_URL_PARAM, raw);
 };
 
 /**
  * Moves the OS and release of a URL from before `mobileFilters` into it, replacing the history
- * entry, so Back doesn't return to the old URL and the filters show as the page's others do.
+ * entry, so Back doesn't return to the old URL and a filter change doesn't keep the old params.
  */
 export const useLegacyMobileFiltersRedirect = (): void => {
   const {

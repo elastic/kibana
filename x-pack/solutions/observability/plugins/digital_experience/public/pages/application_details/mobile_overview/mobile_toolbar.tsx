@@ -48,7 +48,7 @@ const FILTER_LABELS: Readonly<Record<MobileFilterName, string>> = {
 const FILTER_NOTES: Partial<Record<MobileFilterName, string>> = {
   network: i18n.translate('xpack.digitalExperience.mobile.filter.networkNote', {
     defaultMessage:
-      'Keeps the events sent on these connections, so a session that changed connection counts once for each. The errors EDOT iOS records on HTTP requests carry no connection, so the error rate leaves them out.',
+      'Keeps the events sent on these connections, so a session that changed connection counts once for each. A crash counts on the connection of the launch that sent it, which may differ from the one it happened on. The errors EDOT iOS records on HTTP requests carry no connection, so the error rate leaves them out.',
   }),
 };
 
@@ -112,31 +112,32 @@ export const useMobileFilterState = (): {
  */
 export function MobileToolbar({
   kpis,
-  releaseOptions,
-  osOptions,
+  options = {},
   environmentOptions,
   isLoading,
   onRefresh,
 }: {
   kpis: MobileKpisResponse | undefined;
   /**
-   * The releases to pick from instead of the KPIs', `buckets` undefined until they load: the
-   * Crashes tab's, the releases that crashed, which its filter is on.
+   * The values to pick from instead of the KPIs', per filter, `buckets` undefined until they load:
+   * the Crashes tab's, the values that crashed, which its filters are on.
    */
-  releaseOptions?: { buckets: FacetBucket[] | undefined };
-  /** The OS names to pick from instead of the KPIs', as `releaseOptions`. */
-  osOptions?: { buckets: FacetBucket[] | undefined };
+  options?: Partial<Record<MobileFilterName, { buckets: FacetBucket[] | undefined }>>;
   /** The environments to pick from instead of the KPIs', `environments` undefined until they load. */
   environmentOptions?: { environments: string[] | undefined };
   isLoading: boolean;
   onRefresh: () => void;
 }) {
-  // Never the KPIs' options when the tab has its own, even before they load or when they fail.
-  const buckets: Readonly<Record<MobileFilterName, FacetBucket[] | undefined>> = {
-    os: osOptions ? osOptions.buckets : kpis?.osNames,
+  const kpiBuckets: Readonly<Record<MobileFilterName, FacetBucket[] | undefined>> = {
+    os: kpis?.osNames,
     osVersion: kpis?.osVersions,
-    release: releaseOptions ? releaseOptions.buckets : kpis?.releases,
+    release: kpis?.releases,
     network: kpis?.networkTypes,
+  };
+  // Never the KPIs' options when the tab has its own, even before they load or when they fail.
+  const bucketsOf = (name: MobileFilterName): FacetBucket[] | undefined => {
+    const own = options[name];
+    return own ? own.buckets : kpiBuckets[name];
   };
   const environments = environmentOptions ? environmentOptions.environments : kpis?.environments;
   const formatters = useFormatters();
@@ -149,20 +150,23 @@ export function MobileToolbar({
         environments={environments}
         isLoading={isLoading}
         onRefresh={onRefresh}
-        filters={MOBILE_FILTER_NAMES.map((name) => (
-          <MultiFacetFilter
-            key={name}
-            data-test-subj={FILTER_TEST_SUBJECTS[name]}
-            ebtElement={FILTER_EBT_ELEMENTS[name]}
-            label={FILTER_LABELS[name]}
-            note={FILTER_NOTES[name]}
-            buckets={buckets[name] ?? []}
-            values={filters[name] ?? []}
-            onChange={(values) => setFilter(name, values)}
-            formatters={formatters}
-            isLoading={isLoading && !buckets[name]}
-          />
-        ))}
+        filters={MOBILE_FILTER_NAMES.map((name) => {
+          const buckets = bucketsOf(name);
+          return (
+            <MultiFacetFilter
+              key={name}
+              data-test-subj={FILTER_TEST_SUBJECTS[name]}
+              ebtElement={FILTER_EBT_ELEMENTS[name]}
+              label={FILTER_LABELS[name]}
+              note={FILTER_NOTES[name]}
+              buckets={buckets ?? []}
+              values={filters[name] ?? []}
+              onChange={(values) => setFilter(name, values)}
+              formatters={formatters}
+              isLoading={isLoading && !buckets}
+            />
+          );
+        })}
       />
       {hasActiveFilters && (
         <>

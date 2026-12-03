@@ -242,8 +242,15 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
       });
       expect(sending.crashGroups.map(({ events }) => events)).toStrictEqual([2]);
       // The OS and environment pickers too, with the crashes sent after the range: the OS names
-      // in the release that crashed, every environment whatever the filters.
+      // and versions in the release that crashed, every environment whatever the filters.
       expect(sending.osNames).toStrictEqual([{ key: 'iOS', count: 2 }]);
+      expect(sending.osVersions).toStrictEqual([{ key: 'iOS 17', count: 2 }]);
+      expect(crashed.osVersions).toStrictEqual([{ key: 'iOS 16', count: 1 }]);
+      // The OS version filter is on the OS that crashed too.
+      const onCrashedOs = await getGroups(apiClient, CRASH_APPS.ios, {
+        filters: mobileFilters({ osVersion: ['iOS 16'] }),
+      });
+      expect(onCrashedOs.crashGroups.map(({ events }) => events)).toStrictEqual([1]);
       expect(sending.environments).toContain(IOS_LATE_CRASH_ENVIRONMENT);
       // The picker lists the release that crashed, which no resource has, whatever the filter.
       expect(sending.releases).toStrictEqual([

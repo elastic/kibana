@@ -295,6 +295,37 @@ describe('getCrashGroups', () => {
     );
   });
 
+  it('looks for the first crash and the newest release on every OS version and connection, on the OS filtered', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query
+      .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
+      .mockResolvedValueOnce(esqlResponse([historyRow('npe')]))
+      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
+
+    await getCrashGroups({
+      esClient,
+      filters: {
+        serviceName: 'trailmap-android',
+        filters: {
+          os: [{ value: 'Android', exclude: false }],
+          osVersion: [{ value: 'Android 12', exclude: false }],
+          network: [{ value: 'wifi', exclude: false }],
+        },
+      },
+      start: START,
+      end: END,
+    });
+
+    const [[groupsRequest], [historyRequest], [latestRequest]] = client.esql.query.mock.calls;
+    expect(groupsRequest.query).toContain(') IN ("Android 12")');
+    expect(groupsRequest.query).toContain('`attributes.network.connection.type` IN ("wifi")');
+    [historyRequest, latestRequest].forEach(({ query }) => {
+      expect(query).toContain('`resource.attributes.os.name` IN ("Android")');
+      expect(query).not.toContain('IN ("Android 12")');
+      expect(query).not.toContain('`attributes.network.connection.type` IN');
+    });
+  });
+
   it('never marks new a group of EDOT iOS reports, whose fingerprint changes with every build', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query
@@ -483,24 +514,32 @@ describe('getCrashReleases', () => {
 });
 
 describe('getCrashFilterOptions', () => {
-  it('lists the OS names that crashed in the other filters, and every environment that did', async () => {
+  it('lists the OS names, OS versions and connections that crashed in the other filters, and every environment that did', async () => {
     const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockImplementation(async ({ query }) =>
-      esqlResponse(
-        query.includes('BY os_name')
-          ? [
-              { os_name: 'iOS', events: 3 },
-              { os_name: null, events: 1 },
-            ]
-          : [
-              {
-                docs: 3,
-                [MOBILE_FIELDS.environment]: 'production',
-                [MOBILE_FIELDS.environmentName]: null,
-              },
-            ]
-      )
-    );
+    client.esql.query.mockImplementation(async ({ query }) => {
+      if (query.includes('BY os_name')) {
+        return esqlResponse([
+          { os_name: 'iOS', events: 3 },
+          { os_name: null, events: 1 },
+        ]);
+      }
+      if (query.includes('BY os_version')) {
+        return esqlResponse([
+          { os_version: 'iOS 16', events: 2 },
+          { os_version: 'x'.repeat(1000), events: 1 },
+        ]);
+      }
+      if (query.includes('BY network_type')) {
+        return esqlResponse([{ network_type: 'cell', events: 3 }]);
+      }
+      return esqlResponse([
+        {
+          docs: 3,
+          [MOBILE_FIELDS.environment]: 'production',
+          [MOBILE_FIELDS.environmentName]: null,
+        },
+      ]);
+    });
 
     const options = await getCrashFilterOptions({
       esClient,
@@ -508,7 +547,9 @@ describe('getCrashFilterOptions', () => {
         serviceName: 'ride-ios',
         filters: {
           os: [{ value: 'iPadOS', exclude: false }],
+          osVersion: [{ value: 'iPadOS 17', exclude: false }],
           release: [{ value: '8.4.0', exclude: false }],
+          network: [{ value: 'wifi', exclude: false }],
         },
       },
       start: START,
@@ -516,8 +557,34 @@ describe('getCrashFilterOptions', () => {
       environment: 'staging',
     });
 
-    expect(options).toEqual({ osNames: [{ key: 'iOS', count: 3 }], environments: ['production'] });
-    const [[osRequest], [environmentsRequest]] = client.esql.query.mock.calls;
+    // None the routes would reject as a filter.
+    expect(options).toEqual({
+      osNames: [{ key: 'iOS', count: 3 }],
+      osVersions: [{ key: 'iOS 16', count: 2 }],
+      networkTypes: [{ key: 'cell', count: 3 }],
+      environments: ['production'],
+    });
+    const [[osRequest], [osVersionsRequest], [networkRequest], [environmentsRequest]] =
+      client.esql.query.mock.calls;
+    // The OS that crashed, as the filter reads it, and the connection of the launch that sent it.
+    expect(osVersionsRequest.query).toContain(
+      '| STATS events = COUNT(*) BY os_version = CASE(crash_os_version IS NULL OR crash_os_version == ""'
+    );
+    expect(osVersionsRequest.query).toContain('| WHERE os_version IS NOT NULL');
+    expect(osVersionsRequest.query).not.toContain('IN ("iPadOS 17")');
+    expect(osVersionsRequest.query).toContain('IN ("wifi")');
+    expect(networkRequest.query).toContain(
+      '| STATS events = COUNT(*) BY network_type = `attributes.network.connection.type`'
+    );
+    expect(networkRequest.query).not.toContain('IN ("wifi")');
+    expect(networkRequest.query).toContain('IN ("iPadOS 17")');
+    [osVersionsRequest, networkRequest].forEach(({ query, filter }) => {
+      expect(query).toContain('IN ("iPadOS")');
+      expect(query).toContain('WHERE crash_release IN ("8.4.0")');
+      expect(filter).toEqual(osRequest.filter);
+    });
+    expect(osRequest.query).toContain('IN ("iPadOS 17")');
+    expect(osRequest.query).toContain('IN ("wifi")');
     // Crashes, as the release picker beside it counts them, so sessionless ones count too.
     expect(osRequest.query).toContain(
       '| STATS events = COUNT(*) BY os_name = `resource.attributes.os.name` | SORT events DESC, os_name'

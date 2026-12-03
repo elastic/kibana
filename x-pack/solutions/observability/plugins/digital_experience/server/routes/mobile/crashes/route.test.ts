@@ -82,7 +82,12 @@ beforeEach(() => {
   jest
     .mocked(getCrashFilterOptions)
     .mockReset()
-    .mockResolvedValue({ osNames: [{ key: 'Android', count: 3 }], environments: ['production'] });
+    .mockResolvedValue({
+      osNames: [{ key: 'Android', count: 3 }],
+      osVersions: [{ key: 'Android 14', count: 3 }],
+      networkTypes: [{ key: 'wifi', count: 2 }],
+      environments: ['production'],
+    });
   jest.mocked(getCrashGroup).mockReset().mockResolvedValue(DETAIL);
   jest.mocked(hasPartialReadAccess).mockReset().mockResolvedValue(false);
 });
@@ -107,6 +112,8 @@ describe('mobile crash groups route', () => {
       crashGroups: [GROUP],
       releases: [{ key: '4.2.0', count: 3 }],
       osNames: [{ key: 'Android', count: 3 }],
+      osVersions: [{ key: 'Android 14', count: 3 }],
+      networkTypes: [{ key: 'wifi', count: 2 }],
       environments: ['production'],
       isPartial: false,
     });

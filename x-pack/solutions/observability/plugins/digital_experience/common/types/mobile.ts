@@ -267,6 +267,16 @@ export interface MobileCrashGroupsResponse {
   releases: FacetBucket[];
   /** The OS names that crashed in the range and the other filters, whatever the OS filter. */
   osNames: FacetBucket[];
+  /**
+   * The OS majors, e.g. `iOS 18`, that crashed in the range and the other filters, whatever the
+   * OS version filter: an EDOT iOS report's own, as the filter's.
+   */
+  osVersions: FacetBucket[];
+  /**
+   * The connection types of the launches that sent the crashes in the range and the other filters,
+   * whatever the network filter.
+   */
+  networkTypes: FacetBucket[];
   /** The environments that crashed in the range, whatever the environment filter. */
   environments: string[];
   /**

@@ -8,11 +8,11 @@
 import { esql } from '@elastic/esql';
 import {
   RELEASE_VERSION_PATTERN,
+  withEnvironmentCounts,
   withLatestReleases,
   withNetworkCounts,
   withNewestReleasesFirst,
   withOsVersionCounts,
-  withPlatforms,
   withReleaseCounts,
 } from './queries';
 
@@ -143,8 +143,16 @@ describe('withNetworkCounts', () => {
   });
 });
 
-describe('withPlatforms', () => {
-  it('lists the platforms', () => {
-    expect(toQuery(withPlatforms)).toMatch(/\| STATS BY platform$/);
+describe('withEnvironmentCounts', () => {
+  it('counts the documents per environment', () => {
+    expect(withEnvironmentCounts(esql.from('logs-*')).toRequest().query).toContain(
+      '| STATS docs = COUNT(*) BY `service.environment`, `resource.attributes.deployment.environment.name`'
+    );
+  });
+
+  it('lists the platforms of each environment with `withPlatforms`', () => {
+    expect(
+      withEnvironmentCounts(esql.from('logs-*'), { withPlatforms: true }).toRequest().query
+    ).toContain('| STATS docs = COUNT(*), platforms = VALUES(platform) BY `service.environment`');
   });
 });
