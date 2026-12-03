@@ -81,7 +81,7 @@ apiTest.describe(
               rule.ruleId,
               DISMISSED_TAG
             );
-            expect(alertTags.some((alertTagList) => alertTagList.includes(APPLIED_TAG))).toBe(
+            expect(alertTags.flat()).not.toContain(APPLIED_TAG);
               false
             );
           }
