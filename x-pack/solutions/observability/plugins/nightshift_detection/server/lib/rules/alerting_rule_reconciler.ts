@@ -223,12 +223,7 @@ const BUDGET_TOLERANCE = 1e-9;
 /** Rounds a runs per minute figure for a message. */
 const formatRuns = (runsPerMinute: number): number => Number(runsPerMinute.toFixed(2));
 
-/**
- * Splits the rules to create and turn on by the space's budget of runs per minute. Enabled rules
- * that stay on count first; the rest are admitted cheapest first, then by id, so the same rules are
- * skipped on every run and as many as possible fit. Rules that are created or stay turned off cost
- * nothing.
- */
+/** Skips the rules to create or turn on past the space's runs per minute, admitting the cheapest first, then by id. */
 const fitRulesToBudget = ({
   existing,
   changes,

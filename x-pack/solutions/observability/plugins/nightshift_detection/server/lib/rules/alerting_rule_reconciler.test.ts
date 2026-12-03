@@ -271,18 +271,18 @@ describe('AlertingRuleReconciler', () => {
     expect(stored?.enabled).toBe(false);
   });
 
-  it('keeps a rule that is on when the budget drops below the load', async () => {
-    const rule = createRule();
-    const { rulesClient, reconcile, setBudget } = setUp();
-    await reconcile([rule]);
-    setBudget(0.1);
+  it('counts the runs of a rule it deletes as free, so its replacement fits the same budget', async () => {
+    const old = createRule({ sourceId: 'old' });
+    const replacement = createRule({ sourceId: 'replacement' });
+    const { rulesClient, reconcile, setBudget } = setUp({ engineBudget: Infinity });
+    await reconcile([old]);
+    // Room for one rule that runs every five minutes, and the old one fills it.
+    setBudget(0.2);
 
-    await expect(reconcile([rule])).resolves.toMatchObject({
-      created: 0,
-      disabled: 0,
-      skipped: [],
-    });
-    expect(rulesClient.rules.get(getRuleId(rule))?.enabled).toBe(true);
+    const result = await reconcile([replacement]);
+
+    expect(result).toMatchObject({ created: 1, skipped: [] });
+    expect([...rulesClient.rules.keys()]).toEqual([getRuleId(replacement)]);
   });
 
   it('still creates a rule that runs less often than one the budget refused', async () => {
