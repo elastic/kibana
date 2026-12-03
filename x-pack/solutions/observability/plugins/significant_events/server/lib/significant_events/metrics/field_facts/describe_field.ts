@@ -137,6 +137,8 @@ const BOOKKEEPING_DIMENSIONS = new Set([
   'unit',
 ]);
 
+const INSTANCE_FIELDS = ['service_instance_id'];
+
 /** Unit suffixes on a canonical field name, most specific first. */
 const UNIT_SUFFIXES: ReadonlyArray<readonly [RegExp, Unit]> = [
   [/(_|^)(milliseconds|millis|ms)(_total|_sum|_max|_min)?$/, 'ms'],
@@ -285,23 +287,79 @@ const findDimension = (
   return undefined;
 };
 
+/** Metric name namespaces of OTel collector receivers for datastores, queues and proxies. */
+const DEPENDENCY_METRIC_NAMESPACES = [
+  'redis',
+  'postgresql',
+  'mysql',
+  'mongodb',
+  'memcached',
+  'elasticsearch',
+  'kafka',
+  'rabbitmq',
+  'nginx',
+  'apache',
+  'haproxy',
+  'httpcheck',
+  'sqlserver',
+  'oracledb',
+  'zookeeper',
+];
+/** Dimensions that name a dependency instance, as canonical names. Host names are not identities here. */
+const DEPENDENCY_IDENTITY_FIELDS = [
+  'service_name',
+  'server_address',
+  'service_instance_id',
+  'http_url',
+  'url_full',
+  'net_peer_name',
+];
+const WORKLOAD_FIELDS = ['kubernetes_deployment_name', 'k8s_deployment_name', 'container_name'];
+
+const metricNamespace = (field: string): string => canonicalName(field).split('_')[0];
+
 const decideEntity = (
+  field: string,
   dimensions: readonly string[]
 ): Pick<FieldFacts, 'entity' | 'native_entity'> => {
   let nativeEntity: FieldFacts['native_entity'] = null;
   for (const [type, candidates] of NATIVE_ENTITY_FIELDS) {
-    const field = findDimension(dimensions, candidates);
-    if (field) {
-      nativeEntity = { type, name_field: field };
+    const found = findDimension(dimensions, candidates);
+    if (found) {
+      nativeEntity = { type, name_field: found };
       break;
     }
   }
+  const namespace = metricNamespace(field);
   const service = findDimension(dimensions, SERVICE_FIELDS);
+  const host = findDimension(dimensions, ['host_name', 'host_hostname']);
+  // Collector self telemetry describes the pipeline; system metrics describe the host.
+  if (namespace === 'otelcol') {
+    return { entity: { type: 'source', name_field: service ?? null }, native_entity: nativeEntity };
+  }
+  if (namespace === 'system') {
+    return {
+      entity: { type: 'source', name_field: host ?? nativeEntity?.name_field ?? null },
+      native_entity: host ? { type: 'host', name_field: host } : nativeEntity,
+    };
+  }
+  // A named service wins: client metrics of a queue or datastore live inside that service.
+  if (!service && DEPENDENCY_METRIC_NAMESPACES.includes(namespace)) {
+    return {
+      entity: {
+        type: 'dependency',
+        name_field: findDimension(dimensions, DEPENDENCY_IDENTITY_FIELDS) ?? null,
+      },
+      native_entity: nativeEntity,
+    };
+  }
   if (service) return { entity: { type: 'service', name_field: service }, native_entity: nativeEntity };
   const dependency = findDimension(dimensions, DEPENDENCY_FIELDS);
   if (dependency) {
     return { entity: { type: 'dependency', name_field: dependency }, native_entity: nativeEntity };
   }
+  const workload = findDimension(dimensions, WORKLOAD_FIELDS);
+  if (workload) return { entity: { type: 'service', name_field: workload }, native_entity: nativeEntity };
   return {
     entity: { type: 'source', name_field: nativeEntity?.name_field ?? null },
     native_entity: nativeEntity,
@@ -318,9 +376,9 @@ const decideCombine = (metricType: MetricType, unit: Unit, bounded: boolean): Co
     case 'summary':
       return 'avg';
     case 'gauge':
-      if (bounded || unitClassOf(unit) === 'latency') return 'max';
-      if (unit === 'bytes' || unit === 'count') return 'sum';
-      return 'avg';
+      // Worst series first: averaging across series hides one container near its limit.
+      if (unit === 'bytes' || unit === 'count') return bounded ? 'max' : 'sum';
+      return 'max';
     default:
       return 'none';
   }
@@ -367,7 +425,7 @@ export const describeField = (evidence: FieldEvidence, hint?: CatalogUnitHint): 
   flags.push(...decidedUnit.flags);
   const bounded = decidedUnit.unit === 'ratio' || decidedUnit.unit === 'percent';
 
-  const { entity, native_entity: nativeEntity } = decideEntity(evidence.dimensions);
+  const { entity, native_entity: nativeEntity } = decideEntity(evidence.field, evidence.dimensions);
   const varying = new Set(evidence.varyingDimensions ?? []);
   const seriesKey = evidence.dimensions.filter((dimension) =>
     SERIES_KEY_FIELDS.includes(canonicalName(dimension))
@@ -377,7 +435,10 @@ export const describeField = (evidence: FieldEvidence, hint?: CatalogUnitHint): 
       dimension !== entity.name_field &&
       !seriesKey.includes(dimension) &&
       !BOOKKEEPING_DIMENSIONS.has(canonicalName(dimension)) &&
-      (evidence.varyingDimensions === undefined || varying.has(dimension))
+      (evidence.varyingDimensions === undefined ||
+        varying.has(dimension) ||
+        // A process instance is its own series even while only one instance runs.
+        INSTANCE_FIELDS.includes(canonicalName(dimension)))
   );
 
   return {

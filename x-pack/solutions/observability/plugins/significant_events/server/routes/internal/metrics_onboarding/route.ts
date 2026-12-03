@@ -18,6 +18,13 @@ import { createSignificantEventsAvailability } from '../../../agent_builder/tool
 import { runMetricsOnboardingAgent } from '../../../lib/significant_events/metrics/onboarding_agent/run_metrics_onboarding_agent';
 import { DEFAULT_METRICS_ONBOARDING_BUDGET } from '../../../lib/significant_events/metrics/onboarding_agent/run_budget';
 import { describeKnownDefinitions } from '../../../lib/significant_events/metrics/onboarding_agent/known_knowledge';
+import type { ESQLSearchResponse } from '@kbn/es-types';
+import type {
+  EvidenceRow,
+  FieldCapsEntry,
+} from '../../../lib/significant_events/metrics/field_facts/gather_field_evidence';
+import { gatherFieldEvidence } from '../../../lib/significant_events/metrics/field_facts/gather_field_evidence';
+import { describeField } from '../../../lib/significant_events/metrics/field_facts/describe_field';
 
 // POC: dry run of the metrics onboarding agent. Returns proposals; writes nothing.
 const exploreMetricsRoute = createServerRoute({
@@ -112,6 +119,70 @@ const exploreMetricsRoute = createServerRoute({
   },
 });
 
+const isoTime = z.iso.datetime({ offset: true });
+
+// POC: part B field facts for one index and an absolute window. Reads only; writes nothing.
+const fieldFactsRoute = createServerRoute({
+  endpoint: 'POST /internal/nightshift/metrics/_field_facts',
+  options: {
+    access: 'internal',
+    summary: 'Describe every metric field of an index (POC, dry run)',
+    timeout: { idleSocket: 1_800_000 },
+  },
+  security: {
+    authz: {
+      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read],
+    },
+  },
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        index: z.string().min(1).max(1024),
+        from: isoTime,
+        to: isoTime,
+        as_of: isoTime.optional(),
+        sample_minutes: z.number().int().min(5).max(1440).optional(),
+      }),
+    })
+  ),
+  handler: async ({ params, request, getScopedClients, server }) => {
+    const { licensing, streamDataEsClient: esClient } = await getScopedClients({ request });
+    await assertSignificantEventsAccess({ server, licensing });
+    const signal = getRequestAbortSignal(request);
+    const { index, from, to, as_of: asOf, sample_minutes: sampleMinutes } = params.body;
+    const startedAt = Date.now();
+    let queries = 0;
+    const evidence = await gatherFieldEvidence({
+      index,
+      window: { from, to },
+      asOf,
+      sampleMinutes,
+      runEsql: async (query) => {
+        queries += 1;
+        const response = (await esClient.esql.query({ query }, { signal })) as ESQLSearchResponse;
+        return response.values.map((values) =>
+          response.columns.reduce<EvidenceRow>((row, { name }, i) => {
+            row[name] = values[i] as EvidenceRow[string];
+            return row;
+          }, {})
+        );
+      },
+      readFieldCaps: async (target) => {
+        const caps = await esClient.fieldCaps({ index: target, fields: '*' }, { signal });
+        return caps.fields as Record<string, Record<string, FieldCapsEntry>>;
+      },
+    });
+    return {
+      index,
+      window: { from, to, as_of: asOf ?? to },
+      queries,
+      took_ms: Date.now() - startedAt,
+      fields: evidence.map((item) => describeField(item)),
+    };
+  },
+});
+
 export const internalMetricsOnboardingRoutes = {
   ...exploreMetricsRoute,
+  ...fieldFactsRoute,
 };

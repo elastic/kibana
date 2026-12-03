@@ -158,6 +158,68 @@ describe('describeField', () => {
   });
 
   describe('entity and series', () => {
+    it('reads collector self telemetry as the source', () => {
+      expect(
+        describeField(evidence({ field: 'metrics.otelcol_exporter_sent_spans_total' })).entity
+      ).toEqual({ type: 'source', name_field: 'resource.attributes.service.name' });
+    });
+
+    it('reads system metrics as the host even with a service name', () => {
+      const facts = describeField(
+        evidence({
+          field: 'metrics.system_memory_usage_bytes',
+          dimensions: ['resource.attributes.service.name', 'resource.attributes.host.name'],
+        })
+      );
+      expect(facts.entity).toEqual({ type: 'source', name_field: 'resource.attributes.host.name' });
+      expect(facts.native_entity?.type).toBe('host');
+    });
+
+    it('reads datastore receiver metrics without a service as a dependency, never named by host', () => {
+      expect(
+        describeField(
+          evidence({ field: 'metrics.redis_clients_connected', dimensions: ['resource.attributes.host.name'] })
+        ).entity
+      ).toEqual({ type: 'dependency', name_field: null });
+      expect(
+        describeField(
+          evidence({
+            field: 'metrics.postgresql_backends',
+            dimensions: ['resource.attributes.host.name', 'resource.attributes.service.instance.id'],
+          })
+        ).entity
+      ).toEqual({ type: 'dependency', name_field: 'resource.attributes.service.instance.id' });
+    });
+
+    it('keeps a named service for queue client metrics', () => {
+      expect(
+        describeField(evidence({ field: 'metrics.kafka_consumer_records_lag' })).entity.type
+      ).toBe('service');
+    });
+
+    it('names the workload when there is no service', () => {
+      expect(describeField(evidence({ dimensions: ['attributes.container_name'] })).entity).toEqual({
+        type: 'service',
+        name_field: 'attributes.container_name',
+      });
+    });
+
+    it('always splits on the service instance', () => {
+      const facts = describeField(
+        evidence({
+          dimensions: ['resource.attributes.service.name', 'resource.attributes.service.instance.id'],
+          varyingDimensions: [],
+        })
+      );
+      expect(facts.series_split).toEqual(['resource.attributes.service.instance.id']);
+    });
+
+    it('combines gauges by the worst series, counts and bytes by sum', () => {
+      expect(describeField(evidence({ field: 'metrics.queue_depth' })).combine).toBe('max');
+      expect(describeField(evidence({ field: 'metrics.heap_used_bytes' })).combine).toBe('sum');
+      expect(describeField(evidence({ field: 'metrics.cpu_utilization_ratio' })).combine).toBe('max');
+    });
+
     it('names the service first and keeps the container as native entity', () => {
       const facts = describeField(
         evidence({ dimensions: ['attributes.container_name', 'resource.attributes.service.name'] })
