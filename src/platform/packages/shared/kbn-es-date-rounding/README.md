@@ -9,10 +9,11 @@ import {
   ianaTimeZoneOrUtc,
   nextBucketKey,
   roundToBucketKey,
-  toDateRounding,
+  toEsqlBucketRounding,
 } from '@kbn/es-date-rounding';
 
-const rounding = toDateRounding('12h'); // undefined for unsupported intervals
+// The interval of an ES|QL BUCKET column, as returned by getDateHistogramMeta
+const rounding = toEsqlBucketRounding('12h'); // undefined for unsupported intervals
 const timeZone = ianaTimeZoneOrUtc(uiSettings.get('dateFormat:tz'));
 
 if (rounding) {
@@ -23,20 +24,22 @@ if (rounding) {
 
 ## Rounding rules
 
-`toDateRounding` parses `<amount><unit>` with `ms`, `s`, `m`, `h`, `d`, `w`, `M` or `y`, using ES|QL `BUCKET` semantics:
+`toEsqlBucketRounding` reads the interval of an ES|QL `BUCKET` / `TBUCKET` column, `<amount><unit>` with `ms`, `s`, `m`, `h`, `d`, `w`, `M` or `y`. Kibana builds it from the column's `bucket` metadata, which Elasticsearch fills with `Rounding.getInterval()`. That method reports a fixed width in the largest whole unit among days, hours, minutes and seconds, and a calendar unit by its name, so the interval is not read like a `BUCKET` literal:
 
 - `ms`, `s`, `m` and `h` are fixed widths, aligned to multiples of the width in local time.
-- `1d` and `1w` are calendar units: local midnight and ISO weeks starting on Monday. `7d` is rounded like `1w`. Other day and week multiples are fixed widths.
-- Months and years are calendar units. Multiples such as `3M` or `2y` are counted from January of year 1, not from the Unix epoch, so `2y` buckets start on odd years.
+- `1d` is a calendar day, starting at local midnight. A fixed `24 hours` is reported as `1d` too; the two only differ around a clock change at local midnight.
+- Other numbers of days are fixed widths. `7d` comes from a fixed width such as `168 hours`, aligned to the epoch; a calendar week, which `7 days` and `1 week` give, is reported as `1w`.
+- `1w` is a calendar ISO week starting on Monday. Week multiples are never reported.
+- Months and years are calendar units. Multiples such as `3M` or `2y` are counted from January of year 1, not from the Unix epoch, so `2y` buckets start on odd years. A quarter is reported as `(1, quarter)`, which Kibana turns into `3M`.
 
-The `date_histogram` aggregation rounds the same way, but an interval string alone doesn't say which rounding it gets. In ES|QL the unit decides; in DSL the parameter it goes into decides. `toDateRounding` always follows ES|QL:
+The `date_histogram` aggregation rounds the same way, but an interval string alone doesn't say which rounding it gets. In DSL the parameter the interval goes into decides:
 
-| Interval | ES\|QL `BUCKET` and `toDateRounding` | DSL `date_histogram` |
+| Interval | ES\|QL `BUCKET` column and `toEsqlBucketRounding` | DSL `date_histogram` |
 | --- | --- | --- |
 | `1d` | Calendar day | `calendar_interval: 1d` is a calendar day; `fixed_interval: 1d` is a fixed 24-hour width |
 | `3M` | Three calendar months, counted from January of year 1 | Not accepted: `calendar_interval` only takes single units such as `1M` |
 
-So for a DSL interval, build the `DateRounding` from the parameter instead of calling `toDateRounding`. For example, use `{ kind: 'calendar', unit: 'day', amount: 1 }` for `calendar_interval: 1d` and `{ kind: 'fixed', widthMs: 86_400_000 }` for `fixed_interval: 1d`. `DateRounding` covers `fixed_interval` in `ms`, `s`, `m`, `h` or `d` and `calendar_interval` of `1d`, `1w` or `1M`. It has no calendar minute or hour, so don't substitute a fixed width for `calendar_interval: 1m` or `1h` and expect the same bucket keys.
+So for a DSL interval, build the `DateRounding` from the parameter instead of calling `toEsqlBucketRounding`. For example, use `{ kind: 'calendar', unit: 'day', amount: 1 }` for `calendar_interval: 1d` and `{ kind: 'fixed', widthMs: 86_400_000 }` for `fixed_interval: 1d`. `DateRounding` covers `fixed_interval` in `ms`, `s`, `m`, `h` or `d` and `calendar_interval` of `1d`, `1w` or `1M`. It has no calendar minute or hour, so don't substitute a fixed width for `calendar_interval: 1m` or `1h` and expect the same bucket keys.
 
 Daylight saving changes follow Elasticsearch:
 

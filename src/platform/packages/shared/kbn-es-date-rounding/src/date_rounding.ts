@@ -16,7 +16,6 @@ const SECOND_MS = 1e3;
 const MINUTE_MS = 6e4;
 const HOUR_MS = 36e5;
 const DAY_MS = 864e5;
-const WEEK_MS = 6048e5;
 // ES|QL counts month and year multiples from January of year 1, not from the Unix epoch.
 const ANCHOR_YEAR = 1;
 
@@ -40,16 +39,21 @@ export type DateRounding = FixedDateRounding | CalendarDateRounding;
 const FIXED_UNIT_MS = { ms: 1, s: SECOND_MS, m: MINUTE_MS, h: HOUR_MS } as const;
 
 /**
- * Parse a bucket interval such as `30m`, `12h`, `1d`, `1w` or `3M` into a `DateRounding`, following
- * the ES|QL `BUCKET` rules:
- * - `ms`, `s`, `m` and `h` are fixed widths;
- * - `1d` is a calendar day, and `1w` and `7d` are calendar ISO weeks (starting on Monday);
- * - any other number of days or weeks is a fixed width;
+ * Rounding of an ES|QL `BUCKET` / `TBUCKET` date column, from the interval Kibana builds out of the
+ * column's `bucket` metadata, such as `30m`, `12h`, `1d`, `1w` or `3M` (a quarter is `3M`).
+ * Elasticsearch fills that metadata with `Rounding.getInterval()`, so the interval is read the way
+ * that method reports it, not the way a `BUCKET` literal is parsed:
+ * - a fixed width is reported in the largest whole unit among days, hours, minutes and seconds, so
+ *   `ms`, `s`, `m` and `h`, and any number of days other than one, are fixed widths: `7d` is a fixed
+ *   7 days aligned to the epoch, because a calendar week is reported as `1w`;
+ * - `1d` is a calendar day. A fixed `24 hours` is also reported as `1d`; the two only differ around
+ *   a clock change at local midnight;
+ * - `1w` is a calendar ISO week starting on Monday;
  * - months and years are calendar units, counted from January of year 1.
- * Returns `undefined` if the expression is not a positive integer followed by one of these units.
+ * Returns `undefined` for anything else, including week multiples, which Elasticsearch never reports.
  */
-export const toDateRounding = (expression: string): DateRounding | undefined => {
-  const parsed = /^(\d+)(ms|s|m|h|d|w|M|y)$/.exec(expression);
+export const toEsqlBucketRounding = (interval: string): DateRounding | undefined => {
+  const parsed = /^(\d+)(ms|s|m|h|d|w|M|y)$/.exec(interval);
   if (!parsed) {
     return undefined;
   }
@@ -65,18 +69,11 @@ export const toDateRounding = (expression: string): DateRounding | undefined => 
     case 'h':
       return { kind: 'fixed', widthMs: amount * FIXED_UNIT_MS[unit] };
     case 'd':
-      if (amount === 1) {
-        return { kind: 'calendar', unit: 'day', amount };
-      }
-      // ES|QL rounds exactly 7 days like a week: ISO weeks starting on Monday.
-      if (amount === 7) {
-        return { kind: 'calendar', unit: 'isoWeek', amount: 1 };
-      }
-      return { kind: 'fixed', widthMs: amount * DAY_MS };
-    case 'w':
       return amount === 1
-        ? { kind: 'calendar', unit: 'isoWeek', amount }
-        : { kind: 'fixed', widthMs: amount * WEEK_MS };
+        ? { kind: 'calendar', unit: 'day', amount }
+        : { kind: 'fixed', widthMs: amount * DAY_MS };
+    case 'w':
+      return amount === 1 ? { kind: 'calendar', unit: 'isoWeek', amount } : undefined;
     case 'M':
       return { kind: 'calendar', unit: 'month', amount };
     case 'y':

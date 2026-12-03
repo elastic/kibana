@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { toDateRounding, toDslDateRounding } from '..';
+import { toDslDateRounding, toEsqlBucketRounding } from '..';
 
 describe('toDslDateRounding', () => {
   it.each([
@@ -36,12 +36,12 @@ describe('toDslDateRounding', () => {
     });
   });
 
-  it('reads 1d by parameter, unlike the ES|QL parser', () => {
+  it('reads 1d by parameter, unlike the ES|QL bucket metadata', () => {
     expect(toDslDateRounding({ fixed_interval: '1d' })).toEqual({
       kind: 'fixed',
       widthMs: 86_400_000,
     });
-    expect(toDateRounding('1d')).toEqual({ kind: 'calendar', unit: 'day', amount: 1 });
+    expect(toEsqlBucketRounding('1d')).toEqual({ kind: 'calendar', unit: 'day', amount: 1 });
   });
 
   it.each([{ calendar_interval: '3M' }, { calendar_interval: '2d' }, { calendar_interval: '' }])(
