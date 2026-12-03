@@ -59,7 +59,6 @@ export function useRelayAppConnection(): UseRelayAppConnection {
   // Deadline until which we keep polling status while an install is in progress.
   // Reset to 0 (no polling) on disconnect, and pushed forward on connect.
   const pollDeadlineRef = useRef(0);
-  const [pollEpoch, setPollEpoch] = useState(0);
   const [pollTimedOut, setPollTimedOut] = useState(false);
 
   const statusQuery = useQuery<SlackAppStatusResponse, Error>({
@@ -95,13 +94,12 @@ export function useRelayAppConnection(): UseRelayAppConnection {
       Math.max(pollDeadlineRef.current - Date.now(), 0)
     );
     return () => clearTimeout(timer);
-  }, [isInstallInProgress, pollEpoch]);
+  }, [isInstallInProgress]);
 
   const connectMutation = useMutation<SlackAppConnectResponse, Error>({
     mutationFn: () => http.post<SlackAppConnectResponse>(CONNECT_ROUTE),
     onSuccess: () => {
       pollDeadlineRef.current = Date.now() + POLL_TIMEOUT_MS;
-      setPollEpoch((epoch) => epoch + 1);
     },
     onError: (error) => {
       notifications.toasts.addError(getFormattedError(error), {

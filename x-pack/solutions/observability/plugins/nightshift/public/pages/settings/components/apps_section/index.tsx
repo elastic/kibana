@@ -275,7 +275,7 @@ function SlackConnectionBody({
               })}
               text={i18n.translate('xpack.nightshift.settings.apps.slackUnableToConfirmText', {
                 defaultMessage:
-                  'Your Slack workspace may require an admin approval. Once the app is approved, check again to finish connecting.',
+                  'Your Slack workspace may require approval from a Slack admin. Once the app is approved, check again to finish connecting.',
               })}
             />
           </EuiFlexItem>
