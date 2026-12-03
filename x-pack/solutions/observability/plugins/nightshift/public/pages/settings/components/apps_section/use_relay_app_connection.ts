@@ -126,8 +126,7 @@ export function useRelayAppConnection(): UseRelayAppConnection {
     onSettled: () => {
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: RELAY_APP_CONNECTION_STATUS_QUERY_KEY }),
-        // Disconnecting drops all channel bindings; invalidate them too so the
-        // `keepPreviousData` bindings query does not keep serving stale rows.
+        // Disconnecting drops all channel bindings, so the cached list must refetch.
         queryClient.invalidateQueries({ queryKey: RELAY_APP_BINDINGS_QUERY_KEY }),
       ]);
     },

@@ -39,6 +39,9 @@
     "@kbn/navigation-plugin",
     "@kbn/config-schema",
     "@kbn/workflows",
+    "@kbn/secrets",
+    "@kbn/secrets-plugin",
+    "@kbn/secrets-ui",
     "@kbn/workflows-library",
     "@kbn/human-readable-id",
     "@kbn/dag-layout",
@@ -148,6 +151,7 @@
     "@kbn/core-spaces-common",
     "@kbn/recently-accessed",
     "@kbn/crypto-browser",
+    "@kbn/usage-collection-plugin",
   ],
   "exclude": ["target/**/*"]
 }

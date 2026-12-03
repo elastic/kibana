@@ -16,6 +16,7 @@ import { APPLICATION_TYPE } from '../../common/application_source';
 import type { ApplicationSource } from '../../common/types/applications';
 import { SHARED_FILTER_NAMES } from '../utils/overview_filters_query';
 import type { SessionsListUrlQuery } from '../utils/sessions_list_query';
+import { SCORECARD_TIME_RANGE } from '../pages/reports/report_templates';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { SESSIONS_FILTER_RTS, useSharedFilters } from './use_shared_filters';
 import { useDigitalExperienceRouter } from './use_digital_experience_router';
@@ -48,6 +49,13 @@ export interface ApplicationLinks {
   errorsHref: string;
   networkHref: string;
   reportsHref: string;
+  /**
+   * The frustration dashboard, in the selected time range and environment, with the Overview's
+   * filters and query, which it doesn't apply but its back link restores.
+   */
+  frustrationHref: string;
+  crashesHref: string;
+  scorecardReportHref: string;
   sessionsHref: (sessionsQuery?: SessionsListUrlQuery) => string;
   sessionHref: (sessionId: string, sessionsQuery?: SessionsListUrlQuery) => string;
 }
@@ -56,7 +64,7 @@ export interface ApplicationLinks {
  * Links to an application's pages. They keep the applications list's query, so its breadcrumb
  * leads back to the same list, and the Overview's filters and KQL query, which the Sessions keep
  * only for the ones it has too (browser, OS and country, with one included value), and the
- * sessions list's state where given.
+ * sessions list's state where given. The reports' links keep none of the filters.
  */
 export const useApplicationLinks = (
   serviceName: string,
@@ -84,13 +92,17 @@ export const useApplicationLinks = (
       ...listQuery,
       ...pick(urlQuery, OVERVIEW_QUERY_KEYS),
       ...(filters ? { filters } : {}),
-      // The mobile page's filters and Compare; the list's `applicationType` gives it the mobile page.
+      // Compare, so it is still on back on the Overview after another tab.
+      compare,
+      // The mobile page's filters; the list's `applicationType` gives it the mobile page.
       ...(listQuery.applicationType === APPLICATION_TYPE.mobile
-        ? { osName: osName || undefined, release: release || undefined, compare }
+        ? { osName: osName || undefined, release: release || undefined }
         : {}),
       source,
     };
-    const query = { ...listQuery, ...sharedFilters, source };
+    const query = { ...listQuery, ...sharedFilters, compare, source };
+    // The reports cover the whole application, so the Overview's filters and query don't carry over.
+    const reportsQuery = { ...listQuery, compare, source };
     const overviewPath = router.link('/{serviceName}', {
       path: { serviceName },
       query: tabQuery,
@@ -105,7 +117,20 @@ export const useApplicationLinks = (
         router.link('/{serviceName}/network', { path: { serviceName }, query: tabQuery })
       ),
       reportsHref: toHref(
-        router.link('/{serviceName}/reports', { path: { serviceName }, query: tabQuery })
+        router.link('/{serviceName}/reports', { path: { serviceName }, query: reportsQuery })
+      ),
+      frustrationHref: toHref(
+        router.link('/{serviceName}/frustration', { path: { serviceName }, query: tabQuery })
+      ),
+      crashesHref: toHref(
+        router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
+      ),
+      scorecardReportHref: toHref(
+        router.link('/{serviceName}/reports/scorecard', {
+          path: { serviceName },
+          // A week, not whatever the picker holds, usually the last 15 minutes.
+          query: { ...reportsQuery, ...SCORECARD_TIME_RANGE },
+        })
       ),
       sessionsHref: (sessionsQuery = {}) =>
         toHref(

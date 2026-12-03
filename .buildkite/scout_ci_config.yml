@@ -59,7 +59,6 @@ plugins:
     - index_lifecycle_management
     - index_management
     - infra
-    - ingest_hub
     - ingest_pipelines
     - interactive_setup
     - intercepts
@@ -115,6 +114,7 @@ plugins:
     - subscription_status
     - synthetics
     - task_manager
+    - telemetry
     - transform
     - triggers_actions_ui
     - unified_search
