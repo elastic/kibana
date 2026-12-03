@@ -10,10 +10,25 @@ import { render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import type { HttpRequestGroup } from '../../../../common/types/network';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
+import { useTraceHref } from '../../../hooks/use_trace_href';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { HttpRequestsPanel } from './http_requests_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
+jest.mock('../../../hooks/use_trace_href');
+
+const SLOWEST = {
+  traceId: 'a'.repeat(32),
+  startTime: '2021-01-18T12:30:00.000Z',
+  durationMs: 900,
+  backendSpanCount: 3,
+};
+const SLOWEST_FAILED = {
+  traceId: 'b'.repeat(32),
+  startTime: '2021-01-18T12:31:00.000Z',
+  durationMs: 400,
+  backendSpanCount: 1,
+};
 
 const REQUESTS: HttpRequestGroup[] = [
   {
@@ -23,6 +38,8 @@ const REQUESTS: HttpRequestGroup[] = [
     p95Ms: 250,
     failedCount: 50,
     failedRatio: 0.125,
+    slowestRequest: SLOWEST,
+    slowestFailedRequest: SLOWEST_FAILED,
   },
   {
     method: 'POST',
@@ -31,8 +48,14 @@ const REQUESTS: HttpRequestGroup[] = [
     p95Ms: null,
     failedCount: 0,
     failedRatio: null,
+    slowestRequest: null,
+    slowestFailedRequest: null,
   },
 ];
+
+const toTraceHref = jest.fn((traceId: string | null) =>
+  traceId ? `/app/apm/link-to/trace/${traceId}` : undefined
+);
 
 const renderPanel = (requests = REQUESTS, isLoading = false) => {
   return render(<HttpRequestsPanel requests={requests} isLoading={isLoading} />, {
@@ -41,6 +64,8 @@ const renderPanel = (requests = REQUESTS, isLoading = false) => {
 };
 
 beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(useTraceHref).mockReturnValue(toTraceHref);
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
@@ -59,6 +84,113 @@ describe('HttpRequestsPanel', () => {
       '12.5% (50)'
     );
     expect(screen.getByText('POST')).toBeInTheDocument();
+  });
+
+  it('links the slowest and the slowest failed request of a group to their traces', () => {
+    renderPanel();
+
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toHaveAttribute(
+      'href',
+      `/app/apm/link-to/trace/${SLOWEST.traceId}`
+    );
+    expect(screen.getByTestId('digitalExperienceNetworkFailedTraceLink')).toHaveAttribute(
+      'href',
+      `/app/apm/link-to/trace/${SLOWEST_FAILED.traceId}`
+    );
+    // The link is to the request's time, for APM to look for its trace around it.
+    expect(toTraceHref).toHaveBeenCalledWith(SLOWEST.traceId, SLOWEST);
+    expect(toTraceHref).toHaveBeenCalledWith(SLOWEST_FAILED.traceId, SLOWEST_FAILED);
+  });
+
+  it('links only the slowest request of a group where none failed', () => {
+    renderPanel([{ ...REQUESTS[0], failedCount: 0, failedRatio: 0, slowestFailedRequest: null }]);
+
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceNetworkFailedTraceLink')).not.toBeInTheDocument();
+  });
+
+  it('says how many backend spans a linked trace has', () => {
+    renderPanel();
+
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toHaveAttribute(
+      'aria-label',
+      'View the trace of the slowest request, with 3 backend spans'
+    );
+    expect(screen.getByTestId('digitalExperienceNetworkFailedTraceLink')).toHaveAttribute(
+      'aria-label',
+      'View the trace of the slowest failed request, with 1 backend span'
+    );
+  });
+
+  it('does not link a trace that no backend service wrote a span for, and says why', async () => {
+    renderPanel([
+      {
+        ...REQUESTS[0],
+        slowestRequest: { ...SLOWEST, backendSpanCount: 0 },
+        slowestFailedRequest: { ...SLOWEST_FAILED, backendSpanCount: 0 },
+      },
+    ]);
+
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceNetworkFailedTraceLink')).not.toBeInTheDocument();
+    expect(toTraceHref).not.toHaveBeenCalled();
+    const slowest = screen.getByTestId('digitalExperienceNetworkSlowestNoBackend');
+    expect(slowest).toHaveTextContent('Slowest');
+    expect(slowest).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('No backend spans in the trace of the slowest request')
+    );
+    expect(screen.getByTestId('digitalExperienceNetworkFailedNoBackend')).toHaveTextContent(
+      'Failed'
+    );
+  });
+
+  it('links the trace with a backend and not the one without, in one row', () => {
+    renderPanel([
+      { ...REQUESTS[0], slowestFailedRequest: { ...SLOWEST_FAILED, backendSpanCount: 0 } },
+    ]);
+
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceNetworkFailedTraceLink')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceNetworkFailedNoBackend')).toBeInTheDocument();
+  });
+
+  it('still links a trace whose backend spans could not be counted, with no claim about them', () => {
+    renderPanel([
+      {
+        ...REQUESTS[0],
+        slowestRequest: { ...SLOWEST, backendSpanCount: null },
+        slowestFailedRequest: null,
+      },
+    ]);
+
+    const link = screen.getByTestId('digitalExperienceNetworkSlowestTraceLink');
+    expect(link).toHaveAttribute('aria-label', 'View the trace of the slowest request');
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestNoBackend')
+    ).not.toBeInTheDocument();
+  });
+
+  it('has no trace link for a group without a request that has a trace', () => {
+    renderPanel([REQUESTS[1]]);
+
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceNetworkFailedTraceLink')).not.toBeInTheDocument();
+  });
+
+  it('has no trace link where the user cannot open APM', () => {
+    jest.mocked(useTraceHref).mockReturnValue(() => undefined);
+
+    renderPanel();
+
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceNetworkFailedTraceLink')).not.toBeInTheDocument();
   });
 
   it('shows a spinner while loading', () => {

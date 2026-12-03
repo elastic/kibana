@@ -43,7 +43,18 @@ apiTest.describe('Digital Experience network API', { tag: DIGITAL_EXPERIENCE_TAG
       expect(response).toHaveStatusCode(200);
       const { httpRequests, slowestResources, environments } =
         response.body as ApplicationNetworkResponse;
-      expect(httpRequests).toStrictEqual(OTEL_SHOP_NETWORK.httpRequests);
+      expect(
+        httpRequests.map(({ slowestRequest, slowestFailedRequest, ...group }) => group)
+      ).toStrictEqual(OTEL_SHOP_NETWORK.httpRequests);
+      const [getApi, checkout] = httpRequests;
+      // The requests of `GET /api` tie in duration and none failed, and no backend service has a
+      // span in their traces.
+      expect(OTEL_SHOP_NETWORK.getApiTraceIds).toContain(getApi.slowestRequest?.traceId);
+      expect(getApi.slowestRequest?.backendSpanCount).toBe(0);
+      expect(getApi.slowestFailedRequest).toBeNull();
+      // The trace of the checkout has a span of the backend service.
+      expect(checkout.slowestRequest).toStrictEqual(OTEL_SHOP_NETWORK.checkoutTrace);
+      expect(checkout.slowestFailedRequest).toStrictEqual(OTEL_SHOP_NETWORK.checkoutTrace);
       expect(slowestResources).toStrictEqual(OTEL_SHOP_NETWORK.slowestResources);
       expect(environments).toStrictEqual(['production']);
     }

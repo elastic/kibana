@@ -207,6 +207,7 @@ export const REPORTS_EBT_ELEMENTS = {
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',
+  TRACE_LINK: 'networkTraceLink',
 } as const;
 
 export const SESSIONS_EBT_ELEMENTS = {
