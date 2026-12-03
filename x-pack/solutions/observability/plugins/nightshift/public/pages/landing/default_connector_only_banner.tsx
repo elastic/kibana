@@ -6,10 +6,13 @@
  */
 
 import React from 'react';
+import { EuiSpacer } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../common/ebt_constants';
+import { useKibana } from '../../hooks/use_kibana';
+import { useDefaultConnectorOnlyBanner } from './use_default_connector_only_banner';
 
 const TITLE = i18n.translate('xpack.nightshift.defaultConnectorOnlyBanner.title', {
   defaultMessage: 'Nightshift is blocked by the "Default connector only" setting',
@@ -27,31 +30,36 @@ const OPEN_SETTINGS_LABEL = i18n.translate(
   }
 );
 
-export const DefaultConnectorOnlyBanner = ({
-  genAiSettingsHref,
-  onDismiss,
-}: {
-  genAiSettingsHref: string;
-  onDismiss: () => void;
-}): React.ReactElement => {
+/** Error banner shown on every Nightshift entry page while "Default connector only" is on. */
+export const DefaultConnectorOnlyBanner = (): React.ReactElement | null => {
+  const { application } = useKibana().services;
+  const { isVisible, dismiss } = useDefaultConnectorOnlyBanner();
+
+  if (!isVisible) {
+    return null;
+  }
+
   return (
-    <KbnDangerCallout
-      announceOnMount
-      title={TITLE}
-      text={DESCRIPTION}
-      onDismiss={onDismiss}
-      actionProps={{
-        primary: {
-          children: OPEN_SETTINGS_LABEL,
-          href: genAiSettingsHref,
-          ...getEbtProps({
-            action: NIGHTSHIFT_EBT_ACTIONS.OPEN_GEN_AI_SETTINGS,
-            element: NIGHTSHIFT_EBT_ELEMENTS.DEFAULT_CONNECTOR_ONLY_BANNER,
-          }),
-          'data-test-subj': 'nightshiftDefaultConnectorOnlyBannerOpenSettingsButton',
-        },
-      }}
-      data-test-subj="nightshiftDefaultConnectorOnlyBanner"
-    />
+    <>
+      <KbnDangerCallout
+        announceOnMount
+        title={TITLE}
+        text={DESCRIPTION}
+        onDismiss={dismiss}
+        actionProps={{
+          primary: {
+            children: OPEN_SETTINGS_LABEL,
+            href: application.getUrlForApp('management', { path: '/ai/genAiSettings' }),
+            ...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.OPEN_GEN_AI_SETTINGS,
+              element: NIGHTSHIFT_EBT_ELEMENTS.DEFAULT_CONNECTOR_ONLY_BANNER,
+            }),
+            'data-test-subj': 'nightshiftDefaultConnectorOnlyBannerOpenSettingsButton',
+          },
+        }}
+        data-test-subj="nightshiftDefaultConnectorOnlyBanner"
+      />
+      <EuiSpacer size="l" />
+    </>
   );
 };

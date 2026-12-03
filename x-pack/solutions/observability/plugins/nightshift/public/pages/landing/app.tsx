@@ -58,7 +58,6 @@ import {
 import { DefaultConnectorOnlyBanner } from './default_connector_only_banner';
 import { DetectionSetupBanner } from './detection_setup_banner';
 import { NightshiftHeader } from './header';
-import { useDefaultConnectorOnlyBanner } from './use_default_connector_only_banner';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
 import { useInvestigationsTimeRange } from './use_investigations_time_range';
 
@@ -200,10 +199,6 @@ export function NightshiftApp({
   });
   const detectionSetupBanner = useDetectionSetupBanner({
     suppressed: hideDetectionSetupBanner,
-  });
-  const defaultConnectorOnlyBanner = useDefaultConnectorOnlyBanner();
-  const genAiSettingsHref = application.getUrlForApp('management', {
-    path: '/ai/genAiSettings',
   });
 
   const handleInvestigationClick = useCallback(
@@ -460,15 +455,7 @@ export function NightshiftApp({
         padding-bottom: calc(${euiTheme.size.xxl} * 1.5);
       `}
     >
-      {defaultConnectorOnlyBanner.isVisible && (
-        <>
-          <DefaultConnectorOnlyBanner
-            genAiSettingsHref={genAiSettingsHref}
-            onDismiss={defaultConnectorOnlyBanner.dismiss}
-          />
-          <EuiSpacer size="l" />
-        </>
-      )}
+      <DefaultConnectorOnlyBanner />
 
       <NightshiftHeader
         isLoading={
