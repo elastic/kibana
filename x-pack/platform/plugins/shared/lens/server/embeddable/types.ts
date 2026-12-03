@@ -18,5 +18,5 @@ export type LensEmbeddableStateWithType = EmbeddableStateWithType &
     type: typeof LENS_EMBEDDABLE_TYPE;
   };
 
-export type LensLegacyEmbeddablePersistableStateDefinition =
+export type LensEmbeddableRegistryDefinition =
   LegacyEmbeddablePersistableStateDefinition<LensEmbeddableStateWithType>;

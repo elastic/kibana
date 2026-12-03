@@ -6,19 +6,16 @@
  */
 
 import { extractLensReferences, injectLensReferences } from '../../common/references';
-import type { LensLegacyEmbeddablePersistableStateDefinition } from './types';
+import type { LensEmbeddableRegistryDefinition } from './types';
 
-export const inject: LensLegacyEmbeddablePersistableStateDefinition['inject'] = (
-  state,
-  references
-) => {
+export const inject: LensEmbeddableRegistryDefinition['inject'] = (state, references) => {
   return {
     ...state,
     ...injectLensReferences(state, references),
   };
 };
 
-export const extract: LensLegacyEmbeddablePersistableStateDefinition['extract'] = (state) => {
+export const extract: LensEmbeddableRegistryDefinition['extract'] = (state) => {
   const { state: newState, references } = extractLensReferences(state);
   return {
     state: {
