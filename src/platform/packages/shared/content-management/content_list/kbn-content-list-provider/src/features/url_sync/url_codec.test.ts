@@ -11,20 +11,17 @@ import {
   decodeNewShape,
   encodeUrlState,
   getInitialQueryText,
-  getSortingConfigKey,
-  getSortDirectionsByFieldFromKey,
   mergeAndStringify,
   queryTextCodec,
   sortCodec,
 } from './url_codec';
-import type { SortDirectionsByField } from '../sorting';
+import { resolveAllowedSorts, toSortDirectionsByField } from '../sorting/allowed_sorts';
 
-const initialSort = { field: 'title', direction: 'asc' as const };
+const { isAllowed, defaultSort: initialSort } = resolveAllowedSorts(undefined);
+const { isAllowed: isRecentlyViewedSortAllowed } = resolveAllowedSorts({
+  fields: [{ field: 'accessedAt', name: 'Recently viewed', allowedDirections: ['desc'] }],
+});
 const directions = (...values: Array<'asc' | 'desc'>) => new Set(values);
-const sortDirectionsByField: SortDirectionsByField = new Map([
-  ['title', directions('asc', 'desc')],
-  ['updatedAt', directions('asc', 'desc')],
-]);
 
 describe('url_codec', () => {
   describe('queryTextCodec', () => {
@@ -46,7 +43,7 @@ describe('url_codec', () => {
   describe('sortCodec', () => {
     it('encodes non-default sort', () => {
       expect(
-        sortCodec(sortDirectionsByField, initialSort).encode({
+        sortCodec(isAllowed, initialSort).encode({
           field: 'updatedAt',
           direction: 'desc',
         })
@@ -54,15 +51,13 @@ describe('url_codec', () => {
     });
 
     it('omits the resolved initial sort', () => {
-      expect(sortCodec(sortDirectionsByField, initialSort).encode(initialSort)).toEqual({
+      expect(sortCodec(isAllowed, initialSort).encode(initialSort)).toEqual({
         sort: undefined,
       });
     });
 
     it('decodes valid sort', () => {
-      expect(
-        sortCodec(sortDirectionsByField, initialSort).decode({ sort: 'updatedAt:asc' })
-      ).toEqual({
+      expect(sortCodec(isAllowed, initialSort).decode({ sort: 'updatedAt:asc' })).toEqual({
         field: 'updatedAt',
         direction: 'asc',
       });
@@ -72,7 +67,7 @@ describe('url_codec', () => {
       const onUnknown = jest.fn();
 
       expect(
-        sortCodec(sortDirectionsByField, initialSort, onUnknown).decode({ sort: 'foo:asc' })
+        sortCodec(isAllowed, initialSort, onUnknown).decode({ sort: 'foo:asc' })
       ).toBeUndefined();
       expect(onUnknown).toHaveBeenCalledWith('foo:asc');
     });
@@ -81,25 +76,26 @@ describe('url_codec', () => {
       const onUnknown = jest.fn();
 
       expect(
-        sortCodec(sortDirectionsByField, initialSort, onUnknown).decode({ sort: 'updatedAt' })
+        sortCodec(isAllowed, initialSort, onUnknown).decode({ sort: 'updatedAt' })
       ).toBeUndefined();
       expect(onUnknown).toHaveBeenCalledWith('updatedAt');
     });
 
     it('drops a direction the field does not offer and warns', () => {
       const onUnknown = jest.fn();
-      const offered: SortDirectionsByField = new Map([['accessedAt', directions('desc')]]);
 
       expect(
-        sortCodec(offered, initialSort, onUnknown).decode({ sort: 'accessedAt:asc' })
+        sortCodec(isRecentlyViewedSortAllowed, initialSort, onUnknown).decode({
+          sort: 'accessedAt:asc',
+        })
       ).toBeUndefined();
       expect(onUnknown).toHaveBeenCalledWith('accessedAt:asc');
     });
 
     it('accepts the offered direction of a restricted field', () => {
-      const offered: SortDirectionsByField = new Map([['accessedAt', directions('desc')]]);
-
-      expect(sortCodec(offered, initialSort).decode({ sort: 'accessedAt:desc' })).toEqual({
+      expect(
+        sortCodec(isRecentlyViewedSortAllowed, initialSort).decode({ sort: 'accessedAt:desc' })
+      ).toEqual({
         field: 'accessedAt',
         direction: 'desc',
       });
@@ -108,9 +104,7 @@ describe('url_codec', () => {
 
   describe('state helpers', () => {
     it('decodes new-shape state', () => {
-      expect(
-        decodeNewShape('?q=dashboard&sort=updatedAt%3Adesc', sortDirectionsByField, initialSort)
-      ).toEqual({
+      expect(decodeNewShape('?q=dashboard&sort=updatedAt%3Adesc', isAllowed, initialSort)).toEqual({
         queryText: 'dashboard',
         sort: { field: 'updatedAt', direction: 'desc' },
       });
@@ -120,14 +114,14 @@ describe('url_codec', () => {
       expect(
         decodeNewShape(
           '?q=dashboard&sort=accessedAt%3Aasc',
-          new Map([['accessedAt', directions('desc')]]),
+          isRecentlyViewedSortAllowed,
           initialSort
         )
       ).toEqual({ queryText: 'dashboard' });
     });
 
     it('encodes state and omits default slices', () => {
-      expect(encodeUrlState({ queryText: '', sort: initialSort }, initialSort)).toEqual({
+      expect(encodeUrlState({ queryText: '', sort: initialSort }, isAllowed, initialSort)).toEqual({
         q: undefined,
         sort: undefined,
       });
@@ -173,7 +167,7 @@ describe('url_codec', () => {
       expect(mergeAndStringify('', { q: 'hello world' })).toBe('?q=hello%20world');
     });
 
-    it('derives stable sorting config from a primitive key', () => {
+    it('allows the same sort pairs when the configured fields are reordered', () => {
       const sorting = {
         initialSort: { field: 'updatedAt', direction: 'desc' as const },
         fields: [
@@ -182,10 +176,13 @@ describe('url_codec', () => {
         ],
       };
 
-      const key = getSortingConfigKey(sorting);
+      const offered = toSortDirectionsByField(resolveAllowedSorts(sorting).options);
+      const reordered = toSortDirectionsByField(
+        resolveAllowedSorts({ ...sorting, fields: [...sorting.fields].reverse() }).options
+      );
 
-      expect(getSortingConfigKey({ ...sorting, fields: [...sorting.fields].reverse() })).toBe(key);
-      expect(getSortDirectionsByFieldFromKey(key)).toEqual(
+      expect(reordered).toEqual(offered);
+      expect(offered).toEqual(
         new Map([
           ['title', directions('asc', 'desc')],
           ['updatedAt', directions('asc', 'desc')],
@@ -199,8 +196,8 @@ describe('url_codec', () => {
     });
 
     describe('offered sort options', () => {
-      const getOffered = (sorting: Parameters<typeof getSortingConfigKey>[0]) =>
-        getSortDirectionsByFieldFromKey(getSortingConfigKey(sorting));
+      const getOffered = (sorting: Parameters<typeof resolveAllowedSorts>[0]) =>
+        toSortDirectionsByField(resolveAllowedSorts(sorting).options);
 
       it('offers only the allowed directions of a field', () => {
         const offered = getOffered({
@@ -235,12 +232,12 @@ describe('url_codec', () => {
       });
 
       it.each([
-        ['an empty key', ''],
+        ['an empty sort value', ''],
         ['an entry without a direction', 'title'],
         ['an unknown direction', 'title:sideways'],
         ['a field containing a colon', 'a:b:asc'],
-      ])('ignores %s', (_, key) => {
-        expect(getSortDirectionsByFieldFromKey(key)).toEqual(new Map());
+      ])('ignores %s', (_, value) => {
+        expect(sortCodec(() => true, initialSort).decode({ sort: value })).toBeUndefined();
       });
     });
   });

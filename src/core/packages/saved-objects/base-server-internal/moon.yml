@@ -27,6 +27,7 @@ dependsOn:
   - '@kbn/safer-lodash-set'
   - '@kbn/config'
   - '@kbn/config-mocks'
+  - '@kbn/ols'
 tags:
   - shared-server
   - package

@@ -9,7 +9,7 @@ import { termQuery, termsQuery } from '@kbn/es-query';
 import { OTEL_EVENT_NAME, SESSION_ID, URL_FULL } from '@kbn/apm-types';
 import { CORE_WEB_VITAL, type CoreWebVital } from '../../../../common/core_web_vitals';
 import { SOURCE_URL_TEMPLATE_FIELD } from '../../../../common/otel_source_fields';
-import { TOP_ROWS } from '../../../../common/top_rows';
+import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
 import { p75Of } from '../../../lib/helpers/aggregations';
 import {
   BROWSER_CSS_SELECTOR,
@@ -36,6 +36,7 @@ import {
   otelSearchDefaults,
   webVitalNameFilter,
 } from '../../../lib/otel/queries';
+import type { OverviewFilterName } from '../../../../common/overview_filters';
 import type { ApplicationSearchParams } from '../../application_tab_route';
 
 /**
@@ -50,10 +51,31 @@ const pageVital = (vital: CoreWebVital) => ({
   aggs: { value: p75Of(WEB_VITAL_VALUE) },
 });
 
+/** The segments with vitals and errors read per row: the rows of a breakdown and some candidates more. */
+const SEGMENT_CANDIDATES_PER_ROW = 3;
+
+/** The vitals and JS errors of the web vital and exception events of each value of a filter. */
+const segmentSignalsAgg = (name: OverviewFilterName) => ({
+  terms: { field: filterFieldOf(name), size: TOP_ROWS * SEGMENT_CANDIDATES_PER_ROW },
+  aggs: {
+    lcp: pageVital(CORE_WEB_VITAL.lcp),
+    inp: pageVital(CORE_WEB_VITAL.inp),
+    jsErrors: { filter: { term: { [OTEL_EVENT_NAME]: EVENT_EXCEPTION } } },
+  },
+});
+
 const frustrationAggs = {
   byType: { terms: { field: OTEL_EVENT_NAME, size: FRUSTRATION_EVENTS.length } },
   sessions: { cardinality: { field: SESSION_ID } },
 };
+
+export interface UsageSearchOptions {
+  /**
+   * Also read the countries and the vitals and JS errors of every breakdown row, which only the
+   * Overview shows: they cost a terms aggregation with percentiles per breakdown.
+   */
+  withSegments?: boolean;
+}
 
 /**
  * What users load and do in one application: top pages and breakdowns (navigation timings), top
@@ -67,8 +89,9 @@ const frustrationAggs = {
 export const usageSearch = ({
   environment,
   filters = {},
+  withSegments = false,
   ...application
-}: ApplicationSearchParams) => {
+}: ApplicationSearchParams & UsageSearchOptions) => {
   return {
     ...otelSearchDefaults(OTEL_LOGS_INDEX),
     runtime_mappings: filterRuntimeMappings(),
@@ -100,12 +123,15 @@ export const usageSearch = ({
           },
           aggs: {
             topPages: {
-              terms: { field: filterFieldOf('pageUrl'), size: TOP_ROWS },
+              terms: { field: filterFieldOf('pageUrl'), size: PAGE_LIST_ROWS },
               aggs: { loadTime: p75Of(NAVIGATION_TIMING_LOAD_EVENT_END) },
             },
             browsers: { terms: { field: filterFieldOf('browser'), size: TOP_ROWS } },
             operatingSystems: { terms: { field: filterFieldOf('os'), size: TOP_ROWS } },
             devices: { terms: { field: filterFieldOf('device'), size: TOP_ROWS } },
+            ...(withSegments
+              ? { countries: { terms: { field: filterFieldOf('country'), size: PAGE_LIST_ROWS } } }
+              : {}),
           },
         },
         // The web vitals and JS errors of the top pages, joined to them by the route: they carry
@@ -117,7 +143,10 @@ export const usageSearch = ({
           },
           aggs: {
             pages: {
-              terms: { field: SOURCE_URL_TEMPLATE_FIELD, size: TOP_ROWS * PAGE_CANDIDATES_PER_ROW },
+              terms: {
+                field: SOURCE_URL_TEMPLATE_FIELD,
+                size: PAGE_LIST_ROWS * PAGE_CANDIDATES_PER_ROW,
+              },
               aggs: {
                 lcp: pageVital(CORE_WEB_VITAL.lcp),
                 inp: pageVital(CORE_WEB_VITAL.inp),
@@ -127,6 +156,24 @@ export const usageSearch = ({
             },
           },
         },
+        // The web vitals and JS errors of each browser, system, device and country, joined to the
+        // rows of the breakdowns by name: the events carry the resource attributes of their page
+        // load, and no URL, so the URL text filter doesn't apply.
+        ...(withSegments
+          ? {
+              segmentSignals: {
+                filter: {
+                  bool: { filter: termsQuery(OTEL_EVENT_NAME, [EVENT_WEB_VITAL, EVENT_EXCEPTION]) },
+                },
+                aggs: {
+                  browsers: segmentSignalsAgg('browser'),
+                  operatingSystems: segmentSignalsAgg('os'),
+                  devices: segmentSignalsAgg('device'),
+                  countries: segmentSignalsAgg('country'),
+                },
+              },
+            }
+          : {}),
         clicks: {
           ...eventCount(EVENT_USER_ACTION_CLICK),
           aggs: {

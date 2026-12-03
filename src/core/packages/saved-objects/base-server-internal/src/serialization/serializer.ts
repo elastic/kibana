@@ -15,6 +15,7 @@ import type {
   SavedObjectsRawDocParseOptions,
 } from '@kbn/core-saved-objects-server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
+import { toAclSource } from '@kbn/ols';
 import { LEGACY_URL_ALIAS_TYPE } from '../legacy_alias';
 import { decodeVersion, encodeVersion } from '../version';
 import type { ISavedObjectTypeRegistryInternal } from '../saved_objects_type_registry';
@@ -86,7 +87,11 @@ export class SavedObjectsSerializer implements ISavedObjectsSerializer {
   ): SavedObjectSanitizedDoc<T> {
     this.checkIsRawSavedObject(doc, options); // throws a descriptive error if the document is not a saved object
 
-    const { namespaceTreatment = 'strict', migrationVersionCompatibility = 'raw' } = options;
+    const {
+      namespaceTreatment = 'strict',
+      migrationVersionCompatibility = 'raw',
+      includeAcl = false,
+    } = options;
     const { _id, _source, _seq_no, _primary_term } = doc;
     const {
       type,
@@ -100,6 +105,11 @@ export class SavedObjectsSerializer implements ISavedObjectsSerializer {
         ? { [type]: typeMigrationVersion }
         : undefined,
     } = _source;
+
+    // The result has an ACL only when the caller asks for it. Migrations ask, so every rewrite keeps
+    // it. Pass the whole source: Elasticsearch also indexes dotted root keys such as
+    // `"acl.owner.id"`, so they are part of the stored ACL.
+    const acl = includeAcl ? readAclFromRawSource(_source) : undefined;
 
     const version =
       _seq_no != null || _primary_term != null
@@ -128,6 +138,7 @@ export class SavedObjectsSerializer implements ISavedObjectsSerializer {
       ...(_source.created_by && { created_by: _source.created_by }),
       ...(version && { version }),
       ...(_source.accessControl && { accessControl: _source.accessControl }),
+      ...(acl && { acl }),
     };
   }
 
@@ -155,7 +166,11 @@ export class SavedObjectsSerializer implements ISavedObjectsSerializer {
       typeMigrationVersion,
       managed,
       accessControl,
+      acl,
     } = savedObj;
+    // Normalized first, so the stored shape and the `Acl` shape write the same values, and a value
+    // with no fields writes nothing.
+    const storedAcl = acl == null ? undefined : readAclFromRawSource({ acl });
     const source = {
       [type]: attributes,
       type,
@@ -172,6 +187,8 @@ export class SavedObjectsSerializer implements ISavedObjectsSerializer {
       ...(createdAt && { created_at: createdAt }),
       ...(createdBy && { created_by: createdBy }),
       ...(accessControl && { accessControl }),
+      // Written from the normalized ACL, so dotted `acl.*` root keys are not carried over.
+      ...(storedAcl && { acl: toAclSource(storedAcl) }),
     };
     return {
       _id: this.generateRawId(namespace, type, id),

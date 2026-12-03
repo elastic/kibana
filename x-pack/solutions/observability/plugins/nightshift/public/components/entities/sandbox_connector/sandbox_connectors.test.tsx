@@ -12,7 +12,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { SandboxConnector } from '@kbn/nightshift-investigations-plugin/common';
 import { fetchConnector } from '@kbn/alerts-ui-shared/src/common/apis/fetch_connector';
 import { useKibana } from '../../../hooks/use_kibana';
-import { ManageConnectorsLink, SandboxConnectorsTable } from './sandbox_connectors';
+import { ManageConnectorsMenu, SandboxConnectorsTable } from './sandbox_connectors';
 
 jest.mock('../../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
 jest.mock('@kbn/alerts-ui-shared/src/common/apis/fetch_connector', () => ({
@@ -256,19 +256,20 @@ describe('SandboxConnectorsTable', () => {
   });
 });
 
-describe('ManageConnectorsLink', () => {
-  it('links to the connectors management page', () => {
-    setup({ connectors: [], ui: <ManageConnectorsLink /> });
+describe('ManageConnectorsMenu', () => {
+  it('links to the connectors management page', async () => {
+    setup({ connectors: [], ui: <ManageConnectorsMenu /> });
 
-    expect(screen.getByTestId('nightshiftManageConnectorsLink')).toHaveAttribute(
+    fireEvent.click(screen.getByTestId('nightshiftConnectorsMenuButton'));
+    expect(await screen.findByTestId('nightshiftManageConnectorsLink')).toHaveAttribute(
       'href',
       '/app/management/insightsAndAlerting/triggersActionsConnectors'
     );
   });
 
   it('is hidden when the user cannot see connectors', () => {
-    setup({ connectors: [], capabilities: { show: false }, ui: <ManageConnectorsLink /> });
+    setup({ connectors: [], capabilities: { show: false }, ui: <ManageConnectorsMenu /> });
 
-    expect(screen.queryByTestId('nightshiftManageConnectorsLink')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftConnectorsMenuButton')).not.toBeInTheDocument();
   });
 });
