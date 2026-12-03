@@ -54,11 +54,11 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       await discover.waitUntilSearchingHasFinished();
     });
 
-    it('finds patterns and drills back into the filtered results', async () => {
+    it('finds patterns and drills into whole words in order across gaps', async () => {
       const source = [
         'FROM logstash-* | WHERE @message IS NOT NULL | LIMIT 1',
-        'EVAL line = ["payment failed on host 1", "payment failed on host 2", "host on failed payment"]',
-        'MV_EXPAND line | EVAL @message = TO_TEXT(line) | KEEP @message',
+        'EVAL line = ["payment failed on host 1", "payment 42 failed on host 2", "host on failed payment", "prepayment failed on host payment", "payment failed on host 3"]',
+        'MV_EXPAND line | EVAL @message = TO_TEXT(line) | KEEP @message | LIMIT 4',
       ].join(' | ');
       await monacoEditor.setCodeEditorValue(source);
       await testSubjects.click('querySubmitButton');
@@ -74,7 +74,7 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       await dataGrid.clickCellExpandPopoverAction('patterns-action-view-docs-in-discover');
       await discover.waitUntilTabIsLoaded();
       expect(await monacoEditor.getCodeEditorValue()).to.contain(
-        source + '\n  | WHERE @message RLIKE '
+        source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(@message)),'
       );
       expect(await discover.getHitCountInt()).to.be(2);
       const messages = await Promise.all(
@@ -82,7 +82,7 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
           (await dataGrid.getCellElementByColumnName(row, '@message')).getVisibleText()
         )
       );
-      expect(messages.sort()).to.eql(['payment failed on host 1', 'payment failed on host 2']);
+      expect(messages.sort()).to.eql(['payment 42 failed on host 2', 'payment failed on host 1']);
     });
 
     it('preserves the count without a sparkline when only an out-of-range date is returned', async () => {
@@ -133,7 +133,7 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
         await (await unifiedTabs.getSelectedTab())?.element.getAttribute('data-test-subj')
       ).to.be(originalTabId);
       expect(await monacoEditor.getCodeEditorValue()).to.contain(
-        source + '\n  | WHERE message RLIKE '
+        source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(message)),'
       );
       expect(await discover.getHitCountInt()).to.be(2);
     });

@@ -88,7 +88,9 @@ it('drills into a generated pattern in the current tab without an index', async 
     value: '.*?connection.+?failed.*?',
   });
   expect(updateESQLQuery).toHaveBeenCalledWith(
-    source + '\n  | WHERE message RLIKE ".*connection.+failed.*"'
+    expect.stringContaining(
+      source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(message)), "connection failed"'
+    )
   );
 });
 
