@@ -89,6 +89,39 @@ packageInfoCache.set('test_package-0.0.0', {
     },
   ],
 });
+// OTel integration fixture. Its manifest data streams carry the dynamic flags that Fleet
+// copies onto the stored stream when it compiles the package policy.
+const otelDataStream = (
+  type: string,
+  dataset: string,
+  elasticsearch?: { dynamic_dataset?: boolean; dynamic_namespace?: boolean }
+) => ({
+  type,
+  dataset,
+  title: '',
+  release: '',
+  package: 'otel_package',
+  path: dataset,
+  ingest_pipeline: '',
+  streams: [{ input: 'otelcol', title: '', template_path: '' }],
+  ...(elasticsearch ? { elasticsearch } : {}),
+});
+packageInfoCache.set('otel_package-0.0.0', {
+  ...packageInfoCache.get('test_package-0.0.0'),
+  name: 'otel_package',
+  title: 'OTel Package',
+  data_streams: [
+    otelDataStream('traces', 'otel-traces', { dynamic_dataset: true, dynamic_namespace: true }),
+    otelDataStream('traces', 'otel-traces-ns-only', { dynamic_namespace: true }),
+    otelDataStream('traces', 'zipkinreceiver', { dynamic_dataset: true, dynamic_namespace: true }),
+    otelDataStream('traces', 'generic', { dynamic_dataset: true, dynamic_namespace: true }),
+    otelDataStream('logs', 'myintegration-dynamic', {
+      dynamic_dataset: true,
+      dynamic_namespace: true,
+    }),
+    otelDataStream('profiles', 'profilingreceiver'),
+  ],
+});
 packageInfoCache.set('osquery_manager-0.3.0', {
   format_version: '1.0.0',
   name: 'osquery_manager',
@@ -750,6 +783,51 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         )
       )) as Record<string, { indices?: unknown[] }>;
       expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
+    });
+
+    it('skips a stream whose data_stream.type var is profiles when the manifest type is not', async () => {
+      const permissions = (await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        buildPolicy(
+          { type: 'logs', dataset: 'some-logs' },
+          { [DATA_STREAM_TYPE_VAR_NAME]: { value: 'profiles' } }
+        )
+      )) as Record<string, { indices?: unknown[] }>;
+      expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
+    });
+
+    it('does not use stream dynamic flags for an otelcol stream when the manifest does not set them', async () => {
+      const permissions = (await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        [
+          {
+            ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
+            inputs: [
+              {
+                type: 'otelcol',
+                enabled: true,
+                streams: [
+                  {
+                    id: 'otel-logs',
+                    enabled: true,
+                    data_stream: {
+                      type: 'logs',
+                      dataset: 'some-logs',
+                      elasticsearch: { dynamic_dataset: true, dynamic_namespace: true },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ]
+      )) as Record<string, { indices: Array<{ names: string[]; privileges: string[] }> }>;
+      const indices = permissions['package-policy-uuid-test-123'].indices;
+      expect(indices).toHaveLength(1);
+      expect(indices[0].names.some((name) => name.includes('*'))).toBe(false);
+      expect(indices[0].privileges).toEqual(['auto_configure', 'create_doc']);
     });
   });
 
@@ -1477,7 +1555,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         name: 'profiling-otel-policy',
         namespace: 'test',
         enabled: true,
-        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
         inputs: [
           {
             type: 'otelcol',
@@ -1867,7 +1945,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         name: 'otel-traces-dynamic-ds-ns',
         namespace: 'test',
         enabled: true,
-        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
         inputs: [
           {
             type: 'otelcol',
@@ -1923,7 +2001,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         name: 'otel-traces-ns-only',
         namespace: 'test',
         enabled: true,
-        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
         inputs: [
           {
             type: 'otelcol',
@@ -1934,7 +2012,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
                 enabled: true,
                 data_stream: {
                   type: 'traces',
-                  dataset: 'otel-traces',
+                  dataset: 'otel-traces-ns-only',
                   elasticsearch: { dynamic_namespace: true },
                 },
               },
@@ -1960,11 +2038,11 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
       'package-policy-otel-span-ns-only': {
         indices: [
           {
-            names: ['traces-otel-traces.otel-*'],
+            names: ['traces-otel-traces-ns-only.otel-*'],
             privileges: ['auto_configure', 'create_doc'],
           },
           {
-            names: ['logs-otel-traces.otel-*'],
+            names: ['logs-otel-traces-ns-only.otel-*'],
             privileges: ['auto_configure', 'create_doc'],
           },
         ],
@@ -1982,7 +2060,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         name: 'otel-traces-dynamic-ds',
         namespace: 'ep',
         enabled: true,
-        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
         inputs: [
           {
             type: 'otelcol',
@@ -2041,7 +2119,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         name: 'otel-zipkin-var',
         namespace: 'ep',
         enabled: true,
-        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
         inputs: [
           {
             type: 'otelcol',
@@ -2599,7 +2677,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
           name: 'otel-dynamic-dataset',
           namespace: 'default',
           enabled: true,
-          package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+          package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
           inputs: [
             {
               type: 'otelcol',
@@ -2610,7 +2688,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
                   enabled: true,
                   data_stream: {
                     type: 'logs',
-                    dataset: 'myintegration',
+                    dataset: 'myintegration-dynamic',
                     elasticsearch: { dynamic_dataset: true, dynamic_namespace: true },
                   },
                 },

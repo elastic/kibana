@@ -66,6 +66,10 @@ const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = [
   'read',
 ];
 
+// Values the data_stream.type var documents. A type outside this list is only
+// accepted when it is the manifest type of the data stream (e.g. `profiles`).
+const DATA_STREAM_TYPE_VAR_ALLOWED_VALUES = ['logs', 'metrics', 'traces', 'synthetics'];
+
 function filterDataStreamIndexPrivileges(indices?: string[]): string[] | undefined {
   if (!indices?.length) {
     return undefined;
@@ -307,19 +311,21 @@ export function storedPackagePoliciesToAgentPermissions(
                   );
                   const datasetIsPrefix = registryDs?.dataset_is_prefix;
 
-                  // Resolve the stream type from the package-sanctioned data_stream.type
-                  // var, then the manifest, and only then the stored type. The result
-                  // must be one of the supported data stream types; anything else (a
-                  // wildcard, a glob, a prefixed value) has no concrete signal to scope
-                  // to, so skip the stream with a warning.
+                  // Resolve the stream type from the data_stream.type var, then the
+                  // manifest, and only then the stored type. The manifest type may be
+                  // any supported data stream type; a type coming from the var or the
+                  // stored stream is limited to the values the var documents, unless it
+                  // matches the manifest type. Anything else is skipped with a warning.
                   const typeVar = stream.vars?.[DATA_STREAM_TYPE_VAR_NAME]?.value as
                     | string
                     | undefined;
-                  const resolvedType = typeVar || registryDs?.type || stream.data_stream.type;
-                  if (
-                    !resolvedType ||
-                    !(VALID_DATA_STREAM_TYPES as readonly string[]).includes(resolvedType)
-                  ) {
+                  const manifestType = registryDs?.type;
+                  const resolvedType = typeVar || manifestType || stream.data_stream.type;
+                  const allowedTypes: readonly string[] =
+                    manifestType && resolvedType === manifestType
+                      ? VALID_DATA_STREAM_TYPES
+                      : DATA_STREAM_TYPE_VAR_ALLOWED_VALUES;
+                  if (!resolvedType || !allowedTypes.includes(resolvedType)) {
                     appContextService
                       .getLogger()
                       ?.warn(
@@ -329,19 +335,11 @@ export function storedPackagePoliciesToAgentPermissions(
                   }
 
                   const manifestEs = registryDs?.elasticsearch;
-                  // OTel inputs carry their dynamic dataset/namespace flags on the
-                  // stored stream (set when the otelcol input is compiled, not declared
-                  // on a manifest data stream), so they are read from the stream for OTel
-                  // and from the manifest for every other input. The index privileges
-                  // below are manifest-bound in both cases, so these flags only widen the
-                  // dataset/namespace within the already-resolved type — never the
-                  // granted privileges.
-                  const dynamicDataset = isOtelInput
-                    ? stream.data_stream.elasticsearch?.dynamic_dataset
-                    : manifestEs?.dynamic_dataset;
-                  const dynamicNamespace = isOtelInput
-                    ? stream.data_stream.elasticsearch?.dynamic_namespace
-                    : manifestEs?.dynamic_namespace;
+                  // Dynamic dataset/namespace flags come from the manifest data stream on
+                  // every path, OTel included. Policies compiled by Fleet copy these flags
+                  // from the same manifest data stream, so the result is unchanged for them.
+                  const dynamicDataset = manifestEs?.dynamic_dataset;
+                  const dynamicNamespace = manifestEs?.dynamic_namespace;
 
                   const ds: DataStreamMeta = {
                     type: resolvedType,
@@ -376,11 +374,10 @@ export function storedPackagePoliciesToAgentPermissions(
                   if (isOtelInput && resolvedType === 'traces') {
                     // Span events use the same effective dataset as OTTL (getFullInputStreams merge +
                     // data_stream.dataset var, then generateOtelTypeTransforms). Propagate
-                    // dynamic_dataset from the traces stream so wildcard indices match traces-*-* when
-                    // the registry marks traces as dynamic (input-type OTel packages).
-                    const spanEventElasticsearch = getOtelSpanEventElasticsearchFromTracesStream(
-                      stream.data_stream.elasticsearch
-                    );
+                    // dynamic_dataset from the manifest traces data stream so wildcard indices match
+                    // traces-*-* when the registry marks traces as dynamic (input-type OTel packages).
+                    const spanEventElasticsearch =
+                      getOtelSpanEventElasticsearchFromTracesStream(manifestEs);
                     dataStreams_.push({
                       type: 'logs',
                       dataset: applyOtelDatasetSuffixIfNeeded(rawDataset, {
