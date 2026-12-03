@@ -122,6 +122,14 @@ describe('classifyOnlineEvalsRoundStepDefinition', () => {
     });
   });
 
+  it('classifies the round named by round_id, not the latest one', async () => {
+    const { run } = setup({ rounds: recoveryRounds });
+
+    await expect(run({ round_id: 'round-1' })).resolves.toMatchObject({
+      output: { should_score: true, round_kind: 'initial', round_id: 'round-1' },
+    });
+  });
+
   it('scores an alert recovery that leaves the root cause confirmed', async () => {
     const { run } = setup({
       rounds: recoveryRounds,

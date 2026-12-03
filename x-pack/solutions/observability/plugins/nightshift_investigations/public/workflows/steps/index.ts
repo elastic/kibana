@@ -21,4 +21,10 @@ export const registerInvestigationsWorkflowSteps = (
       (module) => module.triggerInvestigationPublicStepDefinition
     )
   );
+
+  workflowsExtensions.registerStepDefinition(() =>
+    import('./investigation_round_attribution').then(
+      (module) => module.investigationRoundAttributionPublicStepDefinition
+    )
+  );
 };

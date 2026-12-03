@@ -30,6 +30,7 @@ steps:
     if: "${{ steps.attribute_round.output.is_nightshift_converse_round == true and steps.attribute_round.output.round_status == 'completed' }}"
     with:
       investigation_id: '{{ event.conversationId }}'
+      round_id: '{{ steps.attribute_round.output.round_id }}'
       investigation_started_at: '{{ steps.attribute_round.output.round_started_at }}'
     on-failure:
       continue: true

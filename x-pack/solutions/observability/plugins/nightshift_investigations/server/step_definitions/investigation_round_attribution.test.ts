@@ -50,7 +50,6 @@ describe('investigationRoundAttributionStepDefinition', () => {
       name: 'a workflow round inside a finished run window',
       runs: { startedAt: '2026-01-01T00:00:00.000Z', finishedAt: '2026-01-01T00:20:00.000Z' },
       expected: {
-        workflow_execution_id: 'run-1',
         is_nightshift_converse_round: false,
         reason: 'inside_workflow_run_window',
       },
@@ -59,7 +58,6 @@ describe('investigationRoundAttributionStepDefinition', () => {
       name: 'a workflow round inside an unfinished run window',
       runs: { startedAt: '2026-01-01T00:00:00.000Z' },
       expected: {
-        workflow_execution_id: 'run-1',
         is_nightshift_converse_round: false,
         reason: 'inside_workflow_run_window',
       },
@@ -68,7 +66,6 @@ describe('investigationRoundAttributionStepDefinition', () => {
       name: 'a converse round outside all run windows',
       runs: { startedAt: '2026-01-01T00:00:00.000Z', finishedAt: '2026-01-01T00:05:00.000Z' },
       expected: {
-        workflow_execution_id: null,
         is_nightshift_converse_round: true,
         reason: null,
       },
@@ -79,12 +76,16 @@ describe('investigationRoundAttributionStepDefinition', () => {
     const { output } = (await run()) as { output: Record<string, unknown> };
 
     expect(output).toMatchObject({
-      agent_id: NIGHTSHIFT_INVESTIGATION_AGENT_ID,
       round_id: 'round-1',
       round_started_at: ROUND_STARTED_AT,
       round_status: 'completed',
       ...expected,
     });
+    expect(getWorkflowExecution).toHaveBeenCalledWith(
+      'run-1',
+      'default',
+      expect.objectContaining({ omitStepExecutions: true })
+    );
   });
 
   it('finds the round of a resume execution id', async () => {
@@ -126,7 +127,7 @@ describe('investigationRoundAttributionStepDefinition', () => {
     const { output } = (await run()) as { output: Record<string, unknown> };
 
     expect(output).toMatchObject({
-      agent_id: 'agent-x',
+      round_id: 'round-1',
       is_nightshift_converse_round: false,
       reason: 'other_agent',
     });

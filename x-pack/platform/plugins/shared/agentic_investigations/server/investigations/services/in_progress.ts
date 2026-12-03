@@ -11,10 +11,7 @@ import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import { isTerminalStatus } from '@kbn/workflows';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 
-export type InProgressCandidate = Pick<
-  ConversationWithoutRoundsWithPermissions,
-  'id' | 'metadata' | 'active_execution'
->;
+export type InProgressCandidate = Pick<ConversationWithoutRoundsWithPermissions, 'id' | 'metadata'>;
 
 export interface InProgressResolverDeps {
   getWorkflowsManagement: () => WorkflowsServerPluginSetup['management'] | undefined;
@@ -24,8 +21,7 @@ export interface InProgressResolverDeps {
 
 /**
  * Whether investigations are being worked on: open, with no proposal awaiting a decision, and with
- * at least one of their `workflow_execution_ids` not in a terminal status, or a round running on
- * them (an active execution). Nothing is stored;
+ * at least one of their `workflow_execution_ids` not in a terminal status. Nothing is stored;
  * every read asks again, and only for the investigations being read, because a workflow execution
  * does not name the investigation it works on.
  *
@@ -46,15 +42,9 @@ export class InProgressResolver {
     const workflowsManagement = this.deps.getWorkflowsManagement();
     const candidates = conversations
       .filter(({ metadata }) => metadata?.status !== 'closed')
-      .map(({ id, metadata, active_execution: activeExecution }) => ({
-        id,
-        executionIds: workflowsManagement ? toWorkflowExecutionIds(metadata) : [],
-        hasActiveExecution: activeExecution !== undefined,
-      }))
-      .filter(
-        ({ executionIds, hasActiveExecution }) => executionIds.length > 0 || hasActiveExecution
-      );
-    if (candidates.length === 0) {
+      .map(({ id, metadata }) => ({ id, executionIds: toWorkflowExecutionIds(metadata) }))
+      .filter(({ executionIds }) => executionIds.length > 0);
+    if (!workflowsManagement || candidates.length === 0) {
       return new Set();
     }
 
@@ -64,20 +54,15 @@ export class InProgressResolver {
         spaceId
       );
       const waitingOnWorkers = candidates.filter(({ id }) => !pendingProposals.get(id));
-      const running = workflowsManagement
-        ? await this.findRunningExecutionIds(
-            workflowsManagement,
-            request,
-            spaceId,
-            waitingOnWorkers.flatMap(({ executionIds }) => executionIds)
-          )
-        : new Set<string>();
+      const running = await this.findRunningExecutionIds(
+        workflowsManagement,
+        request,
+        spaceId,
+        waitingOnWorkers.flatMap(({ executionIds }) => executionIds)
+      );
       return new Set(
         waitingOnWorkers
-          .filter(
-            ({ executionIds, hasActiveExecution }) =>
-              hasActiveExecution || executionIds.some((id) => running.has(id))
-          )
+          .filter(({ executionIds }) => executionIds.some((id) => running.has(id)))
           .map(({ id }) => id)
       );
     } catch (error) {
