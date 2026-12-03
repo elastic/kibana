@@ -245,9 +245,7 @@ const weeklyPipeline = parseYaml(
   Fs.readFileSync(Path.join(__dirname, 'llm_evals.yml'), 'utf-8')
 ) as WeeklyStep;
 
-const weeklyModelGroupsBySuite = new Map(
-  weeklySuiteModelGroups(weeklyPipeline.steps ?? [])
-);
+const weeklyModelGroupsBySuite = new Map(weeklySuiteModelGroups(weeklyPipeline.steps ?? []));
 
 // The weekly LLM evals pipeline (`bk-kibana-evals-weekly-llm-evals`, Saturdays 20:00 GMT on `main`)
 // is a hand-maintained step list in `llm_evals.yml`, not generated from the registry, so a
