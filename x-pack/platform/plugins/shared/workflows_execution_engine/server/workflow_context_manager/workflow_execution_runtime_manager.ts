@@ -24,6 +24,7 @@ import {
   setCurrentTransaction,
 } from './apm_internal';
 import { buildWorkflowContext } from './build_workflow_context';
+import type { StepExecutionRuntime } from './step_execution_runtime';
 import type { StepExecutionRuntimeFactory } from './step_execution_runtime_factory';
 import type { StepIoService } from './step_io_service';
 import type { ContextDependencies } from './types';
@@ -33,6 +34,7 @@ import type { ScopeData } from './workflow_scope_stack';
 import { WorkflowScopeStack } from './workflow_scope_stack';
 import type { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_execution_telemetry_client';
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
+import { cancelWorkflowIfRequested } from '../workflow_execution_loop/cancel_workflow_if_requested';
 
 interface WorkflowExecutionRuntimeManagerInit {
   workflowExecutionState: WorkflowExecutionState;
@@ -204,6 +206,28 @@ export class WorkflowExecutionRuntimeManager {
       cancelledBy: 'workflow',
     });
     this.workflowExecutionCursor.stop();
+  }
+
+  /**
+   * Cancels the run on behalf of the system (for example an execution guard stopping a loop):
+   * records the reason with `cancelledBy: 'system'`, marks the monitored step and its enclosing
+   * scopes cancelled, and ends the run as CANCELLED. The cursor stops, so the caller must not navigate.
+   */
+  public async cancelBySystem(
+    reason: string,
+    monitoredStepExecutionRuntime: StepExecutionRuntime
+  ): Promise<void> {
+    this.workflowExecutionState.updateWorkflowExecution({
+      cancelRequested: true,
+      cancellationReason: reason,
+      cancelledAt: new Date().toISOString(),
+      cancelledBy: 'system',
+    });
+    await cancelWorkflowIfRequested(
+      this.workflowExecutionState,
+      monitoredStepExecutionRuntime,
+      this.workflowExecutionCursor
+    );
   }
 
   /**

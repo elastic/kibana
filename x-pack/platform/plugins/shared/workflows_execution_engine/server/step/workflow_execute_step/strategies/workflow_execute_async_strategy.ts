@@ -15,6 +15,7 @@ import type { StepExecutionRuntime } from '../../../workflow_context_manager/ste
 import type { IWorkflowEventLogger } from '../../../workflow_event_logger';
 import { buildChildEventChainContext } from '../build_child_event_chain_context';
 import { buildChildLineageContext } from '../build_child_lineage_context';
+import { buildSkippedChildOutput } from '../child_execution_result';
 import type { StrategyResult } from '../types';
 
 export class WorkflowExecuteAsyncStrategy {
@@ -38,7 +39,7 @@ export class WorkflowExecuteAsyncStrategy {
       // Execute workflow without waiting
       const workflowExecution = this.stepExecutionRuntime.workflowExecution;
       const isTestRun = !!workflowExecution.isTestRun;
-      const { workflowExecutionId } = await this.workflowsExecutionEngine.executeWorkflow(
+      const response = await this.workflowsExecutionEngine.executeWorkflow(
         toWorkflowExecutionEngineModel(workflow, { isTestRun, isEphemeral: false }),
         {
           spaceId,
@@ -56,6 +57,17 @@ export class WorkflowExecuteAsyncStrategy {
         },
         request
       );
+      const { workflowExecutionId, skippedReason } = response;
+
+      if (skippedReason !== undefined) {
+        this.workflowLogger.logInfo(
+          `Async sub-workflow execution ${workflowExecutionId} was skipped: ${skippedReason}`
+        );
+        return {
+          status: 'skipped',
+          output: buildSkippedChildOutput(workflow.id, workflowExecutionId, skippedReason, false),
+        };
+      }
 
       this.workflowLogger.logInfo(`Started async sub-workflow execution: ${workflowExecutionId}`);
 

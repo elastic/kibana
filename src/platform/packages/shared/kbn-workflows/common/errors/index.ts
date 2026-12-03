@@ -13,3 +13,4 @@ export { WorkflowDisabledError } from './workflow_disabled_error';
 export { WorkflowInvalidError } from './workflow_invalid_error';
 export { WorkflowNotFoundError } from './workflow_not_found_error';
 export { WorkflowResumeNotAppliedError } from './workflow_resume_not_applied_error';
+export { WorkflowExecutionNotAdmittedError } from './workflow_execution_not_admitted_error';

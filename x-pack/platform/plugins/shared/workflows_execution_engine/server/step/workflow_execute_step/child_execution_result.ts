@@ -41,6 +41,23 @@ export const readChildExecutionOutput = async (
 };
 
 /**
+ * Output of a `workflow.execute` / `workflow.executeAsync` step whose child an execution guard
+ * refused: the child was persisted as skipped and the step ends skipped, not failed.
+ */
+export const buildSkippedChildOutput = (
+  workflowId: string,
+  executionId: string,
+  reason: string,
+  awaited: boolean
+): JsonValue => ({
+  workflowId,
+  executionId,
+  awaited,
+  status: 'skipped',
+  reason,
+});
+
+/**
  * Builds the error a parent step reports when a child execution did not complete,
  * preferring the most specific detail available over a bare status string.
  */

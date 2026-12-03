@@ -86,6 +86,34 @@ describe('WorkflowExecuteAsyncStrategy', () => {
     );
   });
 
+  it('returns skipped with the reason when an execution guard refused the child', async () => {
+    mockEngine.executeWorkflow.mockResolvedValue({
+      workflowExecutionId: 'async-exec-1',
+      skippedReason: 'Usage limit reached',
+    });
+
+    const result = await strategy.execute(
+      createMockWorkflow(),
+      {},
+      'default',
+      mockRequest,
+      0,
+      false,
+      'async-step-1'
+    );
+
+    expect(result).toEqual({
+      status: 'skipped',
+      output: {
+        workflowId: 'child-workflow-id',
+        executionId: 'async-exec-1',
+        awaited: false,
+        status: 'skipped',
+        reason: 'Usage limit reached',
+      },
+    });
+  });
+
   it('should execute the workflow via the engine', async () => {
     const workflow = createMockWorkflow();
     const inputs = { param1: 'value1' };

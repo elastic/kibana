@@ -31,11 +31,13 @@ import {
   createWorkflowExecutionCursorTestHarness,
   type WorkflowExecutionCursorTestHarness,
 } from '../mocks/workflow_execution_cursor.mock';
+import type { StepExecutionRuntime } from '../step_execution_runtime';
 import type { StepIoService } from '../step_io_service';
 import type { ContextDependencies } from '../types';
 import { WorkflowExecutionRuntimeManager } from '../workflow_execution_runtime_manager';
 import type { WorkflowExecutionState } from '../workflow_execution_state';
 import type { WorkflowRuntimeGraph } from '../workflow_runtime_graph';
+import { WorkflowScopeStack } from '../workflow_scope_stack';
 
 jest.mock('../build_workflow_context', () => {
   return {
@@ -963,6 +965,57 @@ describe('WorkflowExecutionRuntimeManager', () => {
         cancelledAt: '2025-07-05T20:00:00.000Z',
         cancelledBy: 'workflow',
       });
+    });
+  });
+
+  describe('cancelBySystem', () => {
+    let loopStepRuntime: StepExecutionRuntime;
+
+    beforeEach(() => {
+      (workflowExecutionState.updateWorkflowExecution as jest.Mock).mockImplementation((update) => {
+        Object.assign(workflowExecution, update);
+      });
+      loopStepRuntime = {
+        abortController: new AbortController(),
+        scopeStack: WorkflowScopeStack.fromStackFrames([]),
+        stepExecutionId: 'loop-step-execution',
+        node: { stepId: 'loop', stepType: 'foreach' },
+      } as unknown as StepExecutionRuntime;
+    });
+
+    it('ends the run CANCELLED with the reason, cancelledBy system and a stopped cursor', async () => {
+      await underTest.cancelBySystem('Usage limit reached', loopStepRuntime);
+
+      expect(workflowExecution).toEqual(
+        expect.objectContaining({
+          status: ExecutionStatus.CANCELLED,
+          cancelRequested: true,
+          cancellationReason: 'Usage limit reached',
+          cancelledAt: '2025-07-05T20:00:00.000Z',
+          cancelledBy: 'system',
+        })
+      );
+      expect(workflowExecutionCursor.isExecuting).toBe(false);
+    });
+
+    it('marks the loop step cancelled and aborts it', async () => {
+      await underTest.cancelBySystem('Usage limit reached', loopStepRuntime);
+
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'loop-step-execution',
+          status: ExecutionStatus.CANCELLED,
+          stepId: 'loop',
+        })
+      );
+      expect(loopStepRuntime.abortController.signal.aborted).toBe(true);
+    });
+
+    it('never ends the run FAILED, so no failure event is emitted', async () => {
+      await underTest.cancelBySystem('Usage limit reached', loopStepRuntime);
+
+      expect(underTest.getWorkflowExecutionStatus()).toBe(ExecutionStatus.CANCELLED);
+      expect(underTest.getWorkflowErrorSerialized()).toBeUndefined();
     });
   });
 

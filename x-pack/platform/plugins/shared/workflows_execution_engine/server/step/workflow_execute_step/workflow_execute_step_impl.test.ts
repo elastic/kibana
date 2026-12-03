@@ -601,4 +601,64 @@ describe('WorkflowExecuteStepImpl', () => {
       expect(engine.cancelWorkflowExecution).not.toHaveBeenCalled();
     });
   });
+
+  describe('when an execution guard refuses the child (R9.AC1)', () => {
+    const REASON = 'Usage limit reached';
+
+    const createInit = (type: 'workflow.execute' | 'workflow.executeAsync') => {
+      const init = createMockInit();
+      (init.node as { type: string }).type = type;
+      const stepRuntime = init.stepExecutionRuntime as unknown as {
+        skipStep: jest.Mock;
+        node: unknown;
+      };
+      stepRuntime.skipStep = jest.fn();
+      (init.workflowRepository as jest.Mocked<WorkflowRepository>).getWorkflow.mockResolvedValue(
+        createMockWorkflow()
+      );
+      (
+        init.workflowsExecutionEngine as jest.Mocked<WorkflowsExecutionEnginePluginStart>
+      ).executeWorkflow.mockResolvedValue({
+        workflowExecutionId: 'child-exec-1',
+        skippedReason: REASON,
+      });
+      (
+        init.workflowExecutionRepository as jest.Mocked<WorkflowExecutionRepository>
+      ).getWorkflowExecutionById.mockResolvedValue({
+        id: 'child-exec-1',
+        status: ExecutionStatus.SKIPPED,
+      } as never);
+      return init;
+    };
+
+    it.each([
+      ['workflow.execute', true],
+      ['workflow.executeAsync', false],
+    ] as const)(
+      'ends the %s step skipped with the reason in its output and continues the parent',
+      async (type, awaited) => {
+        const init = createInit(type);
+        const stepRuntime = init.stepExecutionRuntime as unknown as {
+          skipStep: jest.Mock;
+          finishStep: jest.Mock;
+          failStep: jest.Mock;
+          tryEnterWaitUntil: jest.Mock;
+        };
+
+        await new WorkflowExecuteStepImpl(init).run();
+
+        expect(stepRuntime.skipStep).toHaveBeenCalledWith({
+          workflowId: 'child-workflow-id',
+          executionId: 'child-exec-1',
+          awaited,
+          status: 'skipped',
+          reason: REASON,
+        });
+        expect(stepRuntime.failStep).not.toHaveBeenCalled();
+        expect(stepRuntime.finishStep).not.toHaveBeenCalled();
+        expect(stepRuntime.tryEnterWaitUntil).not.toHaveBeenCalled();
+        expect(init.workflowExecutionRuntime.navigateToNextNode).toHaveBeenCalledTimes(1);
+      }
+    );
+  });
 });

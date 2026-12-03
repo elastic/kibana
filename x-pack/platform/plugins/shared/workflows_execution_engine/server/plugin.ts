@@ -37,7 +37,10 @@ import type {
   WorkflowExecutionEngineModel,
   WorkflowSettings,
 } from '@kbn/workflows';
-import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
+import {
+  WorkflowDisabledError,
+  WorkflowExecutionNotAdmittedError,
+} from '@kbn/workflows/common/errors';
 import {
   getConcurrencyGroupLock,
   setConcurrencyGroupLock,
@@ -57,6 +60,10 @@ import { completeIdentityFailureCleanup } from './execution_functions/complete_i
 import { finalizeWorkflowIdentityFailure } from './execution_functions/finalize_workflow_identity_failure';
 import { handlePostExecutionLoop } from './execution_functions/handle_post_execution_loop';
 import { resumeWaitingWorkflowExecution } from './execution_functions/resume_waiting_workflow_execution';
+import { ExecutionGuardRegistry } from './execution_guards/execution_guard_registry';
+import { markExecutionSkippedByGuard } from './execution_guards/mark_execution_skipped_by_guard';
+import type { GuardRefusal } from './execution_guards/run_execution_guards';
+import { runRunStartGuards } from './execution_guards/run_execution_guards';
 import { isExecutionStorageSource, WORKFLOWS_EXECUTION_STORAGE_SOURCE_FLAG } from './feature_flags';
 import { buildWorkflowExecutionDocument } from './lib/build_workflow_execution_document';
 import { checkLicense } from './lib/check_license';
@@ -210,7 +217,7 @@ const workflowWithStoredUid = (
     : withoutCallerUid;
 };
 
-type SetupDependencies = Pick<ContextDependencies, 'cloudSetup'>;
+type SetupDependencies = Pick<ContextDependencies, 'cloudSetup' | 'getExecutionGuards'>;
 
 export class WorkflowsExecutionEnginePlugin implements Plugin<
   WorkflowsExecutionEnginePluginSetup,
@@ -222,6 +229,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   private readonly config: WorkflowsExecutionEngineConfig;
   private concurrencyManager!: ConcurrencyManager;
   private setupDependencies?: SetupDependencies;
+  private readonly executionGuardRegistry = new ExecutionGuardRegistry();
   private coreSetup?: CoreSetup<
     WorkflowsExecutionEnginePluginStartDeps,
     WorkflowsExecutionEnginePluginStart
@@ -453,7 +461,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   public setup(
     core: CoreSetup<WorkflowsExecutionEnginePluginStartDeps, WorkflowsExecutionEnginePluginStart>,
     plugins: WorkflowsExecutionEnginePluginSetupDeps
-  ) {
+  ): WorkflowsExecutionEnginePluginSetup {
     this.logger.debug('Workflows execution engine setup');
 
     // Before any task can run. Publication does not depend on a consumer being enabled.
@@ -492,7 +500,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     });
     void this.dataClientBundle.initSetup(core);
 
-    const setupDependencies: SetupDependencies = { cloudSetup: plugins.cloud };
+    const setupDependencies: SetupDependencies = {
+      cloudSetup: plugins.cloud,
+      getExecutionGuards: () => this.executionGuardRegistry.list(),
+    };
     this.setupDependencies = setupDependencies;
 
     // Initialize metering from the centralized Usage API plugin
@@ -1262,6 +1273,28 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   };
                 }
 
+                // Before the concurrency-group lock: a refused run is persisted directly as SKIPPED.
+                const startRefusal = await runRunStartGuards({
+                  guards: this.executionGuardRegistry.list(),
+                  logger,
+                  context: { workflowId, spaceId, triggeredBy: 'scheduled' },
+                });
+                if (startRefusal) {
+                  markExecutionSkippedByGuard(workflowExecution, startRefusal.reason);
+                  await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
+                    refresh: 'wait_for',
+                  });
+                  await publishFinishedWorkflowExecution(workflowExecution);
+                  workflowExecutionId = workflowExecution.id;
+                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                    workflow_execution_id: workflowExecution.id,
+                    workflow_id: workflowId,
+                    space_id: spaceId,
+                    outcome: 'skipped',
+                  });
+                  return;
+                }
+
                 const canProceed = await withConcurrencyGroupLock(
                   getConcurrencyGroupLock(),
                   workflowExecution.spaceId ?? spaceId,
@@ -1460,7 +1493,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       },
     });
 
-    return {};
+    return {
+      registerExecutionGuard: (guard) => {
+        this.executionGuardRegistry.register(guard);
+      },
+    };
   }
 
   public start(coreStart: CoreStart, plugins: WorkflowsExecutionEnginePluginStartDeps) {
@@ -1534,6 +1571,26 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       if (!stillEnabled) {
         throw new WorkflowDisabledError(workflow.id);
       }
+    };
+
+    // Test and ephemeral (unsaved) runs are exempt from execution guards, like ensureWorkflowEnabled.
+    const checkRunStartGuards = (
+      workflow: WorkflowExecutionEngineModel,
+      context: Record<string, unknown>,
+      defaultTriggeredBy: string
+    ): Promise<GuardRefusal | undefined> => {
+      if (workflow.isEphemeral || workflow.isTestRun) {
+        return Promise.resolve(undefined);
+      }
+      return runRunStartGuards({
+        guards: this.executionGuardRegistry.list(),
+        logger: this.logger,
+        context: {
+          workflowId: workflow.id,
+          spaceId: (context.spaceId as string | undefined) || 'default',
+          triggeredBy: (context.triggeredBy as string | undefined) || defaultTriggeredBy,
+        },
+      });
     };
 
     const ensureServiceAccountBinding = async (
@@ -1610,7 +1667,15 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       context: Record<string, unknown>,
       defaultTriggeredBy: string,
       originalRequest: KibanaRequest,
-      options: { refresh: boolean | 'wait_for'; authenticatedUser?: string } = { refresh: false },
+      options: {
+        refresh: boolean | 'wait_for';
+        authenticatedUser?: string;
+        /**
+         * What a refusal by an execution guard does: `throw` a `WorkflowExecutionNotAdmittedError`
+         * (nothing is persisted) or `skip` (persist the run as SKIPPED). Defaults to `skip`.
+         */
+        onGuardRefusal?: 'throw' | 'skip';
+      } = { refresh: false },
       afterPersist?: (
         workflowExecution: WorkflowExecutionForInputRendering
       ) => Promise<'proceed' | 'blocked' | 'stop'>
@@ -1618,11 +1683,21 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       workflowExecution: WorkflowExecutionForInputRendering;
       repository: WorkflowExecutionRepository;
       followUp: 'proceed' | 'blocked' | 'stop';
+      skipReason?: string;
     }> => {
       const request = getWorkflowOriginalRequest(originalRequest);
       const spaceId = (context.spaceId as string | undefined) || 'default';
       const storedWorkflow = await ensureExecutionAccess(workflow, spaceId, request);
       await ensureWorkflowEnabled(workflow, spaceId);
+      // Before anything is persisted and outside the concurrency-group lock.
+      const guardRefusal = await checkRunStartGuards(workflow, context, defaultTriggeredBy);
+      if (guardRefusal && options.onGuardRefusal === 'throw') {
+        throw new WorkflowExecutionNotAdmittedError(
+          workflow.id,
+          guardRefusal.reason,
+          guardRefusal.guardId
+        );
+      }
       const workflowForExecution = storedWorkflow
         ? workflowWithStoredUid(workflow, storedWorkflow.workflowUid)
         : workflow;
@@ -1668,6 +1743,20 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         now: new Date(),
       });
       ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
+
+      if (guardRefusal) {
+        markExecutionSkippedByGuard(workflowExecution, guardRefusal.reason);
+        await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
+          refresh: options.refresh,
+        });
+        await publishFinishedWorkflowExecution(workflowExecution);
+        return {
+          workflowExecution,
+          repository: workflowExecutionRepository,
+          followUp: 'stop',
+          skipReason: guardRefusal.reason,
+        };
+      }
 
       const followUp = await withConcurrencyGroupLock(
         getConcurrencyGroupLock(),
@@ -1797,12 +1886,20 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         }
       }
 
-      const { workflowExecution, followUp } = await createAndPersistWorkflowExecution(
+      // Runs nobody waits on (scheduled, alert, child) are recorded as SKIPPED when refused.
+      // Manual and API runs are refused with an error.
+      const triggeredBy = (context.triggeredBy as string | undefined) || 'manual';
+      const onGuardRefusal =
+        triggeredBy === 'scheduled' || triggeredBy === 'alert' || isChildExecution
+          ? 'skip'
+          : 'throw';
+
+      const { workflowExecution, followUp, skipReason } = await createAndPersistWorkflowExecution(
         workflow,
         context,
         'manual',
         originalRequest,
-        { refresh: true },
+        { refresh: true, onGuardRefusal },
         async (execution) => {
           if (execution.status === ExecutionStatus.FAILED) {
             return 'stop';
@@ -1821,6 +1918,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           return canProceed ? 'proceed' : 'blocked';
         }
       );
+
+      if (skipReason !== undefined) {
+        return { workflowExecutionId: workflowExecution.id, skippedReason: skipReason };
+      }
 
       if (followUp === 'stop' || workflowExecution.status === ExecutionStatus.FAILED) {
         return {
@@ -2063,6 +2164,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             now,
           });
           ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
+          // Before the item is persisted. A refused item is recorded as SKIPPED, the others proceed.
+          const guardRefusal = await checkRunStartGuards(item.workflow, item.context, 'alert');
+          if (guardRefusal) {
+            markExecutionSkippedByGuard(workflowExecution, guardRefusal.reason);
+          }
           prepared.push({ idx, workflowExecution });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
@@ -2082,7 +2188,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       for (const item of prepared) {
         if (
           item.workflowExecution.concurrencyGroupKey &&
-          item.workflowExecution.status !== ExecutionStatus.FAILED
+          item.workflowExecution.status !== ExecutionStatus.FAILED &&
+          item.workflowExecution.status !== ExecutionStatus.SKIPPED
         ) {
           keyedItems.push(item);
         } else {
@@ -2256,7 +2363,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       }
 
       const keylessRunnable = succeeded.filter(
-        (p) => p.workflowExecution.status !== ExecutionStatus.FAILED && !checkedIdx.has(p.idx)
+        (p) =>
+          p.workflowExecution.status !== ExecutionStatus.FAILED &&
+          p.workflowExecution.status !== ExecutionStatus.SKIPPED &&
+          !checkedIdx.has(p.idx)
       );
       await Promise.all(keylessRunnable.map(runCheck));
 

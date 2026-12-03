@@ -8,7 +8,7 @@
 import type { JsonValue } from '@kbn/utility-types';
 
 export interface StrategyResult {
-  status: 'completed' | 'failed' | 'waiting' | 'cancelled';
+  status: 'completed' | 'failed' | 'waiting' | 'cancelled' | 'skipped';
   output?: JsonValue;
   error?: Error;
 }

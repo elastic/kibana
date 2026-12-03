@@ -15,6 +15,7 @@ import type { WorkflowsExecutionEngineConfig } from '../config';
 
 import { ConnectorExecutor } from '../connector_executor';
 import { defaultWorkflowSettings } from '../default_workflow_settings';
+import { createLoopBoundaryGuard } from '../execution_guards/loop_boundary_guard';
 import {
   extractEventChainDepthFromExecution,
   extractEventChainVisitedWorkflowIdsFromExecution,
@@ -240,7 +241,11 @@ export async function setupDependencies(
     stepExecutionRuntimeFactory,
     enhancedDependencies,
     stepIoService,
-    workflowExecutionState
+    workflowExecutionState,
+    createLoopBoundaryGuard({
+      getGuards: () => enhancedDependencies.getExecutionGuards?.() ?? [],
+      logger,
+    })
   );
 
   return {

@@ -17,6 +17,13 @@ export async function plugin(initializerContext: PluginInitializerContext) {
 }
 
 export type {
+  ExecutionGuard,
+  GuardResult,
+  LoopIterationContext,
+  RunStartContext,
+} from './execution_guards/types';
+
+export type {
   DataClient,
   GetStepExecutionsByIdsOptions,
   GetWorkflowExecutionsByIdsOptions,

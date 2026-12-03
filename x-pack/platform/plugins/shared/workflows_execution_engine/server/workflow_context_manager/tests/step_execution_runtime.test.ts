@@ -758,6 +758,40 @@ describe('StepExecutionRuntime', () => {
     });
   });
 
+  describe('skipStep', () => {
+    beforeEach(() => {
+      mockDateNow = new Date('2025-08-06T00:00:02.000Z');
+      (workflowExecutionState.getStepExecution as jest.Mock).mockReturnValue({
+        stepId: 'fakeStepId1',
+        startedAt: '2025-08-06T00:00:00.000Z',
+      } as Partial<EsWorkflowStepExecution>);
+    });
+
+    it('ends the step SKIPPED, not failed, with its timing', () => {
+      underTest.skipStep({ status: 'skipped', reason: 'Usage limit reached' });
+
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith({
+        id: 'fake_step_execution_id',
+        status: ExecutionStatus.SKIPPED,
+        finishedAt: '2025-08-06T00:00:02.000Z',
+        executionTimeMs: 2000,
+      });
+      expect(workflowExecutionState.setLastFailedStepContext).not.toHaveBeenCalled();
+    });
+
+    it('persists the output through the IO service', () => {
+      underTest.skipStep({ status: 'skipped', reason: 'Usage limit reached' });
+
+      expect(stepIoService.write).toHaveBeenCalledWith(
+        expect.objectContaining({
+          executionId: 'fake_step_execution_id',
+          type: 'output',
+          value: { status: 'skipped', reason: 'Usage limit reached' },
+        })
+      );
+    });
+  });
+
   describe('failStep', () => {
     beforeEach(() => {
       workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({

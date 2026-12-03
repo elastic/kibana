@@ -11,6 +11,7 @@ import { InvalidAccessControlError } from '@kbn/entity-access-control';
 import {
   WorkflowDisabledError,
   WorkflowExecutionInvalidStatusError,
+  WorkflowExecutionNotAdmittedError,
   WorkflowExecutionNotFoundError,
   WorkflowNotFoundError,
 } from '@kbn/workflows/common/errors';
@@ -153,6 +154,16 @@ export function handleRouteError(
 
   if (error instanceof WorkflowDisabledError) {
     return response.badRequest({
+      body: {
+        message: error.message,
+      },
+    });
+  }
+
+  if (error instanceof WorkflowExecutionNotAdmittedError) {
+    // An execution guard refused the run: nothing was started, and the guard's reason says why.
+    return response.customError({
+      statusCode: 429,
       body: {
         message: error.message,
       },

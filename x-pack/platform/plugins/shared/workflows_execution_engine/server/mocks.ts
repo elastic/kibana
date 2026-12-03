@@ -23,7 +23,9 @@ export {
 };
 
 export const workflowsExecutionEngineMock = {
-  createSetup: jest.fn().mockReturnValue({} as jest.Mocked<WorkflowsExecutionEnginePluginSetup>),
+  createSetup: jest.fn().mockReturnValue({
+    registerExecutionGuard: jest.fn(),
+  } as jest.Mocked<WorkflowsExecutionEnginePluginSetup>),
   createStart: jest.fn().mockReturnValue({
     serviceAccountBindings: {
       isEnabled: jest.fn().mockReturnValue(false),
