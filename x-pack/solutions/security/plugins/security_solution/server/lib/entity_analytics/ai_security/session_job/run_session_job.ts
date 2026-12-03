@@ -8,11 +8,15 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { getSessionsWindow } from '../../../../../common/entity_analytics/ai_security/activity/build_agent_sessions';
 import type { AgentIdentity } from '../../../../../common/entity_analytics/ai_security/activity/types';
-import { getVendorAdapter } from '../../../../../common/entity_analytics/ai_security/sessions/adapters';
 import {
-  computeInstallSessions,
-  computeTelemetrySessions,
+  getToolProcessRules,
+  TOOL_PROCESS_RULES,
+} from '../../../../../common/entity_analytics/ai_security/sessions/endpoint/process_rules';
+import {
+  computeGroupSessions,
+  computeLaunchSessions,
 } from '../../../../../common/entity_analytics/ai_security/sessions/compute_sessions';
+import type { NormalisedGroup } from '../../../../../common/entity_analytics/ai_security/sessions/readers/types';
 import {
   getSessionId,
   type AiAgentSessionSummary,
@@ -25,9 +29,9 @@ import {
   readHostNames,
   readInstalls,
   readSideEffects,
-  readTelemetryEvents,
-  readTelemetrySessionIds,
 } from './read_session_inputs';
+import { SOURCE_READERS } from './readers/registry';
+import type { ReadContext } from './readers/types';
 import {
   ensureSessionIndex,
   pruneSessions,
@@ -36,7 +40,6 @@ import {
 } from './session_index';
 
 const LOG_PREFIX = '[ai_agent_session]';
-/** A late event can still land in a session this long after the last run. */
 const OVERLAP_MS = 5 * 60_000;
 
 export interface SessionJobResult {
@@ -45,10 +48,11 @@ export interface SessionJobResult {
   /** What the run read and wrote, for the log and the run route. */
   readonly stats: {
     readonly took: number;
-    readonly telemetrySessionIds: number;
+    /** Groups the readers found changed, by source. */
+    readonly changedGroups: Readonly<Record<string, number>>;
     readonly installs: number;
-    readonly defendSessions: number;
-    readonly telemetryOnlySessions: number;
+    readonly launchSessions: number;
+    readonly groupSessions: number;
     readonly written: number;
     readonly failed: number;
     readonly fullRead: boolean;
@@ -59,13 +63,6 @@ export interface SessionJobResult {
   readonly summaries?: readonly AiAgentSessionSummary[];
 }
 
-/**
- * One summary per session of an AI agent, in an index per space. A run finds the sessions with an
- * event since the last run, in Defend and in the vendor's telemetry, reads those sessions whole and
- * writes each summary over the last. It reads source events only, never an Entity Store index, so it
- * runs in a space whether or not the store is installed there. The caller decides whether the space's
- * advanced setting has it on.
- */
 export const runAiAgentSessionJob = async ({
   esClient,
   namespace,
@@ -89,11 +86,20 @@ export const runAiAgentSessionJob = async ({
   const created = dryRun ? false : await ensureSessionIndex(esClient, namespace);
   const since =
     lastRunAt && !created ? new Date(lastRunAt - OVERLAP_MS).toISOString() : window.from;
+  const context: ReadContext = { esClient, namespace, signal };
 
-  // Telemetry first: a session it saw since the last run may have a stored Defend side on a host that
-  // was quiet, and that host's launch has to be read again so the summary stays whole.
-  const telemetryIds = await readTelemetrySessionIds(esClient, namespace, since, signal);
-  const storedHosts = await readStoredSessionHosts(esClient, namespace, telemetryIds);
+  // Step one, per source: the groups that changed.
+  const changedBySource = await Promise.all(
+    SOURCE_READERS.map(async (reader) => ({
+      reader,
+      changedIds: await reader.discoverChanged(context, since),
+    }))
+  );
+  const changedIds = [...new Set(changedBySource.flatMap(({ changedIds: ids }) => ids))];
+
+  // A group that changed may have a stored Defend side on a host that was quiet, and that host's
+  // launch has to be read again so the summary stays whole.
+  const storedHosts = await readStoredSessionHosts(esClient, namespace, changedIds);
   const activeHosts = [
     ...(await readActiveHosts(esClient, namespace, since, signal)),
     ...storedHosts,
@@ -102,7 +108,7 @@ export const runAiAgentSessionJob = async ({
     ...new Map(activeHosts.map((host) => [`${host.agentName}@${host.hostId}`, host])).values(),
   ];
   const installs = (await readInstalls(esClient, namespace, hosts, window, signal)).filter(
-    ({ agentName }) => getVendorAdapter(agentName)
+    ({ agentName }) => getToolProcessRules(agentName)
   );
 
   const { eventsByAgent, failedAgents, error } = await readOwnProcessEvents({
@@ -132,15 +138,20 @@ export const runAiAgentSessionJob = async ({
     }
   };
 
-  // Pass one finds each launch's session ID, so the telemetry of every session to write is read once.
-  const compute = async (
+  // Tools whose sources carry the session ID Defend carries: only those launches join a group.
+  const linkedTools = new Set(SOURCE_READERS.flatMap(({ endpointLink }) => endpointLink?.agentName ?? []));
+  const noGroups: ReadonlyMap<string, NormalisedGroup> = new Map();
+
+  // The process join, one step for every source with an exact session link. Pass one finds each
+  // launch's native session ID, so the groups to join are read once.
+  const joinInstall = async (
     install: AgentIdentity,
-    telemetry: Map<string, never[]> | Awaited<ReturnType<typeof readTelemetryEvents>>,
+    groups: ReadonlyMap<string, NormalisedGroup>,
     withReach: boolean
   ): Promise<AiAgentSessionSummary[]> => {
-    const adapter = getVendorAdapter(install.agentName);
+    const rules = getToolProcessRules(install.agentName);
     const ownEvents = eventsByAgent.get(install.entityId);
-    if (!adapter || !ownEvents || ownEvents.length === 0) return [];
+    if (!rules || !ownEvents || ownEvents.length === 0) return [];
     const [endTimes, descendantEvents, sideEffects] = await Promise.all([
       readEndTimes(esClient, namespace, install, window.from, signal),
       readDescendantStarts(esClient, namespace, install, window, signal),
@@ -149,63 +160,72 @@ export const runAiAgentSessionJob = async ({
         ? timed(() => readSideEffects(esClient, namespace, install, window, signal))
         : undefined,
     ]);
-    return computeInstallSessions({
-      adapter,
+    return computeLaunchSessions({
+      rules,
+      linkedToGroups: linkedTools.has(install.agentName),
       window,
       now: runStartedAt,
       ownEvents,
       endTimes,
       descendantEvents,
-      telemetry,
+      groups,
       host: { id: install.hostId, name: hostNames.get(install.hostId) },
       userName: install.userName,
       sideEffects,
     });
   };
 
-  const firstPass = (
-    await Promise.all(installs.map((install) => compute(install, new Map(), false)))
+  const firstPass = (await Promise.all(installs.map((install) => joinInstall(install, noGroups, false)))).flat();
+  const wantedIds = [...new Set([...changedIds, ...firstPass.flatMap((doc) => getSessionId(doc) ?? [])])];
+  // Step two and three, per source: read the groups and normalise them to facts.
+  const groups = (
+    await Promise.all(
+      SOURCE_READERS.map(async (reader) =>
+        [...(await reader.readGroups(context, wantedIds)).values()].flatMap(
+          (raw) => reader.normalise(raw) ?? []
+        )
+      )
+    )
   ).flat();
-  const sessionIds = [
-    ...new Set([...telemetryIds, ...firstPass.flatMap((doc) => getSessionId(doc) ?? [])]),
-  ];
-  const telemetry = await readTelemetryEvents(esClient, namespace, sessionIds, signal);
-  const defendDocs = (
-    await Promise.all(installs.map((install) => compute(install, telemetry, true)))
+  const groupsByNativeId = new Map(groups.map((group) => [group.nativeId, group]));
+  const launchDocs = (
+    await Promise.all(installs.map((install) => joinInstall(install, groupsByNativeId, true)))
   ).flat();
 
   // Only sessions with an event since the last run are written. A session that ended before it hasn't changed.
-  const active = defendDocs.filter(
+  const active = launchDocs.filter(
     (doc) =>
-      !doc.event.end || doc.event.end >= since || telemetryIds.includes(getSessionId(doc) ?? '')
+      !doc.event.end || doc.event.end >= since || changedIds.includes(getSessionId(doc) ?? '')
   );
-  const covered = new Set(defendDocs.flatMap((doc) => getSessionId(doc) ?? []));
-  const telemetryOnly = computeTelemetrySessions(
-    getVendorAdapter('claude_code') as NonNullable<ReturnType<typeof getVendorAdapter>>,
-    telemetryIds.filter((id) => !covered.has(id)),
-    telemetry
+  // A group no launch joined stays a summary of its own, with only what its source established.
+  const joined = new Set(launchDocs.flatMap((doc) => getSessionId(doc) ?? []));
+  const groupDocs = computeGroupSessions(
+    groups.filter(({ nativeId }) => changedIds.includes(nativeId) && !joined.has(nativeId)),
+    (toolName, line) => TOOL_PROCESS_RULES[toolName]?.commandName(line)
   );
 
   if (signal.aborted) {
     logger.info(`${LOG_PREFIX} Aborted before writing; sessions keep their last summary`);
     return undefined;
   }
-  const toWrite = [...active, ...telemetryOnly];
+  const toWrite = [...active, ...groupDocs];
   const { written, failed } = dryRun
     ? { written: 0, failed: 0 }
     : await writeSessions(esClient, namespace, toWrite);
   if (!dryRun) await pruneSessions(esClient, namespace, runStartedAt);
   logger.info(
-    `${LOG_PREFIX} Completed run for ${namespace}: ${installs.length} installs, ${active.length} Defend sessions, ${telemetryOnly.length} telemetry only sessions, ${written} written, ${failed} failed`
+    `${LOG_PREFIX} Completed run for ${namespace}: ${installs.length} installs, ${active.length} launch sessions, ${groupDocs.length} group sessions, ${written} written, ${failed} failed`
   );
   return {
     lastRunAt: runStartedAt,
     stats: {
       took: Date.now() - runStartedAt,
-      telemetrySessionIds: telemetryIds.length,
+      changedGroups: Object.fromEntries(
+        changedBySource.map(({ reader, changedIds: ids }) => [reader.source, ids.length])
+      ),
       installs: installs.length,
-      defendSessions: active.length,
-      telemetryOnlySessions: telemetryOnly.length,
+      launchSessions: active.length,
+      groupSessions: groupDocs.length,
       written,
       failed,
       fullRead: !lastRunAt || created,

@@ -9,13 +9,31 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import {
   AI_AGENT_SESSION_MAPPINGS,
   getAiAgentSessionIndex,
-  getSessionDocId,
+  getSessionId,
   SESSION_ID_FIELD,
   SESSION_RETENTION_DAYS,
   type AiAgentSessionSummary,
 } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
+import { getSessionDocId } from './session_doc_id';
 
 const WRITE_CHUNK_SIZE = 1_000;
+
+/**
+ * The document ID of a summary: the space, the source whose ID names the group, the tenant where the
+ * source reported one, the kind and the native ID. A launch with no source group is named by Defend.
+ */
+const getDocId = (namespace: string, summary: AiAgentSessionSummary): string => {
+  const { kind, sources } = summary.ai_agent_session;
+  return getSessionDocId({
+    namespace,
+    source: kind === 'endpoint_launch' ? 'endpoint' : sources.find((name) => name !== 'endpoint') ?? 'endpoint',
+    tenantId: summary.organization?.id,
+    kind,
+    // A launch is named by its root process, which Defend always has. Any other group by its source's ID.
+    nativeId:
+      (kind === 'endpoint_launch' ? summary.process?.entity_id : getSessionId(summary)) ?? '',
+  });
+};
 
 /**
  * Creates the space's session index on first use. It is hidden, and only the maintainer writes it.
@@ -62,7 +80,7 @@ export const writeSessions = async (
     const response = await esClient.bulk({
       refresh: false,
       operations: chunk.flatMap((doc) => [
-        { index: { _index: index, _id: getSessionDocId(doc) } },
+        { index: { _index: index, _id: getDocId(namespace, doc) } },
         { ...doc, event: { ...doc.event, ingested } },
       ]),
     });

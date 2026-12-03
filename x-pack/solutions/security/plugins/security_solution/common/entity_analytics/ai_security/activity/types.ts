@@ -14,6 +14,8 @@ export interface AgentIdentity {
 }
 
 /** One process, merged from its fork and exec events. */
+import type { SessionKind } from '../sessions/session_summary';
+
 export interface ProcessRecord {
   readonly entityId: string;
   readonly timestamp: string;
@@ -120,16 +122,18 @@ export interface SessionSummaryFacts {
   readonly hostId?: string;
   readonly hostName?: string;
   readonly userName?: string;
-  readonly prompts: number;
-  readonly toolCalls: number;
-  readonly commands: number;
-  readonly commandNames: readonly string[];
+  /** Prompts, tool calls and commands are left out where no source could see them. */
+  readonly prompts?: number;
+  readonly toolCalls?: number;
+  readonly commands?: number;
+  readonly commandNames?: readonly string[];
+  readonly kind: SessionKind;
   /** The account email as a source reported it. */
   readonly requesterEmail?: string;
   /** The first prompt, cut at 2,000 characters. Absent when the vendor sent no prompt text. */
   readonly firstPrompt?: string;
-  readonly models: readonly string[];
-  readonly requests: number;
+  readonly models?: readonly string[];
+  readonly requests?: number;
   readonly inputTokens?: number;
   readonly outputTokens?: number;
   /** Absent when no Defend launch saw the session. */

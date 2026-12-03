@@ -11,7 +11,7 @@ import {
   isInsideDirectory,
 } from '../../../../../common/entity_analytics/ai_security/activity/run_reach';
 import { firstString, isMockRow, toNumber, toStringArray } from '../utils';
-import { isSetupProcess } from '../../../../../common/entity_analytics/ai_security/sessions/adapters';
+import { isSetupProcess } from '../../../../../common/entity_analytics/ai_security/sessions/endpoint/process_rules';
 import { mergeProcessEvents } from '../../../../../common/entity_analytics/ai_security/activity/process_records';
 import {
   getLaunchMode,
@@ -48,7 +48,7 @@ export {
   SETUP_ARG_MARKER,
   SETUP_COMMAND_MARKERS,
   SETUP_PROCESS_NAMES,
-} from '../../../../../common/entity_analytics/ai_security/sessions/adapters';
+} from '../../../../../common/entity_analytics/ai_security/sessions/endpoint/process_rules';
 export {
   getLaunchMode,
   getOwnRootResolver,

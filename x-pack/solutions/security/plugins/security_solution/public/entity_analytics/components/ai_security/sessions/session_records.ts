@@ -32,8 +32,8 @@ export interface SessionRecord {
   readonly requesterEmail?: string;
   /** The first prompt, cut at 2,000 characters. Absent when the vendor sent no prompt text. */
   readonly firstPrompt?: string;
-  readonly models: readonly string[];
-  readonly requests: number;
+  readonly models?: readonly string[];
+  readonly requests?: number;
   /** Absent when the vendor reported no model request. */
   readonly inputTokens?: number;
   readonly outputTokens?: number;
@@ -47,17 +47,20 @@ export interface SessionRecord {
   readonly processEntityId?: string;
   readonly interactive?: boolean;
   readonly launchType?: string;
-  readonly headless: boolean;
-  readonly permissionPromptsOff: boolean;
-  readonly prompts: number;
-  readonly toolCalls: number;
-  readonly commands: number;
-  readonly commandNames: readonly string[];
+  /** Absent where no source saw how the session started. */
+  readonly headless?: boolean;
+  readonly permissionPromptsOff?: boolean;
+  /** Absent where no source could see them. A zero here is an observation. */
+  readonly prompts?: number;
+  readonly toolCalls?: number;
+  readonly commands?: number;
+  readonly commandNames?: readonly string[];
 }
 
 export const SESSION_COLUMNS = [
   SESSION_ID_FIELD,
   SESSION_SOURCES_FIELD,
+  'ai_agent_session.kind',
   'event.start',
   'event.end',
   'gen_ai.agent.id',
@@ -84,18 +87,25 @@ export const SESSION_COLUMNS = [
   'ai_agent_session.network_destinations',
 ] as const;
 
+const KINDS: readonly SessionKind[] = ['conversation', 'agent_run', 'mcp_connection', 'endpoint_launch'];
+
+const toSessionKind = (value: unknown): SessionKind | undefined => {
+  const kind = firstString(value);
+  return KINDS.find((candidate) => candidate === kind);
+};
+
 export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | undefined => {
   const vendorSessionId = firstString(row[SESSION_ID_FIELD]);
   const processEntityId = firstString(row['process.entity_id']);
   const id = vendorSessionId ?? processEntityId;
   const start = firstString(row['event.start']);
   const agentId = firstString(row['gen_ai.agent.id']);
-  if (!id || !start) return undefined;
+  const kind = toSessionKind(row['ai_agent_session.kind']);
+  if (!id || !start || !kind) return undefined;
   return {
     id,
     vendorSessionId,
-    // Until the job writes `ai_agent_session.kind` (stage 3), a row with no vendor session ID is a Defend launch.
-    kind: vendorSessionId ? 'conversation' : 'endpoint_launch',
+    kind,
     sources: toStringArray(row[SESSION_SOURCES_FIELD]),
     start,
     end: firstString(row['event.end']),
@@ -103,8 +113,8 @@ export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | u
     agentName: firstString(row['gen_ai.agent.name']) ?? '',
     requesterEmail: firstString(row['ai_agent_session.requester_email']),
     firstPrompt: firstString(row['ai_agent_session.first_prompt']),
-    models: toStringArray(row['gen_ai.request.model']),
-    requests: toNumber(row['ai_agent_session.requests']) ?? 0,
+    models: row['gen_ai.request.model'] == null ? undefined : toStringArray(row['gen_ai.request.model']),
+    requests: toNumber(row['ai_agent_session.requests']),
     inputTokens: toNumber(row['gen_ai.usage.input_tokens']),
     outputTokens: toNumber(row['gen_ai.usage.output_tokens']),
     filesOutside: toNumber(row['ai_agent_session.files_outside_working_directory']),
@@ -115,12 +125,15 @@ export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | u
     processEntityId,
     interactive: toBoolean(row['process.interactive']),
     launchType: firstString(row['process.entry_leader.entry_meta.type']),
-    headless: toBoolean(row['ai_agent_session.headless']) ?? false,
-    permissionPromptsOff: toBoolean(row['ai_agent_session.permission_prompts_off']) ?? false,
-    prompts: toNumber(row['ai_agent_session.prompts']) ?? 0,
-    toolCalls: toNumber(row['ai_agent_session.tool_calls']) ?? 0,
-    commands: toNumber(row['ai_agent_session.commands']) ?? 0,
-    commandNames: toStringArray(row['ai_agent_session.command_names']),
+    headless: toBoolean(row['ai_agent_session.headless']),
+    permissionPromptsOff: toBoolean(row['ai_agent_session.permission_prompts_off']),
+    prompts: toNumber(row['ai_agent_session.prompts']),
+    toolCalls: toNumber(row['ai_agent_session.tool_calls']),
+    commands: toNumber(row['ai_agent_session.commands']),
+    commandNames:
+      row['ai_agent_session.command_names'] == null
+        ? undefined
+        : toStringArray(row['ai_agent_session.command_names']),
   };
 };
 
@@ -128,8 +141,8 @@ export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | u
 export const isUnattended = ({ interactive, launchType }: SessionRecord): boolean =>
   interactive !== true && launchType !== undefined;
 
-/** A row with no vendor session ID is a launch: a process tree seen by Elastic Defend, not a conversation. */
-export const isLaunch = ({ vendorSessionId }: SessionRecord): boolean => !vendorSessionId;
+/** A launch is a process tree seen by Elastic Defend that no source's group joined. It is not a conversation. */
+export const isLaunch = ({ kind }: SessionRecord): boolean => kind === 'endpoint_launch';
 
 /** A session both Elastic Defend and the vendor's telemetry reported, joined by its session ID. */
 export const isJoinedBySessionId = ({ vendorSessionId, sources }: SessionRecord): boolean =>

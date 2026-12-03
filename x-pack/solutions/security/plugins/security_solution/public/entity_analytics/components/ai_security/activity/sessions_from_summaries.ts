@@ -69,8 +69,9 @@ export const buildSessionsFromSummaries = ({
         start: record.start,
         end: record.end,
         launchMode: getLaunchMode(root),
-        isHeadless: record.headless,
-        permissionPromptsOff: record.permissionPromptsOff,
+        // The session model needs a flag. Where no source saw the launch it is false, and nothing is stored for it.
+        isHeadless: record.headless ?? false,
+        permissionPromptsOff: record.permissionPromptsOff ?? false,
         status: getStatus(record, now),
         alertIds: (placed.get(record.id) ?? []).map(({ id }) => id),
         summary: {
@@ -78,6 +79,7 @@ export const buildSessionsFromSummaries = ({
           processEntityId: record.processEntityId,
           sources: record.sources,
           agentName: record.agentName,
+          kind: record.kind,
           hostId: record.hostId,
           hostName: record.hostName,
           userName: record.userName,
@@ -113,8 +115,8 @@ export const getSessionCommands = (sessions: AgentSessions): Map<string, Session
   new Map(
     sessions.sessions.flatMap(
       (session): Array<[string, SessionCommands]> =>
-        session.summary
-          ? [[session.id, { count: session.summary.commands, names: session.summary.commandNames }]]
+        session.summary?.commands !== undefined
+          ? [[session.id, { count: session.summary.commands, names: session.summary.commandNames ?? [] }]]
           : []
     )
   );

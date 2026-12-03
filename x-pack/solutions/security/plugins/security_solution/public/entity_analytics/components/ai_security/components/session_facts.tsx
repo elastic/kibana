@@ -15,8 +15,8 @@ export interface SessionFactsInput {
   readonly sources: readonly string[];
   readonly requesterEmail?: string;
   readonly firstPrompt?: string;
-  readonly models: readonly string[];
-  readonly requests: number;
+  readonly models?: readonly string[];
+  readonly requests?: number;
   readonly inputTokens?: number;
   readonly outputTokens?: number;
   readonly filesOutside?: number;
@@ -80,8 +80,8 @@ export const SessionFacts = ({ facts }: { facts: SessionFactsInput }) => {
       ? (facts.inputTokens ?? 0) + (facts.outputTokens ?? 0)
       : undefined;
   const model = [
-    facts.requests > 0 && REQUESTS_LABEL(facts.requests),
-    facts.models.join(', '),
+    facts.requests !== undefined && facts.requests > 0 && REQUESTS_LABEL(facts.requests),
+    facts.models?.join(', '),
     tokens !== undefined && TOKENS_LABEL(tokens),
   ]
     .filter(Boolean)

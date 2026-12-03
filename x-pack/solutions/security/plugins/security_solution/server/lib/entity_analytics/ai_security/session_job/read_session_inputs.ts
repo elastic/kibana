@@ -8,7 +8,6 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { escapeStringValue } from '@kbn/esql-utils';
 import {
-  getClaudeCodeOtelIndex,
   getEndpointFileIndex,
   getEndpointNetworkIndex,
   getEndpointProcessIndex,
@@ -31,7 +30,6 @@ import type {
   TimeWindow,
 } from '../../../../../common/entity_analytics/ai_security/activity/types';
 import type { SideEffects } from '../../../../../common/entity_analytics/ai_security/activity/run_reach';
-import type { TelemetryEvent } from '../../../../../common/entity_analytics/ai_security/sessions/adapters';
 
 type EsqlRecord = Record<string, unknown>;
 
@@ -230,84 +228,6 @@ export const readHostNames = async (
   return names;
 };
 
-const CONVERSATION =
-  '| EVAL conversation_id = COALESCE(gen_ai.conversation.id, claude_code.events.session.id)';
-
-/** Session IDs with a Claude Code telemetry event since the time. */
-export const readTelemetrySessionIds = async (
-  esClient: ElasticsearchClient,
-  namespace: string,
-  since: string,
-  signal?: AbortSignal
-): Promise<string[]> =>
-  (
-    await esqlRecords(
-      esClient,
-      [
-        SET_UNMAPPED_NULLIFY,
-        `FROM ${getClaudeCodeOtelIndex(namespace)}`,
-        `| WHERE ${inRange(since)}`,
-        CONVERSATION,
-        '| WHERE conversation_id IS NOT NULL',
-        '| STATS events = COUNT(*) BY conversation_id',
-        `| LIMIT ${LIMIT}`,
-      ].join('\n'),
-      signal
-    )
-  ).flatMap((row) => firstString(row.conversation_id) ?? []);
-
-/** Every telemetry event of these sessions, reduced to what the adapters read. */
-export const readTelemetryEvents = async (
-  esClient: ElasticsearchClient,
-  namespace: string,
-  sessionIds: readonly string[],
-  signal?: AbortSignal
-): Promise<Map<string, TelemetryEvent[]>> => {
-  const bySession = new Map<string, TelemetryEvent[]>();
-  for (const batch of chunks(sessionIds, IDS_PER_QUERY)) {
-    const rows = await esqlRecords(
-      esClient,
-      [
-        SET_UNMAPPED_NULLIFY,
-        `FROM ${getClaudeCodeOtelIndex(namespace)}`,
-        CONVERSATION,
-        `| WHERE conversation_id IN (${list(batch)})`,
-        '| EVAL event_name = COALESCE(claude_code.events.event.name, event.action),',
-        '    prompt = COALESCE(TO_STRING(gen_ai.input.messages), claude_code.events.prompt_text)',
-        '| KEEP @timestamp, conversation_id, event_name, gen_ai.tool.name, process.command_line,',
-        '    claude_code.events.to_mode, user.email, prompt, gen_ai.request.model,',
-        '    gen_ai.usage.input_tokens, gen_ai.usage.output_tokens',
-        '| SORT @timestamp ASC',
-        `| LIMIT ${LIMIT}`,
-      ].join('\n'),
-      signal
-    );
-    rows.forEach((row) => {
-      const sessionId = firstString(row.conversation_id);
-      const timestamp = firstString(row['@timestamp']);
-      if (!sessionId || !timestamp) return;
-      bySession.set(sessionId, [
-        ...(bySession.get(sessionId) ?? []),
-        {
-          timestamp,
-          sessionId,
-          eventName: firstString(row.event_name),
-          toolName: firstString(row['gen_ai.tool.name']),
-          commandLine: firstString(row['process.command_line']),
-          toMode: firstString(row['claude_code.events.to_mode']),
-          email: firstString(row['user.email']),
-          promptText: firstString(row.prompt),
-          model: firstString(row['gen_ai.request.model']),
-          inputTokens: toNumber(row['gen_ai.usage.input_tokens']),
-          outputTokens: toNumber(row['gen_ai.usage.output_tokens']),
-        },
-      ]);
-    });
-  }
-  return bySession;
-};
-
-/** Most distinct files, names or addresses read per process. A count of a process that touches more stops here. */
 const MAX_VALUES_PER_PROCESS = 50;
 
 /**

@@ -35,7 +35,6 @@ export type SessionKind = 'conversation' | 'agent_run' | 'mcp_connection' | 'end
 /** Which source saw the session: Elastic Defend, or the vendor's telemetry. */
 export type SessionSource = 'endpoint' | 'claude_code' | 'cursor';
 
-/** The field that holds the vendor's session ID, as the vendor gives it, with no prefix. */
 /** The domain of an email address, lower-cased. Absent when there is no address or no domain. */
 export const getEmailDomain = (email: string | undefined): string | undefined => {
   const domain = email
@@ -45,6 +44,7 @@ export const getEmailDomain = (email: string | undefined): string | undefined =>
   return email?.includes('@') && domain ? domain : undefined;
 };
 
+/** The field that holds the group's native ID, as its source gives it, with no prefix. */
 export const SESSION_ID_FIELD = 'ai_agent_session.id';
 /** The field that holds which sources saw the session. */
 export const SESSION_SOURCES_FIELD = 'ai_agent_session.sources';
@@ -55,6 +55,13 @@ export const SESSION_SOURCES_FIELD = 'ai_agent_session.sources';
  * no `entity.*` field. A session with no vendor ID is one Defend launch and is found by
  * `process.entity_id`.
  */
+/** The root record of one source's evidence for a group: where to read it. */
+export interface SourceRef {
+  readonly index: string;
+  /** The record's `_id`. */
+  readonly id: string;
+}
+
 export interface AiAgentSessionSummary {
   readonly '@timestamp': string;
   readonly event: {
@@ -66,9 +73,8 @@ export interface AiAgentSessionSummary {
   readonly gen_ai: {
     readonly agent: {
       /**
-       * The person's tool or the install. Absent when no source reported who ran the session: Claude
-       * Code sends no account email for an API key, Bedrock, Vertex or Foundry, and the summary
-       * doesn't invent an agent for it.
+       * The source's own agent ID, for an agent that runs in the source's service. Absent for a
+       * local tool: the page groups those by account or install, and no source named an agent.
        */
       readonly id?: string;
       readonly name: string;
@@ -78,6 +84,8 @@ export interface AiAgentSessionSummary {
     /** Tokens the vendor reports for the session. Cache tokens are not in the input count. */
     readonly usage?: { readonly input_tokens: number; readonly output_tokens: number };
   };
+  /** The organisation or tenant the source reported, where it did. It is part of the document ID. */
+  readonly organization?: { readonly id: string };
   /** Absent when only telemetry saw the session. */
   readonly host?: { readonly id: string; readonly name?: string };
   readonly user?: { readonly name: string };
@@ -88,23 +96,32 @@ export interface AiAgentSessionSummary {
     readonly entry_leader?: { readonly entry_meta?: { readonly type: string } };
   };
   readonly ai_agent_session: {
-    /** The vendor's session ID. Absent for a session with no vendor ID. Read it with `getSessionId`. */
+    /** The session ID a source gave, as given. A launch has one only where Defend carried it. Read it with `getSessionId`. */
     readonly id?: string;
+    /** What the group is, as its source says. Counts never add two kinds together. */
+    readonly kind: SessionKind;
+    /** Which sources contributed. The page's Seen by column and the approval rules filter on it. */
     readonly sources: readonly SessionSource[];
-    readonly headless: boolean;
-    readonly permission_prompts_off: boolean;
-    readonly prompts: number;
-    readonly tool_calls: number;
-    readonly commands: number;
-    readonly command_names: readonly string[];
+    /** The root record of each contributing source, beside `sources`. */
+    readonly source_refs?: Readonly<Partial<Record<SessionSource, SourceRef>>>;
+    /** The launch was headless. Absent unless a source saw how it started: only Defend does. */
+    readonly headless?: boolean;
+    /** Permission prompts were off. Absent unless a source established it, either way. */
+    readonly permission_prompts_off?: boolean;
+    /** Prompts the source reported. Absent where the source cannot see a prompt. */
+    readonly prompts?: number;
+    readonly tool_calls?: number;
+    /** Commands the session ran. Absent where no source named any. */
+    readonly commands?: number;
+    readonly command_names?: readonly string[];
     /** The account email as a source reported it. Absent when none did. */
     readonly requester_email?: string;
     /** The lower-cased part of the requester's email after the `@`, so a list of company domains can be matched exactly. */
     readonly requester_domain?: string;
-    /** The first prompt, cut at 2,000 characters. Absent when the vendor didn't send prompt text. */
+    /** The first prompt, cut at 2,000 characters. Absent when the source didn't send prompt text. */
     readonly first_prompt?: string;
-    /** Model requests the vendor's telemetry reported. */
-    readonly requests: number;
+    /** Model requests the vendor's telemetry reported. Absent when it reported none. */
+    readonly requests?: number;
     /** Distinct files outside the working directory, from Defend. Absent without a Defend launch. */
     readonly files_outside_working_directory?: number;
     /** Distinct network destinations, from Defend. Absent without a Defend launch. */
@@ -127,6 +144,7 @@ export const AI_AGENT_SESSION_MAPPINGS = {
         usage: { properties: { input_tokens: { type: 'long' }, output_tokens: { type: 'long' } } },
       },
     },
+    organization: { properties: { id: { type: 'keyword' } } },
     host: { properties: { id: { type: 'keyword' }, name: { type: 'keyword' } } },
     user: { properties: { name: { type: 'keyword' } } },
     process: {
@@ -142,7 +160,10 @@ export const AI_AGENT_SESSION_MAPPINGS = {
     ai_agent_session: {
       properties: {
         id: { type: 'keyword' },
+        kind: { type: 'keyword' },
         sources: { type: 'keyword' },
+        // Not searched: the page reads a summary by its group, and a ref opens the source record.
+        source_refs: { type: 'object', enabled: false },
         headless: { type: 'boolean' },
         permission_prompts_off: { type: 'boolean' },
         prompts: { type: 'integer' },
@@ -160,23 +181,19 @@ export const AI_AGENT_SESSION_MAPPINGS = {
   },
 } as const;
 
-/** The vendor's session ID of a summary. Every read of the ID goes through here. */
+/** The group's native ID of a summary. Every read of the ID goes through here. */
 export const getSessionId = (summary: AiAgentSessionSummary): string | undefined =>
   summary.ai_agent_session.id;
 
-/** The ID fields of a summary, for the vendor's session ID and the sources that saw it. */
+/** The ID fields of a summary, for the group's native ID and the sources that contributed. */
 export const buildSessionIdFields = (
   sessionId: string | undefined,
-  sources: readonly SessionSource[]
-): Pick<AiAgentSessionSummary['ai_agent_session'], 'id' | 'sources'> => ({
+  kind: SessionKind,
+  sources: readonly SessionSource[],
+  sourceRefs?: Readonly<Partial<Record<SessionSource, SourceRef>>>
+): Pick<AiAgentSessionSummary['ai_agent_session'], 'id' | 'kind' | 'sources' | 'source_refs'> => ({
   ...(sessionId !== undefined && { id: sessionId }),
+  kind,
   sources,
+  ...(sourceRefs && Object.keys(sourceRefs).length > 0 && { source_refs: sourceRefs }),
 });
-
-/**
- * The document ID: the tool, then the vendor's session ID or, where there is none, the launch's
- * root process, so two tools can never overwrite each other. Only the maintainer writes it, and
- * nothing reads or parses it.
- */
-export const getSessionDocId = (summary: AiAgentSessionSummary): string =>
-  `${summary.gen_ai.agent.name}:${getSessionId(summary) ?? summary.process?.entity_id ?? ''}`;

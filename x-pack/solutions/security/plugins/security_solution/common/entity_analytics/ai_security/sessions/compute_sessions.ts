@@ -10,7 +10,8 @@ import { mergeProcessEvents } from '../activity/process_records';
 import { buildRunReach, type SideEffects } from '../activity/run_reach';
 import { getOwnRootResolver } from '../activity/session_rules';
 import type { ProcessRecord, TimeWindow } from '../activity/types';
-import type { TelemetryEvent, TelemetrySummary, VendorAdapter } from './adapters';
+import type { ToolProcessRules } from './endpoint/process_rules';
+import type { NormalisedGroup } from './readers/types';
 import {
   buildSessionIdFields,
   getEmailDomain,
@@ -18,6 +19,7 @@ import {
   MAX_FIRST_PROMPT_LENGTH,
   type AiAgentSessionSummary,
   type SessionSource,
+  type SourceRef,
 } from './session_summary';
 
 export interface HostFacts {
@@ -26,9 +28,12 @@ export interface HostFacts {
 }
 
 export interface ComputeSessionsInput {
-  readonly adapter: VendorAdapter & {
-    readonly commandName?: (commandLine: string) => string | undefined;
-  };
+  readonly rules: ToolProcessRules;
+  /**
+   * Whether a source's native session ID is the one Defend carries for this tool. Only then is a
+   * launch joined to a group, and only by that ID.
+   */
+  readonly linkedToGroups: boolean;
   readonly window: TimeWindow;
   readonly now: number;
   /** The agent's own process events, one install (one tool, host and OS user). */
@@ -36,8 +41,8 @@ export interface ComputeSessionsInput {
   readonly endTimes?: ReadonlyMap<string, string>;
   /** Commands started by anything the agent ran, on the same host. */
   readonly descendantEvents: readonly ProcessRecord[];
-  /** The vendor's telemetry for any session of this install, by session ID. */
-  readonly telemetry: ReadonlyMap<string, readonly TelemetryEvent[]>;
+  /** Groups the sources read, by native ID. */
+  readonly groups: ReadonlyMap<string, NormalisedGroup>;
   readonly host: HostFacts;
   readonly userName: string;
   /**
@@ -71,40 +76,48 @@ const requesterFields = (email: string | undefined) => {
   };
 };
 
-/** What the vendor's telemetry says about a session's model use and first prompt, with nothing for what it didn't send. */
-const telemetryFacts = (summary: TelemetrySummary) => ({
-  gen_ai: {
-    ...(summary.models.length > 0 && { request: { model: summary.models } }),
-    ...(summary.requests > 0 && {
-      usage: { input_tokens: summary.inputTokens, output_tokens: summary.outputTokens },
-    }),
-  },
-  session: {
-    ...(summary.firstPrompt && {
-      first_prompt: summary.firstPrompt.slice(0, MAX_FIRST_PROMPT_LENGTH),
-    }),
-    requests: summary.requests,
-  },
-});
+/** What a group's facts say about model use and the first prompt, with nothing for what it didn't say. */
+const groupFacts = (group: NormalisedGroup | undefined) => {
+  const facts = group?.facts;
+  return {
+    gen_ai: {
+      ...(facts?.models && facts.models.length > 0 && { request: { model: facts.models } }),
+      ...(facts?.requests !== undefined && {
+        usage: { input_tokens: facts.inputTokens ?? 0, output_tokens: facts.outputTokens ?? 0 },
+      }),
+    },
+    session: {
+      ...(facts?.prompts !== undefined && { prompts: facts.prompts }),
+      ...(facts?.toolCalls !== undefined && { tool_calls: facts.toolCalls }),
+      ...(facts?.firstPrompt && {
+        first_prompt: facts.firstPrompt.slice(0, MAX_FIRST_PROMPT_LENGTH),
+      }),
+      ...(facts?.requests !== undefined && { requests: facts.requests }),
+    },
+  };
+};
 
 /**
- * The session summaries of one install: one per Defend launch, joined to the vendor's telemetry by
- * session ID where the vendor has one. A rerun on the same events gives the same summaries.
+ * The session summaries of one install: one per Defend launch, joined to a source's group by its
+ * native session ID where the source declares that Defend carries it. A rerun on the same events
+ * gives the same summaries. Where a launch has a group, the summary is that group's kind. Where it
+ * has none it is a launch.
  */
-export const computeInstallSessions = ({
-  adapter,
+export const computeLaunchSessions = ({
+  rules,
+  linkedToGroups,
   window,
   now,
   ownEvents,
   endTimes,
   descendantEvents,
-  telemetry,
+  groups,
   host,
   userName,
   sideEffects,
 }: ComputeSessionsInput): AiAgentSessionSummary[] => {
   const { sessions } = buildAgentSessions({
-    identity: { agentName: adapter.name },
+    identity: { agentName: rules.name },
     window,
     ownEvents,
     endTimes,
@@ -134,61 +147,59 @@ export const computeInstallSessions = ({
       if (rootId && process.sessionId && !sessionIdByRoot.has(rootId)) {
         sessionIdByRoot.set(rootId, process.sessionId);
       }
-      if (!parent || !(own.has(parent) || kept.has(parent)) || adapter.isStartupNoise(process))
-        return;
+      if (!parent || !(own.has(parent) || kept.has(parent)) || rules.isStartupNoise(process)) return;
       kept.add(process.entityId);
       if (rootId)
         descendantsByRoot.set(rootId, [...(descendantsByRoot.get(rootId) ?? []), process]);
-      if (rootId && process.name && !adapter.isWrapper(process)) {
+      if (rootId && process.name && !rules.isWrapper(process)) {
         commandsByRoot.set(rootId, [...(commandsByRoot.get(rootId) ?? []), process.name]);
       }
     });
 
   return sessions.map((session) => {
     const members = membersByRoot.get(session.id) ?? [session.root];
-    const vendorSessionId = adapter.hasDefendSessionId
+    const nativeSessionId = linkedToGroups
       ? first(members.map(({ sessionId }) => sessionId)) ?? sessionIdByRoot.get(session.id)
       : undefined;
-    const events = (vendorSessionId && telemetry.get(vendorSessionId)) || [];
-    const summary = adapter.summariseTelemetry(events);
+    const group = nativeSessionId ? groups.get(nativeSessionId) : undefined;
+    const facts = groupFacts(group);
     const defendCommands = commandsByRoot.get(session.id) ?? [];
-    const toolCommands = summary.commands.map(
-      (line) => adapter.commandName?.(line) ?? line.trim().split(/\s+/)[0]
+    // Defend saw the launch, so its command count is an observation, zero included. The source's own
+    // command lines come first where it named any.
+    const groupCommands = group?.facts.commands?.map(
+      (line) => rules.commandName(line) ?? line.trim().split(/\s+/)[0]
     );
-    // One source for the counts: the telemetry's shell calls where it saw the session, else Defend's.
-    const { names, count } = distinctCount(events.length > 0 ? toolCommands : defendCommands);
+    const { names, count } = distinctCount(
+      groupCommands && groupCommands.length > 0 ? groupCommands : defendCommands
+    );
     const email = first([
       ...members.map((member) => member.email),
       ...descendantEvents.map((event) => event.email),
-      ...events.map((event) => event.email),
+      group?.facts.requesterEmail,
     ]);
     const reach =
       sideEffects &&
       buildRunReach(
-        adapter.name,
+        rules.name,
         session.root,
         [...members, ...(descendantsByRoot.get(session.id) ?? [])],
         sideEffects
       );
-    const facts = telemetryFacts(summary);
-    const timestamps = [session.start, ...events.map((event) => event.timestamp)].sort();
+    const timestamps = [session.start, group?.facts.start].filter((value): value is string => !!value).sort();
     const start = timestamps[0];
-    const lastEvent = events
-      .map((event) => event.timestamp)
-      .sort()
-      .pop();
-    const end = session.status?.kind === 'ended' ? session.end ?? lastEvent : undefined;
-    const sources: SessionSource[] = [
-      'endpoint',
-      ...(events.length > 0 ? [adapter.name as SessionSource] : []),
-    ];
+    const end =
+      session.status?.kind === 'ended' ? session.end ?? group?.facts.end : undefined;
+    const sources: SessionSource[] = ['endpoint', ...(group ? [group.source] : [])];
+    const endpointRef: SourceRef | undefined =
+      session.root.documentId && session.root.index
+        ? { index: session.root.index, id: session.root.documentId }
+        : undefined;
+    const tenantId = group?.facts.tenantId;
     return {
       '@timestamp': start,
       event: { start, ...(end && { end }) },
-      gen_ai: {
-        agent: { name: adapter.name },
-        ...facts.gen_ai,
-      },
+      gen_ai: { agent: { name: rules.name }, ...facts.gen_ai },
+      ...(tenantId && { organization: { id: tenantId } }),
       host: { id: host.id, ...(host.name && { name: host.name }) },
       user: { name: userName },
       process: {
@@ -200,11 +211,20 @@ export const computeInstallSessions = ({
         }),
       },
       ai_agent_session: {
-        ...buildSessionIdFields(vendorSessionId, sources),
+        // A launch keeps the session ID Defend carried, which is a fact Defend established. Its kind
+        // stays a launch unless a source's group joined it.
+        ...buildSessionIdFields(
+          group?.nativeId ?? nativeSessionId,
+          group?.kind ?? 'endpoint_launch',
+          sources,
+          {
+            ...(endpointRef && { endpoint: endpointRef }),
+            ...(group?.rootRef && { [group.source]: group.rootRef }),
+          }
+        ),
+        // Defend saw how the launch started and what its arguments were, so these are observations.
         headless: session.isHeadless,
-        permission_prompts_off: session.permissionPromptsOff || summary.permissionPromptsOff,
-        prompts: summary.prompts,
-        tool_calls: summary.toolCalls,
+        permission_prompts_off: session.permissionPromptsOff || !!group?.facts.permissionPromptsOff,
         commands: count,
         command_names: names,
         ...requesterFields(email),
@@ -222,41 +242,39 @@ export const computeInstallSessions = ({
 };
 
 /**
- * Sessions only telemetry saw: no Defend launch, so no host and no OS user. 
+ * Summaries of groups no Defend launch joined: what a source saw on its own, with no host and no OS
+ * user. Only what the source established is on the summary.
  */
-export const computeTelemetrySessions = (
-  adapter: VendorAdapter & { readonly commandName?: (commandLine: string) => string | undefined },
-  sessionIds: readonly string[],
-  telemetry: ReadonlyMap<string, readonly TelemetryEvent[]>
+export const computeGroupSessions = (
+  groups: readonly NormalisedGroup[],
+  commandName: (toolName: string, commandLine: string) => string | undefined
 ): AiAgentSessionSummary[] =>
-  sessionIds.flatMap((sessionId) => {
-    const events = [...(telemetry.get(sessionId) ?? [])].sort((a, b) =>
-      a.timestamp.localeCompare(b.timestamp)
+  groups.map((group): AiAgentSessionSummary => {
+    const { facts } = group;
+    const parts = groupFacts(group);
+    const commandNames = facts.commands?.map(
+      (line) => commandName(group.toolName, line) ?? line.trim().split(/\s+/)[0]
     );
-    if (events.length === 0) return [];
-    const email = first(events.map((event) => event.email));
-    const summary = adapter.summariseTelemetry(events);
-    const facts = telemetryFacts(summary);
-    const { names, count } = distinctCount(
-      summary.commands.map((line) => adapter.commandName?.(line) ?? line.trim().split(/\s+/)[0])
-    );
-    const start = events[0].timestamp;
-    return [
-      {
-        '@timestamp': start,
-        event: { start, end: events[events.length - 1].timestamp },
-        gen_ai: { agent: { name: adapter.name }, ...facts.gen_ai },
-        ai_agent_session: {
-          ...buildSessionIdFields(sessionId, [adapter.name as SessionSource]),
-          headless: false,
-          permission_prompts_off: summary.permissionPromptsOff,
-          prompts: summary.prompts,
-          tool_calls: summary.toolCalls,
-          commands: count,
-          command_names: names,
-          ...requesterFields(email),
-          ...facts.session,
-        },
+    const { names, count } = distinctCount(commandNames ?? []);
+    return {
+      '@timestamp': facts.start,
+      event: { start: facts.start, ...(facts.end && { end: facts.end }) },
+      gen_ai: {
+        agent: { name: group.toolName, ...(facts.agentId && { id: facts.agentId }) },
+        ...parts.gen_ai,
       },
-    ];
+      ...(facts.tenantId && { organization: { id: facts.tenantId } }),
+      ai_agent_session: {
+        ...buildSessionIdFields(
+          group.nativeId,
+          group.kind,
+          [group.source],
+          group.rootRef && { [group.source]: group.rootRef }
+        ),
+        ...(facts.permissionPromptsOff && { permission_prompts_off: true }),
+        ...(count > 0 && { commands: count, command_names: names }),
+        ...requesterFields(facts.requesterEmail),
+        ...parts.session,
+      },
+    };
   });
