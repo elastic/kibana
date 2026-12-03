@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { mergeConfigHeadersWithSecretHeaders } from './merge_config_headers_with_secret_headers';
+import {
+  getSentSecretHeaderNames,
+  mergeConfigHeadersWithSecretHeaders,
+} from './merge_config_headers_with_secret_headers';
 
 describe('mergeConfigHeadersWithSecretHeaders', () => {
   it('merges config headers and secret headers correctly', () => {
@@ -51,5 +54,32 @@ describe('mergeConfigHeadersWithSecretHeaders', () => {
     expect(mergeConfigHeadersWithSecretHeaders({ configKey: 'configValue' }, undefined)).toEqual({
       configKey: 'configValue',
     });
+  });
+});
+
+describe('getSentSecretHeaderNames', () => {
+  it('returns the secret headers sent with their secret value', () => {
+    expect(
+      getSentSecretHeaderNames(
+        { 'X-Token': 'secret', 'X-Other': 'other-secret' },
+        { 'X-Token': 'secret', 'X-Other': 'public' }
+      )
+    ).toEqual(['X-Token']);
+  });
+
+  it('ignores secret headers that are not sent', () => {
+    expect(
+      getSentSecretHeaderNames({ 'X-Token': 'secret' }, { Accept: 'application/json' })
+    ).toEqual([]);
+    expect(getSentSecretHeaderNames({ 'X-Token': 'secret' }, null)).toEqual([]);
+  });
+
+  it('uses the value axios sends when a header name repeats with other casing', () => {
+    expect(
+      getSentSecretHeaderNames({ Accept: 'secret' }, { Accept: 'secret', accept: 'text/plain' })
+    ).toEqual([]);
+    expect(
+      getSentSecretHeaderNames({ accept: 'secret' }, { Accept: 'text/plain', ' accept ': 'secret' })
+    ).toEqual(['accept']);
   });
 });
