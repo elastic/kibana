@@ -200,9 +200,10 @@ export async function collectMultiNamespaceReferences(
  * hides an object the caller cannot access in the current space:
  *
  * - A hidden object is reported as missing, with no spaces, origin, aliases, or copies.
- * - Inbound references from a hidden object are dropped.
- * - An object that the caller did not request, and that has no inbound reference left, is
- *   removed, so that hidden objects never appear as the source of a reference.
+ * - The graph keeps the requested objects, and the objects they reach through visible objects.
+ *   Everything else is removed, so the result never shows what a hidden object references.
+ * - Only references from a visible object that the graph keeps remain. A hidden object keeps no
+ *   reference to itself, so it looks like an object that does not exist.
  *
  * @param objects The graph that RBAC filtered and redacted.
  * @param requested The keys of the requested objects, which are always kept.
@@ -215,60 +216,61 @@ export function hideFromReferenceGraph(
   requested: ReadonlySet<string>,
   isHidden: (type: string, id: string) => boolean
 ): { objects: SavedObjectReferenceWithContext[]; omitted: Set<string> } {
-  const graph = new Map<string, SavedObjectReferenceWithContext>();
-  for (const object of objects) {
-    const { type, id } = object;
-    graph.set(
-      getObjectKey(object),
-      isHidden(type, id)
-        ? {
-            type,
-            id,
-            spaces: [],
-            inboundReferences: object.inboundReferences,
-            isMissing: true,
-          }
-        : object
-    );
-  }
-
-  const isVisibleSource = (reference: { type: string; id: string }) => {
-    const source = graph.get(getObjectKey(reference));
-    return !!source && !source.isMissing;
+  const graph = new Map(objects.map((object) => [getObjectKey(object), object]));
+  // An object RBAC already reports as missing is not visible either.
+  const isVisible = (key: string) => {
+    const object = graph.get(key);
+    return !!object && !object.isMissing && !isHidden(object.type, object.id);
   };
 
-  // Each pass removes the references of objects hidden or removed by the pass before.
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const [key, object] of graph) {
-      const inboundReferences = object.inboundReferences.filter(
-        (reference) =>
-          (reference.type === object.type && reference.id === object.id) ||
-          isVisibleSource(reference)
-      );
-      if (inboundReferences.length === object.inboundReferences.length) {
-        continue;
-      }
-      changed = true;
-      if (inboundReferences.length === 0 && !requested.has(key)) {
-        graph.delete(key);
-      } else {
-        graph.set(key, { ...object, inboundReferences });
+  const outboundReferences = new Map<string, string[]>();
+  for (const object of objects) {
+    for (const source of object.inboundReferences) {
+      const sourceKey = getObjectKey(source);
+      outboundReferences.set(sourceKey, [
+        ...(outboundReferences.get(sourceKey) ?? []),
+        getObjectKey(object),
+      ]);
+    }
+  }
+
+  // Walk out from the requested objects, through visible objects only.
+  const kept = new Set([...requested].filter((key) => graph.has(key)));
+  const queue = [...kept];
+  while (queue.length > 0) {
+    const key = queue.shift()!;
+    if (!isVisible(key)) {
+      continue;
+    }
+    for (const target of outboundReferences.get(key) ?? []) {
+      if (!kept.has(target)) {
+        kept.add(target);
+        queue.push(target);
       }
     }
   }
 
+  const isKeptSource = (reference: { type: string; id: string }) => {
+    const key = getObjectKey(reference);
+    return kept.has(key) && isVisible(key);
+  };
+
   const omitted = new Set<string>();
   for (const { type, id } of objects) {
-    if (!graph.has(getObjectKey({ type, id })) && !isHidden(type, id)) {
+    if (!kept.has(getObjectKey({ type, id })) && !isHidden(type, id)) {
       omitted.add(getOlsObjectKey(type, id));
     }
   }
   return {
     objects: objects.flatMap((object) => {
-      const kept = graph.get(getObjectKey(object));
-      return kept ? [kept] : [];
+      const { type, id } = object;
+      if (!kept.has(getObjectKey(object))) {
+        return [];
+      }
+      const inboundReferences = object.inboundReferences.filter(isKeptSource);
+      return isHidden(type, id)
+        ? [{ type, id, spaces: [], inboundReferences, isMissing: true }]
+        : [{ ...object, inboundReferences }];
     }),
     omitted,
   };
