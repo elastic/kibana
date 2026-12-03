@@ -30,6 +30,7 @@ export const ESQL_VIEW_SELECTED = 'esql.view_selected';
 export const ESQL_VIEW_CREATED = 'esql.view_created';
 export const ESQL_VISOR_NL_SUBMITTED = 'esql.visor_nl_submitted';
 export const ESQL_VISOR_NL_REVIEWED = 'esql.visor_nl_reviewed';
+export const ESQL_VISOR_NL_COMPLETED = 'esql.visor_nl_completed';
 export const ESQL_COMMENT_TO_ESQL_SUBMITTED = 'esql.comment_to_esql_submitted';
 export const ESQL_COMMENT_TO_ESQL_REVIEWED = 'esql.comment_to_esql_reviewed';
 export const ESQL_FIX_WITH_AI_SUBMITTED = 'esql.fix_with_ai_submitted';
@@ -319,6 +320,54 @@ export const registerESQLEditorAnalyticsEvents = once((analytics: AnalyticsServi
           optional: true,
           description: 'Character count of the generated query on success.',
         },
+      },
+    },
+  });
+
+  // Sent once per Visor submission, whatever the result, including Stop and network errors.
+  analytics.registerEventType({
+    eventType: ESQL_VISOR_NL_COMPLETED,
+    schema: {
+      outcome: {
+        type: 'keyword',
+        _meta: {
+          description:
+            'What the user got. applied|unchanged|empty|failed|network_error|aborted. unchanged: the generated query equals the current one.',
+        },
+      },
+      status: {
+        type: 'keyword',
+        _meta: {
+          optional: true,
+          description:
+            'Server validation status of the generated query on a 200. valid|invalid|no_query',
+        },
+      },
+      error_code: {
+        type: 'keyword',
+        _meta: {
+          optional: true,
+          description: 'Server error code from the error response, e.g. source_not_determined.',
+        },
+      },
+      http_status: {
+        type: 'long',
+        _meta: {
+          optional: true,
+          description: 'HTTP status of a failed response, including proxy errors.',
+        },
+      },
+      duration_ms: {
+        type: 'long',
+        _meta: { description: 'Milliseconds from submit to result.' },
+      },
+      context_query_length: {
+        type: 'long',
+        _meta: { description: 'Character count of the current ES|QL query sent as context.' },
+      },
+      attempts: {
+        type: 'long',
+        _meta: { optional: true, description: 'Number of query generations on the server.' },
       },
     },
   });

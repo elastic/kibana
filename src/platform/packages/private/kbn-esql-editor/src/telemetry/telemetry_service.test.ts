@@ -15,6 +15,7 @@ import {
   ResourceBrowserOpenedFrom,
   ViewSelectedSource,
   ViewCreatedSource,
+  VisorNlOutcome,
 } from './telemetry_service';
 import { DataSourceSelectionChange } from '@kbn/esql-resource-browser';
 import {
@@ -25,6 +26,7 @@ import {
   ESQL_VIEW_CREATED,
   ESQL_VISOR_NL_SUBMITTED,
   ESQL_VISOR_NL_REVIEWED,
+  ESQL_VISOR_NL_COMPLETED,
   ESQL_COMMENT_TO_ESQL_SUBMITTED,
   ESQL_COMMENT_TO_ESQL_REVIEWED,
   ESQL_FIX_WITH_AI_SUBMITTED,
@@ -234,6 +236,44 @@ describe('ESQLEditorTelemetryService', () => {
         unknown
       >;
       expect(payload).not.toHaveProperty('error_code');
+    });
+  });
+
+  describe('trackVisorNlCompleted', () => {
+    it('tracks a result with its server status and attempts', () => {
+      telemetryService.trackVisorNlCompleted({
+        outcome: VisorNlOutcome.APPLIED,
+        durationMs: 1500,
+        contextQueryLength: 100,
+        status: 'invalid',
+        attempts: 3,
+      });
+
+      expect(mockAnalytics.reportEvent).toHaveBeenCalledWith(ESQL_VISOR_NL_COMPLETED, {
+        outcome: 'applied',
+        duration_ms: 1500,
+        context_query_length: 100,
+        status: 'invalid',
+        attempts: 3,
+      });
+    });
+
+    it('tracks a failure with its HTTP status and server code, omitting unset fields', () => {
+      telemetryService.trackVisorNlCompleted({
+        outcome: VisorNlOutcome.FAILED,
+        durationMs: 300,
+        contextQueryLength: 0,
+        errorCode: 'source_not_determined',
+        httpStatus: 500,
+      });
+
+      expect(mockAnalytics.reportEvent).toHaveBeenCalledWith(ESQL_VISOR_NL_COMPLETED, {
+        outcome: 'failed',
+        duration_ms: 300,
+        context_query_length: 0,
+        error_code: 'source_not_determined',
+        http_status: 500,
+      });
     });
   });
 
