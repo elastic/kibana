@@ -258,11 +258,11 @@ overrides:
   '@babel/plugin-transform-typescript': 7.24.7
   '@bufbuild/protobuf': 2.5.2
   '@elastic/elasticsearch@9>@elastic/transport': 9.4.0
-  '@elastic/esql-definitions': 4.45.0
-  '@elastic/esql-grammar': 4.45.0
-  '@elastic/esql-promql-grammar': 4.45.0
-  '@elastic/esql-types': 4.45.0
-  '@elastic/pretty-printer': 4.45.0
+  '@elastic/esql-definitions': 4.46.0
+  '@elastic/esql-grammar': 4.46.0
+  '@elastic/esql-promql-grammar': 4.46.0
+  '@elastic/esql-types': 4.46.0
+  '@elastic/pretty-printer': 4.46.0
   '@emnapi/core': 1.11.1
   '@emnapi/runtime': 1.11.1
   '@paulirish/trace_engine>legacy-javascript': 0.0.3
@@ -405,11 +405,11 @@ importers:
         specifier: 8.8.1
         version: 8.8.1
       '@elastic/esql':
-        specifier: 4.45.0
-        version: 4.45.0
+        specifier: 4.46.0
+        version: 4.46.0
       '@elastic/esql-definitions':
-        specifier: 4.45.0
-        version: 4.45.0
+        specifier: 4.46.0
+        version: 4.46.0
       '@elastic/eui':
         specifier: 123.6.0
         version: 123.6.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
@@ -11315,29 +11315,29 @@ packages:
       eslint: ^8.57.0 || ^9.0.0
       typescript: 6.0.3
 
-  '@elastic/esql-ast@4.45.0':
-    resolution: {integrity: sha512-jl/yGETayasbKRkqFrvPCjifio5ba1Lhj/uho9l+W7e/G0pClfR7+85GA3LYf8XK/wo1gxYRNZyQoY8K7uXb6Q==}
+  '@elastic/esql-ast@4.46.0':
+    resolution: {integrity: sha512-UCg+LvmIh3bArtEYc3ViWCOda1huHDgkgvf3iqpNKZ/NWX9IGCJD+kT+Xu0VCIySWll/0vAugYNnBhqCH9YjUg==}
 
-  '@elastic/esql-definitions@4.45.0':
-    resolution: {integrity: sha512-eg/rkcwul0nQQLt9F5bvFs8khxXuopneY/aF4IPtkHhrqXej6BmqKnavOfInVhO6S0I2TLK9jnjemrUsGmGTHg==}
+  '@elastic/esql-definitions@4.46.0':
+    resolution: {integrity: sha512-OE03t+guXshjVcPVoKxgisuFnckk7M3kLH2bKkpEI24a75ZTXi+hroT1wbNUtA0VTRkWi/aJQGpfX7CtablrAw==}
 
-  '@elastic/esql-grammar@4.45.0':
-    resolution: {integrity: sha512-SRzUuT45G5ZEWkR1ObR0WPNn/qGaFPqv0KXLurx7wphVm7XKdHv4uwm29rOgVuDOiXGWCufvPRXsNnjp4wS4VQ==}
+  '@elastic/esql-grammar@4.46.0':
+    resolution: {integrity: sha512-sfjhQiC+00yzqqdgauFEMmX5kkz1+SdBFt9XL4qcKv5GPUVV4dWO8QzgsI9ZjzLEYzG0pPWYB4IDCII+kE54rQ==}
 
-  '@elastic/esql-parser@4.45.0':
-    resolution: {integrity: sha512-J+prSlLXsQMNlxf0pGK26eWW+RBQjURF9dW37SiA1iGgyV5/37YpvEt/WU5UF3cgnbAd0hV5CSk0MjbDDfJBIQ==}
+  '@elastic/esql-parser@4.46.0':
+    resolution: {integrity: sha512-Qzo5YRLxjvqceKCFG6OZoSRlyAZSxu1w4ouNf3QPQikraPG+aN4Y+0f+NNAB1oflQotmGaCcjM1JBEdJ/QGiDw==}
 
-  '@elastic/esql-promql-grammar@4.45.0':
-    resolution: {integrity: sha512-mLTgnhOFGCMeRplZZK4Z6FMi4H++iPqYzxPgUQ1nf1SAxhPBoifqb/rQ46PjZWnfG7PywPWX10gPJJpQOIWvKQ==}
+  '@elastic/esql-promql-grammar@4.46.0':
+    resolution: {integrity: sha512-Z8hj7ekbBGhlt8FkbifTzXcFKzAy+9OOjKisOSmc1+uQeuWyXFHTainBCThI6IaTUaCetV0iUITYnbs0Og8rMw==}
 
-  '@elastic/esql-traversal@4.45.0':
-    resolution: {integrity: sha512-M3zJLOmvITPT/8oPBzOUWWnz8eDCufHD/Z4cXIlSIiC7Kdx/CucPbKxSjoQC2IgixcR9W2GK5OhIYljm6WYCeQ==}
+  '@elastic/esql-traversal@4.46.0':
+    resolution: {integrity: sha512-MHoJkI+oftLZ8fVPM9wGHNUUIRQeP8AC61qs8InWjpq3SfHIHQWURZ+8K9Ap+Otzo/S3G5W01j3fLfm5eXak8g==}
 
-  '@elastic/esql-types@4.45.0':
-    resolution: {integrity: sha512-Z5Y/modEnJ3h4a8q3SwqQDxeKF9aG9XZiydKNA4Sxs67kyuHNHss/n3sjYhcDrzpqqNAb6GDUpdXH3Hd9SWRPA==}
+  '@elastic/esql-types@4.46.0':
+    resolution: {integrity: sha512-vr0/iae6wddZPTQUoo+RZmOWA2jzuI0W+zxkzVEMlEsd16KbZEG/vUBWSjix118gxzglW10bTekCnfD2693Hmg==}
 
-  '@elastic/esql@4.45.0':
-    resolution: {integrity: sha512-kS+PT6IxYoqAYUOtlkZiZ0WZDNkkkIQaXhQbRg/tXVt+fumXvoCuRaBubn4UVpc410T2IxPj3aAKEAuiPnUtUQ==}
+  '@elastic/esql@4.46.0':
+    resolution: {integrity: sha512-yEZdGMok+aj1ewfahlDnj4VaDb2RPxTIHhQS7mSBN/38k6ZPx5pP+708olxIVGGZ20ccPjfm7yhoE7Q6v6cOUA==}
 
   '@elastic/eui-illustrations@1.1.0':
     resolution: {integrity: sha512-xqOf5dcFmB0WylGy7w2aTJfHMIOjGxW1xops2WkxsfWEpqSFz4r0y4QCpGW+zEhRBVemWcB/lr3S+GoFqm+AFQ==}
@@ -11424,8 +11424,8 @@ packages:
   '@elastic/opentelemetry-browser@1.0.0':
     resolution: {integrity: sha512-mJulIWreG0UITlPBRUGyV6IIpQ09ifPP4GxyrYqBKwwZzQfEXZW/Lor7I5/wuejLxUSSQBkop8L1GePFYzPGFA==}
 
-  '@elastic/pretty-printer@4.45.0':
-    resolution: {integrity: sha512-ATFwGz3+rlWqiU4w88ws38tl83MLIMjfsw3s66ERNu7sfpGkB+8oOc2poSMDXPpbiKhtcGH2T4nf3QgRjvcr8g==}
+  '@elastic/pretty-printer@4.46.0':
+    resolution: {integrity: sha512-tOeyI40z6SH58n24TCnxfuTEvk88/1Ied5w/3EE2nhIp+hDL7nvqCTGurPSFiUMJTWzGKg1+9JIgcadYq9PyKA==}
 
   '@elastic/prismjs-esql@4.28.0':
     resolution: {integrity: sha512-nl0x5VIZu1/duqOpcAYofBJBuqzuBJL3szSIytHtiNCDl4xgndnV5FR5D37r8OZmGY4M1nOYhKk2rZ/Iwl7XPA==}
@@ -27084,56 +27084,56 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@elastic/esql-ast@4.45.0':
+  '@elastic/esql-ast@4.46.0':
     dependencies:
-      '@elastic/esql-definitions': 4.45.0
-      '@elastic/esql-grammar': 4.45.0
-      '@elastic/esql-promql-grammar': 4.45.0
-      '@elastic/esql-types': 4.45.0
+      '@elastic/esql-definitions': 4.46.0
+      '@elastic/esql-grammar': 4.46.0
+      '@elastic/esql-promql-grammar': 4.46.0
+      '@elastic/esql-types': 4.46.0
       tslib: 2.8.1
 
-  '@elastic/esql-definitions@4.45.0': {}
+  '@elastic/esql-definitions@4.46.0': {}
 
-  '@elastic/esql-grammar@4.45.0':
+  '@elastic/esql-grammar@4.46.0':
     dependencies:
       antlr4: 4.13.2
       tslib: 2.8.1
 
-  '@elastic/esql-parser@4.45.0':
+  '@elastic/esql-parser@4.46.0':
     dependencies:
-      '@elastic/esql-ast': 4.45.0
-      '@elastic/esql-definitions': 4.45.0
-      '@elastic/esql-grammar': 4.45.0
-      '@elastic/esql-promql-grammar': 4.45.0
-      '@elastic/esql-traversal': 4.45.0
-      '@elastic/esql-types': 4.45.0
+      '@elastic/esql-ast': 4.46.0
+      '@elastic/esql-definitions': 4.46.0
+      '@elastic/esql-grammar': 4.46.0
+      '@elastic/esql-promql-grammar': 4.46.0
+      '@elastic/esql-traversal': 4.46.0
+      '@elastic/esql-types': 4.46.0
       antlr4: 4.13.2
       tslib: 2.8.1
 
-  '@elastic/esql-promql-grammar@4.45.0':
+  '@elastic/esql-promql-grammar@4.46.0':
     dependencies:
       antlr4: 4.13.2
       tslib: 2.8.1
 
-  '@elastic/esql-traversal@4.45.0':
+  '@elastic/esql-traversal@4.46.0':
     dependencies:
-      '@elastic/esql-ast': 4.45.0
-      '@elastic/esql-types': 4.45.0
+      '@elastic/esql-ast': 4.46.0
+      '@elastic/esql-types': 4.46.0
       tree-dump: 1.1.0(tslib@2.8.1)
       tslib: 2.8.1
 
-  '@elastic/esql-types@4.45.0': {}
+  '@elastic/esql-types@4.46.0': {}
 
-  '@elastic/esql@4.45.0':
+  '@elastic/esql@4.46.0':
     dependencies:
-      '@elastic/esql-ast': 4.45.0
-      '@elastic/esql-definitions': 4.45.0
-      '@elastic/esql-grammar': 4.45.0
-      '@elastic/esql-parser': 4.45.0
-      '@elastic/esql-promql-grammar': 4.45.0
-      '@elastic/esql-traversal': 4.45.0
-      '@elastic/esql-types': 4.45.0
-      '@elastic/pretty-printer': 4.45.0
+      '@elastic/esql-ast': 4.46.0
+      '@elastic/esql-definitions': 4.46.0
+      '@elastic/esql-grammar': 4.46.0
+      '@elastic/esql-parser': 4.46.0
+      '@elastic/esql-promql-grammar': 4.46.0
+      '@elastic/esql-traversal': 4.46.0
+      '@elastic/esql-types': 4.46.0
+      '@elastic/pretty-printer': 4.46.0
       antlr4: 4.13.2
       tree-dump: 1.1.0(tslib@2.8.1)
       tslib: 2.8.1
@@ -27252,7 +27252,7 @@ snapshots:
 
   '@elastic/monaco-esql@4.44.0(monaco-editor@0.57.0)':
     dependencies:
-      '@elastic/esql-definitions': 4.45.0
+      '@elastic/esql-definitions': 4.46.0
       monaco-editor: 0.57.0
 
   '@elastic/node-crypto@1.2.3': {}
@@ -27266,14 +27266,14 @@ snapshots:
       '@opentelemetry/browser-sdk': 0.9.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/core': 3.1.1(@opentelemetry/api@1.10.0)
 
-  '@elastic/pretty-printer@4.45.0':
+  '@elastic/pretty-printer@4.46.0':
     dependencies:
       tree-dump: 1.1.0(tslib@2.8.1)
       tslib: 2.8.1
 
   '@elastic/prismjs-esql@4.28.0':
     dependencies:
-      '@elastic/esql-definitions': 4.45.0
+      '@elastic/esql-definitions': 4.46.0
 
   '@elastic/react-search-ui-views@1.24.2(@types/react@18.2.79)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)':
     dependencies:
