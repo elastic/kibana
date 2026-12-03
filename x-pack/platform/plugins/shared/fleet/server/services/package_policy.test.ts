@@ -17753,5 +17753,34 @@ describe('Package policy service agent version guard', () => {
       expect(result.text_secret.type).toBeUndefined();
       expect(result.explicit_text.type).toBe('text');
     });
+
+    it('respects stream > input > package precedence when variable names collide across scopes', () => {
+      const yamlRef = {
+        isSecretRef: true,
+        ids: ['s-1'],
+        yaml: 'Authorization: "$co.elastic.secret{s-1}"\n',
+      };
+      const result = withYamlSecretVarTypes(
+        {
+          pkg_yaml_stream_text: { value: yamlRef },
+          pkg_text_stream_yaml: { value: yamlRef },
+          truthy_non_bool: { value: { isSecretRef: 1, ids: ['s-1'], yaml: yamlRef.yaml } },
+        },
+        [
+          { name: 'pkg_yaml_stream_text', type: 'yaml', secret: true } as RegistryVarsEntry,
+          { name: 'pkg_text_stream_yaml', type: 'text', secret: true } as RegistryVarsEntry,
+          { name: 'truthy_non_bool', type: 'yaml', secret: true } as RegistryVarsEntry,
+        ],
+        undefined,
+        [
+          { name: 'pkg_yaml_stream_text', type: 'text', secret: true } as RegistryVarsEntry,
+          { name: 'pkg_text_stream_yaml', type: 'yaml', secret: true } as RegistryVarsEntry,
+        ]
+      );
+
+      expect(result.pkg_yaml_stream_text.type).toBeUndefined();
+      expect(result.pkg_text_stream_yaml.type).toBe('yaml');
+      expect(result.truthy_non_bool.type).toBeUndefined();
+    });
   });
 });

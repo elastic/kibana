@@ -676,51 +676,99 @@ export const validatePackagePolicy = (
 const EXACT_COMPILED_SECRET_REF_RE = /^\$co\.elastic\.secret\{([^}]+)\}$/;
 const COMPILED_SECRET_REF_RE = /\$co\.elastic\.secret\{([^}]+)\}/g;
 
-function validateStructuredSecretYaml(
-  node: unknown,
-  allowedIds: Set<string>,
-  ancestors = new Set<object>()
-): 'unlisted-id' | 'literal-string' | null {
-  if (typeof node === 'string') {
-    if (node.length === 0) {
-      return null;
-    }
-    const exactMatch = EXACT_COMPILED_SECRET_REF_RE.exec(node);
-    if (exactMatch) {
-      return allowedIds.has(exactMatch[1]) ? null : 'unlisted-id';
-    }
-    for (const [, refId] of node.matchAll(COMPILED_SECRET_REF_RE)) {
-      if (!allowedIds.has(refId)) {
-        return 'unlisted-id';
-      }
-    }
-    return 'literal-string';
+export type StructuredSecretYamlError =
+  | 'unlisted-id'
+  | 'literal-string'
+  | 'unused-id'
+  | 'non-object-root'
+  | 'circular-reference'
+  | 'unsupported-object';
+
+function isPlainObject(node: object): boolean {
+  const proto = Object.getPrototypeOf(node);
+  return proto === Object.prototype || proto === null;
+}
+
+export function validateStructuredSecretYaml(
+  root: unknown,
+  allowedIds: ReadonlySet<string>
+): StructuredSecretYamlError | null {
+  if (!root || typeof root !== 'object') {
+    return 'non-object-root';
   }
-  if (!node || typeof node !== 'object' || ancestors.has(node)) {
-    return null;
+  if (!Array.isArray(root) && !isPlainObject(root)) {
+    return 'unsupported-object';
   }
-  ancestors.add(node);
-  try {
-    if (Array.isArray(node)) {
-      for (const item of node) {
-        const err = validateStructuredSecretYaml(item, allowedIds, ancestors);
-        if (err) return err;
+
+  const referencedIds = new Set<string>();
+  const ancestors = new Set<object>();
+
+  const walk = (node: unknown): StructuredSecretYamlError | null => {
+    if (typeof node === 'string') {
+      if (node.length === 0) {
+        return null;
       }
-      return null;
-    }
-    for (const [key, val] of Object.entries(node)) {
-      for (const [, refId] of key.matchAll(COMPILED_SECRET_REF_RE)) {
+      const exactMatch = EXACT_COMPILED_SECRET_REF_RE.exec(node);
+      if (exactMatch) {
+        if (!allowedIds.has(exactMatch[1])) {
+          return 'unlisted-id';
+        }
+        referencedIds.add(exactMatch[1]);
+        return null;
+      }
+      for (const [, refId] of node.matchAll(COMPILED_SECRET_REF_RE)) {
         if (!allowedIds.has(refId)) {
           return 'unlisted-id';
         }
       }
-      const err = validateStructuredSecretYaml(val, allowedIds, ancestors);
-      if (err) return err;
+      return 'literal-string';
     }
-    return null;
-  } finally {
-    ancestors.delete(node);
+    if (!node || typeof node !== 'object') {
+      return null;
+    }
+    if (!Array.isArray(node) && !isPlainObject(node)) {
+      return 'unsupported-object';
+    }
+    if (ancestors.has(node)) {
+      return 'circular-reference';
+    }
+    ancestors.add(node);
+    try {
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const err = walk(item);
+          if (err) return err;
+        }
+        return null;
+      }
+      for (const [key, val] of Object.entries(node)) {
+        for (const [, refId] of key.matchAll(COMPILED_SECRET_REF_RE)) {
+          if (!allowedIds.has(refId)) {
+            return 'unlisted-id';
+          }
+          referencedIds.add(refId);
+        }
+        const err = walk(val);
+        if (err) return err;
+      }
+      return null;
+    } finally {
+      ancestors.delete(node);
+    }
+  };
+
+  const err = walk(root);
+  if (err) {
+    return err;
   }
+
+  for (const id of allowedIds) {
+    if (!referencedIds.has(id)) {
+      return 'unused-id';
+    }
+  }
+
+  return null;
 }
 
 function countYamlStringLeaves(
@@ -790,6 +838,20 @@ export const validatePackagePolicyConfig = (
         })
       );
     }
+  }
+
+  if (
+    parsedValue &&
+    typeof parsedValue === 'object' &&
+    parsedValue.isSecretRef !== undefined &&
+    typeof parsedValue.isSecretRef !== 'boolean'
+  ) {
+    errors.push(
+      i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceFlag', {
+        defaultMessage: 'Secret reference is invalid, isSecretRef must be a boolean',
+      })
+    );
+    return errors;
   }
 
   if (
@@ -912,6 +974,40 @@ export const validatePackagePolicyConfig = (
           i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlValue', {
             defaultMessage:
               'Secret reference is invalid, yaml must not contain plaintext string values',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'unused-id') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.unusedSecretReferenceYamlId', {
+            defaultMessage:
+              'Secret reference is invalid, every secret id in id or ids must be referenced in yaml',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'non-object-root') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlRoot', {
+            defaultMessage: 'Secret reference is invalid, yaml must be a YAML object or array',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'circular-reference') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.circularSecretReferenceYaml', {
+            defaultMessage:
+              'Secret reference is invalid, circular YAML references are not supported',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'unsupported-object') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.unsupportedSecretReferenceYamlType', {
+            defaultMessage: 'Secret reference is invalid, unsupported YAML value type',
           })
         );
         return errors;

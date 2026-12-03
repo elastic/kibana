@@ -4554,11 +4554,15 @@ export function withYamlSecretVarTypes(
   templateVars: PackagePolicyConfigRecord,
   ...varDefLists: Array<RegistryVarsEntry[] | undefined>
 ): PackagePolicyConfigRecord {
+  // Iterate in ascending precedence order (package -> input -> stream) so a narrower scope
+  // overrides a broader scope when variable names collide.
   const yamlSecretVarNames = new Set<string>();
   for (const varDefs of varDefLists) {
     for (const varDef of varDefs ?? []) {
       if (varDef.type === 'yaml' && varDef.secret === true) {
         yamlSecretVarNames.add(varDef.name);
+      } else {
+        yamlSecretVarNames.delete(varDef.name);
       }
     }
   }
@@ -4567,7 +4571,7 @@ export function withYamlSecretVarTypes(
   }
   let updated: PackagePolicyConfigRecord | undefined;
   for (const [name, entry] of Object.entries(templateVars)) {
-    if (entry && !entry.type && entry.value?.isSecretRef && yamlSecretVarNames.has(name)) {
+    if (entry && !entry.type && entry.value?.isSecretRef === true && yamlSecretVarNames.has(name)) {
       if (!updated) {
         updated = { ...templateVars };
       }

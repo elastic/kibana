@@ -938,6 +938,58 @@ untyped_var: {{untyped_var}}
       untyped_var: '$co.elastic.secret{s-2}',
     });
   });
+
+  it('does not treat truthy non-boolean isSecretRef as a structured yaml secret ref', () => {
+    const streamTemplate = `
+type: http
+{{#if check.request.headers}}
+check.request.headers: {{check.request.headers}}
+{{/if}}
+`;
+
+    const output = compileTemplate(
+      {
+        'check.request.headers': {
+          type: 'yaml',
+          value: {
+            isSecretRef: 1,
+            ids: ['hdr-1'],
+            yaml: 'Authorization: "$co.elastic.secret{victim}"\n',
+          },
+        },
+      },
+      getMockedMetaVariable(),
+      streamTemplate
+    );
+
+    expect(JSON.stringify(output)).not.toContain('victim');
+  });
+
+  it('rejects compiling a structured yaml secret ref with an unlisted secret id', () => {
+    const streamTemplate = `
+type: http
+{{#if check.request.headers}}
+check.request.headers: {{check.request.headers}}
+{{/if}}
+`;
+
+    expect(() =>
+      compileTemplate(
+        {
+          'check.request.headers': {
+            type: 'yaml',
+            value: {
+              isSecretRef: true,
+              ids: ['hdr-1'],
+              yaml: 'Authorization: "$co.elastic.secret{hdr-1}"\nX-Stolen: "\\u0024co.elastic.secret{victim}"\n',
+            },
+          },
+        },
+        getMockedMetaVariable(),
+        streamTemplate
+      )
+    ).toThrow(/unlisted|invalid/i);
+  });
 });
 
 describe('mergeCompiledTemplates', () => {

@@ -2912,5 +2912,163 @@ describe('Package policy secrets', () => {
       ).rejects.toThrow(/exceeds maximum serialized length of 262144 characters/);
       expect(esClientMock.transport.request).not.toHaveBeenCalled();
     });
+
+    it('rejects !!omap, !!set, and !!binary YAML tags in secret YAML variables instead of leaving plaintext or dropping data', async () => {
+      for (const yamlSource of [
+        '!!omap\n- Authorization: "Bearer top-secret"\n- X-Api-Key: "key-2"\n',
+        'headers:\n  !!set\n  ? "Bearer top-secret"\n',
+        'payload: !!binary "c2VjcmV0"\n',
+      ]) {
+        const policy = {
+          inputs: [
+            {
+              type: 'synthetics/http',
+              policy_template: 'synthetics',
+              enabled: true,
+              streams: [
+                {
+                  enabled: true,
+                  data_stream: { dataset: 'http', type: 'synthetics' },
+                  vars: {
+                    'check.request.headers': { type: 'yaml', value: yamlSource },
+                  },
+                },
+              ],
+            },
+          ],
+        } as unknown as NewPackagePolicy;
+
+        await expect(
+          extractAndWriteSecrets({
+            packagePolicy: policy,
+            packageInfo: yamlSecretPackage,
+            esClient: esClientMock,
+          })
+        ).rejects.toThrow(/Unsupported YAML/i);
+      }
+      expect(esClientMock.transport.request).not.toHaveBeenCalled();
+    });
+
+    it('normalizes explicit non-yaml type to yaml when extracting a manifest yaml secret', async () => {
+      const policy = {
+        inputs: [
+          {
+            type: 'synthetics/http',
+            policy_template: 'synthetics',
+            enabled: true,
+            streams: [
+              {
+                enabled: true,
+                data_stream: { dataset: 'http', type: 'synthetics' },
+                vars: {
+                  'check.request.headers': {
+                    type: 'text',
+                    value: 'Authorization: "Bearer tok-1"\nX-Api-Key: "key-2"\n',
+                  },
+                  password: {
+                    type: 'text',
+                    value: '"my-password"',
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      } as unknown as NewPackagePolicy;
+
+      const result = await extractAndWriteSecrets({
+        packagePolicy: policy,
+        packageInfo: yamlSecretPackage,
+        esClient: esClientMock,
+      });
+
+      const streamVars = result.packagePolicy.inputs[0].streams[0].vars!;
+      expect(streamVars['check.request.headers'].type).toBe('yaml');
+      expect(streamVars.password.type).toBe('yaml');
+    });
+
+    it('validates provided structured YAML secret refs even on disabled streams', async () => {
+      for (const badRef of [
+        {
+          isSecretRef: true,
+          ids: ['own-1'],
+          yaml: 'Authorization: "$co.elastic.secret{own-1}"\nX-Leak: "plaintext-secret"\n',
+        },
+        {
+          isSecretRef: true,
+          ids: ['own-1'],
+          yaml: 'Authorization: "$co.elastic.secret{own-1}"\nX-Stolen: "\\u0024co.elastic.secret{victim}"\n',
+        },
+        {
+          isSecretRef: true,
+          ids: ['own-1'],
+          yaml: '!!omap\n- Authorization: "$co.elastic.secret{victim}"\n',
+        },
+      ]) {
+        const policy = {
+          inputs: [
+            {
+              type: 'synthetics/http',
+              policy_template: 'synthetics',
+              enabled: false,
+              streams: [
+                {
+                  enabled: false,
+                  data_stream: { dataset: 'http', type: 'synthetics' },
+                  vars: {
+                    'check.request.headers': { type: 'yaml', value: badRef },
+                  },
+                },
+              ],
+            },
+          ],
+        } as unknown as NewPackagePolicy;
+
+        await expect(
+          extractAndWriteSecrets({
+            packagePolicy: policy,
+            packageInfo: yamlSecretPackage,
+            esClient: esClientMock,
+          })
+        ).rejects.toThrow(/Invalid structured YAML secret reference/i);
+      }
+      expect(esClientMock.transport.request).not.toHaveBeenCalled();
+    });
+
+    it('does not treat truthy non-boolean isSecretRef as a provided secret reference', async () => {
+      const policy = {
+        inputs: [
+          {
+            type: 'synthetics/http',
+            policy_template: 'synthetics',
+            enabled: true,
+            streams: [
+              {
+                enabled: true,
+                data_stream: { dataset: 'http', type: 'synthetics' },
+                vars: {
+                  'check.request.headers': {
+                    type: 'yaml',
+                    value: {
+                      isSecretRef: 1,
+                      ids: ['own-1'],
+                      yaml: 'Authorization: "$co.elastic.secret{victim}"\n',
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      } as unknown as NewPackagePolicy;
+
+      const result = await extractAndWriteSecrets({
+        packagePolicy: policy,
+        packageInfo: yamlSecretPackage,
+        esClient: esClientMock,
+      });
+
+      expect(result.secretReferences).not.toContainEqual({ id: 'own-1' });
+    });
   });
 });

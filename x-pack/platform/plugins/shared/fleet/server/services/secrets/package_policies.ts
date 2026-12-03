@@ -22,6 +22,7 @@ import {
   PACKAGE_POLICY_SECRET_IDS_MAX_SIZE,
   PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH,
 } from '../../../common/constants';
+import { validateStructuredSecretYaml } from '../../../common/services/validate_package_policy';
 import {
   doesPackageHaveIntegrations,
   getInputEffectiveName,
@@ -67,12 +68,12 @@ export async function extractAndWriteSecrets(opts: {
   }
 
   const secretsToCreate = secretPaths.filter(
-    (secretPath) => !!secretPath.value.value && !secretPath.value.value.isSecretRef
+    (secretPath) => !!secretPath.value.value && secretPath.value.value.isSecretRef !== true
   );
   // Vars that already carry a secret ref (e.g. reusing the credentials of a sibling policy) are
   // left in place; they must still be tracked so deleting the sibling does not delete the secret.
   const providedSecretRefs = secretPaths.filter(
-    (secretPath) => !!secretPath.value.value?.isSecretRef
+    (secretPath) => secretPath.value.value?.isSecretRef === true
   );
 
   const hasCloudConnectorSecretReferences =
@@ -85,6 +86,8 @@ export async function extractAndWriteSecrets(opts: {
   if (hasCloudConnectorSecretReferences) {
     return { packagePolicy, secretReferences: cloudConnectorsSecretReferences };
   }
+
+  assertValidProvidedStructuredSecretRefs(providedSecretRefs);
 
   const extractionPlans = prepareSecretExtractions(secretsToCreate);
   const secrets = await createSecrets({
@@ -171,9 +174,13 @@ export async function extractAndUpdateSecrets(opts: {
   // the path in `toCreate`. We shouldn't create a new secret from an object value,
   // instead, preserve the existing reference exactly as-is.
   const secretsToCreate = toCreate.filter(
-    (secretPath) => !!secretPath.value.value && !secretPath.value.value?.isSecretRef
+    (secretPath) => !!secretPath.value.value && secretPath.value.value?.isSecretRef !== true
   );
-  const existingSecretRefs = toCreate.filter((secretPath) => !!secretPath.value.value?.isSecretRef);
+  const existingSecretRefs = toCreate.filter(
+    (secretPath) => secretPath.value.value?.isSecretRef === true
+  );
+
+  assertValidProvidedStructuredSecretRefs([...existingSecretRefs, ...noChange]);
 
   const extractionPlans = prepareSecretExtractions(secretsToCreate);
   const createdSecrets = await createSecrets({
@@ -218,7 +225,7 @@ export async function extractAndUpdateSecrets(opts: {
     // check if the previous secret is actually a secret refrerence
     // it may be that secrets were not enabled at the time of creation
     // in which case they are just stored as plain text
-    if (secretPath.value.value?.isSecretRef) {
+    if (secretPath.value.value?.isSecretRef === true) {
       if (secretPath.value.value.ids) {
         secretPath.value.value.ids.forEach((id: string) => {
           secretsToDelete.push({ id });
@@ -425,7 +432,7 @@ export function diffSecretPaths<
     if (newPath) {
       delete newPathsByPath[oldPath.path.join('.')];
       if (newPath.value.value) {
-        if (!newPath.value.value.isSecretRef) {
+        if (newPath.value.value.isSecretRef !== true) {
           toCreate.push(newPath);
           toDelete.push(oldPath);
         } else {
@@ -488,7 +495,7 @@ function isSecretVar(varDef: RegistryVarsEntry) {
 // no longer marks it `secret: true` (e.g. the var was dropped from a newer package version).
 // Such values must still be treated as secret paths so their underlying secrets get cleaned up.
 function isSecretRefValue(configEntry: PackagePolicyConfigRecordEntry) {
-  return !!configEntry?.value?.isSecretRef;
+  return configEntry?.value?.isSecretRef === true;
 }
 
 function containsSecretVar(vars?: RegistryVarsEntry[]) {
@@ -643,6 +650,45 @@ type SecretExtractionPlan =
       values: string[];
     };
 
+function isPlainObject(node: object): boolean {
+  const proto = Object.getPrototypeOf(node);
+  return proto === Object.prototype || proto === null;
+}
+
+function assertValidProvidedStructuredSecretRefs(secretPaths: SecretPathWithType[]) {
+  for (const secretPath of secretPaths) {
+    const refValue = secretPath.value.value;
+    if (!refValue || typeof refValue !== 'object' || refValue.yaml === undefined) {
+      continue;
+    }
+    if (
+      typeof refValue.yaml !== 'string' ||
+      refValue.yaml.length > PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH
+    ) {
+      throw new PackagePolicyRequestError(
+        `Invalid structured YAML secret reference at "${secretPath.path.join('.')}"`
+      );
+    }
+    let parsed: unknown;
+    try {
+      parsed = parse(refValue.yaml);
+    } catch {
+      throw new PackagePolicyRequestError(
+        `Invalid structured YAML secret reference at "${secretPath.path.join('.')}"`
+      );
+    }
+    const allowedIds = new Set<string>(
+      Array.isArray(refValue.ids) ? refValue.ids : refValue.id ? [refValue.id] : []
+    );
+    const yamlError = validateStructuredSecretYaml(parsed, allowedIds);
+    if (yamlError) {
+      throw new PackagePolicyRequestError(
+        `Invalid structured YAML secret reference at "${secretPath.path.join('.')}": ${yamlError}`
+      );
+    }
+  }
+}
+
 function collectYamlStringLeaves(
   node: unknown,
   values: string[],
@@ -657,6 +703,9 @@ function collectYamlStringLeaves(
   }
   if (!node || typeof node !== 'object') {
     return;
+  }
+  if (!Array.isArray(node) && !isPlainObject(node)) {
+    throw new PackagePolicyRequestError('Unsupported YAML value type in secret variable');
   }
   if (ancestors.has(node)) {
     throw new PackagePolicyRequestError(
@@ -692,6 +741,9 @@ function replaceYamlStringLeaves(
     return node.map((item) => replaceYamlStringLeaves(item, secrets, cursor));
   }
   if (node && typeof node === 'object') {
+    if (!isPlainObject(node)) {
+      throw new PackagePolicyRequestError('Unsupported YAML value type in secret variable');
+    }
     const result: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(node)) {
       Object.defineProperty(result, key, {
@@ -814,16 +866,14 @@ function getPolicyWithSecretReferences(
         if (plan.kind === 'yaml-structured') {
           const secretList = secret as Secret[];
           const redacted = replaceYamlStringLeaves(plan.parsed, secretList, { index: 0 });
-          if (!acc[val].type) {
-            acc[val].type = 'yaml';
-          }
+          acc[val].type = 'yaml';
           acc[val].value = {
             ids: secretList.map(({ id }) => id),
             yaml: JSON.stringify(redacted),
             isSecretRef: true,
           };
         } else {
-          if (plan.kind === 'yaml-scalar' && !acc[val].type) {
+          if (plan.kind === 'yaml-scalar') {
             acc[val].type = 'yaml';
           }
           acc[val].value = toVarSecretRef(secret);

@@ -17,6 +17,7 @@ import type {
   PackagePolicyInputStream,
 } from '../../../../common/types';
 import { PackagePolicyValidationError } from '../../../../common/errors';
+import { validateStructuredSecretYaml } from '../../../../common/services/validate_package_policy';
 import { toCompiledSecretRef } from '../../secrets';
 import { PackageInvalidArchiveError } from '../../../errors';
 import { appContextService } from '../..';
@@ -233,9 +234,23 @@ function buildTemplateVariables(
       if (recordEntry.type && recordEntry.type === 'yaml') {
         const yamlKeyPlaceholder = `##${key}##`;
         varPart[lastKeyPart] = recordEntry.value ? `"${yamlKeyPlaceholder}"` : null;
-        if (recordEntry.value && recordEntry.value.isSecretRef) {
+        if (recordEntry.value && recordEntry.value.isSecretRef === true) {
           if (recordEntry.value.yaml !== undefined) {
-            yamlValues[yamlKeyPlaceholder] = parse(String(recordEntry.value.yaml));
+            const parsedSecretYaml = parse(String(recordEntry.value.yaml));
+            const allowedIds = new Set<string>(
+              Array.isArray(recordEntry.value.ids)
+                ? recordEntry.value.ids
+                : recordEntry.value.id
+                  ? [recordEntry.value.id]
+                  : []
+            );
+            const yamlError = validateStructuredSecretYaml(parsedSecretYaml, allowedIds);
+            if (yamlError) {
+              throw new PackagePolicyValidationError(
+                `Invalid structured YAML secret reference for "${key}": ${yamlError}`
+              );
+            }
+            yamlValues[yamlKeyPlaceholder] = parsedSecretYaml;
           } else if (recordEntry.value.ids) {
             yamlValues[yamlKeyPlaceholder] = recordEntry.value.ids.map((id: string) =>
               toCompiledSecretRef(id)
@@ -250,7 +265,7 @@ function buildTemplateVariables(
             ? parse(String(recordEntry.value))
             : null;
         }
-      } else if (recordEntry.value && recordEntry.value.isSecretRef) {
+      } else if (recordEntry.value && recordEntry.value.isSecretRef === true) {
         if (recordEntry.value.ids) {
           varPart[lastKeyPart] = recordEntry.value.ids.map((id: string) => toCompiledSecretRef(id));
         } else {
