@@ -177808,8 +177808,6 @@ components:
               type: boolean
             configuration:
               description: Optional Dashboard form configuration used to reopen the change point editor.
-              discriminator:
-                propertyName: mode
               oneOf:
                 - additionalProperties: false
                   type: object
