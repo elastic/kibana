@@ -25,7 +25,7 @@ import type {
 } from '@kbn/kibana-utils-plugin/common';
 import type { ZodObjectType } from '@kbn/zod';
 import type { StateComparators } from '@kbn/presentation-publishing';
-import type { EmbeddableFactoryRegistry, EmbeddableRegistryDefinition } from './types';
+import type { EmbeddableFactoryRegistry, LegacyPersistableStateDefinition } from './types';
 import type { EmbeddableStateWithType } from './persistable_state/types';
 import {
   getExtractFunction,
@@ -42,7 +42,18 @@ import { getEmbeddableServerRegistry } from './embeddable_transforms/registry';
 import { registerSearchRoute } from './search_route';
 
 export interface EmbeddableSetup extends PersistableStateService<EmbeddableStateWithType> {
-  registerEmbeddableFactory: (factory: EmbeddableRegistryDefinition) => void;
+  /**
+   * Registers legacy persistable state handlers (migrations, inject, extract, telemetry)
+   * for an embeddable type.
+   * Used by dashboard and Canvas to migrate legacy saved object state and to
+   * extract/inject references.
+   * @deprecated Since 8.10.0. New saved object migrations are no longer allowed
+   * (see globalSwitchToModelVersionAt), so do not register new handlers. Existing
+   * registrations only support state stored by older versions.
+   * Use registerEmbeddableServerDefinition instead. Its transforms (transformIn/transformOut)
+   * replace inject and extract and are the new location for migrations.
+   */
+  registerLegacyPersistableState: (factory: LegacyPersistableStateDefinition) => void;
   /*
    * Use registerDrilldown to register transforms and schema for a drilldown type.
    */
@@ -102,7 +113,7 @@ export class EmbeddableServerPlugin implements Plugin<EmbeddableSetup, Embeddabl
     registerSearchRoute(unversionedRouter);
 
     return {
-      registerEmbeddableFactory: this.registerEmbeddableFactory,
+      registerLegacyPersistableState: this.registerLegacyPersistableState,
       registerDrilldown: this.drilldownRegistry
         .registerDrilldown as EmbeddableSetup['registerDrilldown'],
       registerEmbeddableServerDefinition:
@@ -142,7 +153,7 @@ export class EmbeddableServerPlugin implements Plugin<EmbeddableSetup, Embeddabl
 
   public stop() {}
 
-  private registerEmbeddableFactory = (factory: EmbeddableRegistryDefinition) => {
+  private registerLegacyPersistableState = (factory: LegacyPersistableStateDefinition) => {
     if (this.embeddableFactories.has(factory.id)) {
       throw new Error(
         `Embeddable factory [embeddableFactoryId = ${factory.id}] already registered in Embeddables API.`

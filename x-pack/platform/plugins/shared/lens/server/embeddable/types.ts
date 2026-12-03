@@ -6,7 +6,7 @@
  */
 
 import type {
-  EmbeddableRegistryDefinition,
+  LegacyPersistableStateDefinition,
   EmbeddableStateWithType,
 } from '@kbn/embeddable-plugin/server';
 
@@ -18,5 +18,5 @@ export type LensEmbeddableStateWithType = EmbeddableStateWithType &
     type: typeof LENS_EMBEDDABLE_TYPE;
   };
 
-export type LensEmbeddableRegistryDefinition =
-  EmbeddableRegistryDefinition<LensEmbeddableStateWithType>;
+export type LensLegacyPersistableStateDefinition =
+  LegacyPersistableStateDefinition<LensEmbeddableStateWithType>;

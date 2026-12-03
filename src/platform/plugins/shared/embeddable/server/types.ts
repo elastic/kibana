@@ -10,15 +10,15 @@
 import type { PersistableState, PersistableStateDefinition } from '@kbn/kibana-utils-plugin/common';
 import type { EmbeddableStateWithType } from './persistable_state/types';
 
-export type EmbeddableFactoryRegistry = Map<string, EmbeddableRegistryItem>;
+export type EmbeddableFactoryRegistry = Map<string, LegacyPersistableStateItem>;
 
-export interface EmbeddableRegistryItem<
+export interface LegacyPersistableStateItem<
   P extends EmbeddableStateWithType = EmbeddableStateWithType,
 > extends PersistableState<P> {
   id: string;
 }
 
-export interface EmbeddableRegistryDefinition<
+export interface LegacyPersistableStateDefinition<
   P extends EmbeddableStateWithType = EmbeddableStateWithType,
 > extends PersistableStateDefinition<P> {
   id: string;

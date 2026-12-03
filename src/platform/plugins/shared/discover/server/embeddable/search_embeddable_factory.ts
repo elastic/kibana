@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { EmbeddableRegistryDefinition } from '@kbn/embeddable-plugin/server';
+import type { LegacyPersistableStateDefinition } from '@kbn/embeddable-plugin/server';
 import { SEARCH_EMBEDDABLE_TYPE } from '@kbn/discover-utils';
 
-export const createSearchEmbeddableFactory = (): EmbeddableRegistryDefinition => ({
+export const createSearchEmbeddableFactory = (): LegacyPersistableStateDefinition => ({
   id: SEARCH_EMBEDDABLE_TYPE,
 });
