@@ -165,6 +165,21 @@ describe('generateMaintenanceWindowEvents', () => {
     expect(result[result.length - 1].gte).toEqual('2023-03-30T00:00:00.000Z');
   });
 
+  it('should generate a single event for a one-time schedule without recurring', () => {
+    const result = generateMaintenanceWindowEvents({
+      expirationDate: moment(new Date('2023-02-27T00:00:00.000Z'))
+        .tz('UTC')
+        .add(2, 'years')
+        .toISOString(),
+      schedule: {
+        duration: '1h',
+        start: '2023-02-27T00:00:00.000Z',
+      },
+    });
+
+    expect(result).toEqual([{ gte: '2023-02-27T00:00:00.000Z', lte: '2023-02-27T01:00:00.000Z' }]);
+  });
+
   describe('shouldRegenerateEvents', () => {
     it('should return true if duration has changed', () => {
       expect(
