@@ -236,7 +236,10 @@ describe('Stability', () => {
       showsAndroid: true,
       showsIos: true,
     });
-    expect(jest.mocked(AnrRateChart).mock.calls[0][0]).toEqual({ anr: FREEZE_RATES.anr });
+    expect(jest.mocked(AnrRateChart).mock.calls[0][0]).toEqual({
+      anr: FREEZE_RATES.anr,
+      onTimeRangeSelect: setTimeRange,
+    });
     expect(jest.mocked(DeviceAnrTable).mock.calls[0][0]).toEqual({
       devices: FREEZE_RATES.devices,
     });

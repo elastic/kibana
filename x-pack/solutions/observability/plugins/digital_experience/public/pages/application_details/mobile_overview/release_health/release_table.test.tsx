@@ -218,7 +218,9 @@ describe('ReleaseTable', () => {
 
   it("shows no freeze rate, not a 0%, for a release whose platforms' SDKs reported no freeze", async () => {
     const releases = RELEASES.map((release) =>
-      release.release === '1.5.0' ? { ...release, freezesReported: false, freezeRate: null } : release
+      release.release === '1.5.0'
+        ? { ...release, freezesReported: false, freezeRate: null }
+        : release
     );
     render(
       <SortedTable
@@ -276,9 +278,9 @@ describe('ReleaseTable', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       "Couldn't check whether EDOT reports this application's freezes"
     );
-    expect(within(row('2.0.0')).getByTestId('digitalExperienceMobileReleaseCrashRate')).toHaveTextContent(
-      '0.50%'
-    );
+    expect(
+      within(row('2.0.0')).getByTestId('digitalExperienceMobileReleaseCrashRate')
+    ).toHaveTextContent('0.50%');
   });
 
   it('shows the share of sessions with a freeze with two decimals, and "Not enough data" below the floor', async () => {

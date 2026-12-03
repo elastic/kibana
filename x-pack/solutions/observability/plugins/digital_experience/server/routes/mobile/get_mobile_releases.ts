@@ -181,7 +181,9 @@ export const getMobileReleases = async ({
   const fetchFreezeReports = (): Promise<FreezeReports | null> =>
     getFreezeReports({ esClient, serviceName: filters.serviceName, start, end, environment }).catch(
       (error: Error) => {
-        logger.warn(`Couldn't read whether ${filters.serviceName} reports freezes: ${error.message}`);
+        logger.warn(
+          `Couldn't read whether ${filters.serviceName} reports freezes: ${error.message}`
+        );
         return null;
       }
     );

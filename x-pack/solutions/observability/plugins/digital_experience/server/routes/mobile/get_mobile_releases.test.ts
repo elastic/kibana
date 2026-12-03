@@ -310,12 +310,12 @@ describe('getMobileReleases', () => {
 
     const { releases } = await run();
 
-    expect(releases.map(({ freezesReported, freezeRate }) => [freezesReported, freezeRate])).toEqual(
-      [
-        [false, null],
-        [false, null],
-      ]
-    );
+    expect(
+      releases.map(({ freezesReported, freezeRate }) => [freezesReported, freezeRate])
+    ).toEqual([
+      [false, null],
+      [false, null],
+    ]);
     // Of the whole application, over the range or the 30 days before its end
     const [request] = requests('reports');
     expect(request.params).toEqual([{ service_name: 'shop-mobile' }]);
