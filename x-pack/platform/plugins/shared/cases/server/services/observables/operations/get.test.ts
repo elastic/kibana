@@ -10,7 +10,11 @@ import type { SavedObject, SavedObjectsRawDoc, SavedObjectsRawDocSource } from '
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { serializerMock } from '@kbn/core-saved-objects-base-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { CASE_OBSERVABLE_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../../common/constants';
+import {
+  CASE_OBSERVABLE_SAVED_OBJECT,
+  CASE_SAVED_OBJECT,
+  MAX_DOCS_PER_PAGE,
+} from '../../../../common/constants';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
 import {
   attributes,
@@ -358,6 +362,34 @@ describe('ObservableGetter', () => {
         })
       );
     });
+
+    it(`searches with a perPage of up to ${MAX_DOCS_PER_PAGE}`, async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
+
+      await getter.findPage({
+        caseId: CASE_ID,
+        perPage: MAX_DOCS_PER_PAGE,
+        sortField: 'createdAt',
+        sortOrder: 'asc',
+      });
+
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({ size: MAX_DOCS_PER_PAGE })
+      );
+    });
+
+    it.each([0, MAX_DOCS_PER_PAGE + 1])(
+      'rejects a perPage of %s with a 400 without searching',
+      async (perPage) => {
+        await expect(
+          getter.findPage({ caseId: CASE_ID, perPage, sortField: 'createdAt', sortOrder: 'asc' })
+        ).rejects.toMatchObject({
+          message: `perPage must be from 1 to ${MAX_DOCS_PER_PAGE}, got ${perPage}`,
+          output: { statusCode: 400 },
+        });
+        expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('getPreviews', () => {
@@ -452,5 +484,27 @@ describe('ObservableGetter', () => {
       );
       expect(previews.get('case-1')).toEqual({ count: 3, oldest: [] });
     });
+
+    it('keeps the oldest 100 objects at most', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
+
+      await getter.getPreviews(['case-1'], 100);
+
+      expect(unsecuredSavedObjectsClient.search.mock.calls[0][0]).toHaveProperty(
+        'aggs.refs.aggs.cases.aggs.caseIds.aggs.reverse.aggs.oldest.top_hits.size',
+        100
+      );
+    });
+
+    it.each([-1, 101])(
+      'rejects a preview size of %s with a 400 without searching',
+      async (previewSize) => {
+        await expect(getter.getPreviews(['case-1'], previewSize)).rejects.toMatchObject({
+          message: `previewSize must be from 0 to 100, got ${previewSize}`,
+          output: { statusCode: 400 },
+        });
+        expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
+      }
+    );
   });
 });

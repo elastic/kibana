@@ -8,7 +8,11 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { SavedObject, SavedObjectsRawDoc, SavedObjectsRawDocSource } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
-import { CASE_OBSERVABLE_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../../common/constants';
+import {
+  CASE_OBSERVABLE_SAVED_OBJECT,
+  CASE_SAVED_OBJECT,
+  MAX_DOCS_PER_PAGE,
+} from '../../../../common/constants';
 import type { Observable } from '../../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
 import type {
@@ -20,6 +24,7 @@ import type {
 } from '../types';
 import type { PreviewAggregations } from '../utils';
 import {
+  assertSizeInRange,
   buildPreviewAggregations,
   buildSort,
   caseObservablesQuery,
@@ -34,6 +39,9 @@ import {
 
 /** Hits one search reads when it walks every match. */
 const SCAN_PAGE_SIZE = 5_000;
+
+/** The default `index.max_inner_result_window`; a larger `top_hits` size fails the search. */
+const MAX_PREVIEW_SIZE = 100;
 
 /** Reads `cases-observables` objects. Searches run in the request's space. */
 export class ObservableGetter {
@@ -117,7 +125,10 @@ export class ObservableGetter {
     );
   }
 
-  /** One page of a case's observables, paged with `search_after`. */
+  /**
+   * One page of a case's observables, paged with `search_after`. `perPage` must be from 1 to
+   * `MAX_DOCS_PER_PAGE`, the index's `max_result_window`.
+   */
   public async findPage({
     caseId,
     perPage,
@@ -127,6 +138,8 @@ export class ObservableGetter {
     typeKeys,
     search,
   }: FindObservablesPageArgs): Promise<{ items: ObservablesPageItem[]; total: number }> {
+    assertSizeInRange('perPage', perPage, { min: 1, max: MAX_DOCS_PER_PAGE });
+
     return logged(
       this.context.log,
       `find a page of the observables of case ${caseId}`,
@@ -164,13 +177,15 @@ export class ObservableGetter {
 
   /**
    * For each case, how many objects it holds and its oldest `previewSize` of them, in one search
-   * for every case. Cases without objects are left out. `previewSize` 0 returns counts only; it
-   * must not exceed the index's `max_inner_result_window` (100 by default).
+   * for every case. Cases without objects are left out. `previewSize` must be from 0, which
+   * returns counts only, to `MAX_PREVIEW_SIZE`.
    */
   public async getPreviews(
     caseIds: string[],
     previewSize: number
   ): Promise<Map<string, ObservablesPreview>> {
+    assertSizeInRange('previewSize', previewSize, { min: 0, max: MAX_PREVIEW_SIZE });
+
     const previews = new Map<string, ObservablesPreview>();
     const uniqueCaseIds = [...new Set(caseIds)];
 

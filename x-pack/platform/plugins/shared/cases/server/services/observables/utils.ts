@@ -32,6 +32,19 @@ export const throwOnErrors = (
   }
 };
 
+/** Throws a 400 when a search size is outside `min` to `max`, before Elasticsearch fails the search. */
+export const assertSizeInRange = (
+  name: string,
+  size: number,
+  { min, max }: { min: number; max: number }
+): void => {
+  if (size >= min && size <= max) {
+    return;
+  }
+
+  throw Boom.badRequest(`${name} must be from ${min} to ${max}, got ${size}`);
+};
+
 /** Runs `operation`, logging the attempt at debug and a failure at error before rethrowing it. */
 export const logged = async <T>(
   log: Logger,
@@ -144,8 +157,7 @@ export interface PreviewAggregations {
 
 /**
  * Buckets the objects by case, counting each case's objects and, unless `previewSize` is 0, keeping
- * its oldest `previewSize`, which must not exceed the index's `max_inner_result_window` (100 by
- * default).
+ * its oldest `previewSize`.
  */
 export const buildPreviewAggregations = (
   caseIds: string[],

@@ -36,10 +36,11 @@ export const createCaseObservableSavedObjectType = (): SavedObjectsType => ({
         type: 'keyword',
         ignore_above: 1024,
       },
+      /*
       description: {
         type: 'keyword',
-        ignore_above: 1024,
       },
+       */
       source_attachment_id: {
         type: 'keyword',
         ignore_above: 1024,
