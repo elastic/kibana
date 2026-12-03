@@ -8,8 +8,21 @@
  */
 
 import { commandStep } from '../helpers.ts';
-import { gcpImageAgent, onDemandAgent } from '../presets.ts';
+import { gcpImageAgent, onDemandAgent, retry, spotAgent, spotZones } from '../presets.ts';
 import type { Step } from '../types.ts';
+
+const buildCloudImage = commandStep({
+  command: '.buildkite/scripts/steps/cloud/build_cloud_image.sh',
+  label: 'Build Cloud Image',
+  key: 'build_cloud_image',
+  agents: spotAgent('n2-standard-16', spotZones.n2),
+  timeout_in_minutes: 60,
+  retry: retry.agentLoss,
+});
+
+export const buildCloudImageSteps = (): readonly Step[] => [
+  { ...buildCloudImage, soft_fail: true },
+];
 
 // Cloud deploy keys are only granted to kibana-deploy-cloud-from-pr, so the PR build hands the deploy off to it
 export const deployCloudSteps = (): readonly Step[] => [
