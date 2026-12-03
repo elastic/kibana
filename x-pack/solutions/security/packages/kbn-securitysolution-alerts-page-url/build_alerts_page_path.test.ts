@@ -55,7 +55,7 @@ describe('buildAlertsPagePath', () => {
     const path = buildAlertsPagePath(['a&b', 'c#d', 'e+f'], '2026-09-01T00:00:00.000Z');
 
     const params = new URLSearchParams(path);
-    expect([...params.keys()]).toHaveLength(4);
+    expect([...params.keys()]).toHaveLength(3);
     expect(path).not.toMatch(/#/);
     expect(JSON.stringify(decode(params.get('filters') ?? ''))).toContain('e+f');
   });
@@ -81,10 +81,18 @@ describe('buildAlertsPagePath', () => {
     ).toBeGreaterThan(MAX_ALERTS_PAGE_PATH_LENGTH);
   });
 
-  it('asks the page to show building-block alerts, which it hides by default, so a selected one is not missing', () => {
-    const path = buildAlertsPagePath(['a'], '2026-09-01T00:00:00.000Z');
+  it('asks the page to show building-block alerts, which it hides by default, when the caller says the link may select some', () => {
+    const path = buildAlertsPagePath(['a'], '2026-09-01T00:00:00.000Z', {
+      showBuildingBlockAlerts: true,
+    });
 
     expect(decode(new URLSearchParams(path).get('showBuildingBlockAlerts') ?? '')).toBe(true);
+  });
+
+  it('leaves the page on its default for building-block alerts unless asked, so a link does not change the page for alerts it never selects', () => {
+    const path = buildAlertsPagePath(['a'], '2026-09-01T00:00:00.000Z');
+
+    expect(new URLSearchParams(path).has('showBuildingBlockAlerts')).toBe(false);
   });
 
   it('round-trips the ids', () => {
@@ -169,18 +177,27 @@ describe('buildAlertsPageTagPath', () => {
     expect(filter.query.match_phrase).toEqual({ 'kibana.alert.workflow_tags': 'az:proposal:abc' });
   });
 
-  it('asks the page to show building-block alerts, as the ids link does', () => {
-    const path = buildAlertsPageTagPath('az:proposal:abc', createdAt);
+  it('asks the page to show building-block alerts when the caller says the link may select some, as the ids link does', () => {
+    const path = buildAlertsPageTagPath('az:proposal:abc', createdAt, {
+      showBuildingBlockAlerts: true,
+    });
 
     expect(decode(new URLSearchParams(path).get('showBuildingBlockAlerts') ?? '')).toBe(true);
   });
 
-  it('is the same size for any number of alerts and keeps the page params of the ids link', () => {
+  it('leaves the page on its default for building-block alerts unless asked', () => {
     const path = buildAlertsPageTagPath('az:proposal:abc', createdAt);
+
+    expect(new URLSearchParams(path).has('showBuildingBlockAlerts')).toBe(false);
+  });
+
+  it('is the same size for any number of alerts and keeps the page params of the ids link', () => {
+    const options = { showBuildingBlockAlerts: true };
+    const path = buildAlertsPageTagPath('az:proposal:abc', createdAt, options);
 
     expect(path.length).toBeLessThan(1500);
     expect([...new URLSearchParams(path).keys()]).toEqual([
-      ...new URLSearchParams(buildAlertsPagePath(['a'], createdAt)).keys(),
+      ...new URLSearchParams(buildAlertsPagePath(['a'], createdAt, options)).keys(),
     ]);
   });
 
@@ -188,7 +205,7 @@ describe('buildAlertsPageTagPath', () => {
     const DAY_MS = 24 * 60 * 60 * 1000;
     const now = new Date().toISOString();
 
-    const path = buildAlertsPageTagPath('az:proposal:abc', now, 3 * DAY_MS);
+    const path = buildAlertsPageTagPath('az:proposal:abc', now, { keepOpenForMs: 3 * DAY_MS });
 
     const { global } = decode(new URLSearchParams(path).get('timerange') ?? '') as {
       global: { timerange: { to: string } };
