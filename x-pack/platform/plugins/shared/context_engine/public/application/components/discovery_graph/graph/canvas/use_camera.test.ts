@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { FACT_TYPE_PREFIX } from '../../../../common/dreaming';
-import { ZOOM_ENTER_RATIO } from './discovery_constants';
-import { getDiscoveryNodeFillRatioAfterFit } from './use_discovery_camera';
-import { packTypeLayout } from './pack_discovery_layout';
+import { FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
+import { ZOOM_ENTER_RATIO } from '../../discovery_constants';
+import { getDiscoveryNodeFillRatioAfterFit } from './use_camera';
+import { packTypeLayout } from '../../pack_discovery_layout';
 
 const WIDTH = 800;
 const HEIGHT = 600;

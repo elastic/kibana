@@ -16,15 +16,25 @@ import { CONTEXT_ENGINE_UI_EBT } from '../../../../../common/telemetry';
 export type ListKiViewMode = 'list' | 'graph';
 
 interface ListKiHeaderProps {
-  /** Documents that match the status and search filters. */
-  total: number;
+  /** Documents that match the status and search filters. Omitted in graph mode. */
+  total?: number;
   /** True only before the first data arrives. */
-  isLoading: boolean;
-  hasError: boolean;
+  isLoading?: boolean;
+  hasError?: boolean;
   discoverHref?: string;
   viewMode: ListKiViewMode;
   onViewModeChange: (viewMode: ListKiViewMode) => void;
 }
+
+const parseListKiViewMode = (id: string): ListKiViewMode | undefined => {
+  if (id === 'list') {
+    return 'list';
+  }
+  if (id === 'graph') {
+    return 'graph';
+  }
+  return undefined;
+};
 
 const viewModeOptions = [
   {
@@ -33,6 +43,10 @@ const viewModeOptions = [
       defaultMessage: 'List',
     }),
     'data-test-subj': 'contextListKiViewMode-list',
+    ...getEbtProps({
+      element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageListKiPanel,
+      action: CONTEXT_ENGINE_UI_EBT.action.listKi.VIEW_MODE_LIST,
+    }),
   },
   {
     id: 'graph',
@@ -40,14 +54,18 @@ const viewModeOptions = [
       defaultMessage: 'Graph',
     }),
     'data-test-subj': 'contextListKiViewMode-graph',
+    ...getEbtProps({
+      element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageListKiPanel,
+      action: CONTEXT_ENGINE_UI_EBT.action.listKi.VIEW_MODE_GRAPH,
+    }),
   },
 ];
 
 /** The row above the tiles: count, Discover link and the List/Graph toggle. */
 export const ListKiHeader = ({
   total,
-  isLoading,
-  hasError,
+  isLoading = false,
+  hasError = false,
   discoverHref,
   viewMode,
   onViewModeChange,
@@ -72,9 +90,11 @@ export const ListKiHeader = ({
     [euiTheme]
   );
 
+  const showCount = total !== undefined;
+
   return (
     <div css={styles.row} data-test-subj="contextListKiHeader">
-      {isLoading ? (
+      {showCount && isLoading ? (
         <EuiSkeletonTitle
           size="xs"
           css={styles.countSkeleton}
@@ -82,7 +102,7 @@ export const ListKiHeader = ({
         />
       ) : null}
       {/* The list shows the error; a count of 0 next to it would be wrong. */}
-      {!isLoading && !hasError ? (
+      {showCount && !isLoading && !hasError ? (
         <EuiText size="m">
           <h3 data-test-subj="contextListKiHeaderCount">
             <FormattedMessage
@@ -118,7 +138,12 @@ export const ListKiHeader = ({
           })}
           options={viewModeOptions}
           idSelected={viewMode}
-          onChange={(id) => onViewModeChange(id === 'graph' ? 'graph' : 'list')}
+          onChange={(id) => {
+            const nextMode = parseListKiViewMode(id);
+            if (nextMode !== undefined) {
+              onViewModeChange(nextMode);
+            }
+          }}
           buttonSize="s"
           data-test-subj="contextListKiViewMode"
         />

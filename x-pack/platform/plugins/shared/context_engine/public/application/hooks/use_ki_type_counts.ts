@@ -14,6 +14,9 @@ import { getErrorMessage } from '../utils/get_error_message';
 import { contextEngineQueryKeys } from './query_keys';
 import { useKibana } from './use_kibana';
 
+/** Stable key segment when `aiIndexId` is missing (`@kbn/react-query` does not export skipToken). */
+const KI_TYPE_COUNTS_IDLE_KEY = '_idle' as const;
+
 interface UseKiTypeCountsArgs {
   aiIndexId: string | undefined;
   enabled?: boolean;
@@ -29,15 +32,20 @@ export const useKiTypeCounts = ({
     services: { http, notifications },
   } = useKibana();
 
+  const canFetch = enabled && aiIndexId !== undefined;
+
   const queryResult = useQuery<ListKiTypeCountsResponse, Error>({
-    queryKey: contextEngineQueryKeys.aiIndex.kiTypeCounts(aiIndexId ?? ''),
+    queryKey: contextEngineQueryKeys.aiIndex.kiTypeCounts(
+      canFetch ? aiIndexId : KI_TYPE_COUNTS_IDLE_KEY
+    ),
     queryFn: ({ signal }) => {
-      if (!aiIndexId) {
+      if (aiIndexId === undefined) {
         throw new Error('AI index id is required');
       }
       return listKiTypeCounts(http, { aiIndexId, signal });
     },
-    enabled: enabled && aiIndexId !== undefined,
+    enabled: canFetch,
+    refetchOnWindowFocus: false,
   });
 
   const { error, isLoading } = queryResult;

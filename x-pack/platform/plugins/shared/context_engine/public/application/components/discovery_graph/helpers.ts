@@ -5,9 +5,11 @@
  * 2.0.
  */
 
-import { i18n } from '@kbn/i18n';
-import type { DiscoveryGroupId } from './discovery_types';
+import type { LevelId } from './graph/levels';
 
+export const getNodeId = (level: LevelId, key: string): string => `${level}:${key}`;
+
+/** Cuts `label` to `maxChars` characters, ending with an ellipsis when it was cut. */
 export const truncateLabel = (label: string, maxChars: number): string => {
   if (maxChars < 1) {
     return '';
@@ -19,15 +21,4 @@ export const truncateLabel = (label: string, maxChars: number): string => {
     return '…';
   }
   return `${label.slice(0, maxChars - 1)}…`;
-};
-
-export const getGroupLabel = (group: DiscoveryGroupId): string => {
-  if (group === 'fact') {
-    return i18n.translate('xpack.contextEngine.discoveryGraph.factsGroupLabel', {
-      defaultMessage: 'Facts',
-    });
-  }
-  return i18n.translate('xpack.contextEngine.discoveryGraph.entitiesGroupLabel', {
-    defaultMessage: 'Entities',
-  });
 };

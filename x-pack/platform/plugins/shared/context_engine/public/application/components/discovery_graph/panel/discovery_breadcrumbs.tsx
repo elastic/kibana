@@ -8,8 +8,7 @@
 import { EuiBreadcrumbs, type EuiBreadcrumb } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
-import { getGroupLabel } from './discovery_labels';
-import type { DiscoveryFocus } from './discovery_types';
+import type { DiscoveryFocus, DiscoveryLayout } from '../types';
 
 const rootCrumbLabel = i18n.translate('xpack.contextEngine.discoveryGraph.breadcrumbs.all', {
   defaultMessage: 'All',
@@ -21,49 +20,28 @@ const breadcrumbsAriaLabel = i18n.translate(
 );
 
 export interface DiscoveryBreadcrumbsProps {
+  layout: DiscoveryLayout;
   focus: DiscoveryFocus;
-  typeLabel?: string;
   onFocusChange: (focus: DiscoveryFocus) => void;
 }
 
 export const DiscoveryBreadcrumbs = ({
+  layout,
   focus,
-  typeLabel,
   onFocusChange,
 }: DiscoveryBreadcrumbsProps): React.ReactElement => {
   const breadcrumbs = useMemo((): EuiBreadcrumb[] => {
-    const crumbs: EuiBreadcrumb[] = [
-      {
-        text: rootCrumbLabel,
-        onClick:
-          focus.level !== 'root'
-            ? () => {
-                onFocusChange({ level: 'root' });
-              }
-            : undefined,
-      },
-    ];
-
-    if (focus.level === 'group' || focus.level === 'type') {
-      crumbs.push({
-        text: getGroupLabel(focus.group),
-        onClick:
-          focus.level === 'type'
-            ? () => {
-                onFocusChange({ level: 'group', group: focus.group });
-              }
-            : undefined,
-      });
-    }
-
-    if (focus.level === 'type' && typeLabel !== undefined) {
-      crumbs.push({
-        text: typeLabel,
-      });
-    }
-
-    return crumbs;
-  }, [focus, onFocusChange, typeLabel]);
+    const labels = [rootCrumbLabel, ...focus.map((id) => layout.byId.get(id)?.label ?? id)];
+    return labels.map((text, index) => ({
+      text,
+      onClick:
+        index < focus.length
+          ? () => {
+              onFocusChange(focus.slice(0, index));
+            }
+          : undefined,
+    }));
+  }, [focus, layout.byId, onFocusChange]);
 
   return (
     <EuiBreadcrumbs

@@ -7,32 +7,16 @@
 
 import { getViewportForBounds, useReactFlow } from '@xyflow/react';
 import { useCallback } from 'react';
-import { getFocusNode } from './compute_focus';
-import { CAMERA_DURATION_MS, FIT_PADDING } from './discovery_constants';
-import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from './discovery_types';
+import { CAMERA_DURATION_MS, FIT_PADDING, MAX_ZOOM, MIN_ZOOM } from '../../constants';
+import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from '../../types';
+import { getCircleBounds } from '../geometry';
+import { getFocusId } from '../focus/focus';
 
 export interface DiscoveryCameraFlyOptions {
   duration?: number;
 }
 
-export interface DiscoveryFitBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-const DEFAULT_MIN_ZOOM = 0.1;
-const DEFAULT_MAX_ZOOM = 40;
-
-export const getDiscoveryNodeFitBounds = (
-  node: Pick<DiscoveryNode, 'cx' | 'cy' | 'r'>
-): DiscoveryFitBounds => ({
-  x: node.cx - node.r,
-  y: node.cy - node.r,
-  width: node.r * 2,
-  height: node.r * 2,
-});
+export type DiscoveryCamera = ReturnType<typeof useDiscoveryCamera>;
 
 /** Circle diameter as a fraction of the viewport's shorter side after `fitBounds` with FIT_PADDING. */
 export const getDiscoveryNodeFillRatioAfterFit = (
@@ -40,8 +24,8 @@ export const getDiscoveryNodeFillRatioAfterFit = (
   width: number,
   height: number,
   {
-    minZoom = DEFAULT_MIN_ZOOM,
-    maxZoom = DEFAULT_MAX_ZOOM,
+    minZoom = MIN_ZOOM,
+    maxZoom = MAX_ZOOM,
     padding = FIT_PADDING,
   }: {
     minZoom?: number;
@@ -49,25 +33,18 @@ export const getDiscoveryNodeFillRatioAfterFit = (
     padding?: number;
   } = {}
 ): number => {
-  const bounds = getDiscoveryNodeFitBounds(node);
-  const { zoom } = getViewportForBounds(
-    bounds,
-    width,
-    height,
-    minZoom,
-    maxZoom,
-    padding
-  );
+  const bounds = getCircleBounds(node);
+  const { zoom } = getViewportForBounds(bounds, width, height, minZoom, maxZoom, padding);
   return (node.r * 2 * zoom) / Math.min(width, height);
 };
 
-export const useDiscoveryCamera = (layout: DiscoveryLayout | undefined) => {
+export const useDiscoveryCamera = (layout: DiscoveryLayout) => {
   const { fitBounds } = useReactFlow();
 
   const flyToNode = useCallback(
     (node: DiscoveryNode, opts: DiscoveryCameraFlyOptions = {}) => {
       const duration = opts.duration ?? CAMERA_DURATION_MS;
-      fitBounds(getDiscoveryNodeFitBounds(node), {
+      fitBounds(getCircleBounds(node), {
         padding: FIT_PADDING,
         duration,
         interpolate: 'smooth',
@@ -78,11 +55,8 @@ export const useDiscoveryCamera = (layout: DiscoveryLayout | undefined) => {
 
   const flyToFocus = useCallback(
     (focus: DiscoveryFocus, opts: DiscoveryCameraFlyOptions = {}) => {
-      if (layout === undefined) {
-        return;
-      }
       const duration = opts.duration ?? CAMERA_DURATION_MS;
-      if (focus.level === 'root') {
+      if (focus.length === 0) {
         fitBounds(layout.worldBounds, {
           padding: FIT_PADDING,
           duration,
@@ -90,7 +64,7 @@ export const useDiscoveryCamera = (layout: DiscoveryLayout | undefined) => {
         });
         return;
       }
-      const focusNode = getFocusNode(layout, focus);
+      const focusNode = layout.byId.get(getFocusId(focus));
       if (focusNode === undefined) {
         return;
       }

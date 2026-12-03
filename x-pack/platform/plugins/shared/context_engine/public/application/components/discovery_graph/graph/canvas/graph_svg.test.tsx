@@ -8,8 +8,8 @@
 import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { DiscoveryGraphSvg } from './discovery_graph_svg';
-import type { DiscoveryNode } from './discovery_types';
+import { DiscoveryGraphSvg } from './graph_svg';
+import type { DiscoveryNode } from '../../types';
 
 const baseNode = {
   cx: 100,

@@ -27,8 +27,14 @@ export const MAX_DREAMING_WORKFLOW_ID_LENGTH = 1024;
 export const FACT_TYPE_PREFIX = 'fact.';
 export const ENTITY_TYPE_PREFIX = 'entity.';
 
+export const DREAMED_KI_TYPE_PREFIXES = [FACT_TYPE_PREFIX, ENTITY_TYPE_PREFIX] as const;
+
 export const isDreamedKiType = (type: string): boolean =>
-  type.startsWith(FACT_TYPE_PREFIX) || type.startsWith(ENTITY_TYPE_PREFIX);
+  DREAMED_KI_TYPE_PREFIXES.some((prefix) => type.startsWith(prefix));
+
+/** ES|QL `WHERE` clause matching dreamed `fact.*` and `entity.*` types. */
+export const dreamedKiTypeEsqlCondition = (): string =>
+  DREAMED_KI_TYPE_PREFIXES.map((prefix) => `STARTS_WITH(type, "${prefix}")`).join(' OR ');
 
 /** The KI types of the memories dreaming reads. */
 export const DREAMING_MEMORY_KI_TYPES: readonly string[] = [
