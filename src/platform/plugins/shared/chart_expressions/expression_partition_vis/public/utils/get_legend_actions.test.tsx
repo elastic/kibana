@@ -105,8 +105,7 @@ const esqlVisDataWithRenamedComputedColumn: Datatable = {
 };
 
 /**
- * ES|QL vis data where col-0-2 is a non-filterable computed date column. The warning text is
- * suppressed for dates (product decision), but the actions must still be disabled and inert.
+ * ES|QL vis data where col-0-2 is a computed date column.
  */
 const esqlVisDataWithComputedDateColumn: Datatable = {
   ...visData,
@@ -206,13 +205,20 @@ describe('getLegendActions', () => {
       await screen.findByRole('menuitem', { name: 'Filter for' });
     });
 
-    it('does not render an action button for a computed date column with no other actions', () => {
-      // A computed date column is not filtered with a value (the time range is what changes), and
-      // there are no other cell actions here, so the button is omitted instead of showing nothing.
-      // The filter is allowed, so the column is what makes the difference.
-      const Component = getComputedColumnLegendActions(esqlVisDataWithComputedDateColumn);
-      renderWithKibanaRenderContext(<Component {...seriesProps} />);
-      expect(screen.queryByRole('button', { name: /legend actions/i })).not.toBeInTheDocument();
+    it('enables the filter actions for a computed date column, as for the other computed columns', async () => {
+      const Component = getLegendActions(
+        jest.fn().mockResolvedValue(true),
+        makeGetFilterEventData(esqlVisDataWithComputedDateColumn),
+        jest.fn(),
+        [],
+        visParams,
+        esqlVisDataWithComputedDateColumn,
+        fieldFormatsMock as unknown as FieldFormatsStart
+      );
+      await renderAndOpen(Component);
+      await waitFor(() => {
+        expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
+      });
     });
 
     it('does not disable filter actions or show a warning for a renamed computed column', async () => {

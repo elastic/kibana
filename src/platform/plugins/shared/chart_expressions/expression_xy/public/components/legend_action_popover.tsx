@@ -29,9 +29,7 @@ export const LegendActionPopover: React.FunctionComponent<{
   onFilter: (param?: { negate?: boolean }) => void;
   /** Compatible actions to be added to the popover actions. */
   legendCellValueActions?: LegendCellValueActions;
-  /** When true, the built-in Filter for / Filter out items are not shown. */
-  hideFilterActions?: boolean;
-}> = ({ label, onFilter, legendCellValueActions = [], hideFilterActions = false }) => {
+}> = ({ label, onFilter, legendCellValueActions = [] }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [ref, onClose] = useLegendAction<HTMLDivElement>();
   // `useLegendAction` returns a new `onClose` each render; keep the latest so `closePopover` stays stable
@@ -75,7 +73,7 @@ export const LegendActionPopover: React.FunctionComponent<{
     });
 
     const filterPanelItems = (
-      !hideFilterActions && !hasFilterCellAction(legendCellValueActions) ? defaultFilterActions : []
+      !hasFilterCellAction(legendCellValueActions) ? defaultFilterActions : []
     ).map(toMenuItem);
 
     const cellValuePanelItems = legendCellValueActions.map(toMenuItem);
@@ -87,7 +85,7 @@ export const LegendActionPopover: React.FunctionComponent<{
         items: [...filterPanelItems, ...cellValuePanelItems],
       },
     ];
-  }, [label, legendCellValueActions, onFilter, hideFilterActions, closePopover]);
+  }, [label, legendCellValueActions, onFilter, closePopover]);
 
   if (!panels[0]?.items?.length) {
     return null;

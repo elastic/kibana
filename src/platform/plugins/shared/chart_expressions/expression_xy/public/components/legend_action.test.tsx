@@ -359,10 +359,7 @@ describe('getLegendAction', () => {
     // there is nothing to explain, as the column can be filtered
   });
 
-  it('omits Filter for/out for a non-filterable computed date column, but keeps other cell actions', async () => {
-    // A computed date column is not filtered with a value (the time range is what changes), so
-    // disabled Filter for/out buttons with nothing to explain them would be confusing: they're omitted
-    // even though the popover itself still renders for the other (unrelated) cell actions.
+  it('shows Filter for/out for a computed date column, as for the other computed columns', async () => {
     const tableWithComputedDateColumn: Datatable = {
       ...table,
       meta: { type: ESQL_TABLE_TYPE },
@@ -387,61 +384,8 @@ describe('getLegendAction', () => {
     const Component = buildComponent({ ...sampleLayer, table: tableWithComputedDateColumn });
     await renderAndOpen(Component, makeSeriesProps("Women's Accessories"));
     expect(await screen.findByText('Action 1')).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Filter for' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Filter out' })).not.toBeInTheDocument();
-  });
-
-  it('does not render an action button for a non-filterable computed date column with no other actions', () => {
-    const tableWithComputedDateColumn: Datatable = {
-      ...table,
-      meta: { type: ESQL_TABLE_TYPE },
-      columns: table.columns.map((col) =>
-        col.id === 'splitAccessorId'
-          ? {
-              ...col,
-              isComputedColumn: true,
-              meta: {
-                ...col.meta,
-                type: 'date',
-                sourceParams: {
-                  ...col.meta.sourceParams,
-                  sourceField: col.name,
-                  isSourceFieldFilterable: false,
-                },
-              },
-            }
-          : col
-      ),
-    };
-    const Component = getLegendAction(
-      [{ ...sampleLayer, table: tableWithComputedDateColumn }],
-      jest.fn(),
-      [[]],
-      {
-        first: {
-          splitSeriesAccessors: {
-            splitAccessorId: {
-              format: { id: 'string' },
-              formatter: {
-                convertToText(x: unknown) {
-                  return x;
-                },
-              } as FieldFormat,
-            },
-          },
-        } as unknown as LayerFieldFormats,
-      },
-      {
-        first: {
-          table: tableWithComputedDateColumn,
-          invertedRawValueMap,
-          formattedColumns: {},
-        },
-      },
-      {}
-    );
-    renderWithKibanaRenderContext(<Component {...makeSeriesProps("Women's Accessories")} />);
-    expect(screen.queryByRole('button', { name: /legend actions/i })).not.toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Filter for' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeInTheDocument();
   });
 
   it('does not disable filter actions for a renamed computed column', async () => {

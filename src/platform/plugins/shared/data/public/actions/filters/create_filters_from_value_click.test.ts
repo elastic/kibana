@@ -364,11 +364,44 @@ describe('createFiltersFromClickEvent', () => {
         expect(mockToFilterableSource).not.toHaveBeenCalled();
       });
 
-      test('does not create a filter for a computed date column', async () => {
-        table.columns[0].isComputedColumn = true;
-        table.columns[0].meta!.type = 'date';
+      describe('computed date column', () => {
+        beforeEach(() => {
+          table.columns[0].isComputedColumn = true;
+          table.columns[0].meta!.type = 'date';
+        });
 
-        expect(await createFilterESQL(table, 0, 0)).toEqual([]);
+        test('creates an ES|QL filter, with the date as text when the value is the epoch', async () => {
+          table.rows[0][table.columns[0].id] = 1700000000000;
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter).toHaveLength(1);
+          expect(filter[0].meta.kind).toBe('esql');
+          expect(filter[0].query).toEqual({
+            match_phrase: { message: '2023-11-14T22:13:20.000Z' },
+          });
+        });
+
+        test('keeps a date that is already text', async () => {
+          table.rows[0][table.columns[0].id] = '2023-11-14T22:13:20.000Z';
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter[0].query).toEqual({
+            match_phrase: { message: '2023-11-14T22:13:20.000Z' },
+          });
+        });
+
+        test('writes every date of several values as text', async () => {
+          table.rows[0][table.columns[0].id] = [1700000000000, 1700003600000];
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter[0].meta.params).toEqual([
+            '2023-11-14T22:13:20.000Z',
+            '2023-11-14T23:13:20.000Z',
+          ]);
+        });
       });
 
       test('targets the query column, not the custom Lens label, for a computed column', async () => {

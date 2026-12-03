@@ -18,8 +18,6 @@ import type { Datatable } from '@kbn/expressions-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import { FILTER_CELL_ACTION_TYPE } from '@kbn/cell-actions/constants';
 import type { IInterpreterRenderEvent } from '@kbn/expressions-plugin/common';
-import { ESQL_TABLE_TYPE } from '@kbn/data-plugin/common';
-import { isFilterableColumnSet } from '@kbn/chart-expressions-common';
 import type { PartitionVisParams } from '../../common/types';
 import type { CellValueAction, ColumnCellValueActions, FilterEvent } from '../types';
 import { getSeriesValueColumnIndex, getFilterPopoverTitle } from './filter_helpers';
@@ -61,15 +59,12 @@ export const getLegendActions = (
     );
     const [ref, onClose] = useLegendAction<HTMLDivElement>();
 
-    const isEsqlMode = visData.meta?.type === ESQL_TABLE_TYPE;
     // column may be undefined when columnIndex === -1; the early return below ensures it is
     // non-null for the rest of the component.
     const column = columnIndex !== -1 ? visData.columns[columnIndex] : undefined;
-    // The columns that the query creates are filtered with an ES|QL filter, except the date ones
-    const isComputedColumnFilterable = !isEsqlMode || !column || isFilterableColumnSet([column]);
 
     useEffect(() => {
-      if (!canFilter || !filterData || !isComputedColumnFilterable) {
+      if (!canFilter || !filterData) {
         setIsFilterable(false);
         return;
       }
@@ -77,7 +72,7 @@ export const getLegendActions = (
       // while the promise is in flight.
       setIsFilterable(true);
       (async () => setIsFilterable(await canFilter(filterData)))();
-    }, [filterData, isComputedColumnFilterable]);
+    }, [filterData]);
 
     if (columnIndex === -1 || !column) {
       return null;
@@ -96,12 +91,7 @@ export const getLegendActions = (
 
     const panelItems: EuiContextMenuPanelDescriptor['items'] = [];
 
-    if (
-      isComputedColumnFilterable &&
-      !hasFilterCellAction(compatibleCellActions) &&
-      isFilterable &&
-      filterData
-    ) {
+    if (!hasFilterCellAction(compatibleCellActions) && isFilterable && filterData) {
       panelItems.push(
         {
           name: filterForValueLabel,

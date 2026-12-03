@@ -143,6 +143,19 @@ type RawColumnValue = string | number | boolean | (string | number | boolean)[] 
 const isUnfilterableComputedColumn = (column: DatatableColumn): boolean =>
   column.isComputedColumn === true && column.meta?.sourceParams?.isSourceFieldFilterable !== true;
 
+// A date is compared in ES|QL with a date or a string, not with a number, and a chart can give the
+// epoch in milliseconds
+const toEsqlDateValue = (value: RawColumnValue, column: DatatableColumn): RawColumnValue => {
+  if (column.meta?.type !== 'date') {
+    return value;
+  }
+  const toIsoString = (item: string | number | boolean) => {
+    const date = typeof item === 'number' ? new Date(item) : undefined;
+    return date && !Number.isNaN(date.getTime()) ? date.toISOString() : item;
+  };
+  return Array.isArray(value) ? value.map(toIsoString) : value == null ? value : toIsoString(value);
+};
+
 // `source` is only the identity of the dataset, which is all that the filters carry
 const buildRawColumnFilter = (
   filterFieldName: string,
@@ -197,18 +210,16 @@ const createFilterFromRawColumnsESQL = async (
   // It can't be a DSL filter, so it is an ES|QL one that is applied to the queries that have the column.
   const isComputedColumn = isUnfilterableComputedColumn(column);
 
-  // this shoould update the time picker, we don't do it for DSL either, should be handled together
-  if (isComputedColumn && column.meta?.type === 'date') {
-    return [];
-  }
-
   if (isComputedColumn) {
     // The filter only needs the identity of the dataset, the schema is not asked for
     const { datasetId, title } = await EsqlSource.resolveDataset({
       query: 'FROM ' + indexPattern,
       http: getHttp(),
     });
-    return buildRawColumnFilter(sourceField, value, column, { id: datasetId, title }).map(
+    return buildRawColumnFilter(sourceField, toEsqlDateValue(value, column), column, {
+      id: datasetId,
+      title,
+    }).map(
       (filter) => ({ ...filter, meta: { ...filter.meta, kind: 'esql' as const } })
     );
   }
