@@ -33,7 +33,10 @@ describe('describeField', () => {
 
     it('reads a counter as delta when start_timestamp moves with each point', () => {
       const facts = describeField(
-        evidence({ timeSeriesMetric: 'counter', startTimestamp: { series: 10, fixed: 1, moving: 9 } })
+        evidence({
+          timeSeriesMetric: 'counter',
+          startTimestamp: { series: 10, fixed: 1, moving: 9 },
+        })
       );
       expect(facts).toMatchObject({
         counter_kind: 'delta',
@@ -44,7 +47,10 @@ describe('describeField', () => {
 
     it('keeps cumulative when start_timestamp is fixed per series', () => {
       const facts = describeField(
-        evidence({ timeSeriesMetric: 'counter', startTimestamp: { series: 4, fixed: 4, moving: 0 } })
+        evidence({
+          timeSeriesMetric: 'counter',
+          startTimestamp: { series: 4, fixed: 4, moving: 0 },
+        })
       );
       expect(facts.counter_kind).toBe('cumulative');
       expect(facts.counter_kind_basis).toBe('source_docs');
@@ -59,7 +65,11 @@ describe('describeField', () => {
 
     it('reads a histogram as delta by convention and percentiles as the recipe', () => {
       const facts = describeField(
-        evidence({ field: 'metrics.rpc_server_duration_milliseconds', mappingType: 'histogram', timeSeriesMetric: 'histogram' })
+        evidence({
+          field: 'metrics.rpc_server_duration_milliseconds',
+          mappingType: 'histogram',
+          timeSeriesMetric: 'histogram',
+        })
       );
       expect(facts).toMatchObject({
         metric_type: 'histogram',
@@ -81,12 +91,16 @@ describe('describeField', () => {
     });
 
     it('falls back to name rules without time_series_metric', () => {
-      expect(describeField(evidence({ field: 'indices.search.query_total', mappingType: 'long' }))).toMatchObject({
+      expect(
+        describeField(evidence({ field: 'indices.search.query_total', mappingType: 'long' }))
+      ).toMatchObject({
         metric_type: 'counter',
         metric_type_basis: 'name',
         counter_kind_basis: 'name',
       });
-      expect(describeField(evidence({ field: 'jvm.mem.heap_used_percent', mappingType: 'long' }))).toMatchObject({
+      expect(
+        describeField(evidence({ field: 'jvm.mem.heap_used_percent', mappingType: 'long' }))
+      ).toMatchObject({
         metric_type: 'gauge',
         metric_type_basis: 'default',
       });
@@ -139,7 +153,9 @@ describe('describeField', () => {
     });
 
     it('prefers the catalog unit over the name', () => {
-      expect(describeField(evidence({ field: 'metrics.rpc.server.duration' }), { unit: 'ms' })).toMatchObject({
+      expect(
+        describeField(evidence({ field: 'metrics.rpc.server.duration' }), { unit: 'ms' })
+      ).toMatchObject({
         unit: 'ms',
         unit_source: 'catalog',
       });
@@ -155,7 +171,8 @@ describe('describeField', () => {
 
     it('turns a ratio far above 100 into other', () => {
       expect(
-        describeField(evidence({ field: 'metrics.queue_ratio', valueRange: { min: 0, max: 4000 } })).unit
+        describeField(evidence({ field: 'metrics.queue_ratio', valueRange: { min: 0, max: 4000 } }))
+          .unit
       ).toBe('other');
     });
 
@@ -193,14 +210,20 @@ describe('describeField', () => {
     it('reads datastore receiver metrics without a service as a dependency, never named by host', () => {
       expect(
         describeField(
-          evidence({ field: 'metrics.redis_clients_connected', dimensions: ['resource.attributes.host.name'] })
+          evidence({
+            field: 'metrics.redis_clients_connected',
+            dimensions: ['resource.attributes.host.name'],
+          })
         ).entity
       ).toEqual({ type: 'dependency', name_field: null });
       expect(
         describeField(
           evidence({
             field: 'metrics.postgresql_backends',
-            dimensions: ['resource.attributes.host.name', 'resource.attributes.service.instance.id'],
+            dimensions: [
+              'resource.attributes.host.name',
+              'resource.attributes.service.instance.id',
+            ],
           })
         ).entity
       ).toEqual({ type: 'dependency', name_field: 'resource.attributes.service.instance.id' });
@@ -213,16 +236,23 @@ describe('describeField', () => {
     });
 
     it('names the workload when there is no service', () => {
-      expect(describeField(evidence({ dimensions: ['attributes.container_name'] })).entity).toEqual({
-        type: 'service',
-        name_field: 'attributes.container_name',
-      });
+      expect(describeField(evidence({ dimensions: ['attributes.container_name'] })).entity).toEqual(
+        {
+          type: 'service',
+          name_field: 'attributes.container_name',
+        }
+      );
     });
 
     it('splits only on series identities when cardinality is unknown', () => {
       const facts = describeField(
         evidence({
-          dimensions: ['resource.attributes.k8s.pod.name', 'resource.attributes.k8s.pod.uid', 'resource.attributes.host.ip', 'resource.attributes.os.description'],
+          dimensions: [
+            'resource.attributes.k8s.pod.name',
+            'resource.attributes.k8s.pod.uid',
+            'resource.attributes.host.ip',
+            'resource.attributes.os.description',
+          ],
         })
       );
       // The pod already is the entity, so its uid splits nothing further.
@@ -241,7 +271,13 @@ describe('describeField', () => {
             'resource.attributes.os.description',
             'attributes.state',
           ],
-          varyingDimensions: ['resource.attributes.k8s.pod.name', 'resource.attributes.k8s.pod.uid', 'resource.attributes.host.ip', 'resource.attributes.os.description', 'attributes.state'],
+          varyingDimensions: [
+            'resource.attributes.k8s.pod.name',
+            'resource.attributes.k8s.pod.uid',
+            'resource.attributes.host.ip',
+            'resource.attributes.os.description',
+            'attributes.state',
+          ],
         })
       );
       expect(facts.series_split).toEqual(['resource.attributes.k8s.pod.name', 'attributes.state']);
@@ -250,7 +286,10 @@ describe('describeField', () => {
     it('always splits on the service instance', () => {
       const facts = describeField(
         evidence({
-          dimensions: ['resource.attributes.service.name', 'resource.attributes.service.instance.id'],
+          dimensions: [
+            'resource.attributes.service.name',
+            'resource.attributes.service.instance.id',
+          ],
           varyingDimensions: [],
         })
       );
@@ -260,15 +299,23 @@ describe('describeField', () => {
     it('combines gauges by the worst series, counts and bytes by sum', () => {
       expect(describeField(evidence({ field: 'metrics.queue_depth' })).combine).toBe('max');
       expect(describeField(evidence({ field: 'metrics.heap_used_bytes' })).combine).toBe('sum');
-      expect(describeField(evidence({ field: 'metrics.cpu_utilization_ratio' })).combine).toBe('max');
+      expect(describeField(evidence({ field: 'metrics.cpu_utilization_ratio' })).combine).toBe(
+        'max'
+      );
     });
 
     it('names the service first and keeps the container as native entity', () => {
       const facts = describeField(
         evidence({ dimensions: ['attributes.container_name', 'resource.attributes.service.name'] })
       );
-      expect(facts.entity).toEqual({ type: 'service', name_field: 'resource.attributes.service.name' });
-      expect(facts.native_entity).toEqual({ type: 'container', name_field: 'attributes.container_name' });
+      expect(facts.entity).toEqual({
+        type: 'service',
+        name_field: 'resource.attributes.service.name',
+      });
+      expect(facts.native_entity).toEqual({
+        type: 'container',
+        name_field: 'attributes.container_name',
+      });
     });
 
     it('falls back to the native entity as a source entity', () => {
@@ -299,7 +346,9 @@ describe('names', () => {
   it('makes storage prefixes, dots and underscores equal', () => {
     expect(canonicalName('resource.attributes.service.name')).toBe('service_name');
     expect(canonicalName('attributes.service_name')).toBe('service_name');
-    expect(canonicalName('metrics.rpc_server_duration_milliseconds')).toBe('rpc_server_duration_milliseconds');
+    expect(canonicalName('metrics.rpc_server_duration_milliseconds')).toBe(
+      'rpc_server_duration_milliseconds'
+    );
   });
 
   it('builds the Prometheus spellings of a convention name', () => {

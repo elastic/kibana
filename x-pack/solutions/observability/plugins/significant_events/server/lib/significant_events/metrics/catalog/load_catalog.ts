@@ -52,7 +52,10 @@ const catalogSchema = lazySchema(() => {
     z.object({ kind: z.literal('histogram_sum_rate') }),
     z.object({ kind: z.literal('inverse_success_ratio') }),
     z.object({ kind: z.literal('value'), agg: z.enum(['avg', 'max', 'min']) }),
-    z.object({ kind: z.literal('state_match'), values: z.array(z.string().max(64)).min(1).max(10) }),
+    z.object({
+      kind: z.literal('state_match'),
+      values: z.array(z.string().max(64)).min(1).max(10),
+    }),
   ]);
 
   const knownFieldSchema = z.object({

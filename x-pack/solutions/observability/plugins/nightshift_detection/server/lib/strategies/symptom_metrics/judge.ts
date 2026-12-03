@@ -40,7 +40,8 @@ export interface SeriesToJudge {
 /** Which check a definition gets: the health check specs where they apply, else the band. */
 export const checkFor = (definition: MetricDefinition, hasPair: boolean): Check => {
   if (definition.symptom_class === 'errors' && definition.ratio_of && hasPair) return 'error_ratio';
-  if (definition.symptom_class === 'latency' && definition.read.recipe === 'percentile' && hasPair) return 'latency';
+  if (definition.symptom_class === 'latency' && definition.read.recipe === 'percentile' && hasPair)
+    return 'latency';
   if (definition.symptom_class === 'traffic' && definition.unit_class === 'count') return 'silence';
   return 'band';
 };
@@ -48,13 +49,21 @@ export const checkFor = (definition: MetricDefinition, hasPair: boolean): Check 
 const perMinuteCount = (definition: MetricDefinition, value: number): number =>
   definition.unit === 'count_per_s' ? value * 60 : value;
 
-const valueAt = (points: Map<number, number | null>, minute: number, zeroFill: boolean): number | null | undefined => {
+const valueAt = (
+  points: Map<number, number | null>,
+  minute: number,
+  zeroFill: boolean
+): number | null | undefined => {
   if (!points.has(minute)) return undefined;
   const value = points.get(minute) ?? null;
   return value === null && zeroFill ? 0 : value;
 };
 
-const history = (points: Map<number, number | null>, minute: number, zeroFill: boolean): number[] => {
+const history = (
+  points: Map<number, number | null>,
+  minute: number,
+  zeroFill: boolean
+): number[] => {
   const values: number[] = [];
   for (let at = minute - S.normal_minutes * MINUTE; at < minute; at += MINUTE) {
     const value = valueAt(points, at, zeroFill);
@@ -73,7 +82,12 @@ const held = (passed: Map<number, boolean>, minute: number): boolean => {
 const errorTest = (errors: number, requests: number, normal: number) => {
   const ratio = requests > 0 ? errors / requests : 0;
   const pValue = binomialUpperTail(errors, requests, normal);
-  return { ratio, pValue, passes: pValue < S.error_p_value && errors >= S.min_errors && ratio - normal >= S.min_error_effect };
+  return {
+    ratio,
+    pValue,
+    passes:
+      pValue < S.error_p_value && errors >= S.min_errors && ratio - normal >= S.min_error_effect,
+  };
 };
 
 const judgeErrors = (series: SeriesToJudge): Judgement[] => {
@@ -92,7 +106,13 @@ const judgeErrors = (series: SeriesToJudge): Judgement[] => {
   for (let minute = first; minute < series.window.to; minute += MINUTE) {
     const now = counts(minute);
     if (!now) {
-      if (minute >= series.window.from) out.push({ minute, status: 'no_data', check: 'error_ratio', details: { reason: 'no request row' } });
+      if (minute >= series.window.from)
+        out.push({
+          minute,
+          status: 'no_data',
+          check: 'error_ratio',
+          details: { reason: 'no request row' },
+        });
       continue;
     }
     let sumE = 0;
@@ -143,11 +163,17 @@ const judgeLatency = (series: SeriesToJudge): Judgement[] => {
     const n = valueAt(samples, minute, false);
     const v = valueAt(stat, minute, false);
     if (typeof n !== 'number' || typeof v !== 'number') return undefined;
-    return perMinuteCount({ ...definition, unit: 'count_per_s' }, n) >= S.min_p95_samples ? v : undefined;
+    return perMinuteCount({ ...definition, unit: 'count_per_s' }, n) >= S.min_p95_samples
+      ? v
+      : undefined;
   };
   const passed = new Map<number, boolean>();
   const out: Judgement[] = [];
-  for (let minute = series.window.from - (S.hold_minutes - 1) * MINUTE; minute < series.window.to; minute += MINUTE) {
+  for (
+    let minute = series.window.from - (S.hold_minutes - 1) * MINUTE;
+    minute < series.window.to;
+    minute += MINUTE
+  ) {
     const value = usable(minute);
     const past: number[] = [];
     for (let at = minute - S.normal_minutes * MINUTE; at < minute; at += MINUTE) {
@@ -158,7 +184,12 @@ const judgeLatency = (series: SeriesToJudge): Judgement[] => {
     passed.set(minute, value !== undefined && Number.isFinite(trigger) && value > trigger);
     if (minute < series.window.from) continue;
     if (value === undefined) {
-      out.push({ minute, status: 'no_data', check: 'latency', details: { reason: `fewer than ${S.min_p95_samples} samples or no row` } });
+      out.push({
+        minute,
+        status: 'no_data',
+        check: 'latency',
+        details: { reason: `fewer than ${S.min_p95_samples} samples or no row` },
+      });
       continue;
     }
     out.push({
@@ -166,7 +197,10 @@ const judgeLatency = (series: SeriesToJudge): Judgement[] => {
       status: held(passed, minute) ? 'breached' : 'recovered',
       value,
       check: 'latency',
-      details: { statistic: `p${definition.read.percentile ?? 95}`, trigger: Number.isFinite(trigger) ? trigger : null },
+      details: {
+        statistic: `p${definition.read.percentile ?? 95}`,
+        trigger: Number.isFinite(trigger) ? trigger : null,
+      },
     });
   }
   return out;
@@ -179,7 +213,12 @@ const judgeSilence = (series: SeriesToJudge): Judgement[] => {
   for (let minute = series.window.from; minute < series.window.to; minute += MINUTE) {
     const current = valueAt(points, minute, false);
     if (current === undefined) {
-      out.push({ minute, status: 'no_data', check: 'silence', details: { reason: 'the rule did not run' } });
+      out.push({
+        minute,
+        status: 'no_data',
+        check: 'silence',
+        details: { reason: 'the rule did not run' },
+      });
       continue;
     }
     let present = 0;
@@ -194,14 +233,18 @@ const judgeSilence = (series: SeriesToJudge): Judgement[] => {
         total += perMinuteCount(definition, value);
       }
     }
-    const steady = observed >= S.silence_min_history_minutes && present / Math.max(1, observed) >= S.silence_min_presence;
+    const steady =
+      observed >= S.silence_min_history_minutes &&
+      present / Math.max(1, observed) >= S.silence_min_presence;
     const lambda = present > 0 ? total / present : 0;
     let silent = false;
     let pValue = 1;
     // A row with 0 is silence at once; a minute without a row counts only after a full window of them,
     // since one missing minute is often a rate with too few samples, not a stop (#2101: a gap is no failure).
     const absentFor = (width: number) =>
-      Array.from({ length: width }, (_, i) => valueAt(points, minute - i * MINUTE, false)).every((value) => value === null);
+      Array.from({ length: width }, (_, i) => valueAt(points, minute - i * MINUTE, false)).every(
+        (value) => value === null
+      );
     const fullAbsence = absentFor(S.silence_max_window_minutes);
     for (let width = 1; steady && width <= S.silence_max_window_minutes; width++) {
       let k = 0;
@@ -219,7 +262,12 @@ const judgeSilence = (series: SeriesToJudge): Judgement[] => {
       if (k <= (1 - S.silence_drop) * lambda * width && p < S.silence_p_value) silent = true;
     }
     if (current === null && !silent) {
-      out.push({ minute, status: 'no_data', check: 'silence', details: { reason: 'no row for this series' } });
+      out.push({
+        minute,
+        status: 'no_data',
+        check: 'silence',
+        details: { reason: 'no row for this series' },
+      });
       continue;
     }
     out.push({
@@ -227,7 +275,13 @@ const judgeSilence = (series: SeriesToJudge): Judgement[] => {
       status: silent ? 'breached' : 'recovered',
       value: perMinuteCount(definition, current ?? 0),
       check: 'silence',
-      details: { expected_per_minute: lambda, history_minutes: observed, presence: observed ? present / observed : 0, p_value: pValue, steady },
+      details: {
+        expected_per_minute: lambda,
+        history_minutes: observed,
+        presence: observed ? present / observed : 0,
+        p_value: pValue,
+        steady,
+      },
     });
   }
   return out;
@@ -250,7 +304,11 @@ const judgeBand = (series: SeriesToJudge): Judgement[] => {
   const unusual = new Map<number, boolean>();
   const strong = new Map<number, boolean>();
   const out: Judgement[] = [];
-  for (let minute = series.window.from - (S.hold_minutes - 1) * MINUTE; minute < series.window.to; minute += MINUTE) {
+  for (
+    let minute = series.window.from - (S.hold_minutes - 1) * MINUTE;
+    minute < series.window.to;
+    minute += MINUTE
+  ) {
     const value = valueAt(points, minute, definition.zero_fill);
     const past = history(points, minute, definition.zero_fill);
     let z = 0;
@@ -266,15 +324,29 @@ const judgeBand = (series: SeriesToJudge): Judgement[] => {
       const down = definition.direction !== 'higher_is_worse' && scaled < -S.band_z && big;
       z = scaled;
       unusual.set(minute, up || down);
-      strong.set(minute, (up || down) && Math.abs(scaled) > 2 * S.band_z && Math.abs(delta) >= 2 * floor);
+      strong.set(
+        minute,
+        (up || down) && Math.abs(scaled) > 2 * S.band_z && Math.abs(delta) >= 2 * floor
+      );
     }
     if (minute < series.window.from) continue;
     if (typeof value !== 'number') {
-      out.push({ minute, status: 'no_data', check: 'band', details: { reason: value === null ? 'no row for this series' : 'the rule did not run' } });
+      out.push({
+        minute,
+        status: 'no_data',
+        check: 'band',
+        details: { reason: value === null ? 'no row for this series' : 'the rule did not run' },
+      });
       continue;
     }
     if (!Number.isFinite(center)) {
-      out.push({ minute, status: 'recovered', value, check: 'band', details: { reason: 'not enough history', history_minutes: past.length } });
+      out.push({
+        minute,
+        status: 'recovered',
+        value,
+        check: 'band',
+        details: { reason: 'not enough history', history_minutes: past.length },
+      });
       continue;
     }
     out.push({
@@ -282,7 +354,11 @@ const judgeBand = (series: SeriesToJudge): Judgement[] => {
       status: held(unusual, minute) || strong.get(minute) ? 'breached' : 'recovered',
       value,
       check: 'band',
-      details: { normal: center, z: Number.isFinite(z) ? z : Math.sign(z) * 999, history_minutes: past.length },
+      details: {
+        normal: center,
+        z: Number.isFinite(z) ? z : Math.sign(z) * 999,
+        history_minutes: past.length,
+      },
     });
   }
   return out;
@@ -321,7 +397,10 @@ export const findSourceSilence = (
   }
   return new Set(
     [...byMinute]
-      .filter(([, { silent, judged }]) => judged >= S.min_source_services && silent / judged >= S.source_silence_share)
+      .filter(
+        ([, { silent, judged }]) =>
+          judged >= S.min_source_services && silent / judged >= S.source_silence_share
+      )
       .map(([minute]) => minute)
   );
 };

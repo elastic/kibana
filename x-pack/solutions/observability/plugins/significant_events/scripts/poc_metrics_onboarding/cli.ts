@@ -40,12 +40,19 @@ const main = async () => {
     return;
   }
   const auth = values['auth-env'] ? process.env[values['auth-env']] : undefined;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) };
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(auth ? { Authorization: auth } : {}),
+  };
   const base = values.url.replace(/\/$/, '');
   let queries = 0;
   const runEsql = async (query: string): Promise<EvidenceRow[]> => {
     queries += 1;
-    const response = await fetch(`${base}/_query`, { method: 'POST', headers, body: JSON.stringify({ query }) });
+    const response = await fetch(`${base}/_query`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query }),
+    });
     const body = (await response.json()) as {
       columns?: Array<{ name: string }>;
       values?: unknown[][];
@@ -61,8 +68,12 @@ const main = async () => {
     );
   };
   const readFieldCaps = async (index: string) => {
-    const response = await fetch(`${base}/${encodeURIComponent(index)}/_field_caps?fields=*`, { headers });
-    const body = (await response.json()) as { fields?: Record<string, Record<string, FieldCapsEntry>> };
+    const response = await fetch(`${base}/${encodeURIComponent(index)}/_field_caps?fields=*`, {
+      headers,
+    });
+    const body = (await response.json()) as {
+      fields?: Record<string, Record<string, FieldCapsEntry>>;
+    };
     if (!response.ok) throw new Error(`field caps failed with ${response.status}`);
     return body.fields ?? {};
   };
@@ -90,7 +101,10 @@ const main = async () => {
         queries,
         took_ms: Date.now() - startedAt,
         fields: facts,
-        definitions: outcomes.map(({ definition, error }) => ({ ...definition, ...(error ? { preview_error: error } : {}) })),
+        definitions: outcomes.map(({ definition, error }) => ({
+          ...definition,
+          ...(error ? { preview_error: error } : {}),
+        })),
         skipped,
       },
       null,

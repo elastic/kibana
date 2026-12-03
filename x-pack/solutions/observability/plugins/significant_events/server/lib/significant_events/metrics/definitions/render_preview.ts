@@ -24,7 +24,9 @@ export interface PreviewRange {
 export const quoteField = (field: string): string =>
   field
     .split('.')
-    .map((part) => (/^[A-Za-z_@][A-Za-z0-9_@]*$/.test(part) ? part : `\`${part.replace(/`/g, '``')}\``))
+    .map((part) =>
+      /^[A-Za-z_@][A-Za-z0-9_@]*$/.test(part) ? part : `\`${part.replace(/`/g, '``')}\``
+    )
     .join('.');
 
 const isoLiteral = (value: string): string => {
@@ -55,7 +57,10 @@ const valueAggregation = (definition: MetricDefinition): { stats: string[]; valu
     case 'percentile':
       return { stats: [`v = PERCENTILE(${histogram}, ${read.percentile ?? 95})`], value: 'v' };
     case 'histogram_count_rate':
-      return { stats: [`hs = SUM(${histogram})`, `ha = AVG(${histogram})`], value: '(hs / ha) / 60' };
+      return {
+        stats: [`hs = SUM(${histogram})`, `ha = AVG(${histogram})`],
+        value: '(hs / ha) / 60',
+      };
     case 'histogram_sum_rate':
       return { stats: [`hs = SUM(${histogram})`], value: 'hs / 60' };
     case 'rate':
@@ -65,7 +70,9 @@ const valueAggregation = (definition: MetricDefinition): { stats: string[]; valu
     case 'delta_sum':
       return { stats: [`v = SUM(${field})`], value: 'v' };
     case 'state_match': {
-      const values = (read.state_values ?? []).map((item) => `"${item.replace(/"/g, '\\"')}"`).join(', ');
+      const values = (read.state_values ?? [])
+        .map((item) => `"${item.replace(/"/g, '\\"')}"`)
+        .join(', ');
       return { stats: [`v = MAX(CASE(${field} IN (${values}), 1, 0))`], value: 'v' };
     }
     case 'inverse_success_ratio':
@@ -104,12 +111,19 @@ export const renderPreview = (
   ];
   if (definition.filters) where.push(`(${conditionToESQL(definition.filters)})`);
   const { stats, value } = valueAggregation(definition);
-  const minute = timeSeries ? `${MINUTE_COLUMN} = TBUCKET(1 minute)` : `${MINUTE_COLUMN} = BUCKET(@timestamp, 1 minute)`;
+  const minute = timeSeries
+    ? `${MINUTE_COLUMN} = TBUCKET(1 minute)`
+    : `${MINUTE_COLUMN} = BUCKET(@timestamp, 1 minute)`;
   const by = [minute];
   if (entity.name_field) by.push(`${ENTITY_COLUMN} = ${quoteField(entity.name_field)}`);
   for (const key of definition.series_key) by.push(quoteField(key));
   const scaled = definition.scale === 1 ? value : `(${value}) * ${definition.scale}`;
-  const keep = [MINUTE_COLUMN, ...(entity.name_field ? [ENTITY_COLUMN] : []), ...definition.series_key.map(quoteField), VALUE_COLUMN];
+  const keep = [
+    MINUTE_COLUMN,
+    ...(entity.name_field ? [ENTITY_COLUMN] : []),
+    ...definition.series_key.map(quoteField),
+    VALUE_COLUMN,
+  ];
   return [
     `${timeSeries ? 'TS' : 'FROM'} ${index}`,
     `| WHERE ${where.join(' AND ')}`,

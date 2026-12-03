@@ -20,7 +20,8 @@ const logGamma = (x: number): number => {
   return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(sum);
 };
 
-const logChoose = (n: number, k: number): number => logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1);
+const logChoose = (n: number, k: number): number =>
+  logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1);
 
 /** P(X >= k) for X ~ Binomial(n, p), with n and k rounded to whole counts. */
 export const binomialUpperTail = (k: number, n: number, p: number): number => {
@@ -45,7 +46,8 @@ export const poissonLowerTail = (k: number, lambda: number): number => {
   if (count < 0) return 0;
   if (lambda <= 0) return 1;
   let total = 0;
-  for (let i = 0; i <= count; i++) total += Math.exp(i * Math.log(lambda) - lambda - logGamma(i + 1));
+  for (let i = 0; i <= count; i++)
+    total += Math.exp(i * Math.log(lambda) - lambda - logGamma(i + 1));
   return Math.min(1, total);
 };
 

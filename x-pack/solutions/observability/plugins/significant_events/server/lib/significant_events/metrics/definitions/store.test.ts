@@ -34,7 +34,12 @@ const base: MetricDefinition = {
   unit_class: 'latency',
   scale: 1,
   bounded: false,
-  read: { query_mode: 'TS', recipe: 'percentile', percentile: 95, histogram_conversion: 'TO_EXPONENTIAL_HISTOGRAM' },
+  read: {
+    query_mode: 'TS',
+    recipe: 'percentile',
+    percentile: 95,
+    histogram_conversion: 'TO_EXPONENTIAL_HISTOGRAM',
+  },
   series_split: [],
   series_key: [],
   combine_series: 'merge_distribution',
@@ -55,7 +60,10 @@ const withField = (field: string, extra: Partial<MetricDefinition> = {}): Metric
 });
 
 /** An in-memory KI store holding features of one source. */
-const fakeKiClient = (): DefinitionKiClient & { features: Map<string, Feature>; bulkCalls: number } => {
+const fakeKiClient = (): DefinitionKiClient & {
+  features: Map<string, Feature>;
+  bulkCalls: number;
+} => {
   const features = new Map<string, Feature>();
   const client = {
     features,
@@ -63,12 +71,18 @@ const fakeKiClient = (): DefinitionKiClient & { features: Map<string, Feature>; 
     getFeatures: async () => ({ hits: [...features.values()] }),
     bulk: async (
       sourceId: string,
-      operations: Array<{ index: { feature: FeatureUpsert } } | { delete: { type: 'feature'; id: string } }>
+      operations: Array<
+        { index: { feature: FeatureUpsert } } | { delete: { type: 'feature'; id: string } }
+      >
     ) => {
       client.bulkCalls += 1;
       for (const operation of operations) {
         if ('index' in operation) {
-          features.set(operation.index.feature.id, { ...operation.index.feature, uuid: operation.index.feature.id, source_id: sourceId });
+          features.set(operation.index.feature.id, {
+            ...operation.index.feature,
+            uuid: operation.index.feature.id,
+            source_id: sourceId,
+          });
         } else {
           features.delete(operation.delete.id);
         }
@@ -82,7 +96,12 @@ const fakeKiClient = (): DefinitionKiClient & { features: Map<string, Feature>; 
 describe('storeDefinitions', () => {
   it('writes one feature per definition that parses back to the same definition', async () => {
     const kiClient = fakeKiClient();
-    const result = await storeDefinitions({ kiClient, sourceId: 's', origin: 'catalog', definitions: [base] });
+    const result = await storeDefinitions({
+      kiClient,
+      sourceId: 's',
+      origin: 'catalog',
+      definitions: [base],
+    });
     expect(result).toEqual({ written: 1, unchanged: 0, deleted: 0, overflow: 0 });
     const [stored] = [...kiClient.features.values()];
     expect(stored.id).toBe(definitionId(base));
@@ -124,8 +143,16 @@ describe('storeDefinitions', () => {
 
   it('leaves definitions of the other origin alone', async () => {
     const kiClient = fakeKiClient();
-    const agentMade = withField('metrics.queue_depth', { origin: 'agent', catalog_signal: null, signal: 'queue.depth' });
-    kiClient.features.set(definitionId(agentMade), { ...toFeature(agentMade), uuid: 'a', source_id: 's' });
+    const agentMade = withField('metrics.queue_depth', {
+      origin: 'agent',
+      catalog_signal: null,
+      signal: 'queue.depth',
+    });
+    kiClient.features.set(definitionId(agentMade), {
+      ...toFeature(agentMade),
+      uuid: 'a',
+      source_id: 's',
+    });
     await storeDefinitions({ kiClient, sourceId: 's', origin: 'catalog', definitions: [] });
     expect(kiClient.features.has(definitionId(agentMade))).toBe(true);
   });
@@ -135,7 +162,12 @@ describe('storeDefinitions', () => {
     const many = Array.from({ length: MAX_DEFINITIONS_PER_SOURCE + 5 }, (_, i) =>
       withField(`metrics.f${i}_milliseconds`, i < 5 ? { checks: { preview: 'fail' } } : {})
     );
-    const result = await storeDefinitions({ kiClient, sourceId: 's', origin: 'catalog', definitions: many });
+    const result = await storeDefinitions({
+      kiClient,
+      sourceId: 's',
+      origin: 'catalog',
+      definitions: many,
+    });
     expect(result.overflow).toBe(5);
     expect(kiClient.features.size).toBe(MAX_DEFINITIONS_PER_SOURCE);
     const fields = [...kiClient.features.values()].map((feature) => feature.properties.field);

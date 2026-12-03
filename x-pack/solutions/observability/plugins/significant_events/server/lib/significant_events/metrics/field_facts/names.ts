@@ -5,11 +5,15 @@
  * 2.0.
  */
 
-const ATTRIBUTE_PREFIXES = /^(metrics\.|resource\.attributes\.|attributes\.|labels\.|numeric_labels\.)+/;
+const ATTRIBUTE_PREFIXES =
+  /^(metrics\.|resource\.attributes\.|attributes\.|labels\.|numeric_labels\.)+/;
 
 /** Returns a name stripped of storage prefixes, lower case, with `.` and `_` made equal. */
 export const canonicalName = (name: string): string =>
-  name.replace(ATTRIBUTE_PREFIXES, '').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  name
+    .replace(ATTRIBUTE_PREFIXES, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_');
 
 /** UCUM units to the Prometheus unit words of the OpenTelemetry to Prometheus name translation. */
 const PROMETHEUS_UNIT_WORDS: Readonly<Record<string, string>> = {
@@ -50,8 +54,8 @@ export const conventionNameVariants = (
     unitWord && !base.endsWith(`_${unitWord}`)
       ? `${base}_${unitWord}`
       : unit === '1' && metricType === 'gauge' && !base.endsWith('_ratio')
-      ? `${base}_ratio`
-      : base;
+        ? `${base}_ratio`
+        : base;
   variants.add(withUnit);
   if (metricType === 'counter') {
     variants.add(`${base}_total`);

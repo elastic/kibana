@@ -39,13 +39,17 @@ export interface CompileResult {
 const quote = (field: string): string =>
   field
     .split('.')
-    .map((part) => (/^[A-Za-z_@][A-Za-z0-9_@]*$/.test(part) ? part : `\`${part.replace(/`/g, '``')}\``))
+    .map((part) =>
+      /^[A-Za-z_@][A-Za-z0-9_@]*$/.test(part) ? part : `\`${part.replace(/`/g, '``')}\``
+    )
     .join('.');
 
 const SOURCE_COMMAND = /^\s*(FROM|TS)\s+([^|]+?)\s*(\|.*)?$/is;
 
 /** Splits a source query into its index targets and its own pipeline (filters the admin set). */
-export const splitSourceQuery = (esql: string): { targets: string; pipeline: string } | undefined => {
+export const splitSourceQuery = (
+  esql: string
+): { targets: string; pipeline: string } | undefined => {
   const match = SOURCE_COMMAND.exec(esql.trim());
   if (!match) return undefined;
   const [, , targets, pipeline] = match;
@@ -56,7 +60,9 @@ export const splitSourceQuery = (esql: string): { targets: string; pipeline: str
 };
 
 const outerFn = (combine: MetricDefinition['combine_series']): string =>
-  ({ sum: 'SUM', avg: 'AVG', min: 'MIN', max: 'MAX', merge_distribution: 'MAX', none: 'MAX' }[combine]);
+  ({ sum: 'SUM', avg: 'AVG', min: 'MIN', max: 'MAX', merge_distribution: 'MAX', none: 'MAX' })[
+    combine
+  ];
 
 /** STATS parts and the EVAL that turns them into the definition's value column, before scale. */
 const aggregate = (
@@ -70,10 +76,16 @@ const aggregate = (
   const outer = outerFn(definition.combine_series);
   switch (read.recipe) {
     case 'percentile':
-      return { stats: [`${column} = PERCENTILE(${histogram}, ${read.percentile ?? 95})${where}`], value: column };
+      return {
+        stats: [`${column} = PERCENTILE(${histogram}, ${read.percentile ?? 95})${where}`],
+        value: column,
+      };
     case 'histogram_count_rate':
       return {
-        stats: [`${column}_s = SUM(${histogram})${where}`, `${column}_a = AVG(${histogram})${where}`],
+        stats: [
+          `${column}_s = SUM(${histogram})${where}`,
+          `${column}_a = AVG(${histogram})${where}`,
+        ],
         value: `${column}_s / ${column}_a / 60`,
       };
     case 'histogram_sum_rate':
@@ -85,8 +97,13 @@ const aggregate = (
     case 'delta_sum':
       return { stats: [`${column} = SUM(${field})${where}`], value: column };
     case 'state_match': {
-      const values = (read.state_values ?? []).map((item) => `"${item.replace(/"/g, '\\"')}"`).join(', ');
-      return { stats: [`${column} = MAX(CASE(${field} IN (${values}), 1, 0))${where}`], value: column };
+      const values = (read.state_values ?? [])
+        .map((item) => `"${item.replace(/"/g, '\\"')}"`)
+        .join(', ');
+      return {
+        stats: [`${column} = MAX(CASE(${field} IN (${values}), 1, 0))${where}`],
+        value: column,
+      };
     }
     case 'inverse_success_ratio':
       return {
@@ -98,11 +115,17 @@ const aggregate = (
       if (definition.ratio_denominator_field) {
         const denominator = quote(definition.ratio_denominator_field);
         return {
-          stats: [`${column}_num = AVG(${field})${where}`, `${column}_den = AVG(${denominator})${where}`],
+          stats: [
+            `${column}_num = AVG(${field})${where}`,
+            `${column}_den = AVG(${denominator})${where}`,
+          ],
           value: `${column}_num / ${column}_den`,
         };
       }
-      const inner = read.query_mode === 'TS' ? `${(read.gauge_agg ?? 'avg').toUpperCase()}_OVER_TIME(${field})` : field;
+      const inner =
+        read.query_mode === 'TS'
+          ? `${(read.gauge_agg ?? 'avg').toUpperCase()}_OVER_TIME(${field})`
+          : field;
       return { stats: [`${column} = ${outer}(${inner})${where}`], value: column };
     }
   }
@@ -119,7 +142,11 @@ const targetsFor = (members: StoredDefinition[], sourceTargets: string): string 
 };
 
 const groupKey = ({ definition }: StoredDefinition): string =>
-  JSON.stringify([definition.read.query_mode, definition.entity.name_field, [...definition.series_key].sort()]);
+  JSON.stringify([
+    definition.read.query_mode,
+    definition.entity.name_field,
+    [...definition.series_key].sort(),
+  ]);
 
 const renderQuery = (
   targets: string,
@@ -205,7 +232,10 @@ export const compileRules = ({
   if (!split) {
     return {
       rules: [],
-      skipped: definitions.map(({ id }) => ({ id, reason: 'the source query is not FROM or TS with filters only' })),
+      skipped: definitions.map(({ id }) => ({
+        id,
+        reason: 'the source query is not FROM or TS with filters only',
+      })),
     };
   }
   const groups = new Map<string, StoredDefinition[]>();
@@ -218,7 +248,12 @@ export const compileRules = ({
     let chunk: StoredDefinition[] = [];
     const flush = () => {
       if (chunk.length === 0) return;
-      const { query, columns } = renderQuery(targetsFor(chunk, split.targets), split.pipeline, chunk, cpsEnabled);
+      const { query, columns } = renderQuery(
+        targetsFor(chunk, split.targets),
+        split.pipeline,
+        chunk,
+        cpsEnabled
+      );
       const [{ definition }] = chunk;
       rules.push({
         data: ruleData(source.title, query, chunk),
@@ -232,12 +267,23 @@ export const compileRules = ({
     for (const member of members) {
       const candidate = [...chunk, member];
       // The cross-project form is the longest; a query that fits it fits either way.
-      const length = renderQuery(targetsFor(candidate, split.targets), split.pipeline, candidate, true).query.length;
+      const length = renderQuery(
+        targetsFor(candidate, split.targets),
+        split.pipeline,
+        candidate,
+        true
+      ).query.length;
       if (length > MAX_ESQL_QUERY_LENGTH && chunk.length === 0) {
-        skipped.push({ id: member.id, reason: 'one definition alone passes the query length limit' });
+        skipped.push({
+          id: member.id,
+          reason: 'one definition alone passes the query length limit',
+        });
         continue;
       }
-      if (length > MAX_ESQL_QUERY_LENGTH || candidate.length > SYMPTOM_METRICS_SETTINGS.max_columns_per_rule) {
+      if (
+        length > MAX_ESQL_QUERY_LENGTH ||
+        candidate.length > SYMPTOM_METRICS_SETTINGS.max_columns_per_rule
+      ) {
         flush();
         chunk = [member];
       } else {
@@ -250,7 +296,8 @@ export const compileRules = ({
 };
 
 const isoLiteral = (epochMs: number): string => `TO_DATETIME("${new Date(epochMs).toISOString()}")`;
-const stringLiteral = (value: string): string => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const stringLiteral = (value: string): string =>
+  `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 /**
  * The query that reproduces one series' per-minute values over `[from, to)`, with absolute bounds and
@@ -278,8 +325,13 @@ export const buildEvidenceQuery = ({
   const targets = definition.data_stream ?? split.targets;
   const { stats, value } = aggregate(definition, 'v');
   const scaled = definition.scale === 1 ? value : `(${value}) * ${definition.scale}`;
-  const where = [`@timestamp >= ${isoLiteral(from)}`, `@timestamp < ${isoLiteral(to)}`, `${quote(definition.field)} IS NOT NULL`];
-  if (definition.entity.name_field && entity !== null) where.push(`${quote(definition.entity.name_field)} == ${stringLiteral(entity)}`);
+  const where = [
+    `@timestamp >= ${isoLiteral(from)}`,
+    `@timestamp < ${isoLiteral(to)}`,
+    `${quote(definition.field)} IS NOT NULL`,
+  ];
+  if (definition.entity.name_field && entity !== null)
+    where.push(`${quote(definition.entity.name_field)} == ${stringLiteral(entity)}`);
   for (const [field, keyValue] of Object.entries(seriesKey)) {
     if (keyValue !== null) where.push(`${quote(field)} == ${stringLiteral(keyValue)}`);
   }

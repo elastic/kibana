@@ -7,7 +7,10 @@
 
 import { isEqual } from 'lodash';
 import type { Feature, FeatureUpsert, MetricDefinition } from '@kbn/significant-events-schema';
-import { METRIC_DEFINITION_FEATURE_TYPE, parseMetricDefinition } from '@kbn/significant-events-schema';
+import {
+  METRIC_DEFINITION_FEATURE_TYPE,
+  parseMetricDefinition,
+} from '@kbn/significant-events-schema';
 import { definitionId } from '../bindings/build_bindings';
 
 export const MAX_DEFINITIONS_PER_SOURCE = 200;

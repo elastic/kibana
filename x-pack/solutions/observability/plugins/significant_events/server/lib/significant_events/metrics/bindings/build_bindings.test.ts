@@ -28,7 +28,14 @@ describe('buildBindings', () => {
   it('binds a Prometheus spelling of a convention histogram whatever the dataset is called', () => {
     const { definitions } = buildBindings(
       loadCatalog(),
-      facts([{ field: 'metrics.rpc_server_duration_milliseconds', mappingType: 'histogram', timeSeriesMetric: 'histogram', dimensions: [SERVICE, 'attributes.rpc_method'] }]),
+      facts([
+        {
+          field: 'metrics.rpc_server_duration_milliseconds',
+          mappingType: 'histogram',
+          timeSeriesMetric: 'histogram',
+          dimensions: [SERVICE, 'attributes.rpc_method'],
+        },
+      ]),
       producedBy
     );
     const latency = definitions.find(({ signal }) => signal === 'rpc.server.latency_p95');
@@ -36,7 +43,12 @@ describe('buildBindings', () => {
       origin: 'catalog',
       entity: { type: 'service', name_field: SERVICE },
       series_key: ['attributes.rpc_method'],
-      read: { query_mode: 'TS', recipe: 'percentile', percentile: 95, histogram_conversion: 'TO_EXPONENTIAL_HISTOGRAM' },
+      read: {
+        query_mode: 'TS',
+        recipe: 'percentile',
+        percentile: 95,
+        histogram_conversion: 'TO_EXPONENTIAL_HISTOGRAM',
+      },
       combine_series: 'merge_distribution',
       unit: 'ms',
       scale: 1,
@@ -49,10 +61,18 @@ describe('buildBindings', () => {
   it('scales a seconds histogram to milliseconds', () => {
     const { definitions } = buildBindings(
       loadCatalog(),
-      facts([{ field: 'metrics.http_server_request_duration_seconds', mappingType: 'histogram', timeSeriesMetric: 'histogram' }]),
+      facts([
+        {
+          field: 'metrics.http_server_request_duration_seconds',
+          mappingType: 'histogram',
+          timeSeriesMetric: 'histogram',
+        },
+      ]),
       producedBy
     );
-    expect(definitions.find(({ signal }) => signal === 'http.server.latency_p95')?.scale).toBe(1000);
+    expect(definitions.find(({ signal }) => signal === 'http.server.latency_p95')?.scale).toBe(
+      1000
+    );
   });
 
   it('pairs an error ratio with its request rate and filters keyword status codes by class', () => {
@@ -83,14 +103,30 @@ describe('buildBindings', () => {
       producedBy
     );
     expect(definitions.some(({ signal }) => signal === 'span.error_ratio')).toBe(false);
-    expect(skipped).toContainEqual(expect.objectContaining({ signal: 'span.error_ratio', reason: 'missing filter dimension status.code' }));
+    expect(skipped).toContainEqual(
+      expect.objectContaining({
+        signal: 'span.error_ratio',
+        reason: 'missing filter dimension status.code',
+      })
+    );
     expect(definitions.find(({ signal }) => signal === 'span.call_rate')?.read.recipe).toBe('rate');
   });
 
   it('binds an ECS field only in its dataset', () => {
     const inDataset = buildBindings(
       loadCatalog(),
-      facts([{ field: 'kubernetes.container.cpu.usage.limit.pct', dataStream: 'metrics-kubernetes.container-default', timeSeriesMetric: 'gauge', dimensions: ['kubernetes.deployment.name', 'kubernetes.pod.uid', 'kubernetes.container.name'] }]),
+      facts([
+        {
+          field: 'kubernetes.container.cpu.usage.limit.pct',
+          dataStream: 'metrics-kubernetes.container-default',
+          timeSeriesMetric: 'gauge',
+          dimensions: [
+            'kubernetes.deployment.name',
+            'kubernetes.pod.uid',
+            'kubernetes.container.name',
+          ],
+        },
+      ]),
       producedBy
     );
     expect(inDataset.definitions[0]).toMatchObject({
@@ -102,7 +138,13 @@ describe('buildBindings', () => {
     });
     const elsewhere = buildBindings(
       loadCatalog(),
-      facts([{ field: 'kubernetes.container.cpu.usage.limit.pct', dataStream: 'metrics-other-default', timeSeriesMetric: 'gauge' }]),
+      facts([
+        {
+          field: 'kubernetes.container.cpu.usage.limit.pct',
+          dataStream: 'metrics-other-default',
+          timeSeriesMetric: 'gauge',
+        },
+      ]),
       producedBy
     );
     expect(elsewhere.definitions).toEqual([]);
@@ -111,7 +153,13 @@ describe('buildBindings', () => {
   it('turns a delta counter rate into a per-minute sum scaled to per second', () => {
     const { definitions } = buildBindings(
       loadCatalog(),
-      facts([{ field: 'metrics.traces_span_metrics_calls_total', timeSeriesMetric: 'counter', startTimestamp: { series: 4, fixed: 0, moving: 4 } }]),
+      facts([
+        {
+          field: 'metrics.traces_span_metrics_calls_total',
+          timeSeriesMetric: 'counter',
+          startTimestamp: { series: 4, fixed: 0, moving: 4 },
+        },
+      ]),
       producedBy
     );
     expect(definitions.find(({ signal }) => signal === 'span.call_rate')).toMatchObject({
@@ -126,7 +174,14 @@ describe('renderPreview', () => {
   const range = { from: '2026-04-19T12:00:00Z', to: '2026-04-19T13:00:00Z' };
   const [latency] = buildBindings(
     loadCatalog(),
-    facts([{ field: 'metrics.rpc_server_duration_milliseconds', mappingType: 'histogram', timeSeriesMetric: 'histogram', dimensions: [SERVICE, 'attributes.rpc_method'] }]),
+    facts([
+      {
+        field: 'metrics.rpc_server_duration_milliseconds',
+        mappingType: 'histogram',
+        timeSeriesMetric: 'histogram',
+        dimensions: [SERVICE, 'attributes.rpc_method'],
+      },
+    ]),
     producedBy
   ).definitions;
 
@@ -157,6 +212,8 @@ describe('renderPreview', () => {
   });
 
   it('refuses an invalid time', () => {
-    expect(() => renderPreview(latency, 'metrics-x', { from: 'yesterday', to: range.to })).toThrow(/Invalid time/);
+    expect(() => renderPreview(latency, 'metrics-x', { from: 'yesterday', to: range.to })).toThrow(
+      /Invalid time/
+    );
   });
 });

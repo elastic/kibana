@@ -107,14 +107,12 @@ export const summarizeFamilies = (fields: InventoryField[]) => {
   // Every family, one line each, so the agent never needs a family call just to learn what exists (F4).
   return {
     families_total: summaries.length,
-    families: summaries
-      .slice(0, MAX_FAMILY_LINES)
-      .map(
-        ({ family, metrics, kinds }) =>
-          `${family}: ${metrics} metrics (${Object.entries(kinds)
-            .map(([kind, count]) => `${kind} ${count}`)
-            .join(', ')})`
-      ),
+    families: summaries.slice(0, MAX_FAMILY_LINES).map(
+      ({ family, metrics, kinds }) =>
+        `${family}: ${metrics} metrics (${Object.entries(kinds)
+          .map(([kind, count]) => `${kind} ${count}`)
+          .join(', ')})`
+    ),
   };
 };
 

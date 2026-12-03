@@ -33,7 +33,12 @@ const definition: MetricDefinition = {
   unit_class: 'latency',
   scale: 1,
   bounded: false,
-  read: { query_mode: 'TS', recipe: 'percentile', percentile: 95, histogram_conversion: 'TO_EXPONENTIAL_HISTOGRAM' },
+  read: {
+    query_mode: 'TS',
+    recipe: 'percentile',
+    percentile: 95,
+    histogram_conversion: 'TO_EXPONENTIAL_HISTOGRAM',
+  },
   series_split: [],
   series_key: ['attributes.rpc_method'],
   combine_series: 'merge_distribution',
@@ -60,18 +65,30 @@ const feature = (properties: Record<string, unknown>, type = 'metric_definition'
 describe('parseMetricDefinition', () => {
   it('parses a valid definition', () => {
     const parsed = parseMetricDefinition(feature({ ...definition }));
-    expect(parsed).toMatchObject({ ok: true, sourceId: 'source-1', definition: { signal: 'rpc.server.latency_p95' } });
+    expect(parsed).toMatchObject({
+      ok: true,
+      sourceId: 'source-1',
+      definition: { signal: 'rpc.server.latency_p95' },
+    });
   });
 
   it('parses unit other and a streamlang filter', () => {
     const parsed = parseMetricDefinition(
-      feature({ ...definition, unit: 'other', unit_class: 'other', filters: { field: 'attributes.status_code', eq: 'ERROR' } })
+      feature({
+        ...definition,
+        unit: 'other',
+        unit_class: 'other',
+        filters: { field: 'attributes.status_code', eq: 'ERROR' },
+      })
     );
     expect(parsed.ok).toBe(true);
   });
 
   it('returns a reason for another feature type', () => {
-    expect(parseMetricDefinition(feature({ ...definition }, 'entity'))).toMatchObject({ ok: false, reason: 'feature type is entity' });
+    expect(parseMetricDefinition(feature({ ...definition }, 'entity'))).toMatchObject({
+      ok: false,
+      reason: 'feature type is entity',
+    });
   });
 
   it('returns a reason for an unknown schema version', () => {
@@ -89,8 +106,12 @@ describe('parseMetricDefinition', () => {
   });
 
   it('rejects an over-long string and ES|QL text as a filter', () => {
-    expect(parseMetricDefinition(feature({ ...definition, field: 'x'.repeat(600) })).ok).toBe(false);
-    expect(parseMetricDefinition(feature({ ...definition, filters: 'status == "ERROR"' })).ok).toBe(false);
+    expect(parseMetricDefinition(feature({ ...definition, field: 'x'.repeat(600) })).ok).toBe(
+      false
+    );
+    expect(parseMetricDefinition(feature({ ...definition, filters: 'status == "ERROR"' })).ok).toBe(
+      false
+    );
   });
 
   it('keeps definition ids stable under feature slug matching', () => {

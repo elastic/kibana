@@ -8,7 +8,12 @@
 import type { FieldEvidence } from './describe_field';
 import { canonicalName } from './names';
 
-export type EvidenceCell = string | number | boolean | null | Array<string | number | boolean | null>;
+export type EvidenceCell =
+  | string
+  | number
+  | boolean
+  | null
+  | Array<string | number | boolean | null>;
 export type EvidenceRow = Record<string, EvidenceCell>;
 /** Runs one ES|QL query and returns its rows as objects. */
 export type EsqlRunner = (query: string) => Promise<EvidenceRow[]>;
@@ -65,14 +70,19 @@ const BATCH = 40;
 const quote = (field: string): string =>
   field
     .split('.')
-    .map((part) => (/^[A-Za-z_@][A-Za-z0-9_@]*$/.test(part) ? part : `\`${part.replace(/`/g, '``')}\``))
+    .map((part) =>
+      /^[A-Za-z_@][A-Za-z0-9_@]*$/.test(part) ? part : `\`${part.replace(/`/g, '``')}\``
+    )
     .join('.');
 
 const timeRange = ({ from, to }: GatherWindow): string =>
   `@timestamp >= TO_DATETIME("${from}") AND @timestamp < TO_DATETIME("${to}")`;
 
 const assertWithin = (window: GatherWindow, asOf: string): void => {
-  if (Date.parse(window.to) > Date.parse(asOf) || Date.parse(window.from) >= Date.parse(window.to)) {
+  if (
+    Date.parse(window.to) > Date.parse(asOf) ||
+    Date.parse(window.from) >= Date.parse(window.to)
+  ) {
     throw new WindowGuardError(`Window ${window.from} to ${window.to} reads past as_of ${asOf}`);
   }
 };
@@ -84,7 +94,11 @@ const sampleWindow = (window: GatherWindow, minutes: number): GatherWindow => {
 };
 
 const asStrings = (cell: EvidenceCell | undefined): string[] =>
-  Array.isArray(cell) ? cell.filter((item): item is string => typeof item === 'string') : typeof cell === 'string' ? [cell] : [];
+  Array.isArray(cell)
+    ? cell.filter((item): item is string => typeof item === 'string')
+    : typeof cell === 'string'
+      ? [cell]
+      : [];
 
 interface MetricRow {
   field: string;
@@ -123,7 +137,8 @@ const fromFieldCaps = async (opts: GatherOptions): Promise<MetricRow[]> => {
   for (const [field, byType] of Object.entries(caps)) {
     const entries = Object.values(byType);
     const numeric = entries.find((entry) => NUMERIC_TYPES.has(entry.type));
-    if (!numeric || entries.some((entry) => entry.time_series_dimension) || field.startsWith('_')) continue;
+    if (!numeric || entries.some((entry) => entry.time_series_dimension) || field.startsWith('_'))
+      continue;
     const unit = numeric.meta?.unit?.find((value) => value !== '');
     rows.push({
       field,
@@ -150,7 +165,9 @@ const valueRanges = async (
   for (let start = 0; start < scalar.length; start += BATCH) {
     const batch = scalar.slice(start, start + BATCH);
     const stats = batch
-      .map(({ field }, index) => `mn${index} = MIN(${quote(field)}), mx${index} = MAX(${quote(field)})`)
+      .map(
+        ({ field }, index) => `mn${index} = MIN(${quote(field)}), mx${index} = MAX(${quote(field)})`
+      )
       .join(', ');
     const [row] = await opts.runEsql(
       `FROM ${opts.index} | WHERE ${timeRange(opts.window)} | STATS ${stats} | LIMIT 1`
@@ -213,7 +230,9 @@ const varyingDimensions = async (
       result.set(key, []);
       continue;
     }
-    const inner = candidates.map((dimension, index) => `d${index} = COUNT_DISTINCT(${quote(dimension)})`).join(', ');
+    const inner = candidates
+      .map((dimension, index) => `d${index} = COUNT_DISTINCT(${quote(dimension)})`)
+      .join(', ');
     const outer = candidates.map((_, index) => `m${index} = MAX(d${index})`).join(', ');
     const query =
       `FROM ${opts.index} | WHERE ${timeRange(window)} AND ${quote(representative.field)} IS NOT NULL` +
@@ -260,7 +279,9 @@ const IDENTITY_KEYWORDS = [
 ];
 
 const clusterPrefix = (index: string): string => {
-  const prefixes = index.split(',').map((part) => (part.includes(':') ? `${part.split(':')[0]}:` : ''));
+  const prefixes = index
+    .split(',')
+    .map((part) => (part.includes(':') ? `${part.split(':')[0]}:` : ''));
   return prefixes.every((prefix) => prefix === prefixes[0]) ? prefixes[0] : '';
 };
 
@@ -277,11 +298,17 @@ export const gatherFieldEvidence = async (opts: GatherOptions): Promise<FieldEvi
 
   const rawRows = ((await fromMetricsInfo(opts)) ?? (await fromFieldCaps(opts))).map((row) => ({
     ...row,
-    dataStream: row.dataStream && !row.dataStream.includes(':') && prefix ? `${prefix}${row.dataStream}` : row.dataStream || opts.index,
+    dataStream:
+      row.dataStream && !row.dataStream.includes(':') && prefix
+        ? `${prefix}${row.dataStream}`
+        : row.dataStream || opts.index,
   }));
   const caps = await opts.readFieldCaps(opts.index);
   // A target METRICS_INFO cannot read (not a time series stream) is read through its own field caps.
-  const targets = opts.index.split(',').map((part) => part.trim()).filter((part) => part && !part.includes('*'));
+  const targets = opts.index
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part && !part.includes('*'));
   if (targets.length > 1) {
     for (const target of targets) {
       const ownInfo = await fromMetricsInfo({ ...opts, index: target });
@@ -302,7 +329,9 @@ export const gatherFieldEvidence = async (opts: GatherOptions): Promise<FieldEvi
       const streamCaps = stream === opts.index ? caps : await opts.readFieldCaps(stream);
       identityByStream.set(
         stream,
-        IDENTITY_KEYWORDS.filter((field) => Object.keys(streamCaps[field] ?? {}).includes('keyword'))
+        IDENTITY_KEYWORDS.filter((field) =>
+          Object.keys(streamCaps[field] ?? {}).includes('keyword')
+        )
       );
     } catch {
       identityByStream.set(stream, []);
@@ -314,18 +343,21 @@ export const gatherFieldEvidence = async (opts: GatherOptions): Promise<FieldEvi
       if (!row.dimensions.includes(field)) row.dimensions.push(field);
     }
   }
-  const keptFields = new Set([...new Set(rawRows.map(({ field }) => field))].slice(0, opts.maxFields ?? 2000));
+  const keptFields = new Set(
+    [...new Set(rawRows.map(({ field }) => field))].slice(0, opts.maxFields ?? 2000)
+  );
   const rows = rawRows.filter(({ field }) => keptFields.has(field));
   const hasStartTimestamp = Boolean(caps.start_timestamp);
 
   const byStream = new Map<string, MetricRow[]>();
-  for (const row of rows) byStream.set(row.dataStream, [...(byStream.get(row.dataStream) ?? []), row]);
+  for (const row of rows)
+    byStream.set(row.dataStream, [...(byStream.get(row.dataStream) ?? []), row]);
 
   const perStream: FieldEvidence[] = [];
   for (const [stream, streamRows] of byStream) {
     const streamOpts = { ...opts, index: stream };
     const errors: string[] = [];
-    const attempt = async <T,>(step: string, run: () => Promise<T>, fallback: T): Promise<T> => {
+    const attempt = async <T>(step: string, run: () => Promise<T>, fallback: T): Promise<T> => {
       try {
         return await run();
       } catch {
@@ -333,13 +365,23 @@ export const gatherFieldEvidence = async (opts: GatherOptions): Promise<FieldEvi
         return fallback;
       }
     };
-    const ranges = await attempt('value_range', () => valueRanges(streamOpts, streamRows), new Map());
+    const ranges = await attempt(
+      'value_range',
+      () => valueRanges(streamOpts, streamRows),
+      new Map()
+    );
     const kindFields = streamRows.filter(
       ({ timeSeriesMetric, mappingType }) =>
-        timeSeriesMetric === 'counter' || timeSeriesMetric === 'histogram' || /histogram/.test(mappingType)
+        timeSeriesMetric === 'counter' ||
+        timeSeriesMetric === 'histogram' ||
+        /histogram/.test(mappingType)
     );
     const starts = hasStartTimestamp
-      ? await attempt('start_timestamp', () => startTimestampSamples(streamOpts, kindFields, sample), new Map())
+      ? await attempt(
+          'start_timestamp',
+          () => startTimestampSamples(streamOpts, kindFields, sample),
+          new Map()
+        )
       : new Map();
     const varying = await attempt(
       'cardinality',

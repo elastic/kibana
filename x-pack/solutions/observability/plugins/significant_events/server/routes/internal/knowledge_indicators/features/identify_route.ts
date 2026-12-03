@@ -491,7 +491,8 @@ const getMetricsDefinitionsRoute = createServerRoute({
   endpoint: 'GET /internal/nightshift/sources/{sourceId}/metrics/definitions',
   options: {
     access: 'internal',
-    summary: 'Stored metric definitions of a metrics source (legacy=true: compute them per request)',
+    summary:
+      'Stored metric definitions of a metrics source (legacy=true: compute them per request)',
     timeout: { idleSocket: 300_000 },
   },
   security: {
@@ -527,10 +528,15 @@ const getMetricsDefinitionsRoute = createServerRoute({
       // The same read a consumer makes: listFeatures with the metric_definition type, then parse.
       const reader = createKnowledgeIndicatorReader({ indicatorReader: kiClient });
       const parsed = (
-        await reader.listFeatures({ sourceIds: [source.id], types: [METRIC_DEFINITION_FEATURE_TYPE] })
+        await reader.listFeatures({
+          sourceIds: [source.id],
+          types: [METRIC_DEFINITION_FEATURE_TYPE],
+        })
       ).map(parseMetricDefinition);
       return {
-        definitions: parsed.flatMap((item) => (item.ok ? [{ id: item.id, ...item.definition }] : [])),
+        definitions: parsed.flatMap((item) =>
+          item.ok ? [{ id: item.id, ...item.definition }] : []
+        ),
         invalid: parsed.flatMap((item) => (item.ok ? [] : [{ id: item.id, reason: item.reason }])),
       };
     }

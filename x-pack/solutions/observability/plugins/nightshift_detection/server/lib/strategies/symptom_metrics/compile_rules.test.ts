@@ -33,7 +33,12 @@ const definition = (overrides: Partial<MetricDefinition>): MetricDefinition => (
   unit_class: 'latency',
   scale: 1,
   bounded: false,
-  read: { query_mode: 'TS', recipe: 'percentile', percentile: 95, histogram_conversion: 'TO_EXPONENTIAL_HISTOGRAM' },
+  read: {
+    query_mode: 'TS',
+    recipe: 'percentile',
+    percentile: 95,
+    histogram_conversion: 'TO_EXPONENTIAL_HISTOGRAM',
+  },
   series_split: [],
   series_key: [],
   combine_series: 'merge_distribution',
@@ -108,13 +113,18 @@ describe('compileRules', () => {
       definitions: [
         { id: 'a', definition: definition({}) },
         { id: 'b', definition: definition({ series_key: ['attributes.rpc_method'] }) },
-        { id: 'c', definition: definition({ entity: { type: 'source', name_field: 'host.name' } }) },
+        {
+          id: 'c',
+          definition: definition({ entity: { type: 'source', name_field: 'host.name' } }),
+        },
         { id: 'd', definition: { ...calls, read: { query_mode: 'FROM', recipe: 'delta_sum' } } },
       ],
       cpsEnabled: false,
     });
     expect(rules).toHaveLength(4);
-    expect(rules.find(({ queryMode }) => queryMode === 'FROM')?.data.query.base).toContain('BUCKET(@timestamp, 1 minute)');
+    expect(rules.find(({ queryMode }) => queryMode === 'FROM')?.data.query.base).toContain(
+      'BUCKET(@timestamp, 1 minute)'
+    );
   });
 
   it('splits a group that would pass the column cap', () => {
@@ -126,9 +136,17 @@ describe('compileRules', () => {
   });
 
   it('adds the project routing prefix when cross-project search is on', () => {
-    const { rules } = compileRules({ source, definitions: [{ id: 'a', definition: definition({}) }], cpsEnabled: true });
+    const { rules } = compileRules({
+      source,
+      definitions: [{ id: 'a', definition: definition({}) }],
+      cpsEnabled: true,
+    });
     expect(rules[0].data.query.base).not.toBe(
-      compileRules({ source, definitions: [{ id: 'a', definition: definition({}) }], cpsEnabled: false }).rules[0].data.query.base
+      compileRules({
+        source,
+        definitions: [{ id: 'a', definition: definition({}) }],
+        cpsEnabled: false,
+      }).rules[0].data.query.base
     );
   });
 
@@ -145,7 +163,9 @@ describe('compileRules', () => {
 
 describe('splitSourceQuery', () => {
   it('keeps the admin filters and drops METADATA', () => {
-    expect(splitSourceQuery('FROM metrics-* METADATA _index | WHERE data_stream.namespace == "prod"')).toEqual({
+    expect(
+      splitSourceQuery('FROM metrics-* METADATA _index | WHERE data_stream.namespace == "prod"')
+    ).toEqual({
       targets: 'metrics-*',
       pipeline: '| WHERE data_stream.namespace == "prod"',
     });

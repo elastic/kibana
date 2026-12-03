@@ -20,7 +20,12 @@ import { SymptomMetricsStrategy } from './symptom_metrics_strategy';
 const MINUTE = 60_000;
 const T0 = Date.parse('2026-04-20T12:00:00Z');
 const SERVICE = 'resource.attributes.service.name';
-const source = { id: 'src', title: 'ORCA', esql: 'FROM metrics-a', enabled: true } as NightshiftSource;
+const source = {
+  id: 'src',
+  title: 'ORCA',
+  esql: 'FROM metrics-a',
+  enabled: true,
+} as NightshiftSource;
 
 const base: Omit<MetricDefinition, 'catalog_signal' | 'signal' | 'symptom_class'> = {
   schema_version: 1,
@@ -56,7 +61,13 @@ const base: Omit<MetricDefinition, 'catalog_signal' | 'signal' | 'symptom_class'
   produced_by: { code_version: 'test', at: '2026-12-03T00:00:00Z' },
 };
 
-const calls: MetricDefinition = { ...base, catalog_signal: 'span.call_rate', signal: 'span.call_rate', symptom_class: 'traffic', direction: 'both' };
+const calls: MetricDefinition = {
+  ...base,
+  catalog_signal: 'span.call_rate',
+  signal: 'span.call_rate',
+  symptom_class: 'traffic',
+  direction: 'both',
+};
 const errors: MetricDefinition = {
   ...base,
   catalog_signal: 'span.error_ratio',
@@ -89,7 +100,12 @@ const context = (rows: RuleRow[], enabled = true): GeneratorContext => {
     ],
     cpsEnabled: false,
   });
-  const ruleId = computeRuleId({ spaceId: 'default', strategy: SYMPTOM_METRICS_STRATEGY_ID, sourceId: source.id, data: rules[0].data });
+  const ruleId = computeRuleId({
+    spaceId: 'default',
+    strategy: SYMPTOM_METRICS_STRATEGY_ID,
+    sourceId: source.id,
+    data: rules[0].data,
+  });
   return {
     spaceId: 'default',
     sources: [source],
@@ -98,7 +114,9 @@ const context = (rows: RuleRow[], enabled = true): GeneratorContext => {
     history: { readHistory: async () => new Map() },
     knowledge,
     rules: {
-      listManaged: async () => [{ id: ruleId, name: 'r', enabled, created_at: new Date(T0).toISOString(), tags: [] }],
+      listManaged: async () => [
+        { id: ruleId, name: 'r', enabled, created_at: new Date(T0).toISOString(), tags: [] },
+      ],
       readRows: async () => rows.map((row) => ({ ...row, rule_id: ruleId })),
     },
     cpsEnabled: false,
@@ -119,7 +137,12 @@ const rows = (errorsPerMinute: (minute: number) => number): RuleRow[] => {
         out.push({
           rule_id: '',
           scheduled_timestamp: at,
-          data: { minute: new Date(minute).toISOString(), entity, c0: 1000 / 60, c1: errorsNow / 60 },
+          data: {
+            minute: new Date(minute).toISOString(),
+            entity,
+            c0: 1000 / 60,
+            c1: errorsNow / 60,
+          },
         } as RuleRow);
       }
     }
@@ -130,24 +153,38 @@ const rows = (errorsPerMinute: (minute: number) => number): RuleRow[] => {
 describe('SymptomMetricsGenerator', () => {
   it('reads stored definitions, judges the rule rows and writes valid readings', async () => {
     const burstFrom = T0 + 65 * MINUTE;
-    const result = await new SymptomMetricsGenerator().generate(context(rows((minute) => (minute >= burstFrom ? 200 : 10))));
+    const result = await new SymptomMetricsGenerator().generate(
+      context(rows((minute) => (minute >= burstFrom ? 200 : 10)))
+    );
     expect(result.notes).toEqual([]);
     for (const reading of result.readings) {
       expect(detectionSignalReadingSchema.safeParse(reading).success).toBe(true);
       expect(reading.evidence_esql).not.toMatch(/NOW\(\)/);
     }
     const checkoutErrors = result.readings
-      .filter(({ entity, details }) => entity.name === 'checkout' && details.check === 'error_ratio')
+      .filter(
+        ({ entity, details }) => entity.name === 'checkout' && details.check === 'error_ratio'
+      )
       .map(({ status }) => status);
     expect(checkoutErrors).toEqual(['recovered', 'breached', 'breached', 'breached', 'breached']);
-    const cartErrors = result.readings.filter(({ entity, details }) => entity.name === 'cart' && details.check === 'error_ratio');
+    const cartErrors = result.readings.filter(
+      ({ entity, details }) => entity.name === 'cart' && details.check === 'error_ratio'
+    );
     expect(cartErrors.every(({ status }) => status === 'recovered')).toBe(true);
     expect(result.readings.every(({ role }) => role === 'supporting')).toBe(true);
-    expect(result.readings.find(({ details }) => details.check === 'error_ratio')).toMatchObject({ unit: 'ratio', compare_with_normal: false });
+    expect(result.readings.find(({ details }) => details.check === 'error_ratio')).toMatchObject({
+      unit: 'ratio',
+      compare_with_normal: false,
+    });
   });
 
   it('notes a rule that is not enabled and writes nothing for it', async () => {
-    const result = await new SymptomMetricsGenerator().generate(context(rows(() => 10), false));
+    const result = await new SymptomMetricsGenerator().generate(
+      context(
+        rows(() => 10),
+        false
+      )
+    );
     expect(result.readings).toEqual([]);
     expect(result.notes[0]).toMatch(/not enabled/);
   });
@@ -163,6 +200,11 @@ describe('SymptomMetricsStrategy.resources', () => {
     } as never);
     expect(notes).toEqual([]);
     expect(resources).toHaveLength(1);
-    expect(resources[0]).toMatchObject({ kind: 'alerting_rule', source_id: 'src', enabled: true, data: { schedule: { every: '1m' } } });
+    expect(resources[0]).toMatchObject({
+      kind: 'alerting_rule',
+      source_id: 'src',
+      enabled: true,
+      data: { schedule: { every: '1m' } },
+    });
   });
 });

@@ -16,10 +16,33 @@ const SERVICE = 'resource.attributes.service.name';
 const producedBy = { code_version: 'test', at: '2026-12-03T00:00:00Z' };
 
 const facts = [
-  describeField({ field: 'metrics.kafka_consumer_records_lag', dataStream: 'metrics-x', mappingType: 'double', timeSeriesMetric: 'gauge', dimensions: [SERVICE, 'attributes.topic', 'attributes.partition'] }),
-  describeField({ field: 'metrics.app_jobs_total', dataStream: 'metrics-x', mappingType: 'double', timeSeriesMetric: 'counter', dimensions: [SERVICE, 'attributes.outcome'] }),
-  describeField({ field: 'metrics.rpc_server_duration_milliseconds', dataStream: 'metrics-x', mappingType: 'histogram', timeSeriesMetric: 'histogram', dimensions: [SERVICE, 'attributes.rpc_method'] }),
-  describeField({ field: 'metrics.label_only', dataStream: 'metrics-x', mappingType: 'keyword', dimensions: [SERVICE] }),
+  describeField({
+    field: 'metrics.kafka_consumer_records_lag',
+    dataStream: 'metrics-x',
+    mappingType: 'double',
+    timeSeriesMetric: 'gauge',
+    dimensions: [SERVICE, 'attributes.topic', 'attributes.partition'],
+  }),
+  describeField({
+    field: 'metrics.app_jobs_total',
+    dataStream: 'metrics-x',
+    mappingType: 'double',
+    timeSeriesMetric: 'counter',
+    dimensions: [SERVICE, 'attributes.outcome'],
+  }),
+  describeField({
+    field: 'metrics.rpc_server_duration_milliseconds',
+    dataStream: 'metrics-x',
+    mappingType: 'histogram',
+    timeSeriesMetric: 'histogram',
+    dimensions: [SERVICE, 'attributes.rpc_method'],
+  }),
+  describeField({
+    field: 'metrics.label_only',
+    dataStream: 'metrics-x',
+    mappingType: 'keyword',
+    dimensions: [SERVICE],
+  }),
 ];
 const catalogDefinitions = buildBindings(loadCatalog(), facts, producedBy).definitions;
 
@@ -33,7 +56,14 @@ const proposal = (overrides: Partial<AgentProposal>): AgentProposal => ({
 });
 
 const run = (proposals: AgentProposal[]) =>
-  buildAgentDefinitions({ proposals, facts, catalogDefinitions, runId: 'run-1', model: 'model-x', producedBy });
+  buildAgentDefinitions({
+    proposals,
+    facts,
+    catalogDefinitions,
+    runId: 'run-1',
+    model: 'model-x',
+    producedBy,
+  });
 
 describe('buildAgentDefinitions', () => {
   it('fills every fact from part B and keeps the agent choices in one block', () => {
@@ -52,11 +82,26 @@ describe('buildAgentDefinitions', () => {
 
   it('pairs a filtered errors counter with the unfiltered reading of the same field', () => {
     const { accepted } = run([
-      proposal({ signal: 'app.jobs.rate', field: 'metrics.app_jobs_total', symptom_class: 'traffic', direction: 'both' }),
-      proposal({ signal: 'app.jobs.failed', field: 'metrics.app_jobs_total', symptom_class: 'errors', filters: { field: 'attributes.outcome', eq: 'failure' } }),
+      proposal({
+        signal: 'app.jobs.rate',
+        field: 'metrics.app_jobs_total',
+        symptom_class: 'traffic',
+        direction: 'both',
+      }),
+      proposal({
+        signal: 'app.jobs.failed',
+        field: 'metrics.app_jobs_total',
+        symptom_class: 'errors',
+        filters: { field: 'attributes.outcome', eq: 'failure' },
+      }),
     ]);
     const [requests, failures] = accepted;
-    expect(failures).toMatchObject({ read: { recipe: 'rate' }, unit: 'count_per_s', zero_fill: true, ratio_of: definitionId(requests) });
+    expect(failures).toMatchObject({
+      read: { recipe: 'rate' },
+      unit: 'count_per_s',
+      zero_fill: true,
+      ratio_of: definitionId(requests),
+    });
   });
 
   it.each([
@@ -64,8 +109,14 @@ describe('buildAgentDefinitions', () => {
     [{ entity_field: 'attributes.nope' }, /not a dimension/],
     [{ filters: { field: 'attributes.nope', eq: 'x' } }, /filter reads attributes.nope/],
     [{ field: 'metrics.label_only' }, /cannot be read/],
-    [{ field: 'metrics.kafka_consumer_records_lag', symptom_class: 'latency' as const }, /latency signal needs/],
-    [{ field: 'metrics.rpc_server_duration_milliseconds', symptom_class: 'latency' as const }, /already covered by catalog signal rpc.server.latency_p95/],
+    [
+      { field: 'metrics.kafka_consumer_records_lag', symptom_class: 'latency' as const },
+      /latency signal needs/,
+    ],
+    [
+      { field: 'metrics.rpc_server_duration_milliseconds', symptom_class: 'latency' as const },
+      /already covered by catalog signal rpc.server.latency_p95/,
+    ],
   ])('rejects %j with a reason the agent can act on', (overrides, reason) => {
     const { accepted, rejected } = run([proposal(overrides as Partial<AgentProposal>)]);
     expect(accepted).toEqual([]);
@@ -73,8 +124,13 @@ describe('buildAgentDefinitions', () => {
   });
 
   it('resolves the passthrough name the catalogue shows', () => {
-    const { accepted } = run([proposal({ field: 'kafka_consumer_records_lag', entity_field: 'service.name' })]);
-    expect(accepted[0]).toMatchObject({ field: 'metrics.kafka_consumer_records_lag', entity: { name_field: SERVICE } });
+    const { accepted } = run([
+      proposal({ field: 'kafka_consumer_records_lag', entity_field: 'service.name' }),
+    ]);
+    expect(accepted[0]).toMatchObject({
+      field: 'metrics.kafka_consumer_records_lag',
+      entity: { name_field: SERVICE },
+    });
   });
 
   it('rejects a duplicate of an accepted proposal', () => {

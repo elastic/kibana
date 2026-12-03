@@ -11,7 +11,10 @@ import type { Feature, MetricDefinition } from '@kbn/significant-events-schema';
 import { metricDefinitionSchema } from '@kbn/significant-events-schema';
 import type { RuleRow } from '../server/lib/rules/managed_rule_reader';
 import { computeRuleId } from '../server/lib/rules/rule_identity';
-import { compileRules, MINUTE_COLUMN } from '../server/lib/strategies/symptom_metrics/compile_rules';
+import {
+  compileRules,
+  MINUTE_COLUMN,
+} from '../server/lib/strategies/symptom_metrics/compile_rules';
 import { SYMPTOM_METRICS_STRATEGY_ID } from '../server/lib/strategies/symptom_metrics/constants';
 
 const MINUTE = 60_000;
@@ -52,7 +55,9 @@ export const loadReplay = async ({
   chunkMinutes?: number;
 }): Promise<Replay> => {
   const input = JSON.parse(readFileSync(definitionsFile, 'utf8')) as {
-    definitions: Array<MetricDefinition & { preview_record?: { passed: boolean } | null; preview_error?: string }>;
+    definitions: Array<
+      MetricDefinition & { preview_record?: { passed: boolean } | null; preview_error?: string }
+    >;
   };
   const stored = input.definitions
     .filter((definition) => definition.preview_record?.passed)
@@ -63,8 +68,15 @@ export const loadReplay = async ({
   // Ratio pairs point at ids from the onboarding run; re-point them at the replay ids.
   for (const item of stored) {
     if (!item.definition.ratio_of) continue;
-    const pairSignal = item.definition.catalog_signal?.replace('error_ratio', 'request_rate').replace('span.request_rate', 'span.call_rate');
-    const pair = stored.find(({ definition }) => definition.catalog_signal === pairSignal && definition.field === item.definition.field && definition.entity.name_field === item.definition.entity.name_field);
+    const pairSignal = item.definition.catalog_signal
+      ?.replace('error_ratio', 'request_rate')
+      .replace('span.request_rate', 'span.call_rate');
+    const pair = stored.find(
+      ({ definition }) =>
+        definition.catalog_signal === pairSignal &&
+        definition.field === item.definition.field &&
+        definition.entity.name_field === item.definition.entity.name_field
+    );
     item.definition = { ...item.definition, ratio_of: pair?.id ?? null };
   }
   const source = { id: 'replay', title: 'replay', esql, enabled: true } as NightshiftSource;
@@ -74,7 +86,12 @@ export const loadReplay = async ({
   let queries = 0;
   let maxChunkRows = 0;
   for (const rule of rules) {
-    const ruleId = computeRuleId({ spaceId: 'default', strategy: SYMPTOM_METRICS_STRATEGY_ID, sourceId: source.id, data: rule.data });
+    const ruleId = computeRuleId({
+      spaceId: 'default',
+      strategy: SYMPTOM_METRICS_STRATEGY_ID,
+      sourceId: source.id,
+      data: rule.data,
+    });
     ruleIds.push(ruleId);
     const byMinute = new Map<number, Array<Record<string, unknown>>>();
     minuteRows.set(ruleId, byMinute);
@@ -84,9 +101,23 @@ export const loadReplay = async ({
       const response = await fetch(`${url.replace(/\/$/, '')}/_query`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: authorization },
-        body: JSON.stringify({ query, filter: { range: { '@timestamp': { gte: new Date(at).toISOString(), lt: new Date(Math.min(to, at + chunkMinutes * MINUTE)).toISOString() } } } }),
+        body: JSON.stringify({
+          query,
+          filter: {
+            range: {
+              '@timestamp': {
+                gte: new Date(at).toISOString(),
+                lt: new Date(Math.min(to, at + chunkMinutes * MINUTE)).toISOString(),
+              },
+            },
+          },
+        }),
       });
-      const body = (await response.json()) as { columns?: Array<{ name: string }>; values?: unknown[][]; error?: { reason?: string } };
+      const body = (await response.json()) as {
+        columns?: Array<{ name: string }>;
+        values?: unknown[][];
+        error?: { reason?: string };
+      };
       if (!response.ok) throw new Error(body.error?.reason ?? `query failed ${response.status}`);
       const columns = (body.columns ?? []).map(({ name }) => name);
       maxChunkRows = Math.max(maxChunkRows, body.values?.length ?? 0);
@@ -106,16 +137,32 @@ export const loadReplay = async ({
     confidence: 90,
     properties: definition as unknown as Record<string, unknown>,
   }));
-  const readRows = async ({ from: rowsFrom, to: rowsTo }: { from: number; to: number }): Promise<RuleRow[]> => {
+  const readRows = async ({
+    from: rowsFrom,
+    to: rowsTo,
+  }: {
+    from: number;
+    to: number;
+  }): Promise<RuleRow[]> => {
     const out: RuleRow[] = [];
     for (let at = Math.ceil(rowsFrom / MINUTE) * MINUTE; at < rowsTo; at += MINUTE) {
       // The generator takes a minute from a run at least two minutes after it (SETTLED_AFTER_MINUTES).
       const settled = at - 2 * MINUTE;
       for (const ruleId of ruleIds) {
-        for (const data of minuteRows.get(ruleId)?.get(settled) ?? []) out.push({ rule_id: ruleId, scheduled_timestamp: at, data } as RuleRow);
+        for (const data of minuteRows.get(ruleId)?.get(settled) ?? [])
+          out.push({ rule_id: ruleId, scheduled_timestamp: at, data } as RuleRow);
       }
     }
     return out;
   };
-  return { source, features, ruleIds, rulesCount: rules.length, definitionsCount: stored.length, queries, maxChunkRows, readRows };
+  return {
+    source,
+    features,
+    ruleIds,
+    rulesCount: rules.length,
+    definitionsCount: stored.length,
+    queries,
+    maxChunkRows,
+    readRows,
+  };
 };

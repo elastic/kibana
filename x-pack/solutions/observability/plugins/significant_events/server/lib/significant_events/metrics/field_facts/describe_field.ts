@@ -119,7 +119,10 @@ const DEPENDENCY_FIELDS = [
   'span_destination_service_resource',
 ];
 const NATIVE_ENTITY_FIELDS: ReadonlyArray<readonly [NativeEntityType, readonly string[]]> = [
-  ['container', ['container_name', 'container_id', 'kubernetes_container_name', 'k8s_container_name']],
+  [
+    'container',
+    ['container_name', 'container_id', 'kubernetes_container_name', 'k8s_container_name'],
+  ],
   ['pod', ['kubernetes_pod_name', 'k8s_pod_name', 'kubernetes_pod_uid', 'k8s_pod_uid']],
   ['node', ['kubernetes_node_name', 'k8s_node_name']],
   ['volume', ['kubernetes_volume_name', 'k8s_volume_name']],
@@ -176,7 +179,9 @@ const narrowResourceSplit = (dimensions: string[], entityField: string | null): 
   const entityCanonical = entityField ? canonicalName(entityField) : undefined;
   for (const kind of RESOURCE_IDENTITY_KINDS) {
     if (entityCanonical && kind.includes(entityCanonical)) continue;
-    const pick = kind.map((name) => resource.find((dimension) => canonicalName(dimension) === name)).find(Boolean);
+    const pick = kind
+      .map((name) => resource.find((dimension) => canonicalName(dimension) === name))
+      .find(Boolean);
     if (pick) kept.push(pick);
   }
   return dimensions.filter((dimension) => kept.includes(dimension));
@@ -223,7 +228,10 @@ const DECLARED_UNITS: Readonly<Record<string, Unit>> = {
 const SEMCONV_SEGMENT_UNITS: ReadonlyArray<readonly [RegExp, Unit]> = [
   [/(^|\.)cpu\.time$/, 's'],
   [/(^|\.)(duration|uptime)$/, 's'],
-  [/(^|\.)(memory|filesystem|fs|volume)\.(usage|available|capacity|rss|working_set|limit|request|used|free)$/, 'bytes'],
+  [
+    /(^|\.)(memory|filesystem|fs|volume)\.(usage|available|capacity|rss|working_set|limit|request|used|free)$/,
+    'bytes',
+  ],
   [/(^|\.)memory\.(page_faults|major_page_faults)$/, 'count'],
   [/(^|\.)(network|disk)\.io$/, 'bytes'],
   [/(^|\.)(utilization|limit_utilization|request_utilization)$/, 'ratio'],
@@ -264,9 +272,7 @@ const unitClassOf = (unit: Unit): UnitClass => {
   }
 };
 
-const decideMetricType = (
-  evidence: FieldEvidence
-): { metricType: MetricType; basis: Basis } => {
+const decideMetricType = (evidence: FieldEvidence): { metricType: MetricType; basis: Basis } => {
   const { timeSeriesMetric, mappingType, field } = evidence;
   if (mappingType === 'exponential_histogram') {
     return { metricType: 'exponential_histogram', basis: 'mapping' };
@@ -312,7 +318,9 @@ const decideUnit = (
   hint?: CatalogUnitHint
 ): { unit: Unit; source: UnitSource; basis: Basis; flags: string[] } => {
   const flags: string[] = [];
-  const fromMapping = evidence.mappingUnit ? canonicalDeclaredUnit(evidence.mappingUnit) : undefined;
+  const fromMapping = evidence.mappingUnit
+    ? canonicalDeclaredUnit(evidence.mappingUnit)
+    : undefined;
   if (fromMapping) return { unit: fromMapping, source: 'mapping', basis: 'mapping', flags };
   const fromCatalog = hint ? canonicalDeclaredUnit(hint.unit) : undefined;
   let unit: Unit | undefined = fromCatalog;
@@ -423,13 +431,15 @@ const decideEntity = (
       native_entity: nativeEntity,
     };
   }
-  if (service) return { entity: { type: 'service', name_field: service }, native_entity: nativeEntity };
+  if (service)
+    return { entity: { type: 'service', name_field: service }, native_entity: nativeEntity };
   const dependency = findDimension(dimensions, DEPENDENCY_FIELDS);
   if (dependency) {
     return { entity: { type: 'dependency', name_field: dependency }, native_entity: nativeEntity };
   }
   const workload = findDimension(dimensions, WORKLOAD_FIELDS);
-  if (workload) return { entity: { type: 'service', name_field: workload }, native_entity: nativeEntity };
+  if (workload)
+    return { entity: { type: 'service', name_field: workload }, native_entity: nativeEntity };
   return {
     entity: { type: 'source', name_field: nativeEntity?.name_field ?? null },
     native_entity: nativeEntity,
@@ -489,10 +499,10 @@ export const describeField = (evidence: FieldEvidence, hint?: CatalogUnitHint): 
         ? 'delta_sum'
         : 'rate'
       : metricType === 'histogram' || metricType === 'exponential_histogram'
-      ? 'histogram_percentile'
-      : metricType === 'gauge' || metricType === 'summary'
-      ? 'gauge'
-      : 'not_readable';
+        ? 'histogram_percentile'
+        : metricType === 'gauge' || metricType === 'summary'
+          ? 'gauge'
+          : 'not_readable';
 
   const decidedUnit = decideUnit(evidence, metricType, hint);
   flags.push(...decidedUnit.flags);
@@ -508,7 +518,8 @@ export const describeField = (evidence: FieldEvidence, hint?: CatalogUnitHint): 
       dimension !== entity.name_field &&
       !seriesKey.includes(dimension) &&
       !BOOKKEEPING_DIMENSIONS.has(canonicalName(dimension)) &&
-      ((evidence.varyingDimensions === undefined && IDENTITY_FIELDS.includes(canonicalName(dimension))) ||
+      ((evidence.varyingDimensions === undefined &&
+        IDENTITY_FIELDS.includes(canonicalName(dimension))) ||
         varying.has(dimension) ||
         // A process instance is its own series even while only one instance runs.
         INSTANCE_FIELDS.includes(canonicalName(dimension)))

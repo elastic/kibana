@@ -14,17 +14,30 @@ import { SYMPTOM_METRICS_SETTINGS } from '../server/lib/strategies/symptom_metri
 
 const main = async () => {
   const [file, esql, url, authEnv, end, out] = process.argv.slice(2);
-  const input = JSON.parse(readFileSync(file, 'utf8')) as { definitions: Array<MetricDefinition & { preview_record?: { passed: boolean } }> };
+  const input = JSON.parse(readFileSync(file, 'utf8')) as {
+    definitions: Array<MetricDefinition & { preview_record?: { passed: boolean } }>;
+  };
   const definitions = input.definitions
     .filter((definition) => definition.preview_record?.passed)
     .map((definition, index) => {
-      const { preview_error: _ignored, ...rest } = definition as MetricDefinition & { preview_error?: string };
+      const { preview_error: _ignored, ...rest } = definition as MetricDefinition & {
+        preview_error?: string;
+      };
       return { id: `d${index}`, definition: metricDefinitionSchema.parse(rest) };
     });
-  const { rules, skipped } = compileRules({ source: { title: 'poc', esql }, definitions, cpsEnabled: false });
+  const { rules, skipped } = compileRules({
+    source: { title: 'poc', esql },
+    definitions,
+    cpsEnabled: false,
+  });
   const lookbackMinutes = SYMPTOM_METRICS_SETTINGS.rule_window_minutes + 2;
   const filter = {
-    range: { '@timestamp': { gte: new Date(Date.parse(end) - lookbackMinutes * 60_000).toISOString(), lt: end } },
+    range: {
+      '@timestamp': {
+        gte: new Date(Date.parse(end) - lookbackMinutes * 60_000).toISOString(),
+        lt: end,
+      },
+    },
   };
   const report = [];
   for (const rule of rules) {
@@ -35,7 +48,11 @@ const main = async () => {
       headers: { 'Content-Type': 'application/json', Authorization: process.env[authEnv] ?? '' },
       body: JSON.stringify({ query, filter }),
     });
-    const body = (await response.json()) as { values?: unknown[][]; took?: number; error?: { reason?: string } };
+    const body = (await response.json()) as {
+      values?: unknown[][];
+      took?: number;
+      error?: { reason?: string };
+    };
     report.push({
       entity: rule.entityField,
       series_key: rule.seriesKey,
@@ -49,7 +66,13 @@ const main = async () => {
       error: response.ok ? undefined : body.error?.reason?.slice(0, 300),
     });
   }
-  const result = { lookback_minutes: lookbackMinutes, end, rules: report, skipped, queries: rules.map(({ data }) => data.query.base) };
+  const result = {
+    lookback_minutes: lookbackMinutes,
+    end,
+    rules: report,
+    skipped,
+    queries: rules.map(({ data }) => data.query.base),
+  };
   if (out) writeFileSync(out, JSON.stringify(result, null, 1));
   process.stdout.write(`${JSON.stringify(report, null, 1)}\nskipped ${skipped.length}\n`);
 };

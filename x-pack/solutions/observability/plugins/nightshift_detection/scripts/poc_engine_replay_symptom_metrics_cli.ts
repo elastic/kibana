@@ -49,7 +49,15 @@ const main = async () => {
       help: { type: 'boolean' },
     },
   });
-  if (values.help || !values.definitions || !values.esql || !values.url || !values.from || !values.to || !values.out) {
+  if (
+    values.help ||
+    !values.definitions ||
+    !values.esql ||
+    !values.url ||
+    !values.from ||
+    !values.to ||
+    !values.out
+  ) {
     process.stdout.write(`${HELP}\n`);
     return;
   }
@@ -66,10 +74,19 @@ const main = async () => {
   const state = new DetectionStateClient(new InMemorySavedObjectsRepository().asRepository());
   const signals = new InMemorySignalStore();
   const activity = new InMemoryActivityLog();
-  const lock: Pick<SpaceRunLock, 'run'> = { run: async ({ callback }) => ({ ran: true, result: await callback() }) };
+  const lock: Pick<SpaceRunLock, 'run'> = {
+    run: async ({ callback }) => ({ ran: true, result: await callback() }),
+  };
   const catalog = new StrategyCatalog([new SymptomMetricsStrategy()]);
   const rules = {
-    listManaged: async () => replay.ruleIds.map((id) => ({ id, name: id, enabled: true, created_at: new Date(from).toISOString(), tags: [] })),
+    listManaged: async () =>
+      replay.ruleIds.map((id) => ({
+        id,
+        name: id,
+        enabled: true,
+        created_at: new Date(from).toISOString(),
+        tags: [],
+      })),
     readRows: replay.readRows,
   } as unknown as ManagedRuleReader;
   const knowledge = { listQueries: async () => [], listFeatures: async () => replay.features };
@@ -103,16 +120,36 @@ const main = async () => {
   const written = signals.written;
   const statusCounts: Record<string, number> = {};
   for (const signal of written) {
-    const status = String((signal as unknown as { status?: string }).status ?? (signal as unknown as { data?: { status?: string } }).data?.status ?? 'unknown');
+    const status = String(
+      (signal as unknown as { status?: string }).status ??
+        (signal as unknown as { data?: { status?: string } }).data?.status ??
+        'unknown'
+    );
     statusCounts[status] = (statusCounts[status] ?? 0) + 1;
   }
   const breached = written.filter((signal) => JSON.stringify(signal).includes('"breached"'));
   const sample = written.slice(0, 1);
   writeFileSync(
     values.out,
-    JSON.stringify({ from: values.from, to: values.to, ticks, tick_outcomes: outcomes, rules: replay.rulesCount, definitions: replay.definitionsCount, written: written.length, status_counts: statusCounts, breached }, null, 1)
+    JSON.stringify(
+      {
+        from: values.from,
+        to: values.to,
+        ticks,
+        tick_outcomes: outcomes,
+        rules: replay.rulesCount,
+        definitions: replay.definitionsCount,
+        written: written.length,
+        status_counts: statusCounts,
+        breached,
+      },
+      null,
+      1
+    )
   );
-  process.stdout.write(`ticks ${ticks}, written ${written.length}, breached ${breached.length}, outcomes ${JSON.stringify(outcomes)}\n`);
+  process.stdout.write(
+    `ticks ${ticks}, written ${written.length}, breached ${breached.length}, outcomes ${JSON.stringify(outcomes)}\n`
+  );
 };
 
 main().catch((error) => {

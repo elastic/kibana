@@ -32,7 +32,9 @@ export const pinDateMath = (value: unknown, asOf: string): unknown => {
   }
   if (Array.isArray(value)) return value.map((item) => pinDateMath(item, asOf));
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, pinDateMath(item, asOf)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, pinDateMath(item, asOf)])
+    );
   }
   return value;
 };
@@ -47,8 +49,10 @@ export const pinEsqlToTime = (esClient: ElasticsearchClient, asOf: string): Elas
   const esql = new Proxy(esClient.esql, {
     get(target, property, receiver) {
       if (property === 'query') {
-        return (params: EsqlQueryParams, options?: Parameters<ElasticsearchClient['esql']['query']>[1]) =>
-          target.query(pinParams(params, asOf), options);
+        return (
+          params: EsqlQueryParams,
+          options?: Parameters<ElasticsearchClient['esql']['query']>[1]
+        ) => target.query(pinParams(params, asOf), options);
       }
       const value = Reflect.get(target, property, receiver);
       return typeof value === 'function' ? value.bind(target) : value;
@@ -58,10 +62,16 @@ export const pinEsqlToTime = (esClient: ElasticsearchClient, asOf: string): Elas
     get(target, property, receiver) {
       if (property === 'esql') return esql;
       if (property === 'fieldCaps') {
-        return (params: Parameters<ElasticsearchClient['fieldCaps']>[0], options?: Parameters<ElasticsearchClient['fieldCaps']>[1]) =>
+        return (
+          params: Parameters<ElasticsearchClient['fieldCaps']>[0],
+          options?: Parameters<ElasticsearchClient['fieldCaps']>[1]
+        ) =>
           target.fieldCaps(
             params && 'index_filter' in params
-              ? ({ ...params, index_filter: pinDateMath(params.index_filter, asOf) } as typeof params)
+              ? ({
+                  ...params,
+                  index_filter: pinDateMath(params.index_filter, asOf),
+                } as typeof params)
               : params,
             options
           );
