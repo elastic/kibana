@@ -67,6 +67,7 @@
     "@kbn/security-plugin-types-server",
     "@kbn/task-manager-plugin",
     "@kbn/timerange",
+    "@kbn/triggers-actions-ui-plugin",
     "@kbn/typed-react-router-config",
     "@kbn/unified-search-plugin",
     "@kbn/utility-types",

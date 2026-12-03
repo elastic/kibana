@@ -472,12 +472,13 @@ const fetchDeliveryConnectors = async (
 
   const enabledTypeIds = new Set(actionTypes.filter(({ enabled }) => enabled).map(({ id }) => id));
 
-  const forChannel = (connectorTypeIds: readonly string[]): DeliveryChannelConnectors => ({
-    enabled: connectorTypeIds.some((typeId) => enabledTypeIds.has(typeId)),
+  const forChannel = (channelTypeIds: readonly string[]): DeliveryChannelConnectors => ({
+    enabled: channelTypeIds.some((typeId) => enabledTypeIds.has(typeId)),
+    connectorTypeIds: channelTypeIds.filter((typeId) => enabledTypeIds.has(typeId)),
     connectors: connectors
       .filter(
         ({ actionTypeId }) =>
-          connectorTypeIds.includes(actionTypeId) && enabledTypeIds.has(actionTypeId)
+          channelTypeIds.includes(actionTypeId) && enabledTypeIds.has(actionTypeId)
       )
       .map(({ id, name, actionTypeId, isPreconfigured, isDeprecated }) => ({
         id,
@@ -762,7 +763,11 @@ const fetchLatestExecutions = async (
   return results;
 };
 
-const NO_CONNECTORS: DeliveryChannelConnectors = { enabled: false, connectors: [] };
+const NO_CONNECTORS: DeliveryChannelConnectors = {
+  enabled: false,
+  connectorTypeIds: [],
+  connectors: [],
+};
 
 /** Lists the connectors a report can be delivered through in the caller's space when Workflows is available. */
 export const listDeliveryConnectors = async ({

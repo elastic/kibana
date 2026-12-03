@@ -295,9 +295,9 @@ describe('ScheduledReports', () => {
     renderTable();
 
     const delivery = screen.getByTestId('scheduledReportDelivery');
-    expect(delivery).toHaveTextContent('Emailteam@example.com');
-    expect(delivery).toHaveTextContent('SlackC0123456789');
-    expect(delivery).toHaveTextContent('Microsoft TeamsOps Teams');
+    expect(delivery).toHaveTextContent('Email team@example.com');
+    expect(delivery).toHaveTextContent('Slack C0123456789');
+    expect(delivery).toHaveTextContent('Microsoft Teams Ops Teams');
   });
 
   it('shows a report that only posts to Slack by its channel, with no recipients', () => {
@@ -314,7 +314,7 @@ describe('ScheduledReports', () => {
 
     renderTable();
 
-    expect(screen.getByTestId('scheduledReportDelivery')).toHaveTextContent('SlackOps hook');
+    expect(screen.getByTestId('scheduledReportDelivery')).toHaveTextContent('Slack Ops hook');
   });
 
   it('shows a read-only empty state without prompting to schedule a report', () => {

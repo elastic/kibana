@@ -61,6 +61,8 @@ import {
   REPORT_WEEKDAYS,
   SCHEDULED_REPORTS_CREATE_ENDPOINT,
   SCHEDULED_REPORT_UPDATE_ENDPOINT,
+  type DeliveryChannelConnectors,
+  type DeliveryConnectorOption,
   type ReportDeliveryChannel,
   type ReportFrequency,
   type ReportType,
@@ -191,7 +193,7 @@ export function ScheduleReportFlyout({
   const { timeZone: defaultTimeZone } = useFormatters();
   const {
     available: schedulesAvailable,
-    channels: channelConnectors,
+    channels: loadedChannelConnectors,
     isLoading: isLoadingConnectors,
     error: connectorsError,
     refresh: refreshConnectors,
@@ -239,6 +241,23 @@ export function ScheduleReportFlyout({
   const [teamsConnectorId, setTeamsConnectorId] = useState<string>(
     () => report?.teams?.connectorId ?? ''
   );
+  // Connectors created from this form, which the list loaded before it does not have yet.
+  const [createdConnectors, setCreatedConnectors] = useState<
+    Partial<Record<ReportDeliveryChannel, DeliveryConnectorOption[]>>
+  >({});
+  const channelConnectors = useMemo(
+    () =>
+      Object.fromEntries(
+        REPORT_DELIVERY_CHANNELS.map((channel) => {
+          const loaded = loadedChannelConnectors[channel];
+          const created = (createdConnectors[channel] ?? []).filter(
+            ({ id }) => !loaded.connectors.some((connector) => connector.id === id)
+          );
+          return [channel, { ...loaded, connectors: [...loaded.connectors, ...created] }];
+        })
+      ) as Record<ReportDeliveryChannel, DeliveryChannelConnectors>,
+    [loadedChannelConnectors, createdConnectors]
+  );
   const [filters, setFilters] = useState<OverviewFilters>(() =>
     readOverviewFilters(report?.filters ?? defaultFilters)
   );
@@ -281,6 +300,26 @@ export function ScheduleReportFlyout({
       setTeamsConnectorId(firstTeamsConnectorId);
     }
   }, [isEditing, teamsConnectorId, firstTeamsConnectorId]);
+
+  // Selects the connector the user just created for its channel and reloads the list, which the
+  // created connector stands in for until the reload has it.
+  const handleConnectorCreated = (
+    channel: ReportDeliveryChannel,
+    connector: DeliveryConnectorOption
+  ) => {
+    setCreatedConnectors((current) => ({
+      ...current,
+      [channel]: [...(current[channel] ?? []), connector],
+    }));
+    if (channel === 'email') {
+      setConnectorId(connector.id);
+    } else if (channel === 'slack') {
+      setSlackConnectorId(connector.id);
+    } else {
+      setTeamsConnectorId(connector.id);
+    }
+    refreshConnectors();
+  };
 
   const handleClose = () => {
     if (!isSaving) {
@@ -1189,6 +1228,7 @@ export function ScheduleReportFlyout({
                     onChange={setConnectorId}
                     submitted={submitted}
                     onRefresh={refreshConnectors}
+                    onConnectorCreated={(connector) => handleConnectorCreated('email', connector)}
                   />
 
                   <EuiSpacer size="m" />
@@ -1243,6 +1283,7 @@ export function ScheduleReportFlyout({
                     onChange={setSlackConnectorId}
                     submitted={submitted}
                     onRefresh={refreshConnectors}
+                    onConnectorCreated={(connector) => handleConnectorCreated('slack', connector)}
                     helpText={describeChannelDelivery('slack', selectedSlackConnectorTypeId)}
                   />
                   {selectedSlackConnectorTypeId ? (
@@ -1270,6 +1311,7 @@ export function ScheduleReportFlyout({
                     onChange={setTeamsConnectorId}
                     submitted={submitted}
                     onRefresh={refreshConnectors}
+                    onConnectorCreated={(connector) => handleConnectorCreated('teams', connector)}
                     helpText={describeChannelDelivery('teams')}
                   />
                 </>

@@ -145,6 +145,8 @@ export interface DeliveryConnectorOption {
 export interface DeliveryChannelConnectors {
   /** False when no connector type of the channel is enabled by Kibana configuration or license. */
   enabled: boolean;
+  /** The connector types of the channel that are enabled, which a new connector can be created as. */
+  connectorTypeIds: string[];
   connectors: DeliveryConnectorOption[];
 }
 

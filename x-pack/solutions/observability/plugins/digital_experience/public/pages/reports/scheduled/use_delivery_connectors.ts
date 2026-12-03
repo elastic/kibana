@@ -13,7 +13,11 @@ import {
 } from '../../../../common/types/scheduled_reports';
 import { useApiClient } from '../../../hooks/use_api_client';
 
-const NO_CONNECTORS: DeliveryChannelConnectors = { enabled: false, connectors: [] };
+const NO_CONNECTORS: DeliveryChannelConnectors = {
+  enabled: false,
+  connectorTypeIds: [],
+  connectors: [],
+};
 
 const NO_CHANNELS: Record<ReportDeliveryChannel, DeliveryChannelConnectors> = {
   email: NO_CONNECTORS,

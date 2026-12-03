@@ -188,7 +188,7 @@ describe('scheduled_reports_service', () => {
   const logger = loggingSystemMock.create().get();
 
   describe('listDeliveryConnectors', () => {
-    const NONE = { enabled: false, connectors: [] };
+    const NONE = { enabled: false, connectorTypeIds: [], connectors: [] };
 
     it('returns unavailable when Workflows is disabled or unlicensed', async () => {
       const { services } = makeServices({ available: false });
@@ -217,6 +217,7 @@ describe('scheduled_reports_service', () => {
         available: true,
         email: {
           enabled: true,
+          connectorTypeIds: ['.email'],
           connectors: [
             {
               id: 'email-1',
@@ -228,6 +229,7 @@ describe('scheduled_reports_service', () => {
         },
         slack: {
           enabled: true,
+          connectorTypeIds: ['.slack2', '.slack_api', '.slack'],
           connectors: [
             {
               id: 'slack-1',
@@ -251,6 +253,7 @@ describe('scheduled_reports_service', () => {
         },
         teams: {
           enabled: true,
+          connectorTypeIds: ['.teams'],
           connectors: [
             {
               id: 'teams-1',
@@ -281,6 +284,7 @@ describe('scheduled_reports_service', () => {
       expect(result.email).toEqual(NONE);
       expect(result.teams).toEqual(NONE);
       expect(result.slack.enabled).toBe(true);
+      expect(result.slack.connectorTypeIds).toEqual(['.slack2']);
       expect(result.slack.connectors.map(({ id }) => id)).toEqual(['slack2-1']);
     });
 

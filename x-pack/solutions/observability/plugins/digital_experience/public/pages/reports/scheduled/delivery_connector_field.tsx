@@ -5,16 +5,18 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
-import { EuiFormRow, EuiLink, EuiSelect } from '@elastic/eui';
+import React, { useMemo, useState } from 'react';
+import { EuiButton, EuiFlexGroup, EuiFormRow, EuiLink, EuiSelect } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import type { ActionConnector } from '@kbn/triggers-actions-ui-plugin/public';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import type {
   DeliveryChannelConnectors,
   DeliveryConnectorOption,
   ReportDeliveryChannel,
 } from '../../../../common/types/scheduled_reports';
+import { canCreateConnectors } from '../../../capabilities';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 
@@ -58,7 +60,7 @@ const CHANNEL_TEXT: Record<
       defaultMessage: 'No email connectors configured',
     }),
     noneBody: i18n.translate('xpack.digitalExperience.reports.scheduleForm.noConnectorsBody', {
-      defaultMessage: 'Create an Email connector in Stack Management to deliver scheduled reports.',
+      defaultMessage: 'Create an Email connector to deliver scheduled reports.',
     }),
   },
   slack: {
@@ -96,7 +98,7 @@ const CHANNEL_TEXT: Record<
       }
     ),
     noneBody: i18n.translate('xpack.digitalExperience.reports.scheduleForm.noSlackConnectorsBody', {
-      defaultMessage: 'Create a Slack connector in Stack Management to deliver scheduled reports.',
+      defaultMessage: 'Create a Slack connector to deliver scheduled reports.',
     }),
   },
   teams: {
@@ -134,8 +136,7 @@ const CHANNEL_TEXT: Record<
       }
     ),
     noneBody: i18n.translate('xpack.digitalExperience.reports.scheduleForm.noTeamsConnectorsBody', {
-      defaultMessage:
-        'Create a Microsoft Teams connector in Stack Management to deliver scheduled reports.',
+      defaultMessage: 'Create a Microsoft Teams connector to deliver scheduled reports.',
     }),
   },
 };
@@ -143,7 +144,7 @@ const CHANNEL_TEXT: Record<
 /** The test subjects of the email channel are the ones the form had before it had more channels. */
 const TEST_SUBJECTS: Record<
   ReportDeliveryChannel,
-  { select: string; disabled: string; none: string; link: string; refresh: string }
+  { select: string; disabled: string; none: string; link: string; refresh: string; create: string }
 > = {
   email: {
     select: 'digitalExperienceScheduleReportConnector',
@@ -151,6 +152,7 @@ const TEST_SUBJECTS: Record<
     none: 'digitalExperienceScheduleReportNoConnectors',
     link: 'digitalExperienceScheduleReportFlyoutOpenConnectorsLink',
     refresh: 'digitalExperienceScheduleReportFlyoutRefreshConnectorsButton',
+    create: 'digitalExperienceScheduleReportCreateConnector',
   },
   slack: {
     select: 'digitalExperienceScheduleReportSlackConnector',
@@ -158,6 +160,7 @@ const TEST_SUBJECTS: Record<
     none: 'digitalExperienceScheduleReportNoSlackConnectors',
     link: 'digitalExperienceScheduleReportFlyoutOpenSlackConnectorsLink',
     refresh: 'digitalExperienceScheduleReportFlyoutRefreshSlackConnectorsButton',
+    create: 'digitalExperienceScheduleReportCreateSlackConnector',
   },
   teams: {
     select: 'digitalExperienceScheduleReportTeamsConnector',
@@ -165,6 +168,7 @@ const TEST_SUBJECTS: Record<
     none: 'digitalExperienceScheduleReportNoTeamsConnectors',
     link: 'digitalExperienceScheduleReportFlyoutOpenTeamsConnectorsLink',
     refresh: 'digitalExperienceScheduleReportFlyoutRefreshTeamsConnectorsButton',
+    create: 'digitalExperienceScheduleReportCreateTeamsConnector',
   },
 };
 
@@ -180,6 +184,30 @@ const CONNECTOR_TYPE_LABELS: Record<string, string> = {
     defaultMessage: 'Slack webhook',
   }),
 };
+
+/** The label of the entry that creates a connector of a type, which a Slack type needs to name. */
+const CREATE_CONNECTOR_LABELS: Record<string, string> = {
+  '.email': i18n.translate('xpack.digitalExperience.reports.scheduleForm.createEmailConnector', {
+    defaultMessage: 'Create a new email connector',
+  }),
+  '.slack2': i18n.translate('xpack.digitalExperience.reports.scheduleForm.createSlackV2Connector', {
+    defaultMessage: 'Create a new Slack v2 connector',
+  }),
+  '.slack_api': i18n.translate(
+    'xpack.digitalExperience.reports.scheduleForm.createSlackApiConnector',
+    { defaultMessage: 'Create a new Slack API connector' }
+  ),
+  '.slack': i18n.translate(
+    'xpack.digitalExperience.reports.scheduleForm.createSlackWebhookConnector',
+    { defaultMessage: 'Create a new Slack webhook connector' }
+  ),
+  '.teams': i18n.translate('xpack.digitalExperience.reports.scheduleForm.createTeamsConnector', {
+    defaultMessage: 'Create a new Microsoft Teams connector',
+  }),
+};
+
+/** Prefix of the value of an entry that creates a connector, which cannot be the ID of one. */
+const CREATE_VALUE_PREFIX = '__create-connector__';
 
 const describeConnector = (
   channel: ReportDeliveryChannel,
@@ -210,6 +238,8 @@ export interface DeliveryConnectorFieldProps {
   /** Whether the user tried to save, which is when a missing choice is called out. */
   submitted: boolean;
   onRefresh: () => void;
+  /** Called with a connector the user created here, which the form selects. */
+  onConnectorCreated: (connector: DeliveryConnectorOption) => void;
   /** What the selected connector does with the report, like whether it attaches the PDF. */
   helpText?: string;
 }
@@ -217,17 +247,46 @@ export interface DeliveryConnectorFieldProps {
 /** The connector of a delivery channel to pick, or what to do when there is none to pick. */
 export function DeliveryConnectorField({
   channel,
-  connectors: { enabled, connectors },
+  connectors: { enabled, connectorTypeIds, connectors },
   isLoading,
   value,
   onChange,
   submitted,
   onRefresh,
+  onConnectorCreated,
   helpText,
 }: DeliveryConnectorFieldProps) {
-  const { application } = useKibanaServices();
+  const { application, triggersActionsUi } = useKibanaServices();
   const text = CHANNEL_TEXT[channel];
   const subjects = TEST_SUBJECTS[channel];
+  const [creatingTypeId, setCreatingTypeId] = useState<string | undefined>();
+
+  // Creating a connector needs the Triggers Actions UI plugin and the privilege to save one;
+  // without either the user is sent to Stack Management as before.
+  const canCreate = Boolean(triggersActionsUi) && canCreateConnectors(application.capabilities);
+  const creatableTypeIds = useMemo(
+    () =>
+      canCreate
+        ? connectorTypeIds.filter((typeId) => CREATE_CONNECTOR_LABELS[typeId] !== undefined)
+        : [],
+    [canCreate, connectorTypeIds]
+  );
+
+  const createConnectorFlyout =
+    triggersActionsUi && creatingTypeId
+      ? triggersActionsUi.getAddConnectorFlyout({
+          initialConnector: { actionTypeId: creatingTypeId },
+          onClose: () => setCreatingTypeId(undefined),
+          onConnectorCreated: (created: ActionConnector) => {
+            setCreatingTypeId(undefined);
+            onConnectorCreated({
+              id: created.id,
+              name: created.name,
+              connectorTypeId: created.actionTypeId,
+            });
+          },
+        })
+      : null;
 
   const sortedConnectors = useMemo(
     () =>
@@ -244,10 +303,16 @@ export function DeliveryConnectorField({
       value: connector.id,
       text: describeConnector(channel, connector),
     }));
-    return !value || missingSavedConnector
-      ? [{ value: '', text: text.placeholder }, ...connectorOptions]
-      : connectorOptions;
-  }, [channel, sortedConnectors, value, missingSavedConnector, text.placeholder]);
+    const createOptions = creatableTypeIds.map((typeId) => ({
+      value: `${CREATE_VALUE_PREFIX}${typeId}`,
+      text: CREATE_CONNECTOR_LABELS[typeId],
+    }));
+    return [
+      ...(!value || missingSavedConnector ? [{ value: '', text: text.placeholder }] : []),
+      ...connectorOptions,
+      ...createOptions,
+    ];
+  }, [channel, sortedConnectors, value, missingSavedConnector, text.placeholder, creatableTypeIds]);
 
   const error = missingSavedConnector
     ? text.missing
@@ -268,45 +333,75 @@ export function DeliveryConnectorField({
 
   if (!isLoading && connectors.length === 0) {
     return (
-      <KbnWarningCallout
-        announceOnMount
-        title={text.noneTitle}
-        data-test-subj={subjects.none}
-        text={
-          <p>
-            {text.noneBody}{' '}
-            <EuiLink
-              data-test-subj={subjects.link}
-              {...getEbtProps({
-                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_CONNECTORS,
-                element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CONNECTORS_OPEN,
-              })}
-              href={application.getUrlForApp('management', {
-                path: '/insightsAndAlerting/triggersActionsConnectors',
-              })}
-              external
-            >
-              {i18n.translate('xpack.digitalExperience.reports.scheduleForm.openConnectorsLink', {
-                defaultMessage: 'Open Connectors',
-              })}
-            </EuiLink>
-          </p>
-        }
-        actionProps={{
-          primary: {
-            'data-test-subj': subjects.refresh,
-            ...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.RETRY_LOAD,
-              element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CONNECTORS_REFRESH,
-            }),
-            onClick: onRefresh,
-            children: i18n.translate(
-              'xpack.digitalExperience.reports.scheduleForm.refreshConnectors',
-              { defaultMessage: 'Refresh connectors' }
-            ),
-          },
-        }}
-      />
+      <>
+        <KbnWarningCallout
+          announceOnMount
+          title={text.noneTitle}
+          data-test-subj={subjects.none}
+          text={
+            <>
+              <p>{text.noneBody}</p>
+              {creatableTypeIds.length > 0 ? (
+                <EuiFlexGroup gutterSize="s" wrap responsive={false}>
+                  {creatableTypeIds.map((typeId) => (
+                    <EuiButton
+                      key={typeId}
+                      size="s"
+                      iconType="plusCircle"
+                      data-test-subj={`${subjects.create}-${typeId}`}
+                      {...getEbtProps({
+                        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CREATE_CONNECTOR,
+                        element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CONNECTOR_CREATE,
+                      })}
+                      onClick={() => setCreatingTypeId(typeId)}
+                    >
+                      {CREATE_CONNECTOR_LABELS[typeId]}
+                    </EuiButton>
+                  ))}
+                </EuiFlexGroup>
+              ) : (
+                <p>
+                  <EuiLink
+                    data-test-subj={subjects.link}
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_CONNECTORS,
+                      element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CONNECTORS_OPEN,
+                    })}
+                    href={application.getUrlForApp('management', {
+                      path: '/insightsAndAlerting/triggersActionsConnectors',
+                    })}
+                    external
+                  >
+                    {i18n.translate(
+                      'xpack.digitalExperience.reports.scheduleForm.openConnectorsLink',
+                      { defaultMessage: 'Open Connectors' }
+                    )}
+                  </EuiLink>
+                </p>
+              )}
+            </>
+          }
+          actionProps={
+            creatableTypeIds.length > 0
+              ? undefined
+              : {
+                  primary: {
+                    'data-test-subj': subjects.refresh,
+                    ...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.RETRY_LOAD,
+                      element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CONNECTORS_REFRESH,
+                    }),
+                    onClick: onRefresh,
+                    children: i18n.translate(
+                      'xpack.digitalExperience.reports.scheduleForm.refreshConnectors',
+                      { defaultMessage: 'Refresh connectors' }
+                    ),
+                  },
+                }
+          }
+        />
+        {createConnectorFlyout}
+      </>
     );
   }
 
@@ -318,16 +413,26 @@ export function DeliveryConnectorField({
       error={error}
       fullWidth
     >
-      <EuiSelect
-        fullWidth
-        isLoading={isLoading}
-        disabled={isLoading}
-        options={options}
-        value={connectorExists ? value : ''}
-        isInvalid={Boolean(error)}
-        onChange={(event) => onChange(event.target.value)}
-        data-test-subj={subjects.select}
-      />
+      <>
+        <EuiSelect
+          fullWidth
+          isLoading={isLoading}
+          disabled={isLoading}
+          options={options}
+          value={connectorExists ? value : ''}
+          isInvalid={Boolean(error)}
+          onChange={(event) => {
+            const selected = event.target.value;
+            if (selected.startsWith(CREATE_VALUE_PREFIX)) {
+              setCreatingTypeId(selected.slice(CREATE_VALUE_PREFIX.length));
+              return;
+            }
+            onChange(selected);
+          }}
+          data-test-subj={subjects.select}
+        />
+        {createConnectorFlyout}
+      </>
     </EuiFormRow>
   );
 }

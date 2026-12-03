@@ -54,7 +54,11 @@ const EXISTING_REPORT: ScheduledReport = {
   enabled: true,
 };
 
-const NO_CONNECTORS = { enabled: true, connectors: [] };
+const noConnectors = (...connectorTypeIds: string[]): DeliveryChannelConnectors => ({
+  enabled: connectorTypeIds.length > 0,
+  connectorTypeIds,
+  connectors: [],
+});
 
 const mockConnectors = (
   overrides: {
@@ -70,6 +74,7 @@ const mockConnectors = (
     channels: {
       email: {
         enabled: true,
+        connectorTypeIds: ['.email'],
         connectors: [
           { id: 'email-1', name: 'SMTP Primary', connectorTypeId: '.email' },
           { id: 'email-2', name: 'SMTP Backup', connectorTypeId: '.email' },
@@ -77,6 +82,7 @@ const mockConnectors = (
       },
       slack: {
         enabled: true,
+        connectorTypeIds: ['.slack2', '.slack_api', '.slack'],
         connectors: [
           { id: 'slack2-1', name: 'Slack workspace', connectorTypeId: '.slack2' },
           { id: 'slack-api-1', name: 'Slack bot', connectorTypeId: '.slack_api' },
@@ -85,6 +91,7 @@ const mockConnectors = (
       },
       teams: {
         enabled: true,
+        connectorTypeIds: ['.teams'],
         connectors: [{ id: 'teams-1', name: 'Ops Teams', connectorTypeId: '.teams' }],
       },
       ...channels,
@@ -117,6 +124,7 @@ describe('ScheduleReportFlyout', () => {
     jest.mocked(useFormatters).mockReturnValue({ timeZone: 'Europe/Berlin' } as never);
     jest.mocked(useKibanaServices).mockReturnValue({
       application: {
+        capabilities: {},
         getUrlForApp: jest.fn(
           (_appId: string, options?: { path?: string }) => `/app/management${options?.path ?? ''}`
         ),
@@ -211,7 +219,7 @@ describe('ScheduleReportFlyout', () => {
   });
 
   it('shows a warning callout and disables Save when no email connectors exist', () => {
-    mockConnectors({ channels: { email: NO_CONNECTORS } });
+    mockConnectors({ channels: { email: noConnectors('.email') } });
 
     renderFlyout();
 
@@ -223,7 +231,7 @@ describe('ScheduleReportFlyout', () => {
   });
 
   it('shows a disabled-type warning without the Connectors link when .email is disabled', () => {
-    mockConnectors({ channels: { email: { enabled: false, connectors: [] } } });
+    mockConnectors({ channels: { email: noConnectors() } });
 
     renderFlyout();
 
@@ -238,9 +246,9 @@ describe('ScheduleReportFlyout', () => {
     mockConnectors({
       available: false,
       channels: {
-        email: { enabled: false, connectors: [] },
-        slack: { enabled: false, connectors: [] },
-        teams: { enabled: false, connectors: [] },
+        email: noConnectors(),
+        slack: noConnectors(),
+        teams: noConnectors(),
       },
     });
 
@@ -367,6 +375,7 @@ describe('ScheduleReportFlyout', () => {
       channels: {
         email: {
           enabled: true,
+          connectorTypeIds: ['.email'],
           connectors: [
             { id: 'old-1', name: 'Legacy SMTP', connectorTypeId: '.email', isDeprecated: true },
             { id: 'new-1', name: 'Active SMTP', connectorTypeId: '.email', isDeprecated: false },
@@ -419,6 +428,7 @@ describe('ScheduleReportFlyout', () => {
   it('surfaces email domain allowlist rejections from Actions validateEmailAddresses', () => {
     jest.mocked(useKibanaServices).mockReturnValue({
       application: {
+        capabilities: {},
         getUrlForApp: jest.fn(() => '/app/management'),
       },
       notifications: { toasts: { addSuccess, addError: jest.fn() } },
@@ -697,7 +707,7 @@ describe('ScheduleReportFlyout', () => {
     });
 
     it('warns about a chosen channel that has no connector and keeps Save disabled until it is unchosen', () => {
-      mockConnectors({ channels: { slack: NO_CONNECTORS } });
+      mockConnectors({ channels: { slack: noConnectors('.slack2') } });
       renderFlyout();
 
       fireEvent.click(channelButton('slack'));
@@ -712,7 +722,7 @@ describe('ScheduleReportFlyout', () => {
     });
 
     it('warns about a channel whose connector types are disabled', () => {
-      mockConnectors({ channels: { teams: { enabled: false, connectors: [] } } });
+      mockConnectors({ channels: { teams: noConnectors() } });
       renderFlyout();
 
       fireEvent.click(channelButton('teams'));
@@ -721,6 +731,191 @@ describe('ScheduleReportFlyout', () => {
         screen.getByTestId('digitalExperienceScheduleReportTeamsDisabled')
       ).toBeInTheDocument();
       expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeDisabled();
+    });
+  });
+  describe('creating a connector', () => {
+    const getAddConnectorFlyout = jest.fn();
+
+    // The Triggers Actions UI flyout, reduced to a button that creates a connector of the type asked for.
+    const mockCreateFlyout = (created: { id: string; name: string; actionTypeId: string }) =>
+      getAddConnectorFlyout.mockImplementation(
+        ({ onConnectorCreated, onClose }: Record<string, () => void>) => (
+          <div data-test-subj="mockCreateConnectorFlyout">
+            <button
+              data-test-subj="mockCreateConnectorSubmit"
+              onClick={() => (onConnectorCreated as unknown as (c: object) => void)(created)}
+            >
+              {'Create'}
+            </button>
+            <button data-test-subj="mockCreateConnectorClose" onClick={onClose}>
+              {'Close'}
+            </button>
+          </div>
+        )
+      );
+
+    const mockServices = (options: { canCreate?: boolean; withPlugin?: boolean } = {}) => {
+      const { canCreate = true, withPlugin = true } = options;
+      jest.mocked(useKibanaServices).mockReturnValue({
+        application: {
+          capabilities: { actions: { save: canCreate } },
+          getUrlForApp: jest.fn(
+            (_appId: string, appOptions?: { path?: string }) =>
+              `/app/management${appOptions?.path ?? ''}`
+          ),
+        },
+        notifications: { toasts: { addSuccess, addError: jest.fn() } },
+        ...(withPlugin ? { triggersActionsUi: { getAddConnectorFlyout } } : {}),
+      } as never);
+    };
+
+    const optionLabels = (testSubj: string) =>
+      Array.from((screen.getByTestId(testSubj) as HTMLSelectElement).options).map(
+        (option) => option.text
+      );
+
+    beforeEach(() => {
+      getAddConnectorFlyout.mockReset();
+      mockServices();
+    });
+
+    it('offers to create a connector of each enabled type after the existing ones', () => {
+      renderFlyout();
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportChannel-slack'));
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportChannel-teams'));
+
+      expect(optionLabels('digitalExperienceScheduleReportConnector')).toEqual([
+        'SMTP Primary',
+        'SMTP Backup',
+        'Create a new email connector',
+      ]);
+      expect(optionLabels('digitalExperienceScheduleReportSlackConnector')).toEqual([
+        'Slack workspace (Slack v2)',
+        'Slack bot (Slack API)',
+        'Slack hook (Slack webhook)',
+        'Create a new Slack v2 connector',
+        'Create a new Slack API connector',
+        'Create a new Slack webhook connector',
+      ]);
+      expect(optionLabels('digitalExperienceScheduleReportTeamsConnector')).toEqual([
+        'Ops Teams',
+        'Create a new Microsoft Teams connector',
+      ]);
+    });
+
+    it('creates an email connector in a flyout and selects it without leaving the form', () => {
+      mockCreateFlyout({ id: 'email-new', name: 'New SMTP', actionTypeId: '.email' });
+      renderFlyout();
+      const select = screen.getByTestId('digitalExperienceScheduleReportConnector');
+
+      fireEvent.change(select, { target: { value: '__create-connector__.email' } });
+
+      expect(getAddConnectorFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({ initialConnector: { actionTypeId: '.email' } })
+      );
+      expect(screen.getByTestId('mockCreateConnectorFlyout')).toBeInTheDocument();
+      // Picking the entry does not select it as the connector.
+      expect(select).toHaveValue('email-1');
+
+      fireEvent.click(screen.getByTestId('mockCreateConnectorSubmit'));
+
+      expect(screen.queryByTestId('mockCreateConnectorFlyout')).toBeNull();
+      expect(select).toHaveValue('email-new');
+      expect(optionLabels('digitalExperienceScheduleReportConnector')).toContain('New SMTP');
+      expect(refreshConnectors).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the selection when the flyout is closed without creating anything', () => {
+      mockCreateFlyout({ id: 'email-new', name: 'New SMTP', actionTypeId: '.email' });
+      renderFlyout();
+      const select = screen.getByTestId('digitalExperienceScheduleReportConnector');
+
+      fireEvent.change(select, { target: { value: '__create-connector__.email' } });
+      fireEvent.click(screen.getByTestId('mockCreateConnectorClose'));
+
+      expect(screen.queryByTestId('mockCreateConnectorFlyout')).toBeNull();
+      expect(select).toHaveValue('email-1');
+      expect(refreshConnectors).not.toHaveBeenCalled();
+    });
+
+    it('asks for the channel of a Slack (v2) connector it just created', async () => {
+      mockCreateFlyout({ id: 'slack2-new', name: 'New Slack', actionTypeId: '.slack2' });
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      mockConnectors({
+        channels: {
+          slack: { ...noConnectors('.slack2', '.slack') },
+        },
+      });
+      renderFlyout();
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportChannel-email'));
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportChannel-slack'));
+
+      // Nothing to pick yet, so the warning offers a button for each type that can be created.
+      expect(
+        screen.getByTestId('digitalExperienceScheduleReportNoSlackConnectors')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('digitalExperienceScheduleReportFlyoutOpenSlackConnectorsLink')
+      ).toBeNull();
+      fireEvent.click(
+        screen.getByTestId('digitalExperienceScheduleReportCreateSlackConnector-.slack2')
+      );
+      expect(getAddConnectorFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({ initialConnector: { actionTypeId: '.slack2' } })
+      );
+      fireEvent.click(screen.getByTestId('mockCreateConnectorSubmit'));
+
+      expect(screen.getByTestId('digitalExperienceScheduleReportSlackConnector')).toHaveValue(
+        'slack2-new'
+      );
+      // The type of the new connector decides the form: a Slack (v2) connector takes a channel ID.
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+        target: { value: 'C0123456789' },
+      });
+      expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeEnabled();
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][1].params.body.slack).toEqual({
+        connectorId: 'slack2-new',
+        channel: 'C0123456789',
+      });
+    });
+
+    it('sends the user to Stack Management when it cannot create connectors', () => {
+      mockServices({ canCreate: false });
+      mockConnectors({ channels: { email: noConnectors('.email') } });
+      renderFlyout();
+
+      expect(
+        screen.getByTestId('digitalExperienceScheduleReportFlyoutOpenConnectorsLink')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('digitalExperienceScheduleReportFlyoutRefreshConnectorsButton')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('digitalExperienceScheduleReportCreateConnector-.email')
+      ).toBeNull();
+    });
+
+    it('does not offer to create a connector in the list when it cannot', () => {
+      mockServices({ canCreate: false });
+      renderFlyout();
+
+      expect(optionLabels('digitalExperienceScheduleReportConnector')).toEqual([
+        'SMTP Primary',
+        'SMTP Backup',
+      ]);
+    });
+
+    it('sends the user to Stack Management when the Triggers Actions UI plugin is missing', () => {
+      mockServices({ withPlugin: false });
+      mockConnectors({ channels: { email: noConnectors('.email') } });
+      renderFlyout();
+
+      expect(
+        screen.getByTestId('digitalExperienceScheduleReportFlyoutOpenConnectorsLink')
+      ).toBeInTheDocument();
     });
   });
 });
