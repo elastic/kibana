@@ -46,9 +46,7 @@ const workflowYaml = (...stepIds: string[]) => ({
 });
 
 const mockPreflight = () =>
-  jest
-    .fn()
-    .mockResolvedValueOnce(workflowYaml('find_or_create_investigation', 'coverage_check'));
+  jest.fn().mockResolvedValueOnce(workflowYaml('find_or_create_investigation', 'coverage_check'));
 
 describe('prepareCoverageEnvironment', () => {
   it('fails before any change if the workflow has no investigation step', async () => {
