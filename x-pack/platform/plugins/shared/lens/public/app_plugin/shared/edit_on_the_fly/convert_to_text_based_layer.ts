@@ -184,39 +184,13 @@ function buildTextBasedState(
       }
     }
 
-    const usedIds = new Set<string>();
-    const newColumns: TextBasedLayerColumn[] = [];
+    // Prefer layer.columnOrder (buckets → metrics); append any map-only ids so nothing is dropped.
+    const orderedIds = new Set([...layer.columnOrder, ...columnsById.keys()]);
 
-    for (const columnId of layer.columnOrder) {
+    const newColumns: TextBasedLayerColumn[] = [...orderedIds].flatMap((columnId) => {
       const mapped = columnsById.get(columnId);
-      if (!mapped) {
-        continue;
-      }
-      newColumns.push(
-        buildTextBasedColumn({
-          sourceColumn: mapped.sourceColumn,
-          esqlFieldName: mapped.esqlFieldName,
-          layer,
-          indexPattern,
-        })
-      );
-      usedIds.add(columnId);
-    }
-
-    // Append any map entries not present in columnOrder so no column is dropped.
-    for (const [columnId, mapped] of columnsById) {
-      if (usedIds.has(columnId)) {
-        continue;
-      }
-      newColumns.push(
-        buildTextBasedColumn({
-          sourceColumn: mapped.sourceColumn,
-          esqlFieldName: mapped.esqlFieldName,
-          layer,
-          indexPattern,
-        })
-      );
-    }
+      return mapped ? [buildTextBasedColumn({ ...mapped, layer, indexPattern })] : [];
+    });
 
     newLayers[layerId] = {
       index: layer.indexPatternId,

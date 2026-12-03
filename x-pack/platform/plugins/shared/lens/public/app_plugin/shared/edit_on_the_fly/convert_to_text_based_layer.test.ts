@@ -497,6 +497,7 @@ describe('convertFormBasedToTextBasedLayer', () => {
           dataType: 'string',
           isBucketed: true,
           scale: 'ordinal',
+          params: { size: 9, orderBy: { type: 'alphabetical' }, orderDirection: 'asc' },
         },
         metric1: {
           operationType: 'average',
@@ -534,7 +535,10 @@ describe('convertFormBasedToTextBasedLayer', () => {
               'row1',
               'Top values of extension.keyword',
               'string',
-              { operationType: 'terms', sourceField: 'extension.keyword' }
+              {
+                operationType: 'terms',
+                sourceField: 'extension.keyword',
+              }
             ),
           }
         ),
