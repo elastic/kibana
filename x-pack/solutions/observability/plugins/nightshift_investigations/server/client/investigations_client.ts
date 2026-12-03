@@ -232,6 +232,8 @@ export interface SlackThreadInvestigation {
   investigation_id: string;
   title: string;
   status_message_ts?: string;
+  /** The status message is the thread's root post, so notifications keep it and the thread workflow posts nothing. */
+  notifications_own_thread?: true;
   /** Another execution already handled this event, so the caller should not act on it again. */
   duplicate?: true;
 }
@@ -250,13 +252,20 @@ const toSlackThreadInvestigation = (
   { id, title }: InvestigationConversation,
   {
     statusMessageTs,
+    threadTs,
     question,
     duplicate,
-  }: { statusMessageTs: string | undefined; question: string | undefined; duplicate: boolean }
+  }: {
+    statusMessageTs: string | undefined;
+    threadTs: string;
+    question: string | undefined;
+    duplicate: boolean;
+  }
 ): SlackThreadInvestigation => ({
   investigation_id: id,
   title: isInvestigationTitlePending(title) ? toSlackThreadTitle(question) : title,
   ...(statusMessageTs ? { status_message_ts: statusMessageTs } : {}),
+  ...(statusMessageTs === threadTs && { notifications_own_thread: true }),
   ...(duplicate && { duplicate: true }),
 });
 
@@ -1588,6 +1597,7 @@ export class NightshiftInvestigationsClient {
       if (!update) {
         return toSlackThreadInvestigation(existing, {
           ...response,
+          threadTs,
           statusMessageTs: recorded?.status_message_ts,
         });
       }
@@ -1596,6 +1606,7 @@ export class NightshiftInvestigationsClient {
       ]);
       return toSlackThreadInvestigation(existing, {
         ...response,
+        threadTs,
         statusMessageTs: update.status_message_ts ?? recorded?.status_message_ts,
       });
     }
@@ -1646,6 +1657,7 @@ export class NightshiftInvestigationsClient {
       ]);
     }
     return toSlackThreadInvestigation(conversation, {
+      threadTs,
       statusMessageTs: update?.status_message_ts ?? recorded?.status_message_ts,
       question: threadSubject?.summary ?? text,
       duplicate: isDuplicate(recorded),
