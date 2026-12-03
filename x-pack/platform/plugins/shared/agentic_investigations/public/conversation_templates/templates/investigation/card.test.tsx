@@ -84,16 +84,17 @@ describe('InvestigationCard', () => {
       expect(screen.queryByText('2 days ago')).not.toBeInTheDocument();
     });
 
-    it('marks the age "(new)" when the host says the viewer has not seen the result', () => {
+    it('marks the age with a dot when the host says the viewer has not seen the result', () => {
       const { rerender } = renderCard({
         investigation: investigation(aged),
         timestamp: 'updated',
         isNew: true,
       });
 
-      expect(screen.getByTestId('investigationCardNew')).toHaveTextContent(
-        'Updated 2 hours ago (new)'
-      );
+      const marker = screen.getByTestId('investigationCardNew');
+      expect(marker).toHaveTextContent('Updated 2 hours ago');
+      expect(marker).not.toHaveTextContent('(new)');
+      expect(screen.getByText('New result')).toBeInTheDocument();
 
       rerender(
         <EuiProvider>
@@ -103,7 +104,7 @@ describe('InvestigationCard', () => {
         </EuiProvider>
       );
       expect(screen.queryByTestId('investigationCardNew')).not.toBeInTheDocument();
-      expect(screen.queryByText(/\(new\)/)).not.toBeInTheDocument();
+      expect(screen.queryByText('New result')).not.toBeInTheDocument();
     });
   });
 

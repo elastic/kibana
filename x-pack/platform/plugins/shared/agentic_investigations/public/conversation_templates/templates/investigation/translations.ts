@@ -39,10 +39,8 @@ export const updatedAgoLabel = (age: React.ReactNode): React.ReactNode =>
     values: { age },
   });
 
-/** The age of an investigation the viewer has not seen since it finished: "Updated 2 minutes ago (new)". */
-export const newAgeLabel = (age: React.ReactNode): React.ReactNode =>
-  React.createElement(FormattedMessage, {
-    id: 'xpack.agenticInvestigations.investigations.newAge',
-    defaultMessage: '{age} (new)',
-    values: { age },
-  });
+/** Read by screen readers next to the dot on an investigation the viewer has not seen since it finished. */
+export const NEW_RESULT_SCREEN_READER_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.investigations.newResultScreenReaderLabel',
+  { defaultMessage: 'New result' }
+);

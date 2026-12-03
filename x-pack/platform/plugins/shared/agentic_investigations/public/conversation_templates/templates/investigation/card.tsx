@@ -12,6 +12,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
+  EuiScreenReaderOnly,
   EuiText,
   EuiTextBlockTruncate,
   useEuiTheme,
@@ -22,7 +23,12 @@ import type { InvestigationSummary } from '../../../../common';
 import { GradientLabel } from './gradient_label';
 import { InvestigatingTypingDots } from './investigating_typing_dots';
 import { getInvestigationDisplayTitle } from './to_view_model';
-import { IN_PROGRESS_LABEL, moreEntitiesLabel, newAgeLabel, updatedAgoLabel } from './translations';
+import {
+  IN_PROGRESS_LABEL,
+  NEW_RESULT_SCREEN_READER_LABEL,
+  moreEntitiesLabel,
+  updatedAgoLabel,
+} from './translations';
 
 const MAX_VISIBLE_ENTITIES = 3;
 
@@ -47,8 +53,8 @@ export interface InvestigationCardProps {
    */
   timestamp?: 'created' | 'updated';
   /**
-   * The viewer has not seen this investigation since it finished. Marks the age with a dot and
-   * "(new)", like an unread conversation; the host decides what counts as seen.
+   * The viewer has not seen this investigation since it finished. Marks the age with a dot in the
+   * primary colour, like an unread conversation; the host decides what counts as seen.
    */
   isNew?: boolean;
 }
@@ -149,7 +155,10 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
           `}
         >
           <EuiIcon type="dot" size="s" aria-hidden />
-          {newAgeLabel(renderBaseAge ? renderBaseAge(age) : age)}
+          {renderBaseAge ? renderBaseAge(age) : age}
+          <EuiScreenReaderOnly>
+            <span>{NEW_RESULT_SCREEN_READER_LABEL}</span>
+          </EuiScreenReaderOnly>
         </span>
       )
     : renderBaseAge;
