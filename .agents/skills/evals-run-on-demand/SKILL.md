@@ -144,6 +144,9 @@ Availability cannot be checked locally: CI gets its own gateway token from the B
 the build. Tell the user that CI validates the id against the gateway's model list for that token
 and fails with the list of available models if it does not match.
 
+A gateway token lasts about an hour and is not renewed during the step. Tell the user that a run
+with an LLM Gateway model or judge fails with `401` partway through when the step runs longer than that.
+
 ### Mixing
 
 `EVAL_MODEL_GROUPS` accepts a comma-separated mix, e.g.

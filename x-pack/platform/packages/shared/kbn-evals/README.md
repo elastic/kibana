@@ -200,6 +200,8 @@ Add GitHub labels to trigger evals in PR CI:
 
 Model groups follow the pattern `eis/<modelId>` for EIS or `llm-gateway/<model>` for the LLM Gateway (a `/` in the model name becomes `-`).
 
+A step that uses an LLM Gateway model or judge gets one gateway token when it starts, and the token lasts about an hour. When the step runs longer than that, the gateway requests fail with `401`.
+
 A suite whose results are only comparable under one fixed judge (e.g. one scored against a pinned baseline) can set `defaultJudge` to a judge connector id in its `evals.suites.json` entry:
 
 ```json
