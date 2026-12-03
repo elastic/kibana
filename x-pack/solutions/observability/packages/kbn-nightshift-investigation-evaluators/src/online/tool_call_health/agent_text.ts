@@ -18,6 +18,18 @@ export const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|
 
 const codeSpanCache = new WeakMap<AgentText, string>();
 
+const stripBackticks = (span: string): string => {
+  let start = 0;
+  let end = span.length;
+  while (start < end && span[start] === '`') {
+    start++;
+  }
+  while (end > start && span[end - 1] === '`') {
+    end--;
+  }
+  return span.slice(start, end);
+};
+
 /**
  * Code blocks and inline code: where a name is something to run, read or set, rather than a word
  * in prose.
@@ -29,7 +41,7 @@ const codeSpans = (entry: AgentText): string => {
   }
   const blocks = entry.text.match(/```[\s\S]*?```/g) ?? [];
   const inline = entry.text.replace(/```[\s\S]*?```/g, '').match(/`[^`\n]{1,400}`/g) ?? [];
-  const spans = [...blocks, ...inline].map((span) => span.replace(/^`+|`+$/g, '')).join('\n');
+  const spans = [...blocks, ...inline].map(stripBackticks).join('\n');
   codeSpanCache.set(entry, spans);
   return spans;
 };

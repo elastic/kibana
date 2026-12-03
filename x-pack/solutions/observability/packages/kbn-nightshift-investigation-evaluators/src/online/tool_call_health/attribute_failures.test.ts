@@ -157,6 +157,19 @@ describe('attributeFailures', () => {
     expect(failures.map(({ source }) => source)).toEqual(['our_text', 'agent']);
   });
 
+  it('strips the outer backticks of a code block and keeps the backticks inside it', () => {
+    const failures = attributeFailures(
+      [
+        { call: 1, cause: 'command_not_found', subject: 'kubectl', subjectKind: 'command' },
+        { call: 2, cause: 'command_not_found', subject: 'terraform', subjectKind: 'command' },
+      ],
+      sandboxCalls(2),
+      [{ source: 'runbook.md', text: '````kubectl get pods\n`terraform plan`\n````' }]
+    );
+
+    expect(failures.map(({ source }) => source)).toEqual(['our_text', 'agent']);
+  });
+
   it('separates a word our text warns about from one it only uses', () => {
     const failures = attributeFailures(
       [
