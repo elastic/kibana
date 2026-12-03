@@ -24,7 +24,7 @@ const actions = {
 
 const createDefinition = (yaml: string): StoredCatalogDefinition => ({
   connectorId: '.declarative-test',
-  version: '1.0.0',
+  version: '1.1',
   yaml,
   contentHash: 'sha256:test',
   catalogVersion: '2026.11.1',
@@ -33,7 +33,7 @@ const createDefinition = (yaml: string): StoredCatalogDefinition => ({
 describe('buildTypeFromStoredSpec', () => {
   it('takes the id, name, description and feature ids from the YAML', () => {
     const type = buildTypeFromStoredSpec(
-      createDefinition(loadFixture('abuseipdb-1.1.0.yaml')),
+      createDefinition(loadFixture('abuseipdb-1.1.yaml')),
       actions
     );
 
@@ -47,7 +47,7 @@ describe('buildTypeFromStoredSpec', () => {
   });
 
   it('preserves the license from the YAML', () => {
-    const yaml = loadFixture('abuseipdb-1.1.0.yaml');
+    const yaml = loadFixture('abuseipdb-1.1.yaml');
     expect(yaml).toContain('minimumLicense: gold');
 
     const type = buildTypeFromStoredSpec(createDefinition(yaml), actions);
@@ -57,7 +57,7 @@ describe('buildTypeFromStoredSpec', () => {
 
   it('builds the real actions from the YAML', () => {
     const type = buildTypeFromStoredSpec(
-      createDefinition(loadFixture('abuseipdb-1.1.0.yaml')),
+      createDefinition(loadFixture('abuseipdb-1.1.yaml')),
       actions
     );
 
@@ -68,7 +68,7 @@ describe('buildTypeFromStoredSpec', () => {
 
   it('marks the type as a spec source', () => {
     const type = buildTypeFromStoredSpec(
-      createDefinition(loadFixture('abuseipdb-1.1.0.yaml')),
+      createDefinition(loadFixture('abuseipdb-1.1.yaml')),
       actions
     );
 
@@ -76,7 +76,7 @@ describe('buildTypeFromStoredSpec', () => {
   });
 
   it('does not make a network call while building', () => {
-    buildTypeFromStoredSpec(createDefinition(loadFixture('abuseipdb-1.1.0.yaml')), actions);
+    buildTypeFromStoredSpec(createDefinition(loadFixture('abuseipdb-1.1.yaml')), actions);
 
     expect(actions.getAxiosInstanceWithAuth).not.toHaveBeenCalled();
   });
@@ -89,7 +89,7 @@ describe('buildTypeFromStoredSpec', () => {
 
   it('throws for a definition the parser rejects', () => {
     expect(() =>
-      buildTypeFromStoredSpec(createDefinition(loadFixture('okta-1.0.0.yaml')), actions)
+      buildTypeFromStoredSpec(createDefinition(loadFixture('okta-1.0.yaml')), actions)
     ).toThrow(DeclarativeConnectorSpecError);
   });
 

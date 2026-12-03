@@ -6,10 +6,10 @@
  */
 
 import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
+import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
 import {
   MAX_AI_INDEX_ID_LENGTH,
   MAX_AI_INDEX_USER_ID_LENGTH,
-  MAX_KI_CONTENT_LENGTH,
   MAX_KI_TYPE_FILTER_LENGTH,
 } from '../constants';
 

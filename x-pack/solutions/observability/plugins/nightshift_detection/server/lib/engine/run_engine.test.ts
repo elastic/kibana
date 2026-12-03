@@ -56,6 +56,7 @@ function createRunner({
   signals = new InMemorySignalStore(),
   lock = createSpaceRunLock().lock,
   activity = new InMemoryActivityLog(),
+  logger = loggingSystemMock.createLogger(),
 }: {
   strategies?: DetectionStrategy[];
   unavailableReason?: AvailabilityUnavailableReason;
@@ -64,6 +65,7 @@ function createRunner({
   signals?: InMemorySignalStore;
   lock?: Pick<SpaceRunLock, 'run'>;
   activity?: InMemoryActivityLog;
+  logger?: ReturnType<typeof loggingSystemMock.createLogger>;
 } = {}) {
   const summaries: RunSummary[] = [];
   const runner = new EngineRunner(
@@ -79,7 +81,7 @@ function createRunner({
     { listManaged: async () => [], readRows: async () => [] } as unknown as ManagedRuleReader,
     activity,
     { write: async (summary: RunSummary) => void summaries.push(summary) },
-    loggingSystemMock.createLogger(),
+    logger,
     undefined
   );
 
@@ -157,13 +159,20 @@ describe('EngineRunner', () => {
 
   it('keeps the generator state when the store rejects a signal', async () => {
     // The breached signal is stored; the rejected one must still leave `breached` at 0.
+    const logger = loggingSystemMock.createLogger();
     const { runner, state, activity } = createRunner({
       signals: new InMemorySignalStore(['test-series-recovered']),
+      logger,
     });
 
     const result = await runner.run({ now: NOW });
 
     expect(activity.recorded.at(-1)).toMatchObject({ step: 'write', action: 'failed', count: 1 });
+    // The reason reaches the server log with the run id, not the notes readers see.
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/run run-1: test-series-recovered: rejected by the test/)
+    );
+    expect(result.strategies[0].notes.join()).not.toContain('rejected by the test');
 
     expect(result).toMatchObject({
       strategies: [{ id: TEST_STRATEGY_ID, signals: 1, breached: 0, error: expect.any(String) }],
