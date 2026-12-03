@@ -176,18 +176,25 @@ export const runAiAgentSessionJob = async ({
   };
 
   const firstPass = (await Promise.all(installs.map((install) => joinInstall(install, noGroups, false)))).flat();
-  const wantedIds = [...new Set([...changedIds, ...firstPass.flatMap((doc) => getSessionId(doc) ?? [])])];
-  // Step two and three, per source: read the groups and normalise them to facts.
-  const groups = (
-    await Promise.all(
-      SOURCE_READERS.map(async (reader) =>
-        [...(await reader.readGroups(context, wantedIds)).values()].flatMap(
-          (raw) => reader.normalise(raw) ?? []
-        )
-      )
-    )
-  ).flat();
-  const groupsByNativeId = new Map(groups.map((group) => [group.nativeId, group]));
+  const firstPassIds = [...new Set(firstPass.flatMap((doc) => getSessionId(doc) ?? []))];
+  // Step two and three, per source: read the groups that changed, and for a source whose session ID
+  // Defend carries, the groups the launches name. Then normalise them to facts.
+  const read = await Promise.all(
+    changedBySource.map(async ({ reader, changedIds: own }) => {
+      const raw = await reader.readGroups(context, [
+        ...new Set([...own, ...(reader.endpointLink ? firstPassIds : [])]),
+      ]);
+      return [...raw.entries()].flatMap(([readKey, entry]) => {
+        const group = reader.normalise(entry);
+        return group ? [{ group, changed: own.includes(readKey) }] : [];
+      });
+    })
+  );
+  const groups = read.flat().map(({ group }) => group);
+  const changedGroups = read.flat().filter(({ changed }) => changed).map(({ group }) => group);
+  const groupsByNativeId = new Map(
+    groups.filter(({ endpointLink }) => !!endpointLink).map((group) => [group.nativeId, group])
+  );
   const launchDocs = (
     await Promise.all(installs.map((install) => joinInstall(install, groupsByNativeId, true)))
   ).flat();
@@ -200,7 +207,7 @@ export const runAiAgentSessionJob = async ({
   // A group no launch joined stays a summary of its own, with only what its source established.
   const joined = new Set(launchDocs.flatMap((doc) => getSessionId(doc) ?? []));
   const groupDocs = computeGroupSessions(
-    groups.filter(({ nativeId }) => changedIds.includes(nativeId) && !joined.has(nativeId)),
+    changedGroups.filter(({ nativeId, endpointLink }) => !(endpointLink && joined.has(nativeId))),
     (toolName, line) => TOOL_PROCESS_RULES[toolName]?.commandName(line)
   );
 

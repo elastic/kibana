@@ -24,6 +24,7 @@ import { EmptyReason } from '../components/empty_reason';
 import type { AgentGroupRow } from '../types';
 import { getAgentDisplayName } from '../utils';
 import { getSessionGroup } from './agent_groups';
+import { MockBadge } from '../components/agent_status_badges';
 import type { SessionRecord } from './session_records';
 import {
   COLUMN_AGENT,
@@ -204,6 +205,11 @@ export const SessionsTable = memo(
                       {sessionOwner(session, groupsByKey)}
                     </EuiText>
                   </EuiFlexItem>
+                  {session.isMock && (
+                    <EuiFlexItem grow={false}>
+                      <MockBadge />
+                    </EuiFlexItem>
+                  )}
                 </EuiFlexGroup>
               </EuiFlexItem>
               {!session.requesterEmail && !session.agentId && (

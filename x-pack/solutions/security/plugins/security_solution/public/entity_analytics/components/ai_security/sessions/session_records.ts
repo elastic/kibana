@@ -30,6 +30,8 @@ export interface SessionRecord {
   readonly agentName: string;
   /** The account email as a source reported it. */
   readonly requesterEmail?: string;
+  /** The source's records were generated (`poc-mock`), not collected. */
+  readonly isMock?: boolean;
   readonly requesterAuthenticated?: boolean;
   readonly runtimeAccount?: string;
   readonly creator?: string;
@@ -66,6 +68,7 @@ export const SESSION_COLUMNS = [
   SESSION_ID_FIELD,
   SESSION_SOURCES_FIELD,
   'ai_agent_session.kind',
+  'tags',
   'event.start',
   'event.end',
   'gen_ai.agent.id',
@@ -121,6 +124,7 @@ export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | u
     agentId,
     agentName: firstString(row['gen_ai.agent.name']) ?? '',
     requesterEmail: firstString(row['ai_agent_session.requester_email']),
+    isMock: toStringArray(row.tags).includes('poc-mock') || undefined,
     requesterAuthenticated: toBoolean(row['ai_agent_session.requester_authenticated']),
     runtimeAccount: firstString(row['ai_agent_session.runtime_account']),
     creator: firstString(row['ai_agent_session.creator']),

@@ -55,6 +55,7 @@ export const buildAgentGroups = (
         hostName: session.hostName,
         userName: session.userName,
       }),
+      mockOnly: (known ? known.mockOnly : true) && !!session.isMock,
       sources: [...new Set([...(known?.sources ?? []), ...session.sources])],
       lastSeen: last,
       counts: { ...known?.counts, [session.kind]: (known?.counts[session.kind] ?? 0) + 1 },

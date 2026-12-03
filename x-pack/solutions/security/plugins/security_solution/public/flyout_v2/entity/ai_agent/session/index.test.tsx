@@ -17,6 +17,10 @@ jest.mock('../../../../entity_analytics/components/ai_security/session_view/agen
   ),
 }));
 
+jest.mock('../../../../entity_analytics/components/ai_security/session_view/session_map', () => ({
+  SessionMap: () => <div data-test-subj="mockSessionMap" />,
+}));
+
 const record = {
   id: 'vendor-session-1',
   agentName: 'claude_code',
@@ -37,6 +41,7 @@ describe('AiAgentSession', () => {
     expect(screen.getByTestId(AI_AGENT_SESSION_TEST_IDS.root)).toHaveTextContent(
       'AI agent session · Claude Code'
     );
+    expect(screen.getByTestId('mockSessionMap')).toBeInTheDocument();
     expect(screen.getByTestId('mockSingleSession')).toHaveTextContent(
       'claude_code session:vendor-session-1'
     );

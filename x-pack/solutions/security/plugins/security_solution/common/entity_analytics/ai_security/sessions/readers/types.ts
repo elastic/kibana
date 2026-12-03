@@ -23,6 +23,10 @@ export interface GroupFacts {
   readonly runtimeAccount?: string;
   /** Who created the agent's definition. */
   readonly creator?: string;
+  /** The OS account the tool ran as, where the source recorded one. */
+  readonly localAccount?: string;
+  /** The record was generated from a published schema, not collected. */
+  readonly mock?: boolean;
   /** Tools the session used, as observed. */
   readonly toolNames?: readonly string[];
   /** The organisation or tenant the source reported, which the document ID includes. */

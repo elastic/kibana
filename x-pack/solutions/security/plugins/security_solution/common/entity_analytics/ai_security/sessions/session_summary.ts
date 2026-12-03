@@ -33,7 +33,14 @@ export const MAX_FIRST_PROMPT_LENGTH = 2000;
 export type SessionKind = 'conversation' | 'agent_run' | 'mcp_connection' | 'endpoint_launch';
 
 /** Which source saw the session: Elastic Defend, or the vendor's telemetry. */
-export type SessionSource = 'endpoint' | 'claude_code' | 'cursor';
+export type SessionSource =
+  | 'endpoint'
+  | 'claude_code'
+  | 'cursor'
+  | 'agent_builder'
+  | 'claude_desktop'
+  | 'google_adk'
+  | 'codex';
 
 /** The domain of an email address, lower-cased. Absent when there is no address or no domain. */
 export const getEmailDomain = (email: string | undefined): string | undefined => {
@@ -86,6 +93,8 @@ export interface AiAgentSessionSummary {
   };
   /** The organisation or tenant the source reported, where it did. It is part of the document ID. */
   readonly organization?: { readonly id: string };
+  /** `poc-mock` where the source's records were generated, so nothing from a fixture reads as collected. */
+  readonly tags?: readonly string[];
   /** Absent when only telemetry saw the session. */
   readonly host?: { readonly id: string; readonly name?: string };
   readonly user?: { readonly name: string };
@@ -153,6 +162,7 @@ export const AI_AGENT_SESSION_MAPPINGS = {
       },
     },
     organization: { properties: { id: { type: 'keyword' } } },
+    tags: { type: 'keyword' },
     host: { properties: { id: { type: 'keyword' }, name: { type: 'keyword' } } },
     user: { properties: { name: { type: 'keyword' } } },
     process: {

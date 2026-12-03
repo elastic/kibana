@@ -50,6 +50,8 @@ export interface AgentGroupRow extends AgentGroup {
   readonly counts: Readonly<Partial<Record<SessionKind, number>>>;
   readonly unattendedSessions: number;
   readonly machines: ReadonlyArray<{ readonly hostId: string; readonly hostName?: string }>;
+  /** Every session of the grouping came from generated records. */
+  readonly mockOnly?: boolean;
   /** Open alerts that fired in the group's sessions. */
   readonly openAlerts: number;
   /** Open high or critical alerts from the last 7 days. */

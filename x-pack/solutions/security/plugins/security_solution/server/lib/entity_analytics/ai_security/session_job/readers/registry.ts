@@ -7,6 +7,12 @@
 
 import type { SourceReader } from './types';
 import { claudeCodeReader } from './claude_code';
+import {
+  agentBuilderReader,
+  claudeDesktopReader,
+  codexReader,
+  googleAdkReader,
+} from './indexed_sources';
 
 /**
  * The source readers, in the order they run. Registering a reader is how a source joins the job:
@@ -16,4 +22,10 @@ import { claudeCodeReader } from './claude_code';
  */
 // The raw type of each reader is its own, so the registry holds them with that type erased.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const SOURCE_READERS: ReadonlyArray<SourceReader<any>> = [claudeCodeReader];
+export const SOURCE_READERS: ReadonlyArray<SourceReader<any>> = [
+  claudeCodeReader,
+  agentBuilderReader,
+  claudeDesktopReader,
+  googleAdkReader,
+  codexReader,
+];

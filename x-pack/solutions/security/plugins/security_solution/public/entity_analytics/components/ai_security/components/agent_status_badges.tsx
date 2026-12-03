@@ -18,6 +18,8 @@ import {
   PERSONAL_ACCOUNT_BADGE_TOOLTIP,
   UNSANCTIONED_BADGE,
   UNSANCTIONED_BADGE_TOOLTIP,
+  MOCK_BADGE,
+  MOCK_BADGE_TOOLTIP,
 } from '../translations';
 
 interface StatusBadgeProps {
@@ -74,4 +76,9 @@ export const SuspiciousActivityBadge = ({
 /** The agent has scheduled or scripted sessions, so nobody may be watching it run. */
 export const UnattendedBadge = (props: StatusBadgeProps) => (
   <AgentStatusBadge label={UNATTENDED_BADGE} tooltip={UNATTENDED_BADGE_TOOLTIP} {...props} />
+);
+
+/** The records behind a row were generated, so nothing from a fixture reads as collected. */
+export const MockBadge = (props: StatusBadgeProps) => (
+  <AgentStatusBadge label={MOCK_BADGE} tooltip={MOCK_BADGE_TOOLTIP} data-test-subj="aiSecurityMockBadge" {...props} />
 );

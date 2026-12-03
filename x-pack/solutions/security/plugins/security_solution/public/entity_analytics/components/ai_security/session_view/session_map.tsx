@@ -14,6 +14,7 @@ import { useRequesterPeople, getRequesterKey } from '../hooks/use_requester_peop
 import type { SessionRecord } from '../sessions/session_records';
 import { getAgentDisplayName } from '../utils';
 import { AI_SECURITY_SCOPE_ID } from '../constants';
+import { MockBadge } from '../components/agent_status_badges';
 
 export const SESSION_MAP_TEST_ID = 'aiSessionMap';
 
@@ -32,6 +33,10 @@ const ROLE = {
 };
 const TITLE = t('title', 'Who, where and what');
 const NO_TOOLS = t('noTools', 'No source named a tool for this session');
+const OBSERVED_ONLY = t(
+  'observedOnly',
+  'Tools the agent ran. A tool in its definition that never ran is not shown: a configured tool is not a tool that ran.'
+);
 const OPEN_PERSON = t('openPerson', 'Open the person');
 const OPEN_HOST = t('openHost', 'Open the host');
 
@@ -154,9 +159,18 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
 
   return (
     <EuiPanel hasBorder paddingSize="m" data-test-subj={SESSION_MAP_TEST_ID}>
-      <EuiTitle size="xxs">
-        <h4>{TITLE}</h4>
-      </EuiTitle>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiTitle size="xxs">
+            <h4>{TITLE}</h4>
+          </EuiTitle>
+        </EuiFlexItem>
+        {session.isMock && (
+          <EuiFlexItem grow={false}>
+            <MockBadge />
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
       <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false} wrap={false}>
         {who.length > 0 && (
           <>
@@ -191,6 +205,11 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
             ) : (
               <EuiText size="xs" color="subdued" data-test-subj="aiSessionMapNoTools">
                 {NO_TOOLS}
+              </EuiText>
+            )}
+            {session.agentName === 'agent_builder' && (
+              <EuiText size="xs" color="subdued" data-test-subj="aiSessionMapObservedOnly">
+                {OBSERVED_ONLY}
               </EuiText>
             )}
           </EuiFlexGroup>

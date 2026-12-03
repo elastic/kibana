@@ -204,6 +204,7 @@ export const computeLaunchSessions = ({
       event: { start, ...(end && { end }) },
       gen_ai: { agent: { name: rules.name }, ...facts.gen_ai },
       ...(tenantId && { organization: { id: tenantId } }),
+      ...(group?.facts.mock && { tags: ['poc-mock'] }),
       host: { id: host.id, ...(host.name && { name: host.name }) },
       user: { name: userName },
       process: {
@@ -268,6 +269,8 @@ export const computeGroupSessions = (
         ...parts.gen_ai,
       },
       ...(facts.tenantId && { organization: { id: facts.tenantId } }),
+      ...(facts.mock && { tags: ['poc-mock'] }),
+      ...(facts.localAccount && { user: { name: facts.localAccount } }),
       ai_agent_session: {
         ...buildSessionIdFields(
           group.nativeId,

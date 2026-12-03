@@ -28,6 +28,7 @@ import { getAgentIconType } from './agent_logo';
 import { TopDetectionBadge } from './detection_badge';
 import { EmptyReason } from './empty_reason';
 import { SeenByCell } from './seen_by_cell';
+import { MockBadge } from './agent_status_badges';
 import {
   NotApprovedBadge,
   PersonalAccountBadge,
@@ -171,6 +172,11 @@ export const AiAgentsTable = memo(
                         {getGroupLabel(row)}
                       </EuiText>
                     </EuiFlexItem>
+                    {row.mockOnly && (
+                      <EuiFlexItem grow={false}>
+                        <MockBadge />
+                      </EuiFlexItem>
+                    )}
                   </EuiFlexGroup>
                 </EuiFlexItem>
                 {badges.length > 0 && (

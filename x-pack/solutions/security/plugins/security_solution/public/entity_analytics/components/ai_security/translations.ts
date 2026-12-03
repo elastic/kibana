@@ -662,3 +662,32 @@ export const CLEAR_GROUP_FILTER = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.clearGroupFilter',
   { defaultMessage: 'Show every session' }
 );
+
+export const SOURCE_AGENT_BUILDER_NAME = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.agentBuilder',
+  { defaultMessage: 'Agent Builder' }
+);
+export const SOURCE_CLAUDE_DESKTOP_NAME = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.claudeDesktop',
+  { defaultMessage: 'Claude Desktop' }
+);
+export const SOURCE_GOOGLE_ADK_NAME = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.googleAdk',
+  { defaultMessage: 'Google ADK' }
+);
+export const SOURCE_CODEX_NAME = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.codex',
+  { defaultMessage: 'Codex' }
+);
+
+export const MOCK_BADGE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.mockBadge',
+  { defaultMessage: 'Mock data' }
+);
+export const MOCK_BADGE_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.mockBadgeTooltip',
+  {
+    defaultMessage:
+      'Generated from a published schema, not collected. It shows the page can hold the shape, not that the provider sends the field.',
+  }
+);

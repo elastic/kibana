@@ -41,6 +41,10 @@ export const isMockRow = (row: Record<string, unknown>): boolean =>
 const AGENT_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   claude_code: 'Claude Code',
   cursor: 'Cursor',
+  agent_builder: 'Agent Builder',
+  claude_desktop: 'Claude Desktop',
+  google_adk: 'Google ADK',
+  codex: 'Codex',
 };
 
 /** Product name for `process.ai_agent.name`, falling back to the raw value. */
