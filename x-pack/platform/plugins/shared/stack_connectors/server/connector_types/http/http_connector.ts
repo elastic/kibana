@@ -11,6 +11,7 @@ import { pipe } from 'fp-ts/pipeable';
 import { getOrElse, map } from 'fp-ts/Option';
 
 import { request } from '@kbn/actions-plugin/server/lib/axios_utils';
+import { getSentSecretHeaderNames } from '@kbn/actions-plugin/server/lib';
 import { getProxySettings } from '@kbn/actions-utils';
 import {
   WorkflowsConnectorFeatureId,
@@ -155,15 +156,6 @@ function normalizeSecretHeaders(secretHeaders: unknown): Record<string, string> 
     }
   }
   return headers;
-}
-
-// Only secret headers that are still sent with their secret value count: params headers can
-// replace them, and form_data requests drop Content-Type so axios can set the multipart boundary.
-function getSentSecretHeaderNames(
-  secretHeaders: Record<string, string>,
-  sentHeaders: Record<string, unknown>
-): string[] {
-  return Object.keys(secretHeaders).filter((name) => sentHeaders[name] === secretHeaders[name]);
 }
 
 function renderParameterTemplates(
