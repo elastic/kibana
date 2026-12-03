@@ -119,6 +119,17 @@ export const iconCompat = getReversibleMappings<MetricIconName, string>([
   ['star_empty', 'starEmpty'],
   ['tag', 'tag'],
   ['temperature', 'temperature'],
+  ['article', 'article'],
+  ['branch', 'branch'],
+  ['calendar', 'calendar'],
+  ['document', 'document'],
+  ['documents', 'documents'],
+  ['money', 'money'],
+  ['payment', 'payment'],
+  ['product_agent', 'productAgent'],
+  ['server', 'server'],
+  ['user', 'user'],
+  ['users', 'users'],
 ] satisfies Array<[MetricIconName, VisIconType]>);
 
 function getAccessorName(type: 'metric' | 'max' | 'breakdown' | 'secondary') {
