@@ -10,6 +10,7 @@ import { useLocation } from 'react-router-dom';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import type { IFieldSubTypeNested } from '@kbn/es-query';
 import type { FieldSpec } from '@kbn/data-plugin/common';
+import type { DataView } from '@kbn/data-views-plugin/public';
 
 import { i18n } from '@kbn/i18n';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
@@ -97,12 +98,15 @@ export function getAggregatableFields(
   return result;
 }
 
-export const useStackByFields = (useLensCompatibleFields?: boolean) => {
+/** Returns the data view of the page the KPI panel is rendered on. */
+export const usePageDataView = (): DataView => {
   const { pathname } = useLocation();
-  const { addError } = useAppToasts();
-  const pageScope = getScopeFromPath(pathname);
+  return useDataView(getScopeFromPath(pathname)).dataView;
+};
 
-  const { dataView } = useDataView(pageScope);
+export const useStackByFields = (useLensCompatibleFields?: boolean) => {
+  const { addError } = useAppToasts();
+  const dataView = usePageDataView();
   const browserFields = useBrowserFields(dataView);
 
   return useCallback(() => {

@@ -6,6 +6,7 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import type { Filter } from '@kbn/es-query';
 import { TestProviders } from '../../../../common/mock';
 import { ALERTS_QUERY_NAMES } from '../../../containers/detection_engine/alerts/constants';
 import type { UseAlertsQueryProps } from './use_summary_chart_data';
@@ -48,6 +49,12 @@ jest.mock('../../../../common/containers/use_global_time', () => {
     useGlobalTime: (...props: unknown[]) => mockUseGlobalTime(...props),
   };
 });
+
+const mockUsePageDataView = jest.fn();
+jest.mock('../common/hooks', () => ({
+  ...jest.requireActual('../common/hooks'),
+  usePageDataView: () => mockUsePageDataView(),
+}));
 
 describe('getAlertsQuery', () => {
   test('it returns the expected severity query', () => {
@@ -160,6 +167,48 @@ describe('get summary charts data', () => {
       items: [],
       isLoading: false,
       updatedAt: dateNow,
+    });
+  });
+
+  describe('filters on nested fields', () => {
+    const nestedFilter: Filter = {
+      meta: { disabled: false, key: 'threat.enrichments.matched.atomic' },
+      query: { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+    };
+    const getQueriedFilters = () => mockUseQueryAlerts.mock.calls[0][0].query.query.bool.filter;
+
+    it('wraps a filter on a nested field in a nested query', () => {
+      mockUsePageDataView.mockReturnValue({
+        title: '.alerts-security.alerts-default',
+        fields: [
+          {
+            name: 'threat.enrichments.matched.atomic',
+            type: 'string',
+            subType: { nested: { path: 'threat.enrichments' } },
+          },
+        ],
+      });
+
+      renderUseSummaryChartData({ filters: [nestedFilter] });
+
+      expect(getQueriedFilters()[0].bool.filter).toEqual([
+        {
+          nested: {
+            path: 'threat.enrichments',
+            query: { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+          },
+        },
+      ]);
+    });
+
+    it('leaves the filter unwrapped when the page data view does not mark the field as nested', () => {
+      mockUsePageDataView.mockReturnValue({ title: 'logs-*', fields: [] });
+
+      renderUseSummaryChartData({ filters: [nestedFilter] });
+
+      expect(getQueriedFilters()[0].bool.filter).toEqual([
+        { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+      ]);
     });
   });
 

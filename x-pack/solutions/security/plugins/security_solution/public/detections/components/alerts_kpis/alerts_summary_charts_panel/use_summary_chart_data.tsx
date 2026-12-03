@@ -16,7 +16,7 @@ import type { ESBoolQuery } from '../../../../../common/typed_json';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
 import { useQueryAlerts } from '../../../containers/detection_engine/alerts/use_query';
 import { ALERTS_QUERY_NAMES } from '../../../containers/detection_engine/alerts/constants';
-import { useInspectButton } from '../common/hooks';
+import { useInspectButton, usePageDataView } from '../common/hooks';
 import { parseData } from './helpers';
 
 export interface EntityFilter {
@@ -93,12 +93,14 @@ export const useSummaryChartData: UseAlerts = ({
   const [items, setItems] = useState<SummaryChartsData[]>([]);
 
   const { uiSettings } = useKibana().services;
+  const dataView = usePageDataView();
   const additionalFilters = useMemo(() => {
     try {
       const config = getEsQueryConfig(uiSettings);
       return [
         buildEsQuery(
-          undefined,
+          // filters on nested fields only match once wrapped in a nested query, which needs the field mappings
+          dataView,
           query != null ? [query] : [],
           filters?.filter((f) => f.meta.disabled === false) ?? [],
           config
@@ -107,7 +109,7 @@ export const useSummaryChartData: UseAlerts = ({
     } catch (e) {
       return [];
     }
-  }, [query, filters, uiSettings]);
+  }, [dataView, query, filters, uiSettings]);
 
   const {
     data,

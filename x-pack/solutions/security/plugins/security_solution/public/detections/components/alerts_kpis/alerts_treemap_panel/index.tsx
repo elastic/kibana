@@ -18,7 +18,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
 import { AlertsTreemap, DEFAULT_MIN_CHART_HEIGHT } from './alerts_treemap';
 import { KpiPanel } from '../common/components';
-import { useInspectButton } from '../common/hooks';
+import { useInspectButton, usePageDataView } from '../common/hooks';
 import { useQueryAlerts } from '../../../containers/detection_engine/alerts/use_query';
 import { ALERTS_QUERY_NAMES } from '../../../containers/detection_engine/alerts/constants';
 import { FieldSelection } from '../common/field_selection';
@@ -96,12 +96,14 @@ const AlertsTreemapPanelComponent: React.FC<Props> = ({
   // create a unique, but stable (across re-renders) query id
   const uniqueQueryId = useMemo(() => `${ALERTS_TREEMAP_ID}-${uuidv4()}`, []);
 
+  const dataView = usePageDataView();
   const additionalFilters = useMemo(() => {
     try {
       const config = getEsQueryConfig(uiSettings);
       return [
         buildEsQuery(
-          undefined,
+          // filters on nested fields only match once wrapped in a nested query, which needs the field mappings
+          dataView,
           query != null ? [query] : [],
           filters?.filter((f) => f.meta.disabled === false) ?? [],
           config
@@ -110,7 +112,7 @@ const AlertsTreemapPanelComponent: React.FC<Props> = ({
     } catch (e) {
       return [];
     }
-  }, [query, filters, uiSettings]);
+  }, [dataView, query, filters, uiSettings]);
 
   const {
     data: alertsData,
