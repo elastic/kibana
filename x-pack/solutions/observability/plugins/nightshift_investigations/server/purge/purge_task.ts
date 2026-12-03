@@ -6,6 +6,7 @@
  */
 
 import { conflict } from '@hapi/boom';
+import { schema } from '@kbn/config-schema';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import {
@@ -18,6 +19,7 @@ import {
 import {
   KNOWLEDGE_PURGE_SCOPES,
   KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES,
+  MAX_PURGE_SINCE_LENGTH,
   type KnowledgePurgeResult,
   type KnowledgePurgeStatus,
 } from '../../common/purge';
@@ -111,6 +113,12 @@ export const registerKnowledgePurgeTask = ({
       description:
         'Deletes the knowledge Nightshift learned after a cutoff, outside the HTTP request so a large space cannot hit the proxy timeout.',
       timeout: TASK_TIMEOUT,
+      // Bad params fail when the purge is scheduled, not halfway through a delete.
+      paramsSchema: schema.object({
+        // The same bound as the route that produces it.
+        since: schema.string({ minLength: 1, maxLength: MAX_PURGE_SINCE_LENGTH }),
+        spaceId: schema.spaceId(),
+      }),
       // A purge deletes irreversibly, so a retry after a crash is left to the operator.
       maxAttempts: 1,
       // The work waits on Elasticsearch, so it should not hold a node's whole capacity.

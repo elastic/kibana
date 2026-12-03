@@ -9,7 +9,7 @@ import { loggingSystemMock, httpServerMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { TaskStatus } from '@kbn/task-manager-plugin/server';
-import type { KnowledgePurgeResult } from '../../common/purge';
+import { MAX_PURGE_SINCE_LENGTH, type KnowledgePurgeResult } from '../../common/purge';
 import {
   KNOWLEDGE_PURGE_TASK_TYPE,
   RESULT_RETENTION_MS,
@@ -304,6 +304,7 @@ describe('registerKnowledgePurgeTask', () => {
       KNOWLEDGE_PURGE_TASK_TYPE
     ] as {
       maxAttempts: number;
+      paramsSchema: { validate: (value: unknown) => unknown };
       createTaskRunner: (context: never) => { run: () => Promise<Record<string, unknown>> };
     };
     const run = (context: { state: Record<string, unknown>; fakeRequest?: unknown }) =>
@@ -323,6 +324,22 @@ describe('registerKnowledgePurgeTask', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('rejects params that are not a bounded cutoff and space at scheduling time', () => {
+    const { paramsSchema } = setup().definition;
+
+    expect(() => paramsSchema.validate({ since: SINCE, spaceId: 'default' })).not.toThrow();
+    expect(() => paramsSchema.validate({ spaceId: 'default' })).toThrow();
+    expect(() => paramsSchema.validate({ since: '', spaceId: 'default' })).toThrow();
+    // The route bounds the cutoff with the same constant, so the task accepts exactly that much.
+    expect(() =>
+      paramsSchema.validate({ since: 'x'.repeat(MAX_PURGE_SINCE_LENGTH), spaceId: 'default' })
+    ).not.toThrow();
+    expect(() =>
+      paramsSchema.validate({ since: 'x'.repeat(MAX_PURGE_SINCE_LENGTH + 1), spaceId: 'default' })
+    ).toThrow();
+    expect(() => paramsSchema.validate({ since: SINCE, spaceId: 'x'.repeat(1000) })).toThrow();
   });
 
   it('never retries, because a purge deletes irreversibly', () => {

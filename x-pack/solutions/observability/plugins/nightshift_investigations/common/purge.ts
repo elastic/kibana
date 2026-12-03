@@ -51,6 +51,9 @@ export type KnowledgePurgeStatus =
 /** Bounds both the preview list and the number of conversations one purge deletes. */
 export const MAX_PURGE_INVESTIGATIONS = 500;
 
+/** Bounds the purge cutoff, both on the routes that receive it and on the task that carries it. */
+export const MAX_PURGE_SINCE_LENGTH = 40;
+
 /** Typed into the confirmation field before the purge runs. */
 export const KNOWLEDGE_PURGE_CONFIRMATION = 'PURGE';
 

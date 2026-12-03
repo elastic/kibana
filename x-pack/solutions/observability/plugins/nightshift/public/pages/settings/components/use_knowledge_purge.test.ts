@@ -11,8 +11,9 @@ import type {
 } from '@kbn/nightshift-investigations-plugin/common';
 import { followKnowledgePurge } from './use_knowledge_purge';
 
+const SINCE = '2026-01-10T00:00:00.000Z';
 const RESULT: KnowledgePurgeResult = {
-  since: '2026-01-10T00:00:00.000Z',
+  since: SINCE,
   deleted: { memory_pages: 1, wiki_pages: 0, decision_trees: 0, investigations: 2 },
   failures: [],
 };
@@ -27,6 +28,7 @@ describe('followKnowledgePurge', () => {
 
     await expect(
       followKnowledgePurge({
+        since: SINCE,
         start: async () => running,
         getStatus,
         pollIntervalMs: 0,
@@ -35,9 +37,31 @@ describe('followKnowledgePurge', () => {
     expect(getStatus).toHaveBeenCalledTimes(2);
   });
 
+  it('rejects a completed result that belongs to a purge with another cutoff', async () => {
+    // Another operator's purge replaces ours between two polls.
+    const getStatus = jest
+      .fn<Promise<KnowledgePurgeStatus>, []>()
+      .mockResolvedValueOnce(running)
+      .mockResolvedValueOnce({
+        status: 'completed',
+        result: { ...RESULT, since: '2026-01-11T00:00:00.000Z' },
+      });
+
+    await expect(
+      followKnowledgePurge({
+        since: SINCE,
+        start: async () => running,
+        getStatus,
+        pollIntervalMs: 0,
+      })
+    ).rejects.toThrow('Another purge with a different cutoff finished in this space');
+    expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects with the reason when the purge fails', async () => {
     await expect(
       followKnowledgePurge({
+        since: SINCE,
         start: async () => running,
         getStatus: async () => ({ status: 'failed', error: 'boom' }),
         pollIntervalMs: 0,
@@ -52,7 +76,12 @@ describe('followKnowledgePurge', () => {
       .mockResolvedValueOnce({ status: 'completed', result: RESULT });
 
     await expect(
-      followKnowledgePurge({ start: async () => running, getStatus, pollIntervalMs: 0 })
+      followKnowledgePurge({
+        since: SINCE,
+        start: async () => running,
+        getStatus,
+        pollIntervalMs: 0,
+      })
     ).resolves.toEqual(RESULT);
   });
 
@@ -60,7 +89,12 @@ describe('followKnowledgePurge', () => {
     const getStatus = jest.fn().mockRejectedValue(new Error('down'));
 
     await expect(
-      followKnowledgePurge({ start: async () => running, getStatus, pollIntervalMs: 0 })
+      followKnowledgePurge({
+        since: SINCE,
+        start: async () => running,
+        getStatus,
+        pollIntervalMs: 0,
+      })
     ).rejects.toThrow('down');
     expect(getStatus).toHaveBeenCalledTimes(5);
   });
@@ -74,6 +108,7 @@ describe('followKnowledgePurge', () => {
 
     await expect(
       followKnowledgePurge({
+        since: SINCE,
         start: async () => running,
         getStatus,
         signal: controller.signal,
@@ -88,6 +123,7 @@ describe('followKnowledgePurge', () => {
 
     await expect(
       followKnowledgePurge({
+        since: SINCE,
         start: async () => running,
         getStatus,
         pollIntervalMs: 5,
@@ -106,7 +142,12 @@ describe('followKnowledgePurge', () => {
     const getStatus = jest.fn().mockRejectedValue(notFound);
 
     await expect(
-      followKnowledgePurge({ start: async () => running, getStatus, pollIntervalMs: 0 })
+      followKnowledgePurge({
+        since: SINCE,
+        start: async () => running,
+        getStatus,
+        pollIntervalMs: 0,
+      })
     ).rejects.toThrow('The purge result is no longer available');
     expect(getStatus).toHaveBeenCalledTimes(1);
   });

@@ -9,7 +9,7 @@ import { i18n } from '@kbn/i18n';
 import { badRequest, notFound } from '@hapi/boom';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
-import { KNOWLEDGE_PURGE_CONFIRMATION } from '../../common/purge';
+import { KNOWLEDGE_PURGE_CONFIRMATION, MAX_PURGE_SINCE_LENGTH } from '../../common/purge';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 import { getPurgeNotFoundMessage } from '../purge/purge_messages';
 
@@ -24,7 +24,7 @@ const sinceSchema = () =>
   z
     .string()
     .min(1)
-    .max(40)
+    .max(MAX_PURGE_SINCE_LENGTH)
     .refine((value) => Number.isFinite(Date.parse(value)), {
       message: 'since must be an ISO 8601 timestamp',
     });

@@ -62,12 +62,15 @@ const isAbortError = (error: unknown): boolean =>
  * stops the polling only, never the purge.
  */
 export const followKnowledgePurge = async ({
+  since,
   start,
   getStatus,
   signal,
   pollIntervalMs = PURGE_POLL_INTERVAL_MS,
   timeoutMs = PURGE_FOLLOW_TIMEOUT_MS,
 }: {
+  /** The cutoff this purge was started with. */
+  since: string;
   start: () => Promise<KnowledgePurgeStatus>;
   getStatus: () => Promise<KnowledgePurgeStatus>;
   signal?: AbortSignal;
@@ -108,6 +111,17 @@ export const followKnowledgePurge = async ({
   }
 
   if (status.status === 'failed') throw new Error(status.error);
+  // The status route answers with the latest purge of the space, which another operator may have
+  // started in the gap between two polls. A different cutoff means the result is not ours. This
+  // covers a completed result only: a failed status carries no cutoff to compare.
+  if (status.result.since !== since) {
+    throw new Error(
+      i18n.translate('xpack.nightshift.settings.purge.resultMismatchError', {
+        defaultMessage:
+          'Another purge with a different cutoff finished in this space, so this result is not yours. Your own purge may also have finished. Preview the cutoff again to see what is left.',
+      })
+    );
+  }
   return status.result;
 };
 
@@ -127,6 +141,7 @@ export const usePurgeKnowledge = () => {
       const controller = new AbortController();
       followRef.current = controller;
       return followKnowledgePurge({
+        since,
         signal: controller.signal,
         start: () =>
           client!.fetch('POST /internal/nightshift/knowledge/purge', {
