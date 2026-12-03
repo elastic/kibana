@@ -269,21 +269,25 @@ on serverless and stateful.
   and the tile averages those wholly in the range (`completeDaysOf`: from the range start to the
   local midnight of its end's day, as a day lasts 23 or 25 hours when the clocks change), so a
   quiet or partial first or last day can't swing it. Shorter ranges get one rate over the range,
-  and the daily chart says so.
+  "Not enough data" below 20 users (`MIN_RANGE_USERS`), and the daily chart says so.
   The tile turns red above Google Play's 0.47% threshold, which the chart draws as a dashed line,
   and reads "Not enough data" without a day to average. Next to the chart, the **ANR rate by
   Android device**: the 10 device models (`device.model.name`, or `device.model.identifier` where
-  it's empty) with the most users, 5 per page, red above Google Play's 8% for a single phone model.
-  Over two days or more, each model's users, users with an ANR and rate are averages over its days
-  wholly in the range with `MIN_DAY_USERS`, as Google Play's; shorter ranges get the share over the
-  range, "Not enough data" below 20 users. For iOS, the shares of **users and sessions with a
-  hang** over the range (sessions case-insensitive, as the crash rate's), with no reference line:
+  it's empty) with the most users, which its tooltip says, so a niche model isn't listed however
+  high its rate; 5 per page, sortable by rate, red above Google Play's 8% for a single phone model.
+  Over two days or more, each model's rate is the average over its days wholly in the range with
+  `MIN_DAY_USERS`, as Google Play's, and its users and users with an ANR average those same days
+  (every day without one); shorter ranges get the share over the range, "Not enough data" below
+  `MIN_RANGE_USERS`. For iOS, the shares of **users and sessions with a
+  hang** over the range (sessions case-insensitive, as the crash rate's), "Not enough data" below
+  `MIN_RANGE_USERS` users or `MIN_RANGE_SESSIONS` (100) sessions, with no reference line:
   Apple publishes none, and how many hangs EDOT iOS reports depends on the threshold the app
   configures. An SDK that doesn't detect freezes would read 0%, so each platform's rates need the
   application to have reported a freeze of its kind (whatever the OS and release filters) in the
   range or the 30 days before its end (`FREEZE_REPORTS_LOOKBACK_MS`, `getFreezeReports`): without
   one, the route answers no ANR rate, points or devices, or no hang rates, and the panel says the
-  SDK may not detect them. A platform without users or sessions has no tiles; without either, the
+  SDK may not detect them. The route reads those reports first, so it skips the device and hang
+  duration queries of a platform without them, and reads its users over the range only. A platform without users or sessions has no tiles; without either, the
   panel is left out. With iOS users, the
   **hang durations** chart bins the hangs that carry `attributes.elastic.error.duration` (under 1
   s, 1 to 2 s, 2 to 5 s, 5 s and over), from the logs only, and its tooltip lists the
@@ -295,7 +299,9 @@ on serverless and stateful.
   (`freezeSessionStats`), and the sessions of its platform only when one kind is reported: a
   filtered aggregation over every document cost about 2 seconds of 6 on 3 days of synthtrace data.
   `reportedFreezeSessions` picks the sessions of the reported platforms, so an Android release of an
-  application whose iOS SDK reports hangs isn't a confident 0%. Unlike
+  application whose iOS SDK reports hangs isn't a confident 0%. The reports are of the application,
+  not of each release, so a release on an older SDK that doesn't detect freezes reads 0%, as the
+  column's tooltip says. Unlike
   Google Play's ANR rate, it counts sessions rather than daily users, and every ANR, seen by the
   user or not. A release with no session on such a platform reads "—" (`freezesReported`), and one
   with fewer than 100 of them "Not enough data". If the freeze-report lookup fails, the route logs it

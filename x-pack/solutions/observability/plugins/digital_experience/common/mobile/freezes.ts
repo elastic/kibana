@@ -68,8 +68,14 @@ export const isCompleteDay = (timestamp: number, { start, end }: CompleteDays): 
 /** Google Play's bad behavior threshold for a single phone model. */
 export const DEVICE_ANR_RATE_THRESHOLD = 0.08;
 
-/** Users a device model needs in a range shorter than `MIN_DAILY_ANR_RANGE_MS` to show an ANR rate. */
-export const MIN_DEVICE_USERS = 20;
+/**
+ * Users a share of them needs over the range: the ANR rate of a range shorter than
+ * `MIN_DAILY_ANR_RANGE_MS`, overall or of a device model, and the iOS users with a hang.
+ */
+export const MIN_RANGE_USERS = 20;
+
+/** Sessions the share of iOS sessions with a hang needs over the range, as a release's freeze rate. */
+export const MIN_RANGE_SESSIONS = 100;
 
 /**
  * How far before the end of the range an application's freezes show its SDK reports them: without
@@ -290,9 +296,9 @@ export const withHangRates = (query: ComposerQuery): ComposerQuery => {
 };
 
 /**
- * Per device model, its daily users and users with a user-perceived ANR averaged over `days`, in
- * the request's `time_zone`, and `rate`, the average of the daily rates of the days with
- * `MIN_DAY_USERS`, `NULL` without one.
+ * Per device model, `rate`, the average of the daily rates of its days of `days` with
+ * `MIN_DAY_USERS`, in the request's `time_zone`, `NULL` without one, and its daily users and users
+ * with a user-perceived ANR averaged over those same days, or over all of them without one.
  */
 const withDailyDeviceAnrRates = (
   query: ComposerQuery,
@@ -300,10 +306,13 @@ const withDailyDeviceAnrRates = (
 ): ComposerQuery => {
   const users = resultColumn('users');
   const anrUsers = resultColumn('anrUsers');
+  const ratedUsers = resultColumn('ratedUsers');
+  const ratedAnrUsers = resultColumn('ratedAnrUsers');
   const deviceModel = resultColumn('deviceModel');
   const bucket = resultColumn('bucket');
   const rate = resultColumn('rate');
   const day = toEsqlDuration(ANR_RATE_INTERVAL);
+  const isRated = esql.exp`${rate} IS NOT NULL`;
   return (
     query.pipe`STATS ${anrRateStats()}
     BY ${bucket} = BUCKET(@timestamp, ${day}), ${deviceModel} = ${deviceModelOf()}`
@@ -312,8 +321,15 @@ const withDailyDeviceAnrRates = (
       AND ${bucket} < TO_DATETIME(${{ range_end: new Date(end).toISOString() }})`
       // Clamped, as the COUNT_DISTINCT estimates can put the ANR users above the users
       .pipe`EVAL ${rate} = CASE(${users} >= ${MIN_DAY_USERS}, LEAST(TO_DOUBLE(${anrUsers}) / ${users}, 1.0), NULL)`
-      .pipe`STATS ${users} = AVG(${users}), ${anrUsers} = AVG(${anrUsers}), ${rate} = AVG(${rate})
-      BY ${deviceModel}`
+      .pipe`STATS ${[
+      Builder.expression.where([esql.exp`${ratedUsers} = AVG(${users})`, isRated]),
+      Builder.expression.where([esql.exp`${ratedAnrUsers} = AVG(${anrUsers})`, isRated]),
+      esql.exp`${users} = AVG(${users})`,
+      esql.exp`${anrUsers} = AVG(${anrUsers})`,
+      esql.exp`${rate} = AVG(${rate})`,
+    ]} BY ${deviceModel}`
+      .pipe`EVAL ${users} = COALESCE(${ratedUsers}, ${users}), ${anrUsers} = COALESCE(${ratedAnrUsers}, ${anrUsers})`
+      .pipe`DROP ${ratedUsers}, ${ratedAnrUsers}`
   );
 };
 

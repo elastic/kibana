@@ -109,7 +109,7 @@ const FREEZE_RATE_DESCRIPTION = i18n.translate(
   'xpack.digitalExperience.mobile.releases.table.freezeRateDescription',
   {
     defaultMessage:
-      "Share of the release's sessions with at least one ANR (EDOT Android) or hang (EDOT iOS), on the platforms whose SDK has reported one. Unlike Google Play's ANR rate, it counts sessions, not daily users, and every ANR, seen by the user or not.",
+      "Share of the release's sessions with at least one ANR (EDOT Android) or hang (EDOT iOS), on the platforms whose SDK has reported one. Whether a platform's SDK reports them is checked for the whole application, not per release, so a release on an older SDK that doesn't detect them reads 0%. Unlike Google Play's ANR rate, it counts sessions, not daily users, and every ANR, seen by the user or not.",
   }
 );
 

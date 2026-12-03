@@ -140,6 +140,26 @@ describe('getMobileFreezeRates', () => {
     expect(requests('hang')[0].query).toContain('| WHERE platform == "ios" |');
   });
 
+  it('holds the hang shares back below 20 iOS users and 100 iOS sessions', async () => {
+    const { run } = setup({
+      hang: [{ users: 19, sessions: 100, hang_users: 1, hang_sessions: 1 }],
+    });
+
+    expect((await run()).hang).toEqual(
+      expect.objectContaining({ userRate: null, sessionRate: 0.01 })
+    );
+  });
+
+  it('holds the hang share of sessions back below 100 iOS sessions', async () => {
+    const { run } = setup({
+      hang: [{ users: 20, sessions: 99, hang_users: 1, hang_sessions: 1 }],
+    });
+
+    expect((await run()).hang).toEqual(
+      expect.objectContaining({ userRate: 0.05, sessionRate: null })
+    );
+  });
+
   it("averages the daily ANR rates, as Google Play's, skipping days without users", async () => {
     const { run, requests } = setup({
       anr: [
@@ -215,6 +235,12 @@ describe('getMobileFreezeRates', () => {
     expect(requests('anr')[0].query).not.toContain('BUCKET(');
   });
 
+  it('has no ANR rate in a range under 2 days below 20 users', async () => {
+    const { run } = setup({ anr: [{ users: 19, anr_users: 1 }] }, { days: 1 });
+
+    expect((await run()).anr).toEqual(expect.objectContaining({ hasUsers: true, rate: null }));
+  });
+
   it('clamps an ANR rate the COUNT_DISTINCT estimates put above 1', async () => {
     const { run } = setup({ anr: [{ bucket: day(0), users: 3000, anr_users: 3005 }] });
 
@@ -247,8 +273,9 @@ describe('getMobileFreezeRates', () => {
     expect(request.query).toContain(
       'EVAL rate = CASE(users >= 10, LEAST(TO_DOUBLE(anr_users) / users, 1.0), NULL)'
     );
+    // The users over the days the rate averages, or over every day without one
     expect(request.query).toContain(
-      'STATS users = AVG(users), anr_users = AVG(anr_users), rate = AVG(rate) BY device_model'
+      'STATS rated_users = AVG(users) WHERE rate IS NOT NULL, rated_anr_users = AVG(anr_users) WHERE rate IS NOT NULL, users = AVG(users), anr_users = AVG(anr_users), rate = AVG(rate) BY device_model | EVAL users = COALESCE(rated_users, users), anr_users = COALESCE(rated_anr_users, anr_users) | DROP rated_users, rated_anr_users'
     );
     expect(request.params).toContainEqual({ range_start: day(0) });
     // Up to the Madrid midnight that starts the range end's day, an hour before UTC's in February
@@ -304,17 +331,22 @@ describe('getMobileFreezeRates', () => {
   });
 
   it('leaves the rates of a platform out while the application reports none of its freezes', async () => {
-    const { run } = setup({
+    const { run, requests } = setup({
       reports: [{ anrs: 0, hangs: 0 }],
-      anr: [{ bucket: day(0), users: 1000, anr_users: 0 }],
+      anr: [{ users: 1000, anr_users: 0 }],
       hang: [{ users: 200, sessions: 1000, hang_users: 0, hang_sessions: 0 }],
-      device: [{ device_model: 'Galaxy A14', users: 100, anr_users: 0, rate: 0 }],
     });
 
     const { anr, hang, devices } = await run();
 
     expect(anr).toEqual(
-      expect.objectContaining({ hasUsers: true, isReported: false, points: [], rate: null })
+      expect.objectContaining({
+        hasUsers: true,
+        isReported: false,
+        isDaily: true,
+        points: [],
+        rate: null,
+      })
     );
     expect(hang).toEqual({
       isReported: false,
@@ -324,6 +356,30 @@ describe('getMobileFreezeRates', () => {
       sessionRate: null,
     });
     expect(devices).toEqual([]);
+    // Only whether the platforms have users is read: over the range, without the device models
+    expect(requests('anr')[0].query).not.toContain('BUCKET(');
+    expect(requests('device')).toHaveLength(0);
+    expect(requests('duration')).toHaveLength(0);
+  });
+
+  it('reads whether the application reports its freezes before their rates', async () => {
+    const { client, run } = setup();
+    let resolveReports: () => void = () => {};
+    const reportsRead = new Promise<void>((resolve) => {
+      resolveReports = resolve;
+    });
+    client.esql.query.mockImplementationOnce(async () => {
+      await reportsRead;
+      return esqlResponse(REPORTED) as never;
+    });
+
+    const response = run();
+    await new Promise(setImmediate);
+
+    expect(client.esql.query).toHaveBeenCalledTimes(1);
+    resolveReports();
+    await response;
+    expect(client.esql.query).toHaveBeenCalledTimes(5);
   });
 
   it('looks for freezes of the whole application over the range or the 30 days before its end', async () => {

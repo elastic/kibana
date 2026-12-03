@@ -11,6 +11,8 @@ import {
   DEVICE_ANR_RATE_THRESHOLD,
   FREEZE_REPORTS_LOOKBACK_MS,
   MIN_DAY_USERS,
+  MIN_RANGE_SESSIONS,
+  MIN_RANGE_USERS,
 } from '../../../../../common/mobile/freezes';
 
 const LOOKBACK_DAYS = FREEZE_REPORTS_LOOKBACK_MS / (24 * 60 * 60 * 1000);
@@ -32,8 +34,8 @@ export const ANR_RATE_NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.mobile.freezeRates.anrRateNotEnoughData',
   {
     defaultMessage:
-      'The ANR rate needs a day wholly in the time range with at least {minUsers} Android users.',
-    values: { minUsers: MIN_DAY_USERS },
+      'The ANR rate needs a day wholly in the time range with at least {minUsers} Android users, or at least {minRangeUsers} Android users in a time range shorter than two days.',
+    values: { minUsers: MIN_DAY_USERS, minRangeUsers: MIN_RANGE_USERS },
   }
 );
 
@@ -95,6 +97,22 @@ export const HANG_SESSIONS_DESCRIPTION = i18n.translate(
   {
     defaultMessage: 'Share of the iOS sessions with at least one hang in the time range. {note}',
     values: { note: HANG_THRESHOLD_NOTE },
+  }
+);
+
+export const HANG_USERS_NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.freezeRates.hangUsersNotEnoughData',
+  {
+    defaultMessage: 'This rate needs at least {minUsers} iOS users in the time range.',
+    values: { minUsers: MIN_RANGE_USERS },
+  }
+);
+
+export const HANG_SESSIONS_NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.freezeRates.hangSessionsNotEnoughData',
+  {
+    defaultMessage: 'This rate needs at least {minSessions} iOS sessions in the time range.',
+    values: { minSessions: MIN_RANGE_SESSIONS },
   }
 );
 

@@ -45,18 +45,25 @@ apiTest.describe(
     };
 
     apiTest(
-      'answers the user-perceived ANR rate over a range under two days, leaving out the ANR in the background',
+      'holds the user-perceived ANR rate of a range under two days back below the users it needs',
       async ({ apiClient }) => {
         const { anr } = await getRates(apiClient, MOBILE_APPS.freezesMobile);
 
-        // Three Android users; the ANR whose SDK doesn't say whether the user saw it counts
-        expect(anr).toMatchObject({ hasUsers: true, isReported: true, isDaily: false, points: [] });
-        expect(anr.rate).toBeCloseTo(2 / 3);
+        // Three Android users
+        expect(anr).toStrictEqual(
+          expect.objectContaining({
+            hasUsers: true,
+            isReported: true,
+            isDaily: false,
+            points: [],
+            rate: null,
+          })
+        );
       }
     );
 
     apiTest(
-      'answers the shares of iOS users and sessions with a hang, sessions case-insensitive',
+      'counts the iOS users and sessions, sessions case-insensitive, holding the hang shares back below them',
       async ({ apiClient }) => {
         const { hang } = await getRates(apiClient, MOBILE_APPS.freezesMobile);
 
@@ -64,17 +71,18 @@ apiTest.describe(
           isReported: true,
           users: 2,
           sessions: 2,
-          userRate: 0.5,
-          sessionRate: 0.5,
+          userRate: null,
+          sessionRate: null,
         });
       }
     );
 
     apiTest(
-      'lists the Android device models, holding a rate back below the users it needs',
+      'lists the Android device models, leaving out the ANR in the background, holding a rate back below the users it needs',
       async ({ apiClient }) => {
         const { devices } = await getRates(apiClient, MOBILE_APPS.freezesMobile);
 
+        // The ANR whose SDK doesn't say whether the user saw it counts
         expect(devices).toStrictEqual([
           { model: FREEZE_DEVICE_MODEL, users: 3, anrUsers: 2, rate: null },
         ]);
@@ -103,11 +111,13 @@ apiTest.describe(
       const android = await getRates(apiClient, MOBILE_APPS.freezesMobile, { osName: 'Android' });
       const ios = await getRates(apiClient, MOBILE_APPS.freezesMobile, { osName: 'iOS' });
 
-      expect(android.anr.rate).toBeCloseTo(2 / 3);
-      expect(android.hang.userRate).toBeNull();
-      expect(ios.anr.rate).toBeNull();
+      expect(android.devices).toStrictEqual([
+        { model: FREEZE_DEVICE_MODEL, users: 3, anrUsers: 2, rate: null },
+      ]);
+      expect(android.hang).toMatchObject({ users: 0, sessions: 0 });
+      expect(ios.anr.hasUsers).toBe(false);
       expect(ios.devices).toStrictEqual([]);
-      expect(ios.hang.userRate).toBe(0.5);
+      expect(ios.hang).toMatchObject({ users: 2, sessions: 2 });
     });
 
     apiTest(

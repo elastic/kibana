@@ -14,7 +14,8 @@ import {
   HANG_DURATION_BINS,
   MIN_DAILY_ANR_RANGE_MS,
   MIN_DAY_USERS,
-  MIN_DEVICE_USERS,
+  MIN_RANGE_SESSIONS,
+  MIN_RANGE_USERS,
   completeDaysOf,
   isCompleteDay,
   withAnrRates,
@@ -49,29 +50,35 @@ const toAnrRatePoint = (row: AnrRateRow): MobileAnrRatePoint => {
   };
 };
 
+/** `share` of `total`, or `null` below `floor`: one freeze among a handful would read as a high rate. */
+const flooredShareOf = (total: number, share: number, floor: number): number | null =>
+  total >= floor ? shareOf(total, share) : null;
+
 /**
  * The Android ANR rate, daily or over the range, from the rows of `withAnrRates`. The days under
- * `MIN_DAY_USERS` are left out, and only the `completeDays` count in the average.
+ * `MIN_DAY_USERS` are left out, and only the `completeDays` count in the average; a range under
+ * `MIN_RANGE_USERS` has none.
  */
 const toAnrRates = (
   rows: readonly AnrRateRow[],
   { isDaily, completeDays }: { isDaily: boolean; completeDays: CompleteDays }
-): Pick<MobileFreezeRatesResponse['anr'], 'hasUsers' | 'isDaily' | 'points' | 'rate'> => {
+): Pick<MobileFreezeRatesResponse['anr'], 'hasUsers' | 'points' | 'rate'> => {
   const hasUsers = rows.some((row) => row[RESULT_COLUMNS.users] > 0);
   if (!isDaily) {
     const [row] = rows;
     return {
       hasUsers,
-      isDaily,
       points: [],
-      rate: row ? shareOf(row[RESULT_COLUMNS.users], row[RESULT_COLUMNS.anrUsers]) : null,
+      rate: row
+        ? flooredShareOf(row[RESULT_COLUMNS.users], row[RESULT_COLUMNS.anrUsers], MIN_RANGE_USERS)
+        : null,
     };
   }
   const points = rows.map(toAnrRatePoint).filter(({ users }) => users >= MIN_DAY_USERS);
   const rates = points.flatMap(({ timestamp, rate }) =>
     rate !== null && isCompleteDay(timestamp, completeDays) ? [rate] : []
   );
-  return { hasUsers, isDaily, points, rate: rates.length > 0 ? mean(rates) : null };
+  return { hasUsers, points, rate: rates.length > 0 ? mean(rates) : null };
 };
 
 const toHangRates = (
@@ -82,8 +89,12 @@ const toHangRates = (
   return {
     users,
     sessions,
-    userRate: shareOf(users, row?.[RESULT_COLUMNS.hangUsers] ?? 0),
-    sessionRate: shareOf(sessions, row?.[RESULT_COLUMNS.hangSessions] ?? 0),
+    userRate: flooredShareOf(users, row?.[RESULT_COLUMNS.hangUsers] ?? 0, MIN_RANGE_USERS),
+    sessionRate: flooredShareOf(
+      sessions,
+      row?.[RESULT_COLUMNS.hangSessions] ?? 0,
+      MIN_RANGE_SESSIONS
+    ),
   };
 };
 
@@ -92,7 +103,7 @@ const toDeviceAnrRate =
   (row: DeviceAnrRateRow): MobileDeviceAnrRate => {
     const users = row[RESULT_COLUMNS.users];
     const anrUsers = row[RESULT_COLUMNS.anrUsers];
-    const rangeRate = users >= MIN_DEVICE_USERS ? shareOf(users, anrUsers) : null;
+    const rangeRate = flooredShareOf(users, anrUsers, MIN_RANGE_USERS);
     return {
       model: row[RESULT_COLUMNS.deviceModel],
       users: Math.round(users),
@@ -132,41 +143,59 @@ export const getMobileFreezeRates = async ({
   const isDaily = end - start >= MIN_DAILY_ANR_RANGE_MS;
   const completeDays = completeDaysOf(start, end, timeZone);
   const filter = timeFilter(start, end, environment);
-  const [reports, anrRows, hangRows, deviceRows, durationRows] = await Promise.all([
-    getFreezeReports({ esClient, serviceName: filters.serviceName, start, end, environment }),
+  // First, so a platform reporting none of its freezes skips its rate queries: the lookup is
+  // cheap, the daily rates per device model aren't
+  const reports = await getFreezeReports({
+    esClient,
+    serviceName: filters.serviceName,
+    start,
+    end,
+    environment,
+  });
+  // Without ANR reports, a rate over the range only tells whether the platform has users
+  const isDailyAnr = isDaily && reports.anr;
+  const [anrRows, hangRows, deviceRows, durationRows] = await Promise.all([
     runEsql<AnrRateRow>(
       esClient,
       'get_mobile_anr_rates',
-      withAnrRates(mobilePanelQuery(filters), isDaily),
+      withAnrRates(mobilePanelQuery(filters), isDailyAnr),
       filter,
       timeZone
     ),
+    // Even without hang reports, for the iOS users and sessions
     runEsql<HangRateRow>(
       esClient,
       'get_mobile_hang_rates',
       withHangRates(mobilePanelQuery(filters)),
       filter
     ),
-    runEsql<DeviceAnrRateRow>(
-      esClient,
-      'get_mobile_device_anr_rates',
-      withDeviceAnrRates(mobilePanelQuery(filters), isDaily ? completeDays : undefined),
-      filter,
-      timeZone
-    ),
-    runEsql<HangDurationRow>(
-      esClient,
-      'get_mobile_hang_durations',
-      withHangDurations(mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }))),
-      // Hangs are logs with a kind, as the freezes route reads them
-      { bool: { filter: [filter, { exists: { field: MOBILE_FIELDS.errorKind } }] } }
-    ),
+    reports.anr
+      ? runEsql<DeviceAnrRateRow>(
+          esClient,
+          'get_mobile_device_anr_rates',
+          withDeviceAnrRates(mobilePanelQuery(filters), isDaily ? completeDays : undefined),
+          filter,
+          timeZone
+        )
+      : [],
+    reports.hang
+      ? runEsql<HangDurationRow>(
+          esClient,
+          'get_mobile_hang_durations',
+          withHangDurations(
+            mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }))
+          ),
+          // Hangs are logs with a kind, as the freezes route reads them
+          { bool: { filter: [filter, { exists: { field: MOBILE_FIELDS.errorKind } }] } }
+        )
+      : [],
   ]);
-  const anr = toAnrRates(anrRows, { isDaily, completeDays });
+  const anr = toAnrRates(anrRows, { isDaily: isDailyAnr, completeDays });
   const hang = toHangRates(hangRows[0]);
   return {
     anr: {
       ...anr,
+      isDaily,
       isReported: reports.anr,
       ...(reports.anr ? {} : { points: [], rate: null }),
       histogram: { interval: ANR_RATE_INTERVAL, start, end },
@@ -176,7 +205,7 @@ export const getMobileFreezeRates = async ({
       isReported: reports.hang,
       ...(reports.hang ? {} : { userRate: null, sessionRate: null }),
     },
-    devices: reports.anr ? deviceRows.map(toDeviceAnrRate(isDaily)) : [],
+    devices: deviceRows.map(toDeviceAnrRate(isDaily)),
     ...toHangDurations(durationRows),
   };
 };

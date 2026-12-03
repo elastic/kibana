@@ -147,7 +147,7 @@ export interface MobileDeviceAnrRate {
   users: number;
   /** The average daily users with a user-perceived ANR when daily, rounded. */
   anrUsers: number;
-  /** When daily, the average of the days with `MIN_DAY_USERS`; else null below `MIN_DEVICE_USERS`. */
+  /** When daily, the average of the days with `MIN_DAY_USERS`; else null below `MIN_RANGE_USERS`. */
   rate: number | null;
 }
 

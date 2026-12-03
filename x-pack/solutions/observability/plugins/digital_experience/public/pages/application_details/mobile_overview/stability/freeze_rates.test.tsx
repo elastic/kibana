@@ -104,6 +104,15 @@ describe('FreezeRates', () => {
     );
   });
 
+  it('says there is not enough data for a hang share below the users or sessions it needs', () => {
+    renderRates(ANR, { ...HANG, userRate: null });
+
+    expect(screen.getByTestId('digitalExperienceMobileHangUserRate')).toHaveTextContent(
+      'Not enough data'
+    );
+    expect(screen.getByTestId('digitalExperienceMobileHangSessionRate')).toHaveTextContent('5.00%');
+  });
+
   it('leaves out the rates of a platform not shown', () => {
     renderRates(ANR, NO_HANG_USERS, { showsAndroid: false, showsIos: false });
 

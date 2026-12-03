@@ -180,6 +180,8 @@ export const RESULT_COLUMNS = {
   kind: 'kind',
   anrUser: 'anr_user',
   anrUsers: 'anr_users',
+  ratedUsers: 'rated_users',
+  ratedAnrUsers: 'rated_anr_users',
   anrs: 'anrs',
   rate: 'rate',
   hangUsers: 'hang_users',

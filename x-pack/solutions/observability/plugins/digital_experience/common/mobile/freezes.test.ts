@@ -235,9 +235,9 @@ describe('withDeviceAnrRates', () => {
       );
     });
 
-    it('averages the daily rates of the days with 10 users, and the daily users', () => {
+    it('averages the daily rates of the days with 10 users, and the daily users of those days', () => {
       expect(printedDailyRates()).toContain(
-        '| EVAL rate = CASE(users >= 10, LEAST(TO_DOUBLE(anr_users) / users, 1.0), NULL) | STATS users = AVG(users), anr_users = AVG(anr_users), rate = AVG(rate) BY device_model | SORT users DESC, device_model ASC | LIMIT 10'
+        '| EVAL rate = CASE(users >= 10, LEAST(TO_DOUBLE(anr_users) / users, 1.0), NULL) | STATS rated_users = AVG(users) WHERE rate IS NOT NULL, rated_anr_users = AVG(anr_users) WHERE rate IS NOT NULL, users = AVG(users), anr_users = AVG(anr_users), rate = AVG(rate) BY device_model | EVAL users = COALESCE(rated_users, users), anr_users = COALESCE(rated_anr_users, anr_users) | DROP rated_users, rated_anr_users | SORT users DESC, device_model ASC | LIMIT 10'
       );
     });
   });

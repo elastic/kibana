@@ -12,7 +12,8 @@ import { i18n } from '@kbn/i18n';
 import {
   DEVICE_ANR_RATE_THRESHOLD,
   MIN_DAY_USERS,
-  MIN_DEVICE_USERS,
+  MIN_RANGE_USERS,
+  TOP_DEVICE_MODELS,
 } from '../../../../../common/mobile/freezes';
 import type { MobileDeviceAnrRate } from '../../../../../common/types/mobile';
 import type { Formatters } from '../../../../hooks/use_formatters';
@@ -28,6 +29,12 @@ const TITLE = i18n.translate('xpack.digitalExperience.mobile.deviceAnrTable.titl
   defaultMessage: 'ANR rate by Android device',
 });
 
+const DESCRIPTION = i18n.translate('xpack.digitalExperience.mobile.deviceAnrTable.description', {
+  defaultMessage:
+    "The {count} Android device models with the most users in the time range, so a model with few users isn't listed, however high its ANR rate. Sort by ANR rate to find the worst of them.",
+  values: { count: TOP_DEVICE_MODELS },
+});
+
 const MODEL_COLUMN = i18n.translate('xpack.digitalExperience.mobile.deviceAnrTable.model', {
   defaultMessage: 'Device model',
 });
@@ -40,7 +47,8 @@ const USERS_DESCRIPTION = i18n.translate(
   'xpack.digitalExperience.mobile.deviceAnrTable.usersDescription',
   {
     defaultMessage:
-      "The device model's average daily Android users over the days wholly in the time range; its users over the whole range when it's shorter than two days.",
+      "The device model's average daily Android users over the days wholly in the time range with at least {minDayUsers} of its users, the days its ANR rate averages, or over all of them without one; its users over the whole range when it's shorter than two days.",
+    values: { minDayUsers: MIN_DAY_USERS },
   }
 );
 
@@ -53,7 +61,7 @@ const NOT_ENOUGH_USERS_TOOLTIP = i18n.translate(
   {
     defaultMessage:
       'A device model needs a day wholly in the time range with at least {minDayUsers} of its users to show an ANR rate, or {minUsers} users in a time range shorter than two days.',
-    values: { minDayUsers: MIN_DAY_USERS, minUsers: MIN_DEVICE_USERS },
+    values: { minDayUsers: MIN_DAY_USERS, minUsers: MIN_RANGE_USERS },
   }
 );
 
@@ -114,7 +122,7 @@ export function DeviceAnrTable({ devices }: { devices: MobileDeviceAnrRate[] }) 
 
   return (
     <EuiPanel hasBorder data-test-subj="digitalExperienceMobileDeviceAnrTable">
-      <PanelHeader title={TITLE} tooltip={DEVICE_ANR_RATE_DESCRIPTION} />
+      <PanelHeader title={TITLE} tooltip={DESCRIPTION} />
       <EuiInMemoryTable<MobileDeviceAnrRate>
         tableCaption={TITLE}
         tableLayout="auto"
