@@ -285,11 +285,13 @@ export const AiToolsSection = ({
                   <EuiFlexItem grow={false}>
                     <EuiBadge
                       color={
-                        riskInputIds.has(riskInputKey(alert.index, alert.id)) ? 'primary' : 'hollow'
+                        riskInputIds.has(riskInputKey(alert.index ?? '', alert.id))
+                          ? 'primary'
+                          : 'hollow'
                       }
                       data-test-subj="aiToolsSectionInRisk"
                     >
-                      {riskInputIds.has(riskInputKey(alert.index, alert.id))
+                      {riskInputIds.has(riskInputKey(alert.index ?? '', alert.id))
                         ? IN_RISK
                         : NOT_IN_RISK}
                     </EuiBadge>
