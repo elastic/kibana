@@ -17,6 +17,7 @@ import {
   callGraphAllowNotFound,
   checkNextLink,
   isNotFoundResult,
+  isSafePathId,
   nextLinkHeaders,
   odataString,
   toPageResult,
@@ -82,10 +83,13 @@ export const userActions = {
     input: GetUserInputSchema,
     handler: async (ctx, input: GetUserInput) => {
       const $select = selectWithId(input.select);
-      const direct = await callGraphAllowNotFound<Record<string, unknown>>(ctx, 'getUser', {
-        method: 'GET',
-        url: buildGraphUrl(ctx, `/${userSegment(input.userId)}`, { $select }),
-      });
+      // An address with a character that is not safe in a path (for example '/') goes straight to the mail filter.
+      const direct = isSafePathId(input.userId)
+        ? await callGraphAllowNotFound<Record<string, unknown>>(ctx, 'getUser', {
+            method: 'GET',
+            url: buildGraphUrl(ctx, `/${userSegment(input.userId)}`, { $select }),
+          })
+        : { notFound: true as const };
       if (!isNotFoundResult(direct)) {
         const resolvedBy = GUID_PATTERN.test(input.userId) ? 'id' : 'userPrincipalName';
         return { found: true, resolvedBy, ...withoutContext(direct.data) };

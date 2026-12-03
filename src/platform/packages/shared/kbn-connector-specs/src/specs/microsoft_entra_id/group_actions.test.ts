@@ -69,16 +69,23 @@ describe('Microsoft Entra ID group actions', () => {
       });
     });
 
+    const OTHER_ID = '11111111-2222-4333-8444-555555555555';
+
     it.each([
-      [`${GRAPH}/users/${USER_ID}/transitiveMemberOf?$skiptoken=a`, true],
-      [`${GRAPH}/users('%24svc%40contoso.com')/memberOf?$skiptoken=a`, true],
-      [`${GRAPH}/users/${USER_ID}/messages?$skiptoken=a`, false],
-      [`${GRAPH}/users/${USER_ID}/mailFolders/x/transitiveMemberOf`, false],
-      ['https://evil.example/v1.0/users/x/memberOf', false],
-    ])('nextLink %s accepted: %s', async (nextLink, ok) => {
+      [`${GRAPH}/users/${USER_ID}/transitiveMemberOf?$skiptoken=a`, USER_ID, true],
+      [`${GRAPH}/users/${USER_ID.toUpperCase()}/transitiveMemberOf?$skiptoken=a`, USER_ID, true],
+      [`${GRAPH}/users('%24svc%40contoso.com')/memberOf?$skiptoken=a`, '$svc@contoso.com', true],
+      [`${GRAPH}/users/${USER_ID}/transitiveMemberOf?$skiptoken=a`, 'jdoe@contoso.com', true],
+      [`${GRAPH}/users/${OTHER_ID}/transitiveMemberOf?$skiptoken=a`, USER_ID, false],
+      [`${GRAPH}/users/other%40contoso.com/transitiveMemberOf?$skiptoken=a`, USER_ID, false],
+      [`${GRAPH}/users/other%40contoso.com/memberOf?$skiptoken=a`, 'jdoe@contoso.com', false],
+      [`${GRAPH}/users/${USER_ID}/messages?$skiptoken=a`, USER_ID, false],
+      [`${GRAPH}/users/${USER_ID}/mailFolders/x/transitiveMemberOf`, USER_ID, false],
+      ['https://evil.example/v1.0/users/x/memberOf', USER_ID, false],
+    ])('nextLink %s for %s accepted: %s', async (nextLink, userId, ok) => {
       const { ctx, request } = makeContext();
       request.mockResolvedValue({ data: { value: [] } });
-      const call = groupActions.getUserGroups.handler(ctx, { userId: USER_ID, nextLink });
+      const call = groupActions.getUserGroups.handler(ctx, { userId, nextLink });
       if (ok) {
         await call;
         expect(request.mock.calls[0][0].url).toBe(nextLink);
@@ -112,6 +119,26 @@ describe('Microsoft Entra ID group actions', () => {
         nextLink: `${GRAPH}/groups/${GROUP_ID}/members?$skiptoken=n`,
       });
     });
+
+    it.each([
+      [`${GRAPH}/groups/${GROUP_ID}/members?$skiptoken=n`, true],
+      [`${GRAPH}/groups/${GROUP_ID.toUpperCase()}/members?$skiptoken=n`, true],
+      [`${GRAPH}/groups/11111111-2222-4333-8444-555555555555/members?$skiptoken=n`, false],
+    ])(
+      'nextLink %s accepted: %s (the link must be for the groupId in the input)',
+      async (nextLink, ok) => {
+        const { ctx, request } = makeContext();
+        request.mockResolvedValue({ data: { value: [] } });
+        const call = groupActions.listGroupMembers.handler(ctx, { groupId: GROUP_ID, nextLink });
+        if (ok) {
+          await call;
+          expect(request.mock.calls[0][0].url).toBe(nextLink);
+        } else {
+          await expect(call).rejects.toThrow(/belongs to another group/);
+          expect(request).not.toHaveBeenCalled();
+        }
+      }
+    );
 
     it('returns found false for an unknown group', async () => {
       const { ctx, request } = makeContext();

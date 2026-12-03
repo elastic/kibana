@@ -64,7 +64,7 @@ The Microsoft Entra ID connector exposes the following actions. List actions ret
 
 After you create a user or group, Microsoft Graph might report it as not found for up to a minute while the change replicates. If that happens, retry the call.
 
-Each action sends its requests once. When Microsoft Graph returns an error, the action fails with the status and the message from Microsoft Graph. Actions that look up or change one user, group, or assignment return `found: false` or a `status` of `notFound` when Microsoft Graph answers `404`, except `addUserToGroup`, which fails the action. Microsoft Graph answers `400` for some IDs it can't resolve, and that also fails the action, so an unknown user can take either path.
+Each action sends its requests once and doesn't follow redirects. When Microsoft Graph returns an error, the action fails with the status and the message from Microsoft Graph. Actions that look up or change one user, group, or assignment return `found: false` or a `status` of `notFound` when Microsoft Graph answers `404`, except `addUserToGroup`, which fails the action. Microsoft Graph answers `400` for some IDs it can't resolve, and that also fails the action, so an unknown user can take either path.
 
 ### Users
 
@@ -149,12 +149,12 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
     - `top`, `select`, `nextLink` (optional): As for `listUsers`.
 
 `addUserToGroup`
-:   Adds a user to a group. Returns a `status` of `requested`. The action fails with the error from Microsoft Graph when the user is already a member, or when the group or the user doesn't exist, which can happen right after you create one of them.
+:   Adds a user to a group. To change a role-assignable group, the app also needs the `RoleManagement.ReadWrite.Directory` permission. Returns a `status` of `requested`. The action fails with the error from Microsoft Graph when the user is already a member, or when the group or the user doesn't exist, which can happen right after you create one of them.
     - `groupId` (required): Group object ID.
     - `userId` (required): User object ID.
 
 `removeUserFromGroup`
-:   Removes a user's membership in a group. The user doesn't change. Returns a `status` of `requested`, or `notFound` when the group or the user doesn't exist. The action fails when the user isn't a member, with the error from Microsoft Graph.
+:   Removes a user's membership in a group. To change a role-assignable group, the app also needs the `RoleManagement.ReadWrite.Directory` permission. The user doesn't change. Returns a `status` of `requested`, or `notFound` when the group or the user doesn't exist. The action fails when the user isn't a member, with the error from Microsoft Graph.
     - `groupId` (required): Group object ID.
     - `userId` (required): User object ID.
 
@@ -190,9 +190,9 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
 ### Raw Microsoft Graph requests
 
 `request`
-:   Sends a request to a Microsoft Graph path that no other action covers, with the app's permissions. It calls `v1.0`, or `beta` when the connector's `useBeta` setting is `true`. Returns the HTTP `status` and the response body. An error answer from Microsoft Graph fails the action with its status and message.
+:   Sends a request to a Microsoft Graph path that no other action covers, with the app's permissions. It calls `v1.0`, or `beta` when the connector's `useBeta` setting is `true`. Returns the HTTP `status` and the response body. An error answer from Microsoft Graph fails the action with its status and message. The action refuses operations that create or return a credential, because Workflows saves inputs and results in the execution history: a `POST`, `PUT`, or `PATCH` to a `temporaryAccessPassMethods`, `addPassword`, `resetPassword`, or `changePassword` path, and any body that holds a password, such as `passwordProfile`, `passwordCredentials`, or `secretText`. Use the Microsoft Entra admin center for these.
     - `method` (required): `GET`, `POST`, `PATCH`, `PUT`, or `DELETE`.
-    - `path` (required): A relative path without the version, for example `/users/{id}/authentication/temporaryAccessPassMethods`.
+    - `path` (required): A relative path without the version, for example `/users/{id}/authentication/methods`.
     - `query` (optional): Query parameters, for example `{"$select": "id,displayName"}`.
     - `body` (optional): JSON body, for `POST`, `PATCH`, and `PUT` only.
 
@@ -208,11 +208,11 @@ Grant these Microsoft Graph application permissions to the app registration, the
 | `GroupMember.Read.All` | `listGroupMembers` |
 | `UserAuthenticationMethod.Read.All` | `getUserAuthMethods` |
 | `IdentityRiskyUser.Read.All` | `listRiskyUsers` |
-| `User.EnableDisableAccount.All` | `disableUser`, `enableUser` |
+| `User.EnableDisableAccount.All` | `disableUser`, `enableUser` (these also need `User.Read.All`) |
 | `User.RevokeSessions.All` | `revokeSignInSessions` |
 | `User-PasswordProfile.ReadWrite.All` | `resetUserPassword` |
 | `UserAuthenticationMethod.ReadWrite.All` | `deleteAuthMethod`, `resetUserMfa` |
-| `GroupMember.ReadWrite.All` | `addUserToGroup`, `removeUserFromGroup` |
+| `GroupMember.ReadWrite.All` | `addUserToGroup`, `removeUserFromGroup` (for a role-assignable group these also need `RoleManagement.ReadWrite.Directory`) |
 | `IdentityRiskyUser.ReadWrite.All` | `confirmCompromisedUser`, `dismissRiskyUser` (these also need Microsoft Entra ID P2) |
 | `AppRoleAssignment.ReadWrite.All` | `revokeUserAppAssignment` |
 | `User.ReadWrite.All` | `createUser`, `updateUser`, `deleteUser` |

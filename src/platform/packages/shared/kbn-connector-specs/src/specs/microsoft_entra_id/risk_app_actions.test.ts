@@ -81,6 +81,7 @@ describe('Microsoft Entra ID risk and application actions', () => {
         method: 'POST',
         url: `${GRAPH}/identityProtection/riskyUsers/${operation}`,
         data: { userIds: [USER_ID] },
+        maxRedirects: 0,
       });
       expect(result).toEqual({ status: 'requested', userIds: [USER_ID] });
     });
@@ -139,6 +140,25 @@ describe('Microsoft Entra ID risk and application actions', () => {
   });
 
   describe('listUserAppRoleAssignments', () => {
+    it('refuses a nextLink that was issued for another user', async () => {
+      const { ctx, request } = makeContext();
+      await expect(
+        appActions.listUserAppRoleAssignments.handler(ctx, {
+          userId: USER_ID,
+          nextLink: `${GRAPH}/users/11111111-2222-4333-8444-555555555555/appRoleAssignments?$skiptoken=a`,
+        })
+      ).rejects.toThrow(/belongs to another user/);
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('follows a nextLink that was issued for the same user', async () => {
+      const { ctx, request } = makeContext();
+      request.mockResolvedValue({ data: { value: [] } });
+      const nextLink = `${GRAPH}/users/${USER_ID}/appRoleAssignments?$skiptoken=a`;
+      await appActions.listUserAppRoleAssignments.handler(ctx, { userId: USER_ID, nextLink });
+      expect(request.mock.calls[0][0].url).toBe(nextLink);
+    });
+
     it('uses a page size of 100 by default and returns found false for an unknown user', async () => {
       const { ctx, request } = makeContext();
       request.mockResolvedValueOnce({ data: { value: [{ id: 'a1', resourceId: APP_ID }] } });
@@ -191,6 +211,7 @@ describe('Microsoft Entra ID risk and application actions', () => {
       expect(request.mock.calls[0][0]).toEqual({
         method: 'DELETE',
         url: `${GRAPH}/users/${USER_ID}/appRoleAssignments/abc_DEF-1`,
+        maxRedirects: 0,
       });
       expect(result).toEqual({
         status: 'requested',
@@ -263,6 +284,37 @@ describe('Microsoft Entra ID risk and application actions', () => {
       expect(RequestInputSchema.safeParse({ method: 'GET', path }).success).toBe(ok);
     });
 
+    it.each([
+      ['POST', `/users/${USER_ID}/authentication/temporaryAccessPassMethods`, undefined],
+      ['POST', `/users/${USER_ID}/authentication/TemporaryAccessPassMethods`, undefined],
+      ['POST', '/applications/abc/addPassword', undefined],
+      ['POST', '/servicePrincipals/abc/addPassword', undefined],
+      ['POST', `/users/${USER_ID}/authentication/methods/abc/resetPassword`, undefined],
+      ['POST', `/users/${USER_ID}/changePassword`, undefined],
+      ['PATCH', `/users/${USER_ID}`, { passwordProfile: { password: 'x' } }],
+      ['PATCH', `/users/${USER_ID}`, { PasswordProfile: { forceChangePasswordNextSignIn: true } }],
+      ['POST', '/users', { accountEnabled: false, nested: [{ password: 'x' }] }],
+      ['PATCH', '/applications/abc', { passwordCredentials: [] }],
+      ['POST', '/x', { secretText: 'x' }],
+    ] as const)('refuses the credential operation %s %s %j', (method, path, body) => {
+      const result = RequestInputSchema.safeParse({ method, path, ...(body ? { body } : {}) });
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.error?.issues)).toContain('create or return a credential');
+    });
+
+    it.each([
+      ['GET', `/users/${USER_ID}/authentication/temporaryAccessPassMethods`, undefined],
+      ['DELETE', `/users/${USER_ID}/authentication/temporaryAccessPassMethods/abc`, undefined],
+      ['GET', '/users', undefined],
+      ['POST', '/groups', { displayName: 'g', mailEnabled: false, securityEnabled: true }],
+      ['PATCH', `/users/${USER_ID}`, { department: 'Finance' }],
+      ['DELETE', '/groups/abc', undefined],
+    ] as const)('still accepts %s %s', (method, path, body) => {
+      expect(
+        RequestInputSchema.safeParse({ method, path, ...(body ? { body } : {}) }).success
+      ).toBe(true);
+    });
+
     it('takes a body only with POST, PATCH and PUT', () => {
       expect(RequestInputSchema.safeParse({ method: 'GET', path: '/x', body: {} }).success).toBe(
         false
@@ -289,14 +341,14 @@ describe('Microsoft Entra ID risk and application actions', () => {
       await expect(
         appActions.request.handler(ctx, {
           method: 'POST',
-          path: `/users/${USER_ID}/authentication/temporaryAccessPassMethods`,
+          path: `/groups/${USER_ID}/members/$ref`,
           query: { $select: 'id' },
           body: { lifetimeInMinutes: 60 },
         })
       ).resolves.toEqual({ status: 201, data: { id: 'tap' } });
       expect(request.mock.calls[0][0]).toMatchObject({
         method: 'POST',
-        url: `${GRAPH}/users/${USER_ID}/authentication/temporaryAccessPassMethods?$select=id`,
+        url: `${GRAPH}/groups/${USER_ID}/members/$ref?$select=id`,
         data: { lifetimeInMinutes: 60 },
       });
 

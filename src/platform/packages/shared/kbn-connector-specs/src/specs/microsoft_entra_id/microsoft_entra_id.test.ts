@@ -181,6 +181,18 @@ describe('MicrosoftEntraId', () => {
     const TOKEN_URL = 'https://login.microsoftonline.com/tenant/oauth2/v2.0/token';
 
     it.each([
+      [undefined, false],
+      ['', false],
+      ['   ', false],
+      ['https://graph.microsoft.com/.default', true],
+      ['https://graph.microsoft.us/.default', true],
+    ])('scope %j accepted in both OAuth modes: %s', (scope, ok) => {
+      const withToken = { tokenUrl: TOKEN_URL };
+      expect(secretsSchema().safeParse({ ...secret, ...withToken, scope }).success).toBe(ok);
+      expect(secretsSchema().safeParse({ ...certificate, ...withToken, scope }).success).toBe(ok);
+    });
+
+    it.each([
       [TOKEN_URL, true],
       ['http://localhost:18080/tenant/oauth2/v2.0/token', true],
       ['http://login.microsoftonline.com/tenant/oauth2/v2.0/token', false],

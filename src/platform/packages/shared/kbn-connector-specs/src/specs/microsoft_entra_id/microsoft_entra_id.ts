@@ -56,6 +56,11 @@ const TOKEN_URL_FIELD = lazySchema(() =>
   z.url().refine(isSecureTokenUrl, { message: INSECURE_TOKEN_URL_MESSAGE })
 );
 
+// The framework leaves the scope optional; Microsoft Graph needs one to issue a token.
+const SCOPE_FIELD = lazySchema(() =>
+  z.string().trim().min(1, 'Enter the scope, for example https://graph.microsoft.com/.default')
+);
+
 const TOKEN_URL_META = {
   label: i18n.translate('connectorSpecs.microsoftEntraId.auth.tokenUrl.label', {
     defaultMessage: 'Token URL',
@@ -84,7 +89,7 @@ const SCOPE_META = {
 const CLIENT_ID_META = {
   helpText: i18n.translate('connectorSpecs.microsoftEntraId.auth.clientId.helpText', {
     defaultMessage:
-      'Grant application permissions with admin consent. Read actions: User.Read.All, Group.Read.All, GroupMember.Read.All, Directory.Read.All, UserAuthenticationMethod.Read.All and IdentityRiskyUser.Read.All. Actions that change the directory: User.EnableDisableAccount.All, User.RevokeSessions.All, User-PasswordProfile.ReadWrite.All, UserAuthenticationMethod.ReadWrite.All, GroupMember.ReadWrite.All, IdentityRiskyUser.ReadWrite.All, AppRoleAssignment.ReadWrite.All and User.ReadWrite.All.',
+      'Grant application permissions with admin consent. Read actions: User.Read.All, Group.Read.All, GroupMember.Read.All, Directory.Read.All, UserAuthenticationMethod.Read.All and IdentityRiskyUser.Read.All. Actions that change the directory: User.EnableDisableAccount.All (with User.Read.All), User.RevokeSessions.All, User-PasswordProfile.ReadWrite.All, UserAuthenticationMethod.ReadWrite.All, GroupMember.ReadWrite.All (plus RoleManagement.ReadWrite.Directory for role-assignable groups), IdentityRiskyUser.ReadWrite.All, AppRoleAssignment.ReadWrite.All and User.ReadWrite.All.',
   }),
 };
 
@@ -108,7 +113,7 @@ export const MicrosoftEntraId: ConnectorSpec = {
         isRecommended: true,
         defaults: {},
         overrides: {
-          fields: { tokenUrl: TOKEN_URL_FIELD },
+          fields: { tokenUrl: TOKEN_URL_FIELD, scope: SCOPE_FIELD },
           meta: {
             tokenUrl: TOKEN_URL_META,
             clientId: CLIENT_ID_META,
@@ -123,7 +128,7 @@ export const MicrosoftEntraId: ConnectorSpec = {
           certificateBinding: 'x5t#S256',
         },
         overrides: {
-          fields: { tokenUrl: TOKEN_URL_FIELD },
+          fields: { tokenUrl: TOKEN_URL_FIELD, scope: SCOPE_FIELD },
           meta: {
             tokenUrl: TOKEN_URL_META,
             clientId: CLIENT_ID_META,

@@ -86,6 +86,19 @@ describe('Microsoft Entra ID user actions', () => {
       expect(request).toHaveBeenCalledTimes(1);
     });
 
+    it('sends an email with a slash straight to the escaped mail filter, with no path lookup', async () => {
+      const { ctx, request } = makeContext();
+      request.mockResolvedValueOnce({
+        data: { value: [{ id: USER_ID, mail: 'a/b@contoso.com' }] },
+      });
+      const result = await userActions.getUser.handler(ctx, { userId: 'a/b@contoso.com' });
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.calls[0][0].url).toBe(
+        `${GRAPH}/users?$filter=${encodeURIComponent("mail eq 'a/b@contoso.com'")}&$select=id%2CuserPrincipalName%2CdisplayName%2Cmail%2CaccountEnabled%2Cdepartment%2CjobTitle%2CsignInSessionsValidFromDateTime%2ClastPasswordChangeDateTime&$top=2`
+      );
+      expect(result).toMatchObject({ found: true, resolvedBy: 'mail', id: USER_ID });
+    });
+
     it('looks an email up by mail, with single quotes doubled', async () => {
       const { ctx, request } = makeContext();
       request
@@ -268,6 +281,7 @@ describe('Microsoft Entra ID user actions', () => {
         method: 'POST',
         url: `${GRAPH}/users/${USER_ID}/revokeSignInSessions`,
         headers: { 'Content-Type': 'application/json' },
+        maxRedirects: 0,
       });
       expect(result).toEqual({ status: 'requested', userId: USER_ID, value: true });
     });

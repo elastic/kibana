@@ -200,7 +200,21 @@ describe('Microsoft Entra ID product edge cases', () => {
       const { ctx, request } = makeContext();
       request.mockResolvedValue({ status: 200, data: {} });
       await callGraph(ctx, 'listUsers', { method: 'GET', url: 'u' });
-      expect(request).toHaveBeenCalledWith({ method: 'GET', url: 'u' });
+      expect(request).toHaveBeenCalledWith({ method: 'GET', url: 'u', maxRedirects: 0 });
+    });
+
+    it('does not follow a redirect: a 302 fails the action', async () => {
+      const { ctx, request } = makeContext();
+      request.mockRejectedValue(
+        Object.assign(new Error('status 302'), {
+          response: { status: 302, data: '', headers: { location: 'https://evil.example/x' } },
+        })
+      );
+      await expect(
+        callGraph(ctx, 'getUser', { method: 'GET', url: 'https://graph.microsoft.com/v1.0/me' })
+      ).rejects.toThrow(/HTTP 302/);
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.calls[0][0].maxRedirects).toBe(0);
     });
   });
 
@@ -259,7 +273,6 @@ describe('Microsoft Entra ID product edge cases', () => {
       'deleteUser',
       'disableUser',
       'revokeSignInSessions',
-      'getUser',
       'getUserGroups',
       'listUserAppRoleAssignments',
     ];
@@ -275,6 +288,14 @@ describe('Microsoft Entra ID product edge cases', () => {
         }
       }
     );
+
+    it('getUser refuses a dot segment and a path as userId, but accepts an email with a slash', () => {
+      for (const userId of UNSAFE) {
+        expect(parse('getUser', { userId }).success).toBe(false);
+      }
+      expect(parse('getUser', { userId: 'first/last@contoso.com' }).success).toBe(true);
+      expect(parse('deleteUser', { userId: 'first/last@contoso.com' }).success).toBe(false);
+    });
 
     it('deleteAuthMethod refuses a dot segment, a slash and their encoded forms as methodId and userId', () => {
       for (const methodId of UNSAFE) {

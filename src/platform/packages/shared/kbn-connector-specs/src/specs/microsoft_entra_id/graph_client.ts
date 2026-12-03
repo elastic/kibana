@@ -51,6 +51,21 @@ export const isAllowedRawPath = (path: string): boolean => {
 export const isSafePathId = (value: string): boolean =>
   value !== '.' && value !== '..' && !/[/\\]|%(2e|2f|5c)/i.test(value);
 
+/** Graph path segments of operations that create or return a credential (see CREDENTIAL_BODY_KEYS). */
+const CREDENTIAL_SEGMENTS = new Set([
+  'temporaryaccesspassmethods',
+  'addpassword',
+  'resetpassword',
+  'changepassword',
+]);
+
+/** True when a raw Graph path calls an operation that creates or returns a credential. */
+export const isCredentialPath = (path: string): boolean =>
+  path
+    .split('/')
+    .map((segment) => (decodeSegment(segment) ?? segment).toLowerCase())
+    .some((segment) => CREDENTIAL_SEGMENTS.has(segment));
+
 export const PATH_ID_RULE = "Must be an id, not a path: '.', '..', '/' and '\\' are refused";
 
 const isCloud = (value: unknown): value is Cloud =>
@@ -206,7 +221,9 @@ export const toGraphError = (error: unknown, action: string): Error => {
 export const graphRequest = <T = unknown>(
   ctx: ActionContext,
   config: AxiosRequestConfig
-): Promise<AxiosResponse<T>> => ctx.client.request<T>(config);
+  // No redirects: the origin is checked on the URL we build, and a followed redirect could reach
+  // another host. A 3xx answer fails the action.
+): Promise<AxiosResponse<T>> => ctx.client.request<T>({ ...config, maxRedirects: 0 });
 
 /** graphRequest that throws a GraphRequestError naming the action. */
 export const callGraph = async <T = unknown>(
@@ -244,6 +261,32 @@ export const callGraphAllowNotFound = async <T = unknown>(
     }
     throw toGraphError(error, action);
   }
+};
+
+const USER_LINK_KEY = /^\/v1\.0\/users(?:\/([^/]+)|\('([^/]+)'\))/i;
+const GROUP_LINK_KEY = /^\/v1\.0\/groups\/([^/]+)/i;
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Refuses a nextLink that was issued for another user or group than the one in the input, so a
+ * stale cursor cannot put someone else's results into a containment workflow. Graph may answer a
+ * userPrincipalName request with the object id in the link, so that one case is accepted.
+ */
+export const checkNextLinkTarget = (
+  nextLinkUrl: string,
+  kind: 'user' | 'group',
+  wantedId: string
+): void => {
+  const match = new URL(nextLinkUrl).pathname.match(
+    kind === 'user' ? USER_LINK_KEY : GROUP_LINK_KEY
+  );
+  const raw = match?.[1] ?? match?.[2] ?? '';
+  const key = (decodeSegment(raw) ?? raw).toLowerCase();
+  const wanted = wantedId.toLowerCase();
+  if (key === wanted || (kind === 'user' && !GUID.test(wanted) && GUID.test(key))) return;
+  throw new GraphRequestError(
+    `nextLink belongs to another ${kind}; pass the nextLink returned for this ${kind}Id`
+  );
 };
 
 /** Drops OData annotations such as @odata.context from a single object. */

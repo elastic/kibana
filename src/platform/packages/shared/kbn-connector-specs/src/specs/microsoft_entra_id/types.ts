@@ -25,7 +25,7 @@ import {
   PROPERTY_NAME_PATTERN,
   UPN_PATTERN,
 } from './constants';
-import { PATH_ID_RULE, isAllowedRawPath, isSafePathId } from './graph_client';
+import { PATH_ID_RULE, isAllowedRawPath, isCredentialPath, isSafePathId } from './graph_client';
 
 const GUID_LENGTH = 36;
 
@@ -130,9 +130,21 @@ const NextLinkSchema = lazySchema(() =>
 // Users
 // ---------------------------------------------------------------------------
 
+/**
+ * getUser accepts an id, a userPrincipalName or an email address. An address that is not safe in a
+ * URL path (for example a slash in the local part) is only used in the escaped mail filter.
+ */
+const userIdOrEmail = () =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_USER_ID_LENGTH)
+    .refine((v) => (isSafePathId(v) && isGuidOrUpn(v)) || UPN_PATTERN.test(v), GUID_OR_UPN_RULE);
+
 export const GetUserInputSchema = lazySchema(() =>
   z.object({
-    userId: userIdInPath().describe(
+    userId: userIdOrEmail().describe(
       'Object id (GUID), userPrincipalName or email address of the user'
     ),
     select: SelectSchema,
@@ -331,6 +343,27 @@ export type RevokeUserAppAssignmentInput = z.infer<typeof RevokeUserAppAssignmen
 // Raw request
 // ---------------------------------------------------------------------------
 
+const CREDENTIAL_BODY_KEYS = new Set([
+  'passwordprofile',
+  'passwordcredentials',
+  'secrettext',
+  'newpassword',
+  'currentpassword',
+  'password',
+]);
+
+/** True when a JSON value holds a password-type key at any depth. */
+const hasCredentialKey = (value: unknown): boolean => {
+  if (Array.isArray(value)) return value.some(hasCredentialKey);
+  if (typeof value !== 'object' || value === null) return false;
+  return Object.entries(value).some(
+    ([key, nested]) => CREDENTIAL_BODY_KEYS.has(key.toLowerCase()) || hasCredentialKey(nested)
+  );
+};
+
+const CREDENTIAL_REFUSAL =
+  'Operations that create or return a credential are refused: Workflows saves inputs and results in the execution history. Use the Microsoft Entra admin center for these.';
+
 export const RequestInputSchema = lazySchema(() =>
   z
     .object({
@@ -364,5 +397,10 @@ export const RequestInputSchema = lazySchema(() =>
     .refine((v) => v.body === undefined || ['POST', 'PATCH', 'PUT'].includes(v.method), {
       message: 'body is only sent with POST, PATCH and PUT',
     })
+    .refine((v) => !(v.method !== 'GET' && v.method !== 'DELETE' && isCredentialPath(v.path)), {
+      message: CREDENTIAL_REFUSAL,
+      path: ['path'],
+    })
+    .refine((v) => !hasCredentialKey(v.body), { message: CREDENTIAL_REFUSAL, path: ['body'] })
 );
 export type RequestInput = z.infer<typeof RequestInputSchema>;

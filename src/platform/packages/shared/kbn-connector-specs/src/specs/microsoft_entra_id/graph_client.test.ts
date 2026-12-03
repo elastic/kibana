@@ -185,7 +185,7 @@ describe('graph_client', () => {
       const response = await graphRequest(ctx, { method: 'GET', url: 'u' });
       expect(response.data).toEqual({ ok: 1 });
       expect(request).toHaveBeenCalledTimes(1);
-      expect(request).toHaveBeenCalledWith({ method: 'GET', url: 'u' });
+      expect(request).toHaveBeenCalledWith({ method: 'GET', url: 'u', maxRedirects: 0 });
     });
 
     it.each([429, 503])('does not retry a %s: the original error is thrown', async (status) => {

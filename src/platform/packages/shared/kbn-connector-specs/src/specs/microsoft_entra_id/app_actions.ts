@@ -14,6 +14,7 @@ import {
   callGraph,
   callGraphAllowNotFound,
   checkNextLink,
+  checkNextLinkTarget,
   isNotFoundResult,
   toPageResult,
   userSegment,
@@ -32,6 +33,13 @@ import type {
 
 const ASSIGNMENTS_PATH = /^\/v1\.0\/users(\/[^/]+|\('[^/]+'\))\/appRoleAssignments\/?$/i;
 
+/** checkNextLink, plus a check that the link was issued for the user in the input. */
+const checkedAssignmentsLink = (ctx: ActionContext, nextLink: string, userId: string): string => {
+  const url = checkNextLink(ctx, nextLink, ASSIGNMENTS_PATH);
+  checkNextLinkTarget(url, 'user', userId);
+  return url;
+};
+
 export const appActions = {
   listUserAppRoleAssignments: {
     isTool: true,
@@ -41,7 +49,7 @@ export const appActions = {
     input: ListUserAppRoleAssignmentsInputSchema,
     handler: async (ctx, input: ListUserAppRoleAssignmentsInput) => {
       const url = input.nextLink
-        ? checkNextLink(ctx, input.nextLink, ASSIGNMENTS_PATH)
+        ? checkedAssignmentsLink(ctx, input.nextLink, input.userId)
         : buildGraphUrl(ctx, `/${userSegment(input.userId)}/appRoleAssignments`, {
             $top: input.top ?? 100,
           });
@@ -83,7 +91,7 @@ export const appActions = {
     isTool: false,
     scope: 'destroy',
     description:
-      "Send a request to a Microsoft Graph path no other action covers, with the connector's permissions. Takes method, a relative path without the version (for example /users/{id}/authentication/temporaryAccessPassMethods), query and body; v1.0 is used, or beta when the connector's useBeta setting is true. Returns Graph's HTTP status and response body; an error answer fails the action with Graph's status and message.",
+      "Send a request to a Microsoft Graph path no other action covers, with the connector's permissions. Takes method, a relative path without the version (for example /users/{id}/authentication/methods), query and body; v1.0 is used, or beta when the connector's useBeta setting is true. Returns Graph's HTTP status and response body; an error answer fails the action with Graph's status and message. Operations that create or return a credential (temporary access pass, addPassword, resetPassword, changePassword, or a body with a password) are refused, because Workflows saves inputs and results in the execution history.",
     input: RequestInputSchema,
     handler: async (ctx, input: RequestInput) => {
       const version = ctx.config?.useBeta === 'true' ? 'beta' : GRAPH_VERSION;
