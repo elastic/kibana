@@ -1,34 +1,25 @@
 /*
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
- * or more contributor license agreements. Licensed under the Elastic License
- * 2.0; you may not use this file except in compliance with the Elastic License
- * 2.0.
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import type { Logger } from '@kbn/core/server';
+import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
+import type { ConnectorStats } from '../types';
+import { collectConnectorStats } from './collect_connector_stats';
 
-import { collectConnectorStats } from '@kbn/search-connectors';
-import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
-import type { ConnectorStats } from '../../../common/types/connector_stats';
-
-interface Telemetry {
+export interface ConnectorTelemetry {
   connectors: ConnectorStats[];
 }
 
-const defaultTelemetryMetrics: Telemetry = {
-  connectors: [],
-};
+const defaultTelemetryMetrics: ConnectorTelemetry = { connectors: [] };
 
-/**
- * Register the telemetry collector
- */
-
-export const registerTelemetryUsageCollector = (
-  usageCollection: UsageCollectionSetup,
-  log: Logger
-) => {
-  const telemetryUsageCollector = usageCollection.makeUsageCollector<Telemetry>({
-    type: 'connectors_serverless',
+export const createConnectorTelemetry = (log: Logger) => {
+  return {
     isReady: () => true,
     schema: {
       connectors: {
@@ -388,29 +379,14 @@ export const registerTelemetryUsageCollector = (
           },
         },
       },
+    } as const,
+    async fetch({ esClient }: { esClient: ElasticsearchClient }): Promise<ConnectorTelemetry> {
+      try {
+        return { connectors: await collectConnectorStats(esClient) };
+      } catch (error) {
+        log.error(`Couldn't fetch telemetry due to error: ${error}`);
+        return defaultTelemetryMetrics;
+      }
     },
-    async fetch({ esClient }) {
-      return await fetchTelemetryMetrics(esClient, log);
-    },
-  });
-  usageCollection.registerCollector(telemetryUsageCollector);
-};
-
-/**
- * Fetch the aggregated telemetry metrics
- */
-
-export const fetchTelemetryMetrics = async (
-  client: ElasticsearchClient,
-  log: Logger
-): Promise<Telemetry> => {
-  try {
-    const connectors = await collectConnectorStats(client);
-    return {
-      connectors,
-    } as Telemetry;
-  } catch (error) {
-    log.error(`Couldn't fetch telemetry due to error: ${error}`);
-    return defaultTelemetryMetrics;
-  }
+  };
 };

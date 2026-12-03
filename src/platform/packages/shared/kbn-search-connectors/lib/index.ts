@@ -30,3 +30,5 @@ export * from './update_connector_scheduling';
 export * from './update_connector_secret';
 export * from './update_connector_service_type';
 export * from './update_connector_status';
+
+export { createConnectorTelemetry, type ConnectorTelemetry } from './connector_telemetry';
