@@ -46,7 +46,6 @@ import {
   type AiAgentTileId,
   type TileContext,
 } from '../components/ai_security/components/agent_filters';
-import { isLaunch } from '../components/ai_security/sessions/session_records';
 import { getSessionsState } from '../components/ai_security/sessions/sessions_state';
 import { SessionsTable } from '../components/ai_security/sessions/sessions_table';
 import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
@@ -58,10 +57,11 @@ import {
   useSessionRecords,
   useSessionsEnabled,
 } from '../components/ai_security/hooks/use_session_summaries';
+import type { SessionKind } from '../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
 import type { AgentGroupRow } from '../components/ai_security/types';
 import { getAgentDisplayName } from '../components/ai_security/utils';
-import { getSessionGroup } from '../components/ai_security/sessions/agent_groups';
+import { getKindCounts, getSessionGroup } from '../components/ai_security/sessions/agent_groups';
 import {
   AGENTS_EMPTY_BODY,
   AGENTS_EMPTY_TITLE,
@@ -85,7 +85,8 @@ import {
   SESSIONS_OFF_TITLE,
   SESSIONS_EMPTY_TITLE,
   SESSIONS_LOAD_ERROR,
-  SESSIONS_SHOWN,
+  SESSIONS_SHOWN_BY_KIND,
+  SESSION_KIND_COUNT,
   TAB_AGENTS,
   TAB_SESSIONS,
   TILES_TITLE,
@@ -96,6 +97,13 @@ export const AI_SECURITY_PAGE_TEST_ID = 'entityAnalyticsAiSecurityPage';
 type PageTab = 'sessions' | 'agents';
 
 const STORE_FREE_TILES: readonly AiAgentTileId[] = ['suspiciousActivity'];
+
+/** Sessions of each kind, in one pass. */
+const countByKind = (kinds: readonly SessionKind[]): Partial<Record<SessionKind, number>> =>
+  kinds.reduce<Partial<Record<SessionKind, number>>>(
+    (counts, kind) => ({ ...counts, [kind]: (counts[kind] ?? 0) + 1 }),
+    {}
+  );
 
 export const EntityAnalyticsAiSecurityPage = () => {
   const inventory = useAgentGroups();
@@ -218,11 +226,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
         <EuiTab
           isSelected={tab === 'sessions'}
           onClick={() => setTab('sessions')}
-          append={
-            listState === 'ready' ? (
-              <EuiNotificationBadge color="subdued">{allSessionRows.length}</EuiNotificationBadge>
-            ) : undefined
-          }
           data-test-subj="aiSecurityTab-sessions"
         >
           {TAB_SESSIONS}
@@ -270,9 +273,10 @@ export const EntityAnalyticsAiSecurityPage = () => {
               {SESSIONS_DESCRIPTION}
             </EuiText>
             <EuiText size="xs" color="subdued" data-test-subj="aiSecuritySessionsShown">
-              {SESSIONS_SHOWN(
-                sessionRows.filter(({ session }) => !isLaunch(session)).length,
-                sessionRows.filter(({ session }) => isLaunch(session)).length,
+              {SESSIONS_SHOWN_BY_KIND(
+                getKindCounts(countByKind(sessionRows.map(({ session }) => session.kind)))
+                  .map(({ kind, count }) => SESSION_KIND_COUNT(kind, count))
+                  .join(' \u00b7 '),
                 sessionRows.filter(({ detection }) => !!detection).length
               )}
             </EuiText>

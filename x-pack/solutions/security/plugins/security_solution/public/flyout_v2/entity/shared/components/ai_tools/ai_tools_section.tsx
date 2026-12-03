@@ -9,15 +9,15 @@ import React, { useMemo } from 'react';
 import {
   EuiAccordion,
   EuiBadge,
-  EuiBasicTable,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
+  EuiPanel,
   EuiSpacer,
   EuiText,
+  EuiTextColor,
   EuiTitle,
   EuiToolTip,
-  type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelativePreferenceDate } from '../../../../../common/components/formatted_date';
@@ -54,20 +54,11 @@ const ROLE_REQUESTER = i18n.translate(
 const ROLE_LOCAL = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.roleLocal', {
   defaultMessage: 'Local account · requester unverified',
 });
-const COL_TOOL = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.colTool', {
-  defaultMessage: 'Tool',
-});
 const COL_REQUESTER = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.colRequester', {
   defaultMessage: 'Requested by',
 });
 const COL_LOCAL = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.colLocal', {
   defaultMessage: 'Ran as',
-});
-const COL_SESSIONS = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.colSessions', {
-  defaultMessage: 'Sessions',
-});
-const COL_LAST = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.colLast', {
-  defaultMessage: 'Last seen',
 });
 const ACCOUNT_NOT_REPORTED = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiTools.noAccount',
@@ -161,77 +152,57 @@ export const AiToolsSection = ({
 
   if (sessions.length === 0) return null;
 
-  const columns: Array<EuiBasicTableColumn<ToolRow>> = [
-    {
-      name: COL_TOOL,
-      render: (row: ToolRow) => {
-        const { tool, unattended, requester } = row;
-        const approval = getApproval({ tool, email: requester }, approved.lists);
-        return (
-          <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
+  /** One panel per tool and account. A flyout is narrow, so each fact is a line and not a column. */
+  const renderRow = (row: ToolRow) => {
+    const approval = getApproval({ tool: row.tool, email: row.requester }, approved.lists);
+    return (
+      <EuiPanel hasBorder paddingSize="s" key={row.key} data-test-subj="aiToolsSectionRow">
+        <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
+          <EuiFlexItem grow={false}>
+            <strong>{getAgentDisplayName(row.tool)}</strong>
+          </EuiFlexItem>
+          {approval.notApproved && (
             <EuiFlexItem grow={false}>
-              <strong>{getAgentDisplayName(tool)}</strong>
+              <NotApprovedBadge />
             </EuiFlexItem>
-            {approval.notApproved && (
-              <EuiFlexItem grow={false}>
-                <NotApprovedBadge />
-              </EuiFlexItem>
-            )}
-            {approval.personalAccount && (
-              <EuiFlexItem grow={false}>
-                <PersonalAccountBadge />
-              </EuiFlexItem>
-            )}
-            {unattended > 0 && (
-              <EuiFlexItem grow={false}>
-                <UnattendedBadge />
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-        );
-      },
-    },
-    {
-      name: COL_REQUESTER,
-      render: (row: ToolRow) =>
-        row.requester ? (
-          <EuiToolTip content={ROLE_REQUESTER}>
-            <span tabIndex={0}>{row.requester}</span>
-          </EuiToolTip>
-        ) : (
-          <EuiText size="xs" color="subdued">
-            {ACCOUNT_NOT_REPORTED}
-          </EuiText>
-        ),
-    },
-    {
-      name: COL_LOCAL,
-      render: (row: ToolRow) =>
-        row.localUser ? (
-          <EuiToolTip content={ROLE_LOCAL}>
-            <span tabIndex={0}>{row.localUser}</span>
-          </EuiToolTip>
-        ) : (
-          '-'
-        ),
-    },
-    {
-      name: COL_SESSIONS,
-      render: (row: ToolRow) => (
-        <EuiFlexGroup direction="column" gutterSize="none">
-          {row.counts.map(({ kind, count }) => (
-            <EuiFlexItem key={kind} grow={false}>
-              <EuiText size="s">{SESSION_KIND_COUNT(kind, count)}</EuiText>
+          )}
+          {approval.personalAccount && (
+            <EuiFlexItem grow={false}>
+              <PersonalAccountBadge />
             </EuiFlexItem>
-          ))}
+          )}
+          {row.unattended > 0 && (
+            <EuiFlexItem grow={false}>
+              <UnattendedBadge />
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
-      ),
-    },
-    {
-      name: COL_LAST,
-      render: (row: ToolRow) => <FormattedRelativePreferenceDate value={row.last} />,
-    },
-  ];
+        <EuiText size="xs">
+          <span>{`${COL_REQUESTER}: `}</span>
+          {row.requester ? (
+            <EuiToolTip content={ROLE_REQUESTER}>
+              <span tabIndex={0}>{row.requester}</span>
+            </EuiToolTip>
+          ) : (
+            <EuiTextColor color="subdued">{ACCOUNT_NOT_REPORTED}</EuiTextColor>
+          )}
+        </EuiText>
+        {row.localUser && (
+          <EuiText size="xs">
+            <span>{`${COL_LOCAL}: `}</span>
+            <EuiToolTip content={ROLE_LOCAL}>
+              <span tabIndex={0}>{row.localUser}</span>
+            </EuiToolTip>
+          </EuiText>
+        )}
+        <EuiText size="xs">
+          {row.counts.map(({ kind, count }) => SESSION_KIND_COUNT(kind, count)).join(' \u00b7 ')}
+          {' \u00b7 '}
+          <FormattedRelativePreferenceDate value={row.last} />
+        </EuiText>
+      </EuiPanel>
+    );
+  };
 
   return (
     <div data-test-subj={dataTestSubj}>
@@ -253,13 +224,13 @@ export const AiToolsSection = ({
             <EuiSpacer size="xs" />
           </>
         )}
-        <EuiBasicTable<ToolRow>
-          items={rows}
-          columns={columns}
-          tableLayout="auto"
-          tableCaption={TITLE}
-          rowHeader="key"
-        />
+        <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
+          {rows.map((row) => (
+            <EuiFlexItem key={row.key} grow={false}>
+              {renderRow(row)}
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
         {sessionAlerts.length > 0 && (
           <>
             <EuiSpacer size="m" />

@@ -13,6 +13,7 @@ import {
   EuiIcon,
   EuiLink,
   EuiPanel,
+  EuiSpacer,
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
@@ -81,8 +82,8 @@ const NodeCard = ({ node }: { node: MapNode }) => (
   </EuiPanel>
 );
 
-const Column = ({ nodes }: { nodes: readonly MapNode[] }) => (
-  <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
+const Row = ({ nodes }: { nodes: readonly MapNode[] }) => (
+  <EuiFlexGroup gutterSize="s" responsive={false} wrap>
     {nodes.map((node) => (
       <EuiFlexItem key={node.id} grow={false}>
         <NodeCard node={node} />
@@ -92,9 +93,11 @@ const Column = ({ nodes }: { nodes: readonly MapNode[] }) => (
 );
 
 const Arrow = () => (
-  <EuiFlexItem grow={false} css={{ alignSelf: 'center' }}>
-    <EuiIcon type="sortRight" color="subdued" aria-hidden={true} />
-  </EuiFlexItem>
+  <EuiFlexGroup justifyContent="flexStart" responsive={false} gutterSize="none">
+    <EuiFlexItem grow={false} css={{ paddingLeft: 24 }}>
+      <EuiIcon type="sortDown" color="subdued" aria-hidden={true} />
+    </EuiFlexItem>
+  </EuiFlexGroup>
 );
 
 /**
@@ -132,6 +135,8 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
                 openUserFlyout({
                   userName: stored.person?.name ?? session.requesterEmail ?? '',
                   entityId: stored.person?.entityId ?? stored.accountEntityId,
+                  // The group view holds the person's risk, which comes from every account linked to them.
+                  mode: 'resolved',
                   scopeId: AI_SECURITY_SCOPE_ID,
                 }),
               openLabel: OPEN_PERSON,
@@ -204,50 +209,41 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
-      <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false} wrap={false}>
-        {who.length > 0 && (
-          <>
-            <EuiFlexItem>
-              <Column nodes={who} />
+      <EuiSpacer size="s" />
+      {who.length > 0 && (
+        <>
+          <Row nodes={who} />
+          <Arrow />
+        </>
+      )}
+      <Row nodes={middle} />
+      {where.length > 0 && (
+        <>
+          <Arrow />
+          <Row nodes={where} />
+        </>
+      )}
+      <Arrow />
+      <EuiFlexGroup gutterSize="xs" responsive={false} wrap alignItems="center">
+        {tools.length > 0 ? (
+          tools.map((tool) => (
+            <EuiFlexItem key={tool} grow={false}>
+              <EuiBadge color="hollow" data-test-subj="aiSessionMapTool">
+                {tool}
+              </EuiBadge>
             </EuiFlexItem>
-            <Arrow />
-          </>
+          ))
+        ) : (
+          <EuiText size="xs" color="subdued" data-test-subj="aiSessionMapNoTools">
+            {NO_TOOLS}
+          </EuiText>
         )}
-        <EuiFlexItem>
-          <Column nodes={middle} />
-        </EuiFlexItem>
-        {where.length > 0 && (
-          <>
-            <Arrow />
-            <EuiFlexItem>
-              <Column nodes={where} />
-            </EuiFlexItem>
-          </>
-        )}
-        <Arrow />
-        <EuiFlexItem>
-          <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
-            {tools.length > 0 ? (
-              tools.map((tool) => (
-                <EuiFlexItem key={tool} grow={false}>
-                  <EuiBadge color="hollow" data-test-subj="aiSessionMapTool">
-                    {tool}
-                  </EuiBadge>
-                </EuiFlexItem>
-              ))
-            ) : (
-              <EuiText size="xs" color="subdued" data-test-subj="aiSessionMapNoTools">
-                {NO_TOOLS}
-              </EuiText>
-            )}
-            {session.agentName === 'agent_builder' && (
-              <EuiText size="xs" color="subdued" data-test-subj="aiSessionMapObservedOnly">
-                {OBSERVED_ONLY}
-              </EuiText>
-            )}
-          </EuiFlexGroup>
-        </EuiFlexItem>
       </EuiFlexGroup>
+      {session.agentName === 'agent_builder' && (
+        <EuiText size="xs" color="subdued" data-test-subj="aiSessionMapObservedOnly">
+          {OBSERVED_ONLY}
+        </EuiText>
+      )}
     </EuiPanel>
   );
 };

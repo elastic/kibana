@@ -693,3 +693,9 @@ export const MOCK_BADGE_TOOLTIP = i18n.translate(
       'Generated from a published schema, not collected. It shows the page can hold the shape, not that the provider sends the field.',
   }
 );
+
+export const SESSIONS_SHOWN_BY_KIND = (byKind: string, withAlerts: number): string =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessionsShownByKind', {
+    defaultMessage: '{byKind}. {withAlerts} with an alert.',
+    values: { byKind, withAlerts },
+  });
