@@ -6,7 +6,6 @@
  */
 import type { Subscription } from 'rxjs';
 import { i18n } from '@kbn/i18n';
-import { extractApiKeyIdFromAuthzHeader } from '@kbn/core-security-server';
 import type { PublicMethodsOf, Writable } from '@kbn/utility-types';
 import type { UsageCollectionSetup, UsageCounter } from '@kbn/usage-collection-plugin/server';
 import type {
@@ -857,30 +856,13 @@ export class ActionsPlugin implements Plugin<
      * and `userProfiles.getCurrent` cannot run. For real `KibanaRequest` traffic, use
      * `getCurrentUserProfileIdFromRequest` instead.
      */
+    // Core resolves the key's profile ID: an Elasticsearch key by looking it up, and a UIAM key,
+    // which Elasticsearch can't look up, from the creator UIAM reports.
     async function getCurrentUserProfileIdFromAPIKey(
       request: KibanaRequest
     ): Promise<string | undefined> {
       try {
-        const id = extractApiKeyIdFromAuthzHeader(request.headers.authorization);
-        if (!id) {
-          logger.debug(`Failed to decode API key ID from Authorization header.`);
-          return undefined;
-        }
-
-        const response = await core.elasticsearch.client
-          .asScoped(request)
-          .asCurrentUser.security.getApiKey({
-            with_profile_uid: true,
-            id,
-          });
-
-        if (response.api_keys && response.api_keys.length > 0) {
-          return response.api_keys[0].profile_uid;
-        }
-
-        logger.debug(
-          `No API keys were returned from query, cannot retrieve associated profile id.`
-        );
+        return (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
       } catch (error) {
         logger.debug(
           `Failed to retrieve API key for user profile retrieval: ${
