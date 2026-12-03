@@ -120,6 +120,8 @@ const translateEsqlFilter = (filter: Filter, negate: boolean): string | null => 
     }
   } else if (isPhraseFilter(filter)) {
     const value = getPhraseFilterValue(filter);
+    // == is null on a multivalued row, so those rows are removed. A membership check needs the type of the
+    // column, which is not known here, as a date cast to text depends on the time zone of the request
     if (isESQLLiteral(value)) {
       expression = `${escapedField} == ${formatESQLValue(value)}`;
     }
