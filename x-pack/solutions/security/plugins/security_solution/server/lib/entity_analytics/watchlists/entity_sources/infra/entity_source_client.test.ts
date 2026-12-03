@@ -109,6 +109,21 @@ describe('WatchlistEntitySourceClient', () => {
       expect(result.id).toBe('new-id');
     });
 
+    it('does not treat a source with a similar name as a duplicate', async () => {
+      soClient.find.mockResolvedValue({
+        saved_objects: [{ id: 'other-id', attributes: { name: 'ad hoc' } }],
+        total: 1,
+      } as never);
+      soClient.create.mockResolvedValue({
+        id: 'new-id',
+        attributes: { type: 'store', name: 'ad' },
+      } as never);
+
+      const result = await client.create('so-id', { type: 'store', name: 'ad' });
+
+      expect(result.id).toBe('new-id');
+    });
+
     it('throws when a source with the same name already exists', async () => {
       soClient.find.mockResolvedValue({
         saved_objects: [{ id: 'existing-id', attributes: { name: 'Duplicate' } }],
