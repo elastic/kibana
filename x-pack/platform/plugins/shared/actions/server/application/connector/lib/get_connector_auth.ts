@@ -97,6 +97,7 @@ export async function getConnectorAuth(
   );
 
   let secrets;
+  let actionTypeIdOfSecrets = actionTypeId;
 
   if (inMemoryAction) {
     secrets = inMemoryAction.secrets;
@@ -115,13 +116,16 @@ export async function getConnectorAuth(
       spaceId && spaceId !== 'default' ? { namespace: spaceId } : {}
     );
 
+    // The type of the copy whose secrets are used, which can differ if the connector changed
+    // between the two reads.
+    actionTypeIdOfSecrets = rawAction.attributes.actionTypeId;
     secrets = rawAction.attributes.secrets;
     config = rawAction.attributes.config ?? config;
   }
 
   // The connector was read twice. Check the copy whose secrets are used too, in case outbound
   // was turned off between the reads.
-  if (!isConnectorOutboundActionsEnabled({ actionTypeId: actionTypeId!, config })) {
+  if (!isConnectorOutboundActionsEnabled({ actionTypeId: actionTypeIdOfSecrets!, config })) {
     throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
   }
 
