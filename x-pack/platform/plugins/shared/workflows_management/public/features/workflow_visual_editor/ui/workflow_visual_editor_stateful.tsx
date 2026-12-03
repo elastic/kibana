@@ -393,6 +393,10 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   const stepYamlEditorMount = useStepFragmentYamlSupport(
     panel?.mode === 'edit' ? panel.stepName : undefined
   );
+  const triggerYamlEditorMount = useStepFragmentYamlSupport(
+    undefined,
+    panel?.mode === 'edit-trigger' ? panel.triggerIndex : undefined
+  );
   const [flashNodeId, setFlashNodeId] = useState<string | undefined>(undefined);
   const [pendingInsert, setPendingInsert] = useState<PendingInsertVisual | null>(null);
   // Refs so the live-apply callback (passed to StepConfigPanel, which calls
@@ -1310,6 +1314,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
               onFragmentChange={handleTriggerDraftChange}
               readOnly={!canEdit}
               onOpenInYaml={handleOpenInYaml}
+              onYamlEditorMount={triggerYamlEditorMount}
             />
           </KibanaSectionErrorBoundary>
         </CanvasConfigPanelShell>
