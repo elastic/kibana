@@ -14,6 +14,7 @@ import { ESQLVariableType } from '@kbn/esql-types';
 import type { TypedLensSerializedState } from '@kbn/lens-common';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import {
+  mockDatasourceStates,
   renderWithReduxStore,
   mockVisualizationMap,
   mockDatasourceMap,
@@ -31,14 +32,20 @@ let capturedOnSubmit:
   | undefined;
 // Capture the query the editor currently displays, to assert seeding/reset behavior.
 let capturedQuery: AggregateQuery | undefined;
+let capturedShowNoTimeFieldWarning: boolean | undefined;
+let capturedOnQueryChange: ((q: AggregateQuery) => void) | undefined;
 const mockDataView = {} as DataView;
 
 jest.mock('@kbn/esql/public', () => ({
   ESQLLangEditor: (props: {
     query: AggregateQuery;
     onTextLangQuerySubmit: (q: AggregateQuery, a?: AbortController) => Promise<void>;
+    onTextLangQueryChange: (q: AggregateQuery) => void;
+    showNoTimeFieldWarning?: boolean;
   }) => {
     capturedOnSubmit = props.onTextLangQuerySubmit;
+    capturedOnQueryChange = props.onTextLangQueryChange;
+    capturedShowNoTimeFieldWarning = props.showNoTimeFieldWarning;
     capturedQuery = props.query;
     return null;
   },
@@ -150,6 +157,8 @@ describe('ESQLEditor', () => {
   beforeEach(() => {
     capturedOnSubmit = undefined;
     capturedQuery = undefined;
+    capturedShowNoTimeFieldWarning = undefined;
+    capturedOnQueryChange = undefined;
     getSuggestionsMock.mockClear();
     getSuggestionsMock.mockResolvedValue(undefined);
     getGridAttrsMock.mockClear();
@@ -160,6 +169,37 @@ describe('ESQLEditor', () => {
     } as unknown as Awaited<ReturnType<typeof getGridAttrs>>);
     addColumnsToCacheMock.mockClear();
     useFetchContextMock.mockReturnValue(createMockFetchContext());
+  });
+
+  it('passes the spec derived from the ES|QL layer to the results grid when none is persisted', async () => {
+    const layerAttributes = {
+      ...attributes,
+      state: {
+        ...attributes.state,
+        datasourceStates: {
+          textBased: {
+            layers: {
+              layer1: {
+                index: 'esql-id',
+                query: { esql: 'FROM index1' },
+                columns: [],
+                timeField: '@timestamp',
+              },
+            },
+          },
+        },
+      },
+    } as unknown as TypedLensSerializedState['attributes'];
+
+    renderEditor({
+      attributes: layerAttributes,
+      onLayerQuerySubmit: jest.fn().mockResolvedValue(undefined),
+    });
+    await waitFor(() => expect(getGridAttrsMock).toHaveBeenCalledTimes(1));
+
+    expect(getGridAttrsMock.mock.calls[0][1]).toEqual([
+      { id: 'esql-id', title: 'index1', type: 'esql', timeFieldName: '@timestamp' },
+    ]);
   });
 
   it('runs the same query again after the previous run was aborted', async () => {
@@ -196,6 +236,159 @@ describe('ESQLEditor', () => {
     // Same text again: deduplicated, no new run.
     await act(() => capturedOnSubmit!(query, new AbortController()));
     expect(getSuggestionsMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('no time field warning', () => {
+    const layerAttributes = {
+      ...attributes,
+      state: {
+        ...attributes.state,
+        datasourceStates: {
+          textBased: {
+            layers: {
+              layer1: { index: 'esql-id', query: { esql: 'FROM index1' }, columns: [] },
+            },
+          },
+        },
+      },
+    } as unknown as TypedLensSerializedState['attributes'];
+
+    // The editor reads the layer from the store, as in the flyout
+    const renderWithDataView = (
+      dataView?: { title: string; timeFieldName?: string },
+      extraProps: Partial<ESQLEditorProps> = {}
+    ) =>
+      renderWithReduxStore(
+        buildEditor(
+          makeProps({
+            ...extraProps,
+            attributes: layerAttributes,
+            framePublicAPI: {
+              dataViews: { indexPatterns: dataView ? { 'esql-id': dataView } : {} },
+            } as unknown as ESQLEditorProps['framePublicAPI'],
+          })
+        ),
+        undefined,
+        {
+          preloadedState: {
+            datasourceStates: {
+              ...mockDatasourceStates(),
+              textBased: {
+                isLoading: false,
+                state: {
+                  layers: {
+                    layer1: { index: 'esql-id', query: { esql: 'FROM index1' }, columns: [] },
+                  },
+                },
+              },
+            },
+          },
+        }
+      );
+
+    it('is shown when the data view of the layer has a source and no time field', async () => {
+      renderWithDataView({ title: 'index1' });
+
+      await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(true));
+    });
+
+    it('is not shown when the data view has a time field', async () => {
+      renderWithDataView({ title: 'index1', timeFieldName: '@timestamp' });
+
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+      expect(capturedShowNoTimeFieldWarning).toBe(false);
+    });
+
+    it('is not shown when the query has no source, e.g. ROW', async () => {
+      renderWithDataView({ title: '' });
+
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+      expect(capturedShowNoTimeFieldWarning).toBe(false);
+    });
+
+    it('is not shown while the data view of the layer is not loaded', async () => {
+      renderWithDataView(undefined);
+
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+      expect(capturedShowNoTimeFieldWarning).toBe(false);
+    });
+
+    it('is not shown with the frame data view of the layer when a submitted query did not update the layer', async () => {
+      renderWithDataView({ title: 'index1' });
+      await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(true));
+
+      // No chart suggestion: the query is submitted but the layer keeps its previous query
+      const timedQuery = { esql: 'FROM index1 | WHERE @timestamp >= ?_tstart' };
+      act(() => capturedOnQueryChange!(timedQuery));
+      await act(() => capturedOnSubmit!(timedQuery, new AbortController()));
+
+      await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(false));
+    });
+
+    describe('after a successful run of the layer query', () => {
+      const submitNewSource = async (dataView: { title: string; timeFieldName?: string }) => {
+        getGridAttrsMock.mockResolvedValue({
+          columns: [],
+          rows: [],
+          dataView,
+        } as unknown as Awaited<ReturnType<typeof getGridAttrs>>);
+        // The new dataset is not added to the frame data views
+        const result = renderWithDataView(undefined, {
+          onLayerQuerySubmit: jest.fn().mockResolvedValue(undefined),
+        });
+        await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+        expect(capturedShowNoTimeFieldWarning).toBe(false);
+
+        const newQuery = { esql: 'FROM new-source' };
+        act(() => capturedOnQueryChange!(newQuery));
+        await act(() => capturedOnSubmit!(newQuery, new AbortController()));
+        return result;
+      };
+
+      it('is shown using the data view returned by the run, which the frame does not have', async () => {
+        await submitNewSource({ title: 'new-source' });
+
+        await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(true));
+      });
+
+      it('is not shown with the data view of another query, after switching to the single-layer path', async () => {
+        const { rerender } = await submitNewSource({ title: 'new-source' });
+        await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(true));
+
+        // A layer is removed: the editor submits queries without the layer-scoped handler
+        rerender(
+          buildEditor(
+            makeProps({
+              attributes: layerAttributes,
+              framePublicAPI: {
+                dataViews: { indexPatterns: {} },
+              } as unknown as ESQLEditorProps['framePublicAPI'],
+            })
+          )
+        );
+        const otherQuery = { esql: 'FROM other-source' };
+        act(() => capturedOnQueryChange!(otherQuery));
+        await act(() => capturedOnSubmit!(otherQuery, new AbortController()));
+
+        await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(false));
+      });
+
+      it('is not shown when the data view returned by the run has a time field', async () => {
+        await submitNewSource({ title: 'new-source', timeFieldName: '@timestamp' });
+
+        await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+        expect(capturedShowNoTimeFieldWarning).toBe(false);
+      });
+    });
+
+    it('is not shown while the query is edited, as the data view is the one of the last run', async () => {
+      renderWithDataView({ title: 'index1' });
+      await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(true));
+
+      act(() => capturedOnQueryChange!({ esql: 'FROM index1 | LIMIT 10' }));
+
+      await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(false));
+    });
   });
 
   describe('layer-scoped query submission', () => {

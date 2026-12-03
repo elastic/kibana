@@ -12,7 +12,7 @@ applies_to:
 The Databricks connector connects to the Databricks managed SQL MCP server at `https://<workspace>/api/2.0/mcp/sql` and the Databricks REST API. Agents use the connector to run SQL queries, inspect jobs, clusters, and SQL warehouses, and monitor alerts. The connector also supports other Databricks MCP servers such as Genie and AI Search by changing the server URL.
 
 ::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(not yet available)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(not yet available)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 ## Create connectors in {{kib}} [define-databricks-ui]
@@ -86,7 +86,9 @@ The Databricks connector exposes the following actions:
 ### Clusters
 
 `listClusters`
-:   List all clusters in the workspace. Returns cluster metadata including `cluster_id`, `cluster_name`, `state` (`RUNNING`, `TERMINATED`, `PENDING`), `spark_version`, and node type.
+:   List clusters in the workspace, a page at a time. Returns cluster metadata including `cluster_id`, `cluster_name`, `state` (`RUNNING`, `TERMINATED`, `PENDING`), `spark_version`, and node type. When the response has a `next_page_token`, pass it as `pageToken` to list the next page.
+    - `pageSize` (optional): Maximum number of clusters to return (default 20, max 100).
+    - `pageToken` (optional): `next_page_token` or `prev_page_token` from a previous response, to list that page.
 
 `startCluster` _(not yet available)_
 :   Start a terminated cluster. Startup is asynchronous — poll `listClusters` until state is `RUNNING`.

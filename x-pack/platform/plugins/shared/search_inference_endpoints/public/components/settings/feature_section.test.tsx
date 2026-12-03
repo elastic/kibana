@@ -71,6 +71,8 @@ const makeFeatureItem = (feature: InferenceFeatureConfig) => ({
   feature,
   hasSavedObject: false,
   isFeatureDirty: false,
+  efforts: {},
+  effectiveRecommendedEfforts: {},
 });
 
 beforeEach(() => {
@@ -87,7 +89,8 @@ describe('FeatureSection — ignoreGlobalDefault per-child suppression', () => {
           parentDescription="desc"
           features={[makeFeatureItem(regularFeature)]}
           onEndpointsChange={jest.fn()}
-          invalidEndpointIds={new Set()}
+          onEffortsChange={jest.fn()}
+          invalidEndpointIdsByTaskType={new Map()}
           deprecatedEndpointsMap={new Map()}
           globalDefaultId="default-id"
         />
@@ -105,7 +108,8 @@ describe('FeatureSection — ignoreGlobalDefault per-child suppression', () => {
           parentDescription="desc"
           features={[makeFeatureItem(optOutFeature)]}
           onEndpointsChange={jest.fn()}
-          invalidEndpointIds={new Set()}
+          onEffortsChange={jest.fn()}
+          invalidEndpointIdsByTaskType={new Map()}
           deprecatedEndpointsMap={new Map()}
           globalDefaultId="default-id"
         />
@@ -123,7 +127,8 @@ describe('FeatureSection — ignoreGlobalDefault per-child suppression', () => {
           parentDescription="desc"
           features={[makeFeatureItem(regularFeature), makeFeatureItem(optOutFeature)]}
           onEndpointsChange={jest.fn()}
-          invalidEndpointIds={new Set()}
+          onEffortsChange={jest.fn()}
+          invalidEndpointIdsByTaskType={new Map()}
           deprecatedEndpointsMap={new Map()}
           globalDefaultId="default-id"
         />

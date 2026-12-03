@@ -93,7 +93,7 @@ export function useBrowseIntegrationHook({
   const urlFilters = useUrlFilters();
 
   const localSearch = useLocalSearch(allCards, !!isLoading);
-  const searchTerm = urlFilters.q ?? urlFilters.q !== '' ? urlFilters.q : undefined;
+  const searchTerm = (urlFilters.q ?? urlFilters.q !== '') ? urlFilters.q : undefined;
 
   // IDs of top-level allCards entries that match the current search term.
   // Computed once and shared by nonCategoryFilteredCards and filteredCards so both
@@ -101,9 +101,9 @@ export function useBrowseIntegrationHook({
   const searchResults = useMemo(
     () =>
       searchTerm
-        ? (localSearch?.search(searchTerm) as IntegrationCardItem[])?.map(
+        ? ((localSearch?.search(searchTerm) as IntegrationCardItem[])?.map(
             (match) => match[searchIdField]
-          ) ?? []
+          ) ?? [])
         : [],
     [localSearch, searchTerm]
   );
@@ -198,8 +198,8 @@ export function useBrowseIntegrationHook({
     //      the singleton itself must still match the query.
     // Original ungrouped cards (id IS in searchResults) are kept unconditionally.
     if (searchTerm) {
-      // Split on whitespace and hyphens to match js-search's PrefixIndexStrategy tokenization,
-      // which treats "nginx-otel" as two tokens ["nginx", "otel"].
+      // Looser than useLocalSearch: splits "nginx-otel" into "nginx" and "otel" and matches each
+      // anywhere in the text, while useLocalSearch keeps it as one word and matches word starts.
       const tokens = searchTerm
         .trim()
         .toLowerCase()

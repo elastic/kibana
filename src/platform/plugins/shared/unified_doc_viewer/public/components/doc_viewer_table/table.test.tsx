@@ -8,10 +8,11 @@
  */
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { render } from '@elastic/eui/lib/test/rtl';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
-import { buildDataTableRecord } from '@kbn/discover-utils';
+import { buildDataTableRecord, KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY } from '@kbn/discover-utils';
+import { EsqlSource } from '@kbn/data-source';
 import { createStubDataView } from '@kbn/data-views-plugin/common/data_view.stub';
 import { Storage } from '@kbn/kibana-utils-plugin/public';
 import { generateEsHits } from '@kbn/discover-utils/src/__mocks__';
@@ -436,6 +437,73 @@ describe('DocViewerTable', () => {
     });
   });
 
+  describe('ES|QL all-null columns', () => {
+    const makeColumn = (name: string, isNull: boolean): EsqlSource['resultColumns'][number] => ({
+      id: name,
+      name,
+      meta: { type: 'string' },
+      isNull,
+    });
+
+    const setupEsqlComponent = async (nullColumnNames: string[]) => {
+      const user = userEvent.setup();
+      const dataSource = await EsqlSource.create({
+        query: `FROM sparse-${nullColumnNames.join('-')}`,
+        resultColumns: [
+          makeColumn('message', false),
+          ...nullColumnNames.map((name) => makeColumn(name, true)),
+        ],
+        timeFieldName: '@timestamp',
+      });
+      const esqlHit = buildDataTableRecord(
+        { _id: '1', _index: 'sparse', message: 'hello' } as never,
+        dataView
+      );
+      esqlHit.flattened = { message: 'hello' };
+
+      render(
+        <IntlProvider locale="en">
+          <DocViewerTable
+            dataView={dataView}
+            dataSource={dataSource}
+            hit={esqlHit}
+            textBasedHits={[esqlHit]}
+            columns={[]}
+          />
+        </IntlProvider>
+      );
+
+      return { user };
+    };
+
+    beforeEach(() => {
+      storage.clear();
+    });
+
+    it('should list an all-null column that is missing from the row, and hide it when hiding null values', async () => {
+      const { user } = await setupEsqlComponent(['empty.field']);
+
+      expect(screen.getByText('message')).toBeInTheDocument();
+      expect(screen.getByText('empty.field')).toBeInTheDocument();
+
+      await user.click(screen.getByTestId('unifiedDocViewerHideNullValuesSwitch'));
+
+      expect(screen.getByText('message')).toBeInTheDocument();
+      expect(screen.queryByText('empty.field')).toBeNull();
+    });
+
+    it('should list an all-null column named like an Object.prototype property', async () => {
+      const { user } = await setupEsqlComponent(['constructor']);
+
+      expect(screen.getByText('constructor')).toBeInTheDocument();
+      expect(screen.queryByText(/native code/)).toBeNull();
+
+      await user.click(screen.getByTestId('unifiedDocViewerHideNullValuesSwitch'));
+
+      expect(screen.queryByText('constructor')).toBeNull();
+    });
+  });
+
   describe('filter by field type', () => {
     it('should keep pinned fields visible even when their type is filtered out', () => {
       // Pre-seed: only "number" type selected, and "extension.keyword" (keyword) is pinned.
@@ -535,5 +603,54 @@ describe('DocViewerTable', () => {
         });
       });
     });
+  });
+});
+
+describe('DocViewerTable grid renderer selector', () => {
+  const { featureFlags } = mockUnifiedDocViewerServices.core;
+
+  const setKbnDataGridEnabled = (isEnabled: boolean) => {
+    jest
+      .mocked(featureFlags.useBooleanValue)
+      .mockImplementation((flagName, fallback) =>
+        flagName === KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY ? isEnabled : fallback
+      );
+  };
+
+  afterEach(() => {
+    jest.mocked(featureFlags.useBooleanValue).mockImplementation((_, fallback) => fallback);
+    storage.clear();
+  });
+
+  // The EuiDataGrid renderer puts the test subject on a section that contains the grid, while the
+  // @kbn/discover-data-grid renderer puts it on the grid element itself.
+  const expectTestSubjectToContainGrid = () => {
+    expect(
+      within(screen.getByTestId('UnifiedDocViewerTableGrid')).getByRole('grid', {
+        name: 'Field values',
+      })
+    ).toBeVisible();
+  };
+
+  it('renders the EuiDataGrid renderer by default', () => {
+    setupComponent();
+
+    expectTestSubjectToContainGrid();
+  });
+
+  it('renders the EuiDataGrid renderer when the feature flag is disabled', () => {
+    setKbnDataGridEnabled(false);
+    setupComponent();
+
+    expectTestSubjectToContainGrid();
+  });
+
+  it('renders the @kbn/discover-data-grid renderer when the feature flag is enabled', () => {
+    setKbnDataGridEnabled(true);
+    setupComponent();
+
+    expect(screen.getByTestId('UnifiedDocViewerTableGrid')).toBe(
+      screen.getByRole('grid', { name: 'Field values' })
+    );
   });
 });

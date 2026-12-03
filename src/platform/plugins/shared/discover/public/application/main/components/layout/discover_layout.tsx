@@ -20,16 +20,11 @@ import {
   type UseEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { i18n } from '@kbn/i18n';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import { hasTransformationalCommand } from '@kbn/esql-utils';
 import { useDragDropContext } from '@kbn/dom-drag-drop';
 import { type DataView, type DataViewField } from '@kbn/data-views-plugin/public';
-import {
-  ErrorCallout,
-  SHOW_FIELD_STATISTICS,
-  SORT_DEFAULT_ORDER_SETTING,
-} from '@kbn/discover-utils';
+import { SHOW_FIELD_STATISTICS, SORT_DEFAULT_ORDER_SETTING } from '@kbn/discover-utils';
 import type { UseColumnsProps } from '@kbn/unified-data-table';
 import { SOURCE_COLUMN, useColumns } from '@kbn/unified-data-table';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
@@ -39,6 +34,7 @@ import type { DiscoverGridSettings } from '@kbn/saved-search-plugin/common';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { kbnFullBodyHeightCss } from '@kbn/css-utils/public/full_body_height_css';
 import { TABS_BAR_HEIGHT } from '@kbn/unified-tabs';
+import { resolveBreakdownField } from '@kbn/unified-histogram';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { useDiscoverCustomizationContext } from '../../../../customizations';
 import { VIEW_MODE } from '../../../../../common/constants';
@@ -68,10 +64,12 @@ import {
   useCurrentTabAction,
   useCurrentTabSelector,
   useCurrentTabDataStateContainer,
+  useCurrentTabRuntimeState,
   useInternalStateDispatch,
   useInternalStateSelector,
 } from '../../state_management/redux';
 import { DiscoverHistogramLayout } from './discover_histogram_layout';
+import { DiscoverSearchErrorCallout } from './discover_search_error_callout';
 import { DiscoverDocumentFlyout } from '../document_flyout';
 import type { DiscoverLayoutRestorableState } from './discover_layout_restorable_state';
 import { useScopedServices } from '../../../../components/scoped_services_provider';
@@ -89,8 +87,6 @@ const TopNavMemoized = React.memo((props: DiscoverTopNavProps) => (
 
 export function DiscoverLayout() {
   const {
-    core,
-    docLinks,
     trackUiMetric,
     capabilities,
     dataViews,
@@ -114,12 +110,13 @@ export function DiscoverLayout() {
   const isProjectChromeStyle = useIsProjectChromeStyle();
 
   const { main$ } = dataStateContainer.data$;
-  const [query, savedQuery, columns, sort, grid] = useAppStateSelector((state) => [
+  const [query, savedQuery, columns, sort, grid, breakdownField] = useAppStateSelector((state) => [
     state.query,
     state.savedQuery,
     state.columns,
     state.sort,
     state.grid,
+    state.breakdownField,
   ]);
   const isEsqlMode = useIsEsqlMode();
   useRegisterDiscoverEsqlFeedback();
@@ -318,9 +315,9 @@ export function DiscoverLayout() {
 
   const esqlModeErrors = useMemo(() => {
     if (isEsqlMode) {
-      return dataState.error;
+      return dataState.error ?? documentState.error;
     }
-  }, [dataState.error, isEsqlMode]);
+  }, [dataState.error, documentState.error, isEsqlMode]);
 
   const [{ dragging }] = useDragDropContext();
   const draggingFieldName = dragging?.id;
@@ -332,6 +329,37 @@ export function DiscoverLayout() {
 
     return () => onAddColumnWithTracking(draggingFieldName);
   }, [onAddColumnWithTracking, draggingFieldName, currentColumns]);
+
+  const chartBreakdownFieldNames = useCurrentTabRuntimeState(
+    (tab) => tab.chartBreakdownFieldNames$
+  );
+
+  const onDropFieldToChart = useMemo(() => {
+    if (
+      !draggingFieldName ||
+      !canSetBreakdownField ||
+      draggingFieldName === breakdownField ||
+      (chartBreakdownFieldNames && !chartBreakdownFieldNames.includes(draggingFieldName))
+    ) {
+      return undefined;
+    }
+
+    // Only fields the chart can group by are accepted, mirroring the breakdown selector
+    const field = resolveBreakdownField({
+      breakdownField: draggingFieldName,
+      dataSource: currentDataSource,
+      columns: currentDataSource.kind === 'esql' ? currentDataSource.resultColumns : undefined,
+    });
+
+    return field ? () => onAddBreakdownField(field) : undefined;
+  }, [
+    draggingFieldName,
+    canSetBreakdownField,
+    breakdownField,
+    chartBreakdownFieldNames,
+    currentDataSource,
+    onAddBreakdownField,
+  ]);
 
   const [sidebarToggleState$] = useState<BehaviorSubject<SidebarToggleState>>(
     () => new BehaviorSubject<SidebarToggleState>({ isCollapsed: false, toggle: () => {} })
@@ -354,6 +382,7 @@ export function DiscoverLayout() {
           onAddFilter={onAddFilter}
           onFieldEdited={onFieldEdited}
           onDropFieldToTable={onDropFieldToTable}
+          onDropFieldToChart={onDropFieldToChart}
         />
         {resultState === 'loading' && <LoadingSpinner />}
       </>
@@ -366,6 +395,7 @@ export function DiscoverLayout() {
     onAddFilter,
     onFieldEdited,
     onDropFieldToTable,
+    onDropFieldToChart,
     dataStateContainer,
   ]);
 
@@ -373,9 +403,10 @@ export function DiscoverLayout() {
     documentState.fetchStatus === FetchStatus.LOADING ||
     documentState.fetchStatus === FetchStatus.PARTIAL;
 
+  const cancelFetchData = useCurrentTabAction(internalStateActions.cancelFetchData);
   const onCancelClick = useCallback(() => {
-    dataStateContainer.cancel();
-  }, [dataStateContainer]);
+    dispatch(cancelFetchData());
+  }, [dispatch, cancelFetchData]);
 
   const layoutUiState = useCurrentTabSelector((state) => state.uiState.layout);
   const setLayoutUiState = useCurrentTabAction(internalStateActions.setLayoutUiState);
@@ -414,6 +445,10 @@ export function DiscoverLayout() {
 
     return `${TABS_BAR_HEIGHT + 1}px`;
   }, [customizationContext.displayMode, euiTheme.size.xxl, isProjectChromeStyle]);
+
+  const errorCallout = dataState.error ? (
+    <DiscoverSearchErrorCallout error={dataState.error} />
+  ) : undefined;
 
   return (
     <EuiPage
@@ -480,20 +515,7 @@ export function DiscoverLayout() {
                       <PanelsToggle omitChartButton omitTableButton dataTestSubjSuffix="InPage" />
                     </div>
                     {dataState.error ? (
-                      <ErrorCallout
-                        title={i18n.translate(
-                          'discover.noResults.searchExamples.noResultsErrorTitle',
-                          {
-                            defaultMessage: 'Unable to retrieve search results',
-                          }
-                        )}
-                        error={dataState.error}
-                        isEsqlMode={isEsqlMode}
-                        showErrorDialog={({ title, error }) =>
-                          core.notifications.showErrorDialog({ title, error })
-                        }
-                        esqlReferenceHref={docLinks.links.query.queryESQL}
-                      />
+                      errorCallout
                     ) : (
                       <DiscoverNoResults
                         isTimeBased={isTimeBased}

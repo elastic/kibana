@@ -51,11 +51,13 @@ const renderTab = ({
   investigationOverrides,
   proposedActionsContent,
   proposedActionsCount,
+  showLoadingSection,
 }: {
   attachments?: VersionedAttachment[];
   investigationOverrides?: Partial<Investigation>;
   proposedActionsContent?: React.ReactNode;
   proposedActionsCount?: React.ReactNode;
+  showLoadingSection?: boolean;
 } = {}) =>
   render(
     <OverviewTab
@@ -64,6 +66,7 @@ const renderTab = ({
       groupedAttachments={groupedAttachments}
       proposedActionsContent={proposedActionsContent}
       proposedActionsCount={proposedActionsCount}
+      showLoadingSection={showLoadingSection}
     />
   );
 
@@ -178,18 +181,27 @@ describe('OverviewTab', () => {
     );
 
     const headings = screen.getAllByRole('heading').map(({ textContent }) => textContent);
-    expect(headings).toEqual([
-      'Subject',
-      "What's happened",
-      'Impact',
-      'Conclusion',
-      'Proposed actions',
-    ]);
+    expect(headings).toEqual(["What's happened", 'Impact', 'Conclusion', 'Proposed actions']);
+    expect(screen.queryByRole('heading', { name: 'Subject' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('investigationOverviewSubjects')).toHaveTextContent('checkout alert');
     expect(screen.getByTestId('groupedAttachmentsSection')).toBeInTheDocument();
     expect(screen.getByText('bad')).toBeInTheDocument();
     expect(screen.getByTestId('investigationOverviewReasoning')).toHaveTextContent(
       'hypothesis tree'
     );
+  });
+
+  it('renders a time tag in the conclusion as a time element', () => {
+    render(
+      <OverviewTab
+        investigation={investigation}
+        attachments={[]}
+        groupedAttachments={groupedAttachments}
+        sections={{ conclusion: 'Switched on at <time datetime="2020-11-24T17:20:00Z"></time>.' }}
+      />
+    );
+
+    expect(screen.getByTestId('agenticInvestigationsMarkdownTime')).toBeInTheDocument();
   });
 
   it('keeps the reasoning mounted when a conclusion arrives', () => {
@@ -247,5 +259,50 @@ describe('OverviewTab', () => {
     renderTab({ attachments: [], investigationOverrides: { summary: undefined } });
 
     expect(screen.queryByText("What's happened")).not.toBeInTheDocument();
+  });
+
+  it('ends in a loading skeleton when the host asks for one', () => {
+    renderTab({ showLoadingSection: true });
+
+    expect(screen.getByTestId('investigationOverviewLoadingSection')).toBeInTheDocument();
+    expect(screen.getByText('Investigating…')).toBeInTheDocument();
+  });
+
+  it('shows a "What\'s happened" skeleton while loading without a summary', () => {
+    renderTab({
+      attachments: [],
+      investigationOverrides: { summary: undefined },
+      showLoadingSection: true,
+    });
+
+    expect(screen.getByText("What's happened")).toBeInTheDocument();
+    expect(screen.getByTestId('investigationOverviewSummarySkeleton')).toBeInTheDocument();
+  });
+
+  it('shows the summary instead of the skeleton once it arrives', () => {
+    renderTab({ attachments: [], showLoadingSection: true });
+
+    expect(screen.getByText(investigation.summary)).toBeInTheDocument();
+    expect(screen.queryByTestId('investigationOverviewSummarySkeleton')).not.toBeInTheDocument();
+  });
+
+  it('holds back the "Proposed actions" block while loading', () => {
+    renderTab({ proposedActionsContent: <div>Rows</div>, showLoadingSection: true });
+
+    expect(screen.queryByText('Proposed actions')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rows')).not.toBeInTheDocument();
+  });
+
+  it('shows the "Proposed actions" block when not loading', () => {
+    renderTab({ proposedActionsContent: <div>Rows</div>, showLoadingSection: false });
+
+    expect(screen.getByText('Proposed actions')).toBeInTheDocument();
+    expect(screen.getByText('Rows')).toBeInTheDocument();
+  });
+
+  it('renders no loading skeleton otherwise', () => {
+    renderTab({ showLoadingSection: false });
+
+    expect(screen.queryByTestId('investigationOverviewLoadingSection')).not.toBeInTheDocument();
   });
 });

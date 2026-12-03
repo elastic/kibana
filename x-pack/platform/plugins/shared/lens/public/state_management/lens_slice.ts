@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createAction, createReducer, current } from 'redux-toolkit-v1';
+import { createAction, createReducer, current } from '@reduxjs/toolkit';
 import type { VisualizeFieldContext } from '@kbn/ui-actions-plugin/public';
 import { mapValues, uniq } from 'lodash';
 import type { Filter, Query } from '@kbn/es-query';
@@ -135,13 +135,13 @@ export const getPreloadedState = ({
     filters: !initialContext
       ? data.query.filterManager.getGlobalFilters()
       : 'searchFilters' in initialContext && initialContext.searchFilters
-      ? initialContext.searchFilters
-      : data.query.filterManager.getFilters(),
+        ? initialContext.searchFilters
+        : data.query.filterManager.getFilters(),
     searchSessionId: data.search.session.getSessionId() ?? '',
     resolvedDateRange: getResolvedDateRange(data.query.timefilter.timefilter),
     isLinkedToOriginatingApp: Boolean(
       isSaveAndReturn(embeddableEditorIncomingState) ||
-        (initialContext && 'isEmbeddable' in initialContext && initialContext.isEmbeddable)
+      (initialContext && 'isEmbeddable' in initialContext && initialContext.isEmbeddable)
     ),
     activeDatasourceId: initialDatasourceId,
     datasourceStates,

@@ -12,6 +12,7 @@
  */
 export interface BuildkiteMetadata {
   branch?: string;
+  target_branch?: string;
   commit?: string;
   job_id?: string;
   retry_count?: number;
@@ -61,6 +62,11 @@ export const buildkite: BuildkiteMetadata =
   process.env.BUILDKITE === 'true'
     ? {
         branch: process.env.BUILDKITE_BRANCH,
+        target_branch:
+          process.env.GITHUB_PR_TARGET_BRANCH ||
+          process.env.MERGE_QUEUE_TARGET_BRANCH ||
+          process.env.BUILDKITE_PULL_REQUEST_BASE_BRANCH ||
+          process.env.BUILDKITE_BRANCH,
         commit: process.env.BUILDKITE_COMMIT,
         job_id: process.env.BUILDKITE_JOB_ID,
         retry_count: parseRetryCount(process.env.BUILDKITE_RETRY_COUNT),

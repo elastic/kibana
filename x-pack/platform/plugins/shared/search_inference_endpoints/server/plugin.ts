@@ -17,14 +17,17 @@ import type {
 } from '@kbn/core/server';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import { ApiPrivileges } from '@kbn/core-security-server';
+import { createInferenceRequestError } from '@kbn/inference-common';
+import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
 
 import { defineRoutes } from './routes';
 import { InferenceFeatureRegistry } from './inference_feature_registry';
 import { getForFeature as getForFeatureFn } from './inference_endpoints';
-import { resolveModelsForFeature } from './lib/resolve_models_for_feature';
+import { isDefaultSet, resolveModelsForFeature } from './lib/resolve_models_for_feature';
 import { createInferenceSettingsSavedObjectType } from './saved_objects/inference_settings';
 import type {
   GetForFeatureOptions,
+  InferenceTaskType,
   SearchInferenceEndpointsPluginSetup,
   SearchInferenceEndpointsPluginSetupDependencies,
   SearchInferenceEndpointsPluginStart,
@@ -54,15 +57,12 @@ const getInferenceSettingsClient = (
   return namespace ? internalClient.asScopedToNamespace(namespace) : internalClient;
 };
 
-export class SearchInferenceEndpointsPlugin
-  implements
-    Plugin<
-      SearchInferenceEndpointsPluginSetup,
-      SearchInferenceEndpointsPluginStart,
-      SearchInferenceEndpointsPluginSetupDependencies,
-      SearchInferenceEndpointsPluginStartDependencies
-    >
-{
+export class SearchInferenceEndpointsPlugin implements Plugin<
+  SearchInferenceEndpointsPluginSetup,
+  SearchInferenceEndpointsPluginStart,
+  SearchInferenceEndpointsPluginSetupDependencies,
+  SearchInferenceEndpointsPluginStartDependencies
+> {
   private readonly logger: Logger;
   private readonly featureRegistry: InferenceFeatureRegistry;
 
@@ -88,18 +88,29 @@ export class SearchInferenceEndpointsPlugin
     const getForFeature = async (featureId: string, request: KibanaRequest) => {
       const [coreStart, pluginsStart] = await core.getStartServices();
       const soClient = getInferenceSettingsClient(coreStart.savedObjects, request);
-      const getConnectorById = (id: string) => pluginsStart.inference.getConnectorById(id, request);
+      const taskType = featureRegistry.get(featureId)?.taskType;
+      const getConnectorById = (id: string) =>
+        pluginsStart.inference.getConnectorById(id, request, { taskType });
       return getForFeatureFn(featureRegistry, soClient, getConnectorById, featureId, this.logger);
     };
 
-    const getConnectorList = async (request: KibanaRequest) => {
+    const getConnectorList = async (request: KibanaRequest, taskType?: InferenceTaskType) => {
       const [, pluginsStart] = await core.getStartServices();
-      return pluginsStart.inference.getConnectorList(request);
+      return pluginsStart.inference.getConnectorList(request, { taskType });
     };
 
-    const getConnectorById = async (id: string, request: KibanaRequest) => {
+    const getConnectorById = async (
+      id: string,
+      request: KibanaRequest,
+      taskType?: InferenceTaskType
+    ) => {
       const [, pluginsStart] = await core.getStartServices();
-      return pluginsStart.inference.getConnectorById(id, request);
+      return pluginsStart.inference.getConnectorById(id, request, { taskType });
+    };
+
+    const getInferenceClient = async (request: KibanaRequest) => {
+      const [, pluginsStart] = await core.getStartServices();
+      return pluginsStart.inference.getClient({ request });
     };
 
     defineRoutes({
@@ -109,6 +120,49 @@ export class SearchInferenceEndpointsPlugin
       getForFeature,
       getConnectorList,
       getConnectorById,
+      getInferenceClient,
+    });
+
+    plugins.inference.registerFeatureEndpointResolver(async (featureId, request) => {
+      const [coreStart, , { features, endpoints }] = await core.getStartServices();
+      const feature = features.get(featureId);
+      if (!feature) {
+        throw createInferenceRequestError(`Feature "${featureId}" is not registered`, 400);
+      }
+      if (feature.taskType !== 'chat_completion') {
+        throw createInferenceRequestError(
+          `Feature "${featureId}" is not a chat completion feature (task type "${feature.taskType}")`,
+          400
+        );
+      }
+
+      const {
+        endpoints: [topEndpoint],
+        soEntryFound,
+      } = await endpoints.getForFeature(featureId, request);
+      if (!topEndpoint) {
+        return undefined;
+      }
+
+      const isConfiguredForFeature = soEntryFound || topEndpoint.isRecommended;
+      if (!isConfiguredForFeature) {
+        const defaultConnectorId = await coreStart.uiSettings
+          .asScopedToClient(coreStart.savedObjects.getScopedClient(request))
+          .get<string>(GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR);
+        if (!isDefaultSet(defaultConnectorId)) {
+          return undefined;
+        }
+        const defaultConnector = await getConnectorById(defaultConnectorId, request).catch(
+          () => undefined
+        );
+        if (topEndpoint.connectorId !== defaultConnector?.connectorId) {
+          return undefined;
+        }
+      }
+      return {
+        connectorId: topEndpoint.connectorId,
+        reasoning: topEndpoint.parameters?.reasoning,
+      };
     });
 
     plugins.features.registerKibanaFeature({
@@ -189,15 +243,20 @@ export class SearchInferenceEndpointsPlugin
           opts?: GetForFeatureOptions
         ) => {
           const soClient = getInferenceSettingsClient(core.savedObjects, request);
-          const getConnectorById = (id: string) => plugins.inference.getConnectorById(id, request);
+          const feature = featureRegistry.get(featureId);
+          const getConnectorById = (id: string) =>
+            plugins.inference.getConnectorById(id, request, { taskType: feature?.taskType });
           const uiSettingsClient = core.uiSettings.asScopedToClient(
             core.savedObjects.getScopedClient(request)
           );
 
+          // `onlyReturnConfigured` has to reach endpoint-id resolution. Otherwise a
+          // feature with no saved row and no recommended endpoints answers with the
+          // platform default, and a caller cannot tell that nothing was configured.
           const resolveFeatureEndpoints = (fId: string) =>
-            getForFeatureFn(featureRegistry, soClient, getConnectorById, fId, this.logger);
-          const getConnectorList = () => plugins.inference.getConnectorList(request);
-          const feature = featureRegistry.get(featureId);
+            getForFeatureFn(featureRegistry, soClient, getConnectorById, fId, this.logger, opts);
+          const getConnectorList = () =>
+            plugins.inference.getConnectorList(request, { taskType: feature?.taskType });
 
           const result = await resolveModelsForFeature({
             getForFeature: resolveFeatureEndpoints,
@@ -206,6 +265,7 @@ export class SearchInferenceEndpointsPlugin
             uiSettingsClient,
             featureId,
             ignoreGlobalDefault: feature?.ignoreGlobalDefault ?? false,
+            taskType: feature?.taskType,
             opts,
             logger: this.logger,
           });

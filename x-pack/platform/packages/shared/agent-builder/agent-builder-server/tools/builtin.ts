@@ -71,17 +71,22 @@ export type ToolAvailabilityResult = AvailabilityResult;
 export type ToolAvailabilityHandler = AvailabilityHandler;
 export type ToolAvailabilityConfig = AvailabilityConfig;
 
+/**
+ * Request-scoped context passed to {@link DynamicSchemaBuiltinToolDefinition.getSchema}.
+ */
+export type ToolSchemaContext = AvailabilityContext;
+
 export type ToolPolicyConfirmationDefinition = Omit<ConfirmPromptDefinition, 'id'>;
 
 export interface BuiltInToolConfirmationContext<
-  TParams extends Record<string, unknown> = Record<string, unknown>
+  TParams extends Record<string, unknown> = Record<string, unknown>,
 > {
   toolParams: TParams;
   context: ToolHandlerContext;
 }
 
 export interface BuiltInToolConfirmationPolicy<
-  TParams extends Record<string, unknown> = Record<string, unknown>
+  TParams extends Record<string, unknown> = Record<string, unknown>,
 > extends ToolConfirmationPolicy {
   /**
    * If set, will be used to get the confirmation
@@ -92,7 +97,7 @@ export interface BuiltInToolConfirmationPolicy<
 }
 
 export interface BuiltInToolSpecificConfig<
-  TParams extends Record<string, unknown> = Record<string, unknown>
+  TParams extends Record<string, unknown> = Record<string, unknown>,
 > {
   /**
    * Optional dynamic availability configuration.
@@ -148,11 +153,10 @@ export type ToolReturnSummarizerFn = (
  */
 export interface BuiltinToolDefinition<
   RunInput extends ZodObject<any> = ZodObject<any>,
-  TResult extends ToolResult = ToolResult
-> extends Omit<
-      ToolDefinition,
-      'type' | 'readonly' | 'configuration' | 'experimental' | 'confirmation'
-    >,
+  TResult extends ToolResult = ToolResult,
+>
+  extends
+    Omit<ToolDefinition, 'type' | 'readonly' | 'configuration' | 'experimental' | 'confirmation'>,
     BuiltInToolSpecificConfig<z.infer<RunInput>> {
   /**
    * built-in tool types
@@ -179,13 +183,29 @@ export interface BuiltinToolDefinition<
 }
 
 /**
+ * Built-in tool whose input schema is resolved for each request, e.g. for parameter defaults
+ * that depend on the current space's settings.
+ */
+export type DynamicSchemaBuiltinToolDefinition<
+  RunInput extends ZodObject<any> = ZodObject<any>,
+  TResult extends ToolResult = ToolResult,
+> = Omit<BuiltinToolDefinition<RunInput, TResult>, 'schema'> & {
+  /**
+   * Resolves the tool's input schema, used when exposing the tool to agents and MCP clients
+   * and when validating its input. Called on every tool call and listing, so implementations
+   * should return cached schema instances rather than building new ones.
+   */
+  getSchema: (context: ToolSchemaContext) => MaybePromise<RunInput>;
+};
+
+/**
  * Tool definition for internal agent-runner tools (bash, sleep, etc.) that use
  * BuiltinToolDefinition but are never exposed via the MCP server.
  * Omits annotations since these tools bypass MCP registration.
  */
 export type InternalBuiltinToolDefinition<
   RunInput extends ZodObject<any> = ZodObject<any>,
-  TResult extends ToolResult = ToolResult
+  TResult extends ToolResult = ToolResult,
 > = Omit<BuiltinToolDefinition<RunInput, TResult>, 'annotations'>;
 
 type StaticToolRegistrationMixin<T extends ToolDefinition> = Omit<T, 'readonly' | 'experimental'> &
@@ -197,9 +217,10 @@ export type StaticWorkflowTool = StaticToolRegistrationMixin<WorkflowToolDefinit
 
 export type StaticToolRegistration<
   RunInput extends ZodObject<any> = ZodObject<any>,
-  TResult extends ToolResult = ToolResult
+  TResult extends ToolResult = ToolResult,
 > =
   | BuiltinToolDefinition<RunInput, TResult>
+  | DynamicSchemaBuiltinToolDefinition<RunInput, TResult>
   | StaticEsqlTool
   | StaticIndexSearchTool
   | StaticWorkflowTool;

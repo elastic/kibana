@@ -21,6 +21,7 @@ import type { SearchSource } from './search_source';
 /**
  * search source interface
  * @public
+ * @deprecated Don't use in new code. Use the typed search methods (`data.search.dsl`, `esql`, `eql`, `sql`) instead.
  */
 export type ISearchSource = Pick<SearchSource, keyof SearchSource>;
 
@@ -28,17 +29,21 @@ export type ISearchSource = Pick<SearchSource, keyof SearchSource>;
  * high level search service
  * @public
  */
-export interface ISearchStartSearchSource
-  extends PersistableStateService<SerializedSearchSourceFields> {
+export interface ISearchStartSearchSource extends PersistableStateService<SerializedSearchSourceFields> {
   /**
    * creates {@link SearchSource} based on provided serialized {@link SearchSourceFields}
    * @param fields
+   * @deprecated Don't use in new code. Use the typed search methods (`data.search.dsl`, `esql`, `eql`, `sql`) instead.
    */
   create: (fields?: SerializedSearchSourceFields) => Promise<ISearchSource>;
 
+  /**
+   * @deprecated Don't use in new code. Use the typed search methods (`data.search.dsl`, `esql`, `eql`, `sql`) instead.
+   */
   createLazy: (fields?: SerializedSearchSourceFields) => Promise<ISearchSource>;
   /**
    * creates empty {@link SearchSource}
+   * @deprecated Don't use in new code. Use the typed search methods (`data.search.dsl`, `esql`, `eql`, `sql`) instead.
    */
   createEmpty: () => ISearchSource;
 }

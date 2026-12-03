@@ -8,7 +8,7 @@
  */
 
 import type { AppMountParameters, CoreStart } from '@kbn/core/public';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 import { Route, Routes } from '@kbn/shared-ux-router';
 import type { ParsedQuery } from 'query-string';
@@ -86,6 +86,7 @@ export async function mountApp({
     routeParams: ParsedQuery<string>
   ): DashboardEmbedSettings | undefined => {
     return {
+      isEmbeddedViaUrl: true,
       forceShowTopNavMenu: routeParams[dashboardUrlParams.showTopMenu] === 'true',
       forceShowQueryInput: routeParams[dashboardUrlParams.showQueryInput] === 'true',
       forceShowDatePicker: routeParams[dashboardUrlParams.showTimeFilter] === 'true',
@@ -132,7 +133,7 @@ export async function mountApp({
     return (
       <DashboardListingPage
         initialFilter={filter}
-        title={title}
+        redirectTitle={title}
         kbnUrlStateStorage={getUrlStateStorage(routeProps.history)}
         redirectTo={redirect}
       />

@@ -6,43 +6,62 @@
  */
 
 import React from 'react';
-import * as t from 'io-ts';
-import type { RouteMap } from '@kbn/typed-react-router-config';
-import { createRouter } from '@kbn/typed-react-router-config';
+import { createRouter, Outlet } from '@kbn/typed-react-router-config';
 import { DigitalExperienceLayout } from './application/digital_experience_layout';
 import { useDigitalExperienceParams } from './hooks/use_digital_experience_params';
-import { ApplicationPage } from './pages/application_page';
-import { ApplicationsListPage } from './pages/applications_list_page';
+import type { ApplicationTabId, ReportTemplateId } from '../common/types/applications';
+import { ApplicationPage } from './pages/application_details/application_page';
+import { FrustrationPage } from './pages/frustration/frustration_page';
+import { ApplicationsListPage } from './pages/applications_list/applications_list_page';
+import { SessionDetailPage } from './pages/session_detail/session_detail_page';
+import { createDigitalExperienceRoutes, type DigitalExperienceRoutes } from './route_definitions';
 
-function ApplicationRoute() {
+function ApplicationRoute({ tab, report }: { tab: ApplicationTabId; report?: ReportTemplateId }) {
   const {
     path: { serviceName },
+    query: { source, applicationType },
   } = useDigitalExperienceParams('/{serviceName}');
-  return <ApplicationPage serviceName={serviceName} />;
+  return (
+    <ApplicationPage
+      serviceName={serviceName}
+      source={source}
+      applicationType={applicationType}
+      selectedTab={tab}
+      report={report}
+    />
+  );
 }
 
-export const digitalExperienceRoutes = {
-  '/': {
-    element: <DigitalExperienceLayout />,
-    // Kept in the URL by `useSyncTimeRange`.
-    params: t.partial({
-      query: t.partial({
-        rangeFrom: t.string,
-        rangeTo: t.string,
-      }),
-    }),
-    children: {
-      '/{serviceName}': {
-        element: <ApplicationRoute />,
-        params: t.type({ path: t.type({ serviceName: t.string }) }),
-      },
-      '/': {
-        element: <ApplicationsListPage />,
-      },
-    },
-  },
-} satisfies RouteMap;
+function SessionDetailRoute() {
+  const {
+    path: { serviceName, sessionId },
+  } = useDigitalExperienceParams('/{serviceName}/sessions/{sessionId}');
+  return <SessionDetailPage serviceName={serviceName} sessionId={sessionId} />;
+}
 
-export type DigitalExperienceRoutes = typeof digitalExperienceRoutes;
+function FrustrationRoute() {
+  const {
+    path: { serviceName },
+    query: { source },
+  } = useDigitalExperienceParams('/{serviceName}/frustration');
+  return <FrustrationPage serviceName={serviceName} source={source} />;
+}
+
+const digitalExperienceRoutes = createDigitalExperienceRoutes({
+  layout: <DigitalExperienceLayout />,
+  applicationOutlet: <Outlet />,
+  sessionDetail: <SessionDetailRoute />,
+  frustration: <FrustrationRoute />,
+  sessions: <ApplicationRoute tab="sessions" />,
+  errors: <ApplicationRoute tab="errors" />,
+  network: <ApplicationRoute tab="network" />,
+  reportsScorecard: <ApplicationRoute tab="reports" report="scorecard" />,
+  reports: <ApplicationRoute tab="reports" />,
+  crashes: <ApplicationRoute tab="crashes" />,
+  overview: <ApplicationRoute tab="overview" />,
+  applicationsList: <ApplicationsListPage />,
+});
+
+export type { DigitalExperienceRoutes };
 
 export const digitalExperienceRouter = createRouter(digitalExperienceRoutes);
