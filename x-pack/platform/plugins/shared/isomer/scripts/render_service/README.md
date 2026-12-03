@@ -52,7 +52,7 @@ Errors are JSON, `{ error, code?, ... }`:
 | `504` | `RENDER_TIMEOUT`: the draw overran `RENDER_TIMEOUT_MS`; the render process was killed and the next draw starts a new one. |
 | `500` | `RENDER_FAILED`, with the render process's message. |
 
-The vocabulary digest (`server/vocabulary.ts`, shared with the plugin) is a SHA-256 over each pack's authoring JSON Schema with its prose stripped, and one over all of them. It stands in for the versioned snapshots and `packs` stamp of [elastic/isomer#201](https://github.com/elastic/isomer/issues/201) until pack versions ([elastic/isomer#312](https://github.com/elastic/isomer/pull/312)) reach the published packages. The SDK version is reported beside it on `/status`.
+The vocabulary digest (`server/vocabulary.ts`, shared with the plugin) is a SHA-256 over each pack's authoring JSON Schema with its prose stripped, and one over all of them. It stands in for the versioned snapshots of [elastic/isomer#201](https://github.com/elastic/isomer/issues/201); the packs' versions, which [elastic/isomer#501](https://github.com/elastic/isomer/pull/501) stamps on compositions, aren't checked yet. The SDK version is reported beside it on `/status`.
 
 Kibana is the client: set `xpack.isomer.renderService.url` and the `isomer` plugin's `getDrawing()` draws here (`server/render_host/remote.ts`), sending `expects.vocabulary` from its own runtime and retrying `429` and `503` until its budget runs out.
 
