@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiIcon, EuiPortal, useEuiTheme } from '@elastic/eui';
+import { EuiIcon, EuiPortal, transparentize, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { useFileDrop } from './use_file_drop';
@@ -26,14 +26,15 @@ const FileDropOverlay: React.FC<{ area: DOMRect; isRefused: boolean }> = ({ area
   const textColor = isRefused ? euiTheme.colors.textWarning : euiTheme.colors.textSuccess;
 
   // It is in a portal, positioned over the drop area, because the page header is sticky and would
-  // cover the edge of an element inside the conversation.
+  // cover the edge of an element inside the conversation. It sits above the chrome sidebar, which
+  // is stacked over flyouts, and below masks and modals.
   const overlayStyles = css`
     position: fixed;
     top: ${area.top}px;
     left: ${area.left}px;
     width: ${area.width}px;
     height: ${area.height}px;
-    z-index: ${euiTheme.levels.header};
+    z-index: ${euiTheme.levels.menu};
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -42,7 +43,7 @@ const FileDropOverlay: React.FC<{ area: DOMRect; isRefused: boolean }> = ({ area
     border-radius: ${euiTheme.border.radius.medium};
     background-color: ${
       isRefused
-        ? euiTheme.colors.backgroundLightWarning
+        ? transparentize(euiTheme.colors.warning, 0.16)
         : euiTheme.components.forms.backgroundDropping
     };
     color: ${textColor};
@@ -55,7 +56,7 @@ const FileDropOverlay: React.FC<{ area: DOMRect; isRefused: boolean }> = ({ area
   return (
     <EuiPortal>
       <div css={overlayStyles} data-test-subj="agentBuilderFileDropOverlay">
-        <EuiIcon type={isRefused ? 'warning' : 'image'} size="xl" aria-hidden="true" />
+        <EuiIcon type={isRefused ? 'warning' : 'paperClip'} size="xl" aria-hidden="true" />
         <strong>{isRefused ? labels.refusedTitle : labels.title}</strong>
       </div>
     </EuiPortal>
