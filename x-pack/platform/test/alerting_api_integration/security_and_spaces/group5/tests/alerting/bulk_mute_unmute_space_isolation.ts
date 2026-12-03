@@ -148,7 +148,11 @@ export default function bulkMuteUnmuteSpaceIsolationTests({ getService }: FtrPro
     // any in-flight update-by-query task to finish before asserting.
     const waitForUpdateByQueryTasks = async () => {
       await retry.try(async () => {
-        const { tasks } = await es.tasks.list({ actions: '*byquery', detailed: false });
+        const { tasks } = await es.tasks.list({
+          actions: '*byquery',
+          detailed: false,
+          group_by: 'none',
+        });
         const running = Object.values(tasks ?? {}).length;
         if (running > 0) {
           throw new Error(`${running} update-by-query task(s) still running`);
