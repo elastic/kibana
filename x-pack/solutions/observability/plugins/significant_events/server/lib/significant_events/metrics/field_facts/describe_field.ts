@@ -147,7 +147,8 @@ const BOOKKEEPING_DIMENSIONS = new Set([
   'unit',
 ]);
 
-const INSTANCE_FIELDS = ['service_instance_id'];
+// A process or scrape target is its own series even while only one runs (OTel instance id, Prometheus instance label).
+const INSTANCE_FIELDS = ['service_instance_id', 'prometheus_labels_instance'];
 /** Series identities that always split, even when cardinality is unknown. */
 const IDENTITY_FIELDS = [
   'service_instance_id',
@@ -247,6 +248,9 @@ const decideMetricType = (
   if (mappingType === 'exponential_histogram') {
     return { metricType: 'exponential_histogram', basis: 'mapping' };
   }
+  // Metricbeat's Prometheus rate_counters store the increase since the last scrape in `<name>.rate`,
+  // mapped as a gauge: a delta counter by the integration's convention.
+  if (/^prometheus\..+\.rate$/.test(field)) return { metricType: 'counter', basis: 'convention' };
   if (timeSeriesMetric === 'counter' || timeSeriesMetric === 'gauge') {
     return { metricType: timeSeriesMetric, basis: 'mapping' };
   }
@@ -436,7 +440,10 @@ export const describeField = (evidence: FieldEvidence, hint?: CatalogUnitHint): 
   let counterKindBasis: Basis | null = null;
   let temporality: CounterKind | null = null;
   let temporalityBasis: Basis | null = null;
-  if (metricType === 'counter') {
+  if (metricType === 'counter' && metricTypeBasis === 'convention') {
+    counterKind = 'delta';
+    counterKindBasis = 'convention';
+  } else if (metricType === 'counter') {
     const decided = decideKind(
       evidence,
       'cumulative',

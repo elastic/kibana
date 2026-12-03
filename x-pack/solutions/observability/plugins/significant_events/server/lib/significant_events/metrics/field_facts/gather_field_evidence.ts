@@ -246,6 +246,19 @@ const defaultEntityField = (dimensions: string[]): string | undefined => {
   return undefined;
 };
 
+/** Identity keywords Elastic integrations often leave undeclared as dimensions. */
+const IDENTITY_KEYWORDS = [
+  'service.name',
+  'kubernetes.deployment.name',
+  'kubernetes.statefulset.name',
+  'kubernetes.daemonset.name',
+  'kubernetes.pod.name',
+  'kubernetes.container.name',
+  'kubernetes.node.name',
+  'container.name',
+  'host.name',
+];
+
 const clusterPrefix = (index: string): string => {
   const prefixes = index.split(',').map((part) => (part.includes(':') ? `${part.split(':')[0]}:` : ''));
   return prefixes.every((prefix) => prefix === prefixes[0]) ? prefixes[0] : '';
@@ -266,9 +279,43 @@ export const gatherFieldEvidence = async (opts: GatherOptions): Promise<FieldEvi
     ...row,
     dataStream: row.dataStream && !row.dataStream.includes(':') && prefix ? `${prefix}${row.dataStream}` : row.dataStream || opts.index,
   }));
+  const caps = await opts.readFieldCaps(opts.index);
+  // A target METRICS_INFO cannot read (not a time series stream) is read through its own field caps.
+  const targets = opts.index.split(',').map((part) => part.trim()).filter((part) => part && !part.includes('*'));
+  if (targets.length > 1) {
+    for (const target of targets) {
+      const ownInfo = await fromMetricsInfo({ ...opts, index: target });
+      if (ownInfo !== undefined) continue;
+      try {
+        const fallback = await fromFieldCaps({ ...opts, index: target });
+        rawRows.push(...fallback.map((row) => ({ ...row, dataStream: target })));
+      } catch {
+        // A target without readable field caps simply has no facts.
+      }
+    }
+  }
+  // OTel streams declare resource attributes as dimensions; only integration streams need this, read
+  // per stream so a keyword another stream carries is never added.
+  const identityByStream = new Map<string, string[]>();
+  for (const stream of new Set(rawRows.map(({ dataStream }) => dataStream))) {
+    try {
+      const streamCaps = stream === opts.index ? caps : await opts.readFieldCaps(stream);
+      identityByStream.set(
+        stream,
+        IDENTITY_KEYWORDS.filter((field) => Object.keys(streamCaps[field] ?? {}).includes('keyword'))
+      );
+    } catch {
+      identityByStream.set(stream, []);
+    }
+  }
+  for (const row of rawRows) {
+    if (row.dimensions.some((dimension) => dimension.startsWith('resource.attributes.'))) continue;
+    for (const field of identityByStream.get(row.dataStream) ?? []) {
+      if (!row.dimensions.includes(field)) row.dimensions.push(field);
+    }
+  }
   const keptFields = new Set([...new Set(rawRows.map(({ field }) => field))].slice(0, opts.maxFields ?? 2000));
   const rows = rawRows.filter(({ field }) => keptFields.has(field));
-  const caps = await opts.readFieldCaps(opts.index);
   const hasStartTimestamp = Boolean(caps.start_timestamp);
 
   const byStream = new Map<string, MetricRow[]>();
