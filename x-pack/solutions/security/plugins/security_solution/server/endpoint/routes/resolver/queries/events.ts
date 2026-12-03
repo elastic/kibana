@@ -45,7 +45,7 @@ const getSegments = (key: string): string[] | null => {
 };
 
 const needsExpansion = (source: Record<string, unknown>): boolean =>
-  Object.keys(source).some((key) => key.includes('.') || key.includes('[') || key.includes(']'));
+  Object.keys(source).some((key) => key.includes('.'));
 
 /**
  * Expands a `_source` with dotted top-level keys (what a `logsdb_columnar` index returns) into nested

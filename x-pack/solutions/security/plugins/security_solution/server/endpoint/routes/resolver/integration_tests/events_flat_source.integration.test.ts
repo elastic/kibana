@@ -26,7 +26,7 @@ const timeRange = {
   to: new Date(T0 + 60 * 60_000).toISOString(),
 };
 
-describe('EventsQuery with flat documents against Elasticsearch', () => {
+describe('EventsQuery against a logsdb_columnar index', () => {
   let esServer: EsTestCluster;
   let rawClient: Client;
   const alertsClient = { find: jest.fn() } as unknown as AlertsClient;
@@ -59,6 +59,7 @@ describe('EventsQuery with flat documents against Elasticsearch', () => {
 
     await rawClient.indices.create({
       index: TEST_INDEX,
+      settings: { index: { mode: 'logsdb_columnar' } },
       mappings: {
         properties: {
           '@timestamp': { type: 'date' },
@@ -73,17 +74,19 @@ describe('EventsQuery with flat documents against Elasticsearch', () => {
         },
       },
     });
-    // Literal dotted keys, which is what a logsdb_columnar index returns as `_source`.
+    // Nested documents. The logsdb_columnar index returns them with flat dotted keys in `_source`.
     await rawClient.bulk({
       refresh: 'wait_for',
       operations: Array.from({ length: EVENT_COUNT }, (_, i) => [
         { index: { _index: TEST_INDEX } },
         {
           '@timestamp': new Date(T0 + i * 1000).toISOString(),
-          'event.id': `event-${String(i).padStart(2, '0')}`,
-          'event.kind': 'event',
-          'event.category': 'file',
-          'process.entity_id': NODE,
+          event: {
+            id: `event-${String(i).padStart(2, '0')}`,
+            kind: 'event',
+            category: 'file',
+          },
+          process: { entity_id: NODE },
         },
       ]).flat(),
     });

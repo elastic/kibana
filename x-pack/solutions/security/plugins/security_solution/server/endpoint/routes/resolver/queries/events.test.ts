@@ -104,6 +104,12 @@ describe('EventsQuery.search', () => {
     });
   });
 
+  it('returns a _source with no dotted key unchanged, including a key with brackets', async () => {
+    const [event] = await runSearch('filter', [toHit({ 'labels[0]': 'a', process: { pid: 4 } })]);
+
+    expect(event).toEqual({ 'labels[0]': 'a', process: { pid: 4 }, ...DOC_IDS });
+  });
+
   describe('parity with expandDottedObject', () => {
     const fixtures: Record<string, Source> = {
       'flat document': { '@timestamp': 't', 'event.id': 'e1', 'process.pid': 4, 'a.b.c.d': 'x' },
