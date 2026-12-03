@@ -7,13 +7,13 @@
 
 import { BUCKET_COLUMN, ENTITY_ID_COLUMN } from '../generator';
 import type { OutputColumn } from '../generator';
-import type { EntityMetricSeries, MetricSeriesPoint } from '../../../common';
+import type { MetricSeriesByEntityId, MetricSeriesPoint } from '../../../common';
 import type { PlanResult } from './types';
 import { asNumber } from './utils';
 
 /** The series of every entity and metric with a value, and the count of rows dropped. */
 export interface MetricSeriesMergeResult {
-  metrics: EntityMetricSeries[];
+  timeseries: MetricSeriesByEntityId;
   /** Rows dropped because their `entity.id` or `bucket` was null, missing or not a string. */
   droppedRows: number;
 }
@@ -65,12 +65,19 @@ export const mergeMetricSeries = (
     });
   });
 
-  const metrics = [...seriesByEntityId].flatMap(([entityId, seriesByMetric]) =>
-    metricNames.flatMap((metric) => {
-      const series = seriesByMetric.get(metric);
-      return series ? [{ entityId, metric, series: series.points.sort(compareBucketStarts) }] : [];
+  const mergedTimeseries = Object.fromEntries(
+    [...seriesByEntityId].flatMap(([entityId, seriesByMetric]) => {
+      const pointsByMetric = metricNames.flatMap((metric) => {
+        const suppliedSeries = seriesByMetric.get(metric);
+        return suppliedSeries
+          ? [[metric, suppliedSeries.points.sort(compareBucketStarts)] as const]
+          : [];
+      });
+      return pointsByMetric.length > 0
+        ? [[entityId, Object.fromEntries(pointsByMetric)] as const]
+        : [];
     })
   );
 
-  return { metrics, droppedRows };
+  return { timeseries: mergedTimeseries, droppedRows };
 };

@@ -38,7 +38,7 @@ const T2 = '2026-12-03T08:02:00.000Z';
 
 describe('mergeMetricSeries', () => {
   it('returns the series of an entity present in one plan, points ascending by bucket', () => {
-    const { metrics, droppedRows } = mergeMetricSeries(
+    const { timeseries, droppedRows } = mergeMetricSeries(
       [
         result(0, [
           { 'entity.id': 'a', 'host.name': 'h', cpu: 0.2, memory: 0.5, bucket: T1 },
@@ -47,29 +47,23 @@ describe('mergeMetricSeries', () => {
       ],
       columns
     );
-    expect(metrics).toEqual([
-      {
-        entityId: 'a',
-        metric: 'cpu',
-        series: [
+    expect(timeseries).toEqual({
+      a: {
+        cpu: [
           { x: T0, y: 0.1 },
           { x: T1, y: 0.2 },
         ],
-      },
-      {
-        entityId: 'a',
-        metric: 'memory',
-        series: [
+        memory: [
           { x: T0, y: 0.4 },
           { x: T1, y: 0.5 },
         ],
       },
-    ]);
+    });
     expect(droppedRows).toBe(0);
   });
 
   it('takes the whole series from the first plan, even where a later plan has other buckets', () => {
-    const { metrics } = mergeMetricSeries(
+    const { timeseries } = mergeMetricSeries(
       [
         result(0, [{ 'entity.id': 'a', cpu: 1, bucket: T1 }]),
         result(1, [
@@ -80,11 +74,11 @@ describe('mergeMetricSeries', () => {
       ],
       columns
     );
-    expect(metrics).toEqual([{ entityId: 'a', metric: 'cpu', series: [{ x: T1, y: 1 }] }]);
+    expect(timeseries).toEqual({ a: { cpu: [{ x: T1, y: 1 }] } });
   });
 
   it('takes the series from the second plan when the first has only nulls for the metric', () => {
-    const { metrics } = mergeMetricSeries(
+    const { timeseries } = mergeMetricSeries(
       [
         result(0, [
           { 'entity.id': 'a', cpu: null, bucket: T0 },
@@ -97,34 +91,29 @@ describe('mergeMetricSeries', () => {
       ],
       columns
     );
-    expect(metrics).toEqual([
-      {
-        entityId: 'a',
-        metric: 'cpu',
-        series: [
+    expect(timeseries).toEqual({
+      a: {
+        cpu: [
           { x: T0, y: 5 },
           { x: T1, y: 6 },
         ],
       },
-    ]);
+    });
   });
 
   it('takes two metrics of one entity from different plans', () => {
-    const { metrics } = mergeMetricSeries(
+    const { timeseries } = mergeMetricSeries(
       [
         result(0, [{ 'entity.id': 'a', cpu: 1, memory: null, bucket: T0 }]),
         result(1, [{ 'entity.id': 'a', cpu: 2, memory: 3, bucket: T0 }]),
       ],
       columns
     );
-    expect(metrics).toEqual([
-      { entityId: 'a', metric: 'cpu', series: [{ x: T0, y: 1 }] },
-      { entityId: 'a', metric: 'memory', series: [{ x: T0, y: 3 }] },
-    ]);
+    expect(timeseries).toEqual({ a: { cpu: [{ x: T0, y: 1 }], memory: [{ x: T0, y: 3 }] } });
   });
 
-  it('gives no point for a null bucket value and no entry for an entity without values', () => {
-    const { metrics } = mergeMetricSeries(
+  it('gives no point for a null bucket value and no key for an entity without values', () => {
+    const { timeseries } = mergeMetricSeries(
       [
         result(0, [
           { 'entity.id': 'a', cpu: 1, bucket: T0 },
@@ -135,20 +124,20 @@ describe('mergeMetricSeries', () => {
       ],
       columns
     );
-    expect(metrics).toEqual([
-      {
-        entityId: 'a',
-        metric: 'cpu',
-        series: [
+    expect(timeseries).toEqual({
+      a: {
+        cpu: [
           { x: T0, y: 1 },
           { x: T2, y: 2 },
         ],
       },
-    ]);
+    });
+    expect(Object.keys(timeseries)).toEqual(['a']);
+    expect(Object.keys(timeseries.a)).toEqual(['cpu']);
   });
 
   it('drops and counts rows without a string entity.id or bucket', () => {
-    const { metrics, droppedRows } = mergeMetricSeries(
+    const { timeseries, droppedRows } = mergeMetricSeries(
       [
         result(0, [
           { 'entity.id': null, cpu: 1, bucket: T0 },
@@ -159,12 +148,12 @@ describe('mergeMetricSeries', () => {
       ],
       columns
     );
-    expect(metrics).toEqual([{ entityId: 'a', metric: 'cpu', series: [{ x: T1, y: 2 }] }]);
+    expect(timeseries).toEqual({ a: { cpu: [{ x: T1, y: 2 }] } });
     expect(droppedRows).toBe(3);
   });
 
-  it('merges in plan order when the results arrive out of order', () => {
-    const { metrics } = mergeMetricSeries(
+  it('merges in plan order when the results arrive out of order, entities in first-appearance order', () => {
+    const { timeseries } = mergeMetricSeries(
       [
         result(1, [
           { 'entity.id': 'b', cpu: 20, bucket: T0 },
@@ -174,19 +163,17 @@ describe('mergeMetricSeries', () => {
       ],
       columns
     );
-    expect(metrics).toEqual([
-      { entityId: 'a', metric: 'cpu', series: [{ x: T0, y: 1 }] },
-      { entityId: 'b', metric: 'cpu', series: [{ x: T0, y: 20 }] },
-    ]);
+    expect(timeseries).toEqual({ a: { cpu: [{ x: T0, y: 1 }] }, b: { cpu: [{ x: T0, y: 20 }] } });
+    expect(Object.keys(timeseries)).toEqual(['a', 'b']);
   });
 
-  it('merges metric columns named like Object.prototype members as plain values', () => {
+  it('keeps metric columns named like Object.prototype members as own keys', () => {
     const prototypeColumns: OutputColumn[] = [
       { name: 'entity.id', kind: 'id' },
       { name: 'constructor', kind: 'metric', fieldByPlan: { 0: 'c' } },
       { name: '__proto__', kind: 'metric', fieldByPlan: { 0: 'p' } },
     ];
-    const { metrics } = mergeMetricSeries(
+    const { timeseries } = mergeMetricSeries(
       [
         result(0, [
           Object.fromEntries([
@@ -199,9 +186,29 @@ describe('mergeMetricSeries', () => {
       ],
       prototypeColumns
     );
-    expect(metrics).toEqual([
-      { entityId: 'a', metric: 'constructor', series: [{ x: T0, y: 1 }] },
-      { entityId: 'a', metric: '__proto__', series: [{ x: T0, y: 2 }] },
+    const seriesByMetric = timeseries.a;
+    expect(Object.keys(seriesByMetric)).toEqual(['constructor', '__proto__']);
+    expect(Object.hasOwn(seriesByMetric, 'constructor')).toBe(true);
+    expect(Object.hasOwn(seriesByMetric, '__proto__')).toBe(true);
+    expect(Object.getPrototypeOf(seriesByMetric)).toBe(Object.prototype);
+    expect(Object.getOwnPropertyDescriptor(seriesByMetric, 'constructor')?.value).toEqual([
+      { x: T0, y: 1 },
     ]);
+    expect(Object.getOwnPropertyDescriptor(seriesByMetric, '__proto__')?.value).toEqual([
+      { x: T0, y: 2 },
+    ]);
+  });
+
+  it('keeps an entity id named __proto__ as an own key', () => {
+    const { timeseries } = mergeMetricSeries(
+      [result(0, [{ 'entity.id': '__proto__', cpu: 1, bucket: T0 }])],
+      columns
+    );
+    expect(Object.keys(timeseries)).toEqual(['__proto__']);
+    expect(Object.hasOwn(timeseries, '__proto__')).toBe(true);
+    expect(Object.getPrototypeOf(timeseries)).toBe(Object.prototype);
+    expect(Object.getOwnPropertyDescriptor(timeseries, '__proto__')?.value).toEqual({
+      cpu: [{ x: T0, y: 1 }],
+    });
   });
 });

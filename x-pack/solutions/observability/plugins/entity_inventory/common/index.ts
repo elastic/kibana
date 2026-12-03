@@ -280,9 +280,19 @@ export interface MetricSeriesPoint {
   y: number;
 }
 
-/** The series of one metric of one entity, points in ascending `x`. */
-export interface EntityMetricSeries {
-  entityId: string;
-  metric: string;
-  series: MetricSeriesPoint[];
+/** Metric series keyed by `entity.id`, then by metric column name; an entity or metric without a value is absent. */
+export type MetricSeriesByEntityId = Record<string, Record<string, MetricSeriesPoint[]>>;
+
+/** The most entities one `_details` request may name. */
+export const MAX_DETAILS_ENTITIES = 100;
+
+/** The metric series of the requested entities, merged across the type's sources, with the diagnostics of every probe and details query. */
+export interface DetailsResponse {
+  timeseries: MetricSeriesByEntityId;
+  /** True when a details query returned `DETAILS_ROW_LIMIT` (10000) rows, its `LIMIT`, so rows past it may be missing. */
+  truncated: boolean;
+  queries: ListQueryDiagnostic[];
+  probes: ListProbeDiagnostic[];
+  timings: ListTimings;
+  unsupportedMetrics: UnsupportedMetric[];
 }
