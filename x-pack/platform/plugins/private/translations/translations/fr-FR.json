@@ -40099,7 +40099,6 @@
     "xpack.lens.shared.legendAlignmentLabel": "Alignement",
     "xpack.lens.shared.legendInsideColumnsLabel": "Nombre de colonnes",
     "xpack.lens.shared.legendInsideLocationAlignmentLabel": "Alignement",
-    "xpack.lens.shared.legendLabel": "Légende",
     "xpack.lens.shared.legendLayout.grid": "Grille",
     "xpack.lens.shared.legendLayout.list": "Liste",
     "xpack.lens.shared.legendLayoutLabel": "Couche",

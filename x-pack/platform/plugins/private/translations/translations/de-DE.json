@@ -40170,7 +40170,6 @@
     "xpack.lens.shared.legendAlignmentLabel": "Ausrichtung",
     "xpack.lens.shared.legendInsideColumnsLabel": "Anzahl der Spalten",
     "xpack.lens.shared.legendInsideLocationAlignmentLabel": "Alignment (Ausrichtung)",
-    "xpack.lens.shared.legendLabel": "Legende",
     "xpack.lens.shared.legendLayout.grid": "Grid",
     "xpack.lens.shared.legendLayout.list": "Liste",
     "xpack.lens.shared.legendLayoutLabel": "Layout",
