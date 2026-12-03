@@ -269,7 +269,7 @@ export const startCrawl = async (
     await assertIndexPrivilege(esClient, indexName, 'write');
   }
 
-  const targetIndices = indexMappings ? Object.keys(indexMappings) : [indexName];
+  const targetIndices = [...new Set([indexName, ...Object.keys(indexMappings ?? {})])];
   const findActiveCrawls = () => storage.find({ targetIndices, statuses: ['running'], size: 10 });
   const activeCrawls = await Promise.all(
     (await findActiveCrawls()).map((crawl) => reconcileCrawl(deps, crawl))

@@ -158,14 +158,26 @@ describe('createCrawlStorage', () => {
 
       await expect(storage.update(CRAWL_ID, PATCH)).resolves.toEqual({ ...stored, id: CRAWL_ID });
 
-      expect(esClient.update).toHaveBeenCalledWith({
-        index: WEB_CRAWLS_INDEX_NAME,
-        id: CRAWL_ID,
-        doc: PATCH,
-        refresh: false,
-        retry_on_conflict: 3,
-        _source: true,
-      });
+      expect(esClient.update).toHaveBeenCalledWith(
+        {
+          index: WEB_CRAWLS_INDEX_NAME,
+          id: CRAWL_ID,
+          doc: PATCH,
+          refresh: false,
+          retry_on_conflict: 3,
+          _source: true,
+        },
+        { signal: undefined }
+      );
+    });
+
+    it('ties the request to the signal it is given', async () => {
+      esClient.update.mockResolvedValue(toUpdateResponse(DOCUMENT));
+      const { signal } = new AbortController();
+
+      await storage.update(CRAWL_ID, PATCH, { signal });
+
+      expect(esClient.update).toHaveBeenCalledWith(expect.anything(), { signal });
     });
 
     it('refreshes when asked to', async () => {
@@ -173,7 +185,10 @@ describe('createCrawlStorage', () => {
 
       await storage.update(CRAWL_ID, PATCH, { refresh: true });
 
-      expect(esClient.update).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+      expect(esClient.update).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: true }),
+        expect.anything()
+      );
     });
 
     it('returns undefined when the crawl no longer exists or Elasticsearch does not return it', async () => {

@@ -714,11 +714,27 @@ describe('crawl service', () => {
         }));
 
         const first = await start({ indexName: ALIAS });
-        expect(documents.get(first.id)?.target_indices).toEqual([INDEX_NAME]);
+        expect(documents.get(first.id)?.target_indices).toEqual([ALIAS, INDEX_NAME]);
         await expectWebCrawlError(start(), 409, ALREADY_RUNNING);
 
         documents.clear();
         await start();
+        await expectWebCrawlError(
+          start({ indexName: ALIAS }),
+          409,
+          `A crawl into ${ALIAS} is already running`
+        );
+      });
+
+      it('applies to an alias that was moved to another index while a crawl through it runs', async () => {
+        const ALIAS = 'docs-alias';
+        let indexBehindAlias = INDEX_NAME;
+        esClient.indices.getMapping.mockImplementation(async () => ({
+          [indexBehindAlias]: { mappings: { properties: CRAWL_FIELDS } },
+        }));
+        await start({ indexName: ALIAS });
+        indexBehindAlias = OTHER_INDEX_NAME;
+
         await expectWebCrawlError(
           start({ indexName: ALIAS }),
           409,

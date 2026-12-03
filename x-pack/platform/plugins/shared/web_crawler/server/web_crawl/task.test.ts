@@ -449,6 +449,7 @@ describe('registerWebCrawlTask', () => {
               skipped_rules_count: 7,
               updated_at: new Date(NOW + PROGRESS_INTERVAL_MS).toISOString(),
             },
+            { signal: getCrawlOptions().signal },
           ],
         ]);
       });

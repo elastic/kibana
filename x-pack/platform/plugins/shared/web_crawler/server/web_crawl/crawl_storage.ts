@@ -55,7 +55,7 @@ const crawlStorageSettings = {
 export interface CrawlDocument {
   url: string;
   index_name: string;
-  /** The indices behind `index_name`, which can be an alias */
+  /** `index_name` and the indices behind it, as it can be an alias */
   target_indices: string[];
   inference_id?: string;
   status: WebCrawlStatus;
@@ -100,7 +100,7 @@ export interface CrawlStorage {
   update: (
     id: string,
     patch: Partial<CrawlDocument>,
-    options?: { refresh?: boolean }
+    options?: { refresh?: boolean; signal?: AbortSignal }
   ) => Promise<StoredCrawl | undefined>;
   find: (options: {
     indexNames?: string[];
@@ -140,16 +140,19 @@ export const createCrawlStorage = (esClient: ElasticsearchClient, logger: Logger
       return response?._source ? { ...response._source, id } : undefined;
     },
 
-    update: async (id, patch, { refresh = false } = {}) => {
+    update: async (id, patch, { refresh = false, signal } = {}) => {
       const response = await esClient
-        .update<CrawlDocument, Partial<CrawlDocument>, CrawlDocument>({
-          index: WEB_CRAWLS_INDEX_NAME,
-          id,
-          doc: patch,
-          refresh,
-          retry_on_conflict: 3,
-          _source: true,
-        })
+        .update<CrawlDocument, Partial<CrawlDocument>, CrawlDocument>(
+          {
+            index: WEB_CRAWLS_INDEX_NAME,
+            id,
+            doc: patch,
+            refresh,
+            retry_on_conflict: 3,
+            _source: true,
+          },
+          { signal }
+        )
         .catch(undefinedWhenNotFound);
       return response?.get?._source ? { ...response.get._source, id } : undefined;
     },

@@ -152,7 +152,7 @@ export const registerWebCrawlTask = ({ core, taskManager, logger }: RegisterWebC
           // Also the heartbeat that shows the crawl is still running
           const recordProgress = () => {
             pendingRecord ??= storage
-              .update(crawlId, toProgressPatch())
+              .update(crawlId, toProgressPatch(), { signal: crawlAbort.signal })
               .then(stopIfRequested)
               .catch((progressError: Error) => {
                 logger.debug(
