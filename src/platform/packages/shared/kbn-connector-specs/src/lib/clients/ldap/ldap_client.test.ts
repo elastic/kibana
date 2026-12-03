@@ -54,13 +54,13 @@ const fakeClient = (pageSizes: number[] = []) => {
 
 type FakeClient = ReturnType<typeof fakeClient>;
 
-const makeLdap = (clients: FakeClient[], readOnly: LdapTarget[] = []) => {
+const makeLdap = (clients: FakeClient[], readOnly: LdapTarget[] = [], maxBytes?: number) => {
   const queue = [...clients];
   const open = jest.fn(async (targets: LdapTarget[]) => ({
     client: queue.shift() as unknown as Client,
     url: targets[0].url,
   }));
-  return { ldap: new LdapClient(open, SERVERS, readOnly), open };
+  return { ldap: new LdapClient(open, SERVERS, readOnly, maxBytes), open };
 };
 
 const request = (overrides: Partial<LdapSearchRequest> = {}): LdapSearchRequest => ({
@@ -98,6 +98,23 @@ describe('LdapClient', () => {
       expect(first.unbind).toHaveBeenCalled();
       expect(first.search).not.toHaveBeenCalled();
       expect(second.search).toHaveBeenCalled();
+    });
+
+    it('shares one reconnect between concurrent callers and closes it on close', async () => {
+      const [first, second, third] = [fakeClient(), fakeClient(), fakeClient()];
+      const { ldap, open } = makeLdap([first, second, third]);
+      await ldap.connect();
+      first.isBound = false;
+
+      const reads = Promise.all([ldap.read('DC=example,DC=com'), ldap.read('DC=example,DC=com')]);
+      await ldap.close();
+      await reads;
+
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(first.unbind).toHaveBeenCalledTimes(1);
+      expect(second.search).toHaveBeenCalledTimes(2);
+      expect(second.unbind).toHaveBeenCalledTimes(1);
+      expect(third.search).not.toHaveBeenCalled();
     });
 
     it('marks an operation that broke the socket as a lost connection', async () => {
@@ -205,6 +222,20 @@ describe('LdapClient', () => {
 
       expect(page.entries.map(({ dn }) => dn)).toEqual(['CN=u4,DC=example,DC=com']);
       expect(page.hasMore).toBe(false);
+    });
+
+    it.each([
+      ['a skipped page', [5, 2], 1],
+      ['the returned page', [5, 2], 0],
+      ['the page read ahead', [2, 5], 0],
+    ])('stops at %s above the response limit', async (_name, pageSizes, pagesRead) => {
+      const dedicated = fakeClient(pageSizes);
+      const { ldap } = makeLdap([dedicated], [], 100);
+
+      await expect(ldap.searchPage(request({ pagesRead }))).rejects.toThrow(
+        'a page of the search is 145 bytes, above the 100-byte response limit; request fewer attributes or a smaller pageSize'
+      );
+      expect(dedicated.unbind).toHaveBeenCalled();
     });
 
     it('returns an empty last page when the cursor is past the end', async () => {

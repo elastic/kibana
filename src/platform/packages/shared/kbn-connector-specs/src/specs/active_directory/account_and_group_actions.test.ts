@@ -36,7 +36,7 @@ const makeLdap = (
 ) => ({
   read: jest.fn(async (...args: unknown[]) => {
     const dn = String(args[0]);
-    return entries[dn] ? { dn, attributes: entries[dn] } : null;
+    return entries[dn] ? { dn, attributes: { distinguishedName: dn, ...entries[dn] } } : null;
   }),
   searchPage: jest.fn().mockResolvedValue(page()),
   modify: jest.fn().mockResolvedValue(undefined),
@@ -90,15 +90,29 @@ describe('Active Directory group and account actions', () => {
       },
     });
 
-    it('lists nested and direct groups, primary group first', async () => {
+    it.each([
+      ['memberOf', [user()]],
+      [
+        'a ranged memberOf',
+        [
+          user({ memberOf: [], 'memberOf;range=0-0': ['CN=X'] }),
+          { dn: USER_DN, attributes: { 'memberOf;Range=1-*': [GROUP_DN] } },
+        ],
+      ],
+    ])('lists nested and direct groups from %s, primary group first', async (_name, reads) => {
+      const read = jest.fn();
+      reads.forEach((entry) => read.mockResolvedValueOnce(entry));
       const searchPage = jest
         .fn()
         .mockResolvedValueOnce(page({ entries: [groupEntry('Domain Users')] }))
         .mockResolvedValueOnce(page({ entries: [groupEntry('VPN'), groupEntry('Remote')] }));
-      const ldap = makeLdap({ read: jest.fn().mockResolvedValue(user()), searchPage });
+      const result = await run('getUserGroups', makeLdap({ read, searchPage }), {
+        userDn: USER_DN,
+      });
 
-      const result = await run('getUserGroups', ldap, { userDn: USER_DN });
-
+      expect(read.mock.calls.slice(1)).toEqual(
+        reads.slice(1).map(() => [USER_DN, ['memberOf;range=1-*']])
+      );
       expect(searchPage.mock.calls[1][0]).toMatchObject({
         filter:
           '(&(objectClass=group)(member:1.2.840.113556.1.4.1941:=CN=Jane Doe,OU=Staff,DC=example,DC=com))',
@@ -124,6 +138,15 @@ describe('Active Directory group and account actions', () => {
         hasMore: false,
         cursor: null,
       });
+    });
+
+    it('fails when memberOf has more ranges than the connector reads', async () => {
+      const read = jest.fn().mockResolvedValue(user({ 'memberOf;range=0-1': [] }));
+
+      await expect(run('getUserGroups', makeLdap({ read }), { userDn: USER_DN })).rejects.toThrow(
+        'getUserGroups: memberOf still has more values after 21 ranges'
+      );
+      expect(read).toHaveBeenCalledTimes(21);
     });
 
     it("looks up the primary group in the user's domain for a narrower base DN, and fails for an unknown user", async () => {
@@ -211,14 +234,19 @@ describe('Active Directory group and account actions', () => {
         'CN=Admin,DC=example,DC=com; cn=jane doe , ou = staff, dc=example, dc=com',
       ],
       ['hex escapes', 'CN=Jane\\20Doe,OU=\\53taff,DC=example,DC=com'],
-    ])('refuses an excluded DN before any write, ignoring %s', async (_name, excludedDns) => {
-      const ldap = account();
+      ['inner space runs', 'CN=Jane  \\20Doe,OU=Staff,DC=example,DC=com'],
+      ['the DN as typed', 'CN=S,DC=x', 'CN=S,DC=x'],
+    ])(
+      'refuses an excluded DN before any write, ignoring %s',
+      async (_name, excludedDns, distinguishedName = USER_DN) => {
+        const ldap = account({ distinguishedName });
 
-      await expect(run('disableUser', ldap, { dn: USER_DN }, { excludedDns })).rejects.toThrow(
-        "disableUser: dn is on the connector's exclusion list"
-      );
-      expect(ldap.modify).not.toHaveBeenCalled();
-    });
+        await expect(run('disableUser', ldap, { dn: USER_DN }, { excludedDns })).rejects.toThrow(
+          "disableUser: dn is on the connector's exclusion list"
+        );
+        expect(ldap.modify).not.toHaveBeenCalled();
+      }
+    );
 
     it('refuses every change while an exclusion entry is not a valid DN', async () => {
       const ldap = account();
@@ -229,6 +257,9 @@ describe('Active Directory group and account actions', () => {
         `disableUser: the connector's Excluded DNs setting holds "CN="Doe, Jane",DC=example", which is not a valid DN; no change is made until the setting is corrected`
       );
       expect(ldap.read).not.toHaveBeenCalled();
+      await expect(
+        run('disableUser', account({ distinguishedName: [] }), { dn: USER_DN })
+      ).rejects.toThrow('disableUser: the DN of dn could not be checked');
       expect(ldap.modify).not.toHaveBeenCalled();
     });
 
@@ -248,48 +279,42 @@ describe('Active Directory group and account actions', () => {
   });
 
   describe('disableUser and enableUser', () => {
-    it('sets ACCOUNTDISABLE, keeps other flags, writes once for two calls', async () => {
-      const entries = { [USER_DN]: { userAccountControl: String(0x10200) } };
+    it.each([
+      [
+        'sets ACCOUNTDISABLE, keeps other flags, writes once for two calls',
+        'disableUser',
+        0x10200,
+        0x10202,
+      ],
+      [
+        'clears only ACCOUNTDISABLE, skips the write when already enabled and refuses a non-account',
+        'enableUser',
+        0x10202,
+        0x10200,
+      ],
+    ])('%s', async (_title, action, previous, next) => {
+      const entries = { [USER_DN]: { userAccountControl: String(previous) } };
       const ldap = makeLdap({}, entries);
       ldap.modify.mockImplementation(async (_dn: string, [change]: Array<{ values: string[] }>) => {
         entries[USER_DN] = { userAccountControl: change.values[0] };
       });
 
-      const first = await run('disableUser', ldap, { dn: USER_DN });
-      const second = await run('disableUser', ldap, { dn: USER_DN });
+      const first = await run(action, ldap, { dn: USER_DN });
+      const second = await run(action, ldap, { dn: USER_DN });
 
-      expect(ldap.modify).toHaveBeenCalledTimes(1);
-      expect(ldap.modify).toHaveBeenCalledWith(USER_DN, [
-        { operation: 'replace', attribute: 'userAccountControl', values: [String(0x10202)] },
+      expect(ldap.modify.mock.calls).toEqual([
+        [USER_DN, [{ operation: 'replace', attribute: 'userAccountControl', values: [`${next}`] }]],
       ]);
       expect(first).toEqual({
         dn: USER_DN,
         changed: true,
-        accountDisabled: true,
-        userAccountControl: 0x10202,
-        previousUserAccountControl: 0x10200,
+        accountDisabled: action === 'disableUser',
+        userAccountControl: next,
+        previousUserAccountControl: previous,
       });
-      expect(second).toMatchObject({ changed: false, userAccountControl: 0x10202 });
-    });
-
-    it('clears only ACCOUNTDISABLE, skips the write when already enabled and refuses a non-account', async () => {
-      const entries = { [USER_DN]: { userAccountControl: String(0x10202) } };
-      const ldap = makeLdap({}, entries);
-      ldap.modify.mockImplementation(async (_dn: string, [change]: Array<{ values: string[] }>) => {
-        entries[USER_DN] = { userAccountControl: change.values[0] };
-      });
-
-      const first = await run('enableUser', ldap, { dn: USER_DN });
-      const second = await run('enableUser', ldap, { dn: USER_DN });
-
-      expect(ldap.modify).toHaveBeenCalledTimes(1);
-      expect(ldap.modify.mock.calls[0][1][0].values).toEqual([String(0x10200)]);
-      expect(first).toMatchObject({ changed: true, accountDisabled: false });
-      expect(second).toMatchObject({ changed: false, accountDisabled: false });
-      await expect(
-        run('enableUser', makeLdap({}, { [USER_DN]: {} }), { dn: USER_DN })
-      ).rejects.toThrow(
-        'enableUser: the entry has no userAccountControl, so it is not a user or computer account'
+      expect(second).toMatchObject({ changed: false, userAccountControl: next });
+      await expect(run(action, makeLdap({}, { [USER_DN]: {} }), { dn: USER_DN })).rejects.toThrow(
+        `${action}: the entry has no userAccountControl, so it is not a user or computer account`
       );
     });
   });
@@ -297,79 +322,42 @@ describe('Active Directory group and account actions', () => {
   describe('resetPassword', () => {
     it('writes unicodePwd as the quoted UTF-16LE password and never returns it', async () => {
       const ldap = makeLdap({}, { [USER_DN]: {} });
+      const reset = () => run('resetPassword', ldap, { dn: USER_DN, newPassword: NEW_PASSWORD });
 
-      const result = await run('resetPassword', ldap, {
-        dn: USER_DN,
-        newPassword: NEW_PASSWORD,
-      });
-
+      expect(await reset()).toEqual({ dn: USER_DN, changed: true });
       const [dn, [change]] = ldap.modify.mock.calls[0];
       expect(dn).toBe(USER_DN);
       expect(change.attribute).toBe('unicodePwd');
       expect(change.values[0].equals(Buffer.from(`"${NEW_PASSWORD}"`, 'utf16le'))).toBe(true);
-      expect(result).toEqual({ dn: USER_DN, changed: true });
-    });
-
-    it('keeps the password out of the error when the policy refuses it', async () => {
-      const ldap = makeLdap({}, { [USER_DN]: {} });
       ldap.modify.mockRejectedValue(withCode('0000052D: Constraint violation', 19));
-
-      const error = await run('resetPassword', ldap, {
-        dn: USER_DN,
-        newPassword: NEW_PASSWORD,
-      }).catch((err) => err);
-
-      expect(error.message).toBe('resetPassword: 0000052D: Constraint violation (result 19)');
-      expect(error.message).not.toContain(NEW_PASSWORD);
+      await expect(reset()).rejects.toThrow(
+        /^resetPassword: 0000052D: Constraint violation \(result 19\)$/
+      );
     });
   });
 
   describe('unlockAccount and forcePasswordChange', () => {
+    const LOCKED = 'unlockAccount for an account that is';
+    const FORCE = 'forcePasswordChange for';
     it.each([
-      ['locked', { lockoutTime: '133000000000000000' }, true],
-      ['at 0', { lockoutTime: '0' }, false],
-      ['never locked', {}, false],
-    ])('unlockAccount for an account that is %s', async (_name, attributes, changed) => {
-      const ldap = makeLdap({}, { [USER_DN]: attributes });
-
-      expect(await run('unlockAccount', ldap, { dn: USER_DN })).toEqual({
-        dn: USER_DN,
-        changed,
-      });
-      expect(ldap.modify.mock.calls).toEqual(
-        changed
-          ? [[USER_DN, [{ operation: 'replace', attribute: 'lockoutTime', values: ['0'] }]]]
-          : []
-      );
-    });
-
-    it.each([
-      ['password last set', { pwdLastSet: '133000000000000000' }, true],
-      ['a change already required', { pwdLastSet: '0' }, false],
-    ])('forcePasswordChange for %s', async (_name, attributes, changed) => {
+      [`${LOCKED} locked`, { lockoutTime: '133000000000000000' }, true],
+      [`${LOCKED} at 0`, { lockoutTime: '0' }, false],
+      [`${LOCKED} never locked`, {}, false],
+      [`${FORCE} password last set`, { pwdLastSet: '133000000000000000' }, true],
+      [`${FORCE} a change already required`, { pwdLastSet: '0' }, false],
+      [`${FORCE} a password that never expires`, { userAccountControl: '66048' }, null],
+    ])('%s', async (title, attributes, changed) => {
+      const action = title.split(' ')[0];
+      const attribute = action === 'unlockAccount' ? 'lockoutTime' : 'pwdLastSet';
       const ldap = account(attributes);
+      const result = run(action, ldap, { dn: USER_DN });
 
-      expect(await run('forcePasswordChange', ldap, { dn: USER_DN })).toEqual({
-        dn: USER_DN,
-        changed,
-      });
+      await (changed === null
+        ? expect(result).rejects.toThrow(`${action}: the account is set to password never expires`)
+        : expect(result).resolves.toEqual({ dn: USER_DN, changed }));
       expect(ldap.modify.mock.calls).toEqual(
-        changed
-          ? [[USER_DN, [{ operation: 'replace', attribute: 'pwdLastSet', values: ['0'] }]]]
-          : []
+        changed ? [[USER_DN, [{ operation: 'replace', attribute, values: ['0'] }]]] : []
       );
-    });
-
-    it('refuses an account whose password never expires', async () => {
-      const ldap = makeLdap(
-        {},
-        { [USER_DN]: { userAccountControl: String(0x10200), pwdLastSet: '1' } }
-      );
-
-      await expect(run('forcePasswordChange', ldap, { dn: USER_DN })).rejects.toThrow(
-        'forcePasswordChange: the account is set to password never expires, so a change at next logon cannot be forced'
-      );
-      expect(ldap.modify).not.toHaveBeenCalled();
     });
   });
 
@@ -400,38 +388,27 @@ describe('Active Directory group and account actions', () => {
       [GROUP_DN]: { primaryGroupToken: '1183' },
     };
     it.each([
-      ['addToGroup', 20, entries, [], 0],
-      ['addToGroup', 68, entries, [{ dn: GROUP_DN }], 1],
-      ['addToGroup', 68, primary, [], 0],
-      ['removeFromGroup', 16, entries, [], 0],
-      ['removeFromGroup', 53, entries, [], 1],
+      ['addToGroup', 20, entries, [], 0, false],
+      ['addToGroup', 68, entries, [{ dn: GROUP_DN }], 1, false],
+      ['addToGroup', 68, primary, [], 0, false],
+      ['removeFromGroup', 16, entries, [], 0, false],
+      ['removeFromGroup', 53, entries, [], 1, false],
+      ['addToGroup', 68, entries, [], 1, true],
+      ['removeFromGroup', 53, entries, [{ dn: GROUP_DN }], 1, true],
+      ['removeFromGroup', 53, primary, [], 0, true],
+      ['removeFromGroup', 20, entries, [], 0, true],
     ])(
-      '%s returns changed false on result %s when membership confirms it',
-      async (action, code, directory, found, searches) => {
-        const ldap = makeLdap({}, directory);
-        ldap.modify.mockRejectedValue(withCode('no-op', code));
-        ldap.searchPage.mockResolvedValue({ entries: found, hasMore: false });
-
-        expect(await run(action, ldap, members)).toEqual({ ...members, changed: false });
-        expect(ldap.searchPage).toHaveBeenCalledTimes(searches);
-      }
-    );
-
-    it.each([
-      ['addToGroup', 68, entries, []],
-      ['removeFromGroup', 53, entries, [{ dn: GROUP_DN }]],
-      ['removeFromGroup', 53, primary, []],
-      ['removeFromGroup', 20, entries, []],
-    ])(
-      '%s fails on result %s when membership does not confirm it',
-      async (action, code, directory, found) => {
+      '%s on result %s returns changed false only when membership confirms it',
+      async (action, code, directory, found, searches, fails) => {
         const ldap = makeLdap({}, directory);
         ldap.modify.mockRejectedValue(withCode('refused', code));
         ldap.searchPage.mockResolvedValue({ entries: found, hasMore: false });
+        const result = run(action, ldap, members);
 
-        await expect(run(action, ldap, members)).rejects.toThrow(
-          `${action}: refused (result ${code})`
-        );
+        await (fails
+          ? expect(result).rejects.toThrow(`${action}: refused (result ${code})`)
+          : expect(result).resolves.toEqual({ ...members, changed: false }));
+        expect(ldap.searchPage).toHaveBeenCalledTimes(searches);
       }
     );
 

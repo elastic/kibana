@@ -246,7 +246,8 @@ const MUST_ESCAPE = new Set(['"', ';', '<', '>']);
 
 /**
  * The canonical form of a DN (RFC 4514) for comparisons: attribute types and values lower-cased,
- * values unescaped (\, and \2c alike) without the spaces around them, the parts of a multi-valued
+ * values unescaped (\, and \2c alike) without the spaces around them and with each run of inner
+ * spaces as one space (insignificant space handling, RFC 4518 2.6.1), the parts of a multi-valued
  * RDN sorted. Returns null for a text this parser cannot read (for example a quoted or #hex value,
  * or an OID as attribute type), so callers refuse instead of comparing.
  */
@@ -291,8 +292,12 @@ export const canonicalDn = (value: string): string | null => {
         if (char !== ' ') kept = bytes.length;
       }
     }
-    if (kept === 0) return null;
-    const text = Buffer.from(bytes.slice(0, kept)).toString('utf8').toLowerCase();
+    const text = Buffer.from(bytes.slice(0, kept))
+      .toString('utf8')
+      .toLowerCase()
+      .replace(/ +/g, ' ')
+      .trim();
+    if (!text) return null;
     avas.push(`${type.toLowerCase()}=${JSON.stringify(text)}`);
     if (i >= value.length || value[i] === ',') {
       rdns.push(avas.sort().join('+'));
@@ -339,13 +344,18 @@ export const readProtectedTarget = async (
     ldap.read(dn, ['distinguishedName', 'adminCount', ...extraAttributes])
   );
   if (!entry) throw new Error(`${action}: no entry exists at ${label}`);
-  const canonical = canonicalDn(entry.dn);
-  if (canonical === null) {
+  // A base read can answer with the DN as typed; the stored distinguishedName is checked as well,
+  // and its absence refuses the change.
+  const stored = firstValue(entry, 'distinguishedName');
+  const canonical = [dn, entry.dn, stored].map((value) =>
+    value === undefined ? null : canonicalDn(value)
+  );
+  if (canonical.includes(null)) {
     throw new Error(
       `${action}: the DN of ${label} could not be checked against the exclusion list`
     );
   }
-  if (excluded.has(canonical)) {
+  if (canonical.some((value) => excluded.has(value as string))) {
     throw new Error(`${action}: ${label} is on the connector's exclusion list`);
   }
   if (ctx.config?.protectAdminCountAccounts !== 'off' && intValue(entry, 'adminCount') === 1) {

@@ -77,6 +77,8 @@ The connector verifies the server certificate and the host name, and you can't t
 
 LDAP connections can't go through the proxy set in `xpack.actions.proxyUrl`. If a proxy is set, add the domain controller and Global Catalog hosts to `xpack.actions.proxyBypassHosts`.
 
+The connector opens the connection from the {{kib}} server to the domain controller URLs, on the LDAPS port 636, port 389 with StartTLS, or the Global Catalog ports 3269 and 3268. With self-managed {{kib}}, the {{kib}} host must be able to reach the domain controllers. With {{ech}} and {{serverless-full}}, the domain controllers must be reachable from the internet on those ports, and their firewall must allow the outbound IP addresses of your deployment or project. The connector doesn't provide a VPN, network peering, a relay or an agent. A domain controller that is reachable only on a private network isn't supported from {{ech}} or {{serverless-full}} unless you provide the network connection yourself. Adding a host name to `xpack.actions.allowedHosts` and trusting its CA don't create a network route to it.
+
 ### Test connectors [ad-action-configuration]
 
 You can test connectors when you create or edit the connector in {{kib}}. The test connects to the first reachable domain controller, completes TLS, binds as the service account, and reads the base DN.
@@ -101,7 +103,7 @@ Name attributes by their LDAP display name. An OID is refused.
 
 A misspelled attribute name isn't an error. It returns no value, and in a filter it matches nothing.
 
-A result larger than the {{kib}} response limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) fails with a message to request fewer attributes or a smaller page.
+A result larger than the {{kib}} response limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) fails with a message to request fewer attributes or a smaller page. A search also stops at the first page it reads that is larger than the limit, including the pages it reads to reach the cursor.
 
 `searchEntries`
 :   Search with an LDAP filter and return one page of entries with their attributes. For paging, see [Usage notes](#ad-usage-notes).
@@ -120,7 +122,7 @@ A result larger than the {{kib}} response limit (`xpack.actions.maxResponseConte
     - **attributes** (optional): Up to 100 attribute names to return. The default is all attributes.
 
 `getUserGroups`
-:   List the groups of a user or computer, including nested groups and the primary group. Each group has `dn`, `name`, `direct` and `primary`. Groups are searched under the connector's base DN. The primary group is looked up in the user's own domain.
+:   List the groups of a user or computer, including nested groups and the primary group. Each group has `dn`, `name`, `direct` and `primary`. `direct` is read from the full `memberOf`, also when Active Directory returns it in ranges for a user with many groups. Groups are searched under the connector's base DN. The primary group is looked up in the user's own domain.
     - **userDn** (required): The DN of the user or computer.
     - **pageSize** (optional): Groups per page, 1-1000 (default: 1000). The primary group comes first on the first page and counts toward the page size.
     - **cursor** (optional): The cursor from the previous page.
@@ -167,7 +169,7 @@ A result larger than the {{kib}} response limit (`xpack.actions.maxResponseConte
     - **newParentDn** (required): The DN of the new parent container or OU.
 
 `addEntry`
-:   Create an entry. A new user created without a password is disabled. Set one with `resetPassword`, then use `enableUser`.
+:   Create an entry. The attributes that `modifyEntry` refuses are refused here too: `unicodePwd`, `userPassword`, `userAccountControl`, `member`, `pwdLastSet`, `lockoutTime`, `adminCount` and `primaryGroupID`. A new user is created disabled and without a password. Set one with `resetPassword`, then use `enableUser`. Add members to a new group with `addToGroup`.
     - **dn** (required): The DN of the new entry. The connector doesn't create its parent, so the parent container or OU must already exist.
     - **objectClass** (required): Up to 10 object classes, for example `top`, `person`, `organizationalPerson`, `user`.
     - **attributes** (optional): Up to 100 attribute names, each with a value or a list of up to 100 values.

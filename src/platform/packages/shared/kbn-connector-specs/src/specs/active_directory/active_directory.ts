@@ -322,7 +322,7 @@ export const ActiveDirectoryConnector: ConnectorSpec = {
       isTool: false,
       scope: 'write',
       description:
-        'Create an entry with a DN, object classes and attributes. A new user without a password is disabled. Set one with resetPassword, then enableUser.',
+        'Create an entry with a DN, object classes and attributes. Passwords, userAccountControl, member, pwdLastSet, lockoutTime, adminCount and primaryGroupID cannot be set here. A new user is created disabled. Set a password with resetPassword, then enableUser.',
       input: AddEntryInputSchema,
       handler: addEntry,
     },

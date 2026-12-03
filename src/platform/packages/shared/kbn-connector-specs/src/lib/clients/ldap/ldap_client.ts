@@ -63,6 +63,23 @@ export const CONFIGURATION_ERROR_CODE = 'LDAP_CONFIGURATION';
 
 const toEntry = ({ dn, ...attributes }: Entry): LdapEntry => ({ dn, attributes });
 
+const valueBytes = (value: unknown): number => {
+  if (Array.isArray(value)) return value.reduce((sum: number, v) => sum + valueBytes(v), 0);
+  return Buffer.isBuffer(value) ? value.length : Buffer.byteLength(String(value));
+};
+
+/** The size of a page as received: DNs, attribute names and values. */
+const pageBytes = (entries: Entry[]): number =>
+  entries.reduce(
+    (sum, entry) =>
+      sum +
+      Object.entries(entry).reduce(
+        (bytes, [name, value]) => bytes + Buffer.byteLength(name) + valueBytes(value),
+        0
+      ),
+    0
+  );
+
 const closeQuietly = async (client: Client | undefined): Promise<void> => {
   try {
     await client?.unbind();
@@ -79,6 +96,7 @@ const closeQuietly = async (client: Client | undefined): Promise<void> => {
  */
 export class LdapClient {
   private connection?: LdapConnection;
+  private reconnecting?: Promise<LdapConnection>;
 
   constructor(
     private readonly open: OpenLdapConnection,
@@ -101,6 +119,8 @@ export class LdapClient {
   }
 
   public async close(): Promise<void> {
+    // A reconnect in progress would set a connection after this close.
+    await this.reconnecting?.catch(() => undefined);
     await closeQuietly(this.connection?.client);
     this.connection = undefined;
   }
@@ -164,7 +184,9 @@ export class LdapClient {
   /**
    * Returns one page of a paged search (Simple Paged Results control). The search runs on its own
    * connection, which is closed afterwards, so no paged result set stays open on the pooled
-   * connection. A later page is reached by reading and skipping the pages before it.
+   * connection. A later page is reached by reading and skipping the pages before it. ldapts hands
+   * over whole pages only, so every page read (skipped, returned or read ahead) is measured when it
+   * arrives, and the search stops at the first page above the response limit.
    */
   public async searchPage(request: LdapSearchRequest): Promise<LdapSearchPage> {
     const targets = request.readOnlyServers ? this.readOnlyServers : this.servers;
@@ -184,9 +206,18 @@ export class LdapClient {
         // One more than the caller's limit tells "exactly the limit" apart from "more than the limit".
         sizeLimit: request.sizeLimit > 0 ? request.sizeLimit + 1 : 0,
       });
+      const checkSize = (entries: Entry[]): void => {
+        const bytes = pageBytes(entries);
+        if (bytes > this.maxResponseBytes) {
+          throw new Error(
+            `a page of the search is ${bytes} bytes, above the ${this.maxResponseBytes}-byte response limit; request fewer attributes or a smaller pageSize`
+          );
+        }
+      };
       let before = 0;
       let index = 0;
       for await (const page of pages) {
+        checkSize(page.searchEntries);
         if (index < request.pagesRead) {
           before += page.searchEntries.length;
           index++;
@@ -200,6 +231,7 @@ export class LdapClient {
         }
         // The generator only yields another page when the server returned a non-empty cookie.
         const next = await pages.next();
+        if (!next.done) checkSize(next.value.searchEntries);
         // The limit is reached at the end of this page: a next page only holds entries beyond it.
         if (request.sizeLimit > 0 && entries.length === remaining) {
           return { entries, hasMore: false, sizeLimitExceeded: !next.done, url };
@@ -238,13 +270,21 @@ export class LdapClient {
     await this.run((client) => client.modifyDN(dn, newDn));
   }
 
+  /** The pooled connection, opened again when it dropped; concurrent callers share one reconnect. */
   private async live(): Promise<LdapConnection> {
     const current = this.connection;
     if (current && current.client.isConnected && current.client.isBound) return current;
-    await closeQuietly(current?.client);
-    this.connection = undefined;
-    this.connection = await this.open(this.servers);
-    return this.connection;
+    if (!this.reconnecting) {
+      this.reconnecting = (async () => {
+        await closeQuietly(current?.client);
+        this.connection = undefined;
+        this.connection = await this.open(this.servers);
+        return this.connection;
+      })().finally(() => {
+        this.reconnecting = undefined;
+      });
+    }
+    return this.reconnecting;
   }
 
   private async run<T>(operation: (client: Client) => Promise<T>): Promise<T> {

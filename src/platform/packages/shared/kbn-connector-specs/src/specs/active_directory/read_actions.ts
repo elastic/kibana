@@ -8,6 +8,7 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
+import type { LdapClient, LdapEntry } from '../../lib/clients';
 import { escapeFilterBytes, escapeFilterValue } from '../../lib/clients/ldap/ldap_utils';
 import {
   ACCOUNTDISABLE,
@@ -37,6 +38,37 @@ const USER_ACCOUNT_CONTROL = 'userAccountControl';
 const DISTINGUISHED_NAME = 'distinguishedName';
 
 const configuredBaseDn = (ctx: ActionContext): string => String(ctx.config?.baseDn ?? '');
+
+// Active Directory returns a large memberOf in ranges (memberOf;range=0-1499); the last range ends in *.
+const MEMBER_OF_RANGE = /^memberof;range=\d+-(\d+|\*)$/i;
+const MAX_RANGE_READS = 20;
+
+/** The user's direct groups (memberOf), lower-cased, with every range of a ranged memberOf read. */
+const directGroupDns = async (
+  ldap: LdapClient,
+  action: string,
+  user: LdapEntry
+): Promise<Set<string>> => {
+  const dns = listValue(user, 'memberOf');
+  let entry: LdapEntry | null = user;
+  for (let reads = 0; entry; reads++) {
+    const key: string | undefined = Object.keys(entry.attributes).find((name) =>
+      MEMBER_OF_RANGE.test(name)
+    );
+    if (key === undefined) break;
+    dns.push(...listValue(entry, key));
+    const end: string = (MEMBER_OF_RANGE.exec(key) as RegExpExecArray)[1];
+    if (end === '*') break;
+    if (reads === MAX_RANGE_READS) {
+      throw new Error(
+        `${action}: memberOf still has more values after ${MAX_RANGE_READS + 1} ranges, more direct group memberships than the connector reads`
+      );
+    }
+    const range: string = `memberOf;range=${Number(end) + 1}-*`;
+    entry = await ldapCall(action, (): Promise<LdapEntry | null> => ldap.read(user.dn, [range]));
+  }
+  return new Set(dns.map((dn) => dn.toLowerCase()));
+};
 
 /** The domain naming context of a DN: its trailing DC= parts, for example DC=example,DC=com. */
 const domainOf = (dn: string): string | undefined => {
@@ -139,7 +171,7 @@ export const getUserGroups = async (ctx: ActionContext, input: GetUserGroupsInpu
     )
   );
   if (!user) throw new Error(`${action}: no entry exists at userDn`);
-  const directGroups = new Set(listValue(user, 'memberOf').map((dn) => dn.toLowerCase()));
+  const directGroups = await directGroupDns(ldap, action, user);
   const baseDn = configuredBaseDn(ctx);
 
   // The primary group is not in memberOf or member; it is the domain SID plus primaryGroupID.

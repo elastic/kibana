@@ -210,23 +210,34 @@ describe('ActiveDirectoryConnector', () => {
       ['lockoutTime', 'use unlockAccount'],
       ['adminCount', 'the connector does not change it'],
       ['primaryGroupID', 'the connector does not change it'],
-    ])('refuses %s in modifyEntry', (attribute, hint) => {
-      const modify = input('modifyEntry').safeParse({
-        dn: DN,
-        changes: [{ operation: 'replace', attribute, values: ['x'] }],
-      });
-      expect(modify.success).toBe(false);
-      expect(JSON.stringify(modify.error)).toContain(
-        `${attribute} cannot be changed with modifyEntry; ${hint}`
+      ['UserPassword', 'use resetPassword'],
+      [' 2.5.4.31;binary', ''],
+      ['oid.2.5.4.31', ''],
+    ])('refuses %s in modifyEntry and addEntry', (attribute, hint) => {
+      const messages = [
+        input('modifyEntry').safeParse({ dn: DN, changes: [{ operation: 'delete', attribute }] }),
+        input('addEntry').safeParse({
+          dn: DN,
+          objectClass: ['top'],
+          attributes: { [attribute]: '' },
+        }),
+      ].map((result) => result.error?.issues[0].message);
+      const name = attribute.trim();
+      expect(messages).toEqual(
+        ['changed with modifyEntry', 'set with addEntry'].map((verb) =>
+          hint
+            ? `${name} cannot be ${verb}; ${hint}`
+            : `${verb.split(' ')[2]}: name attributes by their LDAP display name, not by an OID (${name})`
+        )
       );
     });
 
     it.each([
       [
-        'password attributes in addEntry',
+        'objectClass in addEntry attributes',
         'addEntry',
-        { dn: DN, objectClass: ['top'], attributes: { UserPassword: 'x' } },
-        'Set objectClass with the objectClass input and passwords with resetPassword',
+        { dn: DN, objectClass: ['top'], attributes: { objectClass: 'x' } },
+        'Set objectClass with the objectClass input',
       ],
       [
         'an add change without a value',

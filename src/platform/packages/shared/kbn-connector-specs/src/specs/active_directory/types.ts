@@ -9,13 +9,8 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
-const PASSWORD_ATTRIBUTES = new Set(['unicodepwd', 'userpassword']);
-/** True for unicodePwd and userPassword, in any case and with options (unicodePwd;binary). */
-export const isPasswordAttribute = (name: string): boolean =>
-  PASSWORD_ATTRIBUTES.has(name.split(';')[0].trim().toLowerCase());
-
-// Attributes modifyEntry refuses: each is changed by a dedicated action that runs its own checks,
-// or not by the connector at all.
+// Attributes modifyEntry and addEntry refuse: each is changed by a dedicated action that runs its
+// own checks, or not by the connector at all.
 const RESTRICTED_ATTRIBUTES: Record<string, string> = {
   unicodepwd: 'use resetPassword',
   userpassword: 'use resetPassword',
@@ -27,12 +22,24 @@ const RESTRICTED_ATTRIBUTES: Record<string, string> = {
   primarygroupid: 'the connector does not change it',
 };
 
-/** Why modifyEntry refuses an attribute (in any case and with options), or undefined. */
-export const restrictedAttributeReason = (name: string): string | undefined => {
-  const reason = RESTRICTED_ATTRIBUTES[name.split(';')[0].trim().toLowerCase()];
+/**
+ * Why modifyEntry or addEntry refuses an attribute (in any case and with options), or undefined.
+ * A name that starts with a digit or OID. is a numeric OID, which could name a restricted
+ * attribute (2.5.4.31 is member), so it is refused too.
+ */
+export const restrictedAttributeReason = (
+  name: string,
+  action: 'modifyEntry' | 'addEntry'
+): string | undefined => {
+  const base = name.split(';')[0].trim().toLowerCase();
+  if (/^(oid\.)?\d/.test(base)) {
+    return `${action}: name attributes by their LDAP display name, not by an OID (${name.trim()})`;
+  }
+  const reason = RESTRICTED_ATTRIBUTES[base];
+  const verb = action === 'modifyEntry' ? 'changed' : 'set';
   return reason === undefined
     ? undefined
-    : `${name.trim()} cannot be changed with modifyEntry; ${reason}`;
+    : `${name.trim()} cannot be ${verb} with ${action}; ${reason}`;
 };
 
 const dn = (description: string) => z.string().trim().min(1).max(2048).describe(description);
@@ -152,7 +159,7 @@ const changeSchema = () =>
         ),
       attribute: attributeName()
         .superRefine((name, refinement) => {
-          const reason = restrictedAttributeReason(name);
+          const reason = restrictedAttributeReason(name, 'modifyEntry');
           if (reason) refinement.addIssue({ code: 'custom', message: reason });
         })
         .describe('Attribute name, for example description'),
@@ -203,13 +210,15 @@ export const AddEntryInputSchema = lazySchema(() =>
       .refine((record) => Object.keys(record).length <= 100, {
         message: 'At most 100 attributes',
       })
-      .refine(
-        (record) =>
-          Object.keys(record).every(
-            (name) => !isPasswordAttribute(name) && name.trim().toLowerCase() !== 'objectclass'
-          ),
-        { message: 'Set objectClass with the objectClass input and passwords with resetPassword' }
-      )
+      .superRefine((record, refinement) => {
+        for (const name of Object.keys(record)) {
+          const message =
+            name.trim().toLowerCase() === 'objectclass'
+              ? 'Set objectClass with the objectClass input'
+              : restrictedAttributeReason(name, 'addEntry');
+          if (message) refinement.addIssue({ code: 'custom', message, path: [name] });
+        }
+      })
       .default({})
       .describe(
         'Attribute name to a value or a list of values, for example {"sAMAccountName": "jdoe"}'
