@@ -1,10 +1,21 @@
 # FDS ES|QL recipes
 
 Copy one recipe into `target.esql` for a standalone chart, or into the
-dashboard panel `esql` field. Replace `<dataset>`, column names, and the
-agreed "no data" predicate. Keep `@timestamp`, `?_tstart`, and `?_tend`.
+dashboard panel `esql` field. Replace the placeholders with real column names
+from the profile step. Keep `@timestamp`, `?_tstart`, and `?_tend`.
 
-## probe
+**Placeholders:**
+- `<dataset>` — the FDS dataset name from `list_indices`
+- `<category>` — a low-cardinality column for grouping or filtering (distinct ≤ ~20)
+- `<dimension>` — any column used as a breakdown axis (may be higher cardinality)
+- `<measure>` — a numeric column for aggregation (SUM, AVG, etc.)
+- `<no_data_token>` — the sentinel value the user confirmed (e.g. `"-"`, `"NA"`, `""`)
+
+---
+
+## Chart recipes
+
+### probe
 
 Use this to find the latest partition that has data. Not for charts.
 Replace `<start>` and `<end>` with one partition unit (one hour or one day).
@@ -17,9 +28,10 @@ FROM <dataset>
 
 If 0 rows, step backward by one partition unit. Try at most 3 windows.
 
-## metric
+### metric
 
-Use this for a dashboard KPI. The panel is one number. Do not add a trendline; that is a second query. A trend belongs in the xy-over-time recipe.
+Use this for a dashboard KPI. The panel is one number. Do not add a trendline;
+that is a second query. A trend belongs in the xy-over-time recipe.
 
 ```esql
 FROM <dataset>
@@ -28,17 +40,17 @@ FROM <dataset>
 | STATS `Total` = COUNT(*)
 ```
 
-## metric with a filter
+### metric with a filter
 
 ```esql
 FROM <dataset>
-| KEEP @timestamp, action
+| KEEP @timestamp, <category>
 | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-    AND action == "ACCEPT"
+    AND <category> == "<accepted_value>"
 | STATS `Accepted` = COUNT(*)
 ```
 
-## xy over time (dashboard and execute_esql)
+### xy over time (dashboard and execute_esql)
 
 Use this in `platform.dashboard.generate_dashboard` as the panel `esql`, with
 `chartType: "xy"`. Also use it in `execute_esql` when sampling a time chart.
@@ -46,7 +58,7 @@ Do not use it in `create_visualization`: `BUCKET` fails there. For a
 standalone chart, use the time-series table below.
 
 Say "bar", "area", or "line" in the panel `query` so Lens picks the series.
-A second series (for example bytes) uses the same shape with `SUM`.
+A second series (for example a measure column) uses the same shape with `SUM`.
 
 ```esql
 FROM <dataset>
@@ -55,24 +67,22 @@ FROM <dataset>
 | STATS `Events` = COUNT(*) BY `Time` = BUCKET(@timestamp, 100, ?_tstart, ?_tend)
 ```
 
-## xy horizontal bar (dashboard)
+### xy horizontal bar (dashboard)
 
 Top-N breakdown on a dashboard. `chartType` is `xy`. Say "horizontal bar" in
 the panel `query`. Exclude the agreed "no data" token.
 
 ```esql
 FROM <dataset>
-| KEEP @timestamp, action, srcaddr
+| KEEP @timestamp, <dimension>
 | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-    AND action != "-"
-    AND srcaddr != "-"
-| EVAL `Source IP` = srcaddr
-| STATS `Flows` = COUNT(*) BY `Source IP`
-| SORT `Flows` DESC
+    AND <dimension> != "<no_data_token>"
+| STATS `Count` = COUNT(*) BY <dimension>
+| SORT `Count` DESC
 | LIMIT 10
 ```
 
-## time-series table (create_visualization only)
+### time-series table (create_visualization only)
 
 Use this only for a standalone chart in `create_visualization`. `BUCKET` fails
 in that tool. Use `data_table` and `DATE_TRUNC`. Do not use this on a
@@ -91,93 +101,97 @@ FROM <dataset>
 | LIMIT 1000
 ```
 
-## xy by a category
+### xy by a category
 
 ```esql
 FROM <dataset>
-| KEEP @timestamp, action
+| KEEP @timestamp, <category>
 | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-    AND action != "-"
-| EVAL act = action
-| STATS `Flows` = COUNT(*) BY act
-| SORT `Flows` DESC
+    AND <category> != "<no_data_token>"
+| EVAL cat = <category>
+| STATS `Count` = COUNT(*) BY cat
+| SORT `Count` DESC
 | LIMIT 10
 ```
 
-## pie
+### pie
 
 ```esql
 FROM <dataset>
-| KEEP @timestamp, protocol
+| KEEP @timestamp, <category>
 | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-| EVAL proto = CASE(protocol == 6, "TCP", protocol == 17, "UDP", protocol == 1, "ICMP", TO_STRING(protocol))
-| STATS `Flows` = COUNT(*) BY proto
-| SORT `Flows` DESC
+| EVAL label = <category>
+| STATS `Count` = COUNT(*) BY label
+| SORT `Count` DESC
 | LIMIT 10
 ```
 
 Use `pie` only when the user confirmed the category and it has fewer than
 about 7 values. Otherwise use `xy`.
 
-## data_table
+### data_table
 
 ```esql
 FROM <dataset>
-| KEEP @timestamp, srcaddr, dstaddr, action
+| KEEP @timestamp, <dimension>, <dimension_2>, <category>
 | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
 | SORT @timestamp DESC
 | LIMIT 100
 ```
 
-## ratio
+### ratio
 
 ```esql
 FROM <dataset>
-| KEEP @timestamp, action
+| KEEP @timestamp, <category>
 | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-    AND action IN ("ACCEPT", "REJECT")
-| EVAL rejected = CASE(action == "REJECT", 1, 0)
-| STATS `Reject rate` = ROUND(100.0 * SUM(rejected) / COUNT(*), 2)
+    AND <category> IN ("<value_1>", "<value_2>")
+| EVAL matched = CASE(<category> == "<value_2>", 1, 0)
+| STATS `Rate` = ROUND(100.0 * SUM(matched) / COUNT(*), 2)
 ```
 
 The denominator is only the values the user said belong in it. Do not add
 NULL or a placeholder unless they said to.
 
-## sum of a text-format number
+---
+
+## Common ES|QL patterns
+
+### sum of a text-format number
 
 Use this when the sample shows the column as `keyword`. A Parquet numeric
 column does not need the cast.
 
 ```esql
 FROM <dataset>
-| KEEP @timestamp, bytes
+| KEEP @timestamp, <measure>
 | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-    AND bytes != "NA"
-| EVAL b = TO_DOUBLE(bytes)
-| STATS `Bytes` = SUM(b)
+    AND <measure> != "<no_data_token>"
+| EVAL val = TO_DOUBLE(<measure>)
+| STATS `Total` = SUM(val)
 ```
 
-## csv sentinel token
+### csv sentinel token
 
 `IS NULL` does not match a CSV token unless the dataset sets `null_value`.
 Compare the token the user confirmed.
 
 ```esql
 FROM <dataset>
-| KEEP @timestamp, bytes
+| KEEP @timestamp, <measure>
 | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-    AND bytes != "NA"
-| STATS `Rows with bytes` = COUNT(bytes)
+    AND <measure> != "<no_data_token>"
+| STATS `Rows with data` = COUNT(<measure>)
 ```
 
-## dotted field
+### dotted field
 
 ```esql
 FROM <dataset>
-| KEEP @timestamp, `user.id`
+| KEEP @timestamp, `<parent>.<child>`
 | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-| EVAL uid = `user.id`
-| STATS `Events` = COUNT(*) BY uid
+| EVAL field = `<parent>.<child>`
+| STATS `Events` = COUNT(*) BY field
 | SORT `Events` DESC
 | LIMIT 10
 ```

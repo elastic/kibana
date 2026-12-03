@@ -13,18 +13,15 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
-import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import { License } from '@kbn/license-api-guard-plugin/server';
 import { MINIMUM_LICENSE_TYPE, PLUGIN_ID, PLUGIN_NAME } from '../common';
 import { registerDataSetsRoutes } from './routes/register_routes';
 import { registerUiSettings } from './ui_settings';
-import { dataFederationVisualizationSkill } from './skills/visualization_skill';
 import type { DataFederationConfigType } from './config';
 
 interface DataFederationSetupDeps {
   features: FeaturesPluginSetup;
-  agentBuilder?: AgentBuilderPluginSetup;
 }
 
 export class DataFederationServerPlugin implements Plugin<
@@ -44,10 +41,7 @@ export class DataFederationServerPlugin implements Plugin<
     this.isServerless = initializerContext.env.packageInfo.buildFlavor === 'serverless';
   }
 
-  public setup(
-    { http, uiSettings, docLinks }: CoreSetup,
-    { features, agentBuilder }: DataFederationSetupDeps
-  ) {
+  public setup({ http, uiSettings, docLinks }: CoreSetup, { features }: DataFederationSetupDeps) {
     if (!this.config.enabled) {
       return;
     }
@@ -69,10 +63,6 @@ export class DataFederationServerPlugin implements Plugin<
     });
 
     registerDataSetsRoutes(http.createRouter(), this.license, this.config);
-
-    if (agentBuilder) {
-      agentBuilder.skills.register(dataFederationVisualizationSkill);
-    }
   }
 
   public start(_core: CoreStart, { licensing }: { licensing: LicensingPluginStart }) {

@@ -12,8 +12,6 @@
     "../../../../../typings/**/*"
   ],
   "kbn_references": [
-    "@kbn/agent-builder-common",
-    "@kbn/agent-builder-server",
     "@kbn/config-schema",
     "@kbn/core",
     "@kbn/management-plugin",
