@@ -32,7 +32,7 @@ export interface TailSamplingPolicy {
 
 export const tailSamplingPolicySchema = lazySchema(() =>
   z.looseObject({
-    name: z.string().max(MAX_TAIL_SAMPLING_POLICY_NAME_LENGTH),
+    name: z.string().min(1).max(MAX_TAIL_SAMPLING_POLICY_NAME_LENGTH),
     type: z.string().max(MAX_TAIL_SAMPLING_POLICY_TYPE_LENGTH),
   })
 );

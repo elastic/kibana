@@ -52,6 +52,14 @@ describe('validateTailSamplingRoute params', () => {
     );
   });
 
+  it('rejects an empty name', () => {
+    expectParseError(
+      validateTailSamplingRoute.params!.safeParse({
+        body: settings([{ ...keepErrors, name: '' }]),
+      })
+    );
+  });
+
   it('rejects a name over the length limit', () => {
     expectParseError(
       validateTailSamplingRoute.params!.safeParse({
