@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { ReservedPrivilegesSet } from '@kbn/core/server';
+import { z } from '@kbn/zod/v4';
 
 import type { RouteDefinitionParams } from '.';
 
@@ -31,13 +31,13 @@ export function defineKeyRotationRoutes({
     {
       path: '/api/encrypted_saved_objects/_rotate_key',
       validate: {
-        query: schema.object({
-          batch_size: schema.number({
-            min: 1,
-            max: DEFAULT_MAX_RESULT_WINDOW,
-            defaultValue: DEFAULT_MAX_RESULT_WINDOW,
-          }),
-          type: schema.maybe(schema.string({ maxLength: 256 })),
+        query: z.object({
+          batch_size: z.coerce
+            .number()
+            .min(1)
+            .max(DEFAULT_MAX_RESULT_WINDOW)
+            .default(DEFAULT_MAX_RESULT_WINDOW),
+          type: z.string().max(256).optional(),
         }),
       },
       security: {
