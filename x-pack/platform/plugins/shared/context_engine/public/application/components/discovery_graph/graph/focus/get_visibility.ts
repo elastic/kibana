@@ -5,40 +5,27 @@
  * 2.0.
  */
 
-import type {
-  DiscoveryFocus,
-  DiscoveryLayout,
-  DiscoveryNode,
-  DiscoveryVisibility,
-  RenderedNode,
-} from '../../types';
-import { ROOT_ID } from './focus';
+import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode, RenderedNode } from '../../types';
+import { getFocusPath } from './focus';
 
-/**
- * On the focus path → container; direct child of the deepest focus → visible;
- * other descendant of a path node → dimmed; everything else → hidden.
- */
-export const getVisibility = (node: DiscoveryNode, focus: DiscoveryFocus): DiscoveryVisibility => {
-  if (focus.includes(node.id)) {
-    return 'container';
-  }
-  const parentDepth = [ROOT_ID, ...focus].indexOf(node.parentId);
-  if (parentDepth === -1) {
-    return 'hidden';
-  }
-  if (parentDepth === focus.length) {
-    return 'visible';
-  }
-  return 'dimmed';
-};
-
-export const getRenderedNodes = (params: {
+/** Show nodes whose parent is on the focus path (top-level nodes always qualify). */
+export const getRenderedNodes = ({
+  layout,
+  kiNodes,
+  focus,
+}: {
   layout: DiscoveryLayout;
   kiNodes: readonly DiscoveryNode[];
   focus: DiscoveryFocus;
 }): RenderedNode[] => {
-  const { layout, kiNodes, focus } = params;
+  const path = getFocusPath(layout, focus);
+  const pathIds = new Set(path.map(({ id }) => id));
+
   return [...layout.nodes, ...kiNodes]
-    .map((node) => ({ node, visibility: getVisibility(node, focus) }))
-    .filter(({ visibility }) => visibility !== 'hidden');
+    .filter(({ parentId }) => parentId === undefined || pathIds.has(parentId))
+    .map((node) => ({
+      node,
+      isContainer: pathIds.has(node.id),
+      isSelected: node.id === focus,
+    }));
 };

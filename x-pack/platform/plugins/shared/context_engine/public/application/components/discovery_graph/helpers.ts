@@ -8,17 +8,3 @@
 import type { LevelId } from './graph/levels';
 
 export const getNodeId = (level: LevelId, key: string): string => `${level}:${key}`;
-
-/** Cuts `label` to `maxChars` characters, ending with an ellipsis when it was cut. */
-export const truncateLabel = (label: string, maxChars: number): string => {
-  if (maxChars < 1) {
-    return '';
-  }
-  if (label.length <= maxChars) {
-    return label;
-  }
-  if (maxChars === 1) {
-    return '…';
-  }
-  return `${label.slice(0, maxChars - 1)}…`;
-};

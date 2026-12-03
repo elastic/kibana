@@ -9,7 +9,6 @@ import { useMemo } from 'react';
 import { MAX_KI_PAGE_SIZE } from '../../../../../common/constants';
 import { useListKi } from '../../../hooks/use_list_ki';
 import { packKiLayout } from '../graph/layout/pack_layout';
-import { getFocusId } from '../graph/focus/focus';
 import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from '../types';
 
 interface UseDiscoveryKiNodesResult {
@@ -24,7 +23,7 @@ export const useDiscoveryKiNodes = (
   layout: DiscoveryLayout,
   focus: DiscoveryFocus
 ): UseDiscoveryKiNodesResult => {
-  const focusNode = layout.byId.get(getFocusId(focus));
+  const focusNode = focus === undefined ? undefined : layout.byId.get(focus);
   const typeNode = focusNode?.level === 'type' ? focusNode : undefined;
 
   const { kis, total, error, isLoading, isPreviousData } = useListKi({

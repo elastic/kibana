@@ -8,22 +8,16 @@
 import { EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
-import React, { useMemo, useState } from 'react';
-import { MAX_KI_PAGE_SIZE, MAX_KI_TYPE_COUNTS } from '../../../../../common/constants';
+import { KbnDangerCallout } from '@kbn/ui-callout';
+import React, { useCallback, useMemo, useState } from 'react';
+import { MAX_KI_PAGE_SIZE } from '../../../../../common/constants';
 import { getErrorMessage } from '../../../utils/get_error_message';
 import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
 import { useDiscoveryCamera } from '../graph/canvas/use_camera';
 import { getRenderedNodes } from '../graph/focus/get_visibility';
-import { getFocusId, ROOT_FOCUS } from '../graph/focus/focus';
 import type { DiscoveryFocus, DiscoveryLayout } from '../types';
 import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
 import { useDiscoveryKiNodes } from './use_discovery_ki_nodes';
-
-const truncatedNotice = i18n.translate('xpack.contextEngine.discoveryGraph.truncatedNotice', {
-  defaultMessage: 'Showing the {max, number} most common types. Some types are omitted.',
-  values: { max: MAX_KI_TYPE_COUNTS },
-});
 
 const kiListLoadErrorTitle = i18n.translate(
   'xpack.contextEngine.discoveryGraph.kiListLoadErrorTitle',
@@ -35,15 +29,7 @@ const kiListLoadErrorTitle = i18n.translate(
 export interface DiscoveryGraphBodyProps {
   aiIndexId: string;
   layout: DiscoveryLayout;
-  truncated: boolean;
 }
-
-const TruncatedTypesNotice = (): React.ReactElement => (
-  <>
-    <KbnInfoCallout announceOnMount title={truncatedNotice} />
-    <EuiSpacer size="m" />
-  </>
-);
 
 interface KiListNoticesProps {
   focus: DiscoveryFocus;
@@ -58,7 +44,7 @@ const KiListNotices = ({
   error,
   total,
 }: KiListNoticesProps): React.ReactElement | null => {
-  const showError = focus.length > 0 && error !== undefined;
+  const showError = focus !== undefined && error !== undefined;
   const showCap = isTypeFocused && total > MAX_KI_PAGE_SIZE;
 
   if (!showError && !showCap) {
@@ -98,34 +84,49 @@ const KiListNotices = ({
 export const DiscoveryGraphBody = ({
   aiIndexId,
   layout,
-  truncated,
 }: DiscoveryGraphBodyProps): React.ReactElement => {
-  const [focus, setFocus] = useState<DiscoveryFocus>(ROOT_FOCUS);
-  const camera = useDiscoveryCamera(layout);
+  const [focus, setFocus] = useState<DiscoveryFocus>();
+  const { flyToFocus } = useDiscoveryCamera();
+
+  const goToFocus = useCallback(
+    (next: DiscoveryFocus) => {
+      setFocus(next);
+      flyToFocus(next);
+    },
+    [flyToFocus]
+  );
+
+  const resetFocus = useCallback(() => {
+    setFocus(undefined);
+  }, []);
+
+  const focusUp = useCallback(() => {
+    if (focus === undefined) {
+      return;
+    }
+    goToFocus(layout.byId.get(focus)?.parentId);
+  }, [focus, goToFocus, layout]);
 
   const { kiNodes, isPending, error, total } = useDiscoveryKiNodes(aiIndexId, layout, focus);
 
-  const isTypeFocused = layout.byId.get(getFocusId(focus))?.level === 'type';
+  const isTypeFocused = focus !== undefined && layout.byId.get(focus)?.level === 'type';
 
   const renderedNodes = useMemo(
     () => getRenderedNodes({ layout, kiNodes, focus }),
     [kiNodes, layout, focus]
   );
 
-  // Breadcrumb clicks fly the camera; the canvas reports the resulting focus after each move.
   return (
     <>
-      {truncated ? <TruncatedTypesNotice /> : null}
-      <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={camera.flyToFocus} />
+      <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />
       <EuiSpacer size="s" />
       <KiListNotices focus={focus} isTypeFocused={isTypeFocused} error={error} total={total} />
       <DiscoveryGraphCanvas
-        layout={layout}
-        focus={focus}
         renderedNodes={renderedNodes}
         isLoading={isPending}
-        camera={camera}
-        onFocusChange={setFocus}
+        onFocusChange={goToFocus}
+        onFocusReset={resetFocus}
+        onFocusUp={focusUp}
       />
     </>
   );

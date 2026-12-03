@@ -5,73 +5,31 @@
  * 2.0.
  */
 
-import { getViewportForBounds, useReactFlow } from '@xyflow/react';
+import { useReactFlow, type FitViewOptions } from '@xyflow/react';
 import { useCallback } from 'react';
 import { CAMERA_DURATION_MS, FIT_PADDING, MAX_ZOOM, MIN_ZOOM } from '../../constants';
-import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from '../../types';
-import { getCircleBounds } from '../geometry';
-import { getFocusId } from '../focus/focus';
+import type { DiscoveryFocus } from '../../types';
 
-export interface DiscoveryCameraFlyOptions {
-  duration?: number;
-}
-
-export type DiscoveryCamera = ReturnType<typeof useDiscoveryCamera>;
-
-/** Circle diameter as a fraction of the viewport's shorter side after `fitBounds` with FIT_PADDING. */
-export const getDiscoveryNodeFillRatioAfterFit = (
-  node: Pick<DiscoveryNode, 'cx' | 'cy' | 'r'>,
-  width: number,
-  height: number,
-  {
-    minZoom = MIN_ZOOM,
-    maxZoom = MAX_ZOOM,
-    padding = FIT_PADDING,
-  }: {
-    minZoom?: number;
-    maxZoom?: number;
-    padding?: number;
-  } = {}
-): number => {
-  const bounds = getCircleBounds(node);
-  const { zoom } = getViewportForBounds(bounds, width, height, minZoom, maxZoom, padding);
-  return (node.r * 2 * zoom) / Math.min(width, height);
+export const FIT_VIEW_OPTIONS: FitViewOptions = {
+  padding: FIT_PADDING,
+  duration: CAMERA_DURATION_MS,
+  interpolate: 'smooth',
+  minZoom: MIN_ZOOM,
+  maxZoom: MAX_ZOOM,
 };
 
-export const useDiscoveryCamera = (layout: DiscoveryLayout) => {
-  const { fitBounds } = useReactFlow();
-
-  const flyToNode = useCallback(
-    (node: DiscoveryNode, opts: DiscoveryCameraFlyOptions = {}) => {
-      const duration = opts.duration ?? CAMERA_DURATION_MS;
-      fitBounds(getCircleBounds(node), {
-        padding: FIT_PADDING,
-        duration,
-        interpolate: 'smooth',
-      });
-    },
-    [fitBounds]
-  );
+export const useDiscoveryCamera = () => {
+  const { fitView } = useReactFlow();
 
   const flyToFocus = useCallback(
-    (focus: DiscoveryFocus, opts: DiscoveryCameraFlyOptions = {}) => {
-      const duration = opts.duration ?? CAMERA_DURATION_MS;
-      if (focus.length === 0) {
-        fitBounds(layout.worldBounds, {
-          padding: FIT_PADDING,
-          duration,
-          interpolate: 'smooth',
-        });
-        return;
-      }
-      const focusNode = layout.byId.get(getFocusId(focus));
-      if (focusNode === undefined) {
-        return;
-      }
-      flyToNode(focusNode, opts);
+    (focus: DiscoveryFocus) => {
+      fitView({
+        ...FIT_VIEW_OPTIONS,
+        ...(focus === undefined ? {} : { nodes: [{ id: focus }] }),
+      });
     },
-    [fitBounds, flyToNode, layout]
+    [fitView]
   );
 
-  return { flyToNode, flyToFocus };
+  return { flyToFocus };
 };

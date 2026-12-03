@@ -107,11 +107,7 @@ export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): Reac
   return (
     <div data-test-subj="contextDiscoveryGraphPanel">
       <ReactFlowProvider>
-        <DiscoveryGraphBody
-          aiIndexId={aiIndex.id}
-          layout={layout}
-          truncated={typeCountsData?.truncated === true}
-        />
+        <DiscoveryGraphBody aiIndexId={aiIndex.id} layout={layout} />
       </ReactFlowProvider>
     </div>
   );

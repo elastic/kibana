@@ -7,19 +7,10 @@
 
 import { COLOR_MODES_STANDARD, EuiProgress, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import {
-  Controls,
-  ReactFlow,
-  useStoreApi,
-  ViewportPortal,
-  type Edge,
-  type Node,
-  type Viewport,
-} from '@xyflow/react';
+import { Controls, ReactFlow, type Edge } from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
 import '@xyflow/react/dist/style.css';
-import React, { useCallback } from 'react';
-import useLatest from 'react-use/lib/useLatest';
+import React, { useCallback, useMemo } from 'react';
 import {
   CANVAS_HEIGHT_OFFSET_PX,
   CANVAS_MIN_HEIGHT_PX,
@@ -27,99 +18,61 @@ import {
   MIN_ZOOM,
   TRANSLATE_EXTENT,
 } from '../../constants';
-import type {
-  DiscoveryFocus,
-  DiscoveryLayout,
-  DiscoveryNode,
-  DiscoveryVisibility,
-  RenderedNode,
-} from '../../types';
-import { computeFocus } from '../focus/compute_focus';
-import { focusEqual, getFocusPath, getParentFocus, ROOT_FOCUS } from '../focus/focus';
-import { LEVELS } from '../levels';
-import type { DiscoveryCamera } from './use_camera';
-import { DiscoveryGraphSvg } from './graph_svg';
+import type { DiscoveryFocus, RenderedNode } from '../../types';
+import { CircleNode } from './circle_node';
+import { DotNode } from './dot_node';
+import { toFlowNode } from './to_flow_node';
+import { FIT_VIEW_OPTIONS } from './use_camera';
 
-// React Flow is only the pan/zoom viewport; graph geometry is drawn in the SVG overlay.
-const NO_NODES: Node[] = [];
+const NODE_TYPES = { circle: CircleNode, dot: DotNode };
 const NO_EDGES: Edge[] = [];
+const INITIAL_FIT_VIEW_OPTIONS = { ...FIT_VIEW_OPTIONS, duration: 0 };
 
 const canvasContainerCss = css({
-  position: 'relative', // anchors the loading progress bar to this box
+  position: 'relative',
   width: '100%',
-  // React Flow needs an explicit height to measure the viewport.
   height: `calc(100vh - ${CANVAS_HEIGHT_OFFSET_PX}px)`,
   minHeight: CANVAS_MIN_HEIGHT_PX,
 });
 
 export interface DiscoveryGraphCanvasProps {
-  layout: DiscoveryLayout;
-  focus: DiscoveryFocus;
   renderedNodes: readonly RenderedNode[];
   isLoading: boolean;
-  camera: DiscoveryCamera;
   onFocusChange: (focus: DiscoveryFocus) => void;
+  onFocusReset: () => void;
+  /** Zooms out one level. */
+  onFocusUp: () => void;
 }
 
 export const DiscoveryGraphCanvas = ({
-  layout,
-  focus,
   renderedNodes,
   isLoading,
-  camera,
   onFocusChange,
+  onFocusReset,
+  onFocusUp,
 }: DiscoveryGraphCanvasProps): React.ReactElement => {
   const { colorMode } = useEuiTheme();
-  const store = useStoreApi();
-  const focusLatest = useLatest(focus);
-  const onFocusChangeLatest = useLatest(onFocusChange);
 
-  const computeFromViewport = useCallback(
-    (viewport: Viewport): DiscoveryFocus => {
-      const { width, height } = store.getState();
-      if (width <= 0 || height <= 0) {
-        return focusLatest.current;
+  const handlePaneClick = useCallback(
+    (event: React.MouseEvent) => {
+      // Clicks on a circle bubble up to the pane; only clicks on empty space go up a level.
+      if (event.target === event.currentTarget) {
+        onFocusUp();
       }
-      return computeFocus({
-        layout,
-        previous: focusLatest.current,
-        viewport,
-        width,
-        height,
-      });
     },
-    [focusLatest, layout, store]
+    [onFocusUp]
   );
 
-  const handleMoveEnd = useCallback(
-    (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
-      // One-way flow: camera moves the viewport; focus is derived from it on move end.
-      const next = computeFromViewport(viewport);
-      if (!focusEqual(focusLatest.current, next)) {
-        onFocusChangeLatest.current(next);
-      }
+  const onActivate = useCallback(
+    (id: string) => {
+      onFocusChange(id);
     },
-    [computeFromViewport, focusLatest, onFocusChangeLatest]
+    [onFocusChange]
   );
 
-  const handlePaneClick = useCallback(() => {
-    camera.flyToFocus(getParentFocus(focusLatest.current));
-  }, [camera, focusLatest]);
-
-  const handleNodeClick = useCallback(
-    (node: DiscoveryNode, visibility: DiscoveryVisibility) => {
-      if (visibility === 'hidden' || visibility === 'dimmed') {
-        return;
-      }
-      if (visibility === 'container') {
-        camera.flyToFocus(getParentFocus(focusLatest.current));
-        return;
-      }
-      if (LEVELS[node.level].isFocusable) {
-        camera.flyToFocus(getFocusPath(layout, node.id));
-      }
-    },
-    [camera, focusLatest, layout]
+  const flowNodes = useMemo(
+    () => renderedNodes.map((renderedNode) => toFlowNode(renderedNode, onActivate)),
+    [onActivate, renderedNodes]
   );
 
   const reactFlowColorMode = colorMode === COLOR_MODES_STANDARD.dark ? 'dark' : 'light';
@@ -135,30 +88,26 @@ export const DiscoveryGraphCanvas = ({
         />
       ) : null}
       <ReactFlow
-        nodes={NO_NODES}
+        nodes={flowNodes}
         edges={NO_EDGES}
+        nodeTypes={NODE_TYPES}
         colorMode={reactFlowColorMode}
-        onInit={() => {
-          camera.flyToFocus(ROOT_FOCUS, { duration: 0 });
-        }}
-        onPaneClick={handlePaneClick}
-        onMoveEnd={handleMoveEnd}
+        fitView
+        fitViewOptions={INITIAL_FIT_VIEW_OPTIONS}
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}
+        translateExtent={TRANSLATE_EXTENT}
         nodesDraggable={false}
         nodesConnectable={false}
+        nodesFocusable={false}
         elementsSelectable={false}
-        translateExtent={TRANSLATE_EXTENT}
+        onPaneClick={handlePaneClick}
         proOptions={{ hideAttribution: true }}
       >
-        <ViewportPortal>
-          <DiscoveryGraphSvg renderedNodes={renderedNodes} onNodeClick={handleNodeClick} />
-        </ViewportPortal>
         <Controls
           showInteractive={false}
-          onFitView={() => {
-            camera.flyToFocus(ROOT_FOCUS);
-          }}
+          fitViewOptions={FIT_VIEW_OPTIONS}
+          onFitView={onFocusReset}
         />
       </ReactFlow>
     </div>

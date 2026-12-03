@@ -7,11 +7,8 @@
 
 import type { LevelId } from './graph/levels';
 
-/**
- * Node ids from the outermost level down to the focused node. `[]` is the whole graph.
- * Example: `['group:fact', 'type:fact.person']`.
- */
-export type DiscoveryFocus = readonly string[];
+/** Id of the focused group or type node. `undefined` is the whole graph. */
+export type DiscoveryFocus = string | undefined;
 
 export interface DiscoveryNode {
   id: string;
@@ -20,32 +17,24 @@ export interface DiscoveryNode {
   key: string;
   label: string;
   count?: number;
-  /** `ROOT_ID` for top-level nodes. */
-  parentId: string;
+  /** `undefined` for top-level nodes. */
+  parentId?: string;
   /** Circle centre and radius, in world units. */
   cx: number;
   cy: number;
   r: number;
 }
 
-export interface WorldBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 export interface DiscoveryLayout {
   /** Groups and types, flat. KIs are packed on demand and are not part of the layout. */
   nodes: readonly DiscoveryNode[];
   byId: ReadonlyMap<string, DiscoveryNode>;
-  worldBounds: WorldBounds;
 }
-
-/** How a node is drawn for the current focus. */
-export type DiscoveryVisibility = 'visible' | 'container' | 'dimmed' | 'hidden';
 
 export interface RenderedNode {
   node: DiscoveryNode;
-  visibility: DiscoveryVisibility;
+  /** On the focus path: it holds the children being shown, so it has no label or click. */
+  isContainer: boolean;
+  /** The focused node. */
+  isSelected: boolean;
 }
