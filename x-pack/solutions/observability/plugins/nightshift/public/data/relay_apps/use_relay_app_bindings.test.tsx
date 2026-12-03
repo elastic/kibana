@@ -207,10 +207,7 @@ describe('useBindChannels', () => {
         ]);
       });
 
-      expect(httpPost).toHaveBeenNthCalledWith(
-        2,
-        '/internal/elastic_apps/slack/bindings/G2/bind'
-      );
+      expect(httpPost).toHaveBeenNthCalledWith(2, '/internal/elastic_apps/slack/bindings/G2/bind');
       expect(failed).toEqual([
         {
           channelId: 'G2',
@@ -314,9 +311,7 @@ describe('useUnbindChannel', () => {
       await result.current.unbind('C123');
     });
 
-    expect(httpPost).toHaveBeenCalledWith(
-      '/internal/elastic_apps/slack/bindings/C123/unbind'
-    );
+    expect(httpPost).toHaveBeenCalledWith('/internal/elastic_apps/slack/bindings/C123/unbind');
   });
 
   it('shows an error toast when unbind fails', async () => {
