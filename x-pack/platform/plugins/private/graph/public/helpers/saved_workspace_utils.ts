@@ -11,7 +11,7 @@ import type { CoreStart, IBasePath } from '@kbn/core/public';
 
 import type { SavedObjectSaveOpts } from '@kbn/saved-objects-plugin/public';
 import { isErrorNonFatal } from '@kbn/saved-objects-plugin/public';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import type { ContentClient } from '@kbn/content-management-plugin/public';
 import { CONTENT_ID } from '../../common/content_management';
 import type {

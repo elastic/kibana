@@ -11,21 +11,10 @@ import type { AgentConnector, ActionsClient } from './agent_connectors';
 import { listAgentConnectors } from './agent_connectors';
 import type { SandboxCallContext } from './tool_utils';
 import { CONNECTOR_DOCS, CONNECTOR_DOCS_ROOT, CONNECTOR_MANIFEST_PATH } from './connector_docs';
+import { CONNECTOR_MANIFEST_GUIDES, CONNECTOR_MANIFEST_INTRO } from './agent_guidance';
 
 const renderConnectorSection = (connector: AgentConnector): string =>
   `## ${connector.name} (connector-id: ${connector.id}, type: ${connector.actionTypeId})`;
-
-const renderGuidesSection = (): string[] => [
-  '',
-  '---',
-  '',
-  '# Service guides',
-  '',
-  'API recipes and how to authenticate through a connector, or without credentials where the',
-  'service allows it. Read one when you need that service.',
-  '',
-  ...CONNECTOR_DOCS.map(({ service, path }) => `- ${service}: \`${path}\``),
-];
 
 export const writeConnectorManifest = async ({
   session,
@@ -40,27 +29,7 @@ export const writeConnectorManifest = async ({
 }): Promise<void> => {
   const connectors = await listAgentConnectors(callContext, getActionsClient);
 
-  const sections: string[] = [
-    '# Sandbox Connectors',
-    '',
-    'Connector credentials are never stored in this sandbox. To use a connector, pass its id as the',
-    '`connector_id` parameter of the bash tool. For that single command only, the environment contains:',
-    '',
-    '- `CONNECTOR_ID`, `CONNECTOR_TYPE`',
-    '- `CONNECTOR_CONFIG_<KEY>` for each connector setting',
-    '- `CONNECTOR_HEADER_<NAME>` for each normalized authentication header (e.g. `CONNECTOR_HEADER_AUTHORIZATION`)',
-    '',
-    'Keys are upper-cased with non-alphanumerics replaced by `_`. Discover the names available for a connector with:',
-    '```bash',
-    'env | grep ^CONNECTOR_ | cut -d= -f1',
-    '```',
-    'Then call the service directly, e.g.:',
-    '```bash',
-    'curl -sS -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" "$CONNECTOR_CONFIG_<KEY>/..."',
-    '```',
-    'Never print, log, or write credential values to files; they are redacted from command output.',
-    'Only the connectors listed below can be requested.',
-  ];
+  const sections: string[] = [...CONNECTOR_MANIFEST_INTRO];
 
   if (connectors.length === 0) {
     sections.push('', '---', '', '*(No connectors are assigned to this agent.)*');
@@ -70,7 +39,7 @@ export const writeConnectorManifest = async ({
     }
   }
 
-  sections.push(...renderGuidesSection());
+  sections.push(...CONNECTOR_MANIFEST_GUIDES);
 
   const content = sections.join('\n') + '\n';
 
