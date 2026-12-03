@@ -27,6 +27,10 @@ const REPORT = {
   serviceName: 'shop',
   period: { start: Date.parse(START), end: Date.parse(END) },
   previousPeriod: { start: Date.parse(START) - 7200000, end: Date.parse(START) },
+  coreWebVitals: {
+    current: { status: 'notAssessed', failing: [] },
+    previous: { status: 'notAssessed', failing: [] },
+  },
   generatedAt: Date.parse(END),
   sections: [],
 } as unknown as ScorecardReport;
