@@ -219,9 +219,7 @@ const createFilterFromRawColumnsESQL = async (
     return buildRawColumnFilter(sourceField, toEsqlDateValue(value, column), column, {
       id: datasetId,
       title,
-    }).map(
-      (filter) => ({ ...filter, meta: { ...filter.meta, kind: 'esql' as const } })
-    );
+    }).map((filter) => ({ ...filter, meta: { ...filter.meta, kind: 'esql' as const } }));
   }
 
   const source = await getEsqlFilterableSource(indexPattern);

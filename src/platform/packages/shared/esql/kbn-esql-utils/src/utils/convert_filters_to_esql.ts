@@ -111,20 +111,26 @@ const translateEsqlFilter = (filter: Filter, negate: boolean): string | null => 
     return translateExistsFilter(filter, negate);
   }
 
-  const values = isPhrasesFilter(filter)
-    ? filter.meta?.params
-    : isPhraseFilter(filter)
-      ? [getPhraseFilterValue(filter)]
-      : undefined;
-  if (!Array.isArray(values) || values.length === 0 || !values.every(isESQLLiteral)) {
-    return null;
+  const escapedField = escapeFieldName(field);
+  let expression: string | null = null;
+  if (isPhrasesFilter(filter)) {
+    const values = filter.meta?.params;
+    if (Array.isArray(values) && values.length > 0 && values.every(isESQLLiteral)) {
+      expression = getMultiValueCheck(escapedField, values);
+    }
+  } else if (isPhraseFilter(filter)) {
+    const value = getPhraseFilterValue(filter);
+    if (isESQLLiteral(value)) {
+      expression = `${escapedField} == ${formatESQLValue(value)}`;
+    }
+  }
+  if (!expression || !negate) {
+    return expression;
   }
 
-  const escapedField = escapeFieldName(field);
-  const expression = getMultiValueCheck(escapedField, values);
   // The NOT of ES|QL drops the rows without a value, but a negated DSL filter keeps the documents
   // without the field, so the rows without a value are kept
-  return negate ? `(${escapedField} IS NULL OR NOT (${expression}))` : expression;
+  return `(${escapedField} IS NULL OR NOT (${expression}))`;
 };
 
 const translateSingleFilter = (filter: Filter, negate: boolean): string | null => {

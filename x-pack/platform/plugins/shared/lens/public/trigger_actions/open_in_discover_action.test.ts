@@ -242,7 +242,7 @@ describe('open in discover action', () => {
     expect(locator.getRedirectUrl).toHaveBeenCalledWith(
       expect.objectContaining({
         query: {
-          esql: 'FROM logs\n| WHERE `host.name` : "web-1" | EVAL size = 1 | STATS c = COUNT(*) BY size\n| WHERE MV_INTERSECTS(TO_DOUBLE(`size`), TO_DOUBLE([1])) | SORT c DESC | LIMIT 10',
+          esql: 'FROM logs\n| WHERE `host.name` : "web-1" | EVAL size = 1 | STATS c = COUNT(*) BY size\n| WHERE `size` == 1 | SORT c DESC | LIMIT 10',
         },
       })
     );

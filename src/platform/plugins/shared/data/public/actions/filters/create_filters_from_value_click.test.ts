@@ -411,6 +411,15 @@ describe('createFiltersFromClickEvent', () => {
         });
       });
 
+      test('does not change the value of a computed column that is not a date', async () => {
+        table.columns[0].isComputedColumn = true;
+        table.rows[0][table.columns[0].id] = 1700000000000;
+
+        const filter = await createFilterESQL(table, 0, 0);
+
+        expect(filter[0].query).toEqual({ match_phrase: { message: 1700000000000 } });
+      });
+
       test('targets the query column, not the custom Lens label, for a computed column', async () => {
         // Renaming the dimension via the Appearance section only changes column.name/label; it
         // must not make an EVAL-computed column look like a genuine RENAME of the real field.
