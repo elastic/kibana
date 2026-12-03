@@ -7,74 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ActionContext } from '../../connector_spec';
 import type { LdapEntry } from '../../lib/clients';
-import type { LdapSearchPage, LdapSearchRequest } from '../../lib/clients/ldap/ldap_client';
-import { ActiveDirectoryConnector } from './active_directory';
+import type { LdapSearchRequest } from '../../lib/clients/ldap/ldap_client';
+import { USER_DN, makeLdap, page, run, userSid, withCode } from './test_helpers';
 
-const USER_DN = 'CN=Jane Doe,OU=Staff,DC=example,DC=com';
 const GROUP_DN = 'CN=VPN,OU=Groups,DC=example,DC=com';
 const NEW_PASSWORD = 'Canary-Pa55word-7f3a';
 
-const withCode = (message: string, code: number) => Object.assign(new Error(message), { code });
-
-// objectSid S-1-5-21-1-2-3-1105
-const userSid = () =>
-  Buffer.from('010500000000000515000000010000000200000003000000' + '51040000', 'hex');
-
-const page = (overrides: Partial<LdapSearchPage> = {}): LdapSearchPage => ({
-  entries: [],
-  hasMore: false,
-  sizeLimitExceeded: false,
-  url: 'ldaps://dc1.example.com:636',
-  ...overrides,
-});
-
-const makeLdap = (
-  overrides: Record<string, unknown> = {},
-  entries: Record<string, Record<string, string | string[]>> = {}
-) => ({
-  read: jest.fn(async (...args: unknown[]) => {
-    const dn = String(args[0]);
-    return entries[dn] ? { dn, attributes: { distinguishedName: dn, ...entries[dn] } } : null;
-  }),
-  searchPage: jest.fn().mockResolvedValue(page()),
-  modify: jest.fn().mockResolvedValue(undefined),
-  modifyDN: jest.fn().mockResolvedValue(undefined),
-  add: jest.fn().mockResolvedValue(undefined),
-  del: jest.fn().mockResolvedValue(undefined),
-  ...overrides,
-});
-
-const makeContext = (ldap: unknown, config: Record<string, unknown> = {}) =>
-  ({
-    config: {
-      domainControllerUrls: 'ldaps://dc1.example.com:636',
-      baseDn: 'DC=example,DC=com',
-      ...config,
-    },
-    log: { info: jest.fn(), debug: jest.fn(), error: jest.fn() },
-    getClient: jest.fn().mockResolvedValue(ldap),
-  }) as unknown as ActionContext;
-
-const run = (
-  action: string,
-  ldap: unknown,
-  input: Record<string, unknown>,
-  config: Record<string, unknown> = {}
-) => {
-  const spec = ActiveDirectoryConnector.actions[action];
-  return spec.handler(makeContext(ldap, config), spec.input ? spec.input.parse(input) : input);
-};
-
 describe('Active Directory group and account actions', () => {
   describe('getUserGroups', () => {
-    interface GroupsPage {
-      groups: Array<{ name: string }>;
-      count: number;
-      cursor: string | null;
-    }
-
     const groupEntry = (cn: string): LdapEntry => ({
       dn: `CN=${cn},OU=Groups,DC=example,DC=com`,
       attributes: { cn },
@@ -149,7 +90,7 @@ describe('Active Directory group and account actions', () => {
       expect(read).toHaveBeenCalledTimes(21);
     });
 
-    it("looks up the primary group in the user's domain for a narrower base DN, and fails for an unknown user", async () => {
+    it("looks up the primary group in the user's domain, and fails for an unknown user", async () => {
       const ldap = makeLdap({ read: jest.fn().mockResolvedValue(user()) });
 
       await run(
@@ -189,7 +130,7 @@ describe('Active Directory group and account actions', () => {
             userDn: USER_DN,
             pageSize,
             cursor,
-          })) as GroupsPage;
+          })) as { groups: Array<{ name: string }>; count: number; cursor: string | null };
           expect(result.groups.length).toBeLessThanOrEqual(pageSize);
           expect(result.count).toBe(result.groups.length);
           names.push(...result.groups.map(({ name }) => name));
@@ -504,22 +445,37 @@ describe('Active Directory group and account actions', () => {
       expect(ldap.modifyDN).not.toHaveBeenCalled();
     });
 
-    it('creates an entry with object classes and single values as lists', async () => {
+    it.each([
+      [['top', 'person', 'organizationalPerson', 'user'], {}, { userAccountControl: ['514'] }],
+      [['INETORGPERSON'], {}, { userAccountControl: ['514'] }],
+      [['top', 'person', 'user', 'computer'], {}, { userAccountControl: ['4098'] }],
+      [['top', 'group'], {}, {}],
+      [['user'], { userAccountControl: '66050' }, { userAccountControl: ['66050'] }],
+      [['user'], { useraccountcontrol: ['514'] }, { useraccountcontrol: ['514'] }],
+      [['user'], { userAccountControl: '544' }, 'keep the account disabled'],
+      [['user'], { userAccountControl: '546' }, 'PASSWD_NOTREQD'],
+      [['user'], { userAccountControl: '524802' }, 'only the flags'],
+      [['user'], { userAccountControl: '4294967295' }, 'PASSWD_NOTREQD'],
+      [['user'], { userAccountControl: '4294967810' }, 'whole number'],
+      [['user'], { userAccountControl: '0x202' }, 'whole number'],
+      [['user'], { userAccountControl: ['514', '514'] }, 'whole number'],
+      [['user'], { 'userAccountControl;binary': '514' }, 'use disableUser or enableUser'],
+    ])('creates %j from %j with a safe userAccountControl: %j', async (objectClass, given, out) => {
       const ldap = makeLdap();
-      const objectClass = ['top', 'person', 'organizationalPerson', 'user'];
+      const attributes = { sAMAccountName: 'jdoe', description: ['a', 'b'], ...given };
 
-      const result = await run('addEntry', ldap, {
-        dn: USER_DN,
-        objectClass,
-        attributes: { sAMAccountName: 'jdoe', description: ['a', 'b'] },
-      });
+      const result = Promise.resolve().then(() =>
+        run('addEntry', ldap, { dn: USER_DN, objectClass, attributes })
+      );
 
-      expect(result).toEqual({ dn: USER_DN, changed: true });
-      expect(ldap.add).toHaveBeenCalledWith(USER_DN, {
-        objectClass,
-        sAMAccountName: ['jdoe'],
-        description: ['a', 'b'],
-      });
+      await (typeof out === 'string'
+        ? expect(result).rejects.toThrow(out)
+        : expect(result).resolves.toEqual({ dn: USER_DN, changed: true }));
+      expect(ldap.add.mock.calls).toEqual(
+        typeof out === 'string'
+          ? []
+          : [[USER_DN, { objectClass, sAMAccountName: ['jdoe'], description: ['a', 'b'], ...out }]]
+      );
     });
 
     it('deletes a leaf entry and reports the refusal for one with children', async () => {

@@ -8,6 +8,14 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import {
+  ACCOUNTDISABLE,
+  DONT_EXPIRE_PASSWORD,
+  hasFlag,
+  NORMAL_ACCOUNT,
+  PASSWD_NOTREQD,
+  WORKSTATION_TRUST_ACCOUNT,
+} from './ad_utils';
 
 // Attributes modifyEntry and addEntry refuse: each is changed by a dedicated action that runs its
 // own checks, or not by the connector at all.
@@ -22,21 +30,64 @@ const RESTRICTED_ATTRIBUTES: Record<string, string> = {
   primarygroupid: 'the connector does not change it',
 };
 
+// An initial userAccountControl for addEntry may only set these flags.
+const INITIAL_ACCOUNT_CONTROL_FLAGS = [
+  ACCOUNTDISABLE,
+  NORMAL_ACCOUNT,
+  WORKSTATION_TRUST_ACCOUNT,
+  DONT_EXPIRE_PASSWORD,
+];
+
+/**
+ * Why an initial userAccountControl for addEntry is refused, or undefined. It is accepted only when it
+ * keeps the account disabled and password-required, so no account is created enabled or able to have
+ * an empty password, and it sets no flag outside the whitelist (no delegation or preauth bits).
+ */
+const initialAccountControlReason = (value: string | string[] | undefined): string | undefined => {
+  const given = Array.isArray(value) ? (value.length === 1 ? value[0] : undefined) : value;
+  const number = given !== undefined && /^\d{1,10}$/.test(given) ? Number(given) : NaN;
+  if (!(number <= 0xffffffff)) {
+    return 'give one whole number in decimal digits, for example 514';
+  }
+  if (!hasFlag(number, ACCOUNTDISABLE)) {
+    return 'it must keep the account disabled (flag 2 set); use enableUser after resetPassword';
+  }
+  if (hasFlag(number, PASSWD_NOTREQD)) {
+    return 'it must not set PASSWD_NOTREQD (flag 32), which allows an empty password';
+  }
+  const otherFlags = INITIAL_ACCOUNT_CONTROL_FLAGS.reduce(
+    (rest, flag) => (hasFlag(number, flag) ? rest - flag : rest),
+    number
+  );
+  if (otherFlags !== 0) {
+    return 'only the flags ACCOUNTDISABLE (2), NORMAL_ACCOUNT (512), WORKSTATION_TRUST_ACCOUNT (4096) and DONT_EXPIRE_PASSWORD (65536) are accepted';
+  }
+  return undefined;
+};
+
 /**
  * Why modifyEntry or addEntry refuses an attribute (in any case and with options), or undefined.
  * A name that starts with a digit or OID. is a numeric OID, which could name a restricted
- * attribute (2.5.4.31 is member), so it is refused too.
+ * attribute (2.5.4.31 is member), so it is refused too. addEntry alone accepts a plain
+ * userAccountControl (no options) with a safe initial value, which it passes as `value`.
  */
 export const restrictedAttributeReason = (
   name: string,
-  action: 'modifyEntry' | 'addEntry'
+  action: 'modifyEntry' | 'addEntry',
+  value?: string | string[]
 ): string | undefined => {
   const base = name.split(';')[0].trim().toLowerCase();
   if (/^(oid\.)?\d/.test(base)) {
     return `${action}: name attributes by their LDAP display name, not by an OID (${name.trim()})`;
   }
-  const reason = RESTRICTED_ATTRIBUTES[base];
   const verb = action === 'modifyEntry' ? 'changed' : 'set';
+  if (action === 'addEntry' && name.trim().toLowerCase() === 'useraccountcontrol') {
+    const why = initialAccountControlReason(value);
+    return why === undefined
+      ? undefined
+      : `${name.trim()} cannot be ${verb} with ${action}; ${why}`;
+  }
+  const reason = RESTRICTED_ATTRIBUTES[base];
   return reason === undefined
     ? undefined
     : `${name.trim()} cannot be ${verb} with ${action}; ${reason}`;
@@ -215,7 +266,7 @@ export const AddEntryInputSchema = lazySchema(() =>
           const message =
             name.trim().toLowerCase() === 'objectclass'
               ? 'Set objectClass with the objectClass input'
-              : restrictedAttributeReason(name, 'addEntry');
+              : restrictedAttributeReason(name, 'addEntry', record[name]);
           if (message) refinement.addIssue({ code: 'custom', message, path: [name] });
         }
       })

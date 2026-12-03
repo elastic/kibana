@@ -13,7 +13,14 @@ import { errorMessage } from '../../lib/clients/ldap/ldap_utils';
 
 // userAccountControl flags (MS-ADTS 2.2.16).
 export const ACCOUNTDISABLE = 0x2;
+export const PASSWD_NOTREQD = 0x20;
+export const NORMAL_ACCOUNT = 0x200;
+export const WORKSTATION_TRUST_ACCOUNT = 0x1000;
 export const DONT_EXPIRE_PASSWORD = 0x10000;
+// What addEntry sends for a new user or computer when the caller gives no userAccountControl: disabled,
+// password required (a domain controller would add PASSWD_NOTREQD itself, and enableUser keeps it).
+export const NEW_USER_ACCOUNT_CONTROL = ACCOUNTDISABLE + NORMAL_ACCOUNT; // 514
+export const NEW_COMPUTER_ACCOUNT_CONTROL = ACCOUNTDISABLE + WORKSTATION_TRUST_ACCOUNT; // 4098
 // msDS-User-Account-Control-Computed flag for a locked-out account.
 export const UF_LOCKOUT = 0x10;
 

@@ -169,7 +169,7 @@ A result larger than the {{kib}} response limit (`xpack.actions.maxResponseConte
     - **newParentDn** (required): The DN of the new parent container or OU.
 
 `addEntry`
-:   Create an entry. The attributes that `modifyEntry` refuses are refused here too: `unicodePwd`, `userPassword`, `userAccountControl`, `member`, `pwdLastSet`, `lockoutTime`, `adminCount` and `primaryGroupID`. A new user is created disabled and without a password. Set one with `resetPassword`, then use `enableUser`. Add members to a new group with `addToGroup`.
+:   Create an entry. The attributes that `modifyEntry` refuses are refused here too: `unicodePwd`, `userPassword`, `member`, `pwdLastSet`, `lockoutTime`, `adminCount` and `primaryGroupID`. A new user or computer is created disabled and without the password-not-required flag. Set the password with `resetPassword`, then use `enableUser`. An initial `userAccountControl` is accepted only when it keeps the account disabled and password-required. Add members to a new group with `addToGroup`.
     - **dn** (required): The DN of the new entry. The connector doesn't create its parent, so the parent container or OU must already exist.
     - **objectClass** (required): Up to 10 object classes, for example `top`, `person`, `organizationalPerson`, `user`.
     - **attributes** (optional): Up to 100 attribute names, each with a value or a list of up to 100 values.

@@ -7,66 +7,24 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ActionContext } from '../../connector_spec';
 import type { LdapEntry } from '../../lib/clients';
-import type { LdapSearchPage } from '../../lib/clients/ldap/ldap_client';
 import { ActiveDirectoryConnector } from './active_directory';
 import { encodeCursor } from './ad_utils';
-
-const BASE_DN = 'DC=example,DC=com';
-const USER_DN = 'CN=Jane Doe,OU=Staff,DC=example,DC=com';
-const URL = 'ldaps://dc1.example.com:636';
-
-const withCode = (message: string, code: number) => Object.assign(new Error(message), { code });
+import {
+  BASE_DN,
+  URL,
+  USER_DN,
+  makeContext,
+  makeLdap,
+  page,
+  run,
+  userSid,
+  withCode,
+} from './test_helpers';
 
 const defined = <T>(value: T | undefined, name: string): T => {
   if (value === undefined) throw new Error(`Active Directory spec is missing ${name}`);
   return value;
-};
-
-// objectSid S-1-5-21-1-2-3-1105
-const userSid = () =>
-  Buffer.from('010500000000000515000000010000000200000003000000' + '51040000', 'hex');
-
-const page = (overrides: Partial<LdapSearchPage> = {}): LdapSearchPage => ({
-  entries: [],
-  hasMore: false,
-  sizeLimitExceeded: false,
-  url: URL,
-  ...overrides,
-});
-
-const makeLdap = (
-  overrides: Record<string, unknown> = {},
-  entries: Record<string, Record<string, string | string[]>> = {}
-) => ({
-  url: URL,
-  hasReadOnlyServers: false,
-  maxResponseBytes: 1024 * 1024,
-  read: jest.fn(async (...args: unknown[]) => {
-    const dn = String(args[0]);
-    return entries[dn] ? { dn, attributes: entries[dn] } : null;
-  }),
-  searchPage: jest.fn().mockResolvedValue(page()),
-  filterAttributes: jest.fn().mockResolvedValue([]),
-  ...overrides,
-});
-
-const makeContext = (ldap: unknown, config: Record<string, unknown> = {}) =>
-  ({
-    config: { domainControllerUrls: URL, baseDn: BASE_DN, ...config },
-    log: { info: jest.fn(), debug: jest.fn(), error: jest.fn() },
-    getClient: jest.fn().mockResolvedValue(ldap),
-  }) as unknown as ActionContext;
-
-const run = (
-  action: string,
-  ldap: unknown,
-  input: Record<string, unknown>,
-  config: Record<string, unknown> = {}
-) => {
-  const spec = ActiveDirectoryConnector.actions[action];
-  return spec.handler(makeContext(ldap, config), spec.input ? spec.input.parse(input) : input);
 };
 
 describe('ActiveDirectoryConnector', () => {
@@ -74,12 +32,18 @@ describe('ActiveDirectoryConnector', () => {
   const input = (action: string) =>
     defined(ActiveDirectoryConnector.actions[action].input, `an input for ${action}`);
 
+  const config = (overrides: Record<string, unknown> = {}) => ({
+    domainControllerUrls: 'ldaps://dc1.example.com',
+    baseDn: BASE_DN,
+    ...overrides,
+  });
+
   describe('metadata and config', () => {
     it('keeps risky actions from agents', () => {
+      const { actions } = ActiveDirectoryConnector;
       expect(
-        Object.entries(ActiveDirectoryConnector.actions)
-          .filter(([, action]) => !action.isTool)
-          .map(([name]) => name)
+        Object.keys(actions)
+          .filter((name) => !actions[name].isTool)
           .sort()
       ).toEqual([
         'addEntry',
@@ -90,12 +54,6 @@ describe('ActiveDirectoryConnector', () => {
         'resetPassword',
         'unlockAccount',
       ]);
-    });
-
-    const config = (overrides: Record<string, unknown> = {}) => ({
-      domainControllerUrls: 'ldaps://dc1.example.com',
-      baseDn: BASE_DN,
-      ...overrides,
     });
 
     it('accepts ldaps and ldap URLs and defaults adminCount protection to on', () => {
@@ -118,15 +76,6 @@ describe('ActiveDirectoryConnector', () => {
     ])('rejects %s', (_name, overrides) => {
       expect(configSchema.safeParse(config(overrides)).success).toBe(false);
     });
-
-    it('accepts a CA certificate of 65536 characters and refuses one more', () => {
-      const parse = (length: number) =>
-        configSchema.safeParse(config({ caCertificate: 'x'.repeat(length) }));
-      expect(parse(65536).success).toBe(true);
-      expect(parse(65537).error?.issues).toEqual([
-        expect.objectContaining({ code: 'too_big', maximum: 65536, path: ['caCertificate'] }),
-      ]);
-    });
   });
 
   describe('test handler', () => {
@@ -134,8 +83,8 @@ describe('ActiveDirectoryConnector', () => {
       dn: '',
       attributes: { defaultNamingContext: BASE_DN, dnsHostName: 'dc1.example.com' },
     };
-    const runTest = (ldap: unknown) =>
-      defined(ActiveDirectoryConnector.test, 'a test').handler(makeContext(ldap));
+    const runTest = (ldap: unknown, context = makeContext(ldap)) =>
+      defined(ActiveDirectoryConnector.test, 'a test').handler(context);
 
     it('reads the root DSE and the base DN', async () => {
       const ldap = makeLdap({
@@ -169,12 +118,9 @@ describe('ActiveDirectoryConnector', () => {
     });
 
     it('fails when the bind is rejected while building the client', async () => {
-      const ctx = {
-        ...makeContext(null),
-        getClient: jest.fn().mockRejectedValue(withCode('rejected bind', 49)),
-      } as unknown as ActionContext;
+      const getClient = jest.fn().mockRejectedValue(withCode('rejected bind', 49));
 
-      await expect(defined(ActiveDirectoryConnector.test, 'a test').handler(ctx)).rejects.toThrow(
+      await expect(runTest(null, { ...makeContext(null), getClient })).rejects.toThrow(
         'rejected bind'
       );
     });
@@ -204,7 +150,6 @@ describe('ActiveDirectoryConnector', () => {
 
     it.each([
       ['unicodePwd;binary', 'use resetPassword'],
-      ['userAccountControl', 'use disableUser or enableUser'],
       ['MEMBER', 'use addToGroup or removeFromGroup'],
       ['pwdLastSet', 'use forcePasswordChange'],
       ['lockoutTime', 'use unlockAccount'],
@@ -240,6 +185,12 @@ describe('ActiveDirectoryConnector', () => {
         'Set objectClass with the objectClass input',
       ],
       [
+        'userAccountControl in modifyEntry',
+        'modifyEntry',
+        { dn: DN, changes: [{ operation: 'replace', attribute: 'userAccountControl' }] },
+        'use disableUser or enableUser',
+      ],
+      [
         'an add change without a value',
         'modifyEntry',
         { dn: DN, changes: [{ operation: 'add', attribute: 'description' }] },
@@ -251,48 +202,49 @@ describe('ActiveDirectoryConnector', () => {
       expect(JSON.stringify(result.error)).toContain(message);
     });
 
-    const values = (count: number) => Array.from({ length: count }, () => 'x');
+    const addEntry = (attributes: Record<string, unknown>) =>
+      input('addEntry').safeParse({ dn: DN, objectClass: ['top'], attributes });
+    const x = (n: number) => Array.from({ length: n }, () => 'x');
 
     it.each([
       [
         'modifyEntry values',
-        'modifyEntry',
-        (n: number) => ({
-          dn: DN,
-          changes: [{ operation: 'replace', attribute: 'description', values: values(n) }],
-        }),
+        (n: number) =>
+          input('modifyEntry').safeParse({
+            dn: DN,
+            changes: [{ operation: 'replace', attribute: 'description', values: x(n) }],
+          }),
         100,
         { code: 'too_big', maximum: 100, path: ['changes', 0, 'values'] },
       ],
       [
         'addEntry attributes',
-        'addEntry',
-        (n: number) => ({
-          dn: DN,
-          objectClass: ['top'],
-          attributes: Object.fromEntries(
-            values(n).map((value, i) => [`extensionAttribute${i}`, value])
-          ),
-        }),
+        (n: number) =>
+          addEntry(Object.fromEntries(x(n).map((v, i) => [`extensionAttribute${i}`, v]))),
         100,
         { code: 'custom', message: 'At most 100 attributes', path: ['attributes'] },
       ],
       [
         'an addEntry value in a list',
-        'addEntry',
-        (n: number) => ({
-          dn: DN,
-          objectClass: ['top'],
-          attributes: { description: ['x'.repeat(n)] },
-        }),
+        (n: number) => addEntry({ description: ['x'.repeat(n)] }),
         4096,
         { code: 'too_big', maximum: 4096, path: ['attributes', 'description', 0] },
       ],
-    ])('accepts %s at the limit and refuses one more', (_name, action, build, limit, issue) => {
-      expect(input(action).safeParse(build(limit)).success).toBe(true);
-      expect(input(action).safeParse(build(limit + 1)).error?.issues).toEqual([
-        expect.objectContaining(issue),
-      ]);
+      [
+        'an addEntry value as a string',
+        (n: number) => addEntry({ description: 'x'.repeat(n) }),
+        4096,
+        { code: 'too_big', maximum: 4096, path: ['attributes', 'description'] },
+      ],
+      [
+        'a CA certificate',
+        (n: number) => configSchema.safeParse(config({ caCertificate: 'x'.repeat(n) })),
+        65536,
+        { code: 'too_big', maximum: 65536, path: ['caCertificate'] },
+      ],
+    ])('accepts %s at the limit and refuses one more', (_name, parse, limit, issue) => {
+      expect(parse(limit).success).toBe(true);
+      expect(parse(limit + 1).error?.issues).toEqual([expect.objectContaining(issue)]);
     });
 
     it('applies search defaults and bounds the page size and size limit', () => {
@@ -306,9 +258,15 @@ describe('ActiveDirectoryConnector', () => {
         sizeLimit: 1000,
         useGlobalCatalog: false,
       });
-      const ok = [{ sizeLimit: 10000 }, { pageSize: 1000 }].map(search);
-      const refused = [{ sizeLimit: 0 }, { sizeLimit: 10001 }, { pageSize: 1001 }].map(search);
-      expect([...ok, ...refused]).toEqual([true, true, false, false, false]);
+      expect(
+        [
+          { sizeLimit: 10000 },
+          { pageSize: 1000 },
+          { sizeLimit: 0 },
+          { sizeLimit: 10001 },
+          { pageSize: 1001 },
+        ].map(search)
+      ).toEqual([true, true, false, false, false]);
     });
   });
 
@@ -455,7 +413,7 @@ describe('ActiveDirectoryConnector', () => {
       }
     );
 
-    it('passes the base DN, cursor, size limit and Global Catalog choice on, and needs Global Catalog URLs', async () => {
+    it('passes the search options on and needs Global Catalog URLs', async () => {
       const ldap = makeLdap({
         hasReadOnlyServers: true,
         searchPage: jest.fn().mockResolvedValue(page({ sizeLimitExceeded: true })),
@@ -518,7 +476,7 @@ describe('ActiveDirectoryConnector', () => {
       });
     });
 
-    it('reads both flags and the stored DN for a named attribute list and returns only those', async () => {
+    it('returns only the named attributes, reading both flags and the stored DN', async () => {
       const ldap = makeLdap({
         read: jest.fn().mockResolvedValue({
           dn: USER_DN.toLowerCase(),

@@ -20,6 +20,8 @@ import {
   hasFlag,
   intValue,
   ldapCall,
+  NEW_COMPUTER_ACCOUNT_CONTROL,
+  NEW_USER_ACCOUNT_CONTROL,
   parseExcludedDns,
   readProtectedTarget,
   withFlag,
@@ -232,6 +234,19 @@ export const addEntry = async (ctx: ActionContext, input: AddEntryInput) => {
   const attributes: Record<string, string[]> = { objectClass: input.objectClass };
   for (const [name, value] of Object.entries(input.attributes)) {
     attributes[name] = Array.isArray(value) ? value : [value];
+  }
+  // A domain controller adds PASSWD_NOTREQD to a new user (546) or computer (4128), and enableUser keeps it.
+  // So a new user or computer gets a safe initial userAccountControl unless the caller gave one.
+  const classes = input.objectClass.map((name) => name.toLowerCase());
+  const hasAccountControl = Object.keys(attributes).some(
+    (name) => name.trim().toLowerCase() === 'useraccountcontrol'
+  );
+  if (!hasAccountControl) {
+    if (classes.includes('computer')) {
+      attributes.userAccountControl = [String(NEW_COMPUTER_ACCOUNT_CONTROL)];
+    } else if (classes.includes('user') || classes.includes('inetorgperson')) {
+      attributes.userAccountControl = [String(NEW_USER_ACCOUNT_CONTROL)];
+    }
   }
   await ldapCall(action, () => ldap.add(input.dn, attributes));
   return { dn: input.dn, changed: true };
