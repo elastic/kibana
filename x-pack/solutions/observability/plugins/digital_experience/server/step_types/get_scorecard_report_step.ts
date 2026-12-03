@@ -15,8 +15,12 @@ import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { z } from '@kbn/zod/v4';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../common/feature';
 import { translateKuery } from '../../common/kuery';
+import type { OverviewFilters } from '../../common/overview_filters';
 import { DigitalExperienceLocatorDefinition } from '../../common/locator';
-import { parseOverviewFiltersParam } from '../../common/overview_filters_param';
+import {
+  encodeOverviewFilters,
+  parseOverviewFiltersParam,
+} from '../../common/overview_filters_param';
 import {
   getScorecardReportStepCommonDefinition,
   InputSchema,
@@ -39,6 +43,8 @@ const buildScorecardUrl = async (
   }
   const { app, path } = await scorecardLocator.getLocation({
     serviceName: report.serviceName,
+    // The scorecard reads EDOT Browser data only; without the source the app opens a classic RUM page.
+    source: 'otel',
     tab: 'reports',
     report: 'scorecard',
     rangeFrom: new Date(report.period.start).toISOString(),
@@ -89,7 +95,7 @@ export const getScorecardReportStepDefinition = (
         }
 
         const normalizedFilters = rawFilters?.trim() || undefined;
-        let parsedFilters;
+        let parsedFilters: OverviewFilters | undefined;
         if (normalizedFilters) {
           const parsedParam = parseOverviewFiltersParam(normalizedFilters);
           if ('issue' in parsedParam) {
@@ -161,20 +167,39 @@ export const getScorecardReportStepDefinition = (
         });
 
         const workflowContext = contextManager.getContext();
-        const scorecardUrl = await buildScorecardUrl(
-          report,
-          workflowContext?.kibanaUrl,
-          workflowContext?.workflow?.spaceId ?? request.spaceId,
-          { filters: normalizedFilters, kuery: normalizedKuery }
+        const kibanaUrl = workflowContext?.kibanaUrl;
+        const spaceId = workflowContext?.workflow?.spaceId ?? request.spaceId;
+        const scorecardUrl = await buildScorecardUrl(report, kibanaUrl, spaceId, {
+          filters: normalizedFilters,
+          kuery: normalizedKuery,
+        });
+        // The scorecard of one worst page: the same scope with a filter on that page.
+        const pageLinks = new Map<string, string>();
+        await Promise.all(
+          report.worstPages.map(async ({ page }) => {
+            const pageUrl = await buildScorecardUrl(report, kibanaUrl, spaceId, {
+              filters: encodeOverviewFilters({
+                ...parsedFilters,
+                pageUrl: [{ value: page, exclude: false }],
+              }),
+              kuery: normalizedKuery,
+            });
+            if (pageUrl) {
+              pageLinks.set(page, pageUrl);
+            }
+          })
         );
 
         return {
           output: {
             report,
-            summary: buildScorecardSummary(report, timeZone, scorecardUrl, {
-              filters: parsedFilters,
-              kuery: normalizedKuery,
-            }),
+            summary: buildScorecardSummary(
+              report,
+              timeZone,
+              scorecardUrl,
+              { filters: parsedFilters, kuery: normalizedKuery },
+              pageLinks
+            ),
           },
         };
       } catch (error) {
