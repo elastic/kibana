@@ -43,8 +43,11 @@ export const notifyInvestigationNotCreated = async (
     logger.warn(
       `Investigation ${investigationId} has no conversation for execution ${executionId}; not emitting an investigation failure event`
     );
+    // A run triggered by a Slack message (for example another bot's alert) only has a thread-mode
+    // destination, so the notice replies in that thread.
     const targets = getNotStartedNoticeTargets({
       notificationDestinations: context.notificationDestinations,
+      includeThreads: true,
     });
     if (targets.length === 0) return;
     await notifyInvestigationNotStarted({

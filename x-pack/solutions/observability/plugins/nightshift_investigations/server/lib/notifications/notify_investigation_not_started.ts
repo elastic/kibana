@@ -59,14 +59,17 @@ const getNotCreatedNoticeId = (executionId: string): string =>
 
 /**
  * A run started by a Slack message hears back in its thread. Any other run notifies the channels
- * its automation posts to, at top level; thread-mode destinations are skipped.
+ * its automation posts to, at top level. Thread-mode destinations are skipped unless
+ * `includeThreads` is set, in which case the notice replies in their thread.
  */
 export const getNotStartedNoticeTargets = ({
   slackThread,
   notificationDestinations = [],
+  includeThreads = false,
 }: {
   slackThread?: { channel: string; thread_ts: string };
   notificationDestinations?: InvestigationNotificationDestination[];
+  includeThreads?: boolean;
 }): NotStartedNoticeTarget[] => {
   if (slackThread) {
     return [
@@ -79,7 +82,10 @@ export const getNotStartedNoticeTargets = ({
   }
   return notificationDestinations.flatMap(({ type, connector_id: connectorId, params }) => {
     const slack = type === 'slack' ? readSlackNotificationParams(params) : undefined;
-    return slack && slack.thread_ts === undefined ? [{ connectorId, channel: slack.channel }] : [];
+    if (!slack) return [];
+    const { channel, thread_ts: threadTs } = slack;
+    if (threadTs === undefined) return [{ connectorId, channel }];
+    return includeThreads ? [{ connectorId, channel, threadTs }] : [];
   });
 };
 
@@ -180,6 +186,30 @@ export const getNightshiftSettingsUrl = ({
 
 const MAX_NOT_CREATED_REASON_LENGTH = 500;
 
+const HTTP_ERROR_BODY = /^HTTP (\d{3}): (\{.*\})$/s;
+
+/**
+ * A failed HTTP step reports `HTTP <status>: <JSON response body>`. Only the body's `message` is
+ * shown, so channel members don't see the internal API payload.
+ */
+const getReadableReason = (reason: string): string => {
+  const match = HTTP_ERROR_BODY.exec(reason.trim());
+  if (!match) return reason;
+  const [, status, body] = match;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    const message =
+      parsed !== null && typeof parsed === 'object' && 'message' in parsed
+        ? parsed.message
+        : undefined;
+    return typeof message === 'string' && message.trim()
+      ? message
+      : `Request failed with status ${status}`;
+  } catch {
+    return `Request failed with status ${status}`;
+  }
+};
+
 export const getInvestigationNotCreatedMessage = ({
   reason,
   workflowExecutionUrl,
@@ -188,7 +218,7 @@ export const getInvestigationNotCreatedMessage = ({
   workflowExecutionUrl?: string;
 }): string => {
   const cause = clampSlackText(
-    escapeMrkdwn(reason.replace(/\s+/g, ' ').trim() || 'Investigation failed'),
+    escapeMrkdwn(getReadableReason(reason).replace(/\s+/g, ' ').trim() || 'Investigation failed'),
     MAX_NOT_CREATED_REASON_LENGTH
   );
   const details =
@@ -256,7 +286,7 @@ export const notifyInvestigationNotStarted = async ({
   signal: AbortSignal;
   logger: Pick<Logger, 'warn'>;
 }): Promise<void> => {
-  if (targets.length === 0) return;
+  if (targets.length === 0 || signal.aborted) return;
   const text = getNoticeText({ notice, settingsLocator, spaceId, kibanaUrl });
   try {
     const soClient = getSoClient();

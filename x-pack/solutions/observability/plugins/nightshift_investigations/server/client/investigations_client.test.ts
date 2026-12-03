@@ -2516,6 +2516,28 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
       expect(conversations.bulkGet).not.toHaveBeenCalled();
     });
 
+    it('returns undefined for a follow-up round whose conversation is gone', async () => {
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          notificationDestinations: [
+            {
+              type: 'slack',
+              connector_id: 'slack-1',
+              params: { channel: '#alerts', thread_ts: '1700000000.000100' },
+            },
+          ],
+          context: { is_follow_up: true },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+      expect(conversations.bulkGet).not.toHaveBeenCalled();
+    });
+
     it('rejects a run that does not name the investigation', async () => {
       withExecution({ inputs: { investigation_id: 'inv-other', notificationDestinations } });
 

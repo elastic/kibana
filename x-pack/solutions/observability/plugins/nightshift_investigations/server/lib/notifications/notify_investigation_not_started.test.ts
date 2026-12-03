@@ -6,12 +6,14 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+import type { InvestigationNotificationDestination } from '../../../common';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import {
   getInvestigationQuotaReachedMessage,
   getNightshiftSettingsUrl,
   getInvestigationNotCreatedMessage,
+  getNotStartedNoticeTargets,
   getQuotaNoticeId,
   getWorkflowExecutionUrl,
   notifyInvestigationNotStarted,
@@ -293,7 +295,7 @@ describe('not-created notices', () => {
   const workflowExecutionUrl =
     'https://kibana.example.com/app/workflows/wf-1?executionId=exec-1&tab=executions';
 
-  const setup = () => {
+  const setup = (abortSignal: AbortSignal = signal) => {
     const soClient = savedObjectsClientMock.create();
     const execute = jest.fn().mockResolvedValue({ status: 'ok' });
     const getActions = jest.fn().mockReturnValue({
@@ -315,11 +317,34 @@ describe('not-created notices', () => {
           reason: 'Model unavailable',
           workflowExecutionUrl,
         },
-        signal,
+        signal: abortSignal,
         logger,
       });
     return { soClient, execute, notify };
   };
+
+  it('keeps thread-mode destinations only when asked to', () => {
+    const notificationDestinations: InvestigationNotificationDestination[] = [
+      { type: 'slack', connector_id: 'slack-1', params: { channel: 'C1' } },
+      { type: 'slack', connector_id: 'slack-1', params: { channel: 'C2', thread_ts: '17.1' } },
+    ];
+    expect(getNotStartedNoticeTargets({ notificationDestinations })).toEqual([
+      { connectorId: 'slack-1', channel: 'C1' },
+    ]);
+    expect(getNotStartedNoticeTargets({ notificationDestinations, includeThreads: true })).toEqual([
+      { connectorId: 'slack-1', channel: 'C1' },
+      { connectorId: 'slack-1', channel: 'C2', threadTs: '17.1' },
+    ]);
+  });
+
+  it('does not claim the execution once the run is cancelled', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const { soClient, execute, notify } = setup(controller.signal);
+    await notify();
+    expect(soClient.create).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
 
   it('claims one marker per execution and posts to every channel', async () => {
     const { soClient, execute, notify } = setup();
@@ -353,6 +378,24 @@ describe('not-created notices', () => {
       })
     ).toBe(
       'Elastic nightshift could not start an investigation: Model unavailable &lt;@U1&gt;. <https://kibana.example.com/app/workflows/wf-1?executionId=exec-1&amp;tab=executions|View the failed workflow execution>'
+    );
+  });
+
+  it("shows only the message of a failed HTTP step's JSON response body", () => {
+    const body = JSON.stringify({
+      statusCode: 500,
+      error: 'Internal Server Error',
+      message: 'conversation store unavailable',
+      attributes: { data: {} },
+    });
+    expect(getInvestigationNotCreatedMessage({ reason: `HTTP 500: ${body}` })).toMatch(
+      /^Elastic nightshift could not start an investigation: conversation store unavailable\. /
+    );
+    expect(getInvestigationNotCreatedMessage({ reason: 'HTTP 502: {"statusCode":502' })).toMatch(
+      /^Elastic nightshift could not start an investigation: HTTP 502: \{/
+    );
+    expect(getInvestigationNotCreatedMessage({ reason: 'HTTP 503: {"statusCode":503}' })).toMatch(
+      /^Elastic nightshift could not start an investigation: Request failed with status 503\. /
     );
   });
 

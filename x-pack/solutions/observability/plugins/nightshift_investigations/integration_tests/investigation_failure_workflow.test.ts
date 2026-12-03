@@ -318,7 +318,10 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
       eventWriteFailure = fails;
     },
     persistenceAttempts: () => persistenceAttempts,
-    run: async (runContext?: Record<string, unknown>) => {
+    run: async (
+      runContext?: Record<string, unknown>,
+      notificationDestinations: Array<Record<string, unknown>> = destinations
+    ) => {
       await engine.runWorkflow({
         workflowYaml:
           failure === 'workflow_timeout'
@@ -331,7 +334,7 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
           investigation_id: 'inv-1',
           message: 'Why is latency high?',
           subjects: [{ type: 'manual', id: 'question', summary: 'Why is latency high?' }],
-          notificationDestinations: destinations,
+          notificationDestinations,
           ...(runContext ? { context: runContext } : {}),
         },
       });
@@ -569,6 +572,45 @@ describe('managed investigation workflow failure handling', () => {
 
     await context.sweep();
     expect(context.delivered).toHaveLength(1);
+  });
+
+  it('replies in the thread of a Slack-message automation whose conversation was never created', async () => {
+    const context = setup('persistence');
+    await context.run({ is_follow_up: false }, [
+      {
+        type: 'slack',
+        connector_id: 'slack',
+        params: { channel: '#alerts', thread_ts: '1700000000.000100' },
+      },
+    ]);
+    expect(context.execution()?.error?.message).toContain('Persistence unavailable');
+    expect(context.delivered).toHaveLength(1);
+    expect(context.delivered[0].params.subActionParams).toEqual({
+      channel: '#alerts',
+      threadTs: '1700000000.000100',
+      text: expect.stringContaining('could not start an investigation: Persistence unavailable'),
+    });
+
+    await context.sweep();
+    expect(context.delivered).toHaveLength(1);
+  });
+
+  it('stays silent for a follow-up whose investigation conversation is gone', async () => {
+    const context = setup('persistence');
+    await context.run({ is_follow_up: true }, [
+      {
+        type: 'slack',
+        connector_id: 'slack',
+        params: { channel: '#alerts', thread_ts: '1700000000.000100' },
+      },
+    ]);
+    expect(context.execution()?.error?.message).toContain('Persistence unavailable');
+    expect(context.storedConversations.has('inv-1')).toBe(false);
+    expect(context.delivered).toHaveLength(0);
+    expect(context.lifecycleEmissions).toHaveLength(0);
+
+    await context.sweep();
+    expect(context.delivered).toHaveLength(0);
   });
 
   it('recovers a failed fallback through the sweep without replacing the original error', async () => {
