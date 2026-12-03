@@ -21,7 +21,12 @@ export type CallbackConversationResolverRelease = () => Promise<void>;
 
 export interface CallbackConversationResolution {
   conversationId: string;
-  /** Called when the turn is refused after resolution, before the round runs. Must not throw. */
+  /**
+   * Called only when the turn is refused before it contends for the conversation (identity,
+   * admission or validation failure). Never called for a busy, write-conflict or duplicate-key
+   * refusal, which means another turn runs in this resolution, nor once the write may have landed.
+   * Must not throw.
+   */
   release?: CallbackConversationResolverRelease;
 }
 

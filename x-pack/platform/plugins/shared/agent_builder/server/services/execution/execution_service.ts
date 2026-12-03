@@ -214,6 +214,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     const agentId = conversationParams?.agentId ?? this.requestedAgentId(params);
     // Resolved once the agent is known, which may be the stored conversation's, and before any
     // write: a caller refused here leaves no execution record, no conversation and no message.
+    // Never released once the turn contends for the conversation: the turn that won runs in it.
     const releaseResolution = resolvedConversation?.releaseResolution;
     let runAs: Awaited<ReturnType<typeof this.resolveExecutionIdentity>>;
     try {
@@ -256,7 +257,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       newConversation &&
       !(await this.isIdempotentReplay({ executionClient, executionId, metadata }))
         ? await this.deps.callbackDeliveryService.runOnBeforeNewConversation(newConversation)
-        : releaseResolution;
+        : undefined;
 
     // Reserved for the round this run opens, so its events are named after it.
     const roundId = uuidv4();

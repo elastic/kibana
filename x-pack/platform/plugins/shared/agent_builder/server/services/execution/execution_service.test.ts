@@ -2228,7 +2228,9 @@ describe('AgentExecutionService', () => {
       });
 
       it.each([
-        ['the opening message is refused as a conflict', 'conflict', 1],
+        ['the opening message is refused as a conflict', 'conflict', 0],
+        ['the conversation is busy', 'busy', 0],
+        ['the execution id already exists', 'duplicate-key', 0],
         ['the caller may not run the agent', 'forbidden', 1],
         ['the opening message write may have landed', 'write-failed', 0],
         ['the turn is accepted', 'accepted', 0],
@@ -2243,6 +2245,15 @@ describe('AgentExecutionService', () => {
           conversationClient.appendEvents.mockRejectedValueOnce(
             createConversationWriteConflictError({ conversationId: 'investigation-1' })
           );
+        } else if (scenario === 'busy') {
+          conversationClient.appendEvents.mockRejectedValueOnce(
+            createConversationBusyError({
+              conversationId: 'investigation-1',
+              activeExecutionId: 'other',
+            })
+          );
+        } else if (scenario === 'duplicate-key') {
+          mockExecutionClient.create.mockRejectedValueOnce(conflictError());
         } else if (scenario === 'write-failed') {
           conversationClient.appendEvents.mockRejectedValueOnce(
             new Error('read after write failed')
