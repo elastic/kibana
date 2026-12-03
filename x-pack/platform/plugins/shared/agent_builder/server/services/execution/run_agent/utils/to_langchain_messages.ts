@@ -83,8 +83,8 @@ export const noticeRendererFor = (
   const listed = new Set(conversation.attachmentTypes.map(({ type }) => type));
   return {
     ...renderer,
-    // Stored data (legacy refs, standalone events) only gets the instructions of the types the
-    // conversation lists, as legacy refs always did.
+    // Legacy refs only get the instructions of the types the conversation lists, as they always
+    // did. Events go through `render`, unfiltered: the conversation lists the type of every event.
     typeInstructions: (types) =>
       renderer.typeInstructions(types.filter((type) => listed.has(type))),
   };
