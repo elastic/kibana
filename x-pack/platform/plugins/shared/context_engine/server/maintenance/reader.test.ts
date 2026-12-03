@@ -10,6 +10,7 @@ import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import { MAINTENANCE_CHANGED_PAGE_SIZE } from '../../common/step_types/gather_maintenance';
 import type {
   ReadForgottenSessionMemoriesInput,
+  ReadForgottenSessionMemoriesResult,
   ReadLatestSessionMemoriesInput,
   SessionMemoryService,
   StoredMemoryRevision,
@@ -36,7 +37,10 @@ const searchResponse = (hits: Array<ReturnType<typeof collapsedHit>>) =>
 describe('createMaintenanceReader', () => {
   const setup = () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
-    const readForgotten = jest.fn<Promise<string[]>, [ReadForgottenSessionMemoriesInput]>();
+    const readForgotten = jest.fn<
+      Promise<ReadForgottenSessionMemoriesResult>,
+      [ReadForgottenSessionMemoriesInput]
+    >();
     const readLatest = jest.fn<
       Promise<Map<string, StoredSessionMemory>>,
       [ReadLatestSessionMemoriesInput]
@@ -192,18 +196,35 @@ describe('createMaintenanceReader', () => {
 
     it('reads the memories of the AI index forgotten since a time, as memory ids', async () => {
       const { reader, readForgotten } = setup();
-      readForgotten.mockResolvedValue(['sm-1', 'sm-2']);
+      readForgotten.mockResolvedValue({ ids: ['sm-1', 'sm-2'] });
 
-      await expect(reader.forgottenSessionMemories('2026-11-01T00:00:00.000Z')).resolves.toEqual([
-        'session-memory:sm-1',
-        'session-memory:sm-2',
-      ]);
+      await expect(
+        reader.forgottenSessionMemories('2026-11-01T00:00:00.000Z', undefined)
+      ).resolves.toEqual({ memoryIds: ['session-memory:sm-1', 'session-memory:sm-2'] });
       expect(readForgotten).toHaveBeenCalledWith({
         space: 'team-a',
         aiIndexId: 'support',
         since: '2026-11-01T00:00:00.000Z',
         size: 1000,
       });
+    });
+
+    it('continues after the cursor, and resumes after a full page', async () => {
+      const { reader, readForgotten } = setup();
+      readForgotten.mockResolvedValue({
+        ids: ['sm-2'],
+        next: { forgottenAt: '2026-11-02T00:00:00.000Z', id: 'sm-2' },
+      });
+
+      await expect(
+        reader.forgottenSessionMemories('2026-11-01T00:00:00.000Z', 'sm-1')
+      ).resolves.toEqual({
+        memoryIds: ['session-memory:sm-2'],
+        resume: { from: '2026-11-02T00:00:00.000Z', afterId: 'sm-2' },
+      });
+      expect(readForgotten).toHaveBeenCalledWith(
+        expect.objectContaining({ since: '2026-11-01T00:00:00.000Z', after: 'sm-1' })
+      );
     });
 
     it('gives each session memory as dreaming reads it, a forgotten one as deleted, and leaves out the rest', async () => {

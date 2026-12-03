@@ -51,6 +51,24 @@ const assertReadSpace = (space: string): void => {
   }
 };
 
+const afterCursor = (since: string, after: string | undefined): QueryDslQueryContainer => ({
+  bool: {
+    should: [
+      { range: { '@timestamp': { gt: since } } },
+      ...(after
+        ? [
+            {
+              bool: {
+                filter: [{ term: { '@timestamp': since } }, { range: { id: { gt: after } } }],
+              },
+            },
+          ]
+        : []),
+    ],
+    minimum_should_match: 1,
+  },
+});
+
 /** Whether a revision is the tombstone forget writes. */
 export const isTombstone = (revision: StoredSessionMemory): revision is StoredTombstone =>
   revision.deleted_at !== undefined;
@@ -328,12 +346,6 @@ export const createSessionMemoryService = (
 
   readRevised: async ({ space, aiIndexId, since, after, size }) => {
     assertReadSpace(space);
-    const afterCursor: QueryDslQueryContainer[] = [{ range: { '@timestamp': { gt: since } } }];
-    if (after) {
-      afterCursor.push({
-        bool: { filter: [{ term: { '@timestamp': since } }, { range: { id: { gt: after } } }] },
-      });
-    }
     const found = await esClient.search<StoredSessionMemory>({
       index: SESSION_MEMORY_DATA_STREAM,
       ignore_unavailable: true,
@@ -347,7 +359,7 @@ export const createSessionMemoryService = (
           filter: [
             { term: { space } },
             { term: { ai_index_id: aiIndexId } },
-            { bool: { should: afterCursor, minimum_should_match: 1 } },
+            afterCursor(since, after),
           ],
         },
       },
@@ -383,35 +395,46 @@ export const createSessionMemoryService = (
     return { memories, ...(next && { next }) };
   },
 
-  readForgotten: async ({ space, aiIndexId, since, size }) => {
+  readForgotten: async ({ space, aiIndexId, since, after, size }) => {
     assertReadSpace(space);
     const found = await esClient.search<StoredSessionMemory>({
       index: SESSION_MEMORY_DATA_STREAM,
       ignore_unavailable: true,
       allow_partial_search_results: false,
       size,
-      sort: [{ '@timestamp': 'desc' }],
+      sort: [{ '@timestamp': 'asc' }, { id: 'asc' }],
       collapse: { field: 'id' },
-      _source: ['id'],
+      _source: ['@timestamp', 'id'],
       query: {
         bool: {
           filter: [
             { term: { space } },
             { term: { ai_index_id: aiIndexId } },
-            { range: { '@timestamp': { gt: since } } },
+            afterCursor(since, after),
             { exists: { field: 'deleted_at' } },
           ],
         },
       },
     });
-    const candidateIds = found.hits.hits.flatMap(({ _source }) => (_source ? [_source.id] : []));
-    if (candidateIds.length === 0) {
-      return [];
+    const candidates = found.hits.hits.flatMap(({ _source }) => _source ?? []);
+    const last = candidates.at(-1);
+    if (!last) {
+      return { ids: [] };
     }
-    const revisions = await latestRevisionsOf(esClient, space, candidateIds);
-    return revisions
-      .filter((revision) => isTombstone(revision) && revision.ai_index_id.includes(aiIndexId))
-      .map(({ id }) => id);
+    const revisions = await latestRevisionsOf(
+      esClient,
+      space,
+      candidates.map(({ id }) => id)
+    );
+    const forgotten = new Set(
+      revisions
+        .filter((revision) => isTombstone(revision) && revision.ai_index_id.includes(aiIndexId))
+        .map(({ id }) => id)
+    );
+    return {
+      ids: candidates.flatMap(({ id }) => (forgotten.has(id) ? [id] : [])),
+      ...(candidates.length === size && { next: { forgottenAt: last['@timestamp'], id: last.id } }),
+    };
   },
 
   readLatest: async ({ space, ids }) => {

@@ -41,7 +41,7 @@ import {
   isVisibleInSpace,
   samePermissions,
 } from '../dreaming/permissions';
-import type { MaintenanceReader } from './reader';
+import type { ChangeCursor, MaintenanceReader } from './reader';
 import { citedReadableMemoryIds, sourceVerdictOf } from './sources';
 
 const OPEN_AUDIENCE = 'open';
@@ -110,6 +110,18 @@ const newestFirst = (a: DreamedKi, b: DreamedKi): number =>
 
 const pairOf = (id: string, otherId: string): string => JSON.stringify([id, otherId].sort());
 
+/** The earlier cursor: changes and forgets are both read on from the one a run resumes at. */
+const earlierOf = (
+  cursor: ChangeCursor | undefined,
+  other: ChangeCursor | undefined
+): ChangeCursor | undefined => {
+  if (!cursor || !other) {
+    return cursor ?? other;
+  }
+  const difference = Date.parse(cursor.from) - Date.parse(other.from);
+  return difference < 0 || (difference === 0 && cursor.afterId <= other.afterId) ? cursor : other;
+};
+
 /** Collects what memory maintenance reviews in one run, as batches for the model and fixes. */
 export const gatherMaintenance = async (
   reader: MaintenanceReader,
@@ -135,6 +147,7 @@ export const gatherMaintenance = async (
   };
 
   const changed = await reader.changedSince(since, afterId);
+  const forgotten = await reader.forgottenSessionMemories(since, afterId);
   const positionOf = new Map(changed.kis.map(({ id }, position) => [id, position]));
   changed.kis.forEach((ki, position) => {
     if (isReviewable(ki) && ki.governance?.provenance?.updated_by?.uri !== writerUri) {
@@ -144,7 +157,7 @@ export const gatherMaintenance = async (
 
   const deletedMemoryIds = [
     ...changed.kis.filter((ki) => isMemory(ki) && isKiDeleted(ki)).map(({ id }) => id),
-    ...(await reader.forgottenSessionMemories(since)),
+    ...forgotten.memoryIds,
   ];
   const citingDeleted = deletedMemoryIds.length
     ? await reader.citing(deletedMemoryIds.map(memoryUri), 'items')
@@ -486,10 +499,11 @@ export const gatherMaintenance = async (
     return cause === undefined ? [] : [cause];
   });
   // Resumes before the first change whose items did not fit, but always past the first change.
-  const resume =
+  const changedResume =
     droppedCauses.length > 0
       ? changed.cursors[Math.max(Math.min(...droppedCauses), 1) - 1]
       : changed.resume;
+  const resume = earlierOf(changedResume, forgotten.resume);
   const firstDroppedSweep = swept.findIndex(({ id }) => dropped.has(id));
   const lastSwept = swept.at(-1)?.id;
   const sweepAfter =

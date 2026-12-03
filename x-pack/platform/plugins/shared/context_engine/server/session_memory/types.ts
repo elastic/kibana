@@ -91,8 +91,17 @@ export interface ReadForgottenSessionMemoriesInput {
   aiIndexId: string;
   /** ISO date: reads the tombstones written after it. */
   since: string;
+  /** The id of the last memory read at `since`: continues after it. */
+  after?: string;
   /** The most memories one read looks at. */
   size: number;
+}
+
+export interface ReadForgottenSessionMemoriesResult {
+  /** The ids of the memories forgotten in the window, oldest first. */
+  ids: string[];
+  /** Where the read stopped, set only when it looked at `size` memories: more may follow. */
+  next?: { forgottenAt: string; id: string };
 }
 
 export interface ReadLatestSessionMemoriesInput {
@@ -143,7 +152,9 @@ export interface SessionMemoryService {
    */
   readByIds(input: ReadSessionMemoriesByIdsInput): Promise<SessionMemory[]>;
   /** Returns the ids of the memories forgotten since a time, across all users of a space. */
-  readForgotten(input: ReadForgottenSessionMemoriesInput): Promise<string[]>;
+  readForgotten(
+    input: ReadForgottenSessionMemoriesInput
+  ): Promise<ReadForgottenSessionMemoriesResult>;
   /** Returns the latest revision of each memory, tombstones included, across all users of a space. */
   readLatest(input: ReadLatestSessionMemoriesInput): Promise<Map<string, StoredSessionMemory>>;
 }

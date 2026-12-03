@@ -8,7 +8,7 @@
 import { accessPatternAttributes, renderContent } from '../dreaming/access_patterns';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
 import { gatherMaintenance, type GatherOptions } from './gather';
-import type { ChangedPage, MaintenanceReader } from './reader';
+import type { ChangeCursor, ChangedPage, MaintenanceReader } from './reader';
 
 const WRITER = 'workflow://system-context-engine-maintenance-a';
 const deleted = { lifecycle: { status: 'deleted' as const } };
@@ -78,10 +78,12 @@ const fakeReader = (
     resume,
     similar = {},
     forgotten = [],
+    forgottenResume,
   }: Partial<Omit<ChangedPage, 'cursors'>> & {
     changed?: DreamedKi[];
     similar?: Record<string, string[]>;
     forgotten?: string[];
+    forgottenResume?: ChangeCursor;
   } = {}
 ): MaintenanceReader => {
   const byId = new Map(stored.map((ki) => [ki.id, ki]));
@@ -107,7 +109,10 @@ const fakeReader = (
         .slice(0, size),
     similar: async (items) =>
       new Map(items.map((ki) => [ki.id, (similar[ki.id] ?? []).map((id) => byId.get(id)!)])),
-    forgottenSessionMemories: async () => forgotten,
+    forgottenSessionMemories: async () => ({
+      memoryIds: forgotten,
+      ...(forgottenResume && { resume: forgottenResume }),
+    }),
     sessionMemories: byIds,
   };
 };
@@ -309,6 +314,50 @@ describe('gatherMaintenance', () => {
     expect(output.counts.lost_sources).toBe(1);
     expect(output.resume_from).toBe('');
   });
+
+  it('resumes after the last forget read when more were forgotten than one read takes', async () => {
+    const stored = [
+      sessionMemory('sm-1', { governance: deleted, content: undefined }),
+      fact('fact-lost', { references: derivedFromSessionMemories('sm-1') }),
+    ];
+    const forgottenResume = { from: '2026-11-01T12:00:00.000Z', afterId: 'sm-1' };
+
+    const output = await gatherMaintenance(
+      fakeReader(stored, { forgotten: ['session-memory:sm-1'], forgottenResume }),
+      options
+    );
+
+    expect(output.fixes).toEqual([
+      { id: 'fact-lost', change: 'tombstoned', reason: 'Every memory it came from was deleted.' },
+    ]);
+    expect(output.resume_from).toBe(forgottenResume.from);
+    expect(output.resume_after_id).toBe(forgottenResume.afterId);
+  });
+
+  it.each([
+    [
+      'the forgets stop first',
+      { from: '2026-11-02T00:00:00.001Z', afterId: 'sm-9' },
+      { from: '2026-11-02T00:00:00.001Z', afterId: 'sm-9' },
+    ],
+    ['the changes stop first', { from: '2026-11-02T00:00:00.005Z', afterId: 'sm-9' }, cursorAt(3)],
+    [
+      'both stop at the same time',
+      { from: cursorAt(3).from, afterId: 'a-0' },
+      { from: cursorAt(3).from, afterId: 'a-0' },
+    ],
+  ])(
+    'resumes at the earlier of the changes and the forgets when %s',
+    async (_, forgottenResume, expected) => {
+      const output = await gatherMaintenance(
+        fakeReader([], { resume: cursorAt(3), forgottenResume }),
+        options
+      );
+
+      expect(output.resume_from).toBe(expected.from);
+      expect(output.resume_after_id).toBe(expected.afterId);
+    }
+  );
 
   it('resumes past every change when an item citing a forgotten session memory does not fit', async () => {
     const changed = Array.from({ length: 100 }, (_, index) =>

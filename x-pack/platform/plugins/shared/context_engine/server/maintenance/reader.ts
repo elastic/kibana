@@ -75,6 +75,13 @@ export interface ChangedPage {
   resume?: ChangeCursor;
 }
 
+export interface ForgottenPage {
+  /** The memory ids of the session memories of the AI index forgotten after the cursor. */
+  memoryIds: string[];
+  /** Where the next run continues, when this page was full. */
+  resume?: ChangeCursor;
+}
+
 /** What memory maintenance reads from an AI index. */
 export interface MaintenanceReader {
   changedSince: (since: string, afterId: string | undefined) => Promise<ChangedPage>;
@@ -86,8 +93,8 @@ export interface MaintenanceReader {
   sweep: (afterId: string | undefined, size: number) => Promise<DreamedKi[]>;
   /** The newest revisions of the items most similar to each, by id; may include deleted ones. */
   similar: (items: readonly DreamedKi[], size: number) => Promise<Map<string, DreamedKi[]>>;
-  /** The memory ids of the session memories of the AI index forgotten after `since`. */
-  forgottenSessionMemories: (since: string) => Promise<string[]>;
+  /** The session memories of the AI index forgotten after the cursor, oldest first. */
+  forgottenSessionMemories: (since: string, afterId: string | undefined) => Promise<ForgottenPage>;
   /** Each session memory the AI index can read, or a deleted one where it was forgotten. */
   sessionMemories: (memoryIds: readonly string[]) => Promise<Map<string, DreamedKi>>;
 }
@@ -327,15 +334,19 @@ export const createMaintenanceReader = ({
       );
     },
 
-    forgottenSessionMemories: async (since) =>
-      (
-        await sessionMemoryService.readForgotten({
-          space: spaceId,
-          aiIndexId,
-          since,
-          size: FORGOTTEN_READ_SIZE,
-        })
-      ).map((id) => `${SESSION_MEMORY_ID_PREFIX}${id}`),
+    forgottenSessionMemories: async (since, afterId) => {
+      const { ids, next } = await sessionMemoryService.readForgotten({
+        space: spaceId,
+        aiIndexId,
+        since,
+        ...(afterId && { after: afterId }),
+        size: FORGOTTEN_READ_SIZE,
+      });
+      return {
+        memoryIds: ids.map((id) => `${SESSION_MEMORY_ID_PREFIX}${id}`),
+        ...(next && { resume: { from: next.forgottenAt, afterId: next.id } }),
+      };
+    },
 
     sessionMemories: async (memoryIds) => {
       const ids = [...new Set(memoryIds)].flatMap((memoryId) =>

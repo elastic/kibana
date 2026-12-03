@@ -933,21 +933,26 @@ describe('createSessionMemoryService', () => {
         .mockResolvedValueOnce(searchResponse([tombstone('memory-2')]))
         .mockResolvedValueOnce(searchResponse([tombstone('memory-2')]));
 
-      await expect(service.readForgotten(input)).resolves.toEqual(['memory-2']);
+      await expect(service.readForgotten(input)).resolves.toEqual({ ids: ['memory-2'] });
       expect(esClient.search.mock.calls[0][0]).toEqual({
         index: SESSION_MEMORY_DATA_STREAM,
         ignore_unavailable: true,
         allow_partial_search_results: false,
         size: 10,
-        sort: [{ '@timestamp': 'desc' }],
+        sort: [{ '@timestamp': 'asc' }, { id: 'asc' }],
         collapse: { field: 'id' },
-        _source: ['id'],
+        _source: ['@timestamp', 'id'],
         query: {
           bool: {
             filter: [
               { term: { space: 'default' } },
               { term: { ai_index_id: 'ops-memory' } },
-              { range: { '@timestamp': { gt: input.since } } },
+              {
+                bool: {
+                  should: [{ range: { '@timestamp': { gt: input.since } } }],
+                  minimum_should_match: 1,
+                },
+              },
               { exists: { field: 'deleted_at' } },
             ],
           },
@@ -971,7 +976,9 @@ describe('createSessionMemoryService', () => {
         .mockResolvedValueOnce(searchResponse([tombstone('memory-2'), tombstone('memory-5')]))
         .mockResolvedValueOnce(searchResponse([tombstone('memory-2'), tombstone('memory-5')]));
 
-      await expect(service.readForgotten(input)).resolves.toEqual(['memory-2', 'memory-5']);
+      await expect(service.readForgotten(input)).resolves.toEqual({
+        ids: ['memory-2', 'memory-5'],
+      });
       expect(esClient.search.mock.calls[0][0]?.query?.bool?.filter).toContainEqual({
         exists: { field: 'deleted_at' },
       });
@@ -995,13 +1002,51 @@ describe('createSessionMemoryService', () => {
           ])
         );
 
-      await expect(service.readForgotten(input)).resolves.toEqual(['memory-2']);
+      await expect(service.readForgotten(input)).resolves.toEqual({ ids: ['memory-2'] });
+    });
+
+    it('stops after a full page, where the next read continues', async () => {
+      const found = [
+        tombstone('memory-2', { '@timestamp': '2026-11-09T09:30:00.000Z' }),
+        tombstone('memory-3', { '@timestamp': '2026-11-09T09:31:00.000Z' }),
+      ];
+      esClient.search
+        .mockResolvedValueOnce(searchResponse(found))
+        .mockResolvedValueOnce(searchResponse([...found].reverse()));
+
+      await expect(service.readForgotten({ ...input, size: 2 })).resolves.toEqual({
+        ids: ['memory-2', 'memory-3'],
+        next: { forgottenAt: '2026-11-09T09:31:00.000Z', id: 'memory-3' },
+      });
+    });
+
+    it('continues after the last memory read at the same time', async () => {
+      esClient.search.mockResolvedValueOnce(searchResponse([]));
+
+      await service.readForgotten({ ...input, after: 'memory-7' });
+
+      expect(esClient.search.mock.calls[0][0]?.query?.bool?.filter).toContainEqual({
+        bool: {
+          should: [
+            { range: { '@timestamp': { gt: input.since } } },
+            {
+              bool: {
+                filter: [
+                  { term: { '@timestamp': input.since } },
+                  { range: { id: { gt: 'memory-7' } } },
+                ],
+              },
+            },
+          ],
+          minimum_should_match: 1,
+        },
+      });
     });
 
     it('reads nothing more when nothing was forgotten', async () => {
       esClient.search.mockResolvedValueOnce(searchResponse([]));
 
-      await expect(service.readForgotten(input)).resolves.toEqual([]);
+      await expect(service.readForgotten(input)).resolves.toEqual({ ids: [] });
       expect(esClient.search).toHaveBeenCalledTimes(1);
     });
 
