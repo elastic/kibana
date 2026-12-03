@@ -8,19 +8,26 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { ContextSwitcher } from './context_switcher';
 import type { ContextSwitcherProps, SpaceItem } from './types';
 import userEvent from '@testing-library/user-event';
 import { waitForEuiPopoverClose, waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 
 const buildSpaces = (): SpaceItem[] => [
-  { id: 'default', name: 'Default', solution: 'Security', solutionIcon: 'logoSecurity' },
+  {
+    id: 'default',
+    name: 'Default',
+    solution: 'Security',
+    solutionIcon: 'logoSecurity',
+    badge: <span data-test-subj="space-badge-default">Security badge</span>,
+  },
   {
     id: 'obs',
     name: 'Observability',
     solution: 'Observability',
     solutionIcon: 'logoObservability',
+    badge: <span data-test-subj="space-badge-obs">Observability badge</span>,
   },
   { id: 'marketing', name: 'Marketing' },
 ];
@@ -54,6 +61,7 @@ const buildProps = (overrides?: Partial<ContextSwitcherProps>): ContextSwitcherP
     items: buildSpaces(),
     onSelect: jest.fn(),
   },
+  allowSpaceSolutionVisibility: true,
   ...overrides,
 });
 
@@ -341,5 +349,103 @@ describe('ContextSwitcher', () => {
     expect(calls.reduce((a, b) => a + b, 0)).toBe(1);
     await waitForEuiPopoverClose();
     expect(trigger).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  describe('space solution visibility', () => {
+    const openPopover = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByTestId('contextSwitcherTriggerButton'));
+      await waitForEuiPopoverOpen();
+    };
+
+    it('shows the solution badge in the spaces list when allowSpaceSolutionVisibility is true', async () => {
+      const user = userEvent.setup();
+      render(<ContextSwitcher {...buildProps({ allowSpaceSolutionVisibility: true })} />);
+
+      await openPopover(user);
+
+      expect(screen.getByTestId('space-badge-default')).toBeInTheDocument();
+      expect(screen.getByTestId('space-badge-obs')).toBeInTheDocument();
+    });
+
+    it('hides the solution badge in the spaces list when allowSpaceSolutionVisibility is false', async () => {
+      const user = userEvent.setup();
+      render(<ContextSwitcher {...buildProps({ allowSpaceSolutionVisibility: false })} />);
+
+      await openPopover(user);
+
+      expect(screen.getByTestId('space-default')).toBeInTheDocument();
+      expect(screen.queryByTestId('space-badge-default')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('space-badge-obs')).not.toBeInTheDocument();
+    });
+
+    it('hides the solution badge in the spaces panel when allowSpaceSolutionVisibility is false', async () => {
+      // EuiContextMenu panels keep `pointer-events: none` until their CSS animation ends, which never fires in jsdom.
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      render(
+        <ContextSwitcher
+          {...buildProps({
+            allowSpaceSolutionVisibility: false,
+            environmentContext: buildEnvironmentContext({ environmentType: 'deployment' }),
+          })}
+        />
+      );
+
+      await openPopover(user);
+      await user.click(screen.getByTestId('contextSwitcherSpacesRow'));
+
+      expect(await screen.findByTestId('space-obs')).toBeInTheDocument();
+      expect(screen.queryByTestId('space-badge-obs')).not.toBeInTheDocument();
+    });
+
+    it('shows the active space solution on the spaces row of a deployment when allowSpaceSolutionVisibility is true', async () => {
+      const user = userEvent.setup();
+      render(
+        <ContextSwitcher
+          {...buildProps({
+            allowSpaceSolutionVisibility: true,
+            environmentContext: buildEnvironmentContext({ environmentType: 'deployment' }),
+          })}
+        />
+      );
+
+      await openPopover(user);
+
+      expect(screen.getByTestId('contextSwitcherSpacesRow')).toHaveTextContent('Security space');
+    });
+
+    it('does not show the active space solution on the spaces row of a deployment when allowSpaceSolutionVisibility is false', async () => {
+      const user = userEvent.setup();
+      render(
+        <ContextSwitcher
+          {...buildProps({
+            allowSpaceSolutionVisibility: false,
+            environmentContext: buildEnvironmentContext({ environmentType: 'deployment' }),
+          })}
+        />
+      );
+
+      await openPopover(user);
+
+      const row = screen.getByTestId('contextSwitcherSpacesRow');
+      expect(row).not.toHaveTextContent('Security space');
+      expect(row).toHaveTextContent('Space');
+    });
+
+    it('updates the open popover when allowSpaceSolutionVisibility changes', async () => {
+      const user = userEvent.setup();
+      const props = buildProps({ allowSpaceSolutionVisibility: false });
+
+      const { rerender } = render(<ContextSwitcher {...props} />);
+      await openPopover(user);
+      expect(screen.queryByTestId('space-badge-default')).not.toBeInTheDocument();
+
+      rerender(<ContextSwitcher {...props} allowSpaceSolutionVisibility />);
+      expect(await screen.findByTestId('space-badge-default')).toBeInTheDocument();
+
+      rerender(<ContextSwitcher {...props} allowSpaceSolutionVisibility={false} />);
+      await waitFor(() =>
+        expect(screen.queryByTestId('space-badge-default')).not.toBeInTheDocument()
+      );
+    });
   });
 });

@@ -78,6 +78,8 @@ export interface ContextSwitcherProps {
   footerLinks?: LinksListItem[];
   /** Called when the popover opens. */
   onOpen?: () => void;
+  /** Whether to show the space solution (the badge in the spaces list and the active space's solution description). */
+  allowSpaceSolutionVisibility: boolean;
 }
 
 export interface ContextRowModel {

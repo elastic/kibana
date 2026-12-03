@@ -50,12 +50,12 @@ export interface SpacesListViewProps {
   readonly onSelect: SelectableListProps['onSelect'];
 }
 
-export const mapSpaceToSelectableItem = (space: SpaceItem, activeId: string): SelectableListItem => ({
+export const mapSpaceToSelectableItem = (space: SpaceItem, activeId: string, allowSpaceSolutionVisibility: boolean): SelectableListItem => ({
   id: space.id,
   label: space.name,
   checked: space.id === activeId,
   prepend: space.avatar?.('s') ?? <EuiAvatar type="space" name={space.name} size="s" />,
-  append: space.badge,
+  append: allowSpaceSolutionVisibility ? space.badge : undefined,
   'data-test-subj': `space-${space.id}`,
 });
 
