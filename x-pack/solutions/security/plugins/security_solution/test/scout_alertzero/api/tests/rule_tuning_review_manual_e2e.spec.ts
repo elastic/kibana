@@ -70,6 +70,7 @@ apiTest.describe(
             proxy: startedProxy(),
             query: OVERBROAD_QUERY,
             autonomy: 'manual',
+            // Never used: dismissing the entry gate ends the review before the diagnosis.
             proposal: QUERY_PROPOSAL,
             decisions: ['dismiss'],
           },
