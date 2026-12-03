@@ -27,7 +27,6 @@ import { SecuritySolutionPageWrapper } from '../../common/components/page_wrappe
 import { HeaderPage } from '../../common/components/header_page';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useKibana } from '../../common/lib/kibana';
-import { ENTITY_ANALYTICS } from '../../app/translations';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
 import { useApprovedLists } from '../components/ai_security/hooks/use_approved_lists';
 import { ApprovedToolsControl } from '../components/ai_security/components/approved_tools_control';
@@ -195,7 +194,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
         title={PAGE_TITLE}
         subtitle={[PAGE_DESCRIPTION]}
         badgeOptions={{ beta: true, text: POC_BADGE }}
-        backOptions={{ pageId: SecurityPageName.entityAnalyticsHomePage, text: ENTITY_ANALYTICS }}
         rightSideItems={[<HuntAiAgentsButton key="huntWithAi" />]}
       />
       <EuiTabs data-test-subj="aiSecurityTabs">
@@ -426,7 +424,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
           </EuiPanel>
         </>
       )}
-      <SpyRoute pageName={SecurityPageName.entityAnalyticsAiSecurity} />
+      <SpyRoute pageName={SecurityPageName.aiSecurity} />
     </SecuritySolutionPageWrapper>
   );
 };

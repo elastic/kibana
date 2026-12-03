@@ -76,9 +76,9 @@ export const createNavigationTree = (
       defaultNavigationTree.cases(),
       defaultNavigationTree.entityAnalytics(),
       {
-        id: SecurityPageName.entityAnalyticsAiSecurity,
+        id: SecurityPageName.aiSecurity,
         icon: 'sparkles',
-        link: securityLink(SecurityPageName.entityAnalyticsAiSecurity),
+        link: securityLink(SecurityPageName.aiSecurity),
       },
       defaultNavigationTree.explore(),
       defaultNavigationTree.investigations(),

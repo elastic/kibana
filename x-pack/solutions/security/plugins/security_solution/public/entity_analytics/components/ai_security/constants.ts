@@ -6,7 +6,7 @@
  */
 
 /** Path of the AI security page, under the Security app. Proof of concept, behind `entityAnalyticsAiSecurityPoc`. */
-export const ENTITY_ANALYTICS_AI_SECURITY_PATH = '/entity_analytics_ai_security' as const;
+export const AI_SECURITY_PATH = '/ai_security' as const;
 
 export const AI_SECURITY_SCOPE_ID = 'entity-analytics-ai-security';
 

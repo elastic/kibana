@@ -28,7 +28,7 @@ import { EntityAnalyticsNewHomePage } from './pages/entity_analytics_new_home_pa
 import { useIsExperimentalFeatureEnabled } from '../common/hooks/use_experimental_features';
 import { useKibana } from '../common/lib/kibana';
 import { EntityAnalyticsAiSecurityPage } from './pages/entity_analytics_ai_security_page';
-import { ENTITY_ANALYTICS_AI_SECURITY_PATH } from './components/ai_security/constants';
+import { AI_SECURITY_PATH } from './components/ai_security/constants';
 
 // ---- Management routes ----
 const EntityAnalyticsManagementWrapper = () => (
@@ -172,7 +172,7 @@ const EntityAnalyticsAiSecurityContainer: React.FC = React.memo(() => {
     <Routes>
       {isAiSecurityPocEnabled && (
         <Route
-          path={ENTITY_ANALYTICS_AI_SECURITY_PATH}
+          path={AI_SECURITY_PATH}
           exact
           render={() => (
             <PluginTemplateWrapper>
@@ -224,10 +224,10 @@ export const routes = [
     ),
   },
   {
-    path: ENTITY_ANALYTICS_AI_SECURITY_PATH,
+    path: AI_SECURITY_PATH,
     component: withSecurityRoutePageWrapper(
       EntityAnalyticsAiSecurityContainer,
-      SecurityPageName.entityAnalyticsAiSecurity
+      SecurityPageName.aiSecurity
     ),
   },
   {

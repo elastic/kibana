@@ -43,7 +43,7 @@ export const getNavCategories = (
       type: LinkCategoryType.separator,
       linkIds: [
         SecurityPageName.entityAnalyticsHomePage,
-        SecurityPageName.entityAnalyticsAiSecurity,
+        SecurityPageName.aiSecurity,
         SecurityPageName.exploreLanding,
         SecurityPageName.timelines,
         SecurityPageName.threatIntelligence,

@@ -15,7 +15,8 @@ export const PAGE_TITLE = i18n.translate(
 export const PAGE_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.pageDescription',
   {
-    defaultMessage: 'The AI coding tools your people use, and what they did with them.',
+    defaultMessage:
+      'What AI tools did in your environment. Each source is counted in its own unit, and each row opens its own evidence.',
   }
 );
 
@@ -561,7 +562,7 @@ export const STORE_ADDS_LINE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.storeAdds',
   {
     defaultMessage:
-      'Turn on Entity Store to add each agent\u2019s risk, watchlists and the person it works for.',
+      'Turn on Entity Store to add the person behind each account and their risk.',
   }
 );
 export const STORE_ONLY_AGENTS = (count: number) =>

@@ -13,7 +13,7 @@ import {
 } from '../../common/constants';
 import type { LinkItem } from '../common/links/types';
 import { ENTITY_ANALYTICS } from '../app/translations';
-import { ENTITY_ANALYTICS_AI_SECURITY_PATH } from './components/ai_security/constants';
+import { AI_SECURITY_PATH } from './components/ai_security/constants';
 
 export const entityAnalyticsLinks: LinkItem = {
   id: SecurityPageName.entityAnalyticsHomePage,
@@ -32,15 +32,15 @@ export const entityAnalyticsLinks: LinkItem = {
 };
 
 /** The AI security page. Proof of concept, behind `entityAnalyticsAiSecurityPoc`. */
-export const entityAnalyticsAiSecurityLinks: LinkItem = {
-  id: SecurityPageName.entityAnalyticsAiSecurity,
-  title: i18n.translate('xpack.securitySolution.appLinks.entityAnalyticsAiSecurity', {
+export const aiSecurityLinks: LinkItem = {
+  id: SecurityPageName.aiSecurity,
+  title: i18n.translate('xpack.securitySolution.appLinks.aiSecurity', {
     defaultMessage: 'AI security',
   }),
-  path: ENTITY_ANALYTICS_AI_SECURITY_PATH,
+  path: AI_SECURITY_PATH,
   globalNavPosition: 7.5,
   globalSearchKeywords: [
-    i18n.translate('xpack.securitySolution.appLinks.entityAnalyticsAiSecurity.agents', {
+    i18n.translate('xpack.securitySolution.appLinks.aiSecurity.agents', {
       defaultMessage: 'AI agents',
     }),
   ],
