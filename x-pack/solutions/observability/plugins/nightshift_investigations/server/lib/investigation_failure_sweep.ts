@@ -11,7 +11,7 @@ import { ExecutionStatus, ExecutionType } from '@kbn/workflows';
 import {
   NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
   NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
-  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import type { GetTriggerEmitter } from '../types';
 import type { GetWorkflowsManagement } from '../routes/types';
@@ -92,7 +92,7 @@ const validateSweepWorkflow = async ({
   const installed = await management.getWorkflow(workflowId, spaceId, request);
   if (
     !installed ||
-    installed.originManagedWorkflowId !== NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID
+    installed.originManagedWorkflowId !== NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID
   ) {
     throw new Error('Failure reconciliation must run from the managed sweep workflow');
   }
