@@ -68,13 +68,7 @@ describe('cutIndexForThread', () => {
     expect(cutIndexForThread(events)).toBe(twoRounds.length);
   });
 
-  it('extends the default cut over trailing standalone messages', () => {
-    const standalone = { ...userMessageEvent('standalone'), id: 'standalone-message' };
-
-    expect(cutIndexForThread([...twoRounds, standalone])).toBe(twoRounds.length + 1);
-  });
-
-  it('extends the default cut over the attachment events of a trailing message', () => {
+  it('leaves trailing messages without an answer out of the default cut', () => {
     const message = { ...userMessageEvent('no-run'), id: 'no-run-message' };
     const attachment: AttachmentAddedEvent = {
       id: 'attachment-added',
@@ -91,7 +85,7 @@ describe('cutIndexForThread', () => {
       },
     };
 
-    expect(cutIndexForThread([...twoRounds, message, attachment])).toBe(twoRounds.length + 2);
+    expect(cutIndexForThread([...twoRounds, message, attachment])).toBe(twoRounds.length);
   });
 
   it('leaves a running round out by default, even after a steer sent into it', () => {
@@ -108,62 +102,48 @@ describe('cutIndexForThread', () => {
     expect(cutIndexForThread([...r1, ...running, steer])).toBe(r1.length);
   });
 
-  it('cuts a failed turn in by default, since it ended', () => {
+  it('cuts a failed round in by default', () => {
     const events = [...completedRoundTimeline('r1'), ...failedExec0Timeline('r2')];
 
     expect(cutIndexForThread(events)).toBe(events.length);
   });
 
-  it('leaves a round paused on a prompt out of the default cut', () => {
-    const events = [...completedRoundTimeline('r1'), ...pausedRoundTimeline('r2')];
+  it.each([
+    ['aborted', abortedExec0Timeline('r2')],
+    ['paused', pausedRoundTimeline('r2')],
+  ])('leaves a %s round out of the default cut', (_, round) => {
+    const r1 = completedRoundTimeline('r1');
 
-    expect(cutIndexForThread(events)).toBe(completedRoundTimeline('r1').length);
+    expect(cutIndexForThread([...r1, ...round])).toBe(r1.length);
   });
 
-  it('cuts just before a user message', () => {
-    expect(cutIndexForThread(twoRounds, 'r2::user_message')).toBe(
-      completedRoundTimeline('r1').length
-    );
-  });
-
-  it('cuts just after an execution terminated event', () => {
+  it('cuts just after an agent response', () => {
     const terminal = terminalOf(twoRounds, 'r1');
 
     expect(cutIndexForThread(twoRounds, terminal.id)).toBe(twoRounds.indexOf(terminal) + 1);
   });
 
-  it.each([
-    ['failed', failedExec0Timeline('r2')],
-    ['aborted', abortedExec0Timeline('r2')],
-  ])('cuts just after a %s run', (_, round) => {
-    const events = [...completedRoundTimeline('r1'), ...round, ...completedRoundTimeline('r3')];
-    const end = round[round.length - 1];
+  it('cuts just after a failed run', () => {
+    const failed = failedExec0Timeline('r2');
+    const events = [...completedRoundTimeline('r1'), ...failed, ...completedRoundTimeline('r3')];
+    const end = failed[failed.length - 1];
 
     expect(cutIndexForThread(events, end.id)).toBe(events.indexOf(end) + 1);
   });
 
-  it('refuses a cut at a turn paused on a prompt', () => {
-    const events = [...completedRoundTimeline('r1'), ...pausedRoundTimeline('r2')];
+  it.each([
+    ['aborted', abortedExec0Timeline('r2')],
+    ['paused', pausedRoundTimeline('r2')],
+  ])('refuses a cut at the end of a %s round', (_, round) => {
+    const events = [...completedRoundTimeline('r1'), ...round];
 
-    expect(() => cutIndexForThread(events, terminalOf(events, 'r2').id)).toThrow(
-      /is not supported/
-    );
+    expect(() => cutIndexForThread(events, round[round.length - 1].id)).toThrow(/is not supported/);
   });
 
-  it('refuses a cut before a steer sent during a run', () => {
-    const steer = {
-      ...userMessageEvent('steer'),
-      id: 'steer-message',
-      data: { message: 'focus on errors', steer: { execution_id: 'r2::execution' } },
-    } as TimelineEvent;
-    const events = [...twoRounds, steer];
-
-    expect(() => cutIndexForThread(events, steer.id)).toThrow(/is not supported/);
-  });
-
-  it('refuses a cut at any other event or an unknown id', () => {
+  it('refuses a cut at a user message, any other event or an unknown id', () => {
     const started = twoRounds.find((event) => event.type === TimelineEventType.executionStarted);
 
+    expect(() => cutIndexForThread(twoRounds, 'r2::user_message')).toThrow(/is not supported/);
     expect(() => cutIndexForThread(twoRounds, started?.id)).toThrow(/is not supported/);
     expect(() => cutIndexForThread(twoRounds, 'missing')).toThrow(/is not supported/);
   });
@@ -171,7 +151,7 @@ describe('cutIndexForThread', () => {
 
 describe('copyForThread', () => {
   it('copies events up to the cut unchanged, with their rounds', () => {
-    const copy = copyForThread(conversationOf(twoRounds), 'r2::user_message');
+    const copy = copyForThread(conversationOf(twoRounds), 'r1::execution_terminated');
 
     expect(copy.events).toEqual(completedRoundTimeline('r1'));
     expect(copy.rounds.map(({ id }) => id)).toEqual(['r1']);
@@ -188,7 +168,7 @@ describe('copyForThread', () => {
       })),
     };
 
-    const copy = copyForThread(stale, 'r2::user_message');
+    const copy = copyForThread(stale, 'r1::execution_terminated');
 
     expect(copy.rounds).toEqual(eventsToRounds(completedRoundTimeline('r1')));
   });
@@ -197,25 +177,33 @@ describe('copyForThread', () => {
     expect(copyForThread(conversationOf([]))).toEqual({ events: [], rounds: [] });
   });
 
-  it('keeps the compaction summary when every round it covers is copied', () => {
+  it('keeps the compaction summary when its cursor is copied', () => {
     const summary = summaryOf({
       covered_round_ids: ['r1'],
       summarized_up_to: { event_id: terminalOf(twoRounds, 'r1').id },
     });
 
-    const copy = copyForThread(conversationOf(twoRounds, summary), 'r2::user_message');
+    const copy = copyForThread(conversationOf(twoRounds, summary), 'r1::execution_terminated');
 
     expect(copy.compactionSummary).toBe(summary);
   });
 
-  it('drops the compaction summary when it covers a round past the cut', () => {
+  it('drops the compaction summary when its cursor is past the cut', () => {
     const summary = summaryOf({
       summarized_round_count: 2,
       covered_round_ids: ['r1', 'r2'],
       summarized_up_to: { event_id: terminalOf(twoRounds, 'r2').id },
     });
 
-    const copy = copyForThread(conversationOf(twoRounds, summary), 'r2::user_message');
+    const copy = copyForThread(conversationOf(twoRounds, summary), 'r1::execution_terminated');
+
+    expect(copy.compactionSummary).toBeUndefined();
+  });
+
+  it('drops a legacy compaction summary without a cursor', () => {
+    const summary = summaryOf({ covered_round_ids: ['r1'] });
+
+    const copy = copyForThread(conversationOf(twoRounds, summary), 'r1::execution_terminated');
 
     expect(copy.compactionSummary).toBeUndefined();
   });

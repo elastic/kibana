@@ -9,8 +9,8 @@ import { renderHook, act } from '@testing-library/react';
 import * as useLocalStorage from 'react-use/lib/useLocalStorage';
 import { useRulesListFilterStore } from './use_rules_list_filter_store';
 
-jest.mock('@kbn/kibana-utils-plugin/public');
-const { createKbnUrlStateStorage } = jest.requireMock('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser');
+const { createKbnUrlStateStorage } = jest.requireMock('@kbn/kibana-utils-browser');
 
 const useUrlStateStorageGetMock = jest.fn();
 const useUrlStateStorageSetMock = jest.fn();
