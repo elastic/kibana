@@ -62,6 +62,28 @@ const DIRECTION_LABELS: Record<ScorecardVerdict, string> = {
   unknown: '',
 };
 
+// Status markers read in the HTML the email connector renders and in the plain-text part alike.
+const VERDICT_MARKERS: Partial<Record<ScorecardVerdict, string>> = { better: '🟢', worse: '🔴' };
+
+const RATING_MARKERS: Record<VitalRating, string> = {
+  good: '🟢',
+  needsImprovement: '🟡',
+  poor: '🔴',
+};
+
+const ASSESSMENT_MARKERS: Record<CoreWebVitalsAssessment['status'], string> = {
+  passed: '✅',
+  failed: '❌',
+  notAssessed: '⚪',
+};
+
+const SECTION_MARKERS: Record<ScorecardSection['id'], string> = {
+  traffic: '📈',
+  webVitals: '⚡',
+};
+
+const WORST_PAGES_MARKER = '🐢';
+
 const RATING_LABELS: Record<VitalRating, string> = {
   good: i18n.translate('xpack.digitalExperience.report.summary.ratingGood', {
     defaultMessage: 'Good',
@@ -167,7 +189,12 @@ const formatChangeCell = ({ change, changeUnit, direction }: ScorecardMeasure): 
     const signed = formatSignedDelta(change, changeUnit);
     text = label ? `${signed} (${label})` : signed;
   }
-  return direction === 'worse' && text !== NO_VALUE ? `**${text}**` : text;
+  if (text === NO_VALUE) {
+    return text;
+  }
+  const marker = VERDICT_MARKERS[direction];
+  const emphasized = direction === 'worse' ? `**${text}**` : text;
+  return marker ? `${marker} ${emphasized}` : emphasized;
 };
 
 const formatDay = (timestamp: number, timeZone: string): string =>
@@ -225,7 +252,7 @@ export const describeCoreWebVitalsAssessment = ({
 
 const formatAssessment = (coreWebVitals: ScorecardReport['coreWebVitals']): string => {
   const { title, details } = describeCoreWebVitalsAssessment(coreWebVitals);
-  return `**${title}** ${details}`;
+  return `> ${ASSESSMENT_MARKERS[coreWebVitals.current.status]} **${title}** ${details}`;
 };
 
 const formatHighlightItem = (measure: ScorecardMeasure): string => {
@@ -247,13 +274,17 @@ const formatHighlights = (sections: ScorecardSection[]): string | undefined => {
     const label = i18n.translate('xpack.digitalExperience.report.summary.needsAttentionLabel', {
       defaultMessage: 'Needs attention:',
     });
-    lines.push(`**${label}** ${worse.map(formatHighlightItem).join(' · ')}`);
+    lines.push(
+      `${VERDICT_MARKERS.worse} **${label}** ${worse.map(formatHighlightItem).join(' · ')}`
+    );
   }
   if (better.length > 0) {
     const label = i18n.translate('xpack.digitalExperience.report.summary.improvedLabel', {
       defaultMessage: 'Improved:',
     });
-    lines.push(`**${label}** ${better.map(formatHighlightItem).join(' · ')}`);
+    lines.push(
+      `${VERDICT_MARKERS.better} **${label}** ${better.map(formatHighlightItem).join(' · ')}`
+    );
   }
   return lines.length > 0 ? lines.join('\n\n') : undefined;
 };
@@ -279,7 +310,9 @@ const formatSectionTable = ({ id, title, measures }: ScorecardSection): string =
         ? [
             escapeTableCell(measure.label),
             formatValue(measure.value, measure.unit),
-            measure.rating ? RATING_LABELS[measure.rating] : NO_VALUE,
+            measure.rating
+              ? `${RATING_MARKERS[measure.rating]} ${RATING_LABELS[measure.rating]}`
+              : NO_VALUE,
             measure.ratings ? formatGoodShare(measure.ratings.good) : NO_VALUE,
             formatValue(measure.previous, measure.unit),
             formatChangeCell(measure),
@@ -294,7 +327,7 @@ const formatSectionTable = ({ id, title, measures }: ScorecardSection): string =
   );
 
   return [
-    `### ${title.replace(/[\r\n]+/g, ' ')}`,
+    `### ${SECTION_MARKERS[id]} ${title.replace(/[\r\n]+/g, ' ')}`,
     '',
     formatRow(headers),
     formatRow(headers.map(() => '---')),
@@ -315,13 +348,14 @@ const formatWorstPagesTable = (worstPages: ScorecardWorstPage[]): string => {
     return page.failing.includes(vital) ? `**${value}**` : value;
   };
   return [
-    `### ${WORST_PAGES_TITLE}`,
+    `### ${WORST_PAGES_MARKER} ${WORST_PAGES_TITLE}`,
     '',
     formatRow(headers),
     formatRow(headers.map(() => '---')),
     ...worstPages.map((page) =>
       formatRow([
-        escapeTableCell(page.page),
+        // Monospace, so a route like `/products/{slug}` reads as a path.
+        `\`${page.page.replace(/[\r\n`]+/g, ' ').replace(/\|/g, '\\|')}\``,
         page.pageLoads.toLocaleString('en-US'),
         vitalCell(page, 'lcp'),
         vitalCell(page, 'inp'),
