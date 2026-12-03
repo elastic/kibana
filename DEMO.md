@@ -85,7 +85,7 @@ Then start Kibana with `--xpack.isomer.renderService.url=http://localhost:3100`.
 
 Open `[Logs] Web Traffic`, then choose **Export**, **PDF (Isomer)**. The flyout shows a preview of the page. Choose **Download PDF**: the PDF is the previewed composition, drawn again without new queries.
 
-The PDF should show the dashboard on the charts pack's `grid`, on a 960-pixel page, over the time range on screen:
+The PDF should show the dashboard on the charts pack's `grid`, over the time range and in the time zone on screen. The page is as wide as the dashboard on screen, from 960 to 1,648 pixels, so panels keep Kibana's aspect; without a screen width it's 960:
 - Lens charts drawn by Elastic Charts;
 - Vega and Maps panels drawn;
 - data tables and saved searches as tables, with Lens's column names, widths, alignment and cell or text colors;
@@ -99,15 +99,17 @@ Without the UI:
 ```sh
 for d in edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b 7adfa750-4c81-11e8-b3d7-01146121b73d 722b74f0-b882-11e8-a6d9-e546fe2bba5f; do
   curl -fsS -u "$AUTH" -H 'kbn-xsrf: 1' -H 'x-elastic-internal-origin: kibana' -H 'content-type: application/json' \
-    -X POST "$KIBANA/internal/isomer_dashboards/$d/pdf" -d '{"timeRange":{"from":"now-7d","to":"now"}}' -o "$d.pdf"
+    -X POST "$KIBANA/internal/isomer_dashboards/$d/pdf" -d '{"timeRange":{"from":"now-7d","to":"now"},"screenWidth":1280,"timeZone":"America/New_York"}' -o "$d.pdf"
 done
 ```
 
-**Download composition** in the same flyout saves the previewed composition. Without the UI, POST `{}` to `$KIBANA/internal/isomer_dashboards/<id>/composition`, then POST its `composition` back to `$KIBANA/internal/isomer_dashboards/draw` with `"format": "png"` or `"pdf"` (the flyout gzips that body; a composition over 20 MB is refused).
+Without `timeZone`, the route uses `dateFormat:tz`, and UTC when that's `Browser`.
+
+**Download composition** in the same flyout saves the previewed composition. Without the UI, POST `{}` to `$KIBANA/internal/isomer_dashboards/<id>/composition`, then POST its `composition` back to `$KIBANA/internal/isomer_dashboards/draw` with `"format": "png"` or `"pdf"` and the same `screenWidth` (the flyout gzips that body; a composition over 20 MB is refused).
 
 ### 2. The page as HTML
 
-In the same flyout, choose **Open as a page**. The view is the same 960-pixel page, with each chart as inline SVG, scaled to the screen.
+In the same flyout, choose **Open as a page**. The view is the dashboard on a 960-pixel page, with each chart as inline SVG, scaled to the screen.
 
 Without the UI:
 
@@ -144,7 +146,7 @@ x-pack/platform/plugins/shared/isomer/scripts/render_service/smoke.sh http://loc
 
 The checks above pass with these gaps. Every panel the export can't draw faithfully says why, by name, in its placeholder. Gaps that are Isomer's or Elastic Charts' to close are in `ISOMER_REQUESTS.md`.
 
-- **One page width.** A dashboard draws on the charts pack's 960-pixel page whatever the screen's width, and there's no one-column layout for phones: `html` and `snapshot` give a `grid` no page width (elastic/isomer#451).
+- **Page width.** The PDF follows the screen's width up to a 1,600-pixel grid, but **Open as a page** stays at 960, and there's no one-column layout for phones.
 - **Panel styling.** No panel cards on Kibana's recessed page, and no time-range line under the title.
 - **Dashboard controls** filter every panel with their on-screen values, but aren't drawn. The flyout warns that unsaved changes won't print.
 - **Tag clouds** draw as their summary sentence on the server.
@@ -160,8 +162,9 @@ The checks above pass with these gaps. Every panel the export can't draw faithfu
 - **The tool has no PNG output**, and every `html` result carries Elastic Charts' 36 kB stylesheet.
 - **Slack pictures** leave out `vega`, `map` and `tagCloud` nodes, which stay text, and a chart's title, which is only the image's alt text.
 - **Memory**: the render process's resident memory is about twice its 256 MB heap cap drawing Flights, and repeated PDFs in one process raise it. Serverless, at 1 GB for Kibana and the process together, can only draw in the render service.
-- **`@elastic/charts` is 73.5.1**, the first release with headless rendering, for every Kibana chart, in the browser too. Kibana `main` is on 73.4.1.
-- **The render service refuses on a vocabulary digest**, not on pack versions, which the `next` packages don't carry yet.
+- **`@elastic/charts` is 74.0.0** for every Kibana chart, in the browser too, as Isomer `next` requires. Kibana's Jest resolver ignores `exports`, so the isomer plugin's Jest config maps `@elastic/charts` to its Node build.
+- **The render service refuses on a vocabulary digest**, not on the pack versions `next` now stamps on compositions (elastic/isomer#501).
+- **Kibana fidelity.** Side by side with Kibana at 1,280 pixels, the export matches its data, order, colors and layout, except: a metric with a progress bar fills its tile where Kibana colors only the bar; a percentage-stacked area leaves an all-empty bucket a gap where Kibana dips to zero; byte formats print `3.06 MB` for Kibana's `3.06MB`; and an empty term prints blank for Kibana's `(blank)`.
 
 ## Dev tools
 
