@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { v4 as uuidv4 } from 'uuid';
 import type {
   CompactionSummary,
   Conversation,
@@ -32,8 +31,11 @@ export interface ThreadEventEnvelope {
 }
 
 /** The event that starts a thread's own history, after the events copied from its parent. */
-export const threadStartedEvent = (envelope: ThreadEventEnvelope): ThreadStartedEvent => ({
-  id: uuidv4(),
+export const threadStartedEvent = (
+  threadId: string,
+  envelope: ThreadEventEnvelope
+): ThreadStartedEvent => ({
+  id: `thread_started::${threadId}`,
   type: TimelineEventType.threadStarted,
   data: {},
   ...envelope,
@@ -44,7 +46,7 @@ export const threadCreatedEvent = (
   data: ThreadCreatedEventData,
   envelope: ThreadEventEnvelope
 ): ThreadCreatedEvent => ({
-  id: `thread_created-${data.conversation_id}`,
+  id: `thread_created::${data.conversation_id}`,
   type: TimelineEventType.threadCreated,
   data,
   ...envelope,

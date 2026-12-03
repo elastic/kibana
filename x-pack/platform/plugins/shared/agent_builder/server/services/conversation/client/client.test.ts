@@ -422,6 +422,7 @@ describe('ConversationClient', () => {
         completedRoundTimeline('r1')
       );
       expect(types?.at(-1)).toBe(TimelineEventType.threadStarted);
+      expect(document?.events?.at(-1)?.id).toBe(`thread_started::${THREAD_ID}`);
       expect(types).not.toContain(ConversationActivityEventType.conversationCreated);
       expect(document?.events?.at(-1)?.created_at).toBe(document?.created_at);
       expect(new Date(document?.created_at ?? 0).getTime()).toBeGreaterThan(
@@ -471,7 +472,7 @@ describe('ConversationClient', () => {
       const threadCreated = indexedDocument(PARENT_ID)?.events?.at(-1);
 
       expect(threadCreated).toMatchObject({
-        id: `thread_created-${THREAD_ID}`,
+        id: `thread_created::${THREAD_ID}`,
         type: TimelineEventType.threadCreated,
       });
       expect(threadCreated?.data).toEqual({

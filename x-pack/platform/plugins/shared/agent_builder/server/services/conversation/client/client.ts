@@ -1133,6 +1133,7 @@ class ConversationClientImpl implements ConversationClient {
       : undefined;
 
     const { createdAt, events, leadingEvents } = this.creationTimeline(conversation, {
+      id,
       accessControl: normalizedAccessControl,
       templateId: resolvedTemplateId,
       activity,
@@ -2292,10 +2293,12 @@ class ConversationClientImpl implements ConversationClient {
   private creationTimeline(
     conversation: ConversationCreateRequest,
     {
+      id,
       accessControl,
       templateId,
       activity,
     }: {
+      id: string;
       accessControl: ConversationAccessControl | undefined;
       templateId: string | undefined;
       activity: ActivityContext | undefined;
@@ -2308,7 +2311,7 @@ class ConversationClientImpl implements ConversationClient {
     const now = new Date().toISOString();
 
     if (isThread(conversation)) {
-      const threadStarted = threadStartedEvent({
+      const threadStarted = threadStartedEvent(id, {
         created_at: now,
         actor: currentUserActor(this.getUser()),
       });
