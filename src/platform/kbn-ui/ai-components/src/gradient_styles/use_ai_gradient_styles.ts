@@ -157,19 +157,9 @@ const plainLabelCss = (euiTheme: UseEuiTheme['euiTheme'], color: string) => css`
   -webkit-background-clip: initial !important;
   color: ${color} !important;
   -webkit-text-fill-color: currentColor !important;
-
-  @media (forced-colors: active) {
-    color: CanvasText !important;
-    -webkit-text-fill-color: CanvasText !important;
-  }
-  button:disabled &,
-  a:disabled & {
+  button:disabled & {
     color: ${euiTheme.colors.textDisabled} !important;
     -webkit-text-fill-color: ${euiTheme.colors.textDisabled} !important;
-    @media (forced-colors: active) {
-      color: GrayText !important;
-      -webkit-text-fill-color: GrayText !important;
-    }
   }
 `;
 
