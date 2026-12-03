@@ -131,6 +131,14 @@ describe('silence (mirrors #2101)', () => {
     expect(statuses(out)).toEqual(['breached', 'breached', 'breached', 'recovered', 'recovered']);
   });
 
+  it('reads one missing minute as no data, and three in a row as silence', () => {
+    const steady = (i: number) => perSecond(600);
+    const oneGap = judgeSeries({ definition: traffic, points: series((i) => (i === 61 ? null : steady(i))), window: WINDOW });
+    expect(statuses(oneGap)).toEqual(['recovered', 'no_data', 'recovered', 'recovered', 'recovered']);
+    const stopped = judgeSeries({ definition: traffic, points: series((i) => (i >= 60 ? null : steady(i))), window: WINDOW });
+    expect(statuses(stopped).slice(2)).toEqual(['breached', 'breached', 'breached']);
+  });
+
   it('does not judge a service without a steady history', () => {
     const out = judgeSeries({ definition: traffic, points: series((i) => (i % 3 === 0 ? perSecond(600) : null)), window: WINDOW });
     expect(statuses(out)).not.toContain('breached');

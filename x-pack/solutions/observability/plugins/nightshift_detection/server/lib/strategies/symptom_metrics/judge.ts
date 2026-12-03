@@ -198,12 +198,29 @@ const judgeSilence = (series: SeriesToJudge): Judgement[] => {
     const lambda = present > 0 ? total / present : 0;
     let silent = false;
     let pValue = 1;
+    // A row with 0 is silence at once; a minute without a row counts only after a full window of them,
+    // since one missing minute is often a rate with too few samples, not a stop (#2101: a gap is no failure).
+    const absentFor = (width: number) =>
+      Array.from({ length: width }, (_, i) => valueAt(points, minute - i * MINUTE, false)).every((value) => value === null);
+    const fullAbsence = absentFor(S.silence_max_window_minutes);
     for (let width = 1; steady && width <= S.silence_max_window_minutes; width++) {
       let k = 0;
-      for (let i = 0; i < width; i++) k += perMinuteCount(definition, valueAt(points, minute - i * MINUTE, true) ?? 0);
+      let measured = 0;
+      for (let i = 0; i < width; i++) {
+        const value = valueAt(points, minute - i * MINUTE, false);
+        if (typeof value === 'number') {
+          k += perMinuteCount(definition, value);
+          measured += 1;
+        }
+      }
+      if (measured < width && !(fullAbsence && width === S.silence_max_window_minutes)) continue;
       const p = poissonLowerTail(k, lambda * width);
       pValue = Math.min(pValue, p);
       if (k <= (1 - S.silence_drop) * lambda * width && p < S.silence_p_value) silent = true;
+    }
+    if (current === null && !silent) {
+      out.push({ minute, status: 'no_data', check: 'silence', details: { reason: 'no row for this series' } });
+      continue;
     }
     out.push({
       minute,
