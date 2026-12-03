@@ -2231,9 +2231,6 @@ importers:
       '@kbn/event-stacktrace':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-event-stacktrace
-      '@kbn/expandable-flyout':
-        specifier: workspace:*
-        version: link:x-pack/solutions/security/packages/expandable-flyout
       '@kbn/exploratory-view-example-plugin':
         specifier: workspace:*
         version: link:x-pack/examples/exploratory_view_example
@@ -2473,7 +2470,7 @@ importers:
         version: link:x-pack/solutions/security/packages/index-adapter
       '@kbn/index-editor':
         specifier: workspace:*
-        version: link:src/platform/packages/private/kbn-index-editor
+        version: link:x-pack/platform/packages/private/kbn-index-editor
       '@kbn/index-lifecycle-management-common-shared':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/index-lifecycle-management/index_lifecycle_management_common_shared
@@ -7823,8 +7820,6 @@ importers:
 
   src/platform/packages/private/kbn-import-resolver: {}
 
-  src/platform/packages/private/kbn-index-editor: {}
-
   src/platform/packages/private/kbn-item-buffer: {}
 
   src/platform/packages/private/kbn-jest-serializers: {}
@@ -9057,6 +9052,8 @@ importers:
 
   x-pack/platform/packages/private/kbn-data-quality: {}
 
+  x-pack/platform/packages/private/kbn-index-editor: {}
+
   x-pack/platform/packages/private/kbn-infra-forge: {}
 
   x-pack/platform/packages/private/kbn-random-sampling: {}
@@ -9944,8 +9941,6 @@ importers:
   x-pack/solutions/security/packages/distribution-bar: {}
 
   x-pack/solutions/security/packages/ecs-data-quality-dashboard: {}
-
-  x-pack/solutions/security/packages/expandable-flyout: {}
 
   x-pack/solutions/security/packages/features: {}
 
