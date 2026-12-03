@@ -25,11 +25,8 @@ import { PluginStart } from '@kbn/core-di';
 import { Request } from '@kbn/core-di-server';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
-import {
-  SavedObjectsUtils,
-  type KibanaRequest as CoreKibanaRequest,
-  type SavedObjectReference,
-} from '@kbn/core/server';
+import type { KibanaRequest as CoreKibanaRequest, SavedObjectReference } from '@kbn/core/server';
+import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import type { TaskManagerStartContract, TaskStatus } from '@kbn/task-manager-plugin/server';
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server/lib/errors';
 import { stringifyZodError } from '@kbn/zod-helpers/v4';

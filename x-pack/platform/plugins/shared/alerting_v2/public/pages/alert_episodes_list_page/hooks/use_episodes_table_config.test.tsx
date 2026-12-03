@@ -9,7 +9,7 @@ import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import { Router } from '@kbn/shared-ux-router';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import {
   DEFAULT_EPISODES_TABLE_CONFIG,
   ALERTS_TABLE_APP_STATE_KEY,

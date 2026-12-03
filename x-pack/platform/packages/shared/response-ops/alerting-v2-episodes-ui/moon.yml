@@ -78,7 +78,6 @@ dependsOn:
   - '@kbn/response-ops-alerts-apis'
   - '@kbn/connector-specs'
   - '@kbn/data-source'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/unified-histogram'
   - '@kbn/zod'
@@ -86,6 +85,7 @@ dependsOn:
   - '@kbn/alerts-ui-shared'
   - '@kbn/share-plugin'
   - '@kbn/deeplinks-analytics'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package

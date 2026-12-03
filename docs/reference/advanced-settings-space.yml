@@ -1971,7 +1971,7 @@ groups:
       - setting: "courier:customRequestPreference"
         id: courier-customrequestpreference
         description: |
-          [Request preference](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-search#operation-search-preference) to use when `courier:setRequestPreference` uses `custom`.
+          [Request preference](https://www.elastic.co/docs/api/elasticsearch/operation/operation-search#operation-search-preference) to use when `courier:setRequestPreference` uses `custom`.
         datatype: string
         default: _local
         applies_to:
@@ -1985,7 +1985,7 @@ groups:
       - setting: "courier:maxConcurrentShardRequests"
         id: courier-maxconcurrentshardrequests
         description: |
-          Controls the [max_concurrent_shard_requests](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-msearch) setting used for `_msearch` requests sent by {{product.kibana}}. Set to 0 to disable this config and use the {{product.elasticsearch}} default.
+          Controls the [max_concurrent_shard_requests](https://www.elastic.co/docs/api/elasticsearch/operation/operation-msearch) setting used for `_msearch` requests sent by {{product.kibana}}. Set to 0 to disable this config and use the {{product.elasticsearch}} default.
         datatype: int
         default: 0
         applies_to:
