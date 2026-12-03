@@ -64,7 +64,7 @@ export class TickRoute extends BaseEngineRoute<DetectionEngineTickBody> {
   protected async execute(): Promise<IKibanaResponse> {
     const runId = uuidv4();
     const startedAt = Date.now();
-    let runnerStarted = false;
+    let hasRunnerStarted = false;
 
     try {
       return await this.runAsAccount({
@@ -77,31 +77,28 @@ export class TickRoute extends BaseEngineRoute<DetectionEngineTickBody> {
             skipBacklog: this.request.body.skip_backlog,
             abortSignal,
             onRunnerStart: () => {
-              runnerStarted = true;
+              hasRunnerStarted = true;
             },
           }),
       });
     } catch (error) {
       // Once the runner started, it stored the summary of its own failure.
-      if (!runnerStarted) {
-        await this.recordRefusal({ runId, startedAt, error });
+      if (!hasRunnerStarted) {
+        await this.recordRefusal({ runId, startedAt, refusal: error });
       }
       throw error;
     }
   }
 
-  /**
-   * Stores the summary of a tick that failed before the runner, so health and the run list show
-   * why the space stopped running. It must never replace the refusal with another error.
-   */
+  /** Stores the summary of a tick refused before the runner, and never replaces the refusal with another error. */
   private async recordRefusal({
     runId,
     startedAt,
-    error,
+    refusal,
   }: {
     runId: string;
     startedAt: number;
-    error: unknown;
+    refusal: unknown;
   }): Promise<void> {
     try {
       await this.runSummaries.write(
@@ -110,12 +107,12 @@ export class TickRoute extends BaseEngineRoute<DetectionEngineTickBody> {
           spaceId: this.getSpaceId(),
           startedAt,
           endedAt: Date.now(),
-          error,
+          error: refusal,
         })
       );
-    } catch (writeError) {
+    } catch (error) {
       this.logger.warn(
-        `Could not store the summary of refused run [${runId}]: ${getErrorMessage(writeError)}`
+        `Could not store the summary of refused run [${runId}]: ${getErrorMessage(error)}`
       );
     }
   }

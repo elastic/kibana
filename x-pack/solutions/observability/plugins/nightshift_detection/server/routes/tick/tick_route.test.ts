@@ -42,7 +42,7 @@ const createRoute = ({
 const accountActingAs = (accountRequest: object): Partial<DetectionAccountService> => ({
   assertServiceAccountActsForSpace: async () => {},
   asDetectionEngineAccount: (async ({ fn }: { fn: (request: object) => unknown }) =>
-    fn(accountRequest)) as never,
+    fn(accountRequest)) as unknown as DetectionAccountService['asDetectionEngineAccount'],
 });
 
 describe('TickRoute', () => {

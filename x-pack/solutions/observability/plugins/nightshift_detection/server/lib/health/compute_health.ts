@@ -95,20 +95,14 @@ const getDegradedReasons = ({
     : []),
 ];
 
-/**
- * Why the space is stalled. Busy ticks after the last finished run show the workflow still fires
- * while a run that never ends holds the space; refused ticks show it fires and the engine turns it
- * away, and the latest one says why.
- */
+/** Why the space is stalled: busy ticks mean a run holds the space, refused ticks mean the engine turned them away, and the latest refusal says why. */
 const getStalledReason = ({
   latest,
   busy: busyCount,
   refused,
 }: {
   latest: HealthRunSummary | undefined;
-  /** The busy ticks since the last finished run. */
   busy: number;
-  /** The refused ticks since the last finished run, newest first. */
   refused: HealthRunSummary[];
 }): string => {
   const lastRun =
@@ -123,7 +117,7 @@ const getStalledReason = ({
   const refusals =
     lastRefusal === undefined
       ? ''
-      : ` ${refused.length} tick(s) since were refused; the latest: ${lastRefusal.error}`;
+      : ` ${refused.length} tick(s) were refused; the latest: ${lastRefusal.error}`;
   return `${lastRun}${busy}${refusals}`;
 };
 
@@ -193,7 +187,7 @@ export const computeHealth = ({
     isStalled,
     isDegraded: degradedReasons.length > 0,
   });
-  // Everything newer than the last run is a busy or refused tick.
+  // Only ticks newer than the last run explain a stall; older ones were superseded by that run.
   const sinceLastRun = summaries.slice(
     0,
     latest === undefined ? undefined : summaries.indexOf(latest)

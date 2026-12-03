@@ -228,7 +228,7 @@ describe('computeHealth', () => {
     ).toMatchObject({
       status: 'stalled',
       reasons: [
-        'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z. 1 tick(s) since found the space held by a run that has not ended. 2 tick(s) since were refused; the latest: the space has no detection service account',
+        'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z. 1 tick(s) since found the space held by a run that has not ended. 2 tick(s) were refused; the latest: the space has no detection service account',
       ],
       last_run_at: '2026-11-26T09:52:00.000Z',
     });
