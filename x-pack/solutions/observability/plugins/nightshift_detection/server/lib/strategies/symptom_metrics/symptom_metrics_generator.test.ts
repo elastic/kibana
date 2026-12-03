@@ -22,7 +22,7 @@ const T0 = Date.parse('2026-04-20T12:00:00Z');
 const SERVICE = 'resource.attributes.service.name';
 const source = { id: 'src', title: 'ORCA', esql: 'FROM metrics-a', enabled: true } as NightshiftSource;
 
-const base = {
+const base: Omit<MetricDefinition, 'catalog_signal' | 'signal' | 'symptom_class'> = {
   schema_version: 1,
   origin: 'catalog',
   catalog_version: '2026.12.0',
@@ -54,10 +54,10 @@ const base = {
   checks: { preview: 'pass' },
   preview_record: null,
   produced_by: { code_version: 'test', at: '2026-12-03T00:00:00Z' },
-} as const;
+};
 
-const calls = { ...base, catalog_signal: 'span.call_rate', signal: 'span.call_rate', symptom_class: 'traffic', direction: 'both' } as MetricDefinition;
-const errors = {
+const calls: MetricDefinition = { ...base, catalog_signal: 'span.call_rate', signal: 'span.call_rate', symptom_class: 'traffic', direction: 'both' };
+const errors: MetricDefinition = {
   ...base,
   catalog_signal: 'span.error_ratio',
   signal: 'span.error_ratio',
@@ -65,7 +65,7 @@ const errors = {
   zero_fill: true,
   ratio_of: 'md_calls_def',
   filters: { field: 'attributes.status_code', eq: 'STATUS_CODE_ERROR' },
-} as MetricDefinition;
+};
 
 const feature = (id: string, definition: MetricDefinition): Feature => ({
   id,
