@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { registerWorkflowYamlAttachment } from './workflow_yaml_attachment';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import { type GetSecurity, registerWorkflowYamlAttachment } from './workflow_yaml_attachment';
 import {
   WORKFLOW_YAML_ATTACHMENT_TYPE,
   workflowTools,
@@ -24,7 +25,7 @@ interface RegisteredAttachmentType {
   ) => { valid: true; data: unknown } | { valid: false; error: string };
   resolve: (
     origin: string,
-    context: { spaceId: string }
+    context: { spaceId: string; request?: unknown }
   ) => Promise<{ yaml: string; workflowId: string; name: string } | undefined>;
   format: (
     attachment: {
@@ -41,7 +42,10 @@ interface RegisteredAttachmentType {
   getAgentDescription: () => string;
 }
 
-const registerAndCapture = (api: Partial<WorkflowsManagementApi> = {}) => {
+const registerAndCapture = (
+  api: Partial<WorkflowsManagementApi> = {},
+  getSecurity: GetSecurity = async () => undefined
+) => {
   let registeredType: RegisteredAttachmentType | undefined;
   const mockAgentBuilder = {
     attachments: {
@@ -51,7 +55,7 @@ const registerAndCapture = (api: Partial<WorkflowsManagementApi> = {}) => {
     },
   } as unknown as AgentBuilderPluginSetupContract;
 
-  registerWorkflowYamlAttachment(mockAgentBuilder, api as WorkflowsManagementApi);
+  registerWorkflowYamlAttachment(mockAgentBuilder, api as WorkflowsManagementApi, getSecurity);
   return registeredType!;
 };
 
@@ -104,6 +108,40 @@ describe('workflow_yaml_attachment', () => {
       await expect(type.resolve('missing', { spaceId: 'default' })).resolves.toBeUndefined();
       expect(getWorkflow).toHaveBeenCalledWith('missing', 'default');
     });
+
+    it.each([
+      [true, 'w1'],
+      [false, undefined],
+    ])(
+      'checks workflowsManagement:read before resolving (allowed=%s)',
+      async (allowed, expectedId) => {
+        const getWorkflow = jest
+          .fn()
+          .mockResolvedValue({ id: 'w1', yaml: 'version: "1"', name: 'My Workflow' });
+        const request = {};
+        const atSpace = jest.fn().mockResolvedValue({ hasAllRequested: allowed });
+        const security = {
+          authz: {
+            actions: { api: { get: (action: string) => `api:${action}` } },
+            checkPrivilegesWithRequest: jest.fn().mockReturnValue({ atSpace }),
+          },
+        } as unknown as SecurityPluginStart;
+        const type = registerAndCapture({ getWorkflow }, async () => security);
+
+        const result = await type.resolve('w1', { spaceId: 'default', request });
+
+        expect(security.authz.checkPrivilegesWithRequest).toHaveBeenCalledWith(request);
+        expect(atSpace).toHaveBeenCalledWith('default', {
+          kibana: ['api:workflowsManagement:read'],
+        });
+        expect(result?.workflowId).toBe(expectedId);
+        if (allowed) {
+          expect(getWorkflow).toHaveBeenCalledWith('w1', 'default');
+        } else {
+          expect(getWorkflow).not.toHaveBeenCalled();
+        }
+      }
+    );
   });
 
   describe('format', () => {

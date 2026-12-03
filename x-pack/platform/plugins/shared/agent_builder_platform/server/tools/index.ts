@@ -58,7 +58,10 @@ export const registerTools = ({
         workflowsManagement: setupDeps.workflowsManagement,
         getSecurity,
       }),
-      resumeWorkflowExecutionTool({ workflowsManagement: setupDeps.workflowsManagement })
+      resumeWorkflowExecutionTool({
+        workflowsManagement: setupDeps.workflowsManagement,
+        getSecurity,
+      })
     );
   }
 
