@@ -33,7 +33,6 @@
       "searchSessionsManagement"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "kibanaReact",
       "data",
       "esql"

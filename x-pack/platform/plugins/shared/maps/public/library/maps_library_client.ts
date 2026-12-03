@@ -33,4 +33,9 @@ export const mapsLibraryClient = {
       },
     } as ReadBodyWithResolve;
   },
+  delete: async (id: string): Promise<void> => {
+    await getHttp().delete(`${MAPS_API_PATH}/${encodeURIComponent(id)}`, {
+      version: MAP_API_VERSION,
+    });
+  },
 };

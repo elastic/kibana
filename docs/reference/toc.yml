@@ -111,6 +111,7 @@ toc:
           - file: connectors-kibana/elasticsearch-action-type.md
           - file: connectors-kibana/figma-action-type.md
           - file: connectors-kibana/firecrawl-action-type.md
+          - file: connectors-kibana/fortigate-action-type.md
           - file: connectors-kibana/gcp-iam-action-type.md
           - file: connectors-kibana/gcp-secret-manager-action-type.md
           - file: connectors-kibana/github-action-type.md
@@ -131,6 +132,7 @@ toc:
           - file: connectors-kibana/jina-action-type.md
           - file: connectors-kibana/jira-cloud-action-type.md
           - file: connectors-kibana/kubernetes-action-type.md
+          - file: connectors-kibana/mattermost-action-type.md
           - file: connectors-kibana/microsoft-defender-xdr-action-type.md
           - file: connectors-kibana/microsoft-defender-for-endpoint-action-type.md
           - file: connectors-kibana/microsoft-sql-server-action-type.md
@@ -144,6 +146,7 @@ toc:
           - file: connectors-kibana/okta-action-type.md
           - file: connectors-kibana/one-drive-action-type.md
           - file: connectors-kibana/one-password-action-type.md
+          - file: connectors-kibana/onelogin-action-type.md
           - file: connectors-kibana/opensearch-aws-opensearch-service-action-type.md
           - file: connectors-kibana/outlook-action-type.md
           - file: connectors-kibana/pagerduty-mcp-action-type.md
