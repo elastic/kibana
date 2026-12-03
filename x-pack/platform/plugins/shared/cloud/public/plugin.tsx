@@ -68,7 +68,7 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
   private readonly config: CloudConfigType;
   private readonly isCloudEnabled: boolean;
   private readonly isServerlessEnabled: boolean;
-  private readonly isEce: boolean;
+  private readonly isEce: boolean | undefined;
   private readonly contextProviders: Array<FC<PropsWithChildren<unknown>>> = [];
   private readonly logger: Logger;
   private elasticsearchConfig?: PublicElasticsearchConfigType;
