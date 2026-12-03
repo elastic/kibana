@@ -18,6 +18,8 @@ export interface ConnectGuard {
   port: number;
   /** The reason the most recent connection was refused, if any. */
   getLastDenial(): string | undefined;
+  /** The most recent failure to reach an allowed target, such as a refused connection or an unknown host. */
+  getLastUpstreamError(): (Error & { code?: string }) | undefined;
   close(): Promise<void>;
 }
 
@@ -63,16 +65,28 @@ export const startConnectGuard = async ({
   logger,
 }: ConnectGuardOptions): Promise<ConnectGuard> => {
   let lastDenial: string | undefined;
+  let lastUpstreamError: (Error & { code?: string }) | undefined;
+  let closed = false;
   const sockets = new Set<Socket>();
 
   const server: Server = createServer((_req, res) => {
     res.writeHead(405, { Connection: 'close' }).end();
   });
 
+  // Track every accepted socket, not only those that have sent a complete CONNECT request, so that `close()` can drop
+  // a client that is still sending its headers instead of waiting for the HTTP header timeout.
+  server.on('connection', (socket: Socket) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    if (closed) socket.destroy();
+  });
+
   server.on('connect', (req: IncomingMessage, clientSocket: Socket, head: Buffer) => {
-    sockets.add(clientSocket);
-    clientSocket.once('close', () => sockets.delete(clientSocket));
     clientSocket.on('error', () => clientSocket.destroy());
+    if (closed) {
+      clientSocket.destroy();
+      return;
+    }
 
     const target = parseTarget(req.url ?? '');
     if (!target) {
@@ -94,11 +108,14 @@ export const startConnectGuard = async ({
     sockets.add(upstream);
     upstream.once('close', () => sockets.delete(upstream));
     let established = false;
-    upstream.setTimeout(connectTimeout, () => upstream.destroy(new Error('connect timeout')));
-    upstream.on('error', () => {
+    upstream.setTimeout(connectTimeout, () =>
+      upstream.destroy(Object.assign(new Error('connect timeout'), { code: 'ETIMEDOUT' }))
+    );
+    upstream.on('error', (err: Error & { code?: string }) => {
       if (established) {
         clientSocket.destroy();
       } else {
+        lastUpstreamError = err;
         refuse(clientSocket, '502 Bad Gateway');
       }
     });
@@ -130,8 +147,10 @@ export const startConnectGuard = async ({
   return {
     port: address.port,
     getLastDenial: () => lastDenial,
+    getLastUpstreamError: () => lastUpstreamError,
     close: () =>
       new Promise<void>((resolve) => {
+        closed = true;
         sockets.forEach((socket) => socket.destroy());
         server.close(() => resolve());
       }),

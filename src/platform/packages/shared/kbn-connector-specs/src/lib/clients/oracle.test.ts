@@ -31,6 +31,7 @@ jest.mock('oracledb', () => ({
 
 const mockGuardClose = jest.fn().mockResolvedValue(undefined);
 const mockGetLastDenial = jest.fn();
+const mockGetLastUpstreamError = jest.fn();
 const mockStartGuard = jest.fn();
 const GUARD_PORT = 45678;
 
@@ -109,9 +110,11 @@ describe('oracleClientType', () => {
     mockGetConnection.mockResolvedValue({ close: mockConnectionClose });
     mockCreatePool.mockResolvedValue({ close: mockPoolClose, getConnection: mockGetConnection });
     mockGetLastDenial.mockReturnValue(undefined);
+    mockGetLastUpstreamError.mockReturnValue(undefined);
     mockStartGuard.mockResolvedValue({
       port: GUARD_PORT,
       getLastDenial: mockGetLastDenial,
+      getLastUpstreamError: mockGetLastUpstreamError,
       close: mockGuardClose,
     });
   });
@@ -318,6 +321,34 @@ describe('oracleClientType', () => {
         );
         expect(oracleClientType.isUserError?.(error)).toBe(true);
         expect(mockGuardClose).toHaveBeenCalledTimes(1);
+      });
+
+      it('reports an unreachable listener as a user error instead of a proxy failure', async () => {
+        mockGetConnection.mockRejectedValue(
+          new Error('NJS-504: connection through the web proxy failed')
+        );
+        mockGetLastUpstreamError.mockReturnValue(
+          Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:1521'), { code: 'ECONNREFUSED' })
+        );
+
+        const error: unknown = await oracleClientType.build(makeCtx()).catch((err) => err);
+
+        expect(error).toMatchObject({
+          message: 'Could not connect to the Oracle listener: connect ECONNREFUSED 10.0.0.5:1521',
+          code: 'ECONNREFUSED',
+        });
+        expect(oracleClientType.isUserError?.(error)).toBe(true);
+        expect(mockGuardClose).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps the driver error when the failure was not the guard refusing the connection', async () => {
+        const error = new Error('ORA-01017: invalid credential');
+        mockGetConnection.mockRejectedValue(error);
+        mockGetLastUpstreamError.mockReturnValue(
+          Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })
+        );
+
+        await expect(oracleClientType.build(makeCtx())).rejects.toBe(error);
       });
 
       it('closes the guard when the pool cannot be created', async () => {

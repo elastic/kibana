@@ -621,6 +621,42 @@ describe('OracleConnector', () => {
       });
     });
 
+    it('keeps a foreign key whose referenced table the connected user cannot see', async () => {
+      const base = describeResponder({ schema: 'HR', table: 'EMPLOYEES' });
+      const { pool, queries } = makePool((sql, binds) =>
+        sql.includes("CONSTRAINT_TYPE = 'R'")
+          ? [
+              {
+                name: 'FK_T',
+                columnName: 'OWNER_ID',
+                referencedSchema: 'APP',
+                referencedTable: null,
+                referencedColumn: null,
+              },
+            ]
+          : base(sql, binds)
+      );
+
+      const result = (await action('describeTable').handler(makeContext(pool), {
+        table: 'EMPLOYEES',
+        schema: 'HR',
+      })) as { foreignKeys: unknown[] };
+
+      expect(result.foreignKeys).toEqual([
+        {
+          name: 'FK_T',
+          columnName: 'OWNER_ID',
+          referencedSchema: 'APP',
+          referencedTable: null,
+          referencedColumn: null,
+        },
+      ]);
+      // The referenced constraint is only visible with a grant on the referenced table, so it is a left join.
+      const foreignKeySql = queries.find(({ sql }) => sql.includes("CONSTRAINT_TYPE = 'R'"))?.sql;
+      expect(foreignKeySql).toContain('LEFT JOIN ALL_CONSTRAINTS r');
+      expect(foreignKeySql).toContain('LEFT JOIN ALL_CONS_COLUMNS rc');
+    });
+
     it('falls back to the upper-case schema and table names', async () => {
       const { pool } = makePool(describeResponder({ schema: 'HR', table: 'EMPLOYEES' }));
 

@@ -45,6 +45,9 @@ export const PROXY_NOT_SUPPORTED_MESSAGE =
 export const REDIRECT_DENIED_MESSAGE =
   'The Oracle listener redirected the connection to an address that Kibana does not allow';
 
+// The driver's error when its HTTPS proxy, here the loopback guard, answers a CONNECT request with a failure.
+const PROXY_CONNECTION_FAILURE_CODE = 'NJS-504';
+
 // Each pool owns one loopback guard that vets every address the driver dials, so it is closed with the pool.
 const redirectGuards = new WeakMap<OraclePool, ConnectGuard>();
 
@@ -198,9 +201,22 @@ export const oracleClientType: ClientTypeSpec<OraclePool> = {
       return pool;
     } catch (err) {
       const denial = guard?.getLastDenial();
+      const upstreamError = guard?.getLastUpstreamError();
       await guard?.close();
       if (denial) {
         throw new Error(`${REDIRECT_DENIED_MESSAGE}: ${denial}`);
+      }
+      // The guard answers an unreachable target with a bare 502, which the driver reports as NJS-504. Surface the
+      // underlying cause, with its code, so a wrong host or port is a user error as it is without the guard.
+      if (
+        upstreamError &&
+        err instanceof Error &&
+        errorCode(err) === PROXY_CONNECTION_FAILURE_CODE
+      ) {
+        throw Object.assign(
+          new Error(`Could not connect to the Oracle listener: ${upstreamError.message}`),
+          { code: upstreamError.code }
+        );
       }
       throw err;
     }

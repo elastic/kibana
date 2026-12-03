@@ -302,7 +302,8 @@ export const OracleConnector: ConnectorSpec = {
       scope: 'read',
       description:
         'Describe a table or view: returns columns (name, data type, length, precision, nullability, default), ' +
-        'primary key and unique constraints, and foreign keys with the table and column they reference. truncated ' +
+        'primary key and unique constraints, and foreign keys with the table and column they reference (the table and ' +
+        'column are null when the connected user cannot see the referenced table). truncated ' +
         'is true when the metadata was cut off by the response size limit and is incomplete. Use this before query ' +
         'or searchRows to discover available columns and build correct queries.',
       input: DescribeTableInputSchema,
@@ -325,12 +326,12 @@ export const OracleConnector: ConnectorSpec = {
         const foreignKeys = await runQuery(
           ctx,
           `SELECT c.CONSTRAINT_NAME AS "name", cc.COLUMN_NAME AS "columnName",
-              r.OWNER AS "referencedSchema", r.TABLE_NAME AS "referencedTable",
+              c.R_OWNER AS "referencedSchema", r.TABLE_NAME AS "referencedTable",
               rc.COLUMN_NAME AS "referencedColumn"
             FROM ALL_CONSTRAINTS c
             JOIN ALL_CONS_COLUMNS cc ON cc.OWNER = c.OWNER AND cc.CONSTRAINT_NAME = c.CONSTRAINT_NAME
-            JOIN ALL_CONSTRAINTS r ON r.OWNER = c.R_OWNER AND r.CONSTRAINT_NAME = c.R_CONSTRAINT_NAME
-            JOIN ALL_CONS_COLUMNS rc ON rc.OWNER = r.OWNER AND rc.CONSTRAINT_NAME = r.CONSTRAINT_NAME
+            LEFT JOIN ALL_CONSTRAINTS r ON r.OWNER = c.R_OWNER AND r.CONSTRAINT_NAME = c.R_CONSTRAINT_NAME
+            LEFT JOIN ALL_CONS_COLUMNS rc ON rc.OWNER = r.OWNER AND rc.CONSTRAINT_NAME = r.CONSTRAINT_NAME
               AND rc.POSITION = cc.POSITION
             WHERE c.OWNER = :ownerName AND c.TABLE_NAME = :tableName AND c.CONSTRAINT_TYPE = 'R'
             ORDER BY c.CONSTRAINT_NAME, cc.POSITION`,

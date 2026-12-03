@@ -134,6 +134,8 @@ describe('startConnectGuard', () => {
     openSockets.push(socket);
 
     expect(statusCode).toBe(502);
+    expect(started.getLastUpstreamError()).toMatchObject({ code: 'ECONNREFUSED' });
+    expect(started.getLastDenial()).toBeUndefined();
   });
 
   it('answers 405 to anything but CONNECT', async () => {
@@ -152,6 +154,24 @@ describe('startConnectGuard', () => {
     });
 
     expect(statusCode).toBe(405);
+  });
+
+  it('drops a client that has sent only part of its CONNECT request when closed', async () => {
+    const { guard: started } = await start(() => undefined);
+    const partial = connect({ host: '127.0.0.1', port: started.port });
+    openSockets.push(partial);
+    partial.on('error', () => undefined);
+    await new Promise<void>((resolve) => partial.once('connect', () => resolve()));
+    partial.write(`CONNECT 127.0.0.1:${echoPort} HTTP/1.1\r\nHost: guard\r\n`);
+    // A request the server has seen only part of must not hold shutdown until the HTTP header timeout.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const dropped = new Promise<void>((resolve) => partial.once('close', () => resolve()));
+
+    await started.close();
+    guard = undefined;
+    await dropped;
+
+    expect(echoConnections).toBe(0);
   });
 
   it('stops listening and drops open tunnels when closed', async () => {
