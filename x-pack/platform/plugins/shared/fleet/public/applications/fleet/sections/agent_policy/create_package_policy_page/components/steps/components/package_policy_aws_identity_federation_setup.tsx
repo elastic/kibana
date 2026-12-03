@@ -18,6 +18,7 @@ import { AwsIdentityFederationSetup } from '../../../../../../../../components/c
 import { AWS_CLOUD_CONNECTOR_FIELD_NAMES } from '../../../../../../../../components/cloud_connector/constants';
 import { SINGLE_ACCOUNT } from '../../../../../../../../../common/constants/cloud_connector';
 import { useGetCloudConnectors } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors';
+import { useGetCloudConnector } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connector';
 import type { UpdatePolicy } from '../../../../../../../../components/cloud_connector/types';
 import {
   isAwsCloudConnectorVars,
@@ -107,14 +108,27 @@ export function PackagePolicyAwsIdentityFederationSetup({
   });
 
   const attachedConnectorId = packagePolicy.cloud_connector_id ?? undefined;
+  // The list is paged and filtered by policy group, so the policy's own identity can be missing
+  // from it while it still exists: read it by id before treating it as gone.
+  const isAttachedUnlisted =
+    !!attachedConnectorId &&
+    !isLoadingConnectors &&
+    !connectors.some(({ id }) => id === attachedConnectorId);
+  const { data: attachedConnector } = useGetCloudConnector(attachedConnectorId, {
+    enabled: isAttachedUnlisted,
+  });
   const onConnectorIdChange = useCallback(
     (connectorId: string | undefined) => {
       // An identity not in the list yet attaches nothing; validation keeps Save disabled until
       // the list refreshes and this runs again.
-      const connector = connectorId ? connectors.find((c) => c.id === connectorId) : undefined;
+      const listed = connectorId ? connectors.find((c) => c.id === connectorId) : undefined;
+      const isAttachedLookup = isAttachedUnlisted && connectorId === attachedConnectorId;
+      const connector = listed ?? (isAttachedLookup ? (attachedConnector ?? undefined) : undefined);
       // The setup's own list can load a render before this one. Until this list has loaded, a
       // reported identity is not known to be missing, so detaching it would drop a saved identity.
       if (connectorId && !connector && isLoadingConnectors) return;
+      // Same for the policy's own identity while its lookup is in flight; `null` means it is gone.
+      if (isAttachedLookup && attachedConnector === undefined) return;
       const roleArnValue =
         connector && isAwsCloudConnectorVars(connector.vars, 'aws')
           ? connector.vars.role_arn?.value
@@ -131,7 +145,16 @@ export function PackagePolicyAwsIdentityFederationSetup({
       }
       updatePolicy({ updatedPolicy });
     },
-    [connectors, isLoadingConnectors, packageInfo, packagePolicy, updatePolicy]
+    [
+      connectors,
+      isLoadingConnectors,
+      isAttachedUnlisted,
+      attachedConnectorId,
+      attachedConnector,
+      packageInfo,
+      packagePolicy,
+      updatePolicy,
+    ]
   );
 
   return (

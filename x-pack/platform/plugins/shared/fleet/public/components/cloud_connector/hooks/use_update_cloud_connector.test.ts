@@ -12,6 +12,7 @@ import React from 'react';
 
 import { CLOUD_CONNECTOR_API_ROUTES } from '../../../constants';
 
+import { GET_CLOUD_CONNECTOR_QUERY_KEY } from './use_get_cloud_connector';
 import { VERIFY_IAC_KEY_QUERY_KEY } from './use_verify_iac_key';
 
 import { useUpdateCloudConnector } from './use_update_cloud_connector';
@@ -108,6 +109,7 @@ describe('useUpdateCloudConnector', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(invalidate).toHaveBeenCalledWith([VERIFY_IAC_KEY_QUERY_KEY, 'connector-123']);
+    expect(invalidate).toHaveBeenCalledWith([GET_CLOUD_CONNECTOR_QUERY_KEY, 'connector-123']);
   });
 
   it('should show success toast on successful update', async () => {

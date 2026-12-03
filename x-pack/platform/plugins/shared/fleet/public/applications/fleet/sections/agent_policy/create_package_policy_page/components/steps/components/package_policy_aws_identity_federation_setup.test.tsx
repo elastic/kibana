@@ -10,6 +10,7 @@ import { render, waitFor } from '@testing-library/react';
 
 import type { AwsIdentityFederationSetupProps } from '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
 import { useGetCloudConnectors } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors';
+import { useGetCloudConnector } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connector';
 import type { UpdatePolicy } from '../../../../../../../../components/cloud_connector/types';
 import type { NewPackagePolicy, PackageInfo } from '../../../../../../types';
 
@@ -33,6 +34,12 @@ jest.mock(
   })
 );
 jest.mock('../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors');
+jest.mock('../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connector');
+const lookupAnswers = (data: unknown) =>
+  jest.mocked(useGetCloudConnector).mockReturnValue({
+    data,
+    isLoading: data === undefined,
+  } as unknown as ReturnType<typeof useGetCloudConnector>);
 
 const roleArn = 'arn:aws:iam::123456789012:role/ElasticFederatedIdentity';
 const MAX_APPLIED_UPDATES = 5;
@@ -103,6 +110,8 @@ const Host = ({
 describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identity', () => {
   beforeEach(() => {
     mockReportedConnectorId = 'connector-1';
+    // By default an identity missing from the list does not exist any more.
+    lookupAnswers(null);
     jest.mocked(useGetCloudConnectors).mockReturnValue({
       data: [
         {
@@ -285,6 +294,85 @@ describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identit
 
     await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
     expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  describe('a saved identity missing from the loaded list (a later page, or filtered out)', () => {
+    const otherIdentityOnly = () =>
+      jest.mocked(useGetCloudConnectors).mockReturnValue({
+        data: [{ id: 'connector-other', name: 'Other', cloudProvider: 'aws', vars: {} }],
+        isLoading: false,
+      } as unknown as ReturnType<typeof useGetCloudConnectors>);
+    const saved = {
+      ...policyWithRoleArnVar('role_arn'),
+      cloud_connector_id: 'connector-1',
+      vars: { role_arn: { type: 'text', value: roleArn } },
+    } as NewPackagePolicy;
+
+    it('keeps it when it is found by id', async () => {
+      otherIdentityOnly();
+      lookupAnswers({
+        id: 'connector-1',
+        name: 'First',
+        cloudProvider: 'aws',
+        vars: { role_arn: { type: 'text', value: roleArn } },
+      });
+      const onUpdate = jest.fn();
+
+      render(
+        <Host
+          packageInfo={packageWithRoleArnVar('role_arn')}
+          initialPolicy={saved}
+          onUpdate={onUpdate}
+          onPolicy={() => {}}
+          isEditPage
+        />
+      );
+
+      await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
+      expect(jest.mocked(useGetCloudConnector)).toHaveBeenLastCalledWith('connector-1', {
+        enabled: true,
+      });
+      expect(onUpdate).not.toHaveBeenCalled();
+    });
+
+    it('changes nothing while the lookup is pending', async () => {
+      otherIdentityOnly();
+      lookupAnswers(undefined);
+      const onUpdate = jest.fn();
+
+      render(
+        <Host
+          packageInfo={packageWithRoleArnVar('role_arn')}
+          initialPolicy={saved}
+          onUpdate={onUpdate}
+          onPolicy={() => {}}
+          isEditPage
+        />
+      );
+
+      await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
+      expect(onUpdate).not.toHaveBeenCalled();
+    });
+
+    it('detaches it when the lookup finds nothing', async () => {
+      otherIdentityOnly();
+      lookupAnswers(null);
+      let latest: NewPackagePolicy | undefined;
+
+      render(
+        <Host
+          packageInfo={packageWithRoleArnVar('role_arn')}
+          initialPolicy={saved}
+          onUpdate={jest.fn()}
+          onPolicy={(policy) => {
+            latest = policy;
+          }}
+          isEditPage
+        />
+      );
+
+      await waitFor(() => expect(latest?.cloud_connector_id).toBeUndefined());
+    });
   });
 
   it('detaches a saved identity that no longer exists, so Save stays blocked (edit page)', async () => {

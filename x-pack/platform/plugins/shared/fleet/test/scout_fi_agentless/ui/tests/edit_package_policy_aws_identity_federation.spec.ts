@@ -68,15 +68,21 @@ const cloudtrailPolicySet = {
   policyTemplates: [{ name: 'cloudtrail', enabledInputs: ['aws-s3'] }],
 };
 
-async function mockIdentityStore(page: ScoutPage, identities: Array<Record<string, unknown>>) {
+async function mockIdentityStore(
+  page: ScoutPage,
+  identities: Array<Record<string, unknown>>,
+  // Left out of the list (a later page, or filtered out) but still readable by id.
+  { unlisted = [] }: { unlisted?: string[] } = {}
+) {
   const updates: Array<{ id: string; body: Record<string, unknown> }> = [];
   await page.route(identitiesRoute, async (route, request) => {
     if (request.method() !== 'GET') {
       await route.continue();
       return;
     }
+    const listed = identities.filter(({ id }) => !unlisted.includes(id as string));
     await route.fulfill({
-      json: { items: identities, total: identities.length, page: 1, perPage: 100 },
+      json: { items: listed, total: identities.length, page: 1, perPage: 20 },
     });
   });
   await page.route(identityRoute, async (route, request) => {
@@ -698,6 +704,27 @@ test.describe(
       await launchUpdate(page, stackArnA);
       // A launched update is a change on its own: nothing else is edited.
       await expect(page.getByTestId(saveButton)).toBeEnabled();
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+    });
+
+    test('keeps a saved identity that the identity list leaves out', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA, identityB], { unlisted: ['connector-a'] });
+      await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+
+      await expect(page.getByTestId(identitySelect)).toContainText('First');
+      await expect(page.getByTestId(callout)).toHaveCount(0);
+      // Opening the page must not detach it: nothing changed yet.
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+
+      await editDescription(page);
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
     });
