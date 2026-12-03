@@ -15,6 +15,8 @@ import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
 import type { EsWorkflowExecution } from '@kbn/workflows';
 
+const stripLeadingDot = (type: string): string => type.replace(/^\./, '');
+
 type WorkflowRun = Pick<
   EsWorkflowExecution,
   'id' | 'workflowId' | 'executedByUser' | 'effectiveIdentity'
@@ -37,7 +39,7 @@ function getWorkflowConnectorExecutionSource(
       }
     );
   }
-  if (actionTypeId.replace(/^\./, '') !== 'email') {
+  if (stripLeadingDot(actionTypeId) !== 'email') {
     return undefined;
   }
 
@@ -45,6 +47,11 @@ function getWorkflowConnectorExecutionSource(
     requesterId: WORKFLOWS_NOTIFICATION_REQUESTER_ID,
     connectorId: actionId,
   });
+}
+
+interface ResolvedConnector {
+  id: string;
+  actionTypeId: string;
 }
 
 export class ConnectorExecutor {
@@ -69,7 +76,12 @@ export class ConnectorExecutor {
       throw new Error('Connector type is required');
     }
 
-    const actionId = await this.resolveConnectorId(connectorNameOrId);
+    const { id: actionId, actionTypeId } = await this.resolveConnector(connectorNameOrId);
+    if (stripLeadingDot(actionTypeId) !== stripLeadingDot(connectorType)) {
+      throw new Error(
+        `Connector ${connectorNameOrId} has type "${actionTypeId}", but the step expects type "${connectorType}"`
+      );
+    }
 
     return this.runConnector({ actionTypeId: connectorType, actionId, input, abortController });
   }
@@ -126,18 +138,18 @@ export class ConnectorExecutor {
     return new Error(`Action type "${actionTypeId}" with ID "${actionId}" execution was aborted`);
   }
 
-  private async resolveConnectorId(connectorNameOrId: string): Promise<string> {
+  private async resolveConnector(connectorNameOrId: string): Promise<ResolvedConnector> {
     if (this.allConnectorsCache) {
       const connector = this.allConnectorsCache.get(connectorNameOrId);
       if (connector) {
-        return connector.id;
+        return { id: connector.id, actionTypeId: connector.actionTypeId };
       }
     }
 
     // Prefer direct ID lookup: try to fetch by ID first, which is unambiguous
     try {
       const connector = await this.actionsClient.get({ id: connectorNameOrId });
-      return connector.id;
+      return { id: connector.id, actionTypeId: connector.actionTypeId };
     } catch {
       // Not found by ID -- fall through to name-based lookup
     }
@@ -157,6 +169,6 @@ export class ConnectorExecutor {
     }
     // Do not throw if multiple connectors are found. We will use the first one.
 
-    return connectors[0].id;
+    return { id: connectors[0].id, actionTypeId: connectors[0].actionTypeId };
   }
 }
