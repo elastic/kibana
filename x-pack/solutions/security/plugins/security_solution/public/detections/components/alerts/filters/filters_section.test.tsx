@@ -13,6 +13,7 @@ import type { DataView } from '@kbn/data-views-plugin/common';
 import { FiltersSection } from './filters_section';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 
+jest.mock('../../../../common/hooks/use_data_table_filters');
 jest.mock('../../../../common/hooks/use_space_id');
 
 const dataView: DataView = createStubDataView({ spec: {} });
