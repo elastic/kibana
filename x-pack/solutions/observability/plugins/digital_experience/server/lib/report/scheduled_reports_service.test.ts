@@ -10,7 +10,7 @@ import { WorkflowsConnectorFeatureId } from '@kbn/actions-plugin/common';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import type { KibanaRequest } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import { DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID } from '@kbn/workflows/managed';
@@ -185,6 +185,7 @@ describe('scheduled_reports_service', () => {
       const { services } = makeServices({ available: false });
       await expect(listEmailConnectors({ services, request: makeRequest() })).resolves.toEqual({
         available: false,
+        emailEnabled: false,
         emailConnectors: [],
       });
     });
@@ -193,6 +194,7 @@ describe('scheduled_reports_service', () => {
       const { services } = makeServices({ licenseActive: false });
       await expect(listEmailConnectors({ services, request: makeRequest() })).resolves.toEqual({
         available: false,
+        emailEnabled: false,
         emailConnectors: [],
       });
     });
@@ -202,6 +204,7 @@ describe('scheduled_reports_service', () => {
       const request = makeRequest('marketing');
       await expect(listEmailConnectors({ services, request })).resolves.toEqual({
         available: true,
+        emailEnabled: true,
         emailConnectors: [{ id: 'email-1', name: 'SMTP Primary', isPreconfigured: false }],
       });
       expect(actions.getActionsClientWithRequest).toHaveBeenCalledWith(request);
@@ -212,10 +215,11 @@ describe('scheduled_reports_service', () => {
       expect(actionsClient.getAll).toHaveBeenCalledWith({ includeSystemActions: false });
     });
 
-    it('returns no connectors when the .email connector type is disabled', async () => {
+    it('returns emailEnabled false and no connectors when the .email connector type is disabled', async () => {
       const { services } = makeServices({ emailTypeEnabled: false });
       await expect(listEmailConnectors({ services, request: makeRequest() })).resolves.toEqual({
         available: true,
+        emailEnabled: false,
         emailConnectors: [],
       });
     });
@@ -297,6 +301,7 @@ describe('scheduled_reports_service', () => {
               timeZone: 'UTC',
             },
             connectorId: 'email-1',
+            version: 1,
             connectorName: 'SMTP Primary',
             recipients: ['team@example.com'],
             enabled: true,
@@ -596,6 +601,62 @@ describe('scheduled_reports_service', () => {
         { spaceId: 'ops', workflowId: createdId }
       );
     });
+
+    it('still succeeds if the post-write version read fails after committing', async () => {
+      const { services, managedWorkflows } = makeServices();
+      managedWorkflows.getInstalledWorkflowState
+        .mockImplementationOnce(async (workflowId: string) =>
+          makeState(workflowId, { documentVersion: 2 })
+        )
+        .mockRejectedValueOnce(new Error('transient read error'));
+
+      const created = await createScheduledReport({
+        services,
+        request: makeRequest(),
+        serviceName: 'shop',
+        input: makeInput(),
+        logger,
+      });
+
+      expect(created.version).toBe(2);
+      expect(logger.debug).toHaveBeenCalled();
+    });
+
+    it('persists and returns filters and kuery when provided', async () => {
+      const { services, managedWorkflows, requestManagedWorkflows } = makeServices();
+      const filters =
+        '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))';
+      managedWorkflows.getInstalledWorkflowState.mockImplementation(async (workflowId: string) =>
+        makeState(workflowId, {
+          templateValues: {
+            ...makeState(workflowId).templateValues,
+            filters,
+            kuery: 'user_agent.name : "Chrome"',
+          },
+        })
+      );
+
+      const created = await createScheduledReport({
+        services,
+        request: makeRequest(),
+        serviceName: 'shop',
+        input: makeInput({ filters, kuery: '  user_agent.name : "Chrome"  ' }),
+        logger,
+      });
+
+      expect(requestManagedWorkflows.install).toHaveBeenCalledWith(
+        MANAGED_WORKFLOW_OWNER,
+        DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
+        expect.objectContaining({
+          values: expect.objectContaining({
+            filters,
+            kuery: 'user_agent.name : "Chrome"',
+          }),
+        })
+      );
+      expect(created.filters).toBe(filters);
+      expect(created.kuery).toBe('user_agent.name : "Chrome"');
+    });
   });
 
   describe('updateScheduledReport', () => {
@@ -652,6 +713,28 @@ describe('scheduled_reports_service', () => {
         'default',
         request
       );
+    });
+
+    it('rejects stale edits with 409 when expectedVersion does not match the stored documentVersion', async () => {
+      const { services, managedWorkflows, requestManagedWorkflows, workflowsManagement } =
+        makeServices();
+      const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
+      managedWorkflows.getInstalledWorkflowState.mockResolvedValueOnce(
+        makeState(scheduleId, { documentVersion: 4 })
+      );
+
+      await expect(
+        updateScheduledReport({
+          services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          scheduleId,
+          input: { ...makeInput(), expectedVersion: 3 },
+          logger,
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 409 } });
+      expect(requestManagedWorkflows.install).not.toHaveBeenCalled();
+      expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalled();
     });
 
     it('rejects recipients blocked by Actions email allowlists with 400', async () => {
@@ -852,10 +935,12 @@ describe('scheduled_reports_service', () => {
   });
 
   describe('setScheduledReportEnabled', () => {
-    it('toggles enablement on an owned schedule', async () => {
+    it('toggles enablement on an owned schedule and returns previous and latest versions', async () => {
       const { services, managedWorkflows, workflowsManagement } = makeServices();
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
-      managedWorkflows.getInstalledWorkflowState.mockResolvedValue(makeState(scheduleId));
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 2 }))
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 3 }));
       const request = makeRequest();
 
       await expect(
@@ -866,7 +951,7 @@ describe('scheduled_reports_service', () => {
           scheduleId,
           enabled: false,
         })
-      ).resolves.toEqual({ id: scheduleId, enabled: false });
+      ).resolves.toEqual({ id: scheduleId, enabled: false, previousVersion: 2, version: 3 });
       expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
         scheduleId,
         { enabled: false },
@@ -875,12 +960,51 @@ describe('scheduled_reports_service', () => {
       );
     });
 
+    it('omits version metadata if the post-toggle version read fails', async () => {
+      const { services, managedWorkflows } = makeServices();
+      const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 2 }))
+        .mockRejectedValueOnce(new Error('transient read error'));
+
+      await expect(
+        setScheduledReportEnabled({
+          services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          scheduleId,
+          enabled: false,
+        })
+      ).resolves.toEqual({ id: scheduleId, enabled: false });
+    });
+
+    it('omits version metadata when a concurrent write lands during the toggle', async () => {
+      const { services, managedWorkflows } = makeServices();
+      const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 2 }))
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 4 }));
+
+      await expect(
+        setScheduledReportEnabled({
+          services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          scheduleId,
+          enabled: false,
+        })
+      ).resolves.toEqual({ id: scheduleId, enabled: false });
+    });
+
     it('requires connector execute privileges when enabling, but allows disabling', async () => {
       const { services, managedWorkflows, workflowsManagement } = makeServices({
         canExecuteActions: false,
       });
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
-      managedWorkflows.getInstalledWorkflowState.mockResolvedValue(makeState(scheduleId));
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 1 }))
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 1 }))
+        .mockResolvedValueOnce(makeState(scheduleId, { documentVersion: 2 }));
 
       await expect(
         setScheduledReportEnabled({
@@ -901,7 +1025,7 @@ describe('scheduled_reports_service', () => {
           scheduleId,
           enabled: false,
         })
-      ).resolves.toEqual({ id: scheduleId, enabled: false });
+      ).resolves.toEqual({ id: scheduleId, enabled: false, previousVersion: 1, version: 2 });
     });
 
     it('maps WorkflowNotFoundError and WorkflowForbiddenError from updateWorkflow', async () => {

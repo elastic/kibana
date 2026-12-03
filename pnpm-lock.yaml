@@ -384,8 +384,8 @@ importers:
         specifier: 2.0.11
         version: 2.0.11(react-router-dom@5.3.4(react@18.2.0))(react@18.2.0)
       '@elastic/charts':
-        specifier: 73.5.2
-        version: 73.5.2(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)
+        specifier: 74.0.0
+        version: 74.0.0(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)
       '@elastic/datemath':
         specifier: 5.0.3
         version: 5.0.3(moment@2.31.0)
@@ -1103,6 +1103,9 @@ importers:
       '@kbn/context-engine-agent-builder-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/context_engine_agent_builder
+      '@kbn/context-engine-common':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-context-engine-common
       '@kbn/context-engine-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/context_engine
@@ -2456,6 +2459,9 @@ importers:
       '@kbn/image-embeddable-plugin':
         specifier: workspace:*
         version: link:src/platform/plugins/private/image_embeddable
+      '@kbn/inbound-rate-limiter':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-inbound-rate-limiter
       '@kbn/inbox-common':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-inbox-common
@@ -2519,9 +2525,6 @@ importers:
       '@kbn/infra-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/observability/plugins/infra
-      '@kbn/ingest-hub-plugin':
-        specifier: workspace:*
-        version: link:x-pack/platform/plugins/shared/ingest_hub
       '@kbn/ingest-pipeline-json-editor':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-ingest-pipeline-json-editor
@@ -2783,6 +2786,9 @@ importers:
       '@kbn/metrics-data-access-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/observability/plugins/metrics_data_access
+      '@kbn/metrics-exemplars-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/private/metrics_exemplars
       '@kbn/mitre-attack-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/security/plugins/mitre_attack
@@ -3071,6 +3077,9 @@ importers:
       '@kbn/preboot-example-plugin':
         specifier: workspace:*
         version: link:examples/preboot_example
+      '@kbn/presentation-panel-message':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/presentation/presentation-panel-message
       '@kbn/presentation-publishing':
         specifier: workspace:*
         version: link:src/platform/packages/shared/presentation/presentation_publishing
@@ -3467,6 +3476,9 @@ importers:
       '@kbn/secrets-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/private/secrets
+      '@kbn/secrets-ui':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/private/kbn-secrets-ui
       '@kbn/security-ai-prompts':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/security-ai-prompts
@@ -4824,8 +4836,8 @@ importers:
         specifier: 4.2.0
         version: 4.2.0
       mysql2:
-        specifier: 3.24.3
-        version: 3.24.3(@types/node@24.10.13)
+        specifier: 3.26.0
+        version: 3.26.0(@types/node@24.10.13)
       node-diff3:
         specifier: 3.2.1
         version: 3.2.1
@@ -4833,8 +4845,8 @@ importers:
         specifier: 2.7.0
         version: 2.7.0
       node-forge:
-        specifier: 1.4.3
-        version: 1.4.3
+        specifier: 1.4.4
+        version: 1.4.4
       nodemailer:
         specifier: 10.6.1
         version: 10.6.1
@@ -4962,8 +4974,8 @@ importers:
         specifier: 17.6.1
         version: 17.6.1(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       react-virtualized:
-        specifier: 9.22.6
-        version: 9.22.6(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+        specifier: 10.0.0
+        version: 10.0.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       react-window:
         specifier: 1.8.11
         version: 1.8.11(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
@@ -6179,7 +6191,7 @@ importers:
         version: link:packages/kbn-yarn-lock-validator
       '@msw/serve':
         specifier: 0.11.0
-        version: 0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.19)(msw@3.0.6(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))
+        version: 0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.19)(msw@3.0.7(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))
       '@octokit/rest':
         specifier: 22.0.1
         version: 22.0.1
@@ -6483,9 +6495,6 @@ importers:
       '@types/react-test-renderer':
         specifier: 18.0.7
         version: 18.0.7
-      '@types/react-virtualized':
-        specifier: 9.22.4
-        version: 9.22.4
       '@types/react-window':
         specifier: 1.8.8
         version: 1.8.8
@@ -6772,8 +6781,8 @@ importers:
         specifier: 29.7.0
         version: 29.7.0(supports-color@10.2.2)
       jest-styled-components:
-        specifier: 7.0.3
-        version: 7.0.3(styled-components@5.3.11(@babel/core@7.29.7(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react-is@18.3.1)(react@18.2.0))
+        specifier: 7.4.1
+        version: 7.4.1(styled-components@5.3.11(@babel/core@7.29.7(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react-is@18.3.1)(react@18.2.0))
       json-schema-typed:
         specifier: 9.0.0
         version: 9.0.0
@@ -6823,8 +6832,8 @@ importers:
         specifier: 5.5.0
         version: 5.5.0
       msw:
-        specifier: 3.0.6
-        version: 3.0.6(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
+        specifier: 3.0.7
+        version: 3.0.7(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
       nock:
         specifier: 14.0.17
         version: 14.0.17
@@ -8580,6 +8589,8 @@ importers:
 
   src/platform/packages/shared/navigation-customization-components: {}
 
+  src/platform/packages/shared/presentation/presentation-panel-message: {}
+
   src/platform/packages/shared/presentation/presentation_publishing: {}
 
   src/platform/packages/shared/presentation/presentation_publishing_schemas: {}
@@ -9054,6 +9065,8 @@ importers:
 
   x-pack/platform/packages/private/kbn-secrets: {}
 
+  x-pack/platform/packages/private/kbn-secrets-ui: {}
+
   x-pack/platform/packages/private/maps/vector_tile_utils: {}
 
   x-pack/platform/packages/private/ml/agg_utils: {}
@@ -9236,6 +9249,8 @@ importers:
 
   x-pack/platform/packages/shared/kbn-content-sanitization: {}
 
+  x-pack/platform/packages/shared/kbn-context-engine-common: {}
+
   x-pack/platform/packages/shared/kbn-data-forge: {}
 
   x-pack/platform/packages/shared/kbn-data-lifecycle-phases: {}
@@ -9275,6 +9290,8 @@ importers:
   x-pack/platform/packages/shared/kbn-fs: {}
 
   x-pack/platform/packages/shared/kbn-grok-heuristics: {}
+
+  x-pack/platform/packages/shared/kbn-inbound-rate-limiter: {}
 
   x-pack/platform/packages/shared/kbn-inbox-common: {}
 
@@ -9490,6 +9507,8 @@ importers:
 
   x-pack/platform/plugins/private/logstash: {}
 
+  x-pack/platform/plugins/private/metrics_exemplars: {}
+
   x-pack/platform/plugins/private/monitoring: {}
 
   x-pack/platform/plugins/private/monitoring_collection: {}
@@ -9621,8 +9640,6 @@ importers:
   x-pack/platform/plugins/shared/inference_endpoint: {}
 
   x-pack/platform/plugins/shared/inference_workflows: {}
-
-  x-pack/platform/plugins/shared/ingest_hub: {}
 
   x-pack/platform/plugins/shared/ingest_pipelines: {}
 
@@ -11246,8 +11263,8 @@ packages:
   '@elastic/app-search-javascript@8.13.0':
     resolution: {integrity: sha512-E1oV7eqHz0jbSd7mtbFDoP7aeosNORziCr3RLuIt2G2/ex/EnMLnL7Xz7yHzMHa0K9cvdRPW2458BR0JXYmKZQ==}
 
-  '@elastic/charts@73.5.2':
-    resolution: {integrity: sha512-Bf6/e3ZGDEcBsnVL17azWuhBGvaoTCfcHVw4VSR6NEJyque2f2Nwvk9afS8U6GGloXetGs+m1pqzCWCW00cO1g==}
+  '@elastic/charts@74.0.0':
+    resolution: {integrity: sha512-yv3AqBuPuHdMtDIss4d0lQWAElMdXAQlFw3XztpgUT0qzy2GKqKDHKrqzfcwVi0Fv1VQKpg5VGQonxyRb5iCHw==}
     peerDependencies:
       moment: ^2.29.1
       moment-timezone: ^0.5.32
@@ -15289,9 +15306,6 @@ packages:
     peerDependencies:
       '@types/react': 18.2.79
 
-  '@types/react-virtualized@9.22.4':
-    resolution: {integrity: sha512-7xBz1a/zXt4Qpogi9khBeaZhphcHPnEF3uchRXsqsKhpHwgxgrpo6OgghLqgc5NWQ6aj5/ws7HaNzIShKNCnXg==}
-
   '@types/react-window-infinite-loader@1.0.9':
     resolution: {integrity: sha512-gEInTjQwURCnDOFyIEK2+fWB5gTjqwx30O62QfxA9stE5aiB6EWkGj4UMhc0axq7/FV++Gs/TGW8FtgEx0S6Tw==}
 
@@ -16167,11 +16181,6 @@ packages:
   at-least-node@1.0.0:
     resolution: {integrity: sha512-+q/t7Ekv1EDY2l6Gda6LLiX14rU9TV20Wa3ofeQmwPFZbOMo9DXrLbOjFaaclkXKWidIaopwAObQDqwWtGUjqg==}
     engines: {node: '>= 4.0.0'}
-
-  atob@2.1.2:
-    resolution: {integrity: sha512-Wm6ukoaOGJi/73p/cl2GvLjTI5JM1k/O14isD73YML8StrH/7/lRFgmg8nICZgD3bZZvjwCGxtMOD3wWNAu8cg==}
-    engines: {node: '>= 4.5.0'}
-    hasBin: true
 
   atomic-sleep@1.0.0:
     resolution: {integrity: sha512-kNOjDqAh7px0XWNI+4QbzoiR/nTkHAWNud2uvnJquD1/x5a7EQZMJT0AczqK0Qn67oY/TTQ1LbUKajZpp3I9tQ==}
@@ -17332,9 +17341,6 @@ packages:
   css.escape@1.5.1:
     resolution: {integrity: sha512-YUifsXXuknHlUsmlgyY0PKzgPOr7/FjCePfHNt0jxm83wHZi44VDMQ7/fGNkjY3/jV1MC+1CmZbaHzugyeRtpg==}
 
-  css@2.2.4:
-    resolution: {integrity: sha512-oUnjmWpy0niI3x/mPL8dVEI1l7MnG3+HHyRPHf+YFSbK+svOhXpmSOcDURUh2aOCgl2grzrOPt1nHLuCVFULLw==}
-
   cssfontparser@1.2.1:
     resolution: {integrity: sha512-6tun4LoZnj7VN6YeegOVb67KBX/7JJsqvj+pv3ZA7F878/eN33AbGa5b/S/wXxS/tcp8nc40xRUrsPlxIyNUPg==}
 
@@ -17639,10 +17645,6 @@ packages:
 
   decode-named-character-reference@1.3.0:
     resolution: {integrity: sha512-GtpQYB283KrPp6nRw50q3U9/VfOutZOe103qlN7BPP6Ad27xYnOIWv4lPzo8HCAL+mMZofJ9KEy30fq6MfaK6Q==}
-
-  decode-uri-component@0.2.2:
-    resolution: {integrity: sha512-FqUYQ+8o158GyGTrMFJms9qh3CqTKvAqgqsTnkLI8sKu0028orqBhxNMFkFen0zGyg6epACD32pjVk58ngIErQ==}
-    engines: {node: '>=0.10'}
 
   decode-uri-component@0.5.1:
     resolution: {integrity: sha512-vWHQkXgg2cE3BB4rR0c+PYw9BCQzLoNIRMI7AunIkZst74tw/vpPp7VLoYtsR/cy1f55g3XDWUslfeCZjiZJyA==}
@@ -20057,8 +20059,9 @@ packages:
     resolution: {integrity: sha512-Rm0BMWtxBcioHr1/OX5YCP8Uov4riHvKPknOGs804Zg9JGZgmIBkbtlxJC/7Z4msKYVbIJtfU+tKb8xlYNfdkw==}
     engines: {node: ^14.15.0 || ^16.10.0 || >=18.0.0}
 
-  jest-styled-components@7.0.3:
-    resolution: {integrity: sha512-jj9sWyshehUnB0P9WFUaq9Bkh6RKYO8aD8lf3gUrXRwg/MRddTFk7U9D9pC4IAI3v9fbz4vmrMxwaecTpG8NKA==}
+  jest-styled-components@7.4.1:
+    resolution: {integrity: sha512-g9XoVjRxAYp2m9U+OgxL3zGy+Cva48SWzV9bsmj+0Bg57PxE5qZwX7jKta3vjKVLjxyGegbwf0hLlvpfHh5UyQ==}
+    engines: {node: '>= 12'}
     peerDependencies:
       styled-components: '>= 5'
 
@@ -20682,9 +20685,6 @@ packages:
     resolution: {integrity: sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
-  luxon@1.28.1:
-    resolution: {integrity: sha512-gYHAa180mKrNIUJCbwpmD0aTu9kV0dREDrwNnuyFAsO1Wt0EVYSZelPnJlbj9HplzXX/YWXHFTL45kvZ53M0pw==}
-
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
@@ -21233,8 +21233,8 @@ packages:
     engines: {node: '>=18.19.0'}
     hasBin: true
 
-  msw@3.0.6:
-    resolution: {integrity: sha512-0Axg6UFY1TulPoNYIEA2sk5h30CYa+02vSxtmcBC8WefnmewzXArKhhFyIFxIH3CgRltDLcgYHQ3k9WWWvFd0A==}
+  msw@3.0.7:
+    resolution: {integrity: sha512-e9BmzG3HN2J8VOUbEYU7OJQ7tgNS7GfPmG86jv3hKZks0iiFA0sh1colqLVjPEckU+QLWjWNximsLzykVdINgQ==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -21266,15 +21266,11 @@ packages:
     resolution: {integrity: sha512-dkEJPVvun4FryqBmZ5KhDo0K9iDXAwn08tMLDinNdRBNPcYEDiWYysLcc6k3mjTMlbP9KyylvRpd4wFtwrT9rw==}
     engines: {node: ^20.17.0 || >=22.9.0}
 
-  mysql2@3.24.3:
-    resolution: {integrity: sha512-OKfWHkMAg9v06neq8FmSyhbxPQKABN9PAW5G9/bDTXzJBO5xXtkKL0V27vju7HQWk9UD4Od5BZsvCtBTB1CPEw==}
+  mysql2@3.26.0:
+    resolution: {integrity: sha512-zM3GPCWL1gHvOr+9IWoYxKLTWGQlY1n+m1lTRClgXp6IN+xcSpoZC+XMJbH3i+0ZRZPxCIxbPjn2uuVpGO90Hg==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': 24.10.13
-
-  named-placeholders@1.1.6:
-    resolution: {integrity: sha512-Tz09sEL2EEuv5fFowm419c1+a/jSMiBjI9gHxVLrVdbUkkNUUfjsVYs9pVZu5oCon/kmRh9TfLEObFtkVxmY0w==}
-    engines: {node: '>=8.0.0'}
 
   nano-css@5.6.2:
     resolution: {integrity: sha512-+6bHaC8dSDGALM1HJjOHVXpuastdu2xFoZlC77Jh4cg+33Zcgm+Gxd+1xsnpZK14eyHObSp82+ll5y3SX75liw==}
@@ -21368,8 +21364,8 @@ packages:
       encoding:
         optional: true
 
-  node-forge@1.4.3:
-    resolution: {integrity: sha512-P6wzfh6t70avmV8FrVEAd/36sOPJQ+hkaJVX1Laap9J/77m7M0eyozDvc8SwnDf4P7MP94gwbAAo0rg3YVXT+g==}
+  node-forge@1.4.4:
+    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
     engines: {node: '>= 6.13.0'}
 
   node-gyp-build@4.8.4:
@@ -22668,11 +22664,11 @@ packages:
       react: ^15.3.0 || ^16.0.0-alpha || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^15.3.0 || ^16.0.0-alpha || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  react-virtualized@9.22.6:
-    resolution: {integrity: sha512-U5j7KuUQt3AaMatlMJ0UJddqSiX+Km0YJxSqbAzIiGw5EmNz0khMyqP2hzgu4+QUtm+QPIrxzUX4raJxmVJnHg==}
+  react-virtualized@10.0.0:
+    resolution: {integrity: sha512-7cVmH8UBlmMsJ9AhdkPxUHirUYoFPuYqz0c/4JgMkc7YK4UHNIFj4ZXoXCGiO44n9zHtAVkALZCU5ym6r4fA1A==}
     peerDependencies:
-      react: ^16.3.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-      react-dom: ^16.3.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
 
   react-window-infinite-loader@1.0.9:
     resolution: {integrity: sha512-5Hg89IdU4Vrp0RT8kZYKeTIxWZYhNkVXeI1HbKo01Vm/Z7qztDvXljwx16sMzsa9yapRJQW3ODZfMUw38SOWHw==}
@@ -22990,10 +22986,6 @@ packages:
 
   resolve-protobuf-schema@2.1.0:
     resolution: {integrity: sha512-kI5ffTiZWmJaS/huM8wZfEMer1eRd7oJQhDuxeCLe3t7N7mX3z94CN0xPxBQxFYQTSNz9T0i+v6inKqSdK8xrQ==}
-
-  resolve-url@0.2.1:
-    resolution: {integrity: sha512-ZuF55hVUQaaczgOIwqWzkEcEidmlD/xl44x1UZnhOXcYuFN2S6+rcxpG+C1N3So0wvNI3DmJICUFfu2SxhBmvg==}
-    deprecated: https://github.com/lydell/resolve-url#deprecated
 
   resolve.exports@2.0.4:
     resolution: {integrity: sha512-zepuGL0ulf+nt+XaFrlKeaiTJeyPFPLLY62+ncq1/VTHBdt3HsfXOH60priZ6tnXQozdGcDeIF5JVTanvIcYWQ==}
@@ -23589,19 +23581,11 @@ packages:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
     engines: {node: '>=0.10.0'}
 
-  source-map-resolve@0.5.3:
-    resolution: {integrity: sha512-Htz+RnsXWk5+P2slx5Jh3Q66vhQj1Cllm0zvnaY98+NFx+Dv2CF/f5O/t8x+KaNdrdIAsruNzoh/KpialbqAnw==}
-    deprecated: See https://github.com/lydell/source-map-resolve#deprecated
-
   source-map-support@0.5.13:
     resolution: {integrity: sha512-SHSKFHadjVA5oR4PPqhtAVdcBWwRYVd6g6cAXnIbRiIwc2EhPrTuKUBdSLvlEKyIP3GCf89fltvcZiP9MMFA1w==}
 
   source-map-support@0.5.21:
     resolution: {integrity: sha512-uBHU3L3czsIyYXKX88fdrGovxdSCoTGDRZ6SYXtSRxLZUzHg5P/66Ht6uoUlHu9EZod+inXhKo3qQgwXUT/y1w==}
-
-  source-map-url@0.4.1:
-    resolution: {integrity: sha512-cPiFOTLUKvJFIg4SKVScy4ilPPW6rFgMgfuZJPNoDuMs3nC1HbMUycBoJw77xFIp6z1UJQJOfx6C9GMH80DiTw==}
-    deprecated: See https://github.com/lydell/source-map-url#deprecated
 
   source-map@0.5.6:
     resolution: {integrity: sha512-MjZkVp0NHr5+TPihLcadqnlVoGIoWo4IBHptutGh9wI3ttUYvCG26HkSuDi+K6lsZ25syXJXcctwgyVCt//xqA==}
@@ -23682,8 +23666,8 @@ packages:
   sql-escape-string@1.1.0:
     resolution: {integrity: sha512-/kqO4pLZSLfV0KsBM2xkVh2S3GbjJJone37d7gYwLyP0c+REh3vnmkhQ7VwNrX76igC0OhJWpTg0ukkdef9vvA==}
 
-  sql-escaper@1.5.2:
-    resolution: {integrity: sha512-6CKD38c31SENivxOADeMNLdukOnUxUcflKtzVWzace7Riv1v7cAEym5Cx9Q7gYZ3ezIJI7ZpqecQq8cqNeSSFg==}
+  sql-escaper@1.10.1:
+    resolution: {integrity: sha512-NEyIQEAoIx5y2g5dsNvGdiVGpZce6PlGKusOF4dEYEZhZCLNrrKTBOFdUBLufCiun7mXwgyUd65jwsj1NRHBDg==}
     engines: {bun: '>=1.0.0', deno: '>=2.0.0', node: '>=12.0.0'}
 
   sql-summary@1.0.1:
@@ -24641,10 +24625,6 @@ packages:
 
   uri-js@4.4.1:
     resolution: {integrity: sha512-7rKUyy33Q1yc98pQ1DAmLtwX109F7TIfWlW1Ydo8Wl1ii1SeHieeh0HHfPeL2fMXK6z0s8ecKs9frCuLJvndBg==}
-
-  urix@0.1.0:
-    resolution: {integrity: sha512-Am1ousAhSLBeB9cG/7k7r2R0zj50uDRlZHPGbazid5s9rlF1F/QKYObEKSIunSjIOkJZqwRRLpvewjEkM7pSqg==}
-    deprecated: Please see https://github.com/lydell/urix#deprecated
 
   url-parse@1.5.10:
     resolution: {integrity: sha512-WypcfiRhfeUP9vvF0j6rw0J3hrWrw6iZv3+22h6iRMJ/8z1Tj6XfLP4DsUix5MhMPnXpiHDoKyoZ/bdCkwBCiQ==}
@@ -26987,7 +26967,7 @@ snapshots:
     dependencies:
       object-hash: 1.3.1
 
-  '@elastic/charts@73.5.2(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)':
+  '@elastic/charts@74.0.0(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)':
     dependencies:
       '@popperjs/core': 2.11.8
       '@reduxjs/toolkit': 2.12.0(react-redux@9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1))(react@18.2.0)
@@ -26999,7 +26979,6 @@ snapshots:
       d3-scale: 3.3.0
       d3-shape: 2.1.0
       immer: 11.1.8
-      luxon: 1.28.1
       moment: 2.31.0
       moment-timezone: 0.6.6
       react: 18.2.0
@@ -27007,7 +26986,6 @@ snapshots:
       react-redux: 9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1)
       ts-debounce: 4.0.0
       utility-types: 3.11.0
-      uuid: 14.0.3
     transitivePeerDependencies:
       - '@types/react'
       - redux
@@ -28857,9 +28835,9 @@ snapshots:
   '@moonrepo/core-windows-x64-msvc@2.6.2':
     optional: true
 
-  '@msw/serve@0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.19)(msw@3.0.6(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))':
+  '@msw/serve@0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.19)(msw@3.0.7(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))':
     dependencies:
-      msw: 3.0.6(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
+      msw: 3.0.7(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
       ws: 8.23.1
     optionalDependencies:
       express: 5.2.1(supports-color@10.2.2)
@@ -31402,11 +31380,6 @@ snapshots:
     dependencies:
       '@types/react': 18.2.79
 
-  '@types/react-virtualized@9.22.4':
-    dependencies:
-      '@types/prop-types': 15.7.5
-      '@types/react': 18.2.79
-
   '@types/react-window-infinite-loader@1.0.9':
     dependencies:
       '@types/react': 18.2.79
@@ -32355,8 +32328,6 @@ snapshots:
   asynckit@0.4.0: {}
 
   at-least-node@1.0.0: {}
-
-  atob@2.1.2: {}
 
   atomic-sleep@1.0.0: {}
 
@@ -33608,13 +33579,6 @@ snapshots:
 
   css.escape@1.5.1: {}
 
-  css@2.2.4:
-    dependencies:
-      inherits: 2.0.4
-      source-map: 0.6.1
-      source-map-resolve: 0.5.3
-      urix: 0.1.0
-
   cssfontparser@1.2.1: {}
 
   csso@5.0.5:
@@ -33969,8 +33933,6 @@ snapshots:
   decode-named-character-reference@1.3.0:
     dependencies:
       character-entities: 2.0.2
-
-  decode-uri-component@0.2.2: {}
 
   decode-uri-component@0.5.1: {}
 
@@ -37074,9 +37036,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  jest-styled-components@7.0.3(styled-components@5.3.11(@babel/core@7.29.7(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react-is@18.3.1)(react@18.2.0)):
+  jest-styled-components@7.4.1(styled-components@5.3.11(@babel/core@7.29.7(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react-is@18.3.1)(react@18.2.0)):
     dependencies:
-      css: 2.2.4
+      '@adobe/css-tools': 4.5.0
       styled-components: 5.3.11(@babel/core@7.29.7(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react-is@18.3.1)(react@18.2.0)
 
   jest-util@29.7.0:
@@ -37771,8 +37733,6 @@ snapshots:
   lru-cache@7.18.3: {}
 
   lru.min@1.1.5: {}
-
-  luxon@1.28.1: {}
 
   lz-string@1.5.0: {}
 
@@ -38589,7 +38549,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  msw@3.0.6(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3):
+  msw@3.0.7(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3):
     dependencies:
       '@inquirer/confirm': 6.4.1(@types/node@24.10.13)
       '@msw/url': 0.1.3
@@ -38620,7 +38580,7 @@ snapshots:
 
   mute-stream@3.0.0: {}
 
-  mysql2@3.24.3(@types/node@24.10.13):
+  mysql2@3.26.0(@types/node@24.10.13):
     dependencies:
       '@types/node': 24.10.13
       aws-ssl-profiles: 1.1.2
@@ -38628,12 +38588,7 @@ snapshots:
       iconv-lite: 0.7.3
       long: 5.3.2
       lru.min: 1.1.5
-      named-placeholders: 1.1.6
-      sql-escaper: 1.5.2
-
-  named-placeholders@1.1.6:
-    dependencies:
-      lru.min: 1.1.5
+      sql-escaper: 1.10.1
 
   nano-css@5.6.2(react-dom@18.2.0(react@18.2.0))(react@18.2.0):
     dependencies:
@@ -38720,7 +38675,7 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  node-forge@1.4.3: {}
+  node-forge@1.4.4: {}
 
   node-gyp-build@4.8.4:
     optional: true
@@ -38734,7 +38689,7 @@ snapshots:
       es6-promise: 4.2.8
       lodash: 4.18.1
       long: 5.3.2
-      node-forge: 1.4.3
+      node-forge: 1.4.4
       pako: 2.2.0
       process: 0.11.10
       uuid: 11.1.1
@@ -40288,16 +40243,12 @@ snapshots:
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
 
-  react-virtualized@9.22.6(react-dom@18.2.0(react@18.2.0))(react@18.2.0):
+  react-virtualized@10.0.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0):
     dependencies:
-      '@babel/runtime': 7.29.7
       clsx: 1.2.1
       dom-helpers: 5.2.1
-      loose-envify: 1.4.0
-      prop-types: 15.8.1
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
-      react-lifecycles-compat: 3.0.4
 
   react-window-infinite-loader@1.0.9(react-dom@18.2.0(react@18.2.0))(react@18.2.0):
     dependencies:
@@ -40720,8 +40671,6 @@ snapshots:
   resolve-protobuf-schema@2.1.0:
     dependencies:
       protocol-buffers-schema: 3.6.1
-
-  resolve-url@0.2.1: {}
 
   resolve.exports@2.0.4: {}
 
@@ -41328,14 +41277,6 @@ snapshots:
 
   source-map-js@1.2.2: {}
 
-  source-map-resolve@0.5.3:
-    dependencies:
-      atob: 2.1.2
-      decode-uri-component: 0.2.2
-      resolve-url: 0.2.1
-      source-map-url: 0.4.1
-      urix: 0.1.0
-
   source-map-support@0.5.13:
     dependencies:
       buffer-from: 1.1.2
@@ -41345,8 +41286,6 @@ snapshots:
     dependencies:
       buffer-from: 1.1.2
       source-map: 0.6.1
-
-  source-map-url@0.4.1: {}
 
   source-map@0.5.6: {}
 
@@ -41423,7 +41362,7 @@ snapshots:
 
   sql-escape-string@1.1.0: {}
 
-  sql-escaper@1.5.2: {}
+  sql-escaper@1.10.1: {}
 
   sql-summary@1.0.1: {}
 
@@ -42509,8 +42448,6 @@ snapshots:
   uri-js@4.4.1:
     dependencies:
       punycode: 2.3.1
-
-  urix@0.1.0: {}
 
   url-parse@1.5.10:
     dependencies:

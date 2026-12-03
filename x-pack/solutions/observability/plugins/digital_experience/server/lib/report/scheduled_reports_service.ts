@@ -43,6 +43,7 @@ import type {
   ScheduledReportInput,
   ScheduledReportLastRun,
   ScheduledReportSchedule,
+  ScheduledReportUpdateInput,
   ScheduledReportsListResponse,
   SetScheduledReportEnabledResponse,
 } from '../../../common/types/scheduled_reports';
@@ -50,6 +51,7 @@ import {
   DEFAULT_REPORT_LOOKBACK_DAYS,
   MAX_SCHEDULED_REPORTS_PER_APPLICATION,
 } from '../../../common/types/scheduled_reports';
+import { encodeOverviewFilters, readOverviewFilters } from '../../../common/overview_filters_param';
 import { describeError } from '../helpers/errors';
 
 export const MANAGED_WORKFLOW_OWNER = 'digitalExperience';
@@ -94,6 +96,22 @@ const normalizeEnvironment = (value: unknown): string | undefined => {
   }
   const trimmed = value.trim();
   return trimmed.length > 0 && trimmed !== ENVIRONMENT_ALL_VALUE ? trimmed : undefined;
+};
+
+const normalizeFilters = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? encodeOverviewFilters(readOverviewFilters(trimmed)) : undefined;
+};
+
+const normalizeKuery = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 };
 
 const disabledRunError = () =>
@@ -151,6 +169,8 @@ const templateValuesSchema = lazySchema(
       name: z.string(),
       serviceName: z.string(),
       environment: z.unknown().transform(normalizeEnvironment).optional(),
+      filters: z.unknown().transform(normalizeFilters).optional(),
+      kuery: z.unknown().transform(normalizeKuery).optional(),
       lookbackDays: z
         .number()
         .optional()
@@ -165,12 +185,16 @@ const templateValuesSchema = lazySchema(
       recipients: z.array(z.string()),
     } satisfies Record<keyof DigitalExperienceScorecardReportTemplateValues, z.ZodType>;
 
-    return z.object(shape).transform(({ environment, weekday, monthday, ...rest }) => ({
-      ...rest,
-      ...(environment !== undefined ? { environment } : {}),
-      ...(weekday !== undefined ? { weekday } : {}),
-      ...(monthday !== undefined ? { monthday } : {}),
-    }));
+    return z
+      .object(shape)
+      .transform(({ environment, filters, kuery, weekday, monthday, ...rest }) => ({
+        ...rest,
+        ...(environment !== undefined ? { environment } : {}),
+        ...(filters !== undefined ? { filters } : {}),
+        ...(kuery !== undefined ? { kuery } : {}),
+        ...(weekday !== undefined ? { weekday } : {}),
+        ...(monthday !== undefined ? { monthday } : {}),
+      }));
   }
 );
 
@@ -197,12 +221,16 @@ const toTemplateValues = (
   input: ScheduledReportInput
 ): DigitalExperienceScorecardReportTemplateValues => {
   const environment = normalizeEnvironment(input.environment);
+  const filters = normalizeFilters(input.filters);
+  const kuery = normalizeKuery(input.kuery);
   const recipients = Array.from(new Set(input.recipients.map((entry) => entry.trim())));
   const { schedule } = input;
   return {
     name: input.name.trim(),
     serviceName,
     ...(environment ? { environment } : {}),
+    ...(filters ? { filters } : {}),
+    ...(kuery ? { kuery } : {}),
     lookbackDays: input.lookbackDays,
     frequency: schedule.frequency,
     ...(schedule.frequency === 'WEEKLY' ? { weekday: schedule.weekday ?? 'MO' } : {}),
@@ -220,6 +248,7 @@ const toScheduledReport = ({
   reportType,
   values,
   enabled,
+  version,
   connectorName,
   lastRun,
 }: {
@@ -227,6 +256,7 @@ const toScheduledReport = ({
   reportType: ReportType;
   values: DigitalExperienceScorecardReportTemplateValues;
   enabled: boolean;
+  version?: number | null;
   connectorName?: string;
   lastRun?: ScheduledReportLastRun;
 }): ScheduledReport => ({
@@ -235,9 +265,12 @@ const toScheduledReport = ({
   serviceName: values.serviceName,
   name: values.name,
   ...(values.environment ? { environment: values.environment } : {}),
+  ...(values.filters ? { filters: values.filters } : {}),
+  ...(values.kuery ? { kuery: values.kuery } : {}),
   lookbackDays: values.lookbackDays,
   schedule: toSchedule(values),
   connectorId: values.connectorId,
+  ...(version != null ? { version } : {}),
   ...(connectorName ? { connectorName } : {}),
   recipients: values.recipients,
   enabled,
@@ -388,6 +421,7 @@ interface MatchingScheduleState {
   workflowId: string;
   reportType: ReportType;
   values: DigitalExperienceScorecardReportTemplateValues;
+  documentVersion: ManagedWorkflowInstanceState['documentVersion'];
 }
 
 const listMatchingStates = async (
@@ -407,7 +441,12 @@ const listMatchingStates = async (
     }
     const values = parseTemplateValues(state.templateValues);
     if (values?.serviceName === serviceName) {
-      matchingStates.push({ workflowId: state.workflowId, reportType, values });
+      matchingStates.push({
+        workflowId: state.workflowId,
+        reportType,
+        values,
+        documentVersion: state.documentVersion,
+      });
     }
   }
   return matchingStates;
@@ -510,10 +549,10 @@ export const listEmailConnectors = async ({
 }): Promise<EmailConnectorsResponse> => {
   const active = await resolveActiveServices(services, request);
   if (!active) {
-    return { available: false, emailConnectors: [] };
+    return { available: false, emailEnabled: false, emailConnectors: [] };
   }
-  const { connectors } = await fetchEmailConnectors(active.actions, request);
-  return { available: true, emailConnectors: connectors };
+  const { enabled, connectors } = await fetchEmailConnectors(active.actions, request);
+  return { available: true, emailEnabled: enabled, emailConnectors: connectors };
 };
 
 /** Lists the scheduled scorecard reports of one application in the caller's space. */
@@ -566,13 +605,14 @@ export const listScheduledReports = async ({
   );
 
   const reports = visibleEntries
-    .map(({ workflowId, reportType, values, workflow }) => ({
+    .map(({ workflowId, reportType, values, documentVersion, workflow }) => ({
       lastUpdatedAt: workflow.lastUpdatedAt ?? '',
       report: toScheduledReport({
         id: workflowId,
         reportType,
         values,
         enabled: workflow.enabled,
+        version: documentVersion,
         connectorName: connectorNames.get(values.connectorId),
         lastRun: lastRuns.get(workflowId),
       }),
@@ -660,14 +700,32 @@ export const createScheduledReport = async ({
     throw mapWorkflowError(error);
   }
 
+  // Best-effort version read so a transient read failure never turns a committed create into an error.
+  const latest = await active.managedWorkflows
+    .getInstalledWorkflowState(workflowId, spaceId)
+    .catch((error) => {
+      logger.debug(
+        `Could not read committed version for scheduled report ${workflowId}: ${describeError(error)}`
+      );
+      return undefined;
+    });
+
   return toScheduledReport({
     id: workflowId,
     reportType: input.reportType,
     values,
     enabled: input.enabled,
+    version: latest?.documentVersion ?? installed.documentVersion,
     connectorName: connector.name,
   });
 };
+
+const conflictError = () =>
+  conflict(
+    i18n.translate('xpack.digitalExperience.api.scheduledReportConflict', {
+      defaultMessage: 'The scheduled report was modified concurrently. Refresh and try again.',
+    })
+  );
 
 /** Updates an existing scheduled report and resyncs its Task Manager trigger. */
 export const updateScheduledReport = async ({
@@ -682,7 +740,7 @@ export const updateScheduledReport = async ({
   request: KibanaRequest;
   serviceName: string;
   scheduleId: string;
-  input: ScheduledReportInput;
+  input: ScheduledReportUpdateInput;
   logger: Logger;
 }): Promise<ScheduledReport> => {
   const active = await requireActiveServices(services, request);
@@ -693,6 +751,9 @@ export const updateScheduledReport = async ({
     spaceId,
     serviceName
   );
+  if (input.expectedVersion !== undefined && owned.documentVersion !== input.expectedVersion) {
+    throw conflictError();
+  }
   if (input.reportType !== owned.reportType) {
     throw badRequest(
       i18n.translate('xpack.digitalExperience.api.scheduledReportTypeImmutable', {
@@ -705,13 +766,14 @@ export const updateScheduledReport = async ({
   const values = toTemplateValues(serviceName, input);
   assertAllowedRecipients(active.validateEmailAddresses, values.recipients);
   const connector = await assertValidEmailConnector(active.actions, request, input.connectorId);
+  const expectedDocumentVersion = input.expectedVersion ?? owned.documentVersion;
 
   await withMappedWorkflowError(() =>
     active.workflowsClient.managedWorkflows.install(MANAGED_WORKFLOW_OWNER, owned.definitionId, {
       spaceId,
       workflowId: scheduleId,
       values,
-      expectedDocumentVersion: owned.documentVersion,
+      expectedDocumentVersion,
     })
   );
 
@@ -722,12 +784,8 @@ export const updateScheduledReport = async ({
   }
   const persistedValues = parseTemplateValues(installed.templateValues);
   if (!persistedValues || !isEqual(persistedValues, values)) {
-    if (installed.documentVersion !== owned.documentVersion) {
-      throw conflict(
-        i18n.translate('xpack.digitalExperience.api.scheduledReportConflict', {
-          defaultMessage: 'The scheduled report was modified concurrently. Refresh and try again.',
-        })
-      );
+    if (installed.documentVersion !== expectedDocumentVersion) {
+      throw conflictError();
     }
     throw persistFailedError();
   }
@@ -760,11 +818,22 @@ export const updateScheduledReport = async ({
     throw mapWorkflowError(error);
   }
 
+  // Best-effort version read so a transient read failure never fails an already committed update.
+  const latest = await active.managedWorkflows
+    .getInstalledWorkflowState(scheduleId, spaceId)
+    .catch((error) => {
+      logger.debug(
+        `Could not read committed version for scheduled report ${scheduleId}: ${describeError(error)}`
+      );
+      return undefined;
+    });
+
   return toScheduledReport({
     id: scheduleId,
     reportType: owned.reportType,
     values,
     enabled: input.enabled,
+    version: latest?.documentVersion ?? installed.documentVersion,
     connectorName: connector.name,
   });
 };
@@ -785,14 +854,33 @@ export const setScheduledReportEnabled = async ({
 }): Promise<SetScheduledReportEnabledResponse> => {
   const active = await requireActiveServices(services, request);
   const spaceId = getSpaceId(request);
-  await assertOwnedSchedule(active.managedWorkflows, scheduleId, spaceId, serviceName);
+  const owned = await assertOwnedSchedule(
+    active.managedWorkflows,
+    scheduleId,
+    spaceId,
+    serviceName
+  );
   if (enabled) {
     await assertCanExecuteEmailConnector(active.actions, request);
   }
   await withMappedWorkflowError(() =>
     active.workflowsManagement.updateWorkflow(scheduleId, { enabled }, spaceId, request)
   );
-  return { id: scheduleId, enabled };
+  // Best-effort version read so a transient read failure never fails an already committed toggle.
+  const latest = await active.managedWorkflows
+    .getInstalledWorkflowState(scheduleId, spaceId)
+    .catch(() => undefined);
+  // Only return the version pair when the toggle is provably the sole write on top of `owned`;
+  // otherwise omit both so the client refreshes rather than fast-forwarding past a concurrent edit.
+  const previousVersion = owned.documentVersion ?? undefined;
+  const nextVersion = latest?.documentVersion ?? undefined;
+  return {
+    id: scheduleId,
+    enabled,
+    ...(previousVersion !== undefined && nextVersion === previousVersion + 1
+      ? { previousVersion, version: nextVersion }
+      : {}),
+  };
 };
 
 /** Runs a scheduled scorecard report immediately under the caller's request. */

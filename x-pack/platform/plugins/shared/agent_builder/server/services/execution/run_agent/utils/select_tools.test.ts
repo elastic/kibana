@@ -96,7 +96,7 @@ describe('selectTools', () => {
         tools: [{ tool_ids: ['registry.static'] }],
         enable_elastic_capabilities: false,
       } as any,
-      aiIndicesEnabled: false,
+      memoryToolsEnabled: false,
       capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
       attachmentsService,
       spaceId: 'default',
@@ -159,7 +159,7 @@ describe('selectTools', () => {
       request: {} as any,
       toolProvider: { list: jest.fn().mockResolvedValue([]) } as any,
       agentConfiguration: { tools: [], enable_elastic_capabilities: false } as any,
-      aiIndicesEnabled: false,
+      memoryToolsEnabled: false,
       capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
       attachmentsService,
       spaceId: 'default',
@@ -218,7 +218,7 @@ describe('selectTools', () => {
           list: jest.fn().mockResolvedValue([createExecutableTool(typeToolId)]),
         } as any,
         agentConfiguration: { tools: [], enable_elastic_capabilities: false } as any,
-        aiIndicesEnabled: false,
+        memoryToolsEnabled: false,
         capabilities: { attachmentTools: attachmentToolsEnabled, apiTools: true, bashTool: true },
         attachmentsService,
         spaceId: 'default',
@@ -254,11 +254,11 @@ describe('selectTools', () => {
     const aiIndexToolIds = [...Object.values(contextEngineAiIndexTools), ...memoryToolIds];
 
     const selectStaticToolIds = async ({
-      aiIndicesEnabled,
+      memoryToolsEnabled,
       aiIndices,
       aiIndexCatalog,
     }: {
-      aiIndicesEnabled: boolean;
+      memoryToolsEnabled: boolean;
       aiIndices?: string[];
       aiIndexCatalog?: Array<{ id: string; esqlTarget?: string; memoryEnabled?: boolean }>;
     }) => {
@@ -286,7 +286,7 @@ describe('selectTools', () => {
         toolProvider,
         agentConfiguration,
         aiIndexCatalog,
-        aiIndicesEnabled,
+        memoryToolsEnabled,
         capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
         attachmentsService: createAttachmentsService(),
         spaceId: 'default',
@@ -298,7 +298,7 @@ describe('selectTools', () => {
     it('adds only the memory tools: the read tools come from the `ki-retrieval` skill', async () => {
       await expect(
         selectStaticToolIds({
-          aiIndicesEnabled: true,
+          memoryToolsEnabled: true,
           aiIndices: ['memory-index'],
           aiIndexCatalog: [
             {
@@ -314,7 +314,7 @@ describe('selectTools', () => {
     it('adds nothing when every resolved assigned index disables memory', async () => {
       await expect(
         selectStaticToolIds({
-          aiIndicesEnabled: true,
+          memoryToolsEnabled: true,
           aiIndices: ['disabled-index'],
           aiIndexCatalog: [
             {
@@ -330,7 +330,7 @@ describe('selectTools', () => {
     it('adds nothing when assigned indices cannot be resolved or read', async () => {
       await expect(
         selectStaticToolIds({
-          aiIndicesEnabled: true,
+          memoryToolsEnabled: true,
           aiIndices: ['missing-index'],
           aiIndexCatalog: [{ id: 'missing-index' }],
         })
@@ -340,7 +340,7 @@ describe('selectTools', () => {
     it('adds the memory tools when any resolved assigned index enables memory', async () => {
       await expect(
         selectStaticToolIds({
-          aiIndicesEnabled: true,
+          memoryToolsEnabled: true,
           aiIndices: ['disabled-index', 'memory-index'],
           aiIndexCatalog: [
             {
@@ -359,16 +359,16 @@ describe('selectTools', () => {
     });
 
     it('adds nothing when the agent has no AI Indices', async () => {
-      await expect(selectStaticToolIds({ aiIndicesEnabled: true, aiIndices: [] })).resolves.toEqual(
-        []
-      );
-      await expect(selectStaticToolIds({ aiIndicesEnabled: true })).resolves.toEqual([]);
+      await expect(
+        selectStaticToolIds({ memoryToolsEnabled: true, aiIndices: [] })
+      ).resolves.toEqual([]);
+      await expect(selectStaticToolIds({ memoryToolsEnabled: true })).resolves.toEqual([]);
     });
 
-    it('adds nothing when the feature is off', async () => {
+    it('adds nothing when the run offers no memory tools', async () => {
       await expect(
         selectStaticToolIds({
-          aiIndicesEnabled: false,
+          memoryToolsEnabled: false,
           aiIndices: ['memory-index'],
           aiIndexCatalog: [
             {
