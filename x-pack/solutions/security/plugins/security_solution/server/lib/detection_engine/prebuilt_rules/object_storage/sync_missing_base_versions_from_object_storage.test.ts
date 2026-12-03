@@ -8,7 +8,7 @@
 import { gzipSync } from 'zlib';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-mocks';
-import { objectPath, sha256Ref } from './bucket_reader';
+import { historyPath, objectPath, sha256Ref } from './bucket_reader';
 import { syncMissingBaseVersionsFromObjectStorage } from './sync_missing_base_versions_from_object_storage';
 
 const NOW = new Date('2026-11-27T12:00:00Z');
@@ -55,15 +55,18 @@ describe('syncMissingBaseVersionsFromObjectStorage', () => {
     const result = await sync(files, [{ ruleId: 'a', version: 1 }]);
 
     expect(result).toMatchObject({ written: 1, deferred: 0, unresolvable: 0 });
-    expect(repository.bulkCreate).toHaveBeenCalledWith(
-      [expect.objectContaining({ id: 'a_1' })],
-      { overwrite: true }
-    );
+    expect(repository.bulkCreate).toHaveBeenCalledWith([expect.objectContaining({ id: 'a_1' })], {
+      overwrite: true,
+    });
   });
 
   it('limits the number of fetched versions per run', async () => {
     const files = new Map<string, Buffer>();
-    addSegment(files, [addRule(files, 1, 'a', 1), addRule(files, 2, 'b', 1), addRule(files, 3, 'c', 1)]);
+    addSegment(files, [
+      addRule(files, 1, 'a', 1),
+      addRule(files, 2, 'b', 1),
+      addRule(files, 3, 'c', 1),
+    ]);
 
     const result = await sync(
       files,
@@ -103,6 +106,37 @@ describe('syncMissingBaseVersionsFromObjectStorage', () => {
     expect(result).toMatchObject({ written: 1, unresolvable: 0 });
   });
 
+  it('resolves older versions through the rule history file', async () => {
+    const files = new Map<string, Buffer>();
+    const v1 = addRule(files, 1, 'a', 1, { min: '8.0.0', max: null });
+    const v2 = addRule(files, 2, 'a', 2, { min: '8.0.0', max: null });
+    const v3 = addRule(files, 3, 'a', 3);
+    const v4 = addRule(files, 4, 'a', 4);
+    const current = addHistory(files, v4, [
+      { ...v4, status: 'active' },
+      { ...v3, status: 'active' },
+      { ...v2, status: 'revoked' },
+      { ...v1, status: 'active' },
+    ]);
+    addSegment(files, [current]);
+
+    const result = await sync(files, [
+      { ruleId: 'a', version: 1 },
+      { ruleId: 'a', version: 2 },
+      { ruleId: 'a', version: 3 },
+      { ruleId: 'a', version: 99 },
+    ]);
+
+    expect(result).toMatchObject({ written: 2, deferred: 0, unresolvable: 2 });
+    expect(repository.bulkCreate).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'a_1' }),
+        expect.objectContaining({ id: 'a_3' }),
+      ]),
+      { overwrite: true }
+    );
+  });
+
   it('does not scan the channel again when nothing changed since the last scan', async () => {
     const files = new Map<string, Buffer>();
     addSegment(files, [addRule(files, 1, 'a', 1)]);
@@ -133,6 +167,7 @@ interface TestEvent {
   stack: { min: string | null; max: string | null };
   hash: string;
   size: number;
+  history?: { hash: string; count: number };
 }
 
 function addRule(
@@ -163,6 +198,30 @@ function addRule(
     hash,
     size: body.length,
   };
+}
+
+function addHistory(
+  files: Map<string, Buffer>,
+  current: TestEvent,
+  versions: Array<TestEvent & { status: string }>
+): TestEvent {
+  const raw = Buffer.from(
+    JSON.stringify({
+      content_type: 'security-rule',
+      item_id: current.item_id,
+      versions: versions.map(({ version, hash, status, stack }) => ({
+        version,
+        hash,
+        status,
+        stack,
+      })),
+    })
+  );
+  const hash = sha256Ref(raw);
+
+  files.set(historyPath(hash), raw);
+
+  return { ...current, history: { hash, count: versions.length } } as TestEvent;
 }
 
 function writeHead(files: Map<string, Buffer>, head: Record<string, unknown>): void {

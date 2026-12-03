@@ -46,6 +46,10 @@ export function objectPath(ref: string): string {
   return `v1/objects/sha256/${digest.slice(0, 2)}/${digest.slice(2, 4)}/${digest}`;
 }
 
+export function historyPath(ref: string): string {
+  return `v1/history/${ref.replace(/^sha256:/, '')}.json`;
+}
+
 function createFileBucketReader(rootPath: string): BucketReader {
   const root = resolve(rootPath);
 

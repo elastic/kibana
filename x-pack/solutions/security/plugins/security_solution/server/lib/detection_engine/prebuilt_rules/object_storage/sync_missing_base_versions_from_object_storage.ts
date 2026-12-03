@@ -9,6 +9,7 @@ import { gunzipSync } from 'zlib';
 import type { Logger } from '@kbn/core/server';
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
 import type { BucketReader } from './bucket_reader';
+import { historyPath } from './bucket_reader';
 import type {
   BucketEvent,
   BucketHead,
@@ -17,7 +18,7 @@ import type {
   BucketPackEntry,
   BucketSegment,
 } from './bucket_schemas';
-import { manifestSchema, packEntrySchema, segmentSchema } from './bucket_schemas';
+import { historySchema, manifestSchema, packEntrySchema, segmentSchema } from './bucket_schemas';
 import type { RuleVersionRef } from './find_missing_base_versions';
 import {
   FETCH_CONCURRENCY,
@@ -64,7 +65,12 @@ export interface SyncMissingBaseVersionsResult {
 interface Candidate {
   event: BucketEvent;
   body?: BucketObjectBody;
+  /** Expected object size, unknown for versions resolved via a history file. */
+  size?: number;
 }
+
+/** Latest event per rule id, used to locate the rule history file. */
+type CurrentEvents = Map<string, BucketEvent>;
 
 /**
  * Fetches rule versions that are missing in saved objects from the channel history and stores them.
@@ -89,13 +95,18 @@ export async function syncMissingBaseVersionsFromObjectStorage(
   }
 
   const wanted = new Set(missing.map(toKey));
+  const wantedRuleIds = new Set(missing.map(({ ruleId }) => ruleId));
   const found = new Map<string, Candidate | null>();
+  const currentEvents: CurrentEvents = new Map();
 
-  await collectFromSegments(reader, head, wanted, found);
+  await collectFromSegments(reader, head, wanted, wantedRuleIds, found, currentEvents);
 
   if ([...wanted].some((key) => !found.has(key))) {
-    await collectFromSnapshot(reader, head, wanted, found, logger);
+    await collectFromSnapshot(reader, head, wanted, wantedRuleIds, found, currentEvents, logger);
   }
+
+  // older versions are not part of the log, they are reachable only via the rule history file
+  await collectFromHistory(reader, missing, found, currentEvents);
 
   const available = [...found.values()].filter(
     (candidate): candidate is Candidate => candidate !== null
@@ -106,7 +117,9 @@ export async function syncMissingBaseVersionsFromObjectStorage(
   for (const batch of chunk(selected, WRITE_BATCH_SIZE)) {
     const withBodies = await mapWithConcurrency(batch, FETCH_CONCURRENCY, async (candidate) => ({
       event: candidate.event,
-      body: candidate.body ?? (await fetchObject(reader, candidate.event)),
+      body:
+        candidate.body ??
+        (await fetchObject(reader, { hash: candidate.event.hash, size: candidate.size })),
     }));
 
     await writeObjects(savedObjectsRepository, withBodies, counters);
@@ -131,7 +144,9 @@ async function collectFromSegments(
   reader: BucketReader,
   head: BucketHead,
   wanted: Set<string>,
-  found: Map<string, Candidate | null>
+  wantedRuleIds: Set<string>,
+  found: Map<string, Candidate | null>,
+  currentEvents: CurrentEvents
 ): Promise<void> {
   const { channel } = head;
   let previousRef: string | null = null;
@@ -150,9 +165,15 @@ async function collectFromSegments(
     for (const event of segment.events) {
       const key = toKey({ ruleId: event.item_id, version: event.version });
 
-      if (event.content_type === SECURITY_RULE_CONTENT_TYPE && wanted.has(key)) {
+      const isRule = event.content_type === SECURITY_RULE_CONTENT_TYPE;
+
+      if (isRule && wantedRuleIds.has(event.item_id)) {
         // events are ordered by seq, so the latest one wins
-        found.set(key, event.op === 'revoke' ? null : { event });
+        currentEvents.set(event.item_id, event);
+      }
+
+      if (isRule && wanted.has(key)) {
+        found.set(key, event.op === 'revoke' ? null : { event, size: event.size });
       }
     }
   }
@@ -162,7 +183,9 @@ async function collectFromSnapshot(
   reader: BucketReader,
   head: BucketHead,
   wanted: Set<string>,
+  wantedRuleIds: Set<string>,
   found: Map<string, Candidate | null>,
+  currentEvents: CurrentEvents,
   logger: Logger
 ): Promise<void> {
   if (!head.snapshot) {
@@ -183,12 +206,71 @@ async function collectFromSnapshot(
       const { event, body }: BucketPackEntry = packEntrySchema.parse(JSON.parse(line));
       const key = toKey({ ruleId: event.item_id, version: event.version });
 
+      const isRule = event.content_type === SECURITY_RULE_CONTENT_TYPE;
+
       // the log is newer than the snapshot, so it takes precedence
-      if (event.content_type === SECURITY_RULE_CONTENT_TYPE && wanted.has(key) && !found.has(key)) {
-        found.set(key, event.op === 'revoke' ? null : { event, body });
+      if (isRule && wantedRuleIds.has(event.item_id) && !currentEvents.has(event.item_id)) {
+        currentEvents.set(event.item_id, event);
+      }
+
+      if (isRule && wanted.has(key) && !found.has(key)) {
+        found.set(key, event.op === 'revoke' ? null : { event, body, size: event.size });
       }
     }
   }
+}
+
+async function collectFromHistory(
+  reader: BucketReader,
+  missing: RuleVersionRef[],
+  found: Map<string, Candidate | null>,
+  currentEvents: CurrentEvents
+): Promise<void> {
+  const unresolvedByRule = new Map<string, Set<number>>();
+
+  for (const { ruleId, version } of missing) {
+    if (!found.has(toKey({ ruleId, version }))) {
+      unresolvedByRule.set(ruleId, (unresolvedByRule.get(ruleId) ?? new Set()).add(version));
+    }
+  }
+
+  await mapWithConcurrency([...unresolvedByRule], FETCH_CONCURRENCY, async ([ruleId, versions]) => {
+    const current = currentEvents.get(ruleId);
+
+    if (!current?.history) {
+      return;
+    }
+
+    const bytes = await readVerified(
+      reader,
+      historyPath(current.history.hash),
+      current.history.hash
+    );
+    const history = historySchema.parse(JSON.parse(bytes.toString('utf8')));
+
+    if (history.item_id !== ruleId || history.content_type !== SECURITY_RULE_CONTENT_TYPE) {
+      throw new Error(`History file ${current.history.hash} does not belong to rule ${ruleId}`);
+    }
+
+    const entries = history.versions.filter(({ version }) => versions.has(version));
+
+    for (const entry of entries) {
+      found.set(
+        toKey({ ruleId, version: entry.version }),
+        entry.status === 'revoked'
+          ? null
+          : {
+              event: {
+                ...current,
+                op: 'publish',
+                version: entry.version,
+                hash: entry.hash,
+                stack: entry.stack,
+              },
+            }
+      );
+    }
+  });
 }
 
 function toKey({ ruleId, version }: RuleVersionRef): string {

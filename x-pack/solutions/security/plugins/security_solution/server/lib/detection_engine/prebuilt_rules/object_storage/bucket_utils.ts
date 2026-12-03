@@ -23,7 +23,11 @@ export interface WriteCounters {
   skipped: number;
 }
 
-export async function fetchHead(reader: BucketReader, channel: string, now: Date): Promise<BucketHead> {
+export async function fetchHead(
+  reader: BucketReader,
+  channel: string,
+  now: Date
+): Promise<BucketHead> {
   const bytes = await reader.read(`v1/channels/${channel}/head.json`);
 
   if (!bytes) {
@@ -43,8 +47,11 @@ export async function fetchHead(reader: BucketReader, channel: string, now: Date
   return head;
 }
 
-export async function fetchObject(reader: BucketReader, event: BucketEvent): Promise<BucketObjectBody> {
-  const bytes = await readVerified(reader, objectPath(event.hash), event.hash, event.size);
+export async function fetchObject(
+  reader: BucketReader,
+  ref: { hash: string; size?: number }
+): Promise<BucketObjectBody> {
+  const bytes = await readVerified(reader, objectPath(ref.hash), ref.hash, ref.size);
 
   return objectBodySchema.parse(JSON.parse(bytes.toString('utf8')));
 }

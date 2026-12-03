@@ -10,6 +10,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 const MAX_EVENTS = 200_000;
 const MAX_SEGMENTS = 10_000;
 const MAX_PACKS = 10_000;
+const MAX_HISTORY_VERSIONS = 100_000;
 
 const sha256Ref = () => z.string().length(71);
 
@@ -29,6 +30,24 @@ export const eventSchema = lazySchema(() =>
     stack: stackRange().optional(),
     hash: sha256Ref(),
     size: z.number(),
+    history: z.looseObject({ hash: sha256Ref(), count: z.number() }).optional(),
+  })
+);
+
+export const historySchema = lazySchema(() =>
+  z.looseObject({
+    content_type: z.string().max(128),
+    item_id: z.string().max(256),
+    versions: z
+      .array(
+        z.looseObject({
+          version: z.number(),
+          hash: sha256Ref(),
+          status: z.enum(['active', 'deprecated', 'revoked']),
+          stack: stackRange().optional(),
+        })
+      )
+      .max(MAX_HISTORY_VERSIONS),
   })
 );
 
@@ -95,6 +114,7 @@ export const packEntrySchema = lazySchema(() =>
 );
 
 export type BucketEvent = z.infer<typeof eventSchema>;
+export type BucketHistory = z.infer<typeof historySchema>;
 export type BucketHead = z.infer<typeof headSchema>;
 export type BucketSegment = z.infer<typeof segmentSchema>;
 export type BucketManifest = z.infer<typeof manifestSchema>;
