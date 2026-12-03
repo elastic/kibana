@@ -17,10 +17,13 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import type { InferenceTaskType } from '@kbn/inference-common';
 import type { InferenceFeatureResponse as InferenceFeatureConfig } from '../../../common/types';
 import { NO_DEFAULT_MODEL } from '../../../common/constants';
 import type { EndpointDeprecationInfo, EndpointEfforts } from '../../types';
 import { SubFeatureCard } from './sub_feature_card';
+
+const NO_IDS = new Set<string>();
 
 interface FeatureSettingItem {
   endpointIds: string[];
@@ -38,7 +41,7 @@ interface FeatureSectionProps {
   features: FeatureSettingItem[];
   onEndpointsChange: (featureId: string, newEndpointIds: string[]) => void;
   onEffortsChange: (featureId: string, newEfforts: EndpointEfforts) => void;
-  invalidEndpointIds: Set<string>;
+  invalidEndpointIdsByTaskType: Map<InferenceTaskType, Set<string>>;
   deprecatedEndpointsMap: Map<string, EndpointDeprecationInfo>;
   isTechPreview?: boolean;
   isBeta?: boolean;
@@ -53,7 +56,7 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
   features,
   onEndpointsChange,
   onEffortsChange,
-  invalidEndpointIds,
+  invalidEndpointIdsByTaskType,
   deprecatedEndpointsMap,
   isTechPreview = false,
   isBeta = false,
@@ -128,14 +131,16 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
                     efforts={efforts}
                     effectiveRecommendedEfforts={effectiveRecommendedEfforts}
                     onEffortsChange={onEffortsChange}
-                    invalidEndpointIds={invalidEndpointIds}
+                    invalidEndpointIds={
+                      invalidEndpointIdsByTaskType.get(feature.taskType) ?? NO_IDS
+                    }
                     deprecatedEndpointsMap={deprecatedEndpointsMap}
                     hasSavedObject={hasSavedObject}
                     isFeatureDirty={isFeatureDirty}
                     globalDefaultId={
                       feature.ignoreGlobalDefault
                         ? NO_DEFAULT_MODEL
-                        : globalDefaultId ?? NO_DEFAULT_MODEL
+                        : (globalDefaultId ?? NO_DEFAULT_MODEL)
                     }
                     canManage={canManage}
                     discardVersion={discardVersion}

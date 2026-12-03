@@ -282,7 +282,7 @@ describe('Actions Plugin', () => {
         expect(coreSetup.http.registerRouteHandlerContext).toHaveBeenCalledTimes(1);
         const handler = coreSetup.http.registerRouteHandlerContext.mock.calls[0] as [
           string,
-          Function
+          Function,
         ];
         expect(handler[0]).toEqual('actions');
 
@@ -309,7 +309,7 @@ describe('Actions Plugin', () => {
         expect(coreSetup.http.registerRouteHandlerContext).toHaveBeenCalledTimes(1);
         const handler = coreSetup.http.registerRouteHandlerContext.mock.calls[0] as [
           string,
-          Function
+          Function,
         ];
         expect(handler[0]).toEqual('actions');
 
@@ -775,7 +775,7 @@ describe('Actions Plugin', () => {
         found: true,
         _source: {
           type: 'manifest',
-          raw: JSON.stringify({ connectors: [{ id: SPEC_TYPE_ID, version: '1.1.0' }] }),
+          raw: JSON.stringify({ connectors: [{ id: SPEC_TYPE_ID, version: '1.1' }] }),
         },
       };
 
@@ -788,13 +788,13 @@ describe('Actions Plugin', () => {
           docs: [
             {
               _index: CONNECTOR_TYPE_CATALOG_INDEX,
-              _id: `definition:${SPEC_TYPE_ID}@1.1.0`,
+              _id: `definition:${SPEC_TYPE_ID}@1.1`,
               found: true,
               _source: {
                 type: 'definition',
                 connectorId: SPEC_TYPE_ID,
-                version: '1.1.0',
-                yaml: loadFixture('abuseipdb-1.1.0.yaml'),
+                version: '1.1',
+                yaml: loadFixture('abuseipdb-1.1.yaml'),
                 contentHash: 'sha256:abuseipdb',
                 catalogVersion: '2026.11.1',
               },

@@ -145,7 +145,8 @@ import {
 import type { ContextEngineAnalyticsService } from '../telemetry';
 import { withKiWriteTelemetry } from '../step_types/helpers';
 import { CONTEXT_ENGINE_DOCS_NOTE, SOURCE_AUTOMATIONS_NOTE } from './constants';
-import { MEMORY_DISABLED_MESSAGE, withContextEngineFeatureFlag } from './with_feature_flag';
+import { MEMORY_DISABLED_MESSAGE } from '../session_memory_client/errors';
+import { withContextEngineFeatureFlag } from './with_feature_flag';
 
 const READ_SECURITY: RouteSecurity = {
   authz: { requiredPrivileges: [apiPrivileges.readContextEngine] },
@@ -186,11 +187,8 @@ const hasWorkflowPrivileges = (
 const hasWorkflowDeletePrivilege = (request: KibanaRequest): boolean =>
   hasWorkflowPrivileges(request, WorkflowsManagementOperationPrivileges.delete);
 
-const toPublicAiIndex = ({
-  dreaming: _dreaming,
-  memory_enabled: _memoryEnabled,
-  ...aiIndex
-}: AiIndexItem): AiIndexHttpItem => aiIndex;
+const toPublicAiIndex = ({ dreaming: _dreaming, ...aiIndex }: AiIndexItem): AiIndexHttpItem =>
+  aiIndex;
 
 const findAiIndex = async (
   aiIndexService: AiIndexService,
@@ -240,8 +238,8 @@ const handleAiIndexError = (error: unknown, response: KibanaResponseFactory, log
   if (error instanceof KiValidationError) {
     return response.badRequest({ body: { message: error.message } });
   }
-  logger.error(error instanceof Error ? error.stack ?? error.message : String(error));
-  const statusCode = isResponseError(error) ? error.statusCode ?? 500 : 500;
+  logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+  const statusCode = isResponseError(error) ? (error.statusCode ?? 500) : 500;
   return response.customError({
     statusCode,
     body: { message: formatErrorMessage(error) },
@@ -381,7 +379,7 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const { security, elasticsearch } = await ctx.core;
         const auditLogger = security.audit.logger;
-        const { id, memory_enabled: _memoryEnabled, ...properties } = request.body;
+        const { id, ...properties } = request.body;
         try {
           await validateEsqlSources(properties.sources, properties.dest);
           await validateConnectorSources({
@@ -483,7 +481,7 @@ export const registerAiIndexRoutes = ({
           const spaceId = resolveSpaceId(await getSpaces(), request);
           const aiIndexService = getAiIndexService();
           const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
-          const { memory_enabled: _memoryEnabled, ...properties } = request.body;
+          const properties = request.body;
           await validateEsqlSources(properties.sources, properties.dest);
           await validateConnectorSources({
             sources: properties.sources,

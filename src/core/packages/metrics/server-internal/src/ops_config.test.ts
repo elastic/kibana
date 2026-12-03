@@ -18,14 +18,13 @@ describe('ops.eventLoopWatchdog config', () => {
     expect(config.enabled).toBe(false);
     expect(config.blockThreshold.asMilliseconds()).toBe(200);
     expect(config.startup.blockThreshold).toBeUndefined();
-    expect(config.statsInterval.asMinutes()).toBe(10);
     expect(config.profiling.startAfter.asSeconds()).toBe(30);
     expect(config.profiling.maxDuration.asSeconds()).toBe(10);
     expect(config.profiling.cooldown.asMinutes()).toBe(1);
     expect(config.startup.profiling).toEqual({});
   });
 
-  it('accepts all keys', () => {
+  it('accepts all valid keys', () => {
     const config = validate({
       enabled: true,
       blockThreshold: '500ms',
@@ -34,12 +33,10 @@ describe('ops.eventLoopWatchdog config', () => {
         blockThreshold: '1s',
         profiling: { startAfter: '45s', maxDuration: '8s', cooldown: '2m' },
       },
-      statsInterval: '1h',
     });
     expect(config.enabled).toBe(true);
     expect(config.blockThreshold.asMilliseconds()).toBe(500);
     expect(config.startup.blockThreshold?.asMilliseconds()).toBe(1000);
-    expect(config.statsInterval.asHours()).toBe(1);
     expect(config.profiling.startAfter.asSeconds()).toBe(20);
     expect(config.profiling.maxDuration.asSeconds()).toBe(5);
     expect(config.profiling.cooldown.asMinutes()).toBe(5);
@@ -88,7 +85,7 @@ describe('ops.eventLoopWatchdog config', () => {
     });
   });
 
-  // No check between startAfter and blockThreshold: every valid blockThreshold stays valid.
+  // Config doesn't compare startAfter with blockThreshold; the profiler starts at whichever is later.
   it('accepts a startAfter below the blockThreshold', () => {
     expect(() =>
       validate({
@@ -138,19 +135,6 @@ describe('ops.eventLoopWatchdog config', () => {
     expect(config.startup.profiling.startAfter?.asSeconds()).toBe(45);
     expect(config.startup.profiling.maxDuration).toBeUndefined();
     expect(config.startup.profiling.cooldown).toBeUndefined();
-  });
-
-  it.each(['1m', '24h'])('accepts a statsInterval of %s', (value) => {
-    expect(() => validate({ statsInterval: value })).not.toThrow();
-  });
-
-  it.each([
-    ['59s', 'Value must be equal to or greater than [PT1M]'],
-    ['25h', 'Value must be equal to or less than [PT24H]'],
-  ])('rejects a statsInterval of %s', (value, message) => {
-    expect(() => validate({ statsInterval: value })).toThrow(
-      `[eventLoopWatchdog.statsInterval]: ${message}`
-    );
   });
 
   it('rejects a heartbeatInterval key', () => {

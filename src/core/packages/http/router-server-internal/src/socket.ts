@@ -55,7 +55,7 @@ export class KibanaSocket implements IKibanaSocket {
     };
   }
 
-  constructor(private readonly socket: Socket) {}
+  constructor(private readonly socket: Socket | undefined) {}
 
   public get authorized() {
     return this.socket instanceof TLSSocket ? this.socket.authorized : undefined;
@@ -66,7 +66,7 @@ export class KibanaSocket implements IKibanaSocket {
   }
 
   public get remoteAddress() {
-    return this.socket.remoteAddress;
+    return this.socket?.remoteAddress;
   }
 
   getPeerCertificate(detailed: true): DetailedPeerCertificate | null;
