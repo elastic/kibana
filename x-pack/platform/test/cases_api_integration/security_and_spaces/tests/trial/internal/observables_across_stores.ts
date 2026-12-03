@@ -219,6 +219,29 @@ export default ({ getService }: FtrProviderContext): void => {
         expect((await getStoredTypeObservable('type-1')).value).to.be('host-1.example.com');
       });
 
+      it('does not edit an object of the type in another space', async () => {
+        const theCase = await createCase(supertest, getPostCaseRequest(), 200, {
+          user: superUser,
+          space: 'space1',
+        });
+        await seedObservables({
+          es,
+          caseId: theCase.id,
+          observables: typeObservables(['host-1.example.com']),
+        });
+
+        await updateObservable({
+          supertest: supertestWithoutAuth,
+          caseId: theCase.id,
+          observableId: 'type-1',
+          params: { observable: { value: 'renamed.example.com', description: null } },
+          auth: { user: superUser, space: 'space1' },
+          expectedHttpCode: 400,
+        });
+
+        expect((await getStoredTypeObservable('type-1')).value).to.be('host-1.example.com');
+      });
+
       it('does not let a user with read-only access edit an object of the type', async () => {
         const theCase = await createCase(supertest, getPostCaseRequest(), 200, {
           user: superUser,
@@ -305,6 +328,34 @@ export default ({ getService }: FtrProviderContext): void => {
         expect(await getStoredCase(theCase.id)).to.eql({
           fieldValues: [FIELD_VALUE, '10.0.0.2'],
           totalObservables: 4,
+        });
+      });
+
+      it('neither counts nor matches objects of the type in another space', async () => {
+        const theCase = await createCase(supertest, getPostCaseRequest(), 200, {
+          user: superUser,
+          space: 'space1',
+        });
+        await seedObservables({
+          es,
+          caseId: theCase.id,
+          observables: typeObservables(['10.0.0.2'], OBSERVABLE_TYPE_IPV4.key),
+        });
+
+        const updatedCase = await addObservable({
+          supertest: supertestWithoutAuth,
+          caseId: theCase.id,
+          params: {
+            observable: { typeKey: OBSERVABLE_TYPE_IPV4.key, value: '10.0.0.2', description: null },
+          },
+          auth: { user: superUser, space: 'space1' },
+        });
+
+        expect(values(updatedCase)).to.eql(['10.0.0.2']);
+        expect(updatedCase.total_observables).to.be(1);
+        expect(await getStoredCase(theCase.id)).to.eql({
+          fieldValues: ['10.0.0.2'],
+          totalObservables: 1,
         });
       });
     });

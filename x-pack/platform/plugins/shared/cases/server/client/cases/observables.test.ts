@@ -1949,6 +1949,42 @@ describe('observables in either store', () => {
       expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
     });
 
+    it('bulkAddObservables skips values the type holds and adds the rest to the case field', async () => {
+      holdInType(typeObservable('held', { type_key: OBSERVABLE_TYPE_IPV4.key, value: '10.0.0.9' }));
+
+      await bulkAddObservables(
+        { caseId: caseSO.id, observables: [ipv4Post('10.0.0.9'), ipv4Post('10.0.0.10')] },
+        mockClientArgs,
+        mockCasesClient
+      );
+
+      expect(patches()).toHaveLength(1);
+      expect(patches()[0].updatedAttributes).toEqual({
+        observables: [mockObservable, expect.objectContaining({ value: '10.0.0.10' })],
+        total_observables: 3,
+      });
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledWith({
+        userAction: expect.objectContaining({
+          payload: { observables: { count: 1, actionType: 'add' } },
+        }),
+      });
+    });
+
+    it('bulkAddObservables rejects a request whose values the type holds', async () => {
+      holdInType(typeObservable('held', { type_key: OBSERVABLE_TYPE_IPV4.key, value: '10.0.0.9' }));
+
+      await expect(
+        bulkAddObservables(
+          { caseId: caseSO.id, observables: [ipv4Post('10.0.0.9')] },
+          mockClientArgs,
+          mockCasesClient
+        )
+      ).rejects.toThrow('Failed to add observable');
+
+      expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+      expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
+    });
+
     it('counts the type against the limit', async () => {
       holdInType(
         ...Array.from({ length: MAX_OBSERVABLES_PER_CASE - 2 }, (_, i) =>
@@ -2245,6 +2281,85 @@ describe('observables in either store', () => {
       expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
     });
 
+    it('fails with not found when another request deleted the object after it was found', async () => {
+      // Failure scenario: another node deletes the object between our read and our write.
+      holdInType(typeObservable1);
+      mockObservableService.update.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          CASE_OBSERVABLE_SAVED_OBJECT,
+          typeObservable1.id
+        )
+      );
+
+      const error = await updateObservable(
+        caseSO.id,
+        typeObservable1.id,
+        { observable: { value: 'renamed.example.com', description: null } },
+        mockClientArgs,
+        mockCasesClient
+      ).catch((e) => e);
+
+      expect(error.message).toBe(
+        `Failed to update observable: Error: Failed to update observable: observable id ${typeObservable1.id} not found`
+      );
+      expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+      expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
+    });
+
+    it('records the edit and sets the total against the re-read case after a version conflict', async () => {
+      holdInType(typeObservable1);
+      mockCaseService.getCase
+        .mockResolvedValueOnce(caseSOWithObservables)
+        .mockResolvedValueOnce({ ...caseSOWithObservables, version: 'v-reread' });
+      mockCaseService.patchCase.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError('cases', caseSO.id)
+      );
+
+      await updateObservable(
+        caseSO.id,
+        typeObservable1.id,
+        { observable: { value: 'renamed.example.com', description: null } },
+        mockClientArgs,
+        mockCasesClient
+      );
+
+      expect(patches()).toHaveLength(2);
+      expect(patches()[1].version).toBe('v-reread');
+      expect(patches()[1].updatedAttributes).toEqual({ total_observables: 2 });
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledTimes(1);
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledWith({
+        userAction: expect.objectContaining({
+          payload: { observables: { count: 1, actionType: 'update' } },
+        }),
+      });
+    });
+
+    it('keeps and records the edit and fails with a 409 when the total write keeps conflicting', async () => {
+      // Failure scenario: the object and the case are not written atomically.
+      holdInType(typeObservable1);
+      mockCaseService.patchCase.mockRejectedValue(
+        SavedObjectsErrorHelpers.createConflictError('cases', caseSO.id)
+      );
+
+      const error = await updateObservable(
+        caseSO.id,
+        typeObservable1.id,
+        { observable: { value: 'renamed.example.com', description: null } },
+        mockClientArgs,
+        mockCasesClient
+      ).catch((e) => e);
+
+      expect(Boom.isBoom(error, 409)).toBe(true);
+      expect(mockObservableService.update).toHaveBeenCalledTimes(1);
+      expect(mockCaseService.patchCase).toHaveBeenCalledTimes(3);
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledTimes(1);
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledWith({
+        userAction: expect.objectContaining({
+          payload: { observables: { count: 1, actionType: 'update' } },
+        }),
+      });
+    });
+
     it('fails with not found when neither store holds the id', async () => {
       holdInType(typeObservable1);
 
@@ -2317,6 +2432,53 @@ describe('observables in either store', () => {
 
       expect(mockCaseService.patchCase).not.toHaveBeenCalled();
       expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
+    });
+
+    it('records the deletion and sets the total against the re-read case after a version conflict', async () => {
+      holdInType(typeObservable1, typeObservable2);
+      mockCaseService.getCase
+        .mockResolvedValueOnce(caseSOWithObservables)
+        .mockResolvedValueOnce({ ...caseSOWithObservables, version: 'v-reread' });
+      mockCaseService.patchCase.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError('cases', caseSO.id)
+      );
+
+      await deleteObservable(caseSO.id, typeObservable1.id, mockClientArgs, mockCasesClient);
+
+      expect(patches()).toHaveLength(2);
+      expect(patches()[1].version).toBe('v-reread');
+      expect(patches()[1].updatedAttributes).toEqual({ total_observables: 2 });
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledTimes(1);
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledWith({
+        userAction: expect.objectContaining({
+          payload: { observables: { count: 1, actionType: 'delete' } },
+        }),
+      });
+    });
+
+    it('keeps and records the deletion and fails with a 409 when the total write keeps conflicting', async () => {
+      // Failure scenario: the object and the case are not written atomically.
+      holdInType(typeObservable1);
+      mockCaseService.patchCase.mockRejectedValue(
+        SavedObjectsErrorHelpers.createConflictError('cases', caseSO.id)
+      );
+
+      const error = await deleteObservable(
+        caseSO.id,
+        typeObservable1.id,
+        mockClientArgs,
+        mockCasesClient
+      ).catch((e) => e);
+
+      expect(Boom.isBoom(error, 409)).toBe(true);
+      expect(mockObservableService.bulkDelete).toHaveBeenCalledWith([typeObservable1]);
+      expect(mockCaseService.patchCase).toHaveBeenCalledTimes(3);
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledTimes(1);
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledWith({
+        userAction: expect.objectContaining({
+          payload: { observables: { count: 1, actionType: 'delete' } },
+        }),
+      });
     });
   });
 
@@ -2456,8 +2618,9 @@ describe('observables in either store', () => {
       });
     });
 
-    it('keeps the type objects deleted and records no user action when the case write keeps conflicting', async () => {
-      // Failure scenario: the two stores are not written atomically.
+    it('records the deleted objects and names the ids left to delete when the case write keeps conflicting', async () => {
+      // Failure scenario: the two stores are not written atomically, and a repeat of the request
+      // would fail on the objects already deleted.
       holdInType(typeObservable1);
       mockCaseService.patchCase.mockRejectedValue(
         SavedObjectsErrorHelpers.createConflictError('cases', caseSO.id)
@@ -2469,7 +2632,49 @@ describe('observables in either store', () => {
       ).catch((e) => e);
 
       expect(Boom.isBoom(error, 409)).toBe(true);
+      expect(error.message).toBe(
+        `Failed to bulk delete observables: observable ids ${typeObservable1.id} were deleted but ${mockObservable3.id} were not. Delete ${mockObservable3.id} again.`
+      );
       expect(mockObservableService.bulkDelete).toHaveBeenCalledWith([typeObservable1]);
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledTimes(1);
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledWith({
+        userAction: expect.objectContaining({
+          payload: { observables: { count: 1, actionType: 'delete' } },
+        }),
+      });
+    });
+
+    it('says the total was not updated when the case write fails after every requested object was deleted', async () => {
+      holdInType(typeObservable1);
+      mockCaseService.patchCase.mockRejectedValue(new Error('write failed'));
+
+      const error = await bulkDeleteObservables(
+        { caseId: caseSO.id, observableIds: [typeObservable1.id] },
+        mockClientArgs
+      ).catch((e) => e);
+
+      expect(Boom.isBoom(error, 500)).toBe(true);
+      expect(error.message).toBe(
+        `Failed to bulk delete observables: observable ids ${typeObservable1.id} were deleted but the observables total of the case was not updated.`
+      );
+    });
+
+    it('records no user action when another request deleted the objects before the case write failed', async () => {
+      holdInType(typeObservable1);
+      mockObservableGetter.getForCase.mockImplementationOnce(async () => {
+        await mockObservableService.bulkDelete([typeObservable1]);
+        return { found: [typeObservable1], missingIds: [] };
+      });
+      mockCaseService.patchCase.mockRejectedValue(
+        SavedObjectsErrorHelpers.createConflictError('cases', caseSO.id)
+      );
+
+      const error = await bulkDeleteObservables(
+        { caseId: caseSO.id, observableIds: [mockObservable3.id, typeObservable1.id] },
+        mockClientArgs
+      ).catch((e) => e);
+
+      expect(Boom.isBoom(error, 409)).toBe(true);
       expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
     });
   });
@@ -2497,14 +2702,14 @@ describe('observables in either store', () => {
       ]);
     });
 
-    it('authorizes a read of the observables of the case', async () => {
+    it('authorizes a read of the case', async () => {
       await bulkGetObservables(
         { caseId: caseSO.id, observableIds: [mockObservable3.id] },
         mockClientArgs
       );
 
       expect(mockClientArgs.authorization.ensureAuthorized).toHaveBeenCalledWith({
-        operation: Operations.findObservables,
+        operation: Operations.getCase,
         entities: [{ id: caseSO.id, owner: caseSO.attributes.owner }],
       });
     });
