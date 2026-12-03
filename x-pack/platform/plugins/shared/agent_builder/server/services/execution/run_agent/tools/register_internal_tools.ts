@@ -30,6 +30,8 @@ import { createListFilesTool } from './list_files';
 import { createBashTool } from './bash';
 import { createExecuteDynamicTool } from './execute_dynamic_tool';
 import { createRecallTool } from './recall';
+import { createRememberTool } from './remember';
+import { createForgetTool } from './forget';
 import {
   createDiscoverApisTool,
   createDescribeApiTool,
@@ -61,7 +63,10 @@ export interface RegisterInternalToolsParams {
    * flag, since the tool also relies on the fast model.
    */
   relevantSkillsEnabled: boolean;
-  /** Parent conversation id — passed to `run_subagent` for persistent-mode creations. */
+  /**
+   * Id of the conversation this run belongs to. `run_subagent` passes it for persistent-mode
+   * creations, and `remember` saves memories against it.
+   */
   parentConversationId?: string;
   /** Round-local persistent sub-agent tracker. */
   subagentTracker: SubagentTracker;
@@ -75,17 +80,20 @@ export interface RegisterInternalToolsParams {
   agentConfiguration: AgentConfiguration;
   /** Built-in capabilities this agent has on. `apiTools` gates the API tools. */
   capabilities: ResolvedCapabilities;
-  /** Whether this run offers memory tools, as decided by `areMemoryToolsEnabled`. Gates `recall`. */
+  /** Whether this run offers memory tools, as decided by `areMemoryToolsEnabled`. */
   memoryToolsEnabled: boolean;
-  /** The agent's AI index catalog. `recall` is offered for, and limited to, the resolved entries. */
+  /**
+   * The agent's AI index catalog. `recall` is limited to the resolved entries, `remember` to the
+   * resolved entries that take memories.
+   */
   aiIndexCatalog?: AiIndexCatalogEntry[];
 }
 
 /**
- * Registers internal builtin tools (sub-agent, sleep, load_skill, API tools, recall) into the
+ * Registers internal builtin tools (sub-agent, sleep, load_skill, API tools, memory tools) into the
  * active ToolManager, gated by their respective experimental-features flags, the agent's
  * capabilities, execution-mode constraints, for the skill tools, the run having at least
- * one skill and, for recall, the run offering memory tools and a resolved AI index.
+ * one skill and, for the memory tools, the run offering them and a resolved AI index.
  */
 export const registerInternalTools = async ({
   context,
@@ -247,6 +255,25 @@ export const registerInternalTools = async ({
   const recallAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? []).map(({ id }) => id);
   if (memoryToolsEnabled && recallAiIndexIds.length > 0) {
     tools.push(createRecallTool({ contextEngine, aiIndexIds: recallAiIndexIds }));
+  }
+
+  // The conversation of this run, not of a parent run. A transient sub-agent has none.
+  const conversationId = parentConversationId;
+
+  // remember and forget — always offered together, for the resolved AI indices that take memories.
+  // Context Engine refuses a managed AI index, and a memory belongs to a conversation.
+  const rememberAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? [])
+    .filter(({ memoryEnabled }) => memoryEnabled)
+    .map(({ id }) => id);
+  if (memoryToolsEnabled && rememberAiIndexIds.length > 0 && conversationId) {
+    tools.push(
+      createRememberTool({
+        contextEngine,
+        sessionId: conversationId,
+        aiIndexIds: rememberAiIndexIds,
+      })
+    );
+    tools.push(createForgetTool({ contextEngine }));
   }
 
   await toolManager.addTools({

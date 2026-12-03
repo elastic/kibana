@@ -41,6 +41,9 @@ export const LOOKUP_INDEX_RECREATE_ROUTE = `${LOOKUP_INDEX_ROUTE}/recreate`;
 export const LOOKUP_INDEX_PRIVILEGES_ROUTE = `${LOOKUP_INDEX_ROUTE}/privileges`;
 export const LOOKUP_INDEX_UPDATE_MAPPINGS_ROUTE = `${LOOKUP_INDEX_ROUTE}/update_mappings`;
 
+/** Id of the UI action that opens the lookup index editor; registered only when the editor is available. */
+export const ACTION_EDIT_LOOKUP_INDEX = 'ACTION_EDIT_LOOKUP_INDEX';
+
 export enum SOURCES_TYPES {
   INDEX = 'Index',
   TIMESERIES = 'Timeseries',

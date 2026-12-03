@@ -70,7 +70,10 @@ export {
   LOOKUP_INDEX_RECREATE_ROUTE,
   LOOKUP_INDEX_PRIVILEGES_ROUTE,
   LOOKUP_INDEX_UPDATE_MAPPINGS_ROUTE,
+  ACTION_EDIT_LOOKUP_INDEX,
 } from './src/constants';
+
+export { type EditLookupIndexContentContext } from './src/lookup_index_editor_types';
 
 export {
   type ESQLTelemetryCallbacks,
