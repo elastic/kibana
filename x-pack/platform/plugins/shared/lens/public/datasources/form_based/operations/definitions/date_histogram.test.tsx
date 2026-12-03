@@ -499,6 +499,34 @@ describe('date_histogram', () => {
       expect(newLayer).toHaveProperty('columns.col1.params.interval', '1w');
     });
 
+    it('should label the auto interval in UTC for a field that forces it', () => {
+      const autoLayer = layerWithInterval('auto');
+      const utcIndexPattern: IndexPattern = {
+        ...indexPattern1,
+        getFieldByName: (name: string) => {
+          const field = indexPattern1.getFieldByName(name);
+          return field && { ...field, timeZone: ['UTC'] };
+        },
+      };
+      // 100 hours from a UTC hour: 100 hourly buckets in UTC, 101 in Asia/Kolkata.
+      const instance = shallow(
+        <InlineOptions
+          {...defaultOptions}
+          uiSettings={uiSettingsWith({ [UI_SETTINGS.DATEFORMAT_TZ]: 'Asia/Kolkata' })}
+          dateRange={{ fromDate: '2024-01-01T00:00:00.000Z', toDate: '2024-01-05T04:00:00.000Z' }}
+          layer={autoLayer}
+          paramEditorUpdater={jest.fn()}
+          columnId="col1"
+          currentColumn={autoLayer.columns.col1 as DateHistogramIndexPatternColumn}
+          indexPattern={utcIndexPattern}
+        />
+      );
+
+      expect(
+        instance.find('[data-test-subj="lensDateHistogramInterval"]').prop('selectedOptions')
+      ).toEqual([expect.objectContaining({ key: 'auto', label: 'Auto (1h)' })]);
+    });
+
     it.each([
       [50, 'Asia/Kolkata', 'Auto (3h)'],
       [50, 'UTC', 'Auto (1h)'],
