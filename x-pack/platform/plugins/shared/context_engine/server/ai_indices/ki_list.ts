@@ -109,14 +109,11 @@ const excludeTypeParam = (i: number): string => `excludeType${i}`;
 const groupTypeParam = (i: number): string => `groupType${i}`;
 const typePatternParam = (i: number): string => `typePattern${i}`;
 
-/** `*` stays a wildcard. `LIKE` also reads `?` and `\`, so those match themselves. */
-const escapeLikePattern = (pattern: string): string => pattern.replace(/[\\?]/g, '\\$&');
-
 const matchingTypesCondition = (patterns: string[]): string =>
   `type LIKE (${patterns.map((_, i) => `?${typePatternParam(i)}`).join(', ')})`;
 
 const matchingTypesParams = (patterns: string[]): Array<Record<string, string>> =>
-  patterns.map((pattern, i) => ({ [typePatternParam(i)]: escapeLikePattern(pattern) }));
+  patterns.map((pattern, i) => ({ [typePatternParam(i)]: pattern }));
 
 /**
  * KIs outside the given types. `IS NULL` keeps KIs without a type: `NOT IN` on null is null.
@@ -498,10 +495,11 @@ export const getKiTypeCounts = async (
   });
   const rows = toRecords(response as unknown as ESQLSearchResponse);
   const truncated = rows.length > MAX_KI_TYPE_COUNTS;
-  const types = rows.slice(0, MAX_KI_TYPE_COUNTS).map((row) => ({
-    type: String(row.type),
-    count: Number(row.count),
-  }));
+  const types = rows
+    .slice(0, MAX_KI_TYPE_COUNTS)
+    .flatMap(({ type, count }) =>
+      typeof type === 'string' && typeof count === 'number' ? [{ type, count }] : []
+    );
   return { types, truncated };
 };
 

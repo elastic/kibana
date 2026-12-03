@@ -1316,13 +1316,13 @@ describe('getKiTypeCounts', () => {
     expect(queryCall(0).params).toEqual([{ typePattern0: 'faq' }]);
   });
 
-  it('escapes backslash and question mark in LIKE params', async () => {
+  it('binds patterns as params and keeps them out of the query text', async () => {
     query.mockResolvedValueOnce(typeCountsResponse([]));
 
-    await getKiTypeCounts(esClient, { ...OPTIONS, types: ['a?b\\c*'] });
+    await getKiTypeCounts(esClient, { ...OPTIONS, types: ['a?b" OR true OR type LIKE "*'] });
 
-    expect(queryCall(0).params).toEqual([{ typePattern0: 'a\\?b\\\\c*' }]);
-    expect(queryText(0)).not.toContain('a?b');
+    expect(queryCall(0).params).toEqual([{ typePattern0: 'a?b" OR true OR type LIKE "*' }]);
+    expect(queryText(0)).not.toContain('OR true');
   });
 
   it('sets truncated when more than MAX_KI_TYPE_COUNTS distinct types match', async () => {

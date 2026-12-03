@@ -813,7 +813,7 @@ export const registerAiIndexRoutes = ({
       })
     );
 
-  // KI type counts. A static segment wins over `{kiId}` in hapi routing.
+  // KI type counts. The router picks a static segment over `{kiId}`.
   router.versioned
     .get({
       path: AI_INDEX_KI_TYPE_COUNTS_PATH,
