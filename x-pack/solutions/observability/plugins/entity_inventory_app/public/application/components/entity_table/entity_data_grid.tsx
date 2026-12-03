@@ -47,6 +47,21 @@ const LAST_SEEN_COLUMN_WIDTH = 230;
 const getInitialColumnWidth = (kind: OutputColumnKind): number | undefined =>
   kind === 'last_seen' ? LAST_SEEN_COLUMN_WIDTH : undefined;
 
+/** The design shows the alerts third; with fewer shown columns they go last. */
+const ALERT_COLUMN_INDEX = 2;
+
+const withAlertColumn = <T,>(shown: readonly T[], alertColumn: T): T[] => [
+  ...shown.slice(0, ALERT_COLUMN_INDEX),
+  alertColumn,
+  ...shown.slice(ALERT_COLUMN_INDEX),
+];
+
+const ALERT_COLUMN: EuiDataGridColumn = {
+  id: ALERT_COUNT_COLUMN_ID,
+  displayAsText: ALERTS_COLUMN_LABEL,
+  isSortable: true,
+};
+
 export interface EntityDataGridProps {
   entityType: InventoryType;
   list: ListResponse;
@@ -57,7 +72,7 @@ export interface EntityDataGridProps {
 
 /**
  * One entity type's results as a data grid, with the columns of the response in response order,
- * except the entity id column, which is not shown, then the entities' active alert counts.
+ * except the entity id column, which is not shown, and the entities' active alert counts third.
  * Sorting and pagination run over the loaded rows.
  */
 export const EntityDataGrid = ({
@@ -77,7 +92,11 @@ export const EntityDataGrid = ({
     [list.columns]
   );
   const defaultVisibleColumns = useMemo(
-    () => [...shownColumns.map(({ name }) => name), ALERT_COUNT_COLUMN_ID],
+    () =>
+      withAlertColumn(
+        shownColumns.map(({ name }) => name),
+        ALERT_COUNT_COLUMN_ID
+      ),
     [shownColumns]
   );
   // The count joins the rows so it sorts like any column.
@@ -111,18 +130,15 @@ export const EntityDataGrid = ({
     [shownColumns]
   );
   const columns = useMemo<EuiDataGridColumn[]>(
-    () => [
-      ...shownColumns.map((column) => ({
-        id: column.name,
-        isSortable: true,
-        initialWidth: getInitialColumnWidth(column.kind),
-      })),
-      {
-        id: ALERT_COUNT_COLUMN_ID,
-        displayAsText: ALERTS_COLUMN_LABEL,
-        isSortable: true,
-      },
-    ],
+    () =>
+      withAlertColumn(
+        shownColumns.map((column) => ({
+          id: column.name,
+          isSortable: true,
+          initialWidth: getInitialColumnWidth(column.kind),
+        })),
+        ALERT_COLUMN
+      ),
     [shownColumns]
   );
   const columnIds = useMemo(() => new Set(columns.map(({ id }) => id)), [columns]);

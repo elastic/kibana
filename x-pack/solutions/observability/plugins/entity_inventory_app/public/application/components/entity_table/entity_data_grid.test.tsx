@@ -181,14 +181,34 @@ const openColumnActions = (columnId: string) => {
 
 describe('EntityDataGrid', () => {
   describe('for a type the app has never seen', () => {
-    it('shows every column of the response in response order, except the entity id, then the active alerts', () => {
+    it('shows every column of the response in response order, except the entity id, with the alerts third', () => {
       renderWidgetTable();
 
       expect(getHeaderIds()).toEqual([
         'widget.name',
         'widget.size',
+        ALERT_COUNT_COLUMN_ID,
+        'last_seen',
+      ]);
+    });
+
+    it('shows the alerts last when the response has fewer than two shown columns', () => {
+      const columns = WIDGET_COLUMNS.filter(({ kind }) => kind === 'id' || kind === 'identity');
+      renderWidgetTable(NO_PREFERENCES, { ...WIDGET_LIST, columns, rows: WIDGET_LIST.rows });
+
+      expect(getHeaderIds()).toEqual(['widget.name', ALERT_COUNT_COLUMN_ID]);
+    });
+
+    it('keeps the column order the user chose', () => {
+      renderWidgetTable({
+        visibleColumns: ['last_seen', ALERT_COUNT_COLUMN_ID, 'widget.name', 'widget.size'],
+      });
+
+      expect(getHeaderIds()).toEqual([
         'last_seen',
         ALERT_COUNT_COLUMN_ID,
+        'widget.name',
+        'widget.size',
       ]);
     });
 
@@ -232,12 +252,13 @@ describe('EntityDataGrid', () => {
     });
   });
 
-  it('shows every column of the response by default, except the entity id, then the active alerts', () => {
+  it('shows every column of the response by default, except the entity id, with the alerts third', () => {
     renderTable(getFixture('normal'));
 
     expect(getHeaderIds()).toEqual([
       'host.id',
       'host.name',
+      ALERT_COUNT_COLUMN_ID,
       'host.hostname',
       'os.type',
       'os.version',
@@ -252,7 +273,6 @@ describe('EntityDataGrid', () => {
       'os.name',
       'host.os.kernel',
       'last_seen',
-      ALERT_COUNT_COLUMN_ID,
     ]);
   });
 
