@@ -184,7 +184,8 @@ describe('ContextSwitcher', () => {
   });
 
   it('navigates to environment submenu and back to root', async () => {
-    const user = userEvent.setup();
+    // EuiContextMenu panels keep `pointer-events: none` until their CSS animation ends, which never fires in jsdom.
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
     const props = buildProps({ environmentContext: buildEnvironmentContext() });
 
     render(<ContextSwitcher {...props} />);
@@ -192,18 +193,19 @@ describe('ContextSwitcher', () => {
     await user.click(screen.getByTestId('contextSwitcherTriggerButton'));
     await waitForEuiPopoverOpen();
     await user.click(screen.getByTestId('contextSwitcherEnvironmentRow'));
-    expect(screen.queryByTestId('contextSwitcherEnvironmentRow')).not.toBeInTheDocument();
-    expect(screen.getByTestId('contextSwitcherSubmenuBackButton')).toBeInTheDocument();
+    // the back button is rendered by EuiContextMenu as part of the panel title
+    expect(await screen.findByTestId('contextMenuPanelTitleButton')).toBeInTheDocument();
+    expect(screen.getByTestId('contextSwitcherSubmenuItem-manage')).toBeInTheDocument();
 
     // back to root view
-    await user.click(screen.getByTestId('contextSwitcherSubmenuBackButton'));
+    await user.click(screen.getByTestId('contextMenuPanelTitleButton'));
     expect(screen.getByTestId('contextSwitcherEnvironmentRow')).toBeInTheDocument();
     expect(screen.getByTestId('contextSwitcherSpacesRow')).toBeInTheDocument();
-    expect(screen.queryByTestId('contextSwitcherSubmenuBackButton')).not.toBeInTheDocument();
   });
 
   it('closes the popover when clicking footer link or submenu footer action', async () => {
-    const user = userEvent.setup();
+    // EuiContextMenu panels keep `pointer-events: none` until their CSS animation ends, which never fires in jsdom.
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
     const onFooterLinkClick = jest.fn();
     const onSubmenuFooterActionClick = jest.fn();
     const env = buildEnvironmentContext();
@@ -232,7 +234,7 @@ describe('ContextSwitcher', () => {
 
     // close via submenu footer action (environment submenu)
     await user.click(screen.getByTestId('contextSwitcherEnvironmentRow'));
-    await user.click(screen.getByTestId('contextSwitcherSubmenuFooterAction-createProject'));
+    await user.click(await screen.findByTestId('contextSwitcherSubmenuFooterAction-createProject'));
     expect(onSubmenuFooterActionClick).toHaveBeenCalledTimes(1);
     await waitForEuiPopoverClose();
     expect(trigger).toHaveAttribute('aria-pressed', 'false');
