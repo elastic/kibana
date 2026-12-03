@@ -432,6 +432,64 @@ describe('grading accepted submits', () => {
     });
 
     expect(score).toBe(0);
-    expect(explanation).toContain('Last rejected');
+    expect(explanation).toContain('Graded rejected');
+  });
+
+  it('counts a submit for the trees it saved when the tool rejected another tree', () => {
+    const OTHER_ID = 'symptom:es-proxy-errors';
+    const partlyRejected: SubmitArguments = { ...reinforcing, rejected_tree_ids: [OTHER_ID] };
+    const savedHere = submissionsForTree([partlyRejected, noChange], TREE_ID);
+    const notSavedHere = submissionsForTree(
+      [{ ...reinforcing, rejected_tree_ids: [TREE_ID] }, noChange],
+      TREE_ID
+    );
+
+    expect(
+      gradeSubmissions({ submissions: savedHere, prior, submitted, response: CONFIRMED })
+    ).toEqual(expect.objectContaining({ score: 1 }));
+    expect(
+      gradeSubmissions({ submissions: notSavedHere, prior, submitted, response: CONFIRMED }).score
+    ).toBe(0);
+  });
+
+  it('fails an earlier merge that the submitted tree does not reflect', () => {
+    const mergeOnly: SubmitArguments = {
+      symptom_trees: reinforcing.symptom_trees,
+      traversals: [{ tree_id: TREE_ID, visited_path: ['S1', 'E1', 'D1'] }],
+    };
+    const { score, explanation } = gradeSubmissions({
+      submissions: [mergeOnly, { ...noChange, traversals: mergeOnly.traversals }],
+      prior,
+      submitted: prior,
+      response: 'No cause was confirmed.',
+      requireMerge: true,
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain('E3 is still in the submitted tree');
+  });
+
+  it('grades the last submit that walked the tree when a later one names no traversal', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [reinforcing, { summary: 'Done.', symptom_trees: [], traversals: [] }],
+      prior,
+      submitted,
+      response: CONFIRMED,
+    });
+
+    expect(explanation).not.toContain('no traversal');
+    expect(score).toBe(1);
+  });
+
+  it('fails an earlier accepted causal path when the response confirms no cause', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [reinforcing, noChange],
+      prior,
+      submitted,
+      response: 'No cause was confirmed.',
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain('does not confirm a cause');
   });
 });

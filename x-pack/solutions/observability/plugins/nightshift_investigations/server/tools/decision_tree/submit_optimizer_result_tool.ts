@@ -699,11 +699,20 @@ export const createSubmitOptimizerResultTool = ({
       }
 
       if (rejected.length > 0) {
+        // A head saved with its version still owed was written, so only the rest went unsaved.
+        const rejectedTreeIds = [
+          ...new Set(
+            rejected
+              .filter((outcome) => !outcome.pendingVersion)
+              .flatMap((outcome) => outcome.tree_id.split(', '))
+          ),
+        ];
         return {
           results: [
             {
               type: ToolResultType.error,
               data: {
+                rejected_tree_ids: rejectedTreeIds,
                 message: [
                   `${rejected.length} decision tree(s) were rejected and NOT saved. Fix the file and call this tool again.`,
                   ...rejected.map((outcome) => `- ${outcome.tree_id}: ${outcome.detail}`),

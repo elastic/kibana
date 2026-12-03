@@ -381,6 +381,42 @@ describe('decisionTreeReinforceStepDefinition', () => {
     expect(lastSubmitRejected([])).toBe(false);
   });
 
+  it('records the trees a partly rejected submit did not save', async () => {
+    const params = {
+      symptom_trees: [{ tree_id: 'symptom:a' }, { tree_id: 'symptom:b' }],
+      traversals: [],
+    };
+    runAgent.mockResolvedValue({
+      result: {
+        round: {
+          response: { message: 'Saved one tree' },
+          steps: [
+            {
+              type: ConversationRoundStepType.toolCall,
+              tool_id: DECISION_TREE_SUBMIT_TOOL_ID,
+              tool_call_id: 'toolu_submit',
+              params,
+              results: [
+                {
+                  type: ToolResultType.error,
+                  data: { message: 'rejected', rejected_tree_ids: ['symptom:b'] },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    const output = await run({});
+
+    expect(output.output).toEqual(
+      expect.objectContaining({
+        submissions_json: JSON.stringify([{ ...params, rejected_tree_ids: ['symptom:b'] }]),
+      })
+    );
+  });
+
   it('returns the reinforcement conversation and its Agent Builder trace', async () => {
     runAgent.mockResolvedValue({
       result: {

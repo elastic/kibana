@@ -14,6 +14,7 @@ import pRetry from 'p-retry';
 import type { EvalConnector, Evaluator } from '@kbn/evals';
 import { buildModelFromConnector } from '@kbn/evals';
 import {
+  acceptedSubmissions,
   confirmsCause,
   gradeSubmissions,
   isSeededTree,
@@ -52,9 +53,9 @@ const judgePrompt = createPrompt({
   .version({
     system: {
       mustache: {
-        template: `You grade one decision-tree reinforcement submit.
+        template: `You grade the decision-tree reinforcement submits the tool saved for one tree.
 
-The agent was given an investigation round and the prior tree. It may edit the tree and must call the submit tool with:
+The agent was given an investigation round and the prior tree. It may edit the tree and must call the submit tool, sometimes more than once. You get the saved calls in order. A merge or causal_path counts from any of them, and a later call without one does not undo it. Each call has:
 - symptom_trees[].merged_nodes: nodes it folded together. from nodes should be near-duplicates it removed. into is the node that absorbed them. An empty list means it merged nothing.
 - traversals[].visited_path: node ids the investigation followed, in order. An object {"id","condition"} is used only when several edges join the previous node to that one.
 - traversals[].causal_path: the same walk from the symptom to the confirmed end. Empty when the response does not confirm a cause. Those edges should be the ones marked taken in the submitted tree.
@@ -193,7 +194,10 @@ export const createMergedNodesEvaluator = ({
         explanation: output.execution_error || 'No submit arguments to judge.',
       };
     }
-    const last = output.submissions[output.submissions.length - 1];
+    const treeId = output.tree_id ?? input.prior_tree?.tree_id;
+    const saved = acceptedSubmissions(
+      treeId ? submissionsForTree(output.submissions, treeId) : output.submissions
+    );
     const judged = await withActiveInferenceSpan(
       MERGED_NODES_EVALUATOR,
       { attributes: { [ElasticGenAIAttributes.InferenceSpanKind]: 'CHAIN' } },
@@ -207,7 +211,7 @@ export const createMergedNodesEvaluator = ({
                 response: output.response || input.response || '',
                 prior_tree: output.prior_mermaid,
                 submitted_tree: output.submitted_mermaid ?? '',
-                arguments: JSON.stringify(last),
+                arguments: JSON.stringify(saved),
               },
               toolChoice: scoreTool,
             });
