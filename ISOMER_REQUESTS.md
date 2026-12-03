@@ -20,6 +20,7 @@ Numbers are stable: a closed entry keeps its number under [Closed](#closed).
 | 26 | `@elastic/isomer-runtime` | `snapshot.render` renders the React tree twice per draw: once to collect styles, once for markup. | `isomer/demo/drawing`; still two passes in `surfaces/snapshot.js` | open |
 | 45 | `@elastic/isomer-primitives-charts` (`metric`) | A metric with a progress bar fills its whole tile with its color, and its `value` option colors the value too. Kibana colors only the bar (`metric_vis.tsx` passes `color: tileColor` to the bar). | `isomer/demo/lowering`: eCommerce's Sold Products per Day | open |
 | 46 | `@elastic/isomer-charts-elastic` or the charts pack's resolver | A percentage-stacked area leaves a bucket where every series is empty as a gap two buckets wide; Kibana's Elastic Charts dips to zero there. Not narrowed to either. | `isomer/demo/lowering`: Logs' Response Codes Over Time, Nov 30 23:00 | open |
+| 50 | `@elastic/isomer-charts-elastic` | A point annotation grouped per x bucket draws its count as text beside the icon; Kibana draws it in a filled circle in the annotation's color. | `isomer/demo/lowering`: Logs' Response Codes | open |
 | 47 | `@elastic/isomer-primitives-charts` (formats) | A byte format prints `3.06 MB`; Kibana's numeral `0.0b` prints `3.06MB`. Formats are `Intl` options, which put a space before the unit. | `isomer/demo/lowering`: Logs' file type table | open |
 
 ## Elastic Charts and takumi
@@ -49,7 +50,7 @@ Numbers are stable: a closed entry keeps its number under [Closed](#closed).
 | 21 | `@kbn/lens-common` | `getDefaultLabelFn` covers only the operations its ES\|QL conversion does. The demo ports the rest from Lens's operation definitions. | `isomer/demo/lowering`, `lens_labels.ts` | open |
 | 13 | `isomer` plugin | `DrawOptions` takes a `width` for the page now. Not rechecked: whether text in a wide page is still estimated at the 760-pixel card's width. | `isomer/demo/drawing` | open |
 | 48 | `@kbn/jest` | Kibana's Jest resolver ignores package `exports`, so `@elastic/charts` resolves to the browser build and `@elastic/charts/headless` to the Node build, and `renderChart` refuses a `<Chart>` from the other build. The isomer plugin's `jest.config.js` maps `@elastic/charts` to `dist/node/cjs`. | `isomer/demo/render-host`, `charts_drawing.test.ts` | demo workaround |
-| 49 | `isomer_dashboards` | An empty term prints blank; Kibana's field formatter prints `(blank)`. | `isomer/demo/dashboard-export`: Logs' file type table | open |
+| 49 | `isomer_dashboards` | A missing term lowers to `null` and prints `-`; Kibana prints `(blank)`. | `isomer/demo/dashboard-export`: Logs' file type table | open |
 
 ## Closed
 

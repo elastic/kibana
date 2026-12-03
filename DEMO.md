@@ -125,7 +125,7 @@ curl -fsS -u "$AUTH" -H 'x-elastic-internal-origin: kibana' \
 node scripts/jest x-pack/platform/packages/shared/isomer/isomer-lowering
 ```
 
-The ported `charts-convert` plan snapshots should match byte for byte, and the bindings (official chart nodes, tables, Markdown, Vega, maps and `convertDashboard`) should pass.
+The ported `charts-convert` plan snapshots should match as recorded. They were re-recorded where Kibana's behavior differs from `charts-convert`'s: Kibana's auto interval (3 hours for 7 days), terms ties broken by key, and ES|QL column order, and the bindings (official chart nodes, tables, Markdown, Vega, maps and `convertDashboard`) should pass.
 
 ### 4. The same drawing in the render service
 
@@ -164,7 +164,7 @@ The checks above pass with these gaps. Every panel the export can't draw faithfu
 - **Memory**: the render process's resident memory is about twice its 256 MB heap cap drawing Flights, and repeated PDFs in one process raise it. Serverless, at 1 GB for Kibana and the process together, can only draw in the render service.
 - **`@elastic/charts` is 74.0.0** for every Kibana chart, in the browser too, as Isomer `next` requires. Kibana's Jest resolver ignores `exports`, so the isomer plugin's Jest config maps `@elastic/charts` to its Node build.
 - **The render service refuses on a vocabulary digest**, not on the pack versions `next` now stamps on compositions (elastic/isomer#501).
-- **Kibana fidelity.** Side by side with Kibana at 1,280 pixels, the export matches its data, order, colors and layout, except: a metric with a progress bar fills its tile where Kibana colors only the bar; a percentage-stacked area leaves an all-empty bucket a gap where Kibana dips to zero; byte formats print `3.06 MB` for Kibana's `3.06MB`; and an empty term prints blank for Kibana's `(blank)`.
+- **Kibana fidelity.** Side by side with Kibana at 1,280 pixels, the export matches its data, order, colors and layout, except: a metric with a progress bar fills its tile where Kibana colors only the bar; a percentage-stacked area leaves an all-empty bucket a gap where Kibana dips to zero; a grouped annotation's count draws as text beside its icon where Kibana draws a filled badge; byte formats print `3.06 MB` for Kibana's `3.06MB`; a missing term prints `-` for Kibana's `(blank)`; and the format prefixes under **Lens charts** are missing.
 
 ## Dev tools
 
