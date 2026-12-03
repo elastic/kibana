@@ -110,11 +110,15 @@ on serverless and stateful.
   none shows another's badges, options or KPIs while loading. Any other tab's URL is replaced by
   the Overview's.
 - **Mobile Overview:** the toolbar of every application tab (`ApplicationTabToolbar`), with the
-  environment, OS (`osName`, the `os.name` values in the time range, e.g. `iPadOS`) and release
-  filters as `FacetFilter`s, each option with its sessions as the Sessions list's facets, and the
-  date picker pinned to the right. A picked value fits its capped button (`12em`), so picking one
-  never moves the page. The filters are in the URL, so a reload or a shared link keeps them; the
-  router drops a value longer than the KPI route accepts (`common/filter_lengths.ts`). Below, the
+  environment, and the **OS** (the `os.name` values, e.g. `iPadOS`), **OS version**, **Release** and
+  **Network** filters as `MultiFacetFilter`s, each value included or excluded, with its sessions in
+  the time range and the other filters, but not its own. What they select shows as pills below the
+  toolbar. The filters fill the row up to the date picker, and all of it when they do not fit beside
+  it, the date picker then at the end of the row below: their labels are never truncated. The
+  filters are in the URL (`mobileFilters`, Kibana filters as rison, as the Overview's), so a reload
+  or a shared link keeps them, and a link with the `osName` and `release` params it replaces is
+  moved into it; the router drops a value longer than the KPI route accepts
+  (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
   URL, so a reload or Share keeps it) and the KPI tiles in two rows of four (sessions, users, crash
   rate, crash-free sessions, crash-free users, error rate, average cold start, average warm start;
@@ -503,8 +507,9 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   A filter without a button is still in its pill, the count of **All filters** and the flyout, and
   its button is back when the window grows. The KQL bar is never narrower than 300px and the date
   picker takes the width of its label, which a range changes, so below roughly 1350px of window
-  width the date picker still moves down. When it does, or when it wraps with no filter button
-  left, every button comes back, as taking them away does not help.
+  width the row still wraps. When it does, or when it wraps with no filter button left, the buttons
+  move to a row of their own below the KQL bar, which keeps the date picker beside it, and as many
+  of them come back as that row fits.
 - **Filters:** browser, OS, app version, country and page have a button in the row, which counts the
   values it selects; **All filters** opens a flyout with every filter, device included, whose picks
   apply together. Each filter lists its ten most
