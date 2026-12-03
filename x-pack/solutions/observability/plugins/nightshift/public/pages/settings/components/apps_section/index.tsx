@@ -272,7 +272,7 @@ function SlackConnectionBody({
           <EuiText size="xs" color="subdued">
             {i18n.translate('xpack.nightshift.settings.apps.slackAwaitingAuthHelp', {
               defaultMessage:
-                "Finish the install in the Slack tab. If your workspace requires it, a Slack admin must approve the app first. This page updates once it's approved.",
+                "Finish the install in the Slack tab. If your workspace requires it, a Slack admin must approve the app before the install link expires. This page updates once it's approved.",
             })}
           </EuiText>
         </EuiFlexItem>

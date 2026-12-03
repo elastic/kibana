@@ -24,9 +24,8 @@ jest.mock('../../../../hooks/use_kibana', () => ({
 
 const mockUseKibana = useKibana as jest.MockedFunction<typeof useKibana>;
 
-const POLL_INTERVAL_MS = 3_000;
-const POLL_TIMEOUT_MS = 2 * 60 * 1_000;
-const SLOW_POLL_INTERVAL_MS = 30_000;
+const POLL_INTERVAL_MS = 5_000;
+const POLL_TIMEOUT_MS = 30 * 60 * 1_000;
 
 const httpGet = jest.fn();
 const httpPost = jest.fn();
@@ -121,20 +120,43 @@ describe('useRelayAppConnection', () => {
     expect(httpGet).toHaveBeenCalledTimes(3);
   });
 
-  it('keeps polling slowly after the poll timeout so a late approval is picked up', async () => {
+  it('keeps polling past two minutes and stops once the claim expires into an error', async () => {
     httpGet.mockResolvedValue(statusResponse(RELAY_APP_CONNECTION_STATUS.oauthInProgress));
     const { wrapper } = createSetup();
     const { result } = renderHook(() => useRelayAppConnection(), { wrapper });
 
-    await flush(POLL_TIMEOUT_MS + POLL_INTERVAL_MS);
-    const callsAfterTimeout = httpGet.mock.calls.length;
+    await flush(5 * 60 * 1_000);
+    const callsBeforeExpiry = httpGet.mock.calls.length;
+    expect(result.current.status).toBe(RELAY_APP_CONNECTION_STATUS.oauthInProgress);
 
-    await flush(POLL_INTERVAL_MS);
-    expect(httpGet).toHaveBeenCalledTimes(callsAfterTimeout);
+    httpGet.mockResolvedValue(
+      statusResponse(RELAY_APP_CONNECTION_STATUS.error, { error: 'expired' })
+    );
+    await flush(POLL_INTERVAL_MS * 2);
+    expect(result.current.status).toBe(RELAY_APP_CONNECTION_STATUS.error);
+    const callsAtExpiry = httpGet.mock.calls.length;
+    expect(callsAtExpiry).toBeGreaterThan(callsBeforeExpiry);
 
-    httpGet.mockResolvedValue(statusResponse(RELAY_APP_CONNECTION_STATUS.pendingConfirmation));
-    await flush(SLOW_POLL_INTERVAL_MS);
-    expect(result.current.status).toBe(RELAY_APP_CONNECTION_STATUS.pendingConfirmation);
+    await flush(POLL_INTERVAL_MS * 5);
+    expect(httpGet).toHaveBeenCalledTimes(callsAtExpiry);
+  });
+
+  it('stops polling once the poll timeout elapses while still in progress', async () => {
+    httpGet.mockResolvedValue(statusResponse(RELAY_APP_CONNECTION_STATUS.oauthInProgress));
+    const { wrapper } = createSetup();
+    renderHook(() => useRelayAppConnection(), { wrapper });
+
+    await flush();
+    const callsBeforeTimeout = httpGet.mock.calls.length;
+
+    // Run past the poll timeout; it should have kept polling right up until then.
+    await flush(POLL_TIMEOUT_MS);
+    const callsAtTimeout = httpGet.mock.calls.length;
+    expect(callsAtTimeout).toBeGreaterThan(callsBeforeTimeout);
+
+    // No further polling once the deadline has passed.
+    await flush(POLL_INTERVAL_MS * 5);
+    expect(httpGet).toHaveBeenCalledTimes(callsAtTimeout);
   });
 
   it('stops polling when the in-progress install resolves and resets the deadline', async () => {

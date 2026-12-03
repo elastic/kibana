@@ -13,6 +13,7 @@ import type {
   SavedObjectsClientContract,
 } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { i18n } from '@kbn/i18n';
 import { isAgentNotFoundError, isAgentUnavailableError } from '@kbn/agent-builder-common';
 import type { AgentRegistry } from '@kbn/agent-builder-server';
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
@@ -119,6 +120,11 @@ const toWorkspace = (connection: RelayAppConnectionAttributes): SlackAppWorkspac
     ...(tenantUrl ? { url: tenantUrl } : {}),
   };
 };
+
+const getInstallLinkExpiredMessage = (): string =>
+  i18n.translate('xpack.significantEvents.slackApp.installLinkExpired', {
+    defaultMessage: 'The Slack install link expired. Connect Slack to try again.',
+  });
 
 const toWorkspaceDetails = (
   connection: RelayAppConnectionAttributes
@@ -579,11 +585,12 @@ export class SlackAppService {
     request: KibanaRequest,
     soClient: SavedObjectsClientContract,
     connection: RelayAppConnectionAttributes,
-    error: RelayRequestError
+    error: RelayRequestError,
+    messageOverride?: string
   ): Promise<SlackAppStatusResponse> {
     await this.revokeStoredCredentials(request, connection, 'after install failure');
 
-    const message = this.toErrorMessage(error);
+    const message = messageOverride ?? this.toErrorMessage(error);
     this.logger.warn(`Slack app install failed terminally: ${message}`);
     await this.writeConnection(soClient, {
       ...connection,
@@ -665,7 +672,13 @@ export class SlackAppService {
         }
       } catch (error) {
         if (error instanceof RelayRequestError && error.isTerminal) {
-          return this.failInProgressInstall(request, soClient, connection, error);
+          return this.failInProgressInstall(
+            request,
+            soClient,
+            connection,
+            error,
+            error.statusCode === 404 ? getInstallLinkExpiredMessage() : undefined
+          );
         }
         this.logger.warn(`Failed to poll Relay install claim: ${this.toErrorMessage(error)}`);
       }

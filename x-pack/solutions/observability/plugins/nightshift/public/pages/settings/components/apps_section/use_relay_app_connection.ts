@@ -25,9 +25,8 @@ const STATUS_ROUTE = '/internal/significant_events/apps/slack/status';
 const CONNECT_ROUTE = '/internal/significant_events/apps/slack/connect';
 const CONFIRM_ROUTE = '/internal/significant_events/apps/slack/confirm';
 const DISCONNECT_ROUTE = '/internal/significant_events/apps/slack/disconnect';
-const POLL_INTERVAL_MS = 3_000;
-const POLL_TIMEOUT_MS = 2 * 60 * 1_000;
-const SLOW_POLL_INTERVAL_MS = 30_000;
+const POLL_INTERVAL_MS = 5_000;
+const POLL_TIMEOUT_MS = 30 * 60 * 1_000;
 
 export const RELAY_APP_CONNECTION_STATUS_QUERY_KEY = ['relayAppConnectionStatus'] as const;
 
@@ -71,9 +70,8 @@ export function useRelayAppConnection(): UseRelayAppConnection {
       }
       if (!stillInProgress) {
         pollDeadlineRef.current = 0;
-        return false;
       }
-      return Date.now() < pollDeadlineRef.current ? POLL_INTERVAL_MS : SLOW_POLL_INTERVAL_MS;
+      return stillInProgress && Date.now() < pollDeadlineRef.current ? POLL_INTERVAL_MS : false;
     },
   });
 
