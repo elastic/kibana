@@ -40,6 +40,9 @@ export type {
 export { UnifiedDocViewerLogsOverview } from './components/lazy_doc_viewer_logs_overview';
 
 export { UnifiedDocViewerObservabilityTracesOverview } from './components/observability/traces/doc_viewer_overview/lazy_doc_viewer_obs_traces_overview';
+export { useSpanFlyoutData } from './components/observability/traces/components/full_screen_waterfall/waterfall_flyout/span_flyout/use_span_flyout_data';
+export { useAdhocDataView } from './components/observability/traces/components/full_screen_waterfall/hooks/use_adhoc_data_view';
+export { FlyoutHistoryKeyContext } from './components/doc_viewer_flyout/flyout_history_key_context';
 export { UnifiedDocViewerObservabilityTracesGenAi } from './components/observability/traces/doc_viewer_genai/lazy_doc_viewer_obs_traces_genai';
 export { UnifiedDocViewerObservabilityGenericOverview } from './components/observability/generic/doc_viewer_overview/lazy_doc_viewer_obs_generic_overview';
 export { UnifiedDocViewerObservabilityAttributesOverview } from './components/observability/attributes/doc_viewer_attributes_overview/lazy_doc_viewer_obs_attributes_overview';
