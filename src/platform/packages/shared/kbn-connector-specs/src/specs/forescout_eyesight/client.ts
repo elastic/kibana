@@ -11,7 +11,7 @@ import type { ActionContext } from '../../connector_spec';
 
 type JsonObject = Record<string, unknown>;
 
-const forescoutUrl = (ctx: ActionContext, path: string): string =>
+export const forescoutUrl = (ctx: ActionContext, path: string): string =>
   `${String(ctx.config?.url ?? '').replace(/\/+$/, '')}${path}`;
 
 /**

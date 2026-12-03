@@ -20,7 +20,7 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
-import { forescoutGet, listOf, statusOf, withoutLinks } from './client';
+import { forescoutGet, forescoutUrl, listOf, statusOf, withoutLinks } from './client';
 import {
   GetHostInputSchema,
   ListHostFieldsInputSchema,
@@ -151,7 +151,11 @@ export const ForescoutEyesight: ConnectorSpec = {
           const { host } = (data ?? {}) as { host?: unknown };
           return { found: true, host: withoutLinks(host ?? data) };
         } catch (error) {
-          if (statusOf(error) === 404) return { found: false };
+          // Only a 404 for the host route is a missing host; a 404 from the login request is thrown.
+          const requestUrl = (error as { config?: { url?: string } }).config?.url;
+          if (statusOf(error) === 404 && requestUrl === forescoutUrl(ctx, path)) {
+            return { found: false };
+          }
           throw error;
         }
       },

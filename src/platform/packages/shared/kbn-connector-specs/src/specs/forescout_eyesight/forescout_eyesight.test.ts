@@ -223,6 +223,13 @@ describe('getHost', () => {
     await expect(run('getHost', { ip: '10.9.9.9' })).resolves.toEqual({ found: false });
   });
 
+  it('rethrows a 404 from the login request, never found false', async () => {
+    const loginError = Object.assign(httpError(404), { config: { url: `${BASE}/api/login` } });
+    mockClient.get.mockRejectedValue(loginError);
+
+    await expect(run('getHost', { ip: '10.9.9.9' })).rejects.toBe(loginError);
+  });
+
   it.each([400, 401, 403, 429, 500])('rethrows a %d unchanged, with its status', async (status) => {
     rejectGet(
       status,
