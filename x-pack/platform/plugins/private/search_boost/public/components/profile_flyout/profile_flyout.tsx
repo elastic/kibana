@@ -28,8 +28,12 @@ import {
 import { css } from '@emotion/react';
 import { useController, useForm } from 'react-hook-form';
 
-import type { BoostLimits } from '../../../common/profile_validation';
-import type { BoostProfile, BoostProfileType, BoostRuleMatch } from '../../../common/types';
+import type {
+  BoostLimits,
+  BoostProfile,
+  BoostProfileType,
+  BoostRuleMatch,
+} from '../../../common/types';
 import { validateName } from '../../../common/validation';
 import { CANCEL_BUTTON_LABEL, PROFILE_TYPE_LABELS } from '../../translations';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';

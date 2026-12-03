@@ -9,8 +9,12 @@ import React from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import type { BoostLimits, MaxAgeUnit } from '../../../common/profile_validation';
-import type { DataStreamsBoostProfile, IndicesBoostProfile } from '../../../common/types';
+import type { MaxAgeUnit } from '../../../common/profile_validation';
+import type {
+  BoostLimits,
+  DataStreamsBoostProfile,
+  IndicesBoostProfile,
+} from '../../../common/types';
 import type { ProfileFlyoutContentProps, ProfileFlyoutProps } from './profile_flyout';
 import { ProfileFlyout, ProfileFlyoutContent } from './profile_flyout';
 

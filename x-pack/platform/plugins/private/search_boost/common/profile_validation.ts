@@ -8,14 +8,8 @@
 import { i18n } from '@kbn/i18n';
 
 import { splitTimeValue } from './time_value';
+import type { BoostLimits } from './types';
 import type { ValidationError } from './validation';
-
-/** Operator limits on the boost range of custom profiles, which Elasticsearch enforces on save. */
-export interface BoostLimits {
-  minBoost: number;
-  maxBoost: number;
-  maxRatio?: number;
-}
 
 export const MAX_AGE_MAX_DAYS = 3650;
 

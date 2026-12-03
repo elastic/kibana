@@ -8,8 +8,10 @@
 import { expect } from '@kbn/scout/api';
 import type {
   BoostRuleListItem,
+  GetBoostLimitsResponse,
   GetBoostProfilesResponse,
   GetBoostRulesResponse,
+  GetBoostTargetsResponse,
 } from '../../../../common/types';
 import { getBoostTestData } from '../../common/boost_test_data';
 import {
@@ -18,7 +20,14 @@ import {
   SEARCH_BOOST_READ_ROLE,
   SEARCH_BOOST_READ_WITHOUT_INDICES_ROLE,
 } from '../../common/roles';
-import { COMMON_HEADERS, PROFILES_PATH, RULES_PATH, apiTest } from '../fixtures';
+import {
+  BOOST_LIMITS_PATH,
+  COMMON_HEADERS,
+  PROFILES_PATH,
+  RULES_PATH,
+  TARGETS_PATH,
+  apiTest,
+} from '../fixtures';
 
 const testData = getBoostTestData('scout-api');
 
@@ -188,6 +197,37 @@ apiTest.describe('Search boost list API', { tag: ['@local-serverless-vectordb'] 
           ...outrankedRules.map((name) => ({ name, outrankedByRuleName: appliedRule })),
         ].sort(byName)
       );
+    }
+  });
+
+  apiTest('lists every index and data stream a rule can target', async ({ apiClient }) => {
+    const response = await apiClient.get(TARGETS_PATH, {
+      headers: readHeaders,
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(200);
+    const { targets } = response.body as GetBoostTargetsResponse;
+    const indexNames = targets.indices.map(({ name }) => name);
+    expect(indexNames).toStrictEqual(
+      expect.arrayContaining([testData.productsIndex, testData.reviewsIndex, testData.hiddenIndex])
+    );
+    expect(targets.data_streams.map(({ name }) => name)).toContain(testData.dataStream);
+    // Rules apply to the data stream, not its backing indices.
+    expect(indexNames.filter((name) => name.startsWith('.ds-'))).toStrictEqual([]);
+  });
+
+  apiTest('reads the boost limits of each type', async ({ apiClient }) => {
+    const response = await apiClient.get(BOOST_LIMITS_PATH, {
+      headers: readHeaders,
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(200);
+    const { limits } = response.body as GetBoostLimitsResponse;
+    for (const { minBoost, maxBoost } of [limits.indices, limits.data_streams]) {
+      expect(typeof minBoost).toBe('number');
+      expect(maxBoost).toBeGreaterThanOrEqual(minBoost);
     }
   });
 

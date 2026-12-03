@@ -27,7 +27,7 @@ import { css } from '@emotion/react';
 import type { Control, RefCallBack } from 'react-hook-form';
 import { useController } from 'react-hook-form';
 
-import type { BoostLimits, MaxAgeUnit } from '../../../common/profile_validation';
+import type { MaxAgeUnit } from '../../../common/profile_validation';
 import {
   MAX_AGE_MAX_VALUES,
   MAX_AGE_UNITS,
@@ -36,7 +36,7 @@ import {
   validateMaxBoost,
   validateMinBoost,
 } from '../../../common/profile_validation';
-import type { BoostProfileType } from '../../../common/types';
+import type { BoostLimits, BoostProfileType } from '../../../common/types';
 import type { ValidationError } from '../../../common/validation';
 import type { BoostPeriodId } from '../boost_timeline/boost_periods';
 import { BOOST_PERIOD_LABELS } from '../boost_timeline/boost_periods';

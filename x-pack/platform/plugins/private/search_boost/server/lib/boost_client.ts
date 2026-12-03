@@ -5,10 +5,13 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type {
   BoostProfile,
+  BoostProfileInput,
   BoostRule,
+  BoostRuleInput,
   DataStreamsBoostProfile,
   IndicesBoostProfile,
 } from '../../common/types';
@@ -43,4 +46,46 @@ export const getBoostRules = async (client: ElasticsearchClient): Promise<BoostR
     path: '/_boost/rule',
   });
   return Object.values(rules);
+};
+
+const getProfilePath = (name: string) => `/_boost/profile/${encodeURIComponent(name)}`;
+
+const getRulePath = (name: string) => `/_boost/rule/${encodeURIComponent(name)}`;
+
+export const hasBoostProfile = async (
+  client: ElasticsearchClient,
+  name: string
+): Promise<boolean> => {
+  try {
+    await client.transport.request({ method: 'GET', path: getProfilePath(name) });
+    return true;
+  } catch (error) {
+    if (error instanceof errors.ResponseError && error.statusCode === 404) {
+      return false;
+    }
+    throw error;
+  }
+};
+
+/** Creates or overwrites the profile: Elasticsearch doesn't report a name already in use. */
+export const putBoostProfile = async (
+  client: ElasticsearchClient,
+  { name, ...settings }: BoostProfileInput
+): Promise<void> => {
+  await client.transport.request({ method: 'PUT', path: getProfilePath(name), body: settings });
+};
+
+/** Rejects a name already in use, unlike `putBoostRule`. */
+export const createBoostRule = async (
+  client: ElasticsearchClient,
+  rule: BoostRuleInput
+): Promise<void> => {
+  await client.transport.request({ method: 'POST', path: '/_boost/rule', body: rule });
+};
+
+export const putBoostRule = async (
+  client: ElasticsearchClient,
+  { name, ...settings }: BoostRuleInput
+): Promise<void> => {
+  await client.transport.request({ method: 'PUT', path: getRulePath(name), body: settings });
 };

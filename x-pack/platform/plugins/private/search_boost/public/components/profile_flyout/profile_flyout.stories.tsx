@@ -10,8 +10,8 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
 
-import type { BoostLimits } from '../../../common/profile_validation';
 import type {
+  BoostLimits,
   BoostRuleMatch,
   DataStreamsBoostProfile,
   IndicesBoostProfile,
