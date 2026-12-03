@@ -52,8 +52,6 @@ export class ElasticAppsPlugin implements Plugin<
     core: CoreSetup,
     plugins: ElasticAppsPluginSetupDependencies
   ): ElasticAppsPluginSetup {
-    core.savedObjects.registerType(getRelayAppConnectionSavedObjectType());
-
     Object.assign(this.server, {
       logger: this.logger,
       kibanaVersion: this.kibanaVersion,
@@ -67,6 +65,8 @@ export class ElasticAppsPlugin implements Plugin<
           throw new Error('An Elastic apps provider is already registered');
         }
         this.server.provider = provider;
+        // Only with a provider, so projects without one don't carry the type's mappings.
+        core.savedObjects.registerType(getRelayAppConnectionSavedObjectType());
         registerRoutes({
           repository: createSlackRoutes(provider.privileges),
           dependencies: { server: this.server },
