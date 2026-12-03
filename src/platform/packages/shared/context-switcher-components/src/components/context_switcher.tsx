@@ -34,6 +34,7 @@ export const ContextSwitcher = ({
   environmentContext,
   footerLinks,
   onOpen,
+  allowSpaceSolutionVisibility,
 }: ContextSwitcherProps) => {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -50,7 +51,8 @@ export const ContextSwitcher = ({
     <ContextSwitcherStoreProvider 
       spaces={spaces.items} 
       activeSpaceId={spaces.active.id} 
-      environmentContext={environmentContext}>
+      environmentContext={environmentContext}
+      allowSpaceSolutionVisibility={allowSpaceSolutionVisibility}>
       <EuiPopover
         aria-label={CONTEXT_SWITCHER_ARIA_LABEL}
         button={
