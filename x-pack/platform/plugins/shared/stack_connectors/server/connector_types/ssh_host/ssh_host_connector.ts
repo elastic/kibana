@@ -192,12 +192,7 @@ export class SshHostConnector extends SubActionConnector<Config, Secrets> {
     }
     const target = this.prepare();
     try {
-      await uploadRemote(
-        target,
-        params.remotePath,
-        Buffer.from(params.content, 'base64'),
-        signal
-      );
+      await uploadRemote(target, params.remotePath, Buffer.from(params.content, 'base64'), signal);
     } catch (error) {
       rethrowLocalFailure(error);
       if (params.expectIdentity && isUnverifiedFailure(error)) {
