@@ -22,7 +22,8 @@ describe('time pin', () => {
       },
       undefined
     );
-    expect(pinned.fieldCaps).toBe(fieldCaps);
+    await pinned.fieldCaps({ index: 'x', fields: '*' });
+    expect(fieldCaps).toHaveBeenCalledWith({ index: 'x', fields: '*' }, undefined);
   });
 
   it('keeps an existing filter next to the guard', async () => {
@@ -32,6 +33,13 @@ describe('time pin', () => {
     expect(query.mock.calls[0][0].filter).toEqual({
       bool: { filter: [{ term: { a: 1 } }, { range: { '@timestamp': { lt: '2026-04-21T00:00:00.000Z' } } }] },
     });
+  });
+
+  it('anchors field caps date math on as_of', async () => {
+    const fieldCaps = jest.fn().mockResolvedValue({ fields: {} });
+    const pinned = pinEsqlToTime({ esql: { query: jest.fn() }, fieldCaps } as unknown as ElasticsearchClient, '2026-04-21T00:00:00Z');
+    await pinned.fieldCaps({ index: 'x', fields: '*', index_filter: { range: { '@timestamp': { gte: 'now-1h' } } } });
+    expect(fieldCaps.mock.calls[0][0].index_filter).toEqual({ range: { '@timestamp': { gte: '2026-04-21T00:00:00.000Z||-1h' } } });
   });
 
   it('rewrites every spelling of NOW()', () => {
