@@ -24,6 +24,8 @@
   "kbn_references": [
     "@kbn/core",
     "@kbn/tracing-utils",
+    "@kbn/shared-ux-utility",
+    "@kbn/react-kibana-context-styled",
     // add references to other TypeScript projects the plugin depends on
 
     // requiredPlugins from ./kibana.json
