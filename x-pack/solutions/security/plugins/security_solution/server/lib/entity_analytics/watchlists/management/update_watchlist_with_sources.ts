@@ -6,6 +6,7 @@
  */
 
 import { isEqual } from 'lodash';
+import { v4 as uuidv4 } from 'uuid';
 import type { KibanaRequest, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import type {
@@ -140,7 +141,7 @@ export const updateWatchlistWithSources = async ({
   let updatedWatchlist: WatchlistObject;
   try {
     for (const input of sourcesToCreate) {
-      const created = await sourceClient.create(toSourceAttributes(input), request);
+      const created = await sourceClient.create(uuidv4(), toSourceAttributes(input), request);
       createdSources.push(created);
       await watchlistClient.addEntitySourceReference(watchlistId, created.id);
     }

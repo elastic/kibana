@@ -13,7 +13,6 @@ import {
   EuiFormRow,
   EuiHorizontalRule,
   EuiPanel,
-  EuiSkeletonText,
   EuiSpacer,
   EuiText,
   EuiTextArea,
@@ -180,22 +179,21 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
                   onSelect={select}
                 />
               </EuiFormRow>
-              <EuiSpacer size="l" />
-              <EuiFormRow fullWidth label={summaryLabel} helpText={summaryHelpText}>
-                <EuiTextArea
-                  fullWidth
-                  rows={3}
-                  value={summary}
-                  isLoading={isLoading}
-                  onChange={(event) => setSummary(event.target.value)}
-                  data-test-subj="contextDreamingTemplateSummary"
-                />
-              </EuiFormRow>
-              <EuiHorizontalRule margin="xl" />
-              {draft && selectedId ? (
-                <DreamingConfigEditor draft={draft} onChange={setDraft} />
-              ) : (
-                <EuiSkeletonText lines={8} />
+              {draft && (
+                <>
+                  <EuiSpacer size="l" />
+                  <EuiFormRow fullWidth label={summaryLabel} helpText={summaryHelpText}>
+                    <EuiTextArea
+                      fullWidth
+                      rows={3}
+                      value={summary}
+                      onChange={(event) => setSummary(event.target.value)}
+                      data-test-subj="contextDreamingTemplateSummary"
+                    />
+                  </EuiFormRow>
+                  <EuiHorizontalRule margin="xl" />
+                  <DreamingConfigEditor draft={draft} onChange={setDraft} />
+                </>
               )}
               <EuiHorizontalRule margin="xl" />
               <EuiFlexGroup justifyContent="flexEnd" alignItems="center" responsive={false}>
@@ -216,7 +214,7 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
                     onClick={applyAndContinue}
                     isLoading={isSaving}
                     isDisabled={!canApply}
-                    title={canApply ? undefined : applyDisabledTitle}
+                    title={!draft || canApply ? undefined : applyDisabledTitle}
                     data-test-subj="contextDreamingTemplateSave"
                   >
                     {applyButtonLabel}

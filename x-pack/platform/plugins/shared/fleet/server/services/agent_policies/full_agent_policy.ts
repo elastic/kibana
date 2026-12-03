@@ -181,10 +181,10 @@ export async function getFullAgentPolicy(
   logger.debug(() => `Fetching agent inputs for policy [${id}]`);
 
   // For cross-space callers (spaceId '*'), derive the actual SO namespace from the policy's
-  // own space_ids so that package-policy reads/writes are scoped to the right namespace.
+  // own space_ids so that package-policy and uninstall token reads/writes are scoped to the right namespace.
   // When space_ids[0] is '*' (policy shared to all spaces), pass undefined: shared-policy
   // package policies are accessible from any namespace and soClient.get rejects '*' as a namespace.
-  const packagePoliciesNamespace =
+  const agentPolicyNamespace =
     options?.spaceId === '*'
       ? agentPolicy.space_ids?.[0] === '*'
         ? undefined
@@ -200,7 +200,7 @@ export async function getFullAgentPolicy(
     options?.agentVersion,
     soClient,
     agentPolicy.has_agent_version_conditions,
-    packagePoliciesNamespace
+    agentPolicyNamespace
   );
 
   let otelcolConfig;
@@ -523,10 +523,12 @@ export async function getFullAgentPolicy(
     logger.debug(`Retrieving message signing service and signing policy data`);
 
     const publicKey = await messageSigningService.getPublicKey();
+    // Read the token from the agent policy's own space: for a cross-space caller (spaceId '*'),
+    // the client's namespace is the default space. https://github.com/elastic/kibana/issues/307864
     const tokenHash =
       (await appContextService
         .getUninstallTokenService()
-        ?.scoped(soClient.getCurrentNamespace())
+        ?.scoped(agentPolicyNamespace ?? soClient.getCurrentNamespace())
         ?.getHashedTokenForPolicyId(fullAgentPolicy.id)) ?? '';
 
     fullAgentPolicy.agent.protection = {

@@ -802,6 +802,7 @@ src/platform/packages/shared/navigation-customization-components @elastic/appex-
 src/platform/packages/shared/presentation/presentation_publishing @elastic/kibana-dashboards
 src/platform/packages/shared/presentation/presentation_publishing_schemas @elastic/kibana-dashboards
 src/platform/packages/shared/presentation/presentation_util @elastic/kibana-dashboards
+src/platform/packages/shared/presentation/presentation-panel-message @elastic/kibana-dashboards
 src/platform/packages/shared/react/env @elastic/appex-sharedux
 src/platform/packages/shared/react/kibana_context/common @elastic/appex-sharedux
 src/platform/packages/shared/react/kibana_context/env @elastic/appex-sharedux
@@ -1036,6 +1037,7 @@ x-pack/platform/packages/private/kbn-infra-forge @elastic/nightshift-sre-agent-t
 x-pack/platform/packages/private/kbn-random-sampling @elastic/kibana-dashboards
 x-pack/platform/packages/private/kbn-scout-release-testing @elastic/appex-qa
 x-pack/platform/packages/private/kbn-secrets @elastic/workflows-eng
+x-pack/platform/packages/private/kbn-secrets-ui @elastic/workflows-eng
 x-pack/platform/packages/private/maps/vector_tile_utils @elastic/kibana-dashboards
 x-pack/platform/packages/private/ml/agg_utils @elastic/search-ml-ux
 x-pack/platform/packages/private/ml/aiops_components @elastic/search-ml-ux
@@ -1127,6 +1129,7 @@ x-pack/platform/packages/shared/kbn-change-history-ui @elastic/workflows-eng
 x-pack/platform/packages/shared/kbn-classic-stream-flyout @elastic/kibana-management
 x-pack/platform/packages/shared/kbn-content-packs-schema @elastic/streams-ui
 x-pack/platform/packages/shared/kbn-content-sanitization @elastic/kibana-security
+x-pack/platform/packages/shared/kbn-context-engine-common @elastic/context-eng
 x-pack/platform/packages/shared/kbn-data-forge @elastic/nightshift-sre-agent-team @elastic/obs-signals-logs-team
 x-pack/platform/packages/shared/kbn-data-lifecycle-phases @elastic/kibana-management
 x-pack/platform/packages/shared/kbn-dissect-heuristics @elastic/streams-ui
@@ -1147,6 +1150,7 @@ x-pack/platform/packages/shared/kbn-event-stacktrace @elastic/obs-signals-traces
 x-pack/platform/packages/shared/kbn-failure-store-modal @elastic/kibana-management
 x-pack/platform/packages/shared/kbn-fs @elastic/kibana-security
 x-pack/platform/packages/shared/kbn-grok-heuristics @elastic/streams-ui
+x-pack/platform/packages/shared/kbn-inbound-rate-limiter @elastic/workflows-eng @elastic/response-ops
 x-pack/platform/packages/shared/kbn-inbox-common @elastic/security-generative-ai
 x-pack/platform/packages/shared/kbn-inference-cli @elastic/search-ml-ux @elastic/search-inference-team
 x-pack/platform/packages/shared/kbn-inference-connectors @elastic/search-ml-ux
@@ -2769,6 +2773,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/inbound_webhook/** @e
 src/platform/packages/shared/kbn-connector-specs/src/specs/jenkins/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/jina/** @elastic/jinastic
 src/platform/packages/shared/kbn-connector-specs/src/specs/kubernetes/** @elastic/nightshift
+src/platform/packages/shared/kbn-connector-specs/src/specs/mattermost/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_defender_xdr/** @elastic/security-defend-workflows
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_defender_for_endpoint/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_sql_server/** @elastic/workchat-eng
@@ -3162,9 +3167,6 @@ x-pack/platform/plugins/shared/entity_store/common/domain/definitions/dynamic @e
 /x-pack/solutions/security/plugins/security_solution/public/detections/hooks @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/detections/pages @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/detections/utils @elastic/security-investigations
-/x-pack/solutions/security/plugins/security_solution/public/flyout/document_details @elastic/security-investigations
-/x-pack/solutions/security/plugins/security_solution/public/flyout/shared @elastic/security-investigations
-/x-pack/solutions/security/plugins/security_solution/public/flyout/rule_details @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/flyout_v2 @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/flyout_v2/attack @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/flyout_v2/document @elastic/security-investigations

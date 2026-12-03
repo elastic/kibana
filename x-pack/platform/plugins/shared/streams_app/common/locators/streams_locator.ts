@@ -9,7 +9,7 @@ import { STREAMS_APP_LOCATOR_ID } from '@kbn/deeplinks-observability';
 import { getStreamsLocation } from '@kbn/streams-plugin/common';
 import type { StreamsAppLocationParams } from '@kbn/streams-plugin/common';
 import type { LocatorDefinition, LocatorPublic } from '@kbn/share-plugin/public';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/common';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-common';
 import type { SerializableRecord } from '@kbn/utility-types';
 import { v4 as uuidv4 } from 'uuid';
 import {
