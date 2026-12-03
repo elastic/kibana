@@ -194,8 +194,8 @@ const TerminalLogsView = memo<{ entries: StepLogEntry[] }>(({ entries }) => {
           entry.level === 'error'
             ? euiTheme.colors.danger
             : entry.level === 'warn'
-            ? euiTheme.colors.warning
-            : undefined;
+              ? euiTheme.colors.warning
+              : undefined;
         return (
           <div key={i} style={color ? { color } : undefined}>
             {ansiToSpans(entry.message)}
