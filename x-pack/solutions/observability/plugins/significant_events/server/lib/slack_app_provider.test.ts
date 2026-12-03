@@ -32,4 +32,43 @@ describe('createElasticAppsProvider', () => {
   ])('with the assistant enabled %p, lists %p', (assistant, expected) => {
     expect(createProvider({ assistant }).provider.getAgentIds()).toEqual(expected);
   });
+
+  it('scopes the managed API key to the Nightshift agent role', () => {
+    const { apiKey } = createProvider().provider;
+
+    expect(apiKey.metadata).toEqual(
+      expect.objectContaining({ managed: true, managed_by: 'nightshift-relay' })
+    );
+    expect(apiKey.kibana_role_descriptors.nightshift_relay_agent_builder).toEqual({
+      elasticsearch: {
+        cluster: ['monitor_inference'],
+        indices: [
+          {
+            names: ['traces-*', 'logs-*', 'metrics-*', 'apm-*'],
+            privileges: ['read', 'view_index_metadata'],
+          },
+          {
+            names: [
+              'ai-index-idx-nightshift-wiki',
+              'ai-index-idx-nightshift-semantic-memory',
+              'ai-index-idx-nightshift-decision-trees',
+            ],
+            privileges: ['read', 'view_index_metadata', 'write', 'auto_configure'],
+          },
+        ],
+        run_as: [],
+      },
+      kibana: [
+        {
+          spaces: ['*'],
+          feature: {
+            nightshift: ['minimal_all'],
+            agentBuilder: ['minimal_all', 'invoke_bound_agents'],
+            actions: ['read'],
+            workflowsManagement: ['read'],
+          },
+        },
+      ],
+    });
+  });
 });
