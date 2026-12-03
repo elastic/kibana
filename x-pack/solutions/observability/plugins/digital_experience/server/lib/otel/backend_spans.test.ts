@@ -44,6 +44,25 @@ describe('backendSpansSearch', () => {
     expect(request.aggs.traces.terms).toEqual({ field: 'trace.id', size: 2 });
   });
 
+  it('looks in whole milliseconds, as the end of a request is a start plus a fractional duration', () => {
+    const request = backendSpansSearch({
+      indices: 'traces-apm*',
+      traceIds: TRACE_IDS,
+      start: 1_000_000.4,
+      end: 2_000_000.5,
+    });
+
+    const [{ range }] = request.query.bool.filter as Array<{
+      range: { '@timestamp': { gte: number; lte: number } };
+    }>;
+    expect(range['@timestamp'].gte).toBe(1_000_000 - MARGIN_MS);
+    expect(range['@timestamp'].lte).toBe(2_000_001 + MARGIN_MS);
+    // JSON writes a large fractional number in the exponent form, which `epoch_millis` rejects
+    expect(JSON.stringify(request.query)).not.toMatch(/\d\.\d+E\d+/i);
+    expect(Number.isInteger(range['@timestamp'].gte)).toBe(true);
+    expect(Number.isInteger(range['@timestamp'].lte)).toBe(true);
+  });
+
   it('is an aggregations-only search that treats missing indices as empty', () => {
     const request = backendSpansSearch({
       indices: 'traces-apm*',

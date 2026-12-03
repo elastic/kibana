@@ -13,6 +13,7 @@ import {
   EuiDescriptionList,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiSpacer,
   EuiText,
   euiPaletteColorBlind,
@@ -27,6 +28,7 @@ import type {
 } from '../../../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { formatBytes } from '../../../utils/format_bytes';
+import { NO_BACKEND_REASONS } from '../../../utils/trace_messages';
 import { formatElapsed } from '../utils/visit_activity';
 
 const PHASES: ReadonlyArray<{ id: keyof SessionRequestPhases; label: string }> = [
@@ -91,6 +93,17 @@ const NOT_TIMED_NOTE = i18n.translate(
 const VIEW_TRACE_LABEL = i18n.translate(
   'xpack.digitalExperience.sessionDetail.request.viewTraceLabel',
   { defaultMessage: 'View trace' }
+);
+
+const viewTraceWithBackendLabel = (backendSpanCount: number) =>
+  i18n.translate('xpack.digitalExperience.sessionDetail.request.viewTraceWithBackendLabel', {
+    defaultMessage: 'View trace ({count} backend {count, plural, one {span} other {spans}})',
+    values: { count: backendSpanCount },
+  });
+
+const NO_BACKEND_SPANS_LABEL = i18n.translate(
+  'xpack.digitalExperience.sessionDetail.request.noBackendSpansLabel',
+  { defaultMessage: 'No backend spans in its trace.' }
 );
 
 const YES = i18n.translate('xpack.digitalExperience.sessionDetail.request.yes', {
@@ -276,21 +289,43 @@ export function RequestDetails({
           </EuiText>
         </>
       )}
-      <TraceLink href={traceHref} data-test-subj="digitalExperienceRequestTraceLink" />
+      <TraceLink
+        href={traceHref}
+        backendSpanCount={request.backendSpanCount}
+        data-test-subj="digitalExperienceRequestTraceLink"
+      />
     </div>
   );
 }
 
-/** The link to the trace of a request or an event, when there is one to open. */
+/**
+ * The link to the trace of a request or an event, when there is one to open. A request whose trace
+ * has no span of a backend service has nothing to open: it says so, and why, instead of linking to
+ * a page of browser spans only. One whose spans were not counted links, as does an event.
+ */
 function TraceLink({
   href,
+  backendSpanCount,
   'data-test-subj': dataTestSubj,
 }: {
   href: string | undefined;
+  /** The spans of other services in the trace, when they were counted. */
+  backendSpanCount?: number;
   'data-test-subj': string;
 }) {
   if (!href) {
     return null;
+  }
+  if (backendSpanCount === 0) {
+    return (
+      <>
+        <EuiSpacer size="s" />
+        <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}NoBackend`}>
+          <EuiIcon type="minusCircle" size="s" aria-hidden={true} /> {NO_BACKEND_SPANS_LABEL}{' '}
+          {NO_BACKEND_REASONS}
+        </EuiText>
+      </>
+    );
   }
   return (
     <>
@@ -306,7 +341,9 @@ function TraceLink({
           element: SESSIONS_EBT_ELEMENTS.TRACE_LINK,
         })}
       >
-        {VIEW_TRACE_LABEL}
+        {backendSpanCount === undefined
+          ? VIEW_TRACE_LABEL
+          : viewTraceWithBackendLabel(backendSpanCount)}
       </EuiButtonEmpty>
     </>
   );

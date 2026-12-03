@@ -20,6 +20,7 @@ import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { SampleRequest } from '../../../../common/types/network';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, NETWORK_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useTraceHref } from '../../../hooks/use_trace_href';
+import { NO_BACKEND_REASONS } from '../../../utils/trace_messages';
 
 const SLOWEST_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.slowestTrace', {
   defaultMessage: 'Slowest',
@@ -62,14 +63,6 @@ const SLOWEST_NO_BACKEND = i18n.translate(
 const FAILED_NO_BACKEND = i18n.translate(
   'xpack.digitalExperience.network.httpRequests.failedNoBackend',
   { defaultMessage: 'No backend spans in the trace of the slowest failed request' }
-);
-
-const NO_BACKEND_REASONS = i18n.translate(
-  'xpack.digitalExperience.network.httpRequests.noBackendReasons',
-  {
-    defaultMessage:
-      'No other service reported a span for it. Its backend may not be instrumented or may not get the trace context from the browser (a request to another origin needs the server to allow the trace headers in CORS), or the spans may have been sampled out or have expired.',
-  }
 );
 
 const TRACE_KINDS = {

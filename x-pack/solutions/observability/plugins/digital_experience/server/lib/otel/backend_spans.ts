@@ -58,7 +58,12 @@ export const backendSpansSearch = ({
     query: {
       bool: {
         filter: [
-          ...dateRangeQuery(start - TRACE_TIME_MARGIN_MS, end + TRACE_TIME_MARGIN_MS),
+          // Whole milliseconds, as `epoch_millis` takes only those: the end of a request is its start
+          // plus its duration, which a browser measures in fractions of a millisecond.
+          ...dateRangeQuery(
+            Math.floor(start - TRACE_TIME_MARGIN_MS),
+            Math.ceil(end + TRACE_TIME_MARGIN_MS)
+          ),
           ...termsQuery(TRACE_ID, traceIds),
         ],
         must_not: termQuery(TELEMETRY_SDK_LANGUAGE, BROWSER_SDK_LANGUAGE),

@@ -417,6 +417,13 @@ export interface SessionRequest {
   protocol: string | null;
   traceId: string | null;
   spanId: string | null;
+  /**
+   * The spans of other services in the request's trace, counted for the requests of the visits
+   * loaded: `0` when no backend service reported one, for example because it is not instrumented,
+   * did not get the trace context, or its spans were sampled out or have expired. Unset when they
+   * were not counted: the request has no trace, or the count could not be made.
+   */
+  backendSpanCount?: number;
   /** The index of the page visit the request belongs to, in `pageVisits`. */
   visitIndex: number;
 }

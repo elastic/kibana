@@ -682,6 +682,16 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   visit starts with its `documentLoad` span, when the navigation started, as EDOT Browser logs its
   `browser.navigation` (with `same_document: false`) only at `DOMContentLoaded`: the errors the
   loading page throws stay on it.
+- **Request traces:** a request with a `trace_id` opens to a **View trace** link to APM, as in the
+  Network tab. When a visit's requests are loaded (`POST .../sessions/{sessionId}/visits`), the
+  route counts the backend spans of their traces (`withBackendSpans`, which shares
+  `server/lib/otel/backend_spans.ts` and its rules with the Network tab: spans of a service but a
+  browser SDK, in the indices of APM's settings, over the range of the requests widened by 5
+  minutes). The count is `backendSpanCount` of each request: the link then says how many spans its
+  trace has, and a trace with none shows a note, with the likely causes, in place of the link. A
+  request whose spans were not counted (no read access to the indices, a failed search, or past the
+  2,000 traces looked for at once) has no `backendSpanCount` and links as before, and a warning is
+  logged. The traces of errors and frustration signals are not counted: they link as before.
 - **States:** a 404 leads back to the list; a timeline cut at the event limit is flagged.
 
 ## Sessions
