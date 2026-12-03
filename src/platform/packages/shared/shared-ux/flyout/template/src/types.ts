@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { CSSProperties, MouseEventHandler, ReactNode } from 'react';
+import type { CSSProperties, MouseEventHandler, ReactNode, Ref } from 'react';
 import type {
   DataAttributeProps,
   DistributiveOmit,
@@ -375,6 +375,15 @@ export interface FlyoutFooterProps {
   /** `Footer.PrimaryAction`, `Footer.PrimaryActionMenu`, and `Footer.SecondaryAction` parts. */
   children?: ReactNode;
 }
+
+/**
+ * A ref object or a callback ref that receives the flyout's element.
+ *
+ * EUI can call a callback ref again, with `null` and then the element, whenever the flyout
+ * re-renders, so a callback ref has to be idempotent. To act once when the flyout appears, such as
+ * moving focus into it, use an effect in the component that owns the ref object.
+ */
+export type FlyoutTemplateRef = Ref<HTMLDivElement | HTMLElement>;
 
 /**
  * `children` represents the declarative zones rather than free-form flyout content.

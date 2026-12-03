@@ -101,14 +101,17 @@ const FlyoutTemplateRoot = forwardRef<HTMLDivElement | HTMLElement, FlyoutTempla
   (props, ref) => {
     const frame = useFlyoutTemplateFrame();
     const isRefIgnored = Boolean(frame) && ref !== null;
+    const isManaged = Boolean(frame?.isManaged);
 
     useEffect(() => {
       if (process.env.NODE_ENV === 'production' || !isRefIgnored) return;
       // eslint-disable-next-line no-console
       console.warn(
-        '[FlyoutTemplate] A <FlyoutTemplate> inside a frame ignores `ref`, because the frame owns the flyout element; pass the ref to <FlyoutTemplate.Frame>.'
+        isManaged
+          ? '[FlyoutTemplate] A <FlyoutTemplate> in a managed flyout ignores `ref`, because the opener owns the flyout element; move `ref` to the options passed to the opener.'
+          : '[FlyoutTemplate] A <FlyoutTemplate> inside a frame ignores `ref`, because the frame owns the flyout element; pass the ref to <FlyoutTemplate.Frame>.'
       );
-    }, [isRefIgnored]);
+    }, [isRefIgnored, isManaged]);
 
     if (frame) {
       return <FlyoutTemplateDeclaration frame={frame} props={props} />;

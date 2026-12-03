@@ -17,11 +17,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { ForwardedRef, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { EuiFlyout, EuiLoadingSpinner, useGeneratedHtmlId } from '@elastic/eui';
 import type {
   FlyoutTemplateFrameProps,
   FlyoutTemplateProps,
+  FlyoutTemplateRef,
   FlyoutTemplateTabRootProps,
 } from './types';
 import { FlyoutTemplateConfigProvider, FlyoutTemplateManagedContextProvider } from './context';
@@ -69,8 +70,7 @@ interface FlyoutTemplateFrameViewProps {
   isManaged: boolean;
   /** Tab props from the frame's options, used where a declaration does not set its own. */
   tabProps: FlyoutTemplateTabRootProps;
-  /** Receives the flyout's element. */
-  flyoutRef?: ForwardedRef<HTMLDivElement | HTMLElement>;
+  flyoutRef?: FlyoutTemplateRef;
   children?: ReactNode;
 }
 
@@ -221,14 +221,16 @@ export const FlyoutTemplateManagedProvider = ({
   value: FlyoutTemplateManaged;
   children: ReactNode;
 }) => {
+  const { ref, ...frameProps } = value.props;
   const tabProps = useMemo(() => pickTabRootProps(value.props), [value.props]);
   return (
     <FlyoutTemplateManagedContextProvider value={value}>
       <FlyoutTemplateFrameView
-        frameProps={value.props}
+        frameProps={frameProps}
         onClose={value.close}
         isManaged
         tabProps={tabProps}
+        flyoutRef={ref}
       >
         {children}
       </FlyoutTemplateFrameView>
