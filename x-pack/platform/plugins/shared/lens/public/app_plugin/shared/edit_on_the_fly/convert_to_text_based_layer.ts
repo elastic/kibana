@@ -251,9 +251,9 @@ export function convertFormBasedToTextBasedLayer({
   );
   const hasRemainingFormBasedLayers = Object.keys(remainingFormBasedLayers).length > 0;
 
-  // Chart-scoped query/filters are inlined into each layer's ES|QL before this runs
-  // (see useEsqlConversionCheck). Clear the query slot and drop translated filter pills
-  // so they are not double-applied; keep only filters that could not be expressed in ES|QL.
+  // Panel query/filters are inlined into layer ES|QL upstream (useEsqlConversionCheck).
+  // Override the ...attributes.state spread below so inlined criteria are not double-applied:
+  // clear query, and replace filters with only pills that could not be translated to ES|QL.
   const { untranslatableFilters } = convertFiltersToESQLExpression(attributes.state.filters ?? []);
 
   // Build new attributes with converted layers in the text-based datasource and preserve
