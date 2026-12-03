@@ -19,6 +19,7 @@ export const ALERTING_TOOL_IDS = {
   manageActionPolicy: alertingTool('manage_action_policy'),
   linkRuleAndActionPolicy: alertingTool('link_rule_and_action_policy'),
   attachRule: alertingTool('attach_rule'),
+  getRuleVersion: alertingTool('get_rule_version'),
   attachActionPolicy: alertingTool('attach_action_policy'),
 } as const;
 

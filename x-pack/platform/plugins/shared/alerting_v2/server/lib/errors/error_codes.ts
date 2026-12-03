@@ -751,6 +751,8 @@ export const ALERTING_LOG_CODES = {
   AGENT_BUILDER_MANAGE_RULE_FAILED: 'AGENT_BUILDER_MANAGE_RULE_FAILED',
   /** `attach_rule` tool failed; returns an error result. */
   AGENT_BUILDER_ATTACH_RULE_FAILED: 'AGENT_BUILDER_ATTACH_RULE_FAILED',
+  /** `get_rule_version` tool failed; returns an error result. */
+  AGENT_BUILDER_GET_RULE_VERSION_FAILED: 'AGENT_BUILDER_GET_RULE_VERSION_FAILED',
   /** `attach_action_policy` tool failed; returns an error result. */
   AGENT_BUILDER_ATTACH_ACTION_POLICY_FAILED: 'AGENT_BUILDER_ATTACH_ACTION_POLICY_FAILED',
   /** `manage_action_policy` tool failed; returns an error result. */

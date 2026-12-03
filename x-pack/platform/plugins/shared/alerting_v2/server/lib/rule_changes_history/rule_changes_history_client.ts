@@ -29,6 +29,11 @@ export interface GetRuleChangeArgs {
   eventId: string;
 }
 
+export interface GetRuleVersionArgs {
+  ruleId: string;
+  version: number;
+}
+
 export interface RuleChangeSnapshot {
   ruleId: string;
   /** Stored as written by any Kibana version and not validated on read; parse before use. */
@@ -39,6 +44,8 @@ export interface RuleChangesHistoryClientContract {
   listRuleChanges(args: ListRuleChangesArgs): Promise<ListRuleChangeHistoryResponse>;
   getRuleChange(args: GetRuleChangeArgs): Promise<RuleChangeHistoryDetail>;
   getRuleSnapshot(args: GetRuleChangeArgs): Promise<RuleChangeSnapshot>;
+  /** Returns the rule as it was saved at `version` (the rule's `object.sequence`), or throws 404. */
+  getRuleVersion(args: GetRuleVersionArgs): Promise<RuleChangeSnapshot>;
 }
 
 @injectable()
@@ -101,6 +108,33 @@ export class RuleChangesHistoryClient implements RuleChangesHistoryClientContrac
 
   public async getRuleSnapshot({ eventId }: GetRuleChangeArgs): Promise<RuleChangeSnapshot> {
     const document = await this.getRuleChangeDocument(eventId);
+    return {
+      ruleId: document.object.id,
+      snapshot: document.object.snapshot as RuleChangeHistorySnapshot,
+    };
+  }
+
+  public async getRuleVersion({
+    ruleId,
+    version,
+  }: GetRuleVersionArgs): Promise<RuleChangeSnapshot> {
+    this.assertInitialized();
+
+    const { items } = await this.changeHistory.getHistory(
+      this.spaceId,
+      RULE_CHANGES_HISTORY_OBJECT_TYPE,
+      ruleId,
+      { additionalFilters: [{ term: { 'object.sequence': version } }], size: 1 }
+    );
+
+    const [document] = items;
+    if (!document) {
+      throw Boom.notFound(`Version ${version} of rule "${ruleId}" not found in change history`, {
+        code: ALERTING_ERROR_CODES.RULE_CHANGE_NOT_FOUND,
+        details: { rule_id: ruleId, version },
+      });
+    }
+
     return {
       ruleId: document.object.id,
       snapshot: document.object.snapshot as RuleChangeHistorySnapshot,

@@ -15,5 +15,6 @@ export function createRuleChangesHistoryClientMock(): jest.Mocked<RuleChangesHis
     listRuleChanges: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     getRuleChange: jest.fn(),
     getRuleSnapshot: jest.fn(),
+    getRuleVersion: jest.fn(),
   };
 }

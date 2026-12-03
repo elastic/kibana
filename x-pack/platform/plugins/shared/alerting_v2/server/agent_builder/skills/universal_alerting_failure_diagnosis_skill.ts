@@ -19,10 +19,13 @@ import type { AttachRuleToolDeps } from '../tools/attach_rule';
 import { attachRuleTool } from '../tools/attach_rule';
 import type { ManageRuleToolDeps } from '../tools/manage_rule';
 import { manageRuleTool } from '../tools/manage_rule';
+import type { GetRuleVersionToolDeps } from '../tools/get_rule_version';
+import { getRuleVersionTool } from '../tools/get_rule_version';
 import { generateRuleDiscoveryGuidance } from './rule_discovery_guidance';
 
 type UniversalAlertingFailureDiagnosisSkillDeps = ManageRuleToolDeps &
-  AttachRuleToolDeps & { availability: AvailabilityConfig };
+  AttachRuleToolDeps &
+  GetRuleVersionToolDeps & { availability: AvailabilityConfig };
 
 /** Hides the skill unless the space has Universal Alerting experimental features enabled. */
 export const withExperimentalFeaturesRequired = (
@@ -81,6 +84,12 @@ If the rule attachment is missing but the "Rule / execution IDs" text supplies a
 If no rule \`id\` was supplied, find the rule by name or keywords the user gave:
 ${generateRuleDiscoveryGuidance()}
 If the rule still cannot be found, it may have been deleted or the user may lack access to it. Say so, and diagnose from the error text alone without inventing the rule definition.
+
+The attached rule is the **current** saved rule, which may have been edited since the execution ran. When the "Execution details" text has a \`rule_version\` and a rule id is known, read that version with ${ALERTING_TOOL_IDS.getRuleVersion} and diagnose against it, because the failure came from that definition. Compare it with the attached rule:
+- If the failing part is unchanged, the current rule still has the problem.
+- If the failing part changed, say that the rule was edited after the failure and that the error may already be fixed. Check that the current rule no longer has the cause before proposing changes.
+If the version cannot be read (for example it is not in the change history), diagnose against the attached rule and say that you could not check the rule version that ran.
+${ALERTING_TOOL_IDS.getRuleVersion} is read-only. Apply any fix to the attached current rule with ${ALERTING_TOOL_IDS.manageRule}, never to the old version.
 
 Do **not** rely on the \`reason\` field. It is frequently empty even for query failures. Classify the failure from the error **message**.
 
@@ -266,5 +275,5 @@ Internal errors, storage failures, or task failures. This is a platform problem,
 Keep the answer short: root cause, evidence from the error, and the fix.
 
 For general rule composition guidance (ES|QL conventions, recovery and no-data strategies), load the \`${RULE_AUTHORING_SKILL_ID}\` skill.`,
-    getInlineTools: () => [manageRuleTool(deps), attachRuleTool(deps)],
+    getInlineTools: () => [manageRuleTool(deps), attachRuleTool(deps), getRuleVersionTool(deps)],
   });

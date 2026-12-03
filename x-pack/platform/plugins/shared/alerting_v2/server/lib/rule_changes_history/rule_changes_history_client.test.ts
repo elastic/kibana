@@ -339,4 +339,55 @@ describe('rule change history schemas', () => {
       change_id: 'event-1',
     });
   });
+
+  describe('getRuleVersion', () => {
+    it('looks the version up by sequence and returns its snapshot', async () => {
+      const changeHistory = createChangeHistoryMock();
+      changeHistory.getHistory.mockResolvedValue({
+        items: [
+          createDocument({
+            id: 'event-3',
+            sequence: 3,
+            snapshot: { id: 'rule-1', metadata: { name: 'C' } },
+          }),
+        ],
+        total: 1,
+      });
+
+      const client = new RuleChangesHistoryClient(changeHistory, 'default');
+
+      await expect(client.getRuleVersion({ ruleId: 'rule-1', version: 3 })).resolves.toEqual({
+        ruleId: 'rule-1',
+        snapshot: { id: 'rule-1', metadata: { name: 'C' } },
+      });
+      expect(changeHistory.getHistory).toHaveBeenCalledWith('default', 'alerting_rule', 'rule-1', {
+        additionalFilters: [{ term: { 'object.sequence': 3 } }],
+        size: 1,
+      });
+    });
+
+    it('throws RULE_CHANGE_NOT_FOUND when the version is not in the history', async () => {
+      const changeHistory = createChangeHistoryMock();
+
+      const client = new RuleChangesHistoryClient(changeHistory, 'default');
+
+      await expect(client.getRuleVersion({ ruleId: 'rule-1', version: 9 })).rejects.toMatchObject({
+        output: { statusCode: 404 },
+        data: { code: ALERTING_ERROR_CODES.RULE_CHANGE_NOT_FOUND },
+      });
+    });
+
+    it('throws RULE_CHANGE_HISTORY_UNAVAILABLE when the data stream is not initialized', async () => {
+      const changeHistory = createChangeHistoryMock();
+      changeHistory.isInitialized.mockReturnValue(false);
+
+      const client = new RuleChangesHistoryClient(changeHistory, 'default');
+
+      await expect(client.getRuleVersion({ ruleId: 'rule-1', version: 1 })).rejects.toMatchObject({
+        output: { statusCode: 503 },
+        data: { code: ALERTING_ERROR_CODES.RULE_CHANGE_HISTORY_UNAVAILABLE },
+      });
+      expect(changeHistory.getHistory).not.toHaveBeenCalled();
+    });
+  });
 });
