@@ -111,6 +111,20 @@ describe('useFileDrop', () => {
     expect(onDropFiles).not.toHaveBeenCalled();
   });
 
+  it('still keeps the browser from opening a file dropped while disabled', () => {
+    renderDrop(true);
+    const drop = dragEvent('drop', { files: [new File([''], 'a.png')] });
+    const dragOver = dragEvent('dragover');
+
+    act(() => {
+      scope.dispatchEvent(dragOver);
+      scope.dispatchEvent(drop);
+    });
+
+    expect(dragOver.defaultPrevented).toBe(true);
+    expect(drop.defaultPrevented).toBe(true);
+  });
+
   it('falls back to the parent of the anchor without a marked scope', () => {
     scope.removeAttribute(FILE_DROP_SCOPE_ATTRIBUTE);
     const { result } = renderDrop();

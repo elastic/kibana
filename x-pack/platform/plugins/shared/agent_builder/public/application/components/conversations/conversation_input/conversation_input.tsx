@@ -212,11 +212,11 @@ const steerTooLongMessage = i18n.translate('xpack.agentBuilder.conversationInput
     'A message to a running agent can be at most {max} characters. Shorten it, or wait for the agent to finish.',
   values: { max: STEER_MESSAGE_MAX_LENGTH },
 });
-const imagePasteWhileRunningMessage = i18n.translate(
-  'xpack.agentBuilder.conversationInput.steer.imagePasteRefused',
+const fileWhileRunningMessage = i18n.translate(
+  'xpack.agentBuilder.conversationInput.steer.fileRefused',
   {
     defaultMessage:
-      "Images can't be sent to a running agent. Wait for it to finish, then paste the image again.",
+      "Files can't be sent to a running agent. Wait for it to finish, then attach the file again.",
   }
 );
 
@@ -366,9 +366,9 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const { mutateAsync: sendUserMessage, isLoading: isSendingUserMessage } = useSendUserMessage();
   const { sendSteer, steerIfBusy, isUnansweredSteer, isSending: isSendingSteer } = useSendSteer();
   const canSteer = canCancel && Boolean(conversationId) && !isAwaitingPrompt;
-  // Never mode posts to the team instead of steering, attachments included. Images cannot reach a
+  // Never mode posts to the team instead of steering, attachments included. Files cannot reach a
   // running agent, so they are refused from the moment of send, before the run can be steered.
-  const shouldRefuseImages = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
+  const shouldRefuseFiles = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
 
   const {
     uploadingNames,
@@ -389,11 +389,11 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     createConversation: createUploadConversation,
     isBinaryUploadEnabled: !onSubmitOverride,
   });
-  const refuseImagePaste = (): undefined => {
-    addErrorToast(imagePasteWhileRunningMessage);
+  const refuseFile = (): undefined => {
+    addErrorToast(fileWhileRunningMessage);
     return undefined;
   };
-  const onPasteFile = shouldRefuseImages ? refuseImagePaste : handlePasteFile;
+  const onPasteFile = shouldRefuseFiles ? refuseFile : handlePasteFile;
 
   const validateAgentId = useValidateAgentId();
   const isAgentIdValid = validateAgentId(agentId);
@@ -667,7 +667,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     >
       <FileDropZone
         disabled={!upsertAttachments || isInputDisabled}
-        isRefused={shouldRefuseImages}
+        isRefused={shouldRefuseFiles}
         onDropFiles={handleFiles}
       />
       {(visibleAttachments.length > 0 || isUploading) && (

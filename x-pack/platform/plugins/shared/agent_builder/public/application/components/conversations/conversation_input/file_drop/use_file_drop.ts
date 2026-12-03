@@ -35,7 +35,7 @@ export const useFileDrop = ({
   useEffect(() => {
     const scope =
       anchor?.closest<HTMLElement>(`[${FILE_DROP_SCOPE_ATTRIBUTE}]`) ?? anchor?.parentElement;
-    if (!scope || disabled) return;
+    if (!scope) return;
 
     // Moving over a child fires dragenter on it before dragleave on the previous one.
     let depth = 0;
@@ -47,10 +47,12 @@ export const useFileDrop = ({
     const onDragEnter = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
+      if (disabled) return;
       depth += 1;
       if (depth === 1) setDropArea(scope.getBoundingClientRect());
     };
-    // Without preventDefault on dragover the browser opens the file instead of dropping it.
+    // Without preventDefault on dragover the browser opens the file instead of dropping it. This
+    // holds while disabled too, so a file dropped by mistake does not replace the page.
     const onDragOver = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
@@ -63,6 +65,7 @@ export const useFileDrop = ({
     const onDrop = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
+      if (disabled) return;
       const files = Array.from(event.dataTransfer?.files ?? []);
       reset();
       if (files.length > 0) onDropFilesRef.current(files);
