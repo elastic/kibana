@@ -25,6 +25,7 @@ export type FetchEventAnnotationsOutput = Observable<
 export interface FetchEventAnnotationsArgs {
   groups: EventAnnotationGroupOutput[];
   interval: string;
+  autoMaxBuckets?: number;
 }
 
 export type FetchEventAnnotationsExpressionFunctionDefinition = ExpressionFunctionDefinition<

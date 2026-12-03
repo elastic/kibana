@@ -37,5 +37,12 @@ export const getFetchEventAnnotationsMeta: () => Omit<
         defaultMessage: 'Interval to use for this aggregation',
       }),
     },
+    autoMaxBuckets: {
+      types: ['number'],
+      help: i18n.translate('eventAnnotation.fetchEventAnnotations.args.autoMaxBuckets.help', {
+        defaultMessage:
+          'For an auto interval, use the finest interval that produces at most this many buckets, like the chart date histogram',
+      }),
+    },
   },
 });

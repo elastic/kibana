@@ -7,9 +7,35 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { Datatable } from '@kbn/expressions-plugin/common';
 import type { QueryPointEventAnnotationOutput } from '../query_point_event_annotation/types';
-import { postprocessAnnotations } from './utils';
+import { getCalculatedInterval, postprocessAnnotations } from './utils';
+
+describe('getCalculatedInterval', () => {
+  const settings: Record<string, unknown> = {
+    'histogram:maxBars': 1000,
+    'histogram:barTarget': 50,
+    dateFormat: 'MMM D, YYYY @ HH:mm:ss.SSS',
+    'dateFormat:scaled': [],
+    'dateFormat:tz': 'UTC',
+  };
+  const uiSettings = { get: (key: string) => settings[key] } as unknown as IUiSettingsClient;
+  const twoDays = { from: '2024-01-01T00:00:00.000Z', to: '2024-01-03T00:00:00.000Z' };
+
+  it('picks an auto interval around histogram:barTarget by default', () => {
+    expect(getCalculatedInterval(uiSettings, 'auto', twoDays)).toBe('1h');
+  });
+
+  it('picks the auto interval of a date histogram with the same autoMaxBuckets', () => {
+    // At most 100 buckets over 2 days gives 96 buckets of 30 minutes.
+    expect(getCalculatedInterval(uiSettings, 'auto', twoDays, 100)).toBe('30m');
+  });
+
+  it('keeps a manual interval', () => {
+    expect(getCalculatedInterval(uiSettings, '3h', twoDays, 100)).toBe('3h');
+  });
+});
 
 const annotationConfig: QueryPointEventAnnotationOutput = {
   type: 'query_point_event_annotation',

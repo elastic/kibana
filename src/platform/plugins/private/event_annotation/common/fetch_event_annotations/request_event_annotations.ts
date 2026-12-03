@@ -81,7 +81,12 @@ export const requestEventAnnotations = (
     }
     const { aggs, dataViews, searchSource, getNow, uiSettings } = await getStartDependencies();
 
-    const interval = getCalculatedInterval(uiSettings, args.interval, input?.timeRange);
+    const interval = getCalculatedInterval(
+      uiSettings,
+      args.interval,
+      input?.timeRange,
+      args.autoMaxBuckets
+    );
     if (!interval) {
       return emptyDatatable;
     }
