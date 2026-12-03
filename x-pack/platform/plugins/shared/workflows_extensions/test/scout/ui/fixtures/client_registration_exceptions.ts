@@ -38,16 +38,4 @@ export const CLIENT_REGISTRATION_EXCEPTIONS: readonly string[] = [
   // @elastic/nightshift — significant_events
   'significantEvents.classifyDetections',
   'significantEvents.resolveModel',
-
-  // @elastic/context-eng — context_engine
-  'context-engine.applyDreamChanges',
-  'context-engine.applyDreamRelationships',
-  'context-engine.createKi',
-  'context-engine.deleteKi',
-  'context-engine.getDreamingStatus',
-  'context-engine.getFeedbackContext',
-  'context-engine.readSessionMemories',
-  'context-engine.readSessionTranscripts',
-  'context-engine.recordImprovements',
-  'context-engine.updateKi',
 ];
