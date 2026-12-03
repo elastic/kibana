@@ -24,9 +24,24 @@ describe('toComparedValue', () => {
 });
 
 describe('withKpiStats', () => {
-  it('counts the documents, sessions, users and exceptions', () => {
-    expect(withKpiStats(mobileDocuments()).print('basic')).toContain(
-      '| STATS docs = COUNT(*), sessions = COUNT_DISTINCT(`attributes.session.id`), users = COUNT_DISTINCT(`resource.attributes.app.installation.id`), exceptions = COUNT(`attributes.exception.type`)'
+  it('counts the documents, sessions, users, exceptions and crashed sessions and users', () => {
+    const printed = withKpiStats(mobileDocuments()).print('basic');
+
+    expect(printed).toContain(
+      '| STATS docs = COUNT(*), sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))), users = COUNT_DISTINCT(CASE(`resource.attributes.app.installation.id` != "", `resource.attributes.app.installation.id`, NULL)), exceptions = COUNT(`attributes.exception.type`), crashed_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE (event_name IN ("app.crash", "crash"))'
+    );
+    expect(printed).toContain(
+      'crashed_users = COUNT_DISTINCT(CASE(`resource.attributes.app.installation.id` != "", `resource.attributes.app.installation.id`, NULL)) WHERE (event_name IN ("app.crash", "crash"))'
+    );
+    expect(printed).not.toContain('session.start');
+  });
+
+  it('averages and counts the cold and warm starts in the same STATS', () => {
+    const printed = withKpiStats(mobileDocuments()).print('basic');
+
+    expect(printed).toContain('| EVAL cold_start_ms = CASE(');
+    expect(printed).toContain(
+      'cold_start = AVG(cold_start_ms), cold_starts = COUNT(cold_start_ms), warm_start = AVG(warm_start_ms), warm_starts = COUNT(warm_start_ms)'
     );
   });
 });

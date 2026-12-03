@@ -14,15 +14,17 @@ import type { SavedObjectsGetOptions } from '@kbn/core-saved-objects-api-server'
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { isFoundGetResponse, getSavedObjectFromSource, rawDocExistsInNamespace } from './utils';
 import type { ApiExecutionContext } from './types';
+import type { SavedObjectsRepositoryGetInternalOptions } from '../internal_options';
 
 export interface PerformGetParams {
   type: string;
   id: string;
   options: SavedObjectsGetOptions;
+  internalOptions?: SavedObjectsRepositoryGetInternalOptions;
 }
 
 export const performGet = async <T>(
-  { type, id, options }: PerformGetParams,
+  { type, id, options, internalOptions = {} }: PerformGetParams,
   { registry, helpers, allowedTypes, client, serializer, extensions = {} }: ApiExecutionContext
 ): Promise<SavedObject<T>> => {
   const { common: commonHelper, migration: migrationHelper } = helpers;
@@ -72,10 +74,12 @@ export const performGet = async <T>(
 
   const document = getSavedObjectFromSource<T>(registry, type, id, body, {
     migrationVersionCompatibility,
+    includeAcl: internalOptions.includeAcl,
   });
 
   return await migrationHelper.migrateAndDecryptStorageDocument({
     document,
     typeMap: authorizationResult?.typeMap,
+    includeAcl: internalOptions.includeAcl,
   });
 };

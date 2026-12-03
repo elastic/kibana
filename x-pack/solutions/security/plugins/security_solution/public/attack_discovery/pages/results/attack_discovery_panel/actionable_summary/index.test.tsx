@@ -7,8 +7,6 @@
 
 import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import { createExpandableFlyoutApiMock } from '../../../../../common/mock/expandable_flyout';
 
 import { ActionableSummary } from '.';
 import { TestProviders } from '../../../../../common/mock';
@@ -24,7 +22,6 @@ jest.mock('../../../../../common/lib/kibana');
 jest.mock('../../../../../agent_builder/hooks/use_agent_builder_availability', () => ({
   useAgentBuilderAvailability: jest.fn(),
 }));
-jest.mock('@kbn/expandable-flyout');
 jest.mock('../../../../../flyout_v2/use_flyout_api');
 
 jest.mock(
@@ -43,11 +40,7 @@ describe('ActionableSummary', () => {
     '3bdc7952-a334-4d95-8092-cd176546e18a': 'bar.username',
   };
 
-  const mockOpenRightPanel = jest.fn();
   const flyoutApi = createFlyoutApiMock();
-  const mockUseExpandableFlyoutApi = useExpandableFlyoutApi as jest.MockedFunction<
-    typeof useExpandableFlyoutApi
-  >;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -57,10 +50,6 @@ describe('ActionableSummary', () => {
         jest.requireActual('../../../../../agent_builder/hooks/use_agent_builder_availability')
           .useAgentBuilderAvailability
       );
-    mockUseExpandableFlyoutApi.mockReturnValue({
-      ...createExpandableFlyoutApiMock(),
-      openRightPanel: mockOpenRightPanel,
-    });
     jest.mocked(useFlyoutApi).mockReturnValue(flyoutApi);
   });
 
@@ -91,7 +80,6 @@ describe('ActionableSummary', () => {
       expect(flyoutApi.openHostFlyout).toHaveBeenCalledWith(
         expect.objectContaining({ hostName: 'foo.hostname' })
       );
-      expect(mockOpenRightPanel).not.toHaveBeenCalled();
     });
   });
 
