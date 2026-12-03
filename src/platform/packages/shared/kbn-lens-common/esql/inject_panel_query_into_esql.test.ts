@@ -1,0 +1,123 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import type { IndexPattern, IndexPatternField } from '../types';
+import { injectPanelQueryIntoEsql } from './inject_panel_query_into_esql';
+
+const createIndexPattern = ({
+  fields = [],
+}: {
+  fields?: IndexPatternField[];
+} = {}): IndexPattern =>
+  ({
+    id: 'logs',
+    title: 'logs-*',
+    timeFieldName: '@timestamp',
+    fields,
+    getFieldByName: (name: string) => fields.find((field) => field.name === name),
+  }) as IndexPattern;
+
+const baseQuery =
+  'FROM logs-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)';
+
+describe('injectPanelQueryIntoEsql', () => {
+  it('returns the ES|QL unchanged when the panel query is missing', () => {
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: undefined,
+        indexPattern: createIndexPattern(),
+      })
+    ).toEqual({ ok: true, esql: baseQuery });
+  });
+
+  it('returns the ES|QL unchanged when the panel query is empty or whitespace', () => {
+    const indexPattern = createIndexPattern();
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: { query: '', language: 'kuery' },
+        indexPattern,
+      })
+    ).toEqual({ ok: true, esql: baseQuery });
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: { query: '   ', language: 'kuery' },
+        indexPattern,
+      })
+    ).toEqual({ ok: true, esql: baseQuery });
+  });
+
+  it('injects a KQL panel query after the source command', () => {
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: { query: 'host.name : "web-1"', language: 'kuery' },
+        indexPattern: createIndexPattern(),
+      })
+    ).toEqual({
+      ok: true,
+      esql: 'FROM logs-*\n| WHERE KQL("""host.name : "web-1"""") | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)',
+    });
+  });
+
+  it('injects a Lucene panel query after the source command', () => {
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: { query: 'host:"web-1"', language: 'lucene' },
+        indexPattern: createIndexPattern(),
+      })
+    ).toEqual({
+      ok: true,
+      esql: 'FROM logs-*\n| WHERE QSTR("""host:\\"web-1\\"""") | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)',
+    });
+  });
+
+  it('rejects a non-empty panel query in an unsupported language', () => {
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: { query: 'a = 1', language: 'sql' as 'kuery' },
+        indexPattern: createIndexPattern(),
+      })
+    ).toEqual({ ok: false, reason: 'query_not_convertible' });
+  });
+
+  it('rejects a KQL panel query that references a runtime field', () => {
+    const runtimeField = {
+      name: 'runtime_host',
+      type: 'string',
+      runtime: true,
+    } as IndexPatternField;
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: { query: 'runtime_host : "web-1"', language: 'kuery' },
+        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+      })
+    ).toEqual({ ok: false, reason: 'data_view_only_field_not_supported' });
+  });
+
+  it('rejects a Lucene panel query that references a scripted field', () => {
+    const scriptedField = {
+      name: 'scripted_host',
+      type: 'string',
+      scripted: true,
+    } as IndexPatternField;
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: { query: 'scripted_host:web-1', language: 'lucene' },
+        indexPattern: createIndexPattern({ fields: [scriptedField] }),
+      })
+    ).toEqual({ ok: false, reason: 'data_view_only_field_not_supported' });
+  });
+});
