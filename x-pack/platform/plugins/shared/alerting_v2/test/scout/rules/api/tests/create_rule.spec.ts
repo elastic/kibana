@@ -785,7 +785,7 @@ apiTest.describe('Create rule API', { tag: testData.API_ENGINE_TAG }, () => {
   });
 
   apiTest(
-    'validation: rejects a reason template that does not parse, with the Liquid message',
+    'validation: rejects a reason template that does not parse',
     async ({ apiClient, apiServices }) => {
       const body = buildCreateRuleData({
         metadata: { name: 'invalid-reason-rule' },
@@ -796,8 +796,8 @@ apiTest.describe('Create rule API', { tag: testData.API_ENGINE_TAG }, () => {
         body,
       });
       expect(response).toHaveStatusCode(400);
-      expect(response.body.message).toContain('Invalid reason template');
-      expect(response.body.message).toContain('undefined filter: nope');
+      expect(response.body.code).toBe('INVALID_REASON_TEMPLATE');
+      expect(response.body.details).toStrictEqual({ field: 'reason.template' });
 
       const { items } = await apiServices.alertingV2.rules.find();
       expect(items.map((rule) => rule.metadata.name)).not.toContain('invalid-reason-rule');

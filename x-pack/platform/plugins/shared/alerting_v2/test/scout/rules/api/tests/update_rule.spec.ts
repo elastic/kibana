@@ -78,7 +78,8 @@ apiTest.describe('Update rule API', { tag: testData.API_ENGINE_TAG }, () => {
         body: { reason: { template: '{% bogus %}' } },
       });
       expect(response).toHaveStatusCode(400);
-      expect(response.body.message).toContain('Invalid reason template');
+      expect(response.body.code).toBe('INVALID_REASON_TEMPLATE');
+      expect(response.body.details).toStrictEqual({ field: 'reason.template' });
 
       const stored = await apiServices.alertingV2.rules.get(created.id);
       expect(stored.reason).toStrictEqual({ template: 'CPU on {{ data.host.name }}' });
