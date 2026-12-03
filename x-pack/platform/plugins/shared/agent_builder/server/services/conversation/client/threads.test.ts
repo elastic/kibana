@@ -137,9 +137,7 @@ describe('cutIndexForThread', () => {
   ])('refuses a cut at the end of a %s round', (_, round) => {
     const events = [...completedRoundTimeline('r1'), ...round];
 
-    expect(() => cutIndexForThread(events, round[round.length - 1].id)).toThrow(
-      /is not supported/
-    );
+    expect(() => cutIndexForThread(events, round[round.length - 1].id)).toThrow(/is not supported/);
   });
 
   it('refuses a cut at a user message, any other event or an unknown id', () => {

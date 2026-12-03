@@ -19,7 +19,6 @@ export const canStartThreadAt = (event: ConversationEvent): boolean => {
   }
 
   return (
-    event.type === TimelineEventType.executionTerminated &&
-    event.data.outcome.type === 'responded'
+    event.type === TimelineEventType.executionTerminated && event.data.outcome.type === 'responded'
   );
 };
