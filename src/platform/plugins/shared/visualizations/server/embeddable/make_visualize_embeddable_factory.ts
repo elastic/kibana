@@ -8,7 +8,7 @@
  */
 
 import { flow, mapValues } from 'lodash';
-import type { LegacyPersistableStateDefinition } from '@kbn/embeddable-plugin/server';
+import type { LegacyEmbeddablePersistableStateDefinition } from '@kbn/embeddable-plugin/server';
 import type { SerializableRecord } from '@kbn/utility-types';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import type { MigrateFunctionsObject, MigrateFunction } from '@kbn/kibana-utils-plugin/common';
@@ -130,7 +130,7 @@ const getEmbeddedVisualizationSearchSourceMigrations = (
 
 export const makeVisualizeEmbeddableFactory =
   (getSearchSourceMigrations: () => MigrateFunctionsObject) =>
-  (): LegacyPersistableStateDefinition => {
+  (): LegacyEmbeddablePersistableStateDefinition => {
     return {
       id: 'visualization',
       // migrations set up as a callable so that getSearchSourceMigrations doesn't get invoked till after plugin setup steps

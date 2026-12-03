@@ -25,7 +25,10 @@ import type {
 } from '@kbn/kibana-utils-plugin/common';
 import type { ZodObjectType } from '@kbn/zod';
 import type { StateComparators } from '@kbn/presentation-publishing';
-import type { EmbeddableFactoryRegistry, LegacyPersistableStateDefinition } from './types';
+import type {
+  EmbeddableFactoryRegistry,
+  LegacyEmbeddablePersistableStateDefinition,
+} from './types';
 import type { EmbeddableStateWithType } from './persistable_state/types';
 import {
   getExtractFunction,
@@ -53,7 +56,7 @@ export interface EmbeddableSetup extends PersistableStateService<EmbeddableState
    * Use registerEmbeddableServerDefinition instead. Its transforms (transformIn/transformOut)
    * replace inject and extract and are the new location for migrations.
    */
-  registerLegacyPersistableState: (factory: LegacyPersistableStateDefinition) => void;
+  registerLegacyPersistableState: (factory: LegacyEmbeddablePersistableStateDefinition) => void;
   /*
    * Use registerDrilldown to register transforms and schema for a drilldown type.
    */
@@ -153,7 +156,9 @@ export class EmbeddableServerPlugin implements Plugin<EmbeddableSetup, Embeddabl
 
   public stop() {}
 
-  private registerLegacyPersistableState = (factory: LegacyPersistableStateDefinition) => {
+  private registerLegacyPersistableState = (
+    factory: LegacyEmbeddablePersistableStateDefinition
+  ) => {
     if (this.embeddableFactories.has(factory.id)) {
       throw new Error(
         `Embeddable factory [embeddableFactoryId = ${factory.id}] already registered in Embeddables API.`

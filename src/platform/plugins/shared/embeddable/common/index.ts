@@ -12,7 +12,7 @@ export type { DrilldownTransforms } from './drilldowns/types';
 export type { EmbeddableTransforms } from '../server';
 
 export type {
-  LegacyPersistableStateDefinition,
+  LegacyEmbeddablePersistableStateDefinition,
   EmbeddableStateWithType,
   EmbeddablePersistableStateService,
 } from '../server';

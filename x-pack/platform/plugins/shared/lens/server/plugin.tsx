@@ -28,7 +28,7 @@ import type {
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import type {
-  LegacyPersistableStateDefinition,
+  LegacyEmbeddablePersistableStateDefinition,
   EmbeddableSetup,
 } from '@kbn/embeddable-plugin/server';
 import { DataViewPersistableStateService } from '@kbn/data-views-plugin/common';
@@ -125,7 +125,7 @@ export class LensServerPlugin implements Plugin<
     registerDiscoverDrilldown(plugins.embeddable);
 
     plugins.embeddable.registerLegacyPersistableState(
-      lensEmbeddableFactory() as unknown as LegacyPersistableStateDefinition
+      lensEmbeddableFactory() as unknown as LegacyEmbeddablePersistableStateDefinition
     );
 
     const builder = new LensConfigBuilder();
