@@ -88,6 +88,33 @@ describe('detectLeef', () => {
     expect(detection?.versions).toEqual(['1.0', '2.0']);
     expect(detection?.delimiter).toBeUndefined();
   });
+
+  it('leaves the delimiter undefined when undeclared samples use different separators', () => {
+    const detection = detectLeef([
+      'LEEF:1.0|V|P|1|E|src=1\tdst=2\tusr=a',
+      'LEEF:1.0|V|P|1|E|src=1 dst=2 usr=a',
+    ]);
+    expect(detection?.delimiter).toBeUndefined();
+  });
+
+  it('ignores separator-like characters inside a single attribute value', () => {
+    expect(detectLeef(['LEEF:1.0|V|P|1|E|url=https://example.test/?a=1&b=2'])?.delimiter).toBe(
+      '\t'
+    );
+  });
+
+  it('reads a pipe declared as the LEEF 2.0 delimiter', () => {
+    expect(detectLeef(['LEEF:2.0|V|P|1|E|||src=1|dst=2'])?.delimiter).toBe('|');
+    const [grok] = buildLeefProcessors({
+      versions: ['2.0'],
+      delimiter: '|',
+      hasEscapedHeader: false,
+      matchedSamples: 1,
+      totalSamples: 1,
+    });
+    const delimiterPattern = grok?.grok?.pattern_definitions?.LEEF_DELIMITER ?? '';
+    expect(new RegExp(`^${delimiterPattern}$`).test('|')).toBe(true);
+  });
 });
 
 describe('buildLeefProcessors', () => {

@@ -17,7 +17,7 @@ const LEEF_HEADER_REGEX = new RegExp(
   's'
 );
 // LEEF 2.0 may carry a delimiter field after the event ID: a single char or a hex code (x5E, 0x5E).
-const LEEF_2_DELIMITER_FIELD_REGEX = /^(0?x[0-9a-f]{2,4}|[^|=])?\|/i;
+const LEEF_2_DELIMITER_FIELD_REGEX = /^(0?x[0-9a-f]{2,4}|[^=])?\|/i;
 const LEEF_HEX_DELIMITER_REGEX = /^0?x([0-9a-f]{2,4})$/i;
 // The character right before each `key=` after the first attribute.
 const ATTRIBUTE_SEPARATOR_REGEX = /([^\w.\-=])[\w.\-]+=/g;
@@ -54,20 +54,21 @@ const separatorRank = (separator: string): number => {
   return rank === -1 ? SEPARATOR_PREFERENCE.length : rank;
 };
 
-const inferAttributeSeparator = (payloads: readonly string[]): string | undefined => {
+/**
+ * Infers one sample's attribute separator. Only common LEEF separators count, because other
+ * characters before a `key=` (such as `?` or `&` in a URL, or `,` in an LDAP DN) are usually
+ * inside a value.
+ */
+const inferAttributeSeparator = (payload: string): string | undefined => {
   const counts = new Map<string, number>();
-  for (const payload of payloads) {
-    for (const [, separator] of payload.matchAll(ATTRIBUTE_SEPARATOR_REGEX)) {
+  for (const [, separator] of payload.matchAll(ATTRIBUTE_SEPARATOR_REGEX)) {
+    if (SEPARATOR_PREFERENCE.includes(separator)) {
       counts.set(separator, (counts.get(separator) ?? 0) + 1);
     }
   }
   // LEEF's default tab rarely appears inside values, so any tab before a key decides it.
   if (counts.has('\t')) return '\t';
-  // Common LEEF separators beat characters that also appear inside values (e.g. `,` in an LDAP DN).
-  const common = [...counts.entries()].filter(([separator]) =>
-    SEPARATOR_PREFERENCE.includes(separator)
-  );
-  const [mostCommon] = (common.length > 0 ? common : [...counts.entries()]).sort(
+  const [mostCommon] = [...counts.entries()].sort(
     ([aSep, aCount], [bSep, bCount]) => bCount - aCount || separatorRank(aSep) - separatorRank(bSep)
   );
   return mostCommon?.[0];
@@ -110,11 +111,13 @@ export const detectLeef = (samples: readonly string[]): LeefDetection | undefine
   }
 
   const versions = [...new Set(parsed.map((p) => p.version))].sort();
-  const declared = parsed.flatMap((p) => (p.declaredDelimiter ? [p.declaredDelimiter] : []));
-  const inferred = inferAttributeSeparator(
-    parsed.filter((p) => !p.declaredDelimiter).map((p) => p.payload)
+  // Each sample votes with its declared or inferred delimiter; samples with none don't vote.
+  const delimiters = new Set(
+    parsed.flatMap((p) => {
+      const delimiter = p.declaredDelimiter ?? inferAttributeSeparator(p.payload);
+      return delimiter ? [delimiter] : [];
+    })
   );
-  const delimiters = new Set([...declared, ...(inferred ? [inferred] : [])]);
   // Single-attribute events have no separator to observe; LEEF's default is tab.
   const delimiter =
     delimiters.size === 0 ? '\t' : delimiters.size === 1 ? [...delimiters][0] : undefined;
@@ -164,7 +167,7 @@ export const buildLeefProcessors = (
           LEEF_V2: '2(?:\\.\\d+)?',
           LEEF_VERSION: '\\d+(?:\\.\\d+)?',
           LEEF_FIELD: LEEF_HEADER_FIELD,
-          LEEF_DELIMITER: '(?:0?[xX][0-9a-fA-F]{2,4}|[^|=])',
+          LEEF_DELIMITER: '(?:0?[xX][0-9a-fA-F]{2,4}|[^=])',
         },
         if: "ctx.event?.original != null && ctx.event.original.contains('LEEF:')",
       },
