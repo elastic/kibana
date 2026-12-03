@@ -41,6 +41,15 @@ describe('the approved lists', () => {
     expect(mock.post).not.toHaveBeenCalled();
   });
 
+  it('reads as not set up when the lists exist and a rule does not, as after a set-up that stopped', async () => {
+    const { mock, http: client } = http();
+    mock.get.mockImplementation(async (path: string) => {
+      if (path === '/api/detection_engine/rules') throw new Error('404');
+      return { data: [] };
+    });
+    expect(await readApprovedLists(client)).toBeUndefined();
+  });
+
   it('adds an item to approve and deletes it to take the approval away', async () => {
     const { mock, http: client } = http();
     await setApproved(client, 'ai-security-approved-tools', 'cursor', true);

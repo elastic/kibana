@@ -24,8 +24,9 @@ interface ListItem {
 }
 
 /**
- * The customer's two value lists, or undefined when they aren't set up. Either list missing, or the
- * lists indices missing, reads as not set up. Reading creates nothing.
+ * The customer's two value lists, or undefined when they aren't set up. Either list missing, the
+ * lists indices missing, or either rule missing, reads as not set up, so a set-up that stopped part
+ * way can be pressed again. Reading creates nothing.
  */
 export const readApprovedLists = async (http: HttpSetup): Promise<ApprovedLists | undefined> => {
   const read = async (listId: string): Promise<ReadonlySet<string> | undefined> => {
@@ -44,7 +45,21 @@ export const readApprovedLists = async (http: HttpSetup): Promise<ApprovedLists 
     read(APPROVED_TOOLS_LIST_ID),
     read(APPROVED_DOMAINS_LIST_ID),
   ]);
-  return tools && domains ? { tools, domains } : undefined;
+  if (!tools || !domains) {
+    return undefined;
+  }
+  const rulesExist = await Promise.all(
+    APPROVAL_RULES.map((definition) =>
+      http
+        .get('/api/detection_engine/rules', {
+          version: '2023-10-31',
+          query: { rule_id: definition.ruleId },
+        })
+        .then(() => true)
+        .catch(() => false)
+    )
+  );
+  return rulesExist.every(Boolean) ? { tools, domains } : undefined;
 };
 
 /** Approves a value, or takes the approval away. */
