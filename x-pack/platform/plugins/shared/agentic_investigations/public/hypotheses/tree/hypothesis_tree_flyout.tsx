@@ -706,6 +706,8 @@ export const HypothesisTreeFlyout = ({
         historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
         flyoutMenuProps={{ title: HYPOTHESIS_TREE_TITLE, hideTitle: true }}
         type="overlay"
+        // No mask, so the investigation and chat behind the tree stay readable and usable.
+        ownFocus={false}
         size="m"
         resizable
       >
