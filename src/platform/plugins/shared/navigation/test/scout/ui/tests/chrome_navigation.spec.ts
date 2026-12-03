@@ -22,6 +22,8 @@ const SPACE = {
   disabledFeatures: [] as string[],
 };
 
+const NAV_READY_TIMEOUT_MS = 30_000;
+
 test.describe('chrome navigation mechanics', { tag: tags.stateful.classic }, () => {
   test.beforeAll(async ({ apiServices }) => {
     // Delete first so a leftover space from an interrupted prior run doesn't
@@ -31,9 +33,14 @@ test.describe('chrome navigation mechanics', { tag: tags.stateful.classic }, () 
     await apiServices.spaces.setSolutionView({ id: SPACE.id, solution: 'es' });
   });
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ browserAuth, pageObjects, kbnUrl, page }) => {
     await page.addInitScript(() => {
       window.localStorage.setItem('home:welcome:show', 'false');
+    });
+    await browserAuth.loginAsViewer();
+    await page.goto(kbnUrl.app('discover', { space: SPACE.id }));
+    await expect(pageObjects.chrome.primaryNavigation).toBeVisible({
+      timeout: NAV_READY_TIMEOUT_MS,
     });
   });
 
@@ -41,6 +48,7 @@ test.describe('chrome navigation mechanics', { tag: tags.stateful.classic }, () 
     await apiServices.spaces.delete(SPACE.id).catch(() => {});
   });
 
+<<<<<<< HEAD
   test('renders the side navigation and chrome layout', async ({
     browserAuth,
     pageObjects,
@@ -66,6 +74,14 @@ test.describe('chrome navigation mechanics', { tag: tags.stateful.classic }, () 
     await expect(page.testSubj.locator('breadcrumbs')).toBeVisible();
     await expect(pageObjects.navigation.getBreadcrumbByText('Discover')).toBeVisible();
 
+=======
+  test('renders the side navigation and chrome layout', async ({ pageObjects }) => {
+    await expect(pageObjects.chrome.layoutNavigation).toBeVisible();
+    await expect(pageObjects.chrome.primaryNavigation).toBeVisible();
+  });
+
+  test('navigation updates the URL and the logo navigates home', async ({ pageObjects, page }) => {
+>>>>>>> 111f9a6962e0 ([Chrome] Gate chrome navigation Scout spec on the side nav's own render (#308503))
     await pageObjects.collapsibleNav.clickNavItemByDeepLinkId('dashboards');
     await expect(pageObjects.navigation.getBreadcrumbByText('Dashboards')).toBeVisible();
 
