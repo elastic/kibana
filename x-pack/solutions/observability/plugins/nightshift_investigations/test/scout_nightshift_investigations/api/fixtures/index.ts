@@ -38,7 +38,6 @@ export type {
 } from './write_path';
 export {
   cancelScoringRuns,
-  getRunInputs,
   getStepOutput,
   listInvestigationRuns,
   listScoringRuns,

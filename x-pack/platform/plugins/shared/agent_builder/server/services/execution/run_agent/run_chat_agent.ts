@@ -157,6 +157,33 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
   const conversationTimestamp = pendingTurn?.compatRound.started_at ?? startTime.toISOString();
 
   const roundId = providedRoundId ?? uuidv4();
+  // A round that throws, before the stream as well as in it, never reaches `afterExecution`.
+  // The connector is known only once the model is resolved.
+  const failureContext: { connectorId?: string } = {};
+  const failRound = async (error: unknown): Promise<never> => {
+    try {
+      await context.hooks.run(HookLifecycle.afterExecutionFailure, {
+        request,
+        agentId,
+        runAs: context.runAs,
+        workflowExecutionId,
+        error: error instanceof Error ? error : new Error(String(error)),
+        aborted: abortSignal?.aborted === true,
+        roundId,
+        conversationId: conversation?.id,
+        conversationAccess,
+        conversationAccessControl: conversation?.access_control,
+        connectorId: failureContext.connectorId,
+        agentConfiguration,
+      });
+    } catch (hookError) {
+      logger.error(
+        `Failure hooks failed: ${hookError instanceof Error ? hookError.message : String(hookError)}`
+      );
+    }
+    throw error;
+  };
+
   const triggerEventId = runTriggerEventId({
     conversation,
     pendingTurnId: pendingTurn?.id,
@@ -212,7 +239,8 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       experimentalFeatures.relevantSkills ? modelProvider.hasFastModel() : false,
       context.plugins.resolveSkillIds(agentConfiguration.plugin_ids ?? []),
       context.connectorSkills.resolveSkillIds(agentConfiguration.connector_ids ?? []),
-    ]);
+    ]).catch(failRound);
+  failureContext.connectorId = model.connector.connectorId;
   const skillIdsOverride = configurationOverrides?.skill_ids;
   const filterBySkillIdsOverride = (ids: string[]) =>
     skillIdsOverride !== undefined ? ids.filter((id) => skillIdsOverride.includes(id)) : ids;
@@ -224,7 +252,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       ...filterBySkillIdsOverride(pluginSkillIds),
       ...filterBySkillIdsOverride(connectorSkillIds),
     ],
-  });
+  }).catch(failRound);
 
   logger.debug(`Running chat agent with connector: ${model.connector.name}, runId: ${runId}`);
 
@@ -253,7 +281,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     resumeAnchors,
     // Folding keeps the stamp but not the run's end, so settlement comes from the stored events.
     unreadSteerIds: conversation?.events ? unreadSettledSteerIds(conversation.events) : undefined,
-  });
+  }).catch(failRound);
   processedConversation.resumedRoundId = pendingTurn?.id;
   const pendingRound = pendingTurn?.compatRound;
   const runAttachmentEvents = new RunAttachmentEvents({
@@ -273,31 +301,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
   });
   // Everything recorded so far came from the incoming message's attachments.
   const chatInputEvents = runAttachmentEvents.drainChatInput();
-
-  // A round that throws, before the stream as well as in it, never reaches `afterExecution`.
-  const failRound = async (error: unknown): Promise<never> => {
-    try {
-      await context.hooks.run(HookLifecycle.afterExecutionFailure, {
-        request,
-        agentId,
-        runAs: context.runAs,
-        workflowExecutionId,
-        error: error instanceof Error ? error : new Error(String(error)),
-        aborted: abortSignal?.aborted === true,
-        roundId,
-        conversationId: conversation?.id,
-        conversationAccess,
-        conversationAccessControl: conversation?.access_control,
-        connectorId: model.connector.connectorId,
-        agentConfiguration,
-      });
-    } catch (hookError) {
-      logger.error(
-        `Failure hooks failed: ${hookError instanceof Error ? hookError.message : String(hookError)}`
-      );
-    }
-    throw error;
-  };
 
   const beforeHookResult = await context.hooks
     .run(HookLifecycle.beforeAgent, {

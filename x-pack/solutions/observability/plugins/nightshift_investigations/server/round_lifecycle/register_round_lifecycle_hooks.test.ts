@@ -10,11 +10,18 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { ConversationRoundStatus } from '@kbn/agent-builder-common';
 import { HookLifecycle } from '@kbn/agent-builder-server';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../common';
+import { waitForCompletedRound } from '../investigation_round/round_loader';
 import { registerRoundLifecycleHooks } from './register_round_lifecycle_hooks';
+
+jest.mock('../investigation_round/round_loader', () => ({
+  waitForCompletedRound: jest.fn(),
+}));
 
 const request = httpServerMock.createKibanaRequest();
 
-const setup = () => {
+type RunKind = 'investigation run' | 'unrelated workflow' | 'legacy investigation run';
+
+const setup = ({ run = 'investigation run' as RunKind, stored = true } = {}) => {
   const register = jest.fn();
   const emitter = jest.fn();
   const client = {
@@ -26,11 +33,17 @@ const setup = () => {
     getLifecycleCorrelation: jest.fn().mockResolvedValue({}),
     reportRunEnded: jest.fn().mockResolvedValue(undefined),
     markRoundFailed: jest.fn().mockResolvedValue(undefined),
+    getManagedRunInfo: jest.fn(async () => {
+      if (run === 'unrelated workflow') throw new Error('not an investigation run');
+      return { emitsLegacyEvents: run === 'legacy investigation run' };
+    }),
   };
+  (waitForCompletedRound as jest.Mock).mockResolvedValue(stored);
   const getInvestigationsClient = jest.fn().mockReturnValue(client);
   registerRoundLifecycleHooks({
     agentBuilder: { hooks: { register } } as never,
     deps: {
+      getAgentBuilder: () => undefined,
       getInvestigationsClient,
       getTriggerEmitter: jest.fn().mockReturnValue(emitter),
       logger: loggerMock.create(),
@@ -56,35 +69,52 @@ const roundContext = {
 
 describe('registerRoundLifecycleHooks', () => {
   it.each([
-    ['a workflow round (UI or automation start)', { workflowExecutionId: 'run-1' }, 'run-1'],
-    ['a round no workflow started (Agent Builder chat, Slack converse)', {}, undefined],
-  ])('emits the started and completed events only for %s', async (_case, extra, executionId) => {
-    const { hooks, emitter, client } = setup();
+    ['an investigation run', 'run-1', 'investigation run', true],
+    ['no workflow (Agent Builder chat, Slack converse)', undefined, 'investigation run', false],
+    ['an unrelated workflow on the same conversation', 'run-1', 'unrelated workflow', false],
+    [
+      'an investigation run still on the legacy emit steps',
+      'run-1',
+      'legacy investigation run',
+      false,
+    ],
+  ] as const)(
+    'for %s the started and completed events and run telemetry come from the hooks: %s',
+    async (_case, workflowExecutionId, run, emits) => {
+      const { hooks, emitter, client } = setup({ run });
+      const context = { ...roundContext, workflowExecutionId };
 
-    await hooks[HookLifecycle.beforeAgent].handler({ ...roundContext, ...extra });
+      await hooks[HookLifecycle.beforeAgent].handler(context);
+      await hooks[HookLifecycle.afterExecution].handler({ ...context, round: round() });
+
+      expect(emitter.mock.calls.map(([trigger, payload]) => [trigger, payload.status])).toEqual(
+        emits
+          ? [
+              ['nightshift-investigations.started', 'running'],
+              ['nightshift-investigations.completed', 'completed'],
+            ]
+          : []
+      );
+      expect(client.reportRunEnded.mock.calls).toEqual(
+        emits ? [['inv-1', 'run-1', 'completed', modelUsage]] : []
+      );
+    }
+  );
+
+  it.each([
+    ['not stored as completed (pending or paused)', false],
+    ['stored as completed', true],
+  ])('emits the completed event only when the round is %s', async (_case, stored) => {
+    const { hooks, emitter, client } = setup({ stored });
+
     await hooks[HookLifecycle.afterExecution].handler({
       ...roundContext,
-      ...extra,
+      workflowExecutionId: 'run-1',
       round: round(),
     });
 
-    expect(emitter.mock.calls.map(([trigger, payload]) => [trigger, payload.status])).toEqual(
-      executionId
-        ? [
-            ['nightshift-investigations.started', 'running'],
-            ['nightshift-investigations.completed', 'completed'],
-          ]
-        : []
-    );
-    if (executionId) {
-      expect(emitter).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({ investigation_id: 'inv-1', execution_id: executionId })
-      );
-    }
-    expect(client.reportRunEnded.mock.calls).toEqual(
-      executionId ? [['inv-1', executionId, 'completed', modelUsage]] : []
-    );
+    expect(emitter).toHaveBeenCalledTimes(stored ? 1 : 0);
+    expect(client.reportRunEnded).toHaveBeenCalledTimes(stored ? 1 : 0);
   });
 
   it.each([
@@ -93,7 +123,7 @@ describe('registerRoundLifecycleHooks', () => {
     ['a run with no conversation', { conversationId: undefined }],
   ])('leaves %s alone', async (_case, override) => {
     const { hooks, emitter, client } = setup();
-    const context = { ...roundContext, ...override };
+    const context = { ...roundContext, ...override, workflowExecutionId: 'run-1' };
 
     await hooks[HookLifecycle.beforeAgent].handler(context);
     await hooks[HookLifecycle.afterExecution].handler({ ...context, round: round() });
@@ -110,8 +140,8 @@ describe('registerRoundLifecycleHooks', () => {
 
   it('does not announce a resumed round as started, nor a round that did not complete as completed', async () => {
     const { hooks, emitter } = setup();
-
     const context = { ...roundContext, workflowExecutionId: 'run-1' };
+
     await hooks[HookLifecycle.beforeAgent].handler({ ...context, roundExecutionIndex: 1 });
     await hooks[HookLifecycle.afterExecution].handler({
       ...context,
@@ -122,14 +152,15 @@ describe('registerRoundLifecycleHooks', () => {
   });
 
   it.each([
-    ['fails', undefined, false, 'boom', 'boom', true],
-    ['is aborted', undefined, true, 'The operation was aborted', 'Investigation was stopped', true],
-    ['fails', 'run-1', false, 'boom', 'boom', false],
-    ['is aborted', 'run-1', true, 'The operation was aborted', 'Investigation was stopped', false],
-  ])(
-    "when a round %s (workflow run %s) the hook leaves it to the workflow or marks it as the round's own identity",
-    async (_case, workflowExecutionId, aborted, message, reason, marked) => {
-      const { hooks, client, getInvestigationsClient } = setup();
+    ['fails', undefined, 'investigation run', false, 'boom', 'boom', true],
+    ['is aborted', undefined, 'investigation run', true, 'x', 'Investigation was stopped', true],
+    ['fails', 'run-1', 'investigation run', false, 'boom', 'boom', false],
+    ['is aborted', 'run-1', 'investigation run', true, 'x', 'Investigation was stopped', false],
+    ['fails', 'run-1', 'unrelated workflow', false, 'boom', 'boom', true],
+  ] as const)(
+    'when a round %s (workflow run %s, %s) the hook marks it only if no workflow will: %s',
+    async (_case, workflowExecutionId, run, aborted, message, reason, marked) => {
+      const { hooks, client, getInvestigationsClient } = setup({ run });
 
       await hooks[HookLifecycle.afterExecutionFailure].handler({
         ...roundContext,

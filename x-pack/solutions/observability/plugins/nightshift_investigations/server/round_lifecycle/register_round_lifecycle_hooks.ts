@@ -11,20 +11,20 @@ import {
   HookExecutionMode,
   HookLifecycle,
   type AgentBuilderPluginSetup,
+  type AgentBuilderPluginStart,
 } from '@kbn/agent-builder-server';
 import { ConversationRoundStatus } from '@kbn/agent-builder-common';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../common';
 import type { NightshiftInvestigationsClient } from '../client/investigations_client';
+import { waitForCompletedRound } from '../investigation_round/round_loader';
 import { emitInvestigationLifecycleEvent } from '../lib/emit_investigation_lifecycle_event';
 import type { GetTriggerEmitter } from '../types';
 
 const ROUND_LIFECYCLE_HOOK_ID = 'nightshift-round-lifecycle';
-
-/** Above the findings recorder, so the verdict exists before the round reports completed. */
-const ROUND_LIFECYCLE_PRIORITY = 10;
 const MAX_FAILURE_REASON_LENGTH = 10_000;
 
 interface RoundLifecycleDeps {
+  getAgentBuilder: () => AgentBuilderPluginStart | undefined;
   getInvestigationsClient: (request: KibanaRequest) => NightshiftInvestigationsClient;
   getTriggerEmitter: GetTriggerEmitter;
   logger: Logger;
@@ -62,9 +62,30 @@ export const registerRoundLifecycleHooks = ({
   agentBuilder: AgentBuilderPluginSetup;
   deps: RoundLifecycleDeps;
 }): void => {
-  const { getInvestigationsClient, getTriggerEmitter, logger } = deps;
+  const { getAgentBuilder, getInvestigationsClient, getTriggerEmitter, logger } = deps;
 
-  // The started and completed triggers are public and have only ever come from workflow runs.
+  const getEmittingRun = async (
+    request: KibanaRequest,
+    investigationId: string,
+    workflowExecutionId: string | undefined
+  ): Promise<string | undefined> => {
+    if (!workflowExecutionId) return undefined;
+    try {
+      const { emitsLegacyEvents } = await getInvestigationsClient(request).getManagedRunInfo(
+        investigationId,
+        workflowExecutionId
+      );
+      return emitsLegacyEvents ? undefined : workflowExecutionId;
+    } catch (error) {
+      logger.debug(
+        `Run ${workflowExecutionId} is not an investigation run of ${investigationId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return undefined;
+    }
+  };
+
   const emit = async ({
     request,
     investigationId,
@@ -97,46 +118,49 @@ export const registerRoundLifecycleHooks = ({
 
   agentBuilder.hooks.register({
     id: ROUND_LIFECYCLE_HOOK_ID,
-    priority: ROUND_LIFECYCLE_PRIORITY,
     hooks: {
       [HookLifecycle.beforeAgent]: {
         mode: HookExecutionMode.blocking,
         handler: async (context) => {
           const { request, workflowExecutionId, roundExecutionIndex } = context;
           const investigationId = getInvestigationId(context);
-          if (!investigationId || !workflowExecutionId || (roundExecutionIndex ?? 0) > 0) return;
-          await emit({
-            request,
-            investigationId,
-            executionId: workflowExecutionId,
-            status: 'running',
-          });
+          if (!investigationId || (roundExecutionIndex ?? 0) > 0) return;
+          const executionId = await getEmittingRun(request, investigationId, workflowExecutionId);
+          if (!executionId) return;
+          await emit({ request, investigationId, executionId, status: 'running' });
         },
       },
+      // Not blocking: the round is saved after the blocking hooks, and the trigger must follow it.
       [HookLifecycle.afterExecution]: {
-        mode: HookExecutionMode.blocking,
+        mode: HookExecutionMode.nonBlocking,
+        requiresServiceAccountRequest: true,
         handler: async (context) => {
-          const { request, workflowExecutionId, round } = context;
+          const { request, workflowExecutionId, round, abortSignal } = context;
           const investigationId = getInvestigationId(context);
-          if (
-            !investigationId ||
-            !workflowExecutionId ||
-            round.status !== ConversationRoundStatus.completed
-          ) {
+          if (!investigationId || round.status !== ConversationRoundStatus.completed) return;
+          const executionId = await getEmittingRun(request, investigationId, workflowExecutionId);
+          if (!executionId) return;
+          const stored = await waitForCompletedRound({
+            agentBuilder: getAgentBuilder(),
+            request,
+            conversationId: investigationId,
+            roundId: round.id,
+            logger,
+            signal: abortSignal,
+          });
+          if (!stored) {
+            logger.warn(
+              `Round ${round.id} of investigation ${investigationId} was not stored as completed in time, so no completed event was emitted`
+            );
             return;
           }
           void getInvestigationsClient(request).reportRunEnded(
             investigationId,
-            workflowExecutionId,
+            executionId,
             'completed',
             round.model_usage
           );
-          await emit({
-            request,
-            investigationId,
-            executionId: workflowExecutionId,
-            status: 'completed',
-          });
+          await emit({ request, investigationId, executionId, status: 'completed' });
         },
       },
       [HookLifecycle.afterExecutionFailure]: {
@@ -144,8 +168,17 @@ export const registerRoundLifecycleHooks = ({
         handler: async (context) => {
           const { request, workflowExecutionId, roundId } = context;
           const investigationId = getInvestigationId(context);
-          // A workflow round is marked by the workflow's failure path, which knows why the run failed.
-          if (!investigationId || workflowExecutionId) return;
+          if (!investigationId) return;
+          // The workflow's own failure path marks an investigation run, and knows why it failed.
+          if (workflowExecutionId) {
+            const managed = await getInvestigationsClient(request)
+              .getManagedRunInfo(investigationId, workflowExecutionId)
+              .then(
+                () => true,
+                () => false
+              );
+            if (managed) return;
+          }
           try {
             await getInvestigationsClient(request).markRoundFailed({
               investigationId,

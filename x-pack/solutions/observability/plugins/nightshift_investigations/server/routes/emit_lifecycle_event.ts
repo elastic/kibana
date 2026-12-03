@@ -6,9 +6,12 @@
  */
 
 import { z } from '@kbn/zod/v4';
+import { getEmitterWorkflowExecutionIdFromRequest } from '@kbn/workflows-extensions/server';
 import { EMITTED_INVESTIGATION_STATUSES } from '../../common/workflows/triggers';
+import { emitInvestigationLifecycleEvent } from '../lib/emit_investigation_lifecycle_event';
 import { MAX_KEYWORD_LENGTH } from '../../common';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
+import { rethrowInvestigationClientError } from './rethrow_investigation_client_error';
 
 export const emitLifecycleEventRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/investigations/{id}/lifecycle_events',
@@ -16,7 +19,7 @@ export const emitLifecycleEventRoute = createNightshiftInvestigationsServerRoute
     access: 'internal',
     summary: 'Emit an investigation lifecycle trigger event',
     description:
-      'Accepts and ignores every status: the investigation agent emits running and completed from its own hooks. It stays so that an investigation run on an older workflow definition does not fail on the call.',
+      'Called by the managed investigation workflow to emit investigation lifecycle triggers.',
   },
   security: {
     authz: {
@@ -31,5 +34,38 @@ export const emitLifecycleEventRoute = createNightshiftInvestigationsServerRoute
       status: z.enum(EMITTED_INVESTIGATION_STATUSES),
     }),
   }),
-  handler: async () => ({ accepted: false }),
+  handler: async ({ request, params, getInvestigationsClient, getTriggerEmitter }) => {
+    const client = getInvestigationsClient(request);
+    const executionId = request.isInternalApiRequest
+      ? getEmitterWorkflowExecutionIdFromRequest(request)
+      : undefined;
+    // Failed runs report from `nightshift.handleInvestigationFailure`, which the workflow runs
+    // instead of this route, so only a completed run reports here. Telemetry does not depend on
+    // workflow triggers or a recorded subject, so it starts before either check. It is not
+    // awaited: its reads must not delay the completed trigger or the notifications after it, and
+    // it never throws.
+    if (executionId && params.body.status === 'completed') {
+      void client.reportRunEnded(params.path.id, executionId, 'completed');
+    }
+
+    const emitter = getTriggerEmitter(request);
+    if (!emitter) {
+      return { accepted: false };
+    }
+
+    const accepted = await emitInvestigationLifecycleEvent({
+      client,
+      emitter,
+      investigationId: params.path.id,
+      executionId,
+      status: params.body.status,
+    }).catch(rethrowInvestigationClientError);
+    if (!accepted) {
+      return { accepted: false };
+    }
+
+    // Emission is fire-and-forget (the workflow step uses on-failure: continue), so this
+    // acknowledges enqueue rather than delivery.
+    return { accepted: true };
+  },
 });

@@ -10,11 +10,11 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { ConversationRoundStatus } from '@kbn/agent-builder-common';
 import { HookLifecycle } from '@kbn/agent-builder-server';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../common';
-import { loadInvestigationRound } from '../investigation_round/round_loader';
+import { waitForCompletedRound } from '../investigation_round/round_loader';
 import { registerOnlineEvalsHook } from './register_online_evals_hook';
 
 jest.mock('../investigation_round/round_loader', () => ({
-  loadInvestigationRound: jest.fn(),
+  waitForCompletedRound: jest.fn(),
 }));
 
 const request = httpServerMock.createKibanaRequest();
@@ -28,16 +28,8 @@ const setup = ({
   const register = jest.fn();
   const runWorkflow = jest.fn().mockResolvedValue('scoring-run-1');
   const getWorkflow = jest.fn().mockResolvedValue({ id: 'online-evals', definition: {} });
-  const client = {
-    getRunScoringContext: jest.fn().mockResolvedValue({
-      entryPoint: 'start_api',
-      alertRuleType: 'apm.error_rate',
-    }),
-  };
   const telemetry = { reportOnlineEvalsStepFailed: jest.fn() };
-  (loadInvestigationRound as jest.Mock).mockResolvedValue({
-    source: saved ? 'persisted_round' : 'hook_fallback',
-  });
+  (waitForCompletedRound as jest.Mock).mockResolvedValue(saved);
   registerOnlineEvalsHook({
     agentBuilder: { hooks: { register } } as never,
     deps: {
@@ -47,7 +39,6 @@ const setup = ({
             getScopedClient: async () => ({ get: async () => ({ rounds, attachments: [] }) }),
           },
         }) as never,
-      getInvestigationsClient: () => client as never,
       getWorkflowsManagement: () => ({ management: { getWorkflow, runWorkflow } }) as never,
       getSpaceId: () => 'default',
       isEvalsAvailable: () => evalsAvailable,
@@ -57,7 +48,7 @@ const setup = ({
     },
   });
   const [{ hooks }] = register.mock.calls[0];
-  return { handler: hooks[HookLifecycle.afterExecution].handler, runWorkflow, telemetry, client };
+  return { handler: hooks[HookLifecycle.afterExecution].handler, runWorkflow, telemetry };
 };
 
 const context = {
@@ -66,7 +57,6 @@ const context = {
   conversationId: 'inv-1',
   conversationAccess: 'readWrite',
   runAs: 'kibana/nightshift_agent',
-  workflowExecutionId: 'run-1',
   round: {
     id: 'round-1',
     status: ConversationRoundStatus.completed,
@@ -75,7 +65,7 @@ const context = {
 };
 
 describe('registerOnlineEvalsHook', () => {
-  it('starts scoring for a first round as the round, with the inputs the scoring workflow declares', async () => {
+  it('starts scoring for a first round no workflow started, as the round, with the inputs the scoring workflow declares', async () => {
     const { handler, runWorkflow } = setup();
 
     await handler(context);
@@ -90,23 +80,12 @@ describe('registerOnlineEvalsHook', () => {
       round_id: 'round-1',
       round_kind: 'initial',
       investigation_started_at: '2026-01-01T00:00:00Z',
-      investigation_execution_id: 'run-1',
-      entry_point: 'start_api',
-      alert_rule_type: 'apm.error_rate',
     });
-  });
-
-  it('scores a converse round that no workflow started, without a run context', async () => {
-    const { handler, runWorkflow, client } = setup();
-
-    await handler({ ...context, workflowExecutionId: undefined });
-
-    expect(client.getRunScoringContext).not.toHaveBeenCalled();
-    expect(runWorkflow.mock.calls[0][2]).not.toHaveProperty('investigation_execution_id');
   });
 
   it.each([
     ['another agent', {}, { agentId: 'other.agent' }],
+    ['a round a workflow started (the workflow scores it)', {}, { workflowExecutionId: 'run-1' }],
     ['a read-only run', {}, { conversationAccess: 'readOnly' }],
     ['a round that did not run as a service account', {}, { runAs: undefined }],
     [
@@ -126,7 +105,7 @@ describe('registerOnlineEvalsHook', () => {
     expect(telemetry.reportOnlineEvalsStepFailed).not.toHaveBeenCalled();
   });
 
-  it('reports instead of scoring when the round was not saved in time', async () => {
+  it('reports instead of scoring when the stored round never becomes completed', async () => {
     const { handler, runWorkflow, telemetry } = setup({ saved: false });
 
     await expect(handler(context)).resolves.toBeUndefined();

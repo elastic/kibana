@@ -15,8 +15,7 @@ import {
 import { ConversationRoundStatus } from '@kbn/agent-builder-common';
 import { NIGHTSHIFT_ONLINE_EVALS_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../common';
-import type { NightshiftInvestigationsClient } from '../client/investigations_client';
-import { loadInvestigationRound } from '../investigation_round/round_loader';
+import { waitForCompletedRound } from '../investigation_round/round_loader';
 import type { GetWorkflowsManagement } from '../routes/types';
 import type { NightshiftTelemetryClient } from '../telemetry';
 import { classifyRound } from './classify_round';
@@ -26,7 +25,6 @@ const ONLINE_EVALS_HOOK_ID = 'nightshift-online-evals';
 
 interface OnlineEvalsHookDeps {
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
-  getInvestigationsClient: (request: KibanaRequest) => NightshiftInvestigationsClient;
   getWorkflowsManagement: GetWorkflowsManagement;
   getSpaceId: (request: KibanaRequest) => string;
   isEvalsAvailable: () => boolean;
@@ -59,10 +57,12 @@ export const registerOnlineEvalsHook = ({
           workflowExecutionId,
           abortSignal,
         }) => {
+          // The investigation workflow scores its own rounds, with its own steps.
           if (
             agentId !== NIGHTSHIFT_INVESTIGATION_AGENT_ID ||
             !conversationId ||
             conversationAccess === 'readOnly' ||
+            workflowExecutionId ||
             round.status !== ConversationRoundStatus.completed ||
             !deps.isEvalsAvailable() ||
             deps.isPaused()
@@ -79,15 +79,10 @@ export const registerOnlineEvalsHook = ({
           }
 
           try {
-            const client = deps.getInvestigationsClient(request);
-            const runContext = workflowExecutionId
-              ? await client.getRunScoringContext(conversationId, workflowExecutionId)
-              : {};
             const output = await classifyRound({
               getAgentBuilder: deps.getAgentBuilder,
               request,
               investigationId: conversationId,
-              followUp: runContext.followUp,
               roundId: round.id,
             });
             if (!output.should_score || !output.round_id || !output.round_kind) {
@@ -95,7 +90,7 @@ export const registerOnlineEvalsHook = ({
             }
 
             // Agent Builder runs hooks before it saves the round, and the scoring workflow reads it.
-            const saved = await loadInvestigationRound({
+            const saved = await waitForCompletedRound({
               agentBuilder: deps.getAgentBuilder(),
               request,
               conversationId,
@@ -103,8 +98,10 @@ export const registerOnlineEvalsHook = ({
               logger,
               signal: abortSignal,
             });
-            if (saved.source !== 'persisted_round') {
-              throw new Error(`Round "${round.id}" was not saved in time to be scored`);
+            if (!saved) {
+              throw new Error(
+                `Round "${round.id}" was not saved as completed in time to be scored`
+              );
             }
 
             const management = deps.getWorkflowsManagement()?.management;
@@ -126,9 +123,6 @@ export const registerOnlineEvalsHook = ({
                 round_kind: output.round_kind,
                 investigation_started_at: round.started_at,
                 investigation_ended_at: new Date().toISOString(),
-                ...(workflowExecutionId ? { investigation_execution_id: workflowExecutionId } : {}),
-                ...(runContext.entryPoint ? { entry_point: runContext.entryPoint } : {}),
-                ...(runContext.alertRuleType ? { alert_rule_type: runContext.alertRuleType } : {}),
               },
               request,
               'nightshift-online-evals'
@@ -144,7 +138,6 @@ export const registerOnlineEvalsHook = ({
               code: getFailureCode(error),
               investigation_id: conversationId,
               round_id: round.id,
-              ...(workflowExecutionId ? { workflow_execution_id: workflowExecutionId } : {}),
               space_id: deps.getSpaceId(request),
             });
           }

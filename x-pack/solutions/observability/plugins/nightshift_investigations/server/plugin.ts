@@ -479,6 +479,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       registerRoundLifecycleHooks({
         agentBuilder: plugins.agentBuilder,
         deps: {
+          getAgentBuilder: () => this.agentBuilder,
           getInvestigationsClient: (request) => this.getInvestigationsClient(request),
           getTriggerEmitter,
           logger: this.logger.get('round_lifecycle'),
@@ -607,7 +608,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             agentBuilder: plugins.agentBuilder,
             deps: {
               getAgentBuilder: () => this.agentBuilder,
-              getInvestigationsClient: (request) => this.getInvestigationsClient(request),
               getWorkflowsManagement: () => this.workflowsManagement,
               getSpaceId: (request) =>
                 this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
@@ -619,7 +619,12 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           });
         }
         plugins.workflowsExtensions.registerStepDefinition(
-          classifyOnlineEvalsRoundStepDefinition()
+          classifyOnlineEvalsRoundStepDefinition({
+            getAgentBuilder: () => this.agentBuilder,
+            isEvalsAvailable: () => this.evals !== undefined,
+            isPaused: isOnlineEvalsPaused,
+            telemetry,
+          })
         );
         plugins.workflowsExtensions.registerStepDefinition(
           scoreOnlineEvalsRoundStepDefinition({

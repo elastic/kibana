@@ -8,7 +8,15 @@
 import { lazySchema, z } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { CLASSIFY_ROUND_SKIP_REASONS, skipClassification } from '../online_evals/classify_round';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import {
+  CLASSIFY_ROUND_SKIP_REASONS,
+  classifyRound,
+  skipClassification,
+  type ClassifyRoundSkipReason,
+} from '../online_evals/classify_round';
+import { reportOnlineEvalsStepFailure } from '../online_evals/step_failure';
+import type { NightshiftTelemetryClient } from '../telemetry';
 
 const inputSchema = lazySchema(() =>
   z.object({
@@ -28,16 +36,30 @@ const inputSchema = lazySchema(() =>
 
 const skipReasonSchema = lazySchema(() => z.enum(CLASSIFY_ROUND_SKIP_REASONS));
 
-export const classifyOnlineEvalsRoundStepDefinition = () =>
+const skip = (skipReason: ClassifyRoundSkipReason) => ({ output: skipClassification(skipReason) });
+
+export const classifyOnlineEvalsRoundStepDefinition = ({
+  getAgentBuilder,
+  isEvalsAvailable,
+  isPaused,
+  telemetry,
+}: {
+  getAgentBuilder: () => AgentBuilderPluginStart | undefined;
+  /** Whether the evals plugin is loaded; it is an optional dependency. */
+  isEvalsAvailable: () => boolean;
+  /** The `nightshift.onlineEvals.paused` kill switch. */
+  isPaused: () => boolean;
+  telemetry: NightshiftTelemetryClient;
+}) =>
   createServerStepDefinition({
     id: 'nightshift.onlineEvals.classifyRound',
     label: 'Classify an Investigation Round for Online Evals',
     category: StepCategory.Ai,
     description:
-      'Kept for investigation workflow runs that still call it. The investigation agent starts online evals after every completed round, so this step never scores: it always reports that there is no round to score.',
+      'Decides whether the round this investigation run created has anything to score: an initial round, or an alert recovery. Makes no LLM call, and never fails: a failure is reported as telemetry and the round is not scored.',
     inputSchema,
     outputSchema: z.object({
-      should_score: z.boolean().describe('Always false.'),
+      should_score: z.boolean().describe('Whether to start the scoring workflow for this round.'),
       round_kind: z.enum(['initial', 'follow_up', 'alert_recovery']).optional(),
       round_id: z.string().optional(),
       root_cause_outcome: z
@@ -45,5 +67,28 @@ export const classifyOnlineEvalsRoundStepDefinition = () =>
         .optional(),
       skip_reason: skipReasonSchema.optional().describe('Why the round is not scored.'),
     }),
-    handler: async () => ({ output: skipClassification('no_round') }),
+    handler: async (context) => {
+      if (!isEvalsAvailable()) {
+        return skip('evals_unavailable');
+      }
+      if (isPaused()) {
+        return skip('paused');
+      }
+      try {
+        const input = inputSchema.parse(context.input);
+        return {
+          output: await classifyRound({
+            getAgentBuilder,
+            request: context.contextManager.getFakeRequest(),
+            investigationId: input.investigation_id,
+            followUp: input.follow_up,
+            runStartedAt: input.investigation_started_at,
+          }),
+        };
+      } catch (error) {
+        // Runs inside the investigation workflow, so a failure here must never fail the investigation.
+        reportOnlineEvalsStepFailure({ step: 'classify_round', error, context, telemetry });
+        return skip('classification_failed');
+      }
+    },
   });

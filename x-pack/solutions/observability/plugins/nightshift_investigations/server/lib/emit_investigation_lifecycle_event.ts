@@ -7,6 +7,7 @@
 
 import {
   INVESTIGATION_COMPLETED_TRIGGER_ID,
+  INVESTIGATION_FAILED_TRIGGER_ID,
   INVESTIGATION_STARTED_TRIGGER_ID,
 } from '../../common/workflows/triggers';
 import type { NightshiftInvestigationsClient } from '../client/investigations_client';
@@ -23,7 +24,7 @@ export const emitInvestigationLifecycleEvent = async ({
   emitter: TriggerEmitter;
   investigationId: string;
   executionId?: string;
-  status: 'running' | 'completed';
+  status: 'running' | 'completed' | 'failed';
 }): Promise<boolean> => {
   const lifecycleSubject = await client.getLifecycleSubject(investigationId);
   if (!lifecycleSubject) {
@@ -50,6 +51,13 @@ export const emitInvestigationLifecycleEvent = async ({
       emitter(INVESTIGATION_COMPLETED_TRIGGER_ID, {
         ...base,
         status: 'completed',
+        completed_at: new Date().toISOString(),
+      });
+      break;
+    case 'failed':
+      emitter(INVESTIGATION_FAILED_TRIGGER_ID, {
+        ...base,
+        status: 'failed',
         completed_at: new Date().toISOString(),
       });
       break;

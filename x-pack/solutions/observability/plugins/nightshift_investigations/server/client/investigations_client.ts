@@ -192,8 +192,7 @@ export interface UnsuccessfulInvestigationRun {
 }
 
 /** How an investigation run started, recorded as `inputs.context.entry_point`. */
-const INVESTIGATION_ENTRY_POINTS = ['start_api', 'automation', 'slack', 'alert_recovery'] as const;
-export type InvestigationEntryPoint = (typeof INVESTIGATION_ENTRY_POINTS)[number];
+export type InvestigationEntryPoint = 'start_api' | 'automation' | 'slack' | 'alert_recovery';
 
 const isAlertRecoveredFollowUp = (inputs: Record<string, unknown> | undefined): boolean => {
   const context = inputs?.context;
@@ -1053,6 +1052,19 @@ export class NightshiftInvestigationsClient {
     return this.ensureInvestigationConversation(investigationId, executionId, false, reason);
   }
 
+  async getManagedRunInfo(
+    investigationId: string,
+    executionId: string
+  ): Promise<{ emitsLegacyEvents: boolean }> {
+    const { execution } = await this.readInvestigationExecution(investigationId, executionId);
+    const stepNames = (execution.workflowDefinition?.steps ?? []).map(({ name }) => name);
+    return {
+      emitsLegacyEvents: stepNames.some(
+        (name) => name === 'emit_investigation_started' || name === 'emit_investigation_completed'
+      ),
+    };
+  }
+
   async markRoundFailed({
     investigationId,
     roundId,
@@ -1394,37 +1406,6 @@ export class NightshiftInvestigationsClient {
       return {};
     }
     return correlationFromContext(inputs?.context);
-  }
-
-  async getRunScoringContext(
-    investigationId: string,
-    executionId: string
-  ): Promise<{
-    followUp?: string;
-    entryPoint?: InvestigationEntryPoint;
-    alertRuleType?: string;
-  }> {
-    try {
-      const { inputs } = await this.readInvestigationExecution(investigationId, executionId);
-      const context = isPlainObject(inputs?.context) ? inputs.context : {};
-      const [firstAlert] = Array.isArray(context.alerts) ? context.alerts : [];
-      return {
-        followUp: asString(context.follow_up),
-        entryPoint: INVESTIGATION_ENTRY_POINTS.find(
-          (entryPoint) => entryPoint === context.entry_point
-        ),
-        alertRuleType: asString(
-          isPlainObject(firstAlert) ? firstAlert.rule_type_id : context.alert_rule_type
-        ),
-      };
-    } catch (error) {
-      this.logger.debug(
-        `Could not read the context of run "${executionId}" for scoring: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-      return {};
-    }
   }
 
   /**

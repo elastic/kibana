@@ -9,7 +9,7 @@ import { z } from '@kbn/zod/v4';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { ConversationRoundStep, ToolCallStep, ToolResult } from '@kbn/agent-builder-common';
-import { isConversationNotFoundError } from '@kbn/agent-builder-common';
+import { ConversationRoundStatus, isConversationNotFoundError } from '@kbn/agent-builder-common';
 import type { InvestigationToolCall } from '../decision_trees/accessed_trees';
 import { toolCallsSchema, toolResultsSchema } from '../step_definitions/tool_calls_schema';
 
@@ -98,6 +98,8 @@ export interface LoadedInvestigationRound {
   previousAssistantMessage?: string;
   traceId?: string;
   startedAt?: string;
+  /** Status of the stored round, when loaded from a conversation. */
+  status?: ConversationRoundStatus;
   /** Interleaved reasoning and tool-call steps normalized from the round or hook fallback. */
   steps: InvestigationTranscriptStep[];
   /** Raw `ConversationRound.steps` when loaded from Saved Objects, otherwise synthesized tool steps. */
@@ -346,6 +348,10 @@ export const toolCallsFromRoundSteps = (steps: readonly RawRoundStep[]): Investi
 /** Agent Builder fires the post-execution hook before saving the round, so wait briefly, then fall back. */
 export const ROUND_READ_RETRY_DELAYS_MS = [1_000, 2_000] as const;
 
+// The completed event and scoring wait for the save in a non-blocking hook, so a slow write must
+// not drop them: about 30s in all.
+const COMPLETED_ROUND_WAIT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
+
 /** Why a round read gave up without retrying: the caller is not allowed to see the conversation. */
 export const UNREADABLE_CONVERSATION_REASON = 'conversation not readable by this caller';
 
@@ -456,6 +462,7 @@ export const loadInvestigationRound = async ({
             ...(previousAssistantMessage ? { previousAssistantMessage } : {}),
             traceId,
             startedAt: round.started_at,
+            status: round.status,
             steps,
             rawSteps: round.steps,
             toolCalls: roundToolCalls.length > 0 ? roundToolCalls : mergedFallbackCalls,
@@ -513,4 +520,50 @@ export const loadInvestigationRound = async ({
     })),
     toolCalls: mergedFallbackCalls,
   };
+};
+
+/**
+ * Whether the round is stored as completed once Agent Builder has saved it. It runs its hooks
+ * before saving, and a resumed round keeps its id while its stored copy is still paused, so the
+ * stored status is what shows the round is done. Waits for the same bounded delays as a load.
+ */
+export const waitForCompletedRound = async ({
+  agentBuilder,
+  request,
+  conversationId,
+  roundId,
+  logger,
+  signal,
+}: {
+  agentBuilder: AgentBuilderPluginStart | undefined;
+  request: KibanaRequest;
+  conversationId: string;
+  roundId: string;
+  logger: Pick<Logger, 'debug' | 'warn'>;
+  signal?: AbortSignal;
+}): Promise<boolean> => {
+  for (let attempt = 0; attempt <= COMPLETED_ROUND_WAIT_DELAYS_MS.length; attempt++) {
+    if (attempt > 0) {
+      await sleep(COMPLETED_ROUND_WAIT_DELAYS_MS[attempt - 1], signal);
+      if (signal?.aborted) return false;
+    }
+    const loaded = await loadInvestigationRound({
+      agentBuilder,
+      request,
+      conversationId,
+      roundId,
+      // A round that is not saved yet is the expected case here, not a warning.
+      logger: { debug: logger.debug.bind(logger), warn: logger.debug.bind(logger) },
+      signal,
+      retryDelaysMs: [],
+    });
+    if (loaded.source === 'conversation_unreadable') return false;
+    if (
+      loaded.source === 'persisted_round' &&
+      loaded.status === ConversationRoundStatus.completed
+    ) {
+      return true;
+    }
+  }
+  return false;
 };
