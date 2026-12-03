@@ -11,7 +11,7 @@ These are product calls. Each one needs an owner and a sentence on the issue bef
 1. **Host-key exceptions.** Default is a host key pinned on the connector. Decide who may turn on trust-on-first-use or skip verification: the connector editor, or a deployment operator who first enables the exception in `kibana.yml`.
 2. **Direct execute API.** Decide whether `.ssh` may be executed through the public Actions execute API. Workflow-only means a server-side block and a test. Supported means the docs say so.
 3. **Agent Builder.** Product keeps it. An attached agent may use this connector, including when no user is present. `AgentBuilderConnectorFeatureId` stays. Removal is not the mitigation.
-4. **Execution payloads.** Decide the default readers see: run status and selected non-sensitive metadata. Raw command, env, stdout, stderr, and downloaded file contents are an explicit opt-in under an enforced access policy. Separately, decide what the engine must keep so a later step or a resumed run still works, and publish who can read that copy. [infosec#30175](https://github.com/elastic/infosec/issues/30175) does not settle SSH payload access.
+4. **Execution payloads.** Left to a separate discussion, not this branch. Execution read privilege and private workflows already decide who can open a run. Those readers still receive the raw command, env, stdout, stderr, and downloaded file contents. The open question is whether that is the payload policy, or those contents need their own opt-in, and what the engine must keep so a later step or a resumed run still works. [infosec#30175](https://github.com/elastic/infosec/issues/30175) does not settle SSH payload access.
 5. **Audit shape.** Decide whether to extend the existing Actions execution event or emit a dedicated event. The record must carry principal, connector, destination, operation, and outcome, correlated to the workflow run or request id. Credentials stay out. Decide whether remote paths are included. For `ssh.run`, the Actions call succeeding and the remote job’s final outcome are separate facts.
 6. **FIPS.** Confirm with the FIPS owners whether the connector is supported in FIPS-mode Kibana. Supported means the negotiated crypto is validated on the shipped runtime. Unsupported means the connector is withheld in that mode.
 7. **Managed deployments.** Before `.ssh` is offered on Cloud or serverless, verify which projects can execute it and which destinations the Kibana process can actually reach. `xpack.actions.allowedHosts` filters the hostname string only and defaults to `*`.
@@ -49,13 +49,11 @@ These are product calls. Each one needs an owner and a sentence on the issue bef
 
 ### TH04 — payload disclosure
 
-- Default the execution UI and the step read API to status plus the non-sensitive metadata chosen in decision 4.
-- Gate raw step input, command output, and downloaded contents behind the explicit opt-in and its access check.
-- Document retention: what is stored, for how long, and which privilege reads it. A smaller download cap still stores a small secret.
+- Left out. Decision 4 is a separate discussion. This branch does not hide the command, logs, or downloaded file from readers who can already open the execution.
 
 ### TH05 — network reach
 
-- Document that self-managed operators set `xpack.actions.allowedHosts` and egress rules for the destinations they intend. Hostname allowlisting does not constrain the resolved IP or the port.
+- [x] Document that self-managed operators set `xpack.actions.allowedHosts` and egress rules for the destinations they intend. Hostname allowlisting does not constrain the resolved IP or the port.
 - Complete the managed-deployment check in decision 7 before enabling `.ssh` there. Logs Essentials already omits `.ssh` from `xpack.actions.enabledActionTypes`. The other checked serverless configs leave that setting unset.
 
 ### TH02 — who can exercise the account
@@ -91,7 +89,7 @@ One comment, after the decisions above are made:
 - Q3: pin by default. Ticket link. Any remaining trust-on-first-use is the exception from decision 1.
 - Q4: skip stays off by default, and the exception is visible and audited. Ticket link, plus who may enable it.
 - Q5: Agent Builder stays on this connector. No removal ticket. Per-call confirmation stays an Agent Builder tool change and is not in this branch.
-- Q6: the execution-payload default and its ticket.
+- Q6: the execution-payload default is a separate discussion. No ticket in this reply.
 - Q7: the audit shape and its ticket.
 - Q8: `allowedHosts` plus egress, and the managed-deployment check before enablement.
 - For each row in the table above: a ticket link, or a sentence that accepts the risk.

@@ -1,0 +1,46 @@
+---
+navigation_title: "SSH"
+type: reference
+description: "Use the SSH connector to run a shell command or transfer a file on a remote host as a saved SSH account."
+applies_to:
+  stack: preview 9.7
+  serverless: preview
+---
+
+# SSH connector [ssh-action-type]
+
+The SSH connector opens an SSH session from {{kib}} to a remote host. A workflow or an agent can run a shell command or transfer a file as the account saved on the connector.
+
+Workflow steps are `ssh.run`, `ssh.uploadFile`, and `ssh.downloadFile`.
+
+## Create connectors in {{kib}} [define-ssh-ui]
+
+You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
+
+### Connector configuration [ssh-connector-configuration]
+
+SSH connectors have the following configuration properties:
+
+Host
+:   The remote host, as a hostname or IP address, with an optional port. The default port is 22. Examples: `shell.example.com`, `shell.example.com:2222`, `192.0.2.10`, `[2001:db8::1]:22`. Before connecting, {{kib}} checks the hostname against [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings). The port is not part of that check.
+
+Username
+:   The SSH account. Commands and file transfers run as this account.
+
+Authentication
+:   A private key, or a password. Password authentication requires a pinned host key.
+
+Host key
+:   The server public key, as an OpenSSH line (`ssh-ed25519 AAAA...`) or the base64 key from that line. {{kib}} compares the key the server presents with this pin before login. Skip verification is off unless you turn it on. Skipping verification does not authenticate the server.
+
+## Connector networking [ssh-connector-networking]
+
+On a self-managed deployment, set both of the following for each destination this connector should reach.
+
+[`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings)
+:   A list of hostnames {{kib}} may connect to. It defaults to `["*"]`, which allows any hostname. Before each SSH connection, {{kib}} compares the hostname string on the connector with this list. The comparison does not resolve DNS and does not include the port. An allowed name can resolve to any address, and any port on that name passes this check. An empty list `[]` blocks the connection.
+
+Egress
+:   The network where {{kib}} runs must allow outbound TCP to the host and port. `xpack.actions.allowedHosts` is not a firewall. A hostname that passes the allowlist is still unreachable when egress blocks it. A destination that egress allows is still refused when its hostname is not in the list, unless the list is `["*"]`.
+
+Limit addresses and ports in the egress rules. This allowlist cannot do that.
