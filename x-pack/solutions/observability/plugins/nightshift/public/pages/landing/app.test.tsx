@@ -20,6 +20,7 @@ import { useInvestigationSections } from '../../data/investigations/use_investig
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from '../../data/investigations/use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
+import { useDefaultConnectorOnlyBanner } from './use_default_connector_only_banner';
 
 jest.mock('../../data/investigations/use_investigation_sections');
 jest.mock('@kbn/agentic-investigations-plugin/public', () => ({
@@ -31,6 +32,7 @@ jest.mock('../../components/entities/investigation/use_investigation_assignees',
   useInvestigationAssignees: () => () => null,
 }));
 jest.mock('./use_detection_setup_banner');
+jest.mock('./use_default_connector_only_banner');
 jest.mock('../../components/ui/time_range_picker', () => ({
   NightshiftTimeRangePicker: ({
     start,
@@ -52,6 +54,8 @@ const mockUseInvestigationSections = useInvestigationSections as jest.Mock;
 const mockUseKibana = useKibana as jest.Mock;
 const mockUsePageReady = usePageReady as jest.Mock;
 const mockUseDetectionSetupBanner = useDetectionSetupBanner as jest.Mock;
+const mockUseDefaultConnectorOnlyBanner = useDefaultConnectorOnlyBanner as jest.Mock;
+const dismissDefaultConnectorOnlyBanner = jest.fn();
 
 const makeInvestigation = (
   id: string,
@@ -242,6 +246,11 @@ describe('NightshiftApp', () => {
       isVisible: false,
       dismiss: dismissDetectionSetupBanner,
     });
+    dismissDefaultConnectorOnlyBanner.mockClear();
+    mockUseDefaultConnectorOnlyBanner.mockReturnValue({
+      isVisible: false,
+      dismiss: dismissDefaultConnectorOnlyBanner,
+    });
     mockUseKibana.mockReturnValue({
       services: {
         analytics,
@@ -402,6 +411,30 @@ describe('NightshiftApp', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(dismissDetectionSetupBanner).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the default connector only banner, linking to GenAI Settings, and dismisses it', () => {
+    mockUseDefaultConnectorOnlyBanner.mockReturnValue({
+      isVisible: true,
+      dismiss: dismissDefaultConnectorOnlyBanner,
+    });
+
+    renderApp();
+
+    expect(screen.getByTestId('nightshiftDefaultConnectorOnlyBanner')).toHaveTextContent(
+      'Nightshift is blocked by the "Default connector only" setting'
+    );
+    expect(
+      screen.getByTestId('nightshiftDefaultConnectorOnlyBannerOpenSettingsButton')
+    ).toHaveAttribute('href', '/app/management/ai/genAiSettings');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss this callout' }));
+    expect(dismissDefaultConnectorOnlyBanner).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the default connector only banner when the hook reports it hidden', () => {
+    renderApp();
+
+    expect(screen.queryByTestId('nightshiftDefaultConnectorOnlyBanner')).not.toBeInTheDocument();
   });
 
   it('shows the unavailable callout and reports ready when the optional plugin is absent', () => {
