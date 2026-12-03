@@ -215,6 +215,14 @@ export const configSchema = schema.object(
     unsafe: schema.object({
       authenticate_background_task_utilization: schema.boolean({ defaultValue: true }),
       exclude_task_types: schema.arrayOf(schema.string(), { defaultValue: [] }),
+      /* PoC: per task type fairness when claiming. Unset keeps the current claim order. */
+      claim_fairness: schema.maybe(
+        schema.oneOf([
+          schema.literal('type_guarantee'),
+          schema.literal('type_guarantee_capped'),
+          schema.literal('type_equal_share'),
+        ])
+      ),
     }),
     /* The threshold percenatge for workers experiencing version conflicts for shifting the polling interval. */
     version_conflict_threshold: schema.number({

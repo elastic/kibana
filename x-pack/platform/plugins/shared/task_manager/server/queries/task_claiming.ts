@@ -28,6 +28,7 @@ import type { TaskPartitioner } from '../lib/task_partitioner';
 import { createWrappedLogger } from '../lib/wrapped_logger';
 import type { TaskExecutionControlState } from '../execution_control';
 import { DEFAULT_EXECUTION_CONTROL_STATE } from '../execution_control';
+import type { ClaimFairnessMode } from '../task_claimers/lib/select_tasks_fairly';
 
 export type { ClaimOwnershipResult } from '../task_claimers';
 export interface TaskClaimingOpts {
@@ -41,6 +42,9 @@ export interface TaskClaimingOpts {
   taskPartitioner: TaskPartitioner;
   // Runtime task execution control (pause/resume). Defaults to unpaused.
   getExecutionControlState?: () => TaskExecutionControlState;
+  // PoC: per task type fairness when claiming (unset keeps the current claim order)
+  claimFairness?: ClaimFairnessMode;
+  getUsedCapacityByType?: (taskType: string) => number;
 }
 
 export interface OwnershipClaimingOpts {
@@ -90,6 +94,8 @@ export class TaskClaiming {
   private readonly getExecutionControlState: () => TaskExecutionControlState;
   private readonly taskClaimer: TaskClaimerFn;
   private readonly taskPartitioner: TaskPartitioner;
+  private readonly claimFairness?: ClaimFairnessMode;
+  private readonly getUsedCapacityByType?: (taskType: string) => number;
 
   /**
    * Constructs a new TaskStore.
@@ -102,6 +108,8 @@ export class TaskClaiming {
     this.maxAttempts = opts.maxAttempts;
     this.taskStore = opts.taskStore;
     this.getAvailableCapacity = opts.getAvailableCapacity;
+    this.claimFairness = opts.claimFairness;
+    this.getUsedCapacityByType = opts.getUsedCapacityByType;
     this.logger = createWrappedLogger({ logger: opts.logger, tags: ['taskClaiming'] });
     this.taskClaimingBatchesByType = this.partitionIntoClaimingBatches(this.definitions);
     this.taskMaxAttempts = Object.fromEntries(this.normalizeMaxAttempts(this.definitions));
@@ -187,6 +195,8 @@ export class TaskClaiming {
           excludedTaskTypes: [...this.staticExcludedTaskTypes, ...executionControl.pausedTaskTypes],
           logger: this.logger,
           taskPartitioner: this.taskPartitioner,
+          claimFairness: this.claimFairness,
+          getUsedCapacityByType: this.getUsedCapacityByType,
         };
         const result = await this.taskClaimer(opts);
         return asOk(result);

@@ -1094,6 +1094,84 @@ describe('TaskStore', () => {
       expect(result.docs[0]).not.toHaveProperty('apiKey');
     });
 
+    test('merges the next due tasks of every type from a terms aggregation and removes duplicates', async () => {
+      esClient.msearch.mockResponse({
+        took: 0,
+        responses: [
+          {
+            hits: {
+              hits: [
+                { _id: 'task:task1', _seq_no: 1, _primary_term: 1, _source: { task: mockTask } },
+              ],
+            },
+            took: 0,
+            _shards: { failed: 0, successful: 1, total: 1 },
+            timed_out: false,
+            status: 200,
+          },
+          {
+            hits: { hits: [] },
+            aggregations: {
+              by_type: {
+                buckets: [
+                  {
+                    key: 'typeA',
+                    heads: {
+                      hits: {
+                        hits: [
+                          // also returned by the first search
+                          {
+                            _id: 'task:task1',
+                            _seq_no: 1,
+                            _primary_term: 1,
+                            _source: { task: mockTask },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                  {
+                    key: 'typeB',
+                    heads: {
+                      hits: {
+                        hits: [
+                          {
+                            _id: 'task:task2',
+                            _seq_no: 7,
+                            _primary_term: 2,
+                            _source: { task: { ...mockTask, taskType: 'typeB' } },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            took: 0,
+            _shards: { failed: 0, successful: 1, total: 1 },
+            timed_out: false,
+            status: 200,
+          },
+        ],
+      } as estypes.MsearchResponse);
+
+      const result = await store.msearch([{}, { size: 0, aggs: {} }]);
+
+      expect(result.docs).toHaveLength(2);
+      expect(result.typesWithDueTasks).toBe(2);
+      expect(result.versionMap.get('task2')).toEqual({
+        esId: 'task:task2',
+        seqNo: 7,
+        primaryTerm: 2,
+      });
+    });
+
+    test('does not report types with due tasks when no aggregation was asked for', async () => {
+      const { result } = await testMsearch([{}], [{ hits: [] }]);
+      expect(result.typesWithDueTasks).toBeUndefined();
+    });
+
     test('returns the stored cost of claim candidates as a TaskCost', async () => {
       const { result } = await testMsearch(
         [{}],

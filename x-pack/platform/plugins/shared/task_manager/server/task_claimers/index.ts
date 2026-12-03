@@ -17,6 +17,7 @@ import type { ConcreteTaskInstance } from '../task';
 import { claimAvailableTasksMget } from './strategy_mget';
 import { CLAIM_STRATEGY_MGET } from '../config';
 import type { TaskPartitioner } from '../lib/task_partitioner';
+import type { ClaimFairnessMode } from './lib/select_tasks_fairly';
 
 export interface TaskClaimerOpts {
   getCapacity: (taskType?: string | undefined) => number;
@@ -29,6 +30,8 @@ export interface TaskClaimerOpts {
   taskMaxAttempts: Record<string, number>;
   logger: Logger;
   taskPartitioner: TaskPartitioner;
+  claimFairness?: ClaimFairnessMode;
+  getUsedCapacityByType?: (taskType: string) => number;
 }
 
 export interface ClaimOwnershipResult {

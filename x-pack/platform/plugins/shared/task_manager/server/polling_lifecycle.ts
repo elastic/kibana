@@ -313,6 +313,8 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
       definitions,
       logger: this.logger,
       getAvailableCapacity: (taskType?: string) => this.pool.availableCapacity(taskType),
+      claimFairness: config.unsafe.claim_fairness,
+      getUsedCapacityByType: (taskType: string) => this.pool.getUsedCapacityByType(taskType),
       taskPartitioner,
       // Until the initial control-document read settles, the pause state is
       // unknown, so treat execution as paused. This ensures a node that

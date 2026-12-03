@@ -30,7 +30,7 @@ import type {
   PartialConcreteTaskInstance,
   TaskClaimCandidate,
 } from '../task';
-import { TaskStatus, TaskCost } from '../task';
+import { TaskStatus, TaskCost, TaskPriority } from '../task';
 import { TASK_MANAGER_TRANSACTION_TYPE } from '../task_running';
 import { TASK_MANAGER_MARK_AS_CLAIMED } from '../queries/task_claiming';
 import type { TaskClaim } from '../task_events';
@@ -49,9 +49,15 @@ import {
 } from '../queries/mark_available_tasks_as_claimed';
 
 import type { TaskStore, SearchOpts } from '../task_store';
+import {
+  CLAIM_CANDIDATE_SOURCE_EXCLUDES,
+  CLAIM_HEADS_AGG,
+  CLAIM_HEADS_BY_TYPE_AGG,
+} from '../task_store';
 import { isOk, asOk } from '../lib/result_type';
 import { isUnreadableTaskError } from '../lib/errors';
 import { selectTasksByCapacity } from './lib/task_selector_by_capacity';
+import { selectTasksFairly } from './lib/select_tasks_fairly';
 import { getTaskCost } from './lib/get_task_cost';
 import type { TaskPartitioner } from '../lib/task_partitioner';
 import { getRetryAt } from '../lib/get_retry_at';
@@ -68,9 +74,16 @@ interface OwnershipClaimingOpts {
   taskMaxAttempts: Record<string, number>;
   taskPartitioner: TaskPartitioner;
   logger: Logger;
+  // PoC: also fetch the next due tasks of every unlimited task type, this many per type
+  headsPerType?: number;
 }
 
 const SIZE_MULTIPLIER_FOR_TASK_FETCH = 4;
+
+// PoC: number of slots handed out on this node, so type_guarantee_capped can alternate
+let fairnessSlotCounter = 0;
+// heads per type fetched in the guarantee modes: the head plus one spare in case it is stale
+const GUARANTEE_HEADS_PER_TYPE = 2;
 
 export async function claimAvailableTasksMget(
   opts: TaskClaimerOpts
@@ -102,13 +115,13 @@ export async function claimAvailableTasksMget(
 
 async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershipResult> {
   const { getCapacity, claimOwnershipUntil, batches, events$, taskStore, taskPartitioner } = opts;
-  const { definitions, excludedTaskTypes, taskMaxAttempts } = opts;
+  const { definitions, excludedTaskTypes, taskMaxAttempts, claimFairness } = opts;
   const logger = createWrappedLogger({ logger: opts.logger, tags: [claimAvailableTasksMget.name] });
   const initialCapacity = getCapacity();
   const stopTaskTimer = startTaskTimer();
 
   // get a list of candidate tasks to claim, with their version info
-  const { docs, versionMap } = await searchAvailableTasks({
+  const { docs, versionMap, typesWithDueTasks } = await searchAvailableTasks({
     definitions,
     taskTypes: new Set(definitions.getAllTypes()),
     excludedTaskTypePatterns: excludedTaskTypes,
@@ -123,6 +136,11 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
     taskMaxAttempts,
     taskPartitioner,
     logger,
+    headsPerType: !claimFairness
+      ? undefined
+      : claimFairness === 'type_equal_share'
+        ? initialCapacity
+        : GUARANTEE_HEADS_PER_TYPE,
   });
 
   if (docs.length === 0)
@@ -167,15 +185,33 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
   const leftOverTasks: TaskClaimCandidate[] = [];
   const tasksWithMalformedData: TaskClaimCandidate[] = [];
 
-  let capacityAccumulator = 0;
-  for (const task of candidateTasks) {
-    const taskCost = getTaskCost(task, definitions);
-    if (capacityAccumulator + taskCost <= initialCapacity) {
-      tasksToRun.push(task);
-      capacityAccumulator += taskCost;
-    } else {
-      leftOverTasks.push(task);
-      capacityAccumulator = initialCapacity;
+  let reorderedSlots = 0;
+  if (claimFairness) {
+    const fair = selectTasksFairly({
+      mode: claimFairness,
+      tasks: candidateTasks,
+      capacity: initialCapacity,
+      getCost: (task) => getTaskCost(task, definitions),
+      getPriority: (task) =>
+        task.priority ?? definitions.get(task.taskType)?.priority ?? TaskPriority.Standard,
+      getUsedCapacityByType: opts.getUsedCapacityByType ?? (() => 0),
+      slotCounter: fairnessSlotCounter,
+    });
+    fairnessSlotCounter = fair.slotCounter;
+    reorderedSlots = fair.reorderedSlots;
+    tasksToRun.push(...fair.selected);
+    leftOverTasks.push(...fair.leftOver);
+  } else {
+    let capacityAccumulator = 0;
+    for (const task of candidateTasks) {
+      const taskCost = getTaskCost(task, definitions);
+      if (capacityAccumulator + taskCost <= initialCapacity) {
+        tasksToRun.push(task);
+        capacityAccumulator += taskCost;
+      } else {
+        leftOverTasks.push(task);
+        capacityAccumulator = initialCapacity;
+      }
     }
   }
 
@@ -264,7 +300,11 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
 
   // TODO: need a better way to generate stats
   const missing = missingTasks.length + deletedDuringClaim;
-  const message = `task claimer claimed: ${fullTasksToRun.length}; stale: ${staleTasks.length}; conflicts: ${conflicts}; missing: ${missing}; capacity reached: ${leftOverTasks.length}; updateErrors: ${bulkUpdateErrors}; getErrors: ${bulkGetErrors}; malformed data errors: ${tasksWithMalformedData.length}`;
+  const message = `task claimer claimed: ${fullTasksToRun.length}; stale: ${staleTasks.length}; conflicts: ${conflicts}; missing: ${missing}; capacity reached: ${leftOverTasks.length}; updateErrors: ${bulkUpdateErrors}; getErrors: ${bulkGetErrors}; malformed data errors: ${tasksWithMalformedData.length}${
+    claimFairness
+      ? `; fairness: ${claimFairness}; types with due tasks: ${typesWithDueTasks}; reordered slots: ${reorderedSlots}`
+      : ''
+  }`;
   logger.debug(message);
 
   // build results
@@ -333,6 +373,7 @@ async function markUnreadableTasksAsFailed({
 interface SearchAvailableTasksResponse {
   docs: TaskClaimCandidate[];
   versionMap: Map<string, ConcreteTaskInstanceVersion>;
+  typesWithDueTasks?: number;
 }
 
 let lastPartitionWarningLog: number | undefined;
@@ -347,6 +388,7 @@ async function searchAvailableTasks({
   size,
   taskPartitioner,
   logger,
+  headsPerType,
 }: OwnershipClaimingOpts): Promise<SearchAvailableTasksResponse> {
   const excludedTaskTypes = new Set(getExcludedTaskTypes(definitions, excludedTaskTypePatterns));
   const claimPartitions = buildClaimPartitions({
@@ -404,6 +446,30 @@ async function searchAvailableTasks({
       size,
       seq_no_primary_term: true,
     });
+
+    // PoC fairness: also fetch the next due tasks of every unlimited type, so that a type
+    // with few due tasks is not hidden behind a type with many
+    if (headsPerType) {
+      searches.push({
+        query: queryUnlimitedTasks,
+        size: 0,
+        aggs: {
+          [CLAIM_HEADS_BY_TYPE_AGG]: {
+            terms: { field: 'task.taskType', size: claimPartitions.unlimitedTypes.length },
+            aggs: {
+              [CLAIM_HEADS_AGG]: {
+                top_hits: {
+                  size: headsPerType,
+                  sort,
+                  seq_no_primary_term: true,
+                  _source: { excludes: CLAIM_CANDIDATE_SOURCE_EXCLUDES },
+                },
+              },
+            },
+          },
+        },
+      });
+    }
   }
 
   // add searches for limited types

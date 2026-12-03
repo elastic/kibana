@@ -600,6 +600,77 @@ describe('TaskClaiming', () => {
       expect(result.docs.map((doc) => doc.apiKey)).toEqual(['decryptedKey-0', 'decryptedKey-1']);
     });
 
+    test('does not search for the next due task of every type unless claim fairness is set', async () => {
+      const { args } = await testClaimAvailableTasks({
+        storeOpts: {},
+        taskClaimingOpts: {},
+        claimingOpts: { claimOwnershipUntil: new Date() },
+        hits: [generateFakeTasks(1)],
+      });
+      expect(args.search.some((search) => 'aggs' in search)).toBe(false);
+    });
+
+    test('with claim fairness set, searches for the next due task of every type and claims a lone type first', async () => {
+      const store = taskStoreMock.create({ taskManagerId: 'test-test' });
+      store.convertToSavedObjectIds.mockImplementation((ids) => ids.map((id) => `task:${id}`));
+
+      // sorted by due time: the report tasks are all due before the only yawn task
+      const fetchedTasks = [
+        mockInstance({ id: `id-1`, taskType: 'report' }),
+        mockInstance({ id: `id-2`, taskType: 'report' }),
+        mockInstance({ id: `id-3`, taskType: 'report' }),
+        mockInstance({ id: `id-4`, taskType: 'yawn' }),
+      ];
+      const { versionMap, docLatestVersions } = getVersionMapsFromTasks(fetchedTasks);
+      store.msearch.mockResolvedValueOnce({ docs: fetchedTasks, versionMap, typesWithDueTasks: 2 });
+      store.getDocVersions.mockResolvedValueOnce(docLatestVersions);
+      const claimed = [fetchedTasks[0], fetchedTasks[3]];
+      store.bulkPartialUpdate.mockResolvedValueOnce(claimed.map(getPartialUpdateResult));
+      store.bulkGet.mockResolvedValueOnce(claimed.map(asOk));
+
+      const taskClaiming = new TaskClaiming({
+        logger: taskManagerLogger,
+        strategy: CLAIM_STRATEGY_MGET,
+        definitions: taskDefinitions,
+        taskStore: store,
+        excludedTaskTypes: [],
+        maxAttempts: 2,
+        // report costs 2 and yawn costs 1: capacity 3 fits one report task and the yawn task
+        getAvailableCapacity: () => 3,
+        claimFairness: 'type_guarantee',
+        getUsedCapacityByType: () => 0,
+        taskPartitioner,
+      });
+
+      const resultOrErr = await taskClaiming.claimAvailableTasksIfCapacityIsAvailable({
+        claimOwnershipUntil: new Date(),
+      });
+      const result = unwrap(resultOrErr) as ClaimOwnershipResult;
+
+      // without fairness yawn would stay behind the report tasks that are due before it
+      expect(store.bulkPartialUpdate.mock.calls[0][0].map((update) => update.id)).toEqual([
+        'id-1',
+        'id-4',
+      ]);
+      expect(result.docs.map((doc) => doc.id)).toEqual(['id-1', 'id-4']);
+
+      const searches = store.msearch.mock.calls[0][0] as SearchOpts[];
+      const aggSearch = searches.find((search) => 'aggs' in search);
+      expect(aggSearch).toMatchObject({
+        size: 0,
+        aggs: {
+          by_type: {
+            terms: { field: 'task.taskType' },
+            aggs: { heads: { top_hits: { size: 2, seq_no_primary_term: true } } },
+          },
+        },
+      });
+      expect(taskManagerLogger.debug).toHaveBeenCalledWith(
+        expect.stringContaining('fairness: type_guarantee; types with due tasks: 2'),
+        { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
+      );
+    });
+
     test('should handle no tasks to claim', async () => {
       const store = taskStoreMock.create({ taskManagerId: 'test-test' });
       store.convertToSavedObjectIds.mockImplementation((ids) => ids.map((id) => `task:${id}`));
