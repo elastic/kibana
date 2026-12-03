@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { EuiListGroup, EuiListGroupItem } from '@elastic/eui';
-import type { LinksListItem } from './types';
+import type { LinksListItem } from '../../types';
 
 export interface LinksListProps {
   readonly items: ReadonlyArray<LinksListItem>;
@@ -18,7 +18,6 @@ export interface LinksListProps {
 /**
  * Renders a list of links.
  */
-
 export const LinksList = ({ items }: LinksListProps) => {
   return (
     <EuiListGroup>
