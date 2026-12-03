@@ -49,8 +49,11 @@ const PRIORITY_ORDER = [
   endpoint('elastic', '.jina-reranker-v3.5'),
   endpoint('elastic', '.jina-reranker-v3'),
   endpoint('elastic', '.jina-reranker-v2-base-multilingual'),
-  endpoint('elastic', '.custom-eis-reranker'),
+];
+
+const UNSUPPORTED = [
   endpoint('elastic', '.jina-reranker-m0'),
+  endpoint('elastic', '.custom-eis-reranker'),
   endpoint('elasticsearch', 'local-reranker'),
   endpoint('cohere', 'cohere-reranker'),
 ];
@@ -88,7 +91,7 @@ describe('createRecallReranker', () => {
     it.each(
       PRIORITY_ORDER.map((preferred, position) => [
         preferred.inference_id,
-        [...PRIORITY_ORDER.slice(position)].reverse(),
+        [...UNSUPPORTED, ...PRIORITY_ORDER.slice(position)].reverse(),
       ])
     )('picks %s over every lower-priority endpoint', async (expected, available) => {
       esClient.inference.get.mockResolvedValue(endpoints(...available));
@@ -98,36 +101,18 @@ describe('createRecallReranker', () => {
       expect(rerankedWith()).toEqual([expected]);
     });
 
-    it('gives EIS priority only to the elastic service', async () => {
-      esClient.inference.get.mockResolvedValue(
-        endpoints(endpoint('cohere', '.jina-reranker-v3'), endpoint('elasticsearch', 'local'))
-      );
-
-      await rerank();
-
-      expect(rerankedWith()).toEqual(['local']);
-    });
-
-    it.each([
-      [
-        'EIS',
-        [endpoint('elastic', '.first-eis'), endpoint('elastic', '.second-eis')],
-        '.first-eis',
-      ],
-      ['Elasticsearch', [endpoint('elasticsearch', 'a'), endpoint('elasticsearch', 'b')], 'a'],
-      ['third-party', [endpoint('cohere', 'first'), endpoint('openai', 'second')], 'first'],
-    ])('keeps the first %s endpoint Elasticsearch lists', async (_tier, available, expected) => {
+    it.each<[string, InferenceInferenceEndpointInfo[]]>([
+      ['no endpoints', []],
+      ['only the m0 EIS reranker', [endpoint('elastic', '.jina-reranker-m0')]],
+      ['only another EIS reranker', [endpoint('elastic', '.custom-eis-reranker')]],
+      ['only a local Elasticsearch reranker', [endpoint('elasticsearch', 'local-reranker')]],
+      ['only a third-party reranker', [endpoint('cohere', 'cohere-reranker')]],
+      ['a supported ID on a non-elastic service', [endpoint('cohere', '.jina-reranker-v3')]],
+      ['only unsupported endpoints', UNSUPPORTED],
+    ])('throws without reranking when Elasticsearch has %s', async (_name, available) => {
       esClient.inference.get.mockResolvedValue(endpoints(...available));
 
-      await rerank();
-
-      expect(rerankedWith()).toEqual([expected]);
-    });
-
-    it('throws without reranking when Elasticsearch has no endpoints', async () => {
-      esClient.inference.get.mockResolvedValue(endpoints());
-
-      await expect(rerank()).rejects.toThrow(/rerank inference endpoint/);
+      await expect(rerank()).rejects.toThrow(/supported EIS rerank inference endpoint/);
       expect(esClient.inference.rerank).not.toHaveBeenCalled();
     });
 

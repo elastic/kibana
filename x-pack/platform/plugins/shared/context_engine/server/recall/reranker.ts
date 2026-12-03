@@ -21,20 +21,14 @@ const PREFERRED_ELASTIC_IDS = [
 
 const selectEndpointId = (
   endpoints: readonly InferenceInferenceEndpointInfo[]
-): string | undefined => {
-  const elastic = endpoints.filter(({ service }) => service === 'elastic');
-  const preferred = PREFERRED_ELASTIC_IDS.find((id) =>
-    elastic.some(({ inference_id: candidate }) => candidate === id)
+): string | undefined =>
+  PREFERRED_ELASTIC_IDS.find((id) =>
+    endpoints.some(
+      ({ service, inference_id: candidate }) => service === 'elastic' && candidate === id
+    )
   );
-  const selected =
-    elastic.find(({ inference_id: id }) => id !== '.jina-reranker-m0') ??
-    elastic[0] ??
-    endpoints.find(({ service }) => service === 'elasticsearch') ??
-    endpoints[0];
-  return preferred ?? selected?.inference_id;
-};
 
-/** Reranks candidates against a query with the best rerank inference endpoint Elasticsearch has. */
+/** Reranks candidates against a query with the highest-priority supported EIS rerank endpoint. */
 export const createRecallReranker = (esClient: ElasticsearchClient): RecallReranker => ({
   rerank: async ({ query, candidates }) => {
     if (candidates.length <= 1) {
@@ -46,7 +40,9 @@ export const createRecallReranker = (esClient: ElasticsearchClient): RecallReran
     });
     const inferenceId = selectEndpointId(endpoints);
     if (!inferenceId) {
-      throw new Error('Recall needs a rerank inference endpoint, and Elasticsearch has none');
+      throw new Error(
+        'Recall needs a supported EIS rerank inference endpoint, and Elasticsearch has none'
+      );
     }
     const response = await esClient.inference.rerank({
       inference_id: inferenceId,
