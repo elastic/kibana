@@ -22,7 +22,10 @@ import {
 import type { NavigationEntry, NavigationSection } from '@kbn/observability-shared-plugin/public';
 import { observabilityAppId } from '../../common';
 import { ALERTS_PATH } from '../../common/locators/paths';
-import { canReadV1Alerts, getObservabilityAlertsLinkTitle } from './get_alerts_nav_panel';
+import {
+  canReadV1Alerts,
+  getObservabilityAlertsLinkTitle,
+} from './get_alerts_nav_panel';
 
 // Directly below the Overview section (100), before the remaining top entries (102) and Streams (103).
 const ALERTING_SECTION_SORT_KEY = 101;

@@ -20,7 +20,7 @@ import { getObservabilityAlertingDeepLinks } from './get_observability_alerting_
 const SEARCHABLE: AppDeepLinkLocations[] = ['globalSearch', 'projectSideNav'];
 const ALERTS: AppDeepLinkLocations[] = [...SEARCHABLE, 'classicSideNav'];
 
-const capabilities = (features: Record<string, Record<string, boolean>>): Capabilities =>
+const capabilities = (features: Record<string, unknown>): Capabilities =>
   ({
     navLinks: {},
     management: {},
@@ -130,6 +130,31 @@ describe('getObservabilityAlertingDeepLinks', () => {
         [OBSERVABILITY_ALERTING_ACTION_POLICIES_DEEP_LINK_ID]: [],
         [OBSERVABILITY_ALERTING_EXECUTION_HISTORY_DEEP_LINK_ID]: [],
       });
+    });
+
+    it('hides Alerts and Rules V1 from a security rules user', () => {
+      const visibleIn = visibleInById(
+        capabilities({ securitySolutionRulesV4: { read_rules: true }, siem: { show: true } })
+      );
+
+      expect(visibleIn[OBSERVABILITY_ALERTING_ALERTS_DEEP_LINK_ID]).toEqual([]);
+      expect(visibleIn[OBSERVABILITY_ALERTING_RULES_V1_DEEP_LINK_ID]).toEqual([]);
+    });
+
+    it('offers Alerts in search and the project side nav for stack alerts only', () => {
+      const visibleIn = visibleInById(capabilities({ stackAlertsOnly: { show: true } }));
+
+      expect(visibleIn[OBSERVABILITY_ALERTING_ALERTS_DEEP_LINK_ID]).toEqual(SEARCHABLE);
+      expect(visibleIn[OBSERVABILITY_ALERTING_RULES_V1_DEEP_LINK_ID]).toEqual([]);
+    });
+
+    it.each([
+      ['data set quality', { dataQuality: { show: true } }],
+      ['the machine learning app', { navLinks: { ml: true } }],
+    ])('offers Rules V1 for %s', (_label, features) => {
+      const visibleIn = visibleInById(capabilities(features));
+
+      expect(visibleIn[OBSERVABILITY_ALERTING_RULES_V1_DEEP_LINK_ID]).toEqual(SEARCHABLE);
     });
 
     it('offers Alerts and Rules V1 to a v1 apm navLink user', () => {
