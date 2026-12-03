@@ -19,13 +19,7 @@
 
 import expect from '@kbn/expect';
 import { ESTestIndexTool, ES_TEST_INDEX_NAME } from '@kbn/alerting-api-integration-helpers';
-import {
-  ALERT_INSTANCE_ID,
-  ALERT_MUTED,
-  ALERT_STATUS,
-  ALERT_UUID,
-  SPACE_IDS,
-} from '@kbn/rule-data-utils';
+import { ALERT_INSTANCE_ID, ALERT_MUTED, ALERT_STATUS, SPACE_IDS } from '@kbn/rule-data-utils';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import { getUrlPrefix, ObjectRemover, getEventLog } from '../../../../common/lib';
 
