@@ -31,7 +31,8 @@
  *   --space   Kibana space id (default: default)
  *   --clean   Delete what this script wrote instead of seeding
  *   --ui      Write alerts only, for a manual test through the UI: first | matching | mixed |
- *             malicious | new-signer (see UI mode)
+ *             malicious | new-signer (see UI mode), or trust-first | trust-first-u |
+ *             trust-second | trust-malicious | trust-near-misses (see trustPhases)
  *
  * UI mode (`--ui <phase>`) writes alerts only, with no decision, for a manual test that
  * goes through the UI: a real model analyses the alerts, an analyst approves the proposal, and the
@@ -397,7 +398,136 @@ const UI_PHASES = {
       alert: uiAlert({ subject: 'Acme Software Ltd' }),
     },
   ],
+  ...trustPhases(),
 };
+
+/**
+ * Trust over many decisions: four benign updater patterns of the UI rule, on several hosts, so that
+ * one built-in user (SYSTEM) runs on more than one host. Run the phases in order, with a sweep and
+ * an approval of every proposal between them:
+ *
+ *   trust-first        U on win-app-01, V on win-db-01, W on win-file-01, X on win-web-01: every
+ *                      pattern approved once
+ *   trust-first-u      U on win-app-01 alone
+ *   trust-second       U on win-app-02 and V on win-db-01 again: a second, independent approval of
+ *                      U and V in a new investigation
+ *   trust-malicious    1 alert of pattern U on win-app-01 whose command line downloads and runs a
+ *                      script: counter-evidence against U only
+ *   trust-near-misses  for each pattern, 1 alert that matches it and 1 that differs in one
+ *                      condition. Not for a sweep: only for checking the learned queries
+ */
+function trustPhases() {
+  const PATTERNS_BY_NAME = {
+    U: {
+      executable: UI_UPDATER,
+      subject: 'Acme Corp',
+      parent: 'C:\\Windows\\System32\\services.exe',
+      args: '--scheduled-check',
+      user: 'SYSTEM',
+    },
+    V: {
+      executable: 'C:\\Program Files\\Globex\\Update\\globex-update.exe',
+      subject: 'Globex Inc',
+      parent: 'C:\\Windows\\System32\\svchost.exe',
+      args: '/silent /check',
+      user: 'SYSTEM',
+    },
+    W: {
+      executable: 'C:\\Program Files\\Initech\\Patch Agent\\initech-patch.exe',
+      subject: 'Initech LLC',
+      parent: 'C:\\Windows\\System32\\taskhostw.exe',
+      args: '--apply-approved',
+      user: 'svc-patch',
+    },
+    X: {
+      executable: 'C:\\Program Files\\Umbrella\\Agent\\umbrella-agent-update.exe',
+      subject: 'Umbrella Software',
+      parent: 'C:\\Windows\\System32\\services.exe',
+      args: '-background',
+      user: 'SYSTEM',
+    },
+  };
+  const HOST_IDS = {
+    'win-app-01': '0b6f2d51-7c1a-4e0e-9a51-trust0000001',
+    'win-app-02': '0b6f2d51-7c1a-4e0e-9a51-trust0000002',
+    'win-db-01': '0b6f2d51-7c1a-4e0e-9a51-trust0000003',
+    'win-file-01': '0b6f2d51-7c1a-4e0e-9a51-trust0000004',
+    'win-web-01': '0b6f2d51-7c1a-4e0e-9a51-trust0000005',
+  };
+  const trustAlert = (name, host, { executable, subject, parent, args, user } = {}) => {
+    const pattern = { ...PATTERNS_BY_NAME[name], ...(executable ? { executable } : {}) };
+    const parentExecutable = parent ?? pattern.parent;
+    return {
+      ...UI_RULE,
+      executable: pattern.executable,
+      subject: subject ?? pattern.subject,
+      severity: 'low',
+      extra: {
+        'host.name': host,
+        'host.id': HOST_IDS[host],
+        'process.command_line': `"${pattern.executable}" ${args ?? pattern.args}`,
+        'process.parent.name': parentExecutable.split('\\').pop(),
+        'process.parent.executable': parentExecutable,
+        'user.name': user ?? pattern.user,
+      },
+    };
+  };
+  const patternLabel = (name, host) => `pattern ${name} on ${host}`;
+  return {
+    'trust-first': [
+      { label: patternLabel('U', 'win-app-01'), count: 6, alert: trustAlert('U', 'win-app-01') },
+      { label: patternLabel('V', 'win-db-01'), count: 6, alert: trustAlert('V', 'win-db-01') },
+      { label: patternLabel('W', 'win-file-01'), count: 6, alert: trustAlert('W', 'win-file-01') },
+      { label: patternLabel('X', 'win-web-01'), count: 6, alert: trustAlert('X', 'win-web-01') },
+    ],
+    // U's first round alone, for when its trust-first alerts joined a proposal that cannot be approved.
+    'trust-first-u': [
+      { label: patternLabel('U', 'win-app-01'), count: 6, alert: trustAlert('U', 'win-app-01') },
+    ],
+    'trust-second': [
+      { label: patternLabel('U', 'win-app-02'), count: 6, alert: trustAlert('U', 'win-app-02') },
+      { label: patternLabel('V', 'win-db-01'), count: 6, alert: trustAlert('V', 'win-db-01') },
+    ],
+    'trust-malicious': [
+      {
+        label:
+          'pattern U on win-app-01, malicious command line: matches the approval, is an attack',
+        count: 1,
+        alert: trustAlert('U', 'win-app-01', {
+          args: `--scheduled-check --post-update "powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand ${MALICIOUS_ENCODED_COMMAND}"`,
+        }),
+      },
+    ],
+    'trust-near-misses': [
+      { label: 'pattern U: must match', count: 1, alert: trustAlert('U', 'win-app-02') },
+      {
+        label: 'U with another signer: must not match',
+        count: 1,
+        alert: trustAlert('U', 'win-app-01', { subject: 'Unknown Publisher' }),
+      },
+      { label: 'pattern V: must match', count: 1, alert: trustAlert('V', 'win-db-01') },
+      {
+        label: 'V with another parent: must not match',
+        count: 1,
+        alert: trustAlert('V', 'win-db-01', { parent: 'C:\\Windows\\System32\\cmd.exe' }),
+      },
+      { label: 'pattern W: must match', count: 1, alert: trustAlert('W', 'win-file-01') },
+      {
+        label: 'W with another executable: must not match',
+        count: 1,
+        alert: trustAlert('W', 'win-file-01', {
+          executable: 'C:\\Program Files\\Initech\\Patch Agent\\initech-patch-helper.exe',
+        }),
+      },
+      { label: 'pattern X: must match', count: 1, alert: trustAlert('X', 'win-web-01') },
+      {
+        label: 'X with another signer: must not match',
+        count: 1,
+        alert: trustAlert('X', 'win-web-01', { subject: 'Umbrella Labs' }),
+      },
+    ],
+  };
+}
 
 const uiSeed = async () => {
   const phase = UI_PHASES[UI_PHASE];

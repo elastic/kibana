@@ -415,6 +415,88 @@ describe('triage store decisions step', () => {
     await run({});
 
     expect(written(bulk)[1].attributes).not.toHaveProperty('memory_id');
+    expect(written(bulk)[1].attributes.approvals).toEqual([
+      expect.objectContaining({
+        investigation_id: 'conversation-1',
+        proposal_id: 'proposal-1',
+        approver: 'analyst',
+        alert_count: 3,
+      }),
+    ]);
+  });
+
+  describe('the approvals a re-approval keeps', () => {
+    const id = `fp-decision-${hashOf('a.exe')}`;
+    const inForce = (attributes: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+      _id: id,
+      found: true,
+      _source: {
+        type: 'security.fp_decision',
+        expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+        attributes: { decision: 'false_positive', ...attributes },
+        ...extra,
+      },
+    });
+    const earlier = {
+      investigation_id: 'conversation-0',
+      proposal_id: 'proposal-0',
+      approver: 'analyst',
+      decided_at: '2026-12-01T00:00:00.000Z',
+      alert_count: 6,
+    };
+
+    it('appends the new approval to those the replaced decision kept', async () => {
+      const { run, bulk } = setup({
+        alerts: alertsOf([['a.exe', 3]]),
+        replacedDecisions: [inForce({ approvals: [earlier] })],
+      });
+
+      await run({});
+
+      expect(written(bulk)[1].attributes.approvals).toEqual([
+        earlier,
+        expect.objectContaining({ investigation_id: 'conversation-1', alert_count: 3 }),
+      ]);
+    });
+
+    it('counts a replaced decision stored without approvals as its own one approval', async () => {
+      const { run, bulk } = setup({
+        alerts: alertsOf([['a.exe', 3]]),
+        replacedDecisions: [inForce(earlier)],
+      });
+
+      await run({});
+
+      expect(
+        written(bulk)[1].attributes.approvals.map(
+          ({ investigation_id: investigationId }: { investigation_id: string }) => investigationId
+        )
+      ).toEqual(['conversation-0', 'conversation-1']);
+    });
+
+    it.each([
+      ['revoked', { governance: { lifecycle: { status: 'deleted' } } }],
+      ['expired', { expires_at: '2026-01-01T00:00:00.000Z' }],
+    ])('starts over when the replaced decision was %s', async (_, extra) => {
+      const { run, bulk } = setup({
+        alerts: alertsOf([['a.exe', 3]]),
+        replacedDecisions: [inForce({ approvals: [earlier] }, extra)],
+      });
+
+      await run({});
+
+      expect(written(bulk)[1].attributes.approvals).toEqual([
+        expect.objectContaining({ investigation_id: 'conversation-1' }),
+      ]);
+    });
+
+    it('keeps no approvals on a dismissal', async () => {
+      const { run, bulk } = setup({ alerts: alertsOf([['a.exe', 3]]) });
+
+      await run({ outcome: 'dismissed' });
+
+      expect(written(bulk)[1].attributes).not.toHaveProperty('approvals');
+    });
   });
 
   it('counts the decisions that failed and those that were stored', async () => {

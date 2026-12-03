@@ -31,6 +31,7 @@ export const DECISION_MEMORY_EVIDENCE_FIELDS = [
   'process.name',
   'process.parent.name',
   'host.name',
+  'host.id',
   'user.name',
   'kibana.alert.severity',
 ] as const;
@@ -62,6 +63,15 @@ export interface Verdict {
   factors: string[];
 }
 
+/** One analyst approval of a decision, as Alert Triage's store step records it (trust probe). */
+export interface DecisionApprovalRecord {
+  investigation_id: string;
+  proposal_id: string;
+  approver?: string;
+  decided_at: string;
+  alert_count: number;
+}
+
 export interface StoredDecisionDocument {
   id: string;
   expires_at: string;
@@ -76,6 +86,8 @@ export interface StoredDecisionDocument {
     proposal_id: string;
     investigation_id: string;
     approved_via?: string;
+    /** Every approval, oldest first. A decision stored without it was approved once. */
+    approvals?: DecisionApprovalRecord[];
   };
 }
 
@@ -174,6 +186,33 @@ const conditionLinesOf = ({ attributes }: StoredDecisionDocument): string[] => [
   ...attributes.condition.map((condition) => `- ${condition.replace('=', ' = ')}`),
 ];
 
+const approvalsOf = ({ attributes }: StoredDecisionDocument): DecisionApprovalRecord[] =>
+  attributes.approvals && attributes.approvals.length > 0
+    ? attributes.approvals
+    : [
+        {
+          investigation_id: attributes.investigation_id,
+          proposal_id: attributes.proposal_id,
+          ...(attributes.approver ? { approver: attributes.approver } : {}),
+          decided_at: attributes.decided_at,
+          alert_count: attributes.alert_count,
+        },
+      ];
+
+const approvalLinesOf = (approvals: readonly DecisionApprovalRecord[]): string[] =>
+  approvals.map(
+    ({
+      investigation_id: investigationId,
+      proposal_id: proposalId,
+      approver,
+      decided_at: at,
+      alert_count: count,
+    }) =>
+      `- Investigation ${investigationId}, proposal ${proposalId}: approved by ${
+        approver ?? 'an analyst'
+      } on ${at}, ${count} alerts closed.`
+  );
+
 const fieldsLine = (alertsIndex: string): string =>
   `The alerts are in index ${alertsIndex}. Fields: kibana.alert.rule.uuid, process.executable, process.code_signature.subject_name, process.code_signature.trusted, process.parent.executable, process.command_line, host.name, user.name, kibana.alert.severity, kibana.alert.workflow_status.`;
 
@@ -189,6 +228,7 @@ export const buildDecisionMemory = ({
   alertsIndex: string;
 }): DecisionMemory => {
   const { attributes } = decision;
+  const approvals = approvalsOf(decision);
 
   const content = [
     `Analyst-approved Alert Triage decision: alerts of rule ${ruleLabelOf(
@@ -202,6 +242,9 @@ export const buildDecisionMemory = ({
     }), not each condition separately. ${
       attributes.alert_count
     } alerts were closed. The decision records no reason of its own.`,
+    '',
+    `Approvals of this decision, oldest first (${approvals.length}). Each is an analyst's approval of a closure proposal in an Alert Triage investigation over the alerts it closed. A re-approval replaces the decision, which keeps this list; the alerts and verdicts below are the latest approval's:`,
+    ...approvalLinesOf(approvals),
     '',
     'The exact pattern the decision covers. All conditions must hold. Windows executable paths are compared case-insensitively, so the decision stores them lowercased; the signer is compared exactly:',
     ...conditionLinesOf(decision),
@@ -229,6 +272,10 @@ export const buildDecisionMemory = ({
       decided_at: attributes.decided_at,
       expires_at: decision.expires_at,
       ...(attributes.approved_via ? { approved_via: attributes.approved_via } : {}),
+      approval_count: String(approvals.length),
+      approval_investigation_ids: approvals
+        .map(({ investigation_id: investigationId }) => investigationId)
+        .join(','),
     },
   };
 };
