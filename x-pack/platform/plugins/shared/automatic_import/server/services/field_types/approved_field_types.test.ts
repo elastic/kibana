@@ -126,6 +126,26 @@ describe('pinApprovedFieldTypes', () => {
     ]);
   });
 
+  it('only reports approved fields whose values the saved pipeline could store', () => {
+    const { errors } = pinApprovedFieldTypes(
+      [field('source.ip', 'ip', true), field('event.severity', 'long', true)],
+      new Map([
+        ['source.ip', 'ip'],
+        ['event.severity', 'long'],
+      ]),
+      [
+        { source: { ip: '2001:::1' }, event: { severity: 'abc' } },
+        { source: { ip: '10.0.0.1' }, event: { severity: 3 } },
+      ],
+      [
+        { source: { ip: '2001:::1' }, event: { severity: 2 } },
+        { source: { ip: '10.0.0.1' }, event: { severity: 3 } },
+      ]
+    );
+
+    expect(errors.map(({ name }) => name)).toEqual(['event.severity']);
+  });
+
   it('reports approved fields that became objects or whose parent became a value', () => {
     expect(
       pinApprovedFieldTypes(

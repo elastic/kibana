@@ -79,22 +79,29 @@ export const findRemovedApprovedFields = (
 
 /**
  * Keeps approved fields at their approved type. A field that became an object, or whose values
- * can't be stored as the approved type, is reported.
+ * can't be stored as the approved type, is reported. Values the saved pipeline's output already
+ * couldn't store aren't reported, so they don't block unrelated edits.
  */
 export const pinApprovedFieldTypes = (
   fieldMapping: FieldMappingEntry[],
   approvedTypes: ReadonlyMap<string, string>,
-  documents: SampleDocument[]
+  documents: SampleDocument[],
+  savedDocuments: SampleDocument[] = []
 ): { fieldMapping: FieldMappingEntry[]; errors: FieldTypeError[] } => {
   const errors: FieldTypeError[] = findStructureConflicts(fieldMapping, approvedTypes).map(
     (name) => ({ name, issue: 'approved_field_locked', approved_type: approvedTypes.get(name) })
   );
-  const checkValues = (name: string, type: string, approvedType: string) => {
-    const { status, issue, failingDocuments, totalDocuments } = getFieldTypeCompatibility(
+  const getStatus = (name: string, type: string, docs: SampleDocument[]) =>
+    getFieldTypeCompatibility(
       type,
-      documents.map((document) => (document ? getFieldValue(document, name) : undefined))
+      docs.map((document) => (document ? getFieldValue(document, name) : undefined))
     );
-    if (status === 'certain_failure') {
+  const checkValues = (name: string, type: string, approvedType: string) => {
+    const { status, issue, failingDocuments, totalDocuments } = getStatus(name, type, documents);
+    if (
+      status === 'certain_failure' &&
+      getStatus(name, type, savedDocuments).status !== 'certain_failure'
+    ) {
       errors.push({
         name,
         issue,

@@ -1221,7 +1221,13 @@ export class AutomaticImportService {
       edited.overrides,
       [...draft.reverted, ...edited.reverted]
     );
-    const pinned = pinApprovedFieldTypes(overriddenMapping, approvedTypes, baseDocuments);
+    const savedDocuments = (attributes.result?.pipeline_docs ?? []).map(unwrapPipelineDoc);
+    const pinned = pinApprovedFieldTypes(
+      overriddenMapping,
+      approvedTypes,
+      baseDocuments,
+      savedDocuments
+    );
     const ruleErrors = [...collectRuleErrors(edited.overrides, baseDocuments), ...pinned.errors];
     if (ruleErrors.length > 0) return { fieldErrors: ruleErrors };
 
