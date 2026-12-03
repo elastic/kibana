@@ -6,11 +6,9 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import {
-  elasticsearchServiceMock,
-  httpServerMock,
-  loggingSystemMock,
-} from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
   MOBILE_SESSIONS_INDEX,
@@ -39,7 +37,7 @@ jest.mock('./sessions_privileges');
 type ScopedClient = ReturnType<typeof elasticsearchServiceMock.createScopedClusterClient>;
 type TaskManager = ReturnType<typeof taskManagerMock.createStart>;
 
-const settings = { frequency: '1m' };
+const settings = { frequency: '1m', concurrency: 2 };
 
 const esError = (statusCode: number, type: string) =>
   new errors.ResponseError({

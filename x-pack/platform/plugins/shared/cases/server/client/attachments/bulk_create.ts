@@ -63,7 +63,7 @@ const createAttachments = async (
 
     const [attachmentsWithIds, entities]: [
       Array<{ id: string } & UnifiedAttachmentPayload>,
-      OwnerEntity[]
+      OwnerEntity[],
     ] = decodedAttachments.reduce<
       [Array<{ id: string } & UnifiedAttachmentPayload>, OwnerEntity[]]
     >(
@@ -117,7 +117,7 @@ const createAttachments = async (
     const caseWithObservables = await extractAndAddObservables(
       caseId,
       decodedAttachments,
-      { settings },
+      { settings, owner },
       clientArgs
     );
 
