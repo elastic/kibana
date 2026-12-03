@@ -684,7 +684,7 @@ export type StructuredSecretYamlError =
   | 'circular-reference'
   | 'unsupported-object';
 
-function isPlainObject(node: object): boolean {
+export function isPlainObject(node: object): boolean {
   const proto = Object.getPrototypeOf(node);
   return proto === Object.prototype || proto === null;
 }

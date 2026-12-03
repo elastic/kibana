@@ -22,7 +22,10 @@ import {
   PACKAGE_POLICY_SECRET_IDS_MAX_SIZE,
   PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH,
 } from '../../../common/constants';
-import { validateStructuredSecretYaml } from '../../../common/services/validate_package_policy';
+import {
+  isPlainObject,
+  validateStructuredSecretYaml,
+} from '../../../common/services/validate_package_policy';
 import {
   doesPackageHaveIntegrations,
   getInputEffectiveName,
@@ -650,11 +653,6 @@ type SecretExtractionPlan =
       values: string[];
     };
 
-function isPlainObject(node: object): boolean {
-  const proto = Object.getPrototypeOf(node);
-  return proto === Object.prototype || proto === null;
-}
-
 function assertValidProvidedStructuredSecretRefs(secretPaths: SecretPathWithType[]) {
   for (const secretPath of secretPaths) {
     const refValue = secretPath.value.value;
@@ -778,9 +776,15 @@ function prepareSecretExtractions(secretPaths: SecretPathWithType[]): SecretExtr
       continue;
     }
 
+    if (typeof secretPath.value.value !== 'string') {
+      throw new PackagePolicyRequestError(
+        `Invalid YAML in secret variable "${secretPath.path.join('.')}"`
+      );
+    }
+
     let parsed: unknown;
     try {
-      parsed = parse(String(secretPath.value.value));
+      parsed = parse(secretPath.value.value);
     } catch {
       // Fail closed: disabled streams skip YAML validation, so swallowing parse errors would
       // leave malformed secret values in plaintext. Omit the parser message so malformed secret

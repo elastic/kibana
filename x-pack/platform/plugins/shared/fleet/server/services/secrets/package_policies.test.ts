@@ -3035,40 +3035,49 @@ describe('Package policy secrets', () => {
       expect(esClientMock.transport.request).not.toHaveBeenCalled();
     });
 
-    it('does not treat truthy non-boolean isSecretRef as a provided secret reference', async () => {
-      const policy = {
-        inputs: [
-          {
-            type: 'synthetics/http',
-            policy_template: 'synthetics',
-            enabled: true,
-            streams: [
-              {
-                enabled: true,
-                data_stream: { dataset: 'http', type: 'synthetics' },
-                vars: {
-                  'check.request.headers': {
-                    type: 'yaml',
-                    value: {
-                      isSecretRef: 1,
-                      ids: ['own-1'],
-                      yaml: 'Authorization: "$co.elastic.secret{victim}"\n',
+    it('rejects non-string values (such as malformed secret ref objects) in YAML secret variables', async () => {
+      for (const nonStringValue of [
+        {
+          isSecretRef: 1,
+          ids: ['own-1'],
+          yaml: 'Authorization: "$co.elastic.secret{victim}"\n',
+        },
+        { Authorization: 'Bearer raw-object' },
+      ]) {
+        const policy = {
+          inputs: [
+            {
+              type: 'synthetics/http',
+              policy_template: 'synthetics',
+              enabled: true,
+              streams: [
+                {
+                  enabled: true,
+                  data_stream: { dataset: 'http', type: 'synthetics' },
+                  vars: {
+                    'check.request.headers': {
+                      type: 'yaml',
+                      value: nonStringValue,
                     },
                   },
                 },
-              },
-            ],
-          },
-        ],
-      } as unknown as NewPackagePolicy;
+              ],
+            },
+          ],
+        } as unknown as NewPackagePolicy;
 
-      const result = await extractAndWriteSecrets({
-        packagePolicy: policy,
-        packageInfo: yamlSecretPackage,
-        esClient: esClientMock,
-      });
+        await expect(
+          extractAndWriteSecrets({
+            packagePolicy: policy,
+            packageInfo: yamlSecretPackage,
+            esClient: esClientMock,
+          })
+        ).rejects.toThrow(
+          /^Invalid YAML in secret variable "inputs\.0\.streams\.0\.vars\.check\.request\.headers"$/
+        );
+      }
 
-      expect(result.secretReferences).not.toContainEqual({ id: 'own-1' });
+      expect(esClientMock.transport.request).not.toHaveBeenCalled();
     });
   });
 });
