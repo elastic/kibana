@@ -50,7 +50,11 @@ export interface SpacesListViewProps {
   readonly onSelect: SelectableListProps['onSelect'];
 }
 
-export const mapSpaceToSelectableItem = (space: SpaceItem, activeId: string, allowSpaceSolutionVisibility: boolean): SelectableListItem => ({
+export const mapSpaceToSelectableItem = (
+  space: SpaceItem,
+  activeId: string,
+  allowSpaceSolutionVisibility: boolean
+): SelectableListItem => ({
   id: space.id,
   label: space.name,
   checked: space.id === activeId,
@@ -59,7 +63,7 @@ export const mapSpaceToSelectableItem = (space: SpaceItem, activeId: string, all
   'data-test-subj': `space-${space.id}`,
 });
 
-const createSpacesListStyles = ({ euiTheme}: Pick<UseEuiTheme, 'euiTheme'>) => {
+const createSpacesListStyles = ({ euiTheme }: Pick<UseEuiTheme, 'euiTheme'>) => {
   return {
     spacesListTitle: css`
       border-bottom: 0;
