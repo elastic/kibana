@@ -97,22 +97,34 @@ const getDegradedReasons = ({
 
 /**
  * Why the space is stalled. Busy ticks after the last finished run show the workflow still fires
- * while a run that never ends holds the space.
+ * while a run that never ends holds the space; refused ticks show it fires and the engine turns it
+ * away, and the latest one says why.
  */
 const getStalledReason = ({
   latest,
-  busyInARow,
+  busy: busyCount,
+  refused,
 }: {
   latest: HealthRunSummary | undefined;
-  busyInARow: number;
+  /** The busy ticks since the last finished run. */
+  busy: number;
+  /** The refused ticks since the last finished run, newest first. */
+  refused: HealthRunSummary[];
 }): string => {
   const lastRun =
     latest === undefined
       ? 'No run in the last hour.'
       : `No run in the last ${STALLED_AFTER_MINUTES} minutes; the last one ended at ${latest['@timestamp']}.`;
-  return busyInARow === 0
-    ? lastRun
-    : `${lastRun} ${busyInARow} tick(s) since found the space held by a run that has not ended.`;
+  const busy =
+    busyCount === 0
+      ? ''
+      : ` ${busyCount} tick(s) since found the space held by a run that has not ended.`;
+  const [lastRefusal] = refused;
+  const refusals =
+    lastRefusal === undefined
+      ? ''
+      : ` ${refused.length} tick(s) since were refused; the latest: ${lastRefusal.error}`;
+  return `${lastRun}${busy}${refusals}`;
 };
 
 const getStatus = ({
@@ -159,8 +171,9 @@ export const computeHealth = ({
     }),
   }));
   const strategies = evaluated.map(({ health }) => health);
-  // A run that threw before any strategy ran fails the space, not a strategy. Busy runs did nothing.
-  const ran = summaries.filter(({ status }) => status !== 'busy');
+  // A run that threw before any strategy ran fails the space, not a strategy. Busy and refused
+  // ticks did nothing.
+  const ran = summaries.filter(({ status }) => status !== 'busy' && status !== 'refused');
   const thrownInARow = countLeading(ran, ({ error }) => error !== undefined);
   const degradedReasons = [
     ...(thrownInARow >= FAILURES_IN_A_ROW
@@ -169,7 +182,7 @@ export const computeHealth = ({
     ...evaluated.flatMap(getDegradedReasons),
   ];
   // A run that never ends keeps the lock renewed and turns every tick busy, so busy ticks do not
-  // count as runs here either.
+  // count as runs here either, nor do refused ones.
   const [latest] = ran;
   const isStalled =
     latest === undefined ||
@@ -180,9 +193,15 @@ export const computeHealth = ({
     isStalled,
     isDegraded: degradedReasons.length > 0,
   });
+  // Everything newer than the last run is a busy or refused tick.
+  const sinceLastRun = summaries.slice(
+    0,
+    latest === undefined ? undefined : summaries.indexOf(latest)
+  );
   const stalledReason = getStalledReason({
     latest,
-    busyInARow: countLeading(summaries, ({ status: runStatus }) => runStatus === 'busy'),
+    busy: sinceLastRun.filter(({ status: runStatus }) => runStatus === 'busy').length,
+    refused: sinceLastRun.filter(({ status: runStatus }) => runStatus === 'refused'),
   });
 
   return {
