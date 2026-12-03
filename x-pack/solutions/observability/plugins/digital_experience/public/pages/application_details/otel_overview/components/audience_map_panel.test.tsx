@@ -140,8 +140,13 @@ describe('AudienceMapPanel', () => {
     expect(state).toContain('FROM digital-experience-sessions-browser-*');
     expect(state).toContain('PERCENTILE(web_vital_histograms.lcp::tdigest, 75)');
     expect(state).not.toContain('FROM logs-');
-    // The usage's query scopes the summaries, which have no time field.
+    // The range comes from Lens's time range, so the map follows any time picker it is opened in,
+    // and the usage's query scopes the application.
+    expect(state).toContain(
+      'start_time <= TO_DATETIME(?_tend) AND end_time >= TO_DATETIME(?_tstart)'
+    );
     expect(JSON.stringify(attributes.state.filters)).toContain('"service.name":"shop"');
+    expect(JSON.stringify(attributes.state.filters)).not.toContain('start_time');
   });
 
   it('waits for the usage, which tells whether the map reads the summaries or the events', () => {

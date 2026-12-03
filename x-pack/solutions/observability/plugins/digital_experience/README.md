@@ -830,10 +830,13 @@ query whose `filter` is the scope of the summaries (`summariesScopeQuery`):
   (`withWebVitals`).
 - The breakdowns and their segments (`sessions_breakdowns.ts`): the page loads, LCP and INP p75 and
   JS errors of each browser, system, device and country, a `FORK` branch each and one for the
-  totals. The usage search then leaves them out (`withBreakdowns`), and the usage response carries
-  the scope of the summaries (`summariesQuery`).
+  totals. Every country is read and bounded, as the map shades each one, and the list shows the
+  first 50. The usage search then leaves them out (`withBreakdowns`), and the usage response
+  carries the application's scope without the range (`summariesQuery`).
 - The country map, which takes that scope as the filter of its ES|QL Lens query
-  (`audienceMapSummariesQuery`). The map waits for the usage to know which source to draw.
+  (`audienceMapSummariesQuery`) and the sessions that overlap Lens's own time range (`?_tstart`,
+  `?_tend`), so the map follows the time of wherever it is opened, such as Discover or a case. The
+  map waits for the usage to know which source to draw.
 
 ES|QL takes a percentile of a `histogram` field only cast to `tdigest` or `exponential_histogram`
 (`PERCENTILE(field::tdigest, 75)`, Elasticsearch 9.4); without the cast, the p75 of the sessions'

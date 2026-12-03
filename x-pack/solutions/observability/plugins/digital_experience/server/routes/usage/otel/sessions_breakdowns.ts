@@ -95,12 +95,14 @@ export const sessionsBreakdownsQuery = ({
   ];
   const branch = (name: BreakdownName) => {
     const [field, size] = BREAKDOWN_FIELDS[name];
+    // Every country, as the map shades each one and the bound has to hold for all of them; the list
+    // shows the first ones.
+    const limit = name === 'countries' ? '' : `\n        | LIMIT ${size}`;
     return `(WHERE ${field} IS NOT NULL
         | STATS ${rows.join(COLUMN_SEPARATOR)}
           BY name = ${field}
         | WHERE page_loads > 0
-        | SORT page_loads DESC, name ASC
-        | LIMIT ${size}
+        | SORT page_loads DESC, name ASC${limit}
         | EVAL breakdown = ${escapeStringValue(name)})`;
   };
   return esql(
@@ -149,12 +151,14 @@ const toSessionsBreakdowns = (
   total: SessionsBreakdownsRow,
   rows: readonly SessionsBreakdownsRow[]
 ): SessionsBreakdowns => {
-  // `FORK` keeps no order across its branches' rows, so each breakdown is sorted again.
+  // `FORK` keeps no order across its branches' rows, so each breakdown is sorted again, and cut to
+  // the rows it lists: the countries come whole, for the bound.
   const itemsOf = (name: BreakdownName) =>
     rows
       .filter(({ breakdown }) => breakdown === name)
       .map(toItem)
-      .sort((a, b) => b.pageLoads - a.pageLoads);
+      .sort((a, b) => b.pageLoads - a.pageLoads)
+      .slice(0, BREAKDOWN_FIELDS[name][1]);
   return {
     breakdowns: {
       pageLoads: valueOf(total.page_loads),

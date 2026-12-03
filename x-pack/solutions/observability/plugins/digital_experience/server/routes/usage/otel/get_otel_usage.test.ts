@@ -175,17 +175,41 @@ describe('getOtelUsage', () => {
         { name: 'ES', pageLoads: 30, lcpP75Ms: 2000, inpP75Ms: 120, jsErrors: 2 },
       ]);
       expect(usage.hasCountryVitals).toBe(true);
+      // The map's scope: the application without the range, which the map takes from its time range.
       expect(JSON.stringify(usage.summariesQuery)).toContain('"service.name":"shop"');
+      expect(JSON.stringify(usage.summariesQuery)).not.toContain('start_time');
       const [[{ query, filter }]] = client.esql.query.mock.calls;
       expect(query).toContain('FROM digital-experience-sessions-browser-*');
       expect(query).toContain('| FORK');
       // The sessions' histograms merge, cast for ES|QL's PERCENTILE.
       expect(query).toContain('lcp = PERCENTILE(web_vital_histograms.lcp::TDIGEST, 75)');
       expect(query).toContain('BY name = `user_agent`.browser');
-      expect(filter).toEqual(usage.summariesQuery);
+      expect(JSON.stringify(filter)).toContain('"service.name":"shop"');
+      expect(JSON.stringify(filter)).toContain('start_time');
+      // Every country, for the bound: the map shades each one.
+      expect(query).toContain(
+        'BY name = geo.country_iso | WHERE page_loads > 0 | SORT page_loads DESC, name ASC | EVAL'
+      );
       const logsAggs = JSON.stringify(client.search.mock.calls[0][0]?.aggs);
       expect(logsAggs).not.toContain('"browsers"');
       expect(logsAggs).not.toContain('segmentSignals');
+    });
+
+    it('bounds every country the map shades, and lists the first 50', async () => {
+      const countries = Array.from({ length: 60 }, (_, index) =>
+        row('countries', `C${index}`, 200 - index, 2000)
+      );
+      const listed = setup([...sessionsRows(4), ...countries]);
+      const { breakdowns } = await getOtelUsage({ esClient: listed.esClient, ...OVERVIEW });
+      expect(breakdowns.countries).toHaveLength(50);
+      expect(breakdowns.countries[0].name).toBe('C0');
+
+      // The 60th country, which the list leaves out, has 5 of its 141 page loads from the sessions
+      // crossing the edges.
+      countries[59] = row('countries', 'C59', 141, 2000, 5);
+      const bounded = setup([...sessionsRows(4), ...countries]);
+      const { summariesQuery } = await getOtelUsage({ esClient: bounded.esClient, ...OVERVIEW });
+      expect(summariesQuery).toBeNull();
     });
 
     it('keeps a row under 50 page loads, which one session moves by more than 2%', async () => {

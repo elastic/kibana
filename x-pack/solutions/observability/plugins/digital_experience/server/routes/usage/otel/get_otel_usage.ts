@@ -11,7 +11,7 @@ import { pickerEnvironments } from '../../../lib/otel/environments';
 import { summariesCoverPeriod } from '../../../services/sessions/summaries_cover';
 import type { SummariesReach } from '../../../services/sessions/summaries_reach';
 import type { ApplicationSearch } from '../../application_tab_route';
-import { canReadSummaries, summariesScopeQuery } from '../../overview/otel/summary_filters';
+import { canReadSummaries, summariesFiltersQuery } from '../../overview/otel/summary_filters';
 import { USAGE_SEARCH_SPAN_NAME } from '../constants';
 import { usageSearch, type UsageSearchOptions } from './search_request';
 import { getSessionsBreakdowns } from './sessions_breakdowns';
@@ -63,7 +63,7 @@ export const getOtelUsage = async (
     serviceName: searchParams.serviceName,
     ...toUsage(aggregations),
     ...fromSummaries,
-    summariesQuery: fromSummaries ? summariesScopeQuery(searchParams) : null,
+    summariesQuery: fromSummaries ? summariesFiltersQuery(searchParams) : null,
     environments: sortEnvironments(pickerEnvironments(aggregations)),
   };
 };

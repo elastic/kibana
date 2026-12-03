@@ -111,8 +111,9 @@ export interface ApplicationUsage {
 export interface ApplicationUsageResponse extends ApplicationUsage {
   serviceName: string;
   /**
-   * The query of the session summaries that the breakdowns, their segments and `hasCountryVitals`
-   * read, which the country map reads too; `null` when they come from the events.
+   * The sessions whose summaries the breakdowns, their segments and `hasCountryVitals` read, which
+   * the country map reads too, without the range, which the map takes from its time range; `null`
+   * when they come from the events.
    */
   summariesQuery: estypes.QueryDslQueryContainer | null;
   /** The environments with browser data, whatever the `environment` filter, for the picker. */

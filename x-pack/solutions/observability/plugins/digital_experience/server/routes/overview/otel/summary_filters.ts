@@ -12,7 +12,8 @@ import {
   type OverviewFilterName,
   type OverviewFilters,
 } from '../../../../common/overview_filters';
-import { SESSION_FACET_FIELDS, sessionScopeFilters } from '../../sessions/list_sessions';
+import { environmentFilter } from '../../../lib/helpers/environment';
+import { SESSION_FACET_FIELDS, sessionOverlapFilters } from '../../sessions/list_sessions';
 
 /**
  * The summary field of each Overview filter the session summaries have too, which they fill from
@@ -54,26 +55,44 @@ export interface SummariesScope {
   filters?: OverviewFilters;
 }
 
+/** The summaries' environment field, as the Sessions list reads it. */
+const ENVIRONMENT_FIELD = 'environment';
+
+const applicationClauses = ({
+  serviceName,
+  environment,
+  filters = {},
+}: Omit<SummariesScope, 'start' | 'end'>): QueryDslQueryContainer[] => [
+  { term: { 'service.name': serviceName } },
+  environmentFilter([ENVIRONMENT_FIELD], environment),
+  ...summaryFilterClauses(filters),
+];
+
+/**
+ * The sessions of the application in the environment, narrowed by the filters the summaries have,
+ * whatever their time: the country map's query takes the range from Lens's time range, so that a
+ * map opened elsewhere follows its time picker.
+ */
+export const summariesFiltersQuery = (
+  scope: Omit<SummariesScope, 'start' | 'end'>
+): QueryDslQueryContainer => ({ bool: { filter: applicationClauses(scope) } });
+
 /**
  * The sessions of the application that overlap the period, in the environment and narrowed by the
  * filters the summaries have, as the `filter` of a summaries query.
  */
 export const summariesScopeQuery = ({
-  serviceName,
   start,
   end,
-  environment,
-  filters = {},
+  ...scope
 }: SummariesScope): QueryDslQueryContainer => ({
   bool: {
     filter: [
-      ...sessionScopeFilters({
-        serviceName,
+      ...applicationClauses(scope),
+      ...sessionOverlapFilters({
         start: new Date(start).toISOString(),
         end: new Date(end).toISOString(),
-        environment,
       }),
-      ...summaryFilterClauses(filters),
     ],
   },
 });
