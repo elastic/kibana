@@ -162,7 +162,9 @@ export const createRemoteHostRunCommandStepDefinition = ({ getActionsStart }: De
       maxWaitMs: 60000,
     },
     start: async (context) => {
-      const { command } = context.input;
+      // The engine still renders `input.command`. The step runs the unrendered field,
+      // so a {{ }} in the command is text on the host rather than shell.
+      const command = context.rawInput.command;
       const connectorId = context.config['connector-id'];
 
       if (typeof command !== 'string' || command.trim().length === 0) {

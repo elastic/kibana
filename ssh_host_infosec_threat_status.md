@@ -2,7 +2,7 @@
 
 Source: [elastic/infosec#30627](https://github.com/elastic/infosec/issues/30627), against [kibana#283740](https://github.com/elastic/kibana/pull/283740).
 
-In scope is the SSH connector, its form, its schema, and the `ssh.*` steps. Out of scope is shared platform code: the Actions framework (`create`, `update`, the connector audit event, the sub-action executor, the public execute route) and the workflow execution engine (what a run stores and who can read it). One engine change is under consideration: pass `ssh.run` `command` through without rendering.
+In scope is the SSH connector, its form, its schema, and the `ssh.*` steps. Out of scope is shared platform code: the Actions framework (`create`, `update`, the connector audit event, the sub-action executor, the public execute route) and the workflow execution engine (what a run stores and who can read it).
 
 ## Already in the branch
 
@@ -26,7 +26,7 @@ In scope is the SSH connector, its form, its schema, and the `ssh.*` steps. Out 
 | TH02 per-call confirmation for the generic agent tool | Out of scope | That tool's confirmation policy defaults to `never` in Agent Builder. Changing it is an Agent Builder tool change. |
 | TH03 document fixed commands, env for dynamic values, upload replaces a file, output is untrusted | Built | Step docs for `ssh.run`, `ssh.uploadFile`, and `ssh.downloadFile`. Examples keep the command, connector id, and paths fixed. Dynamic values go through `env`. The docs say upload replaces a file and that command output and downloaded content are untrusted. |
 | TH03 require an absolute path | Built | Upload, download, and `ssh.run` `cwd` reject a path that does not start with `/`. A relative path is no longer resolved from the SSH user's home or the job directory. |
-| TH03 stop the engine from templating untrusted text into `command` | Consider | Rendering still pastes an outside value into `command`, and the SSH account runs it. The fix under consideration is the workflow engine passing `command` through unrendered. Dynamic values stay in `env`, which is already stored as data. A script can still `eval` a variable. Connector id, working directory, and file path templating stay. |
+| TH03 stop the engine from templating untrusted text into `command` | Built | `ssh.run` executes the unrendered command. A `{{ }}` in `command` is sent to the host as text. Dynamic values stay in `env`, which is stored as data. A script can still `eval` a variable. Connector id, working directory, and file path templating stay. |
 | TH04 hide command, logs, and downloaded contents by default | Separate discussion | Execution read privilege and a private workflow already decide who can open the run. Those readers still receive the command, the logs, and the downloaded file. Whether that is the payload policy, or those contents need their own opt-in, is a separate discussion. Left out of this branch. |
 | TH05 document `allowedHosts` plus egress | Built | The SSH connector docs tell self-managed operators to set `xpack.actions.allowedHosts` and egress for the destinations they intend. The allowlist matches the hostname string. It does not resolve DNS and it does not include the port. |
 | TH05 make `allowedHosts` check the resolved IP | Out of scope | That comparison lives in Actions config. |
@@ -38,6 +38,6 @@ In scope is the SSH connector, its form, its schema, and the `ssh.*` steps. Out 
 
 ## Build
 
-TH01 is built except the audit event. TH07 is built except cancelling an in-flight connect, exec, or transfer, which is skipped. The TH03 step docs are written, and a remote path has to be absolute. Passing `command` through unrendered is under consideration. Hiding the command, logs, and downloaded file from execution readers is a separate discussion and is left out. The SSH connector docs cover `allowedHosts` and egress. TH06 keeps the SSH client from crashing Kibana or holding a connection, a transfer, or an unbounded buffer.
+TH01 is built except the audit event. TH07 is built except cancelling an in-flight connect, exec, or transfer, which is skipped. The TH03 step docs are written, a remote path has to be absolute, and `ssh.run` executes the unrendered command. Hiding the command, logs, and downloaded file from execution readers is a separate discussion and is left out. The SSH connector docs cover `allowedHosts` and egress. TH06 keeps the SSH client from crashing Kibana or holding a connection, a transfer, or an unbounded buffer.
 
 The TH01 audit gap stays open: a connector save still records who saved it and which connector, and does not record that host-key verification was skipped.

@@ -76,6 +76,7 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
   const createContext = (
     overrides: {
       input?: { command: string };
+      rawInput?: { command: string };
       state?: {
         jobId: string;
         stdoutOffset: number;
@@ -89,7 +90,7 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
     const base: StepHandlerContext<any, any> = {
       config: { 'connector-id': 'conn-1' },
       input,
-      rawInput: input,
+      rawInput: overrides.rawInput ?? input,
       contextManager: {
         getContext: jest.fn().mockReturnValue({
           execution: { id: 'exec-1' },
@@ -157,6 +158,22 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
       }
       return startHandler;
     };
+
+    it('executes the unrendered command', async () => {
+      const rawCommand = 'getent hosts "$HOST_NAME"';
+      await start()(
+        createContext({
+          input: { command: 'getent hosts "example.com; cat /etc/shadow"' },
+          rawInput: { command: rawCommand },
+        })
+      );
+
+      const uploaded = mockedUploadFile.mock.calls
+        .map((call) => (call[1] as { content?: string }).content ?? '')
+        .join('\n');
+      expect(uploaded).toContain(rawCommand);
+      expect(uploaded).not.toContain('cat /etc/shadow');
+    });
 
     it('returns an error when command is empty', async () => {
       const result = await start()(createContext({ input: { command: '   ' } }));

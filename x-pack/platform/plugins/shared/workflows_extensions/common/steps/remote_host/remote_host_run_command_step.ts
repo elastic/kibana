@@ -56,8 +56,9 @@ Run a fixed shell command on a remote host through an SSH connector. Keep \`comm
 \`connector-id\`, and any path fixed in the workflow. Pass dynamic values through fixed
 \`env\` names, and validate each value in the script before use.
 
-Templating untrusted text into \`command\` runs that text as the SSH user. A rendered
-\`connector-id\` can select another SSH connector the run principal may already execute.
+\`command\` is not rendered. A \`{{ }}\` in the command is sent to the host as text.
+A rendered \`connector-id\` can select another SSH connector the run principal may already execute.
+A rendered path can still name another file or directory. A script can still \`eval\` a variable.
 
 Write the step result to the file at \`$STEP_OUTPUT\` (string or JSON). That file
 becomes the step output. Standard output and stderr are captured to logs.
@@ -93,7 +94,7 @@ becomes the step output. Standard output and stderr are captured to logs.
 
 ## Inputs
 
-- **command** (required): Fixed shell command to execute on the remote host.
+- **command** (required): Shell command to execute on the remote host. This field is not rendered.
 - **env** (optional): Key-value map of environment variables exported before \`command\` runs. Keys must be valid shell identifiers. Use these for dynamic values.
 - **cwd** (optional): Absolute working directory for \`command\`. A relative path is rejected.
 
