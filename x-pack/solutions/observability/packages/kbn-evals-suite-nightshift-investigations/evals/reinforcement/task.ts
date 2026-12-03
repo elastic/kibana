@@ -694,7 +694,8 @@ const writtenByRun = (head: StoredTree | undefined, conversationId: string): boo
 /**
  * True when the run's writes reinforced an edge of the tree: the head is the run's, and an edge was
  * reinforced at or after `sinceMs`. A rejected submit writes no counts, and a later submit without
- * a causal path leaves the earlier reinforcement in place.
+ * a causal path leaves the earlier reinforcement in place. This relies on the specs running one
+ * example at a time, so no other conversation reinforces the tree during the run.
  */
 export const reinforcedByRun = (
   head: StoredTree | undefined,

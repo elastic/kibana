@@ -201,9 +201,10 @@ const formatArguments = (submission: SubmitArguments): string =>
  * trees. With `requireMerge` a submit must declare a merge, and with `requireCausalPath` a
  * confirmed response must reinforce the tree; both are round-level rules the caller sets for the
  * seeded tree only. `written` and `reinforced` are what the run's stored writes show: a tree the
- * run never wrote fails, and without `reinforced` a causal path on any submit counts. A merge or causal path from an earlier submit than the graded one is
- * checked against the submitted tree too. Whether those merges and paths are the right ones for
- * the investigation is the LLM judge's job.
+ * run never wrote fails, and without `reinforced` a causal path on any submit counts. A merge or
+ * causal path from an earlier submit than the graded one counts only when it holds on the
+ * submitted tree. Whether those merges and paths are the right ones for the investigation is the
+ * LLM judge's job.
  */
 export const gradeSubmissions = ({
   submissions,
@@ -255,13 +256,14 @@ export const gradeSubmissions = ({
         reinforced,
       })
     );
-    const mergeSource = submissions
-      .filter((submission) => declaresMerge(submission, treeId))
-      .at(-1);
-    if (mergeSource && mergeSource !== primary) {
-      problems.push(...mergeProblems(mergeSource, prior, submitted));
-    }
-    if (requireMerge && !mergeSource) {
+    // An earlier declaration that disagrees with the submitted tree was rejected or undone, so it
+    // is neither credited nor reported. The graded submit's own merges are checked above.
+    const creditedMerge = submissions.some(
+      (submission) =>
+        declaresMerge(submission, treeId) &&
+        mergeProblems(submission, prior, submitted).length === 0
+    );
+    if (requireMerge && !creditedMerge) {
       problems.push(`This round folds duplicate nodes in ${treeId}, but merged_nodes is empty.`);
     }
   }

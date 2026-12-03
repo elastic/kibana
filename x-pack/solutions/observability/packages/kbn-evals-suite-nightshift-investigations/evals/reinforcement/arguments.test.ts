@@ -485,21 +485,53 @@ describe('grading every submit for a tree', () => {
     expect(explanation).toContain('causal_path edges must carry ✅');
   });
 
-  it('fails an earlier merge that the submitted tree does not reflect', () => {
+  describe('an earlier merge the submitted tree does not reflect', () => {
     const mergeOnly: SubmitArguments = {
       symptom_trees: reinforcing.symptom_trees,
       traversals: [{ tree_id: TREE_ID, visited_path: ['S1', 'E1', 'D1'] }],
     };
-    const { score, explanation } = gradeSubmissions({
-      submissions: [mergeOnly, { ...noChange, traversals: mergeOnly.traversals }],
-      prior,
-      submitted: prior,
-      response: 'No cause was confirmed.',
-      requireMerge: true,
+    const retry: SubmitArguments = { ...noChange, traversals: mergeOnly.traversals };
+    const grade = (requireMerge: boolean) =>
+      gradeSubmissions({
+        submissions: [mergeOnly, retry],
+        prior,
+        submitted: prior,
+        response: 'No cause was confirmed.',
+        requireMerge,
+      });
+
+    it('is not credited when the round requires a merge', () => {
+      const { score, explanation } = grade(true);
+
+      expect(score).toBe(0);
+      expect(explanation).toContain('merged_nodes is empty');
     });
 
-    expect(score).toBe(0);
-    expect(explanation).toContain('E3 is still in the submitted tree');
+    it('is not reported when the retry dropped it and no merge is required', () => {
+      // The tool rejected the merge because E3 is still in the tree, and the retry dropped it.
+      const { score, explanation } = grade(false);
+
+      expect(explanation).not.toContain('E3 is still in the submitted tree');
+      expect(score).toBe(1);
+    });
+  });
+
+  it('does not report merges the tool rejected on a new tree once the retry drops them', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [
+        {
+          symptom_trees: [{ tree_id: TREE_ID, merged_nodes: [{ from: ['E3'], into: 'E2' }] }],
+          traversals: [{ tree_id: TREE_ID, visited_path: ['S1', 'E1', 'D1'] }],
+        },
+        { symptom_trees: [], traversals: [{ tree_id: TREE_ID, visited_path: ['S1', 'E1', 'D1'] }] },
+      ],
+      prior: undefined,
+      submitted,
+      response: 'No cause was confirmed.',
+    });
+
+    expect(explanation).not.toContain('no prior tree to merge');
+    expect(score).toBe(1);
   });
 
   it('grades the last submit that walked the tree when a later one names no traversal', () => {

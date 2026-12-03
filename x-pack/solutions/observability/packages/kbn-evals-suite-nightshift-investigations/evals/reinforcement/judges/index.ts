@@ -200,9 +200,13 @@ export const createMergedNodesEvaluator = ({
         explanation: output.execution_error || 'No submit arguments to judge.',
       };
     }
-    const treeIds = output.trees?.length
-      ? output.trees.map(({ tree_id: treeId }) => treeId)
-      : [output.tree_id ?? input.prior_tree?.tree_id].filter((id): id is string => Boolean(id));
+    // A replay's markdown holds only the seeded tree; a live run's holds every tree under a heading.
+    const seededId = input.prior_tree?.tree_id;
+    const treeIds = seededId
+      ? [seededId]
+      : output.trees?.length
+        ? output.trees.map(({ tree_id: treeId }) => treeId)
+        : [output.tree_id].filter((id): id is string => Boolean(id));
     const calls = submissionsForTrees(output.submissions, treeIds);
     const judged = await withActiveInferenceSpan(
       MERGED_NODES_EVALUATOR,
