@@ -216,19 +216,17 @@ describe('ContentListClientProvider', () => {
       });
     });
 
-    it('provides features from props with uiSettings page size merged', () => {
-      const features = {
-        sorting: { initialSort: { field: 'updatedAt', direction: 'desc' as const } },
-      };
+    it('resolves sorting and merges the uiSettings page size', () => {
+      const initialSort = { field: 'updatedAt', direction: 'desc' } as const;
 
       const { result } = renderHook(() => useContentListConfig(), {
-        wrapper: createWrapper({ features }),
+        wrapper: createWrapper({ features: { sorting: { initialSort } } }),
       });
 
       expect(result.current.features).toMatchObject({
-        ...features,
         pagination: { initialPageSize: 20 },
       });
+      expect(result.current.allowedSorts.defaultSort).toEqual(initialSort);
     });
 
     it('preserves explicit initialPageSize over uiSettings value', () => {
@@ -332,9 +330,9 @@ describe('ContentListClientProvider', () => {
         }),
       });
 
-      expect(result.current.features.sorting).toMatchObject({
-        fields: expect.arrayContaining([expect.objectContaining({ field: 'priority' })]),
-      });
+      expect(result.current.allowedSorts.options).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field: 'priority' })])
+      );
       await expect(
         findIds(result.current.dataSource, {
           filters: {},
@@ -356,13 +354,13 @@ describe('ContentListClientProvider', () => {
         }),
       });
 
-      expect(result.current.features.sorting).toMatchObject({
-        fields: expect.arrayContaining([
+      expect(result.current.allowedSorts.options).toEqual(
+        expect.arrayContaining([
           expect.objectContaining({ field: 'title' }),
           expect.objectContaining({ field: 'updatedAt' }),
           expect.objectContaining({ field: 'priority' }),
-        ]),
-      });
+        ])
+      );
     });
 
     it('applies built-in tag filters through shared filter dimensions', async () => {

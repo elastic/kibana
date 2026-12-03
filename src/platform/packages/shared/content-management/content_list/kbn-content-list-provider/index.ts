@@ -95,6 +95,7 @@ export type {
   SortState,
   SortDirection,
   SortingConfig,
+  AllowedSorts,
   UseContentListSortReturn,
   PaginationConfig,
   UseContentListPaginationReturn,

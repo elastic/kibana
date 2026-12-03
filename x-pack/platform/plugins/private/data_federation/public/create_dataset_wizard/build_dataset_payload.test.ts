@@ -12,7 +12,8 @@ import { emptyDatasetFormValues } from './dataset_form_initial_values';
 
 const buildSettings = (
   settings: Partial<CreateDatasetSettingsFormValues>,
-  unmanagedSettings: SerializableRecord
+  unmanagedSettings: SerializableRecord,
+  { fileExclusionsExplicitlyEmpty = false }: { fileExclusionsExplicitlyEmpty?: boolean } = {}
 ) => {
   const values = emptyDatasetFormValues();
   return buildDatasetPayload({
@@ -21,7 +22,7 @@ const buildSettings = (
     data_source: 'source-1',
     resource: 's3://bucket/*',
     settings: { ...values.settings, ...settings },
-    ui: { ...values.ui, unmanagedSettings },
+    ui: { ...values.ui, unmanagedSettings, fileExclusionsExplicitlyEmpty },
   }).settings;
 };
 
@@ -123,6 +124,30 @@ describe('buildDatasetPayload', () => {
       expect(
         buildSettings({ format: 'csv', mode: 'plain' }, { multi_value_syntax: 'none' })
       ).toEqual({ format: 'csv', mode: 'plain', multi_value_syntax: 'none' });
+    });
+  });
+
+  describe('WHEN the loaded dataset had an explicit empty file_exclusions', () => {
+    it('SHOULD keep the empty list while it is unchanged', () => {
+      expect(buildSettings({}, {}, { fileExclusionsExplicitlyEmpty: true })).toEqual({
+        file_exclusions: [],
+      });
+    });
+
+    it('SHOULD send the user-entered exclusions instead', () => {
+      expect(
+        buildSettings(
+          { file_exclusions: ['**/tmp/**'] },
+          {},
+          { fileExclusionsExplicitlyEmpty: true }
+        )
+      ).toEqual({ file_exclusions: ['**/tmp/**'] });
+    });
+  });
+
+  describe('WHEN file_exclusions was not explicitly empty', () => {
+    it('SHOULD omit an empty list so Elasticsearch applies its defaults', () => {
+      expect(buildSettings({ format: 'csv' }, {})).toEqual({ format: 'csv' });
     });
   });
 });
