@@ -874,22 +874,57 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
       });
     });
 
-    it.each(['*', 'fo?', '.hidden'])(
-      'skips data streams that use a namespace of %s',
-      async (namespace) => {
-        const permissions = (await storedPackagePoliciesToAgentPermissions(
-          packageInfoCache,
-          'default',
-          [
+    it('keeps a non-string compiled dataset', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', [
+        {
+          ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
+          inputs: [
             {
-              ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
-              namespace,
-            } as PackagePolicy,
-          ]
-        )) as Record<string, { indices?: unknown[] }>;
-        expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
-      }
-    );
+              type: 'test-logs',
+              enabled: true,
+              streams: [
+                {
+                  id: 'test-logs',
+                  enabled: true,
+                  data_stream: { type: 'logs', dataset: 'some-logs' },
+                  compiled_stream: { data_stream: { dataset: 2024 } },
+                },
+              ],
+            },
+          ],
+        } as PackagePolicy,
+      ]);
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [{ names: ['logs-2024-test'] }],
+        },
+      });
+    });
+
+    it('keeps a namespace with a leading dot', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', [
+        { ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0], namespace: '.prod' },
+      ]);
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [{ names: ['logs-some-logs-.prod'] }],
+        },
+      });
+    });
+
+    it.each(['*', 'fo?'])('skips data streams that use a namespace of %s', async (namespace) => {
+      const permissions = (await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'default',
+        [
+          {
+            ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
+            namespace,
+          } as PackagePolicy,
+        ]
+      )) as Record<string, { indices?: unknown[] }>;
+      expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
+    });
 
     describe('manifest index privileges', () => {
       beforeAll(() => {

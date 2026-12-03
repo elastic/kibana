@@ -71,10 +71,28 @@ function filterDataStreamIndexPrivileges(indices?: string[]): string[] | undefin
   return valid.length ? valid : undefined;
 }
 
-// A dataset or namespace used verbatim in an index name must not be a pattern:
-// no `*` or `?`, and no leading `.` or `/`.
-function isConcreteIndexNamePart(value: string | undefined): boolean {
-  return !!value && !/[*?]/.test(value) && !value.startsWith('.') && !value.startsWith('/');
+const INDEX_PATTERN_CHARACTERS = /[*?]/;
+
+// A dataset used verbatim in an index name must not be a pattern: no `*` or `?`, and
+// no leading `.` or `/`. Compiled stream datasets come from parsed YAML, so non-string
+// scalars (e.g. numbers) are checked in their string form.
+function isConcreteDataset(value: unknown): boolean {
+  if (value === undefined || value === null) {
+    return false;
+  }
+  const dataset = String(value);
+  return (
+    dataset.length > 0 &&
+    !INDEX_PATTERN_CHARACTERS.test(dataset) &&
+    !dataset.startsWith('.') &&
+    !dataset.startsWith('/')
+  );
+}
+
+// A namespace used verbatim in an index name must not contain `*` or `?`. It is the last
+// part of the index name, so a leading `.` (valid in a namespace) is literal.
+function isConcreteNamespace(value: string | undefined): boolean {
+  return !!value && !INDEX_PATTERN_CHARACTERS.test(value);
 }
 
 function dataStreamDeclaresTypeVar(dataStream: {
@@ -348,7 +366,7 @@ export function storedPackagePoliciesToAgentPermissions(
 
                   // The dataset is used verbatim in the index name unless the manifest
                   // marks it dynamic, so it must not be a pattern.
-                  if (!dynamicDataset && !isConcreteIndexNamePart(rawDataset)) {
+                  if (!dynamicDataset && !isConcreteDataset(rawDataset)) {
                     appContextService
                       .getLogger()
                       ?.warn(
@@ -443,7 +461,7 @@ export function storedPackagePoliciesToAgentPermissions(
 
     // The namespace is used verbatim in the index name unless the data stream is
     // dynamic_namespace or Fleet-unmanaged, so it must not be a pattern.
-    const namespaceIsConcrete = isConcreteIndexNamePart(namespace);
+    const namespaceIsConcrete = isConcreteNamespace(namespace);
     const dataStreamsWithValidNamespace = dataStreamsForPermissions.filter(
       (ds) =>
         namespaceIsConcrete ||
