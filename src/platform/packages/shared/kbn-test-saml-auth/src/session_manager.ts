@@ -11,6 +11,7 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import Url from 'url';
 import type { ServerlessProjectType } from '@kbn/es';
 import { createHash } from 'crypto';
+import { dirname, resolve } from 'path';
 import { fetchKibanaVersionHeaderString } from './fetch_kibana_version';
 import { isValidHostname, readCloudUsersFromFile } from './helper';
 import type { Session } from './saml_auth';
@@ -93,6 +94,7 @@ export class SamlSessionManager {
   private readonly supportedRoles?: SupportedRoles;
   private readonly cloudHostName?: string;
   private readonly cloudUsersFilePath: string;
+  private readonly cloudSessionCacheDir?: string;
   private readonly serverless?: SamlSessionManagerServerlessOptions;
   private readonly customSamlRealm?: CustomSamlRealmOptions;
 
@@ -112,6 +114,11 @@ export class SamlSessionManager {
       this.validateCloudHostName();
     }
     this.cloudUsersFilePath = options.cloudUsersFilePath;
+    // Cloud sessions are cached next to the users file, so that every test process started from
+    // the same checkout shares them.
+    this.cloudSessionCacheDir = options.cloudUsersFilePath
+      ? resolve(dirname(options.cloudUsersFilePath), 'cloud_sessions')
+      : undefined;
     this.sessionCache = new Map<Role, Session>();
     this.roleToUserMap = new Map<Role, User>();
     this.supportedRoles = options.supportedRoles;
@@ -252,6 +259,7 @@ Set env variable 'TEST_CLOUD=1' to run FTR against your Cloud deployment`
         kbnHost: this.kbnHost,
         kbnVersion,
         log: this.log,
+        sessionCacheDir: this.cloudSessionCacheDir,
       });
     }
 
