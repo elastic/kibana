@@ -21,7 +21,7 @@ import { startScriptedModel, type ScriptedModel } from '../scripted_model';
 import { cleanUpReviewCase } from './cleanup';
 import type { TuningProposal } from './proposals';
 import { readRule, type RuleState } from './results';
-import { driveReview, type GateDecision, type ReviewDecision, type ReviewGate } from './review';
+import { driveReview, type GateDecision, type ReviewAction, type ReviewGate } from './review';
 import { seedRuleWithFalsePositives, type SeededRule } from './seed';
 import { createWorkerServiceAccount, pinModelToProxy, setRuleTuningWorker } from './setup';
 
@@ -201,9 +201,9 @@ export const runScriptedReviewCase = async (
   };
   const unansweredMessage =
     'The review forced tool calls the scripted model has no reply for. Add a reply to FIXED_TOOL_ARGS in fixtures/scripted_model.ts.';
-  const decidedAs = (gate: ReviewGate, decision: ReviewDecision): boolean =>
+  const decidedAs = (gate: ReviewGate, action: ReviewAction): boolean =>
     scenario.decisions.some(
-      (gateDecision) => gateDecision.gate === gate && gateDecision.decision === decision
+      (gateDecision) => gateDecision.gate === gate && gateDecision.action === action
     );
 
   await runReviewCase(
@@ -222,7 +222,7 @@ export const runScriptedReviewCase = async (
       },
       // The entry gate comes before the diagnosis, so the agent must not have been asked yet.
       beforeDecision: (gate) => {
-        if (gate === 'entry') {
+        if (gate === 'entry_proposal') {
           expect(
             scriptedModel().answeredToolCalls,
             'The review diagnosed the rule before its entry gate was decided'
@@ -242,10 +242,10 @@ export const runScriptedReviewCase = async (
     },
     async (result) => {
       // A dismissed entry gate ends the review before the agent is asked for a proposal.
-      const diagnosed = !decidedAs('entry', 'dismiss');
+      const diagnosed = !decidedAs('entry_proposal', 'dismiss');
       expect(scriptedModel().answeredToolCalls.includes('structured_answer')).toBe(diagnosed);
       // An approved change is saved as one new rule version. A dismissed proposal never saves.
-      const approved = decidedAs('tuning', 'approve');
+      const approved = decidedAs('tuning_proposal', 'approve');
       expect(result.ruleAfter.revision).toBe(result.rule.revision + (approved ? 1 : 0));
       await check(result);
     }

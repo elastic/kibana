@@ -73,7 +73,7 @@ apiTest.describe(
             proposal: QUERY_PROPOSAL,
             scenario: {
               autonomy: 'manual',
-              decisions: [{ gate: 'entry', decision: 'dismiss' }],
+              decisions: [{ gate: 'entry_proposal', action: 'dismiss' }],
             },
           },
           async ({ rule, ruleAfter, space }) => {
@@ -105,8 +105,8 @@ apiTest.describe(
             scenario: {
               autonomy: 'manual',
               decisions: [
-                { gate: 'entry', decision: 'approve' },
-                { gate: 'tuning', decision: 'approve' },
+                { gate: 'entry_proposal', action: 'approve' },
+                { gate: 'tuning_proposal', action: 'approve' },
               ],
             },
           },
@@ -139,8 +139,8 @@ apiTest.describe(
             scenario: {
               autonomy: 'manual',
               decisions: [
-                { gate: 'entry', decision: 'approve' },
-                { gate: 'tuning', decision: 'dismiss' },
+                { gate: 'entry_proposal', action: 'approve' },
+                { gate: 'tuning_proposal', action: 'dismiss' },
               ],
             },
           },

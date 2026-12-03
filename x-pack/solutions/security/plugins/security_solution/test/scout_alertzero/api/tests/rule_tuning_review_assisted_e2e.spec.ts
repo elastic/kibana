@@ -81,7 +81,7 @@ apiTest.describe(
             proposal: QUERY_PROPOSAL,
             scenario: {
               autonomy: 'assisted',
-              decisions: [{ gate: 'tuning', decision: 'approve' }],
+              decisions: [{ gate: 'tuning_proposal', action: 'approve' }],
             },
           },
           async ({ review, rule, ruleAfter, space }) => {
@@ -114,7 +114,7 @@ apiTest.describe(
             proposal: EXCEPTION_PROPOSAL,
             scenario: {
               autonomy: 'assisted',
-              decisions: [{ gate: 'tuning', decision: 'approve' }],
+              decisions: [{ gate: 'tuning_proposal', action: 'approve' }],
             },
           },
           async ({ review, rule, ruleAfter, space }) => {
@@ -160,7 +160,7 @@ apiTest.describe(
             proposal: RISK_SCORE_PROPOSAL,
             scenario: {
               autonomy: 'assisted',
-              decisions: [{ gate: 'tuning', decision: 'approve' }],
+              decisions: [{ gate: 'tuning_proposal', action: 'approve' }],
             },
           },
           async ({ review, rule, ruleAfter, space }) => {
@@ -199,7 +199,7 @@ apiTest.describe(
             proposal: QUERY_PROPOSAL,
             scenario: {
               autonomy: 'assisted',
-              decisions: [{ gate: 'tuning', decision: 'dismiss' }],
+              decisions: [{ gate: 'tuning_proposal', action: 'dismiss' }],
             },
           },
           async ({ rule, ruleAfter, space }) => {

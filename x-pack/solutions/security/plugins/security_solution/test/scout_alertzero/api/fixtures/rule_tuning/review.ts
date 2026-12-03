@@ -112,22 +112,22 @@ export const waitForInvestigation = ({
   );
 
 /**
- * A proposal the review stops at for the analyst's decision, named like its `propose_*` step: `entry`
- * (manual mode only, before diagnosis) and `tuning` (the proposed change to the rule).
+ * A proposal the review stops at for the analyst's decision: `entry_proposal` (manual mode only,
+ * before diagnosis) and `tuning_proposal` (the proposed change to the rule).
  */
-export type ReviewGate = 'entry' | 'tuning';
+export type ReviewGate = 'entry_proposal' | 'tuning_proposal';
 
-export type ReviewDecision = 'approve' | 'dismiss';
+export type ReviewAction = 'approve' | 'dismiss';
 
 /** The analyst's decision at one gate. */
 export interface GateDecision {
   gate: ReviewGate;
-  decision: ReviewDecision;
+  action: ReviewAction;
 }
 
 /** The entry proposal has no action. Every tuning proposal edits the rule. */
 const isAtGate = (gate: ReviewGate, { actionWorkflowId }: Proposal): boolean =>
-  gate === 'entry' ? actionWorkflowId === undefined : actionWorkflowId !== undefined;
+  gate === 'entry_proposal' ? actionWorkflowId === undefined : actionWorkflowId !== undefined;
 
 /** Waits for the review to raise its proposal at `gate`, and returns the proposal id. */
 const waitForGateProposal = ({
@@ -145,7 +145,7 @@ const waitForGateProposal = ({
   onPoll?: PollHook;
 }): Promise<string> =>
   pollFor(
-    `the ${gate} proposal in conversation ${conversationId}`,
+    `the ${gate} in conversation ${conversationId}`,
     async () => {
       const listed = await apiClient.get<ListProposalsResponse>(
         spaceUrl(
@@ -171,25 +171,25 @@ const decideOnceParked = async ({
   headers,
   spaceId,
   proposalId,
-  decision,
+  action,
   timeoutMs,
   onPoll,
 }: RuleTuningSpaceArgs & {
   proposalId: string;
-  decision: ReviewDecision;
+  action: ReviewAction;
   timeoutMs: number;
   onPoll?: PollHook;
 }): Promise<void> => {
   const body: ApproveProposalRequest | DismissProposalRequest =
-    decision === 'approve' ? {} : { dismissReason: 'no_reason' };
+    action === 'approve' ? {} : { dismissReason: 'no_reason' };
   let lastConflict: string | undefined;
   try {
     await pollFor(
-      `proposal ${proposalId} to accept the ${decision}`,
+      `proposal ${proposalId} to accept the ${action}`,
       async () => {
         const decided = await apiClient.post(
           spaceUrl(
-            `${PROPOSALS_INTERNAL_URL}/${encodeURIComponent(proposalId)}/${decision}`,
+            `${PROPOSALS_INTERNAL_URL}/${encodeURIComponent(proposalId)}/${action}`,
             spaceId
           ),
           { headers: { ...headers, ...INTERNAL_V1_HEADERS }, responseType: 'json', body }
@@ -200,7 +200,7 @@ const decideOnceParked = async ({
           lastConflict = JSON.stringify(decided.body);
           return undefined;
         }
-        expectStatus(`${decision} proposal ${proposalId}`, decided);
+        expectStatus(`${action} proposal ${proposalId}`, decided);
         return true;
       },
       { timeoutMs, onPoll }
@@ -259,7 +259,7 @@ export const driveReview = async ({
     timeoutMs: stepTimeoutMs,
     onPoll,
   });
-  for (const { gate, decision } of decisions) {
+  for (const { gate, action } of decisions) {
     // Both waits share the decision's budget.
     const deadline = Date.now() + decisionTimeoutMs;
     const proposalId = await waitForGateProposal({
@@ -275,7 +275,7 @@ export const driveReview = async ({
       ...space,
       headers: decisionHeaders,
       proposalId,
-      decision,
+      action,
       timeoutMs: deadline - Date.now(),
       onPoll,
     });
