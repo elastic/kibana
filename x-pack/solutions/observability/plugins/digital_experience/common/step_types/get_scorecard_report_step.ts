@@ -11,6 +11,8 @@ import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { VITAL_RATINGS } from '../core_web_vitals';
 import { CHANGE_UNITS } from '../negligible_change';
+import { OVERVIEW_KUERY_MAX_LENGTH } from '../overview_filters';
+import { OVERVIEW_FILTERS_PARAM_MAX_LENGTH } from '../overview_filters_param';
 import { environmentParam, serviceNameParam } from '../param_schemas';
 import {
   ASSESSED_CORE_WEB_VITALS,
@@ -33,6 +35,16 @@ export const InputSchema = lazySchema(() =>
     environment: environmentParam()
       .optional()
       .describe('Only this environment; all of them when left out or set to ENVIRONMENT_ALL.'),
+    filters: z
+      .string()
+      .max(OVERVIEW_FILTERS_PARAM_MAX_LENGTH)
+      .optional()
+      .describe('Encoded Digital Experience Overview filters (rison Filter[]), or empty for none.'),
+    kuery: z
+      .string()
+      .max(OVERVIEW_KUERY_MAX_LENGTH)
+      .optional()
+      .describe('KQL query narrowing the report to matching OTel documents.'),
     lookback_days: z
       .number()
       .int()

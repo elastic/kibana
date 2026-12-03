@@ -50,7 +50,6 @@
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils",
       "usageCollection",
       "unifiedSearch",
       "fieldFormats",

@@ -7,6 +7,8 @@ tags:
 consts:
   service_name: __SERVICE_NAME__
   environment: __ENVIRONMENT__
+  filters: __FILTERS__
+  kuery: __KUERY__
   email_subject: __EMAIL_SUBJECT__
 triggers:
   - type: scheduled
@@ -19,6 +21,8 @@ steps:
     with:
       service_name: '{{ consts.service_name }}'
       environment: '{{ consts.environment }}'
+      filters: '{{ consts.filters }}'
+      kuery: '{{ consts.kuery }}'
       lookback_days: __LOOKBACK_DAYS__
       time_zone: __TIME_ZONE__
   - name: send_email

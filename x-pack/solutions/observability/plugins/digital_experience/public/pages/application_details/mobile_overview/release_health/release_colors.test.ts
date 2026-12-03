@@ -14,6 +14,7 @@ const row = (release: string, isOther = false): MobileReleaseRow => ({
   isOther,
   sessions: 1,
   users: 1,
+  crashRate: null,
   errorRate: null,
   coldStart: null,
   coldStarts: 0,
