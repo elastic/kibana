@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { apiTest, tags } from '@kbn/scout';
+import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import type { FtrApiRequest } from '../fixtures/ftr_apis_requests';
@@ -25,7 +25,7 @@ const request: FtrApiRequest = {
 
 apiTest.describe(
   'DELETE /internal/ftr/kbn_client_so/{type}/{id}',
-  { tag: tags.stateful.classic },
+  { tag: ['@local-stateful-classic'] },
   () => {
     apiTest.beforeAll(async ({ kbnClient }) => {
       await kbnClient.importExport.load(DEFAULT_SPACE_ARCHIVE);

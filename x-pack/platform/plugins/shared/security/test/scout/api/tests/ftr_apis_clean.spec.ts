@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { apiTest, tags } from '@kbn/scout';
+import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import type { FtrApiRequest } from '../fixtures/ftr_apis_requests';
@@ -24,33 +24,40 @@ const request: FtrApiRequest = {
   body: { types: ['tag', 'dashboard', 'visualization'] },
 };
 
-apiTest.describe('POST /internal/ftr/kbn_client_so/_clean', { tag: tags.stateful.classic }, () => {
-  apiTest.beforeAll(async ({ kbnClient }) => {
-    await kbnClient.importExport.load(DEFAULT_SPACE_ARCHIVE);
-  });
-
-  apiTest.afterAll(async ({ kbnClient }) => {
-    await kbnClient.importExport.unload(DEFAULT_SPACE_ARCHIVE);
-  });
-
-  apiTest('returns expected 200 response for superuser', async ({ apiClient, config }) => {
-    const response = await sendRequest(apiClient, request, getSuperuserHeaders(config));
-
-    expect(response).toHaveStatusCode(200);
-    expect(response.body.deleted).toBeGreaterThan(0);
-  });
-
-  for (const { description, role } of UNAUTHORIZED_CALLERS) {
-    apiTest(`returns expected 403 response for ${description}`, async ({ apiClient, samlAuth }) => {
-      const { cookieHeader } = await samlAuth.asInteractiveUser(role);
-
-      const response = await sendRequest(apiClient, request, {
-        ...COMMON_HEADERS,
-        ...cookieHeader,
-      });
-
-      expect(response).toHaveStatusCode(403);
-      expect(response.body).toStrictEqual(getUnauthorizedBody(request));
+apiTest.describe(
+  'POST /internal/ftr/kbn_client_so/_clean',
+  { tag: ['@local-stateful-classic'] },
+  () => {
+    apiTest.beforeAll(async ({ kbnClient }) => {
+      await kbnClient.importExport.load(DEFAULT_SPACE_ARCHIVE);
     });
+
+    apiTest.afterAll(async ({ kbnClient }) => {
+      await kbnClient.importExport.unload(DEFAULT_SPACE_ARCHIVE);
+    });
+
+    apiTest('returns expected 200 response for superuser', async ({ apiClient, config }) => {
+      const response = await sendRequest(apiClient, request, getSuperuserHeaders(config));
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.deleted).toBeGreaterThan(0);
+    });
+
+    for (const { description, role } of UNAUTHORIZED_CALLERS) {
+      apiTest(
+        `returns expected 403 response for ${description}`,
+        async ({ apiClient, samlAuth }) => {
+          const { cookieHeader } = await samlAuth.asInteractiveUser(role);
+
+          const response = await sendRequest(apiClient, request, {
+            ...COMMON_HEADERS,
+            ...cookieHeader,
+          });
+
+          expect(response).toHaveStatusCode(403);
+          expect(response.body).toStrictEqual(getUnauthorizedBody(request));
+        }
+      );
+    }
   }
-});
+);

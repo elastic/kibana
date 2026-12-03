@@ -17,6 +17,8 @@ import type { ApiClientFixture, ScoutTestConfig } from '@kbn/scout';
  *
  * The authorized calls delete or modify default-space saved objects (`_clean` removes every tag,
  * dashboard and visualization there), so these suites are not safe on a shared Cloud deployment.
+ * Every spec is tagged `@local-stateful-classic` for that reason. Do not switch them to
+ * `tags.stateful.classic`, which also selects `@cloud-stateful-classic`.
  */
 
 export const DEFAULT_SPACE_ARCHIVE =
