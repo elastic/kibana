@@ -7,12 +7,9 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
-import { MAX_RECALL_SESSION_IDS } from '../../common/constants';
 import { SessionMemoryNotFoundError } from '../session_memory_client/errors';
 import type {
   ForgetResult,
-  RecalledSessionMemory,
-  SearchSessionMemoriesInput,
   SessionMemory,
   SessionMemoryScope,
   SessionMemoryService,
@@ -20,7 +17,6 @@ import type {
 
 const REMEMBER_PATH = '/_context_engine/memory/_remember';
 const FORGET_PATH = '/_context_engine/memory/_forget';
-const RECALL_PATH = '/_context_engine/_recall';
 const EXISTS_PATH = '/_context_engine/memory/_exists';
 const REVISED_PATH = '/_context_engine/memory/_revised';
 const MGET_PATH = '/_context_engine/memory/_mget';
@@ -28,17 +24,6 @@ const MGET_PATH = '/_context_engine/memory/_mget';
 interface RememberResponse {
   id: string;
   result: 'created' | 'updated';
-}
-
-interface RecallResponse {
-  results: Array<{
-    id: string;
-    session_id: string;
-    source: 'session_memory';
-    date: string;
-    content: string;
-    attributes?: Record<string, string>;
-  }>;
 }
 
 interface ExistsResponse {
@@ -89,34 +74,6 @@ const toSessionMemory = (memory: RevisedResponse['results'][number]): SessionMem
 const toForgetResult = ({ id, result, error }: ForgetResponse['results'][number]): ForgetResult =>
   result === 'failed' ? { id, outcome: result, error: error ?? result } : { id, outcome: result };
 
-const validateSearchInput = ({ query, sessionIds }: SearchSessionMemoriesInput): string[] => {
-  if (query.trim() === '') {
-    throw new Error('Session memory search requires a non-empty query');
-  }
-  const uniqueSessionIds = [...new Set(sessionIds ?? [])];
-  if (uniqueSessionIds.some((sessionId) => sessionId.trim() === '')) {
-    throw new Error('Session memory search requires non-empty session ids');
-  }
-  if (uniqueSessionIds.length > MAX_RECALL_SESSION_IDS) {
-    throw new Error(`Cannot search more than ${MAX_RECALL_SESSION_IDS} sessions at once`);
-  }
-  return uniqueSessionIds;
-};
-
-const toRecalledSessionMemory = ({
-  id,
-  session_id: sessionId,
-  date,
-  content,
-  attributes,
-}: RecallResponse['results'][number]): RecalledSessionMemory => ({
-  id,
-  sessionId,
-  content,
-  attributes: attributes ?? {},
-  revisedAt: date,
-});
-
 /**
  * Creates the service that remembers and forgets through the Elasticsearch Context Engine memory
  * APIs, which own the session memory data stream.
@@ -164,24 +121,6 @@ export const createSessionMemoryService = (
       body: { space, user_id: userId, ids: uniqueIds },
     });
     return results.map(toForgetResult);
-  },
-
-  search: async (scope, input) => {
-    assertScope(scope);
-    const uniqueSessionIds = validateSearchInput(input);
-    const { space, userId } = scope;
-    const { results } = await esClient.transport.request<RecallResponse>({
-      method: 'POST',
-      path: RECALL_PATH,
-      body: {
-        space,
-        user_id: userId,
-        query: input.query,
-        include: ['session_memory'],
-        ...(uniqueSessionIds.length > 0 && { session_ids: uniqueSessionIds }),
-      },
-    });
-    return results.map(toRecalledSessionMemory);
   },
 
   hasAny: async (scope, aiIndexId) => {

@@ -6,7 +6,6 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { MAX_RECALL_SESSION_IDS, MAX_SESSION_EVENTS_SEARCH_SIZE } from '../../common/constants';
 import { createSessionEventsService } from './service';
 import type { SessionEventInput, SessionEventsScope, StoredSessionEvent } from './types';
 
@@ -253,105 +252,6 @@ describe('createSessionEventsService', () => {
         await expect(service.getTurn({ ...turn, space: ' ' })).rejects.toThrow(/space/);
         expect(esClient.transport.request).not.toHaveBeenCalled();
       });
-    });
-  });
-
-  describe('search', () => {
-    const recalled = (id: string, sessionId = 'session-1') => ({
-      id,
-      session_id: sessionId,
-      source: 'session_events',
-      date: '2026-11-16T08:59:00.000Z',
-      role: 'user',
-      content: `content of ${id}`,
-    });
-
-    beforeEach(() => {
-      esClient.transport.request.mockResolvedValue({ took: 3, results: [] });
-    });
-
-    it('asks the recall API for the session events in the caller scope', async () => {
-      await expect(service.search(scope, { query: 'checkout', size: 100 })).resolves.toEqual([]);
-
-      expect(esClient.transport.request).toHaveBeenCalledTimes(1);
-      expect(esClient.transport.request).toHaveBeenCalledWith({
-        method: 'POST',
-        path: '/_context_engine/_recall',
-        body: {
-          space: 'default',
-          user_id: 'jdoe',
-          query: 'checkout',
-          include: ['session_events'],
-        },
-      });
-    });
-
-    it('sends each session id once', async () => {
-      await service.search(scope, { query: 'checkout', sessionIds: ['s1', 's2', 's1'], size: 10 });
-
-      expect(esClient.transport.request).toHaveBeenCalledWith(
-        expect.objectContaining({ body: expect.objectContaining({ session_ids: ['s1', 's2'] }) })
-      );
-    });
-
-    it('maps the recalled events in the order Elasticsearch ranked them, up to size', async () => {
-      esClient.transport.request.mockResolvedValueOnce({
-        took: 3,
-        results: [recalled('e2'), recalled('e1', 'session-2'), recalled('e3')],
-      });
-
-      await expect(service.search(scope, { query: 'checkout', size: 2 })).resolves.toEqual([
-        {
-          id: 'e2',
-          sessionId: 'session-1',
-          role: 'user',
-          content: 'content of e2',
-          eventAt: '2026-11-16T08:59:00.000Z',
-        },
-        {
-          id: 'e1',
-          sessionId: 'session-2',
-          role: 'user',
-          content: 'content of e1',
-          eventAt: '2026-11-16T08:59:00.000Z',
-        },
-      ]);
-    });
-
-    it('returns nothing without calling Elasticsearch for size 0', async () => {
-      await expect(service.search(scope, { query: 'checkout', size: 0 })).resolves.toEqual([]);
-      expect(esClient.transport.request).not.toHaveBeenCalled();
-    });
-
-    it('rethrows a failed request', async () => {
-      const error = new Error('all shards failed');
-      esClient.transport.request.mockRejectedValueOnce(error);
-
-      await expect(service.search(scope, { query: 'checkout', size: 10 })).rejects.toBe(error);
-    });
-
-    it.each<[string, { query: string; size: number; sessionIds?: string[] }, RegExp]>([
-      ['a blank query', { query: '   ', size: 10 }, /query/],
-      ['a negative size', { query: 'checkout', size: -1 }, /size/],
-      ['a fractional size', { query: 'checkout', size: 1.5 }, /size/],
-      [
-        'a size above the limit',
-        { query: 'checkout', size: MAX_SESSION_EVENTS_SEARCH_SIZE + 1 },
-        /size/,
-      ],
-      ['a blank session id', { query: 'checkout', sessionIds: ['s1', ' '], size: 10 }, /session/],
-      [
-        'too many unique session ids',
-        {
-          query: 'checkout',
-          sessionIds: Array.from({ length: MAX_RECALL_SESSION_IDS + 1 }, (_, i) => `s${i}`),
-          size: 10,
-        },
-        /sessions/,
-      ],
-    ])('rejects %s before calling Elasticsearch', async (_, input, pattern) => {
-      await expect(service.search(scope, input)).rejects.toThrow(pattern);
-      expect(esClient.transport.request).not.toHaveBeenCalled();
     });
   });
 });

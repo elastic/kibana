@@ -7,29 +7,25 @@
 
 import {
   RECALL_AI_INDEX_PREFIX,
-  type AiIndexRecallResult,
   type RecallJsonResponse,
   type RecallRequest,
-  type SessionEventRecallResult,
-  type SessionMemoryRecallResult,
+  type RecallResult,
 } from '@kbn/context-engine-common';
-import type {
-  AiIndexDataReadServiceApi,
-  AiIndexSearchResult,
-  SearchAiIndicesRequest,
-} from '../ai_indices/data_read_service';
-import type { RecalledSessionEvent, SessionEventsService } from '../session_events/types';
-import type { RecalledSessionMemory, SessionMemoryService } from '../session_memory/types';
+import type { ElasticsearchClient } from '@kbn/core/server';
+import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { parseRecallInclude, type RecallAiIndexSelector } from './include';
 
+const RECALL_PATH = '/_context_engine/_recall';
+
 export interface RecallContext {
-  readonly aiIndexDataReadService: Pick<AiIndexDataReadServiceApi, 'search'>;
+  /** Lists AI indices as the caller, so only the ones the caller can read are recalled from. */
+  readonly aiIndexDataReadService: Pick<AiIndexDataReadServiceApi, 'list'>;
   readonly spaceId: string;
 }
 
 export interface CreateRecallServiceParams {
-  readonly sessionMemoryService: Pick<SessionMemoryService, 'search'>;
-  readonly sessionEventsService: Pick<SessionEventsService, 'search'>;
+  /** Calls the Elasticsearch recall API. It must be the internal user's client. */
+  readonly esClient: ElasticsearchClient;
   readonly getNow?: () => number;
 }
 
@@ -37,29 +33,22 @@ export interface RecallService {
   recall(context: RecallContext, request: RecallRequest): Promise<RecallJsonResponse>;
 }
 
-const DEFAULT_RECALL_CANDIDATE_LIMIT = 100;
+interface EsRecallResponse {
+  took: number;
+  results: RecallResult[];
+}
 
-const searchSelectedAiIndices = async (
+const listReadableAiIndexIds = async (
   { aiIndexDataReadService }: RecallContext,
-  selector: RecallAiIndexSelector,
-  { query, userId }: Pick<SearchAiIndicesRequest, 'query' | 'userId'>
-): Promise<AiIndexSearchResult[]> => {
+  selector: RecallAiIndexSelector
+): Promise<string[]> => {
   switch (selector.kind) {
     case 'none':
       return [];
     case 'all':
-      return aiIndexDataReadService.search({
-        query,
-        userId,
-        size: DEFAULT_RECALL_CANDIDATE_LIMIT,
-      });
+      return (await aiIndexDataReadService.list()).map(({ id }) => id);
     case 'ids':
-      return aiIndexDataReadService.search({
-        query,
-        userId,
-        aiIndexIds: selector.ids,
-        size: DEFAULT_RECALL_CANDIDATE_LIMIT,
-      });
+      return (await aiIndexDataReadService.list([...selector.ids])).map(({ id }) => id);
     default: {
       const exhaustive: never = selector;
       throw new Error(`Unknown AI index selector: ${JSON.stringify(exhaustive)}`);
@@ -67,53 +56,8 @@ const searchSelectedAiIndices = async (
   }
 };
 
-const toAiIndexRecallResult = ({
-  id,
-  aiIndexId,
-  date,
-  content,
-  attributes,
-}: AiIndexSearchResult): AiIndexRecallResult => ({
-  id,
-  source: `${RECALL_AI_INDEX_PREFIX}${aiIndexId}`,
-  ...(date !== undefined ? { date } : {}),
-  content,
-  ...(attributes !== undefined ? { attributes } : {}),
-});
-
-const toSessionMemoryRecallResult = ({
-  id,
-  sessionId,
-  revisedAt,
-  content,
-  attributes,
-}: RecalledSessionMemory): SessionMemoryRecallResult => ({
-  id,
-  session_id: sessionId,
-  source: 'session_memory',
-  date: revisedAt,
-  content,
-  ...(Object.keys(attributes).length > 0 ? { attributes: { ...attributes } } : {}),
-});
-
-const toSessionEventRecallResult = ({
-  id,
-  sessionId,
-  eventAt,
-  role,
-  content,
-}: RecalledSessionEvent): SessionEventRecallResult => ({
-  id,
-  session_id: sessionId,
-  source: 'session_events',
-  date: eventAt,
-  role,
-  content,
-});
-
 export const createRecallService = ({
-  sessionMemoryService,
-  sessionEventsService,
+  esClient,
   getNow = Date.now,
 }: CreateRecallServiceParams): RecallService => ({
   recall: async (context, request) => {
@@ -133,29 +77,28 @@ export const createRecallService = ({
       throw new Error(parsed.error);
     }
 
-    const sessionSearchScope = { space: context.spaceId, userId };
-    const sessionSearchInput = {
-      query,
-      ...(request.session_ids !== undefined ? { sessionIds: request.session_ids } : {}),
-      size: DEFAULT_RECALL_CANDIDATE_LIMIT,
-    };
+    const aiIndexIds = await listReadableAiIndexIds(context, parsed.include.aiIndices);
+    const include = [
+      ...(parsed.include.sessionMemory ? ['session_memory'] : []),
+      ...(parsed.include.sessionEvents ? ['session_events'] : []),
+      ...aiIndexIds.map((id) => `${RECALL_AI_INDEX_PREFIX}${id}`),
+    ];
+    if (include.length === 0) {
+      return { results: [], took_ms: Math.max(0, getNow() - startedAt) };
+    }
 
-    const [aiIndexResults, sessionMemoryResults, sessionEventResults] = await Promise.all([
-      searchSelectedAiIndices(context, parsed.include.aiIndices, { query, userId }),
-      parsed.include.sessionMemory
-        ? sessionMemoryService.search(sessionSearchScope, sessionSearchInput)
-        : [],
-      parsed.include.sessionEvents
-        ? sessionEventsService.search(sessionSearchScope, sessionSearchInput)
-        : [],
-    ]);
-    return {
-      results: [
-        ...aiIndexResults.map(toAiIndexRecallResult),
-        ...sessionMemoryResults.map(toSessionMemoryRecallResult),
-        ...sessionEventResults.map(toSessionEventRecallResult),
-      ],
-      took_ms: Math.max(0, getNow() - startedAt),
-    };
+    const { results } = await esClient.transport.request<EsRecallResponse>({
+      method: 'POST',
+      path: RECALL_PATH,
+      body: {
+        space: context.spaceId,
+        user_id: userId,
+        query,
+        include,
+        ...(request.session_ids !== undefined ? { session_ids: request.session_ids } : {}),
+        ...(request.token_budget !== undefined ? { token_budget: request.token_budget } : {}),
+      },
+    });
+    return { results, took_ms: Math.max(0, getNow() - startedAt) };
   },
 });

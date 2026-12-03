@@ -5,12 +5,9 @@
  * 2.0.
  */
 
-import type { SessionEventRole } from '@kbn/context-engine-common';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { MAX_RECALL_SESSION_IDS, MAX_SESSION_EVENTS_SEARCH_SIZE } from '../../common/constants';
 import type {
   SaveEventResult,
-  SearchSessionEventsInput,
   SessionEventsScope,
   SessionEventsService,
   StoredSessionEvent,
@@ -20,18 +17,6 @@ const SAVE_EVENT_PATH = '/_context_engine/memory/_save_event';
 
 const EVENTS_PATH = '/_context_engine/memory/_events';
 const TURN_PATH = '/_context_engine/memory/_turn';
-const RECALL_PATH = '/_context_engine/_recall';
-
-interface RecallResponse {
-  results: Array<{
-    id: string;
-    session_id: string;
-    source: 'session_events';
-    date: string;
-    role: SessionEventRole;
-    content: string;
-  }>;
-}
 
 interface ListEventsResponse {
   count: number;
@@ -63,25 +48,6 @@ const assertSpace = (space: string): void => {
   if (space.trim() === '') {
     throw new Error('Reading session events requires a non-empty space');
   }
-};
-
-const validateSearchInput = ({ query, sessionIds, size }: SearchSessionEventsInput): string[] => {
-  if (query.trim() === '') {
-    throw new Error('Session events search requires a non-empty query');
-  }
-  if (!Number.isInteger(size) || size < 0 || size > MAX_SESSION_EVENTS_SEARCH_SIZE) {
-    throw new Error(
-      `Session events search size must be an integer from 0 to ${MAX_SESSION_EVENTS_SEARCH_SIZE}`
-    );
-  }
-  const uniqueSessionIds = [...new Set(sessionIds ?? [])];
-  if (uniqueSessionIds.some((sessionId) => sessionId.trim() === '')) {
-    throw new Error('Session events search requires non-empty session ids');
-  }
-  if (uniqueSessionIds.length > MAX_RECALL_SESSION_IDS) {
-    throw new Error(`Cannot search more than ${MAX_RECALL_SESSION_IDS} sessions at once`);
-  }
-  return uniqueSessionIds;
 };
 
 /** Creates the service that saves and reads session events through the Elasticsearch Context Engine memory APIs. */
@@ -145,34 +111,5 @@ export const createSessionEventsService = (
       },
     });
     return results;
-  },
-
-  search: async (scope, input) => {
-    assertScope(scope);
-    const uniqueSessionIds = validateSearchInput(input);
-    const { query, size } = input;
-    if (size === 0) {
-      return [];
-    }
-
-    const { space, userId } = scope;
-    const { results } = await esClient.transport.request<RecallResponse>({
-      method: 'POST',
-      path: RECALL_PATH,
-      body: {
-        space,
-        user_id: userId,
-        query,
-        include: ['session_events'],
-        ...(uniqueSessionIds.length > 0 && { session_ids: uniqueSessionIds }),
-      },
-    });
-    return results.slice(0, size).map((event) => ({
-      id: event.id,
-      sessionId: event.session_id,
-      role: event.role,
-      content: event.content,
-      eventAt: event.date,
-    }));
   },
 });

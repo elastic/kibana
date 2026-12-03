@@ -128,7 +128,7 @@ describe('recall client', () => {
     }));
     esClient = elasticsearchServiceMock.createElasticsearchClient();
     asScoped = jest.fn(() => ({ asCurrentUser: esClient }));
-    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn(), search: jest.fn() };
+    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn() };
     getAiIndexDataReadService = jest.fn((_params: GetAiIndexDataReadServiceParams) => readService);
     recallService = { recall: jest.fn() };
     recallService.recall.mockResolvedValue(recalled);

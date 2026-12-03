@@ -597,10 +597,7 @@ export class ContextEnginePlugin implements Plugin<
       core: coreStart,
       authz: startDeps.security.authz,
       spaces: startDeps.spaces,
-      recallService: createRecallService({
-        sessionMemoryService: sessionMemory,
-        sessionEventsService: sessionEvents,
-      }),
+      recallService: createRecallService({ esClient: this.esClient }),
       getAiIndexDataReadService: createAiIndexDataReadService,
     };
 
