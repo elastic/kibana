@@ -510,7 +510,11 @@ export function StepFieldRow({
         <>
           <StepValidatedFormRow {...rowProps}>
             {source === 'data' ? (
-              renderDataBox({ onChange: handleWholeListChange, keepTypeFor: 'containers' })
+              renderDataBox({
+                onChange: handleWholeListChange,
+                keepTypeFor: 'containers',
+                onExpand: expandFromData,
+              })
             ) : (
               <ListField
                 value={value}
