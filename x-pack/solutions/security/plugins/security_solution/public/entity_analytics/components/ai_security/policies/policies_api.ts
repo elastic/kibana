@@ -38,6 +38,7 @@ export interface PolicyRule {
   readonly metadata: { readonly name: string; readonly tags?: readonly string[] };
   readonly query: { readonly base: string; readonly breach: { readonly segment: string } };
   readonly schedule: { readonly every: string; readonly lookback: string };
+  readonly created_at?: string;
   readonly updated_at?: string;
 }
 

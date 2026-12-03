@@ -72,14 +72,27 @@ export const usePolicies = () => {
   };
 };
 
-/** The distinct actions the policies matched, from the engine's rule events. */
+/**
+ * The distinct actions the policies matched, from the engine's rule events. Each rule's findings
+ * start when the rule was created.
+ */
 export const usePolicyFindings = () => {
   const { http } = useKibana().services;
   const spaceId = useSpaceId();
+  const { policies } = usePolicies();
+  const since = useMemo(
+    () =>
+      Object.fromEntries(
+        (policies ?? []).flatMap(({ rule }) =>
+          rule?.created_at ? [[rule.id, rule.created_at]] : []
+        )
+      ),
+    [policies]
+  );
   return useQuery({
-    queryKey: [AI_AGENTS_QUERY_KEYS.policyFindings, spaceId],
-    enabled: !!spaceId,
-    queryFn: ({ signal }) => readPolicyFindingsApi(http, signal),
+    queryKey: [AI_AGENTS_QUERY_KEYS.policyFindings, spaceId, since],
+    enabled: !!spaceId && !!policies,
+    queryFn: ({ signal }) => readPolicyFindingsApi(http, since, signal),
   });
 };
 

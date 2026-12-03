@@ -38,9 +38,15 @@ interface Bucket {
 export const readPolicyFindings = async ({
   esClient,
   spaceId,
+  since = {},
 }: {
   esClient: ElasticsearchClient;
   spaceId: string;
+  /**
+   * When each policy's rule was created, by rule ID. `.rule-events` keeps a deleted rule's events, so a rule
+   * that was deleted and created again starts with none of the earlier rule's findings.
+   */
+  since?: Readonly<Record<string, string>>;
 }): Promise<PolicyFindingsResponse> => {
   const findings: PolicyFinding[] = [];
   let ruleEvents = 0;
@@ -52,11 +58,19 @@ export const readPolicyFindings = async ({
       ignore_unavailable: true,
       query: {
         bool: {
-          filter: [
-            { term: { space_id: spaceId } },
-            { terms: { 'rule.id': AI_POLICIES.map(({ id }) => getPolicyRuleId(id)) } },
-            { term: { status: 'breached' } },
-          ],
+          filter: [{ term: { space_id: spaceId } }, { term: { status: 'breached' } }],
+          should: AI_POLICIES.map(({ id }) => {
+            const ruleId = getPolicyRuleId(id);
+            return {
+              bool: {
+                filter: [
+                  { term: { 'rule.id': ruleId } },
+                  ...(since[ruleId] ? [{ range: { '@timestamp': { gte: since[ruleId] } } }] : []),
+                ],
+              },
+            };
+          }),
+          minimum_should_match: 1,
         },
       },
       aggs: {

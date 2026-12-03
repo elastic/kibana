@@ -104,8 +104,10 @@ export const registerAiPoliciesRoutes = ({
       previewPolicy({ esClient, spaceId, policyId: body.policyId, approved: body.approved })
   );
 
-  add(AI_POLICIES_FINDINGS_URL, z.object({}).optional(), ({ esClient, spaceId }) =>
-    readPolicyFindings({ esClient, spaceId })
+  add(
+    AI_POLICIES_FINDINGS_URL,
+    z.object({ since: z.record(z.string(), z.string()).optional() }).optional(),
+    ({ body, esClient, spaceId }) => readPolicyFindings({ esClient, spaceId, since: body?.since })
   );
 
   add(
