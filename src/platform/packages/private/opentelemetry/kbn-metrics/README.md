@@ -11,7 +11,7 @@ For now, only the `grpc`, `http` (OTLP/HTTP JSON), and `proto` (OTLP/HTTP protob
 ```yaml
 telemetry.metrics:
   enabled: true
-  interval: 10s
+  # Optional: defaults to 30s. Export timeout follows this interval unless telemetry.metrics.timeout is set.
   exporters:
     - grpc:
         url: https://my-ingest-host:my-ingest-port
@@ -38,7 +38,6 @@ To see the documents your metrics produce, export them directly to a local Elast
    ```yaml
    telemetry.metrics:
      enabled: true
-     interval: 10s
      exporters:
        - proto:
            url: http://localhost:9200/_otlp/v1/metrics
@@ -65,7 +64,9 @@ To see the documents your metrics produce, export them directly to a local Elast
    | LIMIT 100
    ```
 
-If the export fails, Kibana logs the error. 
+If the export fails, Kibana logs the error.
+
+When a metric needs finer granularity than the export interval (default **30s**), record it with a **histogram** (or another push instrument) at the rate events occur. The exporter still ships on the global interval; the histogram retains the distribution within each export window.
 
 ### Instrument your code with metrics
 
