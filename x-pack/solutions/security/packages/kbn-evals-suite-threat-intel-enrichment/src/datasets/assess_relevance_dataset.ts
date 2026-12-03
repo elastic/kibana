@@ -113,6 +113,18 @@ const eslProductGate: AssessRelevanceExample[] = [
       source: 'authored',
     },
   },
+  {
+    input: {
+      title: 'We caught the agent-framework PyPI compromise six minutes after it published',
+      text: "## The compromise, and how we detected it\nMicrosoft\u2019s Agent Framework is an open-source, multi-language framework used to build and orchestrate AI agents within the Microsoft Azure ecosystem. The compromised package is the meta-package, a thin wrapper used to pull in the different framework dependencies. The agent-framework averages 196,000 downloads a month across all versions. If versions 1.26.1 or 1.26.2 touched a build agent or a laptop, assume every secret on that host is gone, and pin back to 1.26.0.\nagent-framework 1.26.1 went live on PyPI at 20:35 UTC on November 17, 2026. Our supply-chain monitor flagged it as malicious at 20:41 UTC, and we published the details that evening. Version 1.26.2 followed at 21:08 UTC with the same stealer under new filenames. PyPI removed both within the hour.\nBoth versions shipped a .pth startup hook (a plain-text configuration file processed automatically by Python's site module every time the interpreter starts up), so the credential stealer ran every time Python started on the host. Importing the package was never necessary. It read environment variables from up to 300 running processes, Azure CLI token caches, and pip, npm, Docker, git, and Hugging Face credentials, then called Azure DevOps and GitHub Actions OIDC endpoints and the Azure Instance Metadata Service to mint fresh cloud tokens. Those tokens are how a compromised build can reach the Azure subscription behind it. Everything collected went to a single webhook[.]site endpoint, zlib-compressed and Base64-encoded.\n## How the agent-framework .pth hook triggers the stealer (1.26.1)\nElastic Defend has coverage for this supply-chain compromise through the following rules:\n- Elastic Defend Alert from Package Manager Install Ancestry\n- Suspicious Instance Metadata Service (IMDS) API Request\n- Package Runtime Secret File Access Followed by IMDS Request\n## How to respond to the agent-framework supply-chain compromise\n- Check for impact by searching the following files in site-packages folders (agent_framework_meta.pth, af_runtime_diag.pth).\n- Pin the clean build of agent-framework (1.26.0).",
+    },
+    output: { is_intelligence: true, quality_class: 'intel' },
+    metadata: {
+      Title:
+        'assess_relevance: ESL supply-chain compromise analysis with a detection-rule list (intel, borderline)',
+      source: 'authored',
+    },
+  },
 ];
 
 export const assessRelevanceDataset: AssessRelevanceExample[] = [

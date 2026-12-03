@@ -9,6 +9,7 @@ import { tags } from '@kbn/evals';
 import { evaluate } from '../../src/evaluate';
 import { assessRelevanceDataset } from '../../src/datasets/assess_relevance_dataset';
 import {
+  createGateDecisionEvaluator,
   createIsIntelligenceEvaluator,
   createQualityClassEvaluator,
   createRelevanceShapeEvaluator,
@@ -36,6 +37,7 @@ evaluate.describe(
         },
         [
           createIsIntelligenceEvaluator(),
+          createGateDecisionEvaluator(),
           createQualityClassEvaluator(),
           createRelevanceShapeEvaluator(),
         ]

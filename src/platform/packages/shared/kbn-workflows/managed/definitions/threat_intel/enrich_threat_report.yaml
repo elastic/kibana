@@ -162,6 +162,8 @@ steps:
             doc:
               extracted:
                 gate:
+                  # The rejection is recorded by lineage.extraction_method, not by this boolean:
+                  # a marketing verdict can carry is_intelligence true.
                   is_intelligence: "${{ variables.gate_is_intelligence }}"
                   quality_class: "{{ variables.gate_quality_class }}"
                   evidence_tier: "{{ variables.gate_evidence_tier }}"

@@ -62,13 +62,8 @@ describe('assessRelevance', () => {
     const { model, invoke } = buildModel();
     await assessRelevance(model, logger, { text: 'Elastic ships 143 detection rules.' });
     const prompt = invoke.mock.calls[0][0] as string;
-    expect(prompt).toContain(
-      'a post whose main purpose is to announce, ship, or promote a product release or'
-    );
-    expect(prompt).toContain(
-      'is "marketing" with is_intelligence false, even when it lists detection rules'
-    );
-    expect(prompt).toContain('stays "intel" with is_intelligence true');
+    expect(prompt).toContain('Consistency rule:');
+    expect(prompt).toContain('even when it lists detection rules');
   });
 
   it('includes url in the prompt when provided', async () => {
